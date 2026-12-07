@@ -4,10 +4,14 @@
  * Pure FHIR R4 Bundle consumer (CARIN Digital Insurance Card STU1.1 `hl7.fhir.us.insurance-card#1.1.0`
  * + SBC `InsurancePlan`): parses `Patient` (member ID, `generalPractitioner` PCP),
  * `Organization` (payer name, Payer ID, C4DIC `contact[]` phones, website, claims address),
- * `Coverage` (status, plan type, `subscriber` `RelatedPerson`/ID, `class[]` group/plan/RxBIN+PBM/
- * RxPCN/RxGroup/RxID, `C4DIC-AdditionalCardInformation-extension`, `costToBeneficiary`),
- * `RelatedPerson`, `Practitioner`, and optional `InsurancePlan` (SBC deductibles, out-of-pocket
- * maxes, medical & pharmacy cost-sharing tiers).
+ * `Coverage` (status, plan type, `subscriber` `RelatedPerson`/`Patient`/ID, `class[]` group/plan/
+ * division/network/RxBIN+PBM/RxPCN/RxGroup/RxID, `C4DIC-ColorPalette-extension`,
+ * `C4DIC-Logo-extension`, `C4DIC-SupportingImage-extension`, `C4DIC-Barcode-extension`,
+ * `C4DIC-CardIssueDate-extension`, `C4DIC-PlanBeneficiaries-extension`,
+ * `C4DIC-AdditionalCardInformation-extension`, `costToBeneficiary` including
+ * `C4DIC-BeneficiaryCostString-extension`), `RelatedPerson`, `Practitioner`, and optional
+ * `InsurancePlan` (SBC deductibles, out-of-pocket maxes, medical & pharmacy cost-sharing tiers,
+ * and coverage benefit rules/exclusions).
  */
 import {
   bundleResources,
@@ -33,6 +37,10 @@ import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from ".
 const usdWholeFmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const usdCentsFmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const BASE64_RE = /^[A-Za-z0-9+/=]+$/;
+const SAFE_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+
 interface ContactEntry {
   role: string;
   label: string;
@@ -54,6 +62,28 @@ interface BenefitRow {
   outOfNetwork: CostCell | null;
 }
 
+interface CardColorPalette {
+  background: string;
+  foreground: string;
+  highlight: string;
+}
+
+interface CardImageAsset {
+  dataUri: string;
+  label: string;
+  description: string;
+}
+
+interface FamilyRosterMember {
+  memberId: string;
+  name: string;
+}
+
+interface PlanRuleItem {
+  title: string;
+  requirement: string;
+}
+
 interface InsuranceModel {
   memberName: string;
   birthDate: string;
@@ -66,13 +96,19 @@ interface InsuranceModel {
   coverageStatus: string;
   planType: string;
   planName: string;
+  planCode: string;
   groupNumber: string;
   groupName: string;
+  divisionCode: string;
+  divisionName: string;
+  networkCode: string;
+  networkName: string;
   subscriberId: string;
   subscriberName: string;
   relationship: string;
   periodStart: string;
   periodEnd: string;
+  cardIssueDate: string;
   pbmName: string;
   rxBin: string;
   rxPcn: string;
@@ -81,6 +117,12 @@ interface InsuranceModel {
   pcpName: string;
   pcpPhone: string;
   cardNote: string;
+  colorPalette: CardColorPalette | null;
+  logoImage: CardImageAsset | null;
+  supportingImage: CardImageAsset | null;
+  barcodeImage: CardImageAsset | null;
+  familyRoster: FamilyRosterMember[];
+  planRules: PlanRuleItem[];
   benefits: BenefitRow[];
 }
 
@@ -133,14 +175,78 @@ function fmtUsd(val: number): string {
   return Math.abs(clean - Math.round(clean)) < 1e-6 ? usdWholeFmt.format(Math.round(clean)) : usdCentsFmt.format(clean);
 }
 
+function safeHexColor(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  return HEX_COLOR_RE.test(trimmed) ? trimmed : "";
+}
+
+function extractColorFromExt(parentExt: any, suffix: string): string {
+  const sub = findExtension(parentExt, suffix);
+  if (!sub) return "";
+  const code = codingsOf(sub.valueCodeableConcept)[0]?.code;
+  return safeHexColor(code ?? sub.valueCodeableConcept?.text ?? sub.valueString);
+}
+
+function extractColorPalette(cov: any): CardColorPalette | null {
+  const palExt = findExtension(cov, "C4DIC-ColorPalette-extension");
+  if (!palExt) return null;
+  const background = extractColorFromExt(palExt, "C4DIC-BackgroundColor-extension");
+  const foreground = extractColorFromExt(palExt, "C4DIC-ForegroundColor-extension");
+  const highlight = extractColorFromExt(palExt, "C4DIC-HighlightColor-extension");
+  if (!background && !foreground && !highlight) return null;
+  return { background, foreground, highlight };
+}
+
+/**
+ * Strictly validate an inline raster image (`image/png`, `image/jpeg`, `image/webp`) from a
+ * CARIN C4DIC image extension (`C4DIC-Logo-extension`, `C4DIC-SupportingImage-extension`,
+ * `C4DIC-Barcode-extension`). Rejects SVG, remote URLs, malformed base64, and oversized payloads.
+ */
+function extractSafeCardImage(cov: any, extSuffix: string): CardImageAsset | null {
+  const ext = findExtension(cov, extSuffix);
+  if (!ext || !Array.isArray(ext.extension)) return null;
+  const imgSub = findExtension(ext, "image");
+  const att = imgSub?.valueAttachment;
+  if (!att || typeof att.contentType !== "string" || typeof att.data !== "string") return null;
+  const ct = att.contentType.toLowerCase().trim();
+  const b64 = att.data.replace(/\s+/g, "");
+  if (!SAFE_IMAGE_TYPES.has(ct) || b64.length === 0 || b64.length > 500_000 || !BASE64_RE.test(b64)) {
+    return null;
+  }
+  const labelSub = findExtension(ext, "label");
+  const descSub = findExtension(ext, "description");
+  return {
+    dataUri: `data:${ct};base64,${b64}`,
+    label: typeof labelSub?.valueString === "string" ? labelSub.valueString.trim() : "",
+    description: typeof descSub?.valueString === "string" ? descSub.valueString.trim() : "",
+  };
+}
+
+function extractFamilyRoster(cov: any): FamilyRosterMember[] {
+  if (!Array.isArray(cov?.extension)) return [];
+  const out: FamilyRosterMember[] = [];
+  for (const ext of cov.extension) {
+    if (typeof ext?.url !== "string" || !ext.url.endsWith("C4DIC-PlanBeneficiaries-extension")) continue;
+    const idSub = findExtension(ext, "memberId");
+    const nameSub = findExtension(ext, "name");
+    const memberId = String(idSub?.valueString ?? idSub?.valueId ?? "").trim();
+    const name = formatPersonName(nameSub?.valueHumanName ?? nameSub?.valueString ?? "");
+    if (memberId || name) {
+      out.push({ memberId, name });
+    }
+  }
+  return out;
+}
+
 function contactPurposeLabel(code: string, sys: ContactEntry["system"]): string {
   const map: Record<string, string> = {
     PATINF: sys === "url" ? "Member Portal / Website" : "Member Services",
     provider: "Provider Services",
     pharma: "Pharmacy Help Desk",
-    rxmailorder: "Mail Order Pharmacy",
+    rxmailorder: sys === "url" ? "Mail Order Pharmacy Portal" : "Mail Order Pharmacy",
     "behavioral-health": "Behavioral Health",
-    virtual: "24/7 Nurse Line / Virtual Care",
+    virtual: sys === "url" ? "Virtual Care Portal" : "24/7 Nurse Line / Virtual Care",
     PAYOR: "Claims / Payor",
     "member-services": "Member Services",
     "provider-services": "Provider Services",
@@ -153,8 +259,10 @@ function contactPurposeLabel(code: string, sys: ContactEntry["system"]): string 
 
 function benefitCategoryFor(key: string): BenefitRow["category"] {
   if (/deductible|oop-max|maxoutofpocket|inded|outded|inmax|outmax/.test(key)) return "Plan Limit";
-  if (/rx|pharmacy|drug|generic|preferred-brand|specialty/.test(key)) return "Pharmacy";
-  if (/pcp|gpvisit|specialist|spvisit|urgent|er|emergency|inpatient|inpthosp|preventive|mental/.test(key)) return "Medical";
+  if (/rx|pharmacy|drug|generic|preferred-brand|specialty|prescription/.test(key)) return "Pharmacy";
+  if (/pcp|gpvisit|specialist|spvisit|urgent|er|emergency|inpatient|inpthosp|preventive|mental|lab|imaging|virtual|telehealth/.test(key)) {
+    return "Medical";
+  }
   return "Other";
 }
 
@@ -165,6 +273,9 @@ function parseC4dicCopayKey(codings: { system: string; code: string; display: st
 } {
   const shc2 = codings.find((c) => c.system.includes("insurance-benefit-type"));
   const c4dic = codings.find((c) => c.system.includes("C4DICExtendedCopayTypeCS"));
+  const copay = codings.find((c) => c.system.includes("coverage-copay-type"));
+  const drugTier = codings.find((c) => c.system.includes("DrugTierCS"));
+
   let netHint: "in-network" | "out-of-network" | null = null;
   if (c4dic) {
     if (c4dic.code.includes("Out")) netHint = "out-of-network";
@@ -183,8 +294,37 @@ function parseC4dicCopayKey(codings: { system: string; code: string; display: st
       IndOutMax: { key: "oop-max-ind", label: "Individual Out-of-Pocket Maximum" },
       FamInMax: { key: "oop-max-fam", label: "Family Out-of-Pocket Maximum" },
       FamOutMax: { key: "oop-max-fam", label: "Family Out-of-Pocket Maximum" },
+      IndRxInDed: { key: "deductible-rx-ind", label: "Individual Pharmacy Deductible" },
+      IndRxOutDed: { key: "deductible-rx-ind", label: "Individual Pharmacy Deductible" },
+      FamRxInDed: { key: "deductible-rx-fam", label: "Family Pharmacy Deductible" },
+      FamRxOutDed: { key: "deductible-rx-fam", label: "Family Pharmacy Deductible" },
+      IndRxInMax: { key: "oop-max-rx-ind", label: "Individual Pharmacy Out-of-Pocket Maximum" },
+      IndRxOutMax: { key: "oop-max-rx-ind", label: "Individual Pharmacy Out-of-Pocket Maximum" },
+      FamRxInMax: { key: "oop-max-rx-fam", label: "Family Pharmacy Out-of-Pocket Maximum" },
+      FamRxOutMax: { key: "oop-max-rx-fam", label: "Family Pharmacy Out-of-Pocket Maximum" },
+      rx: { key: "rx-tiers", label: text || "Prescription Drug Tiers" },
     };
     const m = map[c4dic.code];
+    if (m) return { key: m.key, label: m.label, netHint };
+  }
+  if (copay) {
+    const copayMap: Record<string, { key: string; label: string }> = {
+      gpvisit: { key: "pcp", label: "Primary Care Visit" },
+      spvisit: { key: "specialist", label: "Specialist Visit" },
+      urgentcare: { key: "urgent-care", label: "Urgent Care" },
+      emergency: { key: "er", label: "Emergency Room" },
+      inpthosp: { key: "inpatient", label: "Inpatient Hospital" },
+    };
+    const m = copayMap[copay.code];
+    if (m) return { key: m.key, label: m.label, netHint };
+  }
+  if (drugTier) {
+    const tierMap: Record<string, { key: string; label: string }> = {
+      generic: { key: "generic-rx", label: "Generic Rx" },
+      "preferred-brand": { key: "preferred-rx", label: "Preferred Brand Rx" },
+      specialty: { key: "specialty-rx", label: "Specialty Rx" },
+    };
+    const m = tierMap[drugTier.code];
     if (m) return { key: m.key, label: m.label, netHint };
   }
   const c0 = codings[0];
@@ -196,7 +336,7 @@ function parseC4dicCopayKey(codings: { system: string; code: string; display: st
 function formatPlanCostCell(item: any): CostCell {
   const kind = codingsOf(item?.type)[0]?.code ?? "";
   const qualifiers: any[] = Array.isArray(item?.qualifiers) ? item.qualifiers : [];
-  const note = String(qualifiers[0]?.text ?? "");
+  const note = String(qualifiers[0]?.text ?? ccLabel(qualifiers[0], ""));
 
   if (kind === "no-charge") {
     return { formatted: "$0 (No charge)", dollars: 0, note };
@@ -222,17 +362,17 @@ function formatPlanCostCell(item: any): CostCell {
 function formatCoverageCostCell(item: any): CostCell {
   const vm = item?.valueMoney;
   if (vm) {
-    if (isFiniteNum(vm.value)) {
-      return { formatted: fmtUsd(vm.value), dollars: vm.value, note: "" };
-    }
     const costStrExt = findExtension(vm, "C4DIC-BeneficiaryCostString-extension");
-    if (typeof costStrExt?.valueString === "string" && costStrExt.valueString.trim()) {
-      const raw = costStrExt.valueString.trim();
-      const semi = raw.indexOf("; ");
+    const costStr = typeof costStrExt?.valueString === "string" ? costStrExt.valueString.trim() : "";
+    if (isFiniteNum(vm.value)) {
+      return { formatted: fmtUsd(vm.value), dollars: vm.value, note: costStr };
+    }
+    if (costStr) {
+      const semi = costStr.indexOf("; ");
       if (semi > 0) {
-        return { formatted: raw.slice(0, semi), dollars: null, note: raw.slice(semi + 2) };
+        return { formatted: costStr.slice(0, semi), dollars: null, note: costStr.slice(semi + 2) };
       }
-      return { formatted: raw, dollars: null, note: "" };
+      return { formatted: costStr, dollars: null, note: "" };
     }
   }
   if (isFiniteNum(item?.valueQuantity?.value)) {
@@ -261,13 +401,19 @@ function parseBundle(bundle: any): InsuranceModel {
   let coverageStatus = "";
   let planType = "";
   let planName = "";
+  let planCode = "";
   let groupNumber = "";
   let groupName = "";
+  let divisionCode = "";
+  let divisionName = "";
+  let networkCode = "";
+  let networkName = "";
   let subscriberId = "";
   let subscriberName = "";
   let relationship = "";
   let periodStart = "";
   let periodEnd = "";
+  let cardIssueDate = "";
   let pbmName = "";
   let rxBin = "";
   let rxPcn = "";
@@ -276,6 +422,12 @@ function parseBundle(bundle: any): InsuranceModel {
   let pcpName = "";
   let pcpPhone = "";
   let cardNote = "";
+  let colorPalette: CardColorPalette | null = null;
+  let logoImage: CardImageAsset | null = null;
+  let supportingImage: CardImageAsset | null = null;
+  let barcodeImage: CardImageAsset | null = null;
+  const familyRoster: FamilyRosterMember[] = [];
+  const planRules: PlanRuleItem[] = [];
 
   const benefitMap = new Map<string, BenefitRow>();
   const ensureBenefit = (key: string, label: string, catHint?: BenefitRow["category"]): BenefitRow => {
@@ -294,25 +446,35 @@ function parseBundle(bundle: any): InsuranceModel {
     return row;
   };
 
-  // First pass: Patient, Organization, RelatedPerson, Practitioner, InsurancePlan
-  for (const r of resources) {
-    if (r.resourceType === "Patient") {
-      if (!memberName) memberName = formatPersonName(r);
-      if (!birthDate && r.birthDate) birthDate = String(r.birthDate);
-      if (!gender && r.gender) gender = String(r.gender);
-      const ids: any[] = Array.isArray(r.identifier) ? r.identifier : [];
-      const mb = ids.find((id) => codingsOf(id?.type).some((c) => c.code === "MB")) ?? ids[0];
-      if (mb?.value && !memberId) memberId = String(mb.value);
+  // Identify the beneficiary Patient from Coverage first (so multi-Patient C4DIC Bundles pick the cardholder)
+  const firstCoverage = resources.find((r) => r.resourceType === "Coverage");
+  const beneficiaryPatient = firstCoverage ? resolveRef(byRef, firstCoverage.beneficiary, firstCoverage) : null;
+  const primaryPatient =
+    beneficiaryPatient?.resourceType === "Patient"
+      ? beneficiaryPatient
+      : resources.find((r) => r.resourceType === "Patient") ?? null;
 
-      const gps: any[] = Array.isArray(r.generalPractitioner) ? r.generalPractitioner : [];
-      for (const gp of gps) {
-        const prac = resolveRef(byRef, gp, r);
-        if (prac?.resourceType === "Practitioner") {
-          if (!pcpName) pcpName = formatPersonName(prac);
-          if (!pcpPhone) pcpPhone = extractPhone(prac);
-        }
+  if (primaryPatient) {
+    memberName = formatPersonName(primaryPatient);
+    if (primaryPatient.birthDate) birthDate = String(primaryPatient.birthDate);
+    if (primaryPatient.gender) gender = String(primaryPatient.gender);
+    const ids: any[] = Array.isArray(primaryPatient.identifier) ? primaryPatient.identifier : [];
+    const mb = ids.find((id) => codingsOf(id?.type).some((c) => c.code === "MB")) ?? ids[0];
+    if (mb?.value) memberId = String(mb.value);
+
+    const gps: any[] = Array.isArray(primaryPatient.generalPractitioner) ? primaryPatient.generalPractitioner : [];
+    for (const gp of gps) {
+      const prac = resolveRef(byRef, gp, primaryPatient);
+      if (prac?.resourceType === "Practitioner") {
+        if (!pcpName) pcpName = formatPersonName(prac);
+        if (!pcpPhone) pcpPhone = extractPhone(prac);
       }
-    } else if (r.resourceType === "Organization") {
+    }
+  }
+
+  // First pass: Organization & InsurancePlan
+  for (const r of resources) {
+    if (r.resourceType === "Organization") {
       if (r.name && !payerName) payerName = String(r.name);
       const ids: any[] = Array.isArray(r.identifier) ? r.identifier : [];
       const pid = ids.find((id) => codingsOf(id?.type).some((c) => c.code === "payerid")) ?? ids[0];
@@ -360,6 +522,19 @@ function parseBundle(bundle: any): InsuranceModel {
       if (!periodStart && r.period?.start) periodStart = String(r.period.start).slice(0, 10);
       if (!periodEnd && r.period?.end) periodEnd = String(r.period.end).slice(0, 10);
 
+      // Extract SBC coverage benefit rules & exclusions if present
+      const covList: any[] = Array.isArray(r.coverage) ? r.coverage : [];
+      for (const cv of covList) {
+        const cvBens: any[] = Array.isArray(cv?.benefit) ? cv.benefit : [];
+        for (const b of cvBens) {
+          const title = ccLabel(b?.type);
+          const req = typeof b?.requirement === "string" ? b.requirement.trim() : "";
+          if (title && req) {
+            planRules.push({ title, requirement: req });
+          }
+        }
+      }
+
       const p0 = Array.isArray(r.plan) ? r.plan[0] : null;
       if (p0) {
         const genCosts: any[] = Array.isArray(p0.generalCost) ? p0.generalCost : [];
@@ -400,7 +575,7 @@ function parseBundle(bundle: any): InsuranceModel {
     }
   }
 
-  // Second pass: Coverage (populates header + fills any costToBeneficiary not already covered by InsurancePlan)
+  // Second pass: Coverage (populates header, C4DIC extensions, and fills any costToBeneficiary not already covered by InsurancePlan)
   for (const r of resources) {
     if (r.resourceType !== "Coverage") continue;
     if (r.status) coverageStatus = String(r.status);
@@ -419,8 +594,16 @@ function parseBundle(bundle: any): InsuranceModel {
     }
 
     const subRes = resolveRef(byRef, r.subscriber, r);
-    if (subRes?.resourceType === "RelatedPerson" && !subscriberName) {
-      subscriberName = formatPersonName(subRes);
+    if (!subscriberName && subRes) {
+      if (subRes.resourceType === "RelatedPerson") {
+        subscriberName = formatPersonName(subRes);
+      } else if (subRes.resourceType === "Patient" && subRes !== primaryPatient) {
+        subscriberName = formatPersonName(subRes);
+      }
+    }
+    if (!subscriberName && typeof r.subscriber?.display === "string" && r.subscriber.display.trim()) {
+      const subDisp = r.subscriber.display.trim();
+      if (subDisp !== memberName) subscriberName = subDisp;
     }
 
     const relLabel = ccLabel(r.relationship);
@@ -428,24 +611,47 @@ function parseBundle(bundle: any): InsuranceModel {
     if (r.period?.start) periodStart = String(r.period.start).slice(0, 10);
     if (r.period?.end) periodEnd = String(r.period.end).slice(0, 10);
 
-    // Official C4DIC-AdditionalCardInformation-extension
+    // Official C4DIC extensions
     const addlExt = findExtension(r, "C4DIC-AdditionalCardInformation-extension");
     if (addlExt?.valueAnnotation?.text && !cardNote) {
       cardNote = String(addlExt.valueAnnotation.text);
+    }
+    const issueExt = findExtension(r, "C4DIC-CardIssueDate-extension");
+    if (typeof issueExt?.valueDate === "string" && !cardIssueDate) {
+      cardIssueDate = issueExt.valueDate.slice(0, 10);
+    }
+    if (!colorPalette) colorPalette = extractColorPalette(r);
+    if (!logoImage) logoImage = extractSafeCardImage(r, "C4DIC-Logo-extension");
+    if (!supportingImage) supportingImage = extractSafeCardImage(r, "C4DIC-SupportingImage-extension");
+    if (!barcodeImage) barcodeImage = extractSafeCardImage(r, "C4DIC-Barcode-extension");
+    if (familyRoster.length === 0) {
+      familyRoster.push(...extractFamilyRoster(r));
     }
 
     const classes: any[] = Array.isArray(r.class) ? r.class : [];
     for (const cl of classes) {
       const cCode = codingsOf(cl?.type)[0]?.code?.toLowerCase() ?? "";
       const val = String(cl?.value ?? "");
+      const nm = typeof cl?.name === "string" ? cl.name.trim() : "";
       if (cCode === "group") {
         groupNumber = val;
-        if (cl?.name) groupName = String(cl.name);
+        if (nm) groupName = nm;
       } else if (cCode === "plan") {
-        planName = val || String(cl?.name ?? "");
+        if (nm) {
+          planName = nm;
+          if (val && val !== nm) planCode = val;
+        } else if (val) {
+          planName = val;
+        }
+      } else if (cCode === "division") {
+        divisionCode = val;
+        if (nm) divisionName = nm;
+      } else if (cCode === "network") {
+        networkCode = val;
+        if (nm) networkName = nm;
       } else if (cCode === "rxbin") {
         rxBin = val;
-        if (cl?.name && !pbmName) pbmName = String(cl.name);
+        if (nm && !pbmName) pbmName = nm;
       } else if (cCode === "rxpcn") {
         rxPcn = val;
       } else if (cCode === "rxgroup") {
@@ -484,13 +690,19 @@ function parseBundle(bundle: any): InsuranceModel {
     coverageStatus,
     planType,
     planName,
+    planCode,
     groupNumber,
     groupName,
+    divisionCode,
+    divisionName,
+    networkCode,
+    networkName,
     subscriberId,
     subscriberName,
     relationship,
     periodStart,
     periodEnd,
+    cardIssueDate,
     pbmName,
     rxBin,
     rxPcn,
@@ -499,6 +711,12 @@ function parseBundle(bundle: any): InsuranceModel {
     pcpName,
     pcpPhone,
     cardNote,
+    colorPalette,
+    logoImage,
+    supportingImage,
+    barcodeImage,
+    familyRoster,
+    planRules,
     benefits,
   };
 }
@@ -519,8 +737,8 @@ function buildLimitsSvg(benefits: BenefitRow[]): string {
 
   const W = 680;
   const rowH = 44;
-  const padL = 175;
-  const padR = 88;
+  const padL = 205;
+  const padR = 92;
   const padT = 26;
   const padB = 22;
   const plotW = W - padL - padR;
@@ -539,7 +757,8 @@ function buildLimitsSvg(benefits: BenefitRow[]): string {
       const y = padT + idx * rowH;
       const inD = l.inNetwork?.dollars;
       const oonD = l.outOfNetwork?.dollars;
-      let bars = `<text x="${padL - 10}" y="${y + 18}" text-anchor="end" font-size="11.5" font-weight="600" fill="#1F2933" font-family="var(--font-sans, sans-serif)">${esc(l.label)}</text>`;
+      const axisLabel = l.label.length > 28 ? l.label.replace(/Out-of-Pocket Maximum/i, "OOP Max") : l.label;
+      let bars = `<text x="${padL - 10}" y="${y + 18}" text-anchor="end" font-size="11" font-weight="600" fill="#1F2933" font-family="var(--font-sans, sans-serif)">${esc(axisLabel)}</text>`;
       if (inD != null) {
         const w = xW(inD);
         bars += `<rect x="${padL}" y="${y + 4}" width="${w.toFixed(1)}" height="12" rx="2" fill="#0E6FB8"/>`;
@@ -577,12 +796,15 @@ function buildLimitsSvg(benefits: BenefitRow[]): string {
 /* ---------- Scoped Styles (.ins-*) ---------- */
 
 const CSS = `
-.ins-wallet { margin: var(--space-3) 0; border: 1.5px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; box-shadow: var(--shadow-md); }
-.ins-wallet-bar { padding: var(--space-3) var(--space-4); background: var(--brand-ink); color: var(--on-brand); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); }
-.ins-wallet-payer { font-size: var(--fs-lg); font-weight: 800; letter-spacing: -0.01em; margin: 0; color: #fff; }
-.ins-wallet-plan { font-size: var(--fs-sm); color: rgba(255,255,255,0.9); margin: 2px 0 0; }
+.ins-wallet { margin: var(--space-3) 0; border: 1.5px solid var(--ins-accent, var(--border-strong)); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; box-shadow: var(--shadow-md); }
+.ins-wallet-bar { padding: var(--space-3) var(--space-4); background: var(--ins-bar-bg, var(--brand-ink)); color: var(--ins-bar-fg, var(--on-brand)); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); border-bottom: 3px solid var(--ins-bar-hl, transparent); }
+.ins-wallet-brand { display: flex; align-items: center; gap: var(--space-3); min-width: 0; flex: 1 1 12rem; }
+.ins-wallet-logo { width: 46px; height: 46px; border-radius: 10px; object-fit: contain; flex: 0 0 auto; background: rgba(255,255,255,0.12); padding: 2px; }
+.ins-wallet-brand-text { min-width: 0; }
+.ins-wallet-payer { font-size: var(--fs-lg); font-weight: 800; letter-spacing: -0.01em; margin: 0; color: var(--ins-bar-fg, #fff); overflow-wrap: anywhere; }
+.ins-wallet-plan { font-size: var(--fs-sm); color: var(--ins-bar-fg, #fff); opacity: 0.9; margin: 2px 0 0; overflow-wrap: anywhere; }
 .ins-wallet-badges { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.ins-wbadge { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 700; background: rgba(255,255,255,0.18); color: #fff; border: 1px solid rgba(255,255,255,0.4); }
+.ins-wbadge { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 700; background: rgba(255,255,255,0.18); color: var(--ins-bar-fg, #fff); border: 1px solid rgba(255,255,255,0.4); }
 .ins-wbadge-active { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
 .ins-wbadge-cancel { background: #fee2e2; color: #7f1d1d; border-color: #fca5a5; }
 
@@ -599,14 +821,31 @@ const CSS = `
 .ins-rx-cell .k { display: block; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-3); }
 .ins-rx-cell .v { display: block; font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 800; color: var(--fg-1); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
+.ins-art-strip { padding: var(--space-3) var(--space-4); background: var(--surface); border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.ins-art-item { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; }
+.ins-art-barcode img { display: block; max-width: 100%; width: auto; max-height: 64px; height: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; padding: 2px; }
+.ins-art-support img { display: block; max-width: 100%; width: auto; max-height: 54px; height: auto; border-radius: var(--radius-sm); }
+.ins-art-cap { font-size: var(--fs-xs); color: var(--fg-2); overflow-wrap: anywhere; }
+
+.ins-roster-strip { padding: var(--space-3) var(--space-4); background: var(--ins-hl-tint, var(--bg-alt)); border-top: 1px solid var(--border); }
+.ins-roster-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--space-2); }
+.ins-roster-card { padding: var(--space-2) var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 0; }
+.ins-roster-self { border-color: var(--brand-ink); box-shadow: inset 3px 0 0 var(--brand-ink); }
+.ins-roster-name { display: block; font-weight: 700; font-size: var(--fs-sm); color: var(--fg-1); overflow-wrap: anywhere; }
+.ins-roster-id { display: block; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--fg-2); margin-top: 2px; overflow-wrap: anywhere; }
+
+.ins-note-lines { margin: 4px 0 0; }
+.ins-note-lines p { margin: 0 0 6px; line-height: 1.45; }
+.ins-note-lines p:last-child { margin-bottom: 0; }
+
 .ins-chart-title { font-size: var(--fs-sm); font-weight: 700; color: var(--fg-1); }
 .ins-chart-leg { font-size: var(--fs-xs); color: var(--fg-2); display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .ins-sw-in { display: inline-block; width: 10px; height: 10px; background: #0E6FB8; border-radius: 2px; }
 .ins-sw-oon { display: inline-block; width: 10px; height: 10px; background: repeating-linear-gradient(45deg, #e2e8f0 0 2px, #475569 2px 3.5px); border: 1px solid #475569; border-radius: 2px; }
 .ins-chart svg { display: block; width: 100%; height: auto; }
 
-.ins-val-in { font-family: var(--font-mono); font-weight: 700; color: var(--brand-ink); font-variant-numeric: tabular-nums; }
-.ins-val-oon { font-family: var(--font-mono); font-weight: 600; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.ins-val-in { font-family: var(--font-mono); font-weight: 700; color: var(--brand-ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ins-val-oon { font-family: var(--font-mono); font-weight: 600; color: var(--fg-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ins-nr { color: var(--fg-3); font-style: italic; }
 
 .ins-contact-k { display: block; font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-3); margin-bottom: 4px; }
@@ -644,7 +883,17 @@ export const renderInsuranceCard: CodecRenderer = (ctx: RenderContext): Rendered
     ? `<div class="callout-banner callout-danger" role="alert"><strong>⚠ COVERAGE CANCELLED / INACTIVE</strong> — Verify current insurance eligibility before billing or dispensing.</div>`
     : "";
 
-  // Wallet Card Hero + Pharmacy Routing Strip
+  // Branded C4DIC Color Palette CSS custom properties (strictly validated #RRGGBB hex)
+  const paletteVars: string[] = [];
+  if (m.colorPalette?.background) {
+    paletteVars.push(`--ins-bar-bg:${m.colorPalette.background}`);
+    paletteVars.push(`--ins-accent:${m.colorPalette.background}`);
+  }
+  if (m.colorPalette?.foreground) paletteVars.push(`--ins-bar-fg:${m.colorPalette.foreground}`);
+  if (m.colorPalette?.highlight) paletteVars.push(`--ins-bar-hl:${m.colorPalette.highlight}`);
+  const walletStyleAttr = paletteVars.length > 0 ? ` style="${paletteVars.join(";")}"` : "";
+
+  // Wallet Card Hero + Pharmacy Routing Strip + Optional C4DIC Artwork & Family Roster
   const effSpan = m.periodStart
     ? m.periodEnd
       ? `${fmtDate(m.periodStart)} – ${fmtDate(m.periodEnd)}`
@@ -657,6 +906,10 @@ export const renderInsuranceCard: CodecRenderer = (ctx: RenderContext): Rendered
     : m.pcpPhone
       ? `${pcpTelHref ? `<a href="${esc(pcpTelHref)}">☎ ${esc(m.pcpPhone)}</a>` : esc(m.pcpPhone)}`
       : "";
+
+  const logoHtml = m.logoImage
+    ? `<img class="ins-wallet-logo" src="${m.logoImage.dataUri}" alt="${esc(m.logoImage.label || m.payerName || "Payer logo")}" loading="lazy"/>`
+    : "";
 
   const hasRx = Boolean(m.rxBin || m.rxPcn || m.rxGroup || m.rxId || m.pbmName);
   const rxStripHtml = `<div class="ins-rx-strip">
@@ -673,15 +926,62 @@ export const renderInsuranceCard: CodecRenderer = (ctx: RenderContext): Rendered
   }
 </div>`;
 
-  const walletHtml = `<div class="ins-wallet" id="ins-card">
+  // Optional C4DIC Barcode & Supporting Image Strip
+  const artItems: string[] = [];
+  if (m.barcodeImage) {
+    const cap = m.barcodeImage.label || "Member ID Barcode";
+    artItems.push(
+      `<div class="ins-art-item ins-art-barcode"><img src="${m.barcodeImage.dataUri}" alt="${esc(cap)}" loading="lazy"/><span class="ins-art-cap"><strong>${esc(cap)}</strong>${m.barcodeImage.description ? ` — ${esc(m.barcodeImage.description)}` : ""}</span></div>`,
+    );
+  }
+  if (m.supportingImage) {
+    const cap = m.supportingImage.label || "Network Emblem";
+    artItems.push(
+      `<div class="ins-art-item ins-art-support"><img src="${m.supportingImage.dataUri}" alt="${esc(cap)}" loading="lazy"/><span class="ins-art-cap"><strong>${esc(cap)}</strong>${m.supportingImage.description ? ` — ${esc(m.supportingImage.description)}` : ""}</span></div>`,
+    );
+  }
+  const artStripHtml = artItems.length > 0 ? `<div class="ins-art-strip">${artItems.join("\n")}</div>` : "";
+
+  // Optional C4DIC Family Roster (C4DIC-PlanBeneficiaries-extension)
+  const rosterHtml =
+    m.familyRoster.length > 0
+      ? `<div class="ins-roster-strip">
+  <p class="ins-rx-title"><span>Covered Plan Beneficiaries (${m.familyRoster.length})</span><span>Family Roster</span></p>
+  <div class="ins-roster-grid">
+    ${m.familyRoster
+      .map((fm) => {
+        const isSelf = Boolean(m.memberId && fm.memberId && fm.memberId === m.memberId);
+        return `<div class="ins-roster-card${isSelf ? " ins-roster-self" : ""}"><span class="ins-roster-name">${esc(fm.name || "Covered Member")}${isSelf ? " (Cardholder)" : ""}</span>${fm.memberId ? `<span class="ins-roster-id">${esc(fm.memberId)}</span>` : ""}</div>`;
+      })
+      .join("\n    ")}
+  </div>
+</div>`
+      : "";
+
+  const networkVal = m.networkName
+    ? `${esc(m.networkName)}${m.networkCode ? `<span class="sub mono">${esc(m.networkCode)}</span>` : ""}`
+    : m.networkCode
+      ? `<span class="mono">${esc(m.networkCode)}</span>`
+      : "";
+  const divisionVal = m.divisionCode
+    ? `<span class="mono">${esc(m.divisionCode)}</span>${m.divisionName ? `<span class="sub">${esc(m.divisionName)}</span>` : ""}`
+    : m.divisionName
+      ? esc(m.divisionName)
+      : "";
+
+  const walletHtml = `<div class="ins-wallet" id="ins-card"${walletStyleAttr}>
   <div class="ins-wallet-bar">
-    <div>
-      <p class="ins-wallet-payer">${esc(m.payerName || "Health Plan")}</p>
-      ${m.planName ? `<p class="ins-wallet-plan">${esc(m.planName)}</p>` : ""}
+    <div class="ins-wallet-brand">
+      ${logoHtml}
+      <div class="ins-wallet-brand-text">
+        <p class="ins-wallet-payer">${esc(m.payerName || "Health Plan")}</p>
+        ${m.planName ? `<p class="ins-wallet-plan">${esc(m.planName)}${m.planCode ? ` · <span class="mono">${esc(m.planCode)}</span>` : ""}</p>` : ""}
+      </div>
     </div>
     <div class="ins-wallet-badges">
       ${m.planType ? `<span class="ins-wbadge">${esc(m.planType)}</span>` : ""}
       ${m.payerId ? `<span class="ins-wbadge mono">Payer ID ${esc(m.payerId)}</span>` : ""}
+      ${m.divisionCode ? `<span class="ins-wbadge mono">Div ${esc(m.divisionCode)}</span>` : ""}
       <span class="ins-wbadge ${isCancelled ? "ins-wbadge-cancel" : "ins-wbadge-active"}">${isCancelled ? "⚠ Cancelled" : "✓ Active"}</span>
     </div>
   </div>
@@ -689,16 +989,28 @@ export const renderInsuranceCard: CodecRenderer = (ctx: RenderContext): Rendered
     <div class="kv-item"><span class="k">Member Name</span><span class="v">${esc(m.memberName || "Not recorded")}</span>${m.relationship ? `<span class="sub">${esc(m.relationship)}</span>` : ""}</div>
     <div class="kv-item"><span class="k">Member ID</span><span class="v mono">${esc(m.memberId || m.subscriberId || "Not recorded")}</span>${m.subscriberId && m.subscriberId !== m.memberId ? `<span class="sub mono">Subscriber ID: ${esc(m.subscriberId)}</span>` : ""}</div>
     <div class="kv-item"><span class="k">Group Number</span><span class="v mono">${esc(m.groupNumber || "Not recorded")}</span>${m.groupName ? `<span class="sub">${esc(m.groupName)}</span>` : ""}</div>
-    <div class="kv-item"><span class="k">Coverage Period</span><span class="v mono">${esc(effSpan)}</span></div>
+    <div class="kv-item"><span class="k">Coverage Period</span><span class="v mono">${esc(effSpan)}</span>${m.cardIssueDate ? `<span class="sub">Card issued ${esc(fmtDate(m.cardIssueDate))}</span>` : ""}</div>
     ${m.subscriberName ? `<div class="kv-item"><span class="k">Policy Subscriber</span><span class="v">${esc(m.subscriberName)}</span></div>` : ""}
     ${pcpValHtml ? `<div class="kv-item"><span class="k">Primary Care Provider (PCP)</span><span class="v">${pcpValHtml}</span></div>` : ""}
+    ${networkVal ? `<div class="kv-item"><span class="k">Plan Network</span><span class="v">${networkVal}</span></div>` : ""}
+    ${divisionVal ? `<div class="kv-item"><span class="k">Plan Division</span><span class="v">${divisionVal}</span></div>` : ""}
   </div>
   ${rxStripHtml}
+  ${artStripHtml}
+  ${rosterHtml}
 </div>`;
 
-  const noteHtml = m.cardNote
-    ? `<div class="notice"><strong>Plan Note:</strong> ${esc(m.cardNote)}</div>`
-    : "";
+  // Back-of-Card Information (preserve newlines safely via esc())
+  const noteLines = m.cardNote
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const noteHtml =
+    noteLines.length > 1
+      ? `<div class="notice"><strong>Back-of-Card &amp; Plan Notices:</strong><div class="ins-note-lines">${noteLines.map((l) => `<p>${esc(l)}</p>`).join("")}</div></div>`
+      : noteLines.length === 1
+        ? `<div class="notice"><strong>Plan Note:</strong> ${esc(noteLines[0])}</div>`
+        : "";
 
   // Summary KPIs (Deductible / OOP Max / Cost Items / QR Size)
   const dedInd = m.benefits.find((b) => b.key === "deductible-ind" || b.key === "deductible");
@@ -766,6 +1078,17 @@ ${
 }
 </section>`;
 
+  // Optional SBC Coverage Rules & Plan Exclusions (from InsurancePlan.coverage[].benefit[])
+  const rulesHtml =
+    m.planRules.length > 0
+      ? `<section id="ins-sbc-rules">
+<h2>Summary of Benefits &amp; Coverage (SBC) Rules &amp; Exclusions</h2>
+<dl class="facts">
+  ${m.planRules.map((pr) => `<div><dt>${esc(pr.title)}</dt><dd>${esc(pr.requirement)}</dd></div>`).join("\n  ")}
+</dl>
+</section>`
+      : "";
+
   // Payer Contact Directory & Claims Address
   const contactCards = m.contacts
     .map((c) => {
@@ -792,7 +1115,7 @@ ${m.contacts.length > 0 ? `<div class="kv-grid">${contactCards}</div>` : `<p cla
 </dl>
 </section>`;
 
-  const html = `${headerHtml}\n${alertHtml}\n${walletHtml}\n${noteHtml}\n${kpiHtml}\n${benefitsHtml}\n${contactsHtml}`;
+  const html = `${headerHtml}\n${alertHtml}\n${walletHtml}\n${noteHtml}\n${kpiHtml}\n${benefitsHtml}\n${rulesHtml}\n${contactsHtml}`;
 
   return {
     html,

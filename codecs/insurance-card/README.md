@@ -26,7 +26,7 @@
 | Canonical | `true` |
 | FHIR version / Bundle type | `4.0.1` / `collection` |
 | ABI | `0.2` (codec version `0.1.0`) |
-| Samples | `4` |
+| Samples | `5` |
 <!-- /gen -->
 
 The Rust core (`insurance_card_core`) is `#![no_std]` and `#![forbid(unsafe_code)]`, with zero floating-point instructions, zero host imports, and a link-time zero-panic guard.
@@ -49,6 +49,7 @@ Four showcase sample records live in [`examples/`](./examples/):
 <!-- gen:sizes:insurance-card -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
+| `c4dic-hybrid-shl` | 6 | 21,383 | 2,807 | Version 40-L | 519 | 554 | 38.6× | Version 17-L / Version 19-M |
 | `family-ppo-full` | 5 | 19,999 | 2,603 | Version 38-L | 387 | 422 | 47.4× | Version 15-L / Version 17-M |
 | `hdhp-hsa-individual` | 4 | 12,838 | 1,908 | Version 33-L | 235 | 270 | 47.5× | Version 11-L / Version 13-M |
 | `medicare-advantage-hmo` | 5 | 12,208 | 1,934 | Version 33-L | 244 | 279 | 43.8× | Version 11-L / Version 13-M |

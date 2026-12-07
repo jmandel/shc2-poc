@@ -124,10 +124,11 @@ const DOMAIN_EXT_PICKS: {
   },
   {
     codecName: "insurance-card",
-    sampleName: "medicare-advantage-hmo",
-    title: "Medicare Advantage HMO Insurance Card",
-    subtitle: "CARIN C4DIC coverage with PCP assignment, Part D RxBIN/PCN routing, and copays.",
-    offlineSummary: "Medicare Advantage HMO coverage card",
+    sampleName: "c4dic-hybrid-shl",
+    title: "CARIN Digital Insurance Card (Family PPO)",
+    subtitle: "Offline QR summary with member/RxBIN routing and 16 benefit tiers, paired with a full CARIN C4DIC linked card.",
+    offlineSummary: "CARIN C4DIC Family PPO summary",
+    defaultShlTargetId: "insurance-c4dic-full",
   },
   {
     codecName: "eye-exam",
@@ -373,6 +374,20 @@ export async function buildCompose(ctx?: ComposeBuildContext): Promise<void> {
         remoteCodecName: "ips-full",
         targetEntries: sample.entries,
         targetFhirBytes: sample.bundleBytes,
+      };
+    }
+    if (id === "insurance-c4dic-full") {
+      const c4dicRawText = readFileSync(new URL("../site/demo-c4dic-full-bundle.json", import.meta.url), "utf8");
+      const c4dicBundle = JSON.parse(c4dicRawText);
+      const fullJsonBytes = Buffer.byteLength(c4dicRawText, "utf8");
+      const fullEntries = Array.isArray(c4dicBundle.entry) ? c4dicBundle.entry.length : 0;
+      const encRemote = (await encodeCodec(fhirGenericMod, { bundle: c4dicBundle })).bytes;
+      const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
+      return {
+        remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
+        remoteCodecName: "fhir-generic",
+        targetEntries: fullEntries,
+        targetFhirBytes: fullJsonBytes,
       };
     }
     throw new Error(`Unknown linked-record target: ${id}`);

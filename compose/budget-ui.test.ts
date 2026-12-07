@@ -8,7 +8,7 @@ import {
   getBudgetStepsForCodec,
   hasBudgetSteps,
 } from "./src/budget-ui.ts";
-import { detectFromBundleMatch, selectPrimaryComposition } from "./src/pipeline.ts";
+import { detectFromBundleMatch, FROM_BUNDLE_PROCESSORS, selectPrimaryComposition } from "./src/pipeline.ts";
 import { DOMAIN_PRESETS, FHIR_GENERIC_WASM_SHA256, GENERIC_PRESETS } from "./src/generated/presets.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import { pack } from "../src/card.ts";
@@ -318,6 +318,25 @@ describe("compose pipeline detectFromBundleMatch", () => {
     },
     subject: { reference: "Patient/pat-1" },
   };
+
+  test("registers all 14 closed-profile codecs in FROM_BUNDLE_PROCESSORS", () => {
+    expect(FROM_BUNDLE_PROCESSORS.map((p) => p.codecName).sort()).toEqual([
+      "adi-polst",
+      "bp-smbp",
+      "cgm-agp",
+      "cied-implant",
+      "cycle-log",
+      "dental-chart",
+      "ecg-strip",
+      "eye-exam",
+      "genetic-pedigree",
+      "growth-chart",
+      "insurance-card",
+      "ips-full",
+      "oncology-mcode",
+      "pgx-cpic",
+    ]);
+  });
 
   test("matches single-patient IPS Bundle for ips-full projection", () => {
     const bundle = {

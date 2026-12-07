@@ -716,8 +716,8 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       }
     }
 
-    // All 5 shlTargets export remoteInnerB64 and remoteCodecName for live browser signing in /compose/
-    expect(demo.shlTargets.length).toBe(5);
+    // All 6 shlTargets export remoteInnerB64 and remoteCodecName for live browser signing in /compose/
+    expect(demo.shlTargets.length).toBe(6);
     for (const target of demo.shlTargets) {
       expect(typeof target.remoteInnerB64).toBe("string");
       expect(target.remoteInnerB64.length).toBeGreaterThan(20);
@@ -1038,12 +1038,13 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     expect(efResolved.resolvedFiles[0]!.trust.kind).toBe("linked-signed-bound");
     expect(efResolved.primaryBundle?.resourceType).toBe("Bundle");
 
-    // 2b. All 3 hash-listed canonical hybrid summary cards with live bound SHLs:
-    //     `ips-full/mikko-virtanen-eu-ips`, `cgm-agp/clinic-3d-hybrid-shl`, `pgx-cpic/high-risk-hybrid-shl`
+    // 2b. All 4 hash-listed canonical hybrid summary cards with live bound SHLs:
+    //     `ips-full/mikko-virtanen-eu-ips`, `cgm-agp/clinic-3d-hybrid-shl`, `pgx-cpic/high-risk-hybrid-shl`, `insurance-card/c4dic-hybrid-shl`
     for (const [codecName, sampleName] of [
       ["ips-full", "mikko-virtanen-eu-ips"],
       ["cgm-agp", "clinic-3d-hybrid-shl"],
       ["pgx-cpic", "high-risk-hybrid-shl"],
+      ["insurance-card", "c4dic-hybrid-shl"],
     ] as const) {
       const sample = EXTENSIONS.find((e) => e.name === codecName)!.samples.find((s) => s.name === sampleName)!;
       const rec = await loadRecord({ kind: "shc2", digits: sample.card }, { fetchFn, wasmBytes, forceWasm: true });

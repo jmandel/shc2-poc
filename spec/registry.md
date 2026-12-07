@@ -113,7 +113,7 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 | `bp-smbp` | hash-addressed | `true` | `4.0.1` | `collection` | 141,986 | 52,062 | 512 pages (32 MiB) | 4 |
 | `cied-implant` | hash-addressed | `true` | `4.0.1` | `collection` | 150,252 | 53,933 | 256 pages (16 MiB) | 4 |
 | `adi-polst` | hash-addressed | `true` | `4.0.1` | `document` | 144,947 | 52,697 | 256 pages (16 MiB) | 4 |
-| `insurance-card` | hash-addressed | `true` | `4.0.1` | `collection` | 139,695 | 52,052 | 256 pages (16 MiB) | 4 |
+| `insurance-card` | hash-addressed | `true` | `4.0.1` | `collection` | 139,695 | 52,052 | 256 pages (16 MiB) | 5 |
 | `eye-exam` | hash-addressed | `true` | `4.0.1` | `collection` | 155,845 | 57,651 | 256 pages (16 MiB) | 5 |
 | `oncology-mcode` | hash-addressed | `true` | `4.0.1` | `collection` | 174,522 | 62,072 | 256 pages (16 MiB) | 4 |
 | `growth-chart` | hash-addressed | `true` | `4.0.1` | `collection` | 104,259 | 39,176 | 256 pages (16 MiB) | 4 |

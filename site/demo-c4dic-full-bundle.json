@@ -1,0 +1,2356 @@
+{
+  "resourceType": "Bundle",
+  "id": "bluepeak-c4dic-family-ppo-2026",
+  "meta": {
+    "lastUpdated": "2026-01-01T00:00:00Z"
+  },
+  "identifier": {
+    "system": "https://lab.smarthealth.cards/sid/digital-card-bundle",
+    "value": "C4DIC-2026-BPK-90218442-02"
+  },
+  "type": "collection",
+  "timestamp": "2026-01-01T00:00:00Z",
+  "entry": [
+    {
+      "fullUrl": "https://members.bluepeak.example.org/fhir/Patient/sofia-rivera",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "sofia-rivera",
+        "meta": {
+          "lastUpdated": "2026-01-01T00:00:00Z",
+          "profile": [
+            "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"
+          ]
+        },
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                  "code": "MB",
+                  "display": "Member Number"
+                }
+              ]
+            },
+            "system": "https://lab.smarthealth.cards/sid/member-id",
+            "value": "BPK-90218442-02"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICIdentifierType",
+                  "code": "um",
+                  "display": "Unique Member ID"
+                }
+              ]
+            },
+            "system": "https://lab.smarthealth.cards/sid/unique-member-id",
+            "value": "UM-BPK-9021844202"
+          }
+        ],
+        "active": true,
+        "name": [
+          {
+            "use": "official",
+            "family": "Rivera",
+            "given": [
+              "Sofia",
+              "Elena"
+            ]
+          }
+        ],
+        "telecom": [
+          {
+            "system": "phone",
+            "value": "(512) 555-0192",
+            "use": "mobile"
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1991-08-19",
+        "address": [
+          {
+            "use": "home",
+            "type": "both",
+            "line": [
+              "418 Barton Springs Rd",
+              "Apt 3B"
+            ],
+            "city": "Austin",
+            "state": "TX",
+            "postalCode": "78704",
+            "country": "US"
+          }
+        ],
+        "generalPractitioner": [
+          {
+            "reference": "Practitioner/pcp-elena-cho",
+            "display": "Dr. Elena Cho, MD"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://members.bluepeak.example.org/fhir/Patient/carlos-rivera",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "carlos-rivera",
+        "meta": {
+          "lastUpdated": "2026-01-01T00:00:00Z",
+          "profile": [
+            "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"
+          ]
+        },
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                  "code": "MB",
+                  "display": "Member Number"
+                }
+              ]
+            },
+            "system": "https://lab.smarthealth.cards/sid/member-id",
+            "value": "BPK-90218442-01"
+          }
+        ],
+        "active": true,
+        "name": [
+          {
+            "use": "official",
+            "family": "Rivera",
+            "given": [
+              "Carlos",
+              "Miguel"
+            ]
+          }
+        ],
+        "telecom": [
+          {
+            "system": "phone",
+            "value": "(512) 555-0191",
+            "use": "mobile"
+          }
+        ],
+        "gender": "male",
+        "birthDate": "1989-04-12",
+        "address": [
+          {
+            "use": "home",
+            "type": "both",
+            "line": [
+              "418 Barton Springs Rd",
+              "Apt 3B"
+            ],
+            "city": "Austin",
+            "state": "TX",
+            "postalCode": "78704",
+            "country": "US"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://members.bluepeak.example.org/fhir/Organization/bluepeak-health-plans",
+      "resource": {
+        "resourceType": "Organization",
+        "id": "bluepeak-health-plans",
+        "meta": {
+          "lastUpdated": "2026-01-01T00:00:00Z",
+          "profile": [
+            "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization"
+          ]
+        },
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICIdentifierType",
+                  "code": "payerid",
+                  "display": "Payer ID"
+                }
+              ]
+            },
+            "value": "60054"
+          }
+        ],
+        "active": true,
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/organization-type",
+                "code": "pay",
+                "display": "Payer"
+              }
+            ]
+          }
+        ],
+        "name": "BluePeak Health Plans",
+        "contact": [
+          {
+            "purpose": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/contactentity-type",
+                  "code": "PATINF",
+                  "display": "Patient"
+                }
+              ]
+            },
+            "telecom": [
+              {
+                "system": "phone",
+                "value": "1-800-555-0140",
+                "use": "work"
+              },
+              {
+                "system": "url",
+                "value": "https://members.bluepeak.example.org",
+                "use": "work"
+              }
+            ]
+          },
+          {
+            "purpose": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS",
+                  "code": "provider",
+                  "display": "Provider Service"
+                }
+              ]
+            },
+            "telecom": [
+              {
+                "system": "phone",
+                "value": "1-800-555-0141",
+                "use": "work"
+              }
+            ]
+          },
+          {
+            "purpose": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS",
+                  "code": "pharma",
+                  "display": "Pharmacists"
+                }
+              ]
+            },
+            "telecom": [
+              {
+                "system": "phone",
+                "value": "1-800-555-0142",
+                "use": "work"
+              }
+            ]
+          },
+          {
+            "purpose": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS",
+                  "code": "rxmailorder",
+                  "display": "Mail Order Pharmacy"
+                }
+              ]
+            },
+            "telecom": [
+              {
+                "system": "phone",
+                "value": "1-888-555-0145",
+                "use": "work"
+              },
+              {
+                "system": "url",
+                "value": "https://pharmacy.bluepeak.example.org",
+                "use": "work"
+              }
+            ]
+          },
+          {
+            "purpose": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS",
+                  "code": "virtual",
+                  "display": "Virtual Care Services"
+                }
+              ]
+            },
+            "telecom": [
+              {
+                "system": "phone",
+                "value": "1-800-555-0144",
+                "use": "work"
+              },
+              {
+                "system": "url",
+                "value": "https://virtualcare.bluepeak.example.org",
+                "use": "work"
+              }
+            ]
+          },
+          {
+            "purpose": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-contact-purpose",
+                  "code": "behavioral-health",
+                  "display": "Behavioral Health"
+                }
+              ],
+              "text": "Behavioral Health & Substance Use"
+            },
+            "telecom": [
+              {
+                "system": "phone",
+                "value": "1-800-555-0143",
+                "use": "work"
+              }
+            ]
+          },
+          {
+            "purpose": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/contactentity-type",
+                  "code": "PAYOR",
+                  "display": "Payor"
+                }
+              ]
+            },
+            "address": {
+              "use": "billing",
+              "type": "postal",
+              "text": "PO Box 981106, El Paso, TX 79998-1106",
+              "line": [
+                "PO Box 981106"
+              ],
+              "city": "El Paso",
+              "state": "TX",
+              "postalCode": "79998-1106",
+              "country": "US"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://members.bluepeak.example.org/fhir/Practitioner/pcp-elena-cho",
+      "resource": {
+        "resourceType": "Practitioner",
+        "id": "pcp-elena-cho",
+        "identifier": [
+          {
+            "system": "http://hl7.org/fhir/sid/us-npi",
+            "value": "1245319599"
+          }
+        ],
+        "active": true,
+        "name": [
+          {
+            "text": "Dr. Elena Cho, MD",
+            "family": "Cho",
+            "given": [
+              "Elena"
+            ],
+            "prefix": [
+              "Dr."
+            ],
+            "suffix": [
+              "MD"
+            ]
+          }
+        ],
+        "telecom": [
+          {
+            "system": "phone",
+            "value": "1-512-555-0188",
+            "use": "work"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://members.bluepeak.example.org/fhir/Coverage/bluepeak-ppo-coverage",
+      "resource": {
+        "resourceType": "Coverage",
+        "id": "bluepeak-ppo-coverage",
+        "meta": {
+          "lastUpdated": "2026-01-01T00:00:00Z",
+          "profile": [
+            "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"
+          ]
+        },
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-ColorPalette-extension",
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BackgroundColor-extension",
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/IECColourManagement",
+                      "code": "#0c4a6e"
+                    }
+                  ]
+                }
+              },
+              {
+                "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-ForegroundColor-extension",
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/IECColourManagement",
+                      "code": "#ffffff"
+                    }
+                  ]
+                }
+              },
+              {
+                "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-HighlightColor-extension",
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/IECColourManagement",
+                      "code": "#e0f2fe"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Logo-extension",
+            "extension": [
+              {
+                "url": "label",
+                "valueString": "BluePeak Health Plans"
+              },
+              {
+                "url": "description",
+                "valueString": "BluePeak Health Plans issuer logo emblem"
+              },
+              {
+                "url": "image",
+                "valueAttachment": {
+                  "contentType": "image/png",
+                  "data": "iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAKAUlEQVR42u1cTYwURRSeeHZvm0g87EESb3LZRLx5M4oREyVGE+YCEj2hjBGDYTbKX+JBfibRoERdJP5A3JhVA0QdlCVZRyJqRFiz7uIKRgX5WwYVBLrsN3STnprq7uruqldVM+8lX0LY2u5NfV+9+t7r6i6VKCgoKJTEzAVvwEfZR81H3ce0j6YPzwcjZIIXzN10MJe1YG4HbCO930fFR4NIQ0MjmPN+06u9RqvbeJaooWcF/4ZVIt46IVQxiB9MS/UjB6fYquG9bOHQNjZv2Xo2Z9FK1nf/U+zmBcsJGQBzBnMHcwhzCXMKcyuxNQzqIr8ct+rHJk+x5VtH2dzFQ0SeZsAcw1zDnCdkg7Jq8iuimx06McuWbtpJxBgCzD1wECOEilbyN46Ot1IUEWEWwAFwoUUEQdrvuHDiqof9/sFn2c0PP8/6HhlifY++yPoeW0PIA5g7fw5hLltzmuClgJMYEZSLGL6OPR8MifCPeKBynXQiTitaYoC5FnAA3MR4gsE8AmhIk//QKiIHWwj+nGcQQSNPnZ+e9n0lttI8EWIGsD0IskHMdlDN0uHzeMPXSf4ztL9b4hOAC54fgTH0pDqGQWuxrdTrcPuw8ol8y0RQ6agOBCViTebBjpeW+intZ8etS15ij7/yIdu+71v23bHf2ZnmP+ya57UA/4b/g5/BGBibaztI3wq8xAdIfM0P3SYyfMUwf+XWFrFAtGzAWPgd+N2ixlDQMaxIO39oOXakfiJVGls+Ge8gd/bSVfbZsfPs1W/+ZGsP/NYC/Bv+D37GB1wjkwi4rQA4lKoIAvPXNrijt091vvSqh5QejfePnGYL3ptgN637KhEwBsZGA64lmw1afQLu2YGgIhhI7frBkye+w0fkpuOeF4Zbe3oYsLLnv3k4lXge8Dvwu2HANeHaUiLgOoaCp4jlVPcPjx/bBOC3Iong9JUfJR/Se1biecA1oiKQyQSttnGEO+AytRoIzp3Fd/0o/acimvaf/vSXwuSHgGtFt4Os24CgO1gXCWA6OggOIlDpl8/wpa38uJDNBKnGkCsJgUtOANMiATSjg/jmDzV+klN/dM9PW9F5BACIeoLErQAaQ1xTiBNAUySAtgYQf4yLiI4H1Ow3iJEwfHkFANcOA+6ZuA1wx8v4hpBIAG2DOrp/RHRshy9s8kD5JrOn5xUAICwR4Z5JHUOeP55fEoAiQOs2DJk6v6gA4B5hwL1JAJakf+jiybr6IgIAhB3DpG2ABIBc+onMn6qIM4NJJSEJAAlh4wf6+VgCgHuFjSESgGGEBlBU++sSQNgTgHuTACJYsHY7W/rabhJArwrgwNEZtn/yD9oCelEAGz7Y35qUmYsee2N8ikxgrwkgjHOXGdt/8hqVgb0kgHD1hwECwMoC1AiywPjxAQIAYBhCagVbYPz4AB8AAqj/epEeBnWzAESrPyoArCxg3ePgXhFAXIRGMETPHQjRIgDLDoTwxi/OB2AaQluOhPEHQtQIwLIjYWnx/VkPPQvYcihU9JZQYQHYdChUZPySfACmIbTiWDh3KFSNACw5Fh5n/NIEgGUIAU/uOMAmT5438mKI6Fi4GgFY8mKIzOoX+QDMLPDTOY9NnL1q5NUw0YshagRgwTYgu/rjBICRBaqfT7UEAIB/Y74cGpf+1QnA8MuhWYM3groN4b2bd98gP8Td1bdwXg+PeTlUrQAMvh6eVvbJ+gCdZeHI1MUOAez68S/j3w1SKwBDJWGe4BtCOrNANPXzWPF2Hed7QQmcKRUA9idishg/GR+g2hDOqQzHkh8aQuxPxOgVAOJHorIaP1kBqDSEotTP491DJ1A/EqVfAEifiSuy+pN8gKosIDJ+cVkgNIS6PxOHJwDNxrDo6k8TgIosIEN+iKOnL6MYPnwBaPpUrIpIMoJFDeGar09nEgBkgaKGMOlTsWYFoPhj0XnKvjw+IG9ZKJv6O0Rw5or8VpDhY9H2CEAB7nuuxlRGmgAASzbvyvQ3jkw2cwkAsGPsCPqcOiWAsR9+ViqANB/QMoQzF6T/vtV7J3KTf90L/MdWvP4RCQBj9csKQDYL3PLElkLkhzhy6l8SAMbqz7INyGSBIqmfN4SYW4ETAtjwzh6mK2QE0DKEYxOJq/+u+iVlgOuRACLQGXFPBkWI+/tUkg+4Y/goCQBj9WfxAXFZAMhSLQDMLGC1AHQYvyIC4A2h6tRvIgtYLQBdxi+vD+ANoS7yQ9y27uPeFQDG6s8jgDALADm6BQDoWQFgrf4828C+43+jkI+RBawUgG7jV1QAgF3Hr6KJoOcEgB0yTwZFwBKATkNonQCwV39eH4CdBXSVhVYJANP4qRAAYPXhK05nAasEgGn8VPgAwJeIW4GOLGCNAEyu/iICcD0LWCMA05HXCGIbQtVloRUCMGX8VPkAl8tCKwRgS2R5MtgtWcC4AEwaP5U+ANsQdoUATBs/1QJw0RAaFYBNq1+FD3CxLDQmANtWvyoBuJYFjAnA1ihqBLENYdEsYEQAtpR9unwAZllYNAsYEYDNUbQh5FpZiC4AG42fDh/gSlmIKgBbjZ8uAWAawrxZAFUALqx+lT7AhSyAJgBXVr9qAdheFqIJwKVQaQRtLwtRBGBz2YfhA2wuC7ULwKXUr1MAmFtBliygXQCuGD/dPgDTEGbJAloF4Orq1yUAG8tCrQJwdfXr3AZsKwu1CcBF44chAExDKJMFtAmgG0LVk0GTZaERAXTD6tfpA2wqC5ULwGXjhykAW8pC5QJw3fhh+QBbykKnPhRJ6PEvhRJIAAQSAAFbAF50QJ/Ep8lvf/kLdueeWbRal9AOmHvgII0n4JITgCcSQDM6aM6ilankEwl2IE0EwCUngKZIANPRQfOWrU+8KK18uzJBElfAJSeAaZEA6tFBC4e2kQC6RADAJSeAukgAteigVcN7aQvoki0AuOQEUBMJoBwdNHJwikxgl5hA4JITQFkkgAG+VJi7eIhKKMcBHPK8AtclUfg/aEQHLt86SpPoOIBDjvxGKS78H1aig8cmT9EkOg7gkBNAJUkA/XxDaOmmnTSRjgK44xtAwHEpKfhq4NCJ2dSmEME+AGfAXar7jzGDbVlg4+g4TapjAM4Eq3+gJBP+wCrvHGkrcDr1A6qlLMFXBDLdQYJ5CLp+yc4/QQCD/FZAInCSfOBwsJQn+O4gbQfOpX1x1y+jCCqiC4PJoOrADrcvMHzpNb8KEUCZQdnA7KoXlHpqyee2A090M+g2QcuRnh3g9PZhrgUdvuieXy7piMAYNmJufOMpIjx+BEMCBxEgRckcLyN0HuOCuYM5hLmEORU81etw+7kNX0YhVOOyAcEIvMx1vgIRDARtYxKCWeJr0h0+TULoD0xigwhBQyOY8/6STRFkhXKgynpw0LRJWSL36m4Gc1gP5rRsdLVTUFB0WfwPgA/XkHPneF8AAAAASUVORK5CYII="
+                }
+              }
+            ]
+          },
+          {
+            "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-SupportingImage-extension",
+            "extension": [
+              {
+                "url": "label",
+                "valueString": "PPO National Network"
+              },
+              {
+                "url": "description",
+                "valueString": "In-network PPO suitcase emblem for nationwide BluePeak Choice PPO access"
+              },
+              {
+                "url": "image",
+                "valueAttachment": {
+                  "contentType": "image/png",
+                  "data": "iVBORw0KGgoAAAANSUhEUgAAAIwAAABUCAYAAABQrd98AAAClElEQVR42u3dsW7TUBTG8T4Az5F3qMTEyHtk7cCYV0BizsDaN0CoUlYkJhYWFLEwoEisHSoVGy6+kpGq0jguyb2+1/190rfm2D7/nBxbzjlnZ0RERERERDRjPXt5cd553XnbuekcMrvpY8djOJeRsmFZTwDIIa9lpkxYrgqE5a+vZEhlUWkq7llCJdbTqC6qTG3AbIeS9PzidXj38XO4uf0ZUil+dowRYx0AZitj0wPTDMGSEpSHwDkATSNj0wOzN0HxW59bMebQMclYwcDkrC53qwxgKgVmKgEGMIB5Ck1vgcBoeku+rS4QGLfVfdIWnVedN513nduKHqbN1W2fi02fm0UpoFxKTjW+nAycLvBSJam28ixzw7Jy4av3KmdlccHn4WWOnsXP0Lx+nhYpgTnY4L549Sa8ff8hfP3+IzTtr/Dt+vc/ptPooWsbr3m89jEHMRdjGuGU1WUweDzIMSdF6YC5r5iTEdAssje6m09f/vukKB0wUTE32Rvg/gHQ6MoCmHKAGVFpNimA2e3rWU51UpQOmKiBnmaXApj2sdUFMGUBM1Bl2myvEcSOHDB1ABNzle21i32B4m0cYOoAJuZqcmBOfVKUDpihVy+qBObYJ5fHvg13qhjHxgQMYAADGMAABjB1A3NsYuYcAzCAAQxgAAMYwAAGMIABDGAAAxjAAMaDO8AABjCAAQxgAKPpDclnt5QYAzCAAQxgAAMYwAAGMIABDGAAAxjAAAYwwUvggAEMYAADGMAAhsIT/DO+cR/GfRgoZKCQkWWAyT+yzFBEQxGNXTV2Nd3YVYOdDXY2Ot7o+ESj4y2nsJzC+htuk6/0s2DLgi0r/KzwsySUC1oSag2xNcQWnVt0TkRERERERI/WHzAWNcz0X+h9AAAAAElFTkSuQmCC"
+                }
+              }
+            ]
+          },
+          {
+            "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Barcode-extension",
+            "extension": [
+              {
+                "url": "label",
+                "valueString": "Member ID Barcode (Code 128)"
+              },
+              {
+                "url": "description",
+                "valueString": "Scan at pharmacy counter or clinic registration for Member ID BPK9021844202"
+              },
+              {
+                "url": "image",
+                "valueAttachment": {
+                  "contentType": "image/png",
+                  "data": "iVBORw0KGgoAAAANSUhEUgAAAZQAAABECAYAAACmjMM7AAACV0lEQVR42u3VSw6EIBBAQW7g0jt4//vpWhIC3Yhs6iWz0QnyMVa5JUn6oGILJElAkSQBRZIEFEmSgCJJAookCSiSJKBMdpzX61dfb/1/dNzR+6159ObbG2f0Obvmk31+73p0/dn70fXMjpc979l1/r3/q8919bntfs+y+xv9Tmb3JTouUIACFKAABShAAQpQgAIUoAAFKEABClCAAhSgAAUoQAEKUIACFKAABShAAQpQgAIUoAAFKEABClCAAhSgAAUoQAEKUIACFKAABShAAQpQgAIUoAAFKEABClCAAhSgAAUoQAEKUIACFKAABShAAQpQgAIUoAAFKEABClCAAhSgAAUoQAEKUIACFKAABShAAQpQgAIUoAAFKEABClCAAhSgAAUoQAEKUIACFKAABShAAQpQgAIUoAAFKEABClCAAhSgAAUoQAEKUIACFKAABShAAQpQgAIUoAAFKEABClCAAhSgAAUoQAEKUIACFKAABShAAQpQgAIUoAAFKEABClCAAhSgAAUoQAEKUIACFKAABShAAQpQgAIUoAAFKEABClCAAhSgAAUoQAEKUIACFKAABShAAQpQgAIUoAAFKEABClCAAhSgAAUoQAEKUIACFKAABShAAQpQgAIUoAAFKEABClCAAhSgAAUoQAEKUIACFKAABShAAQpQgAIUoAAFKEABClCAAhSgAAUoQAEKUIACFKAABShAAQpQgAIUoAAFKEABClCAAhSgAAUoQAEKUIACFKAABShAAYokSUCRJAFFkgQUSRJQJEkCiiQJKJIkoEiSVPUA1Nh3XP66lNYAAAAASUVORK5CYII="
+                }
+              }
+            ]
+          },
+          {
+            "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-CardIssueDate-extension",
+            "valueDate": "2025-12-15"
+          },
+          {
+            "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-PlanBeneficiaries-extension",
+            "extension": [
+              {
+                "url": "memberId",
+                "valueString": "BPK-90218442-01"
+              },
+              {
+                "url": "name",
+                "valueHumanName": {
+                  "family": "Rivera",
+                  "given": [
+                    "Carlos",
+                    "Miguel"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-PlanBeneficiaries-extension",
+            "extension": [
+              {
+                "url": "memberId",
+                "valueString": "BPK-90218442-02"
+              },
+              {
+                "url": "name",
+                "valueHumanName": {
+                  "family": "Rivera",
+                  "given": [
+                    "Sofia",
+                    "Elena"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-PlanBeneficiaries-extension",
+            "extension": [
+              {
+                "url": "memberId",
+                "valueString": "BPK-90218442-03"
+              },
+              {
+                "url": "name",
+                "valueHumanName": {
+                  "family": "Rivera",
+                  "given": [
+                    "Mateo"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-PlanBeneficiaries-extension",
+            "extension": [
+              {
+                "url": "memberId",
+                "valueString": "BPK-90218442-04"
+              },
+              {
+                "url": "name",
+                "valueHumanName": {
+                  "family": "Rivera",
+                  "given": [
+                    "Lucia"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-AdditionalCardInformation-extension",
+            "valueAnnotation": {
+              "text": "If you use a TTY, call 711.\nPresent this card when receiving medical care or filling a prescription. Possession of this card does not guarantee coverage or payment. Intentionally misusing this card may be considered insurance fraud or a violation of applicable law.\nPrior authorization is required for non-emergency inpatient hospital admissions, advanced imaging (MRI/CT/PET), and specialty biologic medications.\nIn a life-threatening emergency, call 911 or go to the nearest emergency room. Emergency care is covered at in-network cost-sharing levels regardless of network status; notify BluePeak within 48 hours of an emergency admission.\nWe encourage you to partner with your Primary Care Physician (PCP) as your personal health advocate. No referral is required to see an in-network PPO specialist."
+            }
+          }
+        ],
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                  "code": "MB",
+                  "display": "Member Number"
+                }
+              ]
+            },
+            "system": "https://lab.smarthealth.cards/sid/member-id",
+            "value": "BPK-90218442-02",
+            "assigner": {
+              "reference": "Organization/bluepeak-health-plans",
+              "display": "BluePeak Health Plans"
+            }
+          }
+        ],
+        "status": "active",
+        "type": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+              "code": "PPO",
+              "display": "preferred provider organization policy"
+            }
+          ],
+          "text": "PPO"
+        },
+        "subscriber": {
+          "reference": "Patient/carlos-rivera",
+          "display": "Carlos Miguel Rivera"
+        },
+        "subscriberId": "BPK-90218442-01",
+        "beneficiary": {
+          "reference": "Patient/sofia-rivera",
+          "display": "Sofia Elena Rivera"
+        },
+        "dependent": "02",
+        "relationship": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/subscriber-relationship",
+              "code": "spouse",
+              "display": "Spouse"
+            }
+          ],
+          "text": "Spouse"
+        },
+        "period": {
+          "start": "2026-01-01",
+          "end": "2026-12-31"
+        },
+        "payor": [
+          {
+            "reference": "Organization/bluepeak-health-plans",
+            "display": "BluePeak Health Plans"
+          }
+        ],
+        "class": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                  "code": "group",
+                  "display": "Group"
+                }
+              ]
+            },
+            "value": "GRP-884120",
+            "name": "Northwind Robotics Inc."
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                  "code": "plan",
+                  "display": "Plan"
+                }
+              ]
+            },
+            "value": "BPK-PPO-1500",
+            "name": "BluePeak Choice PPO 1500"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCoverageClassCS",
+                  "code": "division",
+                  "display": "Division"
+                }
+              ]
+            },
+            "value": "DIV-04",
+            "name": "Southwest Region"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCoverageClassCS",
+                  "code": "network",
+                  "display": "Network"
+                }
+              ]
+            },
+            "value": "BPK-NAT-PPO",
+            "name": "BluePeak National Choice PPO"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                  "code": "rxbin",
+                  "display": "RX BIN"
+                }
+              ]
+            },
+            "value": "610014",
+            "name": "OptumRx"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                  "code": "rxpcn",
+                  "display": "RX PCN"
+                }
+              ]
+            },
+            "value": "ADV"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                  "code": "rxgroup",
+                  "display": "RX Group"
+                }
+              ]
+            },
+            "value": "RX884120"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                  "code": "rxid",
+                  "display": "RX Id"
+                }
+              ]
+            },
+            "value": "RXM90218442"
+          }
+        ],
+        "costToBeneficiary": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "IndInDed",
+                  "display": "Individual In Network Deductible"
+                }
+              ]
+            },
+            "valueMoney": {
+              "value": 1500,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "IndOutDed"
+                }
+              ],
+              "text": "Individual Out of Network Deductible"
+            },
+            "valueMoney": {
+              "value": 3000,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "FamInDed",
+                  "display": "Family In Network Deductible"
+                }
+              ]
+            },
+            "valueMoney": {
+              "value": 3000,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "FamOutDed",
+                  "display": "Family Out of Network Deductible"
+                }
+              ]
+            },
+            "valueMoney": {
+              "value": 6000,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "IndRxInDed",
+                  "display": "Individual Pharmacy In Network Deductible"
+                }
+              ]
+            },
+            "valueMoney": {
+              "value": 250,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "IndRxOutDed",
+                  "display": "Individual Pharmacy Out of Network Deductible"
+                }
+              ]
+            },
+            "valueMoney": {
+              "value": 500,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "FamRxInDed",
+                  "display": "Family Pharmacy In Network Deductible"
+                }
+              ]
+            },
+            "valueMoney": {
+              "value": 500,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "FamRxOutDed",
+                  "display": "Family Pharmacy Out of Network Deductible"
+                }
+              ]
+            },
+            "valueMoney": {
+              "value": 1000,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "IndInMax",
+                  "display": "Individual In Network Out of Pocket Maximum"
+                }
+              ]
+            },
+            "valueMoney": {
+              "value": 5000,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "IndOutMax",
+                  "display": "Individual Out of Network Out of Pocket Maximum"
+                }
+              ]
+            },
+            "valueMoney": {
+              "value": 10000,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "FamInMax",
+                  "display": "Family In Network Out of Pocket Maximum"
+                }
+              ]
+            },
+            "valueMoney": {
+              "value": 10000,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "FamOutMax",
+                  "display": "Family Out of Network Out of Pocket Maximum"
+                }
+              ]
+            },
+            "valueMoney": {
+              "value": 20000,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "FamRxInMax",
+                  "display": "Family Pharmacy In Network Out of Pocket Maximum"
+                }
+              ]
+            },
+            "valueMoney": {
+              "value": 3000,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "FamRxOutMax",
+                  "display": "Family Pharmacy Out of Network Out of Pocket Maximum"
+                }
+              ]
+            },
+            "valueMoney": {
+              "value": 6000,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                  "code": "gpvisit",
+                  "display": "GP Office Visit"
+                }
+              ],
+              "text": "Primary Care Visit"
+            },
+            "valueMoney": {
+              "value": 25,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                  "code": "spvisit",
+                  "display": "Specialist Office Visit"
+                }
+              ],
+              "text": "Specialist Visit"
+            },
+            "valueMoney": {
+              "value": 50,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                  "code": "urgentcare",
+                  "display": "Urgent Care"
+                }
+              ],
+              "text": "Urgent Care"
+            },
+            "valueMoney": {
+              "value": 60,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                  "code": "emergency",
+                  "display": "Emergency"
+                }
+              ],
+              "text": "Emergency Room"
+            },
+            "valueMoney": {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+                  "valueString": "$250 copay; Waived if admitted"
+                }
+              ]
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                  "code": "inpthosp",
+                  "display": "Inpatient Hospital"
+                }
+              ],
+              "text": "Inpatient Hospital"
+            },
+            "valueMoney": {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+                  "valueString": "20% after deductible; Prior authorization required"
+                }
+              ]
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "rx",
+                  "display": "Prescription"
+                }
+              ],
+              "text": "Prescription Drug Tiers"
+            },
+            "valueMoney": {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+                  "valueString": "DED THEN $10/$35/$70/25% (Retail 30-day)"
+                }
+              ]
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "preventive",
+                  "display": "Preventive Care"
+                }
+              ],
+              "text": "Preventive Care & Screenings"
+            },
+            "valueMoney": {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+                  "valueString": "$0 preventive / 20% after ded (diagnostic)"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://members.bluepeak.example.org/fhir/InsurancePlan/bluepeak-choice-ppo-1500-sbc",
+      "resource": {
+        "resourceType": "InsurancePlan",
+        "id": "bluepeak-choice-ppo-1500-sbc",
+        "identifier": [
+          {
+            "system": "https://www.cms.gov/CCIIO/Resources/Data-Resources/hios",
+            "value": "60054TX0010015-01"
+          }
+        ],
+        "status": "active",
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+                "code": "PPO",
+                "display": "preferred provider organization policy"
+              }
+            ],
+            "text": "PPO"
+          }
+        ],
+        "name": "BluePeak Choice PPO 1500",
+        "alias": [
+          "BluePeak Choice PPO 1500 — 2026 Summary of Benefits & Coverage (SBC)"
+        ],
+        "period": {
+          "start": "2026-01-01",
+          "end": "2026-12-31"
+        },
+        "ownedBy": {
+          "reference": "Organization/bluepeak-health-plans",
+          "display": "BluePeak Health Plans"
+        },
+        "administeredBy": {
+          "reference": "Organization/bluepeak-health-plans",
+          "display": "BluePeak Health Plans"
+        },
+        "contact": [
+          {
+            "purpose": {
+              "text": "General SBC Questions"
+            },
+            "telecom": [
+              {
+                "system": "phone",
+                "value": "1-800-555-0140"
+              },
+              {
+                "system": "url",
+                "value": "https://members.bluepeak.example.org/sbc/2026"
+              }
+            ]
+          },
+          {
+            "purpose": {
+              "text": "Uniform Glossary"
+            },
+            "telecom": [
+              {
+                "system": "url",
+                "value": "https://www.healthcare.gov/sbc-glossary/"
+              }
+            ]
+          }
+        ],
+        "coverage": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+                  "code": "PPO",
+                  "display": "preferred provider organization policy"
+                }
+              ],
+              "text": "Comprehensive Medical & Prescription Drug Coverage"
+            },
+            "benefit": [
+              {
+                "type": {
+                  "text": "Preventive Care, Screenings & Immunizations"
+                },
+                "requirement": "No prior authorization or deductible required for ACA in-network preventive services."
+              },
+              {
+                "type": {
+                  "text": "Primary Care & Specialist Office Visits"
+                },
+                "requirement": "No PCP referral required for in-network or out-of-network PPO specialists."
+              },
+              {
+                "type": {
+                  "text": "Emergency Room & Urgent Care"
+                },
+                "requirement": "Emergency care covered at in-network cost-sharing nationwide; ER copay waived if admitted."
+              },
+              {
+                "type": {
+                  "text": "Inpatient Hospital & Outpatient Surgery"
+                },
+                "requirement": "Prior authorization required for non-emergency admissions and scheduled outpatient procedures."
+              },
+              {
+                "type": {
+                  "text": "Rehabilitation & Habilitation Services"
+                },
+                "requirement": "Combined limit of 60 visits per plan year for physical, occupational, and speech therapy.",
+                "limit": [
+                  {
+                    "value": {
+                      "value": 60,
+                      "unit": "visits/year"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": {
+                  "text": "Plan Exclusions (Not Covered)"
+                },
+                "requirement": "Cosmetic surgery, routine adult dental/vision care, long-term custodial care, non-emergency care outside the U.S., and weight loss programs unless medically necessary."
+              }
+            ]
+          }
+        ],
+        "plan": [
+          {
+            "identifier": [
+              {
+                "system": "https://lab.smarthealth.cards/sid/group-id",
+                "value": "GRP-884120"
+              }
+            ],
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+                  "code": "PPO",
+                  "display": "preferred provider organization policy"
+                }
+              ],
+              "text": "PPO"
+            },
+            "generalCost": [
+              {
+                "type": {
+                  "coding": [
+                    {
+                      "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                      "code": "IndInDed",
+                      "display": "Individual In Network Deductible"
+                    }
+                  ],
+                  "text": "Individual Deductible"
+                },
+                "cost": {
+                  "value": 1500,
+                  "currency": "USD"
+                },
+                "comment": "In Network; Embedded per covered family member"
+              },
+              {
+                "type": {
+                  "coding": [
+                    {
+                      "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                      "code": "IndOutDed"
+                    }
+                  ],
+                  "text": "Individual Deductible"
+                },
+                "cost": {
+                  "value": 3000,
+                  "currency": "USD"
+                },
+                "comment": "Out of Network; Separate from in-network accumulator"
+              },
+              {
+                "type": {
+                  "coding": [
+                    {
+                      "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                      "code": "FamInDed",
+                      "display": "Family In Network Deductible"
+                    }
+                  ],
+                  "text": "Family Deductible"
+                },
+                "cost": {
+                  "value": 3000,
+                  "currency": "USD"
+                },
+                "comment": "In Network; Combined across all 4 family members"
+              },
+              {
+                "type": {
+                  "coding": [
+                    {
+                      "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                      "code": "FamOutDed",
+                      "display": "Family Out of Network Deductible"
+                    }
+                  ],
+                  "text": "Family Deductible"
+                },
+                "cost": {
+                  "value": 6000,
+                  "currency": "USD"
+                },
+                "comment": "Out of Network"
+              },
+              {
+                "type": {
+                  "coding": [
+                    {
+                      "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                      "code": "IndInMax",
+                      "display": "Individual In Network Out of Pocket Maximum"
+                    }
+                  ],
+                  "text": "Individual Out-of-Pocket Maximum"
+                },
+                "cost": {
+                  "value": 5000,
+                  "currency": "USD"
+                },
+                "comment": "In Network; Includes deductible, copays, and coinsurance"
+              },
+              {
+                "type": {
+                  "coding": [
+                    {
+                      "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                      "code": "IndOutMax",
+                      "display": "Individual Out of Network Out of Pocket Maximum"
+                    }
+                  ],
+                  "text": "Individual Out-of-Pocket Maximum"
+                },
+                "cost": {
+                  "value": 10000,
+                  "currency": "USD"
+                },
+                "comment": "Out of Network; Balance billing does not apply"
+              },
+              {
+                "type": {
+                  "coding": [
+                    {
+                      "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                      "code": "FamInMax",
+                      "display": "Family In Network Out of Pocket Maximum"
+                    }
+                  ],
+                  "text": "Family Out-of-Pocket Maximum"
+                },
+                "cost": {
+                  "value": 10000,
+                  "currency": "USD"
+                },
+                "comment": "In Network"
+              },
+              {
+                "type": {
+                  "coding": [
+                    {
+                      "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                      "code": "FamOutMax",
+                      "display": "Family Out of Network Out of Pocket Maximum"
+                    }
+                  ],
+                  "text": "Family Out-of-Pocket Maximum"
+                },
+                "cost": {
+                  "value": 20000,
+                  "currency": "USD"
+                },
+                "comment": "Out of Network"
+              }
+            ],
+            "specificCost": [
+              {
+                "category": {
+                  "coding": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category",
+                      "code": "medical",
+                      "display": "Medical"
+                    }
+                  ],
+                  "text": "Medical"
+                },
+                "benefit": [
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                          "code": "pcp",
+                          "display": "Primary Care Visit"
+                        }
+                      ]
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "copay",
+                              "display": "Copay"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "in-network",
+                              "display": "In Network"
+                            }
+                          ]
+                        },
+                        "qualifiers": [
+                          {
+                            "text": "Deductible does not apply"
+                          }
+                        ],
+                        "value": {
+                          "value": 25,
+                          "unit": "USD",
+                          "system": "urn:iso:std:iso:4217",
+                          "code": "USD"
+                        }
+                      },
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "deductible-then-coinsurance",
+                              "display": "Deductible then Coinsurance"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "out-of-network",
+                              "display": "Out of Network"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "value": 40,
+                          "unit": "%",
+                          "system": "http://unitsofmeasure.org",
+                          "code": "%"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                          "code": "specialist",
+                          "display": "Specialist Visit"
+                        }
+                      ]
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "copay",
+                              "display": "Copay"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "in-network",
+                              "display": "In Network"
+                            }
+                          ]
+                        },
+                        "qualifiers": [
+                          {
+                            "text": "No referral required"
+                          }
+                        ],
+                        "value": {
+                          "value": 50,
+                          "unit": "USD",
+                          "system": "urn:iso:std:iso:4217",
+                          "code": "USD"
+                        }
+                      },
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "deductible-then-coinsurance",
+                              "display": "Deductible then Coinsurance"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "out-of-network",
+                              "display": "Out of Network"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "value": 40,
+                          "unit": "%",
+                          "system": "http://unitsofmeasure.org",
+                          "code": "%"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                          "code": "urgent-care",
+                          "display": "Urgent Care"
+                        }
+                      ]
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "copay",
+                              "display": "Copay"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "in-network",
+                              "display": "In Network"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "value": 60,
+                          "unit": "USD",
+                          "system": "urn:iso:std:iso:4217",
+                          "code": "USD"
+                        }
+                      },
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "deductible-then-coinsurance",
+                              "display": "Deductible then Coinsurance"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "out-of-network",
+                              "display": "Out of Network"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "value": 40,
+                          "unit": "%",
+                          "system": "http://unitsofmeasure.org",
+                          "code": "%"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                          "code": "er",
+                          "display": "Emergency Room"
+                        }
+                      ]
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "copay",
+                              "display": "Copay"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "in-network",
+                              "display": "In Network"
+                            }
+                          ]
+                        },
+                        "qualifiers": [
+                          {
+                            "text": "Waived if admitted"
+                          }
+                        ],
+                        "value": {
+                          "value": 250,
+                          "unit": "USD",
+                          "system": "urn:iso:std:iso:4217",
+                          "code": "USD"
+                        }
+                      },
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "copay",
+                              "display": "Copay"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "out-of-network",
+                              "display": "Out of Network"
+                            }
+                          ]
+                        },
+                        "qualifiers": [
+                          {
+                            "text": "Covered at in-network rate; waived if admitted"
+                          }
+                        ],
+                        "value": {
+                          "value": 250,
+                          "unit": "USD",
+                          "system": "urn:iso:std:iso:4217",
+                          "code": "USD"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                          "code": "inpatient",
+                          "display": "Inpatient Hospital"
+                        }
+                      ]
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "deductible-then-coinsurance",
+                              "display": "Deductible then Coinsurance"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "in-network",
+                              "display": "In Network"
+                            }
+                          ]
+                        },
+                        "qualifiers": [
+                          {
+                            "text": "Prior authorization required"
+                          }
+                        ],
+                        "value": {
+                          "value": 20,
+                          "unit": "%",
+                          "system": "http://unitsofmeasure.org",
+                          "code": "%"
+                        }
+                      },
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "deductible-then-coinsurance",
+                              "display": "Deductible then Coinsurance"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "out-of-network",
+                              "display": "Out of Network"
+                            }
+                          ]
+                        },
+                        "qualifiers": [
+                          {
+                            "text": "Prior authorization required"
+                          }
+                        ],
+                        "value": {
+                          "value": 40,
+                          "unit": "%",
+                          "system": "http://unitsofmeasure.org",
+                          "code": "%"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                          "code": "preventive",
+                          "display": "Preventive Care"
+                        }
+                      ]
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "no-charge",
+                              "display": "No Charge"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "in-network",
+                              "display": "In Network"
+                            }
+                          ]
+                        },
+                        "qualifiers": [
+                          {
+                            "text": "ACA screenings & immunizations"
+                          }
+                        ],
+                        "value": {
+                          "value": 0,
+                          "unit": "USD",
+                          "system": "urn:iso:std:iso:4217",
+                          "code": "USD"
+                        }
+                      },
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "deductible-then-coinsurance",
+                              "display": "Deductible then Coinsurance"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "out-of-network",
+                              "display": "Out of Network"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "value": 40,
+                          "unit": "%",
+                          "system": "http://unitsofmeasure.org",
+                          "code": "%"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                          "code": "mental-health",
+                          "display": "Mental Health"
+                        }
+                      ]
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "copay",
+                              "display": "Copay"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "in-network",
+                              "display": "In Network"
+                            }
+                          ]
+                        },
+                        "qualifiers": [
+                          {
+                            "text": "Outpatient therapy & psychiatry"
+                          }
+                        ],
+                        "value": {
+                          "value": 25,
+                          "unit": "USD",
+                          "system": "urn:iso:std:iso:4217",
+                          "code": "USD"
+                        }
+                      },
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "deductible-then-coinsurance",
+                              "display": "Deductible then Coinsurance"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "out-of-network",
+                              "display": "Out of Network"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "value": 40,
+                          "unit": "%",
+                          "system": "http://unitsofmeasure.org",
+                          "code": "%"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": {
+                      "text": "Diagnostic Lab & X-Ray"
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "deductible-then-coinsurance",
+                              "display": "Deductible then Coinsurance"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "in-network",
+                              "display": "In Network"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "value": 20,
+                          "unit": "%",
+                          "system": "http://unitsofmeasure.org",
+                          "code": "%"
+                        }
+                      },
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "deductible-then-coinsurance",
+                              "display": "Deductible then Coinsurance"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "out-of-network",
+                              "display": "Out of Network"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "value": 40,
+                          "unit": "%",
+                          "system": "http://unitsofmeasure.org",
+                          "code": "%"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": {
+                      "text": "Advanced Imaging (CT / MRI / PET)"
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "deductible-then-coinsurance",
+                              "display": "Deductible then Coinsurance"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "in-network",
+                              "display": "In Network"
+                            }
+                          ]
+                        },
+                        "qualifiers": [
+                          {
+                            "text": "Prior authorization required"
+                          }
+                        ],
+                        "value": {
+                          "value": 20,
+                          "unit": "%",
+                          "system": "http://unitsofmeasure.org",
+                          "code": "%"
+                        }
+                      },
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "deductible-then-coinsurance",
+                              "display": "Deductible then Coinsurance"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "out-of-network",
+                              "display": "Out of Network"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "value": 40,
+                          "unit": "%",
+                          "system": "http://unitsofmeasure.org",
+                          "code": "%"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": {
+                      "text": "Virtual Care / Telehealth Visit"
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "copay",
+                              "display": "Copay"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "in-network",
+                              "display": "In Network"
+                            }
+                          ]
+                        },
+                        "qualifiers": [
+                          {
+                            "text": "24/7 BluePeak Virtual Care"
+                          }
+                        ],
+                        "value": {
+                          "value": 10,
+                          "unit": "USD",
+                          "system": "urn:iso:std:iso:4217",
+                          "code": "USD"
+                        }
+                      },
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "deductible-then-coinsurance",
+                              "display": "Deductible then Coinsurance"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "out-of-network",
+                              "display": "Out of Network"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "value": 40,
+                          "unit": "%",
+                          "system": "http://unitsofmeasure.org",
+                          "code": "%"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "category": {
+                  "coding": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category",
+                      "code": "pharmacy",
+                      "display": "Pharmacy"
+                    }
+                  ],
+                  "text": "Pharmacy"
+                },
+                "benefit": [
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                          "code": "generic-rx",
+                          "display": "Generic Rx"
+                        }
+                      ]
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "copay",
+                              "display": "Copay"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "in-network",
+                              "display": "In Network"
+                            }
+                          ]
+                        },
+                        "qualifiers": [
+                          {
+                            "text": "30-day retail ($20 for 90-day mail order)"
+                          }
+                        ],
+                        "value": {
+                          "value": 10,
+                          "unit": "USD",
+                          "system": "urn:iso:std:iso:4217",
+                          "code": "USD"
+                        }
+                      },
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "coinsurance",
+                              "display": "Coinsurance"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "out-of-network",
+                              "display": "Out of Network"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "value": 50,
+                          "unit": "%",
+                          "system": "http://unitsofmeasure.org",
+                          "code": "%"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                          "code": "preferred-rx",
+                          "display": "Preferred Brand Rx"
+                        }
+                      ]
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "copay",
+                              "display": "Copay"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "in-network",
+                              "display": "In Network"
+                            }
+                          ]
+                        },
+                        "qualifiers": [
+                          {
+                            "text": "30-day retail ($70 for 90-day mail order)"
+                          }
+                        ],
+                        "value": {
+                          "value": 35,
+                          "unit": "USD",
+                          "system": "urn:iso:std:iso:4217",
+                          "code": "USD"
+                        }
+                      },
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "coinsurance",
+                              "display": "Coinsurance"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "out-of-network",
+                              "display": "Out of Network"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "value": 50,
+                          "unit": "%",
+                          "system": "http://unitsofmeasure.org",
+                          "code": "%"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": {
+                      "text": "Non-Preferred Brand Rx (Tier 3)"
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "copay",
+                              "display": "Copay"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "in-network",
+                              "display": "In Network"
+                            }
+                          ]
+                        },
+                        "qualifiers": [
+                          {
+                            "text": "After $250 Rx deductible"
+                          }
+                        ],
+                        "value": {
+                          "value": 70,
+                          "unit": "USD",
+                          "system": "urn:iso:std:iso:4217",
+                          "code": "USD"
+                        }
+                      },
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "coinsurance",
+                              "display": "Coinsurance"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "out-of-network",
+                              "display": "Out of Network"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "value": 50,
+                          "unit": "%",
+                          "system": "http://unitsofmeasure.org",
+                          "code": "%"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                          "code": "specialty-rx",
+                          "display": "Specialty Rx"
+                        }
+                      ]
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "coinsurance",
+                              "display": "Coinsurance"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "in-network",
+                              "display": "In Network"
+                            }
+                          ]
+                        },
+                        "qualifiers": [
+                          {
+                            "text": "Max $250/fill; Prior auth required"
+                          }
+                        ],
+                        "value": {
+                          "value": 25,
+                          "unit": "%",
+                          "system": "http://unitsofmeasure.org",
+                          "code": "%"
+                        }
+                      },
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "coinsurance",
+                              "display": "Coinsurance"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "out-of-network",
+                              "display": "Out of Network"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "value": 50,
+                          "unit": "%",
+                          "system": "http://unitsofmeasure.org",
+                          "code": "%"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -299,7 +299,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     );
 
     // -------------------------------------------------------------------------
-    // 2. Host all 5 encrypted ML-DSA-65-signed linked records (`demo-shl/*.jwe`),
+    // 2. Host all 6 encrypted ML-DSA-65-signed linked records (`demo-shl/*.jwe`),
     //    each cryptographically bound (`binds_sha256`) to its canonical codec sample!
     // -------------------------------------------------------------------------
 
@@ -458,6 +458,39 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         label: "Full ED Trauma Transfer Summary + Labs",
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "ips-full",
+      });
+    }
+
+    // 2f. Sofia Rivera — Full CARIN C4DIC Digital Insurance Card (bound to `insurance-card/c4dic-hybrid-shl`)
+    {
+      const shlKey = await detBytes("shl-key:insurance-c4dic-full", 32);
+      const shlPath = "demo-shl/insurance-c4dic-full.jwe";
+      const shlUrl = `${DEMO_ISSUER_URL}/${shlPath}`;
+      const c4dicRawText = readFileSync(join(repo, "site/demo-c4dic-full-bundle.json"), "utf8");
+      const c4dicRawBundle = JSON.parse(c4dicRawText);
+      const c4dicResources = Array.isArray(c4dicRawBundle.entry) ? c4dicRawBundle.entry.length : 0;
+      const c4dicKb = Math.round(utf8.encode(c4dicRawText).length / 1024);
+
+      const encRemote = (await encodeCodec(fhirGenericMod, { bundle: c4dicRawBundle })).bytes;
+      const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
+      const signedRemote = await signCardInline({
+        card: remoteInner,
+        keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
+        privateKey: kp.privateKey,
+        previewInnerBody: innerOf("insurance-card/c4dic-hybrid-shl"),
+      });
+      files.push({ path: shlPath, content: await encryptShlJwe(signedRemote, shlKey, "application/shc2") });
+      shlTargets.push({
+        id: "insurance-c4dic-full",
+        title: `Full CARIN Digital Insurance Card — Sofia Rivera (${c4dicResources} resources, ${c4dicKb} KB FHIR)`,
+        subtitle: "Encrypted, ML-DSA-65 signed linked record — verbatim CARIN C4DIC 1.1.0 card with issuer logo, PPO suitcase emblem, Code-128 barcode, color palette, 4-member family roster, and full SBC InsurancePlan.",
+        url: shlUrl,
+        key: b64uEncode(shlKey),
+        flag: "U",
+        exp: 1924905600,
+        label: "Full CARIN Digital Insurance Card (Logo, Family Roster, Barcode & SBC)",
+        remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
+        remoteCodecName: "fhir-generic",
       });
     }
 

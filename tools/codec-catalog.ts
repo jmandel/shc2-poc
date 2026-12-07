@@ -614,11 +614,12 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     paradigm: "Structured benefit grid",
     summary:
       "Digital health insurance wallet card covering member identity, pharmacy routing (RxBIN/PCN), payer contacts, and up to 16 benefit cost-sharing rows in CARIN C4DIC FHIR R4.",
-    featuredSample: "family-ppo-full",
+    featuredSample: "c4dic-hybrid-shl",
     module: "codecs/insurance-card/insurance-card.wasm",
     readme: "codecs/insurance-card/README.md",
     modelDts: "codecs/insurance-card/model.d.ts",
     samples: [
+      { name: "c4dic-hybrid-shl", title: "CARIN Digital Insurance Card summary + bound full card (logo, barcode, 4-member roster & SBC)", file: "codecs/insurance-card/examples/c4dic-hybrid-shl.json" },
       { name: "family-ppo-full", title: "Full family PPO card (RxBIN/PCN, 15 cost-sharing rows + 2026 SBC link)", file: "codecs/insurance-card/examples/family-ppo-full.json" },
       { name: "hdhp-hsa-individual", title: "Individual HSA-eligible high-deductible health plan with preventive tier", file: "codecs/insurance-card/examples/hdhp-hsa-individual.json" },
       { name: "medicare-advantage-hmo", title: "Medicare Advantage HMO with assigned PCP and Part D pharmacy routing", file: "codecs/insurance-card/examples/medicare-advantage-hmo.json" },

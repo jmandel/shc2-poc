@@ -15,6 +15,17 @@ import { prepareBundle, type PrepareStats } from "../../codecs/fhir-generic/prep
 import { IPS_FROM_BUNDLE } from "../../codecs/ips-full/from-bundle.ts";
 import { BP_SMBP_FROM_BUNDLE } from "../../codecs/bp-smbp/from-bundle.ts";
 import { CGM_AGP_FROM_BUNDLE } from "../../codecs/cgm-agp/from-bundle.ts";
+import { ONCOLOGY_MCODE_FROM_BUNDLE } from "../../codecs/oncology-mcode/from-bundle.ts";
+import { INSURANCE_CARD_FROM_BUNDLE } from "../../codecs/insurance-card/from-bundle.ts";
+import { ADI_POLST_FROM_BUNDLE } from "../../codecs/adi-polst/from-bundle.ts";
+import { PGX_CPIC_FROM_BUNDLE } from "../../codecs/pgx-cpic/from-bundle.ts";
+import { CIED_IMPLANT_FROM_BUNDLE } from "../../codecs/cied-implant/from-bundle.ts";
+import { DENTAL_CHART_FROM_BUNDLE } from "../../codecs/dental-chart/from-bundle.ts";
+import { ECG_STRIP_FROM_BUNDLE } from "../../codecs/ecg-strip/from-bundle.ts";
+import { EYE_EXAM_FROM_BUNDLE } from "../../codecs/eye-exam/from-bundle.ts";
+import { GROWTH_CHART_FROM_BUNDLE } from "../../codecs/growth-chart/from-bundle.ts";
+import { GENETIC_PEDIGREE_FROM_BUNDLE } from "../../codecs/genetic-pedigree/from-bundle.ts";
+import { CYCLE_LOG_FROM_BUNDLE } from "../../codecs/cycle-log/from-bundle.ts";
 import {
   AUTH_ALG,
   ES384_SIG_BYTES,
@@ -79,6 +90,17 @@ export const FROM_BUNDLE_PROCESSORS: readonly FromBundleProcessor<any>[] = [
   IPS_FROM_BUNDLE,
   BP_SMBP_FROM_BUNDLE,
   CGM_AGP_FROM_BUNDLE,
+  ONCOLOGY_MCODE_FROM_BUNDLE,
+  INSURANCE_CARD_FROM_BUNDLE,
+  ADI_POLST_FROM_BUNDLE,
+  PGX_CPIC_FROM_BUNDLE,
+  CIED_IMPLANT_FROM_BUNDLE,
+  DENTAL_CHART_FROM_BUNDLE,
+  ECG_STRIP_FROM_BUNDLE,
+  EYE_EXAM_FROM_BUNDLE,
+  GROWTH_CHART_FROM_BUNDLE,
+  GENETIC_PEDIGREE_FROM_BUNDLE,
+  CYCLE_LOG_FROM_BUNDLE,
 ];
 
 export type FromBundleDetection =
