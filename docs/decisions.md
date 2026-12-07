@@ -2,7 +2,7 @@
 
 Standing: Explanation
 
-**Goals & non-goals:** SMART Health Cards Lab explores offline-first sharing of structured clinical records in a single phone-scannable QR code — closed FHIR `Bundle`s in and identical closed FHIR `Bundle`s out, decoded locally by zero-import, integer-only WebAssembly codecs, with optional post-quantum authentication (`ML-DSA-65`) and card-bound encrypted SMART Health Links composed orthogonally on top. It is an experimental R&D workbench using synthetic sample data and public demo signing keys — not a published SMART specification, and not a replacement for SMART Health Links on multi-megabyte attachments or imaging.
+**Goals & non-goals:** SMART Health Cards Lab explores offline-first sharing of structured clinical records in a single phone-scannable QR code — closed FHIR `Bundle`s in and identical closed FHIR `Bundle`s out, decoded locally by zero-import, statically audited WebAssembly codecs, with optional post-quantum authentication (`ML-DSA-65`) and card-bound encrypted SMART Health Links composed orthogonally on top. It is an experimental R&D workbench using synthetic sample data and public demo signing keys — not a published SMART specification, and not a replacement for SMART Health Links on multi-megabyte attachments or imaging.
 
 Below are the settled architectural trade-offs across transport, sandboxing, closed FHIR contracts, and authentication, followed by the open questions still under investigation.
 
@@ -23,8 +23,8 @@ Every card ends with the first 2 bytes of `SHA-256` over the preceding card byte
 
 ## 2. Codec Sandbox & Distribution
 
-### Zero-import, integer-only WebAssembly codecs
-Every codec is a self-contained WebAssembly module with zero imports, no start section, no exception tags, and an integer-only opcode subset (no `f32`/`f64`, no SIMD, no threads). Removing floats makes byte-for-byte determinism across CPUs and runtimes statically auditable before compilation; removing imports guarantees a codec cannot touch the network, clock, storage, or DOM.
+### Zero-import, statically audited WebAssembly codecs
+Every codec is a self-contained WebAssembly module with zero imports, no start section, no exception tags, bounded linear memory, and a restricted WebAssembly 1.0 numeric opcode subset (no SIMD, no threads/atomics, no reference types or table bulk-memory ops). Standard `f32`/`f64` instructions and saturating float truncations are permitted where helpful for compression or encoding, while removing imports guarantees a codec cannot touch the network, clock, storage, or DOM.
 *Alternative rejected:* Native reader plugins per clinical domain (recreates the schema-distribution bottleneck) or general-purpose WASM/WASI (breaks static determinism and widens the attack surface).
 *Normative home:* [`spec/codec-abi.md`](../spec/codec-abi.md).
 

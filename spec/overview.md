@@ -45,7 +45,7 @@ Linked record (bound signed card, hash-listed card, or FHIR) (spec/linked-record
 - **Codec reference**: Either a canonical unsigned LEB128 registered codec identifier (`id >= 1`) or `0x00` followed by the 32-byte SHA-256 digest of a hash-addressed codec module.
 - **Check**: The first 2 bytes of `SHA-256` over all preceding bytes of the card, guarding against truncation or accidental corruption.
 - **Authentication wrapper**: Optional outer framing introduced by the non-canonical LEB128 sentinel `0x80 0x00` followed by a 1-byte wrapper kind tag (`0x01` hash-listed card, `0x02` signed card).
-- **Codec**: A zero-import, integer-only WebAssembly module implementing [CODEC-ABI v0.2](codec-abi.md) that turns `codec_input` bytes into card contents.
+- **Codec**: A zero-import, statically audited WebAssembly module implementing [CODEC-ABI v0.2](codec-abi.md) that turns `codec_input` bytes into card contents.
 - **Card contents**: The UTF-8 JSON envelope `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` containing at least one of `"bundle"` or `"shlink"`, spoken unconditionally on both `shc_encode` and `shc_decode` by every codec.
 - **Embedded link**: A SMART Health Link object (`{ url, key, exp?, flag?, label?, v? }`) carried inside card contents under the JSON key `"shlink"`.
 - **Linked record**: A remote record decrypted from an embedded link (an `application/shc2` card or a plain `application/fhir+json` Bundle). When it is a signed card whose binding commits to the scanned card's body, it is a **bound linked record**.
@@ -70,7 +70,7 @@ Three independent interface identifiers govern interoperability:
 | Surface | Identifier | Scope |
 |---|---|---|
 | Card & framing protocol | `shc2` | Unsigned cards begin directly with `codec_ref`; optional outer authentication wrappers use the non-colliding `0x80 0x00` sentinel. |
-| Codec interface (`CODEC-ABI`) | `"abi": "0.2"` | Zero-import, integer-only WebAssembly codec interface exporting `memory`, `shc_alloc`, `shc_decode`, `shc_info`, and optional `shc_encode`, speaking `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card contents. |
+| Codec interface (`CODEC-ABI`) | `"abi": "0.2"` | Zero-import, statically audited WebAssembly codec interface exporting `memory`, `shc_alloc`, `shc_decode`, `shc_info`, and optional `shc_encode`, speaking `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card contents. |
 | Signature verifier interface (`VERIFY-ABI`) | `0.1` | Policy-pinned zero-import WebAssembly verifier fallback (`memory`, `shc_alloc`, `shc_verify`). |
 
 ## 6. Glossary

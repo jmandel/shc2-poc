@@ -62,9 +62,9 @@ function str(s: string): number[] {
 }
 
 /**
- * Builds a minimal zero-import, zero-float WASM codec module that returns a fixed
+ * Builds a minimal zero-import WASM codec module that returns a fixed
  * status/JSON payload from `shc_decode`, optionally exports `shc_info`, and optionally
- * triggers traps, infinite loops, floats, bulk-memory ops, or custom memory limits.
+ * triggers traps, infinite loops, float ops, bulk-memory ops, or custom memory limits.
  */
 function buildTestCodecWasm(opts: {
   decodeOutput: string;
@@ -371,12 +371,19 @@ describe("CODEC-ABI v0.2 host & audit hardening", () => {
     expect(await readCodecInfo(wasmNoInfo)).toBeNull();
   });
 
-  test("Findings #6 & #16: auditWasm enforces default memory caps (overrideable / Infinity), memory-only 0xFC ops, and rejects table.*", async () => {
+  test("Findings #6 & #16: auditWasm allows WebAssembly 1.0 floats, enforces memory caps, memory-only 0xFC ops, and rejects SIMD/threads/table.*", async () => {
     const bundle = JSON.stringify({ bundle: { resourceType: "Bundle", type: "collection", entry: [] } });
 
-    // Float and unexpected export still rejected
+    // WebAssembly 1.0 floats (f32.const, etc.) are permitted by auditWasm and execute cleanly
     const floatWasm = buildTestCodecWasm({ decodeOutput: bundle, includeFloat: true });
-    await expect(runCodec(floatWasm, new Uint8Array([1]))).rejects.toThrow(/static audit/);
+    expect(auditWasm(floatWasm, { mode: "codec" }).violations).toEqual([]);
+    const floatRun = await runCodec(floatWasm, new Uint8Array([1]));
+    expect(floatRun.bundle).toEqual({ resourceType: "Bundle", type: "collection", entry: [] });
+
+    // SIMD (0xFD), threads/atomics (0xFE), and unexpected exports remain rejected
+    const simdWasm = buildTestCodecWasm({ decodeOutput: bundle, extraDecodeOps: [0xfd, 0x00] });
+    expect(auditWasm(simdWasm, { mode: "codec" }).violations.some((m) => m.includes("SIMD"))).toBe(true);
+    await expect(runCodec(simdWasm, new Uint8Array([1]))).rejects.toThrow(/static audit/);
 
     const extraExportWasm = buildTestCodecWasm({ decodeOutput: bundle, extraExport: "sneaky_fn" });
     await expect(runCodec(extraExportWasm, new Uint8Array([1]))).rejects.toThrow(/static audit/);

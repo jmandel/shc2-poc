@@ -196,7 +196,7 @@ Keep a strict architectural boundary between the **codec WASM binary** and **ups
 
 ---
 
-## Step 4 — Build the `#![no_std]` Zero-Float WASM Codec (`CODEC-ABI v0.2`)
+## Step 4 — Build the `#![no_std]` WASM Codec (`CODEC-ABI v0.2`)
 
 Structure your crate under `codecs/<name>/rust/` with two workspace members:
 - `<name>_core`: `#![no_std]`, `#![forbid(unsafe_code)]` closed FHIR R4 card-contents parser, profile & `codec-derived` validator, wire encoder/decoder, and deterministic FHIR JSON emitter.
@@ -256,7 +256,7 @@ wasm-opt -Oz --mvp-features --enable-mutable-globals --enable-sign-ext \
 Every codec MUST satisfy all of [`spec/codec-abi.md`](../spec/codec-abi.md):
 
 - **Zero host imports & zero panics:** `export_shc_codec!` installs a panic handler referencing an external sentinel symbol; any surviving panic branch becomes an unresolved import caught immediately at audit time.
-- **Zero floats, zero `table.*`, zero SIMD/threads:** All arithmetic is `i32`/`i64`/`i128` fixed-point. Verify `auditWasm(wasm, { mode: "codec" }).violations` is `[]`.
+- **Zero `table.*`, zero SIMD/threads/reference types:** Canonical domain codecs using `shc2-codec-kit` typically stick to `i32`/`i64`/`i128` fixed-point math; standard WebAssembly 1.0 `f32`/`f64` and `0xFC 0..7` saturating truncations are also permitted by `auditWasm`. Verify `auditWasm(wasm, { mode: "codec" }).violations` is `[]`.
 - **Honest memory cap:** Declare `--max-memory` `<= 67108864` (`1,024` pages / `64 MiB`) to pass default mobile web host limits, and match `max_pages` and `shc_info().maxMemoryPages`.
 - **Static `shc_info()`:** Returns `status = 0` (`<= 4,096 B` JSON) with `abi: "0.2"`, `canonical: true`, `hasEncode: true`, `fhirVersion`, `bundleType`, `profileHints`, and `maxMemoryPages`.
 - **Strict `resource:N` references:** Every `entry[i].fullUrl` MUST match `^resource:\d+$` with no duplicates, and every internal reference MUST resolve to an existing `resource:N`. Never emit relative `ResourceType/id` references and never set `preserveOriginalIds: true` on a canonical codec.
@@ -343,7 +343,7 @@ A new codec is ready to merge when all 9 verifiable gates pass:
 1. **Baseline documented:** `fhir-generic` (`id: 1`) card size and viewer QR version were measured on all 4 sample FHIR Bundles, demonstrating why a custom codec is warranted (and recorded as the honest baseline).
 2. **Closed FSH profiles & 5-stage validation clean:** `codecs/<name>/profiles/` (`profiles.json` with `"directFhirInput": true`) passes all 5 stages of `bun tools/check-profiles.ts <name> --compile --tx online` with **HL7 FHIR Validator 7.0.5** (offline `-tx n/a` + live `https://tx.fhir.org`), including direct WASM bit-for-bit idempotence and direct WASM refusal of every negative fixture.
 3. **`model.d.ts` & enum lint compliant:** Mirrors the closed FSH `StructureDefinition`s 1:1 inside `{ "bundle"?: ClosedFhirBundle, "shlink"?: ShlInput }`, follows [`docs/model-dts-guide.md`](model-dts-guide.md) (file-top banner, top-down sections, complete JSDoc bounds/`@code`/`@fhir-required`/`@wire-only`/`@profile-fixed` tags, complete FHIR R4 `required` ValueSets, `CodeableConcept` escapes on every open clinical slot, pure ambient declarations, zero drift from Rust source), and passes `tools/enum-lint.ts` with 0 violations.
-4. **Static WASM audit clean:** `auditWasm(wasm, { mode: "codec" }).violations` is `[]` (zero imports, zero floats, zero `table.*`/SIMD/threads, declared `--max-memory <= 64 MiB`).
+4. **Static WASM audit clean:** `auditWasm(wasm, { mode: "codec" }).violations` is `[]` (zero imports, zero `table.*`/SIMD/threads/reference-types, declared `--max-memory <= 64 MiB`).
 5. **ABI, envelope, `codec-derived` & idempotence verified:** `shc_info()` returns valid `abi: "0.2"` metadata (`canonical: true`), `shc_encode` and `shc_decode` both speak `{ "bundle"?, "shlink"? }` (rejecting bare top-level `Bundle`), every sample round-trips bit-for-bit idempotently (`shc_encode(shc_decode(wire)) === wire`), live WASM `shlink` smoke encoding/decoding succeeds, every decoded Bundle uses strict `resource:N` `fullUrl`s and internal references, and any `codec-derived` summaries are mathematically verified on input (tampered summaries rejected with `MALFORMED`).
 6. **Zero-trap fuzzing passes:** Truncation, bit-flip, random-byte, and malformed-JSON fuzz suites in `codecs/<name>/<name>.test.ts` produce `0` WASM traps.
 7. **Docs & vectors checked:** `README.md`, `FORMAT.md`, `MAPPING.md`, and positive + negative `vectors/*.json` are committed and pass `bun run docs:gen && bun run docs:check` with **0 retired terms** (`checkSpecRetiredTerms`).

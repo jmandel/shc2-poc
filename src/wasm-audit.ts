@@ -1,5 +1,5 @@
 // Static audit of a codec or verifier .wasm against CODEC-ABI v0.2 / VERIFY-ABI v0.1
-// determinism and limit rules. Zero dependencies.
+// sandbox and limit rules. Zero dependencies.
 //
 // What it checks:
 //  - magic/version, every section well-formed and in bounds;
@@ -7,17 +7,15 @@
 //  - memory section: exactly one memory, with a declared maximum <= maxMemoryPages
 //    (default 1024 pages = 64 MiB for codecs, 256 pages = 16 MiB for verifiers;
 //    configurable host policy, pass Infinity to disable the static ceiling), not shared;
-//  - type section: no f32/f64/v128/reference value types in any signature;
-//  - global section: integer types only, init expressions scanned like code;
-//  - code section: local declarations integer-only, and every instruction of
+//  - type section: WebAssembly 1.0 numeric value types only (i32, i64, f32, f64 — no v128 or reference types);
+//  - global section: WebAssembly 1.0 numeric value types only, init expressions scanned like code;
+//  - code section: local declarations numeric-only (i32, i64, f32, f64), and every instruction of
 //    every function body decoded with its immediates. Anything outside
-//    WebAssembly 1.0 + mutable-globals + sign-extension + bulk-memory (memory ops only:
-//    memory.init, data.drop, memory.copy, memory.fill) + multi-value is reported:
-//    all float opcodes (loads, stores, consts, comparisons, arithmetic, conversions,
-//    reinterprets, 0xFC 0-7 saturating truncations), 0xFC 12-14 (table.init, elem.drop,
-//    table.copy), 0xFD (SIMD), 0xFE (threads/atomics), reference-type and table
-//    instructions (0x25, 0x26, 0x1C, 0xD0-0xD2, 0xFC 15-17), exception handling /
-//    tail calls / any unknown opcode (unknown = violation).
+//    WebAssembly 1.0 + mutable-globals + sign-extension + non-trapping float-to-int conversions
+//    (0xFC 0-7) + bulk-memory (memory ops only: memory.init, data.drop, memory.copy, memory.fill)
+//    + multi-value is reported: 0xFC 12-14 (table.init, elem.drop, table.copy), 0xFD (SIMD),
+//    0xFE (threads/atomics), reference-type and table instructions (0x25, 0x26, 0x1C, 0xD0-0xD2,
+//    0xFC 15-17), exception handling / tail calls / any unknown opcode (unknown = violation).
 //  - file size <= maxModuleBytes (default 16 MiB); no unexpected exports beyond the allowed ABI set.
 // What it does NOT check:
 //  - element and data segment offset expressions (only their presence in the
@@ -44,7 +42,7 @@ export interface AuditOptions {
   maxMemoryPages?: number;
 }
 
-const INT_TYPES = new Set([0x7f, 0x7e]); // i32, i64
+const ALLOWED_VAL_TYPES = new Set([0x7f, 0x7e, 0x7d, 0x7c]); // i32, i64, f32, f64
 
 const CODEC_EXPORTS = new Map<string, number>([
   ["memory", 2],
@@ -109,7 +107,7 @@ export function auditWasm(buf: Uint8Array, opts?: AuditOptions): AuditResult {
   };
   const valtype = (where: string) => {
     const t = byte();
-    if (!INT_TYPES.has(t)) v.push(`${where}: non-integer value type 0x${t.toString(16)}`);
+    if (!ALLOWED_VAL_TYPES.has(t)) v.push(`${where}: disallowed value type 0x${t.toString(16)}`);
   };
 
   if (buf.length > maxModuleBytes) v.push(`module is ${buf.length} bytes (> ${maxModuleBytes} bytes)`);
@@ -145,33 +143,38 @@ export function auditWasm(buf: Uint8Array, opts?: AuditOptions): AuditResult {
         if (uleb() !== 0) bad("call_indirect on table != 0 (reference types)");
       } else if (op >= 0x20 && op <= 0x24) uleb();
       else if (op >= 0x28 && op <= 0x3e) {
+        // WebAssembly 1.0 memory loads/stores (i32/i64/f32/f64): align, offset
         uleb();
         uleb();
-        if (op === 0x2a || op === 0x2b || op === 0x38 || op === 0x39) bad("float load/store");
       } else if (op === 0x3f || op === 0x40) {
         if (byte() !== 0) bad("memory index != 0");
       } else if (op === 0x41 || op === 0x42) sleb();
       else if (op === 0x43) {
+        // f32.const (4-byte IEEE-754 immediate)
+        if (p + 4 > end) {
+          v.push(`${where}: truncated f32.const at byte ${p - 1}`);
+          return;
+        }
         p += 4;
-        bad("f32.const");
       } else if (op === 0x44) {
+        // f64.const (8-byte IEEE-754 immediate)
+        if (p + 8 > end) {
+          v.push(`${where}: truncated f64.const at byte ${p - 1}`);
+          return;
+        }
         p += 8;
-        bad("f64.const");
-      } else if (op >= 0x45 && op <= 0x5a) {
-        // integer comparisons
-      } else if (op >= 0x5b && op <= 0x66) bad("float comparison");
-      else if (op >= 0x67 && op <= 0x8a) {
-        // integer arithmetic
-      } else if (op >= 0x8b && op <= 0xa6) bad("float arithmetic");
-      else if (op === 0xa7 || op === 0xac || op === 0xad) {
-        // i32.wrap_i64, i64.extend_i32_s/u
-      } else if (op >= 0xa8 && op <= 0xbf) bad("float conversion/reinterpret");
-      else if (op >= 0xc0 && op <= 0xc4) {
+      } else if (op >= 0x45 && op <= 0x66) {
+        // WebAssembly 1.0 integer & float comparisons
+      } else if (op >= 0x67 && op <= 0xa6) {
+        // WebAssembly 1.0 integer & float arithmetic
+      } else if (op >= 0xa7 && op <= 0xbf) {
+        // WebAssembly 1.0 numeric conversions & reinterprets
+      } else if (op >= 0xc0 && op <= 0xc4) {
         // sign-extension
       } else if (op === 0xfc) {
         const sub = uleb();
         if (sub <= 7) {
-          bad(`0xFC ${sub}: saturating float truncation`);
+          // non-trapping saturating float-to-int truncations (0xFC 0..7)
         } else if (sub === 8) {
           // memory.init: dataidx (uleb), memidx (0x00)
           uleb();

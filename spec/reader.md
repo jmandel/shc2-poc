@@ -20,7 +20,7 @@ For every card (scanned QR text, pasted link text, or decrypted `application/shc
 5. **Sandboxed codec execution:** run the codec in a fresh isolated instance (Web Worker in browsers) under host memory, output, and timeout limits to obtain card contents (`{ bundle?, shlink? }`).
 6. **Display with exact trust treatment:** present the decoded record labelled strictly with the outcome of Step 3 (Section 2).
 
-The security boundary against hostile bytes is the zero-import, integer-only codec sandbox (which unsigned cards already rely on) — **not** the signature. Therefore, a failed signature, revocation, missing hash-list entry, or unbound linked record does NOT hide the decoded content; instead, it triggers **loud** untrusted treatment (Section 3).
+The security boundary against hostile bytes is the zero-import, statically audited WebAssembly codec sandbox (which unsigned cards already rely on) — **not** the signature. Therefore, a failed signature, revocation, missing hash-list entry, or unbound linked record does NOT hide the decoded content; instead, it triggers **loud** untrusted treatment (Section 3).
 
 ## 2. Trust states and label wording
 
@@ -73,7 +73,7 @@ A reader MUST refuse the card outright — decoding and displaying **nothing** �
 2. **Failed 2-byte check:** Card shorter than 3 bytes or trailing 2 bytes do not match `SHA-256(preceding_bytes)[0..2]` (damaged or truncated).
 3. **Malformed wrapper or card body:** Truncated wrapper fields, invalid UTF-8 issuer, `iss_len == 0`, invalid `iss_utf8` syntax (schemes, whitespace/controls, dot-segments, userinfo, query/fragment, or leading/trailing `/` per [`spec/card.md`](card.md#6-issuer-string-encoding-iss_utf8)), non-canonical or out-of-bounds ULEB128 (`codec_id` or `sig_len` exceeding 8 bytes or `2^53 - 1`), `sig_len == 0`, or truncated 32-byte codec hash.
 4. **Reserved structural tag or codepoint:** Any reserved authentication wrapper tag (`0x00`, `0x03..0xFF`), reserved `key_ref` tag (`0x02..0xFF`), reserved `bind_kind` tag (`0x02..0xFF`), or reserved hash-addressed `codec_id` (`120..127`).
-5. **Codec verification or sandbox failure:** Unknown registered codec id, failed `sha256` pin check (registry or hash-addressed), failed static WASM audit (imports, start section, float/SIMD/table opcodes, memory maximum exceeding host policy), or exceeded host policy limits (module size, input size, live memory, output size, or Worker timeout).
+5. **Codec verification or sandbox failure:** Unknown registered codec id, failed `sha256` pin check (registry or hash-addressed), failed static WASM audit (imports, start section, exception tags, SIMD/threads/table/reference-type opcodes, memory maximum exceeding host policy), or exceeded host policy limits (module size, input size, live memory, output size, or Worker timeout).
 6. **Linked-record transport/decryption failure:** Expired `shlink.exp`, invalid AES-256-GCM key or authentication tag, `zip: "DEF"` on `application/shc2`, or inflated payload exceeding host `maxInflateBytes`.
 
 *(Exception on already-loud forged cards: if a linked `application/shc2` card fails its signature check loudly and its tampered inner bytes then return `MALFORMED` from the codec, a reader SHOULD preserve and display the loud authentication failure banner alongside the codec error rather than hiding the forgery behind a generic parse error. Static-audit and host-limit refusals remain outright refusals.)*

@@ -230,7 +230,7 @@ When a runtime lacks native WebCrypto `ML-DSA-65` support, hosts fall back trans
 |---|---|
 | Module path | `verify/ml-dsa-65.wasm` (`13,119` bytes) |
 | Pinned SHA-256 (`ML_DSA_65_WASM_SHA256`) | `24decb431a363f88264573f8862ce4589baa765a815bea32c9bbf54e06b60914` |
-| Imports / Start section / Floats / SIMD | `0` (passes `auditWasm(..., { mode: "verifier" })`) |
+| Imports / Start section / SIMD / Threads | `0` (passes `auditWasm(..., { mode: "verifier" })`; `ml-dsa-65.wasm` is also integer-only) |
 | Declared linear memory maximum | `128` pages (`8 MiB`; default verifier audit ceiling is `256` pages = `16 MiB`, configurable by host policy) |
 
 ### 5.2 Required exports (exact set of 3)
@@ -263,7 +263,7 @@ Host execution sequence:
 
 Because `0x80 0x00 0x02` carries an explicit 1-byte `alg_id` and canonical ULEB128 `sig_len`, new signature schemes deploy without changing card framing:
 
-- **Compact inline-QR post-quantum (`FN-DSA-512` / FIPS 206):** `FN-DSA-512` produces ~666-byte signatures that fit comfortably inside a single QR code. Although *signing* uses floating-point Gaussian sampling, `FN-DSA-512` **verification** is 100% pure integer arithmetic (NTT mod `12289`, SHAKE-256, and integer norm checks), so a `VERIFY-ABI v0.1` WASM verifier passes `auditWasm(..., { mode: "verifier" })` with zero floating-point or SIMD instructions.
+- **Compact inline-QR post-quantum (`FN-DSA-512` / FIPS 206):** `FN-DSA-512` produces ~666-byte signatures that fit comfortably inside a single QR code. Although *signing* uses floating-point Gaussian sampling, `FN-DSA-512` **verification** is 100% pure integer arithmetic (NTT mod `12289`, SHAKE-256, and integer norm checks), so a `VERIFY-ABI v0.1` WASM verifier stays compact and integer-only while passing `auditWasm(..., { mode: "verifier" })` with zero imports, SIMD, or threads.
 - **Higher-security & stateless hash-based PQ (`ML-DSA-87`, `SLH-DSA`):** Assigned distinct `alg_id` values (and corresponding JWS `alg` names in `allowedBucketAlgs` for hash-list buckets) for higher security margins or hash-only conservative assumptions.
 - **Composite PQ + classical signatures:** Represented as a single `kty: "AKP"` JWK with a dedicated composite `alg` (carrying the concatenated public key in `pub`) and a single `alg_id` (carrying the concatenated signature in `sig`), requiring zero changes to `key_ref` or wrapper framing.
 
@@ -279,7 +279,7 @@ Hosts configure WebAssembly verifiers exclusively through a local policy table m
 alg_id -> { wasmUrl, sha256, sha384? }
 ```
 
-Verifier modules MUST NEVER be fetched from untrusted URLs carried in a card. Adding a new `alg_id` or rotating a verifier build requires only updating the host's pinned policy entry; every verifier implements the same 3-export `VERIFY-ABI v0.1` (`memory`, `shc_alloc`, `shc_verify`), passes `auditWasm(..., { mode: "verifier" })` (zero imports, no floats/SIMD, default `256`-page / `16 MiB` memory ceiling), and is verified against every configured digest pin (`sha256` and optional `sha384`) before compilation.
+Verifier modules MUST NEVER be fetched from untrusted URLs carried in a card. Adding a new `alg_id` or rotating a verifier build requires only updating the host's pinned policy entry; every verifier implements the same 3-export `VERIFY-ABI v0.1` (`memory`, `shc_alloc`, `shc_verify`), passes `auditWasm(..., { mode: "verifier" })` (zero imports, no SIMD/threads/table bulk-memory ops, default `256`-page / `16 MiB` memory ceiling), and is verified against every configured digest pin (`sha256` and optional `sha384`) before compilation.
 
 ## 7. Test vectors
 

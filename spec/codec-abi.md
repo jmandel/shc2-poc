@@ -115,7 +115,7 @@ Every codec (canonical or non-canonical) MUST be:
 
 - **Total:** For every byte sequence — including empty, truncated, or random input — the codec returns a status code (`0..3`). It MUST NOT trap, read or write out of bounds, or loop without bound.
 - **Bounded:** Work, memory, and output size are bounded for every input. Worst-case bounds are documented.
-- **Deterministic:** Identical input bytes ALWAYS produce byte-for-byte identical output bytes across platforms and runtimes (enforced statically by the integer-only opcode subset in Section 8).
+- **Deterministic:** Identical input bytes ALWAYS produce byte-for-byte identical output bytes across platforms and runtimes (no host imports, no randomness/clock/threads, and canonical IEEE-754 deterministic behavior where floating-point instructions are used).
 - **Bounded stack:** Recursion depth and linear-memory stack usage are bounded for every input so the WASM shadow stack never overflows silently.
 - **Sandbox-safe:** Passes the static audit (Section 8) with zero imports and no start function.
 - **Output-conformant:** Satisfies Sections 4 and 5.
@@ -176,14 +176,13 @@ A host MUST reject any module failing any of these static checks ([`src/wasm-aud
 - **Start (section 8) & Tags / Exceptions (section 13):** Forbidden.
 - **Memory (section 5):** Exactly 1 memory; NOT shared (`flags & 2 == 0`); NOT memory64 (`flags & 4 == 0`); MUST declare a maximum (`flags & 1 != 0`) that is `<= maxMemoryPages` (when `maxMemoryPages` is finite).
 - **Exports (section 7):** Every export name and kind MUST be in the allowed CODEC-ABI set (`memory` kind 2; `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` kind 0).
-- **Value types (sections 1, 6, 10, blocktypes):** Strictly integer types `i32` (`0x7F`) and `i64` (`0x7E`). No `f32`, `f64`, `v128`, or reference types (`funcref`, `externref`).
+- **Value types (sections 1, 6, 10, blocktypes):** WebAssembly 1.0 numeric types only: `i32` (`0x7F`), `i64` (`0x7E`), `f32` (`0x7D`), and `f64` (`0x7C`). No `v128` or reference types (`funcref`, `externref`).
 - **Allowed instructions** (all globals init expressions and every function body):
-  - Control: `unreachable` (`0x00`), `nop` (`0x01`), `block`/`loop`/`if` (`0x02..0x04`, void / integer / multi-value type index), `else` (`0x05`), `end` (`0x0B`), `br`/`br_if`/`br_table` (`0x0C..0x0E`), `return` (`0x0F`), `call` (`0x10`), `call_indirect` (`0x11`, **table index `0` only**).
+  - Control: `unreachable` (`0x00`), `nop` (`0x01`), `block`/`loop`/`if` (`0x02..0x04`, void / numeric / multi-value type index), `else` (`0x05`), `end` (`0x0B`), `br`/`br_if`/`br_table` (`0x0C..0x0E`), `return` (`0x0F`), `call` (`0x10`), `call_indirect` (`0x11`, **table index `0` only**).
   - Parametric & variable: `drop` (`0x1A`), `select` (`0x1B`), `local.*` / `global.*` (`0x20..0x24`, mutable globals allowed).
-  - Integer memory: integer loads/stores (`0x28..0x3E` **excluding** float loads/stores `0x2A`, `0x2B`, `0x38`, `0x39`), `memory.size` (`0x3F`, memory index `0` only), `memory.grow` (`0x40`, memory index `0` only).
-  - Integer constants, comparisons, arithmetic, conversions, and sign-extension: `i32.const` (`0x41`), `i64.const` (`0x42`), integer comparisons (`0x45..0x5A`), integer arithmetic (`0x67..0x8A`), `i32.wrap_i64` (`0xA7`), `i64.extend_i32_s/u` (`0xAC`, `0xAD`), sign-extension ops (`0xC0..0xC4`).
+  - Linear memory: WebAssembly 1.0 loads/stores (`0x28..0x3E`, including `f32`/`f64` loads/stores), `memory.size` (`0x3F`, memory index `0` only), `memory.grow` (`0x40`, memory index `0` only).
+  - Numeric constants, comparisons, arithmetic, conversions, sign-extension, and saturating truncations: `i32.const` (`0x41`), `i64.const` (`0x42`), `f32.const` (`0x43`), `f64.const` (`0x44`), numeric comparisons (`0x45..0x66`), numeric arithmetic (`0x67..0xA6`), numeric conversions and reinterprets (`0xA7..0xBF`), sign-extension ops (`0xC0..0xC4`), and non-trapping saturating float-to-int truncations (`0xFC 0..7`).
   - Bulk-memory (**memory instructions only**): `0xFC 8` (`memory.init`, memory index `0` only), `0xFC 9` (`data.drop`), `0xFC 10` (`memory.copy`, dst/src memory index `0` only), `0xFC 11` (`memory.fill`, memory index `0` only).
 - **Explicitly forbidden instructions:**
-  - All floating-point instructions: float loads/stores (`0x2A`, `0x2B`, `0x38`, `0x39`), `f32.const` (`0x43`), `f64.const` (`0x44`), float comparisons (`0x5B..0x66`), float arithmetic (`0x8B..0xA6`), float conversions/reinterprets (`0xA8..0xBF`), saturating float truncations (`0xFC 0..7`).
   - Table bulk-memory & reference-type instructions: `0xFC 12` (`table.init`), `0xFC 13` (`elem.drop`), `0xFC 14` (`table.copy`), `0xFC 15..17`, `0x1C` (typed `select`), `0x25`/`0x26` (`table.get`/`table.set`), `0xD0..0xD2`.
   - SIMD (`0xFD`), threads/atomics (`0xFE`), tail calls, exception handling, and any unknown opcode.
