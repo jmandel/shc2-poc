@@ -75,7 +75,7 @@ const SAMPLES: Record<(typeof SAMPLE_IDS)[number], Shc2DentalChartCardContents> 
   await Promise.all(
     SAMPLE_IDS.map(async (id) => [
       id,
-      await Bun.file(new URL(`./examples/${id}.model.json`, import.meta.url)).json(),
+      await Bun.file(new URL(`./examples/${id}.json`, import.meta.url)).json(),
     ]),
   ),
 ) as Record<(typeof SAMPLE_IDS)[number], Shc2DentalChartCardContents>;

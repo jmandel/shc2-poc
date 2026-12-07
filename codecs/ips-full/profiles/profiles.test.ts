@@ -151,7 +151,7 @@ describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI requ
 
   test("all 6 clinical showcase examples encode -> decode -> re-encode bit-for-bit and pass strict fromBundle + CODEC-ABI validateBundle", async () => {
     const clinicalExamples = readdirSync(EXAMPLES_DIR)
-      .filter((f) => f.endsWith(".model.json") && !f.includes("shlink-only"))
+      .filter((f) => f.endsWith(".json") && !f.includes("shlink-only"))
       .sort();
     expect(clinicalExamples.length).toBe(6);
 

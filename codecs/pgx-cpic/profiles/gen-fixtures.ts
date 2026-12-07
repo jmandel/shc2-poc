@@ -70,7 +70,7 @@ const pos02 = buildPgxCard(minimalPanel, { useUuid: true }).bundle;
 
 // 3. All-normal 14-gene decoded Bundle (14 genotypes + 14 derived phenotypes + 0 therapeutic implications)
 const allNormalCard = JSON.parse(
-  readFileSync(join(CODEC_DIR, "examples", "all-normal-14.model.json"), "utf8"),
+  readFileSync(join(CODEC_DIR, "examples", "all-normal-14.json"), "utf8"),
 );
 const pos03 = allNormalCard.bundle;
 

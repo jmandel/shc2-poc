@@ -88,13 +88,13 @@ const SAMPLE_IDS = [
 const SAMPLES: { id: (typeof SAMPLE_IDS)[number]; card: Shc2PgxCpicCardContents; panel: PgxPanel }[] =
   await Promise.all(
     SAMPLE_IDS.map(async (id) => {
-      const card = (await Bun.file(new URL(`./examples/${id}.model.json`, import.meta.url)).json()) as Shc2PgxCpicCardContents;
+      const card = (await Bun.file(new URL(`./examples/${id}.json`, import.meta.url)).json()) as Shc2PgxCpicCardContents;
       return { id, card, panel: extractPanelFromBundle(card) };
     }),
   );
 
 const HYBRID_CARD = (await Bun.file(
-  new URL("./examples/high-risk-hybrid-shl.model.json", import.meta.url),
+  new URL("./examples/high-risk-hybrid-shl.json", import.meta.url),
 ).json()) as Shc2PgxCpicCardContents;
 const HYBRID_SAMPLE = {
   id: "high-risk-hybrid-shl" as const,
@@ -307,7 +307,7 @@ describe("pgx-cpic 4 clinical showcase samples: Full FHIR Lockdown round-trip & 
 });
 
 describe("pgx-cpic summary-with-link (shlink) & canonicality", () => {
-  test("high-risk-hybrid-shl.model.json: 14-gene high-risk + embedded SHLink round-trips bit-for-bit", async () => {
+  test("high-risk-hybrid-shl.json: 14-gene high-risk + embedded SHLink round-trips bit-for-bit", async () => {
     const wasmEnc = await encodeCardWasm(HYBRID_SAMPLE.card);
     expect(wasmEnc.status).toBe(ST.OK);
     const wire = wasmEnc.bytes;

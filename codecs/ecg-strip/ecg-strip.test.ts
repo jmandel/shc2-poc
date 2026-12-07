@@ -406,9 +406,9 @@ describe("multi-lead, edge cases, and metadata formatting", () => {
 });
 
 describe("6-lead wearable limb ECG (codec-derived Einthoven/Goldberger verification & round-trip)", () => {
-  test("wearable-6lead-limb.model.json: fits <= V25-L with bit-exact I/II + verified codec-derived III/aVR/aVL/aVF", async () => {
+  test("wearable-6lead-limb.json: fits <= V25-L with bit-exact I/II + verified codec-derived III/aVR/aVL/aVF", async () => {
     const card = JSON.parse(
-      await Bun.file(new URL("./examples/wearable-6lead-limb.model.json", import.meta.url)).text(),
+      await Bun.file(new URL("./examples/wearable-6lead-limb.json", import.meta.url)).text(),
     ) as EcgStripBundleCard;
     expect(card.bundle.entry.length).toBe(8);
     expect(validateEcgStripCard(card)).toEqual([]);

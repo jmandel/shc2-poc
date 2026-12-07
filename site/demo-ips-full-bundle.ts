@@ -2,7 +2,7 @@
  * demo-ips-full-bundle.ts — Constructs the full-fledged longitudinal EHR HL7 FHIR R4 IPS
  * Document Bundle for Elena Rosa Martinez (DOB 1954-08-19, MRN-8841209, Mass General Brigham).
  *
- * 100% clinically consistent with `codecs/ips-full/examples/us-polypharmacy-ips.model.json`
+ * 100% clinically consistent with `codecs/ips-full/examples/us-polypharmacy-ips.json`
  * (same patient, allergies, problems, active medications, 2026-03-28 labs, 2026-04-02 vitals,
  * immunizations, procedures, social history, advance directive, and anticoagulation alert)
  * while expanding it into a rich longitudinal EHR IPS Bundle (~85–110 KB, ~85–95 resources)

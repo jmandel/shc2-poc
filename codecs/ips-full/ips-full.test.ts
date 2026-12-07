@@ -58,7 +58,7 @@ const EXAMPLE_NAMES = [
 ] as const;
 
 function loadExample(name: string): IpsFullModel {
-  return JSON.parse(readFileSync(join(HERE, "examples", `${name}.model.json`), "utf8"));
+  return JSON.parse(readFileSync(join(HERE, "examples", `${name}.json`), "utf8"));
 }
 
 function genDiv(text: string) {

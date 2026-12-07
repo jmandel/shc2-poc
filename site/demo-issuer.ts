@@ -199,7 +199,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       const shlKey = await detBytes("shl-key:ips-polypharmacy", 32);
       const shlPath = "demo-shl/ips-polypharmacy-full.jwe";
       const shlUrl = `${DEMO_ISSUER_URL}/${shlPath}`;
-      const baseModel = JSON.parse(readFileSync(join(repo, "codecs/ips-full/examples/us-polypharmacy-ips.model.json"), "utf8"));
+      const baseModel = JSON.parse(readFileSync(join(repo, "codecs/ips-full/examples/us-polypharmacy-ips.json"), "utf8"));
       baseModel.shlink = {
         url: shlUrl,
         key: b64uEncode(shlKey),
@@ -276,7 +276,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       const mikkoKb = Math.round(utf8.encode(mikkoRawText).length / 1024);
 
       const mikkoLabel = "Full Verbatim EU/UV IPS · Portrait Photo, All 11 Notes, 8x Translations & Ref Ranges";
-      const baseModel = JSON.parse(readFileSync(join(repo, "codecs/ips-full/examples/mikko-virtanen-eu-ips.model.json"), "utf8"));
+      const baseModel = JSON.parse(readFileSync(join(repo, "codecs/ips-full/examples/mikko-virtanen-eu-ips.json"), "utf8"));
       baseModel.shlink = {
         url: shlUrl,
         key: b64uEncode(shlKey),
@@ -399,7 +399,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       const shlKey = await detBytes("shl-key:pgx-full-report", 32);
       const shlPath = "demo-shl/pgx-full-report.jwe";
       const shlUrl = `${DEMO_ISSUER_URL}/${shlPath}`;
-      const baseModel = JSON.parse(readFileSync(join(repo, "codecs/pgx-cpic/examples/high-risk-hybrid-shl.model.json"), "utf8"));
+      const baseModel = JSON.parse(readFileSync(join(repo, "codecs/pgx-cpic/examples/high-risk-hybrid-shl.json"), "utf8"));
       baseModel.shlink = {
         url: shlUrl,
         key: b64uEncode(shlKey),

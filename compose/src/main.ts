@@ -653,7 +653,7 @@ async function hydratePendingExternalSample(): Promise<void> {
 
   try {
     const res = await fetch(
-      `../codecs/${encodeURIComponent(req.codec)}/examples/${encodeURIComponent(req.sample)}.model.json`,
+      `../codecs/${encodeURIComponent(req.codec)}/examples/${encodeURIComponent(req.sample)}.card.json`,
     );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const parsed = await res.json();

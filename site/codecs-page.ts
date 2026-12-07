@@ -520,7 +520,7 @@ export async function extensionCodecHubPage(opts: {
 <td class="n">${num.format(s.bundleBytes)} B<span class="note" style="display:block">${entriesLabel}</span></td>
 <td class="n">${num.format(s.deflateBytes)} B<span class="note" style="display:block">${esc(deflateQrCell)}</span></td>
 <td class="n"><b>${num.format(ratio)}×</b></td>
-<td><a href="examples/${esc(s.name)}.model.json">model.json</a> · <a href="examples/${esc(s.name)}.card.txt">card.txt</a> · <a href="examples/${esc(s.name)}.fhir.json">fhir.json</a></td>
+<td><a href="examples/${esc(s.name)}.card.json">card.json</a> · <a href="examples/${esc(s.name)}.card.txt">card.txt</a></td>
 </tr>`;
   }).join("\n");
 
@@ -633,7 +633,7 @@ export async function fhirGenericHubPage(opts: {
 <td class="n">${savingsCell}</td>
 <td class="n">${num.format(s.deflateOrigBytes)} B<span class="note" style="display:block">${esc(deflateQrNote)}</span></td>
 <td class="n"><b>${esc(qrCell)}</b><span class="note" style="display:block">${esc(qrMNote)}</span></td>
-<td><a href="examples/${esc(s.name)}.json">json</a> · <a href="examples/${esc(s.name)}.card.txt">card.txt</a> · <a href="examples/${esc(s.name)}.fhir.json">fhir.json</a></td>
+<td><a href="examples/${esc(s.name)}.card.json">card.json</a> · <a href="examples/${esc(s.name)}.card.txt">card.txt</a></td>
 </tr>`;
   }).join("\n");
 
@@ -763,9 +763,8 @@ export async function cycleLogHubPage(opts: {
 
   const sampleRows = rows.map((r) => `<tr>
 <th scope="row"><a href="../../view/#sample=${r.name}">${esc(r.name)}</a></th>
-<td><a href="examples/${r.name}.card.json">${esc(r.name)}.card.json</a> <span class="note">closed FHIR <code>{ bundle }</code></span></td>
+<td><a href="examples/${r.name}.card.json">${esc(r.name)}.card.json</a> <span class="note">${num.format(r.bundleBytes)} B closed FHIR <code>{ bundle }</code></span></td>
 <td><a href="examples/${r.name}.card.txt">digits</a> · <a href="../../${toLinkText(r.firstBytes, "#").replace(/^#/, "#")}">link</a> <span class="note">${num.format(r.cardBytes)} B</span></td>
-<td><a href="examples/${r.name}.fhir.json">${esc(r.name)}.fhir.json</a> <span class="note">${num.format(r.bundleBytes)} B</span></td>
 </tr>`).join("\n");
 
   const concepts = codeSystem.concept.map((c) => `<tr><td><code>${esc(c.code)}</code></td><td>${esc(c.display)}</td><td>${esc(c.definition ?? "")}</td></tr>`).join("\n");
@@ -817,10 +816,10 @@ ${codecTabs({ name: "cycle-log", active: "overview", base: "" })}
 
 <section id="sample-files">
 <h2>Sample records (${rows.length})</h2>
-<p class="prose">Each ${TERMS.sample} in three forms: the closed FHIR <code>{ bundle }</code> card contents accepted by <code>shc_encode</code>, the encoded card, and the decoded FHIR R4 Bundle.</p>
+<p class="prose">Each ${TERMS.sample} in two forms: the closed FHIR <code>{ bundle }</code> card contents accepted and emitted by <code>cycle-log.wasm</code>, and the encoded QR card.</p>
 <div class="tablewrap">
 <table class="samplefiles">
-<thead><tr><th>Record</th><th>Card contents</th><th>Card</th><th>FHIR Bundle</th></tr></thead>
+<thead><tr><th>Record</th><th>Card contents (FHIR)</th><th>Card</th></tr></thead>
 <tbody>${sampleRows}</tbody>
 </table>
 </div>

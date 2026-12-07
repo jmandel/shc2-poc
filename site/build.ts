@@ -196,9 +196,9 @@ const fhirGenericMeasured = await measureFhirGenericSamples(fhirGenericPublished
   publishOptionalCodecFiles("fhir-generic");
   write("codecs/fhir-generic/fhir112k.dict", new Uint8Array(readFileSync(join(root, "codecs/fhir-generic/fhir112k.dict"))));
   for (const s of fhirGenericMeasured.samples) {
-    write(`codecs/fhir-generic/examples/${s.name}.json`, s.origText);
+    const decodedObj = JSON.parse(s.decodedText);
+    write(`codecs/fhir-generic/examples/${s.name}.card.json`, JSON.stringify(decodedObj, null, 2) + "\n");
     write(`codecs/fhir-generic/examples/${s.name}.card.txt`, `shc2:/${s.digits}\n`);
-    write(`codecs/fhir-generic/examples/${s.name}.fhir.json`, s.decodedText);
   }
   const fgReadmeMd = readFileSync(join(root, "codecs/fhir-generic/README.md"), "utf8");
   const fgReadmeHtml = renderCodecReadme(fgReadmeMd, {
@@ -279,9 +279,8 @@ for (const ext of extensions) {
   write(`codecs/${ext.name}/model.schema.json`, modelSchema);
   publishOptionalCodecFiles(ext.name);
   for (const s of ext.samples) {
-    write(`codecs/${ext.name}/examples/${s.name}.model.json`, s.modelText);
+    write(`codecs/${ext.name}/examples/${s.name}.card.json`, s.modelText);
     write(`codecs/${ext.name}/examples/${s.name}.card.txt`, `shc2:/${s.digits}\n`);
-    write(`codecs/${ext.name}/examples/${s.name}.fhir.json`, s.bundleText);
   }
   const readmeMd = readFileSync(join(root, ext.readmePath), "utf8");
   const readmeHtml = renderExtensionReadme(readmeMd, ext);
@@ -318,7 +317,6 @@ cpSync(join(import.meta.dir, "home.css"), join(out, "home.css"));
     if (card !== r.digits) throw new Error(`examples/${r.name}.model.json does not encode to the ${r.name} sample's card`);
     write(`codecs/cycle-log/examples/${r.name}.card.json`, JSON.stringify({ bundle: JSON.parse(r.bundleText) }, null, 2) + "\n");
     write(`codecs/cycle-log/examples/${r.name}.card.txt`, `shc2:/${r.digits}\n`);
-    write(`codecs/cycle-log/examples/${r.name}.fhir.json`, r.bundleText);
   }
 }
 
