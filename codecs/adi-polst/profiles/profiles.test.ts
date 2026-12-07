@@ -119,11 +119,11 @@ describe("codecs/adi-polst/profiles fast CI conformance suite (no Java/SUSHI req
     }
   });
 
-  test("all 4 showcase examples encode -> decode -> re-encode bit-for-bit", async () => {
+  test("all showcase examples encode -> decode -> re-encode bit-for-bit", async () => {
     const exampleFiles = readdirSync(EXAMPLES_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
-    expect(exampleFiles.length).toBe(4);
+    expect(exampleFiles.length).toBeGreaterThanOrEqual(4);
 
     for (const file of exampleFiles) {
       const card = JSON.parse(readFileSync(join(EXAMPLES_DIR, file), "utf8"));

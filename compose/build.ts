@@ -117,10 +117,11 @@ const DOMAIN_EXT_PICKS: {
   },
   {
     codecName: "adi-polst",
-    sampleName: "selective-treatment-polst",
-    title: "Selective-Treatment DNR POLST (ADI)",
-    subtitle: "Portable resuscitation orders, healthcare proxy, and clinician attestation.",
-    offlineSummary: "Selective-treatment DNR POLST orders",
+    sampleName: "pacio-adi-pmo-hybrid-shl",
+    title: "PACIO ADI 2.0 Portable Medical Orders (POLST)",
+    subtitle: "Offline QR resuscitation orders & healthcare proxy (Betsy Smith-Johnson), paired with the full PACIO ADI 2.0 PMO + wet-signed PDF.",
+    offlineSummary: "PACIO ADI 2.0 POLST summary",
+    defaultShlTargetId: "adi-polst-pacio-pmo",
   },
   {
     codecName: "insurance-card",
@@ -132,17 +133,19 @@ const DOMAIN_EXT_PICKS: {
   },
   {
     codecName: "eye-exam",
-    sampleName: "normal-tension-glaucoma",
-    title: "Glaucoma Exam & Progressive Vision Rx",
-    subtitle: "6-visit bilateral IOP/VA/VF/RNFL trajectory paired with an active progressive glasses Rx.",
-    offlineSummary: "6-visit glaucoma exam + progressive Rx",
+    sampleName: "eyecare-glaucoma-hybrid-shl",
+    title: "Eyes on FHIR Glaucoma Exam (Eve Bill)",
+    subtitle: "Offline QR IOP, BCVA, refraction & visual field summary, paired with the full 32-resource Eyes on FHIR exam + PDFs.",
+    offlineSummary: "Eyes on FHIR glaucoma exam summary",
+    defaultShlTargetId: "eye-exam-glaucoma-32",
   },
   {
     codecName: "oncology-mcode",
-    sampleName: "colorectal-msi-h-immunotherapy",
-    title: "MSI-H Colon Cancer Immunotherapy Passport (mCODE)",
-    subtitle: "AJCC staging, somatic MSI-H biomarkers, pembrolizumab therapy, and irAE emergency Flag.",
-    offlineSummary: "Oncology immunotherapy passport (mCODE)",
+    sampleName: "mcode-jenny-m-hybrid-shl",
+    title: "HL7 mCODE STU4 Breast Cancer Passport (Jenny M)",
+    subtitle: "Offline QR TNM staging, ER/PR/HER2 biomarkers, PALB2 variant & therapies, paired with the full 40-resource mCODE STU4 chart.",
+    offlineSummary: "HL7 mCODE STU4 oncology summary",
+    defaultShlTargetId: "oncology-mcode-jenny-m",
   },
   {
     codecName: "growth-chart",
@@ -376,12 +379,19 @@ export async function buildCompose(ctx?: ComposeBuildContext): Promise<void> {
         targetFhirBytes: sample.bundleBytes,
       };
     }
-    if (id === "insurance-c4dic-full") {
-      const c4dicRawText = readFileSync(new URL("../site/demo-c4dic-full-bundle.json", import.meta.url), "utf8");
-      const c4dicBundle = JSON.parse(c4dicRawText);
-      const fullJsonBytes = Buffer.byteLength(c4dicRawText, "utf8");
-      const fullEntries = Array.isArray(c4dicBundle.entry) ? c4dicBundle.entry.length : 0;
-      const encRemote = (await encodeCodec(fhirGenericMod, { bundle: c4dicBundle })).bytes;
+    const verbatimBundleTargets: Record<string, string> = {
+      "insurance-c4dic-full": "../site/demo-c4dic-full-bundle.json",
+      "oncology-mcode-jenny-m": "../site/demo-mcode-jenny-m-bundle.json",
+      "adi-polst-pacio-pmo": "../site/demo-pacio-adi-pmo-bundle.json",
+      "eye-exam-glaucoma-32": "../site/demo-eyecare-glaucoma-bundle.json",
+    };
+    const verbatimRel = verbatimBundleTargets[id];
+    if (verbatimRel) {
+      const rawText = readFileSync(new URL(verbatimRel, import.meta.url), "utf8");
+      const bundle = JSON.parse(rawText);
+      const fullJsonBytes = Buffer.byteLength(rawText, "utf8");
+      const fullEntries = Array.isArray(bundle.entry) ? bundle.entry.length : 0;
+      const encRemote = (await encodeCodec(fhirGenericMod, { bundle })).bytes;
       const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
       return {
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),

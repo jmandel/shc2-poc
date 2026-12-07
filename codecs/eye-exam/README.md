@@ -19,14 +19,14 @@
 | Name | `eye-exam` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/eye-exam/eye-exam.wasm` |
-| SHA-256 | `eab357a5e5380f01acdc4ba916225c9b537a21b02ad53a8872780ff2e11f44c5` |
-| Module size | `155,845` B (`57,651` B brotli) |
+| SHA-256 | `4db8a980234ea30b23e4b7caec2b2cd140f39d5d708c451dfc7135656e7a8fa6` |
+| Module size | `166,218` B (`60,005` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |
 | FHIR version / Bundle type | `4.0.1` / `collection` |
 | ABI | `0.2` (codec version `0.1.0`) |
-| Samples | `5` |
+| Samples | `6` |
 <!-- /gen -->
 
 The Rust core (`eye_exam_core`) is `#![no_std]` and `#![forbid(unsafe_code)]`, with zero floating-point instructions, zero host imports, zero `table.*` opcodes, and a link-time zero-panic guard.
@@ -51,11 +51,12 @@ Five sample records live in [`examples/`](./examples/):
 <!-- gen:sizes:eye-exam -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `poag-glaucoma-3yr` | 111 | 96,020 | 4,153 | > Version 40 | 568 | 603 | 159.2× | Version 18-L / Version 20-M |
-| `normal-tension-glaucoma` | 68 | 56,094 | 2,999 | > Version 40 | 369 | 404 | 138.8× | Version 14-L / Version 16-M |
-| `post-cataract-va-recovery` | 28 | 23,543 | 1,959 | Version 33-L | 322 | 357 | 65.9× | Version 13-L / Version 15-M |
+| `eyecare-glaucoma-hybrid-shl` | 18 | 16,684 | 1,614 | Version 30-L | 202 | 237 | 70.4× | Version 11-L / Version 12-M |
+| `poag-glaucoma-3yr` | 113 | 108,812 | 4,345 | > Version 40 | 574 | 609 | 178.7× | Version 18-L / Version 20-M |
+| `normal-tension-glaucoma` | 70 | 63,734 | 3,151 | > Version 40 | 372 | 407 | 156.6× | Version 14-L / Version 17-M |
+| `post-cataract-va-recovery` | 30 | 26,971 | 2,109 | Version 34-L | 323 | 358 | 75.3× | Version 13-L / Version 15-M |
 | `glasses-and-contacts-rx` | 6 | 4,231 | 1,074 | Version 24-L | 197 | 232 | 18.2× | Version 11-L / Version 12-M |
-| `minimal-screening` | 5 | 4,039 | 752 | Version 20-L | 27 | 62 | 65.1× | Version 5-L / Version 6-M |
+| `minimal-screening` | 7 | 5,357 | 897 | Version 22-L | 27 | 62 | 86.4× | Version 5-L / Version 6-M |
 <!-- /gen -->
 
 ## Build & Test

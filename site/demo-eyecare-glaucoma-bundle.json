@@ -1,0 +1,1927 @@
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "https://example.org/fhir/BodyStructure/bodystructure-left-eye",
+      "resource": {
+        "resourceType": "BodyStructure",
+        "id": "bodystructure-left-eye",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/body-structure-eye"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"bodystructure-left-eye\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-body-structure-eye.html\">Ocular anatomical location</a></p></div><p><b>location</b>: Entire eye <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#244486005)</span></p><p><b>locationQualifier</b>: Left <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#7771000)</span></p><p><b>patient</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p></div>"
+        },
+        "location": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "244486005",
+              "display": "Entire eye"
+            }
+          ]
+        },
+        "locationQualifier": [
+          {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "7771000",
+                "display": "Left"
+              }
+            ]
+          }
+        ],
+        "patient": {
+          "reference": "Patient/ophthal-patient-example-0"
+        }
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/BodyStructure/bodystructure-right-eye",
+      "resource": {
+        "resourceType": "BodyStructure",
+        "id": "bodystructure-right-eye",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/body-structure-eye"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"bodystructure-right-eye\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-body-structure-eye.html\">Ocular anatomical location</a></p></div><p><b>location</b>: Entire eye <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#244486005)</span></p><p><b>locationQualifier</b>: Right <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#24028007)</span></p><p><b>patient</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p></div>"
+        },
+        "location": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "244486005",
+              "display": "Entire eye"
+            }
+          ]
+        },
+        "locationQualifier": [
+          {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "24028007",
+                "display": "Right"
+              }
+            ]
+          }
+        ],
+        "patient": {
+          "reference": "Patient/ophthal-patient-example-0"
+        }
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Condition/condition-ophthal-glaucoma",
+      "resource": {
+        "resourceType": "Condition",
+        "id": "condition-ophthal-glaucoma",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/condition-base"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"condition-ophthal-glaucoma\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-condition-base.html\">Ophthalmic Diagnoses</a></p></div><p><b>clinicalStatus</b>: Active <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-condition-clinical.html\">Condition Clinical Status Codes</a>#active)</span></p><p><b>verificationStatus</b>: Unconfirmed <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-condition-ver-status.html\">ConditionVerificationStatus</a>#unconfirmed)</span></p><p><b>category</b>: Encounter Diagnosis <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-condition-category.html\">Condition Category Codes</a>#encounter-diagnosis)</span></p><p><b>code</b>: Glaucoma <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#23986001)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>onset</b>: 2020-04-27 05:04:20+0400</p></div>"
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active",
+              "display": "Active"
+            }
+          ],
+          "text": "Active"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+              "code": "unconfirmed",
+              "display": "Unconfirmed"
+            }
+          ]
+        },
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                "code": "encounter-diagnosis",
+                "display": "Encounter Diagnosis"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "23986001",
+              "display": "Glaucoma"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "onsetDateTime": "2020-04-27T17:04:20.643+04:00"
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/DiagnosticReport/diagnostic-report-visual-field-test-le-0",
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "diagnostic-report-visual-field-test-le-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/diagnostic-report-visual-field"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><h2><span title=\"Codes: {http://snomed.info/sct 103752008}\">Perimetry</span> (<span title=\"Codes: {http://snomed.info/sct 394594003}\">Ophthalmology</span>) </h2><table class=\"grid\"><tr><td>Subject</td><td><b>Eve Bill</b> female, DoB: 1958-12-24 ( Medical Record Number: 02134005)</td></tr><tr><td>When For</td><td>2019-02-03 07:43:30+0000</td></tr></table><p><b>Report Details</b></p><table class=\"grid\"><tr><td><b>Code</b></td><td><b>Value</b></td><td><b>When For</b></td></tr><tr><td><a href=\"Observation-vf-mean-deviation-le-0.html\"><span title=\"Codes: {http://snomed.info/sct 422859007}\">Mean deviation</span></a> (<span title=\"Codes: \"></span>)</td><td>5.78 decibels</td><td>2013-06-27 05:04:20+0400</td></tr><tr><td><a href=\"Observation-vf-pattern-standard-deviation-le-0.html\"><span title=\"Codes: {http://snomed.info/sct 421362004}\">Pattern standard deviation</span></a> (<span title=\"Codes: \"></span>)</td><td>4.8 decibels</td><td>2013-06-27 05:04:20+0400</td></tr><tr><td><a href=\"Observation-vf-test-duration-le-0.html\"><span title=\"Codes: {http://snomed.info/sct 252129004}\">Test duration</span></a> (<span title=\"Codes: \"></span>)</td><td>300 seconds</td><td>2013-06-27 05:04:20+0400</td></tr><tr><td><a href=\"Observation-vf-fixation-loss-le-0.html\"><span title=\"Codes: {http://hl7.org/fhir/uv/eyecare/CodeSystem/visual-field-observations 400204}\">Fixation loss</span></a> (<span title=\"Codes: \"></span>)</td><td>No display for Ratio</td><td>2013-06-27 05:04:20+0400</td></tr><tr><td><a href=\"Observation-vf-false-positives-le-0.html\"><span title=\"Codes: {http://hl7.org/fhir/uv/eyecare/CodeSystem/visual-field-observations 400205}\">False positive ratio</span></a> (<span title=\"Codes: \"></span>)</td><td>No display for Ratio</td><td>2013-06-27 05:04:20+0400</td></tr></table></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "394594003",
+                "display": "Ophthalmology"
+              }
+            ],
+            "text": "Ophthalmology"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "103752008",
+              "display": "Perimetry"
+            }
+          ],
+          "text": "Perimetry"
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2019-02-03T19:43:30.000Z",
+        "result": [
+          {
+            "reference": "Observation/vf-mean-deviation-le-0"
+          },
+          {
+            "reference": "Observation/vf-pattern-standard-deviation-le-0"
+          },
+          {
+            "reference": "Observation/vf-test-duration-le-0"
+          },
+          {
+            "reference": "Observation/vf-fixation-loss-le-0"
+          },
+          {
+            "reference": "Observation/vf-false-positives-le-0"
+          }
+        ],
+        "media": [
+          {
+            "link": {
+              "reference": "Media/visual-field-le-0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/DiagnosticReport/diagnostic-report-visual-field-test-re-0",
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "diagnostic-report-visual-field-test-re-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/diagnostic-report-visual-field"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><h2><span title=\"Codes: {http://snomed.info/sct 103752008}, {http://loinc.org 28629-4}\">Perimetry</span> (<span title=\"Codes: {http://snomed.info/sct 394594003}, {http://terminology.hl7.org/CodeSystem/v2-0074 OTH}\">Ophthalmology</span>) </h2><table class=\"grid\"><tr><td>Subject</td><td><b>Eve Bill</b> female, DoB: 1958-12-24 ( Medical Record Number: 02134005)</td></tr><tr><td>When For</td><td>2019-02-03 07:43:30+0000</td></tr></table><p><b>Report Details</b></p><table class=\"grid\"><tr><td><b>Code</b></td><td><b>Value</b></td><td><b>When For</b></td></tr><tr><td><a href=\"Observation-vf-mean-deviation-re-0.html\"><span title=\"Codes: {http://snomed.info/sct 422859007}\">Mean deviation</span></a> (<span title=\"Codes: \"></span>)</td><td>4.56 decibels</td><td>2013-06-27 05:04:20+0400</td></tr><tr><td><a href=\"Observation-vf-pattern-standard-deviation-re-0.html\"><span title=\"Codes: {http://snomed.info/sct 421362004}\">Pattern standard deviation</span></a> (<span title=\"Codes: \"></span>)</td><td>4.5 decibels</td><td>2013-06-27 05:04:20+0400</td></tr><tr><td><a href=\"Observation-vf-test-duration-re-0.html\"><span title=\"Codes: {http://snomed.info/sct 252129004}\">Test duration</span></a> (<span title=\"Codes: \"></span>)</td><td>310 seconds</td><td>2013-06-27 05:04:20+0400</td></tr><tr><td><a href=\"Observation-vf-fixation-loss-re-0.html\"><span title=\"Codes: {http://hl7.org/fhir/uv/eyecare/CodeSystem/visual-field-observations 400204}\">Fixation loss</span></a> (<span title=\"Codes: \"></span>)</td><td>No display for Ratio</td><td>2013-06-27 05:04:20+0400</td></tr><tr><td><a href=\"Observation-vf-false-positives-re-0.html\"><span title=\"Codes: {http://hl7.org/fhir/uv/eyecare/CodeSystem/visual-field-observations 400205}\">False positive ratio</span></a> (<span title=\"Codes: \"></span>)</td><td>No display for Ratio</td><td>2013-06-27 05:04:20+0400</td></tr></table></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "394594003",
+                "display": "Ophthalmology"
+              },
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                "code": "OTH",
+                "display": "Other"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "103752008",
+              "display": "Perimetry"
+            },
+            {
+              "system": "http://loinc.org",
+              "code": "28629-4",
+              "display": "Perimetry study"
+            }
+          ],
+          "text": "Perimetry"
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2019-02-03T19:43:30.000Z",
+        "result": [
+          {
+            "reference": "Observation/vf-mean-deviation-re-0"
+          },
+          {
+            "reference": "Observation/vf-pattern-standard-deviation-re-0"
+          },
+          {
+            "reference": "Observation/vf-test-duration-re-0"
+          },
+          {
+            "reference": "Observation/vf-fixation-loss-re-0"
+          },
+          {
+            "reference": "Observation/vf-false-positives-re-0"
+          }
+        ],
+        "media": [
+          {
+            "link": {
+              "reference": "Media/visual-field-re-0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Media/visual-field-le-0",
+      "resource": {
+        "resourceType": "Media",
+        "id": "visual-field-le-0",
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"visual-field-le-0\" </p></div><p><b>status</b>: completed</p></div>"
+        },
+        "status": "completed",
+        "content": {
+          "url": "http://localhost/media.pdf"
+        }
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Media/visual-field-re-0",
+      "resource": {
+        "resourceType": "Media",
+        "id": "visual-field-re-0",
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"visual-field-re-0\" </p></div><p><b>status</b>: completed</p></div>"
+        },
+        "status": "completed",
+        "content": {
+          "url": "http://localhost/media.pdf"
+        }
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/observation-iop-goldman-le-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "observation-iop-goldman-le-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-iop"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"observation-iop-goldman-le-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-iop.html\">Intraocular Pressure (IOP)</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Intraocular pressure <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#41633001)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>issued</b>: Jun 27, 2013, 1:04:20 PM</p><p><b>value</b>: 26.0 mm[Hg]<span style=\"background: LightGoldenRodYellow\"> (Details: UCUM code mm[Hg] = 'mm[Hg]')</span></p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>method</b>: Goldmann applanation tonometry <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#389152008)</span></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "41633001",
+              "display": "Intraocular pressure"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "issued": "2013-06-27T17:04:20.643+04:00",
+        "valueQuantity": {
+          "value": 26,
+          "unit": "mm[Hg]",
+          "system": "http://unitsofmeasure.org",
+          "code": "mm[Hg]"
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-left-eye"
+              }
+            }
+          ]
+        },
+        "method": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "389152008",
+              "display": "Goldmann applanation tonometry"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/observation-iop-goldman-re-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "observation-iop-goldman-re-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-iop"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"observation-iop-goldman-re-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-iop.html\">Intraocular Pressure (IOP)</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Intraocular pressure <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#41633001)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>issued</b>: Jun 27, 2013, 1:04:20 PM</p><p><b>value</b>: 25.4 mm[Hg]<span style=\"background: LightGoldenRodYellow\"> (Details: UCUM code mm[Hg] = 'mm[Hg]')</span></p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>method</b>: Goldmann applanation tonometry <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#389152008)</span></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "41633001",
+              "display": "Intraocular pressure"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "issued": "2013-06-27T17:04:20.643+04:00",
+        "valueQuantity": {
+          "value": 25.4,
+          "unit": "mm[Hg]",
+          "system": "http://unitsofmeasure.org",
+          "code": "mm[Hg]"
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-right-eye"
+              }
+            }
+          ]
+        },
+        "method": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "389152008",
+              "display": "Goldmann applanation tonometry"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/observation-iop-icare-home-le-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "observation-iop-icare-home-le-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-iop"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"observation-iop-icare-home-le-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-iop.html\">Intraocular Pressure (IOP)</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Intraocular pressure <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#41633001)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>issued</b>: Jun 27, 2013, 1:04:20 PM</p><p><b>value</b>: 18.0 mm[Hg]<span style=\"background: LightGoldenRodYellow\"> (Details: UCUM code mm[Hg] = 'mm[Hg]')</span></p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>method</b>: Rebound Tonometry <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (iop-methods#rebound-tonometry)</span></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "41633001",
+              "display": "Intraocular pressure"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "issued": "2013-06-27T17:04:20.643+04:00",
+        "valueQuantity": {
+          "value": 18,
+          "unit": "mm[Hg]",
+          "system": "http://unitsofmeasure.org",
+          "code": "mm[Hg]"
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-left-eye"
+              }
+            }
+          ]
+        },
+        "method": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/uv/eyecare/CodeSystem/iop-methods",
+              "code": "rebound-tonometry",
+              "display": "Rebound Tonometry"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/observation-iop-icare-home-re-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "observation-iop-icare-home-re-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-iop"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"observation-iop-icare-home-re-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-iop.html\">Intraocular Pressure (IOP)</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Intraocular pressure <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#41633001)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>issued</b>: Jun 27, 2013, 1:04:20 PM</p><p><b>value</b>: 25.4 mm[Hg]<span style=\"background: LightGoldenRodYellow\"> (Details: UCUM code mm[Hg] = 'mm[Hg]')</span></p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>method</b>: Rebound Tonometry <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (iop-methods#rebound-tonometry)</span></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "41633001",
+              "display": "Intraocular pressure"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "issued": "2013-06-27T17:04:20.643+04:00",
+        "valueQuantity": {
+          "value": 25.4,
+          "unit": "mm[Hg]",
+          "system": "http://unitsofmeasure.org",
+          "code": "mm[Hg]"
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-right-eye"
+              }
+            }
+          ]
+        },
+        "method": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/uv/eyecare/CodeSystem/iop-methods",
+              "code": "rebound-tonometry",
+              "display": "Rebound Tonometry"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/observation-refraction-le-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "observation-refraction-le-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-base"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"observation-refraction-le-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-base.html\">Base ophthalmic Observation profile</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Refraction <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#251794006)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><blockquote><p><b>component</b></p><p><b>code</b>: Power of sphere <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#251795007)</span></p><p><b>value</b>: -2.5 diopter</p></blockquote><blockquote><p><b>component</b></p><p><b>code</b>: Axis of cylinder <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#251799001)</span></p><p><b>value</b>: 75 degree</p></blockquote><blockquote><p><b>component</b></p><p><b>code</b>: Power of cylinder <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#251797004)</span></p><p><b>value</b>: 0.5 diopter</p></blockquote></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "251794006"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-left-eye"
+              }
+            }
+          ]
+        },
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "251795007",
+                  "display": "Power of sphere"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": -2.5,
+              "unit": "diopter"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "251799001",
+                  "display": "Axis of cylinder"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 75,
+              "unit": "degree"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "251797004",
+                  "display": "Power of cylinder"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 0.5,
+              "unit": "diopter"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/observation-refraction-re-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "observation-refraction-re-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-base"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"observation-refraction-re-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-base.html\">Base ophthalmic Observation profile</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Refraction <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#251794006)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><blockquote><p><b>component</b></p><p><b>code</b>: Power of sphere <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#251795007)</span></p><p><b>value</b>: -2.5 diopter</p></blockquote><blockquote><p><b>component</b></p><p><b>code</b>: Axis of cylinder <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#251799001)</span></p><p><b>value</b>: 60 degree</p></blockquote><blockquote><p><b>component</b></p><p><b>code</b>: Power of cylinder <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#251797004)</span></p><p><b>value</b>: -2.5 diopter</p></blockquote></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "251794006"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-right-eye"
+              }
+            }
+          ]
+        },
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "251795007",
+                  "display": "Power of sphere"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": -2.5,
+              "unit": "diopter"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "251799001",
+                  "display": "Axis of cylinder"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 60,
+              "unit": "degree"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "251797004",
+                  "display": "Power of cylinder"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": -2.5,
+              "unit": "diopter"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/va-snellen-best-corrected-le-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "va-snellen-best-corrected-le-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-visual-acuity"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"va-snellen-best-corrected-le-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-visual-acuity.html\">Visual Acuity (VA)</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Best corrected visual acuity <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#419775003)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>value</b>: 0.18 logmar</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>method</b>: Snellen chart <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#400913005)</span></p><p><b>derivedFrom</b>: <a href=\"Observation-observation-refraction-le-0.html\">Observation/observation-refraction-le-0</a></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "419775003",
+              "display": "Best corrected visual acuity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "valueQuantity": {
+          "value": 0.18,
+          "unit": "logmar"
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-left-eye"
+              }
+            }
+          ]
+        },
+        "method": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "400913005",
+              "display": "Snellen chart"
+            }
+          ]
+        },
+        "derivedFrom": [
+          {
+            "reference": "Observation/observation-refraction-le-0"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/va-snellen-best-corrected-re-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "va-snellen-best-corrected-re-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-visual-acuity"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"va-snellen-best-corrected-re-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-visual-acuity.html\">Visual Acuity (VA)</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Best corrected visual acuity <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#419775003)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>value</b>: 0.18 logmar</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>method</b>: Snellen chart <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#400913005)</span></p><p><b>derivedFrom</b>: <a href=\"Observation-observation-refraction-re-0.html\">Observation/observation-refraction-re-0</a></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "419775003",
+              "display": "Best corrected visual acuity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "valueQuantity": {
+          "value": 0.18,
+          "unit": "logmar"
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-right-eye"
+              }
+            }
+          ]
+        },
+        "method": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "400913005",
+              "display": "Snellen chart"
+            }
+          ]
+        },
+        "derivedFrom": [
+          {
+            "reference": "Observation/observation-refraction-re-0"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/va-snellen-corrected-le-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "va-snellen-corrected-le-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-visual-acuity"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"va-snellen-corrected-le-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-visual-acuity.html\">Visual Acuity (VA)</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Corrected visual acuity <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#397536007)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>value</b>: 0.18 logmar</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>method</b>: Snellen chart <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#400913005)</span></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "397536007",
+              "display": "Corrected visual acuity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "valueQuantity": {
+          "value": 0.18,
+          "unit": "logmar"
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-left-eye"
+              }
+            }
+          ]
+        },
+        "method": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "400913005",
+              "display": "Snellen chart"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/va-snellen-corrected-re-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "va-snellen-corrected-re-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-visual-acuity"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"va-snellen-corrected-re-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-visual-acuity.html\">Visual Acuity (VA)</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Corrected visual acuity <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#397536007)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>value</b>: 0.30 logmar</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>method</b>: Snellen chart <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#400913005)</span></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "397536007",
+              "display": "Corrected visual acuity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "valueQuantity": {
+          "value": 0.3,
+          "unit": "logmar"
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-right-eye"
+              }
+            }
+          ]
+        },
+        "method": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "400913005",
+              "display": "Snellen chart"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/va-snellen-distance-le-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "va-snellen-distance-le-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-visual-acuity"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"va-snellen-distance-le-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-visual-acuity.html\">Visual Acuity (VA)</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Distance visual acuity <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#251739003)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>value</b>: 0.60 logmar</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>method</b>: Snellen chart <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#400913005)</span></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "251739003",
+              "display": "Distance visual acuity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "valueQuantity": {
+          "value": 0.6,
+          "unit": "logmar"
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-left-eye"
+              }
+            }
+          ]
+        },
+        "method": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "400913005",
+              "display": "Snellen chart"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/va-snellen-distance-re-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "va-snellen-distance-re-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-visual-acuity"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"va-snellen-distance-re-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-visual-acuity.html\">Visual Acuity (VA)</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Distance visual acuity <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#251739003)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>value</b>: 0.544 logmar</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>method</b>: Snellen chart <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#400913005)</span></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "251739003",
+              "display": "Distance visual acuity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "valueQuantity": {
+          "value": 0.544,
+          "unit": "logmar"
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-right-eye"
+              }
+            }
+          ]
+        },
+        "method": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "400913005",
+              "display": "Snellen chart"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/vf-false-positives-le-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "vf-false-positives-le-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-visual-field"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"vf-false-positives-le-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-visual-field.html\">VF Observations</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: False positive ratio <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (visual-field-observations#400205)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>value</b>: 1/100</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>derivedFrom</b>: <a href=\"Media-visual-field-le-0.html\">Media/visual-field-le-0</a></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/uv/eyecare/CodeSystem/visual-field-observations",
+              "code": "400205",
+              "display": "False positive ratio"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "valueRatio": {
+          "numerator": {
+            "value": 1
+          },
+          "denominator": {
+            "value": 100
+          }
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-left-eye"
+              }
+            }
+          ]
+        },
+        "derivedFrom": [
+          {
+            "reference": "Media/visual-field-le-0"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/vf-false-positives-re-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "vf-false-positives-re-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-visual-field"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"vf-false-positives-re-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-visual-field.html\">VF Observations</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: False positive ratio <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (visual-field-observations#400205)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>value</b>: 2/100</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>derivedFrom</b>: <a href=\"Media-visual-field-re-0.html\">Media/visual-field-re-0</a></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/uv/eyecare/CodeSystem/visual-field-observations",
+              "code": "400205",
+              "display": "False positive ratio"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "valueRatio": {
+          "numerator": {
+            "value": 2
+          },
+          "denominator": {
+            "value": 100
+          }
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-right-eye"
+              }
+            }
+          ]
+        },
+        "derivedFrom": [
+          {
+            "reference": "Media/visual-field-re-0"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/vf-fixation-loss-le-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "vf-fixation-loss-le-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-visual-field"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"vf-fixation-loss-le-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-visual-field.html\">VF Observations</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Fixation loss <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (visual-field-observations#400204)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>value</b>: 2/15</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>derivedFrom</b>: <a href=\"Media-visual-field-le-0.html\">Media/visual-field-le-0</a></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/uv/eyecare/CodeSystem/visual-field-observations",
+              "code": "400204",
+              "display": "Fixation loss"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "valueRatio": {
+          "numerator": {
+            "value": 2
+          },
+          "denominator": {
+            "value": 15
+          }
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-left-eye"
+              }
+            }
+          ]
+        },
+        "derivedFrom": [
+          {
+            "reference": "Media/visual-field-le-0"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/vf-fixation-loss-re-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "vf-fixation-loss-re-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-visual-field"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"vf-fixation-loss-re-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-visual-field.html\">VF Observations</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Fixation loss <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (visual-field-observations#400204)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>value</b>: 1/15</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>derivedFrom</b>: <a href=\"Media-visual-field-re-0.html\">Media/visual-field-re-0</a></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/uv/eyecare/CodeSystem/visual-field-observations",
+              "code": "400204",
+              "display": "Fixation loss"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "valueRatio": {
+          "numerator": {
+            "value": 1
+          },
+          "denominator": {
+            "value": 15
+          }
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-right-eye"
+              }
+            }
+          ]
+        },
+        "derivedFrom": [
+          {
+            "reference": "Media/visual-field-re-0"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/vf-mean-deviation-le-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "vf-mean-deviation-le-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-visual-field"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"vf-mean-deviation-le-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-visual-field.html\">VF Observations</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Mean deviation <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#422859007)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>value</b>: 5.78 decibels</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>derivedFrom</b>: <a href=\"Media-visual-field-le-0.html\">Media/visual-field-le-0</a></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "422859007",
+              "display": "Mean deviation"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "valueQuantity": {
+          "value": 5.78,
+          "unit": "decibels"
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-left-eye"
+              }
+            }
+          ]
+        },
+        "derivedFrom": [
+          {
+            "reference": "Media/visual-field-le-0"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/vf-mean-deviation-re-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "vf-mean-deviation-re-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-visual-field"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"vf-mean-deviation-re-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-visual-field.html\">VF Observations</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Mean deviation <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#422859007)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>value</b>: 4.56 decibels</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>derivedFrom</b>: <a href=\"Media-visual-field-re-0.html\">Media/visual-field-re-0</a></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "422859007",
+              "display": "Mean deviation"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "valueQuantity": {
+          "value": 4.56,
+          "unit": "decibels"
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-right-eye"
+              }
+            }
+          ]
+        },
+        "derivedFrom": [
+          {
+            "reference": "Media/visual-field-re-0"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/vf-pattern-standard-deviation-le-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "vf-pattern-standard-deviation-le-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-visual-field"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"vf-pattern-standard-deviation-le-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-visual-field.html\">VF Observations</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Pattern standard deviation <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#421362004)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>value</b>: 4.8 decibels</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>derivedFrom</b>: <a href=\"Media-visual-field-le-0.html\">Media/visual-field-le-0</a></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "421362004",
+              "display": "Pattern standard deviation"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "valueQuantity": {
+          "value": 4.8,
+          "unit": "decibels"
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-left-eye"
+              }
+            }
+          ]
+        },
+        "derivedFrom": [
+          {
+            "reference": "Media/visual-field-le-0"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/vf-pattern-standard-deviation-re-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "vf-pattern-standard-deviation-re-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-visual-field"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"vf-pattern-standard-deviation-re-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-visual-field.html\">VF Observations</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Pattern standard deviation <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#421362004)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>value</b>: 4.5 decibels</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>derivedFrom</b>: <a href=\"Media-visual-field-re-0.html\">Media/visual-field-re-0</a></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "421362004",
+              "display": "Pattern standard deviation"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "valueQuantity": {
+          "value": 4.5,
+          "unit": "decibels"
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-right-eye"
+              }
+            }
+          ]
+        },
+        "derivedFrom": [
+          {
+            "reference": "Media/visual-field-re-0"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/vf-test-duration-le-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "vf-test-duration-le-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-visual-field"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"vf-test-duration-le-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-visual-field.html\">VF Observations</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Test duration <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#252129004)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>value</b>: 300 seconds</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>derivedFrom</b>: <a href=\"Media-visual-field-le-0.html\">Media/visual-field-le-0</a></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "252129004",
+              "display": "Test duration"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "valueQuantity": {
+          "value": 300,
+          "unit": "seconds"
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-left-eye"
+              }
+            }
+          ]
+        },
+        "derivedFrom": [
+          {
+            "reference": "Media/visual-field-le-0"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Observation/vf-test-duration-re-0",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "vf-test-duration-re-0",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-visual-field"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"vf-test-duration-re-0\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-observation-visual-field.html\">VF Observations</a></p></div><p><b>status</b>: final</p><p><b>category</b>: Exam <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"http://terminology.hl7.org/3.1.0/CodeSystem-observation-category.html\">Observation Category Codes</a>#exam)</span></p><p><b>code</b>: Test duration <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#252129004)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>effective</b>: 2013-06-27 05:04:20+0400</p><p><b>value</b>: 310 seconds</p><p><b>bodySite</b>:  <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> ()</span></p><p><b>derivedFrom</b>: <a href=\"Media-visual-field-re-0.html\">Media/visual-field-re-0</a></p></div>"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "252129004",
+              "display": "Test duration"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "effectiveDateTime": "2013-06-27T17:04:20+04:00",
+        "valueQuantity": {
+          "value": 310,
+          "unit": "seconds"
+        },
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "BodyStructure/bodystructure-right-eye"
+              }
+            }
+          ]
+        },
+        "derivedFrom": [
+          {
+            "reference": "Media/visual-field-re-0"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Patient/ophthal-patient-example-0",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "ophthal-patient-example-0",
+        "meta": {
+          "versionId": "1",
+          "lastUpdated": "2021-01-25T14:36:03Z"
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Eve Bill</b> female, DoB: 1958-12-24 ( Medical Record Number: 02134005)</p></div>"
+        },
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                  "code": "MR",
+                  "display": "Medical Record Number"
+                }
+              ],
+              "text": "Medical Record Number"
+            },
+            "system": "http://fhir.medisoft.com",
+            "value": "02134005"
+          }
+        ],
+        "active": true,
+        "name": [
+          {
+            "text": "Eve Bill",
+            "family": "Bill",
+            "given": [
+              "Eve"
+            ]
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1958-12-24",
+        "address": [
+          {
+            "text": "home",
+            "line": [
+              "31 Pacquola Street"
+            ],
+            "city": "Blacktown",
+            "state": "NSW",
+            "postalCode": "2148",
+            "country": "Australia"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Practitioner/ophthal-practitioner-example-0",
+      "resource": {
+        "resourceType": "Practitioner",
+        "id": "ophthal-practitioner-example-0",
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"ophthal-practitioner-example-0\" </p></div><p><b>identifier</b>: id: 9941339108, id: 25456</p><p><b>name</b>: Ronald Bone </p><p><b>address</b>: 1003 Healthcare Drive Amherst MA 01002 (HOME)</p></div>"
+        },
+        "identifier": [
+          {
+            "system": "http://hl7.org.fhir/sid/us-npi",
+            "value": "9941339108"
+          },
+          {
+            "system": "http://www.acme.org/practitioners",
+            "value": "25456"
+          }
+        ],
+        "name": [
+          {
+            "family": "Bone",
+            "given": [
+              "Ronald"
+            ],
+            "prefix": [
+              "Dr"
+            ]
+          }
+        ],
+        "address": [
+          {
+            "use": "home",
+            "line": [
+              "1003 Healthcare Drive"
+            ],
+            "city": "Amherst",
+            "state": "MA",
+            "postalCode": "01002"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://example.org/fhir/Procedure/perimetry-24-2-perimetry-test",
+      "resource": {
+        "resourceType": "Procedure",
+        "id": "perimetry-24-2-perimetry-test",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/eyecare/StructureDefinition/procedure-base"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Generated Narrative</b></p><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Resource \"perimetry-24-2-perimetry-test\" </p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-procedure-base.html\">Opththalmic Procedure</a></p></div><p><b>status</b>: completed</p><p><b>code</b>: Humphrey perimeter plot <span style=\"background: LightGoldenRodYellow; margin: 4px; border: 1px solid khaki\"> (<a href=\"https://browser.ihtsdotools.org/\">SNOMED CT</a>#252806005)</span></p><p><b>subject</b>: <a href=\"Patient-ophthal-patient-example-0.html\">Patient/ophthal-patient-example-0</a> \" BILL\"</p><p><b>performed</b>: 2019-03-26 12:55:26-0700 --&gt; 2019-03-26 01:25:26-0700</p><h3>Performers</h3><table class=\"grid\"><tr><td>-</td><td><b>Actor</b></td></tr><tr><td>*</td><td><a href=\"Practitioner-ophthal-practitioner-example-0.html\">Practitioner/ophthal-practitioner-example-0</a> \" BONE\"</td></tr></table></div>"
+        },
+        "status": "completed",
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "252806005",
+              "display": "Humphrey perimeter plot"
+            }
+          ],
+          "text": "Humphrey perimeter plot"
+        },
+        "subject": {
+          "reference": "Patient/ophthal-patient-example-0"
+        },
+        "performedPeriod": {
+          "start": "2019-03-26T12:55:26-07:00",
+          "end": "2019-03-26T13:25:26-07:00"
+        },
+        "performer": [
+          {
+            "actor": {
+              "reference": "Practitioner/ophthal-practitioner-example-0"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

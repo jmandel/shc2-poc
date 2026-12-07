@@ -130,11 +130,11 @@ describe("codecs/eye-exam/profiles fast CI conformance suite (no Java/SUSHI requ
     }
   });
 
-  test("all 5 showcase examples encode -> decode -> re-encode bit-for-bit", async () => {
+  test("all showcase examples encode -> decode -> re-encode bit-for-bit", async () => {
     const exampleFiles = readdirSync(EXAMPLES_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
-    expect(exampleFiles.length).toBe(5);
+    expect(exampleFiles.length).toBeGreaterThanOrEqual(5);
 
     for (const file of exampleFiles) {
       const card = JSON.parse(readFileSync(join(EXAMPLES_DIR, file), "utf8"));

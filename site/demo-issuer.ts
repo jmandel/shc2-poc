@@ -299,7 +299,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     );
 
     // -------------------------------------------------------------------------
-    // 2. Host all 6 encrypted ML-DSA-65-signed linked records (`demo-shl/*.jwe`),
+    // 2. Host all 9 encrypted ML-DSA-65-signed linked records (`demo-shl/*.jwe`),
     //    each cryptographically bound (`binds_sha256`) to its canonical codec sample!
     // -------------------------------------------------------------------------
 
@@ -489,6 +489,71 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         flag: "U",
         exp: 1924905600,
         label: "Full CARIN Digital Insurance Card (Logo, Family Roster, Barcode & SBC)",
+        remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
+        remoteCodecName: "fhir-generic",
+      });
+    }
+
+    // 2g–2i. Real upstream HL7 IG hybrid linked records (mCODE STU4, PACIO ADI 2.0, Eyes on FHIR)
+    const verbatimIgTargets = [
+      {
+        id: "oncology-mcode-jenny-m",
+        keyLabel: "shl-key:oncology-mcode-jenny-m",
+        shlPath: "demo-shl/oncology-mcode-jenny-m.jwe",
+        bundleFile: "site/demo-mcode-jenny-m-bundle.json",
+        previewKey: "oncology-mcode/mcode-jenny-m-hybrid-shl",
+        titlePrefix: "Full HL7 mCODE STU4 Breast Cancer Chart — Jenny M",
+        subtitle: "Encrypted, ML-DSA-65 signed linked record — verbatim official HL7 mCODE STU4 bundle with TNM staging, ER/PR/HER2 biomarkers, PALB2 variant, radiation procedures, labs, and family history.",
+        label: "Full mCODE STU4 Breast Cancer Chart (40 resources, labs & radiation)",
+      },
+      {
+        id: "adi-polst-pacio-pmo",
+        keyLabel: "shl-key:adi-polst-pacio-pmo",
+        shlPath: "demo-shl/adi-polst-pacio-pmo.jwe",
+        bundleFile: "site/demo-pacio-adi-pmo-bundle.json",
+        previewKey: "adi-polst/pacio-adi-pmo-hybrid-shl",
+        titlePrefix: "Full PACIO ADI 2.0 Portable Medical Orders — Betsy Smith-Johnson",
+        subtitle: "Encrypted, ML-DSA-65 signed linked record — verbatim PACIO ADI 2.0 PMO Composition, resuscitation ServiceRequest, Consent, Provenance, and wet-signed Binary PDF.",
+        label: "Full PACIO ADI 2.0 Portable Medical Orders (15 resources + signed PDF)",
+      },
+      {
+        id: "eye-exam-glaucoma-32",
+        keyLabel: "shl-key:eye-exam-glaucoma-32",
+        shlPath: "demo-shl/eye-exam-glaucoma-32.jwe",
+        bundleFile: "site/demo-eyecare-glaucoma-bundle.json",
+        previewKey: "eye-exam/eyecare-glaucoma-hybrid-shl",
+        titlePrefix: "Full Eyes on FHIR Glaucoma Exam — Eve Bill",
+        subtitle: "Encrypted, ML-DSA-65 signed linked record — verbatim HL7 Eyes on FHIR 32-resource glaucoma exam with Goldmann & iCare IOP, BCVA, refraction, 24-2 visual fields, and PDF Media reports.",
+        label: "Full Eyes on FHIR Glaucoma Exam (32 resources + visual field PDFs)",
+      },
+    ] as const;
+
+    for (const spec of verbatimIgTargets) {
+      const shlKey = await detBytes(spec.keyLabel, 32);
+      const shlUrl = `${DEMO_ISSUER_URL}/${spec.shlPath}`;
+      const rawText = readFileSync(join(repo, spec.bundleFile), "utf8");
+      const rawBundle = JSON.parse(rawText);
+      const resources = Array.isArray(rawBundle.entry) ? rawBundle.entry.length : 0;
+      const kb = Math.round(utf8.encode(rawText).length / 1024);
+
+      const encRemote = (await encodeCodec(fhirGenericMod, { bundle: rawBundle })).bytes;
+      const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
+      const signedRemote = await signCardInline({
+        card: remoteInner,
+        keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
+        privateKey: kp.privateKey,
+        previewInnerBody: innerOf(spec.previewKey),
+      });
+      files.push({ path: spec.shlPath, content: await encryptShlJwe(signedRemote, shlKey, "application/shc2") });
+      shlTargets.push({
+        id: spec.id,
+        title: `${spec.titlePrefix} (${resources} resources, ${kb} KB FHIR)`,
+        subtitle: spec.subtitle,
+        url: shlUrl,
+        key: b64uEncode(shlKey),
+        flag: "U",
+        exp: 1924905600,
+        label: spec.label,
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "fhir-generic",
       });

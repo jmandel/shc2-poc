@@ -1,0 +1,1316 @@
+{
+  "bundle": {
+    "resourceType": "Bundle",
+    "meta": {
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle"
+      ]
+    },
+    "type": "collection",
+    "entry": [
+      {
+        "fullUrl": "resource:0",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "0",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-patient"
+            ]
+          },
+          "identifier": [
+            {
+              "system": "urn:oid:2.16.840.1.113883.19.5.101",
+              "value": "MRN1234"
+            }
+          ],
+          "name": [
+            {
+              "family": "M",
+              "given": [
+                "Jenny"
+              ]
+            }
+          ],
+          "gender": "female",
+          "birthDate": "1965-01-01",
+          "managingOrganization": {
+            "reference": "resource:2"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:1",
+        "resource": {
+          "resourceType": "Practitioner",
+          "id": "1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-practitioner"
+            ]
+          },
+          "name": [
+            {
+              "text": "Dr. Owen Oncologist"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:2",
+        "resource": {
+          "resourceType": "Organization",
+          "id": "2",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-organization"
+            ]
+          },
+          "name": "Physician Services, Inc.",
+          "telecom": [
+            {
+              "system": "phone",
+              "value": "999-999-9999"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:3",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "3",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-primary-cancer-condition"
+            ]
+          },
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-histology-morphology-behavior",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "82711006",
+                    "display": "Infiltrating duct carcinoma (morphologic abnormality)"
+                  }
+                ]
+              }
+            }
+          ],
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "remission",
+                "display": "Remission"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                "code": "confirmed",
+                "display": "Confirmed"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "353431000119107",
+                "display": "Primary malignant neoplasm of female left breast (disorder)"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "onsetDateTime": "2018-03-16",
+          "recorder": {
+            "reference": "resource:1"
+          },
+          "stage": [
+            {
+              "summary": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "1222769001",
+                    "display": "American Joint Committee on Cancer stage IIB (qualifier value)"
+                  }
+                ],
+                "text": "American Joint Committee on Cancer stage IIB (qualifier value) (American Joint Committee on Cancer cT3 (qualifier value) American Joint Committee on Cancer cN0 (qualifier value) American Joint Committee on Cancer cM0 (qualifier value))"
+              },
+              "assessment": [
+                {
+                  "reference": "resource:4"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:4",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "4",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-stage-group"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "399537006",
+                "display": "Clinical TNM stage grouping"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "focus": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "effectiveDateTime": "2018-03-16",
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1222769001",
+                "display": "American Joint Committee on Cancer stage IIB (qualifier value)"
+              }
+            ]
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "897275008",
+                "display": "American Joint Commission on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system (tumor staging)"
+              }
+            ]
+          },
+          "hasMember": [
+            {
+              "reference": "resource:5"
+            },
+            {
+              "reference": "resource:6"
+            },
+            {
+              "reference": "resource:7"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:5",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "5",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-primary-tumor"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "399504009",
+                "display": "cT category"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "focus": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "effectiveDateTime": "2018-03-16",
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1228938002",
+                "display": "American Joint Committee on Cancer cT3 (qualifier value)"
+              }
+            ]
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "897275008",
+                "display": "American Joint Commission on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system (tumor staging)"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:6",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "6",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-regional-nodes"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "399534004",
+                "display": "cN category"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "focus": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "effectiveDateTime": "2018-03-16",
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1229967007",
+                "display": "American Joint Committee on Cancer cN0 (qualifier value)"
+              }
+            ]
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "897275008",
+                "display": "American Joint Commission on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system (tumor staging)"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:7",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "7",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-distant-metastases"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "399387003",
+                "display": "cM category"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "focus": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "effectiveDateTime": "2018-03-16",
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1229901006",
+                "display": "American Joint Committee on Cancer cM0 (qualifier value)"
+              }
+            ]
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "897275008",
+                "display": "American Joint Commission on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system (tumor staging)"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:8",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "8",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-cancer-disease-status"
+            ]
+          },
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-disease-status-evidence-type",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "363679005",
+                    "display": "Imaging (procedure)"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "final",
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "97509-4",
+                "display": "Cancer Disease Progression"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "focus": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "effectiveDateTime": "2018-11-01",
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "268910001",
+                "display": "Patient's condition improved (finding)"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:9",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "9",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-ecog-performance-status"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "89247-1",
+                "display": "ECOG Performance Status score"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2018-04-12",
+          "valueInteger": 0,
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "LA9622-7",
+                  "display": "Fully active, able to carry on all pre-disease performance without restriction"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:10",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "10",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-genomic-variant"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "69548-6",
+                "display": "Genetic variant assessment"
+              }
+            ],
+            "text": "PALB2"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "focus": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "effectiveDateTime": "2018-03-15",
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "LA9633-4",
+                "display": "Present"
+              }
+            ]
+          },
+          "note": [
+            {
+              "text": "81252-9: NM_024675.3(PALB2):c.3549C>A (p.Tyr1183Ter); 81290-9: NC_000016.10:g.23603471G>T; 48002-0: Somatic"
+            }
+          ],
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "48018-6",
+                    "display": "Gene studied [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.genenames.org",
+                    "code": "HGNC:26144",
+                    "display": "PALB2"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:11",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "11",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tumor-marker-test"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "85337-4",
+                "display": "Estrogen receptor Ag [Presence] in Breast cancer specimen by Immune stain"
+              }
+            ],
+            "text": "ER"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "focus": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "effectiveDateTime": "2018-03-10",
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "LA6576-8",
+                "display": "Positive"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:12",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "12",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tumor-marker-test"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "85339-0",
+                "display": "Progesterone receptor Ag [Presence] in Breast cancer specimen by Immune stain"
+              }
+            ],
+            "text": "PR"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "focus": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "effectiveDateTime": "2018-03-10",
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "LA6577-6",
+                "display": "Negative"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:13",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "13",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tumor-marker-test"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "48676-1",
+                "display": "HER2 Ag [Interpretation] in Tissue"
+              }
+            ],
+            "text": "ERBB2/HER2"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "focus": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "effectiveDateTime": "2018-03-10",
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "LA6577-6",
+                "display": "Negative"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:14",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "14",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tumor-marker-test"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://www.ncbi.nlm.nih.gov/gtr",
+                "code": "509910",
+                "display": "Oncotype DX Breast Recurrence Score Assay"
+              }
+            ],
+            "text": "Oncotype DX Breast Recurrence Score Assay"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "focus": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "effectiveDateTime": "2018-04-12",
+          "valueQuantity": {
+            "value": 47,
+            "unit": "Recurrence score",
+            "system": "http://unitsofmeasure.org",
+            "code": "1"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "H",
+                  "display": "High"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:15",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "15",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-medication-statement"
+            ]
+          },
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "373808002",
+                    "display": "Curative - procedure intent"
+                  }
+                ],
+                "text": "curative"
+              }
+            }
+          ],
+          "status": "active",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                "code": "3002",
+                "display": "cyclophosphamide"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectivePeriod": {
+            "start": "2018-04-01"
+          },
+          "reasonReference": [
+            {
+              "reference": "resource:3"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:16",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "16",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-medication-statement"
+            ]
+          },
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "373808002",
+                    "display": "Curative - procedure intent"
+                  }
+                ],
+                "text": "curative"
+              }
+            }
+          ],
+          "status": "active",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                "code": "3639",
+                "display": "DOXOrubicin"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectivePeriod": {
+            "start": "2018-04-01"
+          },
+          "reasonReference": [
+            {
+              "reference": "resource:3"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:17",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "17",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-medication-statement"
+            ]
+          },
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "373808002",
+                    "display": "Curative - procedure intent"
+                  }
+                ],
+                "text": "curative"
+              }
+            }
+          ],
+          "status": "active",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                "code": "56946",
+                "display": "PACLitaxel"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectivePeriod": {
+            "start": "2018-04-12"
+          },
+          "reasonReference": [
+            {
+              "reference": "resource:3"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:18",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "18",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-medication-statement"
+            ]
+          },
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "373808002",
+                    "display": "Curative - procedure intent"
+                  }
+                ],
+                "text": "curative"
+              }
+            }
+          ],
+          "status": "active",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                "code": "84857",
+                "display": "anastrozole"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectivePeriod": {
+            "start": "2018-09-30"
+          },
+          "reasonReference": [
+            {
+              "reference": "resource:3"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:19",
+        "resource": {
+          "resourceType": "BodyStructure",
+          "id": "19",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-radiotherapy-volume"
+            ]
+          },
+          "description": "jenny m chest wall treatment volume",
+          "patient": {
+            "reference": "resource:0"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:20",
+        "resource": {
+          "resourceType": "Procedure",
+          "id": "20",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-radiotherapy-course-summary"
+            ]
+          },
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-sessions",
+              "valueUnsignedInt": 30
+            },
+            {
+              "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-dose-delivered-to-volume",
+              "extension": [
+                {
+                  "url": "volume",
+                  "valueReference": {
+                    "reference": "resource:19"
+                  }
+                },
+                {
+                  "url": "totalDoseDelivered",
+                  "valueQuantity": {
+                    "value": 6000,
+                    "unit": "cGy",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "cGy"
+                  }
+                },
+                {
+                  "url": "fractionsDelivered",
+                  "valueUnsignedInt": 30
+                }
+              ]
+            },
+            {
+              "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality-and-technique",
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://snomed.info/sct",
+                        "code": "1156506007",
+                        "display": "External beam radiation therapy using photons (procedure)"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-technique",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://snomed.info/sct",
+                        "code": "1156530009",
+                        "display": "Volumetric Modulated Arc Therapy (procedure)"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "status": "completed",
+          "category": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "108290001",
+                "display": "Radiation oncology AND/OR radiotherapy"
+              }
+            ]
+          },
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1217123003",
+                "display": "Radiotherapy course of treatment"
+              }
+            ],
+            "text": "Volumetric Modulated Arc Therapy (procedure) to jenny m chest wall treatment volume"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "performedPeriod": {
+            "start": "2018-08-15",
+            "end": "2018-10-25"
+          },
+          "reasonReference": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "bodySite": [
+            {
+              "text": "jenny m chest wall treatment volume"
+            }
+          ],
+          "note": [
+            {
+              "text": "Total dose: 60 Gy (6000 cGy) in 30 fractions (Volumetric Modulated Arc Therapy (procedure))."
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:21",
+        "resource": {
+          "resourceType": "BodyStructure",
+          "id": "21",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-radiotherapy-volume"
+            ]
+          },
+          "description": "jenny m chest wall lymph nodes treatment volume",
+          "patient": {
+            "reference": "resource:0"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:22",
+        "resource": {
+          "resourceType": "Procedure",
+          "id": "22",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-radiotherapy-course-summary"
+            ]
+          },
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-sessions",
+              "valueUnsignedInt": 25
+            },
+            {
+              "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-dose-delivered-to-volume",
+              "extension": [
+                {
+                  "url": "volume",
+                  "valueReference": {
+                    "reference": "resource:21"
+                  }
+                },
+                {
+                  "url": "totalDoseDelivered",
+                  "valueQuantity": {
+                    "value": 5000,
+                    "unit": "cGy",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "cGy"
+                  }
+                },
+                {
+                  "url": "fractionsDelivered",
+                  "valueUnsignedInt": 25
+                }
+              ]
+            },
+            {
+              "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality-and-technique",
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://snomed.info/sct",
+                        "code": "1156506007",
+                        "display": "External beam radiation therapy using photons (procedure)"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-technique",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://snomed.info/sct",
+                        "code": "1156530009",
+                        "display": "Volumetric Modulated Arc Therapy (procedure)"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "status": "completed",
+          "category": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "108290001",
+                "display": "Radiation oncology AND/OR radiotherapy"
+              }
+            ]
+          },
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1217123003",
+                "display": "Radiotherapy course of treatment"
+              }
+            ],
+            "text": "Volumetric Modulated Arc Therapy (procedure) to jenny m chest wall lymph nodes treatment volume"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "performedPeriod": {
+            "start": "2018-08-15",
+            "end": "2018-10-25"
+          },
+          "reasonReference": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "bodySite": [
+            {
+              "text": "jenny m chest wall lymph nodes treatment volume"
+            }
+          ],
+          "note": [
+            {
+              "text": "Total dose: 50 Gy (5000 cGy) in 25 fractions (Volumetric Modulated Arc Therapy (procedure))."
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:23",
+        "resource": {
+          "resourceType": "Procedure",
+          "id": "23",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-surgical-procedure"
+            ]
+          },
+          "status": "completed",
+          "category": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "387713003",
+                "display": "Surgical procedure"
+              }
+            ]
+          },
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "64368001",
+                "display": "Excision of part of breast (procedure)"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "performedDateTime": "2018-04-01",
+          "reasonReference": [
+            {
+              "reference": "resource:3"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "shlink": {
+    "url": "https://lab.smarthealth.cards/demo-shl/oncology-mcode-jenny-m.jwe",
+    "key": "zQYfRfehKsO5lIPss14g_DyfUuMor_hYhRG5BW45I8s",
+    "exp": 1924905600,
+    "flag": "U",
+    "label": "Full mCODE STU4 Breast Cancer Chart (40 resources, labs & radiation)"
+  }
+}

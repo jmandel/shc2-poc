@@ -2045,8 +2045,11 @@ describe("bp-smbp fromBundle processor", () => {
     expect(readings[1]!.time).toBe("2026-04-02T08:05:00-05:00");
     expect(readings[1]!.postureCode).toBe("10904000");
 
-    // Derived average BP ignored; additional narrative & Condition flagged in clinicalUnmapped
-    expect(res.structuralIgnored.some((i) => i.entryIndex === 3)).toBe(true);
+    // Derived average BP has mismatched effectivePeriod (08:00 vs 08:05), so verifyDerivedSummary flags it in clinicalUnmapped instead of silently ignoring it
+    expect(res.structuralIgnored.some((i) => i.entryIndex === 3)).toBe(false);
+    expect(
+      res.clinicalUnmapped.some((u) => u.entryIndex === 3 && u.resourceType === "Observation" && u.path === "effectivePeriod"),
+    ).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Condition")).toBe(true);
     expect(
       res.clinicalUnmapped.some(
@@ -2217,8 +2220,11 @@ describe("cgm-agp fromBundle processor", () => {
       { time: "2026-04-01T08:15:00+00:00", mgdl: 126 },
     ]);
 
-    // Both AGP summaries ignored structurally
-    expect(res.structuralIgnored.filter((i) => i.reason.includes("Derived CGM/AGP summary")).length).toBe(2);
+    // Both AGP summaries lack a patient subject (and agp-mean diverges from 116.3 mg/dL), so they are flagged in clinicalUnmapped instead of silently ignored
+    expect(res.structuralIgnored.filter((i) => i.reason.includes("Derived CGM/AGP summary")).length).toBe(0);
+    expect(
+      res.clinicalUnmapped.filter((u) => u.resourceType === "Observation" && u.path === "subject").length,
+    ).toBe(2);
     // Additional narrative + MedicationRequest flagged in clinicalUnmapped
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationRequest")).toBe(true);
     expect(
@@ -3603,13 +3609,26 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
     expect(res.clinicalUnmapped.filter((u) => u.resourceType === "Device" && u.path === "status").length).toBe(2);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Device" && u.path === "patient")).toBe(true);
 
-    // [C5/H5] Consents: missing status excluded; BOTH deny and permit provisions (+ action) preserved faithfully, while unsupported provision.code is logged
+    // [C5/H5] Consents: missing status excluded; BOTH deny and permit provisions (+ code & action) preserved natively
     const advanceDirectives = getIpsAdvanceDirectives(ipsOut);
     expect(advanceDirectives.length).toBe(2);
-    expect(advanceDirectives.some((ad) => ad.provision?.type === "deny")).toBe(true);
-    expect(advanceDirectives.some((ad) => ad.provision?.type === "permit" && ad.category[0]?.text === "Organ Donation")).toBe(true);
+    expect(
+      advanceDirectives.some(
+        (ad) =>
+          ad.provision?.type === "deny" &&
+          ad.provision?.code?.some((c: { text?: string }) => c.text === "Blood transfusion"),
+      ),
+    ).toBe(true);
+    expect(
+      advanceDirectives.some(
+        (ad) =>
+          ad.provision?.type === "permit" &&
+          ad.category[0]?.text === "Organ Donation" &&
+          ad.provision?.code?.some((c: { text?: string }) => c.text === "Organ harvest"),
+      ),
+    ).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "status")).toBe(true);
-    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "provision.code")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "provision.code")).toBe(false);
   });
 
   test("[H6] unrelated lab summaries with derivedFrom/hasMember + effectivePeriod are NOT swallowed into structuralIgnored", () => {

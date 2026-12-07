@@ -19,8 +19,8 @@
 | Name | `cied-implant` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/cied-implant/cied-implant.wasm` |
-| SHA-256 | `e9c254614fac3da0b0b212a631958fb96cc954b3898f02e851d322b7431d9521` |
-| Module size | `150,252` B (`53,933` B brotli) |
+| SHA-256 | `b83c6acfaa554d669b42a070c8b069d8df61e772f99994022044c16c2ca62033` |
+| Module size | `152,105` B (`54,633` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |
@@ -51,8 +51,8 @@ Four showcase CIED wallet cards live in [`examples/`](./examples/):
 <!-- gen:sizes:cied-implant -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `crt-d-heart-failure` | 14 | 21,008 | 3,117 | > Version 40 | 471 | 506 | 41.5× | Version 16-L / Version 18-M |
-| `dual-chamber-pacemaker` | 12 | 15,822 | 2,534 | Version 38-L | 288 | 323 | 49.0× | Version 12-L / Version 15-M |
+| `crt-d-heart-failure` | 14 | 21,008 | 3,117 | > Version 40 | 472 | 507 | 41.4× | Version 16-L / Version 18-M |
+| `dual-chamber-pacemaker` | 12 | 15,822 | 2,534 | Version 38-L | 289 | 324 | 48.8× | Version 12-L / Version 15-M |
 | `icd-abandoned-lead-mri-unsafe` | 11 | 13,345 | 2,455 | Version 37-L | 289 | 324 | 41.2× | Version 12-L / Version 15-M |
 | `leadless-micra` | 5 | 6,194 | 1,384 | Version 27-L | 92 | 127 | 48.8× | Version 8-L / Version 9-M |
 <!-- /gen -->

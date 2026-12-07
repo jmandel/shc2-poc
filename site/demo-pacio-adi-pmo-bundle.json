@@ -1,0 +1,984 @@
+{
+  "resourceType": "Bundle",
+  "id": "PMO-Example-Smith-Johnson-Bundle2",
+  "meta": {
+    "profile": [
+      "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/ADI-Bundle"
+    ]
+  },
+  "identifier": {
+    "system": "http://example.org/GoodHealthClinic/id",
+    "value": "20130607100315-ExamplePMODocument"
+  },
+  "type": "document",
+  "timestamp": "2024-03-29T14:25:34.001-05:00",
+  "entry": [
+    {
+      "fullUrl": "http://www.example.org/fhir/Composition/PMO-Example-Smith-Johnson-PMOComposition1",
+      "resource": {
+        "resourceType": "Composition",
+        "id": "PMO-Example-Smith-Johnson-PMOComposition1",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/ADI-PMOComposition"
+          ]
+        },
+        "language": "en-US",
+        "text": {
+          "status": "extensions",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\" xml:lang=\"en-US\" lang=\"en-US\"><a name=\"Composition_PMO-Example-Smith-Johnson-PMOComposition1\"> </a><p class=\"res-header-id\"><b>Generated Narrative: Composition PMO-Example-Smith-Johnson-PMOComposition1</b></p><a name=\"PMO-Example-Smith-Johnson-PMOComposition1\"> </a><a name=\"hcPMO-Example-Smith-Johnson-PMOComposition1\"> </a><div style=\"display: inline-block; background-color: #fbffeb; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Language: en-US</p><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-ADI-PMOComposition.html\">ADI PMO Composition</a></p></div><p><b>Composition Version Number</b>: 2024-03-29T14:25:34-05:00</p><p><b>Data Enterer</b>: <a href=\"Patient-Example-Smith-Johnson-Patient1.html\">Smith-Johnson, Betsy Female, DoB: 1950-11-15 ( http://hl7.org/fhir/sid/us-medicare#United States Medicare Number#1PA3D58WH16)</a></p><p><b>Participant</b>: <a href=\"PractitionerRole-Example-Kyle-Anydoc-PractitionerRole1.html\">Kyle Anydoc (http://hl7.org/fhir/sid/us-npi#United States National Provider Identifier#1818345971)</a></p><p><b>ADI Expiration Date</b>: 2024-03-29 14:25:34-0500</p><p><b>Performer</b>: <a href=\"PractitionerRole-Example-Kyle-Anydoc-PractitionerRole1.html\">Kyle Anydoc (http://hl7.org/fhir/sid/us-npi#United States National Provider Identifier#1818345971)</a></p><p><b>Informant</b>: <a href=\"RelatedPerson-Example-Smith-Johnson-HealthcareAgent1.html\">Johnson, Charles - son, Primary healthcare agent [Reported]</a></p><p><b>Revoke Status</b>: deprecated</p><blockquote><p><b>Clause</b></p><ul><li>Clause: </li></ul></blockquote><div><p>&lt;div xmlns=&quot;http://www.w3.org/1999/xhtml&quot;&gt;&lt;p&gt;Example Clause Statement&lt;/p&gt;&lt;/div&gt;</p>\n</div><p><b>identifier</b>: <code>http://example.org/GoodHealthClinic/id</code>/0-87f37989294a408897aacd1fc5d8fd16</p><p><b>status</b>: Final</p><p><b>type</b>: <span title=\"Codes:{http://loinc.org 93037-0}\">Portable medical order form</span></p><p><b>category</b>: <span title=\"Codes:{http://loinc.org 42348-3}\">Advance healthcare directives</span>, <span title=\"Codes:{http://loinc.org 107903-7}\">Clinical note</span></p><p><b>date</b>: 2023-03-29 14:25:34-0500</p><p><b>author</b>: <a href=\"PractitionerRole-Example-Kyle-Anydoc-PractitionerRole1.html\">Kyle Anydoc (http://hl7.org/fhir/sid/us-npi#United States National Provider Identifier#1818345971)</a></p><p><b>title</b>: Portable Medical Order</p><h3>Attesters</h3><table class=\"grid\"><tr><td style=\"display: none\">-</td><td><b>Mode</b></td><td><b>Party</b></td></tr><tr><td style=\"display: none\">*</td><td>Legal</td><td><a href=\"PractitionerRole-Example-Kyle-Anydoc-PractitionerRole1.html\">Kyle Anydoc (http://hl7.org/fhir/sid/us-npi#United States National Provider Identifier#1818345971)</a></td></tr></table><p><b>custodian</b>: <a href=\"Organization-Example-Smith-Johnson-OrganizationCustodian1.html\">example.org (http://hl7.org/fhir/sid/us-npi#United States National Provider Identifier#1234567893)</a></p><blockquote><p><b>event</b></p><p><b>detail</b>: </p><ul><li><a href=\"PractitionerRole-ADI-Facilitator-MSW-MargaretReynolds.html\">Margaret A. Reynolds: primary performer at Example Organization</a></li><li><a href=\"Consent-Example-Smith-Johnson-HealthcareAgentConsent-Permit.html\">Example-Smith-Johnson-HealthcareAgentConsent-Permit</a></li></ul></blockquote></div>"
+        },
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/StructureDefinition/composition-clinicaldocument-versionNumber",
+            "valueString": "2024-03-29T14:25:34-05:00"
+          },
+          {
+            "url": "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-dataEnterer-extension",
+            "valueReference": {
+              "reference": "Patient/Example-Smith-Johnson-Patient1"
+            }
+          },
+          {
+            "url": "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-healthcareAgentParticipant-extension",
+            "valueReference": {
+              "reference": "PractitionerRole/Example-Kyle-Anydoc-PractitionerRole1"
+            }
+          },
+          {
+            "url": "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-expiration-date-extension",
+            "valueDateTime": "2024-03-29T14:25:34-05:00"
+          },
+          {
+            "url": "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-performer-extension",
+            "valueReference": {
+              "reference": "PractitionerRole/Example-Kyle-Anydoc-PractitionerRole1"
+            }
+          },
+          {
+            "url": "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-informant-extension",
+            "valueReference": {
+              "reference": "RelatedPerson/Example-Smith-Johnson-HealthcareAgent1"
+            }
+          },
+          {
+            "url": "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-document-revoke-status",
+            "valueCode": "deprecated"
+          },
+          {
+            "extension": [
+              {
+                "url": "Clause",
+                "valueMarkdown": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p>Example Clause Statement</p></div>"
+              }
+            ],
+            "url": "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-clause-extension"
+          }
+        ],
+        "identifier": {
+          "system": "http://example.org/GoodHealthClinic/id",
+          "value": "0-87f37989294a408897aacd1fc5d8fd16"
+        },
+        "status": "final",
+        "type": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "93037-0",
+              "display": "Portable medical order form"
+            }
+          ]
+        },
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "42348-3",
+                "display": "Advance healthcare directives"
+              }
+            ]
+          },
+          {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "107903-7",
+                "display": "Clinical note"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "Patient/Example-Smith-Johnson-Patient1"
+        },
+        "date": "2023-03-29T14:25:34-05:00",
+        "author": [
+          {
+            "reference": "PractitionerRole/Example-Kyle-Anydoc-PractitionerRole1"
+          }
+        ],
+        "title": "Portable Medical Order",
+        "attester": [
+          {
+            "mode": "legal",
+            "party": {
+              "reference": "PractitionerRole/Example-Kyle-Anydoc-PractitionerRole1"
+            }
+          }
+        ],
+        "custodian": {
+          "reference": "Organization/Example-Smith-Johnson-OrganizationCustodian1"
+        },
+        "event": [
+          {
+            "detail": [
+              {
+                "reference": "PractitionerRole/ADI-Facilitator-MSW-MargaretReynolds"
+              },
+              {
+                "reference": "Consent/Example-Smith-Johnson-HealthcareAgentConsent-Permit"
+              }
+            ]
+          }
+        ],
+        "section": [
+          {
+            "title": "Example Source Form - Betsy Smith-Johnson",
+            "code": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/adi-temp-cs",
+                  "code": "advance_directive_source_form"
+                }
+              ]
+            },
+            "text": {
+              "status": "additional",
+              "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p>I understand the purpose and effect of this Advance Directive, I agree with everything that is written in this form, and I have made this advance directive knowingly, willingly and after careful deliberation.</p></div>"
+            },
+            "entry": [
+              {
+                "reference": "Binary/Example-Stub-SourceForm-Smith-Johnson-Binary"
+              }
+            ]
+          },
+          {
+            "title": "Portable Medical Orders",
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "93037-0",
+                  "display": "Portable medical order form"
+                }
+              ]
+            },
+            "text": {
+              "status": "generated",
+              "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>PMO Medical Orders</b></p><p><i>Order Exists: <a href=\"http://www.example.com\">available here</a></i></p></div>"
+            },
+            "entry": [
+              {
+                "reference": "ServiceRequest/Example-Smith-Johnson-CPR-ServiceRequest1"
+              }
+            ]
+          },
+          {
+            "title": "Additional Documentation",
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "77599-9"
+                }
+              ]
+            },
+            "text": {
+              "status": "generated",
+              "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>PMOLST Order Observation</b></p><p><i>Order Exists: <a href=\"http://www.example.com\">available here</a></i></p></div>"
+            },
+            "entry": [
+              {
+                "reference": "Observation/Example-Smith-Johnson-DocumentationObservation2"
+              }
+            ]
+          },
+          {
+            "title": "Witnesses and Notary",
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "81339-4",
+                  "display": "Witness and Notary Document"
+                }
+              ]
+            },
+            "text": {
+              "status": "additional",
+              "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p>I am emotionally and mentally competent to make this uADD. I understand the purpose and effect of this uADD, I agree with everything that is written in this uADD, and I have made this uADD knowingly, willingly and after careful deliberation.</p><table><tbody><tr><td><b>Signature:</b></td><td>Betsy Smith-Johnson</td></tr><tr><td><b>Date:</b></td><td>3/29/2024</td></tr></tbody></table><p></p><p><b>Statement of Witnesses</b></p><p></p><p>I declare that the person who signed this uADD, or who asked another to sign this uADD on his/her behalf, is the individual identified in the document, and he/she did so in my presence or otherwise provided satisfactory proof to me of his/her identity. I believe him/her to be of sound mind and at least 18 years of age. I personally witnessed him/her sign this document or ask the person indicated to do so, or I received proof of his/her identity that I believe is adequate, and I believe that he/she did so voluntarily. By signing this document as a witness, I certify that I am:</p><p></p><ul><li>At least 18 years of age.</li><li>Not related to the person signing this document by blood, marriage or adoption.</li><li>Not a healthcare agent appointed by the person signing this document.</li><li>Not directly financially responsible for that person’s healthcare.</li><li>Not a healthcare provider directly serving the person at this time.</li><li>Not an employee (other than a social worker or chaplain), officer, director, or partner of a healthcare provider (or any parent organization of such healthcare provider) directly serving the person at this time.</li><li>Not aware that I am entitled to or have a claim against the person’s estate.</li></ul><p></p><table><tbody><tr><td><b>Witness Number:</b></td><td></td></tr><tr><td><b>Signature:</b></td><td></td></tr><tr><td><b>Date:</b></td><td></td></tr></tbody></table></div>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "http://www.example.org/fhir/Patient/Example-Smith-Johnson-Patient1",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "Example-Smith-Johnson-Patient1",
+        "meta": {
+          "lastUpdated": "2021-03-29T14:25:34.001-05:00",
+          "profile": [
+            "http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient"
+          ]
+        },
+        "language": "en-US",
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\" xml:lang=\"en-US\" lang=\"en-US\"><a name=\"Patient_Example-Smith-Johnson-Patient1\"> </a><p class=\"res-header-id\"><b>Generated Narrative: Patient Example-Smith-Johnson-Patient1</b></p><a name=\"Example-Smith-Johnson-Patient1\"> </a><a name=\"hcExample-Smith-Johnson-Patient1\"> </a><div style=\"display: inline-block; background-color: #fbffeb; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Last updated: 2021-03-29 14:25:34-0500; Language: en-US</p><p style=\"margin-bottom: 0px\">Profile: <a href=\"http://hl7.org/fhir/us/core/STU9/StructureDefinition-us-core-patient.html\">US Core Patient Profile</a></p></div><p style=\"border: 1px #661aff solid; background-color: #e6e6ff; padding: 10px;\">Smith-Johnson, Betsy Female, DoB: 1950-11-15 ( http://hl7.org/fhir/sid/us-medicare#United States Medicare Number#1PA3D58WH16)</p><hr/><table class=\"grid\"><tr><td style=\"background-color: #f3f5da\" title=\"Record is active\">Active:</td><td>true</td><td style=\"background-color: #f3f5da\" title=\"Known Marital status of Patient\">Marital Status:</td><td colspan=\"3\"><span title=\"Codes:{http://terminology.hl7.org/CodeSystem/v3-NullFlavor UNK}\">unknown</span></td></tr><tr><td style=\"background-color: #f3f5da\" title=\"Other Id (see the one above)\">Other Id:</td><td colspan=\"3\">Medical Record Number/1032702 (use: usual)</td></tr><tr><td style=\"background-color: #f3f5da\" title=\"Ways to contact the Patient\">Contact Detail</td><td colspan=\"3\"><ul><li><a href=\"mailto:BetsySJ@example.com\">BetsySJ@example.com</a></li><li>111 Maple Court San Antonio TX 78212 US (home)</li></ul></td></tr><tr><td style=\"background-color: #f3f5da\" title=\"Language spoken\">Language:</td><td colspan=\"3\"><span title=\"Codes:{urn:ietf:bcp:47 en}\">English</span> (preferred)</td></tr><tr><td style=\"background-color: #f3f5da\" title=\"Nominated Contact: son\">son:</td><td colspan=\"3\"><ul><li>Charles Johnson</li><li>111 Maple Ct, Grand Rapids, MI 49503</li><li>ph: (210) 222-3333</li></ul></td></tr><tr><td style=\"background-color: #f3f5da\" title=\"Nominated Contact: daughter\">daughter:</td><td colspan=\"3\"><ul><li>Debra Johnson</li><li>333 W. Camden St., Baltimore, MD 21201</li><li>ph: (410) 444-5555</li></ul></td></tr><tr><td style=\"background-color: #f3f5da\" title=\"Concepts classifying the person into a named category of humans sharing common history, traits, geographical origin or nationality.  The race codes used to represent these concepts are based upon the [Race &amp; Ethnicity - CDC (CDCREC)](https://phinvads.cdc.gov/vads/ViewCodeSystem.action?id=2.16.840.1.113883.6.238) code system. Detailed race concepts are grouped by and pre-mapped to the 5 OMB race categories:\n\n - American Indian or Alaska Native\n - Asian\n - Black or African American\n - Native Hawaiian or Other Pacific Islander\n - White.\">US Core Race Extension:</td><td colspan=\"3\"><ul><li>ombCategory: <a href=\"http://terminology.hl7.org/6.5.0/CodeSystem-CDCREC.html#CDCREC-2106-3\">CDC Race and Ethnicity: 2106-3</a> (White)</li><li>text: White</li></ul></td></tr></table></div>"
+        },
+        "extension": [
+          {
+            "extension": [
+              {
+                "url": "ombCategory",
+                "valueCoding": {
+                  "system": "urn:oid:2.16.840.1.113883.6.238",
+                  "code": "2106-3",
+                  "display": "White"
+                }
+              },
+              {
+                "url": "text",
+                "valueString": "White"
+              }
+            ],
+            "url": "http://hl7.org/fhir/us/core/StructureDefinition/us-core-race"
+          }
+        ],
+        "identifier": [
+          {
+            "use": "usual",
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                  "code": "MR",
+                  "display": "Medical Record Number"
+                }
+              ],
+              "text": "Medical Record Number"
+            },
+            "system": "http://example.org/GoodHealthHospital",
+            "value": "1032702"
+          },
+          {
+            "system": "http://hl7.org/fhir/sid/us-medicare",
+            "value": "1PA3D58WH16"
+          }
+        ],
+        "active": true,
+        "name": [
+          {
+            "use": "usual",
+            "text": "Smith-Johnson, Betsy",
+            "family": "Smith-Johnson",
+            "given": [
+              "Betsy"
+            ]
+          }
+        ],
+        "telecom": [
+          {
+            "system": "email",
+            "value": "BetsySJ@example.com",
+            "use": "home"
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1950-11-15",
+        "address": [
+          {
+            "use": "home",
+            "type": "physical",
+            "line": [
+              "111 Maple Court"
+            ],
+            "city": "San Antonio",
+            "state": "TX",
+            "postalCode": "78212",
+            "country": "US"
+          }
+        ],
+        "maritalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/v3-NullFlavor",
+              "code": "UNK"
+            }
+          ]
+        },
+        "contact": [
+          {
+            "relationship": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                    "code": "SONC"
+                  }
+                ]
+              }
+            ],
+            "name": {
+              "text": "Charles Johnson"
+            },
+            "telecom": [
+              {
+                "system": "phone",
+                "value": "(210) 222-3333"
+              }
+            ],
+            "address": {
+              "text": "111 Maple Ct, Grand Rapids, MI 49503"
+            }
+          },
+          {
+            "relationship": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                    "code": "DAUC"
+                  }
+                ]
+              }
+            ],
+            "name": {
+              "text": "Debra Johnson"
+            },
+            "telecom": [
+              {
+                "system": "phone",
+                "value": "(410) 444-5555"
+              }
+            ],
+            "address": {
+              "text": "333 W. Camden St., Baltimore, MD 21201"
+            }
+          }
+        ],
+        "communication": [
+          {
+            "language": {
+              "coding": [
+                {
+                  "system": "urn:ietf:bcp:47",
+                  "code": "en",
+                  "display": "English"
+                }
+              ]
+            },
+            "preferred": true
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "http://www.example.org/fhir/PractitionerRole/Example-Kyle-Anydoc-PractitionerRole1",
+      "resource": {
+        "resourceType": "PractitionerRole",
+        "id": "Example-Kyle-Anydoc-PractitionerRole1",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/us/core/StructureDefinition/us-core-practitionerrole"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><a name=\"PractitionerRole_Example-Kyle-Anydoc-PractitionerRole1\"> </a><p class=\"res-header-id\"><b>Generated Narrative: PractitionerRole Example-Kyle-Anydoc-PractitionerRole1</b></p><a name=\"Example-Kyle-Anydoc-PractitionerRole1\"> </a><a name=\"hcExample-Kyle-Anydoc-PractitionerRole1\"> </a><div style=\"display: inline-block; background-color: #fbffeb; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\"/><p style=\"margin-bottom: 0px\">Profile: <a href=\"http://hl7.org/fhir/us/core/STU9/StructureDefinition-us-core-practitionerrole.html\">US Core PractitionerRole Profile</a></p></div><p style=\"border: 1px #661aff solid; background-color: #e6e6ff; padding: 10px;\">Kyle Anydoc (http://hl7.org/fhir/sid/us-npi#United States National Provider Identifier#1818345971)</p><hr/><table class=\"grid\"><tr><td style=\"background-color: #f3f5da\" title=\"The practitioner who is able to provide the services in this role\">Practitioner:</td><td colspan=\"3\"><a href=\"Practitioner-Example-Kyle-Anydoc-Practitioner.html\">Kyle Anydoc (http://hl7.org/fhir/sid/us-npi#United States National Provider Identifier#1818345971)</a></td></tr><tr><td style=\"background-color: #f3f5da\" title=\"Ways to contact the practitioner in this role\">Contact Detail</td><td colspan=\"3\"><a href=\"mailto:kanydoc@example.org\">kanydoc@example.org</a></td></tr></table></div>"
+        },
+        "practitioner": {
+          "reference": "Practitioner/Example-Kyle-Anydoc-Practitioner"
+        },
+        "telecom": [
+          {
+            "system": "email",
+            "value": "kanydoc@example.org",
+            "use": "work"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "http://www.example.org/fhir/Practitioner/Example-Kyle-Anydoc-Practitioner",
+      "resource": {
+        "resourceType": "Practitioner",
+        "id": "Example-Kyle-Anydoc-Practitioner",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/us/core/StructureDefinition/us-core-practitioner"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><a name=\"Practitioner_Example-Kyle-Anydoc-Practitioner\"> </a><p class=\"res-header-id\"><b>Generated Narrative: Practitioner Example-Kyle-Anydoc-Practitioner</b></p><a name=\"Example-Kyle-Anydoc-Practitioner\"> </a><a name=\"hcExample-Kyle-Anydoc-Practitioner\"> </a><div style=\"display: inline-block; background-color: #fbffeb; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\"/><p style=\"margin-bottom: 0px\">Profile: <a href=\"http://hl7.org/fhir/us/core/STU9/StructureDefinition-us-core-practitioner.html\">US Core Practitioner Profile</a></p></div><p style=\"border: 1px #661aff solid; background-color: #e6e6ff; padding: 10px;\">Kyle Anydoc (http://hl7.org/fhir/sid/us-npi#United States National Provider Identifier#1818345971)</p><hr/><table class=\"grid\"><tr><td style=\"background-color: #f3f5da\" title=\"Administrative gender\">Gender:</td><td colspan=\"3\">Male</td></tr><tr><td style=\"background-color: #f3f5da\" title=\"Ways to contact the Practitioner\">Contact Detail</td><td colspan=\"3\"><ul><li><a href=\"mailto:kanydoc@example.org\">kanydoc@example.org</a></li><li>567 Healthcare Drive Anytown MA 12345 US (home)</li></ul></td></tr><tr><td style=\"background-color: #f3f5da\" title=\"Certification, licensure, or training pertaining to the provision of care\">Qualification:</td><td colspan=\"3\"><span title=\"Codes:{http://terminology.hl7.org/CodeSystem/v2-0360 MD}\">Doctor of Medicine</span></td></tr></table></div>"
+        },
+        "identifier": [
+          {
+            "system": "http://hl7.org/fhir/sid/us-npi",
+            "value": "1818345971"
+          }
+        ],
+        "name": [
+          {
+            "family": "Anydoc",
+            "given": [
+              "Kyle"
+            ],
+            "prefix": [
+              "Dr."
+            ]
+          }
+        ],
+        "telecom": [
+          {
+            "system": "email",
+            "value": "kanydoc@example.org",
+            "use": "work"
+          }
+        ],
+        "address": [
+          {
+            "use": "home",
+            "line": [
+              "567 Healthcare Drive"
+            ],
+            "city": "Anytown",
+            "state": "MA",
+            "postalCode": "12345",
+            "country": "US"
+          }
+        ],
+        "gender": "male",
+        "qualification": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0360",
+                  "code": "MD",
+                  "display": "Doctor of Medicine"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "http://www.example.org/fhir/Organization/Example-Smith-Johnson-OrganizationCustodian1",
+      "resource": {
+        "resourceType": "Organization",
+        "id": "Example-Smith-Johnson-OrganizationCustodian1",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/us/core/StructureDefinition/us-core-organization"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><a name=\"Organization_Example-Smith-Johnson-OrganizationCustodian1\"> </a><p class=\"res-header-id\"><b>Generated Narrative: Organization Example-Smith-Johnson-OrganizationCustodian1</b></p><a name=\"Example-Smith-Johnson-OrganizationCustodian1\"> </a><a name=\"hcExample-Smith-Johnson-OrganizationCustodian1\"> </a><div style=\"display: inline-block; background-color: #fbffeb; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\"/><p style=\"margin-bottom: 0px\">Profile: <a href=\"http://hl7.org/fhir/us/core/STU9/StructureDefinition-us-core-organization.html\">US Core Organization Profile</a></p></div><p style=\"border: 1px #661aff solid; background-color: #e6e6ff; padding: 10px;\">example.org (http://hl7.org/fhir/sid/us-npi#United States National Provider Identifier#1234567893)</p><hr/><table class=\"grid\"><tr><td style=\"background-color: #f3f5da\" title=\"Record is active\">Active:</td><td colspan=\"3\">true</td></tr><tr><td style=\"background-color: #f3f5da\" title=\"Ways to contact the organization\">Contact Detail</td><td colspan=\"3\"><ul><li><a href=\"tel:+1(202)776-7700\">+1(202)776-7700</a></li><li>740 E. Campbell Rd. Suite 825 Richardson TX 75081 US </li></ul></td></tr></table></div>"
+        },
+        "identifier": [
+          {
+            "system": "http://hl7.org/fhir/sid/us-npi",
+            "value": "1234567893"
+          }
+        ],
+        "active": true,
+        "name": "example.org",
+        "telecom": [
+          {
+            "system": "phone",
+            "value": "+1(202)776-7700",
+            "use": "work"
+          }
+        ],
+        "address": [
+          {
+            "type": "physical",
+            "line": [
+              "740 E. Campbell Rd. Suite 825"
+            ],
+            "city": "Richardson",
+            "state": "TX",
+            "postalCode": "75081",
+            "country": "US"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "http://www.example.org/fhir/ServiceRequest/Example-Smith-Johnson-CPR-ServiceRequest1",
+      "resource": {
+        "resourceType": "ServiceRequest",
+        "id": "Example-Smith-Johnson-CPR-ServiceRequest1",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/ADI-PMOCPRServiceRequest"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><a name=\"ServiceRequest_Example-Smith-Johnson-CPR-ServiceRequest1\"> </a><p class=\"res-header-id\"><b>Generated Narrative: ServiceRequest Example-Smith-Johnson-CPR-ServiceRequest1</b></p><a name=\"Example-Smith-Johnson-CPR-ServiceRequest1\"> </a><a name=\"hcExample-Smith-Johnson-CPR-ServiceRequest1\"> </a><div style=\"display: inline-block; background-color: #fbffeb; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\"/><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-ADI-PMOCPRServiceRequest.html\">ADI PMO Cardiopulmonary Resuscitation ServiceRequest</a></p></div><p><b>status</b>: Active</p><p><b>intent</b>: Directive</p><p><b>category</b>: <span title=\"Codes:{http://loinc.org 100822-6}\">Cardiopulmonary resuscitation orders</span></p><p><b>doNotPerform</b>: true</p><p><b>code</b>: <span title=\"Codes:{http://loinc.org LA33470-8}\">Yes CPR</span></p><p><b>orderDetail</b>: <span title=\"Codes:{http://loinc.org LA33470-8}\">Yes CPR</span></p><p><b>subject</b>: <a href=\"Patient-Example-Smith-Johnson-Patient1.html\">Smith-Johnson, Betsy Female, DoB: 1950-11-15 ( http://hl7.org/fhir/sid/us-medicare#United States Medicare Number#1PA3D58WH16)</a></p><p><b>requester</b>: <a href=\"Practitioner-Example-Kyle-Anydoc-Practitioner.html\">Kyle Anydoc (http://hl7.org/fhir/sid/us-npi#United States National Provider Identifier#1818345971)</a></p></div>"
+        },
+        "status": "active",
+        "intent": "directive",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "100822-6",
+                "display": "Cardiopulmonary resuscitation orders"
+              }
+            ]
+          }
+        ],
+        "doNotPerform": true,
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "LA33470-8"
+            }
+          ]
+        },
+        "orderDetail": [
+          {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "LA33470-8"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "Patient/Example-Smith-Johnson-Patient1"
+        },
+        "requester": {
+          "reference": "Practitioner/Example-Kyle-Anydoc-Practitioner"
+        }
+      }
+    },
+    {
+      "fullUrl": "http://www.example.org/fhir/Observation/Example-Smith-Johnson-DocumentationObservation2",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "Example-Smith-Johnson-DocumentationObservation2",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/us/core/StructureDefinition/us-core-observation-adi-documentation"
+          ]
+        },
+        "text": {
+          "status": "additional",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><a name=\"Observation_Example-Smith-Johnson-DocumentationObservation2\"> </a><p><b>PMOLST Order Observation</b></p><p><i>Order Exists: <a href=\"http://www.example.com\">available here</a></i></p></div>"
+        },
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/StructureDefinition/workflow-supportingInfo",
+            "valueReference": {
+              "reference": "DocumentReference/Example-Smith-Johnson-DocRef-DocumentReference"
+            }
+          }
+        ],
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "45473-6"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/Example-Smith-Johnson-Patient1"
+        },
+        "effectiveDateTime": "2021-03-29T14:25:34.001-05:00",
+        "performer": [
+          {
+            "reference": "PractitionerRole/Example-Kyle-Anydoc-PractitionerRole1"
+          }
+        ],
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "373066001",
+              "display": "Yes (qualifier value)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "http://www.example.org/fhir/PractitionerRole/ADI-Facilitator-MSW-MargaretReynolds",
+      "resource": {
+        "resourceType": "PractitionerRole",
+        "id": "ADI-Facilitator-MSW-MargaretReynolds",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/ADI-Facilitator"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><a name=\"PractitionerRole_ADI-Facilitator-MSW-MargaretReynolds\"> </a><p class=\"res-header-id\"><b>Generated Narrative: PractitionerRole ADI-Facilitator-MSW-MargaretReynolds</b></p><a name=\"ADI-Facilitator-MSW-MargaretReynolds\"> </a><a name=\"hcADI-Facilitator-MSW-MargaretReynolds\"> </a><div style=\"display: inline-block; background-color: #fbffeb; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\"/><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-ADI-Facilitator.html\">ADI Facilitator</a></p></div><p style=\"border: 1px #661aff solid; background-color: #e6e6ff; padding: 10px;\">Margaret A. Reynolds: primary performer at Example Organization</p><hr/><table class=\"grid\"><tr><td style=\"background-color: #f3f5da\" title=\"Record is active\">Active:</td><td colspan=\"3\">true</td></tr><tr><td style=\"background-color: #f3f5da\" title=\"The practitioner who is able to provide the services in this role\">Practitioner:</td><td colspan=\"3\"><a href=\"Practitioner-Practitioner-MargaretReynolds.html\">Margaret A. Reynolds</a></td></tr><tr><td style=\"background-color: #f3f5da\" title=\"The organization where the practitioner performs the roles\">Organization:</td><td colspan=\"3\"><a href=\"Organization-Example-Smith-Johnson-OrganizationAssembler1.html\">Example Organization</a></td></tr><tr><td style=\"background-color: #f3f5da\" title=\"Roles which this practitioner is authorized to perform for the organization\">Role:</td><td colspan=\"3\"><span title=\"Codes:{http://terminology.hl7.org/CodeSystem/v3-ParticipationType PPRF}\">primary performer</span></td></tr><tr><td style=\"background-color: #f3f5da\" title=\"The specialties of the practitioner in this role\">Specialty:</td><td colspan=\"3\"><span title=\"Codes:{http://nucc.org/provider-taxonomy 1041C0700X}\">Clinical Social Worker</span></td></tr><tr><td style=\"background-color: #f3f5da\" title=\"Technical endpoints providing access to services operated for the practitioner in this role\">Endpoint:</td><td colspan=\"3\"><a href=\"Endpoint-Example-Smith-Johnson-Endpoint2.html\">Good Health Clinic Endpoint (HL7 FHIR (Endpoint Connection Type#hl7-fhir-rest)): https://example.org/address</a></td></tr></table></div>"
+        },
+        "active": true,
+        "practitioner": {
+          "reference": "Practitioner/Practitioner-MargaretReynolds",
+          "display": "Margaret A. Reynolds"
+        },
+        "organization": {
+          "reference": "Organization/Example-Smith-Johnson-OrganizationAssembler1",
+          "display": "Example Organization"
+        },
+        "code": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ParticipationType",
+                "code": "PPRF"
+              }
+            ]
+          }
+        ],
+        "specialty": [
+          {
+            "coding": [
+              {
+                "system": "http://nucc.org/provider-taxonomy",
+                "code": "1041C0700X",
+                "display": "Clinical Social Worker"
+              }
+            ]
+          }
+        ],
+        "endpoint": [
+          {
+            "reference": "Endpoint/Example-Smith-Johnson-Endpoint2"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "http://www.example.org/fhir/Practitioner/Practitioner-MargaretReynolds",
+      "resource": {
+        "resourceType": "Practitioner",
+        "id": "Practitioner-MargaretReynolds",
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><a name=\"Practitioner_Practitioner-MargaretReynolds\"> </a><p class=\"res-header-id\"><b>Generated Narrative: Practitioner Practitioner-MargaretReynolds</b></p><a name=\"Practitioner-MargaretReynolds\"> </a><a name=\"hcPractitioner-MargaretReynolds\"> </a><p style=\"border: 1px #661aff solid; background-color: #e6e6ff; padding: 10px;\">Margaret Q. Reynolds (http://example.org/fhir/MI-state-license#86420)</p><hr/><table class=\"grid\"><tr><td style=\"background-color: #f3f5da\" title=\"Record is active\">Active:</td><td>true</td><td style=\"background-color: #f3f5da\" title=\"Administrative gender\">Gender:</td><td>Female</td></tr><tr><td style=\"background-color: #f3f5da\" title=\"Ways to contact the Practitioner\">Contact Detail</td><td colspan=\"3\"><ul><li>ph: (555) 391-9414</li><li>18051 Mack Ave, Detroit, MI 48224</li></ul></td></tr></table></div>"
+        },
+        "identifier": [
+          {
+            "system": "http://example.org/fhir/MI-state-license",
+            "value": "86420"
+          }
+        ],
+        "active": true,
+        "name": [
+          {
+            "text": "Margaret Q. Reynolds",
+            "family": "Reynolds",
+            "given": [
+              "Margaret",
+              "Q."
+            ]
+          }
+        ],
+        "telecom": [
+          {
+            "system": "phone",
+            "value": "(555) 391-9414"
+          }
+        ],
+        "address": [
+          {
+            "text": "18051 Mack Ave, Detroit, MI 48224",
+            "line": [
+              "18051 Mack Ave"
+            ],
+            "city": "Detroit",
+            "state": "MI",
+            "postalCode": "48224",
+            "country": "US"
+          }
+        ],
+        "gender": "female"
+      }
+    },
+    {
+      "fullUrl": "http://www.example.org/fhir/Endpoint/Example-Smith-Johnson-Endpoint2",
+      "resource": {
+        "resourceType": "Endpoint",
+        "id": "Example-Smith-Johnson-Endpoint2",
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><a name=\"Endpoint_Example-Smith-Johnson-Endpoint2\"> </a><p class=\"res-header-id\"><b>Generated Narrative: Endpoint Example-Smith-Johnson-Endpoint2</b></p><a name=\"Example-Smith-Johnson-Endpoint2\"> </a><a name=\"hcExample-Smith-Johnson-Endpoint2\"> </a><p style=\"border: 1px #661aff solid; background-color: #e6e6ff; padding: 10px;\">Good Health Clinic Endpoint (HL7 FHIR (Endpoint Connection Type#hl7-fhir-rest)): https://example.org/address</p><hr/><table class=\"grid\"><tr><td style=\"background-color: #f3f5da\" title=\"The status of the endpoint\">Status:</td><td colspan=\"3\">Active</td></tr><tr><td style=\"background-color: #f3f5da\" title=\"The technical base address for connecting to this endpoint\">Address:</td><td colspan=\"3\"><a href=\"https://example.org/address\">https://example.org/address</a></td></tr><tr><td style=\"background-color: #f3f5da\" title=\"The protocol, profile or standard used to connect to the endpoint\">Connection Type:</td><td colspan=\"3\"><a href=\"http://terminology.hl7.org/7.5.0/CodeSystem-endpoint-connection-type.html#endpoint-connection-type-hl7-fhir-rest\">Endpoint Connection Type: hl7-fhir-rest</a> (HL7 FHIR)</td></tr><tr><td style=\"background-color: #f3f5da\" title=\"The type of content that may be used at this endpoint\">Payload Type:</td><td colspan=\"3\"><span title=\"Codes:{http://terminology.hl7.org/CodeSystem/v3-HL7DocumentFormatCodes urn:hl7-org:sdwg:ccda-nonXMLBody:1.1}, {http://terminology.hl7.org/CodeSystem/v3-HL7DocumentFormatCodes urn:hl7-org:sdwg:ccda-structuredBody:1.1}\">For documents following C-CDA constraints using a structured body</span></td></tr></table></div>"
+        },
+        "identifier": [
+          {
+            "system": "https://example.org/GoodHealth-Clinic",
+            "value": "PatientCorrection"
+          }
+        ],
+        "status": "active",
+        "connectionType": {
+          "system": "http://terminology.hl7.org/CodeSystem/endpoint-connection-type",
+          "code": "hl7-fhir-rest",
+          "display": "HL7 FHIR"
+        },
+        "name": "Good Health Clinic Endpoint",
+        "payloadType": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-HL7DocumentFormatCodes",
+                "code": "urn:hl7-org:sdwg:ccda-nonXMLBody:1.1"
+              },
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-HL7DocumentFormatCodes",
+                "code": "urn:hl7-org:sdwg:ccda-structuredBody:1.1"
+              }
+            ],
+            "text": "For documents following C-CDA constraints using a structured body"
+          }
+        ],
+        "address": "https://example.org/address"
+      }
+    },
+    {
+      "fullUrl": "http://www.example.org/fhir/Consent/Example-Smith-Johnson-HealthcareAgentConsent-Permit",
+      "resource": {
+        "resourceType": "Consent",
+        "id": "Example-Smith-Johnson-HealthcareAgentConsent-Permit",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/ADI-HealthcareAgentConsentPermit"
+          ]
+        },
+        "text": {
+          "status": "additional",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><a name=\"Consent_Example-Smith-Johnson-HealthcareAgentConsent-Permit\"> </a><p>I am consenting for my son Charles to be my authorized personal representative (primary healthcare agent) and I am permitting him to make decisions on my behalf about intubation.</p></div>"
+        },
+        "status": "active",
+        "scope": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "81377-4",
+              "display": "Goals, preferences, and priorities regarding the appointment of healthcare agents Narrative - Reported"
+            }
+          ]
+        },
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/consentcategorycodes",
+                "version": "1.0.1",
+                "code": "acd"
+              }
+            ]
+          }
+        ],
+        "patient": {
+          "reference": "Patient/Example-Smith-Johnson-Patient1"
+        },
+        "policy": [
+          {
+            "uri": "http://example.org/healthcare-agent-policy"
+          }
+        ],
+        "provision": {
+          "type": "permit",
+          "actor": [
+            {
+              "role": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "75783-1",
+                    "display": "Primary healthcare agent [Reported]"
+                  }
+                ]
+              },
+              "reference": {
+                "reference": "RelatedPerson/Example-Smith-Johnson-HealthcareAgent1"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "http://www.example.org/fhir/RelatedPerson/Example-Smith-Johnson-HealthcareAgent1",
+      "resource": {
+        "resourceType": "RelatedPerson",
+        "id": "Example-Smith-Johnson-HealthcareAgent1",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/ADI-HealthcareAgentParticipant"
+          ]
+        },
+        "text": {
+          "status": "additional",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><a name=\"RelatedPerson_Example-Smith-Johnson-HealthcareAgent1\"> </a><p><b>Primary Healthcare Agent</b></p><p>The person I choose as my Primary Healthcare Agent is:</p><p><i>Charles Johnson</i></p><p><i>(Son)</i></p><p><i>CharlesSJ@example.com</i></p><p>[SELECTED to act as a healthcare agent on 3/29/2021, at 2:25 PM CDT]</p><p>[ACCEPTED to act as a healthcare agent on 4/1/2021, at 3:39 PM CDT]</p></div>"
+        },
+        "active": true,
+        "patient": {
+          "reference": "Patient/Example-Smith-Johnson-Patient1"
+        },
+        "relationship": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "SONC",
+                "display": "son"
+              }
+            ]
+          },
+          {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "75783-1",
+                "display": "Primary healthcare agent [Reported]"
+              }
+            ]
+          }
+        ],
+        "name": [
+          {
+            "text": "Johnson, Charles",
+            "family": "Johnson",
+            "given": [
+              "Charles"
+            ]
+          }
+        ],
+        "telecom": [
+          {
+            "system": "email",
+            "value": "CharlesSJ@example.com",
+            "use": "home"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "http://www.example.org/fhir/Provenance/Example-Smith-Johnson-PMOProvenance1",
+      "resource": {
+        "resourceType": "Provenance",
+        "id": "Example-Smith-Johnson-PMOProvenance1",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/ADI-Provenance"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><a name=\"Provenance_Example-Smith-Johnson-PMOProvenance1\"> </a><p class=\"res-header-id\"><b>Generated Narrative: Provenance Example-Smith-Johnson-PMOProvenance1</b></p><a name=\"Example-Smith-Johnson-PMOProvenance1\"> </a><a name=\"hcExample-Smith-Johnson-PMOProvenance1\"> </a><div style=\"display: inline-block; background-color: #fbffeb; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\"/><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-ADI-Provenance.html\">ADI Provenance</a></p></div><p>Provenance for <a href=\"Composition-PMO-Example-Smith-Johnson-PMOComposition1.html\">Composition Portable Medical Order</a></p><p>Summary</p><table class=\"grid\"><tr><td>Recorded</td><td>2021-03-29 14:25:34-0500</td></tr></table><p><b>Agents</b></p><table class=\"grid\"><tr><td><b>Type</b></td><td><b>who</b></td></tr><tr><td><span title=\"Codes:{http://terminology.hl7.org/CodeSystem/provenance-participant-type assembler}\">Assembler</span></td><td><a href=\"Organization-Example-Smith-Johnson-OrganizationAssembler1.html\">GoodHealth Clinic (http://example.org/GoodHealthClinic/id#12c5dcee5089494ca1ca0cb428ed3fff)</a></td></tr></table></div>"
+        },
+        "target": [
+          {
+            "reference": "Composition/PMO-Example-Smith-Johnson-PMOComposition1"
+          }
+        ],
+        "recorded": "2021-03-29T14:25:34.001-05:00",
+        "agent": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/provenance-participant-type",
+                  "version": "1.1.0|1.0.0",
+                  "code": "assembler",
+                  "display": "Assembler"
+                }
+              ]
+            },
+            "who": {
+              "reference": "Organization/Example-Smith-Johnson-OrganizationAssembler1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "http://www.example.org/fhir/Organization/Example-Smith-Johnson-OrganizationAssembler1",
+      "resource": {
+        "resourceType": "Organization",
+        "id": "Example-Smith-Johnson-OrganizationAssembler1",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/us/core/StructureDefinition/us-core-organization"
+          ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><a name=\"Organization_Example-Smith-Johnson-OrganizationAssembler1\"> </a><p class=\"res-header-id\"><b>Generated Narrative: Organization Example-Smith-Johnson-OrganizationAssembler1</b></p><a name=\"Example-Smith-Johnson-OrganizationAssembler1\"> </a><a name=\"hcExample-Smith-Johnson-OrganizationAssembler1\"> </a><div style=\"display: inline-block; background-color: #fbffeb; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\"/><p style=\"margin-bottom: 0px\">Profile: <a href=\"http://hl7.org/fhir/us/core/STU9/StructureDefinition-us-core-organization.html\">US Core Organization Profile</a></p></div><p style=\"border: 1px #661aff solid; background-color: #e6e6ff; padding: 10px;\">GoodHealth Clinic (http://example.org/GoodHealthClinic/id#12c5dcee5089494ca1ca0cb428ed3fff)</p><hr/><table class=\"grid\"><tr><td style=\"background-color: #f3f5da\" title=\"Record is active\">Active:</td><td colspan=\"3\">true</td></tr><tr><td style=\"background-color: #f3f5da\" title=\"Ways to contact the organization\">Contact Detail</td><td colspan=\"3\"><ul><li><a href=\"tel:+1(202)776-7700\">+1(202)776-7700</a></li><li>740 E. Campbell Rd. Suite 825 Richardson TX 75081 US </li></ul></td></tr></table></div>"
+        },
+        "identifier": [
+          {
+            "system": "http://example.org/GoodHealthClinic/id",
+            "value": "12c5dcee5089494ca1ca0cb428ed3fff"
+          }
+        ],
+        "active": true,
+        "name": "GoodHealth Clinic",
+        "telecom": [
+          {
+            "system": "phone",
+            "value": "+1(202)776-7700",
+            "use": "work"
+          }
+        ],
+        "address": [
+          {
+            "type": "physical",
+            "line": [
+              "740 E. Campbell Rd. Suite 825"
+            ],
+            "city": "Richardson",
+            "state": "TX",
+            "postalCode": "75081",
+            "country": "US"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "http://www.example.org/fhir/Binary/Example-Stub-SourceForm-Smith-Johnson-Binary",
+      "resource": {
+        "resourceType": "Binary",
+        "id": "Example-Stub-SourceForm-Smith-Johnson-Binary",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/ADI-ADISourceFormInformation"
+          ]
+        },
+        "contentType": "application/pdf",
+        "data": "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Q/29dxcV3W3d9tHho59s3/7J0cMfbdvTcWp1//OBwPP9q091UJnHIk+KE1EnsUqdaEuyhDJYMiHkSTRHWQODAo22mH/1jj7VNc3G6S2dplVa2rHjhjnPrdlKq3VHz5E8LmXPvnu29x2cMX048qRhztGlKwd+c+q5jzY0LorYuF//MHzuYmhxZHhxh+5Tflj4Fc6YqR5L/JhwViBjeUw9ykqDZvBTxhmPbkpJr17bIAtvn1y86luu8pxR7Ih6tbWK30HOoNqMSUmW+NVxFmMoOZZ3+e4CWm168tGKK2CFpifhp5vvyTtx4uQXX+T5ViMR+YR9H364b/R6a2Af5Xwo+ifhl8LbsWozhyaIYGse72V6J9MzOo32j1gv497/9sjpKU3L1j6We/qYIe/MhB88x+8YPVzWU9o6nz97PX+ktI9yx0d4GtyN8IBZMBDDeMHl25KxyQVwNqTX5oga5mROeT7yMGrtfWHm9XzEMB6rd2J1HDJH9kyMN5oNXFIibxJxmDKGJowZrx+GN3DFEwu4OM7BTeMKJqZz8dyqqr+ci5z1RD7jUyOflkVeOvdVOdfH24q5vZG0wkg997053H9Gtt82+jnVdCjye+458t847ye/TDjOIhqS2R7H2lgjqqw4/abWYHx+Zqk33jK3pmZu8aLygcjvV2Su8JirC4urltZ3POAHv/sih/kknO2h5TkT6TWRPLjyThdPj6/JxQVG7NrJ6dye+g23z9/QcP/m0M7uyOEHof6kE89wTi5t75uR4qs/j3jPUt1qIoe5X8R4GUmvkfFqLEounMNPK0hLpsdSPq5mS2hX93DDxttv39AYOfwW98Yff86dPKtG/jfyuxPPRH4V+T3CjQ+HimBxQUwSCLmTfsrdd67fuG4DIf8H+3rgpQplbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCAxNAowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDA1NTEgMDAwMDAgbiAKMDAwMDAwMzQ5OSAwMDAwMCBuIAowMDAwMDAwMDIyIDAwMDAwIG4gCjAwMDAwMDA2NTUgMDAwMDAgbiAKMDAwMDAwMzQ2NCAwMDAwMCBuIAowMDAwMDAwMDAwIDAwMDAwIG4gCjAwMDAwMDM4NTAgMDAwMDAgbiAKMDAwMDAwMDc1MiAwMDAwMCBuIAowMDAwMDAzNTgyIDAwMDAwIG4gCjAwMDAwMDM2MzEgMDAwMDAgbiAKMDAwMDAwNDYxMyAwMDAwMCBuIAowMDAwMDA0MTMwIDAwMDAwIG4gCjAwMDAwMDQ4NDcgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSAxNCAvUm9vdCA5IDAgUiAvSW5mbyAxMCAwIFIgL0lEIFsgPDcyOGVkNzEwYjljNDUxOWIyZTkwOGMxYjQ0ZGU3ZTkyPgo8NzI4ZWQ3MTBiOWM0NTE5YjJlOTA4YzFiNDRkZTdlOTI+IF0gPj4Kc3RhcnR4cmVmCjEwNTk0CiUlRU9GCg=="
+      }
+    }
+  ]
+}

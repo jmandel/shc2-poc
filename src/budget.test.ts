@@ -501,12 +501,13 @@ describe("src/budget.ts core contract", () => {
       "high-risk-omission",
     ]);
 
-    // Real CGM_STEPS ordered by risk places low-risk quantization/15m before moderate-risk 7d window
+    // Real CGM_STEPS ordered by risk places low-risk quantization/15m before moderate-risk 7d window and high-risk summary-only
     expect(orderBudgetStepsByRisk(CGM_STEPS).map((s) => s.id)).toEqual([
       "thin-14d-window",
       "thin-tir-exact-step3",
       "thin-15m-uniform",
       "thin-7d-window",
+      "thin-summary-only",
     ]);
 
     // fitToBudget with orderByRisk: true picks lossless + low-risk steps instead of declared-first high-risk step

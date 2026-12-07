@@ -21,8 +21,8 @@ Every emitted Bundle and resource asserts a closed FHIR R4 `StructureDefinition`
 | Name | `genetic-pedigree` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/genetic-pedigree/genetic-pedigree.wasm` |
-| SHA-256 | `2a9cd2debfca3f32a1af60dc8f8b013601c479af59969e424cc1d27f9daebce3` |
-| Module size | `139,210` B (`52,386` B brotli) |
+| SHA-256 | `495796281bd154f8875fce0096e369ced2ced15ccd5ad929db5c1ec4a1a64fa9` |
+| Module size | `143,097` B (`53,412` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |
@@ -52,9 +52,9 @@ Four sample card-contents files live in [`examples/`](./examples/):
 <!-- gen:sizes:genetic-pedigree -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `brca1-hboc-3gen` | 24 | 32,040 | 2,903 | > Version 40 | 540 | 575 | 55.7× | Version 17-L / Version 19-M |
+| `brca1-hboc-3gen` | 24 | 32,040 | 2,903 | > Version 40 | 541 | 576 | 55.6× | Version 17-L / Version 19-M |
 | `lynch-syndrome-4gen` | 28 | 36,542 | 2,888 | > Version 40 | 505 | 540 | 67.7× | Version 16-L / Version 19-M |
-| `hcm-cardiomyopathy-family` | 19 | 24,794 | 2,424 | Version 37-L | 408 | 443 | 56.0× | Version 15-L / Version 17-M |
+| `hcm-cardiomyopathy-family` | 19 | 24,794 | 2,424 | Version 37-L | 409 | 444 | 55.8× | Version 15-L / Version 17-M |
 | `minimal-nuclear-trio` | 4 | 4,238 | 848 | Version 21-L | 64 | 99 | 42.8× | Version 7-L / Version 8-M |
 <!-- /gen -->
 

@@ -95,7 +95,7 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 <!-- gen:registry -->
 | ID | Name | Canonical | Module | Size (B) | Brotli (B) | Max memory | SHA-256 |
 |---:|---|---|---|---|---:|---|---|
-| `1` | `fhir-generic` | `false` | `codecs/fhir-generic/fhir-generic.wasm` | 303,888 | 97,878 | 512 pages (32 MiB) | `960c3fa2bb55bc3aed5c823a82d8c5dc2608bf87fe6769b1a90a709535cb321c` |
+| `1` | `fhir-generic` | `false` | `codecs/fhir-generic/fhir-generic.wasm` | 1,106,751 | 518,498 | 1,024 pages (64 MiB) | `9052b3145dfa019c56f15940327dfb2c86db30b27eec7f7cd52ca3e0d73fc734` |
 <!-- /gen -->
 
 ### 6.2 All shipped codecs (registered and hash-addressed)
@@ -103,19 +103,19 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 <!-- gen:all-codecs -->
 | Name | Addressing | Canonical | FHIR | Bundle type | Size (B) | Brotli (B) | Max memory | Samples |
 |---|---|---|---|---|---:|---:|---|---:|
-| `fhir-generic` | registered (id `1`) | `false` | `any` | `any` | 303,888 | 97,878 | 512 pages (32 MiB) | 6 |
+| `fhir-generic` | registered (id `1`) | `false` | `any` | `any` | 1,106,751 | 518,498 | 1,024 pages (64 MiB) | 6 |
 | `cycle-log` | hash-addressed | `true` | `4.0.1` | `collection` | 399,939 | 135,269 | 1,024 pages (64 MiB) | 20 |
-| `ips-full` | hash-addressed | `true` | `4.0.1` | `document` | 7,085,425 | 6,820,688 | 512 pages (32 MiB) | 7 |
+| `ips-full` | hash-addressed | `true` | `4.0.1` | `document` | 7,090,294 | 6,822,382 | 512 pages (32 MiB) | 7 |
 | `ecg-strip` | hash-addressed | `true` | `4.0.1` | `collection` | 106,099 | 44,344 | 256 pages (16 MiB) | 9 |
-| `cgm-agp` | hash-addressed | `true` | `4.0.1` | `collection` | 109,054 | 44,881 | 512 pages (32 MiB) | 5 |
+| `cgm-agp` | hash-addressed | `true` | `4.0.1` | `collection` | 116,605 | 46,973 | 512 pages (32 MiB) | 5 |
 | `dental-chart` | hash-addressed | `true` | `4.0.1` | `collection` | 114,451 | 48,329 | 256 pages (16 MiB) | 4 |
 | `pgx-cpic` | hash-addressed | `true` | `4.0.1` | `collection` | 126,139 | 49,731 | 256 pages (16 MiB) | 5 |
-| `bp-smbp` | hash-addressed | `true` | `4.0.1` | `collection` | 141,986 | 52,062 | 512 pages (32 MiB) | 4 |
-| `cied-implant` | hash-addressed | `true` | `4.0.1` | `collection` | 150,252 | 53,933 | 256 pages (16 MiB) | 4 |
-| `adi-polst` | hash-addressed | `true` | `4.0.1` | `document` | 144,947 | 52,697 | 256 pages (16 MiB) | 4 |
-| `insurance-card` | hash-addressed | `true` | `4.0.1` | `collection` | 139,695 | 52,052 | 256 pages (16 MiB) | 5 |
-| `eye-exam` | hash-addressed | `true` | `4.0.1` | `collection` | 155,845 | 57,651 | 256 pages (16 MiB) | 5 |
-| `oncology-mcode` | hash-addressed | `true` | `4.0.1` | `collection` | 174,522 | 62,072 | 256 pages (16 MiB) | 4 |
+| `bp-smbp` | hash-addressed | `true` | `4.0.1` | `collection` | 150,537 | 53,892 | 512 pages (32 MiB) | 4 |
+| `cied-implant` | hash-addressed | `true` | `4.0.1` | `collection` | 152,105 | 54,633 | 256 pages (16 MiB) | 4 |
+| `adi-polst` | hash-addressed | `true` | `4.0.1` | `document` | 155,777 | 55,774 | 256 pages (16 MiB) | 5 |
+| `insurance-card` | hash-addressed | `true` | `4.0.1` | `collection` | 140,429 | 52,248 | 256 pages (16 MiB) | 5 |
+| `eye-exam` | hash-addressed | `true` | `4.0.1` | `collection` | 166,218 | 60,005 | 256 pages (16 MiB) | 6 |
+| `oncology-mcode` | hash-addressed | `true` | `4.0.1` | `collection` | 193,465 | 66,414 | 256 pages (16 MiB) | 5 |
 | `growth-chart` | hash-addressed | `true` | `4.0.1` | `collection` | 104,259 | 39,176 | 256 pages (16 MiB) | 4 |
-| `genetic-pedigree` | hash-addressed | `true` | `4.0.1` | `collection` | 139,210 | 52,386 | 256 pages (16 MiB) | 4 |
+| `genetic-pedigree` | hash-addressed | `true` | `4.0.1` | `collection` | 143,097 | 53,412 | 256 pages (16 MiB) | 4 |
 <!-- /gen -->

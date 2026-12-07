@@ -7,7 +7,7 @@
  *     (bound, unbound, bad-sig, hash-listed, unsigned `application/shc2`, plain `application/fhir+json`,
  *     and multi-file manifests), D3 refusals, and `demoFetch` local browser demo SHL fallback!
  */
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import {
   BIND_NONE,
   BIND_TO_CARD,
@@ -537,6 +537,10 @@ async function makeSharedDemoFetch(): Promise<typeof fetch> {
 }
 
 describe("Hash-addressed codecs (all 13 additional domains) and FHIR-native clinical rendering", () => {
+  beforeAll(async () => {
+    await Promise.all([sharedDemoPromise, sharedWasmPromise]);
+  }, 30_000);
+
   test("manifest contains all 13 hash-addressed extension codecs with valid SHA-256 digests", () => {
     expect(EXTENSIONS.map((e) => e.name).sort()).toEqual([
       "adi-polst",
@@ -681,7 +685,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
   const wasmPromise = sharedWasmPromise;
   const makeDemoFetch = makeSharedDemoFetch;
 
-  test("demo issuer spotlight references canonical catalog with clean D6 labels and exports remoteInnerB64 on all 5 shlTargets", async () => {
+  test("demo issuer spotlight references canonical catalog with clean D6 labels and exports remoteInnerB64 on all 9 shlTargets", async () => {
     const demo = await demoPromise;
     expect(DEMO_ISSUER).toBe("lab.smarthealth.cards");
     expect(DEMO_ISSUER_URL).toBe("https://lab.smarthealth.cards");
@@ -716,8 +720,8 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       }
     }
 
-    // All 6 shlTargets export remoteInnerB64 and remoteCodecName for live browser signing in /compose/
-    expect(demo.shlTargets.length).toBe(6);
+    // All 9 shlTargets export remoteInnerB64 and remoteCodecName for live browser signing in /compose/
+    expect(demo.shlTargets.length).toBe(9);
     for (const target of demo.shlTargets) {
       expect(typeof target.remoteInnerB64).toBe("string");
       expect(target.remoteInnerB64.length).toBeGreaterThan(20);
@@ -1038,13 +1042,18 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     expect(efResolved.resolvedFiles[0]!.trust.kind).toBe("linked-signed-bound");
     expect(efResolved.primaryBundle?.resourceType).toBe("Bundle");
 
-    // 2b. All 4 hash-listed canonical hybrid summary cards with live bound SHLs:
-    //     `ips-full/mikko-virtanen-eu-ips`, `cgm-agp/clinic-3d-hybrid-shl`, `pgx-cpic/high-risk-hybrid-shl`, `insurance-card/c4dic-hybrid-shl`
+    // 2b. All 7 hash-listed canonical hybrid summary cards with live bound SHLs:
+    //     `ips-full/mikko-virtanen-eu-ips`, `cgm-agp/clinic-3d-hybrid-shl`, `pgx-cpic/high-risk-hybrid-shl`,
+    //     `insurance-card/c4dic-hybrid-shl`, `oncology-mcode/mcode-jenny-m-hybrid-shl`,
+    //     `adi-polst/pacio-adi-pmo-hybrid-shl`, `eye-exam/eyecare-glaucoma-hybrid-shl`
     for (const [codecName, sampleName] of [
       ["ips-full", "mikko-virtanen-eu-ips"],
       ["cgm-agp", "clinic-3d-hybrid-shl"],
       ["pgx-cpic", "high-risk-hybrid-shl"],
       ["insurance-card", "c4dic-hybrid-shl"],
+      ["oncology-mcode", "mcode-jenny-m-hybrid-shl"],
+      ["adi-polst", "pacio-adi-pmo-hybrid-shl"],
+      ["eye-exam", "eyecare-glaucoma-hybrid-shl"],
     ] as const) {
       const sample = EXTENSIONS.find((e) => e.name === codecName)!.samples.find((s) => s.name === sampleName)!;
       const rec = await loadRecord({ kind: "shc2", digits: sample.card }, { fetchFn, wasmBytes, forceWasm: true });

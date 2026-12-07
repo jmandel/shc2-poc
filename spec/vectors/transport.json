@@ -34,11 +34,11 @@
     {
       "name": "link-text-bare-eye-exam",
       "codec": "eye-exam",
-      "linkText": "https://lab.smarthealth.cards/#shc2:/b/AOsauD9lZ07E0NNYisxuSSvNhllIQ021D3v91OVi_Eb4GErr7h3q0M1BYYeImD1yQFoVNoDwQ9oD6Q8A3L0",
-      "cardHex": "00eb1ab83f65674ec4d0d3588acc6e492bcd865948434db50f7bfdd4e562fc46f8184aebee1dead0cd41618788983d72405a153680f043da03e90f00dcbd",
+      "linkText": "https://lab.smarthealth.cards/#shc2:/b/AE24qYAjTqMLI-S3yuwrLNFA851dcIxFHfxxNWVueo-mGErr7h3q0M1BYYeImD1yQFoVMaA8EPGgPpDwJLk",
+      "cardHex": "004db8a980234ea30b23e4b7caec2b2cd140f39d5d708c451dfc7135656e7a8fa6184aebee1dead0cd41618788983d72405a1531a03c10f1a03e90f024b9",
       "expectedAuthKind": "none",
       "decode": true,
-      "expectedEntries": 5
+      "expectedEntries": 7
     },
     {
       "name": "reject-non-digit-qr",

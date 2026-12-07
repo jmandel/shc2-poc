@@ -597,11 +597,12 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     paradigm: "Bit-packed directive document",
     summary:
       "Emergency Advance Directives, healthcare proxy designations, and POLST resuscitation orders — with optional link to the signed PDF — expanding to PACIO ADI FHIR R4 Bundles.",
-    featuredSample: "dnr-comfort-polst",
+    featuredSample: "pacio-adi-pmo-hybrid-shl",
     module: "codecs/adi-polst/adi-polst.wasm",
     readme: "codecs/adi-polst/README.md",
     modelDts: "codecs/adi-polst/model.d.ts",
     samples: [
+      { name: "pacio-adi-pmo-hybrid-shl", title: "PACIO ADI 2.0 Portable Medical Orders (Betsy Smith-Johnson) + bound full PMO & signed PDF", file: "codecs/adi-polst/examples/pacio-adi-pmo-hybrid-shl.json" },
       { name: "dnr-comfort-polst", title: "Comfort-focused DNR/DNI POLST with proxies, clinician NPI & wet-signed PDF link", file: "codecs/adi-polst/examples/dnr-comfort-polst.json" },
       { name: "selective-treatment-polst", title: "Selective-treatment DNR POLST (IV fluids & antibiotics, no ICU intubation)", file: "codecs/adi-polst/examples/selective-treatment-polst.json" },
       { name: "full-code-advance-directive", title: "Full-code advance directive with proxies, organ donation & notarized attestation", file: "codecs/adi-polst/examples/full-code-advance-directive.json" },
@@ -632,11 +633,12 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     paradigm: "Bilateral exam + optical Rx",
     summary:
       "Packs longitudinal glaucoma and eye exam visits alongside eyeglasses and contact lens prescriptions into HL7 Eyes on FHIR R4 Bundles.",
-    featuredSample: "poag-glaucoma-3yr",
+    featuredSample: "eyecare-glaucoma-hybrid-shl",
     module: "codecs/eye-exam/eye-exam.wasm",
     readme: "codecs/eye-exam/README.md",
     modelDts: "codecs/eye-exam/model.d.ts",
     samples: [
+      { name: "eyecare-glaucoma-hybrid-shl", title: "Eyes on FHIR glaucoma exam (Eve Bill) + bound 32-resource full exam & visual field PDFs", file: "codecs/eye-exam/examples/eyecare-glaucoma-hybrid-shl.json" },
       { name: "poag-glaucoma-3yr", title: "3-year glaucoma history (12 visits, IOP, VF/OCT, glasses Rx + linked record)", file: "codecs/eye-exam/examples/poag-glaucoma-3yr.json" },
       { name: "normal-tension-glaucoma", title: "Normal-tension glaucoma (6 visits, thin corneas, 11 mmHg target IOP & progressive Rx)", file: "codecs/eye-exam/examples/normal-tension-glaucoma.json" },
       { name: "post-cataract-va-recovery", title: "Post-cataract VA recovery (4 visits, 20/80 to 20/20 + reading/computer glasses Rx)", file: "codecs/eye-exam/examples/post-cataract-va-recovery.json" },
@@ -650,11 +652,12 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     paradigm: "Structured mCODE summary",
     summary:
       "Portable cancer treatment and survivorship passport covering staging, biomarkers, therapies, and immunotherapy emergency alerts, expanding to HL7 mCODE FHIR R4 Bundles.",
-    featuredSample: "nsclc-egfr-targeted",
+    featuredSample: "mcode-jenny-m-hybrid-shl",
     module: "codecs/oncology-mcode/oncology-mcode.wasm",
     readme: "codecs/oncology-mcode/README.md",
     modelDts: "codecs/oncology-mcode/model.d.ts",
     samples: [
+      { name: "mcode-jenny-m-hybrid-shl", title: "Official HL7 mCODE STU4 breast cancer summary (Jenny M) + bound 40-resource full chart", file: "codecs/oncology-mcode/examples/mcode-jenny-m-hybrid-shl.json" },
       { name: "nsclc-egfr-targeted", title: "Stage IVA EGFR+ lung cancer (osimertinib, irAE alert, SBRT + linked record)", file: "codecs/oncology-mcode/examples/nsclc-egfr-targeted.json" },
       { name: "breast-cancer-survivorship", title: "Stage IIA ER+/PR+/HER2- breast cancer survivorship (AC-T, IMRT, letrozole)", file: "codecs/oncology-mcode/examples/breast-cancer-survivorship.json" },
       { name: "colorectal-msi-h-immunotherapy", title: "Stage IIIB MSI-H colon cancer on active pembrolizumab (emergency irAE Flag)", file: "codecs/oncology-mcode/examples/colorectal-msi-h-immunotherapy.json" },

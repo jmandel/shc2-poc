@@ -19,8 +19,8 @@
 | Name | `insurance-card` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/insurance-card/insurance-card.wasm` |
-| SHA-256 | `193a2a5d13808f5fa6e750f2ff91384d359a8f55416e898f4dda8d258706500f` |
-| Module size | `139,695` B (`52,052` B brotli) |
+| SHA-256 | `c8c248189a5c9e21246fdcac86d895e15f3af638f127bd7ba5c9fe737af78401` |
+| Module size | `140,429` B (`52,248` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |

@@ -17,7 +17,7 @@ Because `fhir-generic` accepts any valid FHIR `Bundle` across Flat Brotli, `ColF
 | SHA-256 | `9052b3145dfa019c56f15940327dfb2c86db30b27eec7f7cd52ca3e0d73fc734` |
 | Module size | `1,106,751` B (`518,498` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | `1024` pages (`64` MiB) |
+| Declared max memory | `1,024` pages (`64` MiB) |
 | Canonical | `false` |
 | FHIR version / Bundle type | `any` / `any` |
 | ABI | `0.2` (codec version `2.0.0`) |
@@ -52,7 +52,7 @@ Because `fhir-generic` accepts any valid FHIR `Bundle` across Flat Brotli, `ColF
 | Sample | Orig JSON (B) | Prepared JSON (B) | Payload (`resource:N`, B) | Payload (`preserveIds`, B) | Raw DEFLATE (B) | Card (B) | QR (viewer) L / M | Entries |
 |---|---:|---:|---:|---:|---:|---:|---|---:|
 | `childhood-immunizations-2020` | 19,911 | 15,425 | 827 | 1,030 | 1,512 | 830 | Version 21-L / Version 24-M | 43 |
-| `immunization-4doses` | 2,508 | 1,781 | 315 | 423 | 657 | 318 | Version 12-L / Version 15-M | 5 |
+| `immunization-4doses` | 2,508 | 1,781 | 315 | 423 | 657 | 318 | Version 12-L / Version 14-M | 5 |
 | `lab-bmp-cbc` | 6,016 | 5,037 | 393 | 472 | 886 | 396 | Version 14-L / Version 16-M | 9 |
 | `r5-medication-summary` | 2,445 | 1,895 | 258 | 357 | 783 | 261 | Version 11-L / Version 13-M | 5 |
 | `ips-with-urls` | 4,210 | 3,481 | 570 | 672 | 1,217 | 573 | Version 17-L / Version 19-M | 6 |

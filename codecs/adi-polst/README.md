@@ -19,14 +19,14 @@
 | Name | `adi-polst` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/adi-polst/adi-polst.wasm` |
-| SHA-256 | `cbbfd9137f2d7bd2e9d64d7fc2aacc7a67be82e4ea38fb828a64c6794439f465` |
-| Module size | `144,947` B (`52,697` B brotli) |
+| SHA-256 | `5c8d535f9d84ef074287e1e441d92b1f437f1a13291dae8be101ae4b019b4b2a` |
+| Module size | `155,777` B (`55,774` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |
 | FHIR version / Bundle type | `4.0.1` / `document` |
 | ABI | `0.2` (codec version `0.1.0`) |
-| Samples | `4` |
+| Samples | `5` |
 <!-- /gen -->
 
 The Rust core (`adi_polst_core`) is `#![no_std]` and `#![forbid(unsafe_code)]`, with zero floating-point instructions, zero host imports, zero `table.*` opcodes, and a link-time zero-panic guard.
@@ -49,10 +49,11 @@ Four sample records live in [`examples/`](./examples/):
 <!-- gen:sizes:adi-polst -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `dnr-comfort-polst` | 19 | 16,704 | 3,158 | > Version 40 | 427 | 462 | 36.2× | Version 15-L / Version 18-M |
-| `selective-treatment-polst` | 13 | 10,931 | 2,228 | Version 35-L | 185 | 220 | 49.7× | Version 10-L / Version 12-M |
-| `full-code-advance-directive` | 17 | 13,854 | 2,575 | Version 38-L | 218 | 253 | 54.8× | Version 11-L / Version 13-M |
-| `minimal-proxy-only` | 4 | 3,239 | 961 | Version 23-L | 44 | 79 | 41.0× | Version 6-L / Version 7-M |
+| `pacio-adi-pmo-hybrid-shl` | 7 | 5,984 | 1,690 | Version 31-L | 412 | 447 | 13.4× | Version 15-L / Version 17-M |
+| `dnr-comfort-polst` | 19 | 18,310 | 3,285 | > Version 40 | 430 | 465 | 39.4× | Version 15-L / Version 18-M |
+| `selective-treatment-polst` | 13 | 11,147 | 2,266 | Version 36-L | 187 | 222 | 50.2× | Version 10-L / Version 12-M |
+| `full-code-advance-directive` | 17 | 15,220 | 2,710 | Version 39-L | 220 | 255 | 59.7× | Version 11-L / Version 13-M |
+| `minimal-proxy-only` | 4 | 3,455 | 1,003 | Version 23-L | 44 | 79 | 43.7× | Version 6-L / Version 7-M |
 <!-- /gen -->
 
 ## Build & Test
