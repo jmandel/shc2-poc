@@ -57,7 +57,7 @@
 | `mikko-virtanen-eu-ips` | 115 | 92,906 | 8,075 | > Version 40 | 1,182 | 1,217 | 76.3× | Version 25-L / Version 30-M |
 | `ed-trauma-transfer` | 28 | 23,838 | 3,270 | > Version 40 | 331 | 366 | 65.1× | Version 13-L / Version 15-M |
 | `oncology-traveler` | 22 | 16,335 | 2,560 | Version 38-L | 257 | 292 | 55.9× | Version 12-L / Version 14-M |
-| `hybrid-ips-with-shlink` | 13 | 10,907 | 2,251 | Version 36-L | 270 | 305 | 35.8× | Version 12-L / Version 14-M |
+| `hybrid-ips-with-shlink` | 39 | 30,144 | 4,224 | > Version 40 | 643 | 678 | 44.5× | Version 19-L / Version 22-M |
 | `shlink-only-compact` | 0 | 175 | 159 | Version 9-L | 74 | 109 | 1.6× | Version 7-L / Version 8-M |
 <!-- /gen -->
 

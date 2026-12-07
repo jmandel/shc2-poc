@@ -276,7 +276,7 @@ export const FHIR_GENERIC_EXAMPLES: readonly FhirGenericExampleSpec[] = [
     file: "codecs/fhir-generic/examples/shlink-only.json",
     title: "Link-Only Card (SMART Health Link)",
     composeTitle: "Link-Only Card (Zero Inline Health Data)",
-    subtitle: "Zero inline PHI — bit-packed embedded link (https:// elision + 32 B AES-GCM key) in under 100 bytes.",
+    subtitle: "Zero inline PHI — bit-packed embedded link (https:// elision + 32 B AES-GCM key) pointing to a bound ED Trauma Transfer IPS.",
     offlineSummary: "Link-only card (zero inline health data)",
     fhirVersion: "Embedded link",
     badge: "Link-only",

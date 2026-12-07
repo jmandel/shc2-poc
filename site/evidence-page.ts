@@ -584,28 +584,28 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
     return c;
   };
 
-  const ipsHashCard = findDemoCard("ips-mode-e-hash-bucket");
+  const ipsHashCard = findDemoCard("ips-full/epatient-dave");
   const ipsHashRaw = cardBytesFromText(ipsHashCard.viewerHash);
   const ipsHashEnv = parseEnvelope(ipsHashRaw);
   const ipsUnsignedBytes = ipsHashEnv.inner.rawBody.length + CHECK_BYTES;
   const ipsUnsignedQrL = versionFor(ipsUnsignedBytes, "viewer");
   const hashListedOverhead = ipsHashRaw.length - ipsUnsignedBytes;
 
-  const secondHashCard = demo.cards.find((x) => x.kind === "hash-listed" && x.id !== "ips-mode-e-hash-bucket") ?? null;
+  const secondHashCard = demo.cards.find((x) => x.kind === "hash-listed-link" && x.codecName === "ips-full") ?? null;
 
-  const es384Card = demo.cards.find((x) => x.id === "childhood-vaccines-es384");
+  const es384Card = demo.cards.find((x) => x.id === "ips-full/us-polypharmacy-ips");
   const es384Raw = es384Card ? cardBytesFromText(es384Card.viewerHash) : null;
   const es384Env = es384Raw ? parseEnvelope(es384Raw) : null;
   const es384InnerBytes = es384Env
     ? es384Env.inner.rawBody.length + CHECK_BYTES
-    : (fhirGenericSamples.find((s) => s.name === "childhood-immunizations-2020")?.zstdDefaultCardBytes ?? 934);
+    : 498;
   const es384InnerQrL = versionFor(es384InnerBytes, "viewer");
-  const es384TotalBytes = es384Card?.cardBytes ?? es384InnerBytes + 134;
+  const es384TotalBytes = es384Card?.cardBytes ?? es384InnerBytes + 133;
   const es384Overhead = es384TotalBytes - es384InnerBytes;
   const es384SigBytes = es384Env?.auth.kind === "inline-sig" ? es384Env.auth.sig.length : 96;
   const es384QrL = es384Card?.qrL ?? versionFor(es384TotalBytes, "viewer");
 
-  const signedCard = findDemoCard("ips-mode-d-inline-mldsa");
+  const signedCard = findDemoCard("ips-full/oncology-traveler-mldsa");
   const signedRaw = cardBytesFromText(signedCard.viewerHash);
   const signedEnv = parseEnvelope(signedRaw);
   const signedInnerBytes = signedEnv.inner.rawBody.length + CHECK_BYTES;
@@ -613,7 +613,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   const signedOverhead = signedRaw.length - signedInnerBytes;
   const signedSigBytes = signedEnv.auth.kind === "inline-sig" ? signedEnv.auth.sig.length : 3309;
 
-  const hybridIpsCard = findDemoCard("ips-hybrid-full");
+  const hybridIpsCard = findDemoCard("ips-full/hybrid-ips-with-shlink");
   const hybridIpsJwe = demo.files.find((f) => f.path === hybridIpsCard.shlPath);
   const hybridIpsTarget = demo.shlTargets.find((t) => t.id === "ips-polypharmacy-full");
 

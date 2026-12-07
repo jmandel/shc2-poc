@@ -71,7 +71,7 @@ Five showcase panels live in [`examples/`](./examples/):
 | `cardio-warfarin` | 22 | 38,860 | 3,102 | > Version 40 | 40 | 75 | 518.1× | Version 6-L / Version 7-M |
 | `oncology-immuno` | 23 | 38,717 | 2,916 | > Version 40 | 41 | 76 | 509.4× | Version 6-L / Version 7-M |
 | `all-normal-14` | 31 | 36,849 | 1,993 | Version 33-L | 43 | 78 | 472.4× | Version 6-L / Version 7-M |
-| `high-risk-hybrid-shl` | 62 | 114,977 | 7,022 | > Version 40 | 160 | 195 | 589.6× | Version 10-L / Version 11-M |
+| `high-risk-hybrid-shl` | 62 | 114,968 | 6,994 | > Version 40 | 153 | 188 | 611.5× | Version 9-L / Version 11-M |
 <!-- /gen -->
 
 ## Build & Test

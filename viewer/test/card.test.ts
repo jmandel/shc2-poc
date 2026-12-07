@@ -233,8 +233,8 @@ describe("cards that do not open say why", () => {
 });
 
 describe("offline ES384 inline-signed QR demo card", () => {
-  test("childhood-vaccines-es384 verifies offline with ES384 (alg_id 4, classical transitional) and fits <= Version 25-L", async () => {
-    const card = DEMO_CARDS.find((c) => c.id === "childhood-vaccines-es384");
+  test("ips-full/us-polypharmacy-ips verifies offline with ES384 (alg_id 4, classical transitional) and fits <= Version 25-L", async () => {
+    const card = DEMO_CARDS.find((c) => c.id === "ips-full/us-polypharmacy-ips");
     expect(card).toBeDefined();
     expect(card!.kind).toBe("signed");
     expect(card!.isLinkForm).toBe(false);
@@ -261,7 +261,7 @@ describe("offline ES384 inline-signed QR demo card", () => {
       expect(rec.auth.detail).toBe(ES384_VERIFIED_DETAIL);
     }
     expect(rec.bundle?.resourceType).toBe("Bundle");
-    expect(rec.bundle.entry.length).toBe(43);
+    expect(rec.bundle.entry.length).toBe(39);
 
     // 1-bit tamper inside the 96 B ES384 signature (with recomputed 2-byte check) -> loud signed-invalid, still decodes
     const tampered = digitsToBytes(card!.cardBody).slice();
@@ -277,7 +277,7 @@ describe("offline ES384 inline-signed QR demo card", () => {
       expect(badRec.auth.algName).toBe("ES384");
       expect(badRec.auth.postQuantum).toBe(false);
     }
-    expect(badRec.bundle?.entry?.length).toBe(43);
+    expect(badRec.bundle?.entry?.length).toBe(39);
   });
 });
 
@@ -346,7 +346,7 @@ describe("cryptographic agility & security hardening (P0/P1)", () => {
   });
 
   test("LoadOptions.allowedAlgs=[ML_DSA_65] rejects an ES384 inline card with unsupported-alg (caution) without touching network or WASM", async () => {
-    const card = DEMO_CARDS.find((c) => c.id === "childhood-vaccines-es384")!;
+    const card = DEMO_CARDS.find((c) => c.id === "ips-full/us-polypharmacy-ips")!;
     let fetchCount = 0;
     const noFetch = (async () => {
       fetchCount++;

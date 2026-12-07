@@ -674,37 +674,35 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
   const wasmPromise = sharedWasmPromise;
   const makeDemoFetch = makeSharedDemoFetch;
 
-  test("demo issuer uses clean D6 labels, live PGx byte size, and exports remoteInnerB64 on all 5 shlTargets", async () => {
+  test("demo issuer spotlight references canonical catalog with clean D6 labels and exports remoteInnerB64 on all 5 shlTargets", async () => {
     const demo = await demoPromise;
     expect(DEMO_ISSUER).toBe("lab.smarthealth.cards");
     expect(DEMO_ISSUER_URL).toBe("https://lab.smarthealth.cards");
-    expect(DEMO_CARDS.length).toBe(9);
+    expect(DEMO_CARDS.length).toBe(6);
 
     const kinds = new Set(DEMO_CARDS.map((c) => c.kind));
     expect(kinds).toEqual(new Set(["signed", "hash-listed", "linked", "hash-listed-link"]));
 
-    // D6 descriptive modeBadges
+    // D6 descriptive modeBadges keyed by canonical codec/sample IDs
     const badgeById = new Map(DEMO_CARDS.map((c) => [c.id, c.modeBadge]));
-    expect(badgeById.get("ips-hybrid-full")).toBe("Summary with bound linked record");
-    expect(badgeById.get("cgm-hybrid-14d")).toBe("Summary with bound linked record");
-    expect(badgeById.get("pgx-hybrid-report")).toBe("Summary with bound linked record");
-    expect(badgeById.get("authenticated-shlink-only")).toBe("Hash-listed link-only card");
-    expect(badgeById.get("ips-mode-e-hash-bucket")).toBe("Hash-listed card");
-    expect(badgeById.get("vision-mode-e-hash-bucket")).toBe("Hash-listed card");
-    expect(badgeById.get("ips-mode-d-inline-mldsa")).toBe("Signed card (link text)");
-    expect(badgeById.get("childhood-vaccines-es384")).toBe("Signed QR · ES384 (transitional)");
+    expect(badgeById.get("ips-full/us-polypharmacy-ips")).toBe("Signed QR · ES384 (transitional)");
+    expect(badgeById.get("ips-full/epatient-dave")).toBe("Hash-listed card · ML-DSA-65");
+    expect(badgeById.get("ips-full/hybrid-ips-with-shlink")).toBe("Summary with bound linked record");
+    expect(badgeById.get("ips-full/mikko-virtanen-eu-ips")).toBe("Hash-listed summary + bound link");
+    expect(badgeById.get("fhir-generic/shlink-only")).toBe("Hash-listed link-only card");
+    expect(badgeById.get("ips-full/oncology-traveler-mldsa")).toBe("Signed card (link text)");
 
-    // Finding #26: pgx-hybrid-report subtitle uses computed live byte size, not hardcoded ~240 B
-    const pgxCard = DEMO_CARDS.find((c) => c.id === "pgx-hybrid-report")!;
-    expect(pgxCard.subtitle).not.toContain("~240");
-    expect(pgxCard.subtitle).toContain(`${pgxCard.cardBytes} B`);
-    if (pgxCard.qrL != null) {
-      expect(pgxCard.subtitle).toContain(`Version ${pgxCard.qrL}-L`);
-    }
-
-    // No retired terms in demo card metadata
+    // Every non-link-form spotlight card is byte-identical to its canonical catalog sample
     for (const c of DEMO_CARDS) {
       expect(`${c.modeBadge} ${c.title} ${c.subtitle}`).not.toMatch(/Mode [A-F]|1A|Codec #[0-9]|SHA-256 extension/i);
+      if (!c.isLinkForm && c.sampleKey) {
+        const [codecName, sampleName] = c.sampleKey.split("/") as [string, string];
+        const canonicalCard =
+          codecName === "fhir-generic"
+            ? GENERIC_CARDS.find((g) => g.name === sampleName)?.card
+            : EXTENSIONS.find((e) => e.name === codecName)?.samples.find((s) => s.name === sampleName)?.card;
+        expect(c.cardBody).toBe(canonicalCard!);
+      }
     }
 
     // All 5 shlTargets export remoteInnerB64 and remoteCodecName for live browser signing in /compose/
@@ -715,25 +713,19 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       expect(["fhir-generic", "cgm-agp", "pgx-cpic", "ips-full"]).toContain(target.remoteCodecName);
     }
 
-    // Mikko Virtanen hybrid EU/UV IPS stress test is ML-DSA-65 hash-listed (<= Version 26-L)
-    // with bound verbatim SHL and shares exact bytes with the ips-full showcase sample
-    const mikkoCard = DEMO_CARDS.find((c) => c.id === "ips-mikko-eu-hybrid");
+    // Mikko Virtanen hybrid EU/UV IPS stress test is ML-DSA-65 hash-listed (<= Version 26-L) with bound verbatim SHL
+    const mikkoCard = DEMO_CARDS.find((c) => c.id === "ips-full/mikko-virtanen-eu-ips");
     expect(mikkoCard).toBeDefined();
     expect(mikkoCard!.kind).toBe("hash-listed-link");
-    expect(mikkoCard!.modeBadge).toBe("Hash-listed summary + bound link");
     expect(mikkoCard!.qrL).not.toBeNull();
     expect(mikkoCard!.qrL!).toBeLessThanOrEqual(26);
     expect(mikkoCard!.shlPath).toBe("demo-shl/ips-mikko-eu-full.jwe");
-    const mikkoSample = EXTENSIONS.find((e) => e.name === "ips-full")!.samples.find(
-      (s) => s.name === "mikko-virtanen-eu-ips",
-    )!;
-    expect(mikkoCard!.cardBody).toBe(mikkoSample.card);
   });
 
   test("D1/D2 Signed card: valid signature -> signed-ok; 1-bit tampered signature STILL decodes as loud signed-invalid; missing key -> signed-unchecked", async () => {
     const fetchFn = await makeDemoFetch();
     const wasmBytes = await wasmPromise;
-    const card = DEMO_CARDS.find((c) => c.id === "ips-mode-d-inline-mldsa")!;
+    const card = DEMO_CARDS.find((c) => c.id === "ips-full/oncology-traveler-mldsa")!;
     expect(card.isLinkForm).toBe(true);
 
     // 1. Valid signed card
@@ -837,7 +829,9 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
   test("D1/D2 Hash-listed cards: listed (positive), tampered/unlisted (loud), offline (caution), and revoked (loud) all decode content", async () => {
     const fetchFn = await makeDemoFetch();
     const wasmBytes = await wasmPromise;
-    const hashListedCards = DEMO_CARDS.filter((c) => c.kind === "hash-listed");
+    const hashListedCards = DEMO_CARDS.filter(
+      (c) => c.kind === "hash-listed" || (c.kind === "hash-listed-link" && c.id !== "fhir-generic/shlink-only"),
+    );
     expect(hashListedCards.length).toBeGreaterThanOrEqual(2);
 
     for (const card of hashListedCards) {
@@ -967,9 +961,9 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     const kp8 = await kidPrefix8(DEMO_ISSUER_KID);
     const signerWasm = new Uint8Array(readFileSync(join(import.meta.dir, "../../verify/ml-dsa-65-demo-signer.wasm")));
 
-    // 1. All 3 unsigned summary-with-bound-linked-record demo cards: bound -> positive; mismatched preview -> loud unbound (still decoded!)
+    // 1. Unsigned summary-with-bound-linked-record card (`ips-full/hybrid-ips-with-shlink`): bound -> positive; mismatched preview -> loud unbound (still decoded!)
     const linkedCards = DEMO_CARDS.filter((c) => c.kind === "linked");
-    expect(linkedCards.length).toBe(3);
+    expect(linkedCards.length).toBe(1);
 
     for (const card of linkedCards) {
       const rec = await loadRecord({ kind: "shc2", digits: card.cardBody }, { fetchFn, wasmBytes, forceWasm: true });
@@ -1017,8 +1011,8 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       expect(uf.bundle?.resourceType).toBe("Bundle");
     }
 
-    // 2a. Hash-listed link-only demo card
-    const efCard = DEMO_CARDS.find((c) => c.id === "authenticated-shlink-only")!;
+    // 2a. Hash-listed link-only canonical card (`fhir-generic/shlink-only`)
+    const efCard = DEMO_CARDS.find((c) => c.id === "fhir-generic/shlink-only")!;
     const efRec = await loadRecord({ kind: "shc2", digits: efCard.cardBody }, { fetchFn, wasmBytes, forceWasm: true });
     expect(efRec.auth.kind).toBe("hash-listed-ok");
     expect(efRec.bundle).toBeNull();
@@ -1032,20 +1026,27 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     expect(efResolved.resolvedFiles[0]!.trust.kind).toBe("linked-signed-bound");
     expect(efResolved.primaryBundle?.resourceType).toBe("Bundle");
 
-    // 2b. Hash-listed summary + bound verbatim linked record (Mikko Virtanen)
-    const mikkoDemo = DEMO_CARDS.find((c) => c.id === "ips-mikko-eu-hybrid")!;
-    const mikkoRec = await loadRecord({ kind: "shc2", digits: mikkoDemo.cardBody }, { fetchFn, wasmBytes, forceWasm: true });
-    expect(mikkoRec.auth.kind).toBe("hash-listed-ok");
-    expect(mikkoRec.bundle?.resourceType).toBe("Bundle");
-    expect(mikkoRec.shlink).toBeDefined();
-    const mikkoResolved = await resolveAndVerifyShlink(mikkoRec.shlink!, {
-      fetchFn,
-      innerRawBody: mikkoRec.envelope!.inner.rawBody,
-      wasmBytes,
-      forceWasm: true,
-    });
-    expect(mikkoResolved.resolvedFiles[0]!.trust.kind).toBe("linked-signed-bound");
-    expect(mikkoResolved.primaryBundle?.resourceType).toBe("Bundle");
+    // 2b. All 3 hash-listed canonical hybrid summary cards with live bound SHLs:
+    //     `ips-full/mikko-virtanen-eu-ips`, `cgm-agp/clinic-3d-hybrid-shl`, `pgx-cpic/high-risk-hybrid-shl`
+    for (const [codecName, sampleName] of [
+      ["ips-full", "mikko-virtanen-eu-ips"],
+      ["cgm-agp", "clinic-3d-hybrid-shl"],
+      ["pgx-cpic", "high-risk-hybrid-shl"],
+    ] as const) {
+      const sample = EXTENSIONS.find((e) => e.name === codecName)!.samples.find((s) => s.name === sampleName)!;
+      const rec = await loadRecord({ kind: "shc2", digits: sample.card }, { fetchFn, wasmBytes, forceWasm: true });
+      expect(rec.auth.kind).toBe("hash-listed-ok");
+      expect(rec.bundle?.resourceType).toBe("Bundle");
+      expect(rec.shlink).toBeDefined();
+      const resolved = await resolveAndVerifyShlink(rec.shlink!, {
+        fetchFn,
+        innerRawBody: rec.envelope!.inner.rawBody,
+        wasmBytes,
+        forceWasm: true,
+      });
+      expect(resolved.resolvedFiles[0]!.trust.kind).toBe("linked-signed-bound");
+      expect(resolved.primaryBundle?.resourceType).toBe("Bundle");
+    }
 
     // 3. Synthetic linked records: tampered-sig SHC2 (loud), unsigned FHIR (neutral/caution, NEVER verified),
     //    hash-listed SHC2 (checked before decode!), and multi-file manifest returning 2 application/shc2 files!

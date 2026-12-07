@@ -11,7 +11,7 @@ import { computePreviewBinding, type Jwks } from "../../src/auth.ts";
 import type { Card } from "../../src/card.ts";
 import { hex, LIMITS, type CodecRun, type EmbeddedLink } from "../../src/host.ts";
 import { resolveShl, type ShlResolution } from "../../src/shl.ts";
-import { DEMO_CARDS, DEMO_ISSUER_URL, DEMO_JWKS } from "./generated/demo-cards.ts";
+import { DEMO_ISSUER_URL, DEMO_JWKS, DEMO_SHL_PATHS } from "./generated/demo-cards.ts";
 import {
   CardError,
   checkHashListedEnvelope,
@@ -58,9 +58,7 @@ export const demoFetch: typeof fetch = ((input: RequestInfo | URL, init?: Reques
 
 /* ---------- SHL Passcode & Placeholder Helpers ---------- */
 
-const LIVE_DEMO_SHL_PATHS = new Set(
-  DEMO_CARDS.map((d) => d.shlPath).filter((p): p is string => typeof p === "string" && p.length > 0),
-);
+const LIVE_DEMO_SHL_PATHS = new Set(DEMO_SHL_PATHS);
 
 /**
  * Reads an optional SHL passcode from a text/password input without trimming whitespace

@@ -295,7 +295,7 @@ describe("fhir-generic 6 showcase examples: Zstd+112K dict, raw_uncompressed, pr
 
     // Sanity assertions on compression quality & shlink-only compactness
     const shlRow = rows.find((r) => r.sample === "shlink-only")!;
-    expect(Number(shlRow.zstdDefaultB)).toBeLessThan(110);
+    expect(Number(shlRow.zstdDefaultB)).toBeLessThan(145);
     const immRow = rows.find((r) => r.sample === "immunization-4doses")!;
     expect(Number(immRow.savedByResRef)).toBeGreaterThan(20);
     const ipsRow = rows.find((r) => r.sample === "ips-with-urls")!;

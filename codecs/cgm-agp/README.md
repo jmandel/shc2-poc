@@ -58,7 +58,7 @@ All showcase records in [`examples/`](./examples/) use fictional patient identit
 | `libre-7d-exact` | 2,025 | 1,384,214 | 27,291 | > Version 40 | 1,569 | 1,604 | 863.0× | Version 30-L / Version 34-M |
 | `t1d-variable-14d` | 3,801 | 2,599,376 | 50,953 | > Version 40 | 1,565 | 1,600 | 1624.6× | Version 30-L / Version 34-M |
 | `clinic-3d-compact` | 873 | 596,906 | 12,027 | > Version 40 | 498 | 533 | 1119.9× | Version 16-L / Version 19-M |
-| `clinic-3d-hybrid-shl` | 873 | 597,140 | 12,250 | > Version 40 | 614 | 649 | 920.1× | Version 18-L / Version 21-M |
+| `clinic-3d-hybrid-shl` | 873 | 597,111 | 12,193 | > Version 40 | 610 | 645 | 925.8× | Version 18-L / Version 21-M |
 <!-- /gen -->
 
 ## Build & Test

@@ -309,7 +309,7 @@ describe("load.ts stateless coordinator & WasmModuleCache deduplication", () => 
     expect(byBytes.innerRawBody!.length).toBeGreaterThan(0);
 
     // Signed card preserves full auth metadata on LoadedRecord without any module globals
-    const esCard = DEMO_CARDS.find((c) => c.id === "childhood-vaccines-es384")!;
+    const esCard = DEMO_CARDS.find((c) => c.id === "ips-full/us-polypharmacy-ips")!;
     const signedRec = await loadFromCard(esCard.cardBody, { useWorker: false });
     expect(signedRec.auth.kind).toBe("signed-ok");
     if (signedRec.auth.kind === "signed-ok") {
@@ -479,7 +479,7 @@ describe("trust-ui.ts & landing-ui.ts XSS and markup hardening", () => {
       expect(html).not.toMatch(/\bonclick\s*=/i);
     }
     expect(landingHtml).not.toMatch(/Mode [A-F]\b|Codec #[0-9]|SHA-256 extension/i);
-    expect(landingHtml).toContain("Authentication &amp; Embedded Link Demos");
+    expect(landingHtml).toContain("Featured Authentication &amp; Link Patterns");
     expect(qr).not.toBeNull();
     expect(dialogHtml).toContain('id="qr-big"');
   });

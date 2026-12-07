@@ -7277,10 +7277,10 @@
     ]
   },
   "shlink": {
-    "url": "https://labs.meridian-genomics.example/shl/pgx-2026-vance-mldsa65",
-    "key": "cGd4LWNwaWMtMjAyNi1zaGwtbWwtZHNhLTY1LWtleSE",
-    "exp": 1807574400,
-    "flag": "L",
-    "label": "Full 14-Gene PGx Lab Report & ML-DSA-65 Signature"
+    "url": "https://lab.smarthealth.cards/demo-shl/pgx-full-report.jwe",
+    "key": "5ON5MacDVWl5FbY9eUPKFjWhvpI-N3W8V95jIXELbSU",
+    "flag": "U",
+    "exp": 1924905600,
+    "label": "Complete PGx Report & Drug-Gene Dosing Guidance"
   }
 }

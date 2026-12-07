@@ -55,7 +55,7 @@ Because `fhir-generic` accepts any valid FHIR `Bundle` (and any valid Zstd level
 | `lab-bmp-cbc` | 6,016 | 5,037 | 407 | 499 | 886 | 410 | Version 14-L / Version 17-M | 9 |
 | `r5-medication-summary` | 2,445 | 1,895 | 238 | 330 | 783 | 241 | Version 11-L / Version 12-M | 5 |
 | `ips-with-urls` | 4,210 | 3,481 | 545 | 652 | 1,217 | 548 | Version 17-L / Version 19-M | 6 |
-| `shlink-only` | 174 | 174 | 95 | 95 | 159 | 98 | Version 7-L / Version 8-M | 0 |
+| `shlink-only` | 206 | 206 | 130 | 130 | 181 | 133 | Version 8-L / Version 9-M | 0 |
 <!-- /gen -->
 
 ## Build & Test

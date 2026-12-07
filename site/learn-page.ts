@@ -462,11 +462,11 @@ ${archSections}`;
 
   /* ---- /learn/trust/ ---- */
   const pickDemo = (id: string) => demo.cards.find((c) => c.id === id);
-  const hashListedCard = pickDemo("ips-mode-e-hash-bucket");
-  const es384QrCard = pickDemo("childhood-vaccines-es384");
-  const boundLinkedCard = pickDemo("ips-hybrid-full");
-  const signedCard = pickDemo("ips-mode-d-inline-mldsa");
-  const hashListedLinkCard = pickDemo("authenticated-shlink-only");
+  const hashListedCard = pickDemo("ips-full/epatient-dave");
+  const es384QrCard = pickDemo("ips-full/us-polypharmacy-ips");
+  const boundLinkedCard = pickDemo("ips-full/hybrid-ips-with-shlink");
+  const signedCard = pickDemo("ips-full/oncology-traveler-mldsa");
+  const hashListedLinkCard = pickDemo("fhir-generic/shlink-only");
   const unlistedExt = extensions.find((e) => e.name === "eye-exam") ?? extensions[0]!;
 
   const tamperedSignedHash = signedCard ? await buildTamperedSignedLink(signedCard.cardBody) : null;

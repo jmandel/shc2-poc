@@ -1,12 +1,14 @@
 /**
  * demo-issuer.ts — generates a complete, live, static-hostable Demo Issuer
- * showcasing all composable authentication & linked-record patterns:
+ * over the single canonical codec example catalog:
  *   - `.well-known/jwks.json` — real FIPS 204 ML-DSA-65 (`kty: "AKP"`) + ECDSA P-384 (`ES384`, `kty: "EC"`) issuer public keys
- *   - `.well-known/shc2-hashes/<4-hex>.json` — hash-listed card ML-DSA-65-signed buckets
+ *   - `signedSamples` — Mixed signing across all clinical codec examples (inline ES384 for compact QR,
+ *     ML-DSA-65 hash-listed for dense/hybrid cards, unsigned for patient-reported / placeholder link-only)
+ *   - `.well-known/shc2-hashes/<4-hex>.json` — ML-DSA-65-signed 4-hex prefix hash buckets
  *   - `demo-shl/<slug>.jwe` — AES-256-GCM encrypted signed `application/shc2` linked records
- *     bound via `binds_sha256` to offline cards
- *   - Signed card (`shc2:/b/<base64url>` link text) carrying an inline ML-DSA-65 signature
- *   - Signed offline QR card (`shc2:/<digits>`) carrying an inline classical transitional ES384 signature
+ *     bound via `binds_sha256` directly to the canonical hybrid codec example cards
+ *   - `cards` — 6-card featured trust-pattern spotlight built directly from `signedSamples`
+ *     (plus the 1 non-QR `shc2:/b/` inline ML-DSA-65 link variant)
  *
  * Works identically over GitHub Pages HTTPS, localhost HTTP, and Tailscale Tailnet HTTP!
  */
@@ -79,6 +81,8 @@ export interface DemoCardItem {
   /** Raw card digits (for QR rendering when qrL != null) or link body. */
   cardBody: string;
   isLinkForm: boolean;
+  /** Canonical `${codecName}/${sampleName}` key in the unified catalog. */
+  sampleKey?: string;
   /** Optional metadata for UI display */
   hashPrefix?: string;
   shlPath?: string;
@@ -91,6 +95,7 @@ export interface DemoIssuerBundle {
   jwksJson: string;
   /** Relative path under site root -> UTF-8 JSON / JWE text */
   files: { path: string; content: string }[];
+  /** Curated featured trust-pattern spotlight over the canonical example catalog. */
   cards: DemoCardItem[];
   /** Static encrypted linked-record targets hosted in site/dist/demo-shl/ for live use in /compose/. */
   shlTargets: DemoShlTarget[];
@@ -180,45 +185,23 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       };
     };
 
-    const addHashListedCard = async (opts: {
-      id: string;
-      saltLabel?: string;
-      kind?: "hash-listed" | "hash-listed-link";
-      modeBadge: string;
-      title: string;
-      subtitle: string | ((cardBytes: number, ver: number | null) => string);
-      codecName: string;
-      innerBody: Uint8Array;
-      shlPath?: string;
-    }) => {
-      const hl = await registerHashListed(opts.saltLabel ?? `salt:${opts.id}`, opts.innerBody);
-      const subtitle = typeof opts.subtitle === "function" ? opts.subtitle(hl.cardRaw.length, hl.qrL) : opts.subtitle;
-      cards.push({
-        id: opts.id,
-        kind: opts.kind ?? "hash-listed",
-        modeBadge: opts.modeBadge,
-        title: opts.title,
-        subtitle,
-        codecName: opts.codecName,
-        cardBytes: hl.cardRaw.length,
-        qrL: hl.qrL,
-        viewerHash: toLinkText(hl.cardRaw, "#"),
-        cardBody: hl.digits,
-        isLinkForm: false,
-        hashPrefix: hl.hashPrefix,
-        shlPath: opts.shlPath,
-      });
-    };
-
     const signShowcaseSample = async (opts: {
       codecName: string;
       sampleName: string;
       rawCardBytes: Uint8Array;
       hasShlink: boolean;
       shlinkOnly: boolean;
+      shlinkUrl?: string;
     }): Promise<SignedSampleCard> => {
-      const { codecName, sampleName, rawCardBytes, hasShlink, shlinkOnly } = opts;
-      if (shlinkOnly) {
+      const { codecName, sampleName, rawCardBytes, hasShlink, shlinkOnly, shlinkUrl } = opts;
+      const key = `${codecName}/${sampleName}`;
+      // `ips-full/hybrid-ips-with-shlink` intentionally stays unsigned on the offline QR so the
+      // catalog showcases unsigned offline summary + bound ML-DSA-65 SHL (zero QR auth overhead).
+      // Placeholder link-only pointers (not pointing at DEMO_ISSUER_URL) also stay unsigned.
+      const keepUnsigned =
+        key === "ips-full/hybrid-ips-with-shlink" ||
+        (shlinkOnly && !(shlinkUrl && shlinkUrl.startsWith(`${DEMO_ISSUER_URL}/`)));
+      if (keepUnsigned) {
         return {
           authMode: "unsigned",
           cardRaw: rawCardBytes,
@@ -229,7 +212,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       }
       const innerBody = packInnerBody(parse(rawCardBytes));
       if (rawCardBytes.length > COMPACT_ES384_MAX_BYTES || hasShlink) {
-        const hl = await registerHashListed(`salt:sample:${codecName}/${sampleName}`, innerBody);
+        const hl = await registerHashListed(`salt:sample:${key}`, innerBody);
         return {
           authMode: "hash-listed",
           cardRaw: hl.cardRaw,
@@ -254,41 +237,85 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       };
     };
 
+    // -------------------------------------------------------------------------
+    // 1. Sign all canonical clinical examples once (fhir-generic + 13 domain codecs)
+    //    Mixed policy:
+    //      - `ips-full/hybrid-ips-with-shlink` -> unsigned preview (trust anchored by bound SHL)
+    //      - Non-live link-only (`ips-full/shlink-only-compact`) & `cycle-log` -> unsigned
+    //      - Dense (> 700 B raw) or hybrid (embedded shlink) -> ML-DSA-65 hash-listed (+41 B)
+    //      - Compact clinical (<= 700 B raw, no shlink) -> inline ES384 offline QR (+133 B)
+    // -------------------------------------------------------------------------
+    const fhirGenericMeasured = await measureFhirGenericSamples(1);
+    const rawInnerByKey = new Map<string, Uint8Array>();
+
+    for (const s of fhirGenericMeasured.samples) {
+      const key = `fhir-generic/${s.name}`;
+      const rawCardBytes = digitsToBytes(s.digits);
+      rawInnerByKey.set(key, packInnerBody(parse(rawCardBytes)));
+      const decoded = JSON.parse(s.decodedText) as { shlink?: { url?: string } };
+      signedSamples[key] = await signShowcaseSample({
+        codecName: "fhir-generic",
+        sampleName: s.name,
+        rawCardBytes,
+        hasShlink: s.hasShlink,
+        shlinkOnly: !s.hasBundle && s.hasShlink,
+        shlinkUrl: decoded.shlink?.url,
+      });
+    }
+    for (const ext of extensions) {
+      for (const s of ext.samples) {
+        const key = `${ext.name}/${s.name}`;
+        rawInnerByKey.set(key, packInnerBody(parse(s.cardRaw)));
+        const parsed = JSON.parse(s.modelText) as { bundle?: unknown; shlink?: { url?: string } };
+        const hasShlink = Boolean(parsed.shlink);
+        const shlinkOnly = s.entries === 0 && hasShlink;
+        signedSamples[key] = await signShowcaseSample({
+          codecName: ext.name,
+          sampleName: s.name,
+          rawCardBytes: s.cardRaw,
+          hasShlink,
+          shlinkOnly,
+          shlinkUrl: parsed.shlink?.url,
+        });
+      }
+    }
+
+    const innerOf = (key: string): Uint8Array => {
+      const inner = rawInnerByKey.get(key);
+      if (!inner) throw new Error(`missing canonical inner card ${key}`);
+      return inner;
+    };
+    const signedOf = (key: string): SignedSampleCard => {
+      const s = signedSamples[key];
+      if (!s) throw new Error(`missing canonical signed sample ${key}`);
+      return s;
+    };
+
     const ipsFull = byName("ips-full");
     const cgmAgp = byName("cgm-agp");
     const pgxCpic = byName("pgx-cpic");
-    const eyeExam = byName("eye-exam");
-
-    const ipsFullMod = await WebAssembly.compile(ipsFull.wasmRaw);
-    const cgmAgpMod = await WebAssembly.compile(cgmAgp.wasmRaw);
-    const pgxCpicMod = await WebAssembly.compile(pgxCpic.wasmRaw);
     const fhirGenericMod = await WebAssembly.compile(
       new Uint8Array(readFileSync(join(repo, "codecs/fhir-generic/fhir-generic.wasm"))),
     );
 
     // -------------------------------------------------------------------------
-    // 1. Summary with bound linked record — Flagship Offline IPS → Full Longitudinal EHR Record
+    // 2. Host all 5 encrypted ML-DSA-65-signed linked records (`demo-shl/*.jwe`),
+    //    each cryptographically bound (`binds_sha256`) to its canonical codec sample!
     // -------------------------------------------------------------------------
+
+    // 2a. Elena Martinez — Full Longitudinal EHR IPS (bound to `ips-full/hybrid-ips-with-shlink`)
+    let elenaFullResources = 0;
+    let elenaFullKb = 0;
     {
       const shlKey = await detBytes("shl-key:ips-polypharmacy", 32);
       const shlPath = "demo-shl/ips-polypharmacy-full.jwe";
       const shlUrl = `${DEMO_ISSUER_URL}/${shlPath}`;
-      const baseModel = JSON.parse(readFileSync(join(repo, "codecs/ips-full/examples/us-polypharmacy-ips.json"), "utf8"));
-      baseModel.shlink = {
-        url: shlUrl,
-        key: b64uEncode(shlKey),
-        flag: "U",
-        exp: 1924905600,
-        label: "Full Longitudinal EHR IPS · 3-Year Labs, Echo/ECG Reports & Care Plan",
-      };
-      const encPayload = (await encodeCodec(ipsFullMod, baseModel)).bytes;
-      const innerBody = packInnerBody({ codec: { sha256: ipsFull.sha256Bytes }, input: encPayload });
       const offlineIpsDecoded = JSON.parse(ipsFull.samples.find((s) => s.name === "us-polypharmacy-ips")!.bundleText);
       const offlineIpsBundle = offlineIpsDecoded.bundle ?? offlineIpsDecoded;
       const fullIpsBundle = buildFullLongitudinalIpsBundle(offlineIpsBundle);
       const fullIpsJson = JSON.stringify(fullIpsBundle);
-      const fullIpsResources = Array.isArray(fullIpsBundle.entry) ? fullIpsBundle.entry.length : 0;
-      const fullIpsKb = Math.round(utf8.encode(fullIpsJson).length / 1024);
+      elenaFullResources = Array.isArray(fullIpsBundle.entry) ? fullIpsBundle.entry.length : 0;
+      elenaFullKb = Math.round(utf8.encode(fullIpsJson).length / 1024);
 
       const encRemote = (
         await encodeCodec(fhirGenericMod, { bundle: prepareBundle(fullIpsBundle, { preserveIds: false }).bundle })
@@ -298,80 +325,44 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         card: remoteInner,
         keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
         privateKey: kp.privateKey,
-        previewInnerBody: innerBody,
+        previewInnerBody: innerOf("ips-full/hybrid-ips-with-shlink"),
       });
-      const jwe = await encryptShlJwe(signedRemote, shlKey, "application/shc2");
-      files.push({ path: shlPath, content: jwe });
+      files.push({ path: shlPath, content: await encryptShlJwe(signedRemote, shlKey, "application/shc2") });
       shlTargets.push({
         id: "ips-polypharmacy-full",
-        title: `Full Longitudinal EHR IPS — Elena Martinez (${fullIpsResources} resources, ${fullIpsKb} KB FHIR)`,
+        title: `Full Longitudinal EHR IPS — Elena Martinez (${elenaFullResources} resources, ${elenaFullKb} KB FHIR)`,
         subtitle: "AES-256-GCM encrypted ML-DSA-65 signed card (application/shc2, fhir-generic Zstd-19) · 3-year labs, Echo/ECG/CXR reports, full med & vaccine history, blood group & CarePlan",
         url: shlUrl,
         key: b64uEncode(shlKey),
         flag: "U",
         exp: 1924905600,
-        label: baseModel.shlink.label,
+        label: "Full Longitudinal EHR IPS · 3-Year Labs, Echo/ECG Reports & Care Plan",
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "fhir-generic",
       });
-
-      const cardBytes = new Uint8Array(innerBody.length + 2);
-      cardBytes.set(innerBody, 0);
-      cardBytes.set((await sha256(innerBody)).subarray(0, 2), innerBody.length);
-      const digits = bytesToDigits(cardBytes);
-      cards.push({
-        id: "ips-hybrid-full",
-        kind: "linked",
-        modeBadge: "Summary with bound linked record",
-        title: "IPS Offline Summary → Full Longitudinal EHR Record",
-        subtitle: `Opens Elena Martinez's clinical IPS snapshot offline in ${cardBytes.length} B (6 diagnoses, 2 high-criticality allergies, 5 active meds, recent labs & vitals, advance directive); its embedded link fetches the full ${fullIpsResources}-resource (${fullIpsKb} KB) longitudinal EHR record as an ML-DSA-65 signed card bound to this card's exact bytes.`,
-        codecName: "ips-full",
-        cardBytes: cardBytes.length,
-        qrL: qrVersionForBytes(cardBytes.length, { ecLevel: "L" }),
-        viewerHash: toLinkText(cardBytes, "#"),
-        cardBody: digits,
-        isLinkForm: false,
-        shlPath,
-      });
     }
 
-    // -------------------------------------------------------------------------
-    // 1b. Summary with bound linked record — Real-world EU/UV IPS Stress Test (Mikko Virtanen, Bundle/4)
-    //     Offline Option-B summary (all 115 closed entries, 0 clinical entries dropped, all 5 Consents
-    //     incl. deny provisions) → 100% verbatim 786 KB (987 KB pretty) original Bundle/4 w/ JPEG photo & notes
-    // -------------------------------------------------------------------------
+    // 2b. Mikko Virtanen — Full Verbatim 786 KB EU/UV IPS (bound to `ips-full/mikko-virtanen-eu-ips`)
+    let mikkoResources = 0;
+    let mikkoKb = 0;
     {
       const shlKey = await detBytes("shl-key:ips-mikko-eu-full", 32);
       const shlPath = "demo-shl/ips-mikko-eu-full.jwe";
       const shlUrl = `${DEMO_ISSUER_URL}/${shlPath}`;
       const mikkoRawText = readFileSync(join(repo, "site/demo-ips-mikko-bundle.json"), "utf8");
       const mikkoRawBundle = JSON.parse(mikkoRawText);
-      const mikkoResources = Array.isArray(mikkoRawBundle.entry) ? mikkoRawBundle.entry.length : 0;
-      const mikkoKb = Math.round(utf8.encode(mikkoRawText).length / 1024);
+      mikkoResources = Array.isArray(mikkoRawBundle.entry) ? mikkoRawBundle.entry.length : 0;
+      mikkoKb = Math.round(utf8.encode(mikkoRawText).length / 1024);
 
-      const mikkoLabel = "Full Verbatim EU/UV IPS · Portrait Photo, All 11 Notes, 8x Translations & Ref Ranges";
-      const baseModel = JSON.parse(readFileSync(join(repo, "codecs/ips-full/examples/mikko-virtanen-eu-ips.json"), "utf8"));
-      baseModel.shlink = {
-        url: shlUrl,
-        key: b64uEncode(shlKey),
-        flag: "U",
-        exp: 1924905600,
-        label: mikkoLabel,
-      };
-      const encPayload = (await encodeCodec(ipsFullMod, baseModel)).bytes;
-      const innerBody = packInnerBody({ codec: { sha256: ipsFull.sha256Bytes }, input: encPayload });
-
-      // Remote linked record: 100% verbatim original Bundle/4 via fhir-generic (Zstd-19)
       const encRemote = (await encodeCodec(fhirGenericMod, { bundle: mikkoRawBundle })).bytes;
       const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
       const signedRemote = await signCardInline({
         card: remoteInner,
         keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
         privateKey: kp.privateKey,
-        previewInnerBody: innerBody,
+        previewInnerBody: innerOf("ips-full/mikko-virtanen-eu-ips"),
       });
-      const jwe = await encryptShlJwe(signedRemote, shlKey, "application/shc2");
-      files.push({ path: shlPath, content: jwe });
+      files.push({ path: shlPath, content: await encryptShlJwe(signedRemote, shlKey, "application/shc2") });
       shlTargets.push({
         id: "ips-mikko-eu-full",
         title: `Full Verbatim EU/UV IPS — Mikko Virtanen (${mikkoResources} resources, ${mikkoKb} KB FHIR)`,
@@ -380,52 +371,26 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         key: b64uEncode(shlKey),
         flag: "U",
         exp: 1924905600,
-        label: mikkoLabel,
+        label: "Full Verbatim EU/UV IPS · Portrait Photo, All 11 Notes, 8x Translations & Ref Ranges",
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "fhir-generic",
       });
-
-      await addHashListedCard({
-        id: "ips-mikko-eu-hybrid",
-        saltLabel: "salt:sample:ips-full/mikko-virtanen-eu-ips",
-        kind: "hash-listed-link",
-        modeBadge: "Hash-listed summary + bound link",
-        title: "EU/UV IPS Stress Test (Mikko Virtanen) → Full 786 KB Original",
-        subtitle: (bytes, ver) =>
-          `Zero clinical entries dropped: all 10 conditions, 4 allergies, 3 active meds + 4 orders, 5 diabetes devices, 5 consents (including 2 deny provisions), 4 BPs, 20 immunizations, and 42 labs fit offline in ${bytes} B${ver != null ? ` (Version ${ver}-L)` : ""} — ML-DSA-65 hash-listed on the offline card and cryptographically bound to the 100% verbatim ${mikkoResources}-resource (${mikkoKb} KB) original with portrait photo, all 11 clinical notes, reference ranges, and narratives.`,
-        codecName: "ips-full",
-        innerBody,
-        shlPath,
-      });
     }
 
-    // -------------------------------------------------------------------------
-    // 2. Summary with bound linked record — 3-day CGM Summary → 14-day Libre Trace
-    // -------------------------------------------------------------------------
+    // 2c. David Okafor — 14-Day FreeStyle Libre CGM (bound to `cgm-agp/clinic-3d-hybrid-shl`)
     {
       const shlKey = await detBytes("shl-key:cgm-14d-libre", 32);
       const shlPath = "demo-shl/cgm-14d-libre.jwe";
       const shlUrl = `${DEMO_ISSUER_URL}/${shlPath}`;
-      const baseModel = JSON.parse(readFileSync(join(repo, "codecs/cgm-agp/examples/clinic-3d-compact.json"), "utf8"));
-      baseModel.shlink = {
-        url: shlUrl,
-        key: b64uEncode(shlKey),
-        flag: "U",
-        exp: 1924905600,
-        label: "Full 14-Day CGM Trace (4,019 readings)",
-      };
-      const encPayload = (await encodeCodec(cgmAgpMod, baseModel)).bytes;
-      const innerBody = packInnerBody({ codec: { sha256: cgmAgp.sha256Bytes }, input: encPayload });
       const libreSample = cgmAgp.samples.find((s) => s.name === "libre-14d")!;
       const remoteInner = packInnerBody(parse(libreSample.cardRaw));
       const signedRemote = await signCardInline({
         card: remoteInner,
         keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
         privateKey: kp.privateKey,
-        previewInnerBody: innerBody,
+        previewInnerBody: innerOf("cgm-agp/clinic-3d-hybrid-shl"),
       });
-      const jwe = await encryptShlJwe(signedRemote, shlKey, "application/shc2");
-      files.push({ path: shlPath, content: jwe });
+      files.push({ path: shlPath, content: await encryptShlJwe(signedRemote, shlKey, "application/shc2") });
       shlTargets.push({
         id: "cgm-14d-libre",
         title: "Full 14-Day FreeStyle Libre CGM (2.32 MB, 4,019 readings)",
@@ -434,58 +399,26 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         key: b64uEncode(shlKey),
         flag: "U",
         exp: 1924905600,
-        label: baseModel.shlink.label,
+        label: "Full 14-Day CGM Trace (4,019 readings)",
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "cgm-agp",
       });
-
-      const cardBytes = new Uint8Array(innerBody.length + 2);
-      cardBytes.set(innerBody, 0);
-      cardBytes.set((await sha256(innerBody)).subarray(0, 2), innerBody.length);
-      const digits = bytesToDigits(cardBytes);
-      cards.push({
-        id: "cgm-hybrid-14d",
-        kind: "linked",
-        modeBadge: "Summary with bound linked record",
-        title: "CGM 3-Day Offline Summary → 14-Day Libre Trace (2.32 MB)",
-        subtitle: "Opens 864 readings immediately offline; its embedded link decrypts an AES-256-GCM signed application/shc2 4,019-reading trace and checks the ML-DSA-65 signature and card binding.",
-        codecName: "cgm-agp",
-        cardBytes: cardBytes.length,
-        qrL: qrVersionForBytes(cardBytes.length, { ecLevel: "L" }),
-        viewerHash: toLinkText(cardBytes, "#"),
-        cardBody: digits,
-        isLinkForm: false,
-        shlPath,
-      });
     }
 
-    // -------------------------------------------------------------------------
-    // 3. Summary with bound linked record — 14-Gene PGx Panel → Signed Lab Report
-    // -------------------------------------------------------------------------
+    // 2d. Elena Vance — 14-Gene PGx Full Report (bound to `pgx-cpic/high-risk-hybrid-shl`)
     {
       const shlKey = await detBytes("shl-key:pgx-full-report", 32);
       const shlPath = "demo-shl/pgx-full-report.jwe";
       const shlUrl = `${DEMO_ISSUER_URL}/${shlPath}`;
-      const baseModel = JSON.parse(readFileSync(join(repo, "codecs/pgx-cpic/examples/high-risk-hybrid-shl.json"), "utf8"));
-      baseModel.shlink = {
-        url: shlUrl,
-        key: b64uEncode(shlKey),
-        flag: "U",
-        exp: 1924905600,
-        label: "Complete PGx Report & Drug-Gene Dosing Guidance",
-      };
-      const encPayload = (await encodeCodec(pgxCpicMod, baseModel)).bytes;
-      const innerBody = packInnerBody({ codec: { sha256: pgxCpic.sha256Bytes }, input: encPayload });
       const pgxSample = pgxCpic.samples.find((s) => s.name === "high-risk-multi")!;
       const remoteInner = packInnerBody(parse(pgxSample.cardRaw));
       const signedRemote = await signCardInline({
         card: remoteInner,
         keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
         privateKey: kp.privateKey,
-        previewInnerBody: innerBody,
+        previewInnerBody: innerOf("pgx-cpic/high-risk-hybrid-shl"),
       });
-      const jwe = await encryptShlJwe(signedRemote, shlKey, "application/shc2");
-      files.push({ path: shlPath, content: jwe });
+      files.push({ path: shlPath, content: await encryptShlJwe(signedRemote, shlKey, "application/shc2") });
       shlTargets.push({
         id: "pgx-full-report",
         title: "14-Gene High-Risk PGx Full Report (16 CPIC Alerts)",
@@ -494,59 +427,26 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         key: b64uEncode(shlKey),
         flag: "U",
         exp: 1924905600,
-        label: baseModel.shlink.label,
+        label: "Complete PGx Report & Drug-Gene Dosing Guidance",
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "pgx-cpic",
       });
-
-      const cardBytes = new Uint8Array(innerBody.length + 2);
-      cardBytes.set(innerBody, 0);
-      cardBytes.set((await sha256(innerBody)).subarray(0, 2), innerBody.length);
-      const digits = bytesToDigits(cardBytes);
-      const pgxQrL = qrVersionForBytes(cardBytes.length, { ecLevel: "L" });
-      cards.push({
-        id: "pgx-hybrid-report",
-        kind: "linked",
-        modeBadge: "Summary with bound linked record",
-        title: "14-Gene High-Risk PGx Panel → ML-DSA-65 Lab Provenance",
-        subtitle: `Offline CPIC alerts in ${cardBytes.length} B${pgxQrL != null ? ` (Version ${pgxQrL}-L)` : ""} with an embedded link to a signed application/shc2 report bound to this card's exact bytes.`,
-        codecName: "pgx-cpic",
-        cardBytes: cardBytes.length,
-        qrL: pgxQrL,
-        viewerHash: toLinkText(cardBytes, "#"),
-        cardBody: digits,
-        isLinkForm: false,
-        shlPath,
-      });
     }
 
-    // -------------------------------------------------------------------------
-    // 4. Hash-listed link-only card — Authenticated link via fhir-generic
-    //    Health Link itself is hash-listed by the issuer BEFORE any HTTP fetch!
-    // -------------------------------------------------------------------------
+    // 2e. ED Trauma Transfer IPS (bound to `fhir-generic/shlink-only`)
     {
       const shlKey = await detBytes("shl-key:ed-trauma-ips", 32);
       const shlPath = "demo-shl/ips-ed-trauma.jwe";
       const shlUrl = `${DEMO_ISSUER_URL}/${shlPath}`;
-      const shlObj = {
-        url: shlUrl,
-        key: b64uEncode(shlKey),
-        flag: "U",
-        exp: 1924905600,
-        label: "Full ED Trauma Transfer Summary + Labs",
-      };
-      const encPayload = (await encodeCodec(fhirGenericMod, { shlink: shlObj })).bytes;
-      const innerBody = packInnerBody({ codec: { id: 1 }, input: encPayload });
       const traumaSample = ipsFull.samples.find((s) => s.name === "ed-trauma-transfer")!;
       const remoteInner = packInnerBody(parse(traumaSample.cardRaw));
       const signedRemote = await signCardInline({
         card: remoteInner,
         keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
         privateKey: kp.privateKey,
-        previewInnerBody: innerBody,
+        previewInnerBody: innerOf("fhir-generic/shlink-only"),
       });
-      const jwe = await encryptShlJwe(signedRemote, shlKey, "application/shc2");
-      files.push({ path: shlPath, content: jwe });
+      files.push({ path: shlPath, content: await encryptShlJwe(signedRemote, shlKey, "application/shc2") });
       shlTargets.push({
         id: "ips-ed-trauma",
         title: "ED Trauma Transfer IPS (21.3 KB FHIR)",
@@ -555,63 +455,101 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         key: b64uEncode(shlKey),
         flag: "U",
         exp: 1924905600,
-        label: shlObj.label,
+        label: "Full ED Trauma Transfer Summary + Labs",
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "ips-full",
       });
-
-      await addHashListedCard({
-        id: "authenticated-shlink-only",
-        kind: "hash-listed-link",
-        modeBadge: "Hash-listed link-only card",
-        title: "Hash-Listed Link-Only Card → ED Trauma Transfer IPS",
-        subtitle: "Zero inline PHI, decoded by fhir-generic. The issuer's ML-DSA-65-signed hash list vouches for the link URL and key before any fetch; the link delivers a signed application/shc2 card bound to this card.",
-        codecName: "fhir-generic",
-        innerBody,
-        shlPath,
-      });
     }
 
     // -------------------------------------------------------------------------
-    // 5. Hash-listed cards — ML-DSA-65-signed hash lists (IPS Full & Eye Exam Rx)
+    // 3. Featured trust-pattern spotlight (`cards` / `DEMO_CARDS`): 6 cards,
+    //    one per auth/link pattern, referencing the exact canonical `signedSamples`
+    //    (plus the 1 non-QR `shc2:/b/` inline ML-DSA-65 link variant).
     // -------------------------------------------------------------------------
-    {
-      const polySample = ipsFull.samples.find((s) => s.name === "us-polypharmacy-ips")!;
-      const polyParsed = parse(polySample.cardRaw);
-      const innerBody = packInnerBody(polyParsed);
-      await addHashListedCard({
-        id: "ips-mode-e-hash-bucket",
-        kind: "hash-listed",
-        modeBadge: "Hash-listed card",
-        title: "US Polypharmacy IPS (732k Termpack + Hash List)",
-        subtitle: "Offline IPS card listed in the issuer's ML-DSA-65-signed 4-hex prefix hash list (.well-known/shc2-hashes/) with no link server.",
-        codecName: "ips-full",
-        innerBody,
+    const pushCanonicalSpotlight = (opts: {
+      sampleKey: string;
+      kind: DemoCardKind;
+      modeBadge: string;
+      title: string;
+      subtitle: (s: SignedSampleCard) => string;
+      shlPath?: string;
+    }) => {
+      const [codecName] = opts.sampleKey.split("/") as [string, string];
+      const s = signedOf(opts.sampleKey);
+      cards.push({
+        id: opts.sampleKey,
+        sampleKey: opts.sampleKey,
+        kind: opts.kind,
+        modeBadge: opts.modeBadge,
+        title: opts.title,
+        subtitle: opts.subtitle(s),
+        codecName,
+        cardBytes: s.cardBytes,
+        qrL: s.qrL,
+        viewerHash: toLinkText(s.cardRaw, "#"),
+        cardBody: s.digits,
+        isLinkForm: false,
+        ...(s.hashPrefix ? { hashPrefix: s.hashPrefix } : {}),
+        ...(opts.shlPath ? { shlPath: opts.shlPath } : {}),
       });
-    }
-    {
-      const vSample = eyeExam.samples.find((s) => s.name === "glasses-and-contacts-rx")!;
-      const vParsed = parse(vSample.cardRaw);
-      const innerBody = packInnerBody(vParsed);
-      await addHashListedCard({
-        id: "vision-mode-e-hash-bucket",
-        kind: "hash-listed",
-        modeBadge: "Hash-listed card",
-        title: "Progressive Prism & Toric Contacts Rx (Hash-Listed)",
-        subtitle: (bytes, ver) =>
-          `${bytes} B QR${ver != null ? ` (Version ${ver}-L)` : ""} — clinician optical prescription (eye-exam) listed in an ML-DSA-65-signed static hash bucket with built-in revocation.`,
-        codecName: "eye-exam",
-        innerBody,
-      });
-    }
+    };
 
-    // -------------------------------------------------------------------------
-    // 6. Signed card (link text) — Inline ML-DSA-65 signature (`shc2:/b/`)
-    // -------------------------------------------------------------------------
+    // 3a. Signed QR · ES384 (offline classical transitional)
+    pushCanonicalSpotlight({
+      sampleKey: "ips-full/us-polypharmacy-ips",
+      kind: "signed",
+      modeBadge: "Signed QR · ES384 (transitional)",
+      title: "US Polypharmacy IPS — Signed Offline QR (ES384)",
+      subtitle: (s) =>
+        `Elena Martinez's complex IPS snapshot in ${s.cardBytes} B${s.qrL != null ? ` (Version ${s.qrL}-L)` : ""} with an inline 96 B ECDSA P-384 / SHA-384 signature (alg_id = 4). Verifies offline in one QR code today; classical transitional (not quantum-resistant).`,
+    });
+
+    // 3b. Hash-listed QR · ML-DSA-65 (post-quantum, no SHL)
+    pushCanonicalSpotlight({
+      sampleKey: "ips-full/epatient-dave",
+      kind: "hash-listed",
+      modeBadge: "Hash-listed card · ML-DSA-65",
+      title: "ePatient Dave Real-World IPS (Hash-Listed)",
+      subtitle: (s) =>
+        `37 conditions, 13 medications, and 54 FHIR entries in ${s.cardBytes} B${s.qrL != null ? ` (Version ${s.qrL}-L)` : ""}, verified against the issuer's ML-DSA-65-signed 4-hex prefix hash list (.well-known/shc2-hashes/) with built-in revocation and no link server.`,
+    });
+
+    // 3c. Unsigned offline summary + bound ML-DSA-65 SHL
+    pushCanonicalSpotlight({
+      sampleKey: "ips-full/hybrid-ips-with-shlink",
+      kind: "linked",
+      modeBadge: "Summary with bound linked record",
+      title: "IPS Offline Summary → Full Longitudinal EHR Record",
+      subtitle: (s) =>
+        `Opens Elena Martinez's clinical IPS snapshot offline in ${s.cardBytes} B${s.qrL != null ? ` (Version ${s.qrL}-L)` : ""} with zero QR auth overhead; its embedded link fetches the full ${elenaFullResources}-resource (${elenaFullKb} KB) longitudinal EHR record as an ML-DSA-65 signed card bound to this card's exact bytes.`,
+      shlPath: "demo-shl/ips-polypharmacy-full.jwe",
+    });
+
+    // 3d. Hash-listed offline summary + bound ML-DSA-65 SHL (Mikko Virtanen)
+    pushCanonicalSpotlight({
+      sampleKey: "ips-full/mikko-virtanen-eu-ips",
+      kind: "hash-listed-link",
+      modeBadge: "Hash-listed summary + bound link",
+      title: "EU/UV IPS Stress Test (Mikko Virtanen) → Full 786 KB Original",
+      subtitle: (s) =>
+        `Zero clinical entries dropped: all 10 conditions, 4 allergies, 3 active meds + 4 orders, 5 diabetes devices, 5 consents (including 2 deny provisions), 4 BPs, 20 immunizations, and 42 labs fit offline in ${s.cardBytes} B${s.qrL != null ? ` (Version ${s.qrL}-L)` : ""} — ML-DSA-65 hash-listed on the offline card and bound to the 100% verbatim ${mikkoResources}-resource (${mikkoKb} KB) original.`,
+      shlPath: "demo-shl/ips-mikko-eu-full.jwe",
+    });
+
+    // 3e. Hash-listed link-only card (zero inline PHI)
+    pushCanonicalSpotlight({
+      sampleKey: "fhir-generic/shlink-only",
+      kind: "hash-listed-link",
+      modeBadge: "Hash-listed link-only card",
+      title: "Hash-Listed Link-Only Card → ED Trauma Transfer IPS",
+      subtitle: (s) =>
+        `Zero inline PHI in ${s.cardBytes} B${s.qrL != null ? ` (Version ${s.qrL}-L)` : ""}, decoded by fhir-generic. The issuer's ML-DSA-65-signed hash list vouches for the link URL and key before any fetch; the link delivers a signed application/shc2 card bound to this card.`,
+      shlPath: "demo-shl/ips-ed-trauma.jwe",
+    });
+
+    // 3f. Signed link · inline ML-DSA-65 (`shc2:/b/`, exceeds QR capacity)
     {
-      const oncSample = ipsFull.samples.find((s) => s.name === "oncology-traveler")!;
-      const oncParsed = parse(oncSample.cardRaw);
-      const innerBody = packInnerBody(oncParsed);
+      const innerBody = innerOf("ips-full/oncology-traveler");
       const signedBytes = await signCardInline({
         card: innerBody,
         keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
@@ -620,7 +558,8 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       const linkText = toLinkText(signedBytes, "#");
       const linkBody = linkText.slice("#shc2:/".length);
       cards.push({
-        id: "ips-mode-d-inline-mldsa",
+        id: "ips-full/oncology-traveler-mldsa",
+        sampleKey: "ips-full/oncology-traveler",
         kind: "signed",
         modeBadge: "Signed card (link text)",
         title: "Oncology Traveler IPS — Offline Inline ML-DSA-65 Signature",
@@ -632,76 +571,6 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         cardBody: linkBody,
         isLinkForm: true,
       });
-    }
-
-    // -------------------------------------------------------------------------
-    // 7. Signed offline QR card — Inline ES384 (ECDSA P-384, classical transitional)
-    // -------------------------------------------------------------------------
-    {
-      const childhoodParsed = JSON.parse(
-        readFileSync(join(repo, "codecs/fhir-generic/examples/childhood-immunizations-2020.json"), "utf8"),
-      );
-      const childhoodBundle = childhoodParsed.bundle ?? childhoodParsed;
-      const input = (
-        await encodeCodec(fhirGenericMod, { bundle: prepareBundle(childhoodBundle, { preserveIds: false }).bundle })
-      ).bytes;
-      const innerBody = packInnerBody({ codec: { id: 1 }, input });
-      const signedCard = await signCardInline({
-        card: innerBody,
-        privateKey: es384PrivateKey,
-        algId: AUTH_ALG.ES384,
-        keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: es384Kp8 },
-      });
-      const digits = bytesToDigits(signedCard);
-      const ver = qrVersionForBytes(signedCard.length, { ecLevel: "L" });
-      cards.push({
-        id: "childhood-vaccines-es384",
-        kind: "signed",
-        modeBadge: "Signed QR · ES384 (transitional)",
-        title: "Childhood Vaccine Record — Signed Offline QR (ES384)",
-        subtitle: `42 pediatric vaccine doses (born 2020) in ${signedCard.length} B${ver != null ? ` (Version ${ver}-L)` : ""} with an inline 96 B ECDSA P-384 / SHA-384 signature (alg_id = 4). Verifies offline in one QR code today; classical transitional (not quantum-resistant).`,
-        codecName: "fhir-generic",
-        cardBytes: signedCard.length,
-        qrL: ver,
-        viewerHash: toLinkText(signedCard, "#"),
-        cardBody: digits,
-        isLinkForm: false,
-      });
-    }
-
-    // -------------------------------------------------------------------------
-    // 8. Sign clinical showcase examples across fhir-generic & all 13 clinical domain codecs
-    //    Mixed policy:
-    //      - Link-only pointers (shlinkOnly) stay unsigned (0 B)
-    //      - Dense (> 700 B raw) or hybrid (embedded shlink) -> ML-DSA-65 hash-listed (+41 B)
-    //      - Compact clinical (<= 700 B raw, no shlink) -> inline ES384 offline QR (+134 B)
-    //    (cycle-log patient-reported diaries remain intentionally unsigned.)
-    // -------------------------------------------------------------------------
-    {
-      const fhirGenericMeasured = await measureFhirGenericSamples(1);
-      for (const s of fhirGenericMeasured.samples) {
-        signedSamples[`fhir-generic/${s.name}`] = await signShowcaseSample({
-          codecName: "fhir-generic",
-          sampleName: s.name,
-          rawCardBytes: digitsToBytes(s.digits),
-          hasShlink: s.hasShlink,
-          shlinkOnly: !s.hasBundle && s.hasShlink,
-        });
-      }
-      for (const ext of extensions) {
-        for (const s of ext.samples) {
-          const parsed = JSON.parse(s.modelText) as { bundle?: unknown; shlink?: unknown };
-          const hasShlink = Boolean(parsed.shlink);
-          const shlinkOnly = s.entries === 0 && hasShlink;
-          signedSamples[`${ext.name}/${s.name}`] = await signShowcaseSample({
-            codecName: ext.name,
-            sampleName: s.name,
-            rawCardBytes: s.cardRaw,
-            hasShlink,
-            shlinkOnly,
-          });
-        }
-      }
     }
 
     // Sign every 4-hex prefix hash bucket with ML-DSA-65 (`typ: "shc2-hash-bucket+jwt"`).

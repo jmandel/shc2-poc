@@ -266,10 +266,10 @@ export function landing(): string {
 
 <section id="pq-demos">
 <div class="section-head-row">
-  <h2>Authentication &amp; Embedded Link Demos</h2>
+  <h2>Featured Authentication &amp; Link Patterns</h2>
   <a class="button primary" href="../compose/">Open Interactive Card Composer →</a>
 </div>
-<p class="note">Includes live FIPS 204 <code>ML-DSA-65</code> post-quantum demos (hash lists, bound linked records, and <code>shc2:/b/</code> signed cards checked via WebCrypto or the policy-pinned 14 KB <code>verify/ml-dsa-65.wasm</code> fallback) plus an offline-verifiable <code>ES384</code> (ECDSA P-384, classical transitional) inline-signed QR card checked natively via WebCrypto. Try <strong>Tamper 1 bit</strong> inside any signed or hash-listed card to see the loud failure banner live, or build and sign your own cards in the <a href="../compose/">Card Composer</a>.</p>
+<p class="note">One canonical example per trust pattern — offline inline <code>ES384</code> QR, <code>ML-DSA-65</code> hash-listed QR, bound linked records (unsigned and hash-listed previews), hash-listed link-only, and inline <code>ML-DSA-65</code> <code>shc2:/b/</code> link text. Try <strong>Tamper 1 bit</strong> inside any signed or hash-listed card to see the loud failure banner live, or build and sign your own cards in the <a href="../compose/">Card Composer</a>.</p>
 <div class="demo-grid">${demoCardsHtml}</div>
 </section>
 

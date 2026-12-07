@@ -1,9 +1,9 @@
 {
   "shlink": {
-    "url": "https://shl.example.org/m/9f8e7d6c5b4a3210",
-    "key": "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA",
-    "exp": 1893456000,
-    "flag": "L",
-    "label": "Patient Summary Link"
+    "url": "https://lab.smarthealth.cards/demo-shl/ips-ed-trauma.jwe",
+    "key": "FxWPAyPu22V2albOYxVdIsMZl58eD4jfW53OPBATWW4",
+    "exp": 1924905600,
+    "flag": "U",
+    "label": "Full ED Trauma Transfer Summary + Labs"
   }
 }

@@ -588,39 +588,42 @@ export async function homePage(opts?: {
   const ipsUnsignedSample =
     ipsExt?.samples.find((s) => s.name === "us-polypharmacy-ips") ??
     measurements?.codecs["ips-full"]?.samples.find((s) => s.name === "us-polypharmacy-ips");
+  const daveUnsignedSample =
+    ipsExt?.samples.find((s) => s.name === "epatient-dave") ??
+    measurements?.codecs["ips-full"]?.samples.find((s) => s.name === "epatient-dave");
   const oncUnsignedSample =
     ipsExt?.samples.find((s) => s.name === "oncology-traveler") ??
     measurements?.codecs["ips-full"]?.samples.find((s) => s.name === "oncology-traveler");
 
   const ipsHashCard =
-    demo?.cards.find((c) => c.id === "ips-mode-e-hash-bucket") ??
-    measurements?.demoCards?.find((c) => c.id === "ips-mode-e-hash-bucket");
+    demo?.cards.find((c) => c.id === "ips-full/epatient-dave") ??
+    measurements?.demoCards?.find((c) => c.id === "ips-full/epatient-dave");
   const oncSignedCard =
-    demo?.cards.find((c) => c.id === "ips-mode-d-inline-mldsa") ??
-    measurements?.demoCards?.find((c) => c.id === "ips-mode-d-inline-mldsa");
-  const es384DemoCard = demo?.cards.find((c) => c.id === "childhood-vaccines-es384");
-  const es384MeasCard = measurements?.demoCards?.find((c) => c.id === "childhood-vaccines-es384");
+    demo?.cards.find((c) => c.id === "ips-full/oncology-traveler-mldsa") ??
+    measurements?.demoCards?.find((c) => c.id === "ips-full/oncology-traveler-mldsa");
+  const es384DemoCard = demo?.cards.find((c) => c.id === "ips-full/us-polypharmacy-ips");
+  const es384MeasCard = measurements?.demoCards?.find((c) => c.id === "ips-full/us-polypharmacy-ips");
 
-  const ipsUnsignedBytes = ipsUnsignedSample?.cardBytes ?? 412;
-  const ipsUnsignedQrL = ipsUnsignedSample?.qrL ?? 14;
+  const ipsUnsignedBytes = daveUnsignedSample?.cardBytes ?? 989;
+  const ipsUnsignedQrL = daveUnsignedSample?.qrL ?? 23;
   const ipsHashListedBytes = ipsHashCard?.cardBytes ?? ipsUnsignedBytes + 41;
-  const ipsHashListedQrL = ipsHashCard?.qrL ?? ipsUnsignedQrL + 1;
+  const ipsHashListedQrL = ipsHashCard?.qrL ?? ipsUnsignedQrL;
   const hashOverhead = ipsHashListedBytes - ipsUnsignedBytes;
-  const hashQrDelta = Math.max(1, ipsHashListedQrL - ipsUnsignedQrL);
+  const hashQrDelta = Math.max(0, ipsHashListedQrL - ipsUnsignedQrL);
 
-  const es384UnsignedBytes = tiles.find((t) => t.codec === "fhir-generic")?.cardBytes ?? 934;
-  const es384SignedBytes = es384DemoCard?.cardBytes ?? es384MeasCard?.cardBytes ?? es384UnsignedBytes + 134;
+  const es384UnsignedBytes = ipsUnsignedSample?.cardBytes ?? 498;
+  const es384SignedBytes = es384DemoCard?.cardBytes ?? es384MeasCard?.cardBytes ?? es384UnsignedBytes + 133;
   const es384Overhead = es384SignedBytes - es384UnsignedBytes;
-  const es384QrL = es384DemoCard?.qrL ?? es384MeasCard?.qrL ?? versionFor(es384SignedBytes, "viewer") ?? 24;
+  const es384QrL = es384DemoCard?.qrL ?? es384MeasCard?.qrL ?? versionFor(es384SignedBytes, "viewer") ?? 18;
   const es384ViewHref = es384DemoCard ? `view/${es384DemoCard.viewerHash}` : "learn/trust/";
 
-  const oncUnsignedBytes = oncUnsignedSample?.cardBytes ?? 296;
+  const oncUnsignedBytes = oncUnsignedSample?.cardBytes ?? 292;
   const oncSignedBytes = oncSignedCard?.cardBytes ?? oncUnsignedBytes + 3347;
   const inlineOverhead = oncSignedBytes - oncUnsignedBytes;
 
   // Live-computed Elena Martinez Offline -> Online bound linked record stats
-  const elenaCard = demo?.cards.find((c) => c.id === "ips-hybrid-full");
-  const elenaMeas = measurements?.demoCards?.find((c) => c.id === "ips-hybrid-full");
+  const elenaCard = demo?.cards.find((c) => c.id === "ips-full/hybrid-ips-with-shlink");
+  const elenaMeas = measurements?.demoCards?.find((c) => c.id === "ips-full/hybrid-ips-with-shlink");
   const elenaCardBytes = elenaCard?.cardBytes ?? elenaMeas?.cardBytes ?? 565;
   const elenaQrL = elenaCard?.qrL ?? elenaMeas?.qrL ?? 17;
   const elenaOfflineEntries = ipsUnsignedSample?.entries ?? 35;
