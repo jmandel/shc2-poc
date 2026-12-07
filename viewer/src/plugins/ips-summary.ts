@@ -799,7 +799,7 @@ function renderSafetyStrip(m: IpsModel): string {
   const subsettedBanner = m.subsetted
     ? `<div class="ips-subset-note" role="status">
   <span class="ips-subset-pill">SUBSETTED</span>
-  <span>Offline summary subset: within-resource detail (such as free-text notes, reference ranges, or secondary coding translations) was trimmed to fit this QR code. Use the linked record below if present for the complete original document.</span>
+  <span>This Bundle is marked <code>SUBSETTED</code>: some entries or details from the source record may have been omitted or summarized. Check the linked record (if attached) or source EHR for the complete record.</span>
 </div>`
     : "";
 
