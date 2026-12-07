@@ -7,7 +7,29 @@
  * Observations, Systemic Therapy MedicationStatements, Emergency Immunotherapy irAE Flags
  * (with honest codec-derived disclosure), Radiotherapy Courses, and Cancer Surgical Procedures.
  */
-import { bundleResources, codingsOf, esc, fmtDate, pluginCssFor, profilesOf } from "./shared.ts";
+import {
+  bundleResources,
+  capFirst,
+  ccLabel,
+  codingsOf,
+  computeAge,
+  esc,
+  extractNotes,
+  extractPhone,
+  findExtension,
+  fmtDate,
+  fmtInt,
+  fmtPeriod,
+  formatPersonName,
+  indexBundle,
+  isCodecDerived,
+  isFiniteNum,
+  joinNotes,
+  profilesOf,
+  qrCardKpiTile,
+  resolveRef,
+  safeTelHref,
+} from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 /* ---------- Pure FHIR Bundle scorer (zero codec internals) ---------- */
@@ -59,56 +81,6 @@ export function scoreOncologyMcode(bundle: any): number {
 }
 
 /* ---------- Helpers ---------- */
-
-const numFmt = new Intl.NumberFormat("en-US");
-
-function isFiniteNum(v: unknown): v is number {
-  return typeof v === "number" && Number.isFinite(v);
-}
-
-function fmtPeriod(start?: string, end?: string): string {
-  if (!start && !end) return "Not recorded";
-  if (start && end) return `${fmtDate(start)} – ${fmtDate(end)}`;
-  if (start) return `${fmtDate(start)} – Ongoing`;
-  return `Ended ${fmtDate(end)}`;
-}
-
-function computeAge(birthDate?: string, refDate?: string): number | null {
-  if (!birthDate || !/^\d{4}-\d{2}-\d{2}/.test(birthDate)) return null;
-  const ref = refDate && /^\d{4}-\d{2}-\d{2}/.test(refDate) ? refDate.slice(0, 10) : new Date().toISOString().slice(0, 10);
-  const y = Number(ref.slice(0, 4)) - Number(birthDate.slice(0, 4));
-  const age = ref.slice(5, 10) >= birthDate.slice(5, 10) ? y : y - 1;
-  return age >= 0 && age < 150 ? age : null;
-}
-
-function formatPersonName(r: any): string {
-  const n = Array.isArray(r?.name) ? r.name[0] : null;
-  if (!n) return "";
-  if (n.text) return String(n.text);
-  const given = Array.isArray(n.given) ? n.given.filter(Boolean).join(" ") : "";
-  const family = n.family ? String(n.family) : "";
-  return [given, family].filter(Boolean).join(" ");
-}
-
-function sanitizeTelHref(phone: string): string | null {
-  const cleaned = phone.trim();
-  if (!cleaned) return null;
-  const href = `tel:${cleaned}`;
-  return /^tel:[+\d().\s-]+$/.test(href) ? href : null;
-}
-
-function isCodecDerived(r: any): boolean {
-  const tags: any[] = Array.isArray(r?.meta?.tag) ? r.meta.tag : [];
-  return tags.some(
-    (t) => t?.code === "codec-derived" && String(t?.system ?? "").includes("lab.smarthealth.cards/CodeSystem/"),
-  );
-}
-
-function fmtBytesShort(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
-  if (n >= 10_000) return `${(n / 1000).toFixed(1)} KB`;
-  return `${numFmt.format(n)} B`;
-}
 
 function fmtGy(cGy: number): string {
   const gy = cGy / 100;
@@ -246,14 +218,7 @@ function ecogMeaning(score: number): string {
 
 function parseOncologyBundle(bundle: any): OncologyModel {
   const resources = bundleResources(bundle);
-  const byRef = new Map<string, any>();
-  for (const entry of Array.isArray(bundle?.entry) ? bundle.entry : []) {
-    const res = entry?.resource;
-    if (!res) continue;
-    if (typeof entry.fullUrl === "string" && entry.fullUrl) byRef.set(entry.fullUrl, res);
-    if (res.resourceType && res.id) byRef.set(`${res.resourceType}/${res.id}`, res);
-  }
-  const resolveRef = (ref?: string): any => (ref ? byRef.get(ref) ?? null : null);
+  const idx = indexBundle(bundle);
 
   const model: OncologyModel = {
     patient: { name: "", birthDate: "", gender: "" },
@@ -289,12 +254,12 @@ function parseOncologyBundle(bundle: any): OncologyModel {
       if (r.gender) model.patient.gender = String(r.gender);
     } else if (r.resourceType === "Practitioner") {
       if (!model.oncologist.name) model.oncologist.name = formatPersonName(r);
-      const tel = Array.isArray(r.telecom) ? r.telecom.find((t: any) => t?.system === "phone" && t?.value)?.value : null;
-      if (tel && !model.oncologist.phone) model.oncologist.phone = String(tel);
+      const tel = extractPhone(r);
+      if (tel && !model.oncologist.phone) model.oncologist.phone = tel;
     } else if (r.resourceType === "Organization") {
       if (r.name && !model.center.name) model.center.name = String(r.name);
-      const tel = Array.isArray(r.telecom) ? r.telecom.find((t: any) => t?.system === "phone" && t?.value)?.value : null;
-      if (tel && !model.center.phone) model.center.phone = String(tel);
+      const tel = extractPhone(r);
+      if (tel && !model.center.phone) model.center.phone = tel;
     } else if (r.resourceType === "Condition") {
       const codes = codingsOf(r.code);
       const isSecondary =
@@ -303,7 +268,7 @@ function parseOncologyBundle(bundle: any): OncologyModel {
 
       if (isSecondary) {
         const bs = Array.isArray(r.bodySite) ? r.bodySite[0] : null;
-        const site = String(bs?.text || codingsOf(bs)[0]?.display || r.code?.text || "Metastatic site");
+        const site = ccLabel(bs) || ccLabel(r.code, "Metastatic site");
         const icd10 = codes.find((c) => c.system.includes("icd-10"))?.code ?? "";
         const status = codingsOf(r.clinicalStatus)[0]?.code ?? "active";
         model.metastases.push({ site, icd10, status });
@@ -314,11 +279,11 @@ function parseOncologyBundle(bundle: any): OncologyModel {
         const latExt = Array.isArray(bs?.extension)
           ? bs.extension.find((x: any) => String(x?.url ?? "").includes("laterality"))
           : null;
-        const lat = latExt ? String(codingsOf(latExt.valueCodeableConcept)[0]?.display ?? "") : "";
-        const bodySite = String(bs?.text || codingsOf(bs)[0]?.display || "");
+        const lat = latExt ? ccLabel(latExt.valueCodeableConcept) : "";
+        const bodySite = ccLabel(bs);
         const diagDate = r.onsetDateTime ? String(r.onsetDateTime) : "";
         trackDate(diagDate);
-        const stageSummaryText = String(r.stage?.[0]?.summary?.text ?? codingsOf(r.stage?.[0]?.summary)[0]?.display ?? "");
+        const stageSummaryText = ccLabel(r.stage?.[0]?.summary);
         model.primary = {
           display: String(r.code?.text || snomed?.display || codes[0]?.display || "Primary Cancer"),
           snomedCode: snomed?.code ?? "",
@@ -348,29 +313,25 @@ function parseOncologyBundle(bundle: any): OncologyModel {
             : codeSet.has("21908-9") || codeSet.has("399537006")
               ? "Clinical"
               : "Staged";
-        const group = String(
-          r.valueCodeableConcept?.text || codingsOf(r.valueCodeableConcept)[0]?.display || "",
-        )
+        const group = ccLabel(r.valueCodeableConcept)
           .replace(/^Stage\s+/i, "")
           .replace(/\s*\(AJCC\)$/i, "");
         let t = "",
           n = "",
           m = "";
         for (const memberRef of Array.isArray(r.hasMember) ? r.hasMember : []) {
-          const member = resolveRef(memberRef?.reference);
+          const member = resolveRef(idx, memberRef, r);
           if (!member || member.resourceType !== "Observation") continue;
           const mc = new Set(codingsOf(member.code).map((c) => c.code));
           const mp = profilesOf(member);
-          const v = String(
-            member.valueCodeableConcept?.text || codingsOf(member.valueCodeableConcept)[0]?.display || "",
-          );
+          const v = ccLabel(member.valueCodeableConcept);
           if (mp.some((p) => p.includes("primary-tumor")) || [...mc].some((c) => TNM_T_CODES.has(c))) t = v;
           else if (mp.some((p) => p.includes("regional-nodes")) || [...mc].some((c) => TNM_N_CODES.has(c))) n = v;
           else if (mp.some((p) => p.includes("distant-metastases")) || [...mc].some((c) => TNM_M_CODES.has(c))) m = v;
         }
         for (const comp of Array.isArray(r.component) ? r.component : []) {
           const cc = new Set(codingsOf(comp?.code).map((c) => c.code));
-          const v = String(comp?.valueCodeableConcept?.text || codingsOf(comp?.valueCodeableConcept)[0]?.display || "");
+          const v = ccLabel(comp?.valueCodeableConcept);
           if (!t && [...cc].some((c) => TNM_T_CODES.has(c))) t = v;
           else if (!n && [...cc].some((c) => TNM_N_CODES.has(c))) n = v;
           else if (!m && [...cc].some((c) => TNM_M_CODES.has(c))) m = v;
@@ -419,7 +380,7 @@ function parseOncologyBundle(bundle: any): OncologyModel {
         const comps = Array.isArray(r.component) ? r.component : [];
         let hgncId = "";
         let hgncSymbol = "";
-        let detail = String(r.note?.[0]?.text ?? "");
+        let detail = joinNotes(r);
         for (const comp of comps) {
           const cc = new Set(codingsOf(comp?.code).map((c) => c.code));
           if (cc.has("48018-6")) {
@@ -454,19 +415,15 @@ function parseOncologyBundle(bundle: any): OncologyModel {
       // Preserve unknown Observations
       model.extraResources.push({
         type: "Observation",
-        summary: `${String(r.code?.text || codes[0]?.display || codes[0]?.code || "Observation")}: ${String(r.valueString ?? r.valueCodeableConcept?.text ?? r.valueQuantity?.value ?? "recorded")}`,
+        summary: `${ccLabel(r.code, "Observation")}: ${String(r.valueString ?? r.valueCodeableConcept?.text ?? r.valueQuantity?.value ?? "recorded")}`,
       });
     } else if (r.resourceType === "MedicationStatement") {
-      const name = String(r.medicationCodeableConcept?.text || codingsOf(r.medicationCodeableConcept)[0]?.display || "Systemic regimen");
+      const name = ccLabel(r.medicationCodeableConcept, "Systemic regimen");
       const status = String(r.status ?? "unknown");
       const sr0 = Array.isArray(r.statusReason) ? r.statusReason[0] : null;
-      const statusReason = String(sr0?.text || codingsOf(sr0)[0]?.display || "");
-      const intentExt = Array.isArray(r.extension)
-        ? r.extension.find((x: any) => String(x?.url ?? "").includes("procedure-intent"))
-        : null;
-      const intent = intentExt
-        ? String(intentExt.valueCodeableConcept?.text || codingsOf(intentExt.valueCodeableConcept)[0]?.display || "")
-        : "";
+      const statusReason = ccLabel(sr0);
+      const intentExt = findExtension(r, "procedure-intent");
+      const intent = intentExt ? ccLabel(intentExt.valueCodeableConcept) : "";
       const start = r.effectivePeriod?.start ? String(r.effectivePeriod.start) : "";
       const end = r.effectivePeriod?.end ? String(r.effectivePeriod.end) : "";
       trackDate(end || start);
@@ -476,9 +433,7 @@ function parseOncologyBundle(bundle: any): OncologyModel {
       let cardiotoxicNote = "";
       const otherNotes: string[] = [];
 
-      for (const n of Array.isArray(r.note) ? r.note : []) {
-        const txt = String(n?.text ?? "").trim();
-        if (!txt) continue;
+      for (const txt of extractNotes(r)) {
         const mFrac = /^Cycles:\s*(\d+)\s*\/\s*(\d+)/i.exec(txt);
         const mDone = /^Cycles\s+completed:\s*(\d+)/i.exec(txt);
         if (mFrac) {
@@ -506,7 +461,7 @@ function parseOncologyBundle(bundle: any): OncologyModel {
         otherNotes,
       });
     } else if (r.resourceType === "Flag") {
-      const text = String(r.code?.text || codingsOf(r.code)[0]?.display || "Clinical safety flag");
+      const text = ccLabel(r.code, "Clinical safety flag");
       const start = r.period?.start ? String(r.period.start) : "";
       const end = r.period?.end ? String(r.period.end) : "";
       trackDate(end || start);
@@ -535,28 +490,20 @@ function parseOncologyBundle(bundle: any): OncologyModel {
           if (url.includes("radiotherapy-sessions") && isFiniteNum(ex.valueUnsignedInt ?? ex.valueInteger)) {
             fractions = Number(ex.valueUnsignedInt ?? ex.valueInteger);
           } else if (url.includes("dose-delivered-to-volume")) {
-            const subDose = Array.isArray(ex.extension) ? ex.extension.find((s: any) => s?.url === "totalDoseDelivered") : null;
+            const subDose = findExtension(ex, "totalDoseDelivered");
             const v = subDose?.valueQuantity?.value;
             if (isFiniteNum(v)) {
               const unit = String(subDose?.valueQuantity?.code ?? subDose?.valueQuantity?.unit ?? "cGy").toLowerCase();
               totalDoseCgy = unit === "gy" ? Math.round(v * 100) : v;
             }
-            const subVol = Array.isArray(ex.extension) ? ex.extension.find((s: any) => s?.url === "volume") : null;
-            const volRes = resolveRef(subVol?.valueReference?.reference);
+            const subVol = findExtension(ex, "volume");
+            const volRes = resolveRef(idx, subVol?.valueReference, r);
             if (volRes?.description) volSite = String(volRes.description);
           } else if (url.includes("modality-and-technique")) {
-            const subTech = Array.isArray(ex.extension)
-              ? ex.extension.find((s: any) => String(s?.url ?? "").includes("radiotherapy-technique"))
-              : null;
-            const subMod = Array.isArray(ex.extension)
-              ? ex.extension.find((s: any) => String(s?.url ?? "").includes("radiotherapy-modality"))
-              : null;
-            const techLabel = String(
-              subTech?.valueCodeableConcept?.text || codingsOf(subTech?.valueCodeableConcept)[0]?.display || "",
-            );
-            const modLabel = String(
-              subMod?.valueCodeableConcept?.text || codingsOf(subMod?.valueCodeableConcept)[0]?.display || "",
-            );
+            const subTech = findExtension(ex, "radiotherapy-technique");
+            const subMod = findExtension(ex, "radiotherapy-modality");
+            const techLabel = ccLabel(subTech?.valueCodeableConcept);
+            const modLabel = ccLabel(subMod?.valueCodeableConcept);
             modality = techLabel && !/^un-encoded$/i.test(techLabel) ? techLabel : modLabel;
           }
         }
@@ -564,7 +511,6 @@ function parseOncologyBundle(bundle: any): OncologyModel {
         const start = r.performedPeriod?.start ? String(r.performedPeriod.start) : "";
         const end = r.performedPeriod?.end ? String(r.performedPeriod.end) : "";
         trackDate(end || start);
-        const note = String(r.note?.[0]?.text ?? "");
         model.radiations.push({
           site,
           modality: modality || "Radiotherapy",
@@ -573,14 +519,14 @@ function parseOncologyBundle(bundle: any): OncologyModel {
           status: String(r.status ?? "completed"),
           start,
           end,
-          note,
+          note: joinNotes(r),
         });
       } else {
-        const proc = String(r.code?.text || codes[0]?.display || "Cancer surgical procedure");
+        const proc = ccLabel(r.code, "Cancer surgical procedure");
         const date = String(r.performedDateTime ?? r.performedPeriod?.start ?? "");
         trackDate(date);
         const outC0 = codingsOf(r.outcome)[0];
-        const outText = String(r.outcome?.text ?? outC0?.display ?? "");
+        const outText = ccLabel(r.outcome);
         let marginCode = "";
         let marginLabel = "Not recorded";
         let marginTone: "ok" | "caut" | "alert" | "neu" = "neu";
@@ -617,8 +563,6 @@ function parseOncologyBundle(bundle: any): OncologyModel {
 /* ---------- Scoped Styles (.onc-*) ---------- */
 
 const CSS = `
-.onc-ident { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-2); font-size: var(--fs-sm); color: var(--fg-2); }
-.onc-ident strong { color: var(--fg-1); }
 .onc-irae { margin: var(--space-3) 0; padding: var(--space-4); border: 2px solid #B42318; border-left: 7px double #B42318; border-radius: var(--radius-md); background: #FEF2F2; color: var(--fg-1); }
 .onc-irae-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
 .onc-irae-title { font-size: var(--fs-md); font-weight: 800; color: #8A1710; letter-spacing: -0.01em; }
@@ -626,7 +570,6 @@ const CSS = `
 .onc-irae-meta { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--fs-xs); color: var(--fg-2); align-items: center; }
 .onc-cardio-warn { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border: 1.5px solid #B47B00; border-left: 5px solid #B47B00; border-radius: var(--radius-md); background: #FFFBF0; color: var(--fg-1); font-size: var(--fs-sm); }
 .onc-cardio-warn strong { color: #6E4900; }
-.onc-derived { display: inline-flex; align-items: center; padding: 1px 8px; border: 1px dashed var(--border-strong); border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 600; color: var(--fg-2); background: var(--surface); }
 .onc-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-4); align-items: start; margin: var(--space-4) 0; padding: var(--space-4); border: 1px solid var(--border-strong); border-top: 4px solid var(--brand); border-radius: var(--radius-md); background: var(--surface); }
 @media (max-width: 40rem) { .onc-hero { grid-template-columns: minmax(0, 1fr); } }
 .onc-hero-k { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-3); }
@@ -639,11 +582,6 @@ const CSS = `
 .onc-stage-dt { display: block; font-size: 0.72rem; color: var(--fg-3); margin-top: 4px; }
 .onc-mets { margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--border-subtle); display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; font-size: var(--fs-xs); }
 .onc-met-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: var(--radius-pill); background: #FDECEB; border: 1px solid #B42318; color: #8A1710; font-weight: 700; }
-.onc-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 12px; font-size: var(--fs-xs); font-weight: 700; line-height: 1.35; border: 1px solid var(--border-strong); background: var(--surface-alt); color: var(--fg-2); white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
-.onc-pill-pos { background: #E8F4FB; border-color: #0E6FB8; color: #094D80; }
-.onc-pill-alert { background: #FDECEB; border-color: #B42318; color: #8A1710; }
-.onc-pill-ok { background: #E6F6EC; border-color: #2A7B4F; color: #165232; }
-.onc-pill-caut { background: #FFF7E0; border-color: #B47B00; color: #6E4900; }
 .onc-ecog-dots { display: inline-flex; gap: 4px; margin-top: 4px; }
 .onc-ecog-dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--border-strong); background: var(--surface); }
 .onc-ecog-dot.onc-on { background: var(--brand); border-color: var(--brand-ink); }
@@ -687,17 +625,17 @@ export const renderOncologyMcode: CodecRenderer = (ctx: RenderContext): Rendered
   const activeImmunoFlags = m.immunoFlags.filter((f) => f.status !== "inactive");
   const cardioNotes = m.regimens.filter((r) => r.cardiotoxicNote).map((r) => ({ reg: r.name, note: r.cardiotoxicNote }));
   const phone = m.center.phone || m.oncologist.phone;
-  const telHref = phone ? sanitizeTelHref(phone) : null;
+  const telHref = safeTelHref(phone);
 
   // Header tags
   const headTags: string[] = [`<span class="tag">Oncology Passport (mCODE)</span>`];
   if (m.primary?.clinicalStatus) {
     const cs = m.primary.clinicalStatus;
-    const pillCls = cs === "remission" || cs === "resolved" ? "onc-pill onc-pill-ok" : cs === "recurrence" ? "onc-pill onc-pill-alert" : "onc-pill onc-pill-pos";
-    headTags.push(`<span class="${pillCls}">${esc(cs.charAt(0).toUpperCase() + cs.slice(1))}</span>`);
+    const pillCls = cs === "remission" || cs === "resolved" ? "pill pill-ok" : cs === "recurrence" ? "pill pill-alert" : "pill pill-brand";
+    headTags.push(`<span class="${pillCls}">${esc(capFirst(cs))}</span>`);
   }
   if (m.stage?.group) headTags.push(`<span class="tag">Stage ${esc(m.stage.group)}</span>`);
-  if (activeImmunoFlags.length > 0) headTags.push(`<span class="onc-pill onc-pill-alert">⚠ Immunotherapy irAE Alert</span>`);
+  if (activeImmunoFlags.length > 0) headTags.push(`<span class="pill pill-alert">⚠ Immunotherapy irAE Alert</span>`);
 
   // Identity strip
   const identParts: string[] = [];
@@ -712,7 +650,7 @@ export const renderOncologyMcode: CodecRenderer = (ctx: RenderContext): Rendered
   const headerHtml = `<header class="top">
 <p class="codec-head-tags">${headTags.join("")}</p>
 <h1 tabindex="-1">${esc(title)}</h1>
-<div class="onc-ident">${identParts.join("")}</div>
+<div class="rec-ident">${identParts.join("")}</div>
 <p class="meta">${esc(ctx.label)}</p>
 </header>`;
 
@@ -721,11 +659,11 @@ export const renderOncologyMcode: CodecRenderer = (ctx: RenderContext): Rendered
     .map((f) => `<div class="onc-irae" role="alert">
   <div class="onc-irae-head">
     <span class="onc-irae-title">⚠ EMERGENCY IMMUNOTHERAPY ALERT — irAE RISK</span>
-    ${f.codecDerived ? `<span class="onc-derived">codec-derived safety flag</span>` : ""}
+    ${f.codecDerived ? `<span class="pill pill-derived">codec-derived safety flag</span>` : ""}
   </div>
   <p class="onc-irae-body">${esc(f.text)}</p>
   <div class="onc-irae-meta">
-    ${f.start || f.end ? `<span><strong>Exposure period:</strong> ${esc(fmtPeriod(f.start, f.end))}</span>` : ""}
+    ${f.start || f.end ? `<span><strong>Exposure period:</strong> ${esc(fmtPeriod({ start: f.start, end: f.end }, "Not recorded"))}</span>` : ""}
     ${phone ? `<span><strong>Urgent Oncology Contact:</strong> ${telHref ? `<a href="${esc(telHref)}"><strong>${esc(phone)}</strong></a>` : esc(phone)}</span>` : ""}
   </div>
 </div>`)
@@ -807,7 +745,7 @@ ${m.karnofsky != null ? `<div class="kpi-tile"><span class="k">Karnofsky (KPS)</
   <span class="v">${m.regimens.length + m.radiations.length + m.surgeries.length}</span>
   <span class="d">${m.regimens.length} systemic · ${m.radiations.length} RT · ${m.surgeries.length} surgery</span>
 </div>
-${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</span><span class="v">${esc(fmtBytesShort(ctx.cardBytes))}</span><span class="d">${ctx.qrVersion ? `Version ${ctx.qrVersion}-L` : "Compact card"}</span></div>` : ""}
+${qrCardKpiTile(ctx)}
 </div>`;
 
   // 4. Somatic Biomarker Chips
@@ -820,10 +758,10 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</s
             const sym = b.statusTone === "pos" ? "●" : b.statusTone === "caut" ? "◇" : b.statusTone === "neg" ? "○" : "·";
             const pillCls =
               b.statusTone === "pos"
-                ? "onc-pill onc-pill-pos"
+                ? "pill pill-brand"
                 : b.statusTone === "caut"
-                  ? "onc-pill onc-pill-caut"
-                  : "onc-pill";
+                  ? "pill pill-warn"
+                  : "pill";
             const chipCls = b.statusTone === "pos" ? "onc-bio-pos" : b.statusTone === "caut" ? "onc-bio-caut" : "onc-bio-neg";
             return `<div class="onc-bio-chip ${chipCls}">
   <div class="onc-bio-top">
@@ -849,15 +787,15 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</s
             const cardCls = r.status === "active" ? "onc-reg-active" : r.status === "stopped" ? "onc-reg-stopped" : "onc-reg-done";
             const stPillCls =
               r.status === "active"
-                ? "onc-pill onc-pill-pos"
+                ? "pill pill-brand"
                 : r.status === "stopped"
-                  ? "onc-pill onc-pill-alert"
+                  ? "pill pill-alert"
                   : r.status === "completed"
-                    ? "onc-pill onc-pill-ok"
-                    : "onc-pill";
+                    ? "pill pill-ok"
+                    : "pill";
             const reasonPretty = r.statusReason
               ? r.statusReason.replace(/^stopped-/, "Stopped: ")
-              : r.status.charAt(0).toUpperCase() + r.status.slice(1);
+              : capFirst(r.status);
 
             let cycleHtml = "";
             if (r.cyclesCompleted != null && r.cyclesPlanned != null && r.cyclesPlanned > 0) {
@@ -876,10 +814,10 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</s
     <span class="onc-reg-name">${esc(r.name)}</span>
     <div class="onc-reg-tags">
       <span class="${stPillCls}">${esc(reasonPretty)}</span>
-      ${r.intent ? `<span class="onc-pill">${esc(r.intent)}</span>` : ""}
+      ${r.intent ? `<span class="pill">${esc(r.intent)}</span>` : ""}
     </div>
   </div>
-  <div class="note">${esc(fmtPeriod(r.start, r.end))}</div>
+  <div class="note">${esc(fmtPeriod({ start: r.start, end: r.end }, "Not recorded"))}</div>
   ${cycleHtml}
   ${r.cardiotoxicNote ? `<div class="note" style="color:#6E4900;font-weight:600;">⚠ ${esc(r.cardiotoxicNote)}</div>` : ""}
   ${r.otherNotes.length > 0 ? `<div class="note">${esc(r.otherNotes.join(" · "))}</div>` : ""}
@@ -905,11 +843,12 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</s
             return `<div class="onc-rad-card">
   <div class="onc-reg-head">
     <span class="onc-hero-k">${esc(rad.modality)}</span>
-    <span class="onc-pill ${rad.status === "completed" ? "onc-pill-ok" : "onc-pill-pos"}">${esc(rad.status)}</span>
+    <span class="pill ${rad.status === "completed" ? "pill-ok" : "pill-brand"}">${esc(rad.status)}</span>
   </div>
   <div class="onc-rad-dose">${esc(gyStr)}${fxStr ? ` <span>/ ${esc(fxStr)}</span>` : ""}</div>
   <div style="font-weight:650;font-size:var(--fs-sm);margin-bottom:4px;">${esc(rad.site)}</div>
-  <div class="note">${esc(fmtPeriod(rad.start, rad.end))}${rad.totalDoseCgy != null ? ` · <span class="mono">${numFmt.format(rad.totalDoseCgy)} cGy</span>` : ""}${perFx ? ` (${esc(perFx)})` : ""}</div>
+  <div class="note">${esc(fmtPeriod({ start: rad.start, end: rad.end }, "Not recorded"))}${rad.totalDoseCgy != null ? ` · <span class="mono">${fmtInt(rad.totalDoseCgy)} cGy</span>` : ""}${perFx ? ` (${esc(perFx)})` : ""}</div>
+  ${rad.note ? `<div class="note">${esc(rad.note)}</div>` : ""}
 </div>`;
           })
           .join("\n")}</div>
@@ -927,12 +866,12 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</s
           .map((s) => {
             const toneCls =
               s.marginTone === "ok"
-                ? "onc-pill onc-pill-ok"
+                ? "pill pill-ok"
                 : s.marginTone === "caut"
-                  ? "onc-pill onc-pill-caut"
+                  ? "pill pill-warn"
                   : s.marginTone === "alert"
-                    ? "onc-pill onc-pill-alert"
-                    : "onc-pill";
+                    ? "pill pill-alert"
+                    : "pill";
             return `<tr>
   <th scope="row">${esc(s.procedure)}</th>
   <td data-label="Date" class="mono">${esc(s.date ? fmtDate(s.date) : "Not recorded")}</td>
@@ -961,7 +900,7 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</s
     facts.push(`<div><dt>Oncology Triage Phone</dt><dd>${telHref ? `<a href="${esc(telHref)}">${esc(phone)}</a>` : esc(phone)}</dd></div>`);
   }
   if (m.immunoFlags.some((f) => f.codecDerived)) {
-    facts.push(`<div><dt>Derived Safety Flags</dt><dd><span class="onc-derived">codec-derived</span> Immune checkpoint inhibitor irAE emergency alert synthesized deterministically from active/recent immunotherapy exposure.</dd></div>`);
+    facts.push(`<div><dt>Derived Safety Flags</dt><dd><span class="pill pill-derived">codec-derived</span> Immune checkpoint inhibitor irAE emergency alert synthesized deterministically from active/recent immunotherapy exposure.</dd></div>`);
   }
   const factsHtml =
     facts.length > 0
@@ -969,8 +908,9 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</s
       : "";
 
   return {
-    html: `${pluginCssFor({ id: "oncology-mcode", css: CSS })}${headerHtml}\n${iraeHtml}\n${cardioHtml}\n${heroHtml}\n${kpiHtml}\n${bioSection}\n${regSection}\n${radSection}\n${surgSection}\n${extraHtml}\n${factsHtml}`,
+    html: `${headerHtml}\n${iraeHtml}\n${cardioHtml}\n${heroHtml}\n${kpiHtml}\n${bioSection}\n${regSection}\n${radSection}\n${surgSection}\n${extraHtml}\n${factsHtml}`,
     hasDayPanel: false,
+    handlesFlags: true,
     shareCaption: {
       caption: `${title}${m.stage?.group ? ` (Stage ${m.stage.group})` : ""}`,
       filename: "oncology-mcode-qr.png",

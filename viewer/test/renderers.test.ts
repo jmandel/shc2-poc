@@ -31,7 +31,13 @@ import {
   resolvePlugins,
   scoreCycleLog,
 } from "../src/renderers.ts";
-import { isSubsettedBundle, subsettedBannerHtml } from "../src/trust-ui.ts";
+import {
+  autoSectionJumpNavHtml,
+  bundleSafetyBannersHtml,
+  isSubsettedBundle,
+  pluginTabsHtml,
+  subsettedBannerHtml,
+} from "../src/trust-ui.ts";
 import {
   ALL_DOMAIN_PLUGINS,
   adiPolstPlugin,
@@ -1965,7 +1971,7 @@ describe("Unified ViewerPlugin contract, shared helpers & head CSS mounting", ()
     expect(mountPluginCss(visionRxPlugin)).toBe(false);
     const ssrTag = pluginCssFor(visionRxPlugin);
     expect(ssrTag).toContain('<style data-plugin-id="vision-rx">');
-    expect(ssrTag).toContain(".vrx-who");
+    expect(ssrTag).toContain(".vrx-protractor-grid");
 
     // 2. Simulated browser DOM: mounts once into document.head and omits <style> from rendered HTML
     const headChildren: Array<{ attrs: Record<string, string>; textContent: string | null }> = [];
@@ -2018,7 +2024,7 @@ describe("Unified ViewerPlugin contract, shared helpers & head CSS mounting", ()
 
       expect(headChildren.length).toBe(1);
       expect(headChildren[0]!.attrs["data-plugin-id"]).toBe("vision-rx");
-      expect(headChildren[0]!.textContent).toContain(".vrx-who");
+      expect(headChildren[0]!.textContent).toContain(".vrx-protractor-grid");
       expect(first.html).not.toContain("<style");
       expect(second.html).not.toContain("<style");
     } finally {
@@ -2375,5 +2381,117 @@ describe("Unified ViewerPlugin contract, shared helpers & head CSS mounting", ()
     expect(out.html).toContain('class="ips-photo"');
     expect(out.html).toContain("data:image/jpeg;base64,/9j/4AAQSkZJRg==");
     expect(out.html).toContain("Fall risk");
+  });
+
+  test("generic viewer shell renders Flag & Consent deny safety banners, always-on Universal FHIR tab, auto jump nav, and upgraded renderGenericBundle", () => {
+    const bundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      timestamp: "2026-06-01T10:30:00Z",
+      entry: [
+        {
+          fullUrl: "resource:0",
+          resource: {
+            resourceType: "Patient",
+            id: "0",
+            name: [{ prefix: ["Dr."], given: ["Ada"], family: "Lovelace" }],
+            birthDate: "1985-12-10",
+            gender: "female",
+            photo: [{ contentType: "image/png", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" }],
+          },
+        },
+        {
+          fullUrl: "resource:1",
+          resource: {
+            resourceType: "Flag",
+            id: "1",
+            status: "active",
+            code: { text: "Latex anaphylaxis precautions" },
+            category: [{ coding: [{ display: "Safety" }] }],
+          },
+        },
+        {
+          fullUrl: "resource:2",
+          resource: {
+            resourceType: "Flag",
+            id: "2",
+            status: "inactive",
+            code: { text: "Old resolved flag" },
+          },
+        },
+        {
+          fullUrl: "resource:3",
+          resource: {
+            resourceType: "Consent",
+            id: "3",
+            status: "active",
+            category: [{ coding: [{ display: "Privacy" }] }],
+            provision: { type: "deny", purpose: [{ code: "HRESCH", display: "Healthcare Research" }] },
+          },
+        },
+        {
+          fullUrl: "resource:4",
+          resource: {
+            resourceType: "Medication",
+            id: "4",
+            code: { coding: [{ display: "Apixaban 5 mg Oral Tablet" }] },
+          },
+        },
+        {
+          fullUrl: "resource:5",
+          resource: {
+            resourceType: "MedicationRequest",
+            id: "5",
+            status: "active",
+            medicationReference: { reference: "resource:4" },
+            meta: { tag: [{ system: "https://lab.smarthealth.cards/CodeSystem/shc2-provenance", code: "codec-derived" }] },
+            note: [{ text: "Take with food" }, { text: "Hold 48h pre-op" }],
+          },
+        },
+      ],
+    };
+
+    const safety = bundleSafetyBannersHtml(bundle);
+    expect(safety).toContain('class="safety-flag-banner"');
+    expect(safety).toContain("Latex anaphylaxis precautions");
+    expect(safety).not.toContain("Old resolved flag");
+    expect(safety).toContain('class="safety-deny-banner"');
+    expect(safety).toContain("Healthcare Research");
+    expect(bundleSafetyBannersHtml(bundle, { skipFlags: true, skipDenyConsents: true })).toBe("");
+
+    // pluginTabsHtml exposes Universal FHIR Inspector even for single-domain Bundles
+    const oneDomainTabs = pluginTabsHtml(
+      [
+        { id: "ecg-strip", label: "ECG Rhythm Strip", priority: 100, renderer: renderGenericBundle, isGeneric: false },
+        { id: "generic-fhir", label: "Universal FHIR Inspector", priority: 1, renderer: renderGenericBundle, isGeneric: true },
+      ],
+      "ecg-strip",
+    );
+    expect(oneDomainTabs).toContain("View:");
+    expect(oneDomainTabs).toContain("Universal FHIR Inspector");
+    expect(pluginTabsHtml([{ id: "generic-fhir", label: "Universal FHIR Inspector", priority: 1, renderer: renderGenericBundle, isGeneric: true }], "generic-fhir")).toBe("");
+
+    // autoSectionJumpNavHtml generates <nav class="jump"> when >= 4 sections exist
+    const fourSec = `<section id="a"><h2>Alpha</h2></section><section id="b"><h2>Beta</h2></section><section id="c"><h2>Gamma</h2></section><section id="d"><h2>Delta</h2></section>`;
+    expect(autoSectionJumpNavHtml(fourSec)).toContain('<nav class="jump"');
+    expect(autoSectionJumpNavHtml(`<section id="a"><h2>Only One</h2></section>`)).toBe("");
+
+    // Upgraded renderGenericBundle renders Patient photo/banner, resolved med ref, derived pill, and all notes
+    const gen = renderGenericBundle({
+      source: { kind: "json", text: "{}" },
+      bundle,
+      text: JSON.stringify(bundle),
+      label: "Generic test",
+      hasCard: false,
+      bundleBytes: 1000,
+      qrVersion: null,
+    });
+    expect(gen.html).toContain('class="generic-pat-banner"');
+    expect(gen.html).toContain('class="pat-photo"');
+    expect(gen.html).toContain("Dr. Ada Lovelace");
+    expect(gen.html).toContain("Apixaban 5 mg Oral Tablet");
+    expect(gen.html).toContain('class="pill pill-derived"');
+    expect(gen.html).toContain("Take with food · Hold 48h pre-op");
+    expect(gen.html).toContain("Healthcare Research");
   });
 });

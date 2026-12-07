@@ -2,301 +2,42 @@
  * vision-rx.ts — Optical / Vision Prescription visualization plugin.
  *
  * Pure FHIR R4 Bundle consumer for `Patient`, `Practitioner`, `VisionPrescription`,
- * and LOINC `79886-8` Pupillary Distance `Observation`. Renders clinical KPIs,
+ * and LOINC `8639-7` / `79886-8` Pupillary Distance `Observation`. Renders clinical KPIs,
  * grouped Eyeglasses / Contact Lenses optical tables with proper signed diopters
  * and 3-digit axes, side-by-side OD/OS 0°–180° astigmatism & prism protractors,
  * and lens coating/dispensing notes.
  */
-import { bundleResources, esc, fmtDate, pluginCssFor } from "./shared.ts";
+import {
+  bundleResources,
+  capFirst,
+  ccLabel,
+  computeAge,
+  esc,
+  extractNpi,
+  fmtDate,
+  formatPersonName,
+  indexBundle,
+  qrCardKpiTile,
+  renderRecordHeader,
+} from "./shared.ts";
+import {
+  fmtAdd,
+  fmtAxis,
+  fmtBaseAbbr,
+  fmtDiopter,
+  fmtPdKpi,
+  parsePupillaryDistance,
+  parseVisionPrescriptions,
+  renderContactsTable,
+  renderDispensingNotes,
+  renderGlassesTable,
+  sortByEye,
+  type ParsedLensSpec,
+} from "./vision-rx-shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 export function scoreVisionRx(bundle: any): number {
-  return bundleResources(bundle).some((r) => r.resourceType === "VisionPrescription") ? 85 : 0;
-}
-
-const numFmt = new Intl.NumberFormat("en-US");
-
-interface PrismSpec {
-  amount: number;
-  base: "up" | "down" | "in" | "out" | string;
-}
-
-interface LensSpec {
-  product: "lens" | "contact";
-  eye: "right" | "left";
-  sphere?: number;
-  cylinder?: number;
-  axis?: number;
-  add?: number;
-  prism: PrismSpec[];
-  power?: number;
-  backCurve?: number;
-  diameter?: number;
-  durationValue?: number;
-  durationUnit?: string;
-  color?: string;
-  brand?: string;
-  notes: string[];
-}
-
-interface PdInfo {
-  binocularMm?: number;
-  rightMm?: number;
-  leftMm?: number;
-}
-
-interface PractitionerInfo {
-  name: string;
-  qualification?: string;
-  npi?: string;
-}
-
-function computeAge(birthDate?: string, refDate?: string): number | null {
-  if (!birthDate || !/^\d{4}-\d{2}-\d{2}/.test(birthDate)) return null;
-  const ref = refDate && /^\d{4}-\d{2}-\d{2}/.test(refDate) ? refDate.slice(0, 10) : new Date().toISOString().slice(0, 10);
-  const y = Number(ref.slice(0, 4)) - Number(birthDate.slice(0, 4));
-  return ref.slice(5, 10) >= birthDate.slice(5, 10) ? y : y - 1;
-}
-
-function fmtBytesShort(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
-  if (n >= 10_000) return `${(n / 1000).toFixed(1)} KB`;
-  return `${numFmt.format(n)} B`;
-}
-
-/** Signed diopter formatting: +2.25, -3.50, PLANO for 0.00. */
-function fmtDiopter(v?: number): string {
-  if (v == null || !Number.isFinite(v)) return "—";
-  if (Math.abs(v) < 0.001) return "PLANO";
-  return `${v > 0 ? "+" : ""}${v.toFixed(2)}`;
-}
-
-/** Addition power formatting: always signed +X.XX. */
-function fmtAdd(v?: number): string {
-  if (v == null || !Number.isFinite(v)) return "—";
-  return `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
-}
-
-/** 3-digit clinical axis formatting: 010°, 090°, 175°, 180°. */
-function fmtAxis(v?: number): string {
-  if (v == null || !Number.isFinite(v)) return "—";
-  return `${String(Math.round(v)).padStart(3, "0")}°`;
-}
-
-function fmtBaseShort(base: string): string {
-  switch (base.toLowerCase()) {
-    case "up": return "BU (Base Up)";
-    case "down": return "BD (Base Down)";
-    case "in": return "BI (Base In)";
-    case "out": return "BO (Base Out)";
-    default: return `Base ${base}`;
-  }
-}
-
-function fmtBaseAbbr(base: string): string {
-  switch (base.toLowerCase()) {
-    case "up": return "BU";
-    case "down": return "BD";
-    case "in": return "BI";
-    case "out": return "BO";
-    default: return base.toUpperCase();
-  }
-}
-
-function fmtPrismList(prisms: PrismSpec[]): string {
-  if (!prisms.length) return "—";
-  return prisms.map((p) => `${p.amount.toFixed(2)}Δ ${fmtBaseShort(p.base)}`).join(" · ");
-}
-
-function fmtDuration(val?: number, unit?: string): string {
-  if (val == null) return "";
-  const u = (unit ?? "").toLowerCase();
-  if (val === 1 && (u === "d" || u === "day")) return "Daily (1 d)";
-  if ((val === 14 && u === "d") || (val === 2 && u === "wk")) return "Biweekly (2 wk)";
-  if (val === 1 && (u === "mo" || u === "month")) return "Monthly (1 mo)";
-  if (u === "d") return `${val} day${val === 1 ? "" : "s"}`;
-  if (u === "wk") return `${val} wk`;
-  if (u === "mo") return `${val} mo`;
-  return `${val} ${unit ?? ""}`.trim();
-}
-
-function fmtMm(v?: number, digits = 1): string {
-  if (v == null || !Number.isFinite(v)) return "—";
-  return v.toFixed(digits);
-}
-
-function eyeLabel(eye: "right" | "left"): string {
-  return eye === "right" ? "OD (Right)" : "OS (Left)";
-}
-
-function parseVisionBundle(entries: any[]): {
-  patient: { name: string; birthDate?: string } | null;
-  practitioner: PractitionerInfo | null;
-  status: string;
-  dateWritten?: string;
-  expires?: string;
-  glassesExpires?: string;
-  contactsExpires?: string;
-  glasses: LensSpec[];
-  contacts: LensSpec[];
-  pd: PdInfo | null;
-} {
-  const resources = entries.map((e) => e?.resource).filter(Boolean);
-  const byFullUrl = new Map<string, any>();
-  const byId = new Map<string, any>();
-  for (const e of entries) {
-    const r = e?.resource;
-    if (!r) continue;
-    if (typeof e?.fullUrl === "string") byFullUrl.set(e.fullUrl, r);
-    if (typeof r.id === "string" && typeof r.resourceType === "string") {
-      byId.set(`${r.resourceType}/${r.id}`, r);
-      byId.set(`resource:${r.id}`, r);
-    }
-  }
-
-  const patRes = resources.find((r) => r?.resourceType === "Patient");
-  const patNameObj = Array.isArray(patRes?.name) ? patRes.name[0] : null;
-  const patName = patNameObj
-    ? String(patNameObj.text || [...(Array.isArray(patNameObj.given) ? patNameObj.given : []), patNameObj.family].filter(Boolean).join(" "))
-    : "";
-  const patient = patRes && (patName || patRes.birthDate)
-    ? { name: patName, birthDate: typeof patRes.birthDate === "string" ? patRes.birthDate : undefined }
-    : null;
-
-  const vps = resources.filter((r) => r?.resourceType === "VisionPrescription");
-  const primaryVp = vps[0];
-
-  const resolvePractitioner = (ref?: string): any | null => {
-    if (!ref) return null;
-    return byFullUrl.get(ref) ?? byId.get(ref) ?? null;
-  };
-  let pracRes: any = null;
-  for (const vp of vps) {
-    const ref = typeof vp?.prescriber?.reference === "string" ? vp.prescriber.reference : undefined;
-    const found = resolvePractitioner(ref);
-    if (found?.resourceType === "Practitioner") {
-      pracRes = found;
-      break;
-    }
-  }
-  if (!pracRes) pracRes = resources.find((r) => r?.resourceType === "Practitioner");
-
-  let practitioner: PractitionerInfo | null = null;
-  if (pracRes) {
-    const pn = Array.isArray(pracRes.name) ? pracRes.name[0] : null;
-    const name = pn
-      ? String(pn.text || [...(Array.isArray(pn.given) ? pn.given : []), pn.family].filter(Boolean).join(" "))
-      : "";
-    const qual = pracRes.qualification?.[0]?.code?.text
-      ?? pracRes.qualification?.[0]?.code?.coding?.[0]?.display
-      ?? pracRes.qualification?.[0]?.code?.coding?.[0]?.code;
-    const npiObj = Array.isArray(pracRes.identifier)
-      ? pracRes.identifier.find((id: any) => typeof id?.system === "string" && id.system.includes("us-npi"))
-      : null;
-    if (name || qual || npiObj?.value) {
-      practitioner = {
-        name: name || "Prescribing clinician",
-        qualification: typeof qual === "string" ? qual : undefined,
-        npi: typeof npiObj?.value === "string" ? npiObj.value : undefined,
-      };
-    }
-  } else if (typeof primaryVp?.prescriber?.display === "string" && primaryVp.prescriber.display.trim()) {
-    practitioner = { name: primaryVp.prescriber.display.trim() };
-  }
-
-  const extractExpiration = (vp: any): string | undefined => {
-    const expExt = Array.isArray(vp?.extension)
-      ? vp.extension.find(
-          (e: any) =>
-            typeof e?.url === "string" &&
-            (e.url.toLowerCase().includes("expiration") || e.url.toLowerCase().includes("expires")),
-        )
-      : null;
-    if (typeof expExt?.valueDate === "string") return expExt.valueDate;
-    if (typeof expExt?.valueDateTime === "string") return expExt.valueDateTime.slice(0, 10);
-    return undefined;
-  };
-
-  const status = typeof primaryVp?.status === "string" ? primaryVp.status : "active";
-  let dateWritten: string | undefined;
-  let expires: string | undefined;
-  let glassesExpires: string | undefined;
-  let contactsExpires: string | undefined;
-
-  const glasses: LensSpec[] = [];
-  const contacts: LensSpec[] = [];
-  for (const vp of vps) {
-    const vpWritten = typeof vp?.dateWritten === "string" ? vp.dateWritten : (typeof vp?.created === "string" ? vp.created : undefined);
-    if (!dateWritten && vpWritten) dateWritten = vpWritten;
-    const vpExp = extractExpiration(vp);
-    if (!expires && vpExp) expires = vpExp;
-
-    const rawSpecs: any[] = Array.isArray(vp?.lensSpecification) ? vp.lensSpecification : [];
-    for (const s of rawSpecs) {
-      const code = String(s?.product?.coding?.[0]?.code ?? s?.product?.text ?? "lens").toLowerCase();
-      const product: "lens" | "contact" = code.includes("contact") ? "contact" : "lens";
-      const eye: "right" | "left" = String(s?.eye ?? "right").toLowerCase() === "left" ? "left" : "right";
-      const prism: PrismSpec[] = Array.isArray(s?.prism)
-        ? s.prism
-            .filter((p: any) => typeof p?.amount === "number" && typeof p?.base === "string")
-            .map((p: any) => ({ amount: p.amount, base: p.base }))
-        : [];
-      const notes: string[] = Array.isArray(s?.note)
-        ? s.note.map((n: any) => (typeof n?.text === "string" ? n.text.trim() : "")).filter(Boolean)
-        : [];
-      const spec: LensSpec = {
-        product,
-        eye,
-        sphere: typeof s?.sphere === "number" ? s.sphere : undefined,
-        cylinder: typeof s?.cylinder === "number" ? s.cylinder : undefined,
-        axis: typeof s?.axis === "number" ? s.axis : undefined,
-        add: typeof s?.add === "number" ? s.add : undefined,
-        prism,
-        power: typeof s?.power === "number" ? s.power : undefined,
-        backCurve: typeof s?.backCurve === "number" ? s.backCurve : undefined,
-        diameter: typeof s?.diameter === "number" ? s.diameter : undefined,
-        durationValue: typeof s?.duration?.value === "number" ? s.duration.value : undefined,
-        durationUnit: typeof s?.duration?.code === "string" ? s.duration.code : typeof s?.duration?.unit === "string" ? s.duration.unit : undefined,
-        color: typeof s?.color === "string" ? s.color.trim() : undefined,
-        brand: typeof s?.brand === "string" ? s.brand.trim() : undefined,
-        notes,
-      };
-      if (product === "contact") {
-        contacts.push(spec);
-        if (vpExp && !contactsExpires) contactsExpires = vpExp;
-      } else {
-        glasses.push(spec);
-        if (vpExp && !glassesExpires) glassesExpires = vpExp;
-      }
-    }
-  }
-  const sortEye = (a: LensSpec, b: LensSpec) => (a.eye === b.eye ? 0 : a.eye === "right" ? -1 : 1);
-  glasses.sort(sortEye);
-  contacts.sort(sortEye);
-
-  // Pupillary Distance Observation (LOINC 8639-7; fallback 79886-8)
-  const pdObs = resources.find(
-    (r) =>
-      r?.resourceType === "Observation" &&
-      (Array.isArray(r.code?.coding) && r.code.coding.some((c: any) => c?.code === "8639-7" || c?.code === "79886-8")),
-  );
-  let pd: PdInfo | null = null;
-  if (pdObs) {
-    const info: PdInfo = {};
-    if (typeof pdObs.valueQuantity?.value === "number") info.binocularMm = pdObs.valueQuantity.value;
-    if (Array.isArray(pdObs.component)) {
-      for (const c of pdObs.component) {
-        const label = String(c?.code?.text ?? c?.code?.coding?.[0]?.display ?? "").toLowerCase();
-        const val = c?.valueQuantity?.value;
-        if (typeof val !== "number") continue;
-        if (label.includes("right") || label.includes("od")) info.rightMm = val;
-        else if (label.includes("left") || label.includes("os")) info.leftMm = val;
-      }
-    }
-    if (info.binocularMm != null || info.rightMm != null || info.leftMm != null) pd = info;
-  }
-
-  return { patient, practitioner, status, dateWritten, expires, glassesExpires, contactsExpires, glasses, contacts, pd };
+  return bundleResources(bundle, "VisionPrescription").length > 0 ? 85 : 0;
 }
 
 /**
@@ -304,11 +45,11 @@ function parseVisionBundle(entries: any[]): {
  * for Right Eye (OD) and Left Eye (OS), showing exact cylinder axis, perpendicular meridian,
  * optical power summary, and directional prism arrow when prism is prescribed.
  */
-function renderProtractorPair(specs: LensSpec[], groupTitle: string): string {
+function renderProtractorPair(specs: ParsedLensSpec[], groupTitle: string): string {
   const od = specs.find((s) => s.eye === "right");
   const os = specs.find((s) => s.eye === "left");
 
-  const drawEye = (spec: LensSpec | undefined, eye: "right" | "left", cx: number, cy: number, r: number): string => {
+  const drawEye = (spec: ParsedLensSpec | undefined, eye: "right" | "left", cx: number, cy: number, r: number): string => {
     const out: string[] = [];
     const code = eye === "right" ? "OD" : "OS";
     const full = eye === "right" ? "Right Eye (OD)" : "Left Eye (OS)";
@@ -356,8 +97,8 @@ function renderProtractorPair(specs: LensSpec[], groupTitle: string): string {
 
       // Subtle shaded wedge (±4°) around axis for visual salience
       const rWedge = r - 1;
-      const radLo = ((Math.max(0, drawDeg - 4)) * Math.PI) / 180;
-      const radHi = ((Math.min(180, drawDeg + 4)) * Math.PI) / 180;
+      const radLo = (Math.max(0, drawDeg - 4) * Math.PI) / 180;
+      const radHi = (Math.min(180, drawDeg + 4) * Math.PI) / 180;
       out.push(`<path d="M ${cx} ${cy} L ${(cx + rWedge * Math.cos(radLo)).toFixed(1)} ${(cy - rWedge * Math.sin(radLo)).toFixed(1)} A ${rWedge} ${rWedge} 0 0 0 ${(cx + rWedge * Math.cos(radHi)).toFixed(1)} ${(cy - rWedge * Math.sin(radHi)).toFixed(1)} Z" fill="rgba(14, 111, 184, 0.16)"/>`);
 
       // Perpendicular power meridian (dashed)
@@ -390,16 +131,18 @@ function renderProtractorPair(specs: LensSpec[], groupTitle: string): string {
     // Prism vector badge(s) if prism is prescribed on this eye
     let nextY = cy + 20;
     if (spec?.prism.length) {
-      const prismItems = spec.prism.map((p) => {
-        const b = p.base.toLowerCase();
-        // Facing-patient convention: OD in = right (nasal), OD out = left (temporal); OS in = left, OS out = right
-        const arrow =
-          b === "up" ? "▲" :
-          b === "down" ? "▼" :
-          b === "in" ? (eye === "right" ? "▶" : "◀") :
-          b === "out" ? (eye === "right" ? "◀" : "▶") : "◆";
-        return `${arrow} ${p.amount.toFixed(2)}Δ ${fmtBaseAbbr(p.base)}`;
-      }).join("  ");
+      const prismItems = spec.prism
+        .map((p) => {
+          const b = p.base.toLowerCase();
+          // Facing-patient convention: OD in = right (nasal), OD out = left (temporal); OS in = left, OS out = right
+          const arrow =
+            b === "up" ? "▲" :
+            b === "down" ? "▼" :
+            b === "in" ? (eye === "right" ? "▶" : "◀") :
+            b === "out" ? (eye === "right" ? "◀" : "▶") : "◆";
+          return `${arrow} ${p.amount.toFixed(2)}Δ ${fmtBaseAbbr(p.base)}`;
+        })
+        .join("  ");
       out.push(`<rect x="${cx - 72}" y="${cy + 9}" width="144" height="20" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>`);
       out.push(`<text x="${cx}" y="${cy + 22.5}" text-anchor="middle" font-family="var(--font-mono), monospace" font-size="10.5" font-weight="700" fill="#92400e">PRISM ${esc(prismItems)}</text>`);
       nextY = cy + 44;
@@ -408,8 +151,7 @@ function renderProtractorPair(specs: LensSpec[], groupTitle: string): string {
     // Concise optical formula summary underneath protractor
     if (spec) {
       const primary = spec.power ?? spec.sphere;
-      const parts: string[] = [];
-      parts.push(fmtDiopter(primary));
+      const parts: string[] = [fmtDiopter(primary)];
       if (spec.cylinder != null && Math.abs(spec.cylinder) > 0.001) {
         parts.push(`/ ${fmtDiopter(spec.cylinder)}${spec.axis != null ? ` × ${fmtAxis(spec.axis)}` : ""}`);
       }
@@ -439,118 +181,7 @@ function renderProtractorPair(specs: LensSpec[], groupTitle: string): string {
   return `<div class="vrx-protractor-grid"><div class="vrx-protractor-eye">${odSvg}</div><div class="vrx-protractor-eye">${osSvg}</div></div>`;
 }
 
-function renderGlassesTable(specs: LensSpec[]): string {
-  const hasAdd = specs.some((s) => s.add != null);
-  const hasPrism = specs.some((s) => s.prism.length > 0);
-
-  const rows = specs.map((s) => `<tr>
-  <th scope="row">${esc(eyeLabel(s.eye))}</th>
-  <td data-label="Sphere (SPH)" class="mono vrx-diopter">${esc(fmtDiopter(s.sphere))}</td>
-  <td data-label="Cylinder (CYL)" class="mono">${esc(fmtDiopter(s.cylinder))}</td>
-  <td data-label="Axis" class="mono">${esc(fmtAxis(s.axis))}</td>
-  ${hasAdd ? `<td data-label="Add" class="mono">${esc(fmtAdd(s.add))}</td>` : ""}
-  ${hasPrism ? `<td data-label="Prism" class="mono">${esc(fmtPrismList(s.prism))}</td>` : ""}
-</tr>`).join("\n");
-
-  return `<section id="eyeglasses">
-<h2>Eyeglasses Prescription</h2>
-<div class="tablewrap stacks"><table>
-<thead><tr>
-  <th>Eye</th>
-  <th>Sphere (SPH)</th>
-  <th>Cylinder (CYL)</th>
-  <th>Axis</th>
-  ${hasAdd ? "<th>Add</th>" : ""}
-  ${hasPrism ? "<th>Prism</th>" : ""}
-</tr></thead>
-<tbody>${rows}</tbody>
-</table></div>
-</section>`;
-}
-
-function renderContactsTable(specs: LensSpec[]): string {
-  const hasCyl = specs.some((s) => s.cylinder != null || s.axis != null);
-  const hasAdd = specs.some((s) => s.add != null);
-  const hasPrism = specs.some((s) => s.prism.length > 0);
-
-  const rows = specs.map((s) => {
-    const mainVal = s.power ?? s.sphere;
-    const brandBits = [
-      s.brand,
-      fmtDuration(s.durationValue, s.durationUnit),
-      s.color ? `Tint: ${s.color}` : "",
-    ].filter(Boolean);
-    return `<tr>
-  <th scope="row">${esc(eyeLabel(s.eye))}</th>
-  <td data-label="Power / SPH" class="mono vrx-diopter">${esc(fmtDiopter(mainVal))}</td>
-  ${hasCyl ? `<td data-label="Cylinder (CYL)" class="mono">${esc(fmtDiopter(s.cylinder))}</td><td data-label="Axis" class="mono">${esc(fmtAxis(s.axis))}</td>` : ""}
-  ${hasAdd ? `<td data-label="Add" class="mono">${esc(fmtAdd(s.add))}</td>` : ""}
-  ${hasPrism ? `<td data-label="Prism" class="mono">${esc(fmtPrismList(s.prism))}</td>` : ""}
-  <td data-label="Base Curve (BC)" class="mono">${s.backCurve != null ? `${fmtMm(s.backCurve, 2)} mm` : "—"}</td>
-  <td data-label="Diameter (DIA)" class="mono">${s.diameter != null ? `${fmtMm(s.diameter, 1)} mm` : "—"}</td>
-  <td data-label="Brand &amp; Schedule">${esc(brandBits.join(" · ") || "—")}</td>
-</tr>`;
-  }).join("\n");
-
-  return `<section id="contacts">
-<h2>Contact Lenses Prescription</h2>
-<div class="tablewrap stacks"><table>
-<thead><tr>
-  <th>Eye</th>
-  <th>Power / SPH</th>
-  ${hasCyl ? "<th>Cylinder (CYL)</th><th>Axis</th>" : ""}
-  ${hasAdd ? "<th>Add</th>" : ""}
-  ${hasPrism ? "<th>Prism</th>" : ""}
-  <th>Base Curve (BC)</th>
-  <th>Diameter (DIA)</th>
-  <th>Brand &amp; Schedule</th>
-</tr></thead>
-<tbody>${rows}</tbody>
-</table></div>
-</section>`;
-}
-
-function renderNotesBlock(glasses: LensSpec[], contacts: LensSpec[]): string {
-  const items: { scope: string; text: string }[] = [];
-
-  const collectGroup = (specs: LensSpec[], label: string) => {
-    const od = specs.find((s) => s.eye === "right");
-    const os = specs.find((s) => s.eye === "left");
-    const odNote = od?.notes.join("; ") ?? "";
-    const osNote = os?.notes.join("; ") ?? "";
-    if (odNote && osNote && odNote === osNote) {
-      items.push({ scope: `${label} (OD & OS)`, text: odNote });
-    } else {
-      if (odNote) items.push({ scope: `${label} — OD (Right)`, text: odNote });
-      if (osNote) items.push({ scope: `${label} — OS (Left)`, text: osNote });
-    }
-  };
-
-  if (glasses.length) collectGroup(glasses, "Eyeglasses");
-  if (contacts.length) collectGroup(contacts, "Contact lenses");
-  if (!items.length) return "";
-
-  return `<div class="vrx-notes" role="region" aria-label="Lens notes and coatings">
-<div class="vrx-notes-h">Lens notes &amp; dispensing instructions</div>
-<ul>${items.map((it) => `<li><b>${esc(it.scope)}:</b> ${esc(it.text)}</li>`).join("")}</ul>
-</div>`;
-}
-
 const CSS = `
-.vrx-who { margin: 0 0 var(--space-2); font-size: var(--fs-md); color: var(--fg-1); }
-.vrx-who span { color: var(--fg-2); font-size: var(--fs-sm); }
-.vrx-tag-product { background: var(--brand-wash); border-color: #93c5fd; color: var(--brand-ink); }
-.vrx-kpi-accent { border-top: 3px solid var(--brand); }
-.vrx-diopter { font-weight: 700; color: var(--fg-1); }
-.vrx-protractor-card {
-  margin: var(--space-3) 0 var(--space-4); padding: var(--space-3);
-  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface);
-}
-.vrx-protractor-head {
-  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2);
-  margin-bottom: var(--space-2); font-size: var(--fs-sm); color: var(--fg-2);
-}
-.vrx-protractor-head b { color: var(--fg-1); }
 .vrx-protractor-grid {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));
   gap: var(--space-3); align-items: start;
@@ -560,23 +191,38 @@ const CSS = `
   .vrx-protractor-eye + .vrx-protractor-eye { border-left: 1px dashed var(--border); padding-left: var(--space-3); }
 }
 .vrx-protractor-svg { display: block; width: 100%; max-width: 24rem; margin: 0 auto; height: auto; }
-#eyeglasses table, #contacts table { width: 100%; }
-.vrx-notes {
-  margin: var(--space-4) 0; padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border); border-left: 3px solid var(--brand);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0; background: var(--info-wash);
-}
-.vrx-notes-h {
-  font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
-  color: var(--brand-ink); margin-bottom: var(--space-1);
-}
-.vrx-notes ul { margin: 0; padding-left: 1.15rem; font-size: var(--fs-sm); }
-.vrx-notes li { margin: 2px 0; }
 `;
 
 export const renderVisionRx: CodecRenderer = (ctx: RenderContext): RenderedView => {
-  const entries: any[] = Array.isArray(ctx.bundle?.entry) ? ctx.bundle.entry : [];
-  const { patient, practitioner, status, dateWritten, expires, glassesExpires, contactsExpires, glasses, contacts, pd } = parseVisionBundle(entries);
+  const idx = indexBundle(ctx.bundle);
+  const rxs = parseVisionPrescriptions(ctx.bundle, idx);
+  const pd = parsePupillaryDistance(ctx.bundle);
+
+  const patRes = bundleResources(ctx.bundle, "Patient")[0];
+  const patName = formatPersonName(patRes);
+  const patBirthDate = typeof patRes?.birthDate === "string" ? patRes.birthDate : undefined;
+
+  const status = rxs[0]?.status ?? "active";
+  const dateWritten = rxs.find((r) => r.dateWritten)?.dateWritten;
+  const expires = rxs.find((r) => r.expires)?.expires;
+  const glassesExpires = rxs.find((r) => r.glasses.length > 0 && r.expires)?.expires;
+  const contactsExpires = rxs.find((r) => r.contacts.length > 0 && r.expires)?.expires;
+  const glasses = rxs.flatMap((r) => r.glasses).sort(sortByEye);
+  const contacts = rxs.flatMap((r) => r.contacts).sort(sortByEye);
+
+  const rxWithPrac = rxs.find((r) => r.prescriberName || r.prescriberQualification || r.prescriberNpi);
+  let pracName = rxWithPrac?.prescriberName;
+  let pracQual = rxWithPrac?.prescriberQualification;
+  let pracNpi = rxWithPrac?.prescriberNpi;
+  if (!pracName && !pracQual && !pracNpi) {
+    const fallbackPrac = bundleResources(ctx.bundle, "Practitioner")[0];
+    if (fallbackPrac) {
+      pracName = formatPersonName(fallbackPrac) || undefined;
+      pracQual = ccLabel(fallbackPrac.qualification?.[0]?.code) || undefined;
+      pracNpi = extractNpi(fallbackPrac) || undefined;
+    }
+  }
+  const hasPractitioner = Boolean(pracName || pracQual || pracNpi);
 
   const productLabel =
     glasses.length && contacts.length ? "Eyeglasses + Contacts" :
@@ -584,42 +230,23 @@ export const renderVisionRx: CodecRenderer = (ctx: RenderContext): RenderedView 
     glasses.length ? "Eyeglasses" :
     "Vision Prescription";
 
-  const age = patient?.birthDate ? computeAge(patient.birthDate, dateWritten) : null;
-  const ratio = ctx.cardBytes && ctx.cardBytes > 0 ? (ctx.bundleBytes / ctx.cardBytes) : null;
-
-  const heading = patient?.name ? `Vision Prescription — ${patient.name}` : "Vision Prescription";
+  const age = patBirthDate ? computeAge(patBirthDate, dateWritten) : null;
+  const heading = patName ? `Vision Prescription — ${patName}` : "Vision Prescription";
   const whoBits: string[] = [];
-  if (patient?.name) whoBits.push(`<b>${esc(patient.name)}</b>`);
-  if (patient?.birthDate) whoBits.push(`<span>DOB ${esc(fmtDate(patient.birthDate))}${age != null ? ` (age ${age})` : ""}</span>`);
+  if (patName) whoBits.push(`<span><b>${esc(patName)}</b></span>`);
+  if (patBirthDate) whoBits.push(`<span>DOB ${esc(fmtDate(patBirthDate))}${age != null ? ` (age ${age})` : ""}</span>`);
   if (dateWritten) whoBits.push(`<span>Written ${esc(fmtDate(dateWritten))}</span>`);
-  const whoHtml = whoBits.length ? `<p class="vrx-who">${whoBits.join(" · ")}</p>` : "";
 
   const codecTag = ctx.codecName ? `Vision Prescription · ${ctx.codecName}` : "Vision Prescription";
-  const headerHtml = `<header class="top">
-<p class="codec-head-tags"><span class="tag">${esc(codecTag)}</span><span class="tag vrx-tag-product">${esc(productLabel)}</span><span class="tag">${esc(status.charAt(0).toUpperCase() + status.slice(1))}</span></p>
-<h1 tabindex="-1">${esc(heading)}</h1>
-${whoHtml}
-<p class="meta">${esc(ctx.label)}</p>
-</header>`;
+  const headerHtml = renderRecordHeader({
+    tags: [codecTag, productLabel, capFirst(status)],
+    title: heading,
+    subtitleHtml: whoBits.length ? `<div class="rec-ident">${whoBits.join("")}</div>` : undefined,
+    meta: ctx.label,
+  });
 
-  // Pupillary Distance KPI text
-  let pdVal = "Not recorded";
-  let pdSub = "LOINC 8639-7";
-  if (pd) {
-    if (pd.rightMm != null && pd.leftMm != null) {
-      pdVal = `${fmtMm(pd.rightMm)} / ${fmtMm(pd.leftMm)} mm`;
-      const sum = pd.binocularMm ?? (pd.rightMm + pd.leftMm);
-      pdSub = `Monocular OD / OS · Total ${fmtMm(sum)} mm`;
-    } else if (pd.binocularMm != null) {
-      pdVal = `${fmtMm(pd.binocularMm)} mm`;
-      pdSub = "Binocular PD (LOINC 8639-7)";
-    } else if (pd.rightMm != null || pd.leftMm != null) {
-      pdVal = pd.rightMm != null ? `OD ${fmtMm(pd.rightMm)} mm` : `OS ${fmtMm(pd.leftMm)} mm`;
-      pdSub = "Monocular PD";
-    }
-  }
+  const { value: pdVal, detail: pdSub } = fmtPdKpi(pd);
 
-  // Expiration summary (handles separate glasses vs contact lens expiration dates cleanly)
   const expSummary =
     glassesExpires && contactsExpires && glassesExpires !== contactsExpires
       ? `Glasses ${fmtDate(glassesExpires)} · Contacts ${fmtDate(contactsExpires)}`
@@ -627,11 +254,10 @@ ${whoHtml}
         ? `Expires ${fmtDate(expires)}`
         : "No expiration date recorded";
 
-  // Prescriber KPI text
-  const pracVal = practitioner
-    ? `${practitioner.name}${practitioner.qualification ? `, ${practitioner.qualification}` : ""}`
+  const pracVal = hasPractitioner
+    ? `${pracName || "Prescribing clinician"}${pracQual ? `, ${pracQual}` : ""}`
     : "Not recorded";
-  const pracSub = practitioner?.npi ? `US NPI ${practitioner.npi}` : (practitioner ? "Prescribing clinician" : "No Practitioner resource");
+  const pracSub = pracNpi ? `US NPI ${pracNpi}` : hasPractitioner ? "Prescribing clinician" : "No Practitioner resource";
 
   const kpiHtml = `<div class="kpi-strip" id="summary">
 <div class="kpi-tile">
@@ -654,19 +280,13 @@ ${whoHtml}
   <span class="v" style="font-size:var(--fs-md)">${esc(pracVal)}</span>
   <span class="d">${esc(pracSub)}</span>
 </div>
-${ctx.cardBytes != null
-  ? `<div class="kpi-tile vrx-kpi-accent">
-  <span class="k">QR card size</span>
-  <span class="v">${numFmt.format(ctx.cardBytes)} B</span>
-  <span class="d">${ctx.qrVersion ? `V${ctx.qrVersion}-L · ` : ""}${ratio ? `${ratio.toFixed(1)}× smaller than ${fmtBytesShort(ctx.bundleBytes)} FHIR` : fmtBytesShort(ctx.bundleBytes)}</span>
-</div>`
-  : ""}
+${qrCardKpiTile(ctx)}
 </div>`;
 
   // Optical prescription tables
   const tablesHtml = [
-    glasses.length ? renderGlassesTable(glasses) : "",
-    contacts.length ? renderContactsTable(contacts) : "",
+    glasses.length ? `<section id="eyeglasses">\n<h2>Eyeglasses Prescription</h2>\n${renderGlassesTable(glasses, { verbosePrism: true })}\n</section>` : "",
+    contacts.length ? `<section id="contacts">\n<h2>Contact Lenses Prescription</h2>\n${renderContactsTable(contacts, { verbosePrism: true })}\n</section>` : "",
     !glasses.length && !contacts.length
       ? `<section id="rx"><h2>Prescription</h2><p class="prose">No <code>VisionPrescription.lensSpecification</code> entries were found in this FHIR Bundle.</p></section>`
       : "",
@@ -675,15 +295,15 @@ ${ctx.cardBytes != null
   // Astigmatism Axis & Prism Protractor(s)
   const protractorBlocks: string[] = [];
   if (glasses.length) {
-    protractorBlocks.push(`<div class="vrx-protractor-card">
-  <div class="vrx-protractor-head"><b>Eyeglasses — OD / OS Axis &amp; Prism Protractor</b><span class="mono">TABO 0°–180° (facing patient)</span></div>
+    protractorBlocks.push(`<div class="viz-card">
+  <div class="viz-head"><b>Eyeglasses — OD / OS Axis &amp; Prism Protractor</b><span class="mono">TABO 0°–180° (facing patient)</span></div>
   ${renderProtractorPair(glasses, "Eyeglasses")}
 </div>`);
   }
   const contactsHaveAxisOrPrism = contacts.some((c) => c.axis != null || c.prism.length > 0);
   if (contacts.length && (!glasses.length || contactsHaveAxisOrPrism)) {
-    protractorBlocks.push(`<div class="vrx-protractor-card">
-  <div class="vrx-protractor-head"><b>Contact Lenses — OD / OS Axis &amp; Power Protractor</b><span class="mono">TABO 0°–180° (facing patient)</span></div>
+    protractorBlocks.push(`<div class="viz-card">
+  <div class="viz-head"><b>Contact Lenses — OD / OS Axis &amp; Power Protractor</b><span class="mono">TABO 0°–180° (facing patient)</span></div>
   ${renderProtractorPair(contacts, "Contact Lenses")}
 </div>`);
   }
@@ -696,12 +316,12 @@ ${protractorBlocks.join("\n")}
     : "";
 
   // Lens notes / coatings callout
-  const notesHtml = renderNotesBlock(glasses, contacts);
+  const notesHtml = renderDispensingNotes(glasses, contacts, "callout");
 
   // Verification & prescriber details
   const factRows: [string, string][] = [];
-  if (patient?.name) factRows.push(["Patient", `${patient.name}${patient.birthDate ? ` (DOB ${fmtDate(patient.birthDate)})` : ""}`]);
-  if (practitioner) factRows.push(["Prescriber", `${pracVal}${practitioner.npi ? ` · NPI ${practitioner.npi}` : ""}`]);
+  if (patName) factRows.push(["Patient", `${patName}${patBirthDate ? ` (DOB ${fmtDate(patBirthDate)})` : ""}`]);
+  if (hasPractitioner) factRows.push(["Prescriber", `${pracVal}${pracNpi ? ` · NPI ${pracNpi}` : ""}`]);
   if (dateWritten) factRows.push(["Date written", fmtDate(dateWritten)]);
   if (glassesExpires && contactsExpires && glassesExpires !== contactsExpires) {
     factRows.push(["Eyeglasses expiration", fmtDate(glassesExpires)]);
@@ -717,7 +337,7 @@ ${notesHtml}
 ${factRows.length ? `<dl class="facts">${factRows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
 </section>`;
 
-  const html = `${pluginCssFor({ id: "vision-rx", css: CSS })}${headerHtml}\n${kpiHtml}\n${tablesHtml}\n${protractorHtml}\n${detailsHtml}`;
+  const html = `${headerHtml}\n${kpiHtml}\n${tablesHtml}\n${protractorHtml}\n${detailsHtml}`;
   const slug = dateWritten ?? "record";
 
   return {

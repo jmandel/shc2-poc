@@ -1,13 +1,35 @@
 /**
  * renderers.ts — FHIR-native `canRender(bundle): priority` visualization plugin registry
- * + generic FHIR R4 Bundle fallback renderer.
+ * + upgraded universal FHIR R4/R5 Bundle inspector.
  *
- * Plugins inspect standard FHIR R4 Bundle structure (profiles, resourceTypes, LOINC/SNOMED/
+ * Plugins inspect standard FHIR Bundle structure (profiles, resourceTypes, LOINC/SNOMED/
  * CodeSystem codings, valueSampledData, etc.) with ZERO dependence on codec internals.
  * That means any WASM card, resolved SMART Health Link, pasted FHIR Bundle, or multi-domain
  * composite Bundle dispatches automatically to the matching clinical viewer(s).
  */
-import { bundleResources, codingsOf, esc, mountPluginCss, pluginCssFor } from "./plugins/shared.ts";
+import {
+  bundleResources,
+  ccLabel,
+  codingsOf,
+  computeAge,
+  esc,
+  extractNotes,
+  extractPatientPhotoDataUri,
+  fmtDate,
+  fmtDateTime,
+  fmtInt,
+  fmtPeriod,
+  formatObsValue,
+  formatPersonName,
+  indexBundle,
+  isCodecDerived,
+  mountPluginCss,
+  pluginCssFor,
+  qrCardKpiTile,
+  renderRecordHeader,
+  resolveRef,
+  slugifyId,
+} from "./plugins/shared.ts";
 import type { Source } from "./load.ts";
 
 export { mountPluginCss, pluginCssFor };
@@ -32,6 +54,10 @@ export interface RenderedView {
   shareCaption?: { caption: string; filename: string };
   downloadName: string;
   onMount?: (app: HTMLElement) => void;
+  /** True when the plugin already renders active FHIR `Flag` alerts prominently inline. */
+  handlesFlags?: boolean;
+  /** True when the plugin already renders active FHIR `Consent` `deny` restrictions prominently inline. */
+  handlesDenyConsents?: boolean;
 }
 
 export type CodecRenderer = (ctx: RenderContext) => RenderedView;
@@ -103,8 +129,9 @@ export function registerPlugin(plugin: ViewerPlugin): void {
 }
 
 /**
- * Resolve all matching visualization plugins for a FHIR R4 Bundle, sorted by priority descending.
+ * Resolve all matching visualization plugins for a FHIR Bundle, sorted by priority descending.
  * Always includes `generic-fhir` (priority 1) as the universal fallback.
+ * Automatically handles browser `<head>` CSS mounting and SSR `<style>` fallback.
  */
 export function resolvePlugins(bundle: any, codecNameHint?: string): ResolvedPlugin[] {
   const matches: ResolvedPlugin[] = [];
@@ -115,8 +142,12 @@ export function resolvePlugins(bundle: any, codecNameHint?: string): ResolvedPlu
     if (priority > 0) {
       const renderer: CodecRenderer = plugin.css
         ? (ctx) => {
-            mountPluginCss(plugin);
-            return plugin.render(ctx);
+            const cssTag = pluginCssFor(plugin);
+            const res = plugin.render(ctx);
+            if (cssTag && !res.html.includes(`data-plugin-id="${plugin.id}"`)) {
+              return { ...res, html: `${cssTag}${res.html}` };
+            }
+            return res;
           }
         : plugin.render;
       matches.push({
@@ -149,9 +180,8 @@ export function registeredRenderers(): string[] {
   return [...scoredPlugins.keys()];
 }
 
-/* ---------- Generic FHIR R4 Bundle fallback renderer ---------- */
+/* ---------- Universal FHIR R4/R5 Bundle inspector ---------- */
 
-const count = new Intl.NumberFormat("en-US");
 const BAR_COLORS = ["#0E6FB8", "#1FA88E", "#6E4FA2", "#F09623", "#6FB43F", "#E5443B", "#5B6675"];
 
 function codingLabel(cc: any): string {
@@ -163,18 +193,56 @@ function codingLabel(cc: any): string {
   return String(c.display || (c.code ? `${c.system ? c.system.split("/").pop() + ":" : ""}${c.code}` : ""));
 }
 
-function resourceTitle(r: any): string {
+function resolveMedLabel(r: any, idx: Map<string, any>): string {
+  const direct =
+    codingLabel(r.medicationCodeableConcept) ||
+    codingLabel(r.medication?.concept);
+  if (direct) return direct;
+  const medRef = r.medicationReference ?? r.medication?.reference;
+  const med = resolveRef(idx, medRef, r);
+  if (med) return codingLabel(med.code) || medRef?.display || "Medication";
+  return typeof medRef?.display === "string" ? medRef.display : "";
+}
+
+function resourceTitle(r: any, idx: Map<string, any>): string {
   if (!r || typeof r !== "object") return "—";
   if (r.resourceType === "Patient") {
-    const n = Array.isArray(r.name) ? r.name[0] : null;
-    const nameStr = n ? [n.text, [...(n.given ?? []), n.family].filter(Boolean).join(" ")].find(Boolean) : "";
+    const nameStr = formatPersonName(r);
     const parts = [nameStr, r.birthDate ? `DOB ${r.birthDate}` : "", r.gender].filter(Boolean);
     return parts.length ? parts.join(" · ") : "Patient";
+  }
+  if (r.resourceType === "Practitioner" || r.resourceType === "RelatedPerson") {
+    return formatPersonName(r, r.resourceType);
+  }
+  if (r.resourceType === "Organization") {
+    return typeof r.name === "string" && r.name ? r.name : "Organization";
+  }
+  if (r.resourceType === "Composition") {
+    return String(r.title || codingLabel(r.type) || "Composition");
+  }
+  if (r.resourceType === "Consent") {
+    const cat = Array.isArray(r.category) && r.category.length ? codingLabel(r.category[0]) : "";
+    const scope = codingLabel(r.scope);
+    return [cat, scope].filter(Boolean).join(" · ") || "Consent";
+  }
+  if (r.resourceType === "Provenance") {
+    return codingLabel(r.activity) || "Provenance";
+  }
+  if (r.resourceType === "MedicationRequest" || r.resourceType === "MedicationStatement") {
+    const med = resolveMedLabel(r, idx);
+    if (med) return med;
+  }
+  if (r.resourceType === "DeviceUseStatement" && r.device) {
+    const dev = resolveRef(idx, r.device, r);
+    if (dev) return String(dev.deviceName?.[0]?.name || codingLabel(dev.type) || "Device");
+  }
+  if (r.resourceType === "Goal") {
+    return codingLabel(r.description) || "Goal";
   }
   return (
     codingLabel(r.code) ||
     codingLabel(r.vaccineCode) ||
-    codingLabel(r.medicationCodeableConcept) ||
+    resolveMedLabel(r, idx) ||
     codingLabel(r.type) ||
     (r.deviceName?.[0]?.name ? String(r.deviceName[0].name) : "") ||
     (r.title ? String(r.title) : "") ||
@@ -185,29 +253,59 @@ function resourceTitle(r: any): string {
 function resourceDate(r: any): string {
   if (!r || typeof r !== "object") return "";
   if (r.effectiveDateTime) return String(r.effectiveDateTime);
-  if (r.effectivePeriod) return [r.effectivePeriod.start, r.effectivePeriod.end].filter(Boolean).join(" – ");
+  if (r.effectivePeriod) return fmtPeriod(r.effectivePeriod);
   if (r.performedDateTime) return String(r.performedDateTime);
-  if (r.performedPeriod) return [r.performedPeriod.start, r.performedPeriod.end].filter(Boolean).join(" – ");
+  if (r.performedPeriod) return fmtPeriod(r.performedPeriod);
   if (r.occurrenceDateTime) return String(r.occurrenceDateTime);
   if (r.onsetDateTime) return String(r.onsetDateTime);
   if (r.recordedDate) return String(r.recordedDate);
+  if (r.recorded) return String(r.recorded);
   if (r.authoredOn) return String(r.authoredOn);
+  if (r.dateTime) return String(r.dateTime);
   if (r.date) return String(r.date);
+  if (r.period) return fmtPeriod(r.period);
   return "";
 }
 
-function resourceValue(r: any): string {
+function resourceValue(r: any, idx: Map<string, any>): string {
   if (!r || typeof r !== "object") return "";
-  if (r.valueQuantity) return `${r.valueQuantity.value ?? ""} ${r.valueQuantity.unit ?? r.valueQuantity.code ?? ""}`.trim();
-  if (r.valueCodeableConcept) return codingLabel(r.valueCodeableConcept);
-  if (typeof r.valueBoolean === "boolean") return r.valueBoolean ? "Yes" : "No";
-  if (r.valueString) return String(r.valueString);
-  if (typeof r.valueInteger === "number") return String(r.valueInteger);
-  if (Array.isArray(r.component) && r.component.length) {
-    return r.component
-      .map((c: any) => `${codingLabel(c.code)}: ${resourceValue(c)}`.replace(/^:\s*/, ""))
+  const obsVal = formatObsValue(r);
+  if (obsVal) return obsVal;
+  if (r.resourceType === "Composition") {
+    const author = Array.isArray(r.author) && r.author.length ? resolveRef(idx, r.author[0], r) : null;
+    const cust = r.custodian ? resolveRef(idx, r.custodian, r) : null;
+    const authorName = author ? formatPersonName(author) || String(author.name ?? "") : String(r.author?.[0]?.display ?? "");
+    const custName = cust ? String(cust.name ?? "") : String(r.custodian?.display ?? "");
+    const secs = Array.isArray(r.section) ? `${r.section.length} sections` : "";
+    return [r.status, secs, authorName ? `Author: ${authorName}` : "", custName ? `Custodian: ${custName}` : ""]
       .filter(Boolean)
-      .join("; ");
+      .join(" · ");
+  }
+  if (r.resourceType === "Consent") {
+    const provType = r.provision?.type ? String(r.provision.type).toUpperCase() : "";
+    const purposes = Array.isArray(r.provision?.purpose)
+      ? r.provision.purpose.map((p: any) => String(p?.display || p?.code || "")).filter(Boolean).join(", ")
+      : "";
+    const actions = Array.isArray(r.provision?.action)
+      ? r.provision.action.map((a: any) => ccLabel(a)).filter(Boolean).join(", ")
+      : "";
+    return [r.status, provType, purposes || actions].filter(Boolean).join(" · ");
+  }
+  if (r.resourceType === "Provenance") {
+    const agents = Array.isArray(r.agent)
+      ? r.agent
+          .map((a: any) => {
+            const who = resolveRef(idx, a?.who, r);
+            return who ? formatPersonName(who) || String(who.name ?? "") : String(a?.who?.display ?? "");
+          })
+          .filter(Boolean)
+          .join(", ")
+      : "";
+    const sigCount = Array.isArray(r.signature) ? r.signature.length : 0;
+    return [agents, sigCount ? `${sigCount} signature${sigCount === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
+  }
+  if (r.resourceType === "DiagnosticReport" && typeof r.conclusion === "string" && r.conclusion) {
+    return [r.status, r.conclusion].filter(Boolean).join(" · ");
   }
   if (r.resourceType === "Immunization") {
     const parts = [
@@ -217,15 +315,20 @@ function resourceValue(r: any): string {
     ].filter(Boolean);
     if (parts.length) return parts.join(" · ");
   }
+  if (r.resourceType === "Flag") {
+    const cat = Array.isArray(r.category) && r.category.length ? ccLabel(r.category[0]) : "";
+    return [r.status, cat].filter(Boolean).join(" · ");
+  }
   if (r.status) return String(r.status);
   if (r.clinicalStatus) return codingLabel(r.clinicalStatus);
   return "";
 }
 
-/** Universal FHIR R4 Bundle inspector for any codec without a domain-specific visualizer. */
+/** Universal FHIR R4/R5 Bundle inspector for any codec or pasted FHIR Bundle. */
 export function renderGenericBundle(ctx: RenderContext): RenderedView {
   const entries: any[] = Array.isArray(ctx.bundle?.entry) ? ctx.bundle.entry : [];
   const resources = entries.map((e) => e?.resource).filter(Boolean);
+  const idx = indexBundle(ctx.bundle);
   const byType = new Map<string, any[]>();
   for (const r of resources) {
     const rt = String(r.resourceType ?? "Resource");
@@ -233,11 +336,32 @@ export function renderGenericBundle(ctx: RenderContext): RenderedView {
   }
   const typeCounts = [...byType.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
   const total = resources.length;
-  const ratio = ctx.cardBytes && ctx.cardBytes > 0 ? Math.round(ctx.bundleBytes / ctx.cardBytes) : null;
   const heading = ctx.codecName ? `FHIR record (${ctx.codecName})` : "FHIR R4 Bundle";
-  const badge = ctx.codecName
-    ? `<p class="codec-head-tags"><span class="tag">${esc(ctx.codecName)}${ctx.codecId != null ? ` (id ${ctx.codecId})` : ""}</span><span class="tag">Universal FHIR view</span></p>`
-    : `<p class="codec-head-tags"><span class="tag">Universal FHIR view</span></p>`;
+  const tags = ctx.codecName
+    ? [`${ctx.codecName}${ctx.codecId != null ? ` (id ${ctx.codecId})` : ""}`, "Universal FHIR view"]
+    : ["Universal FHIR view"];
+
+  const pat = byType.get("Patient")?.[0];
+  let patientBanner = "";
+  if (pat) {
+    const patName = formatPersonName(pat, "Patient");
+    const photoUri = extractPatientPhotoDataUri(pat);
+    const age = computeAge(pat.birthDate, typeof ctx.bundle?.timestamp === "string" ? ctx.bundle.timestamp : undefined);
+    const dob = pat.birthDate ? `${fmtDate(pat.birthDate)}${age != null ? ` (${age}y)` : ""}` : "";
+    const idVal = pat.identifier?.[0]?.value ? String(pat.identifier[0].value) : "";
+    const metaBits = [
+      dob ? `<span><b>DOB:</b> ${esc(dob)}</span>` : "",
+      pat.gender ? `<span><b>Sex:</b> ${esc(pat.gender)}</span>` : "",
+      idVal ? `<span><b>ID:</b> <code>${esc(idVal)}</code></span>` : "",
+    ].filter(Boolean);
+    patientBanner = `<div class="generic-pat-banner">
+  ${photoUri ? `<img class="pat-photo" src="${esc(photoUri)}" alt="${esc(`Portrait of ${patName}`)}" />` : ""}
+  <div class="generic-pat-info">
+    <strong>${esc(patName)}</strong>
+    ${metaBits.length ? `<div class="rec-ident">${metaBits.join("")}</div>` : ""}
+  </div>
+</div>`;
+  }
 
   const mixSegments = total > 0
     ? typeCounts.map(([rt, list], i) => {
@@ -248,14 +372,14 @@ export function renderGenericBundle(ctx: RenderContext): RenderedView {
     : "";
   const mixLegend = typeCounts.map(([rt, list], i) => {
     const color = BAR_COLORS[i % BAR_COLORS.length]!;
-    return `<span style="display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--fg-2)"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${color}"></i><b>${esc(rt)}</b> ${count.format(list.length)}</span>`;
+    return `<span style="display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--fg-2)"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${color}"></i><b>${esc(rt)}</b> ${fmtInt(list.length)}</span>`;
   }).join(" ");
 
   const kpis = `<div class="kpi-strip" id="summary">
-<div class="kpi-tile"><span class="k">FHIR resources</span><span class="v">${count.format(total)}</span><span class="d">${typeCounts.length} resource ${typeCounts.length === 1 ? "type" : "types"}</span></div>
-<div class="kpi-tile"><span class="k">Bundle size</span><span class="v">${count.format(ctx.bundleBytes)} B</span><span class="d">${esc(ctx.bundle?.type ?? "collection")} Bundle</span></div>
-${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</span><span class="v">${count.format(ctx.cardBytes)} B</span><span class="d">${ctx.qrVersion ? `Version ${ctx.qrVersion}-L · ` : ""}${ratio ? `${count.format(ratio)}× smaller` : ""}</span></div>` : ""}
-${ctx.bundle?.timestamp ? `<div class="kpi-tile"><span class="k">Timestamp</span><span class="v" style="font-size:var(--fs-md)">${esc(String(ctx.bundle.timestamp).slice(0, 10))}</span><span class="d">${esc(String(ctx.bundle.timestamp))}</span></div>` : ""}
+<div class="kpi-tile"><span class="k">FHIR resources</span><span class="v">${fmtInt(total)}</span><span class="d">${typeCounts.length} resource ${typeCounts.length === 1 ? "type" : "types"}</span></div>
+<div class="kpi-tile"><span class="k">Bundle size</span><span class="v">${fmtInt(ctx.bundleBytes)} B</span><span class="d">${esc(ctx.bundle?.type ?? "collection")} Bundle</span></div>
+${qrCardKpiTile(ctx)}
+${ctx.bundle?.timestamp ? `<div class="kpi-tile"><span class="k">Timestamp</span><span class="v" style="font-size:var(--fs-md)">${esc(fmtDate(String(ctx.bundle.timestamp)))}</span><span class="d">${esc(fmtDateTime(String(ctx.bundle.timestamp)))}</span></div>` : ""}
 </div>`;
 
   const mixBlock = total > 0
@@ -266,14 +390,21 @@ ${ctx.bundle?.timestamp ? `<div class="kpi-tile"><span class="k">Timestamp</span
     : "";
 
   const groups = typeCounts.map(([rt, list]) => {
-    const rows = list.map((r) => `<tr>
+    const rows = list.map((r) => {
+      const derived = isCodecDerived(r) ? ` <span class="pill pill-derived">derived</span>` : "";
+      const notes = extractNotes(r);
+      const notesHtml = notes.length
+        ? `<div class="note" style="margin-top:2px">${esc(notes.join(" · "))}</div>`
+        : "";
+      return `<tr>
 <th scope="row"><code>${esc(String(r.id ?? "—"))}</code></th>
-<td data-label="Summary">${esc(resourceTitle(r))}</td>
+<td data-label="Summary">${esc(resourceTitle(r, idx))}${derived}${notesHtml}</td>
 <td data-label="Date" class="mono">${esc(resourceDate(r) || "—")}</td>
-<td data-label="Value / status">${esc(resourceValue(r) || "—")}</td>
-</tr>`).join("\n");
+<td data-label="Value / status">${esc(resourceValue(r, idx) || "—")}</td>
+</tr>`;
+    }).join("\n");
     return `<section id="rt-${esc(rt.toLowerCase())}">
-<h2>${esc(rt)} (${count.format(list.length)})</h2>
+<h2>${esc(rt)} (${fmtInt(list.length)})</h2>
 <div class="tablewrap stacks"><table>
 <thead><tr><th>ID</th><th>Code / summary</th><th>Date</th><th>Value / status</th></tr></thead>
 <tbody>${rows}</tbody>
@@ -282,20 +413,17 @@ ${ctx.bundle?.timestamp ? `<div class="kpi-tile"><span class="k">Timestamp</span
   }).join("\n");
 
   const notice = ctx.codecName
-    ? `<div class="notice"><p>Decoded by the <code>${esc(ctx.codecName)}</code> WebAssembly codec. Showing the record in the universal FHIR R4 Bundle inspector.</p></div>`
+    ? `<div class="notice"><p>Decoded by the <code>${esc(ctx.codecName)}</code> WebAssembly codec. Showing the record in the universal FHIR Bundle inspector.</p></div>`
     : "";
 
-  const html = `<header class="top">
-${badge}
-<h1 tabindex="-1">${esc(heading)}</h1>
-<p class="meta">${esc(ctx.label)}</p>
-</header>
+  const html = `${renderRecordHeader({ tags, title: heading, meta: ctx.label })}
+${patientBanner}
 ${notice}
 ${kpis}
 ${mixBlock}
 ${groups || `<section><p class="prose">This Bundle contains no entries.</p></section>`}`;
 
-  const safeName = (ctx.codecName ?? "fhir-bundle").replace(/[^a-z0-9_-]/gi, "-");
+  const safeName = slugifyId(ctx.codecName ?? "fhir-bundle", "fhir-bundle");
   return {
     html,
     hasDayPanel: false,

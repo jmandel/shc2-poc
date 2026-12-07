@@ -7,7 +7,21 @@
  * Observations (with fallback support for generic `DetectedIssue` alerts) into a severity-grouped
  * clinical decision support view and pharmacogene matrix table.
  */
-import { bundleResources, codingsOf, esc, pluginCssFor, profilesOf } from "./shared.ts";
+import {
+  bundleResources,
+  capFirst,
+  ccLabel,
+  codingsOf,
+  esc,
+  extractNotes,
+  fmtInt,
+  formatPersonName,
+  profilesOf,
+  qrCardKpiTile,
+  renderRecordHeader,
+  safeHttpUrl,
+  slugifyId,
+} from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 const PGX_OBS_CODES = new Set(["84413-4", "53040-2", "therapeutic-implication"]);
@@ -60,23 +74,6 @@ interface AlertItem {
   evidenceRefs: string[];
 }
 
-const countFmt = new Intl.NumberFormat("en-US");
-
-function fmtBytesShort(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
-  if (n >= 10_000) return `${Math.round(n / 1000)} KB`;
-  return `${countFmt.format(n)} B`;
-}
-
-function formatPersonName(resource: any): string {
-  const n = Array.isArray(resource?.name) ? resource.name[0] : null;
-  if (!n) return "";
-  if (n.text) return String(n.text);
-  const given = Array.isArray(n.given) ? n.given.filter(Boolean).join(" ") : "";
-  const family = n.family ? String(n.family) : "";
-  return [given, family].filter(Boolean).join(" ");
-}
-
 function findGeneComponent(obs: any): { gene: string; hgncId: string; hgncSymbol: string } {
   const comps = Array.isArray(obs?.component) ? obs.component : [];
   const gc = comps.find((c: any) =>
@@ -88,19 +85,6 @@ function findGeneComponent(obs: any): { gene: string; hgncId: string; hgncSymbol
   const hgncSymbol = c0?.display ? String(c0.display) : "";
   const gene = String(vcc?.text || hgncSymbol || obs?.id || "Gene");
   return { gene, hgncId, hgncSymbol };
-}
-
-function isSafeHttpUrl(url: string): boolean {
-  const trimmed = url.trim();
-  if (!trimmed) return false;
-  try {
-    const u = new URL(trimmed);
-    if (u.protocol !== "https:" && u.protocol !== "http:") return false;
-    if (u.username || u.password) return false;
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function parseBundle(bundle: any): {
@@ -169,7 +153,7 @@ function parseBundle(bundle: any): {
 
   for (const { fullUrl, obs } of genoList) {
     const { gene, hgncId, hgncSymbol } = findGeneComponent(obs);
-    const diplotype = String(obs.valueCodeableConcept?.text ?? obs.valueCodeableConcept?.coding?.[0]?.display ?? "—");
+    const diplotype = ccLabel(obs.valueCodeableConcept, "—");
     const row: GeneRow = {
       gene,
       hgncId,
@@ -212,7 +196,7 @@ function parseBundle(bundle: any): {
     if (fullUrl) byRef.set(fullUrl, row);
     if (obs.id) byRef.set(`Observation/${obs.id}`, row);
 
-    const phenoText = String(obs.valueCodeableConcept?.text ?? obs.valueCodeableConcept?.coding?.[0]?.display ?? "Indeterminate");
+    const phenoText = ccLabel(obs.valueCodeableConcept, "Indeterminate");
     row.phenotype = phenoText;
     row.phenotypeCode = String(obs.valueCodeableConcept?.coding?.[0]?.code ?? "");
 
@@ -269,7 +253,7 @@ function parseBundle(bundle: any): {
           drugs.push({ name, rxnorm });
         }
       } else if (cCodes.includes("therapeutic-implication")) {
-        const rawText = String(c?.valueCodeableConcept?.text ?? c?.valueCodeableConcept?.coding?.[0]?.display ?? "").trim();
+        const rawText = ccLabel(c?.valueCodeableConcept).trim();
         if (rawText) {
           const colonIdx = rawText.indexOf(": ");
           if (colonIdx > 0 && colonIdx < 80) {
@@ -287,13 +271,11 @@ function parseBundle(bundle: any): {
     }
 
     let guidelineUrl = "";
-    const notes = Array.isArray(r.note) ? r.note : [];
-    for (const n of notes) {
-      const txt = String(n?.text ?? "").trim();
-      if (!txt) continue;
+    for (const txt of extractNotes(r)) {
       if (!guidelineUrl) {
         const m = txt.match(/https?:\/\/\S+/i);
-        if (m && isSafeHttpUrl(m[0])) guidelineUrl = m[0].trim();
+        const safeUrl = m ? safeHttpUrl(m[0]) : "";
+        if (safeUrl) guidelineUrl = safeUrl;
       }
       if (!recommendation && txt.startsWith("Recommendation:")) {
         recommendation = txt
@@ -399,7 +381,7 @@ function parseBundle(bundle: any): {
       implication = implication.slice(colonIdx + 2).trim();
     }
 
-    const guidelineUrl = typeof r.reference === "string" && isSafeHttpUrl(r.reference) ? r.reference.trim() : "";
+    const guidelineUrl = typeof r.reference === "string" ? safeHttpUrl(r.reference) : "";
 
     const alert: AlertItem = {
       id: String(r.id ?? `alert-${alerts.length + 1}`),
@@ -419,11 +401,6 @@ function parseBundle(bundle: any): {
   return { patientName, patientBirthDate, labName, testDate, reportTitle, conclusion, genes, alerts };
 }
 
-function titleCaseDrug(name: string): string {
-  if (!name) return "";
-  return name.charAt(0).toUpperCase() + name.slice(1);
-}
-
 function renderAlertCard(a: AlertItem): string {
   const sevBadge = a.severity === "high"
     ? `<span class="pgx-sev pgx-sev-high">HIGH · AVOID / CONTRAINDICATED</span>`
@@ -432,7 +409,7 @@ function renderAlertCard(a: AlertItem): string {
     : `<span class="pgx-sev pgx-sev-low">LOW · MONITOR</span>`;
 
   const drugsHtml = a.drugs.length
-    ? a.drugs.map((d) => `<span class="pgx-drug-name">${esc(titleCaseDrug(d.name))}</span>${d.rxnorm ? ` <code class="pgx-rx">RxNorm:${esc(d.rxnorm)}</code>` : ""}`).join(" · ")
+    ? a.drugs.map((d) => `<span class="pgx-drug-name">${esc(capFirst(d.name))}</span>${d.rxnorm ? ` <code class="pgx-rx">RxNorm:${esc(d.rxnorm)}</code>` : ""}`).join(" · ")
     : `<span class="pgx-drug-name">Affected medication</span>`;
 
   const geneChip = `<span class="pgx-gene-chip">${esc(a.geneContext || a.geneLabel)}</span>`;
@@ -458,9 +435,9 @@ function renderAlertsSection(alerts: AlertItem[], geneCount: number): string {
   if (!alerts.length) {
     return `<section id="pgx-alerts">
 <h2>Actionable CPIC Drug-Gene Safety Alerts</h2>
-<div class="pgx-calm" role="status">
+<div class="callout-banner callout-ok pgx-calm" role="status">
   <span class="pgx-calm-badge">✓ ALL CLEAR</span>
-  <p><b>No high- or moderate-risk CPIC drug-gene interactions detected across all ${countFmt.format(geneCount)} tested ${geneCount === 1 ? "pharmacogene" : "pharmacogenes"}.</b> Standard guideline-based drug selection and dosing apply for all evaluated CPIC drug-gene pairs.</p>
+  <p><b>No high- or moderate-risk CPIC drug-gene interactions detected across all ${fmtInt(geneCount)} tested ${geneCount === 1 ? "pharmacogene" : "pharmacogenes"}.</b> Standard guideline-based drug selection and dosing apply for all evaluated CPIC drug-gene pairs.</p>
 </div>
 </section>`;
   }
@@ -493,10 +470,10 @@ function renderGeneMatrix(genes: GeneRow[]): string {
 
   const rows = genes.map((g) => {
     const phenoBadge = g.interpretation === "abnormal"
-      ? `<span class="pgx-pheno pgx-pheno-abn">▲ ${esc(g.phenotype)}</span>`
+      ? `<span class="pill pill-alert">▲ ${esc(g.phenotype)}</span>`
       : g.interpretation === "normal"
-      ? `<span class="pgx-pheno pgx-pheno-norm">✓ ${esc(g.phenotype)}</span>`
-      : `<span class="pgx-pheno pgx-pheno-ind">? ${esc(g.phenotype)}</span>`;
+      ? `<span class="pill pill-ok">✓ ${esc(g.phenotype)}</span>`
+      : `<span class="pill pill-derived">? ${esc(g.phenotype)}</span>`;
 
     let drugsCell = `<span class="pgx-none">None — standard dosing</span>`;
     if (g.alerts.length) {
@@ -508,7 +485,7 @@ function renderGeneMatrix(genes: GeneRow[]): string {
         a.drugs.map((d) => {
           const tagCls = a.severity === "high" ? "pgx-dtag-high" : a.severity === "moderate" ? "pgx-dtag-mod" : "pgx-dtag-low";
           const prefix = a.severity === "high" ? "HIGH" : a.severity === "moderate" ? "MOD" : "LOW";
-          return `<span class="pgx-dtag ${tagCls}"><b>${prefix}</b> ${esc(titleCaseDrug(d.name))}</span>`;
+          return `<span class="pgx-dtag ${tagCls}"><b>${prefix}</b> ${esc(capFirst(d.name))}</span>`;
         }),
       ).join(" ");
     }
@@ -531,17 +508,7 @@ function renderGeneMatrix(genes: GeneRow[]): string {
 }
 
 const CSS = `
-.pgx-meta-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); font-size: var(--fs-sm); color: var(--fg-2); }
-.pgx-meta-row strong { color: var(--fg-1); }
-.pgx-kpi-high { border-color: #b91c1c; background: #fef2f2; }
-.pgx-kpi-high .v { color: #991b1b; }
-.pgx-kpi-mod { border-color: #d97706; background: #fffbeb; }
-.pgx-kpi-mod .v { color: #92400e; }
-.pgx-kpi-ok { border-color: #0f766e; background: #f0fdfa; }
-.pgx-kpi-ok .v { color: #115e59; }
-.pgx-kpi-accent { border-color: var(--brand); background: var(--info-wash); }
-.pgx-kpi-accent .v { color: var(--brand-ink); }
-.pgx-calm { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-3); padding: var(--space-4); border: 1.5px solid #0f766e; border-left: 5px solid #0f766e; border-radius: var(--radius-md); background: #f0fdfa; color: var(--fg-1); margin: var(--space-3) 0; }
+.pgx-calm { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-3); }
 .pgx-calm p { margin: 0; max-width: 60ch; }
 .pgx-calm-badge { display: inline-block; padding: 2px 10px; border-radius: 12px; background: #115e59; color: #fff; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.04em; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 .pgx-group { margin: var(--space-4) 0 var(--space-5); }
@@ -571,12 +538,7 @@ const CSS = `
 .pgx-ref { margin: var(--space-2) 0 0; font-size: var(--fs-xs); }
 .pgx-gname { font-weight: 700; color: var(--fg-1); font-size: var(--fs-sm); white-space: nowrap; }
 .pgx-hgnc { font-size: var(--fs-xs); color: var(--fg-3); white-space: nowrap; }
-#pgx-genes table { width: 100%; }
 .pgx-dip { font-weight: 700; font-size: var(--fs-sm); padding: 2px 8px; background: var(--bg-alt); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--fg-1); white-space: nowrap; }
-.pgx-pheno { display: inline-block; padding: 2px 9px; border-radius: 12px; font-size: var(--fs-xs); font-weight: 650; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
-.pgx-pheno-abn { background: #fef2f2; color: #991b1b; border: 1.5px solid #dc2626; }
-.pgx-pheno-norm { background: #f0fdfa; color: #115e59; border: 1px solid #0f766e; }
-.pgx-pheno-ind { background: var(--bg-alt); color: var(--fg-2); border: 1px dashed var(--border-strong); }
 .pgx-none { font-size: var(--fs-xs); color: var(--fg-3); }
 .pgx-dtag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: var(--radius-sm); font-size: var(--fs-xs); line-height: 1.35; margin: 1px 3px 1px 0; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 .pgx-dtag b { font-size: 0.68rem; letter-spacing: 0.03em; }
@@ -592,34 +554,38 @@ export const renderPgxCpic: CodecRenderer = (ctx: RenderContext): RenderedView =
     ? `${patientName} — Pharmacogenomics Report`
     : reportTitle || "CPIC Pharmacogenomics Report";
 
-  const badge = `<p class="codec-head-tags"><span class="tag">Codec · ${esc(ctx.codecName ?? "pgx-cpic")}</span><span class="tag">CPIC Drug-Gene Safety</span></p>`;
-
   const metaParts: string[] = [];
   if (patientBirthDate) metaParts.push(`<span>DOB <strong>${esc(patientBirthDate)}</strong></span>`);
   if (testDate) metaParts.push(`<span>Test date <strong>${esc(testDate)}</strong></span>`);
   if (labName) metaParts.push(`<span>Laboratory <strong>${esc(labName)}</strong></span>`);
-  const metaRow = metaParts.length ? `<div class="pgx-meta-row">${metaParts.join("")}</div>` : "";
+  const metaRow = metaParts.length ? `<div class="rec-ident">${metaParts.join("")}</div>` : "";
+
+  const headerHtml = renderRecordHeader({
+    tags: [`Codec · ${ctx.codecName ?? "pgx-cpic"}`, "CPIC Drug-Gene Safety"],
+    title: heading,
+    subtitleHtml: metaRow,
+    meta: ctx.label,
+  });
 
   const highCount = alerts.filter((a) => a.severity === "high").length;
   const modCount = alerts.filter((a) => a.severity === "moderate").length;
   const lowCount = alerts.filter((a) => a.severity === "low").length;
   const abnormalGenes = genes.filter((g) => g.interpretation === "abnormal").length;
-  const ratio = ctx.cardBytes && ctx.cardBytes > 0 ? Math.max(1, Math.round(ctx.bundleBytes / ctx.cardBytes)) : null;
 
   const kpis = `<div class="kpi-strip" id="summary">
 <div class="kpi-tile">
   <span class="k">Genes tested</span>
-  <span class="v">${countFmt.format(genes.length)}</span>
+  <span class="v">${fmtInt(genes.length)}</span>
   <span class="d">${abnormalGenes > 0 ? `${abnormalGenes} actionable · ${genes.length - abnormalGenes} baseline` : "All normal / baseline"}</span>
 </div>
-<div class="kpi-tile${highCount > 0 ? " pgx-kpi-high" : " pgx-kpi-ok"}">
+<div class="kpi-tile${highCount > 0 ? " kpi-alert" : " kpi-ok"}">
   <span class="k">High-risk alerts</span>
-  <span class="v">${countFmt.format(highCount)}</span>
+  <span class="v">${fmtInt(highCount)}</span>
   <span class="d">${highCount > 0 ? "Avoid / contraindicated" : "None detected"}</span>
 </div>
-<div class="kpi-tile${modCount > 0 ? " pgx-kpi-mod" : ""}">
+<div class="kpi-tile${modCount > 0 ? " kpi-warn" : ""}">
   <span class="k">Moderate alerts</span>
-  <span class="v">${countFmt.format(modCount)}</span>
+  <span class="v">${fmtInt(modCount)}</span>
   <span class="d">${modCount > 0 ? "Dose adjust / alternative" : "None detected"}${lowCount > 0 ? ` · ${lowCount} low` : ""}</span>
 </div>
 <div class="kpi-tile">
@@ -627,38 +593,28 @@ export const renderPgxCpic: CodecRenderer = (ctx: RenderContext): RenderedView =
   <span class="v" style="font-size:var(--fs-md)">${esc(testDate || "—")}</span>
   <span class="d">${esc(labName || "Clinical Genomics Lab")}</span>
 </div>
-${ctx.cardBytes != null ? `<div class="kpi-tile pgx-kpi-accent">
-  <span class="k">QR card size</span>
-  <span class="v">${countFmt.format(ctx.cardBytes)} B</span>
-  <span class="d">${ctx.qrVersion ? `Version ${ctx.qrVersion}-L · ` : ""}${ratio ? `~${countFmt.format(ratio)}× expansion (${fmtBytesShort(ctx.bundleBytes)} FHIR)` : fmtBytesShort(ctx.bundleBytes)}</span>
-</div>` : ""}
+${qrCardKpiTile(ctx)}
 </div>`;
 
   const conclusionBlock = conclusion
     ? `<div class="notice"><p><b>Diagnostic report summary:</b> ${esc(conclusion)}</p></div>`
     : "";
 
-  const html = `<header class="top">
-${badge}
-<h1 tabindex="-1">${esc(heading)}</h1>
-${metaRow}
-<p class="meta">${esc(ctx.label)}</p>
-</header>
-${pluginCssFor({ id: "pgx-cpic", css: CSS })}
+  const html = `${headerHtml}
 ${kpis}
 ${renderAlertsSection(alerts, genes.length)}
 ${renderGeneMatrix(genes)}
 ${conclusionBlock}`;
 
-  const slug = patientName ? patientName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") : "panel";
+  const slug = slugifyId(patientName, "panel");
   return {
     html,
     hasDayPanel: false,
     shareCaption: {
       caption: `CPIC Pharmacogenomics Panel (${genes.length} genes${alerts.length ? `, ${alerts.length} alerts` : ", all normal"})`,
-      filename: `pgx-cpic-${slug || "panel"}-qr.png`,
+      filename: `pgx-cpic-${slug}-qr.png`,
     },
-    downloadName: `pgx-cpic-${slug || "panel"}.fhir.json`,
+    downloadName: `pgx-cpic-${slug}.fhir.json`,
   };
 };
 

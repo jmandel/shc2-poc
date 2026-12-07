@@ -6,9 +6,42 @@
  * Pachymetry CCT Observations (LOINC 79825-6 / 79826-4), lateralized per-visit Observations
  * (IOP, Best-Corrected & Uncorrected LogMAR VA + derived Snellen component, Vertical C/D ratio,
  * Visual Field MD/PSD, and OCT RNFL thickness), plus optional active VisionPrescription resources
- * and Pupillary Distance Observations (LOINC 79886-8).
+ * and Pupillary Distance Observations (LOINC 8639-7 / 79886-8).
  */
-import { bundleResources, codingsOf, esc, fmtDate, pluginCssFor, profilesOf } from "./shared.ts";
+import {
+  bundleResources,
+  capFirst,
+  ccLabel,
+  codingsOf,
+  computeAge,
+  esc,
+  extractNotes,
+  extractNpi,
+  extractPhone,
+  fmtDate,
+  fmtDateRange,
+  formatObsValue,
+  formatPersonName,
+  hasCode,
+  indexBundle,
+  isCodecDerived,
+  isFiniteNum,
+  MONTHS,
+  profilesOf,
+  qrCardKpiTile,
+  renderRecordHeader,
+  safeTelHref,
+} from "./shared.ts";
+import {
+  fmtPdInline,
+  parsePupillaryDistance,
+  parseVisionPrescriptions,
+  renderContactsTable,
+  renderDispensingNotes,
+  renderGlassesTable,
+  type ParsedVisionRx,
+  type PdInfo,
+} from "./vision-rx-shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 /* ---------- Pure FHIR Bundle scorer (zero codec internals) ---------- */
@@ -33,8 +66,7 @@ export function scoreEyeExam(bundle: any): number {
   let hasExamProfile = false;
   let hasNonRxExamContent = false;
   for (const r of bundleResources(bundle)) {
-    const profs = profilesOf(r);
-    if (profs.some((p) => p.includes("eye-exam") || p.includes("ophthalmology"))) {
+    if (profilesOf(r).some((p) => p.includes("eye-exam") || p.includes("ophthalmology"))) {
       hasExamProfile = true;
     }
     if (r.resourceType === "Observation") {
@@ -51,9 +83,8 @@ export function scoreEyeExam(bundle: any): number {
         }
       }
     } else if (r.resourceType === "Goal") {
-      const targets = Array.isArray(r.target) ? r.target : [];
-      for (const t of targets) {
-        if (codingsOf(t?.measure).some((c) => c.code === "79892-6" || c.code === "79893-4")) {
+      for (const t of Array.isArray(r.target) ? r.target : []) {
+        if (hasCode(t?.measure, "79892-6") || hasCode(t?.measure, "79893-4")) {
           hasNonRxExamContent = true;
           score = Math.max(score, 95);
         }
@@ -66,14 +97,7 @@ export function scoreEyeExam(bundle: any): number {
   return score;
 }
 
-/* ---------- Helpers ---------- */
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const numFmt = new Intl.NumberFormat("en-US");
-
-function isFiniteNum(v: unknown): v is number {
-  return typeof v === "number" && Number.isFinite(v);
-}
+/* ---------- Domain Formatting Helpers ---------- */
 
 function fmtNum(v: number, digits = 1): string {
   if (!Number.isFinite(v)) return "—";
@@ -87,47 +111,11 @@ function fmtSigned(v: number, digits = 1): string {
   return `${clean > 0 ? "+" : ""}${clean.toFixed(digits)}`;
 }
 
-function fmtShortDate(iso?: string): string {
+/** Compact `Mon 'YY` label for multi-year longitudinal glaucoma chart axes. */
+function fmtMonthYear(iso?: string): string {
   if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return iso ?? "";
   const m = MONTHS[Number(iso.slice(5, 7)) - 1] ?? iso.slice(5, 7);
   return `${m} '${iso.slice(2, 4)}`;
-}
-
-function computeAge(birthDate?: string, refDate?: string): number | null {
-  if (!birthDate || !/^\d{4}-\d{2}-\d{2}/.test(birthDate)) return null;
-  const ref = refDate && /^\d{4}-\d{2}-\d{2}/.test(refDate) ? refDate.slice(0, 10) : new Date().toISOString().slice(0, 10);
-  const y = Number(ref.slice(0, 4)) - Number(birthDate.slice(0, 4));
-  const age = ref.slice(5, 10) >= birthDate.slice(5, 10) ? y : y - 1;
-  return age >= 0 && age < 150 ? age : null;
-}
-
-function formatPersonName(r: any): string {
-  const n = Array.isArray(r?.name) ? r.name[0] : null;
-  if (!n) return "";
-  if (n.text) return String(n.text);
-  const given = Array.isArray(n.given) ? n.given.filter(Boolean).join(" ") : "";
-  const family = n.family ? String(n.family) : "";
-  return [given, family].filter(Boolean).join(" ");
-}
-
-function sanitizeTelHref(phone: string): string | null {
-  const cleaned = phone.trim();
-  if (!cleaned) return null;
-  const href = `tel:${cleaned}`;
-  return /^tel:[+\d().\s-]+$/.test(href) ? href : null;
-}
-
-function fmtBytesShort(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
-  if (n >= 10_000) return `${(n / 1000).toFixed(1)} KB`;
-  return `${numFmt.format(n)} B`;
-}
-
-function isCodecDerived(r: any): boolean {
-  const tags: any[] = Array.isArray(r?.meta?.tag) ? r.meta.tag : [];
-  return tags.some(
-    (t) => t?.code === "codec-derived" && String(t?.system ?? "").includes("lab.smarthealth.cards/CodeSystem/"),
-  );
 }
 
 /* ---------- Domain Model & Parser ---------- */
@@ -176,45 +164,6 @@ interface ExtraFinding {
   side: string;
 }
 
-interface EyeRxPrism {
-  amount: number;
-  base: string;
-}
-
-interface EyeRxLensSpec {
-  product: "lens" | "contact";
-  eye: "right" | "left";
-  sphere?: number;
-  cylinder?: number;
-  axis?: number;
-  add?: number;
-  prism: EyeRxPrism[];
-  power?: number;
-  backCurve?: number;
-  diameter?: number;
-  durationValue?: number;
-  durationUnit?: string;
-  color?: string;
-  brand?: string;
-  notes: string[];
-}
-
-interface EyeRxGroup {
-  status: string;
-  dateWritten?: string;
-  expires?: string;
-  prescriberName?: string;
-  prescriberNpi?: string;
-  glasses: EyeRxLensSpec[];
-  contacts: EyeRxLensSpec[];
-}
-
-interface EyePdInfo {
-  binocularMm?: number;
-  rightMm?: number;
-  leftMm?: number;
-}
-
 interface EyeExamModel {
   patient: { name: string; birthDate: string; gender: string };
   practitioner: { name: string; npi: string; phone: string };
@@ -224,8 +173,8 @@ interface EyeExamModel {
   targetIop: { od: number | null; os: number | null };
   pachymetry: { od: number | null; os: number | null };
   visits: VisitRow[];
-  visionPrescriptions: EyeRxGroup[];
-  pd: EyePdInfo | null;
+  visionPrescriptions: ParsedVisionRx[];
+  pd: PdInfo | null;
   extraFindings: ExtraFinding[];
   tonometryMethods: string[];
   hasDerivedSnellen: boolean;
@@ -246,9 +195,8 @@ function inferSide(obs: any): EyeSide | null {
 }
 
 function extractSnellen(obs: any): { snellen: string | null; derived: boolean } {
-  const comps = Array.isArray(obs?.component) ? obs.component : [];
-  for (const comp of comps) {
-    const label = String(comp?.code?.text ?? comp?.code?.coding?.[0]?.display ?? "").toLowerCase();
+  for (const comp of Array.isArray(obs?.component) ? obs.component : []) {
+    const label = ccLabel(comp?.code).toLowerCase();
     if (label.includes("snellen") && comp?.valueString) {
       return { snellen: String(comp.valueString), derived: label.includes("derived") };
     }
@@ -257,18 +205,8 @@ function extractSnellen(obs: any): { snellen: string | null; derived: boolean } 
 }
 
 function parseEyeExamBundle(bundle: any): EyeExamModel {
-  const entries: any[] = Array.isArray(bundle?.entry) ? bundle.entry : [];
   const resources = bundleResources(bundle);
-  const byRef = new Map<string, any>();
-  for (const e of entries) {
-    const r = e?.resource;
-    if (!r || typeof r !== "object") continue;
-    if (typeof e.fullUrl === "string") byRef.set(e.fullUrl, r);
-    if (typeof r.id === "string" && typeof r.resourceType === "string") {
-      byRef.set(`${r.resourceType}/${r.id}`, r);
-      byRef.set(`resource:${r.id}`, r);
-    }
-  }
+  const idx = indexBundle(bundle);
 
   const model: EyeExamModel = {
     patient: { name: "", birthDate: "", gender: "" },
@@ -279,8 +217,8 @@ function parseEyeExamBundle(bundle: any): EyeExamModel {
     targetIop: { od: null, os: null },
     pachymetry: { od: null, os: null },
     visits: [],
-    visionPrescriptions: [],
-    pd: null,
+    visionPrescriptions: parseVisionPrescriptions(bundle, idx),
+    pd: parsePupillaryDistance(bundle),
     extraFindings: [],
     tonometryMethods: [],
     hasDerivedSnellen: false,
@@ -294,20 +232,13 @@ function parseEyeExamBundle(bundle: any): EyeExamModel {
     const raw = effective ? String(effective) : "undated";
     const date = /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : raw;
     const timeMatch = /T(\d{2}:\d{2})/.exec(raw);
-    const key = raw;
-    let v = visitMap.get(key);
+    let v = visitMap.get(raw);
     if (!v) {
-      v = { key, date, time: timeMatch ? timeMatch[1] : undefined, od: {}, os: {}, notes: [] };
-      visitMap.set(key, v);
+      v = { key: raw, date, time: timeMatch ? timeMatch[1] : undefined, od: {}, os: {}, notes: [] };
+      visitMap.set(raw, v);
     }
     return v;
   }
-
-  const extractNpi = (prac: any): string => {
-    const ids = Array.isArray(prac?.identifier) ? prac.identifier : [];
-    const npi = ids.find((id: any) => String(id?.system ?? "").includes("us-npi") && id?.value)?.value;
-    return npi ? String(npi) : "";
-  };
 
   for (const r of resources) {
     if (isCodecDerived(r)) model.derivedResourceCount++;
@@ -321,16 +252,16 @@ function parseEyeExamBundle(bundle: any): EyeExamModel {
         model.practitioner.name = formatPersonName(r);
         const npi = extractNpi(r);
         if (npi) model.practitioner.npi = npi;
-        const tel = Array.isArray(r.telecom) ? r.telecom.find((t: any) => t?.system === "phone" && t?.value)?.value : null;
-        if (tel) model.practitioner.phone = String(tel);
+        const tel = extractPhone(r);
+        if (tel) model.practitioner.phone = tel;
       }
     } else if (r.resourceType === "Organization") {
       if (r.name && !model.organization.name) model.organization.name = String(r.name);
-      const tel = Array.isArray(r.telecom) ? r.telecom.find((t: any) => t?.system === "phone" && t?.value)?.value : null;
-      if (tel && !model.organization.phone) model.organization.phone = String(tel);
+      const tel = extractPhone(r);
+      if (tel && !model.organization.phone) model.organization.phone = tel;
     } else if (r.resourceType === "Condition") {
       const c0 = codingsOf(r.code)[0];
-      const display = String(r.code?.text || c0?.display || c0?.code || "Ophthalmic condition");
+      const display = ccLabel(r.code, "Ophthalmic condition");
       const ver = codingsOf(r.verificationStatus)[0]?.code ?? "";
       const clin = codingsOf(r.clinicalStatus)[0]?.code ?? "";
       if (!model.diagnosis) {
@@ -344,11 +275,10 @@ function parseEyeExamBundle(bundle: any): EyeExamModel {
         };
       }
     } else if (r.resourceType === "MedicationStatement") {
-      const text = String(r.medicationCodeableConcept?.text || codingsOf(r.medicationCodeableConcept)[0]?.display || "");
+      const text = ccLabel(r.medicationCodeableConcept);
       if (text) model.dropRegimens.push(text);
     } else if (r.resourceType === "Goal") {
-      const targets = Array.isArray(r.target) ? r.target : [];
-      for (const t of targets) {
+      for (const t of Array.isArray(r.target) ? r.target : []) {
         const codes = new Set(codingsOf(t?.measure).map((c) => c.code));
         const val = t?.detailRange?.high?.value ?? t?.detailQuantity?.value;
         if (!isFiniteNum(val)) continue;
@@ -359,105 +289,13 @@ function parseEyeExamBundle(bundle: any): EyeExamModel {
           model.targetIop.os = val;
         }
       }
-    } else if (r.resourceType === "VisionPrescription") {
-      const expExt = Array.isArray(r.extension)
-        ? r.extension.find(
-            (e: any) =>
-              typeof e?.url === "string" &&
-              (e.url.toLowerCase().includes("expiration") || e.url.toLowerCase().includes("expires")),
-          )
-        : null;
-      const expires =
-        typeof expExt?.valueDate === "string"
-          ? expExt.valueDate
-          : typeof expExt?.valueDateTime === "string"
-            ? expExt.valueDateTime.slice(0, 10)
-            : undefined;
-      const dateWritten =
-        typeof r.dateWritten === "string" ? r.dateWritten : typeof r.created === "string" ? r.created : undefined;
-      const prescriberRef = typeof r.prescriber?.reference === "string" ? r.prescriber.reference : undefined;
-      const prac = prescriberRef ? byRef.get(prescriberRef) : null;
-      const prescriberName =
-        (prac?.resourceType === "Practitioner" ? formatPersonName(prac) : "") ||
-        (typeof r.prescriber?.display === "string" ? r.prescriber.display.trim() : "") ||
-        undefined;
-      const prescriberNpi = (prac?.resourceType === "Practitioner" ? extractNpi(prac) : "") || undefined;
-
-      const glasses: EyeRxLensSpec[] = [];
-      const contacts: EyeRxLensSpec[] = [];
-      const rawSpecs: any[] = Array.isArray(r.lensSpecification) ? r.lensSpecification : [];
-      for (const s of rawSpecs) {
-        const code = String(s?.product?.coding?.[0]?.code ?? s?.product?.text ?? "lens").toLowerCase();
-        const product: "lens" | "contact" = code.includes("contact") ? "contact" : "lens";
-        const eye: "right" | "left" = String(s?.eye ?? "right").toLowerCase() === "left" ? "left" : "right";
-        const prism: EyeRxPrism[] = Array.isArray(s?.prism)
-          ? s.prism
-              .filter((p: any) => typeof p?.amount === "number" && typeof p?.base === "string")
-              .map((p: any) => ({ amount: p.amount, base: p.base }))
-          : [];
-        const notes: string[] = Array.isArray(s?.note)
-          ? s.note.map((n: any) => (typeof n?.text === "string" ? n.text.trim() : "")).filter(Boolean)
-          : [];
-        const spec: EyeRxLensSpec = {
-          product,
-          eye,
-          sphere: isFiniteNum(s?.sphere) ? s.sphere : undefined,
-          cylinder: isFiniteNum(s?.cylinder) ? s.cylinder : undefined,
-          axis: isFiniteNum(s?.axis) ? s.axis : undefined,
-          add: isFiniteNum(s?.add) ? s.add : undefined,
-          prism,
-          power: isFiniteNum(s?.power) ? s.power : undefined,
-          backCurve: isFiniteNum(s?.backCurve) ? s.backCurve : undefined,
-          diameter: isFiniteNum(s?.diameter) ? s.diameter : undefined,
-          durationValue: isFiniteNum(s?.duration?.value) ? s.duration.value : undefined,
-          durationUnit:
-            typeof s?.duration?.code === "string"
-              ? s.duration.code
-              : typeof s?.duration?.unit === "string"
-                ? s.duration.unit
-                : undefined,
-          color: typeof s?.color === "string" ? s.color.trim() : undefined,
-          brand: typeof s?.brand === "string" ? s.brand.trim() : undefined,
-          notes,
-        };
-        if (product === "contact") contacts.push(spec);
-        else glasses.push(spec);
-      }
-      const sortEye = (a: EyeRxLensSpec, b: EyeRxLensSpec) => (a.eye === b.eye ? 0 : a.eye === "right" ? -1 : 1);
-      glasses.sort(sortEye);
-      contacts.sort(sortEye);
-
-      model.visionPrescriptions.push({
-        status: typeof r.status === "string" ? r.status : "active",
-        dateWritten,
-        expires,
-        prescriberName,
-        prescriberNpi,
-        glasses,
-        contacts,
-      });
     } else if (r.resourceType === "Observation") {
       const codes = codingsOf(r.code);
       const codeSet = new Set(codes.map((c) => c.code));
+      if (codeSet.has("8639-7") || codeSet.has("79886-8")) continue; // parsed via parsePupillaryDistance
+
       const val = r.valueQuantity?.value;
       const side = inferSide(r);
-
-      // Pupillary Distance (LOINC 8639-7; fallback 79886-8)
-      if (codeSet.has("8639-7") || codeSet.has("79886-8")) {
-        const info: EyePdInfo = model.pd ?? {};
-        if (isFiniteNum(val)) info.binocularMm = val;
-        if (Array.isArray(r.component)) {
-          for (const c of r.component) {
-            const label = String(c?.code?.text ?? c?.code?.coding?.[0]?.display ?? "").toLowerCase();
-            const cv = c?.valueQuantity?.value;
-            if (!isFiniteNum(cv)) continue;
-            if (label.includes("right") || /\bod\b/.test(label)) info.rightMm = cv;
-            else if (label.includes("left") || /\bos\b/.test(label)) info.leftMm = cv;
-          }
-        }
-        if (info.binocularMm != null || info.rightMm != null || info.leftMm != null) model.pd = info;
-        continue;
-      }
 
       // Pachymetry (CCT)
       if (codeSet.has("79825-6") || codeSet.has("79826-4")) {
@@ -477,13 +315,10 @@ function parseEyeExamBundle(bundle: any): EyeExamModel {
         codeSet.has("oct-rnfl-avg-thickness");
 
       if (!isKnownVisitMetric || !side || !isFiniteNum(val)) {
-        const label = String(r.code?.text || codes[0]?.display || (codes[0]?.code ? `${codes[0].system}:${codes[0].code}` : "Observation"));
-        const valStr = isFiniteNum(val)
-          ? `${val}${r.valueQuantity?.unit ? ` ${r.valueQuantity.unit}` : ""}`
-          : String(r.valueString ?? r.valueCodeableConcept?.text ?? codingsOf(r.valueCodeableConcept)[0]?.display ?? "Not recorded");
+        const label = ccLabel(r.code, codes[0]?.code ? `${codes[0].system}:${codes[0].code}` : "Observation");
         model.extraFindings.push({
           label,
-          value: valStr,
+          value: formatObsValue(r) || "Not recorded",
           date: r.effectiveDateTime ? String(r.effectiveDateTime).slice(0, 10) : "Not recorded",
           side: side ?? "—",
         });
@@ -493,18 +328,16 @@ function parseEyeExamBundle(bundle: any): EyeExamModel {
       const visit = getVisit(r.effectiveDateTime);
       const eye = side === "OD" ? visit.od : visit.os;
 
-      if (Array.isArray(r.note)) {
-        for (const n of r.note) {
-          if (n?.text && !visit.notes.includes(String(n.text))) visit.notes.push(String(n.text));
-        }
+      for (const txt of extractNotes(r)) {
+        if (!visit.notes.includes(txt)) visit.notes.push(txt);
       }
 
       if (codeSet.has("79892-6") || codeSet.has("79893-4") || codeSet.has("41633001")) {
         eye.iop = val;
-        const mDisp = codingsOf(r.method)[0]?.display || r.method?.text || "";
+        const mDisp = ccLabel(r.method);
         if (mDisp) {
-          eye.iopMethod = String(mDisp);
-          methodsSet.add(String(mDisp));
+          eye.iopMethod = mDisp;
+          methodsSet.add(mDisp);
         }
       } else if (codeSet.has("79880-1") || codeSet.has("79881-9")) {
         const sn = extractSnellen(r);
@@ -533,11 +366,11 @@ function parseEyeExamBundle(bundle: any): EyeExamModel {
 
 /* ---------- Clinical Formatting & SVG Charts ---------- */
 
-function classifyCct(um: number | null): { label: string; tone: string } {
-  if (um == null) return { label: "Not recorded", tone: "neu" };
-  if (um < 520) return { label: "Thin (<520 µm)", tone: "caut" };
-  if (um <= 565) return { label: "Average (520–565 µm)", tone: "ok" };
-  return { label: "Thick (>565 µm)", tone: "neu" };
+function classifyCct(um: number | null): { label: string; pillClass: string } {
+  if (um == null) return { label: "Not recorded", pillClass: "pill" };
+  if (um < 520) return { label: "Thin (<520 µm)", pillClass: "pill pill-warn" };
+  if (um <= 565) return { label: "Average (520–565 µm)", pillClass: "pill pill-ok" };
+  return { label: "Thick (>565 µm)", pillClass: "pill" };
 }
 
 function fmtVaCell(va?: VaReading): string {
@@ -704,20 +537,19 @@ function buildIopSvg(model: EyeExamModel): string {
   const step = Math.max(1, Math.ceil(pts.length / 6));
   for (let i = 0; i < pts.length; i++) {
     if (i !== 0 && i !== pts.length - 1 && i % step !== 0) continue;
-    // Skip penultimate label if too close to last
     if (i !== pts.length - 1 && pts.length > 2 && Math.abs(xOf(pts.length - 1) - xOf(i)) < 44) continue;
     const x = xOf(i);
     xLabelsSvg += `<line x1="${x.toFixed(1)}" y1="${pad.t + plotH}" x2="${x.toFixed(1)}" y2="${pad.t + plotH + 5}" stroke="#CBD2D9" stroke-width="1"/>`;
-    xLabelsSvg += `<text x="${x.toFixed(1)}" y="${pad.t + plotH + 19}" text-anchor="middle" font-size="10.5" fill="#4B5563" font-family="var(--font-sans)">${esc(fmtShortDate(pts[i]!.date))}</text>`;
+    xLabelsSvg += `<text x="${x.toFixed(1)}" y="${pad.t + plotH + 19}" text-anchor="middle" font-size="10.5" fill="#4B5563" font-family="var(--font-sans)">${esc(fmtMonthYear(pts[i]!.date))}</text>`;
   }
 
   const last = pts[pts.length - 1]!;
   const aria = `Bilateral intraocular pressure trajectory across ${pts.length} exam${pts.length === 1 ? "" : "s"} (${pts[0]!.date} to ${last.date}). Latest IOP: OD ${last.od.iop != null ? fmtNum(last.od.iop, 1) : "not recorded"} mmHg, OS ${last.os.iop != null ? fmtNum(last.os.iop, 1) : "not recorded"} mmHg.`;
 
-  return `<figure class="eye-chart">
-<figcaption>
+  return `<figure class="viz-card eye-chart">
+<figcaption class="viz-head">
   <strong>Intraocular Pressure (IOP) Trajectory — OD vs OS</strong>
-  <span class="eye-legend">
+  <span class="viz-legend" style="margin-top:0">
     <span class="eye-lg"><i class="eye-lg-od"></i>OD (Right · solid ●)</span>
     <span class="eye-lg"><i class="eye-lg-os"></i>OS (Left · dashed ◆)</span>
     <span class="eye-lg"><i class="eye-lg-over"></i>Hollow marker = above target / &gt;21 mmHg</span>
@@ -815,12 +647,12 @@ function buildStructureFunctionSvg(model: EyeExamModel): string {
       }
     }
 
-    const firstLbl = fmtShortDate(pts[0]!.date);
-    const lastLbl = fmtShortDate(pts[pts.length - 1]!.date);
+    const firstLbl = fmtMonthYear(pts[0]!.date);
+    const lastLbl = fmtMonthYear(pts[pts.length - 1]!.date);
     const aria = `${title} (${unit}) trend across ${pts.length} visits from ${firstLbl} to ${lastLbl}.`;
 
-    return `<div class="eye-mini-card">
-      <div class="eye-mini-head"><strong>${esc(title)}</strong><span class="mono">${esc(unit)}</span></div>
+    return `<div class="viz-card eye-mini-card">
+      <div class="viz-head eye-mini-head"><strong>${esc(title)}</strong><span class="mono">${esc(unit)}</span></div>
       <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">
         <rect x="0" y="0" width="${W}" height="${H}" fill="#FFFFFF"/>
         ${grid}
@@ -846,61 +678,10 @@ function buildStructureFunctionSvg(model: EyeExamModel): string {
 
 /* ---------- Active Vision Prescriptions Section ---------- */
 
-function fmtDiopter(v?: number): string {
-  if (v == null || !Number.isFinite(v)) return "—";
-  if (Math.abs(v) < 0.001) return "PLANO";
-  return `${v > 0 ? "+" : ""}${v.toFixed(2)}`;
-}
-
-function fmtAdd(v?: number): string {
-  if (v == null || !Number.isFinite(v)) return "—";
-  return `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
-}
-
-function fmtAxis(v?: number): string {
-  if (v == null || !Number.isFinite(v)) return "—";
-  return `${String(Math.round(v)).padStart(3, "0")}°`;
-}
-
-function fmtPrismList(prisms: EyeRxPrism[]): string {
-  if (!prisms.length) return "—";
-  return prisms
-    .map((p) => {
-      const b = p.base.toLowerCase();
-      const abbr = b === "up" ? "BU" : b === "down" ? "BD" : b === "in" ? "BI" : b === "out" ? "BO" : p.base.toUpperCase();
-      return `${p.amount.toFixed(2)}Δ ${abbr}`;
-    })
-    .join(" · ");
-}
-
-function fmtRxDuration(val?: number, unit?: string): string {
-  if (val == null) return "";
-  const u = (unit ?? "").toLowerCase();
-  if (val === 1 && (u === "d" || u === "day")) return "Daily (1 d)";
-  if ((val === 14 && u === "d") || (val === 2 && u === "wk")) return "Biweekly (2 wk)";
-  if (val === 1 && (u === "mo" || u === "month")) return "Monthly (1 mo)";
-  if (u === "d") return `${val} day${val === 1 ? "" : "s"}`;
-  if (u === "wk") return `${val} wk`;
-  if (u === "mo") return `${val} mo`;
-  return `${val} ${unit ?? ""}`.trim();
-}
-
-function fmtPdLabel(pd: EyePdInfo | null): string {
-  if (!pd) return "";
-  if (pd.rightMm != null && pd.leftMm != null) {
-    const sum = pd.binocularMm ?? pd.rightMm + pd.leftMm;
-    return `OD ${pd.rightMm.toFixed(1)} / OS ${pd.leftMm.toFixed(1)} mm (total ${sum.toFixed(1)} mm)`;
-  }
-  if (pd.binocularMm != null) return `${pd.binocularMm.toFixed(1)} mm (binocular)`;
-  if (pd.rightMm != null) return `OD ${pd.rightMm.toFixed(1)} mm`;
-  if (pd.leftMm != null) return `OS ${pd.leftMm.toFixed(1)} mm`;
-  return "";
-}
-
 function buildVisionRxSection(model: EyeExamModel): string {
   if (model.visionPrescriptions.length === 0) return "";
 
-  const pdText = fmtPdLabel(model.pd);
+  const pdText = fmtPdInline(model.pd);
 
   const cards = model.visionPrescriptions.map((rx) => {
     const productTitle =
@@ -923,93 +704,18 @@ function buildVisionRxSection(model: EyeExamModel): string {
     }
 
     const tables: string[] = [];
-    if (rx.glasses.length > 0) {
-      const hasAdd = rx.glasses.some((s) => s.add != null);
-      const hasPrism = rx.glasses.some((s) => s.prism.length > 0);
-      const rows = rx.glasses
-        .map(
-          (s) => `<tr>
-  <th scope="row">${s.eye === "right" ? "OD (Right)" : "OS (Left)"}</th>
-  <td data-label="Sphere" class="mono eye-rx-pwr">${esc(fmtDiopter(s.sphere))}</td>
-  <td data-label="Cylinder" class="mono">${esc(fmtDiopter(s.cylinder))}</td>
-  <td data-label="Axis" class="mono">${esc(fmtAxis(s.axis))}</td>
-  ${hasAdd ? `<td data-label="Add" class="mono">${esc(fmtAdd(s.add))}</td>` : ""}
-  ${hasPrism ? `<td data-label="Prism" class="mono">${esc(fmtPrismList(s.prism))}</td>` : ""}
-</tr>`,
-        )
-        .join("\n");
-      tables.push(`<div class="tablewrap stacks"><table>
-<thead><tr>
-  <th>Eye</th>
-  <th>Sphere</th>
-  <th>Cylinder</th>
-  <th>Axis</th>
-  ${hasAdd ? "<th>Add</th>" : ""}
-  ${hasPrism ? "<th>Prism</th>" : ""}
-</tr></thead>
-<tbody>${rows}</tbody>
-</table></div>`);
-    }
-
-    if (rx.contacts.length > 0) {
-      const hasCyl = rx.contacts.some((s) => s.cylinder != null || s.axis != null);
-      const hasAdd = rx.contacts.some((s) => s.add != null);
-      const hasPrism = rx.contacts.some((s) => s.prism.length > 0);
-      const rows = rx.contacts
-        .map((s) => {
-          const mainPwr = s.power ?? s.sphere;
-          const details = [s.brand, fmtRxDuration(s.durationValue, s.durationUnit), s.color ? `Tint: ${s.color}` : ""].filter(Boolean);
-          return `<tr>
-  <th scope="row">${s.eye === "right" ? "OD (Right)" : "OS (Left)"}</th>
-  <td data-label="Power / SPH" class="mono eye-rx-pwr">${esc(fmtDiopter(mainPwr))}</td>
-  ${hasCyl ? `<td data-label="Cylinder" class="mono">${esc(fmtDiopter(s.cylinder))}</td><td data-label="Axis" class="mono">${esc(fmtAxis(s.axis))}</td>` : ""}
-  ${hasAdd ? `<td data-label="Add" class="mono">${esc(fmtAdd(s.add))}</td>` : ""}
-  ${hasPrism ? `<td data-label="Prism" class="mono">${esc(fmtPrismList(s.prism))}</td>` : ""}
-  <td data-label="BC" class="mono">${s.backCurve != null ? `${s.backCurve.toFixed(2)} mm` : "—"}</td>
-  <td data-label="DIA" class="mono">${s.diameter != null ? `${s.diameter.toFixed(1)} mm` : "—"}</td>
-  <td data-label="Brand &amp; Schedule">${esc(details.join(" · ") || "—")}</td>
-</tr>`;
-        })
-        .join("\n");
-      tables.push(`<div class="tablewrap stacks"><table>
-<thead><tr>
-  <th>Eye</th>
-  <th>Power / SPH</th>
-  ${hasCyl ? "<th>Cylinder</th><th>Axis</th>" : ""}
-  ${hasAdd ? "<th>Add</th>" : ""}
-  ${hasPrism ? "<th>Prism</th>" : ""}
-  <th>BC</th>
-  <th>DIA</th>
-  <th>Brand &amp; Schedule</th>
-</tr></thead>
-<tbody>${rows}</tbody>
-</table></div>`);
-    }
-
-    // Collect dispensing notes (deduplicated when OD == OS)
-    const noteItems: string[] = [];
-    for (const [grp, label] of [
-      [rx.glasses, "Eyeglasses"],
-      [rx.contacts, "Contacts"],
-    ] as const) {
-      const odN = grp.find((s) => s.eye === "right")?.notes.join("; ") ?? "";
-      const osN = grp.find((s) => s.eye === "left")?.notes.join("; ") ?? "";
-      if (odN && osN && odN === osN) {
-        noteItems.push(`<span><strong>${label} notes:</strong> ${esc(odN)}</span>`);
-      } else {
-        if (odN) noteItems.push(`<span><strong>${label} OD:</strong> ${esc(odN)}</span>`);
-        if (osN) noteItems.push(`<span><strong>${label} OS:</strong> ${esc(osN)}</span>`);
-      }
-    }
+    if (rx.glasses.length > 0) tables.push(renderGlassesTable(rx.glasses));
+    if (rx.contacts.length > 0) tables.push(renderContactsTable(rx.contacts));
+    const notesHtml = renderDispensingNotes(rx.glasses, rx.contacts, "inline");
 
     return `<div class="eye-rx-card">
   <div class="eye-rx-head">
     <strong>${esc(productTitle)}</strong>
-    <span class="eye-pill eye-pill-ok">${esc(rx.status.charAt(0).toUpperCase() + rx.status.slice(1))}</span>
+    <span class="pill pill-ok">${esc(capFirst(rx.status))}</span>
   </div>
   ${metaBits.length ? `<div class="eye-rx-meta">${metaBits.join("")}</div>` : ""}
   ${tables.join("\n")}
-  ${noteItems.length ? `<div class="eye-rx-notes">${noteItems.join(" · ")}</div>` : ""}
+  ${notesHtml}
 </div>`;
   });
 
@@ -1028,11 +734,6 @@ ${pdOnlyRow}
 /* ---------- Scoped Styles (.eye-*) ---------- */
 
 const CSS = `
-.eye-ident { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-2); font-size: var(--fs-sm); color: var(--fg-2); }
-.eye-ident strong { color: var(--fg-1); }
-.eye-alert { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border: 1.5px solid #B42318; border-left: 6px double #B42318; border-radius: var(--radius-md); background: #FEF2F2; color: var(--fg-1); }
-.eye-alert strong { color: #8A1710; display: block; margin-bottom: 2px; }
-.eye-status-ok { margin: var(--space-3) 0; padding: var(--space-2) var(--space-4); border: 1px solid #2A7B4F; border-left: 4px solid #2A7B4F; border-radius: var(--radius-md); background: #ECFDF3; color: #165232; font-size: var(--fs-sm); font-weight: 600; }
 .eye-banner { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-3); margin: var(--space-4) 0; }
 .eye-card { padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); min-width: 0; overflow-wrap: anywhere; }
 .eye-card-dx { border-left: 4px solid var(--brand); }
@@ -1042,24 +743,15 @@ const CSS = `
 .eye-card-v { font-size: var(--fs-md); font-weight: 700; color: var(--fg-1); line-height: 1.25; }
 .eye-card-sub { font-size: var(--fs-xs); color: var(--fg-2); margin-top: 4px; line-height: 1.45; }
 .eye-cct-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-top: 4px; font-size: var(--fs-sm); }
-.eye-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 700; border: 1px solid var(--border-strong); background: var(--surface-alt); color: var(--fg-2); }
-.eye-pill-alert { background: #FDECEB; border-color: #B42318; color: #8A1710; }
-.eye-pill-caut { background: #FFF7E0; border-color: #B47B00; color: #6E4900; }
-.eye-pill-ok { background: #E6F6EC; border-color: #2A7B4F; color: #165232; }
-.eye-pill-derived { border-style: dashed; background: var(--surface); color: var(--fg-2); font-weight: 600; }
-.eye-chart { margin: var(--space-4) 0; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
-.eye-chart figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-3); font-size: var(--fs-sm); color: var(--fg-1); }
-.eye-chart svg { display: block; width: 100%; height: auto; }
-.eye-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); font-size: var(--fs-xs); color: var(--fg-2); }
+.eye-chart svg, .eye-mini-card svg { display: block; width: 100%; height: auto; }
 .eye-lg { display: inline-flex; align-items: center; gap: 5px; }
 .eye-lg-od { display: inline-block; width: 12px; height: 3px; background: #0E6FB8; border-radius: 2px; }
 .eye-lg-os { display: inline-block; width: 12px; height: 0; border-top: 2.5px dashed #B45309; }
 .eye-lg-over { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 2px solid #0E6FB8; background: #FFFFFF; }
 .eye-mini-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--space-3); margin: var(--space-3) 0 var(--space-4); }
-.eye-mini-card { padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); min-width: 0; }
-.eye-mini-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); font-size: var(--fs-xs); color: var(--fg-2); }
+.eye-mini-card { margin: 0; min-width: 0; }
+.eye-mini-head { font-size: var(--fs-xs); color: var(--fg-2); }
 .eye-mini-head strong { color: var(--fg-1); font-size: var(--fs-sm); }
-.eye-mini-card svg { display: block; width: 100%; height: auto; }
 .eye-muted { color: var(--fg-3); }
 .eye-sub { font-size: var(--fs-xs); color: var(--fg-2); }
 .eye-over { color: #8A1710; font-weight: 700; }
@@ -1071,12 +763,7 @@ const CSS = `
 .eye-rx-head strong { font-size: var(--fs-md); color: var(--fg-1); }
 .eye-rx-meta { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-3); font-size: var(--fs-xs); color: var(--fg-2); }
 .eye-rx-meta strong { color: var(--fg-1); }
-.eye-rx-pwr { font-weight: 700; color: var(--fg-1); }
-.eye-rx-notes { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--info-wash); font-size: var(--fs-xs); color: var(--fg-1); }
 .eye-rx-pd-note { font-size: var(--fs-sm); color: var(--fg-2); margin-top: var(--space-2); }
-@media (max-width: 36rem) {
-  .eye-chart { padding: var(--space-3) var(--space-2); }
-}
 `;
 
 /* ---------- Main Renderer ---------- */
@@ -1089,13 +776,9 @@ export const renderEyeExam: CodecRenderer = (ctx: RenderContext): RenderedView =
 
   const patTitle = m.patient.name ? `Eye Exam & Glaucoma Log — ${m.patient.name}` : "Eye Exam & Glaucoma Log";
   const spanText =
-    m.visits.length > 1 && firstVisit && latestVisit
-      ? `${fmtDate(firstVisit.date)} – ${fmtDate(latestVisit.date)}`
-      : latestVisit
-        ? fmtDate(latestVisit.date)
-        : "No visits recorded";
+    firstVisit && latestVisit ? fmtDateRange(firstVisit.date, latestVisit.date) : "No visits recorded";
 
-  // Find latest non-null values for KPI tiles
+  // Find latest/baseline non-null values for KPI tiles
   const latestOf = <T,>(fn: (v: VisitRow) => T | undefined): T | undefined => {
     for (let i = m.visits.length - 1; i >= 0; i--) {
       const val = fn(m.visits[i]!);
@@ -1141,24 +824,19 @@ export const renderEyeExam: CodecRenderer = (ctx: RenderContext): RenderedView =
   const allAtTarget =
     hasTargets &&
     alerts.length === 0 &&
-    ((m.targetIop.od == null || (latIopOd != null && latIopOd <= m.targetIop.od)) &&
-      (m.targetIop.os == null || (latIopOs != null && latIopOs <= m.targetIop.os)));
+    (m.targetIop.od == null || (latIopOd != null && latIopOd <= m.targetIop.od)) &&
+    (m.targetIop.os == null || (latIopOs != null && latIopOs <= m.targetIop.os));
 
-  // Header tags
-  const tags: string[] = [`<span class="tag">Ophthalmology &amp; Glaucoma</span>`];
-  if (m.diagnosis) {
-    const cls = m.diagnosis.isRefuted ? "eye-pill eye-pill-ok" : m.diagnosis.isSuspect ? "eye-pill eye-pill-caut" : "tag";
-    tags.push(`<span class="${cls}">${esc(m.diagnosis.display)}</span>`);
-  }
-  tags.push(`<span class="tag">${m.visits.length} exam${m.visits.length === 1 ? "" : "s"}</span>`);
+  // Header tags & identity strip
+  const tags: string[] = ["Ophthalmology & Glaucoma"];
+  if (m.diagnosis) tags.push(m.diagnosis.display);
+  tags.push(`${m.visits.length} exam${m.visits.length === 1 ? "" : "s"}`);
   if (m.visionPrescriptions.length > 0) {
     const hasG = m.visionPrescriptions.some((rx) => rx.glasses.length > 0);
     const hasC = m.visionPrescriptions.some((rx) => rx.contacts.length > 0);
-    const rxLbl = hasG && hasC ? "Eyeglasses + Contacts Rx" : hasC ? "Contacts Rx" : "Eyeglasses Rx";
-    tags.push(`<span class="tag">${esc(rxLbl)}</span>`);
+    tags.push(hasG && hasC ? "Eyeglasses + Contacts Rx" : hasC ? "Contacts Rx" : "Eyeglasses Rx");
   }
 
-  // Identity strip
   const identParts: string[] = [];
   if (m.patient.name) identParts.push(`<span><strong>Patient:</strong> ${esc(m.patient.name)}</span>`);
   if (m.patient.birthDate) {
@@ -1169,25 +847,25 @@ export const renderEyeExam: CodecRenderer = (ctx: RenderContext): RenderedView =
   if (m.practitioner.name) identParts.push(`<span><strong>Clinician:</strong> ${esc(m.practitioner.name)}</span>`);
   if (m.organization.name) identParts.push(`<span><strong>Clinic:</strong> ${esc(m.organization.name)}</span>`);
 
-  const headerHtml = `<header class="top">
-<p class="codec-head-tags">${tags.join("")}</p>
-<h1 tabindex="-1">${esc(patTitle)}</h1>
-<div class="eye-ident">${identParts.join("")}</div>
-<p class="meta">${esc(ctx.label)}</p>
-</header>`;
+  const headerHtml = renderRecordHeader({
+    tags,
+    title: patTitle,
+    subtitleHtml: `<div class="rec-ident">${identParts.join("")}</div>`,
+    meta: ctx.label,
+  });
 
   // Safety alert / target status
   let alertHtml = "";
   if (alerts.length > 0) {
-    alertHtml = `<div class="eye-alert" role="alert">
-<strong>⚠ ${urgentIop ? "URGENT: SEVERELY ELEVATED IOP (≥30 mmHg)" : "IOP ABOVE TARGET / ELEVATED"}</strong>
+    alertHtml = `<div class="callout-banner callout-danger" role="alert">
+<strong style="display:block;margin-bottom:2px">⚠ ${urgentIop ? "URGENT: SEVERELY ELEVATED IOP (≥30 mmHg)" : "IOP ABOVE TARGET / ELEVATED"}</strong>
 <span>${esc(alerts.join(" · "))}. Review drop adherence and optic nerve status.</span>
 </div>`;
   } else if (allAtTarget) {
     const parts: string[] = [];
     if (latIopOd != null && m.targetIop.od != null) parts.push(`OD ${fmtNum(latIopOd, 1)} ≤ ${fmtNum(m.targetIop.od, 0)} mmHg`);
     if (latIopOs != null && m.targetIop.os != null) parts.push(`OS ${fmtNum(latIopOs, 1)} ≤ ${fmtNum(m.targetIop.os, 0)} mmHg`);
-    alertHtml = `<div class="eye-status-ok" role="status">✓ Latest IOP at target (${esc(parts.join(" · "))})</div>`;
+    alertHtml = `<div class="callout-banner callout-ok" role="status"><strong>✓ Latest IOP at target</strong> (${esc(parts.join(" · "))})</div>`;
   }
 
   // Glaucoma diagnosis, pachymetry & drop regimen banner
@@ -1213,8 +891,8 @@ export const renderEyeExam: CodecRenderer = (ctx: RenderContext): RenderedView =
     bannerCards.push(`<div class="eye-card">
       <span class="eye-card-k">Pachymetry (Central Corneal Thickness)</span>
       <div class="eye-cct-row">
-        <span><strong>OD:</strong> <span class="mono">${m.pachymetry.od != null ? `${fmtNum(m.pachymetry.od, 0)} µm` : "Not recorded"}</span> <span class="eye-pill ${odClass.tone === "caut" ? "eye-pill-caut" : odClass.tone === "ok" ? "eye-pill-ok" : ""}">${esc(odClass.label)}</span></span>
-        <span><strong>OS:</strong> <span class="mono">${m.pachymetry.os != null ? `${fmtNum(m.pachymetry.os, 0)} µm` : "Not recorded"}</span> <span class="eye-pill ${osClass.tone === "caut" ? "eye-pill-caut" : osClass.tone === "ok" ? "eye-pill-ok" : ""}">${esc(osClass.label)}</span></span>
+        <span><strong>OD:</strong> <span class="mono">${m.pachymetry.od != null ? `${fmtNum(m.pachymetry.od, 0)} µm` : "Not recorded"}</span> <span class="${odClass.pillClass}">${esc(odClass.label)}</span></span>
+        <span><strong>OS:</strong> <span class="mono">${m.pachymetry.os != null ? `${fmtNum(m.pachymetry.os, 0)} µm` : "Not recorded"}</span> <span class="${osClass.pillClass}">${esc(osClass.label)}</span></span>
       </div>
       ${thinWarn ? `<div class="eye-card-sub">⚠ Thin cornea (&lt;520 µm): Goldmann IOP may underestimate true intraocular pressure.</div>` : ""}
     </div>`);
@@ -1264,14 +942,14 @@ export const renderEyeExam: CodecRenderer = (ctx: RenderContext): RenderedView =
   <span class="v">${latCdOd != null ? fmtNum(latCdOd, 1) : "—"} / ${latCdOs != null ? fmtNum(latCdOs, 1) : "—"}</span>
   <span class="d">${esc(cdSub)}</span>
 </div>
-${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</span><span class="v">${esc(fmtBytesShort(ctx.cardBytes))}</span><span class="d">${ctx.qrVersion ? `Version ${ctx.qrVersion}-L` : "Compact card"}</span></div>` : ""}
+${qrCardKpiTile(ctx)}
 </div>`;
 
   // Charts
   const iopChartHtml = buildIopSvg(m);
   const sfChartHtml = buildStructureFunctionSvg(m);
 
-  // Visit table (most recent first or chronological — chronological matches chart left-to-right; show clear order)
+  // Visit table (most recent first)
   const hasUcVa = m.visits.some((v) => v.od.vaUc != null || v.os.vaUc != null);
   const hasCd = m.visits.some((v) => v.od.cd != null || v.os.cd != null);
   const hasVf = m.visits.some((v) => v.od.vfMd != null || v.os.vfMd != null || v.od.vfPsd != null || v.os.vfPsd != null);
@@ -1357,7 +1035,7 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</s
 
   // Provenance facts
   const phone = m.organization.phone || m.practitioner.phone;
-  const telHref = phone ? sanitizeTelHref(phone) : null;
+  const telHref = safeTelHref(phone);
   const facts: string[] = [];
   if (m.practitioner.name) {
     facts.push(`<div><dt>Ophthalmologist / Optometrist</dt><dd>${esc(m.practitioner.name)}${m.practitioner.npi ? ` · <span class="mono">NPI ${esc(m.practitioner.npi)}</span>` : ""}</dd></div>`);
@@ -1370,7 +1048,7 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</s
     facts.push(`<div><dt>Tonometry Method(s)</dt><dd>${esc(m.tonometryMethods.join(", "))}</dd></div>`);
   }
   if (m.hasDerivedSnellen) {
-    facts.push(`<div><dt>Visual Acuity Derivation</dt><dd><span class="eye-pill eye-pill-derived">Snellen equivalent (derived)</span> Computed deterministically from exact recorded LogMAR hundredths.</dd></div>`);
+    facts.push(`<div><dt>Visual Acuity Derivation</dt><dd><span class="pill pill-derived">Snellen equivalent (derived)</span> Computed deterministically from exact recorded LogMAR hundredths.</dd></div>`);
   }
 
   const factsHtml =
@@ -1379,7 +1057,7 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</s
       : "";
 
   return {
-    html: `${pluginCssFor({ id: "eye-exam", css: CSS })}${headerHtml}\n${alertHtml}\n${bannerHtml}\n${kpiHtml}\n${iopChartHtml}\n${sfChartHtml}\n${visionRxHtml}\n${tableHtml}\n${extraHtml}\n${factsHtml}`,
+    html: `${headerHtml}\n${alertHtml}\n${bannerHtml}\n${kpiHtml}\n${iopChartHtml}\n${sfChartHtml}\n${visionRxHtml}\n${tableHtml}\n${extraHtml}\n${factsHtml}`,
     hasDayPanel: false,
     shareCaption: {
       caption: `${patTitle} (${m.visits.length} exam${m.visits.length === 1 ? "" : "s"})`,

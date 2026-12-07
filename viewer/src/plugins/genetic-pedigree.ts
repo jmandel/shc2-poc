@@ -11,7 +11,19 @@
  * slash=deceased, arrow=proband, brackets=adopted, twin V / MZ crossbar, double line=consanguinity),
  * condition color+shape legend, hereditary actionability alert, and structured relative/variant table.
  */
-import { bundleResources, codingsOf, esc, pluginCssFor, profilesOf } from "./shared.ts";
+import {
+  bundleResources,
+  ccLabel,
+  codingsOf,
+  esc,
+  findExtension,
+  formatPersonName,
+  hasCode,
+  isFiniteNum,
+  profilesOf,
+  qrCardKpiTile,
+  renderRecordHeader,
+} from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 /* ---------- Pure FHIR Bundle scorer (zero codec internals) ---------- */
@@ -47,7 +59,6 @@ export function scoreGeneticPedigree(bundle: any): number {
 
 /* ---------- Helpers ---------- */
 
-const numFmt = new Intl.NumberFormat("en-US");
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
 
 // Colorblind-safe clinical condition palette (Okabe-Ito-derived high-contrast distinct hues)
@@ -60,40 +71,18 @@ const COND_COLORS = [
   "#475569", // Slate
 ];
 
-function getExt(obj: any, suffix: string): any {
-  const exts = Array.isArray(obj?.extension) ? obj.extension : [];
-  return exts.find((x: any) => typeof x?.url === "string" && x.url.endsWith(`/${suffix}`));
-}
-
 function getExtInt(obj: any, suffix: string): number | null {
-  const e = getExt(obj, suffix);
-  return typeof e?.valueInteger === "number" && Number.isFinite(e.valueInteger) ? e.valueInteger : null;
+  const e = findExtension(obj, `/${suffix}`);
+  return isFiniteNum(e?.valueInteger) ? e.valueInteger : null;
 }
 
 function getExtBool(obj: any, suffix: string): boolean {
-  const e = getExt(obj, suffix);
-  return e?.valueBoolean === true;
+  return findExtension(obj, `/${suffix}`)?.valueBoolean === true;
 }
 
 function getExtStr(obj: any, suffix: string): string {
-  const e = getExt(obj, suffix);
+  const e = findExtension(obj, `/${suffix}`);
   return typeof e?.valueString === "string" ? e.valueString : typeof e?.valueDate === "string" ? e.valueDate : "";
-}
-
-function formatPersonName(r: any): string {
-  if (typeof r?.name === "string") return r.name;
-  const n = Array.isArray(r?.name) ? r.name[0] : null;
-  if (!n) return "";
-  if (n.text) return String(n.text);
-  const given = Array.isArray(n.given) ? n.given.filter(Boolean).join(" ") : "";
-  const family = n.family ? String(n.family) : "";
-  return [given, family].filter(Boolean).join(" ");
-}
-
-function fmtBytesShort(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
-  if (n >= 10_000) return `${(n / 1000).toFixed(1)} KB`;
-  return `${numFmt.format(n)} B`;
 }
 
 function shortLabel(name: string, max = 14): string {
@@ -196,13 +185,6 @@ function inferRoleGenFallback(roleCode: string): number {
 
 function parsePedigreeBundle(bundle: any): PedModel {
   const entries: any[] = Array.isArray(bundle?.entry) ? bundle.entry : [];
-  const byUrl = new Map<string, any>();
-  for (const e of entries) {
-    if (e?.resource) {
-      const url = String(e.fullUrl ?? (e.resource.id ? `${e.resource.resourceType}/${e.resource.id}` : ""));
-      if (url) byUrl.set(url, e.resource);
-    }
-  }
 
   let patient: any = null;
   let patientRef = "resource:0";
@@ -229,35 +211,34 @@ function parsePedigreeBundle(bundle: any): PedModel {
       clinicName = String(r.name);
     } else if (r.resourceType === "Condition") {
       const c0 = codingsOf(r.code)[0];
-      const label = String(r.code?.text || c0?.display || c0?.code || "Condition");
+      const label = ccLabel(r.code, "Condition");
       const key = c0?.code ? `${c0.code}|${c0.display || label}` : label.toLowerCase();
       probandConds.push({
         key,
         label,
         snomedCode: c0?.code ?? "",
-        onsetAge: typeof r.onsetAge?.value === "number" ? r.onsetAge.value : null,
+        onsetAge: isFiniteNum(r.onsetAge?.value) ? r.onsetAge.value : null,
         contributedToDeath: getExtBool(r, "pedigree-contributed-to-death"),
       });
-    } else if (r.resourceType === "Observation" && codingsOf(r.code).some((c) => c.code === "69548-6")) {
+    } else if (r.resourceType === "Observation" && hasCode(r.code, "69548-6")) {
       const comps = Array.isArray(r.component) ? r.component : [];
       let gene = "";
       let hgnc = "";
       let variant = "";
       let status = "";
       for (const comp of comps) {
-        const cc = new Set(codingsOf(comp?.code).map((c) => c.code));
-        if (cc.has("48018-6")) {
+        if (hasCode(comp?.code, "48018-6")) {
           const g0 = codingsOf(comp?.valueCodeableConcept)[0];
-          gene = String(comp?.valueCodeableConcept?.text || g0?.display || g0?.code || "");
+          gene = ccLabel(comp?.valueCodeableConcept);
           hgnc = g0?.code ?? "";
-        } else if (cc.has("53037-8")) {
-          status = String(comp?.valueCodeableConcept?.text || codingsOf(comp?.valueCodeableConcept)[0]?.display || "");
-        } else if (cc.has("81252-9")) {
-          variant = String(comp?.valueCodeableConcept?.text || comp?.valueString || "");
+        } else if (hasCode(comp?.code, "53037-8")) {
+          status = ccLabel(comp?.valueCodeableConcept);
+        } else if (hasCode(comp?.code, "81252-9")) {
+          variant = ccLabel(comp?.valueCodeableConcept) || (typeof comp?.valueString === "string" ? comp.valueString : "");
         }
       }
       if (!status) {
-        status = codingsOf(r.valueCodeableConcept).some((c) => c.code === "LA9634-2") ? "negative-tested" : "pathogenic";
+        status = hasCode(r.valueCodeableConcept, "LA9634-2") ? "negative-tested" : "pathogenic";
       }
       if (gene || variant) {
         probandVars.push({
@@ -314,8 +295,8 @@ function parsePedigreeBundle(bundle: any): PedModel {
       displayName = fullName || dispLbl || "Proband";
       if (r.gender === "male" || r.gender === "female" || r.gender === "other") sex = r.gender;
       if (r.birthDate) birthYear = String(r.birthDate).slice(0, 4);
-      const ageExt = getExt(r, "pedigree-age-years");
-      if (typeof ageExt?.valueQuantity?.value === "number") ageYears = ageExt.valueQuantity.value;
+      const ageExt = findExtension(r, "/pedigree-age-years");
+      if (isFiniteNum(ageExt?.valueQuantity?.value)) ageYears = ageExt.valueQuantity.value;
       if (r.deceasedBoolean === false) deceased = "living";
       else if (r.deceasedBoolean === true) deceased = "deceased";
       else if (r.deceasedDateTime) {
@@ -332,23 +313,22 @@ function parsePedigreeBundle(bundle: any): PedModel {
       displayName = String(r.name || dispLbl || fullFromExt || codingsOf(r.relationship)[0]?.display || `Relative #${idx}`);
       const r0 = codingsOf(r.relationship)[0];
       relCode = r0?.code ?? "";
-      relDisplay = r0?.display || r.relationship?.text || relCode || "Relative";
+      relDisplay = ccLabel(r.relationship, "Relative");
       const sx = codingsOf(r.sex)[0]?.code;
       if (sx === "male" || sx === "female" || sx === "other") sex = sx;
       if (r.bornString) birthYear = String(r.bornString).slice(0, 4);
       else if (r.bornDate) birthYear = String(r.bornDate).slice(0, 4);
 
-      const fmhAgeExt = getExt(r, "pedigree-age-years");
-      const extAgeYears =
-        typeof fmhAgeExt?.valueQuantity?.value === "number" ? fmhAgeExt.valueQuantity.value : null;
+      const fmhAgeExt = findExtension(r, "/pedigree-age-years");
+      const extAgeYears = isFiniteNum(fmhAgeExt?.valueQuantity?.value) ? fmhAgeExt.valueQuantity.value : null;
       const dyInt = getExtInt(r, "pedigree-deceased-year");
       const extDeceasedYear = dyInt !== null ? String(dyInt) : getExtStr(r, "pedigree-deceased-year");
 
       if (r.deceasedBoolean === false) {
         deceased = "living";
-        if (typeof r.ageAge?.value === "number") ageYears = r.ageAge.value;
+        if (isFiniteNum(r.ageAge?.value)) ageYears = r.ageAge.value;
         else if (extAgeYears !== null) ageYears = extAgeYears;
-      } else if (r.deceasedAge && typeof r.deceasedAge.value === "number") {
+      } else if (isFiniteNum(r.deceasedAge?.value)) {
         deceased = "deceased";
         ageYears = r.deceasedAge.value;
         deceasedYear = extDeceasedYear;
@@ -358,7 +338,7 @@ function parsePedigreeBundle(bundle: any): PedModel {
       } else if (r.deceasedBoolean === true) {
         deceased = "deceased";
         deceasedYear = extDeceasedYear;
-      } else if (typeof r.ageAge?.value === "number") {
+      } else if (isFiniteNum(r.ageAge?.value)) {
         ageYears = r.ageAge.value;
       } else if (extAgeYears !== null) {
         ageYears = extAgeYears;
@@ -366,13 +346,13 @@ function parsePedigreeBundle(bundle: any): PedModel {
 
       for (const c of Array.isArray(r.condition) ? r.condition : []) {
         const c0 = codingsOf(c?.code)[0];
-        const label = String(c?.code?.text || c0?.display || c0?.code || "Condition");
+        const label = ccLabel(c?.code, "Condition");
         const key = c0?.code ? `${c0.code}|${c0.display || label}` : label.toLowerCase();
         conditions.push({
           key,
           label,
           snomedCode: c0?.code ?? "",
-          onsetAge: typeof c?.onsetAge?.value === "number" ? c.onsetAge.value : null,
+          onsetAge: isFiniteNum(c?.onsetAge?.value) ? c.onsetAge.value : null,
           contributedToDeath: c?.contributedToDeath === true,
         });
       }
@@ -389,8 +369,7 @@ function parsePedigreeBundle(bundle: any): PedModel {
               if (sub.valueCode || sub.valueString) {
                 status = String(sub.valueCode ?? sub.valueString);
               } else if (sub.valueCodeableConcept) {
-                const c0 = codingsOf(sub.valueCodeableConcept)[0];
-                status = String(sub.valueCodeableConcept.text || c0?.display || c0?.code || "");
+                status = ccLabel(sub.valueCodeableConcept);
               }
             }
           }
@@ -1178,8 +1157,8 @@ function buildPedigreeSvg(model: PedModel): string {
   const aria = `NSGC genetic pedigree diagram spanning ${layout.genCount} generations and ${model.members.length} family members (${affectedCnt} affected).`;
 
   return `<div class="ped-diagram">
-  <div class="ped-scroll-hint">Swipe horizontally to inspect full pedigree diagram →</div>
-  <div class="ped-scroll" tabindex="0" aria-label="Scrollable pedigree diagram">
+  <div class="viz-scroll-hint ped-scroll-hint">Swipe horizontally to inspect full pedigree diagram →</div>
+  <div class="viz-scroll ped-scroll" tabindex="0" aria-label="Scrollable pedigree diagram">
     <svg viewBox="0 0 ${layout.width} ${layout.height}" width="${layout.width}" height="${layout.height}" role="img" aria-label="${esc(aria)}">
       <defs>${defsSvg}</defs>
       <rect x="0" y="0" width="${layout.width}" height="${layout.height}" fill="#FFFFFF"/>
@@ -1194,14 +1173,9 @@ function buildPedigreeSvg(model: PedModel): string {
 /* ---------- Scoped Styles (.ped-*) ---------- */
 
 const CSS = `
-.ped-ident { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-2); font-size: var(--fs-sm); color: var(--fg-2); }
-.ped-ident strong { color: var(--fg-1); }
-.ped-alert { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border: 1.5px solid #B42318; border-left: 6px double #B42318; border-radius: var(--radius-md); background: #FEF2F2; color: var(--fg-1); font-size: var(--fs-sm); }
-.ped-alert strong { color: #8A1710; display: block; margin-bottom: 2px; }
 .ped-diagram { margin: var(--space-4) 0; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); overflow: hidden; }
-.ped-scroll-hint { display: none; padding: 6px 12px; font-size: var(--fs-xs); font-weight: 600; color: var(--brand-ink); background: var(--info-wash); border-bottom: 1px solid var(--border); }
-@media (max-width: 44rem) { .ped-scroll-hint { display: block; } }
-.ped-scroll { overflow-x: auto; max-width: 100%; padding: var(--space-3); background: #FFFFFF; }
+.ped-scroll-hint { padding: 6px 12px; margin: 0; font-weight: 600; color: var(--brand-ink); background: var(--info-wash); border-bottom: 1px solid var(--border); }
+.ped-scroll { max-width: 100%; padding: var(--space-3); background: #FFFFFF; }
 .ped-scroll svg { display: block; min-width: 100%; height: auto; }
 .ped-legend-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-3); margin: var(--space-3) 0 var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-alt); }
 .ped-legend-group h3 { margin: 0 0 var(--space-2); font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-3); }
@@ -1209,11 +1183,6 @@ const CSS = `
 .ped-lg-item { display: inline-flex; align-items: center; gap: 6px; }
 .ped-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid #1F2933; flex: none; }
 .ped-sym { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; flex: none; }
-.ped-pill { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 12px; font-size: var(--fs-xs); font-weight: 700; line-height: 1.35; border: 1px solid var(--border-strong); background: var(--surface-alt); color: var(--fg-2); white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
-.ped-pill-path { background: #FDECEB; border-color: #B42318; color: #8A1710; }
-.ped-pill-vus { background: #FFF7E0; border-color: #B47B00; color: #6E4900; }
-.ped-pill-neg { background: #E6F6EC; border-color: #2A7B4F; color: #165232; }
-.ped-pill-proband { background: var(--brand-wash); border-color: var(--brand); color: var(--brand-ink); }
 .ped-cond-line { display: flex; align-items: baseline; gap: 6px; margin-bottom: 2px; }
 .ped-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1px solid #1F2933; flex: none; }
 `;
@@ -1246,11 +1215,11 @@ export const renderGeneticPedigree: CodecRenderer = (ctx: RenderContext): Render
 
   // Header tags
   const tags: string[] = [
-    `<span class="tag">Genetic Pedigree (NSGC)</span>`,
-    `<span class="tag">${genCount} generation${genCount === 1 ? "" : "s"} · ${m.members.length} members</span>`,
+    "Genetic Pedigree (NSGC)",
+    `${genCount} generation${genCount === 1 ? "" : "s"} · ${m.members.length} members`,
   ];
   if (uniquePathGenes.length > 0) {
-    tags.push(`<span class="ped-pill ped-pill-path">⚠ ${esc(uniquePathGenes[0]!)}</span>`);
+    tags.push(`⚠ ${uniquePathGenes[0]!}`);
   }
 
   // Identity strip
@@ -1262,19 +1231,22 @@ export const renderGeneticPedigree: CodecRenderer = (ctx: RenderContext): Render
   if (m.counselorName) identParts.push(`<span><strong>Counselor:</strong> ${esc(m.counselorName)}</span>`);
   if (m.clinicName) identParts.push(`<span><strong>Clinic:</strong> ${esc(m.clinicName)}</span>`);
 
-  const headerHtml = `<header class="top">
-<p class="codec-head-tags">${tags.join("")}</p>
-<h1 tabindex="-1">${esc(title)}</h1>
-<div class="ped-ident">${identParts.join("")}</div>
-${m.indication ? `<p class="note" style="margin-bottom:4px;"><strong>Indication:</strong> ${esc(m.indication)}</p>` : ""}
-<p class="meta">${esc(ctx.label)}</p>
-</header>`;
+  const subtitleParts: string[] = [];
+  if (identParts.length) subtitleParts.push(`<div class="rec-ident">${identParts.join("")}</div>`);
+  if (m.indication) subtitleParts.push(`<p class="note" style="margin-bottom:4px;"><strong>Indication:</strong> ${esc(m.indication)}</p>`);
+
+  const headerHtml = renderRecordHeader({
+    tags,
+    title,
+    subtitleHtml: subtitleParts.join("\n"),
+    meta: ctx.label,
+  });
 
   // Hereditary actionability safety alert
   const alertHtml =
     pathVars.length > 0
-      ? `<div class="ped-alert" role="alert">
-<strong>⚠ HEREDITARY PATHOGENIC VARIANT IDENTIFIED — ${esc(uniquePathGenes.join(", "))}</strong>
+      ? `<div class="callout-banner callout-danger" role="alert">
+<div><strong>⚠ HEREDITARY PATHOGENIC VARIANT IDENTIFIED — ${esc(uniquePathGenes.join(", "))}</strong></div>
 <span>Detected in ${pathVars.length} family member${pathVars.length === 1 ? "" : "s"} (${esc(pathVars.map((x) => `${x.member} [${x.status}]`).slice(0, 5).join("; "))}${pathVars.length > 5 ? "…" : ""}). Evaluate cascade genetic testing and enhanced surveillance for at-risk relatives.</span>
 </div>`
       : "";
@@ -1296,7 +1268,7 @@ ${m.indication ? `<p class="note" style="margin-bottom:4px;"><strong>Indication:
   <span class="v">${allTestedCount} <small style="font-size:0.65em;font-weight:500;">tested</small></span>
   <span class="d">${pathVars.length > 0 ? `${pathVars.length} positive / carrier` : "No pathogenic variant recorded"}</span>
 </div>
-${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</span><span class="v">${esc(fmtBytesShort(ctx.cardBytes))}</span><span class="d">${ctx.qrVersion ? `Version ${ctx.qrVersion}-L` : "Compact card"}</span></div>` : ""}
+${qrCardKpiTile(ctx)}
 </div>`;
 
   // Condition color + NSGC symbol legend
@@ -1364,20 +1336,20 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</s
               .map((v) => {
                 const cls =
                   v.tone === "path" || v.tone === "carrier"
-                    ? "ped-pill ped-pill-path"
+                    ? "pill pill-alert"
                     : v.tone === "vus"
-                      ? "ped-pill ped-pill-vus"
-                      : "ped-pill ped-pill-neg";
+                      ? "pill pill-warn"
+                      : "pill pill-ok";
                 return `<div><span class="${cls}">${esc(v.gene)}${v.variant ? ` ${esc(v.variant)}` : ""} · ${esc(v.status)}</span>${v.hgnc ? ` <span class="mono note">${esc(v.hgnc)}</span>` : ""}</div>`;
               })
               .join("")
           : `<span class="note">—</span>`;
 
       const flags: string[] = [];
-      if (mem.isProband) flags.push(`<span class="ped-pill ped-pill-proband">Proband</span>`);
-      if (mem.twinGroup != null) flags.push(`<span class="ped-pill">${mem.monozygotic ? "MZ Twin" : "DZ Twin"}</span>`);
-      if (mem.adopted) flags.push(`<span class="ped-pill">Adopted</span>`);
-      if (mem.consanguineousPartnerIdx != null) flags.push(`<span class="ped-pill ped-pill-vus">Consanguineous</span>`);
+      if (mem.isProband) flags.push(`<span class="pill pill-brand">Proband</span>`);
+      if (mem.twinGroup != null) flags.push(`<span class="pill">${mem.monozygotic ? "MZ Twin" : "DZ Twin"}</span>`);
+      if (mem.adopted) flags.push(`<span class="pill">Adopted</span>`);
+      if (mem.consanguineousPartnerIdx != null) flags.push(`<span class="pill pill-warn">Consanguineous</span>`);
 
       return `<tr>
   <th scope="row">${esc(mem.displayName)}${mem.memberId ? ` <span class="mono note">(${esc(mem.memberId)})</span>` : ""}</th>
@@ -1419,7 +1391,7 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</s
       : "";
 
   return {
-    html: `${pluginCssFor({ id: "genetic-pedigree", css: CSS })}${headerHtml}\n${alertHtml}\n${kpiHtml}\n<section id="ped-tree"><h2>NSGC Family Pedigree Diagram</h2>${svgHtml}${legendHtml}</section>\n${tableHtml}\n${factsHtml}`,
+    html: `${headerHtml}\n${alertHtml}\n${kpiHtml}\n<section id="ped-tree"><h2>NSGC Family Pedigree Diagram</h2>${svgHtml}${legendHtml}</section>\n${tableHtml}\n${factsHtml}`,
     hasDayPanel: false,
     shareCaption: {
       caption: `${title} (${genCount} gen, ${m.members.length} members)`,

@@ -7,11 +7,27 @@
  * blood pressure panel Observations into a clinical-grade SMBP summary with safety alerts,
  * AM vs PM averages, an inline SVG trend chart with ACC/AHA stage bands, and a stacked log table.
  */
-import { bundleResources, codingsOf, esc, fmtDate, pluginCssFor, profilesOf } from "./shared.ts";
+import {
+  bundleResources,
+  ccLabel,
+  codingsOf,
+  computeAge,
+  esc,
+  extractNotes,
+  findComponentConcept,
+  findComponentQuantity,
+  fmtDate,
+  fmtDateRange,
+  fmtInt,
+  fmtShortDate,
+  formatObsValue,
+  formatPersonName,
+  isCodecDerived,
+  isFiniteNum,
+  profilesOf,
+  qrCardKpiTile,
+} from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
-
-const intFmt = new Intl.NumberFormat("en-US");
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 type BpStageCode = "hypertensive-crisis" | "stage-2-hypertension" | "stage-1-hypertension" | "elevated" | "normal";
 
@@ -142,54 +158,6 @@ export function scoreBpSmbp(bundle: any): number {
 
 /* ---------- Helpers ---------- */
 
-function isCodecDerived(r: any): boolean {
-  const tags: any[] = Array.isArray(r?.meta?.tag) ? r.meta.tag : [];
-  return tags.some(
-    (t) =>
-      t?.code === "codec-derived" &&
-      (String(t?.system ?? "").includes("lab.smarthealth.cards/CodeSystem/codec-provenance") ||
-        String(t?.system ?? "").includes("lab.smarthealth.cards/CodeSystem/provenance")),
-  );
-}
-
-function formatPersonName(patient: any): string {
-  const n = Array.isArray(patient?.name) ? patient.name[0] : null;
-  if (!n) return "";
-  if (n.text) return String(n.text);
-  const given = Array.isArray(n.given) ? n.given.filter(Boolean).join(" ") : "";
-  const family = n.family ? String(n.family) : "";
-  return [given, family].filter(Boolean).join(" ");
-}
-
-function fmtShortDate(ymd?: string): string {
-  if (!ymd || !/^\d{4}-\d{2}-\d{2}/.test(ymd)) return ymd ?? "";
-  const m = MONTHS[Number(ymd.slice(5, 7)) - 1] ?? ymd.slice(5, 7);
-  return `${m} ${Number(ymd.slice(8, 10))}`;
-}
-
-function fmtDateRange(start?: string, end?: string): string {
-  const s = start?.slice(0, 10);
-  const e = end?.slice(0, 10);
-  if (!s && !e) return "";
-  if (!e || s === e) return fmtDate(s);
-  if (s && s.slice(0, 4) === e.slice(0, 4)) return `${fmtShortDate(s)} – ${fmtDate(e)}`;
-  return `${fmtDate(s)} – ${fmtDate(e)}`;
-}
-
-function computeAge(birthDate?: string, refDate?: string): number | null {
-  if (!birthDate || !/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) return null;
-  const ref = refDate && /^\d{4}-\d{2}-\d{2}/.test(refDate) ? refDate.slice(0, 10) : new Date().toISOString().slice(0, 10);
-  const y = Number(ref.slice(0, 4)) - Number(birthDate.slice(0, 4));
-  const age = ref.slice(5, 10) >= birthDate.slice(5, 10) ? y : y - 1;
-  return Number.isFinite(age) && age >= 0 && age <= 130 ? age : null;
-}
-
-function fmtBytesShort(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
-  if (n >= 10_000) return `${(n / 1000).toFixed(1)} KB`;
-  return `${intFmt.format(n)} B`;
-}
-
 function parseLocalTimestamp(iso: string): { dateYmd: string; timeHm: string; epochMin: number; todMin: number; period: "AM" | "PM" | "Night" } {
   const m = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}):(\d{2}))?/.exec(iso);
   if (!m) {
@@ -230,32 +198,6 @@ function stageMeta(code: BpStageCode | null, fallbackLabel?: string): { label: s
     default:
       return { label: fallbackLabel || "Indeterminate", sev: "unk", icon: "?" };
   }
-}
-
-function findCompQty(obs: any, codes: string[]): number | null {
-  const comps = Array.isArray(obs?.component) ? obs.component : [];
-  for (const comp of comps) {
-    if (codingsOf(comp?.code).some((c) => codes.includes(c.code))) {
-      const v = comp?.valueQuantity?.value;
-      if (typeof v === "number" && Number.isFinite(v)) return v;
-    }
-  }
-  return null;
-}
-
-function findCompConcept(obs: any, codes: string[]): string {
-  const comps = Array.isArray(obs?.component) ? obs.component : [];
-  for (const comp of comps) {
-    if (codingsOf(comp?.code).some((c) => codes.includes(c.code))) {
-      const vcc = comp?.valueCodeableConcept;
-      if (!vcc) continue;
-      if (vcc.text) return String(vcc.text);
-      const c0 = codingsOf(vcc)[0];
-      if (c0?.display) return c0.display;
-      if (c0?.code) return c0.code;
-    }
-  }
-  return "";
 }
 
 function hasIrregularPulse(obs: any): boolean {
@@ -338,7 +280,7 @@ function parseBundle(bundle: any): BpModel {
       for (const t of targets) {
         const codes = codingsOf(t?.measure).map((c) => c.code);
         const val = t?.detailQuantity?.value;
-        if (typeof val === "number" && Number.isFinite(val)) {
+        if (isFiniteNum(val)) {
           if (codes.includes("8480-6")) sysMax = val;
           if (codes.includes("8462-4")) diaMax = val;
         }
@@ -356,17 +298,17 @@ function parseBundle(bundle: any): BpModel {
       const textLower = String(r.code?.text ?? "").toLowerCase();
 
       if (codes.some((c) => c.code === "96607-7")) {
-        const sys = findCompQty(r, ["8480-6", "96608-5"]);
-        const dia = findCompQty(r, ["8462-4", "96609-3"]);
+        const sys = findComponentQuantity(r, ["8480-6", "96608-5"])?.value ?? null;
+        const dia = findComponentQuantity(r, ["8462-4", "96609-3"])?.value ?? null;
         if (sys != null && dia != null) {
-          const hr = findCompQty(r, ["8867-4"]);
+          const hr = findComponentQuantity(r, ["8867-4"])?.value ?? null;
           const base = {
             sys: Math.round(sys),
             dia: Math.round(dia),
             hr: hr != null ? Math.round(hr) : null,
             start: String(r.effectivePeriod?.start ?? r.effectiveDateTime ?? ""),
             end: String(r.effectivePeriod?.end ?? ""),
-            note: String(r.note?.[0]?.text ?? ""),
+            note: extractNotes(r).join(" · "),
             derived: isCodecDerived(r),
             viewerEstimated: false,
           };
@@ -402,15 +344,14 @@ function parseBundle(bundle: any): BpModel {
         stageLabel = String(vcc?.text || c0?.display || rawCode || "");
         stageDerived = isCodecDerived(r);
       } else if (codes.some((c) => c.code === "85354-9" || c.code === "55284-4")) {
-        const sys = findCompQty(r, ["8480-6"]);
-        const dia = findCompQty(r, ["8462-4"]);
+        const sys = findComponentQuantity(r, ["8480-6"])?.value ?? null;
+        const dia = findComponentQuantity(r, ["8462-4"])?.value ?? null;
         if (sys != null && dia != null) {
           const iso = String(r.effectiveDateTime ?? "");
           const ts = parseLocalTimestamp(iso);
-          const armCode = codingsOf(r.bodySite)[0];
-          const armRaw = String(r.bodySite?.text || armCode?.display || armCode?.code || "");
+          const armRaw = ccLabel(r.bodySite);
           const armShort = /left/i.test(armRaw) ? "Left arm" : /right/i.test(armRaw) ? "Right arm" : armRaw;
-          const posRaw = findCompConcept(r, ["8361-8"]);
+          const posRaw = findComponentConcept(r, ["8361-8"]);
           const posShort = /sit/i.test(posRaw)
             ? "Sitting"
             : /ortho|stand/i.test(posRaw)
@@ -418,6 +359,7 @@ function parseBundle(bundle: any): BpModel {
               : /supine|lying/i.test(posRaw)
                 ? "Supine"
                 : posRaw;
+          const hrQty = findComponentQuantity(r, ["8867-4"]);
           readings.push({
             id: id || `bp-${readings.length}`,
             iso,
@@ -428,30 +370,20 @@ function parseBundle(bundle: any): BpModel {
             period: ts.period,
             sys: Math.round(sys),
             dia: Math.round(dia),
-            hr: (() => {
-              const h = findCompQty(r, ["8867-4"]);
-              return h != null ? Math.round(h) : null;
-            })(),
+            hr: hrQty != null ? Math.round(hrQty.value) : null,
             arm: armShort,
             position: posShort,
-            cuff: findCompConcept(r, ["8358-4"]),
+            cuff: findComponentConcept(r, ["8358-4"]),
             irregularPulse: hasIrregularPulse(r),
-            note: String(r.note?.[0]?.text ?? ""),
+            note: extractNotes(r).join(" · "),
           });
         }
       } else {
         const c0 = codes[0];
-        const val =
-          r.valueQuantity?.value != null
-            ? `${r.valueQuantity.value} ${r.valueQuantity.unit ?? ""}`.trim()
-            : r.valueCodeableConcept?.text ||
-              codingsOf(r.valueCodeableConcept)[0]?.display ||
-              r.valueString ||
-              (typeof r.valueBoolean === "boolean" ? String(r.valueBoolean) : "—");
         unmapped.push({
-          label: String(r.code?.text || c0?.display || c0?.code || "Observation"),
+          label: ccLabel(r.code, "Observation"),
           code: c0 ? `${c0.system ? c0.system.split("/").pop() + ":" : ""}${c0.code}` : "",
-          value: String(val),
+          value: formatObsValue(r) || "—",
           date: String(r.effectiveDateTime ?? r.effectivePeriod?.start ?? ""),
         });
       }
@@ -513,7 +445,7 @@ function parseBundle(bundle: any): BpModel {
 
 function buildTrendSvg(readings: BpReading[], goal: BpGoal | null, overall: BpAverage | null): string {
   if (readings.length === 0) {
-    return `<div class="bp-chart"><p class="note">No blood pressure readings recorded in this Bundle.</p></div>`;
+    return `<div class="viz-card bp-chart"><p class="note">No blood pressure readings recorded in this Bundle.</p></div>`;
   }
 
   const W = 760;
@@ -683,8 +615,8 @@ function buildTrendSvg(readings: BpReading[], goal: BpGoal | null, overall: BpAv
 
   const ariaSummary = `Blood pressure trend chart across ${readings.length} readings over ${spanDays} days (${fmtDateRange(readings[0].dateYmd, readings[readings.length - 1].dateYmd)}). Systolic range ${minSys} to ${maxSys} mmHg, diastolic range ${minDia} to ${maxDia} mmHg${overall ? `, overall average ${overall.sys}/${overall.dia} mmHg` : ""}.`;
 
-  return `<div class="bp-chart">
-<div class="bp-chart-head">
+  return `<div class="viz-card bp-chart">
+<div class="viz-head">
   <span class="bp-chart-title">Systolic &amp; Diastolic Trend (${readings.length} readings · ${spanDays}d)</span>
   <span class="bp-chart-range mono">Sys ${minSys}–${maxSys} · Dia ${minDia}–${maxDia} mmHg</span>
 </div>
@@ -705,7 +637,7 @@ function buildTrendSvg(readings: BpReading[], goal: BpGoal | null, overall: BpAv
   <text x="12" y="${padT + plotH / 2}" transform="rotate(-90 12 ${padT + plotH / 2})" text-anchor="middle" font-size="10.5" font-weight="600" fill="#4B5563" font-family="var(--font-sans, sans-serif)">mmHg</text>
   ${xTicksSvg.join("\n  ")}
 </svg>
-<div class="bp-legend" aria-label="Chart legend">
+<div class="viz-legend" aria-label="Chart legend">
   <span class="bp-leg"><i class="bp-dot-am"></i> Systolic (AM)</span>
   <span class="bp-leg"><i class="bp-dot-pm"></i> Systolic (PM)</span>
   <span class="bp-leg"><i class="bp-dot-dia"></i> Diastolic</span>
@@ -719,9 +651,6 @@ function buildTrendSvg(readings: BpReading[], goal: BpGoal | null, overall: BpAv
 /* ---------- Scoped Styles (.bp-*) ---------- */
 
 const CSS = `
-.bp-who { margin: 0 0 var(--space-2); font-size: var(--fs-base); color: var(--fg-2); display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; }
-.bp-who strong { color: var(--fg-1); }
-.bp-derived { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--fg-2); background: var(--bg-alt); border: 1px dashed var(--border-strong); border-radius: var(--radius-pill); padding: 1px 8px; }
 .bp-stage-pill { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); font-weight: 700; border-radius: var(--radius-pill); padding: 2px 10px; border: 1.5px solid var(--border-strong); }
 .bp-stage-crisis { background: #fee2e2; border-color: #b91c1c; color: #7f1d1d; }
 .bp-stage-stage2 { background: #fef2f2; border-color: #dc2626; color: #991b1b; }
@@ -731,9 +660,7 @@ const CSS = `
 .bp-stage-unk { background: var(--bg-alt); border-color: var(--border-strong); color: var(--fg-2); }
 
 .bp-alerts { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-3) 0; }
-.bp-alert { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); border: 1.5px solid var(--border-strong); border-left: 6px double #b91c1c; background: #fef2f2; color: var(--fg-1); }
-.bp-alert-warn { border-color: #d97706; border-left: 6px solid #b45309; background: #fffbeb; }
-.bp-alert-ok { border-color: #0f766e; border-left: 6px solid #0f766e; background: #f0fdfa; }
+.bp-alerts .callout-banner { margin: 0; }
 .bp-alert-title { margin: 0; font-size: var(--fs-sm); font-weight: 700; color: var(--fg-1); }
 .bp-alert-sub { margin: 0.25rem 0 0; font-size: var(--fs-sm); color: var(--fg-2); }
 
@@ -744,12 +671,9 @@ const CSS = `
 .bp-ampm-v { font-size: var(--fs-xl); font-weight: 700; font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--fg-1); margin: 0.2rem 0; }
 .bp-ampm-meta { font-size: var(--fs-xs); color: var(--fg-2); margin: 0; }
 
-.bp-chart { margin: var(--space-4) 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
-.bp-chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); }
 .bp-chart-title { font-size: var(--fs-sm); font-weight: 700; color: var(--fg-1); }
 .bp-chart-range { font-size: var(--fs-xs); color: var(--fg-2); font-variant-numeric: tabular-nums; }
 .bp-chart svg { display: block; width: 100%; height: auto; }
-.bp-legend { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; margin-top: var(--space-2); font-size: var(--fs-xs); color: var(--fg-2); }
 .bp-leg { display: inline-flex; align-items: center; gap: 0.35rem; }
 .bp-dot-am { width: 9px; height: 9px; border-radius: 50%; border: 2px solid #094D80; background: #fff; display: inline-block; }
 .bp-dot-pm { width: 9px; height: 9px; background: #094D80; display: inline-block; }
@@ -789,18 +713,18 @@ export const renderBpSmbp: CodecRenderer = (ctx: RenderContext): RenderedView =>
 
   // Header
   const whoBits: string[] = [];
-  if (m.patientName) whoBits.push(`<strong>${esc(m.patientName)}</strong>`);
+  if (m.patientName) whoBits.push(`<span><strong>${esc(m.patientName)}</strong></span>`);
   if (m.birthDate) {
-    whoBits.push(`DOB <span class="mono">${esc(m.birthDate)}</span>${age != null ? ` (${age}y)` : ""}`);
+    whoBits.push(`<span>DOB <span class="mono">${esc(m.birthDate)}</span>${age != null ? ` (${age}y)` : ""}</span>`);
   }
-  if (m.gender) whoBits.push(esc(m.gender));
-  if (firstDate) whoBits.push(`Span: ${esc(fmtDateRange(firstDate, lastDate))}`);
+  if (m.gender) whoBits.push(`<span>${esc(m.gender)}</span>`);
+  if (firstDate) whoBits.push(`<span>Span: ${esc(fmtDateRange(firstDate, lastDate))}</span>`);
 
   const provenanceTag =
     m.derivedResourceCount > 0
-      ? `<span class="bp-derived">${m.derivedResourceCount} codec-derived summar${m.derivedResourceCount === 1 ? "y" : "ies"}</span>`
+      ? `<span class="pill pill-derived">${m.derivedResourceCount} codec-derived summar${m.derivedResourceCount === 1 ? "y" : "ies"}</span>`
       : m.overall?.viewerEstimated
-        ? `<span class="bp-derived">Viewer-estimated averages</span>`
+        ? `<span class="pill pill-derived">Viewer-estimated averages</span>`
         : "";
 
   const headerHtml = `<header class="top">
@@ -810,7 +734,7 @@ export const renderBpSmbp: CodecRenderer = (ctx: RenderContext): RenderedView =>
   ${provenanceTag}
 </p>
 <h1 tabindex="-1">Home Blood Pressure Log${m.patientName ? ` — ${esc(m.patientName)}` : ""}</h1>
-${whoBits.length ? `<p class="bp-who">${whoBits.join(" · ")}</p>` : ""}
+${whoBits.length ? `<div class="rec-ident">${whoBits.join("")}</div>` : ""}
 <p class="meta">${esc(ctx.label)}</p>
 </header>`;
 
@@ -819,13 +743,13 @@ ${whoBits.length ? `<p class="bp-who">${whoBits.join(" · ")}</p>` : ""}
   if (crisisReadings.length > 0 || m.stageCode === "hypertensive-crisis") {
     const peak = crisisReadings.reduce((a, b) => (b.sys > a.sys ? b : a), crisisReadings[0]);
     alerts.push(
-      `<div class="bp-alert" role="alert"><p class="bp-alert-title">▲▲ HYPERTENSIVE CRISIS READING RECORDED (≥180/120 mmHg)</p><p class="bp-alert-sub">${crisisReadings.length} crisis-range reading${crisisReadings.length === 1 ? "" : "s"}${peak ? `; peak <strong class="mono">${peak.sys}/${peak.dia} mmHg</strong> on ${esc(fmtDate(peak.dateYmd))}` : ""}. Prompt clinical evaluation warranted.</p></div>`,
+      `<div class="callout-banner callout-danger" role="alert"><p class="bp-alert-title">▲▲ HYPERTENSIVE CRISIS READING RECORDED (≥180/120 mmHg)</p><p class="bp-alert-sub">${crisisReadings.length} crisis-range reading${crisisReadings.length === 1 ? "" : "s"}${peak ? `; peak <strong class="mono">${peak.sys}/${peak.dia} mmHg</strong> on ${esc(fmtDate(peak.dateYmd))}` : ""}. Prompt clinical evaluation warranted.</p></div>`,
     );
   } else if (m.stageCode === "stage-2-hypertension" || stage2Readings.length > 0) {
     const peak = stage2Readings.reduce((a, b) => (b.sys > a.sys ? b : a), stage2Readings[0]);
     const isAvgS2 = m.stageCode === "stage-2-hypertension";
     alerts.push(
-      `<div class="bp-alert${isAvgS2 ? "" : " bp-alert-warn"}" role="alert"><p class="bp-alert-title">⚠ ${isAvgS2 ? "STAGE 2 HYPERTENSION AVERAGE (≥140/90 mmHg)" : `${stage2Readings.length} STAGE 2-RANGE READING${stage2Readings.length === 1 ? "" : "S"} (≥140/90 mmHg)`}</p><p class="bp-alert-sub">${m.overall ? `Overall mean <strong class="mono">${m.overall.sys}/${m.overall.dia} mmHg</strong>` : ""}${peak ? ` · Peak reading <strong class="mono">${peak.sys}/${peak.dia} mmHg</strong> (${esc(fmtDate(peak.dateYmd))})` : ""}${m.goal?.sysMax != null ? ` · Goal &lt;${m.goal.sysMax}/${m.goal.diaMax ?? "—"} mmHg` : ""}.</p></div>`,
+      `<div class="callout-banner ${isAvgS2 ? "callout-danger" : "callout-warn"}" role="alert"><p class="bp-alert-title">⚠ ${isAvgS2 ? "STAGE 2 HYPERTENSION AVERAGE (≥140/90 mmHg)" : `${stage2Readings.length} STAGE 2-RANGE READING${stage2Readings.length === 1 ? "" : "S"} (≥140/90 mmHg)`}</p><p class="bp-alert-sub">${m.overall ? `Overall mean <strong class="mono">${m.overall.sys}/${m.overall.dia} mmHg</strong>` : ""}${peak ? ` · Peak reading <strong class="mono">${peak.sys}/${peak.dia} mmHg</strong> (${esc(fmtDate(peak.dateYmd))})` : ""}${m.goal?.sysMax != null ? ` · Goal &lt;${m.goal.sysMax}/${m.goal.diaMax ?? "—"} mmHg` : ""}.</p></div>`,
     );
   }
 
@@ -835,13 +759,13 @@ ${whoBits.length ? `<p class="bp-who">${whoBits.join(" · ")}</p>` : ""}
       .map((r) => fmtShortDate(r.dateYmd))
       .join(", ");
     alerts.push(
-      `<div class="bp-alert bp-alert-warn" role="alert"><p class="bp-alert-title">⚠ IRREGULAR PULSE DETECTED (${irregReadings.length} reading${irregReadings.length === 1 ? "" : "s"})</p><p class="bp-alert-sub">Monitor flagged irregular pulse on ${esc(dates)}${irregReadings.length > 4 ? ` (+${irregReadings.length - 4} earlier)` : ""}. Consider ECG rhythm evaluation if clinically indicated.</p></div>`,
+      `<div class="callout-banner callout-warn" role="alert"><p class="bp-alert-title">⚠ IRREGULAR PULSE DETECTED (${irregReadings.length} reading${irregReadings.length === 1 ? "" : "s"})</p><p class="bp-alert-sub">Monitor flagged irregular pulse on ${esc(dates)}${irregReadings.length > 4 ? ` (+${irregReadings.length - 4} earlier)` : ""}. Consider ECG rhythm evaluation if clinically indicated.</p></div>`,
     );
   }
 
   if (alerts.length === 0 && m.stageCode === "normal" && m.overall) {
     alerts.push(
-      `<div class="bp-alert bp-alert-ok" role="status"><p class="bp-alert-title">✓ NORMAL HOME BLOOD PRESSURE AVERAGE (&lt;120/80 mmHg)</p><p class="bp-alert-sub">Overall mean <strong class="mono">${m.overall.sys}/${m.overall.dia} mmHg</strong> across ${m.readings.length} readings with no crisis readings or irregular pulse flags.</p></div>`,
+      `<div class="callout-banner callout-ok" role="status"><p class="bp-alert-title">✓ NORMAL HOME BLOOD PRESSURE AVERAGE (&lt;120/80 mmHg)</p><p class="bp-alert-sub">Overall mean <strong class="mono">${m.overall.sys}/${m.overall.dia} mmHg</strong> across ${m.readings.length} readings with no crisis readings or irregular pulse flags.</p></div>`,
     );
   }
 
@@ -873,15 +797,12 @@ ${whoBits.length ? `<p class="bp-who">${whoBits.join(" · ")}</p>` : ""}
     );
   } else {
     kpiTiles.push(
-      `<div class="kpi-tile"><span class="k">Readings</span><span class="v">${intFmt.format(m.readings.length)}</span><span class="d">${distinctDays > 0 ? `Across ${distinctDays} day${distinctDays === 1 ? "" : "s"}` : "LOINC 85354-9"}</span></div>`,
+      `<div class="kpi-tile"><span class="k">Readings</span><span class="v">${fmtInt(m.readings.length)}</span><span class="d">${distinctDays > 0 ? `Across ${distinctDays} day${distinctDays === 1 ? "" : "s"}` : "LOINC 85354-9"}</span></div>`,
     );
   }
 
-  if (ctx.cardBytes != null) {
-    kpiTiles.push(
-      `<div class="kpi-tile"><span class="k">QR Card Size</span><span class="v">${esc(fmtBytesShort(ctx.cardBytes))}</span><span class="d">${ctx.qrVersion ? `Version ${ctx.qrVersion}-L` : "Compact card"}</span></div>`,
-    );
-  }
+  const qrTile = qrCardKpiTile(ctx);
+  if (qrTile) kpiTiles.push(qrTile);
 
   const kpiHtml = `<div class="kpi-strip" id="bp-summary">\n${kpiTiles.join("\n")}\n</div>`;
 
@@ -893,7 +814,7 @@ ${whoBits.length ? `<p class="bp-who">${whoBits.join(" · ")}</p>` : ""}
         return `<div class="bp-ampm-card"><div class="bp-ampm-head"><span class="bp-ampm-k">${esc(title)}</span></div><div class="bp-ampm-v">Not recorded</div><p class="bp-ampm-meta">${esc(windowDesc)}</p></div>`;
       }
       const cls = classifyAccAha(w.sys, w.dia);
-      const badge = w.derived ? `<span class="bp-derived">codec-derived</span>` : w.viewerEstimated ? `<span class="bp-derived">viewer est.</span>` : "";
+      const badge = w.derived ? `<span class="pill pill-derived">codec-derived</span>` : w.viewerEstimated ? `<span class="pill pill-derived">viewer est.</span>` : "";
       const cleanNote = w.note
         ? w.note.replace(/\s*\(\d{2}:\d{2}\s*[–-]\s*\d{2}:\d{2}\)/g, "").replace(/\s{2,}/g, " ").trim()
         : "";
@@ -943,14 +864,14 @@ ${whoBits.length ? `<p class="bp-who">${whoBits.join(" · ")}</p>` : ""}
   const olderRows = descReadings.slice(recentLimit).map(renderRow).join("\n");
 
   const tableHtml = `<section id="bp-readings">
-<h2>Recorded Readings (${intFmt.format(m.readings.length)})</h2>
+<h2>Recorded Readings (${fmtInt(m.readings.length)})</h2>
 <div class="tablewrap stacks"><table>
 <thead><tr><th>Date &amp; Time</th><th>BP (mmHg)</th><th>Pulse</th><th>Arm &amp; Technique</th><th>Note</th></tr></thead>
 <tbody>${primaryRows || `<tr><th scope="row">Not recorded</th><td data-label="BP (mmHg)">—</td><td data-label="Pulse">—</td><td data-label="Arm &amp; Technique">—</td><td data-label="Note">No BP readings in Bundle</td></tr>`}</tbody>
 </table></div>
 ${
   olderRows
-    ? `<details><summary>Show ${intFmt.format(descReadings.length - recentLimit)} earlier readings (${esc(fmtDateRange(descReadings[descReadings.length - 1].dateYmd, descReadings[recentLimit].dateYmd))})</summary>
+    ? `<details><summary>Show ${fmtInt(descReadings.length - recentLimit)} earlier readings (${esc(fmtDateRange(descReadings[descReadings.length - 1].dateYmd, descReadings[recentLimit].dateYmd))})</summary>
 <div class="tablewrap stacks"><table>
 <thead><tr><th>Date &amp; Time</th><th>BP (mmHg)</th><th>Pulse</th><th>Arm &amp; Technique</th><th>Note</th></tr></thead>
 <tbody>${olderRows}</tbody>
@@ -1000,7 +921,7 @@ ${
 
   const factsHtml = `<section id="bp-provenance"><h2>Device &amp; Provenance</h2><dl class="facts">${facts.join("\n")}</dl></section>`;
 
-  const html = `${pluginCssFor({ id: "bp-smbp", css: CSS })}${headerHtml}\n${alertsHtml}\n${kpiHtml}\n${amPmHtml}\n${chartHtml}\n${tableHtml}\n${unmappedHtml}\n${factsHtml}`;
+  const html = `${headerHtml}\n${alertsHtml}\n${kpiHtml}\n${amPmHtml}\n${chartHtml}\n${tableHtml}\n${unmappedHtml}\n${factsHtml}`;
 
   return {
     html,

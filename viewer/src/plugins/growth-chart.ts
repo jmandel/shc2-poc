@@ -10,7 +10,21 @@
  * preterm gestational age & mid-parental height header strip, honest codec-derived BMI disclosure,
  * bone age comparison, and a stacked well-child visit table.
  */
-import { bundleResources, codingsOf, esc, fmtDate, pluginCssFor } from "./shared.ts";
+import {
+  bundleResources,
+  ccLabel,
+  codingsOf,
+  esc,
+  extractNotes,
+  fmtDate,
+  formatObsValue,
+  formatPersonName,
+  isCodecDerived,
+  isFiniteNum,
+  profilesOf,
+  qrCardKpiTile,
+  renderRecordHeader,
+} from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 /* ---------- Pure FHIR Bundle scorer (zero codec internals) ---------- */
@@ -26,8 +40,7 @@ const PEDIATRIC_SPECIFIC_CODES = new Set(["8306-3", "9843-4", "85151-9", "76516-
  * weight logs (> 21 yr without pediatric markers) and single-visit IPS vital snapshots.
  */
 export function scoreGrowthChart(bundle: any): number {
-  const bundleProfiles: string[] = Array.isArray(bundle?.meta?.profile) ? bundle.meta.profile : [];
-  if (bundleProfiles.some((p) => typeof p === "string" && (p.includes("growth-chart") || p.includes("pediatric-growth")))) {
+  if (profilesOf(bundle).some((p) => p.includes("growth-chart") || p.includes("pediatric-growth"))) {
     return 100;
   }
   const resources = bundleResources(bundle);
@@ -39,8 +52,7 @@ export function scoreGrowthChart(bundle: any): number {
   let earliestAnthroDate = "";
 
   for (const r of resources) {
-    const profiles: string[] = Array.isArray(r?.meta?.profile) ? r.meta.profile : [];
-    if (profiles.some((p) => typeof p === "string" && (p.includes("growth-chart") || p.includes("pediatric-growth")))) {
+    if (profilesOf(r).some((p) => p.includes("growth-chart") || p.includes("pediatric-growth"))) {
       return 100;
     }
     if (r.resourceType === "Patient" && typeof r.birthDate === "string" && !birthDate) {
@@ -183,12 +195,6 @@ function estimateCentileBand(tbl: PercentileTable, ageMo: number, val: number): 
 
 /* ---------- Helpers ---------- */
 
-const numFmt = new Intl.NumberFormat("en-US");
-
-function isFiniteNum(v: unknown): v is number {
-  return typeof v === "number" && Number.isFinite(v);
-}
-
 function fmtNum(v: number, digits = 1): string {
   if (!Number.isFinite(v)) return "—";
   const clean = Object.is(v, -0) || Math.abs(v) < 1e-9 ? 0 : v;
@@ -217,28 +223,6 @@ function fmtGestationalAge(gaDays: number): string {
   const wk = Math.floor(gaDays / 7);
   const d = Math.round(gaDays - wk * 7);
   return d > 0 ? `${wk}w ${d}d (${gaDays} d)` : `${wk} wk`;
-}
-
-function formatPersonName(r: any): string {
-  const n = Array.isArray(r?.name) ? r.name[0] : null;
-  if (!n) return "";
-  if (n.text) return String(n.text);
-  const given = Array.isArray(n.given) ? n.given.filter(Boolean).join(" ") : "";
-  const family = n.family ? String(n.family) : "";
-  return [given, family].filter(Boolean).join(" ");
-}
-
-function isCodecDerived(r: any): boolean {
-  const tags: any[] = Array.isArray(r?.meta?.tag) ? r.meta.tag : [];
-  return tags.some(
-    (t) => t?.code === "codec-derived" && String(t?.system ?? "").includes("lab.smarthealth.cards/CodeSystem/"),
-  );
-}
-
-function fmtBytesShort(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
-  if (n >= 10_000) return `${(n / 1000).toFixed(1)} KB`;
-  return `${numFmt.format(n)} B`;
 }
 
 /* ---------- Domain Model & Parser ---------- */
@@ -347,17 +331,15 @@ function parseGrowthBundle(bundle: any): GrowthModel {
       codeSet.has("39156-5") || codeSet.has("9843-4") || codeSet.has("85151-9");
 
     if (!isAnthro || !eff || !isFiniteNum(val)) {
-      const label = String(r.code?.text || codes[0]?.display || codes[0]?.code || "Observation");
-      const vStr = isFiniteNum(val) ? `${val}${r.valueQuantity?.unit ? ` ${r.valueQuantity.unit}` : ""}` : String(r.valueString ?? "Recorded");
+      const label = ccLabel(r.code, "Observation");
+      const vStr = formatObsValue(r) || "Recorded";
       model.extraFindings.push({ label, value: vStr, date: eff ? eff.slice(0, 10) : "Not recorded" });
       continue;
     }
 
     const visit = getVisit(eff);
-    if (Array.isArray(r.note)) {
-      for (const n of r.note) {
-        if (n?.text && !visit.notes.includes(String(n.text))) visit.notes.push(String(n.text));
-      }
+    for (const n of extractNotes(r)) {
+      if (!visit.notes.includes(n)) visit.notes.push(n);
     }
 
     if (codeSet.has("8306-3")) {
@@ -556,7 +538,7 @@ function buildGrowthCurveSvg(opts: {
   return `<figure class="grw-chart">
 <figcaption>
   <strong>${esc(title)} <span class="grw-muted">(${esc(sexLabel)})</span></strong>
-  <span class="grw-chip">${esc(bandEst.label)}</span>
+  <span class="pill pill-brand">${esc(bandEst.label)}</span>
 </figcaption>
 <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">
   <defs>
@@ -591,25 +573,14 @@ function buildGrowthCurveSvg(opts: {
 /* ---------- Scoped Styles (.grw-*) ---------- */
 
 const CSS = `
-.grw-ident { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-2); font-size: var(--fs-sm); color: var(--fg-2); }
-.grw-ident strong { color: var(--fg-1); }
-.grw-alert { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border: 1.5px solid #B47B00; border-left: 6px double #B47B00; border-radius: var(--radius-md); background: #FFFBF0; color: var(--fg-1); font-size: var(--fs-sm); }
-.grw-alert strong { color: #6E4900; display: block; margin-bottom: 2px; }
-.grw-preterm { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border: 1px solid #0E6FB8; border-left: 5px solid #0E6FB8; border-radius: var(--radius-md); background: var(--info-wash); color: var(--fg-1); font-size: var(--fs-sm); }
-.grw-preterm strong { color: var(--brand-ink); }
-.grw-ctx-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--space-3); margin: var(--space-3) 0 var(--space-4); }
-.grw-ctx-card { padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); min-width: 0; overflow-wrap: anywhere; }
 .grw-ctx-k { display: block; font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-3); margin-bottom: 3px; }
 .grw-ctx-v { font-size: var(--fs-md); font-weight: 750; color: var(--fg-1); font-variant-numeric: tabular-nums; }
 .grw-ctx-d { font-size: var(--fs-xs); color: var(--fg-2); margin-top: 2px; }
-.grw-derived { display: inline-flex; align-items: center; padding: 1px 7px; border: 1px dashed var(--border-strong); border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 600; color: var(--fg-2); background: var(--surface); vertical-align: middle; }
-.grw-chip { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 700; background: var(--brand-wash); color: var(--brand-ink); }
 .grw-muted { color: var(--fg-3); font-weight: 500; }
 .grw-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); gap: var(--space-4); margin: var(--space-4) 0; }
 .grw-chart { margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); min-width: 0; }
 .grw-chart figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); font-size: var(--fs-sm); color: var(--fg-1); }
 .grw-chart svg { display: block; width: 100%; height: auto; }
-.grw-legend-bar { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: var(--space-2) 0 var(--space-3); font-size: var(--fs-xs); color: var(--fg-2); align-items: center; }
 .grw-lg-item { display: inline-flex; align-items: center; gap: 5px; }
 .grw-lg-line { display: inline-block; width: 14px; height: 3px; background: #094D80; border-radius: 2px; }
 .grw-lg-corr { display: inline-block; width: 14px; height: 0; border-top: 2px dashed #B45309; }
@@ -655,15 +626,12 @@ export const renderGrowthChart: CodecRenderer = (ctx: RenderContext): RenderedVi
   const wtBand = latWt && latWt.visit.ageMonths != null ? estimateCentileBand(wtTable, latWt.visit.ageMonths, latWt.val) : null;
 
   // Header tags
-  const tags: string[] = [
-    `<span class="tag">Pediatric Growth Chart</span>`,
-    `<span class="tag">${esc(sexLabel)} · WHO/CDC</span>`,
-  ];
+  const tags: string[] = ["Pediatric Growth Chart", `${sexLabel} · WHO/CDC`];
   if (isPreterm && m.gestationalAgeDays != null) {
-    tags.push(`<span class="tag">Preterm ${esc(fmtGestationalAge(m.gestationalAgeDays))}</span>`);
+    tags.push(`Preterm ${fmtGestationalAge(m.gestationalAgeDays)}`);
   }
   if (m.derivedBmiCount > 0) {
-    tags.push(`<span class="grw-derived">${m.derivedBmiCount} codec-derived BMI</span>`);
+    tags.push(`${m.derivedBmiCount} codec-derived BMI`);
   }
 
   // Identity strip
@@ -675,18 +643,18 @@ export const renderGrowthChart: CodecRenderer = (ctx: RenderContext): RenderedVi
   if (m.provider.name) identParts.push(`<span><strong>Provider:</strong> ${esc(m.provider.name)}</span>`);
   if (m.provider.clinic) identParts.push(`<span><strong>Clinic:</strong> ${esc(m.provider.clinic)}</span>`);
 
-  const headerHtml = `<header class="top">
-<p class="codec-head-tags">${tags.join("")}</p>
-<h1 tabindex="-1">${esc(title)}</h1>
-<div class="grw-ident">${identParts.join("")}</div>
-<p class="meta">${esc(ctx.label)}</p>
-</header>`;
+  const headerHtml = renderRecordHeader({
+    tags,
+    title,
+    subtitleHtml: identParts.length ? `<div class="rec-ident">${identParts.join("")}</div>` : "",
+    meta: ctx.label,
+  });
 
   // Preterm & extreme centile callouts
   let calloutsHtml = "";
   if (isPreterm && m.gestationalAgeDays != null) {
     const corrWk = Math.round((280 - m.gestationalAgeDays) / 7);
-    calloutsHtml += `<div class="grw-preterm" role="status">
+    calloutsHtml += `<div class="callout-banner callout-info" role="status">
   <strong>Preterm Birth Recorded — ${esc(fmtGestationalAge(m.gestationalAgeDays))}</strong>
   (${corrWk} weeks premature): Corrected age dashed line is plotted through 24 months alongside chronological age.
 </div>`;
@@ -698,8 +666,8 @@ export const renderGrowthChart: CodecRenderer = (ctx: RenderContext): RenderedVi
   if (wtBand?.extreme === "low" && latWt) extremeFlags.push(`Weight ${fmtNum(latWt.val, 2)} kg is below estimated 3rd percentile`);
   if (wtBand?.extreme === "high" && latWt) extremeFlags.push(`Weight ${fmtNum(latWt.val, 2)} kg is above estimated 97th percentile`);
   if (extremeFlags.length > 0) {
-    calloutsHtml += `<div class="grw-alert" role="alert">
-  <strong>⚠ Growth Measurement Outside 3rd–97th Reference Band (Viewer-Estimated)</strong>
+    calloutsHtml += `<div class="callout-banner callout-warn" role="alert">
+  <div><strong>⚠ Growth Measurement Outside 3rd–97th Reference Band (Viewer-Estimated)</strong></div>
   <span>${esc(extremeFlags.join(" · "))}. Evaluate growth velocity, mid-parental target, and bone age.</span>
 </div>`;
   }
@@ -707,7 +675,7 @@ export const renderGrowthChart: CodecRenderer = (ctx: RenderContext): RenderedVi
   // Context strip: Gestational Age, Mid-Parental Height, Bone Age
   const ctxCards: string[] = [];
   if (m.gestationalAgeDays != null) {
-    ctxCards.push(`<div class="grw-ctx-card">
+    ctxCards.push(`<div class="kv-item">
       <span class="grw-ctx-k">Gestational Age at Birth</span>
       <div class="grw-ctx-v">${esc(fmtGestationalAge(m.gestationalAgeDays))}</div>
       <div class="grw-ctx-d">${isPreterm ? "Preterm (<37 wk)" : "Term (≥37 wk)"} · LOINC 76516-4</div>
@@ -716,7 +684,7 @@ export const renderGrowthChart: CodecRenderer = (ctx: RenderContext): RenderedVi
   if (m.midParentalHeightCm != null) {
     const lo = fmtNum(m.midParentalHeightCm - 8.5, 1);
     const hi = fmtNum(m.midParentalHeightCm + 8.5, 1);
-    ctxCards.push(`<div class="grw-ctx-card">
+    ctxCards.push(`<div class="kv-item">
       <span class="grw-ctx-k">Mid-Parental Target Height</span>
       <div class="grw-ctx-v">${fmtNum(m.midParentalHeightCm, 1)} cm</div>
       <div class="grw-ctx-d">Genetic target corridor: ${lo}–${hi} cm (±8.5 cm)</div>
@@ -729,13 +697,13 @@ export const renderGrowthChart: CodecRenderer = (ctx: RenderContext): RenderedVi
       diffMo != null
         ? `${diffMo < 0 ? "Delayed" : "Advanced"} ${Math.abs(diffMo / 12).toFixed(1)} yr vs chronological ${fmtAgeMonths(chronMo!)}`
         : `Recorded ${fmtDate(latBone.visit.date)}`;
-    ctxCards.push(`<div class="grw-ctx-card">
+    ctxCards.push(`<div class="kv-item">
       <span class="grw-ctx-k">Radiographic Bone Age</span>
       <div class="grw-ctx-v">${esc(fmtAgeMonths(latBone.val))} <small style="font-size:0.7em;color:var(--fg-2);">(${latBone.val} mo)</small></div>
       <div class="grw-ctx-d">${esc(diffStr)} · LOINC 85151-9</div>
     </div>`);
   }
-  const ctxStripHtml = ctxCards.length > 0 ? `<div class="grw-ctx-strip">${ctxCards.join("\n")}</div>` : "";
+  const ctxStripHtml = ctxCards.length > 0 ? `<div class="kv-grid">${ctxCards.join("\n")}</div>` : "";
 
   // KPI strip
   const kpiHtml = `<div class="kpi-strip" id="summary">
@@ -753,7 +721,7 @@ ${latBmi
     ? `<div class="kpi-tile">
   <span class="k">Latest BMI</span>
   <span class="v">${fmtNum(latBmi.val, 1)} <small style="font-size:0.62em;font-weight:500;">kg/m²</small></span>
-  <span class="d">${latBmi.visit.bmiDerived ? `<span class="grw-derived">codec-derived</span>` : "Recorded BMI"}</span>
+  <span class="d">${latBmi.visit.bmiDerived ? `<span class="pill pill-derived">codec-derived</span>` : "Recorded BMI"}</span>
 </div>`
     : latHc
       ? `<div class="kpi-tile">
@@ -767,7 +735,7 @@ ${latBmi
   <span class="v">${m.visits.length}</span>
   <span class="d">${firstVisit && latestVisit && firstVisit.ageMonths != null && latestVisit.ageMonths != null ? `${esc(fmtAgeMonths(firstVisit.ageMonths))} – ${esc(fmtAgeMonths(latestVisit.ageMonths))}` : "Recorded visits"}</span>
 </div>
-${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</span><span class="v">${esc(fmtBytesShort(ctx.cardBytes))}</span><span class="d">${ctx.qrVersion ? `Version ${ctx.qrVersion}-L` : "Compact card"}</span></div>` : ""}
+${qrCardKpiTile(ctx)}
 </div>`;
 
   // Shared X-axis age domain across Height-for-Age and Weight-for-Age charts
@@ -834,7 +802,7 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</s
 
   const legendBarHtml =
     htSvg || wtSvg
-      ? `<div class="grw-legend-bar">
+      ? `<div class="viz-legend">
   <span class="grw-lg-item"><i class="grw-lg-line"></i>Patient chronological (■ recumbent · ● standing)</span>
   ${pretermOffsetMo != null && pretermOffsetMo > 0.25 ? `<span class="grw-lg-item"><i class="grw-lg-corr"></i>Preterm corrected age (&lt;24 mo)</span>` : ""}
   <span class="grw-lg-item"><i class="grw-lg-band"></i>3rd–97th &amp; 15th–85th WHO/CDC bands (viewer-estimated reference)</span>
@@ -854,7 +822,7 @@ ${legendBarHtml}
   // Honest codec-derived BMI disclosure
   const derivedNoteHtml =
     m.derivedBmiCount > 0
-      ? `<div class="notice"><strong>Derived BMI Disclosure:</strong> ${m.derivedBmiCount} BMI observation${m.derivedBmiCount === 1 ? "" : "s"} carry the <span class="grw-derived">codec-derived</span> provenance tag (<span class="mono">LOINC 39156-5</span>), deterministically computed from recorded height and weight for visits at age ≥ 24 months (linked via <span class="mono">derivedFrom</span>).</div>`
+      ? `<div class="notice"><strong>Derived BMI Disclosure:</strong> ${m.derivedBmiCount} BMI observation${m.derivedBmiCount === 1 ? "" : "s"} carry the <span class="pill pill-derived">codec-derived</span> provenance tag (<span class="mono">LOINC 39156-5</span>), deterministically computed from recorded height and weight for visits at age ≥ 24 months (linked via <span class="mono">derivedFrom</span>).</div>`
       : "";
 
   // Well-child visit table (.tablewrap.stacks)
@@ -874,7 +842,7 @@ ${legendBarHtml}
       cells.push(`<td data-label="Weight" class="mono">${v.weightKg != null ? `${fmtNum(v.weightKg, 2)} kg` : "—"}</td>`);
       if (hasBmi) {
         cells.push(
-          `<td data-label="BMI" class="mono">${v.bmi != null ? `${fmtNum(v.bmi, 1)} kg/m²${v.bmiDerived ? ` <span class="grw-derived">derived</span>` : ""}` : "—"}</td>`,
+          `<td data-label="BMI" class="mono">${v.bmi != null ? `${fmtNum(v.bmi, 1)} kg/m²${v.bmiDerived ? ` <span class="pill pill-derived">derived</span>` : ""}` : "—"}</td>`,
         );
       }
       if (hasHc) {
@@ -934,7 +902,7 @@ ${derivedNoteHtml}
       : "";
 
   return {
-    html: `${pluginCssFor({ id: "growth-chart", css: CSS })}${headerHtml}\n${calloutsHtml}\n${ctxStripHtml}\n${kpiHtml}\n${chartsHtml}\n${tableHtml}\n${extraHtml}\n${factsHtml}`,
+    html: `${headerHtml}\n${calloutsHtml}\n${ctxStripHtml}\n${kpiHtml}\n${chartsHtml}\n${tableHtml}\n${extraHtml}\n${factsHtml}`,
     hasDayPanel: false,
     shareCaption: {
       caption: `${title} (${m.visits.length} visit${m.visits.length === 1 ? "" : "s"})`,

@@ -8,10 +8,27 @@
  * Hospital Transfer), personal care preferences & Goal ("What Matters Most"), signing
  * Practitioner, and Provenance attestation (signatures, witnesses, notarization).
  */
-import { bundleResources, codingsOf, esc, fmtDate, pluginCssFor, profilesOf, type FhirCoding } from "./shared.ts";
+import {
+  bundleResources,
+  ccLabel,
+  codingsOf,
+  computeAge,
+  esc,
+  extractNpi,
+  extractPhone,
+  fmtDate,
+  formatObsValue,
+  formatPersonName,
+  indexBundle,
+  joinNotes,
+  profilesOf,
+  qrCardKpiTile,
+  renderRecordHeader,
+  resolveRef,
+  safeTelHref,
+  type FhirCoding,
+} from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
-
-const intFmt = new Intl.NumberFormat("en-US");
 
 interface ProxyRec {
   priority: number;
@@ -119,38 +136,6 @@ export function scoreAdiPolst(bundle: any): number {
 
 /* ---------- Helpers ---------- */
 
-function formatPersonName(resource: any): string {
-  const n = Array.isArray(resource?.name) ? resource.name[0] : null;
-  if (!n) return "";
-  if (n.text) return String(n.text);
-  const given = Array.isArray(n.given) ? n.given.filter(Boolean).join(" ") : "";
-  const family = n.family ? String(n.family) : "";
-  return [given, family].filter(Boolean).join(" ");
-}
-
-function computeAge(birthDate?: string, refDate?: string): number | null {
-  if (!birthDate || !/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) return null;
-  const ref = refDate && /^\d{4}-\d{2}-\d{2}/.test(refDate) ? refDate.slice(0, 10) : new Date().toISOString().slice(0, 10);
-  const y = Number(ref.slice(0, 4)) - Number(birthDate.slice(0, 4));
-  const age = ref.slice(5, 10) >= birthDate.slice(5, 10) ? y : y - 1;
-  return Number.isFinite(age) && age >= 0 && age <= 130 ? age : null;
-}
-
-function fmtBytesShort(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
-  if (n >= 10_000) return `${(n / 1000).toFixed(1)} KB`;
-  return `${intFmt.format(n)} B`;
-}
-
-function safeTelHref(raw: string): string | null {
-  const cleaned = raw.trim();
-  if (!cleaned) return null;
-  const candidate = `tel:${cleaned}`;
-  if (!/^tel:[+\d().\s-]+$/.test(candidate)) return null;
-  if (!/\d{3,}/.test(cleaned)) return null;
-  return candidate;
-}
-
 function humanizeDetail(slug: string): string {
   const map: Record<string, string> = {
     "do-not-intubate": "Do not intubate (DNI)",
@@ -171,7 +156,8 @@ function humanizeDetail(slug: string): string {
 }
 
 function parseBundle(bundle: any): AdiModel {
-  const entries: any[] = Array.isArray(bundle?.entry) ? bundle.entry : [];
+  const resources = bundleResources(bundle);
+  const idx = indexBundle(bundle);
 
   let title = "Advance Directive & Portable Medical Orders";
   let docKind: AdiModel["docKind"] = "directive";
@@ -201,18 +187,7 @@ function parseBundle(bundle: any): AdiModel {
     recorded: "",
   };
 
-  const refMap = new Map<string, any>();
-  for (const e of entries) {
-    if (e?.resource) {
-      if (e.fullUrl) refMap.set(String(e.fullUrl), e.resource);
-      if (e.resource.id) refMap.set(`${e.resource.resourceType}/${e.resource.id}`, e.resource);
-    }
-  }
-
-  for (const e of entries) {
-    const r = e?.resource;
-    if (!r || typeof r !== "object") continue;
-
+  for (const r of resources) {
     if (r.resourceType === "Composition") {
       if (r.title) title = String(r.title);
       if (r.date && !effectiveDate) effectiveDate = String(r.date).slice(0, 10);
@@ -251,7 +226,7 @@ function parseBundle(bundle: any): AdiModel {
       const scope = prioMatch && prioMatch[2] ? prioMatch[2].trim() : hpoText && !/^priority/i.test(hpoText) ? hpoText : "";
 
       const relOther = rels.find((x) => x !== hpo);
-      const relDisplay = relOther ? String(relOther.text || codingsOf(relOther)[0]?.display || codingsOf(relOther)[0]?.code || "") : "";
+      const relDisplay = relOther ? ccLabel(relOther) : "";
 
       const telecoms: any[] = Array.isArray(r.telecom) ? r.telecom : [];
       const phones = telecoms
@@ -261,7 +236,7 @@ function parseBundle(bundle: any): AdiModel {
 
       proxies.push({
         priority,
-        name: formatPersonName(r) || "Unnamed agent",
+        name: formatPersonName(r, "Unnamed agent"),
         relationship: relDisplay,
         scope,
         phone: phones[0] ? String(phones[0].value) : "",
@@ -271,9 +246,9 @@ function parseBundle(bundle: any): AdiModel {
     } else if (r.resourceType === "ServiceRequest") {
       const cats: FhirCoding[] = Array.isArray(r.category) ? r.category.flatMap(codingsOf) : [];
       const codes = codingsOf(r.code);
-      const text = String(r.code?.text || codes[0]?.display || "Medical order");
+      const text = ccLabel(r.code, "Medical order");
       const detail = String(r.orderDetail?.[0]?.text ?? "");
-      const note = String(r.note?.[0]?.text ?? "");
+      const note = joinNotes(r);
       const dnp = typeof r.doNotPerform === "boolean" ? r.doNotPerform : null;
 
       let kind: OrderRec["kind"] = "other";
@@ -319,13 +294,8 @@ function parseBundle(bundle: any): AdiModel {
     } else if (r.resourceType === "Observation") {
       const codes = codingsOf(r.code);
       const c0 = codes[0];
-      const val = String(
-        r.valueString ??
-          r.valueCodeableConcept?.text ??
-          codingsOf(r.valueCodeableConcept)[0]?.display ??
-          (typeof r.valueBoolean === "boolean" ? (r.valueBoolean ? "Yes" : "No") : "—"),
-      );
-      let label = String(r.code?.text || c0?.display || "Care preference");
+      const val = formatObsValue(r) || "—";
+      let label = ccLabel(r.code, "Care preference");
       if (codes.some((c) => c.code === "75781-5")) label = "Organ & Tissue Donation";
       else if (codes.some((c) => c.code === "75782-3")) label = "Autopsy Preference";
       else if (codes.some((c) => c.code === "75780-7" || c.code === "81365-9")) label = "Preferred Place of Care";
@@ -338,14 +308,12 @@ function parseBundle(bundle: any): AdiModel {
       if (!attestation.clinicianName) attestation.clinicianName = formatPersonName(r);
       const q0 = Array.isArray(r.qualification) ? r.qualification[0] : null;
       if (!attestation.clinicianRole && q0) {
-        attestation.clinicianRole = String(q0.code?.text || codingsOf(q0.code)[0]?.display || codingsOf(q0.code)[0]?.code || "");
+        attestation.clinicianRole = ccLabel(q0.code);
       }
-      const npi = Array.isArray(r.identifier)
-        ? r.identifier.find((id: any) => String(id?.system ?? "").includes("us-npi") && id?.value)
-        : null;
-      if (npi) attestation.clinicianNpi = String(npi.value);
-      const ph = Array.isArray(r.telecom) ? r.telecom.find((t: any) => t?.system === "phone" && t?.value) : null;
-      if (ph) attestation.clinicianPhone = String(ph.value);
+      const npi = extractNpi(r);
+      if (npi) attestation.clinicianNpi = npi;
+      const ph = extractPhone(r);
+      if (ph) attestation.clinicianPhone = ph;
     } else if (r.resourceType === "Provenance") {
       if (r.recorded) attestation.recorded = String(r.recorded).slice(0, 10);
       if (codingsOf(r.activity).some((c) => c.code === "LA" || c.code === "NOTARY")) attestation.notarized = true;
@@ -353,7 +321,7 @@ function parseBundle(bundle: any): AdiModel {
       for (const ag of agents) {
         const types = codingsOf(ag?.type).map((c) => c.code);
         if (types.includes("attester")) {
-          const wName = String(ag?.who?.display || formatPersonName(refMap.get(String(ag?.who?.reference ?? ""))) || "");
+          const wName = String(ag?.who?.display || formatPersonName(resolveRef(idx, ag?.who, r)) || "");
           if (wName) attestation.witnesses.push(wName);
         }
       }
@@ -426,9 +394,6 @@ function parseBundle(bundle: any): AdiModel {
 /* ---------- Scoped Styles (.adi-*) ---------- */
 
 const CSS = `
-.adi-who { margin: 0 0 var(--space-2); font-size: var(--fs-base); color: var(--fg-2); display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; }
-.adi-who strong { color: var(--fg-1); }
-
 .adi-code-banner { margin: var(--space-3) 0; padding: var(--space-4); border-radius: var(--radius-md); border: 2px solid var(--border-strong); }
 .adi-code-dnr { background: #fdf2f8; border-color: #9d174d; border-left: 8px double #831843; color: #500724; }
 .adi-code-selective { background: #fffbeb; border-color: #b45309; border-left: 8px solid #b45309; color: #78350f; }
@@ -459,14 +424,8 @@ const CSS = `
 .adi-proxy-name { margin: 0; font-size: var(--fs-lg); font-weight: 700; color: var(--fg-1); }
 .adi-proxy-meta { margin: 0; font-size: var(--fs-sm); color: var(--fg-2); }
 .adi-proxy-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; padding-top: var(--space-2); }
-.adi-call-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; min-height: 2.5rem; border-radius: var(--radius-md); background: var(--brand); color: var(--on-brand); font-weight: 700; font-size: var(--fs-sm); text-decoration: none; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.adi-call-btn:hover { background: var(--brand-ink); color: var(--on-brand); }
 .adi-call-alt { background: var(--surface); color: var(--brand-ink); border: 1.5px solid var(--brand); }
 .adi-call-alt:hover { background: var(--brand-wash); color: var(--brand-ink); }
-
-.adi-badge-dnp { display: inline-block; padding: 2px 8px; border-radius: var(--radius-sm); font-size: var(--fs-xs); font-weight: 800; background: #fce7f3; color: #831843; border: 1.5px solid #9d174d; }
-.adi-badge-ok { display: inline-block; padding: 2px 8px; border-radius: var(--radius-sm); font-size: var(--fs-xs); font-weight: 700; background: #e0f2fe; color: #094D80; border: 1px solid #0E6FB8; }
-.adi-badge-lim { display: inline-block; padding: 2px 8px; border-radius: var(--radius-sm); font-size: var(--fs-xs); font-weight: 700; background: #fef3c7; color: #92400e; border: 1px solid #b45309; }
 
 .adi-quote { margin: var(--space-3) 0; padding: var(--space-4); border-left: 4px solid var(--brand); border-radius: 0 var(--radius-md) var(--radius-md) 0; background: var(--info-wash); font-family: var(--font-serif); font-size: var(--fs-md); line-height: 1.55; color: var(--fg-1); }
 .adi-quote-label { display: block; font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--brand-ink); margin-bottom: var(--space-1); }
@@ -499,16 +458,12 @@ export const renderAdiPolst: CodecRenderer = (ctx: RenderContext): RenderedView 
   if (m.address) whoBits.push(esc(m.address));
   if (m.effectiveDate) whoBits.push(`Effective <span class="mono">${esc(fmtDate(m.effectiveDate))}</span>`);
 
-  const headerHtml = `<header class="top">
-<p class="codec-head-tags">
-  <span class="tag">${esc(docTypeLabel)}</span>
-  <span class="tag">${esc(codeTag)}</span>
-  ${m.jurisdiction ? `<span class="tag">${esc(m.jurisdiction)}</span>` : ""}
-</p>
-<h1 tabindex="-1">${esc(m.title)}${m.patientName ? ` — ${esc(m.patientName)}` : ""}</h1>
-${whoBits.length ? `<p class="adi-who">${whoBits.join(" · ")}</p>` : ""}
-<p class="meta">${esc(ctx.label)}</p>
-</header>`;
+  const headerHtml = renderRecordHeader({
+    tags: [docTypeLabel, codeTag, ...(m.jurisdiction ? [m.jurisdiction] : [])],
+    title: `${m.title}${m.patientName ? ` — ${m.patientName}` : ""}`,
+    subtitleHtml: whoBits.length ? `<p class="rec-ident">${whoBits.join(" · ")}</p>` : "",
+    meta: ctx.label,
+  });
 
   // 1. HIGH-CONTRAST EMERGENCY CODE STATUS BANNER
   let bannerHtml = "";
@@ -578,11 +533,8 @@ ${whoBits.length ? `<p class="adi-who">${whoBits.join(" · ")}</p>` : ""}
     `<div class="kpi-tile"><span class="k">Medical Orders</span><span class="v">${m.orders.length}</span><span class="d">${m.orders.length > 0 ? "LOINC 93037-0 POLST" : "No POLST orders"}</span></div>`,
     `<div class="kpi-tile"><span class="k">Effective Date</span><span class="v mono">${esc(m.effectiveDate ? fmtDate(m.effectiveDate) : "Not recorded")}</span><span class="d">${m.reviewDate ? `Review by ${esc(fmtDate(m.reviewDate))}` : m.jurisdiction ? esc(m.jurisdiction) : "Consent active"}</span></div>`,
   ];
-  if (ctx.cardBytes != null) {
-    kpiTiles.push(
-      `<div class="kpi-tile"><span class="k">QR Card Size</span><span class="v">${esc(fmtBytesShort(ctx.cardBytes))}</span><span class="d">${ctx.qrVersion ? `Version ${ctx.qrVersion}-L` : "Compact card"}</span></div>`,
-    );
-  }
+  const qrTile = qrCardKpiTile(ctx);
+  if (qrTile) kpiTiles.push(qrTile);
   const kpiHtml = `<div class="kpi-strip" id="adi-summary">\n${kpiTiles.join("\n")}\n</div>`;
 
   // 2. Prioritized Healthcare Proxy Call Cards
@@ -594,14 +546,14 @@ ${whoBits.length ? `<p class="adi-who">${whoBits.join(" · ")}</p>` : ""}
       if (p.phone) {
         actionBits.push(
           primaryTel
-            ? `<a class="adi-call-btn" href="${esc(primaryTel)}">☎ Call ${esc(p.phone)}</a>`
+            ? `<a class="tel-btn mono" href="${esc(primaryTel)}">☎ Call ${esc(p.phone)}</a>`
             : `<span class="mono">${esc(p.phone)}</span>`,
         );
       }
       if (p.altPhone) {
         actionBits.push(
           altTel
-            ? `<a class="adi-call-btn adi-call-alt" href="${esc(altTel)}">☎ Alt ${esc(p.altPhone)}</a>`
+            ? `<a class="tel-btn adi-call-alt mono" href="${esc(altTel)}">☎ Alt ${esc(p.altPhone)}</a>`
             : `<span class="mono">Alt: ${esc(p.altPhone)}</span>`,
         );
       }
@@ -628,10 +580,10 @@ ${m.proxies.length > 0 ? `<div class="adi-proxy-grid">${proxyCards}</div>` : `<p
     .map((o) => {
       const badge =
         o.doNotPerform === true
-          ? `<span class="adi-badge-dnp">⛔ DO NOT PERFORM</span>`
+          ? `<span class="pill pill-alert">⛔ DO NOT PERFORM</span>`
           : /comfort|selective|trial|non-invasive/i.test(o.codeSlug)
-            ? `<span class="adi-badge-lim">⚠ LIMITED / COMFORT</span>`
-            : `<span class="adi-badge-ok">✓ PERMITTED / ACTIVE</span>`;
+            ? `<span class="pill pill-warn">⚠ LIMITED / COMFORT</span>`
+            : `<span class="pill pill-brand">✓ PERMITTED / ACTIVE</span>`;
       return `<tr>
   <th scope="row">${esc(o.title)}</th>
   <td data-label="Status">${badge}</td>
@@ -678,14 +630,14 @@ ${
 
   // 5. Clinician & Witness Attestation
   const a = m.attestation;
-  const clinPhoneHref = a.clinicianPhone ? safeTelHref(a.clinicianPhone) : null;
+  const clinPhoneHref = safeTelHref(a.clinicianPhone);
   const clinLine = [a.clinicianName, a.clinicianRole].filter(Boolean).join(", ");
   const facts: string[] = [
     `<div><dt>Document Scope &amp; Status</dt><dd>${esc(docTypeLabel)}${m.consentStatus ? ` · Consent status: <strong>${esc(m.consentStatus)}</strong>` : ""}</dd></div>`,
     `<div><dt>Jurisdiction</dt><dd>${esc(m.jurisdiction || "Not recorded")}</dd></div>`,
     `<div><dt>Patient / Surrogate Signature</dt><dd class="mono">${esc(a.patientSignedDate ? fmtDate(a.patientSignedDate) : "Not recorded")}</dd></div>`,
     `<div><dt>Signing Clinician</dt><dd>${clinLine ? `${esc(clinLine)}${a.clinicianNpi ? ` · NPI <span class="mono">${esc(a.clinicianNpi)}</span>` : ""}` : "Not recorded"}${a.clinicianSignedDate ? ` · Signed <span class="mono">${esc(fmtDate(a.clinicianSignedDate))}</span>` : ""}</dd></div>`,
-    `<div><dt>Clinician Phone</dt><dd>${a.clinicianPhone ? (clinPhoneHref ? `<a class="adi-call-btn adi-call-alt" href="${esc(clinPhoneHref)}">☎ ${esc(a.clinicianPhone)}</a>` : `<span class="mono">${esc(a.clinicianPhone)}</span>`) : "Not recorded"}</dd></div>`,
+    `<div><dt>Clinician Phone</dt><dd>${a.clinicianPhone ? (clinPhoneHref ? `<a class="tel-btn adi-call-alt mono" href="${esc(clinPhoneHref)}">☎ ${esc(a.clinicianPhone)}</a>` : `<span class="mono">${esc(a.clinicianPhone)}</span>`) : "Not recorded"}</dd></div>`,
     `<div><dt>Witnesses</dt><dd>${a.witnesses.length > 0 ? esc(a.witnesses.join(" · ")) : "Not recorded"}</dd></div>`,
     `<div><dt>Notarization</dt><dd>${a.notarized ? "<strong>✓ Notarized</strong> (v3-DocumentCompletion LA)" : "Not recorded"}</dd></div>`,
   ];
@@ -695,7 +647,7 @@ ${
 <dl class="facts">${facts.join("\n")}</dl>
 </section>`;
 
-  const html = `${pluginCssFor({ id: "adi-polst", css: CSS })}${headerHtml}\n${bannerHtml}\n${kpiHtml}\n${proxiesHtml}\n${ordersHtml}\n${valuesHtml}\n${attestationHtml}`;
+  const html = `${headerHtml}\n${bannerHtml}\n${kpiHtml}\n${proxiesHtml}\n${ordersHtml}\n${valuesHtml}\n${attestationHtml}`;
 
   return {
     html,

@@ -6,7 +6,21 @@
  * 5-band Time-in-Range bar + targets, a 24-hour modal-day AGP percentile SVG chart
  * (5th/25th/50th/75th/95th), and a responsive daily glucose trace grid.
  */
-import { bundleResources, codingsOf, esc, fmtDate, pluginCssFor, profilesOf } from "./shared.ts";
+import {
+  bundleResources,
+  codingsOf,
+  computeAge,
+  esc,
+  findComponentQuantity,
+  fmtDate,
+  fmtDateRange,
+  fmtInt,
+  fmtShortDate,
+  formatPersonName,
+  percentile,
+  profilesOf,
+  qrCardKpiTile,
+} from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 const CGM_LOINC_CODES = new Set([
@@ -46,8 +60,6 @@ export function scoreCgmAgp(bundle: any): number {
   return score;
 }
 
-const numFmt = new Intl.NumberFormat("en-US");
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 interface GlucoseReading {
@@ -77,38 +89,10 @@ interface CgmSummary {
   tir: TirBands | null;
 }
 
-function fmtShortDate(ymd: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}/.test(ymd)) return ymd;
-  const m = MONTHS[Number(ymd.slice(5, 7)) - 1] ?? ymd.slice(5, 7);
-  return `${m} ${Number(ymd.slice(8, 10))}`;
-}
-
 function fmtWeekday(ymd: string): string {
   const t = Date.parse(ymd + "T00:00:00Z");
   if (!Number.isFinite(t)) return "";
   return WEEKDAYS[new Date(t).getUTCDay()] ?? "";
-}
-
-function fmtDateRange(start?: string, end?: string): string {
-  const s = start?.slice(0, 10);
-  const e = end?.slice(0, 10);
-  if (!s && !e) return "";
-  if (!e || s === e) return fmtDate(s);
-  if (s && s.slice(0, 4) === e.slice(0, 4)) return `${fmtShortDate(s)} – ${fmtDate(e)}`;
-  return `${fmtDate(s)} – ${fmtDate(e)}`;
-}
-
-function computeAge(birthDate?: string, refDate?: string): number | null {
-  if (!birthDate || !/^\d{4}-\d{2}-\d{2}/.test(birthDate)) return null;
-  const ref = refDate && /^\d{4}-\d{2}-\d{2}/.test(refDate) ? refDate.slice(0, 10) : new Date().toISOString().slice(0, 10);
-  const y = Number(ref.slice(0, 4)) - Number(birthDate.slice(0, 4));
-  return ref.slice(5, 10) >= birthDate.slice(5, 10) ? y : y - 1;
-}
-
-function fmtBytesShort(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
-  if (n >= 10_000) return `${(n / 1000).toFixed(1)} KB`;
-  return `${numFmt.format(n)} B`;
 }
 
 function fmtHoursMin(pct: number): string {
@@ -120,22 +104,9 @@ function fmtHoursMin(pct: number): string {
   return `${h}h ${m}m/d`;
 }
 
-function hasCode(obs: any, codes: string[]): boolean {
+function matchesObsCode(obs: any, codes: string[]): boolean {
   if (typeof obs?.id === "string" && codes.includes(obs.id)) return true;
-  const codings = Array.isArray(obs?.code?.coding) ? obs.code.coding : [];
-  return codings.some((c: any) => typeof c?.code === "string" && codes.includes(c.code));
-}
-
-function compValue(obs: any, codes: string[]): number | null {
-  const comps = Array.isArray(obs?.component) ? obs.component : [];
-  for (const comp of comps) {
-    const codings = Array.isArray(comp?.code?.coding) ? comp.code.coding : [];
-    if (codings.some((c: any) => typeof c?.code === "string" && codes.includes(c.code))) {
-      const v = comp?.valueQuantity?.value;
-      if (typeof v === "number" && Number.isFinite(v)) return v;
-    }
-  }
-  return null;
+  return codingsOf(obs?.code).some((c) => codes.includes(c.code));
 }
 
 function parseLocalIso(iso: string): { date: string; minuteOfDay: number; tz?: string } | null {
@@ -151,15 +122,6 @@ function parseLocalIso(iso: string): { date: string; minuteOfDay: number; tz?: s
   };
 }
 
-function percentile(sorted: number[], p: number): number {
-  if (!sorted.length) return 0;
-  const idx = (sorted.length - 1) * p;
-  const lo = Math.floor(idx);
-  const hi = Math.ceil(idx);
-  if (lo === hi) return sorted[lo]!;
-  return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (idx - lo);
-}
-
 function parseCgmBundle(resources: any[]): {
   patient: { name: string; birthDate?: string } | null;
   device: { name: string; serialNumber?: string } | null;
@@ -167,10 +129,7 @@ function parseCgmBundle(resources: any[]): {
   readings: GlucoseReading[];
 } {
   const patRes = resources.find((r) => r?.resourceType === "Patient");
-  const patNameObj = Array.isArray(patRes?.name) ? patRes.name[0] : null;
-  const patName = patNameObj
-    ? String(patNameObj.text || [...(Array.isArray(patNameObj.given) ? patNameObj.given : []), patNameObj.family].filter(Boolean).join(" "))
-    : "";
+  const patName = formatPersonName(patRes);
   const patient = patRes && (patName || patRes.birthDate)
     ? { name: patName, birthDate: typeof patRes.birthDate === "string" ? patRes.birthDate : undefined }
     : null;
@@ -194,39 +153,39 @@ function parseCgmBundle(resources: any[]): {
   for (const r of resources) {
     if (r?.resourceType !== "Observation") continue;
 
-    if (hasCode(r, ["107931-8", "cgm-summary"])) {
+    if (matchesObsCode(r, ["107931-8", "cgm-summary"])) {
       if (r.effectivePeriod?.start) summary.periodStart = String(r.effectivePeriod.start);
       if (r.effectivePeriod?.end) summary.periodEnd = String(r.effectivePeriod.end);
       continue;
     }
-    if (hasCode(r, ["97507-8", "mean-glucose-mass-per-volume"])) {
+    if (matchesObsCode(r, ["97507-8", "mean-glucose-mass-per-volume"])) {
       if (typeof r.valueQuantity?.value === "number") summary.meanMgdl = r.valueQuantity.value;
       if (!summary.periodStart && r.effectivePeriod?.start) summary.periodStart = String(r.effectivePeriod.start);
       if (!summary.periodEnd && r.effectivePeriod?.end) summary.periodEnd = String(r.effectivePeriod.end);
       continue;
     }
-    if (hasCode(r, ["97506-0", "gmi"])) {
+    if (matchesObsCode(r, ["97506-0", "gmi"])) {
       if (typeof r.valueQuantity?.value === "number") summary.gmiPct = r.valueQuantity.value;
       continue;
     }
-    if (hasCode(r, ["104638-2", "cv"])) {
+    if (matchesObsCode(r, ["104638-2", "cv"])) {
       if (typeof r.valueQuantity?.value === "number") summary.cvPct = r.valueQuantity.value;
       continue;
     }
-    if (hasCode(r, ["104636-6", "days-of-wear"])) {
+    if (matchesObsCode(r, ["104636-6", "days-of-wear"])) {
       if (typeof r.valueQuantity?.value === "number") summary.daysOfWear = r.valueQuantity.value;
       continue;
     }
-    if (hasCode(r, ["104637-4", "sensor-active-percentage"])) {
+    if (matchesObsCode(r, ["104637-4", "sensor-active-percentage"])) {
       if (typeof r.valueQuantity?.value === "number") summary.sensorActivePct = r.valueQuantity.value;
       continue;
     }
-    if (hasCode(r, ["106793-3", "times-in-ranges"])) {
-      const vl = compValue(r, ["104642-4", "time-in-very-low"]);
-      const l = compValue(r, ["104641-6", "time-in-low"]);
-      const t = compValue(r, ["97510-2", "time-in-target"]);
-      const h = compValue(r, ["104640-8", "time-in-high"]);
-      const vh = compValue(r, ["104639-0", "time-in-very-high"]);
+    if (matchesObsCode(r, ["106793-3", "times-in-ranges"])) {
+      const vl = findComponentQuantity(r, ["104642-4", "time-in-very-low"])?.value ?? null;
+      const l = findComponentQuantity(r, ["104641-6", "time-in-low"])?.value ?? null;
+      const t = findComponentQuantity(r, ["97510-2", "time-in-target"])?.value ?? null;
+      const h = findComponentQuantity(r, ["104640-8", "time-in-high"])?.value ?? null;
+      const vh = findComponentQuantity(r, ["104639-0", "time-in-very-high"])?.value ?? null;
       if (vl != null || l != null || t != null || h != null || vh != null) {
         summary.tir = {
           veryLow: vl ?? 0,
@@ -240,7 +199,7 @@ function parseCgmBundle(resources: any[]): {
     }
 
     // Individual glucose reading (LOINC 99504-3)
-    if (hasCode(r, ["99504-3"]) && typeof r.effectiveDateTime === "string" && typeof r.valueQuantity?.value === "number") {
+    if (matchesObsCode(r, ["99504-3"]) && typeof r.effectiveDateTime === "string" && typeof r.valueQuantity?.value === "number") {
       const parsed = parseLocalIso(r.effectiveDateTime);
       if (parsed) {
         readings.push({
@@ -448,7 +407,7 @@ function renderAgpSvg(readings: GlucoseReading[]): string {
   svg.push(`<circle cx="${xOf(last.minCenter).toFixed(1)}" cy="${yOf(last.p50).toFixed(1)}" r="3" fill="#1e3a8a"/>`);
   svg.push(`<text x="${padL + plotW + 4}" y="${(yOf(last.p50) + 3.5).toFixed(1)}" font-family="var(--font-mono), monospace" font-size="9.5" font-weight="700" fill="#1e3a8a">50%</text>`);
 
-  const aria = `24-hour Ambulatory Glucose Profile modal-day chart across ${numFmt.format(readings.length)} readings showing 5th to 95th percentile band, 25th to 75th interquartile band, and 50th percentile median curve against the 70 to 180 mg/dL target zone.`;
+  const aria = `24-hour Ambulatory Glucose Profile modal-day chart across ${fmtInt(readings.length)} readings showing 5th to 95th percentile band, 25th to 75th interquartile band, and 50th percentile median curve against the 70 to 180 mg/dL target zone.`;
   return `<svg class="cgm-agp-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">${svg.join("")}</svg>`;
 }
 
@@ -582,7 +541,7 @@ function renderDailyGrid(readings: GlucoseReading[]): string {
     paths.push(`<text x="${xNoon.toFixed(1)}" y="${H - 2}" text-anchor="middle" font-family="var(--font-mono), monospace" font-size="8" fill="#6b7280">12p</text>`);
     paths.push(`<text x="${padL + pW - 1}" y="${H - 2}" text-anchor="end" font-family="var(--font-mono), monospace" font-size="8" fill="#6b7280">12a</text>`);
 
-    const badgeClass = tirPct >= 70 ? "cgm-pill-ok" : tirPct >= 50 ? "cgm-pill-warn" : "cgm-pill-alert";
+    const badgeClass = tirPct >= 70 ? "pill-ok" : tirPct >= 50 ? "pill-warn" : "pill-alert";
     const flags: string[] = [];
     if (hypoCount > 0) flags.push(`<span class="cgm-flag-low">Low &lt;70</span>`);
     if (hyperCount > 0) flags.push(`<span class="cgm-flag-high">High &gt;180</span>`);
@@ -590,7 +549,7 @@ function renderDailyGrid(readings: GlucoseReading[]): string {
     return `<article class="cgm-day-card">
   <div class="cgm-day-head">
     <strong>${esc(fmtWeekday(date))}, ${esc(fmtShortDate(date))}</strong>
-    <span class="cgm-pill ${badgeClass}">TIR ${tirPct}%</span>
+    <span class="pill ${badgeClass} mono">TIR ${tirPct}%</span>
   </div>
   <svg class="cgm-day-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`${fmtDate(date)}: mean ${mean} mg/dL, ${tirPct}% time in target, range ${minV} to ${maxV} mg/dL`)}">${paths.join("")}</svg>
   <div class="cgm-day-foot">
@@ -608,15 +567,8 @@ function renderDailyGrid(readings: GlucoseReading[]): string {
 }
 
 const CSS = `
-.cgm-who { margin: 0 0 var(--space-2); font-size: var(--fs-md); color: var(--fg-1); }
-.cgm-who span { color: var(--fg-2); font-size: var(--fs-sm); }
 .cgm-tag-ok { background: #ecfdf5; border-color: #86efac; color: #166534; }
 .cgm-tag-warn { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
-.cgm-kpi-accent { border-top: 3px solid var(--brand); }
-.cgm-tir-card {
-  margin: var(--space-3) 0 var(--space-4); padding: var(--space-4);
-  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface);
-}
 .cgm-tir-bar {
   display: flex; width: 100%; height: 30px; border-radius: 6px; overflow: hidden;
   background: var(--border-subtle); gap: 1.5px; margin-bottom: var(--space-3);
@@ -640,16 +592,8 @@ const CSS = `
 .cgm-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
 .cgm-tir-val { font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 700; color: var(--fg-1); }
 .cgm-tir-meta { font-size: var(--fs-xs); color: var(--fg-2); }
-.cgm-agp-card {
-  margin: var(--space-3) 0 var(--space-4); padding: var(--space-3);
-  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface);
-}
 .cgm-agp-svg { display: block; width: 100%; height: auto; }
-.cgm-agp-legend {
-  display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4);
-  margin: var(--space-2) 0 0; padding-top: var(--space-2); border-top: 1px solid var(--border-subtle);
-  font-size: var(--fs-xs); color: var(--fg-2);
-}
+.cgm-agp-legend { padding-top: var(--space-2); border-top: 1px solid var(--border-subtle); }
 .cgm-agp-lg { display: inline-flex; align-items: center; gap: 6px; }
 .cgm-lg-line { display: inline-block; width: 16px; height: 3px; background: #1e3a8a; border-radius: 2px; }
 .cgm-lg-iqr { display: inline-block; width: 14px; height: 10px; background: rgba(59, 130, 246, 0.35); border: 1px solid #2563eb; border-radius: 2px; }
@@ -672,30 +616,14 @@ const CSS = `
 .cgm-day-flags { display: inline-flex; gap: 4px; }
 .cgm-flag-low { color: #991b1b; font-weight: 600; }
 .cgm-flag-high { color: #92400e; font-weight: 600; }
-.cgm-pill {
-  display: inline-block; padding: 1px 6px; border-radius: var(--radius-pill);
-  font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; white-space: nowrap;
-}
-.cgm-pill-ok { background: #dcfce7; color: #166534; }
-.cgm-pill-warn { background: #fef3c7; color: #92400e; }
-.cgm-pill-alert { background: #fee2e2; color: #991b1b; }
-.cgm-fidelity {
-  margin: var(--space-4) 0; padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border); border-left: 3px solid var(--brand);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0; background: var(--info-wash);
-  font-size: var(--fs-sm); color: var(--fg-1);
-}
-.cgm-fidelity p { margin: 0; }
 `;
 
 export const renderCgmAgp: CodecRenderer = (ctx: RenderContext): RenderedView => {
-  const entries: any[] = Array.isArray(ctx.bundle?.entry) ? ctx.bundle.entry : [];
-  const resources = entries.map((e) => e?.resource).filter(Boolean);
+  const resources = bundleResources(ctx.bundle);
   const { patient, device, summary, readings } = parseCgmBundle(resources);
 
   const rangeText = fmtDateRange(summary.periodStart, summary.periodEnd);
   const age = patient?.birthDate ? computeAge(patient.birthDate, summary.periodEnd) : null;
-  const ratio = ctx.cardBytes && ctx.cardBytes > 0 ? Math.round(ctx.bundleBytes / ctx.cardBytes) : null;
 
   const tirTarget = summary.tir?.target ?? null;
   const tirTagClass = tirTarget != null && tirTarget >= 70 ? "cgm-tag-ok" : "cgm-tag-warn";
@@ -703,10 +631,10 @@ export const renderCgmAgp: CodecRenderer = (ctx: RenderContext): RenderedView =>
 
   const heading = patient?.name ? `Ambulatory Glucose Profile — ${patient.name}` : "Ambulatory Glucose Profile (CGM)";
   const whoBits: string[] = [];
-  if (patient?.name) whoBits.push(`<b>${esc(patient.name)}</b>`);
+  if (patient?.name) whoBits.push(`<span><b>${esc(patient.name)}</b></span>`);
   if (patient?.birthDate) whoBits.push(`<span>DOB ${esc(fmtDate(patient.birthDate))}${age != null ? ` (age ${age})` : ""}</span>`);
   if (rangeText) whoBits.push(`<span>${esc(rangeText)}</span>`);
-  const whoHtml = whoBits.length ? `<p class="cgm-who">${whoBits.join(" · ")}</p>` : "";
+  const whoHtml = whoBits.length ? `<div class="rec-ident">${whoBits.join("")}</div>` : "";
 
   const codecTag = ctx.codecName ? `Codec · ${ctx.codecName}` : "Codec · cgm-agp";
   const headerHtml = `<header class="top">
@@ -735,7 +663,7 @@ ${whoHtml}
 <div class="kpi-tile">
   <span class="k">Mean glucose</span>
   <span class="v">${summary.meanMgdl != null ? `${summary.meanMgdl.toFixed(1)} mg/dL` : "—"}</span>
-  <span class="d">${readings.length ? `${numFmt.format(readings.length)} readings${minMgdl != null && maxMgdl != null ? ` · ${minMgdl}–${maxMgdl}` : ""}` : "LOINC 97507-8"}</span>
+  <span class="d">${readings.length ? `${fmtInt(readings.length)} readings${minMgdl != null && maxMgdl != null ? ` · ${minMgdl}–${maxMgdl}` : ""}` : "LOINC 97507-8"}</span>
 </div>
 <div class="kpi-tile">
   <span class="k">GMI</span>
@@ -752,13 +680,7 @@ ${whoHtml}
   <span class="v">${esc(wearVal)}</span>
   <span class="d">${esc(wearSub)}</span>
 </div>
-${ctx.cardBytes != null
-  ? `<div class="kpi-tile cgm-kpi-accent">
-  <span class="k">QR card size</span>
-  <span class="v">${numFmt.format(ctx.cardBytes)} B</span>
-  <span class="d">${ctx.qrVersion ? `V${ctx.qrVersion}-L · ` : ""}${ratio ? `${numFmt.format(ratio)}× smaller than ${fmtBytesShort(ctx.bundleBytes)} FHIR` : fmtBytesShort(ctx.bundleBytes)}</span>
-</div>`
-  : ""}
+${qrCardKpiTile(ctx)}
 </div>`;
 
   // 5-Band Time-in-Range section (ADA/ATTD clinical standards)
@@ -832,7 +754,7 @@ ${ctx.cardBytes != null
     const barAria = bands.map((b) => `${b.label} ${b.range}: ${b.pct.toFixed(1)}%`).join("; ");
     tirHtml = `<section id="tir">
 <h2>Time in Ranges (ADA / ATTD)</h2>
-<div class="cgm-tir-card">
+<div class="viz-card">
   <div class="cgm-tir-bar" role="img" aria-label="${esc(barAria)}">${segs}</div>
   <div class="cgm-tir-grid">${legendItems}</div>
 </div>
@@ -842,9 +764,9 @@ ${ctx.cardBytes != null
   // 24-Hour AGP Modal-Day Chart
   const agpHtml = `<section id="agp">
 <h2>24-Hour Ambulatory Glucose Profile (AGP)</h2>
-<div class="cgm-agp-card">
+<div class="viz-card">
   ${renderAgpSvg(readings)}
-  <div class="cgm-agp-legend">
+  <div class="viz-legend cgm-agp-legend">
     <span class="cgm-agp-lg"><i class="cgm-lg-line"></i>50th percentile (median)</span>
     <span class="cgm-agp-lg"><i class="cgm-lg-iqr"></i>25th–75th percentile (IQR)</span>
     <span class="cgm-agp-lg"><i class="cgm-lg-outer"></i>5th–95th percentile</span>
@@ -860,16 +782,16 @@ ${ctx.cardBytes != null
   const factRows: [string, string][] = [];
   if (rangeText) factRows.push(["Reporting period", `${rangeText}${summary.utcOffset ? ` (UTC${summary.utcOffset})` : ""}`]);
   if (device) factRows.push(["CGM sensor", `${device.name}${device.serialNumber ? ` · S/N ${device.serialNumber}` : ""}`]);
-  if (readings.length) factRows.push(["Individual readings", `${numFmt.format(readings.length)} Observations (LOINC 99504-3, interstitial glucose in mg/dL)`]);
+  if (readings.length) factRows.push(["Individual readings", `${fmtInt(readings.length)} Observations (LOINC 99504-3, interstitial glucose in mg/dL)`]);
   factRows.push(["FHIR profile", "HL7 FHIR R4 CGM Implementation Guide (deterministic summary + lossless time series)"]);
 
   const footerHtml = `<section id="details">
 <h2>Sensor &amp; fidelity details</h2>
-<div class="cgm-fidelity"><p><b>100% lossless CGM history:</b> all ${numFmt.format(readings.length)} individual glucose readings are preserved verbatim in FHIR <code>Observation</code> resources alongside deterministically computed HL7 CGM IG summary observations.</p></div>
+<div class="info-callout"><b>100% lossless CGM history:</b> all ${fmtInt(readings.length)} individual glucose readings are preserved verbatim in FHIR <code>Observation</code> resources alongside deterministically computed HL7 CGM IG summary observations.</div>
 <dl class="facts">${factRows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
 </section>`;
 
-  const html = `${pluginCssFor({ id: "cgm-agp", css: CSS })}${headerHtml}\n${kpiHtml}\n${tirHtml}\n${agpHtml}\n${dailyHtml}\n${footerHtml}`;
+  const html = `${headerHtml}\n${kpiHtml}\n${tirHtml}\n${agpHtml}\n${dailyHtml}\n${footerHtml}`;
   const slug = summary.periodStart ? summary.periodStart.slice(0, 10) : "report";
 
   return {

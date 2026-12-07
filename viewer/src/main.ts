@@ -63,6 +63,8 @@ import {
 } from "./landing-ui.ts";
 import {
   activeLinkedFile,
+  autoSectionJumpNavHtml,
+  bundleSafetyBannersHtml,
   cardAuthBannerHtml,
   isViewingLoud,
   pluginTabsHtml,
@@ -360,7 +362,13 @@ function renderActive(focusResult: boolean, restoreY: number | null): void {
     const subsettedHtml = view.html.includes('id="reduced-note"')
       ? ""
       : subsettedBannerHtml(activeBundle, { hasLinkedRecord: Boolean(record.shlink) && !isRemote });
-    const injectedAfterHeader = `${trustHtml}${shlHtml}${subsettedHtml}${tabsHtml}`;
+    const safetyHtml = bundleSafetyBannersHtml(activeBundle, {
+      skipFlags: Boolean(view.handlesFlags),
+      skipDenyConsents: Boolean(view.handlesDenyConsents),
+      directivesHref: view.html.includes('id="ips-directives"') ? "#ips-directives" : undefined,
+    });
+    const jumpHtml = autoSectionJumpNavHtml(view.html);
+    const injectedAfterHeader = `${trustHtml}${shlHtml}${subsettedHtml}${safetyHtml}${tabsHtml}${jumpHtml}`;
     const bodyHtml = view.html.includes("</header>")
       ? view.html.replace(
           "</header>",

@@ -6,7 +6,23 @@
  * ECG graph paper SVG strips with a 1 mV × 0.2 s calibration pulse, adaptive
  * R-peak heart-rate estimation, clinical interpretation callout, and provenance.
  */
-import { bundleResources, esc, fmtDate, pluginCssFor, profilesOf } from "./shared.ts";
+import {
+  bundleResources,
+  computeAge,
+  esc,
+  extractNotes,
+  fmtBytesShort,
+  fmtDate,
+  fmtDateTime,
+  fmtInt,
+  formatPersonName,
+  isCodecDerived,
+  isFiniteNum,
+  percentile,
+  profilesOf,
+  qrCardKpiTile,
+  slugifyId,
+} from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 const SHC2_ECG_BUNDLE_PROFILE = "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle";
@@ -29,9 +45,6 @@ export function scoreEcgStrip(bundle: any): number {
   return resources.some((r) => r.resourceType === "Observation" && r.valueSampledData != null) ? 85 : 0;
 }
 
-const numFmt = new Intl.NumberFormat("en-US");
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 interface PatientInfo {
   name: string;
   birthDate?: string;
@@ -42,7 +55,6 @@ interface DeviceInfo {
   version?: string;
 }
 
-const CODEC_PROVENANCE_SYSTEM = "https://lab.smarthealth.cards/CodeSystem/codec-provenance";
 const CLINICAL_LEAD_ORDER: readonly string[] = [
   "I", "II", "III", "aVR", "aVL", "aVF",
   "V1", "V2", "V3", "V4", "V5", "V6",
@@ -82,36 +94,10 @@ interface HrEstimate {
   irregular: boolean;
 }
 
-function fmtDateTime(iso?: string): string {
-  if (!iso) return "";
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(.*)$/.exec(iso);
-  if (!m) return fmtDate(iso);
-  const mon = MONTHS[Number(m[2]) - 1] ?? m[2];
-  const tz = m[7] === "Z" ? " UTC" : m[7] ? ` ${m[7]}` : "";
-  const sec = m[6] && m[6] !== "00" ? `:${m[6]}` : "";
-  return `${mon} ${Number(m[3])}, ${m[1]} · ${m[4]}:${m[5]}${sec}${tz}`;
-}
-
-function computeAge(birthDate?: string, refDate?: string): number | null {
-  if (!birthDate || !/^\d{4}-\d{2}-\d{2}/.test(birthDate)) return null;
-  const ref = refDate && /^\d{4}-\d{2}-\d{2}/.test(refDate) ? refDate.slice(0, 10) : new Date().toISOString().slice(0, 10);
-  const y = Number(ref.slice(0, 4)) - Number(birthDate.slice(0, 4));
-  return ref.slice(5, 10) >= birthDate.slice(5, 10) ? y : y - 1;
-}
-
-function fmtBytesShort(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
-  if (n >= 10_000) return `${(n / 1000).toFixed(1)} KB`;
-  return `${numFmt.format(n)} B`;
-}
-
 function parsePatient(resources: any[]): PatientInfo | null {
   const p = resources.find((r) => r?.resourceType === "Patient");
   if (!p) return null;
-  const n = Array.isArray(p.name) ? p.name[0] : null;
-  const name = n
-    ? String(n.text || [...(Array.isArray(n.given) ? n.given : []), n.family].filter(Boolean).join(" "))
-    : "";
+  const name = formatPersonName(p);
   const birthDate = typeof p.birthDate === "string" ? p.birthDate : undefined;
   if (!name && !birthDate) return null;
   return { name, birthDate };
@@ -124,15 +110,6 @@ function parseDevice(resources: any[]): DeviceInfo | null {
   const version = typeof d.version?.[0]?.value === "string" ? d.version[0].value : undefined;
   if (!name && !version) return null;
   return { name: name || "Recording device", version };
-}
-
-function percentile(sorted: number[], p: number): number {
-  if (!sorted.length) return 0;
-  const idx = (sorted.length - 1) * p;
-  const lo = Math.floor(idx);
-  const hi = Math.ceil(idx);
-  if (lo === hi) return sorted[lo]!;
-  return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (idx - lo);
 }
 
 function parseLeads(resources: any[]): LeadStrip[] {
@@ -152,8 +129,8 @@ function parseLeads(resources: any[]): LeadStrip[] {
     const periodMs = typeof sd.period === "number" && sd.period > 0 ? sd.period : 4;
     const rawFs = 1000 / periodMs;
     const sampleRateHz = Math.abs(rawFs - Math.round(rawFs)) < 0.15 ? Math.round(rawFs) : Number(rawFs.toFixed(1));
-    const factorMv = typeof sd.factor === "number" && Number.isFinite(sd.factor) ? sd.factor : 1;
-    const originMv = typeof sd.origin?.value === "number" && Number.isFinite(sd.origin.value) ? sd.origin.value : 0;
+    const factorMv = isFiniteNum(sd.factor) ? sd.factor : 1;
+    const originMv = isFiniteNum(sd.origin?.value) ? sd.origin.value : 0;
 
     const mv = new Array<number>(samples.length);
     let minMv = Infinity;
@@ -175,17 +152,10 @@ function parseLeads(resources: any[]): LeadStrip[] {
 
     const interp0 = Array.isArray(r.interpretation) ? r.interpretation[0] : null;
     const interpCoding = Array.isArray(interp0?.coding) ? interp0.coding[0] : null;
-    const notes = Array.isArray(r.note)
-      ? r.note.map((n: any) => (typeof n?.text === "string" ? n.text.trim() : "")).filter(Boolean)
-      : [];
-    const tags: any[] = Array.isArray(r.meta?.tag) ? r.meta.tag : [];
+    const notes = extractNotes(r);
     const derived =
       profilesOf(r).includes(SHC2_ECG_DERIVED_LEAD_PROFILE) ||
-      tags.some(
-        (t) =>
-          t?.code === "codec-derived" &&
-          (!t?.system || t.system === CODEC_PROVENANCE_SYSTEM),
-      );
+      isCodecDerived(r);
 
     out.push({
       id: String(r.id ?? out.length),
@@ -460,7 +430,7 @@ function renderLeadSvg(lead: LeadStrip, leadIdx: number): string {
   parts.push(`<rect x="0" y="${gridBottom}" width="${totalWidthMm}" height="${footerMm}" fill="#fff1f2"/>`);
   parts.push(`<line x1="0" y1="${gridBottom}" x2="${totalWidthMm}" y2="${gridBottom}" stroke="#d46a6a" stroke-width="0.32"/>`);
   parts.push(`<text x="2.0" y="${gridBottom + 4.1}" font-family="var(--font-mono), monospace" font-size="2.3" font-weight="600" fill="#7f1d1d">25 mm/s · 10 mm/mV · Lead ${esc(lead.leadName)}${lead.derived ? " (codec-derived)" : ""}</text>`);
-  const rightFooter = `${lead.sampleRateHz} Hz · ${numFmt.format(lead.samples.length)} samples · baseline ${lead.medianMv >= 0 ? "+" : ""}${lead.medianMv.toFixed(2)} mV`;
+  const rightFooter = `${lead.sampleRateHz} Hz · ${fmtInt(lead.samples.length)} samples · baseline ${lead.medianMv >= 0 ? "+" : ""}${lead.medianMv.toFixed(2)} mV`;
   parts.push(`<text x="${totalWidthMm - 2.0}" y="${gridBottom + 4.1}" text-anchor="end" font-family="var(--font-mono), monospace" font-size="2.1" fill="#991b1b">${esc(rightFooter)}</text>`);
 
   const aria = `Clinical ECG rhythm strip for Lead ${lead.leadName}${lead.derived ? " (codec-derived)" : ""}, ${lead.durationSec.toFixed(1)} seconds at ${lead.sampleRateHz} Hz, calibrated at 25 mm/s and 10 mm/mV`;
@@ -468,8 +438,6 @@ function renderLeadSvg(lead: LeadStrip, leadIdx: number): string {
 }
 
 const CSS = `
-.ecg-who { margin: 0 0 var(--space-2); font-size: var(--fs-md); color: var(--fg-1); }
-.ecg-who span { color: var(--fg-2); font-size: var(--fs-sm); }
 .ecg-tag-rhythm { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
 .ecg-tag-derived { background: #eff6ff; border-color: #93c5fd; color: #1e40af; }
 .ecg-callout {
@@ -501,41 +469,22 @@ const CSS = `
 .ecg-strip-card.ecg-derived-card .ecg-strip-head { background: #fdf2f2; border-bottom-color: #ecc8c8; }
 .ecg-strip-head-l { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; min-width: 0; }
 .ecg-strip-head b { font-family: var(--font-mono); font-size: var(--fs-base); }
-.ecg-pill-derived {
-  display: inline-block; padding: 0.08rem 0.45rem; border: 1px solid #93c5fd; border-radius: 999px;
-  background: #eff6ff; color: #1e40af; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 600;
-  line-height: 1.3; white-space: nowrap;
-}
 .ecg-scroll {
-  overflow-x: auto; -webkit-overflow-scrolling: touch; width: 100%; max-width: 100%;
-  background: #fff5f5; padding: var(--space-2); box-sizing: border-box;
+  width: 100%; max-width: 100%; background: #fff5f5; padding: var(--space-2); box-sizing: border-box;
 }
 .ecg-paper { min-width: 640px; width: 100%; }
 .ecg-multi-grid .ecg-paper { min-width: 440px; }
 .ecg-svg { display: block; width: 100%; height: auto; }
 .ecg-scroll-hint {
-  display: none; margin: 0; padding: var(--space-1) var(--space-3) var(--space-2);
-  font-size: var(--fs-xs); color: #991b1b; background: #fff5f5;
-}
-@media (max-width: 44rem) {
-  .ecg-scroll-hint { display: block; }
+  margin: 0; padding: var(--space-1) var(--space-3) var(--space-2); color: #991b1b; background: #fff5f5;
 }
 .ecg-derived-note {
   margin: 0 0 var(--space-2); font-size: var(--fs-sm); color: var(--fg-2);
 }
-.ecg-fidelity {
-  margin: var(--space-4) 0; padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border); border-left: 3px solid var(--brand);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0; background: var(--info-wash);
-  font-size: var(--fs-sm); color: var(--fg-1);
-}
-.ecg-fidelity p { margin: 0; }
-.ecg-kpi-accent { border-top: 3px solid var(--brand); }
 `;
 
 export const renderEcgStrip: CodecRenderer = (ctx: RenderContext): RenderedView => {
-  const entries: any[] = Array.isArray(ctx.bundle?.entry) ? ctx.bundle.entry : [];
-  const resources = entries.map((e) => e?.resource).filter(Boolean);
+  const resources = bundleResources(ctx.bundle);
   const patient = parsePatient(resources);
   const device = parseDevice(resources);
   const leads = orderLeadsClinically(parseLeads(resources));
@@ -549,7 +498,6 @@ export const renderEcgStrip: CodecRenderer = (ctx: RenderContext): RenderedView 
   const hr = primary ? estimateHeartRate(primary.mv, primary.sampleRateHz) : null;
   const totalSamples = leads.reduce((sum, l) => sum + l.samples.length, 0);
   const wiredSamples = wiredLeads.reduce((sum, l) => sum + l.samples.length, 0);
-  const ratio = ctx.cardBytes && ctx.cardBytes > 0 ? (ctx.bundleBytes / ctx.cardBytes) : null;
 
   const rhythmShort = primary?.interpretationDisplay || primary?.interpretationText || "ECG Rhythm Strip";
   const pillLabel = rhythmShort.length > 42 ? rhythmShort.slice(0, 40).trimEnd() + "…" : rhythmShort;
@@ -559,14 +507,14 @@ export const renderEcgStrip: CodecRenderer = (ctx: RenderContext): RenderedView 
   const titlePrefix = isSixLeadLimb ? "6-Lead Limb ECG" : leads.length > 1 ? `${leads.length}-Lead ECG` : "ECG Rhythm Strip";
   const patientTitle = patient?.name ? `${titlePrefix} — ${patient.name}` : `Clinical ${titlePrefix}`;
   const whoBits: string[] = [];
-  if (patient?.name) whoBits.push(`<b>${esc(patient.name)}</b>`);
+  if (patient?.name) whoBits.push(`<span><b>${esc(patient.name)}</b></span>`);
   if (patient?.birthDate) {
     whoBits.push(`<span>DOB ${esc(fmtDate(patient.birthDate))}${age != null ? ` (age ${age})` : ""}</span>`);
   }
   if (primary?.recordedAt) {
     whoBits.push(`<span>Recorded ${esc(fmtDateTime(primary.recordedAt))}</span>`);
   }
-  const whoHtml = whoBits.length ? `<p class="ecg-who">${whoBits.join(" · ")}</p>` : "";
+  const whoHtml = whoBits.length ? `<div class="rec-ident">${whoBits.join("")}</div>` : "";
 
   const codecTag = ctx.codecName ? `Codec · ${ctx.codecName}` : "Codec · ecg-strip";
   const leadSummaryTag = !primary
@@ -595,10 +543,10 @@ ${whoHtml}
     : "Est. from strip · insufficient beats";
   const rateSub = primary
     ? derivedCount > 0
-      ? `${primary.sampleRateHz} Hz · ${wiredLeads.length} wired + ${derivedCount} derived leads (${numFmt.format(wiredSamples)} lossless samples)`
+      ? `${primary.sampleRateHz} Hz · ${wiredLeads.length} wired + ${derivedCount} derived leads (${fmtInt(wiredSamples)} lossless samples)`
       : leads.length > 1
-        ? `${primary.sampleRateHz} Hz · ${leads.length} leads (${numFmt.format(totalSamples)} lossless samples)`
-        : `${primary.sampleRateHz} Hz · ${numFmt.format(totalSamples)} lossless samples`
+        ? `${primary.sampleRateHz} Hz · ${leads.length} leads (${fmtInt(totalSamples)} lossless samples)`
+        : `${primary.sampleRateHz} Hz · ${fmtInt(totalSamples)} lossless samples`
     : "";
   const swingSub = primary
     ? `${leads.length > 1 ? `Lead ${primary.leadName}: ` : ""}${primary.minMv.toFixed(2)} to ${primary.maxMv >= 0 ? "+" : ""}${primary.maxMv.toFixed(2)} mV (${Math.round(primary.factorMv * 1000)} µV/LSB)`
@@ -622,11 +570,7 @@ ${whoHtml}
   <span class="d">${esc(swingSub)}</span>
 </div>
 ${ctx.cardBytes != null
-  ? `<div class="kpi-tile ecg-kpi-accent">
-  <span class="k">QR card size</span>
-  <span class="v">${numFmt.format(ctx.cardBytes)} B</span>
-  <span class="d">${ctx.qrVersion ? `V${ctx.qrVersion}-L · ` : ""}${ratio ? `${ratio.toFixed(1)}× smaller than ${fmtBytesShort(ctx.bundleBytes)} FHIR` : fmtBytesShort(ctx.bundleBytes)}</span>
-</div>`
+  ? qrCardKpiTile(ctx)
   : `<div class="kpi-tile">
   <span class="k">FHIR Bundle</span>
   <span class="v">${fmtBytesShort(ctx.bundleBytes)}</span>
@@ -657,16 +601,16 @@ ${interpLead.interpretationText && interpLead.interpretationDisplay && interpLea
         ? ` <span class="mono">(MDC ${esc(lead.mdcCode)})</span>`
         : ` <span class="mono">(IEEE 11073 MDC ${esc(lead.mdcCode)})</span>`
       : "";
-    const derivedBadge = lead.derived ? `<span class="ecg-pill-derived">codec-derived</span>` : "";
+    const derivedBadge = lead.derived ? `<span class="pill pill-derived">codec-derived</span>` : "";
     return `<div class="ecg-strip-card${lead.derived ? " ecg-derived-card" : ""}">
   <div class="ecg-strip-head">
     <span class="ecg-strip-head-l"><b>Lead ${esc(lead.leadName)}</b>${mdcLabel}${derivedBadge}</span>
     <span class="mono">25 mm/s · 10 mm/mV · ${lead.durationSec.toFixed(1)} s</span>
   </div>
-  <div class="ecg-scroll" tabindex="0" aria-label="Scrollable ECG paper for Lead ${esc(lead.leadName)}">
+  <div class="ecg-scroll viz-scroll" tabindex="0" aria-label="Scrollable ECG paper for Lead ${esc(lead.leadName)}">
     <div class="ecg-paper">${renderLeadSvg(lead, idx)}</div>
   </div>
-  <p class="ecg-scroll-hint">Swipe horizontally to inspect the full 25 mm/s calibrated trace.</p>
+  <p class="viz-scroll-hint ecg-scroll-hint">Swipe horizontally to inspect the full 25 mm/s calibrated trace.</p>
 </div>`;
   };
 
@@ -714,19 +658,17 @@ ${cardsMarkup}
   if (allNotes.length) factRows.push(["Provenance / notes", allNotes.join(" · ")]);
 
   const fidelityText = derivedCount > 0
-    ? `<b>100% bit-exact lossless (${wiredLeads.length} wired + ${derivedCount} codec-derived leads):</b> all ${numFmt.format(wiredSamples)} signed integer ADC samples for ${esc(wiredLeads.map((l) => `Lead ${l.leadName}`).join(" & "))} are preserved verbatim on the wire with zero lossy filtering; ${esc(derivedLeads.map((l) => l.leadName).join(", "))} are deterministically reconstructed in the codec via exact integer Einthoven/Goldberger equations and tagged <code>codec-derived</code>.`
-    : `<b>100% bit-exact lossless:</b> all ${numFmt.format(totalSamples)} signed integer ADC samples are preserved verbatim in <code>Observation.valueSampledData.data</code> with zero lossy filtering or resampling.`;
+    ? `<b>100% bit-exact lossless (${wiredLeads.length} wired + ${derivedCount} codec-derived leads):</b> all ${fmtInt(wiredSamples)} signed integer ADC samples for ${esc(wiredLeads.map((l) => `Lead ${l.leadName}`).join(" & "))} are preserved verbatim on the wire with zero lossy filtering; ${esc(derivedLeads.map((l) => l.leadName).join(", "))} are deterministically reconstructed in the codec via exact integer Einthoven/Goldberger equations and tagged <code>codec-derived</code>.`
+    : `<b>100% bit-exact lossless:</b> all ${fmtInt(totalSamples)} signed integer ADC samples are preserved verbatim in <code>Observation.valueSampledData.data</code> with zero lossy filtering or resampling.`;
 
   const provenanceHtml = `<section id="provenance">
 <h2>Waveform fidelity &amp; provenance</h2>
-<div class="ecg-fidelity"><p>${fidelityText}</p></div>
+<div class="info-callout">${fidelityText}</div>
 ${factRows.length ? `<dl class="facts">${factRows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
 </section>`;
 
-  const html = `${pluginCssFor({ id: "ecg-strip", css: CSS })}${headerHtml}\n${kpiHtml}\n${interpHtml}\n${stripsHtml}\n${provenanceHtml}`;
-  const slug = isSixLeadLimb
-    ? "6lead-limb"
-    : (primary?.leadName ?? "strip").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const html = `${headerHtml}\n${kpiHtml}\n${interpHtml}\n${stripsHtml}\n${provenanceHtml}`;
+  const slug = isSixLeadLimb ? "6lead-limb" : slugifyId(primary?.leadName ?? "strip", "strip");
   const captionLead = isSixLeadLimb
     ? "6-lead limb"
     : primary

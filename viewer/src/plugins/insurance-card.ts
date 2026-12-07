@@ -9,10 +9,27 @@
  * `RelatedPerson`, `Practitioner`, and optional `InsurancePlan` (SBC deductibles, out-of-pocket
  * maxes, medical & pharmacy cost-sharing tiers).
  */
-import { bundleResources, codingsOf, esc, fmtDate, pluginCssFor, profilesOf } from "./shared.ts";
+import {
+  bundleResources,
+  ccLabel,
+  codingsOf,
+  computeAge,
+  esc,
+  extractPhone,
+  findExtension,
+  fmtDate,
+  formatPersonName,
+  indexBundle,
+  isFiniteNum,
+  profilesOf,
+  qrCardKpiTile,
+  renderRecordHeader,
+  resolveRef,
+  safeHttpUrl,
+  safeTelHref,
+} from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
-const intFmt = new Intl.NumberFormat("en-US");
 const usdWholeFmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const usdCentsFmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -110,60 +127,10 @@ export function scoreInsuranceCard(bundle: any): number {
 
 /* ---------- Helpers ---------- */
 
-function formatPersonName(resource: any): string {
-  const n = Array.isArray(resource?.name) ? resource.name[0] : null;
-  if (!n) return "";
-  if (n.text) return String(n.text);
-  const given = Array.isArray(n.given) ? n.given.filter(Boolean).join(" ") : "";
-  const family = n.family ? String(n.family) : "";
-  return [given, family].filter(Boolean).join(" ");
-}
-
-function computeAge(birthDate?: string, refDate?: string): number | null {
-  if (!birthDate || !/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) return null;
-  const ref = refDate && /^\d{4}-\d{2}-\d{2}/.test(refDate) ? refDate.slice(0, 10) : new Date().toISOString().slice(0, 10);
-  const y = Number(ref.slice(0, 4)) - Number(birthDate.slice(0, 4));
-  const age = ref.slice(5, 10) >= birthDate.slice(5, 10) ? y : y - 1;
-  return Number.isFinite(age) && age >= 0 && age <= 130 ? age : null;
-}
-
-function fmtBytesShort(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
-  if (n >= 10_000) return `${(n / 1000).toFixed(1)} KB`;
-  return `${intFmt.format(n)} B`;
-}
-
 function fmtUsd(val: number): string {
-  if (!Number.isFinite(val)) return "—";
+  if (!isFiniteNum(val)) return "—";
   const clean = Math.abs(val) < 1e-9 ? 0 : val;
   return Math.abs(clean - Math.round(clean)) < 1e-6 ? usdWholeFmt.format(Math.round(clean)) : usdCentsFmt.format(clean);
-}
-
-function safeTelHref(raw: string): string | null {
-  const cleaned = raw.trim();
-  if (!cleaned) return null;
-  const candidate = `tel:${cleaned}`;
-  if (!/^tel:[+\d().\s-]+$/.test(candidate)) return null;
-  if (!/\d{3,}/.test(cleaned)) return null;
-  return candidate;
-}
-
-function isSafeHttpsUrl(url: string): boolean {
-  const trimmed = url.trim();
-  if (!trimmed) return false;
-  try {
-    const u = new URL(trimmed);
-    if (u.protocol !== "https:") return false;
-    if (u.username || u.password) return false;
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function findExt(obj: any, suffix: string): any {
-  const exts: any[] = Array.isArray(obj?.extension) ? obj.extension : [];
-  return exts.find((x) => typeof x?.url === "string" && x.url.endsWith(suffix));
 }
 
 function contactPurposeLabel(code: string, sys: ContactEntry["system"]): string {
@@ -235,7 +202,7 @@ function formatPlanCostCell(item: any): CostCell {
     return { formatted: "$0 (No charge)", dollars: 0, note };
   }
 
-  if (item?.value && typeof item.value.value === "number" && Number.isFinite(item.value.value)) {
+  if (isFiniteNum(item?.value?.value)) {
     const v = item.value.value;
     const code = String(item.value.code || item.value.unit || "");
     if (code === "USD" || item.value.system?.includes("4217")) {
@@ -255,10 +222,10 @@ function formatPlanCostCell(item: any): CostCell {
 function formatCoverageCostCell(item: any): CostCell {
   const vm = item?.valueMoney;
   if (vm) {
-    if (typeof vm.value === "number" && Number.isFinite(vm.value)) {
+    if (isFiniteNum(vm.value)) {
       return { formatted: fmtUsd(vm.value), dollars: vm.value, note: "" };
     }
-    const costStrExt = findExt(vm, "C4DIC-BeneficiaryCostString-extension");
+    const costStrExt = findExtension(vm, "C4DIC-BeneficiaryCostString-extension");
     if (typeof costStrExt?.valueString === "string" && costStrExt.valueString.trim()) {
       const raw = costStrExt.valueString.trim();
       const semi = raw.indexOf("; ");
@@ -268,7 +235,7 @@ function formatCoverageCostCell(item: any): CostCell {
       return { formatted: raw, dollars: null, note: "" };
     }
   }
-  if (item?.valueQuantity && typeof item.valueQuantity.value === "number" && Number.isFinite(item.valueQuantity.value)) {
+  if (isFiniteNum(item?.valueQuantity?.value)) {
     const v = item.valueQuantity.value;
     const unit = String(item.valueQuantity.unit || item.valueQuantity.code || "");
     if (unit === "%") return { formatted: `${v}% coinsurance`, dollars: null, note: "" };
@@ -278,23 +245,9 @@ function formatCoverageCostCell(item: any): CostCell {
   return { formatted: "Recorded", dollars: null, note: "" };
 }
 
-function indexBundleEntries(bundle: any): Map<string, any> {
-  const map = new Map<string, any>();
-  const entries: any[] = Array.isArray(bundle?.entry) ? bundle.entry : [];
-  for (const e of entries) {
-    const res = e?.resource;
-    if (!res || typeof res !== "object") continue;
-    if (typeof e.fullUrl === "string" && e.fullUrl) map.set(e.fullUrl, res);
-    if (typeof res.resourceType === "string" && typeof res.id === "string") {
-      map.set(`${res.resourceType}/${res.id}`, res);
-    }
-  }
-  return map;
-}
-
 function parseBundle(bundle: any): InsuranceModel {
   const resources = bundleResources(bundle);
-  const byRef = indexBundleEntries(bundle);
+  const byRef = indexBundle(bundle);
 
   let memberName = "";
   let birthDate = "";
@@ -353,12 +306,10 @@ function parseBundle(bundle: any): InsuranceModel {
 
       const gps: any[] = Array.isArray(r.generalPractitioner) ? r.generalPractitioner : [];
       for (const gp of gps) {
-        const ref = typeof gp?.reference === "string" ? gp.reference : "";
-        const prac = ref ? byRef.get(ref) : null;
+        const prac = resolveRef(byRef, gp, r);
         if (prac?.resourceType === "Practitioner") {
           if (!pcpName) pcpName = formatPersonName(prac);
-          const ptel = Array.isArray(prac.telecom) ? prac.telecom.find((t: any) => t?.system === "phone" && t?.value) : null;
-          if (!pcpPhone && ptel?.value) pcpPhone = String(ptel.value);
+          if (!pcpPhone) pcpPhone = extractPhone(prac);
         }
       }
     } else if (r.resourceType === "Organization") {
@@ -421,7 +372,7 @@ function parseBundle(bundle: any): InsuranceModel {
           const note = semi > 0 ? rawComment.slice(semi + 2) : "";
           const row = ensureBenefit(parsed.key, parsed.label, "Plan Limit");
           const val = gc?.cost?.value;
-          if (typeof val === "number" && Number.isFinite(val)) {
+          if (isFiniteNum(val)) {
             const cell: CostCell = { formatted: fmtUsd(val), dollars: val, note };
             if (isOon && !row.outOfNetwork) row.outOfNetwork = cell;
             else if (!isOon && !row.inNetwork) row.inNetwork = cell;
@@ -467,21 +418,18 @@ function parseBundle(bundle: any): InsuranceModel {
       if (mb?.value) memberId = String(mb.value);
     }
 
-    const subRef = typeof r.subscriber?.reference === "string" ? r.subscriber.reference : "";
-    if (subRef) {
-      const subRes = byRef.get(subRef);
-      if (subRes?.resourceType === "RelatedPerson" && !subscriberName) {
-        subscriberName = formatPersonName(subRes);
-      }
+    const subRes = resolveRef(byRef, r.subscriber, r);
+    if (subRes?.resourceType === "RelatedPerson" && !subscriberName) {
+      subscriberName = formatPersonName(subRes);
     }
 
-    const rel0 = codingsOf(r.relationship)[0];
-    if (rel0) relationship = String(r.relationship?.text || rel0.display || rel0.code);
+    const relLabel = ccLabel(r.relationship);
+    if (relLabel) relationship = relLabel;
     if (r.period?.start) periodStart = String(r.period.start).slice(0, 10);
     if (r.period?.end) periodEnd = String(r.period.end).slice(0, 10);
 
     // Official C4DIC-AdditionalCardInformation-extension
-    const addlExt = findExt(r, "C4DIC-AdditionalCardInformation-extension");
+    const addlExt = findExtension(r, "C4DIC-AdditionalCardInformation-extension");
     if (addlExt?.valueAnnotation?.text && !cardNote) {
       cardNote = String(addlExt.valueAnnotation.text);
     }
@@ -608,8 +556,8 @@ function buildLimitsSvg(benefits: BenefitRow[]): string {
 
   const aria = `Annual deductible and out-of-pocket maximum comparison chart across ${limits.length} plan limits, shared scale $0 to ${fmtUsd(niceMax)}.`;
 
-  return `<div class="ins-chart">
-  <div class="ins-chart-head">
+  return `<div class="viz-card ins-chart">
+  <div class="viz-head">
     <span class="ins-chart-title">Annual Deductibles &amp; Out-of-Pocket Maximums (Shared Scale)</span>
     <span class="ins-chart-leg"><i class="ins-sw-in"></i> In-Network (IN) &nbsp; <i class="ins-sw-oon"></i> Out-of-Network (OON)</span>
   </div>
@@ -629,11 +577,6 @@ function buildLimitsSvg(benefits: BenefitRow[]): string {
 /* ---------- Scoped Styles (.ins-*) ---------- */
 
 const CSS = `
-.ins-who { margin: 0 0 var(--space-2); font-size: var(--fs-base); color: var(--fg-2); display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; }
-.ins-who strong { color: var(--fg-1); }
-
-.ins-alert { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); border: 2px solid #b91c1c; border-left: 8px double #991b1b; background: #fef2f2; color: #7f1d1d; font-weight: 700; }
-
 .ins-wallet { margin: var(--space-3) 0; border: 1.5px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; box-shadow: var(--shadow-md); }
 .ins-wallet-bar { padding: var(--space-3) var(--space-4); background: var(--brand-ink); color: var(--on-brand); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); }
 .ins-wallet-payer { font-size: var(--fs-lg); font-weight: 800; letter-spacing: -0.01em; margin: 0; color: #fff; }
@@ -643,11 +586,11 @@ const CSS = `
 .ins-wbadge-active { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
 .ins-wbadge-cancel { background: #fee2e2; color: #7f1d1d; border-color: #fca5a5; }
 
-.ins-wallet-body { padding: var(--space-4); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: var(--space-3) var(--space-4); }
-.ins-kv { min-width: 0; }
-.ins-kv .k { display: block; font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-3); }
-.ins-kv .v { display: block; font-size: var(--fs-base); font-weight: 700; color: var(--fg-1); overflow-wrap: anywhere; margin-top: 2px; font-variant-numeric: tabular-nums; }
-.ins-kv .sub { display: block; font-size: var(--fs-xs); color: var(--fg-2); margin-top: 1px; overflow-wrap: anywhere; }
+.ins-wallet-body { padding: var(--space-4); margin: 0; }
+.ins-wallet-body .kv-item { padding: 0; border: 0; background: transparent; }
+.ins-wallet-body .k { display: block; font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-3); }
+.ins-wallet-body .v { display: block; font-size: var(--fs-base); font-weight: 700; color: var(--fg-1); overflow-wrap: anywhere; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.ins-wallet-body .sub { display: block; font-size: var(--fs-xs); color: var(--fg-2); margin-top: 1px; overflow-wrap: anywhere; }
 
 .ins-rx-strip { padding: var(--space-3) var(--space-4); background: var(--bg-alt); border-top: 1px solid var(--border); }
 .ins-rx-title { margin: 0 0 var(--space-2); font-size: var(--fs-xs); font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--brand-ink); display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); }
@@ -656,21 +599,16 @@ const CSS = `
 .ins-rx-cell .k { display: block; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-3); }
 .ins-rx-cell .v { display: block; font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 800; color: var(--fg-1); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
-.ins-chart { margin: var(--space-3) 0 var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
-.ins-chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); }
 .ins-chart-title { font-size: var(--fs-sm); font-weight: 700; color: var(--fg-1); }
 .ins-chart-leg { font-size: var(--fs-xs); color: var(--fg-2); display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .ins-sw-in { display: inline-block; width: 10px; height: 10px; background: #0E6FB8; border-radius: 2px; }
 .ins-sw-oon { display: inline-block; width: 10px; height: 10px; background: repeating-linear-gradient(45deg, #e2e8f0 0 2px, #475569 2px 3.5px); border: 1px solid #475569; border-radius: 2px; }
 .ins-chart svg { display: block; width: 100%; height: auto; }
 
-.ins-cat { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--bg-alt); border: 1px solid var(--border-strong); color: var(--fg-2); }
 .ins-val-in { font-family: var(--font-mono); font-weight: 700; color: var(--brand-ink); font-variant-numeric: tabular-nums; }
 .ins-val-oon { font-family: var(--font-mono); font-weight: 600; color: var(--fg-2); font-variant-numeric: tabular-nums; }
 .ins-nr { color: var(--fg-3); font-style: italic; }
 
-.ins-contacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--space-2); margin: var(--space-3) 0; }
-.ins-contact-card { padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); min-width: 0; }
 .ins-contact-k { display: block; font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-3); margin-bottom: 4px; }
 .ins-tel { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-weight: 700; font-size: var(--fs-sm); color: var(--brand-ink); text-decoration: none; overflow-wrap: anywhere; }
 .ins-tel:hover { text-decoration: underline; }
@@ -690,20 +628,20 @@ export const renderInsuranceCard: CodecRenderer = (ctx: RenderContext): Rendered
   if (m.gender) whoBits.push(esc(m.gender));
   if (m.relationship) whoBits.push(`Relationship: ${esc(m.relationship)}`);
 
-  const headerHtml = `<header class="top">
-<p class="codec-head-tags">
-  <span class="tag">Health Insurance Card</span>
-  ${m.planType ? `<span class="tag">${esc(m.planType)}</span>` : ""}
-  ${m.coverageStatus ? `<span class="tag">${isActive ? "✓ Active" : `⚠ ${esc(m.coverageStatus)}`}</span>` : ""}
-</p>
-<h1 tabindex="-1">${esc(m.payerName || "Digital Health Insurance Card")}${m.memberName ? ` — ${esc(m.memberName)}` : ""}</h1>
-${whoBits.length ? `<p class="ins-who">${whoBits.join(" · ")}</p>` : ""}
-<p class="meta">${esc(ctx.label)}</p>
-</header>`;
+  const headerTags = ["Health Insurance Card"];
+  if (m.planType) headerTags.push(m.planType);
+  if (m.coverageStatus) headerTags.push(isActive ? "✓ Active" : `⚠ ${m.coverageStatus}`);
+
+  const headerHtml = renderRecordHeader({
+    tags: headerTags,
+    title: `${m.payerName || "Digital Health Insurance Card"}${m.memberName ? ` — ${m.memberName}` : ""}`,
+    subtitleHtml: whoBits.length ? `<p class="rec-ident">${whoBits.join(" · ")}</p>` : "",
+    meta: ctx.label,
+  });
 
   // Coverage cancellation safety alert
   const alertHtml = isCancelled
-    ? `<div class="ins-alert" role="alert">⚠ COVERAGE CANCELLED / INACTIVE — Verify current insurance eligibility before billing or dispensing.</div>`
+    ? `<div class="callout-banner callout-danger" role="alert"><strong>⚠ COVERAGE CANCELLED / INACTIVE</strong> — Verify current insurance eligibility before billing or dispensing.</div>`
     : "";
 
   // Wallet Card Hero + Pharmacy Routing Strip
@@ -713,7 +651,7 @@ ${whoBits.length ? `<p class="ins-who">${whoBits.join(" · ")}</p>` : ""}
       : `Effective ${fmtDate(m.periodStart)}`
     : "Not recorded";
 
-  const pcpTelHref = m.pcpPhone ? safeTelHref(m.pcpPhone) : null;
+  const pcpTelHref = safeTelHref(m.pcpPhone);
   const pcpValHtml = m.pcpName
     ? `${esc(m.pcpName)}${m.pcpPhone ? `<span class="sub">${pcpTelHref ? `<a href="${esc(pcpTelHref)}">☎ ${esc(m.pcpPhone)}</a>` : esc(m.pcpPhone)}</span>` : ""}`
     : m.pcpPhone
@@ -747,13 +685,13 @@ ${whoBits.length ? `<p class="ins-who">${whoBits.join(" · ")}</p>` : ""}
       <span class="ins-wbadge ${isCancelled ? "ins-wbadge-cancel" : "ins-wbadge-active"}">${isCancelled ? "⚠ Cancelled" : "✓ Active"}</span>
     </div>
   </div>
-  <div class="ins-wallet-body">
-    <div class="ins-kv"><span class="k">Member Name</span><span class="v">${esc(m.memberName || "Not recorded")}</span>${m.relationship ? `<span class="sub">${esc(m.relationship)}</span>` : ""}</div>
-    <div class="ins-kv"><span class="k">Member ID</span><span class="v mono">${esc(m.memberId || m.subscriberId || "Not recorded")}</span>${m.subscriberId && m.subscriberId !== m.memberId ? `<span class="sub mono">Subscriber ID: ${esc(m.subscriberId)}</span>` : ""}</div>
-    <div class="ins-kv"><span class="k">Group Number</span><span class="v mono">${esc(m.groupNumber || "Not recorded")}</span>${m.groupName ? `<span class="sub">${esc(m.groupName)}</span>` : ""}</div>
-    <div class="ins-kv"><span class="k">Coverage Period</span><span class="v mono">${esc(effSpan)}</span></div>
-    ${m.subscriberName ? `<div class="ins-kv"><span class="k">Policy Subscriber</span><span class="v">${esc(m.subscriberName)}</span></div>` : ""}
-    ${pcpValHtml ? `<div class="ins-kv"><span class="k">Primary Care Provider (PCP)</span><span class="v">${pcpValHtml}</span></div>` : ""}
+  <div class="ins-wallet-body kv-grid">
+    <div class="kv-item"><span class="k">Member Name</span><span class="v">${esc(m.memberName || "Not recorded")}</span>${m.relationship ? `<span class="sub">${esc(m.relationship)}</span>` : ""}</div>
+    <div class="kv-item"><span class="k">Member ID</span><span class="v mono">${esc(m.memberId || m.subscriberId || "Not recorded")}</span>${m.subscriberId && m.subscriberId !== m.memberId ? `<span class="sub mono">Subscriber ID: ${esc(m.subscriberId)}</span>` : ""}</div>
+    <div class="kv-item"><span class="k">Group Number</span><span class="v mono">${esc(m.groupNumber || "Not recorded")}</span>${m.groupName ? `<span class="sub">${esc(m.groupName)}</span>` : ""}</div>
+    <div class="kv-item"><span class="k">Coverage Period</span><span class="v mono">${esc(effSpan)}</span></div>
+    ${m.subscriberName ? `<div class="kv-item"><span class="k">Policy Subscriber</span><span class="v">${esc(m.subscriberName)}</span></div>` : ""}
+    ${pcpValHtml ? `<div class="kv-item"><span class="k">Primary Care Provider (PCP)</span><span class="v">${pcpValHtml}</span></div>` : ""}
   </div>
   ${rxStripHtml}
 </div>`;
@@ -790,11 +728,8 @@ ${whoBits.length ? `<p class="ins-who">${whoBits.join(" · ")}</p>` : ""}
   kpiTiles.push(
     `<div class="kpi-tile"><span class="k">Cost-Sharing Benefits</span><span class="v">${m.benefits.length}</span><span class="d">${m.benefits.length > 0 ? "Coverage / InsurancePlan" : "ID & Rx routing only"}</span></div>`,
   );
-  if (ctx.cardBytes != null) {
-    kpiTiles.push(
-      `<div class="kpi-tile"><span class="k">QR Card Size</span><span class="v">${esc(fmtBytesShort(ctx.cardBytes))}</span><span class="d">${ctx.qrVersion ? `Version ${ctx.qrVersion}-L` : "Compact card"}</span></div>`,
-    );
-  }
+  const qrTile = qrCardKpiTile(ctx);
+  if (qrTile) kpiTiles.push(qrTile);
   const kpiHtml = `<div class="kpi-strip" id="ins-summary">\n${kpiTiles.join("\n")}\n</div>`;
 
   // In-Network vs. Out-of-Network Cost-Sharing Grid + Deductible/OOP SVG
@@ -810,7 +745,7 @@ ${whoBits.length ? `<p class="ins-who">${whoBits.join(" · ")}</p>` : ""}
       const oonCell = b.outOfNetwork ? `<span class="ins-val-oon">${esc(b.outOfNetwork.formatted)}</span>` : `<span class="ins-nr">Not recorded</span>`;
       return `<tr>
   <th scope="row">${esc(b.label)}</th>
-  <td data-label="Category"><span class="ins-cat">${esc(b.category)}</span></td>
+  <td data-label="Category"><span class="pill">${esc(b.category)}</span></td>
   <td data-label="In-Network">${inCell}</td>
   ${hasAnyOon ? `<td data-label="Out-of-Network">${oonCell}</td>` : ""}
   <td data-label="Notes">${notes ? esc(notes) : "—"}</td>
@@ -839,24 +774,25 @@ ${
         const href = safeTelHref(c.value);
         if (href) valHtml = `<a class="ins-tel" href="${esc(href)}">☎ ${esc(c.value)}</a>`;
       } else if (c.system === "url") {
-        if (isSafeHttpsUrl(c.value)) {
-          valHtml = `<a class="ins-tel" href="${esc(c.value.trim())}" target="_blank" rel="noopener noreferrer">↗ ${esc(c.value.trim())}</a>`;
+        const safeUrl = safeHttpUrl(c.value, { httpsOnly: true });
+        if (safeUrl) {
+          valHtml = `<a class="ins-tel" href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer">↗ ${esc(c.value.trim())}</a>`;
         }
       }
-      return `<div class="ins-contact-card"><span class="ins-contact-k">${esc(c.label)}</span>${valHtml}</div>`;
+      return `<div class="kv-item"><span class="ins-contact-k">${esc(c.label)}</span>${valHtml}</div>`;
     })
     .join("\n");
 
   const contactsHtml = `<section id="ins-contacts">
 <h2>Payer Contacts &amp; Claims Billing</h2>
-${m.contacts.length > 0 ? `<div class="ins-contacts">${contactCards}</div>` : `<p class="note">No payer phone numbers or website recorded.</p>`}
+${m.contacts.length > 0 ? `<div class="kv-grid">${contactCards}</div>` : `<p class="note">No payer phone numbers or website recorded.</p>`}
 <dl class="facts">
   <div><dt>Payer Organization</dt><dd>${esc(m.payerName || "Not recorded")}${m.payerId ? ` · Payer ID <span class="mono">${esc(m.payerId)}</span>` : ""}</dd></div>
   <div><dt>Claims Billing Address</dt><dd>${esc(m.claimsAddress || "Not recorded")}</dd></div>
 </dl>
 </section>`;
 
-  const html = `${pluginCssFor({ id: "insurance-card", css: CSS })}${headerHtml}\n${alertHtml}\n${walletHtml}\n${noteHtml}\n${kpiHtml}\n${benefitsHtml}\n${contactsHtml}`;
+  const html = `${headerHtml}\n${alertHtml}\n${walletHtml}\n${noteHtml}\n${kpiHtml}\n${benefitsHtml}\n${contactsHtml}`;
 
   return {
     html,

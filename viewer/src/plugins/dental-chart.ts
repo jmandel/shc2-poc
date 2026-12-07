@@ -6,24 +6,29 @@
  * restoration Observations into an anatomical 32-tooth odontogram SVG, 6-site probing depth
  * ribbons, KPI summary strip, and stacked clinical findings table.
  */
-import { bundleResources, codingsOf, esc, pluginCssFor } from "./shared.ts";
+import {
+  bundleResources,
+  ccLabel,
+  codingsOf,
+  esc,
+  extractNotes,
+  findComponentQuantity,
+  fmtBytesShort,
+  fmtInt,
+  formatPersonName,
+  isFiniteNum,
+  profilesOf,
+  qrCardKpiTile,
+  renderRecordHeader,
+  slugifyId,
+} from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 export function scoreDentalChart(bundle: any): number {
-  if (
-    Array.isArray(bundle?.meta?.profile) &&
-    bundle.meta.profile.some((p: unknown) => typeof p === "string" && p.includes("shc2-dental-chart-"))
-  ) {
-    return 100;
-  }
+  if (profilesOf(bundle).some((p) => p.includes("shc2-dental-chart-"))) return 100;
   let score = 0;
   for (const r of bundleResources(bundle)) {
-    if (
-      Array.isArray(r?.meta?.profile) &&
-      r.meta.profile.some((p: unknown) => typeof p === "string" && p.includes("shc2-dental-chart-"))
-    ) {
-      return 100;
-    }
+    if (profilesOf(r).some((p) => p.includes("shc2-dental-chart-"))) return 100;
     if (r.resourceType !== "Observation") continue;
     if (codingsOf(r.code).some((c) => c.system.includes("CodeSystem/dental-chart"))) return 100;
     if (
@@ -97,41 +102,21 @@ const LOWER_ARCH = [32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 
 const SITE_INDEX: Record<string, number> = { MB: 0, B: 1, DB: 2, ML: 3, L: 4, DL: 5 };
 const VALID_SURFACES = new Set<Surface>(["M", "O", "D", "B", "L"]);
 
-const countFmt = new Intl.NumberFormat("en-US");
-
-function fmtBytesShort(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
-  if (n >= 10_000) return `${Math.round(n / 1000)} KB`;
-  return `${countFmt.format(n)} B`;
-}
-
-function formatPersonName(resource: any): string {
-  const n = Array.isArray(resource?.name) ? resource.name[0] : null;
-  if (!n) return "";
-  if (n.text) return String(n.text);
-  const given = Array.isArray(n.given) ? n.given.filter(Boolean).join(" ") : "";
-  const family = n.family ? String(n.family) : "";
-  return [given, family].filter(Boolean).join(" ");
-}
-
 function getToothNumber(obs: any): { tooth: number | null; fdi: string | null } {
   let tooth: number | null = null;
   let fdi: string | null = null;
-  const codings = Array.isArray(obs?.bodySite?.coding) ? obs.bodySite.coding : [];
-  for (const c of codings) {
-    const sys = String(c?.system ?? "");
-    const code = String(c?.code ?? "");
+  for (const c of codingsOf(obs?.bodySite)) {
     if (
-      (sys.includes("CodeSystem/ADAUniversalToothDesignationSystem") ||
-        sys.includes("ada-universal-tooth-designation")) &&
-      /^\d+$/.test(code)
+      (c.system.includes("CodeSystem/ADAUniversalToothDesignationSystem") ||
+        c.system.includes("ada-universal-tooth-designation")) &&
+      /^\d+$/.test(c.code)
     ) {
-      const n = Number(code);
+      const n = Number(c.code);
       if (n >= 1 && n <= 32) tooth = n;
-    } else if ((sys.includes("CodeSystem/ex-tooth") || sys.includes("iso:3950")) && code) {
-      if (code in FDI_TO_UNIVERSAL) {
-        fdi = code;
-        if (tooth == null) tooth = FDI_TO_UNIVERSAL[code]!;
+    } else if ((c.system.includes("CodeSystem/ex-tooth") || c.system.includes("iso:3950")) && c.code) {
+      if (c.code in FDI_TO_UNIVERSAL) {
+        fdi = c.code;
+        if (tooth == null) tooth = FDI_TO_UNIVERSAL[c.code]!;
       }
     }
   }
@@ -148,10 +133,8 @@ function getToothNumber(obs: any): { tooth: number | null; fdi: string | null } 
 
 function parseSurfaces(vcc: any): Surface[] {
   const out: Surface[] = [];
-  const codings = Array.isArray(vcc?.coding) ? vcc.coding : [];
-  for (const c of codings) {
-    const code = String(c?.code ?? "");
-    const m = code.match(/^surface-([MODBL])$/);
+  for (const c of codingsOf(vcc)) {
+    const m = c.code.match(/^surface-([MODBL])$/);
     if (m && VALID_SURFACES.has(m[1] as Surface) && !out.includes(m[1] as Surface)) {
       out.push(m[1] as Surface);
     }
@@ -192,8 +175,7 @@ function parseBundle(bundle: any): {
   summary: PerioSummaryData;
   teeth: Map<number, ToothData>;
 } {
-  const entries: any[] = Array.isArray(bundle?.entry) ? bundle.entry : [];
-  const resources = entries.map((e) => e?.resource).filter(Boolean);
+  const resources = bundleResources(bundle);
 
   let patientName = "";
   let patientBirthDate = "";
@@ -226,14 +208,15 @@ function parseBundle(bundle: any): {
     } else if (r.resourceType === "Practitioner") {
       providerName = formatPersonName(r);
     } else if (r.resourceType === "Observation") {
-      const code0 = r.code?.coding?.[0]?.code ? String(r.code.coding[0].code) : "";
+      const code0 = codingsOf(r.code)[0]?.code ?? "";
       const id = String(r.id ?? "");
       if (!examDate && r.effectiveDateTime) examDate = String(r.effectiveDateTime);
 
       if (id === "perio-summary" || code0 === "perio-summary") {
         summaryObs = r;
         if (r.effectiveDateTime) examDate = String(r.effectiveDateTime);
-        if (Array.isArray(r.note) && r.note[0]?.text) note = String(r.note[0].text);
+        const firstNote = extractNotes(r)[0];
+        if (firstNote) note = firstNote;
         continue;
       }
 
@@ -252,19 +235,19 @@ function parseBundle(bundle: any): {
       } else if (id.startsWith("perio-") || code0 === "286546002") {
         const comps = Array.isArray(r.component) ? r.component : [];
         for (const c of comps) {
-          const cc = String(c?.code?.coding?.[0]?.code ?? "");
+          const cc = codingsOf(c?.code)[0]?.code ?? "";
           if (cc.startsWith("probing-")) {
             const idx = SITE_INDEX[cc.slice(8)];
-            if (idx != null && typeof c.valueQuantity?.value === "number") td.probing[idx] = c.valueQuantity.value;
+            if (idx != null && isFiniteNum(c.valueQuantity?.value)) td.probing[idx] = c.valueQuantity.value;
           } else if (cc.startsWith("margin-")) {
             const idx = SITE_INDEX[cc.slice(7)];
-            if (idx != null && typeof c.valueQuantity?.value === "number") td.margin[idx] = c.valueQuantity.value;
+            if (idx != null && isFiniteNum(c.valueQuantity?.value)) td.margin[idx] = c.valueQuantity.value;
           } else if (cc.startsWith("bop-")) {
             const idx = SITE_INDEX[cc.slice(4)];
             if (idx != null && typeof c.valueBoolean === "boolean") td.bop[idx] = c.valueBoolean;
-          } else if (cc === "mobility" && typeof c.valueInteger === "number") {
+          } else if (cc === "mobility" && isFiniteNum(c.valueInteger)) {
             td.mobility = c.valueInteger;
-          } else if (cc === "furcation" && typeof c.valueInteger === "number") {
+          } else if (cc === "furcation" && isFiniteNum(c.valueInteger)) {
             td.furcation = c.valueInteger;
           }
         }
@@ -275,11 +258,10 @@ function parseBundle(bundle: any): {
       } else if (
         id.startsWith("restoration-") ||
         code0.startsWith("restoration-") ||
-        (Array.isArray(r?.meta?.profile) &&
-          r.meta.profile.some((p: unknown) => typeof p === "string" && p.includes("shc2-dental-chart-restoration"))) ||
+        profilesOf(r).some((p) => p.includes("shc2-dental-chart-restoration")) ||
         r.valueCodeableConcept != null
       ) {
-        const label = String((r.code?.text ?? r.code?.coding?.[0]?.display ?? code0) || "Restoration");
+        const label = ccLabel(r.code, "Restoration");
         td.restorations.push({
           kind: parseRestorationKind(code0, label),
           label,
@@ -313,11 +295,7 @@ function parseBundle(bundle: any): {
     }
   }
 
-  const compVal = (code: string): number | null => {
-    if (!summaryObs || !Array.isArray(summaryObs.component)) return null;
-    const found = summaryObs.component.find((c: any) => c?.code?.coding?.[0]?.code === code);
-    return typeof found?.valueQuantity?.value === "number" ? found.valueQuantity.value : null;
-  };
+  const compVal = (code: string): number | null => findComponentQuantity(summaryObs, code)?.value ?? null;
 
   const summary: PerioSummaryData = {
     examDate,
@@ -678,7 +656,7 @@ function renderFindingsTable(teeth: Map<number, ToothData>): string {
       "root-tip": "Root tip",
       uncharted: "Uncharted",
     };
-    const stCls = td.status === "implant" ? "dc-st-imp" : td.status === "missing" ? "dc-st-miss" : td.status === "root-tip" ? "dc-st-warn" : "dc-st-ok";
+    const stCls = td.status === "implant" ? "pill-brand" : td.status === "missing" ? "pill-muted" : td.status === "root-tip" ? "pill-alert" : "";
 
     const buccalHtml = fmtTriplet(td.probing.slice(0, 3));
     const lingualHtml = fmtTriplet(td.probing.slice(3, 6));
@@ -690,28 +668,28 @@ function renderFindingsTable(teeth: Map<number, ToothData>): string {
     const bopCount = td.bop.filter((b) => b === true).length;
     const minMargin = td.margin.reduce<number | null>((acc, v) => (v != null && (acc == null || v < acc) ? v : acc), null);
     const bopParts: string[] = [];
-    if (bopCount > 0) bopParts.push(`<span class="dc-bop-pill">${bopCount}/6 BOP</span>`);
+    if (bopCount > 0) bopParts.push(`<span class="pill pill-alert">${bopCount}/6 BOP</span>`);
     if (minMargin != null && minMargin < 0) bopParts.push(`<span class="mono dc-nowrap">Rec ${minMargin} mm</span>`);
     const bopCell = bopParts.length ? bopParts.join(" ") : "—";
 
     const mfParts: string[] = [];
-    if (td.mobility > 0) mfParts.push(`<span class="dc-mf-pill">Mobility M${td.mobility}</span>`);
-    if (td.furcation > 0) mfParts.push(`<span class="dc-mf-pill">Furcation F${td.furcation}</span>`);
+    if (td.mobility > 0) mfParts.push(`<span class="pill pill-warn">Mobility M${td.mobility}</span>`);
+    if (td.furcation > 0) mfParts.push(`<span class="pill pill-warn">Furcation F${td.furcation}</span>`);
     const mfCell = mfParts.length ? mfParts.join(" ") : "—";
 
     const crParts: string[] = [];
     if (td.caries.length > 0) {
-      crParts.push(`<span class="dc-caries-pill">Caries: ${esc(td.caries.join(","))}</span>`);
+      crParts.push(`<span class="pill pill-alert">Caries: ${esc(td.caries.join(","))}</span>`);
     }
     for (const r of td.restorations) {
       const surf = r.surfaces.length ? ` (${r.surfaces.join(",")})` : "";
-      crParts.push(`<span class="dc-rest-pill">${esc(r.label)}${esc(surf)}</span>`);
+      crParts.push(`<span class="pill">${esc(r.label)}${esc(surf)}</span>`);
     }
     const crCell = crParts.length ? crParts.join(" ") : "—";
 
     return `<tr>
 <th scope="row" class="dc-nowrap"><span class="dc-tnum">#${td.tooth}</span> <span class="mono dc-fdi">FDI ${esc(td.fdi)}</span></th>
-<td data-label="Status"><span class="dc-st ${stCls}">${esc(statusLabel[td.status])}</span></td>
+<td data-label="Status"><span class="pill${stCls ? ` ${stCls}` : ""}">${esc(statusLabel[td.status])}</span></td>
 <td data-label="Probing (MB·B·DB / ML·L·DL)">${probingCell}</td>
 <td data-label="BOP &amp; recession">${bopCell}</td>
 <td data-label="Mobility / furcation">${mfCell}</td>
@@ -730,21 +708,8 @@ function renderFindingsTable(teeth: Map<number, ToothData>): string {
 }
 
 const CSS = `
-.dc-meta-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); font-size: var(--fs-sm); color: var(--fg-2); }
-.dc-meta-row strong { color: var(--fg-1); }
-.dc-kpi-alert { border-color: #dc2626; background: #fef2f2; }
-.dc-kpi-alert .v { color: #991b1b; }
-.dc-kpi-warn { border-color: #d97706; background: #fffbeb; }
-.dc-kpi-warn .v { color: #92400e; }
-.dc-kpi-accent { border-color: var(--brand); background: var(--info-wash); }
-.dc-kpi-accent .v { color: var(--brand-ink); }
-.dc-chart-card { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); padding: var(--space-3); margin: var(--space-3) 0; }
-.dc-chart-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
 .dc-svg { display: block; width: 100%; min-width: 680px; height: auto; }
-.dc-scroll-hint { display: none; margin: var(--space-1) 0 0; font-size: var(--fs-xs); color: var(--fg-3); }
-@media (max-width: 44rem) { .dc-scroll-hint { display: block; } }
 .dc-nowrap { white-space: nowrap; }
-#dc-findings table { width: 100%; }
 .dc-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: var(--space-3) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--border-subtle); font-size: var(--fs-xs); color: var(--fg-2); list-style: none; }
 .dc-legend li { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
 .dc-sw { display: inline-block; width: 13px; height: 13px; border-radius: 3px; flex: none; vertical-align: middle; }
@@ -762,35 +727,32 @@ const CSS = `
 .dc-sw-p6 { background: #dc2626; }
 .dc-tnum { font-weight: 700; color: var(--fg-1); }
 .dc-fdi { color: var(--fg-3); font-size: var(--fs-xs); margin-left: 4px; }
-.dc-st { display: inline-block; padding: 1px 8px; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 650; border: 1px solid var(--border-strong); background: var(--bg-alt); color: var(--fg-1); }
-.dc-st-imp { background: #e0f2fe; border-color: #0284c7; color: #075985; }
-.dc-st-miss { background: #f1f5f9; border-color: #94a3b8; color: #475569; border-style: dashed; }
-.dc-st-warn { background: #fef2f2; border-color: #dc2626; color: #991b1b; }
 .dc-d0 { color: var(--fg-2); }
 .dc-d4 { color: #b45309; font-weight: 700; }
 .dc-d6 { color: #b91c1c; font-weight: 800; text-decoration: underline; }
-.dc-bop-pill { display: inline-block; padding: 1px 7px; border-radius: var(--radius-pill); background: #fef2f2; border: 1px solid #ef4444; color: #991b1b; font-size: var(--fs-xs); font-weight: 700; }
-.dc-mf-pill { display: inline-block; padding: 1px 7px; border-radius: var(--radius-sm); background: #fffbeb; border: 1px solid #d97706; color: #92400e; font-size: var(--fs-xs); font-weight: 700; }
-.dc-caries-pill { display: inline-block; padding: 1px 7px; border-radius: var(--radius-sm); background: #fef2f2; border: 1.5px solid #dc2626; color: #991b1b; font-size: var(--fs-xs); font-weight: 700; margin: 1px 2px 1px 0; }
-.dc-rest-pill { display: inline-block; padding: 1px 7px; border-radius: var(--radius-sm); background: var(--bg-alt); border: 1px solid var(--border-strong); color: var(--fg-1); font-size: var(--fs-xs); font-weight: 500; margin: 1px 2px 1px 0; }
 `;
 
 export const renderDentalChart: CodecRenderer = (ctx: RenderContext): RenderedView => {
   const { patientName, patientBirthDate, providerName, summary, teeth } = parseBundle(ctx.bundle);
 
   const heading = patientName ? `${patientName} — Dental & Periodontal Chart` : "Adult Dental & Periodontal Chart";
-  const badge = `<p class="codec-head-tags"><span class="tag">Codec · ${esc(ctx.codecName ?? "dental-chart")}</span><span class="tag">32-Tooth Odontogram &amp; Perio</span></p>`;
 
   const metaParts: string[] = [];
   if (patientBirthDate) metaParts.push(`<span>DOB <strong>${esc(patientBirthDate)}</strong></span>`);
   if (summary.examDate) metaParts.push(`<span>Exam date <strong>${esc(summary.examDate)}</strong></span>`);
   if (providerName) metaParts.push(`<span>Clinician <strong>${esc(providerName)}</strong></span>`);
-  const metaRow = metaParts.length ? `<div class="dc-meta-row">${metaParts.join("")}</div>` : "";
+  const metaRow = metaParts.length ? `<div class="rec-ident">${metaParts.join("")}</div>` : "";
 
-  const ratio = ctx.cardBytes && ctx.cardBytes > 0 ? Math.max(1, Math.round(ctx.bundleBytes / ctx.cardBytes)) : null;
-  const bopCls = summary.bopPercent >= 25 ? " dc-kpi-alert" : summary.bopPercent >= 10 ? " dc-kpi-warn" : "";
-  const pocketCls = summary.sitesGe6mm > 0 ? " dc-kpi-alert" : summary.sitesGe4mm > 0 ? " dc-kpi-warn" : "";
-  const cariesCls = summary.activeCariesTeeth > 0 ? " dc-kpi-alert" : "";
+  const headerHtml = renderRecordHeader({
+    tags: [`Codec · ${ctx.codecName ?? "dental-chart"}`, "32-Tooth Odontogram & Perio"],
+    title: heading,
+    subtitleHtml: metaRow,
+    meta: ctx.label,
+  });
+
+  const bopCls = summary.bopPercent >= 25 ? " kpi-alert" : summary.bopPercent >= 10 ? " kpi-warn" : "";
+  const pocketCls = summary.sitesGe6mm > 0 ? " kpi-alert" : summary.sitesGe4mm > 0 ? " kpi-warn" : "";
+  const cariesCls = summary.activeCariesTeeth > 0 ? " kpi-alert" : "";
 
   const totalCariesSurfaces = [...teeth.values()].reduce((acc, t) => acc + t.caries.length, 0);
 
@@ -803,11 +765,11 @@ export const renderDentalChart: CodecRenderer = (ctx: RenderContext): RenderedVi
 <div class="kpi-tile${bopCls}">
   <span class="k">Bleeding on probing</span>
   <span class="v">${summary.bopPercent.toFixed(1)}%</span>
-  <span class="d">${countFmt.format(summary.bopSites)} of ${countFmt.format(summary.sitesProbed)} probed sites</span>
+  <span class="d">${fmtInt(summary.bopSites)} of ${fmtInt(summary.sitesProbed)} probed sites</span>
 </div>
 <div class="kpi-tile${pocketCls}">
   <span class="k">Pockets ≥4 mm / ≥6 mm</span>
-  <span class="v">${countFmt.format(summary.sitesGe4mm)} / ${countFmt.format(summary.sitesGe6mm)}</span>
+  <span class="v">${fmtInt(summary.sitesGe4mm)} / ${fmtInt(summary.sitesGe6mm)}</span>
   <span class="d">Max depth ${summary.maxProbingDepthMm} mm</span>
 </div>
 <div class="kpi-tile${cariesCls}">
@@ -815,14 +777,10 @@ export const renderDentalChart: CodecRenderer = (ctx: RenderContext): RenderedVi
   <span class="v">${summary.activeCariesTeeth} ${summary.activeCariesTeeth === 1 ? "tooth" : "teeth"}</span>
   <span class="d">${totalCariesSurfaces > 0 ? `${totalCariesSurfaces} affected ${totalCariesSurfaces === 1 ? "surface" : "surfaces"}` : "No active lesions"}</span>
 </div>
-${ctx.cardBytes != null ? `<div class="kpi-tile dc-kpi-accent">
-  <span class="k">QR card size</span>
-  <span class="v">${countFmt.format(ctx.cardBytes)} B</span>
-  <span class="d">${ctx.qrVersion ? `Version ${ctx.qrVersion}-L · ` : ""}${ratio ? `~${countFmt.format(ratio)}× smaller than ${fmtBytesShort(ctx.bundleBytes)} FHIR` : fmtBytesShort(ctx.bundleBytes)}</span>
-</div>` : `<div class="kpi-tile">
+${qrCardKpiTile(ctx) || `<div class="kpi-tile">
   <span class="k">FHIR bundle</span>
   <span class="v">${fmtBytesShort(ctx.bundleBytes)}</span>
-  <span class="d">${countFmt.format((ctx.bundle?.entry ?? []).length)} resources</span>
+  <span class="d">${fmtInt(bundleResources(ctx.bundle).length)} resources</span>
 </div>`}
 </div>`;
 
@@ -848,34 +806,28 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile dc-kpi-accent">
   const chartSection = `<section id="dc-odontogram">
 <h2>Anatomical 32-Tooth Odontogram &amp; 6-Site Probing</h2>
 <p class="note">Upper maxillary arch (Universal <code>#1–#16</code> · FDI <code>18–28</code>) above lower mandibular arch (Universal <code>#32–#17</code> · FDI <code>48–38</code>). Dashed blue line marks the 3 mm healthy probing threshold; scroll horizontally on narrow screens.</p>
-<div class="dc-chart-card">
-  <div class="dc-chart-scroll">${renderOdontogramSvg(teeth)}</div>
-  <p class="dc-scroll-hint">Swipe horizontally to inspect all 32 teeth and 6-site probing bars.</p>
+<div class="viz-card">
+  <p class="viz-scroll-hint">Swipe horizontally to inspect all 32 teeth and 6-site probing bars.</p>
+  <div class="viz-scroll">${renderOdontogramSvg(teeth)}</div>
   ${legend}
 </div>
 </section>`;
 
-  const html = `<header class="top">
-${badge}
-<h1 tabindex="-1">${esc(heading)}</h1>
-${metaRow}
-<p class="meta">${esc(ctx.label)}</p>
-</header>
-${pluginCssFor({ id: "dental-chart", css: CSS })}
+  const html = `${headerHtml}
 ${kpis}
 ${clinicalNote}
 ${chartSection}
 ${renderFindingsTable(teeth)}`;
 
-  const slug = patientName ? patientName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") : "record";
+  const slug = slugifyId(patientName);
   return {
     html,
     hasDayPanel: false,
     shareCaption: {
       caption: `Dental & Periodontal Chart${summary.examDate ? ` (${summary.examDate})` : ""}`,
-      filename: `dental-chart-${slug || "record"}-qr.png`,
+      filename: `dental-chart-${slug}-qr.png`,
     },
-    downloadName: `dental-chart-${slug || "record"}.fhir.json`,
+    downloadName: `dental-chart-${slug}.fhir.json`,
   };
 };
 

@@ -8,6 +8,7 @@
  *  - Loud failure states never display positive trust badges or wording.
  */
 import { esc } from "../../site/shared/html.ts";
+import { bundleResources, ccLabel, fmtDate } from "./plugins/shared.ts";
 import type { EmbeddedLink } from "../../src/host.ts";
 import {
   BIND_TO_CARD,
@@ -66,6 +67,90 @@ export function subsettedBannerHtml(bundle: any, opts: { hasLinkedRecord?: boole
   <span class="tag subsetted-pill">SUBSETTED</span>
   <span>This Bundle is marked <code>SUBSETTED</code>: some entries or details from the source record may have been omitted or summarized.${followUp}</span>
 </div>`;
+}
+
+/**
+ * Generic viewer-shell safety & privacy callouts extracted directly from FHIR `Flag`
+ * and `Consent` (`provision.type === "deny"`) resources so active alerts and access
+ * restrictions are never silently dropped in any clinical plugin or Universal FHIR view.
+ */
+export function bundleSafetyBannersHtml(
+  bundle: any,
+  opts: { skipFlags?: boolean; skipDenyConsents?: boolean; directivesHref?: string } = {},
+): string {
+  if (!bundle || typeof bundle !== "object") return "";
+  const parts: string[] = [];
+
+  if (!opts.skipFlags) {
+    const activeFlags = bundleResources(bundle, "Flag").filter((f) => {
+      const st = String(f.status ?? "").toLowerCase();
+      return st !== "inactive" && st !== "entered-in-error";
+    });
+    if (activeFlags.length > 0) {
+      const items = activeFlags
+        .map((f) => {
+          const text = ccLabel(f.code, "Clinical alert");
+          const cat = Array.isArray(f.category) && f.category.length ? ccLabel(f.category[0]) : "";
+          const period = f.period?.start ? fmtDate(f.period.start) : "";
+          const suffix = [cat, period ? `since ${period}` : ""].filter(Boolean).join(" · ");
+          return `<li><strong>${esc(text)}</strong>${suffix ? ` <span class="safety-meta">(${esc(suffix)})</span>` : ""}</li>`;
+        })
+        .join("");
+      parts.push(`<div class="safety-flag-banner" role="alert">
+  <div class="safety-banner-head"><span class="tag safety-flag-pill">CLINICAL ${activeFlags.length === 1 ? "FLAG" : `FLAGS (${activeFlags.length})`}</span></div>
+  <ul class="safety-list">${items}</ul>
+</div>`);
+    }
+  }
+
+  if (!opts.skipDenyConsents) {
+    const denyConsents = bundleResources(bundle, "Consent").filter((c) => {
+      const st = String(c.status ?? "").toLowerCase();
+      return (
+        st !== "inactive" &&
+        st !== "entered-in-error" &&
+        String(c.provision?.type ?? "").toLowerCase() === "deny"
+      );
+    });
+    if (denyConsents.length > 0) {
+      const labels = denyConsents.map((c) => {
+        const purposes = Array.isArray(c.provision?.purpose)
+          ? c.provision.purpose.map((p: any) => String(p?.display || p?.code || "")).filter(Boolean)
+          : [];
+        const actions = Array.isArray(c.provision?.action)
+          ? c.provision.action.map((a: any) => ccLabel(a)).filter(Boolean)
+          : [];
+        const cat = Array.isArray(c.category) && c.category.length ? ccLabel(c.category[0]) : "Consent restriction";
+        return purposes.length ? purposes.join(", ") : actions.length ? actions.join(", ") : cat;
+      });
+      const link = opts.directivesHref ? ` — <a href="${esc(opts.directivesHref)}">see directives</a>` : "";
+      parts.push(`<div class="safety-deny-banner" role="note">
+  <span class="tag safety-deny-pill">⊘ RESTRICTIONS / DENY (${denyConsents.length})</span>
+  <span>${labels.map(esc).join(" · ")}${link}</span>
+</div>`);
+    }
+  }
+
+  return parts.join("\n");
+}
+
+/**
+ * Automatically builds a `<nav class="jump">` bar when a rendered view contains `>= 4`
+ * top-level `<section id="..."><h2>...</h2>` blocks and does not already render its own jump nav.
+ */
+export function autoSectionJumpNavHtml(html: string): string {
+  if (html.includes('<nav class="jump"') || html.includes("class=\"jump ")) return "";
+  const re = /<section\b[^>]*\bid="([^"]+)"[^>]*>\s*<h2[^>]*>([\s\S]*?)<\/h2>/gi;
+  const items: { id: string; label: string }[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    const id = m[1]!;
+    const label = m[2]!.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    if (id && label) items.push({ id, label });
+  }
+  if (items.length < 4) return "";
+  const links = items.map((it) => `<a href="#${esc(it.id)}" data-jump>${esc(it.label)}</a>`).join("");
+  return `<nav class="jump" aria-label="Jump to section">${links}</nav>`;
 }
 
 export function isViewingLoud(state: ActiveRecordState): boolean {
@@ -825,11 +910,12 @@ ${shlError ? `<div class="shl-error" role="alert"><p><strong>Could not resolve S
 </section>`;
 }
 
-/* ---------- Multi-Domain FHIR Plugin Tab Strip ---------- */
+/* ---------- FHIR Plugin View Switcher Tab Strip ---------- */
 
 export function pluginTabsHtml(matches: ResolvedPlugin[], activeId: string): string {
+  if (matches.length <= 1) return "";
   const domainMatches = matches.filter((m) => !m.isGeneric);
-  if (domainMatches.length <= 1) return "";
+  const labelText = domainMatches.length > 1 ? "Multi-domain FHIR Bundle:" : "View:";
   const buttons = matches
     .map((m) => {
       const active = m.id === activeId;
@@ -837,5 +923,5 @@ export function pluginTabsHtml(matches: ResolvedPlugin[], activeId: string): str
       return `<button type="button" role="tab" aria-selected="${active ? "true" : "false"}" class="plugin-tab${active ? " is-active" : ""}" data-plugin-tab="${esc(m.id)}"${scoreTitle}>${esc(m.label)}</button>`;
     })
     .join("");
-  return `<div class="plugin-tabs" role="tablist" aria-label="Matching clinical views for this FHIR Bundle"><span class="plugin-tabs-label">Multi-domain FHIR Bundle:</span>${buttons}</div>`;
+  return `<div class="plugin-tabs" role="tablist" aria-label="Available views for this FHIR Bundle"><span class="plugin-tabs-label">${labelText}</span>${buttons}</div>`;
 }

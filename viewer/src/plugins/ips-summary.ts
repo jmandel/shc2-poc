@@ -7,7 +7,24 @@
  * into an emergency-ready Patient Banner + Safety Strip, KPI Strip, section jump bar, and
  * structured HL7 IPS clinical tables.
  */
-import { bundleResources, codingsOf, esc, pluginCssFor, profilesOf } from "./shared.ts";
+import {
+  bundleResources,
+  capFirst,
+  codingsOf,
+  esc,
+  extractPatientPhotoDataUri,
+  fmtInt,
+  formatPersonName,
+  hasCode,
+  indexBundle,
+  joinNotes,
+  profilesOf,
+  qrCardKpiTile,
+  renderRecordHeader,
+  resolveRef,
+  safeHttpUrl,
+  slugifyId,
+} from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 export function scoreIps(bundle: any): number {
@@ -181,14 +198,6 @@ interface IpsModel {
   emptyReasons: Record<string, EmptySectionReason>;
 }
 
-const countFmt = new Intl.NumberFormat("en-US");
-
-function fmtBytesShort(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
-  if (n >= 10_000) return `${Math.round(n / 1000)} KB`;
-  return `${countFmt.format(n)} B`;
-}
-
 function shortSystem(system?: string): string {
   if (!system) return "";
   if (system.includes("snomed.info")) return "SNOMED";
@@ -212,18 +221,6 @@ function extractCoded(cc: any, fallback = "—"): CodedLabel {
   const code = c0?.code ? String(c0.code) : "";
   const systemShort = shortSystem(c0?.system);
   return { display, code, systemShort };
-}
-
-function formatPersonName(p: any): string {
-  const n = Array.isArray(p?.name) ? p.name[0] : null;
-  if (!n) return "";
-  if (n.text) return String(n.text);
-  const prefix = Array.isArray(n.prefix) ? n.prefix.filter(Boolean).join(" ") : "";
-  const given = Array.isArray(n.given) ? n.given.filter(Boolean).join(" ") : "";
-  const family = n.family ? String(n.family) : "";
-  const suffix = Array.isArray(n.suffix) ? n.suffix.filter(Boolean).join(", ") : "";
-  const main = [prefix, given, family].filter(Boolean).join(" ");
-  return suffix ? `${main}, ${suffix}` : main;
 }
 
 function formatUnit(unit: string): string {
@@ -277,9 +274,8 @@ function formatObsComponents(components: any[]): { value: string; interp?: any }
     if (!firstInterp && c.interpretation?.[0]?.coding?.[0]) {
       firstInterp = c.interpretation[0].coding[0];
     }
-    const codings = Array.isArray(c.code?.coding) ? c.code.coding : [];
-    const isSys = codings.some((x: any) => x?.code === "8480-6");
-    const isDia = codings.some((x: any) => x?.code === "8462-4");
+    const isSys = hasCode(c.code, "8480-6");
+    const isDia = hasCode(c.code, "8462-4");
     if ((isSys || isDia) && c.valueQuantity?.value != null) {
       const comp = typeof c.valueQuantity.comparator === "string" ? c.valueQuantity.comparator.trim() : "";
       const val = `${comp}${c.valueQuantity.value}`;
@@ -348,10 +344,6 @@ function formatOrg(o: any): string {
   return country && name ? `${name} (${country})` : name;
 }
 
-function extractNotes(r: any): string {
-  return Array.isArray(r?.note) ? r.note.map((n: any) => n?.text).filter(Boolean).join("; ") : "";
-}
-
 function formatActor(res: any, fallbackDisplay?: string): string {
   if (res?.resourceType === "Organization") return formatOrg(res);
   if (res?.resourceType === "Practitioner") return formatPersonName(res);
@@ -372,30 +364,17 @@ function interpDisplay(code: string, fallbackDisplay: string): { code: string; l
   return { code: c, label: map[c] ?? (fallbackDisplay || c) };
 }
 
-function capFirst(s: string): string {
-  if (!s) return "";
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
 function parseBundle(bundle: any): IpsModel {
-  const entries: any[] = Array.isArray(bundle?.entry) ? bundle.entry : [];
-  const resources = entries.map((e) => e?.resource).filter(Boolean);
-
-  const byRef = new Map<string, any>();
-  for (const e of entries) {
-    const r = e?.resource;
-    if (!r) continue;
-    if (e.fullUrl) byRef.set(String(e.fullUrl), r);
-    if (r.resourceType && r.id) byRef.set(`${r.resourceType}/${r.id}`, r);
-  }
-  const resolveRef = (ref?: string) => (ref ? byRef.get(ref) : undefined);
+  const resources = bundleResources(bundle);
+  const idx = indexBundle(bundle);
+  const refOf = (ref?: string | { reference?: string }, container?: any) => resolveRef(idx, ref, container);
 
   const comp = resources.find((r) => r.resourceType === "Composition");
-  const pat = resolveRef(comp?.subject?.reference) ?? resources.find((r) => r.resourceType === "Patient");
+  const pat = refOf(comp?.subject) ?? resources.find((r) => r.resourceType === "Patient");
   const authorParts: string[] = [];
   if (Array.isArray(comp?.author)) {
     for (const a of comp.author) {
-      const resolved = resolveRef(a?.reference);
+      const resolved = refOf(a);
       const label = formatActor(resolved, a?.display);
       if (label && !authorParts.includes(label)) authorParts.push(label);
     }
@@ -403,7 +382,7 @@ function parseBundle(bundle: any): IpsModel {
   const authorStr = authorParts.length
     ? authorParts.join(" · ")
     : formatOrg(resources.find((r) => r.resourceType === "Organization"));
-  const custodianOrg = resolveRef(comp?.custodian?.reference);
+  const custodianOrg = refOf(comp?.custodian);
 
   const emptyReasons: Record<string, EmptySectionReason> = {};
   const sectionItemLabels: Record<string, string> = {
@@ -469,7 +448,7 @@ function parseBundle(bundle: any): IpsModel {
         verificationStatus: String(r.verificationStatus?.coding?.[0]?.code ?? ""),
         reactions,
         onset: String(r.onsetDateTime ?? r.recordedDate ?? ""),
-        note: extractNotes(r),
+        note: joinNotes(r, "; "),
       };
     });
 
@@ -484,7 +463,7 @@ function parseBundle(bundle: any): IpsModel {
       onset: String(r.onsetDateTime ?? r.onsetPeriod?.start ?? ""),
       abatement: String(r.abatementDateTime ?? r.abatementPeriod?.start ?? ""),
       recordedDate: String(r.recordedDate ?? ""),
-      note: extractNotes(r),
+      note: joinNotes(r, "; "),
     }));
 
   // Medications (MedicationStatement + MedicationRequest, resolving top-level or contained Medication)
@@ -494,11 +473,8 @@ function parseBundle(bundle: any): IpsModel {
       const isRequest = r.resourceType === "MedicationRequest";
       let medConcept = r.medicationCodeableConcept;
       let doseForm = "";
-      if (!medConcept && r.medicationReference?.reference) {
-        const ref = String(r.medicationReference.reference);
-        const resolvedMed = ref.startsWith("#") && Array.isArray(r.contained)
-          ? r.contained.find((c: any) => c?.id === ref.slice(1))
-          : resolveRef(ref);
+      if (!medConcept && r.medicationReference) {
+        const resolvedMed = refOf(r.medicationReference, r);
         if (resolvedMed) {
           medConcept = resolvedMed.code;
           if (resolvedMed.form) doseForm = extractCoded(resolvedMed.form, "").display;
@@ -516,7 +492,6 @@ function parseBundle(bundle: any): IpsModel {
           ? r.authoredOn ?? ""
           : r.effectivePeriod?.start ?? r.effectiveDateTime ?? "",
       );
-      const note = extractNotes(r);
       return {
         resourceType: isRequest ? "MedicationRequest" : "MedicationStatement",
         medication: extractCoded(medConcept, "Medication"),
@@ -528,7 +503,7 @@ function parseBundle(bundle: any): IpsModel {
         frequency,
         asNeeded,
         start,
-        note,
+        note: joinNotes(r, "; "),
       };
     });
 
@@ -590,7 +565,7 @@ function parseBundle(bundle: any): IpsModel {
         interpLabel,
         date: String(r.effectiveDateTime ?? r.effectivePeriod?.start ?? ""),
         isBloodGroup,
-        note: extractNotes(r),
+        note: joinNotes(r, "; "),
       };
     })
     .sort((a, b) => b.date.localeCompare(a.date));
@@ -600,7 +575,7 @@ function parseBundle(bundle: any): IpsModel {
     .filter((r) => r.resourceType === "DiagnosticReport")
     .map((r) => {
       const perfParts = (Array.isArray(r.performer) ? r.performer : [])
-        .map((p: any) => formatActor(resolveRef(p?.reference), p?.display))
+        .map((p: any) => formatActor(refOf(p), p?.display))
         .filter(Boolean);
       const catLabel = Array.isArray(r.category) && r.category[0] ? extractCoded(r.category[0], "").display : "";
       return {
@@ -624,7 +599,7 @@ function parseBundle(bundle: any): IpsModel {
           description: String(act?.detail?.description ?? extractCoded(act?.detail?.code, "").display ?? ""),
         }))
         .filter((a: any) => a.description);
-      const authorLabel = formatActor(resolveRef(r.author?.reference), r.author?.display);
+      const authorLabel = formatActor(refOf(r.author), r.author?.display);
       return {
         title: String(r.title || extractCoded(r.category?.[0], "Care Plan").display || "Care Plan"),
         status: String(r.status ?? ""),
@@ -643,7 +618,7 @@ function parseBundle(bundle: any): IpsModel {
       date: String(r.occurrenceDateTime ?? r.occurrenceString ?? ""),
       status: String(r.status ?? ""),
       lotNumber: r.lotNumber ? String(r.lotNumber) : "",
-      note: extractNotes(r),
+      note: joinNotes(r, "; "),
     }));
 
   // Procedures
@@ -653,7 +628,7 @@ function parseBundle(bundle: any): IpsModel {
       procedure: extractCoded(r.code, "Procedure"),
       date: String(r.performedDateTime ?? r.performedPeriod?.start ?? ""),
       status: String(r.status ?? ""),
-      note: extractNotes(r),
+      note: joinNotes(r, "; "),
     }));
 
   // Devices (join DeviceUseStatement -> Device, plus any standalone Devices not referenced)
@@ -661,13 +636,13 @@ function parseBundle(bundle: any): IpsModel {
   const devices: DeviceRec[] = [];
   for (const r of resources.filter((x) => x.resourceType === "DeviceUseStatement")) {
     const devRef = String(r.device?.reference ?? "");
-    const dev = resolveRef(devRef);
+    const dev = refOf(r.device, r);
     if (dev?.id) usedDeviceIds.add(String(dev.id));
     devices.push({
       device: dev ? extractCoded(dev.type, dev.deviceName?.[0]?.name || "Medical device") : { display: devRef || "Medical device", code: "", systemShort: "" },
       status: String(r.status ?? ""),
       start: String(r.timingPeriod?.start ?? r.timingDateTime ?? ""),
-      note: extractNotes(r),
+      note: joinNotes(r, "; "),
     });
   }
   for (const d of resources.filter((x) => x.resourceType === "Device" && !usedDeviceIds.has(String(x.id ?? "")))) {
@@ -675,7 +650,7 @@ function parseBundle(bundle: any): IpsModel {
       device: extractCoded(d.type, d.deviceName?.[0]?.name || "Medical device"),
       status: String(d.status ?? "active"),
       start: "",
-      note: "",
+      note: joinNotes(d, "; "),
     });
   }
 
@@ -685,8 +660,7 @@ function parseBundle(bundle: any): IpsModel {
     .map((r) => {
       const cat = Array.isArray(r.category) && r.category[0] ? extractCoded(r.category[0], "Consent / Directive") : { display: "Consent / Directive", code: "", systemShort: "" };
       const policyRule = r.policyRule ? extractCoded(r.policyRule, "").display : "";
-      const rawUri = Array.isArray(r.policy) && typeof r.policy[0]?.uri === "string" ? r.policy[0].uri.trim() : "";
-      const policyUri = /^https?:\/\//i.test(rawUri) ? rawUri : "";
+      const policyUri = Array.isArray(r.policy) ? safeHttpUrl(r.policy[0]?.uri) : "";
       const rawProvType = String(r.provision?.type ?? "").toLowerCase();
       const provisionType: ConsentRec["provisionType"] = rawProvType === "deny" ? "deny" : rawProvType === "permit" ? "permit" : "";
       const purposes = (Array.isArray(r.provision?.purpose) ? r.provision.purpose : [])
@@ -721,17 +695,6 @@ function parseBundle(bundle: any): IpsModel {
       };
     });
 
-  // Safe base64 Patient.photo data URI (allowlisted image MIME types only)
-  let photoDataUri = "";
-  const p0 = Array.isArray(pat?.photo) ? pat.photo[0] : null;
-  if (p0 && typeof p0.data === "string" && typeof p0.contentType === "string") {
-    const ct = p0.contentType.split(";")[0]!.trim().toLowerCase();
-    const b64 = p0.data.replace(/\s+/g, "");
-    if ((ct === "image/jpeg" || ct === "image/png" || ct === "image/webp") && b64.length > 0 && b64.length <= 500_000 && /^[A-Za-z0-9+/=]+$/.test(b64)) {
-      photoDataUri = `data:${ct};base64,${b64}`;
-    }
-  }
-
   return {
     title: String(comp?.title ?? "International Patient Summary"),
     date: String(comp?.date ?? bundle?.timestamp ?? "").slice(0, 10),
@@ -740,7 +703,7 @@ function parseBundle(bundle: any): IpsModel {
       birthDate: pat?.birthDate ? String(pat.birthDate) : "",
       gender: pat?.gender ? String(pat.gender) : "",
       identifier: pat?.identifier?.[0]?.value ? String(pat.identifier[0].value) : "",
-      photoDataUri,
+      photoDataUri: extractPatientPhotoDataUri(pat),
     },
     author: authorStr,
     custodian: formatOrg(custodianOrg),
@@ -850,14 +813,14 @@ function renderAllergiesSection(m: IpsModel): string {
   }
 
   const rows = m.allergies.map((a) => {
-    const critCls = a.criticality === "high" ? "ips-b-high" : a.criticality === "low" ? "ips-b-norm" : "ips-b-muted";
+    const critCls = a.criticality === "high" ? "pill-alert" : a.criticality === "low" ? "pill-ok" : "pill-muted";
     const critTxt = a.criticality ? a.criticality.toUpperCase() : "—";
     const typeCat = [a.type ? capFirst(a.type) : "", a.category ? capFirst(a.category) : ""].filter(Boolean).join(" · ") || "—";
-    const verCls = a.verificationStatus === "refuted" ? "ips-b-muted" : a.verificationStatus === "unconfirmed" ? "ips-b-warn" : "ips-b-norm";
+    const verCls = a.verificationStatus === "refuted" ? "pill-muted" : a.verificationStatus === "unconfirmed" ? "pill-warn" : "pill-ok";
     const statusParts: string[] = [];
     if (a.clinicalStatus) statusParts.push(esc(capFirst(a.clinicalStatus)));
     if (a.verificationStatus) {
-      statusParts.push(`<span class="ips-badge ${verCls}">${esc(capFirst(a.verificationStatus))}</span>`);
+      statusParts.push(`<span class="pill ${verCls}">${esc(capFirst(a.verificationStatus))}</span>`);
     }
     const statusHtml = statusParts.length ? statusParts.join(" ") : "—";
     const rxHtml = a.reactions.length
@@ -866,7 +829,7 @@ function renderAllergiesSection(m: IpsModel): string {
     return `<tr>
 <th scope="row"><span class="ips-term">${esc(a.substance.display)}</span><br>${renderCodeChip(a.substance)}</th>
 <td data-label="Type &amp; category">${esc(typeCat)}</td>
-<td data-label="Criticality"><span class="ips-badge ${critCls}">${esc(critTxt)}</span></td>
+<td data-label="Criticality"><span class="pill ${critCls}">${esc(critTxt)}</span></td>
 <td data-label="Status">${statusHtml}</td>
 <td data-label="Reaction &amp; severity">${rxHtml}${a.note ? `<div class="ips-med-note">${esc(a.note)}</div>` : ""}</td>
 <td data-label="Onset" class="mono">${esc(a.onset || "—")}</td>
@@ -893,10 +856,10 @@ function renderProblemsSection(m: IpsModel): string {
 
   const rows = m.problems.map((p) => {
     const st = p.clinicalStatus.toLowerCase();
-    const stCls = st === "active" ? "ips-b-brand" : st === "resolved" || st === "inactive" ? "ips-b-muted" : "ips-b-warn";
+    const stCls = st === "active" ? "pill-brand" : st === "resolved" || st === "inactive" ? "pill-muted" : "pill-warn";
     const verBadge =
       p.verificationStatus && p.verificationStatus !== "confirmed"
-        ? ` <span class="ips-badge ips-b-muted">${esc(capFirst(p.verificationStatus))}</span>`
+        ? ` <span class="pill pill-muted">${esc(capFirst(p.verificationStatus))}</span>`
         : "";
     const dateBits: string[] = [];
     if (p.onset) dateBits.push(esc(p.onset));
@@ -905,7 +868,7 @@ function renderProblemsSection(m: IpsModel): string {
     const dateHtml = dateBits.length ? dateBits.join("<br>") : "—";
     return `<tr>
 <th scope="row"><span class="ips-term">${esc(p.condition.display)}</span><br>${renderCodeChip(p.condition)}${p.note ? `<div class="ips-med-note">${esc(p.note)}</div>` : ""}</th>
-<td data-label="Clinical status"><span class="ips-badge ${stCls}">${esc(p.clinicalStatus ? capFirst(p.clinicalStatus) : "—")}</span>${verBadge}</td>
+<td data-label="Clinical status"><span class="pill ${stCls}">${esc(p.clinicalStatus ? capFirst(p.clinicalStatus) : "—")}</span>${verBadge}</td>
 <td data-label="Severity">${esc(p.severity || "—")}</td>
 <td data-label="Dates" class="mono">${dateHtml}</td>
 </tr>`;
@@ -931,7 +894,7 @@ function renderMedsSection(m: IpsModel): string {
 
   const rows = m.medications.map((med) => {
     const st = med.status.toLowerCase();
-    const stCls = st === "active" ? "ips-b-brand" : "ips-b-muted";
+    const stCls = st === "active" ? "pill-brand" : "pill-muted";
     const intentTag =
       med.resourceType === "MedicationRequest"
         ? ` <span class="ips-cat ips-cat-plan">${esc(med.intent ? capFirst(med.intent) : "Order")}</span>`
@@ -941,7 +904,7 @@ function renderMedsSection(m: IpsModel): string {
     const routeForm = [med.route, med.doseForm].filter(Boolean).join(" · ") || "—";
     return `<tr>
 <th scope="row"><span class="ips-term">${esc(med.medication.display)}</span>${intentTag}<br>${renderCodeChip(med.medication)}</th>
-<td data-label="Status"><span class="ips-badge ${stCls}">${esc(med.status ? capFirst(med.status) : "—")}</span></td>
+<td data-label="Status"><span class="pill ${stCls}">${esc(med.status ? capFirst(med.status) : "—")}</span></td>
 <td data-label="Dose &amp; frequency"><strong>${esc(doseFreq)}</strong>${med.note ? `<div class="ips-med-note">${esc(med.note)}</div>` : ""}</td>
 <td data-label="Route &amp; form">${esc(routeForm)}</td>
 <td data-label="Start / authored" class="mono">${esc(med.start || "—")}</td>
@@ -975,7 +938,7 @@ function renderResultsSection(m: IpsModel): string {
                 : "";
     const statusChip =
       r.status && r.status !== "final"
-        ? ` <span class="ips-badge ips-b-warn">${esc(capFirst(r.status))}</span>`
+        ? ` <span class="pill pill-warn">${esc(capFirst(r.status))}</span>`
         : "";
 
     let interpHtml = "—";
@@ -983,9 +946,9 @@ function renderResultsSection(m: IpsModel): string {
       const c = r.interpCode;
       const isCrit = c === "HH" || c === "LL" || c === "AA";
       const isAbn = c === "H" || c === "L" || c === "A";
-      const cls = isCrit ? "ips-b-high" : isAbn ? "ips-b-warn" : "ips-b-norm";
+      const cls = isCrit ? "pill-alert" : isAbn ? "pill-warn" : "pill-ok";
       const arrow = c === "HH" ? "▲▲ " : c === "H" ? "▲ " : c === "LL" ? "▼▼ " : c === "L" ? "▼ " : c === "A" || c === "AA" ? "● " : c === "N" ? "✓ " : "";
-      interpHtml = `<span class="ips-badge ${cls}">${arrow}${esc(c)} · ${esc(r.interpLabel)}</span>`;
+      interpHtml = `<span class="pill ${cls}">${arrow}${esc(c)} · ${esc(r.interpLabel)}</span>`;
     }
 
     return `<tr>
@@ -1010,7 +973,7 @@ function renderReportsSection(m: IpsModel): string {
 
   const cards = m.reports.map((rep) => {
     const st = rep.status.toLowerCase();
-    const stCls = st === "final" ? "ips-b-norm" : st === "preliminary" ? "ips-b-warn" : "ips-b-muted";
+    const stCls = st === "final" ? "pill-ok" : st === "preliminary" ? "pill-warn" : "pill-muted";
     return `<article class="ips-report-card">
 <div class="ips-report-head">
   <div>
@@ -1023,7 +986,7 @@ function renderReportsSection(m: IpsModel): string {
   </div>
   <div class="ips-report-right">
     ${rep.date ? `<span class="mono ips-nowrap ips-report-date">${esc(rep.date)}</span>` : ""}
-    <span class="ips-badge ${stCls}">${esc(rep.status ? capFirst(rep.status) : "Final")}</span>
+    <span class="pill ${stCls}">${esc(rep.status ? capFirst(rep.status) : "Final")}</span>
   </div>
 </div>
 ${rep.conclusion ? `<p class="ips-report-conclusion">${esc(rep.conclusion)}</p>` : ""}
@@ -1041,7 +1004,7 @@ function renderCarePlanSection(m: IpsModel): string {
 
   const blocks = m.carePlans.map((cp) => {
     const st = cp.status.toLowerCase();
-    const stCls = st === "active" ? "ips-b-brand" : st === "completed" ? "ips-b-norm" : "ips-b-muted";
+    const stCls = st === "active" ? "pill-brand" : st === "completed" ? "pill-ok" : "pill-muted";
     const metaBits = [cp.author ? `Author: ${cp.author}` : "", cp.start ? `Active since ${cp.start}` : ""].filter(Boolean);
     const items = cp.activities
       .map((act) => `<li>${act.status ? `<span class="ips-cat ips-cat-plan">${esc(capFirst(act.status))}</span> ` : ""}${esc(act.description)}</li>`)
@@ -1052,7 +1015,7 @@ function renderCarePlanSection(m: IpsModel): string {
     <h3 class="ips-report-title">${esc(cp.title)}</h3>
     ${metaBits.length ? `<div class="ips-report-meta"><span class="ips-report-perf">${esc(metaBits.join(" · "))}</span></div>` : ""}
   </div>
-  <span class="ips-badge ${stCls}">${esc(cp.status ? capFirst(cp.status) : "Active")}</span>
+  <span class="pill ${stCls}">${esc(cp.status ? capFirst(cp.status) : "Active")}</span>
 </div>
 ${cp.description ? `<p class="ips-careplan-desc">${esc(cp.description)}</p>` : ""}
 ${items ? `<ul class="ips-careplan-list">${items}</ul>` : ""}
@@ -1071,7 +1034,7 @@ function renderImmunizationsSection(m: IpsModel): string {
   const rows = m.immunizations.map((im) => `<tr>
 <th scope="row"><span class="ips-term">${esc(im.vaccine.display)}</span><br>${renderCodeChip(im.vaccine)}${im.note ? `<div class="ips-med-note">${esc(im.note)}</div>` : ""}</th>
 <td data-label="Date" class="mono ips-nowrap">${esc(im.date || "—")}</td>
-<td data-label="Status"><span class="ips-badge ${im.status === "completed" ? "ips-b-norm" : "ips-b-muted"}">${esc(im.status ? capFirst(im.status) : "—")}</span></td>
+<td data-label="Status"><span class="pill ${im.status === "completed" ? "pill-ok" : "pill-muted"}">${esc(im.status ? capFirst(im.status) : "—")}</span></td>
 <td data-label="Lot number" class="mono ips-nowrap">${esc(im.lotNumber || "—")}</td>
 </tr>`).join("\n");
 
@@ -1090,7 +1053,7 @@ function renderProceduresSection(m: IpsModel): string {
   const rows = m.procedures.map((pr) => `<tr>
 <th scope="row"><span class="ips-term">${esc(pr.procedure.display)}</span><br>${renderCodeChip(pr.procedure)}${pr.note ? `<div class="ips-med-note">${esc(pr.note)}</div>` : ""}</th>
 <td data-label="Date" class="mono">${esc(pr.date || "—")}</td>
-<td data-label="Status"><span class="ips-badge ${pr.status === "completed" ? "ips-b-norm" : "ips-b-brand"}">${esc(pr.status ? capFirst(pr.status) : "—")}</span></td>
+<td data-label="Status"><span class="pill ${pr.status === "completed" ? "pill-ok" : "pill-brand"}">${esc(pr.status ? capFirst(pr.status) : "—")}</span></td>
 </tr>`).join("\n");
 
   return `<section id="ips-procs">
@@ -1107,7 +1070,7 @@ function renderDevicesSection(m: IpsModel): string {
 
   const rows = m.devices.map((dv) => `<tr>
 <th scope="row"><span class="ips-term">${esc(dv.device.display)}</span><br>${renderCodeChip(dv.device)}${dv.note ? `<div class="ips-med-note">${esc(dv.note)}</div>` : ""}</th>
-<td data-label="Status"><span class="ips-badge ${dv.status === "active" ? "ips-b-brand" : "ips-b-muted"}">${esc(dv.status ? capFirst(dv.status) : "—")}</span></td>
+<td data-label="Status"><span class="pill ${dv.status === "active" ? "pill-brand" : "pill-muted"}">${esc(dv.status ? capFirst(dv.status) : "—")}</span></td>
 <td data-label="Start / implanted" class="mono">${esc(dv.start || "—")}</td>
 </tr>`).join("\n");
 
@@ -1126,10 +1089,10 @@ function renderConsentsSection(m: IpsModel): string {
   const rows = m.consents.map((c) => {
     const provBadge =
       c.provisionType === "deny"
-        ? `<span class="ips-badge ips-b-high">⊘ DENY</span>`
+        ? `<span class="pill pill-alert">⊘ DENY</span>`
         : c.provisionType === "permit"
-          ? `<span class="ips-badge ips-b-norm">✓ PERMIT</span>`
-          : `<span class="ips-badge ips-b-muted">—</span>`;
+          ? `<span class="pill pill-ok">✓ PERMIT</span>`
+          : `<span class="pill pill-muted">—</span>`;
     const detailBits: string[] = [];
     if (c.purposes.length) {
       detailBits.push(`<div class="ips-chip-row"><span class="ips-lbl">Purpose</span> ${c.purposes.map((p) => `<span class="ips-mini-chip">${esc(p)}</span>`).join(" ")}</div>`);
@@ -1143,12 +1106,12 @@ function renderConsentsSection(m: IpsModel): string {
     if (c.policyUri) {
       detailBits.push(`<div class="ips-sub-date">Policy: <a href="${esc(c.policyUri)}" target="_blank" rel="noopener noreferrer">${esc(c.policyUri)}</a></div>`);
     }
-    const stCls = c.status.toLowerCase() === "active" ? "ips-b-brand" : "ips-b-muted";
+    const stCls = c.status.toLowerCase() === "active" ? "pill-brand" : "pill-muted";
     return `<tr>
 <th scope="row"><span class="ips-term">${esc(c.category.display)}</span><br>${renderCodeChip(c.category)}</th>
 <td data-label="Provision">${provBadge}</td>
 <td data-label="Scope &amp; policy">${detailBits.length ? detailBits.join("") : "—"}</td>
-<td data-label="Status"><span class="ips-badge ${stCls}">${esc(c.status ? capFirst(c.status) : "—")}</span></td>
+<td data-label="Status"><span class="pill ${stCls}">${esc(c.status ? capFirst(c.status) : "—")}</span></td>
 <td data-label="Date" class="mono ips-nowrap">${esc(c.date || "—")}</td>
 </tr>`;
   }).join("\n");
@@ -1166,7 +1129,7 @@ function renderAlertsSection(m: IpsModel): string {
   if (!m.alerts.length) return "";
   const rows = m.alerts.map((a) => `<tr>
 <th scope="row"><span class="ips-term">${esc(a.code.display)}</span><br>${renderCodeChip(a.code)}</th>
-<td data-label="Status"><span class="ips-badge ips-b-warn">${esc(capFirst(a.status))}</span></td>
+<td data-label="Status"><span class="pill pill-warn">${esc(capFirst(a.status))}</span></td>
 <td data-label="Period" class="mono ips-nowrap">${esc(a.period || "—")}</td>
 </tr>`).join("\n");
 
@@ -1208,10 +1171,6 @@ const CSS = `
 .ips-unknown-pill { display: inline-block; padding: 1px 8px; border-radius: var(--radius-pill); background: #b45309; color: #fff; font-size: var(--fs-xs); font-weight: 700; }
 .ips-ref-range { font-size: 0.72rem; color: var(--fg-3); margin-top: 2px; }
 .ips-sub-date { font-size: 0.72rem; color: var(--fg-2); }
-.ips-kpi-high { border-color: #dc2626; background: #fef2f2; }
-.ips-kpi-high .v { color: #991b1b; }
-.ips-kpi-accent { border-color: var(--brand); background: var(--info-wash); }
-.ips-kpi-accent .v { color: var(--brand-ink); }
 .ips-jump { margin: var(--space-3) 0 var(--space-2); }
 .ips-jump ul { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .ips-jump li { margin: 0; }
@@ -1220,12 +1179,6 @@ const CSS = `
 .ips-jump-n { display: inline-block; padding: 0 6px; border-radius: var(--radius-pill); background: var(--bg-alt); color: var(--fg-2); font-family: var(--font-mono); font-size: 0.72rem; }
 .ips-term { font-weight: 650; color: var(--fg-1); }
 .ips-code { display: inline-block; font-size: 0.72rem; color: var(--fg-3); margin-top: 2px; }
-.ips-badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: var(--fs-xs); font-weight: 700; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
-.ips-b-high { background: #fef2f2; color: #991b1b; border: 1.5px solid #dc2626; }
-.ips-b-warn { background: #fffbeb; color: #92400e; border: 1px solid #d97706; }
-.ips-b-norm { background: #f0fdfa; color: #115e59; border: 1px solid #0f766e; }
-.ips-b-brand { background: var(--info-wash); color: var(--brand-ink); border: 1px solid var(--brand); }
-.ips-b-muted { background: var(--bg-alt); color: var(--fg-2); border: 1px solid var(--border-strong); }
 .ips-sev-tag { display: inline-block; padding: 0 6px; border-radius: 3px; font-size: 0.72rem; font-weight: 700; margin-left: 4px; }
 .ips-sev-severe { background: #991b1b; color: #fff; }
 .ips-sev-moderate { background: #fef3c7; color: #78350f; border: 1px solid #d97706; }
@@ -1251,7 +1204,6 @@ const CSS = `
 .ips-careplan-list li { line-height: 1.45; }
 .ips-val { color: var(--fg-1); font-size: var(--fs-sm); }
 .ips-nowrap { white-space: nowrap; }
-#ips-allergies table, #ips-problems table, #ips-meds table, #ips-results table, #ips-imms table, #ips-procs table, #ips-devices table, #ips-directives table, #ips-alerts table { width: 100%; }
 #ips-allergies td.mono, #ips-problems td.mono, #ips-meds td.mono, #ips-procs td.mono, #ips-devices td.mono, #ips-directives td.mono, #ips-alerts td.mono { white-space: nowrap; }
 `;
 
@@ -1259,13 +1211,16 @@ export const renderIpsSummary: CodecRenderer = (ctx: RenderContext): RenderedVie
   const m = parseBundle(ctx.bundle);
 
   const heading = m.patient.name ? `${m.patient.name} — ${m.title}` : m.title;
-  const badge = `<p class="codec-head-tags">${ctx.codecName ? `<span class="tag">Codec · ${esc(ctx.codecName)}</span>` : ""}<span class="tag">HL7 FHIR R4 IPS</span></p>`;
+  const headerHtml = renderRecordHeader({
+    tags: [...(ctx.codecName ? [`Codec · ${ctx.codecName}`] : []), "HL7 FHIR R4 IPS"],
+    title: heading,
+    meta: ctx.label,
+  });
 
   const highAllergies = m.allergies.filter((a) => a.criticality === "high").length;
   const activeProblems = m.problems.filter((p) => p.clinicalStatus.toLowerCase() === "active").length;
   const activeMeds = m.medications.filter((med) => med.status.toLowerCase() === "active").length;
   const abnormalResults = m.results.filter((r) => ["H", "HH", "L", "LL", "A", "AA"].includes(r.interpCode)).length;
-  const ratio = ctx.cardBytes && ctx.cardBytes > 0 ? Math.max(1, Math.round(ctx.bundleBytes / ctx.cardBytes)) : null;
 
   const historyTotal =
     m.results.length + m.reports.length + m.immunizations.length + m.procedures.length + m.devices.length + m.carePlans.length + m.consents.length + m.alerts.length;
@@ -1279,39 +1234,29 @@ export const renderIpsSummary: CodecRenderer = (ctx: RenderContext): RenderedVie
     ...(m.alerts.length ? [`${m.alerts.length} alerts`] : []),
     ...(m.carePlans.length ? [`${m.carePlans.length} care plan`] : []),
   ];
-  const termpackNote =
-    ctx.codecName === "ips-full"
-      ? "732,411 terms (10 terminologies)"
-      : ctx.codecName === "ips-summary"
-        ? "8,207 SNOMED/LOINC/EDQM terms"
-        : `${fmtBytesShort(ctx.bundleBytes)} FHIR JSON`;
 
   const kpis = `<div class="kpi-strip" id="summary">
 <div class="kpi-tile">
   <span class="k">Problems</span>
-  <span class="v">${countFmt.format(m.problems.length)}</span>
+  <span class="v">${fmtInt(m.problems.length)}</span>
   <span class="d">${m.problems.length ? `${activeProblems} active` : esc(emptyReasonKpiText(m.emptyReasons["11450-4"], "No known problems"))}</span>
 </div>
-<div class="kpi-tile${highAllergies > 0 ? " ips-kpi-high" : ""}">
+<div class="kpi-tile${highAllergies > 0 ? " kpi-alert" : ""}">
   <span class="k">Allergies</span>
-  <span class="v">${countFmt.format(m.allergies.length)}</span>
+  <span class="v">${fmtInt(m.allergies.length)}</span>
   <span class="d">${highAllergies > 0 ? `${highAllergies} high criticality` : m.allergies.length ? "Recorded sensitivities" : esc(emptyReasonKpiText(m.emptyReasons["48765-2"], "No known allergies"))}</span>
 </div>
 <div class="kpi-tile">
   <span class="k">Medications</span>
-  <span class="v">${countFmt.format(m.medications.length)}</span>
+  <span class="v">${fmtInt(m.medications.length)}</span>
   <span class="d">${m.medications.length ? `${activeMeds} active` : esc(emptyReasonKpiText(m.emptyReasons["10160-0"], "No known medications"))}</span>
 </div>
 <div class="kpi-tile">
   <span class="k">Clinical history</span>
-  <span class="v">${countFmt.format(historyTotal)}</span>
+  <span class="v">${fmtInt(historyTotal)}</span>
   <span class="d">${historyParts.join(" · ")}</span>
 </div>
-${ctx.cardBytes != null ? `<div class="kpi-tile ips-kpi-accent">
-  <span class="k">QR card size</span>
-  <span class="v">${countFmt.format(ctx.cardBytes)} B</span>
-  <span class="d">${ctx.qrVersion ? `Version ${ctx.qrVersion}-L · ` : ""}${ratio ? `${countFmt.format(ratio)}× smaller · ` : ""}${esc(termpackNote)}</span>
-</div>` : ""}
+${qrCardKpiTile(ctx)}
 </div>`;
 
   // Section jump links for every rendered section
@@ -1333,12 +1278,7 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile ips-kpi-accent">
     .map(([id, label, n]) => `<li><a href="#${id}">${esc(label)} <span class="ips-jump-n">${n}</span></a></li>`)
     .join("")}</ul></nav>`;
 
-  const html = `<header class="top">
-${badge}
-<h1 tabindex="-1">${esc(heading)}</h1>
-<p class="meta">${esc(ctx.label)}</p>
-</header>
-${pluginCssFor({ id: "ips-summary", css: CSS })}
+  const html = `${headerHtml}
 ${renderSafetyStrip(m)}
 ${kpis}
 ${jumpNav}
@@ -1354,15 +1294,17 @@ ${renderCarePlanSection(m)}
 ${renderDevicesSection(m)}
 ${renderConsentsSection(m)}`;
 
-  const slug = m.patient.name ? m.patient.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") : "patient";
+  const slug = slugifyId(m.patient.name, "patient");
   return {
     html,
     hasDayPanel: false,
+    handlesFlags: true,
+    handlesDenyConsents: true,
     shareCaption: {
       caption: `International Patient Summary${m.date ? ` (${m.date})` : ""}`,
-      filename: `ips-summary-${slug || "patient"}-qr.png`,
+      filename: `ips-summary-${slug}-qr.png`,
     },
-    downloadName: `ips-summary-${slug || "patient"}.fhir.json`,
+    downloadName: `ips-summary-${slug}.fhir.json`,
   };
 };
 
