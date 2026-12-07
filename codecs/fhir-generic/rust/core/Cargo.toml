@@ -1,8 +1,8 @@
 [package]
 name = "fhir_generic_core"
-version = "1.0.0"
+version = "2.0.0"
 edition = "2021"
 
 [dependencies]
 shc2-codec-kit = { path = "../../../../crates/shc2-codec-kit" }
-ruzstd = { version = "0.9.0", default-features = false }
+brotli = { version = "8.0.4", default-features = false, features = ["disallow_large_window_size"] }

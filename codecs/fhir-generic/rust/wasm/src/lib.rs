@@ -1,31 +1,48 @@
-//! CODEC-ABI v0.2 WASM export shim for `fhir-generic.wasm` (Codec #1).
+//! CODEC-ABI v0.2 WASM export shim for `fhir-generic.wasm` (Codec #1, v2).
 //!
-//! Zero imports, zero floats, zero SIMD, bounded 512-page (32 MiB) linear memory.
+//! Pure Rust, zero imports, zero SIMD, bounded 1024-page (64 MiB) linear memory.
 //! Exports: `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info`.
 
 #![no_std]
 
 extern crate alloc;
 
-use alloc::vec::Vec;
 use core::alloc::{GlobalAlloc, Layout};
-use core::ffi::c_void;
 use core::ptr::null_mut;
 use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-use shc2_codec_kit::mem::{limit, R};
 use shc2_codec_kit::{Mem, Out, Pod, St};
 
 const PAGE: usize = 65_536;
-const MAX_PAGES: usize = 512; // 32 MiB (matches shc_info().maxMemoryPages)
-const ZSTD_ENCODE_LEVEL: i32 = 19;
+const MAX_PAGES: usize = 1024; // 64 MiB (matches shc_info().maxMemoryPages)
 
-const INFO_JSON: &[u8] = br#"{"abi":"0.2","name":"fhir-generic","version":"1.0.0","fhirVersion":"any","bundleType":"any","canonical":false,"preserveOriginalIds":true,"maxMemoryPages":512,"hasEncode":true}"#;
+const INFO_JSON: &[u8] = br#"{"abi":"0.2","name":"fhir-generic","version":"2.0.0","fhirVersion":"any","bundleType":"any","canonical":false,"preserveOriginalIds":true,"maxMemoryPages":1024,"hasEncode":true}"#;
 static mut INFO_REC: [u32; 3] = [0; 3];
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 static HEAP0: AtomicUsize = AtomicUsize::new(0);
 static IN_PTR: AtomicUsize = AtomicUsize::new(0);
 static IN_LEN: AtomicUsize = AtomicUsize::new(0);
+
+// Segregated power-of-2 free lists for classes 16 B (2^4) through 32 MiB (2^25): 22 buckets.
+const MIN_CLASS_SHIFT: u32 = 4;
+const NUM_CLASSES: usize = 22;
+static mut FREE_HEADS: [usize; NUM_CLASSES] = [0; NUM_CLASSES];
+
+#[inline]
+fn class_for(size: usize, align: usize) -> Option<usize> {
+    if align > 16 {
+        return None;
+    }
+    let need = size.max(1 << MIN_CLASS_SHIFT);
+    let pow2 = need.checked_next_power_of_two()?;
+    let shift = pow2.trailing_zeros();
+    let idx = (shift - MIN_CLASS_SHIFT) as usize;
+    if idx < NUM_CLASSES {
+        Some(idx)
+    } else {
+        None
+    }
+}
 
 fn grow_to(end: usize) -> bool {
     let have = core::arch::wasm32::memory_size(0) * PAGE;
@@ -40,7 +57,7 @@ fn grow_to(end: usize) -> bool {
 }
 
 fn bump_aligned(size: usize, align: usize) -> Option<usize> {
-    let align = align.max(8);
+    let align = align.max(16);
     let mask = align.wrapping_sub(1);
     let mut p = NEXT.load(Relaxed);
     if p == 0 {
@@ -56,13 +73,25 @@ fn bump_aligned(size: usize, align: usize) -> Option<usize> {
     Some(aligned)
 }
 
-/// Deterministic, single-threaded bounded linear-memory allocator for `alloc` (used by `ruzstd`).
-/// Supports in-place top-of-heap shrink/grow in `realloc` and top-of-heap reclaim in `dealloc`
-/// so `Vec` growths stay compact inside the 32 MiB ceiling.
-struct WasmBumpAlloc;
+/// Deterministic, single-threaded bounded linear-memory allocator for `alloc`.
+/// Uses segregated power-of-2 free lists (16 B .. 4 MiB) so intermediate Brotli-11 and
+/// ColFHIR-v2 buffers are cleanly recycled inside the 64 MiB (1024-page) memory ceiling.
+struct WasmPoolAlloc;
 
-unsafe impl GlobalAlloc for WasmBumpAlloc {
+unsafe impl GlobalAlloc for WasmPoolAlloc {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        if let Some(cls) = class_for(layout.size(), layout.align()) {
+            let head = FREE_HEADS[cls];
+            if head != 0 {
+                FREE_HEADS[cls] = *(head as *const usize);
+                return head as *mut u8;
+            }
+            let block_size = 1usize << (cls as u32 + MIN_CLASS_SHIFT);
+            return match bump_aligned(block_size, 16) {
+                Some(p) => p as *mut u8,
+                None => null_mut(),
+            };
+        }
         match bump_aligned(layout.size(), layout.align()) {
             Some(p) => p as *mut u8,
             None => null_mut(),
@@ -70,6 +99,15 @@ unsafe impl GlobalAlloc for WasmBumpAlloc {
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        if ptr.is_null() {
+            return;
+        }
+        if let Some(cls) = class_for(layout.size(), layout.align()) {
+            let p = ptr as usize;
+            *(p as *mut usize) = FREE_HEADS[cls];
+            FREE_HEADS[cls] = p;
+            return;
+        }
         let p = ptr as usize;
         if let Some(end) = p.checked_add(layout.size()) {
             if NEXT.load(Relaxed) == end {
@@ -79,30 +117,42 @@ unsafe impl GlobalAlloc for WasmBumpAlloc {
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        let p = ptr as usize;
-        let old_size = layout.size();
-        if let Some(old_end) = p.checked_add(old_size) {
-            if NEXT.load(Relaxed) == old_end {
-                if let Some(new_end) = p.checked_add(new_size) {
-                    if grow_to(new_end) {
-                        NEXT.store(new_end, Relaxed);
-                        return ptr;
+        let old_cls = class_for(layout.size(), layout.align());
+        let new_cls = class_for(new_size, layout.align());
+        if old_cls.is_some() && old_cls == new_cls {
+            return ptr;
+        }
+        if old_cls.is_none() {
+            let p = ptr as usize;
+            if let Some(old_end) = p.checked_add(layout.size()) {
+                if NEXT.load(Relaxed) == old_end {
+                    if let Some(new_end) = p.checked_add(new_size) {
+                        if grow_to(new_end) {
+                            NEXT.store(new_end, Relaxed);
+                            return ptr;
+                        }
+                        return null_mut();
                     }
-                    return null_mut();
                 }
             }
         }
-        let Some(new_p) = bump_aligned(new_size, layout.align()) else {
-            return null_mut();
+        let new_layout = match Layout::from_size_align(new_size, layout.align()) {
+            Ok(l) => l,
+            Err(_) => return null_mut(),
         };
-        let copy_len = old_size.min(new_size);
-        core::ptr::copy_nonoverlapping(ptr, new_p as *mut u8, copy_len);
-        new_p as *mut u8
+        let new_p = self.alloc(new_layout);
+        if new_p.is_null() {
+            return null_mut();
+        }
+        let copy_len = layout.size().min(new_size);
+        core::ptr::copy_nonoverlapping(ptr, new_p, copy_len);
+        self.dealloc(ptr, layout);
+        new_p
     }
 }
 
 #[global_allocator]
-static ALLOCATOR: WasmBumpAlloc = WasmBumpAlloc;
+static ALLOCATOR: WasmPoolAlloc = WasmPoolAlloc;
 
 pub struct Arena;
 
@@ -110,8 +160,6 @@ impl Mem for Arena {
     fn take<T: Pod>(&mut self, n: usize) -> Option<&'static mut [T]> {
         let bytes = n.checked_mul(core::mem::size_of::<T>())?;
         let p = bump_aligned(bytes, core::mem::align_of::<T>().max(8))?;
-        // SAFETY: bump_aligned returned an aligned, non-overlapping region inside linear memory.
-        // Zero-fill so Pod invariants hold even if a prior dealloc reclaimed top-of-heap bytes.
         let slice = unsafe { core::slice::from_raw_parts_mut(p as *mut u8, bytes) };
         slice.fill(0);
         Some(unsafe { core::slice::from_raw_parts_mut(p as *mut T, n) })
@@ -142,7 +190,6 @@ fn input(ptr: i32, len: i32) -> Option<&'static [u8]> {
     if p == 0 || ptr as u32 as usize != p || len < 0 || len as usize > l {
         return None;
     }
-    // SAFETY: [p, p + len) was returned by shc_alloc and populated by host before this call.
     Some(unsafe { core::slice::from_raw_parts(p as *const u8, len as usize) })
 }
 
@@ -156,77 +203,6 @@ fn record(o: Out) -> i32 {
         *c = o.data.len() as u32;
     }
     r.as_ptr() as usize as i32
-}
-
-type CAllocFn = unsafe extern "C" fn(*mut c_void, usize) -> *mut c_void;
-type CFreeFn = unsafe extern "C" fn(*mut c_void, *mut c_void);
-
-extern "C" {
-    fn shc_zstd_compress_bound(src_len: usize) -> usize;
-    fn shc_zstd_compress_dict(
-        src_ptr: *const u8,
-        src_len: usize,
-        dict_ptr: *const u8,
-        dict_len: usize,
-        level: i32,
-        dst_ptr: *mut u8,
-        dst_cap: usize,
-        alloc_fn: CAllocFn,
-        free_fn: CFreeFn,
-    ) -> i32;
-}
-
-unsafe extern "C" fn c_alloc(_opaque: *mut c_void, size: usize) -> *mut c_void {
-    let Some(total) = size.checked_add(16) else {
-        return null_mut();
-    };
-    let Some(base) = bump_aligned(total, 16) else {
-        return null_mut();
-    };
-    *(base as *mut usize) = total;
-    (base + 16) as *mut c_void
-}
-
-unsafe extern "C" fn c_free(_opaque: *mut c_void, ptr: *mut c_void) {
-    if ptr.is_null() {
-        return;
-    }
-    let base = (ptr as usize).wrapping_sub(16);
-    let total = *(base as *const usize);
-    if let Some(end) = base.checked_add(total) {
-        if NEXT.load(Relaxed) == end {
-            NEXT.store(base, Relaxed);
-        }
-    }
-}
-
-fn compress_with_fhir_dict(raw: &[u8]) -> R<Vec<u8>> {
-    let cap = unsafe { shc_zstd_compress_bound(raw.len()) }.saturating_add(64);
-    let mut dst = Vec::<u8>::new();
-    if dst.try_reserve_exact(cap).is_err() {
-        return Err(limit("out of memory allocating zstd output buffer"));
-    }
-    let written = unsafe {
-        shc_zstd_compress_dict(
-            raw.as_ptr(),
-            raw.len(),
-            fhir_generic_core::FHIR_112K_DICT.as_ptr(),
-            fhir_generic_core::FHIR_112K_DICT.len(),
-            ZSTD_ENCODE_LEVEL,
-            dst.as_mut_ptr(),
-            cap,
-            c_alloc,
-            c_free,
-        )
-    };
-    if written < 0 || (written as usize) > cap {
-        return Err(limit("zstd compression failed"));
-    }
-    // SAFETY: shc_zstd_compress_dict initialized `written` bytes within `cap`.
-    unsafe {
-        dst.set_len(written as usize);
-    }
-    Ok(dst)
 }
 
 #[no_mangle]
@@ -243,7 +219,7 @@ pub extern "C" fn shc_decode(ptr: i32, len: i32) -> i32 {
 #[no_mangle]
 pub extern "C" fn shc_encode(ptr: i32, len: i32) -> i32 {
     match input(ptr, len) {
-        Some(inp) => record(fhir_generic_core::encode(&mut Arena, inp, compress_with_fhir_dict)),
+        Some(inp) => record(fhir_generic_core::encode(&mut Arena, inp)),
         None => record(Out {
             status: St::Malformed as u32,
             data: b"input must be the buffer returned by shc_alloc",
@@ -253,7 +229,6 @@ pub extern "C" fn shc_encode(ptr: i32, len: i32) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn shc_info() -> i32 {
-    // SAFETY: Single-threaded WASM execution; INFO_JSON lives in static .rodata.
     unsafe {
         INFO_REC[0] = 0;
         INFO_REC[1] = INFO_JSON.as_ptr() as usize as u32;

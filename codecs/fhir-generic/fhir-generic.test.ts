@@ -13,6 +13,7 @@ import { prepareBundle } from "./prepare.ts";
 const FLAG_HAS_BUNDLE = 0x01;
 const FLAG_HAS_SHLINK = 0x02;
 const FLAG_RAW_UNCOMPRESSED = 0x04;
+const FLAG_COLFHIR = 0x08;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const wasmBytes = new Uint8Array(readFileSync(join(HERE, "fhir-generic.wasm")));
@@ -56,10 +57,10 @@ function loadExample(name: string): any {
 }
 
 describe("fhir-generic WASM ABI v0.2 & security audit", () => {
-  test("passes auditWasm with 0 violations, 0 imports, 0 floats, 0 SIMD, <= 512 max memory pages", async () => {
+  test("passes auditWasm with 0 violations, 0 imports, 0 SIMD, <= 1024 max memory pages", async () => {
     const audit = auditWasm(wasmBytes, { mode: "codec" });
     expect(audit.violations).toEqual([]);
-    expect(audit.memoryMaxPages).toBe(512);
+    expect(audit.memoryMaxPages).toBe(1024);
 
     const mod = await WebAssembly.compile(wasmBytes);
     expect(WebAssembly.Module.imports(mod)).toEqual([]);
@@ -69,7 +70,7 @@ describe("fhir-generic WASM ABI v0.2 & security audit", () => {
     expect(exports).toEqual(["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"]);
 
     expect(dictBytes.length).toBe(114_688);
-    expect(wasmBytes.length).toBeLessThan(384 * 1024);
+    expect(wasmBytes.length).toBeLessThan(2 * 1024 * 1024);
 
     const gz = gzipSync(wasmBytes, { level: 9 }).length;
     const br = brotliCompressSync(wasmBytes).length;
@@ -83,12 +84,12 @@ describe("fhir-generic WASM ABI v0.2 & security audit", () => {
     expect(info).toEqual({
       abi: "0.2",
       name: "fhir-generic",
-      version: "1.0.0",
+      version: "2.0.0",
       fhirVersion: "any",
       bundleType: "any",
       canonical: false,
       preserveOriginalIds: true,
-      maxMemoryPages: 512,
+      maxMemoryPages: 1024,
       hasEncode: true,
     });
   });
@@ -310,7 +311,7 @@ describe("deep resource:# reference rewrite engine (prepareBundle)", () => {
   });
 });
 
-describe("fhir-generic 6 showcase examples: Zstd+112K dict, raw_uncompressed, preserveIds, runCodec & runCodecIsolated", () => {
+describe("fhir-generic 6 showcase examples: Brotli-11+112K dict, ColFHIR-v2, raw_uncompressed, preserveIds, runCodec & runCodecIsolated", () => {
   test("round-trips all 6 examples and prints benchmark comparison", async () => {
     const rows: Array<Record<string, string | number>> = [];
 
@@ -318,7 +319,7 @@ describe("fhir-generic 6 showcase examples: Zstd+112K dict, raw_uncompressed, pr
       const example = loadExample(name);
       const isShlinkOnly = !!example.shlink && !example.bundle;
 
-      // 1. Default mode: Zstd + 112K dict + resource:# rewriting ON
+      // 1. Default mode: auto-best(Flat Brotli-11D, ColFHIR-v2 Brotli-11D, Raw) + resource:# rewriting ON
       const prepDefault = prepareGenericInput(example, false);
       const encDefaultPayload = (await encodeCodec(wasmMod, prepDefault.value)).bytes;
       const decDefault = await runCodec(wasmBytes, encDefaultPayload);
@@ -334,7 +335,8 @@ describe("fhir-generic 6 showcase examples: Zstd+112K dict, raw_uncompressed, pr
         expect(decDefault.shlink).toEqual(example.shlink);
         expect(decDefault.text).toBe(JSON.stringify({ shlink: example.shlink }));
       } else {
-        expect(encDefaultPayload[0]).toBe(FLAG_HAS_BUNDLE);
+        const expectedFlag = name === "childhood-immunizations-2020" ? (FLAG_HAS_BUNDLE | FLAG_COLFHIR) : FLAG_HAS_BUNDLE;
+        expect(encDefaultPayload[0]).toBe(expectedFlag);
         expect(decDefault.shlink).toBeUndefined();
         const expectedPrepared = prepareBundle(example.bundle).bundle;
         expect(decDefault.bundle).toEqual(expectedPrepared);
@@ -380,8 +382,8 @@ describe("fhir-generic 6 showcase examples: Zstd+112K dict, raw_uncompressed, pr
         sample: name,
         origJsonB: rawJsonBytes,
         prepJsonB: isShlinkOnly ? rawJsonBytes : prepDefault.bundleJsonBytes,
-        zstdDefaultB: encDefaultPayload.length,
-        zstdPreserveB: encPreservedPayload.length,
+        v2DefaultB: encDefaultPayload.length,
+        v2PreserveB: encPreservedPayload.length,
         savedByResRef: encPreservedPayload.length - encDefaultPayload.length,
         deflateOrigB: deflateBytes,
         cardB: card.length,
@@ -394,14 +396,14 @@ describe("fhir-generic 6 showcase examples: Zstd+112K dict, raw_uncompressed, pr
 
     // Sanity assertions on compression quality & shlink-only compactness
     const shlRow = rows.find((r) => r.sample === "shlink-only")!;
-    expect(Number(shlRow.zstdDefaultB)).toBeLessThan(145);
+    expect(Number(shlRow.v2DefaultB)).toBeLessThan(145);
     const immRow = rows.find((r) => r.sample === "immunization-4doses")!;
     expect(Number(immRow.savedByResRef)).toBeGreaterThan(20);
     const ipsRow = rows.find((r) => r.sample === "ips-with-urls")!;
     expect(Number(ipsRow.savedByResRef)).toBeGreaterThan(40);
   });
 
-  test("round-trips hybrid { bundle, shlink } card-contents envelopes in both Zstd and raw_uncompressed modes", async () => {
+  test("round-trips hybrid { bundle, shlink } card-contents envelopes in both Brotli and raw_uncompressed modes", async () => {
     const r5Bundle = loadExample("r5-medication-summary").bundle;
     const shl = loadExample("shlink-only").shlink;
 
@@ -472,16 +474,21 @@ describe("fhir-generic malformed, limit, and fuzz resilience (200+ inputs, 0 tra
     await expectCodecError(new Uint8Array(0), ["MALFORMED"]);
     // Zero flags
     await expectCodecError(new Uint8Array([0x00]), ["MALFORMED"]);
-    // Reserved flag bits -> UNSUPPORTED
-    for (const f of [0x08, 0x10, 0x20, 0x40, 0x80, 0x81, 0xff]) {
+    // Reserved flag bits (bits 4..7) -> UNSUPPORTED
+    for (const f of [0x10, 0x20, 0x40, 0x80, 0x81, 0xff]) {
       await expectCodecError(new Uint8Array([f, 0x7b, 0x7d]), ["UNSUPPORTED"]);
     }
-    // raw_uncompressed without has_bundle
+    // raw_uncompressed or colfhir without has_bundle -> MALFORMED
     await expectCodecError(new Uint8Array([0x04]), ["MALFORMED"]);
     await expectCodecError(new Uint8Array([0x06, 0x00]), ["MALFORMED"]);
+    await expectCodecError(new Uint8Array([0x08]), ["MALFORMED"]);
+    await expectCodecError(new Uint8Array([0x0a, 0x00]), ["MALFORMED"]);
+    // raw_uncompressed + colfhir mutually exclusive -> MALFORMED
+    await expectCodecError(new Uint8Array([FLAG_HAS_BUNDLE | FLAG_RAW_UNCOMPRESSED | FLAG_COLFHIR, 0x7b, 0x7d]), ["MALFORMED"]);
     // Empty bundle payload
     await expectCodecError(new Uint8Array([FLAG_HAS_BUNDLE]), ["MALFORMED"]);
     await expectCodecError(new Uint8Array([FLAG_HAS_BUNDLE | FLAG_RAW_UNCOMPRESSED]), ["MALFORMED"]);
+    await expectCodecError(new Uint8Array([FLAG_HAS_BUNDLE | FLAG_COLFHIR]), ["MALFORMED"]);
 
     const encRaw = (s: string) => {
       const b = new TextEncoder().encode(s);
@@ -507,12 +514,20 @@ describe("fhir-generic malformed, limit, and fuzz resilience (200+ inputs, 0 tra
     const deep = '{"resourceType":"Bundle","entry":' + "[".repeat(150) + "]".repeat(150) + "}";
     await expectCodecError(encRaw(deep), ["LIMIT"]);
 
-    // Trailing bytes after valid Zstd bundle frame
-    const validZstd = await encodeGenericPayload(loadExample("r5-medication-summary"));
-    const withTrailing = new Uint8Array(validZstd.length + 3);
-    withTrailing.set(validZstd);
-    withTrailing.set([0xde, 0xad, 0xbe], validZstd.length);
+    // Trailing bytes after valid Flat Brotli bundle stream
+    const validFlat = await encodeGenericPayload(loadExample("r5-medication-summary"));
+    const withTrailing = new Uint8Array(validFlat.length + 3);
+    withTrailing.set(validFlat);
+    withTrailing.set([0xde, 0xad, 0xbe], validFlat.length);
     await expectCodecError(withTrailing, ["MALFORMED"]);
+
+    // Trailing bytes after valid ColFHIR-v2 Brotli bundle stream
+    const validCol = await encodeGenericPayload(loadExample("childhood-immunizations-2020"));
+    expect(validCol[0]).toBe(FLAG_HAS_BUNDLE | FLAG_COLFHIR);
+    const colTrailing = new Uint8Array(validCol.length + 2);
+    colTrailing.set(validCol);
+    colTrailing.set([0xaa, 0xbb], validCol.length);
+    await expectCodecError(colTrailing, ["MALFORMED"]);
 
     // Trailing bytes after valid SHLink-only payload
     const validShl = await encodeGenericPayload(loadExample("shlink-only"));
@@ -564,8 +579,8 @@ describe("fhir-generic malformed, limit, and fuzz resilience (200+ inputs, 0 tra
     for (let i = 0; i < 120; i++) {
       const len = 1 + (nextU8() % 180);
       const buf = new Uint8Array(len);
-      // Mix of valid flag combos (0x01, 0x02, 0x03, 0x05, 0x07) and arbitrary bytes
-      buf[0] = i < 90 ? [0x01, 0x02, 0x03, 0x05, 0x07][i % 5]! : nextU8();
+      // Mix of valid flag combos (0x01, 0x02, 0x03, 0x05, 0x07, 0x09, 0x0b) and arbitrary bytes
+      buf[0] = i < 98 ? [0x01, 0x02, 0x03, 0x05, 0x07, 0x09, 0x0b][i % 7]! : nextU8();
       for (let j = 1; j < len; j++) buf[j] = nextU8();
       cases.push(buf);
     }
@@ -599,11 +614,11 @@ describe("fhir-generic malformed, limit, and fuzz resilience (200+ inputs, 0 tra
   });
 });
 
-describe("WASM shc_encode -> shc_decode (libzstd 1.5.7 + embedded fhir112k.dict)", () => {
+describe("WASM shc_encode -> shc_decode (pure-Rust Brotli-11 + fhir112k.dict + ColFHIR-v2)", () => {
   test("round-trips all 6 examples ({ bundle } and { shlink }) deterministically with identical wire bytes", async () => {
-    const r5Vector = JSON.parse(readFileSync(join(HERE, "vectors", "zstd-hybrid-and-errors.json"), "utf8")).vectors.find(
-      (v: any) => v.name === "zstd-r5-medication-summary",
-    );
+    const vectors = JSON.parse(readFileSync(join(HERE, "vectors", "brotli-colfhir-and-errors.json"), "utf8")).vectors;
+    const r5Vector = vectors.find((v: any) => v.name === "brotli-r5-medication-summary");
+    const childVector = vectors.find((v: any) => v.name === "colfhir-v2-childhood-immunizations");
 
     for (const name of EXAMPLE_NAMES) {
       const example = loadExample(name);
@@ -630,14 +645,18 @@ describe("WASM shc_encode -> shc_decode (libzstd 1.5.7 + embedded fhir112k.dict)
       const env = { bundle: prepared };
       const enc = await callCodecExport(wasmMod, "shc_encode", JSON.stringify(env, null, 2));
       expect(enc.status).toBe(0);
-      expect(enc.bytes[0]).toBe(FLAG_HAS_BUNDLE);
+      const expectedFlag = name === "childhood-immunizations-2020" ? (FLAG_HAS_BUNDLE | FLAG_COLFHIR) : FLAG_HAS_BUNDLE;
+      expect(enc.bytes[0]).toBe(expectedFlag);
 
       const minEnc = await encodeCodec(wasmMod, env);
       expect(enc.bytes).toEqual(minEnc.bytes);
 
-      // Confirm 0 wire byte change against checked vector
+      // Confirm 0 wire byte change against checked vectors
       if (name === "r5-medication-summary") {
         expect(Buffer.from(enc.bytes).toString("hex")).toBe(r5Vector.inputHex);
+      }
+      if (name === "childhood-immunizations-2020") {
+        expect(Buffer.from(enc.bytes).toString("hex")).toBe(childVector.inputHex);
       }
 
       const dec = await runCodec(wasmBytes, enc.bytes);
@@ -645,6 +664,35 @@ describe("WASM shc_encode -> shc_decode (libzstd 1.5.7 + embedded fhir112k.dict)
       expect(dec.bundle).toEqual(prepared);
       expect(dec.shlink).toBeUndefined();
     }
+  });
+
+  test("ColFHIR-v2 predictive coding pulls real timeseries & SampledData bundles into usable QR range (<= V33-L) with 100% lossless round-trip", async () => {
+    const cases: Array<{ label: string; relPath: string; maxCardBytes: number }> = [
+      { label: "cgm-clinic-3d", relPath: "../cgm-agp/examples/clinic-3d-compact.json", maxCardBytes: 1100 },
+      { label: "bp-controlled-30d", relPath: "../bp-smbp/examples/controlled-30d.json", maxCardBytes: 2000 },
+      { label: "ecg-stemi", relPath: "../ecg-strip/examples/stemi.json", maxCardBytes: 1775 },
+    ];
+    for (const c of cases) {
+      const raw = JSON.parse(readFileSync(join(HERE, c.relPath), "utf8"));
+      const prepared = prepareBundle(raw.bundle ?? raw, { stripGeneratedNarratives: true }).bundle;
+      const env = { bundle: prepared };
+      const enc = await encodeCodec(wasmMod, env);
+      expect(enc.bytes[0]).toBe(FLAG_HAS_BUNDLE | FLAG_COLFHIR);
+      const card = pack({ codec: { id: 1 }, input: enc.bytes });
+      expect(card.length).toBeLessThanOrEqual(c.maxCardBytes);
+
+      const dec = await runCodec(wasmBytes, enc.bytes, { maxInputBytes: 65536 });
+      expect(dec.text).toBe(JSON.stringify(env));
+    }
+
+    // Hybrid ColFHIR-v2 + embedded SHLink (flags = 0x0B)
+    const childBundle = prepareBundle(loadExample("childhood-immunizations-2020").bundle).bundle;
+    const shlink = loadExample("shlink-only").shlink;
+    const encHybrid = await encodeCodec(wasmMod, { bundle: childBundle, shlink });
+    expect(encHybrid.bytes[0]).toBe(FLAG_HAS_BUNDLE | FLAG_HAS_SHLINK | FLAG_COLFHIR);
+    const decHybrid = await runCodec(wasmBytes, encHybrid.bytes);
+    expect(decHybrid.bundle).toEqual(childBundle);
+    expect(decHybrid.shlink).toEqual(shlink);
   });
 
   test("round-trips { bundle, shlink } envelopes in either key order and handles null optional fields", async () => {
@@ -708,7 +756,7 @@ describe("WASM shc_encode -> shc_decode (libzstd 1.5.7 + embedded fhir112k.dict)
       const min = JSON.stringify(env);
       const enc = await callCodecExport(wasmMod, "shc_encode", pretty);
       expect(enc.status).toBe(0);
-      expect(enc.bytes[0]).toBe(FLAG_HAS_BUNDLE);
+      expect([FLAG_HAS_BUNDLE, FLAG_HAS_BUNDLE | FLAG_COLFHIR]).toContain(enc.bytes[0]!);
 
       const ratioMin = Buffer.byteLength(min, "utf8") / enc.bytes.length;
       expect(ratioMin).toBeGreaterThanOrEqual(10);
@@ -721,7 +769,7 @@ describe("WASM shc_encode -> shc_decode (libzstd 1.5.7 + embedded fhir112k.dict)
     }
   });
 
-  test("falls back to FLAG_RAW_UNCOMPRESSED only if minified UTF-8 is strictly smaller than Zstd frame", async () => {
+  test("falls back to FLAG_RAW_UNCOMPRESSED only if minified UTF-8 is strictly smaller than Brotli stream", async () => {
     const tiny = { resourceType: "Bundle", entry: [] };
     const minBundle = JSON.stringify(tiny);
     const env = { bundle: tiny };

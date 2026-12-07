@@ -1,16 +1,21 @@
-//! Universal multi-FHIR-version (R4/R4B/R5/R6) generic FHIR Bundle + optional `1A` SHLink decoder.
+//! Universal multi-FHIR-version (R4/R4B/R5/R6) generic FHIR Bundle + optional `1A` SHLink codec (v2).
+//!
+//! Pure `#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`, pure-Rust Brotli-11 + `fhir112k.dict`
+//! + schema-agnostic `ColFHIR-v2` predictive columnar mode.
 //!
 //! Wire format:
 //! ```text
 //! byte 0: flags
 //!   bit 0 (0x01): has_bundle
 //!   bit 1 (0x02): has_shlink
-//!   bit 2 (0x04): raw_uncompressed (0 = Zstd w/ embedded 112 KiB FHIR dict; 1 = uncompressed UTF-8 JSON)
-//!   bits 3..7   : reserved (MUST be 0, else UNSUPPORTED)
+//!   bit 2 (0x04): raw_uncompressed (0 = Brotli w/ embedded 112 KiB FHIR dict; 1 = uncompressed UTF-8 JSON)
+//!   bit 3 (0x08): colfhir_v2 (0 = Flat UTF-8 JSON; 1 = ColFHIR-v2 columnar+DAG+predictive container in Brotli)
+//!   bits 4..7   : reserved (MUST be 0, else UNSUPPORTED)
 //! if has_shlink:
 //!   shc2_codec_kit::shlink bit-packed SHLink, zero-padded to next byte boundary
 //! if has_bundle:
-//!   remaining bytes -> raw UTF-8 JSON (if raw_uncompressed) or Zstd frame w/ embedded 112 KiB FHIR dict
+//!   remaining bytes -> raw UTF-8 JSON (if raw_uncompressed) or Brotli stream w/ embedded 112 KiB FHIR dict
+//!                      containing either Flat UTF-8 JSON (colfhir_v2 == 0) or ColFHIR-v2 (colfhir_v2 == 1)
 //! ```
 
 #![no_std]
@@ -18,10 +23,15 @@
 
 extern crate alloc;
 
+pub mod colfhir;
+
+use alloc::vec;
 use alloc::vec::Vec;
-use ruzstd::decoding::errors::FrameDecoderError;
-use ruzstd::decoding::{BlockDecodingStrategy, Dictionary, FrameDecoder};
-use ruzstd::io::{Error as IoError, ErrorKind as IoErrorKind, Write as RuzstdWrite};
+use brotli::enc::{BrotliAlloc, BrotliCompressCustomIoCustomDict, BrotliEncoderParams};
+use brotli::{
+    Allocator, BrotliDecompressStream, BrotliResult, BrotliState, CustomRead, CustomWrite,
+    SliceWrapper, SliceWrapperMut,
+};
 use shc2_codec_kit::bits::{BitReader, BitWriter};
 use shc2_codec_kit::json::JsonReader;
 use shc2_codec_kit::mem::*;
@@ -30,14 +40,13 @@ use shc2_codec_kit::shlink::{decode_shlink, emit_shlink_json, encode_shlink, par
 pub const FLAG_HAS_BUNDLE: u8 = 0x01;
 pub const FLAG_HAS_SHLINK: u8 = 0x02;
 pub const FLAG_RAW_UNCOMPRESSED: u8 = 0x04;
-pub const FLAG_RESERVED_MASK: u8 = 0xF8;
+pub const FLAG_COLFHIR: u8 = 0x08;
+pub const FLAG_RESERVED_MASK: u8 = 0xF0;
 
 pub const MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
-pub const MAX_WINDOW_BYTES: u64 = 4 * 1024 * 1024;
-pub const MAX_BLOCKS: usize = 4096;
 pub const MAX_JSON_DEPTH: usize = 128;
 
-/// Embedded 112 KiB multi-version FHIR Zstd dictionary trained on strictly held-out R4/R5 packages.
+/// Embedded 112 KiB multi-version FHIR dictionary trained on strictly held-out R4/R5 packages.
 pub static FHIR_112K_DICT: &[u8] = include_bytes!("../../../fhir112k.dict");
 
 pub fn decode<M: Mem>(m: &mut M, inp: &[u8]) -> Out {
@@ -47,17 +56,21 @@ pub fn decode<M: Mem>(m: &mut M, inp: &[u8]) -> Out {
     }
 }
 
-pub fn encode<M: Mem, F>(m: &mut M, inp: &[u8], compress_zstd: F) -> Out
+pub fn encode<M: Mem>(m: &mut M, inp: &[u8]) -> Out {
+    encode_with(m, inp, compress_brotli_bundle)
+}
+
+pub fn encode_with<M: Mem, F>(m: &mut M, inp: &[u8], compress: F) -> Out
 where
     F: FnMut(&[u8]) -> R<Vec<u8>>,
 {
-    match encode_inner(m, inp, compress_zstd) {
+    match encode_inner(m, inp, compress) {
         Ok(data) => Out { status: St::Ok as u32, data },
         Err(e) => fail(m, e),
     }
 }
 
-fn encode_inner<M: Mem, F>(m: &mut M, inp: &[u8], mut compress_zstd: F) -> R<&'static [u8]>
+fn encode_inner<M: Mem, F>(m: &mut M, inp: &[u8], mut compress: F) -> R<&'static [u8]>
 where
     F: FnMut(&[u8]) -> R<Vec<u8>>,
 {
@@ -124,13 +137,43 @@ where
 
     let bundle_wire: Vec<u8> = if let Some(raw_min) = bundle_min {
         flags |= FLAG_HAS_BUNDLE;
-        let compressed = compress_zstd(&raw_min)?;
-        if raw_min.len() < compressed.len() {
-            flags |= FLAG_RAW_UNCOMPRESSED;
-            raw_min
+
+        // Try schema-agnostic ColFHIR-v2 + per-column predictive coding first for bundles >= 1024 B.
+        let col_container = if raw_min.len() >= 1024 {
+            colfhir::try_encode_colfhir(&raw_min)?
         } else {
-            compressed
+            None
+        };
+
+        // If raw JSON is huge (> 256 KiB) and ColFHIR-v2 already shrank it by >= 4x (e.g.
+        // multi-day CGM timeseries: 2.6 MB JSON -> 15 KB ColFHIR), skip compressing raw JSON
+        // to save ~40 MiB of peak Brotli encoder state and hundreds of ms.
+        let skip_flat = raw_min.len() > 256 * 1024
+            && col_container
+                .as_ref()
+                .is_some_and(|c| c.len().saturating_mul(4) < raw_min.len());
+
+        let mut best_flag: u8 = FLAG_RAW_UNCOMPRESSED;
+        let mut best_wire: Vec<u8> = raw_min.clone();
+
+        if !skip_flat {
+            let flat_br = compress(&raw_min)?;
+            if flat_br.len() <= best_wire.len() {
+                best_flag = 0;
+                best_wire = flat_br;
+            }
         }
+
+        if let Some(col_raw) = col_container {
+            let col_br = compress(&col_raw)?;
+            if col_br.len() < best_wire.len() {
+                best_flag = FLAG_COLFHIR;
+                best_wire = col_br;
+            }
+        }
+
+        flags |= best_flag;
+        best_wire
     } else {
         Vec::new()
     };
@@ -209,12 +252,16 @@ fn decode_inner<M: Mem>(m: &mut M, inp: &[u8]) -> R<&'static [u8]> {
     let has_bundle = (flags & FLAG_HAS_BUNDLE) != 0;
     let has_shlink = (flags & FLAG_HAS_SHLINK) != 0;
     let raw_uncompressed = (flags & FLAG_RAW_UNCOMPRESSED) != 0;
+    let is_colfhir = (flags & FLAG_COLFHIR) != 0;
 
     if !has_bundle && !has_shlink {
         return Err(malformed("flags must set has_bundle and/or has_shlink"));
     }
-    if !has_bundle && raw_uncompressed {
-        return Err(malformed("raw_uncompressed flag requires has_bundle"));
+    if !has_bundle && (raw_uncompressed || is_colfhir) {
+        return Err(malformed("bundle mode flag requires has_bundle"));
+    }
+    if raw_uncompressed && is_colfhir {
+        return Err(malformed("raw_uncompressed and colfhir flags are mutually exclusive"));
     }
 
     let mut rest = inp.get(1..).unwrap_or(&[]);
@@ -259,8 +306,12 @@ fn decode_inner<M: Mem>(m: &mut M, inp: &[u8]) -> R<&'static [u8]> {
             return Err(limit("bundle exceeds 16 MiB limit"));
         }
         rest
+    } else if is_colfhir {
+        let br_out = decompress_brotli_bundle(rest)?;
+        bundle_vec = colfhir::decode_colfhir_to_json(&br_out)?;
+        &bundle_vec
     } else {
-        bundle_vec = decompress_zstd_bundle(rest)?;
+        bundle_vec = decompress_brotli_bundle(rest)?;
         &bundle_vec
     };
 
@@ -289,101 +340,196 @@ fn decode_inner<M: Mem>(m: &mut M, inp: &[u8]) -> R<&'static [u8]> {
     Ok(out.into_slice())
 }
 
+#[derive(Clone, Copy, Default)]
+struct VecAlloc;
+
+struct VecMem<T>(Vec<T>);
+
+impl<T> Default for VecMem<T> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<T> SliceWrapper<T> for VecMem<T> {
+    fn slice(&self) -> &[T] {
+        &self.0
+    }
+}
+
+impl<T> SliceWrapperMut<T> for VecMem<T> {
+    fn slice_mut(&mut self) -> &mut [T] {
+        &mut self.0
+    }
+}
+
+impl<T: Default + Clone> Allocator<T> for VecAlloc {
+    type AllocatedMemory = VecMem<T>;
+
+    fn alloc_cell(&mut self, len: usize) -> VecMem<T> {
+        let mut v = Vec::new();
+        if v.try_reserve_exact(len).is_ok() {
+            v.resize(len, T::default());
+        }
+        VecMem(v)
+    }
+
+    fn free_cell(&mut self, mut data: VecMem<T>) {
+        data.0.clear();
+        data.0.shrink_to_fit();
+    }
+}
+
+impl BrotliAlloc for VecAlloc {}
+
+struct SliceReader<'a> {
+    src: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> CustomRead<E> for SliceReader<'a> {
+    fn read(&mut self, data: &mut [u8]) -> Result<usize, E> {
+        let rem = self.src.len().saturating_sub(self.pos);
+        let n = rem.min(data.len());
+        if n > 0 {
+            data[..n].copy_from_slice(&self.src[self.pos..self.pos + n]);
+            self.pos += n;
+        }
+        Ok(n)
+    }
+}
+
 struct BoundedVecWriter {
     buf: Vec<u8>,
     max: usize,
-    exceeded: bool,
 }
 
-impl RuzstdWrite for BoundedVecWriter {
-    fn write(&mut self, data: &[u8]) -> Result<usize, IoError> {
+impl CustomWrite<E> for BoundedVecWriter {
+    fn write(&mut self, data: &[u8]) -> Result<usize, E> {
         let Some(new_len) = self.buf.len().checked_add(data.len()) else {
-            self.exceeded = true;
-            return Err(IoError::from(IoErrorKind::Other));
+            return Err(limit("compressed output size overflow"));
         };
         if new_len > self.max {
-            self.exceeded = true;
-            return Err(IoError::from(IoErrorKind::Other));
+            return Err(limit("compressed output exceeds 16 MiB limit"));
         }
         if self.buf.try_reserve(data.len()).is_err() {
-            self.exceeded = true;
-            return Err(IoError::from(IoErrorKind::Other));
+            return Err(limit("out of memory"));
         }
         self.buf.extend_from_slice(data);
         Ok(data.len())
     }
 
-    fn flush(&mut self) -> Result<(), IoError> {
+    fn flush(&mut self) -> Result<(), E> {
         Ok(())
     }
 }
 
-fn map_zstd_error(err: FrameDecoderError) -> E {
-    match err {
-        FrameDecoderError::WindowSizeTooBig { .. } => limit("zstd window size exceeds limit"),
-        _ => malformed("invalid zstd frame"),
+pub fn compress_brotli_bundle(raw: &[u8]) -> R<Vec<u8>> {
+    let mut params = BrotliEncoderParams::default();
+    // Quality 11 (Zopfli HQ) for all payloads up to 512 KiB (covers every ColFHIR container and
+    // every real QR-bound bundle); quality 6 for multi-megabyte non-columnar raw JSON so encoding
+    // stays fast and well within the 64 MiB WASM memory ceiling.
+    params.quality = if raw.len() <= 512 * 1024 { 11 } else { 6 };
+    params.size_hint = raw.len();
+    // Window covers the embedded 112 KiB FHIR dictionary + input, capped at 1 MiB (lgwin=20)
+    // (or 512 KiB for huge >512 KiB raw JSON) so peak memory stays well under 64 MiB.
+    let need = FHIR_112K_DICT.len().saturating_add(raw.len());
+    let max_lgwin = if raw.len() <= 512 * 1024 { 20i32 } else { 19i32 };
+    let mut lgwin = 18i32;
+    while lgwin < max_lgwin && (1usize << (lgwin as u32)) < need {
+        lgwin += 1;
     }
-}
+    params.lgwin = lgwin;
 
-fn decompress_zstd_bundle(src: &[u8]) -> R<Vec<u8>> {
-    let dict = Dictionary::decode_dict(FHIR_112K_DICT)
-        .map_err(|_| malformed("embedded dictionary decode error"))?;
-    let dict_id = dict.id;
-
-    let mut dec = FrameDecoder::new();
-    dec.set_max_window_size(MAX_WINDOW_BYTES);
-    dec.add_dict(dict).map_err(map_zstd_error)?;
-
-    let mut cursor: &[u8] = src;
-    dec.reset(&mut cursor).map_err(map_zstd_error)?;
-
-    if dec.content_size() > MAX_OUTPUT_BYTES as u64 {
-        return Err(limit("zstd declared content size exceeds 16 MiB limit"));
-    }
-
-    // Apply embedded FHIR 112 KiB dictionary even when ZSTD_c_dictIDFlag=0 omitted dict_id from frame header.
-    dec.force_dict(dict_id).map_err(map_zstd_error)?;
-
+    let mut reader = SliceReader { src: raw, pos: 0 };
     let mut writer = BoundedVecWriter {
         buf: Vec::new(),
         max: MAX_OUTPUT_BYTES,
-        exceeded: false,
     };
+    let mut in_buf = vec![0u8; 16_384];
+    let mut out_buf = vec![0u8; 16_384];
+    let mut noop_cb = |_: &mut brotli::interface::PredictionModeContextMap<brotli::InputReferenceMut>,
+                       _: &mut [brotli::interface::StaticCommand],
+                       _: brotli::InputPair,
+                       _: &mut VecAlloc| {};
 
-    let mut blocks = 0usize;
-    while !dec.is_finished() {
-        blocks += 1;
-        if blocks > MAX_BLOCKS {
-            return Err(limit("zstd frame exceeds maximum block count"));
-        }
-        let before = cursor.len();
-        dec.decode_blocks(&mut cursor, BlockDecodingStrategy::UptoBlocks(1))
-            .map_err(map_zstd_error)?;
-        if dec.collect_to_writer(&mut writer).is_err() {
-            return Err(if writer.exceeded {
-                limit("decompressed bundle exceeds 16 MiB limit")
-            } else {
-                malformed("zstd output drain failed")
-            });
-        }
-        if !dec.is_finished() && cursor.len() == before {
-            return Err(malformed("truncated zstd frame"));
-        }
-    }
-
-    if dec.collect_to_writer(&mut writer).is_err() {
-        return Err(if writer.exceeded {
-            limit("decompressed bundle exceeds 16 MiB limit")
-        } else {
-            malformed("zstd final drain failed")
-        });
-    }
-
-    if !cursor.is_empty() {
-        return Err(malformed("trailing bytes after zstd frame"));
-    }
-
+    BrotliCompressCustomIoCustomDict(
+        &mut reader,
+        &mut writer,
+        &mut in_buf,
+        &mut out_buf,
+        &params,
+        VecAlloc,
+        &mut noop_cb,
+        FHIR_112K_DICT,
+        malformed("unexpected EOF during brotli compression"),
+    )?;
     Ok(writer.buf)
+}
+
+fn decompress_brotli_bundle(src: &[u8]) -> R<Vec<u8>> {
+    let mut dict_vec = Vec::new();
+    if dict_vec.try_reserve_exact(FHIR_112K_DICT.len()).is_err() {
+        return Err(limit("out of memory"));
+    }
+    dict_vec.extend_from_slice(FHIR_112K_DICT);
+
+    let mut state = BrotliState::new_with_custom_dictionary(
+        VecAlloc,
+        VecAlloc,
+        VecAlloc,
+        VecMem(dict_vec),
+    );
+
+    let mut available_in = src.len();
+    let mut input_offset = 0usize;
+    let mut out_chunk = vec![0u8; 16_384];
+    let mut out = Vec::new();
+    let mut total_out = 0usize;
+
+    loop {
+        let mut available_out = out_chunk.len();
+        let mut output_offset = 0usize;
+        let res = BrotliDecompressStream(
+            &mut available_in,
+            &mut input_offset,
+            src,
+            &mut available_out,
+            &mut output_offset,
+            &mut out_chunk,
+            &mut total_out,
+            &mut state,
+        );
+
+        if output_offset > 0 {
+            let Some(new_len) = out.len().checked_add(output_offset) else {
+                return Err(limit("decompressed bundle exceeds 16 MiB limit"));
+            };
+            if new_len > MAX_OUTPUT_BYTES {
+                return Err(limit("decompressed bundle exceeds 16 MiB limit"));
+            }
+            if out.try_reserve(output_offset).is_err() {
+                return Err(limit("out of memory"));
+            }
+            out.extend_from_slice(&out_chunk[..output_offset]);
+        }
+
+        match res {
+            BrotliResult::ResultSuccess => {
+                if available_in != 0 {
+                    return Err(malformed("trailing bytes after brotli stream"));
+                }
+                return Ok(out);
+            }
+            BrotliResult::NeedsMoreOutput => continue,
+            BrotliResult::NeedsMoreInput => {
+                return Err(malformed("truncated brotli stream"));
+            }
+            BrotliResult::ResultFailure => {
+                return Err(malformed("invalid brotli stream"));
+            }
+        }
+    }
 }
 
 /// Validate strict UTF-8 + RFC 8259 JSON syntax (bounded nesting depth, zero panics)
@@ -759,7 +905,7 @@ mod tests {
     #[test]
     fn rejects_bare_bundle_on_encode() {
         let mut mem = TestArena { used: 0 };
-        let out = encode(&mut mem, br#"{"resourceType":"Bundle","entry":[]}"#, |b| Ok(b.to_vec()));
+        let out = encode_with(&mut mem, br#"{"resourceType":"Bundle","entry":[]}"#, |b| Ok(b.to_vec()));
         assert_eq!(out.status, St::Malformed as u32);
         assert!(core::str::from_utf8(out.data).unwrap().contains("envelope"));
     }
@@ -768,7 +914,7 @@ mod tests {
     fn encodes_and_decodes_bundle_envelope_only() {
         let mut mem = TestArena { used: 0 };
         let inp = br#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[]}}"#;
-        let enc = encode(&mut mem, inp, |b| Ok(alloc::vec![0u8; b.len() + 10]));
+        let enc = encode_with(&mut mem, inp, |b| Ok(alloc::vec![0u8; b.len() + 10]));
         assert_eq!(enc.status, St::Ok as u32);
         assert_eq!(enc.data[0], FLAG_HAS_BUNDLE | FLAG_RAW_UNCOMPRESSED);
         // Wire bytes contain ONLY the raw bundle JSON after flags byte (0 extra wire bytes).
@@ -780,15 +926,29 @@ mod tests {
     }
 
     #[test]
+    fn brotli_dict_round_trip() {
+        let mut mem = TestArena { used: 0 };
+        let inp = br#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","name":[{"family":"Okafor","given":["Chidi"]}],"gender":"male","birthDate":"1965-11-18"}}]}}"#;
+        let enc = encode(&mut mem, inp);
+        assert_eq!(enc.status, St::Ok as u32);
+        assert_eq!(enc.data[0], FLAG_HAS_BUNDLE);
+        assert!(enc.data.len() < inp.len());
+
+        let dec = decode(&mut mem, enc.data);
+        assert_eq!(dec.status, St::Ok as u32);
+        assert_eq!(dec.data, inp);
+    }
+
+    #[test]
     fn rejects_unknown_and_duplicate_keys_on_encode() {
         let mut mem = TestArena { used: 0 };
         let dup = br#"{"bundle":{"resourceType":"Bundle","entry":[]},"bundle":null}"#;
-        assert_eq!(encode(&mut mem, dup, |b| Ok(b.to_vec())).status, St::Malformed as u32);
+        assert_eq!(encode_with(&mut mem, dup, |b| Ok(b.to_vec())).status, St::Malformed as u32);
 
         let extra = br#"{"bundle":{"resourceType":"Bundle","entry":[]},"foo":1}"#;
-        assert_eq!(encode(&mut mem, extra, |b| Ok(b.to_vec())).status, St::Malformed as u32);
+        assert_eq!(encode_with(&mut mem, extra, |b| Ok(b.to_vec())).status, St::Malformed as u32);
 
         let empty = br#"{}"#;
-        assert_eq!(encode(&mut mem, empty, |b| Ok(b.to_vec())).status, St::Malformed as u32);
+        assert_eq!(encode_with(&mut mem, empty, |b| Ok(b.to_vec())).status, St::Malformed as u32);
     }
 }

@@ -1,0 +1,1519 @@
+{
+  "vectors": [
+    {
+      "name": "brotli-r5-medication-summary",
+      "description": "Flat Brotli-11+dict FHIR R5 Bundle (flags=0x01) using fhir112k.dict and default resource:N rewriting.",
+      "codec": "fhir-generic",
+      "expectedAuthKind": "none",
+      "cardHex": "01011366076064725daabbef9b9f950a0dc0d44d6d6ca00064827e455d3a364881cf4571bcc402964594ea5c4878819b4370516d9d6ca3aaa7a2a4482e7d4a9a30763cbf8057b9c461c88ad8e90a3a3aa0908798fb9f5345c5f73fd420729248e7b2db2fcee63036a3ae98ce5873fa5658789d22ce0a228b3ec5e2cdcbf6066bbb2ce3f3de200cadf3b1b5a419aaaf41a8040b26bf54cee6986ed72439154455a265bcc7cd67b90d2520764b615a6252bed0469594b43cf07aa276ffe028b395f7bc4e81c2daccea9fd2715a83683937eae4ad79c229d00fd6d6b7edf0f9c70da191219ed36b5b2e371154de73d43aeeb3f54b49e9298358ad27a9860937f62dabe003bc39",
+      "inputHex": "011366076064725daabbef9b9f950a0dc0d44d6d6ca00064827e455d3a364881cf4571bcc402964594ea5c4878819b4370516d9d6ca3aaa7a2a4482e7d4a9a30763cbf8057b9c461c88ad8e90a3a3aa0908798fb9f5345c5f73fd420729248e7b2db2fcee63036a3ae98ce5873fa5658789d22ce0a228b3ec5e2cdcbf6066bbb2ce3f3de200cadf3b1b5a419aaaf41a8040b26bf54cee6986ed72439154455a265bcc7cd67b90d2520764b615a6252bed0469594b43cf07aa276ffe028b395f7bc4e81c2daccea9fd2715a83683937eae4ad79c229d00fd6d6b7edf0f9c70da191219ed36b5b2e371154de73d43aeeb3f54b49e9298358ad27a9860937f62dabe003",
+      "expectedEntries": 5,
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "meta": {
+          "tag": [
+            {
+              "system": "http://hl7.org/fhir/FHIR-version",
+              "code": "5.0.0",
+              "display": "FHIR R5"
+            }
+          ]
+        },
+        "timestamp": "2026-04-02T11:05:00Z",
+        "entry": [
+          {
+            "fullUrl": "resource:0",
+            "resource": {
+              "resourceType": "Patient",
+              "active": true,
+              "name": [
+                {
+                  "family": "Okafor",
+                  "given": [
+                    "Chidi"
+                  ]
+                }
+              ],
+              "gender": "male",
+              "birthDate": "1965-11-18"
+            }
+          },
+          {
+            "fullUrl": "resource:1",
+            "resource": {
+              "resourceType": "Condition",
+              "clinicalStatus": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                    "code": "active"
+                  }
+                ]
+              },
+              "verificationStatus": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                    "code": "confirmed"
+                  }
+                ]
+              },
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "44054006",
+                    "display": "Diabetes mellitus type 2"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "onsetDateTime": "2019-05-01"
+            }
+          },
+          {
+            "fullUrl": "resource:2",
+            "resource": {
+              "resourceType": "Medication",
+              "status": "active",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                    "code": "314076",
+                    "display": "lisinopril 10 MG Oral Tablet"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:3",
+            "resource": {
+              "resourceType": "MedicationRequest",
+              "status": "active",
+              "intent": "order",
+              "medication": {
+                "concept": {
+                  "coding": [
+                    {
+                      "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                      "code": "860975",
+                      "display": "metformin hydrochloride 500 MG Extended Release Oral Tablet"
+                    }
+                  ]
+                }
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "authoredOn": "2026-03-20",
+              "reason": [
+                {
+                  "reference": {
+                    "reference": "resource:1"
+                  }
+                }
+              ],
+              "dosageInstruction": [
+                {
+                  "text": "Take 1 tablet by mouth twice daily with meals",
+                  "timing": {
+                    "repeat": {
+                      "frequency": 2,
+                      "period": 1,
+                      "periodUnit": "d"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:4",
+            "resource": {
+              "resourceType": "MedicationRequest",
+              "status": "active",
+              "intent": "order",
+              "medication": {
+                "reference": {
+                  "reference": "resource:2"
+                }
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "authoredOn": "2026-03-20",
+              "dosageInstruction": [
+                {
+                  "text": "Take 1 tablet by mouth once daily"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "brotli-preserve-ids-opt-out",
+      "description": "Flat Brotli-11+dict FHIR R4 Bundle (flags=0x01) encoded with preserveIds: true (baseline exception keeping original fullUrl/id/reference values).",
+      "codec": "fhir-generic",
+      "expectedAuthKind": "none",
+      "cardHex": "0101131002409c07768c9806dd11dd2f464832db316369764a06a76068bae5a50d8f2d4f93dc33edba7b0887b4b6f6031bd8e2a1377ceed5528a8570392cead7e1cce75cbd83664c60782348d72347a5e6b02e9acd9715f582007f00f7d5cad8c18b7dffb8f107aafae1cf6ac298ddc5fb5326eae13b3e2f",
+      "inputHex": "01131002409c07768c9806dd11dd2f464832db316369764a06a76068bae5a50d8f2d4f93dc33edba7b0887b4b6f6031bd8e2a1377ceed5528a8570392cead7e1cce75cbd83664c60782348d72347a5e6b02e9acd9715f582007f00f7d5cad8c18b7dffb8f107aafae1cf6ac298ddc5fb5326eae13b",
+      "expectedEntries": 2,
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+          {
+            "fullUrl": "https://ehr.example.org/fhir/Patient/pat-1",
+            "resource": {
+              "resourceType": "Patient",
+              "id": "pat-1",
+              "name": [
+                {
+                  "family": "Rivera",
+                  "given": [
+                    "Elena"
+                  ]
+                }
+              ],
+              "birthDate": "1988-04-12"
+            }
+          },
+          {
+            "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-1",
+            "resource": {
+              "resourceType": "Immunization",
+              "id": "imm-1",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "208"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "Patient/pat-1"
+              },
+              "occurrenceDateTime": "2025-10-01"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "brotli-summary-with-link",
+      "description": "Summary with link (flags=0x03) combining a Flat Brotli-11+dict FHIR Bundle and an embedded SMART Health Link.",
+      "codec": "fhir-generic",
+      "expectedAuthKind": "none",
+      "cardHex": "0103fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bce598e194dd90d98cd588d184ccc8c4c1d195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c058f7c3039450617469656e742053756d6d617279204c696e6b13ae01e08dd325b6d0729b1192cc360ccd989d94c1c1d3c9692e79a6ad2d0830c3ea17f5e2016ec3f3d1c322863d4b424c90e80c0e95f4e24b98fd82387b71b17f12377d23b15082e4b5097f190d3dcc0c9d62",
+      "inputHex": "03fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bce598e194dd90d98cd588d184ccc8c4c1d195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c058f7c3039450617469656e742053756d6d617279204c696e6b13ae01e08dd325b6d0729b1192cc360ccd989d94c1c1d3c9692e79a6ad2d0830c3ea17f5e2016ec3f3d1c322863d4b424c90e80c0e95f4e24b98fd82387b71b17f12377d23b15082e4b5097f190d3dcc0c",
+      "expectedEntries": 2,
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+          {
+            "fullUrl": "resource:0",
+            "resource": {
+              "resourceType": "Patient",
+              "name": [
+                {
+                  "family": "Rivera",
+                  "given": [
+                    "Elena"
+                  ]
+                }
+              ],
+              "birthDate": "1988-04-12"
+            }
+          },
+          {
+            "fullUrl": "resource:1",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "208"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2025-10-01"
+            }
+          }
+        ]
+      },
+      "expectedShlink": {
+        "url": "https://shl.example.org/m/9f8e7d6c5b4a3210",
+        "key": "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA",
+        "exp": 1893456000,
+        "flag": "L",
+        "label": "Patient Summary Link"
+      }
+    },
+    {
+      "name": "colfhir-v2-childhood-immunizations",
+      "description": "ColFHIR-v2 columnar+DAG+predictive + Brotli-11+dict 42-dose childhood immunization Bundle (flags=0x09).",
+      "codec": "fhir-generic",
+      "expectedAuthKind": "none",
+      "cardHex": "010913cc051155940c00ad0e6cd368e25f501aa8d13e3f8c1cbb292bdccfc98fd67eefcdecdecdf977442bfb314f78a691ac64b5528884488bd608598ff49cd60a1f61252e68f72b91b849eaecb0554c9b2e7ddf69fdb79748021c185f8c9d5aa6210d023383f4ea52dd54e02f74f60f60a595a453b3c7b48e4f010a412660f95038a41109a16418bb8421c4ff209fbae9ea3d5477a2b0571cf7749aadfd27ca0d1f79cb6b0e4efb2847add58c53a1c488cd3b8d98699e262c98b0e5d069570ecd7a29b506a61b022191921012146144c96392364e458e08b1904204eb6a0281407c6dad2b46060b1e062062b580c1922044b4ff67d958867e8e8461fa3b2fe3775e597c806f0de78b7b7c374edf04b594b5401e8592e41828325ca8b89ab30024bb415af0d33f55e7a3b842c0f7cc5c94a4996696174666a5fafccdaaacace1315c77990e751635e959ed5958e91d5ab4d24320a8505556474bd24a60a0e6e88d1ee928d1959ac3954895b2ced69caeb67e93d64a6a4de96a5da24624261e4e6b84fb8a9f430917bee255aabc6bcc245ce771105e4db9e3595dd0a6403e7848841e3f9084fc3090ccf8da670ad82d74d5a1ab45b444112d4bd05a0c9b5872c0aa16b19c49ac10b1350c2c44b7e40efd041e6c95ea67c0c385598486fb6b4616f887473c681e398e09a76068062bcd1da2851436287496d3ce54aba13b5ab9ea180cf3787066e15df07e98cf0b0351045e33b2a83f6d0c133c1d7cee869f52887ee105700fd9dfa4cfbae7df483fc393158a7c24b270c69c33ed0467930c5c2c0fcd9af052651608eefd305a4106d4cfda833dc4ab867ffcfac288a91c7e1ecdf5d16e0998fb91fd7f6b6cef6553113f13ded3165f48767fd925b16d7881f837782aef9db1fd84e5f9e8a3b7a1089e3b4751d6a29b3db2d70ba71c34ce04196eea5b046fe9dea78ce4cf6b8a75f6ce62ed2c7c03ea9b804d081eaf0c7bd569d8fd23a22eef1555792cfb168c4d29d4434c9edd38756aa0db43d81845c50e99c541d446d0eba179def8969f735999b2b2392919734e9b64749c1cd93abc7f46ae530e9359e4a24fb2297812342307033031cb6919e44d3094a36bdbc7faff7a16fcc298b7f3c710ee8d9b4eb68bea2808c63e6fdcb3e6231c30bc7f00dc8d",
+      "inputHex": "0913cc051155940c00ad0e6cd368e25f501aa8d13e3f8c1cbb292bdccfc98fd67eefcdecdecdf977442bfb314f78a691ac64b5528884488bd608598ff49cd60a1f61252e68f72b91b849eaecb0554c9b2e7ddf69fdb79748021c185f8c9d5aa6210d023383f4ea52dd54e02f74f60f60a595a453b3c7b48e4f010a412660f95038a41109a16418bb8421c4ff209fbae9ea3d5477a2b0571cf7749aadfd27ca0d1f79cb6b0e4efb2847add58c53a1c488cd3b8d98699e262c98b0e5d069570ecd7a29b506a61b022191921012146144c96392364e458e08b1904204eb6a0281407c6dad2b46060b1e062062b580c1922044b4ff67d958867e8e8461fa3b2fe3775e597c806f0de78b7b7c374edf04b594b5401e8592e41828325ca8b89ab30024bb415af0d33f55e7a3b842c0f7cc5c94a4996696174666a5fafccdaaacace1315c77990e751635e959ed5958e91d5ab4d24320a8505556474bd24a60a0e6e88d1ee928d1959ac3954895b2ced69caeb67e93d64a6a4de96a5da24624261e4e6b84fb8a9f430917bee255aabc6bcc245ce771105e4db9e3595dd0a6403e7848841e3f9084fc3090ccf8da670ad82d74d5a1ab45b444112d4bd05a0c9b5872c0aa16b19c49ac10b1350c2c44b7e40efd041e6c95ea67c0c385598486fb6b4616f887473c681e398e09a76068062bcd1da2851436287496d3ce54aba13b5ab9ea180cf3787066e15df07e98cf0b0351045e33b2a83f6d0c133c1d7cee869f52887ee105700fd9dfa4cfbae7df483fc393158a7c24b270c69c33ed0467930c5c2c0fcd9af052651608eefd305a4106d4cfda833dc4ab867ffcfac288a91c7e1ecdf5d16e0998fb91fd7f6b6cef6553113f13ded3165f48767fd925b16d7881f837782aef9db1fd84e5f9e8a3b7a1089e3b4751d6a29b3db2d70ba71c34ce04196eea5b046fe9dea78ce4cf6b8a75f6ce62ed2c7c03ea9b804d081eaf0c7bd569d8fd23a22eef1555792cfb168c4d29d4434c9edd38756aa0db43d81845c50e99c541d446d0eba179def8969f735999b2b2392919734e9b64749c1cd93abc7f46ae530e9359e4a24fb2297812342307033031cb6919e44d3094a36bdbc7faff7a16fcc298b7f3c710ee8d9b4eb68bea2808c63e6fdcb3e6231c30bc7f00",
+      "expectedEntries": 43,
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "timestamp": "2026-04-20T15:00:00Z",
+        "entry": [
+          {
+            "fullUrl": "resource:0",
+            "resource": {
+              "resourceType": "Patient",
+              "name": [
+                {
+                  "family": "Chen",
+                  "given": [
+                    "Maya",
+                    "Lin"
+                  ]
+                }
+              ],
+              "gender": "female",
+              "birthDate": "2020-04-15"
+            }
+          },
+          {
+            "fullUrl": "resource:1",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "08",
+                    "display": "Hep B, adolescent or pediatric"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-04-15",
+              "lotNumber": "HB20A104",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "City General Hospital Nursery"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:2",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "08",
+                    "display": "Hep B, adolescent or pediatric"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-05-18",
+              "lotNumber": "HB20B219",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:3",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "20",
+                    "display": "DTaP"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-06-15",
+              "lotNumber": "DT20C311",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:4",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "48",
+                    "display": "Hib (PRP-T)"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-06-15",
+              "lotNumber": "HI20C402",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:5",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "10",
+                    "display": "IPV"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-06-15",
+              "lotNumber": "IP20C508",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:6",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "133",
+                    "display": "Pneumococcal conjugate PCV 13"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-06-15",
+              "lotNumber": "PC20C615",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:7",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "116",
+                    "display": "rotavirus, pentavalent"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-06-15",
+              "lotNumber": "RV20C701",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:8",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "20",
+                    "display": "DTaP"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-08-17",
+              "lotNumber": "DT20D314",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:9",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "48",
+                    "display": "Hib (PRP-T)"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-08-17",
+              "lotNumber": "HI20D409",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:10",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "10",
+                    "display": "IPV"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-08-17",
+              "lotNumber": "IP20D512",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:11",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "133",
+                    "display": "Pneumococcal conjugate PCV 13"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-08-17",
+              "lotNumber": "PC20D622",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:12",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "116",
+                    "display": "rotavirus, pentavalent"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-08-17",
+              "lotNumber": "RV20D705",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:13",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "08",
+                    "display": "Hep B, adolescent or pediatric"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-10-19",
+              "lotNumber": "HB20E240",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:14",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "20",
+                    "display": "DTaP"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-10-19",
+              "lotNumber": "DT20E319",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:15",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "48",
+                    "display": "Hib (PRP-T)"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-10-19",
+              "lotNumber": "HI20E418",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:16",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "10",
+                    "display": "IPV"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-10-19",
+              "lotNumber": "IP20E521",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:17",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "133",
+                    "display": "Pneumococcal conjugate PCV 13"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-10-19",
+              "lotNumber": "PC20E630",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:18",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "116",
+                    "display": "rotavirus, pentavalent"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-10-19",
+              "lotNumber": "RV20E711",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:19",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "150",
+                    "display": "Influenza, injectable, quadrivalent, preservative free"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-10-19",
+              "lotNumber": "FL20E801",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:20",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "150",
+                    "display": "Influenza, injectable, quadrivalent, preservative free"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2020-11-23",
+              "lotNumber": "FL20F812",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:21",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "48",
+                    "display": "Hib (PRP-T)"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2021-04-19",
+              "lotNumber": "HI21A422",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:22",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "133",
+                    "display": "Pneumococcal conjugate PCV 13"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2021-04-19",
+              "lotNumber": "PC21A644",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:23",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "03",
+                    "display": "MMR"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2021-04-19",
+              "lotNumber": "MR21A901",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:24",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "21",
+                    "display": "varicella"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2021-04-19",
+              "lotNumber": "VR21A955",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:25",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "83",
+                    "display": "Hep A, ped/adol, 2 dose"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2021-04-19",
+              "lotNumber": "HA21A110",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:26",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "20",
+                    "display": "DTaP"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2021-07-19",
+              "lotNumber": "DT21C330",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:27",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "83",
+                    "display": "Hep A, ped/adol, 2 dose"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2021-10-18",
+              "lotNumber": "HA21E118",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:28",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "150",
+                    "display": "Influenza, injectable, quadrivalent, preservative free"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2021-10-18",
+              "lotNumber": "FL21E820",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:29",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "219",
+                    "display": "COVID-19, mRNA, LNP-S, PF, 3 mcg/0.2 mL dose, tris-sucrose"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2022-06-28",
+              "lotNumber": "FP7140",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:30",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "219",
+                    "display": "COVID-19, mRNA, LNP-S, PF, 3 mcg/0.2 mL dose, tris-sucrose"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2022-07-19",
+              "lotNumber": "FP7142",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:31",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "219",
+                    "display": "COVID-19, mRNA, LNP-S, PF, 3 mcg/0.2 mL dose, tris-sucrose"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2022-09-20",
+              "lotNumber": "FR8391",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:32",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "150",
+                    "display": "Influenza, injectable, quadrivalent, preservative free"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2022-10-17",
+              "lotNumber": "FL22E834",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Community Pharmacy #412"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:33",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "150",
+                    "display": "Influenza, injectable, quadrivalent, preservative free"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2023-10-16",
+              "lotNumber": "FL23E845",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Community Pharmacy #412"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:34",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "308",
+                    "display": "COVID-19, mRNA, LNP-S, PF, tris-sucrose, 3 mcg/0.3 mL"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2023-10-16",
+              "lotNumber": "HG2304",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Community Pharmacy #412"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:35",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "20",
+                    "display": "DTaP"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2024-04-22",
+              "lotNumber": "DT24A349",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:36",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "10",
+                    "display": "IPV"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2024-04-22",
+              "lotNumber": "IP24A550",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:37",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "03",
+                    "display": "MMR"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2024-04-22",
+              "lotNumber": "MR24A912",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:38",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "21",
+                    "display": "varicella"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2024-04-22",
+              "lotNumber": "VR24A968",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Harbor Pediatrics"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:39",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "320",
+                    "display": "Influenza, injectable, MDCK, trivalent, preservative free"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2024-10-14",
+              "lotNumber": "FL24E861",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Cornerstone Pharmacy #18"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:40",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "308",
+                    "display": "COVID-19, mRNA, LNP-S, PF, tris-sucrose, 3 mcg/0.3 mL"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2024-10-14",
+              "lotNumber": "KP2411",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Cornerstone Pharmacy #18"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:41",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "320",
+                    "display": "Influenza, injectable, MDCK, trivalent, preservative free"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2025-10-13",
+              "lotNumber": "FL25E890",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Cornerstone Pharmacy #18"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:42",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "309",
+                    "display": "COVID-19, mRNA, LNP-S, PF, tris-sucrose, 10 mcg/0.3 mL"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2025-10-13",
+              "lotNumber": "LP2508",
+              "performer": [
+                {
+                  "actor": {
+                    "display": "Cornerstone Pharmacy #18"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "reject-empty-payload",
+      "description": "Empty input must be rejected with MALFORMED.",
+      "codec": "fhir-generic",
+      "inputHex": "",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "reject-reserved-flag-bits",
+      "description": "Any non-zero bit in flags bits 4..7 (e.g. 0x10) must be rejected with UNSUPPORTED.",
+      "codec": "fhir-generic",
+      "inputHex": "10",
+      "expectedStatus": "UNSUPPORTED"
+    },
+    {
+      "name": "reject-no-bundle-no-shlink",
+      "description": "Flags byte 0x00 sets neither has_bundle nor has_shlink -> MALFORMED.",
+      "codec": "fhir-generic",
+      "inputHex": "00",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "reject-raw-without-bundle",
+      "description": "Flags byte 0x06 sets raw_uncompressed without has_bundle -> MALFORMED.",
+      "codec": "fhir-generic",
+      "inputHex": "06",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "reject-colfhir-without-bundle",
+      "description": "Flags byte 0x08 sets colfhir_v2 without has_bundle -> MALFORMED.",
+      "codec": "fhir-generic",
+      "inputHex": "08",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "reject-raw-and-colfhir-together",
+      "description": "Flags byte 0x0d sets both raw_uncompressed and colfhir_v2 -> MALFORMED.",
+      "codec": "fhir-generic",
+      "inputHex": "0d7b7d",
+      "expectedStatus": "MALFORMED"
+    }
+  ]
+}

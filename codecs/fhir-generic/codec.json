@@ -3,9 +3,9 @@
   "addressing": "registered",
   "id": 1,
   "module": "codecs/fhir-generic/fhir-generic.wasm",
-  "sha256": "960c3fa2bb55bc3aed5c823a82d8c5dc2608bf87fe6769b1a90a709535cb321c",
-  "wasmBytes": 303888,
-  "brotliBytes": 97878,
+  "sha256": "9052b3145dfa019c56f15940327dfb2c86db30b27eec7f7cd52ca3e0d73fc734",
+  "wasmBytes": 1106751,
+  "brotliBytes": 518498,
   "exports": [
     "memory",
     "shc_alloc",
@@ -13,7 +13,7 @@
     "shc_encode",
     "shc_info"
   ],
-  "declaredMaxMemoryPages": 512,
+  "declaredMaxMemoryPages": 1024,
   "canonical": false,
   "fhirVersion": "any",
   "bundleType": "any",
@@ -22,12 +22,12 @@
   "shcInfo": {
     "abi": "0.2",
     "name": "fhir-generic",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "fhirVersion": "any",
     "bundleType": "any",
     "canonical": false,
     "preserveOriginalIds": true,
-    "maxMemoryPages": 512,
+    "maxMemoryPages": 1024,
     "hasEncode": true
   },
   "sampleCount": 6
