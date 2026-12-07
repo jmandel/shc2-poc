@@ -1209,7 +1209,7 @@ const CSS = `
 .ped-lg-item { display: inline-flex; align-items: center; gap: 6px; }
 .ped-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid #1F2933; flex: none; }
 .ped-sym { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; flex: none; }
-.ped-pill { display: inline-flex; align-items: center; gap: 3px; padding: 1px 8px; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 700; border: 1px solid var(--border-strong); background: var(--surface-alt); color: var(--fg-2); white-space: nowrap; }
+.ped-pill { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 12px; font-size: var(--fs-xs); font-weight: 700; line-height: 1.35; border: 1px solid var(--border-strong); background: var(--surface-alt); color: var(--fg-2); white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 .ped-pill-path { background: #FDECEB; border-color: #B42318; color: #8A1710; }
 .ped-pill-vus { background: #FFF7E0; border-color: #B47B00; color: #6E4900; }
 .ped-pill-neg { background: #E6F6EC; border-color: #2A7B4F; color: #165232; }

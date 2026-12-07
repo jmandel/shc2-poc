@@ -639,7 +639,7 @@ const CSS = `
 .onc-stage-dt { display: block; font-size: 0.72rem; color: var(--fg-3); margin-top: 4px; }
 .onc-mets { margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--border-subtle); display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; font-size: var(--fs-xs); }
 .onc-met-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: var(--radius-pill); background: #FDECEB; border: 1px solid #B42318; color: #8A1710; font-weight: 700; }
-.onc-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 700; border: 1px solid var(--border-strong); background: var(--surface-alt); color: var(--fg-2); white-space: nowrap; }
+.onc-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 12px; font-size: var(--fs-xs); font-weight: 700; line-height: 1.35; border: 1px solid var(--border-strong); background: var(--surface-alt); color: var(--fg-2); white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 .onc-pill-pos { background: #E8F4FB; border-color: #0E6FB8; color: #094D80; }
 .onc-pill-alert { background: #FDECEB; border-color: #B42318; color: #8A1710; }
 .onc-pill-ok { background: #E6F6EC; border-color: #2A7B4F; color: #165232; }

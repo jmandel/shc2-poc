@@ -543,7 +543,7 @@ const CSS = `
 .pgx-kpi-accent .v { color: var(--brand-ink); }
 .pgx-calm { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-3); padding: var(--space-4); border: 1.5px solid #0f766e; border-left: 5px solid #0f766e; border-radius: var(--radius-md); background: #f0fdfa; color: var(--fg-1); margin: var(--space-3) 0; }
 .pgx-calm p { margin: 0; max-width: 60ch; }
-.pgx-calm-badge { display: inline-block; padding: 2px 10px; border-radius: var(--radius-pill); background: #115e59; color: #fff; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; }
+.pgx-calm-badge { display: inline-block; padding: 2px 10px; border-radius: 12px; background: #115e59; color: #fff; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.04em; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 .pgx-group { margin: var(--space-4) 0 var(--space-5); }
 .pgx-group h3 { margin: 0 0 var(--space-1); }
 .pgx-group-high h3 { color: #991b1b; }
@@ -573,12 +573,12 @@ const CSS = `
 .pgx-hgnc { font-size: var(--fs-xs); color: var(--fg-3); white-space: nowrap; }
 #pgx-genes table { width: 100%; }
 .pgx-dip { font-weight: 700; font-size: var(--fs-sm); padding: 2px 8px; background: var(--bg-alt); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--fg-1); white-space: nowrap; }
-.pgx-pheno { display: inline-block; padding: 2px 9px; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 650; white-space: nowrap; }
+.pgx-pheno { display: inline-block; padding: 2px 9px; border-radius: 12px; font-size: var(--fs-xs); font-weight: 650; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 .pgx-pheno-abn { background: #fef2f2; color: #991b1b; border: 1.5px solid #dc2626; }
 .pgx-pheno-norm { background: #f0fdfa; color: #115e59; border: 1px solid #0f766e; }
 .pgx-pheno-ind { background: var(--bg-alt); color: var(--fg-2); border: 1px dashed var(--border-strong); }
 .pgx-none { font-size: var(--fs-xs); color: var(--fg-3); }
-.pgx-dtag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: var(--radius-sm); font-size: var(--fs-xs); margin: 1px 3px 1px 0; white-space: nowrap; }
+.pgx-dtag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: var(--radius-sm); font-size: var(--fs-xs); line-height: 1.35; margin: 1px 3px 1px 0; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 .pgx-dtag b { font-size: 0.68rem; letter-spacing: 0.03em; }
 .pgx-dtag-high { background: #fef2f2; border: 1px solid #dc2626; color: #991b1b; }
 .pgx-dtag-mod { background: #fffbeb; border: 1px solid #d97706; color: #92400e; }

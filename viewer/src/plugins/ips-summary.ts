@@ -1235,7 +1235,7 @@ const CSS = `
 .ips-jump-n { display: inline-block; padding: 0 6px; border-radius: var(--radius-pill); background: var(--bg-alt); color: var(--fg-2); font-family: var(--font-mono); font-size: 0.72rem; }
 .ips-term { font-weight: 650; color: var(--fg-1); }
 .ips-code { display: inline-block; font-size: 0.72rem; color: var(--fg-3); margin-top: 2px; }
-.ips-badge { display: inline-block; padding: 2px 8px; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; }
+.ips-badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: var(--fs-xs); font-weight: 700; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 .ips-b-high { background: #fef2f2; color: #991b1b; border: 1.5px solid #dc2626; }
 .ips-b-warn { background: #fffbeb; color: #92400e; border: 1px solid #d97706; }
 .ips-b-norm { background: #f0fdfa; color: #115e59; border: 1px solid #0f766e; }

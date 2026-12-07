@@ -1133,13 +1133,15 @@ mark.crypto-prefix {
 .crypto-badge {
   display: inline-flex;
   align-items: center;
-  padding: 0.05rem 0.45rem;
-  border-radius: var(--radius-pill);
+  padding: 0.1rem 0.5rem;
+  border-radius: 12px;
   font-size: 0.7rem;
   font-weight: 700;
-  line-height: 1.55;
+  line-height: 1.4;
   vertical-align: baseline;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 .crypto-badge-ok {
   background: #e1f4e9;

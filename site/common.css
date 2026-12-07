@@ -510,7 +510,7 @@ dl.facts dt, dl.facts dd { margin: 0; padding: var(--space-2) 0; border-top: 1px
 dl.facts dt { color: var(--fg-2); font-weight: 600; font-size: var(--fs-sm); }
 dl.facts dd { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 46rem) { dl.facts { grid-template-columns: minmax(0, 1fr); } dl.facts dd { border-top: 0; padding-top: 0; } }
-.tag { display: inline-flex; align-items: center; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); background: var(--surface-alt); color: var(--fg-2); font-size: var(--fs-xs); font-weight: 600; line-height: 1.6; white-space: nowrap; max-width: 100%; }
+.tag { display: inline-flex; align-items: center; flex-wrap: wrap; padding: 2px 9px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface-alt); color: var(--fg-2); font-size: var(--fs-xs); font-weight: 600; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 
 /* ---------- size bars: label and value on one line, the bar under them ---------- */
 ol.bars { list-style: none; margin: var(--space-3) 0; padding: 0; }
@@ -1043,9 +1043,9 @@ table.items td { overflow-wrap: anywhere; }
 }
 
 .treat {
-  display: inline-flex; align-items: center; padding: 2px 8px;
-  border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 700;
-  white-space: nowrap; border: 1px solid var(--border-strong);
+  display: inline-flex; align-items: center; padding: 2px 9px;
+  border-radius: 12px; font-size: var(--fs-xs); font-weight: 700; line-height: 1.35;
+  white-space: normal; overflow-wrap: anywhere; max-width: 100%; border: 1px solid var(--border-strong);
 }
 .treat-pos { background: #E6F6EC; border-color: #2A7B4F; color: #165232; }
 .treat-neu { background: var(--surface-alt); border-color: var(--border-strong); color: var(--fg-2); }
