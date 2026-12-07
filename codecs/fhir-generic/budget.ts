@@ -3,6 +3,7 @@
 
 import type { BudgetStep } from "../../src/budget.ts";
 import type { FhirBundle, FhirGenericInput } from "./model.d.ts";
+import { stripGeneratedNarrativesInPlace } from "./prepare.ts";
 
 function cloneInput(model: FhirGenericInput): FhirGenericInput {
   return structuredClone(model);
@@ -14,50 +15,6 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 
 function getBundle(model: FhirGenericInput): FhirBundle | undefined {
   return model.bundle;
-}
-
-function isGeneratedNarrative(val: unknown): boolean {
-  return isPlainObject(val) && val.status === "generated";
-}
-
-function stripGeneratedInSections(sections: unknown[]): number {
-  let count = 0;
-  for (const sec of sections) {
-    if (!isPlainObject(sec)) continue;
-    if (isGeneratedNarrative(sec.text)) {
-      delete sec.text;
-      count++;
-    }
-    if (Array.isArray(sec.section)) {
-      count += stripGeneratedInSections(sec.section);
-    }
-  }
-  return count;
-}
-
-function stripGeneratedInResource(res: unknown): number {
-  if (!isPlainObject(res)) return 0;
-  let count = 0;
-  if (isGeneratedNarrative(res.text)) {
-    delete res.text;
-    count++;
-  }
-  if (Array.isArray(res.contained)) {
-    for (const c of res.contained) {
-      count += stripGeneratedInResource(c);
-    }
-  }
-  if (res.resourceType === "Composition" && Array.isArray(res.section)) {
-    count += stripGeneratedInSections(res.section);
-  }
-  if (res.resourceType === "Bundle" && Array.isArray(res.entry)) {
-    for (const entry of res.entry) {
-      if (isPlainObject(entry) && entry.resource !== undefined) {
-        count += stripGeneratedInResource(entry.resource);
-      }
-    }
-  }
-  return count;
 }
 
 const SERVER_META_KEYS = ["versionId", "lastUpdated", "source"] as const;
@@ -100,7 +57,7 @@ export const BUDGET_STEPS: readonly BudgetStep<FhirGenericInput>[] = [
   {
     id: "strip-generated-narratives",
     label: "Strip generated XHTML narratives",
-    description: "Remove FHIR Narrative objects whose status is strictly 'generated' across Bundle.entry[].resource, contained resources, and Composition.section[] (never touching status 'additional' or 'extensions').",
+    description: "Remove auto-generated FHIR Narrative objects whose status is 'generated' or 'extensions' (per http://hl7.org/fhir/narrative-status) across Bundle.entry[].resource, contained resources, and Composition.section[] (never touching status 'additional' or unknown statuses).",
     lossKind: "lossless-semantic",
     clinicalRisk: "none",
     setsSubsetted: false,
@@ -110,7 +67,7 @@ export const BUDGET_STEPS: readonly BudgetStep<FhirGenericInput>[] = [
       if (!bundle) {
         return { model: next, changed: false, receipt: "No generated narratives present" };
       }
-      const removed = stripGeneratedInResource(bundle);
+      const removed = stripGeneratedNarrativesInPlace(bundle);
       if (removed === 0) {
         return { model: next, changed: false, receipt: "No generated narratives present" };
       }

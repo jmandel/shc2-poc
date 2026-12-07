@@ -209,6 +209,105 @@ describe("deep resource:# reference rewrite engine (prepareBundle)", () => {
     expect(bundle).not.toBe(ips);
     expect(JSON.stringify(bundle)).toBe(JSON.stringify(ips));
   });
+
+  test("stripGeneratedNarratives strips both status:'generated' and status:'extensions' while preserving 'additional', 'empty', and CodeableConcept.text", () => {
+    const rawBundle = {
+      resourceType: "Bundle",
+      type: "document",
+      entry: [
+        {
+          fullUrl: "https://ehr.example.org/fhir/Composition/c1",
+          resource: {
+            resourceType: "Composition",
+            id: "c1",
+            status: "final",
+            type: { text: "Patient summary" },
+            subject: { reference: "Patient/p1" },
+            text: { status: "generated", div: "<div>Generated composition narrative</div>" },
+            section: [
+              {
+                title: "Problems",
+                text: { status: "extensions", div: "<div>Generated from structured elements + extensions</div>" },
+                section: [
+                  {
+                    title: "Addendum",
+                    text: { status: "additional", div: "<div>Unrepresented clinician addendum</div>" },
+                  },
+                ],
+              },
+              {
+                title: "Empty",
+                text: { status: "empty", div: "<div/>" },
+              },
+            ],
+          },
+        },
+        {
+          fullUrl: "https://ehr.example.org/fhir/Patient/p1",
+          resource: {
+            resourceType: "Patient",
+            id: "p1",
+            text: { status: "extensions", div: "<div>Patient narrative with race/ethnicity extensions</div>" },
+            contained: [
+              {
+                resourceType: "Organization",
+                id: "org1",
+                text: { status: "generated", div: "<div>Generated org</div>" },
+                name: "Clinic",
+              },
+              {
+                resourceType: "Organization",
+                id: "org2",
+                text: { status: "additional", div: "<div>Manual org note</div>" },
+                name: "Hospital",
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    const snapshot = JSON.stringify(rawBundle);
+
+    // 1. Combined with default resource:# rewriting
+    const res = prepareBundle<Record<string, any>>(rawBundle, { stripGeneratedNarratives: true });
+    expect(JSON.stringify(rawBundle)).toBe(snapshot);
+    expect(res.stats.strippedNarratives).toBe(4);
+    expect(res.stats.rewrittenEntries).toBe(2);
+    expect(res.stats.rewrittenRefs).toBe(1);
+    expect(res.stats.savedBytes).toBeGreaterThan(200);
+
+    const comp = res.bundle.entry[0].resource;
+    const pat = res.bundle.entry[1].resource;
+    expect(comp.text).toBeUndefined();
+    expect(comp.section[0].text).toBeUndefined();
+    expect(comp.section[0].section[0].text.status).toBe("additional");
+    expect(comp.section[1].text.status).toBe("empty");
+    expect(comp.type.text).toBe("Patient summary");
+    expect(pat.text).toBeUndefined();
+    expect(pat.contained[0].text).toBeUndefined();
+    expect(pat.contained[1].text.status).toBe("additional");
+
+    // Idempotent on second call
+    const second = prepareBundle(res.bundle, { stripGeneratedNarratives: true });
+    expect(second.stats.strippedNarratives).toBe(0);
+    expect(second.stats.savedBytes).toBe(0);
+
+    // 2. With preserveIds: true, keeps original URLs/IDs while stripping generated + extensions narratives
+    const preserved = prepareBundle<Record<string, any>>(rawBundle, {
+      preserveIds: true,
+      stripGeneratedNarratives: true,
+    });
+    expect(preserved.stats.strippedNarratives).toBe(4);
+    expect(preserved.stats.rewrittenEntries).toBe(0);
+    expect(preserved.stats.strippedIds).toBe(0);
+    expect(preserved.stats.savedBytes).toBeGreaterThan(150);
+    expect(preserved.bundle.entry[0].fullUrl).toBe("https://ehr.example.org/fhir/Composition/c1");
+    expect(preserved.bundle.entry[0].resource.id).toBe("c1");
+    expect(preserved.bundle.entry[0].resource.text).toBeUndefined();
+    expect(preserved.bundle.entry[1].resource.text).toBeUndefined();
+    expect(preserved.bundle.entry[0].resource.section[0].section[0].text.status).toBe("additional");
+  });
 });
 
 describe("fhir-generic 6 showcase examples: Zstd+112K dict, raw_uncompressed, preserveIds, runCodec & runCodecIsolated", () => {

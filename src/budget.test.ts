@@ -5,9 +5,13 @@ import { join } from "node:path";
 import {
   applyBudgetSteps,
   BUDGET_LOSS_RANK,
+  BUDGET_RISK_RANK,
+  DEFAULT_RISK_BY_LOSS_KIND,
   evaluateBudgetSteps,
   fitToBudget,
   measureCardQrVersion,
+  orderBudgetStepsByRisk,
+  resolveStepClinicalRisk,
   type BudgetStep,
 } from "./budget.ts";
 import { pack } from "./card.ts";
@@ -433,6 +437,106 @@ describe("src/budget.ts core contract", () => {
     expect(overWithReserve.cardBytes).toBe(700);
     expect(overWithReserve.fits).toBe(false);
     expect(overWithReserve.qrVersion).toBeGreaterThan(25);
+  });
+
+  test("BUDGET_RISK_RANK, resolveStepClinicalRisk, orderBudgetStepsByRisk, and fitToBudget({ orderByRisk, maxClinicalRisk })", async () => {
+    expect(BUDGET_RISK_RANK).toEqual({ none: 0, low: 1, moderate: 2, high: 3 });
+    expect(DEFAULT_RISK_BY_LOSS_KIND).toEqual({
+      "lossless-semantic": "none",
+      "omission-only": "low",
+      "coarsening": "moderate",
+      "hybrid-offload": "high",
+    });
+
+    type ToyModel = { payload: number; applied: string[] };
+    const encodeToy = (m: ToyModel) => new Uint8Array(m.payload).fill(0x44);
+
+    const makeStep = (
+      id: string,
+      lossKind: BudgetStep<ToyModel>["lossKind"],
+      clinicalRisk: BudgetStep<ToyModel>["clinicalRisk"],
+      saveBytes: number,
+    ): BudgetStep<ToyModel> => ({
+      id,
+      label: id,
+      description: id,
+      lossKind,
+      ...(clinicalRisk !== undefined ? { clinicalRisk } : {}),
+      setsSubsetted: lossKind !== "lossless-semantic",
+      apply(m) {
+        if (m.applied.includes(id)) return { model: { ...m }, changed: false, receipt: "Already applied" };
+        return {
+          model: { payload: Math.max(50, m.payload - saveBytes), applied: [...m.applied, id] },
+          changed: true,
+          receipt: `Applied ${id}`,
+        };
+      },
+    });
+
+    const unordered: BudgetStep<ToyModel>[] = [
+      makeStep("high-risk-omission", "omission-only", "high", 600),
+      makeStep("moderate-default-coarsen", "coarsening", undefined, 300), // derives "moderate"
+      makeStep("low-coarsen", "coarsening", "low", 250),
+      makeStep("low-omission-a", "omission-only", undefined, 200), // derives "low"
+      makeStep("low-omission-b", "omission-only", "low", 200),
+      makeStep("lossless-default", "lossless-semantic", undefined, 100), // derives "none"
+    ];
+
+    expect(resolveStepClinicalRisk(unordered[5]!)).toBe("none");
+    expect(resolveStepClinicalRisk(unordered[3]!)).toBe("low");
+    expect(resolveStepClinicalRisk(unordered[1]!)).toBe("moderate");
+    expect(resolveStepClinicalRisk(unordered[0]!)).toBe("high");
+
+    const origOrderIds = unordered.map((s) => s.id);
+    const ordered = orderBudgetStepsByRisk(unordered);
+    // Input array must not be mutated
+    expect(unordered.map((s) => s.id)).toEqual(origOrderIds);
+    // Ordered by risk (none < low < moderate < high), then lossKind (lossless < omission < coarsening), then stable index
+    expect(ordered.map((s) => s.id)).toEqual([
+      "lossless-default",
+      "low-omission-a",
+      "low-omission-b",
+      "low-coarsen",
+      "moderate-default-coarsen",
+      "high-risk-omission",
+    ]);
+
+    // Real CGM_STEPS ordered by risk places low-risk quantization/15m before moderate-risk 7d window
+    expect(orderBudgetStepsByRisk(CGM_STEPS).map((s) => s.id)).toEqual([
+      "thin-14d-window",
+      "thin-tir-exact-step3",
+      "thin-15m-uniform",
+      "thin-7d-window",
+    ]);
+
+    // fitToBudget with orderByRisk: true picks lossless + low-risk steps instead of declared-first high-risk step
+    const fittedRiskOrdered = await fitToBudget({ payload: 1850, applied: [] }, unordered, encodeToy, {
+      targetQrVersion: 25,
+      orderByRisk: true,
+    });
+    expect(fittedRiskOrdered.fits).toBe(true);
+    expect(fittedRiskOrdered.appliedStepIds).toEqual([
+      "lossless-default",
+      "low-omission-a",
+      "low-omission-b",
+      "low-coarsen",
+    ]);
+    expect(fittedRiskOrdered.cardBytes).toBe(1100);
+
+    // fitToBudget with maxClinicalRisk: "low" never touches moderate or high risk steps
+    const cappedLow = await fitToBudget({ payload: 2100, applied: [] }, unordered, encodeToy, {
+      targetQrVersion: 25,
+      orderByRisk: true,
+      maxClinicalRisk: "low",
+    });
+    expect(cappedLow.fits).toBe(false);
+    expect(cappedLow.appliedStepIds).toEqual([
+      "lossless-default",
+      "low-omission-a",
+      "low-omission-b",
+      "low-coarsen",
+    ]);
+    expect(cappedLow.cardBytes).toBe(1350);
   });
 });
 
@@ -1287,7 +1391,7 @@ describe("codecs/fhir-generic/budget.ts", () => {
     await assertUniversalStepInvariants("fhir-generic", GENERIC_STEPS, shlinkOnly, encodeGenericCardBytes);
   });
 
-  test("strip-generated-narratives drops status:'generated' while strictly preserving status:'additional' and 'extensions'; strip-server-meta preserves profile/tag/security", async () => {
+  test("strip-generated-narratives drops status:'generated' and 'extensions' while strictly preserving status:'additional'; strip-server-meta preserves profile/tag/security", async () => {
     const bundle: FhirBundle = {
       resourceType: "Bundle",
       type: "document",
@@ -1367,15 +1471,15 @@ describe("codecs/fhir-generic/budget.ts", () => {
     const comp = finalBundle.entry[0]!.resource as any;
     const pat = finalBundle.entry[1]!.resource as any;
 
-    // Generated narratives stripped
+    // Auto-generated narratives (`generated` and `extensions`) stripped
     expect(comp.text).toBeUndefined();
     expect(comp.section[0].text).toBeUndefined();
+    expect(comp.section[1].text).toBeUndefined();
     expect(pat.contained[0].text).toBeUndefined();
 
-    // Non-generated narratives and CodeableConcept.text strictly preserved
+    // Non-generated narratives (`additional`) and CodeableConcept.text strictly preserved
     expect(comp.type.text).toBe("Patient summary");
     expect(comp.section[0].section[0].text.status).toBe("additional");
-    expect(comp.section[1].text.status).toBe("extensions");
     expect(pat.text.status).toBe("additional");
 
     // Server meta stripped; profile/tag/security preserved; empty meta objects removed

@@ -24,7 +24,23 @@ export const BUDGET_LOSS_RANK: Record<BudgetLossKind, number> = {
 };
 
 /** Clinical risk classification for applying a budget step. */
-export type BudgetClinicalRisk = "none" | "low" | "moderate";
+export type BudgetClinicalRisk = "none" | "low" | "moderate" | "high";
+
+/** Ordering rank from lowest clinical risk (`0`) to highest clinical risk (`3`). */
+export const BUDGET_RISK_RANK: Record<BudgetClinicalRisk, number> = {
+  none: 0,
+  low: 1,
+  moderate: 2,
+  high: 3,
+};
+
+/** Default clinical risk derived from `BudgetLossKind` when a step omits `clinicalRisk`. */
+export const DEFAULT_RISK_BY_LOSS_KIND: Record<BudgetLossKind, BudgetClinicalRisk> = {
+  "lossless-semantic": "none",
+  "omission-only": "low",
+  "coarsening": "moderate",
+  "hybrid-offload": "high",
+};
 
 /** Result returned by a single pure, idempotent `BudgetStep.apply(model)` call. */
 export interface BudgetStepResult<M> {
@@ -39,9 +55,42 @@ export interface BudgetStep<M> {
   label: string;
   description: string;
   lossKind: BudgetLossKind;
-  clinicalRisk: BudgetClinicalRisk;
+  clinicalRisk?: BudgetClinicalRisk;
   setsSubsetted: boolean;
   apply(model: M): BudgetStepResult<M>;
+}
+
+/**
+ * Resolves the effective clinical risk for a budget step, falling back cleanly
+ * to `DEFAULT_RISK_BY_LOSS_KIND[step.lossKind]` when `clinicalRisk` is omitted.
+ */
+export function resolveStepClinicalRisk(
+  step: Pick<BudgetStep<unknown>, "lossKind" | "clinicalRisk">,
+): BudgetClinicalRisk {
+  return step.clinicalRisk ?? DEFAULT_RISK_BY_LOSS_KIND[step.lossKind];
+}
+
+/**
+ * Returns a new array of budget steps stably ordered from lowest to highest clinical risk:
+ * 1. `BUDGET_RISK_RANK[resolveStepClinicalRisk(step)]` (`none` < `low` < `moderate` < `high`)
+ * 2. `BUDGET_LOSS_RANK[step.lossKind]` (`lossless-semantic` < `omission-only` < `coarsening` < `hybrid-offload`)
+ * 3. Original declared order (stable tie-breaker)
+ *
+ * Never mutates the input array.
+ */
+export function orderBudgetStepsByRisk<M>(steps: readonly BudgetStep<M>[]): BudgetStep<M>[] {
+  return steps
+    .map((step, index) => ({ step, index }))
+    .sort((a, b) => {
+      const riskDiff =
+        BUDGET_RISK_RANK[resolveStepClinicalRisk(a.step)] -
+        BUDGET_RISK_RANK[resolveStepClinicalRisk(b.step)];
+      if (riskDiff !== 0) return riskDiff;
+      const lossDiff = BUDGET_LOSS_RANK[a.step.lossKind] - BUDGET_LOSS_RANK[b.step.lossKind];
+      if (lossDiff !== 0) return lossDiff;
+      return a.index - b.index;
+    })
+    .map((item) => item.step);
 }
 
 /** Exact packed-card and QR-version measurement for a model state. */
@@ -79,10 +128,20 @@ export interface BudgetOptions {
   ecLevel?: QrEcLevel;
 }
 
-/** Options for `fitToBudget`, adding a maximum permitted `BudgetLossKind`. */
+/** Options for `fitToBudget`, adding loss-kind, risk-ordering, and clinical-risk ceiling controls. */
 export interface FitToBudgetOptions extends BudgetOptions {
   /** Most invasive `BudgetLossKind` allowed (default `"coarsening"`). */
   maxLossKind?: BudgetLossKind;
+  /**
+   * When `true`, stably orders candidate steps by clinical risk (`orderBudgetStepsByRisk`)
+   * before applying them. Default `false` (preserves caller's declared step order).
+   */
+  orderByRisk?: boolean;
+  /**
+   * Optional maximum permitted `BudgetClinicalRisk` (`"none" | "low" | "moderate" | "high"`).
+   * Steps whose effective clinical risk exceeds this ceiling are skipped.
+   */
+  maxClinicalRisk?: BudgetClinicalRisk;
 }
 
 /** One entry in the `individual` or `cumulative` tables from `evaluateBudgetSteps`. */
@@ -281,6 +340,9 @@ export async function fitToBudget<M>(
   const resolved = resolveBudgetOpts(opts);
   const maxLossKind = opts?.maxLossKind ?? DEFAULT_MAX_LOSS_KIND;
   const maxRank = BUDGET_LOSS_RANK[maxLossKind];
+  const maxRiskRank =
+    opts?.maxClinicalRisk !== undefined ? BUDGET_RISK_RANK[opts.maxClinicalRisk] : BUDGET_RISK_RANK.high;
+  const candidateSteps = opts?.orderByRisk ? orderBudgetStepsByRisk(steps) : steps;
 
   const originalEncoded = await encodeCardBytes(model);
   const original = makeMeasurement(model, originalEncoded, [], [], false, resolved);
@@ -294,8 +356,11 @@ export async function fitToBudget<M>(
   let subsetted = false;
   let best = original;
 
-  for (const step of steps) {
+  for (const step of candidateSteps) {
     if (BUDGET_LOSS_RANK[step.lossKind] > maxRank) {
+      continue;
+    }
+    if (BUDGET_RISK_RANK[resolveStepClinicalRisk(step)] > maxRiskRank) {
       continue;
     }
     const res = step.apply(currentModel);

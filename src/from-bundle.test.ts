@@ -3,14 +3,19 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   analyzeTimestampOffsets,
+  AUTO_GENERATED_NARRATIVE_STATUSES,
   buildBundleRefMap,
   checkExactStatus,
   checkResourceNarrative,
   checkResourceSubject,
+  checkSafetyExtensions,
+  DEFAULT_SAFETY_CRITICAL_EXTENSION_URLS,
+  FromBundleSafetyError,
   parseFhirTimestamp,
   recordStructuralMeta,
   validateQuantity,
   validateSinglePatientScope,
+  verifyDerivedSummary,
   type FromBundleIgnoredItem,
   type FromBundleUnmappedItem,
 } from "./from-bundle.ts";
@@ -288,9 +293,13 @@ describe("shared from-bundle helpers", () => {
     expect((contained?.resource.code as { text?: string })?.text).toBe("Aspirin");
   });
 
-  test("checkResourceNarrative routes generated/empty to structuralIgnored and additional/extensions to clinicalUnmapped", () => {
+  test("checkResourceNarrative routes generated/extensions/empty to structuralIgnored and additional/unknown to clinicalUnmapped", () => {
     const unmapped: FromBundleUnmappedItem[] = [];
     const ignored: FromBundleIgnoredItem[] = [];
+
+    expect(AUTO_GENERATED_NARRATIVE_STATUSES.has("generated")).toBe(true);
+    expect(AUTO_GENERATED_NARRATIVE_STATUSES.has("extensions")).toBe(true);
+    expect(AUTO_GENERATED_NARRATIVE_STATUSES.has("additional")).toBe(false);
 
     checkResourceNarrative(
       {
@@ -325,20 +334,281 @@ describe("shared from-bundle helpers", () => {
     checkResourceNarrative(
       {
         resourceType: "AllergyIntolerance",
-        text: { status: "extensions", div: "<div>Extra reaction detail in narrative</div>" },
+        text: { status: "extensions", div: "<div>Auto-generated from elements and extensions</div>" },
       },
       3,
       unmapped,
       ignored,
     );
+    checkResourceNarrative(
+      {
+        resourceType: "Observation",
+        text: { status: "custom-unknown", div: "<div>Custom vendor narrative prose</div>" },
+      },
+      4,
+      unmapped,
+      ignored,
+    );
 
-    expect(ignored.length).toBe(2);
+    expect(ignored.length).toBe(3);
     expect(ignored[0]!.reason).toContain("Generated narrative ignored");
+    expect(ignored[1]!.reason).toContain("Empty narrative ignored");
+    expect(ignored[2]!.entryIndex).toBe(3);
+    expect(ignored[2]!.reason).toContain("status: extensions");
+
     expect(unmapped.length).toBe(2);
     expect(unmapped[0]!.entryIndex).toBe(2);
     expect(unmapped[0]!.reason).toContain("status: additional");
     expect(unmapped[0]!.summary).toContain("Clinician addendum: monitor closely after travel.");
-    expect(unmapped[1]!.reason).toContain("status: extensions");
+    expect(unmapped[1]!.entryIndex).toBe(4);
+    expect(unmapped[1]!.reason).toContain("status: custom-unknown");
+  });
+
+  test("checkSafetyExtensions fails closed on root/nested modifierExtension and default safety-critical extensions, and honors supportedExtensionUrls", () => {
+    expect(
+      DEFAULT_SAFETY_CRITICAL_EXTENSION_URLS.has(
+        "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-document-revoke-status",
+      ),
+    ).toBe(true);
+    expect(
+      DEFAULT_SAFETY_CRITICAL_EXTENSION_URLS.has(
+        "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-enclosedPrecondition-extension",
+      ),
+    ).toBe(true);
+    expect(
+      DEFAULT_SAFETY_CRITICAL_EXTENSION_URLS.has(
+        "http://hl7.org/fhir/StructureDefinition/allergyintolerance-certainty",
+      ),
+    ).toBe(true);
+
+    // 1. Safe resource with benign standard extensions passes
+    const benign = {
+      resourceType: "Patient",
+      extension: [
+        { url: "http://hl7.org/fhir/StructureDefinition/narrativeLink", valueUrl: "urn:uuid:1#p" },
+        { url: "http://hl7.org/fhir/StructureDefinition/data-absent-reason", valueCode: "unknown" },
+      ],
+    };
+    const benignSnap = JSON.stringify(benign);
+    const benignRes = checkSafetyExtensions(benign, { codecName: "test-codec", entryIndex: 0 });
+    expect(benignRes).toEqual({ safe: true, safetyBlocked: false, findings: [] });
+    expect(JSON.stringify(benign)).toBe(benignSnap);
+
+    // 2. Root modifierExtension throws FromBundleSafetyError by default
+    const withRootMod = {
+      resourceType: "ServiceRequest",
+      status: "active",
+      modifierExtension: [
+        { url: "http://example.org/fhir/StructureDefinition/negated-order", valueBoolean: true },
+      ],
+    };
+    let caught: unknown;
+    try {
+      checkSafetyExtensions(withRootMod, { codecName: "adi-polst", entryIndex: 2 });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(FromBundleSafetyError);
+    const safetyErr = caught as FromBundleSafetyError;
+    expect(safetyErr.codecName).toBe("adi-polst");
+    expect(safetyErr.findings).toHaveLength(1);
+    expect(safetyErr.findings[0]).toMatchObject({
+      kind: "modifierExtension",
+      resourceType: "ServiceRequest",
+      entryIndex: 2,
+      path: "modifierExtension[0]",
+      url: "http://example.org/fhir/StructureDefinition/negated-order",
+    });
+
+    // 3. Nested modifierExtension (BackboneElement, primitive _field, contained, sub-extension) + safety-critical extensions
+    const nestedBundle = {
+      resourceType: "Bundle",
+      type: "document",
+      entry: [
+        {
+          fullUrl: "urn:uuid:comp-1",
+          modifierExtension: [{ url: "http://example.org/entry-mod", valueBoolean: true }],
+          resource: {
+            resourceType: "Composition",
+            status: "final",
+            extension: [
+              {
+                url: "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-document-revoke-status",
+                valueCodeableConcept: { text: "Revoked" },
+              },
+            ],
+            section: [
+              {
+                modifierExtension: [{ url: "http://example.org/section-mod", valueBoolean: true }],
+              },
+            ],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:allergy-1",
+          resource: {
+            resourceType: "AllergyIntolerance",
+            _clinicalStatus: {
+              modifierExtension: [{ url: "http://example.org/prim-mod", valueBoolean: true }],
+            },
+            reaction: [
+              {
+                extension: [
+                  {
+                    url: "http://hl7.org/fhir/StructureDefinition/allergyintolerance-certainty",
+                    valueCode: "unlikely",
+                  },
+                ],
+              },
+            ],
+            contained: [
+              {
+                resourceType: "Consent",
+                id: "c1",
+                provision: {
+                  extension: [
+                    {
+                      url: "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-enclosedPrecondition-extension",
+                      valueString: "Only if terminal",
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    const unmapped: FromBundleUnmappedItem[] = [];
+    const nonThrow = checkSafetyExtensions(nestedBundle, {
+      throwOnBlock: false,
+      clinicalUnmapped: unmapped,
+    });
+    expect(nonThrow.safe).toBe(false);
+    expect(nonThrow.safetyBlocked).toBe(true);
+    expect(nonThrow.findings).toHaveLength(6);
+    expect(unmapped).toHaveLength(6);
+    expect(nonThrow.findings.some((f) => f.resourceType === "Bundle" && f.path === "entry[0].modifierExtension[0]")).toBe(true);
+    expect(nonThrow.findings.some((f) => f.resourceType === "Composition" && f.entryIndex === 0 && f.kind === "safety-extension")).toBe(true);
+    expect(nonThrow.findings.some((f) => f.resourceType === "Composition" && f.path === "section[0].modifierExtension[0]")).toBe(true);
+    expect(nonThrow.findings.some((f) => f.resourceType === "AllergyIntolerance" && f.path === "_clinicalStatus.modifierExtension[0]")).toBe(true);
+    expect(nonThrow.findings.some((f) => f.resourceType === "AllergyIntolerance" && f.path === "reaction[0].extension[0]")).toBe(true);
+    expect(nonThrow.findings.some((f) => f.resourceType === "Consent" && f.path === "contained[0].provision.extension[0]")).toBe(true);
+
+    // 4. supportedExtensionUrls explicitly permits handled modifier/safety extensions
+    const handledRevoke = {
+      resourceType: "Composition",
+      extension: [
+        {
+          url: "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-document-revoke-status",
+          valueCode: "active",
+        },
+      ],
+      modifierExtension: [
+        { url: "http://example.org/supported-mod", valueBoolean: false },
+      ],
+    };
+    const allowed = checkSafetyExtensions(handledRevoke, {
+      supportedExtensionUrls: [
+        "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-document-revoke-status",
+        "http://example.org/supported-mod",
+      ],
+    });
+    expect(allowed.safe).toBe(true);
+    expect(allowed.safetyBlocked).toBe(false);
+
+    // 5. additionalSafetyExtensionUrls and cyclic-object safety
+    const customExtRes: Record<string, unknown> = {
+      resourceType: "Observation",
+      extension: [{ url: "http://example.org/custom-safety", valueBoolean: true }],
+    };
+    customExtRes.self = customExtRes;
+    const customCheck = checkSafetyExtensions(customExtRes, {
+      additionalSafetyExtensionUrls: ["http://example.org/custom-safety"],
+      throwOnBlock: false,
+    });
+    expect(customCheck.safetyBlocked).toBe(true);
+    expect(customCheck.findings).toHaveLength(1);
+    expect(customCheck.findings[0]!.url).toBe("http://example.org/custom-safety");
+
+    // 6. Malformed modifierExtension (missing URL) fails closed
+    const urlLessMod = { resourceType: "Observation", modifierExtension: [{ valueBoolean: true }] };
+    expect(() => checkSafetyExtensions(urlLessMod)).toThrow(FromBundleSafetyError);
+  });
+
+  test("verifyDerivedSummary passes within tolerance and records discrepancies or missing computed stats in clinicalUnmapped", () => {
+    // 1. Consistent within tolerance (including IEEE-754 boundary |6.9 - 6.7| with tol 0.2)
+    const okUnmapped: FromBundleUnmappedItem[] = [];
+    const okRes = verifyDerivedSummary({
+      sourceMetrics: { meanGlucoseMgDl: 143, gmiPct: 6.9, cvPct: 32.0, unusedMetric: undefined },
+      computedMetrics: { meanGlucoseMgDl: 142, gmiPct: 6.7, cvPct: 31.4 },
+      tolerance: { meanGlucoseMgDl: 2, gmiPct: 0.2, cvPct: 1.0 },
+      resourceType: "Observation",
+      entryIndex: 5,
+      clinicalUnmapped: okUnmapped,
+    });
+    expect(okRes.consistent).toBe(true);
+    expect(okRes.checkedMetrics).toEqual(["meanGlucoseMgDl", "gmiPct", "cvPct"]);
+    expect(okRes.discrepancies).toEqual([]);
+    expect(okUnmapped).toEqual([]);
+
+    // 2. Detects both numeric drift beyond tolerance and missing re-synthesized metric
+    const diffUnmapped: FromBundleUnmappedItem[] = [];
+    const diffRes = verifyDerivedSummary({
+      sourceMetrics: { meanSystolicMmHg: 148, meanDiastolicMmHg: 84, pulsePressureMmHg: 64 },
+      computedMetrics: { meanSystolicMmHg: 132, meanDiastolicMmHg: 83, pulsePressureMmHg: undefined },
+      tolerance: { meanSystolicMmHg: 2, default: 1.5 },
+      labels: { meanSystolicMmHg: "Average Systolic BP", pulsePressureMmHg: "Average Pulse Pressure" },
+      units: { meanSystolicMmHg: "mmHg", meanDiastolicMmHg: "mmHg", pulsePressureMmHg: "mmHg" },
+      resourceType: "Observation",
+      entryIndex: 1,
+      entryIndices: { pulsePressureMmHg: 9 },
+      clinicalUnmapped: diffUnmapped,
+    });
+    expect(diffRes.consistent).toBe(false);
+    expect(diffRes.checkedMetrics).toEqual(["meanSystolicMmHg", "meanDiastolicMmHg", "pulsePressureMmHg"]);
+    expect(diffRes.discrepancies).toHaveLength(2);
+    expect(diffRes.discrepancies[0]).toMatchObject({
+      metric: "meanSystolicMmHg",
+      sourceValue: 148,
+      computedValue: 132,
+      delta: 16,
+      tolerance: 2,
+    });
+    expect(diffRes.discrepancies[1]).toMatchObject({
+      metric: "pulsePressureMmHg",
+      sourceValue: 64,
+      tolerance: 1.5,
+    });
+    expect(diffRes.discrepancies[1]!.computedValue).toBeUndefined();
+
+    expect(diffUnmapped).toHaveLength(2);
+    expect(diffUnmapped[0]).toMatchObject({
+      entryIndex: 1,
+      resourceType: "Observation",
+      path: "derivedSummary.meanSystolicMmHg",
+    });
+    expect(diffUnmapped[0]!.reason).toContain("Average Systolic BP");
+    expect(diffUnmapped[0]!.summary).toContain("148 mmHg");
+    expect(diffUnmapped[0]!.summary).toContain("132 mmHg");
+    expect(diffUnmapped[1]).toMatchObject({
+      entryIndex: 9,
+      resourceType: "Observation",
+      path: "derivedSummary.pulsePressureMmHg",
+    });
+    expect(diffUnmapped[1]!.reason).toContain("could not be re-synthesized");
+
+    // 3. Rejects negative tolerance
+    expect(() =>
+      verifyDerivedSummary({
+        sourceMetrics: { a: 1 },
+        computedMetrics: { a: 1 },
+        tolerance: -1,
+        resourceType: "Observation",
+        clinicalUnmapped: [],
+      }),
+    ).toThrow(RangeError);
   });
 
   test("recordStructuralMeta records meta fields and narrativeLink extension", () => {
@@ -1370,8 +1640,9 @@ describe("ips-full fromBundle processor", () => {
     expect(alerts[0]?.code.coding?.[0]?.code).toBe("718530001");
     expect(alerts[0]?.period).toEqual({ start: "2024-06-12" });
 
-    // Both `extensions` and `additional` narratives flagged in clinicalUnmapped
-    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Composition" && u.reason.includes("status: extensions"))).toBe(true);
+    // `extensions` narrative routes to structuralIgnored (auto-generated per FHIR narrative-status); `additional` narrative flagged in clinicalUnmapped
+    expect(res.structuralIgnored.some((i) => i.resourceType === "Composition" && i.reason.includes("status: extensions"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Composition" && u.path === "text")).toBe(false);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationRequest" && u.reason.includes("status: additional"))).toBe(true);
 
     // All 4 unsupported resources caught cleanly in clinicalUnmapped

@@ -90,6 +90,27 @@ const TEXT_ENCODER = new TextEncoder();
 export const CODEC_PROVENANCE_SYSTEM = "https://lab.smarthealth.cards/CodeSystem/codec-provenance";
 export const NARRATIVE_LINK_EXT_URL = "http://hl7.org/fhir/StructureDefinition/narrativeLink";
 
+/**
+ * Official HL7 FHIR narrative statuses (`http://hl7.org/fhir/narrative-status`, R4 & R5)
+ * whose XHTML is entirely auto-generated from structured elements (+ extensions) and carries
+ * no unrepresented clinician prose.
+ */
+export const AUTO_GENERATED_NARRATIVE_STATUSES: ReadonlySet<string> = new Set(["generated", "extensions"]);
+
+/**
+ * Default set of safety-critical FHIR extension URLs whose silent omission would alter,
+ * negate, qualify, or revoke clinical meaning (checked fail-closed by `checkSafetyExtensions`).
+ */
+export const DEFAULT_SAFETY_CRITICAL_EXTENSION_URLS: ReadonlySet<string> = new Set([
+  "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-document-revoke-status",
+  "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-enclosedPrecondition-extension",
+  "http://hl7.org/fhir/StructureDefinition/allergyintolerance-certainty",
+  "http://hl7.org/fhir/StructureDefinition/allergyintolerance-reasonRefuted",
+  "http://hl7.org/fhir/StructureDefinition/request-doNotPerform",
+  "http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-notDone",
+  "http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-notDoneReason",
+]);
+
 /** Clinical resource types whose subject/patient ownership is verified by single-patient domain codecs. */
 export const CLINICAL_SUBJECT_RESOURCE_TYPES: ReadonlySet<string> = new Set([
   "Observation",
@@ -309,9 +330,10 @@ export function buildBundleRefMap(bundle: unknown): BundleRefMap {
 }
 
 /**
- * Inspects a FHIR Narrative object (`{ status?, div? }`) and classifies it:
- * - `status: "generated"` or `"empty"` -> `structuralIgnored`
- * - `status: "additional"`, `"extensions"`, or missing/unknown status with non-empty text -> `clinicalUnmapped`
+ * Inspects a FHIR Narrative object (`{ status?, div? }`) per official
+ * `http://hl7.org/fhir/narrative-status` (R4 & R5) and classifies it:
+ * - `status: "generated"`, `"extensions"`, or `"empty"` -> `structuralIgnored`
+ * - `status: "additional"` or missing/unknown status with non-empty text -> `clinicalUnmapped`
  */
 export function checkNarrativeObject(
   narrative: unknown,
@@ -326,7 +348,7 @@ export function checkNarrativeObject(
   if (!rawDiv) return;
 
   const status = typeof narrative.status === "string" ? narrative.status.trim() : "";
-  if (status === "generated" || status === "empty") {
+  if (AUTO_GENERATED_NARRATIVE_STATUSES.has(status) || status === "empty") {
     structuralIgnored.push({
       ...(entryIndex !== undefined && entryIndex >= 0 ? { entryIndex } : {}),
       resourceType,
@@ -334,7 +356,9 @@ export function checkNarrativeObject(
       reason:
         status === "empty"
           ? "Empty narrative ignored (re-synthesized by viewer)"
-          : "Generated narrative ignored (re-synthesized by viewer)",
+          : status === "extensions"
+            ? "Extension-generated narrative ignored (status: extensions; derived from structured elements and extensions)"
+            : "Generated narrative ignored (re-synthesized by viewer)",
     });
     return;
   }
@@ -351,8 +375,8 @@ export function checkNarrativeObject(
 }
 
 /**
- * Checks `res.text` on a FHIR resource and routes generated/empty narratives to
- * `structuralIgnored[]` and `additional`/`extensions`/unspecified narratives to `clinicalUnmapped[]`.
+ * Checks `res.text` on a FHIR resource and routes `generated`/`extensions`/`empty` narratives to
+ * `structuralIgnored[]` and `additional`/unspecified/unknown narratives to `clinicalUnmapped[]`.
  */
 export function checkResourceNarrative(
   res: FhirResource,
@@ -1377,4 +1401,434 @@ export function checkExactStatus(
     summary: summarizeResource(res),
   });
   return false;
+}
+
+/** Single unrepresented `modifierExtension` or safety-critical extension finding. */
+export interface SafetyExtensionFinding {
+  kind: "modifierExtension" | "safety-extension";
+  resourceType: string;
+  entryIndex?: number;
+  path: string;
+  url?: string;
+  reason: string;
+}
+
+/** Structured result returned by `checkSafetyExtensions`. */
+export interface SafetyExtensionCheckResult {
+  safe: boolean;
+  safetyBlocked: boolean;
+  findings: SafetyExtensionFinding[];
+}
+
+/**
+ * Fail-closed safety error thrown by `checkSafetyExtensions` when an unrepresented
+ * FHIR `modifierExtension` or safety-critical extension (e.g. revocation, precondition,
+ * negation, or allergy certainty) would otherwise be silently dropped during projection.
+ */
+export class FromBundleSafetyError extends Error {
+  readonly codecName?: string;
+  readonly findings: readonly SafetyExtensionFinding[];
+
+  constructor(
+    message: string,
+    findings: readonly SafetyExtensionFinding[],
+    codecName?: string,
+  ) {
+    super(message);
+    this.name = "FromBundleSafetyError";
+    this.findings = findings;
+    this.codecName = codecName;
+  }
+}
+
+/** Options controlling `checkSafetyExtensions`. */
+export interface CheckSafetyExtensionsOptions {
+  /** Optional codec name included in error messages and `FromBundleSafetyError.codecName`. */
+  codecName?: string;
+  /** Optional zero-based Bundle entry index for findings on a single resource. */
+  entryIndex?: number;
+  /**
+   * Extension URLs explicitly handled and faithfully represented by the calling codec.
+   * Matching `modifierExtension` or safety-critical `extension` URLs are allowed through.
+   */
+  supportedExtensionUrls?: ReadonlySet<string> | readonly string[];
+  /**
+   * Override the set of safety-critical `extension` URLs that fail closed when unrepresented.
+   * Defaults to `DEFAULT_SAFETY_CRITICAL_EXTENSION_URLS`.
+   */
+  safetyCriticalExtensionUrls?: ReadonlySet<string> | readonly string[];
+  /**
+   * Additional safety-critical `extension` URLs merged on top of `safetyCriticalExtensionUrls`.
+   */
+  additionalSafetyExtensionUrls?: ReadonlySet<string> | readonly string[];
+  /**
+   * When `true` (default), throws `FromBundleSafetyError` on any safety finding.
+   * When `false`, returns `{ safe: false, safetyBlocked: true, findings }` without throwing.
+   */
+  throwOnBlock?: boolean;
+  /**
+   * Optional `clinicalUnmapped[]` sink to also record each safety finding (useful with `throwOnBlock: false`).
+   */
+  clinicalUnmapped?: FromBundleUnmappedItem[];
+}
+
+function toUrlSet(urls?: ReadonlySet<string> | readonly string[]): Set<string> {
+  if (!urls) return new Set<string>();
+  const out = new Set<string>();
+  for (const u of urls) {
+    const trimmed = u.trim();
+    if (trimmed) out.add(trimmed);
+  }
+  return out;
+}
+
+/**
+ * Fail-closed safety gate inspecting a FHIR resource (or entire FHIR `Bundle`) for:
+ * 1. Any `modifierExtension` anywhere in the resource tree (root, nested BackboneElements,
+ *    contained resources, primitive extensions, or nested sub-extensions) whose `url` is not
+ *    explicitly listed in `opts.supportedExtensionUrls`.
+ * 2. Any `extension` anywhere in the resource tree whose `url` is in the safety-critical set
+ *    (defaulting to `DEFAULT_SAFETY_CRITICAL_EXTENSION_URLS` plus `additionalSafetyExtensionUrls`)
+ *    and not listed in `opts.supportedExtensionUrls`.
+ *
+ * Throws `FromBundleSafetyError` by default (`throwOnBlock !== false`), or returns structured
+ * findings `{ safe, safetyBlocked, findings }` when `throwOnBlock: false`. Never mutates input.
+ */
+export function checkSafetyExtensions(
+  resource: unknown,
+  opts?: CheckSafetyExtensionsOptions,
+): SafetyExtensionCheckResult {
+  if (!isRecord(resource)) {
+    return { safe: true, safetyBlocked: false, findings: [] };
+  }
+
+  const supportedUrls = toUrlSet(opts?.supportedExtensionUrls);
+  const safetyUrls = opts?.safetyCriticalExtensionUrls
+    ? toUrlSet(opts.safetyCriticalExtensionUrls)
+    : new Set<string>(DEFAULT_SAFETY_CRITICAL_EXTENSION_URLS);
+  if (opts?.additionalSafetyExtensionUrls) {
+    for (const u of opts.additionalSafetyExtensionUrls) {
+      const trimmed = u.trim();
+      if (trimmed) safetyUrls.add(trimmed);
+    }
+  }
+
+  const findings: SafetyExtensionFinding[] = [];
+  const visited = new WeakSet<object>();
+
+  const rootResourceType =
+    typeof resource.resourceType === "string" && resource.resourceType.trim()
+      ? resource.resourceType.trim()
+      : "Resource";
+
+  const walk = (
+    node: unknown,
+    path: string,
+    currentResourceType: string,
+    currentEntryIndex: number | undefined,
+  ): void => {
+    if (!node || typeof node !== "object") return;
+    if (visited.has(node)) return;
+    visited.add(node);
+
+    if (Array.isArray(node)) {
+      for (let i = 0; i < node.length; i++) {
+        walk(node[i], `${path}[${i}]`, currentResourceType, currentEntryIndex);
+      }
+      return;
+    }
+
+    const obj = node as Record<string, unknown>;
+
+    // 1. Inspect `modifierExtension` (fail closed on any unrepresented or malformed entry).
+    if ("modifierExtension" in obj && obj.modifierExtension !== undefined && obj.modifierExtension !== null) {
+      const modPath = path ? `${path}.modifierExtension` : "modifierExtension";
+      if (!Array.isArray(obj.modifierExtension)) {
+        findings.push({
+          kind: "modifierExtension",
+          resourceType: currentResourceType,
+          ...(currentEntryIndex !== undefined && currentEntryIndex >= 0 ? { entryIndex: currentEntryIndex } : {}),
+          path: modPath,
+          reason: `Malformed modifierExtension on ${currentResourceType} at ${modPath} cannot be safely ignored`,
+        });
+      } else {
+        for (let i = 0; i < obj.modifierExtension.length; i++) {
+          const item = obj.modifierExtension[i];
+          const itemPath = `${modPath}[${i}]`;
+          const url = isRecord(item) && typeof item.url === "string" ? item.url.trim() : "";
+          if (!url || !supportedUrls.has(url)) {
+            findings.push({
+              kind: "modifierExtension",
+              resourceType: currentResourceType,
+              ...(currentEntryIndex !== undefined && currentEntryIndex >= 0 ? { entryIndex: currentEntryIndex } : {}),
+              path: itemPath,
+              ...(url ? { url } : {}),
+              reason: url
+                ? `Unrepresented FHIR modifierExtension "${url}" cannot be safely ignored`
+                : `Unrepresented FHIR modifierExtension (missing url) at ${itemPath} cannot be safely ignored`,
+            });
+          }
+          // Recurse into modifierExtension object to catch nested modifierExtension / safety sub-extensions.
+          walk(item, itemPath, currentResourceType, currentEntryIndex);
+        }
+      }
+    }
+
+    // 2. Inspect `extension` against safety-critical URLs.
+    if (Array.isArray(obj.extension)) {
+      const extPath = path ? `${path}.extension` : "extension";
+      for (let i = 0; i < obj.extension.length; i++) {
+        const item = obj.extension[i];
+        const itemPath = `${extPath}[${i}]`;
+        const url = isRecord(item) && typeof item.url === "string" ? item.url.trim() : "";
+        if (url && safetyUrls.has(url) && !supportedUrls.has(url)) {
+          findings.push({
+            kind: "safety-extension",
+            resourceType: currentResourceType,
+            ...(currentEntryIndex !== undefined && currentEntryIndex >= 0 ? { entryIndex: currentEntryIndex } : {}),
+            path: itemPath,
+            url,
+            reason: `Unrepresented safety-critical extension "${url}" cannot be safely ignored`,
+          });
+        }
+        walk(item, itemPath, currentResourceType, currentEntryIndex);
+      }
+    }
+
+    // 3. Recurse into all other child fields (handling Bundle.entry[] and contained[] context cleanly).
+    for (const key of Object.keys(obj)) {
+      if (key === "modifierExtension" || key === "extension") continue;
+      const val = obj[key];
+      if (!val || typeof val !== "object") continue;
+
+      if (key === "entry" && currentResourceType === "Bundle" && path === "" && Array.isArray(val)) {
+        for (let i = 0; i < val.length; i++) {
+          const entryObj = val[i];
+          if (!isRecord(entryObj) || visited.has(entryObj)) continue;
+          visited.add(entryObj);
+          // Check Bundle.entry[i] itself (e.g. entry.modifierExtension) and its nested resource.
+          const entryRes = isRecord(entryObj.resource) ? entryObj.resource : undefined;
+          const entryResType =
+            entryRes && typeof entryRes.resourceType === "string" && entryRes.resourceType.trim()
+              ? entryRes.resourceType.trim()
+              : currentResourceType;
+          for (const ek of Object.keys(entryObj)) {
+            if (ek === "resource") {
+              if (entryRes) {
+                walk(entryRes, "", entryResType, i);
+              }
+            } else if (ek === "modifierExtension" || ek === "extension") {
+              // Walk only that field on entryObj via a focused wrapper check below.
+              walk({ [ek]: entryObj[ek] }, `entry[${i}]`, "Bundle", i);
+            } else {
+              walk(entryObj[ek], `entry[${i}].${ek}`, "Bundle", i);
+            }
+          }
+        }
+        continue;
+      }
+
+      if (key === "contained" && Array.isArray(val)) {
+        for (let i = 0; i < val.length; i++) {
+          const containedRes = val[i];
+          const containedType =
+            isRecord(containedRes) && typeof containedRes.resourceType === "string" && containedRes.resourceType.trim()
+              ? containedRes.resourceType.trim()
+              : currentResourceType;
+          const childPath = path ? `${path}.contained[${i}]` : `contained[${i}]`;
+          walk(containedRes, childPath, containedType, currentEntryIndex);
+        }
+        continue;
+      }
+
+      const childPath = path ? `${path}.${key}` : key;
+      walk(val, childPath, currentResourceType, currentEntryIndex);
+    }
+  };
+
+  walk(resource, "", rootResourceType, opts?.entryIndex);
+
+  if (findings.length > 0 && opts?.clinicalUnmapped) {
+    for (const f of findings) {
+      opts.clinicalUnmapped.push({
+        ...(f.entryIndex !== undefined && f.entryIndex >= 0 ? { entryIndex: f.entryIndex } : {}),
+        resourceType: f.resourceType,
+        path: f.path,
+        reason: f.reason,
+        ...(f.url ? { summary: f.url } : {}),
+      });
+    }
+  }
+
+  if (findings.length > 0 && opts?.throwOnBlock !== false) {
+    const prefix = opts?.codecName ? `[${opts.codecName}] ` : "";
+    const preview = findings
+      .slice(0, 3)
+      .map((f) => `${f.resourceType}${f.entryIndex !== undefined ? `[${f.entryIndex}]` : ""}.${f.path}${f.url ? ` (${f.url})` : ""}`)
+      .join("; ");
+    const suffix = findings.length > 3 ? ` (+${findings.length - 3} more)` : "";
+    throw new FromBundleSafetyError(
+      `${prefix}Safety-blocked projection: ${findings.length} unrepresented modifier/safety-critical extension(s): ${preview}${suffix}`,
+      findings,
+      opts?.codecName,
+    );
+  }
+
+  return {
+    safe: findings.length === 0,
+    safetyBlocked: findings.length > 0,
+    findings,
+  };
+}
+
+/** One detected discrepancy between an upstream derived summary metric and its re-synthesized value. */
+export interface DerivedSummaryDiscrepancy {
+  metric: string;
+  sourceValue: number;
+  computedValue?: number;
+  delta?: number;
+  tolerance: number;
+  reason: string;
+}
+
+/** Structured result returned by `verifyDerivedSummary`. */
+export interface DerivedSummaryVerificationResult {
+  consistent: boolean;
+  checkedMetrics: string[];
+  discrepancies: DerivedSummaryDiscrepancy[];
+}
+
+/** Inputs to `verifyDerivedSummary`. */
+export interface VerifyDerivedSummaryParams {
+  /** Upstream summary metric values present in the source Bundle (undefined/null entries are skipped). */
+  sourceMetrics: Readonly<Record<string, number | null | undefined>>;
+  /** Re-synthesized summary metric values computed from the projected compact data. */
+  computedMetrics: Readonly<Record<string, number | null | undefined>>;
+  /**
+   * Maximum permitted absolute difference `|source - computed|` per metric.
+   * Accepts a single numeric tolerance for all metrics or a per-metric map (with optional `default`).
+   * Defaults to `0` (exact match).
+   */
+  tolerance?: number | Readonly<Record<string, number>>;
+  /** FHIR resourceType owning the upstream summary (e.g. `"Observation"`). */
+  resourceType: string;
+  /** Optional zero-based Bundle entry index for the upstream summary resource. */
+  entryIndex?: number;
+  /** Optional per-metric Bundle entry index overrides when metrics come from separate resources. */
+  entryIndices?: Readonly<Record<string, number | undefined>>;
+  /** Optional human-readable labels per metric key. */
+  labels?: Readonly<Record<string, string>>;
+  /** Optional unit suffixes per metric key (e.g. `"mg/dL"`, `"mmHg"`, `"%"`). */
+  units?: Readonly<Record<string, string>>;
+  /** Optional path prefix used in `clinicalUnmapped[].path` (default `"derivedSummary"`). */
+  pathPrefix?: string;
+  /** Destination array for recording any detected clinical discrepancies. */
+  clinicalUnmapped: FromBundleUnmappedItem[];
+}
+
+function formatMetricNumber(value: number): string {
+  return Number.isInteger(value) ? String(value) : Number(value.toFixed(4)).toString();
+}
+
+function resolveMetricTolerance(
+  metric: string,
+  tolerance?: number | Readonly<Record<string, number>>,
+): number {
+  if (tolerance === undefined) return 0;
+  const raw = typeof tolerance === "number" ? tolerance : (tolerance[metric] ?? tolerance.default ?? 0);
+  if (!Number.isFinite(raw) || raw < 0) {
+    throw new RangeError(`verifyDerivedSummary tolerance for "${metric}" must be a finite number >= 0 (got ${String(raw)})`);
+  }
+  return raw;
+}
+
+/**
+ * Verifies upstream derived summary statistics (e.g. 31-day CGM Mean/GMI/CV, CardX AverageSMBP,
+ * growth percentiles, or dental summary counts) against re-synthesized values computed from the
+ * projected compact model. Any discrepancy exceeding `tolerance` (or any upstream metric that
+ * could not be re-synthesized) is recorded explicitly in `clinicalUnmapped[]` rather than
+ * silently overwritten.
+ */
+export function verifyDerivedSummary(
+  params: VerifyDerivedSummaryParams,
+): DerivedSummaryVerificationResult {
+  const {
+    sourceMetrics,
+    computedMetrics,
+    tolerance,
+    resourceType,
+    entryIndex,
+    entryIndices,
+    labels,
+    units,
+    pathPrefix = "derivedSummary",
+    clinicalUnmapped,
+  } = params;
+
+  const checkedMetrics: string[] = [];
+  const discrepancies: DerivedSummaryDiscrepancy[] = [];
+
+  for (const metric of Object.keys(sourceMetrics)) {
+    const sourceVal = sourceMetrics[metric];
+    if (typeof sourceVal !== "number" || !Number.isFinite(sourceVal)) {
+      continue;
+    }
+
+    checkedMetrics.push(metric);
+    const tol = resolveMetricTolerance(metric, tolerance);
+    const computedVal = computedMetrics[metric];
+    const label = labels?.[metric] ?? metric;
+    const unitSuffix = units?.[metric] ? ` ${units[metric]}` : "";
+    const resolvedEntryIndex =
+      entryIndices && Object.prototype.hasOwnProperty.call(entryIndices, metric)
+        ? entryIndices[metric]
+        : entryIndex;
+    const path = pathPrefix ? `${pathPrefix}.${metric}` : metric;
+
+    if (typeof computedVal !== "number" || !Number.isFinite(computedVal)) {
+      const reason = `Upstream derived summary "${label}" (${formatMetricNumber(sourceVal)}${unitSuffix}) could not be re-synthesized from projected data`;
+      discrepancies.push({
+        metric,
+        sourceValue: sourceVal,
+        tolerance: tol,
+        reason,
+      });
+      clinicalUnmapped.push({
+        ...(resolvedEntryIndex !== undefined && resolvedEntryIndex >= 0 ? { entryIndex: resolvedEntryIndex } : {}),
+        resourceType,
+        path,
+        reason,
+        summary: `source=${formatMetricNumber(sourceVal)}${unitSuffix}, computed=unavailable`,
+      });
+      continue;
+    }
+
+    const delta = Math.abs(sourceVal - computedVal);
+    // Tiny floating-point grace when tol > 0 prevents IEEE-754 artifacts like |6.9 - 6.7| = 0.20000000000000018 > 0.2.
+    const eps = tol > 0 ? Math.max(1e-9, tol * 1e-9) : 0;
+    if (delta > tol + eps) {
+      const reason = `Upstream derived summary "${label}" (${formatMetricNumber(sourceVal)}${unitSuffix}) differs from re-synthesized value (${formatMetricNumber(computedVal)}${unitSuffix}) by ${formatMetricNumber(delta)}${unitSuffix} (tolerance ±${formatMetricNumber(tol)}${unitSuffix})`;
+      discrepancies.push({
+        metric,
+        sourceValue: sourceVal,
+        computedValue: computedVal,
+        delta,
+        tolerance: tol,
+        reason,
+      });
+      clinicalUnmapped.push({
+        ...(resolvedEntryIndex !== undefined && resolvedEntryIndex >= 0 ? { entryIndex: resolvedEntryIndex } : {}),
+        resourceType,
+        path,
+        reason,
+        summary: `source=${formatMetricNumber(sourceVal)}${unitSuffix}, computed=${formatMetricNumber(computedVal)}${unitSuffix}, delta=${formatMetricNumber(delta)}${unitSuffix}`,
+      });
+    }
+  }
+
+  return {
+    consistent: discrepancies.length === 0,
+    checkedMetrics,
+    discrepancies,
+  };
 }
