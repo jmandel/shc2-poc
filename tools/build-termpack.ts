@@ -34,6 +34,9 @@ interface CliConfig {
   editionsDir: string;
   supportDir: string;
   stateDir: string;
+  fromJsonPath: string;
+  exportJsonPath: string;
+  tpkInPath: string;
   outPath: string;
   blockSize: number;
 }
@@ -58,6 +61,11 @@ function parseArgs(argv: string[]): CliConfig {
     }
   }
 
+  const fromJsonPath = flags.get("from-json") ?? process.env.SHC2_TERMPACK_JSON ?? "";
+  const exportJsonPath = flags.get("export-json") ?? "";
+  const tpkInPath = resolve(
+    flags.get("tpk") ?? "codecs/ips-full/rust/core/src/termpack.tpk",
+  );
   const txDir = flags.get("tx-dir") ?? process.env.SHC2_TX_DIR ?? "";
   const editionsDir = flags.get("editions-dir") ?? process.env.SHC2_EDITIONS_DIR ?? txDir;
   const supportDir =
@@ -72,10 +80,10 @@ function parseArgs(argv: string[]): CliConfig {
   );
   const blockSize = Number(flags.get("block-size") ?? "384");
 
-  if (!txDir || !editionsDir || !supportDir) {
+  if (!exportJsonPath && !fromJsonPath && (!txDir || !editionsDir || !supportDir)) {
     printUsage();
     throw new Error(
-      "Missing required terminology directory paths. Provide --tx-dir, --editions-dir, --support-dir (or SHC2_TX_DIR / SHC2_EDITIONS_DIR / SHC2_SUPPORT_DIR).",
+      "Missing required input paths. Provide --from-json <tables.ndjson>, --export-json <out.ndjson>, or --tx-dir / --editions-dir / --support-dir.",
     );
   }
   if (!Number.isInteger(blockSize) || blockSize < 16 || blockSize > 2048) {
@@ -83,10 +91,13 @@ function parseArgs(argv: string[]): CliConfig {
   }
 
   return {
-    txDir: resolve(txDir),
-    editionsDir: resolve(editionsDir),
-    supportDir: resolve(supportDir),
+    txDir: txDir ? resolve(txDir) : "",
+    editionsDir: editionsDir ? resolve(editionsDir) : "",
+    supportDir: supportDir ? resolve(supportDir) : "",
     stateDir: stateDir ? resolve(stateDir) : "",
+    fromJsonPath: fromJsonPath ? resolve(fromJsonPath) : "",
+    exportJsonPath: exportJsonPath ? resolve(exportJsonPath) : "",
+    tpkInPath,
     outPath,
     blockSize,
   };
@@ -94,12 +105,15 @@ function parseArgs(argv: string[]): CliConfig {
 
 function printUsage(): void {
   console.log(`Usage: bun tools/build-termpack.ts [options]
+  --from-json <file>     Compile TPK1 directly from minimal canonical NDJSON lookup tables (env: SHC2_TERMPACK_JSON)
+  --export-json <file>   Export an existing TPK1 file (--tpk) into minimal canonical NDJSON lookup tables
+  --tpk <file>           Input TPK1 path for --export-json (default: codecs/ips-full/rust/core/src/termpack.tpk)
   --tx-dir <dir>         Directory with loinc-2.83.db, rxnorm-*.db (env: SHC2_TX_DIR)
   --editions-dir <dir>   Directory with sct-us-20260901.db or sct-us-*.db (env: SHC2_EDITIONS_DIR)
   --support-dir <dir>    Directory with fhir.tx.support CodeSystem-*.json (env: SHC2_SUPPORT_DIR)
   --state-dir <dir>      Optional directory with CodeSystem-atc-2025.json, ucum-common-stu3.json (env: SHC2_STATE_DIR)
   --out <path>           Output TPK1 file path (default: codecs/ips-full/rust/core/src/termpack.tpk)
-  --block-size <n>       Entries per compressed block (default: 256)`);
+  --block-size <n>       Entries per compressed block (default: 384)`);
 }
 
 function findFirstExisting(candidates: string[], label: string): string {
@@ -818,13 +832,183 @@ function verifyPack(tpk: Buffer, tables: TableInput[]): void {
 }
 
 // ---------------------------------------------------------------------------
+// Minimal Canonical NDJSON Export & Loader (reproducible, human-inspectable)
+// ---------------------------------------------------------------------------
+
+const TABLE_NAMES: Record<number, string> = {
+  [TABLE_SNOMED]: "SNOMED CT",
+  [TABLE_LOINC]: "LOINC",
+  [TABLE_RXNORM]: "RxNorm",
+  [TABLE_ICD10CM]: "ICD-10-CM",
+  [TABLE_ATC]: "WHO ATC",
+  [TABLE_EDQM]: "EDQM",
+  [TABLE_UCUM]: "UCUM",
+  [TABLE_CVX]: "CVX",
+  [TABLE_HCPCS]: "HCPCS",
+  [TABLE_IPS_ABSENT]: "IPS-Absent",
+};
+
+function decodeTpk1ToTables(tpk: Buffer): { blockSize: number; tables: TableInput[] } {
+  if (tpk.subarray(0, 4).toString("ascii") !== "TPK1") throw new Error("Bad TPK1 magic");
+  const tableCount = tpk.readUInt16LE(6);
+  const dictOff = tpk.readUInt32LE(8);
+  const dictLen = tpk.readUInt32LE(12);
+  const sharedDict = dictLen > 0 ? tpk.subarray(dictOff, dictOff + dictLen) : Buffer.alloc(0);
+
+  let blockSize = 384;
+  const tables: TableInput[] = [];
+
+  for (let slot = 0; slot < tableCount; slot++) {
+    const off = 16 + slot * 36;
+    const tableId = tpk.readUInt8(off);
+    const codecKind = tpk.readUInt8(off + 1);
+    const tBlockSize = tpk.readUInt16LE(off + 2);
+    const conceptCount = tpk.readUInt32LE(off + 4);
+    const blockCount = tpk.readUInt32LE(off + 8);
+    const blockOffsetsOff = tpk.readUInt32LE(off + 12);
+    const blockDataOff = tpk.readUInt32LE(off + 16);
+    const firstCodesOff = tpk.readUInt32LE(off + 20);
+    const tDictOff = tpk.readUInt32LE(off + 28);
+    const tDictLen = tpk.readUInt32LE(off + 32);
+    const dict = tDictLen > 0 ? tpk.subarray(tDictOff, tDictOff + tDictLen) : sharedDict;
+    if (slot === 0) blockSize = tBlockSize;
+
+    const entries: Entry[] = [];
+    for (let blk = 0; blk < blockCount; blk++) {
+      const c0 = tpk.readUInt32LE(blockOffsetsOff + blk * 4);
+      const c1 = tpk.readUInt32LE(blockOffsetsOff + (blk + 1) * 4);
+      const raw = inflateRawSync(tpk.subarray(blockDataOff + c0, blockDataOff + c1), { dictionary: dict });
+      const entryCount = raw.readUInt16LE(0);
+      const st = { pos: 2 };
+      const codes: string[] = [];
+
+      if (codecKind === CODEC_FRONT_CODED_UTF8) {
+        let cur = Buffer.alloc(0);
+        for (let i = 0; i < entryCount; i++) {
+          const shared = raw[st.pos++]!;
+          const suff = raw[st.pos++]!;
+          const next = Buffer.concat([cur.subarray(0, shared), raw.subarray(st.pos, st.pos + suff)]);
+          st.pos += suff;
+          cur = next;
+          codes.push(cur.toString("utf8"));
+        }
+      } else {
+        let curKey = tpk.readBigUInt64LE(firstCodesOff + blk * 8);
+        for (let i = 0; i < entryCount; i++) {
+          if (i > 0) curKey += readUlebBuf(raw, st);
+          if (codecKind === CODEC_SNOMED_VERHOEFF) codes.push(snomedKeyToCode(curKey));
+          else if (codecKind === CODEC_LOINC_LUHN) codes.push(loincKeyToCode(curKey));
+          else codes.push(curKey.toString());
+        }
+      }
+
+      for (let i = 0; i < entryCount; i++) {
+        const end = raw.indexOf(0, st.pos);
+        if (end === -1) throw new Error(`Missing NUL terminator in table ${tableId}`);
+        entries.push({ code: codes[i]!, display: raw.subarray(st.pos, end).toString("utf8") });
+        st.pos = end + 1;
+      }
+    }
+    if (entries.length !== conceptCount) {
+      throw new Error(`Table ${tableId}: expected ${conceptCount} entries, decoded ${entries.length}`);
+    }
+    tables.push({
+      tableId,
+      name: TABLE_NAMES[tableId] ?? `Table-${tableId}`,
+      codecKind,
+      entries,
+    });
+  }
+  return { blockSize, tables };
+}
+
+function exportTpk1ToNdjson(tpkPath: string, outNdjsonPath: string): void {
+  const tpk = readFileSync(tpkPath);
+  const { blockSize, tables } = decodeTpk1ToTables(tpk);
+  const lines: string[] = [
+    JSON.stringify({
+      format: "shc2-reference-tables-v1",
+      blockSize,
+      tables: tables.map((t) => ({
+        id: t.tableId,
+        name: t.name,
+        codecKind: t.codecKind,
+        count: t.entries.length,
+      })),
+    }),
+  ];
+  for (const t of tables) {
+    for (const e of t.entries) {
+      lines.push(JSON.stringify([t.tableId, e.code, e.display]));
+    }
+  }
+  mkdirSync(dirname(outNdjsonPath), { recursive: true });
+  writeFileSync(outNdjsonPath, lines.join("\n") + "\n");
+  const total = tables.reduce((s, t) => s + t.entries.length, 0);
+  console.log(`Exported ${total.toLocaleString()} entries across ${tables.length} tables to ${outNdjsonPath}`);
+}
+
+function loadTablesFromNdjson(ndjsonPath: string): { blockSize: number; tables: TableInput[] } {
+  const raw = readFileSync(ndjsonPath, "utf8");
+  const lines = raw.split("\n");
+  const headerLine = lines[0]?.trim();
+  if (!headerLine) throw new Error(`Empty NDJSON file: ${ndjsonPath}`);
+  const header = JSON.parse(headerLine) as {
+    format: string;
+    blockSize: number;
+    tables: { id: number; name: string; codecKind: number; count?: number }[];
+  };
+  if (header.format !== "shc2-reference-tables-v1") {
+    throw new Error(`Unsupported reference tables format: ${header.format}`);
+  }
+  const byId = new Map<number, TableInput>();
+  for (const meta of header.tables) {
+    byId.set(meta.id, { tableId: meta.id, name: meta.name, codecKind: meta.codecKind, entries: [] });
+  }
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i]?.trim();
+    if (!line) continue;
+    const [tableId, code, display] = JSON.parse(line) as [number, string, string];
+    const t = byId.get(tableId);
+    if (!t) throw new Error(`Line ${i + 1}: unknown tableId ${tableId}`);
+    let key: bigint | undefined;
+    if (t.codecKind === CODEC_SNOMED_VERHOEFF) key = snomedCodeToKey(code);
+    else if (t.codecKind === CODEC_LOINC_LUHN) key = loincCodeToKey(code);
+    else if (t.codecKind === CODEC_NUMERIC_DELTA) key = BigInt(code);
+    t.entries.push(key !== undefined ? { code, key, display } : { code, display });
+  }
+  const tables = [...byId.values()].sort((a, b) => a.tableId - b.tableId);
+  for (const t of tables) {
+    if (t.codecKind === CODEC_FRONT_CODED_UTF8) {
+      t.entries.sort((a, b) => Buffer.compare(Buffer.from(a.code, "utf8"), Buffer.from(b.code, "utf8")));
+    } else {
+      t.entries.sort((a, b) => (a.key! < b.key! ? -1 : a.key! > b.key! ? 1 : 0));
+    }
+  }
+  return { blockSize: header.blockSize || 384, tables };
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
 function main(): void {
   const t0 = performance.now();
   const cfg = parseArgs(process.argv.slice(2));
-  const tables = loadTables(cfg);
+  if (cfg.exportJsonPath) {
+    exportTpk1ToNdjson(cfg.tpkInPath, cfg.exportJsonPath);
+    return;
+  }
+
+  let blockSize = cfg.blockSize;
+  let tables: TableInput[];
+  if (cfg.fromJsonPath) {
+    const loaded = loadTablesFromNdjson(cfg.fromJsonPath);
+    tables = loaded.tables;
+    blockSize = loaded.blockSize;
+  } else {
+    tables = loadTables(cfg);
+  }
 
   const totalConcepts = tables.reduce((s, t) => s + t.entries.length, 0);
   console.log(`Loaded ${totalConcepts.toLocaleString()} active concepts across ${tables.length} terminologies.`);
@@ -835,7 +1019,7 @@ function main(): void {
 
   const compiled: CompiledTable[] = [];
   for (const t of tables) {
-    const ct = compileTable(t, cfg.blockSize, sharedDict);
+    const ct = compileTable(t, blockSize, sharedDict);
     compiled.push(ct);
     const tblBytes = ct.blockDataBuf.length + ct.blockOffsetsBuf.length + ct.firstCodesBuf.length + ct.dictBuf.length;
     console.log(

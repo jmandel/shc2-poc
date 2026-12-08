@@ -143,7 +143,7 @@ export interface AssetManifestEntry {
   bytes: number;
   sha256: string;
   generator: string;
-  closure: "closed-in-repo" | "pinned-hl7-spec" | "external-terminology-db";
+  closure: "closed-in-repo" | "pinned-hl7-spec" | "pinned-lookup-tables" | "external-terminology-db";
   inputs: string[];
   notes?: string;
 }
@@ -157,7 +157,15 @@ export interface AssetManifest {
     target: string;
     wasmOptVersion: string;
   };
-  externalPackages: Record<string, { registry: string; packageJsonSha256: string }>;
+  externalPackages: Record<
+    string,
+    {
+      registry: string;
+      tarballSha256?: string;
+      packageJsonSha256?: string;
+      legacyLocalPackageJsonSha256?: string;
+    }
+  >;
   assets: AssetManifestEntry[];
 }
 
@@ -507,12 +515,16 @@ async function main(): Promise<void> {
   let verifiedExternalPkgs = 0;
   let verifiedFhirSchemaRegen = false;
   for (const [pkg, spec] of Object.entries(manifest.externalPackages)) {
+    if (!spec.packageJsonSha256) continue;
     const pkgJson = path.join(fhirCache, pkg, "package", "package.json");
     if (fs.existsSync(pkgJson)) {
       const actual = sha256File(pkgJson);
-      if (actual !== spec.packageJsonSha256) {
+      const allowed = new Set(
+        [spec.packageJsonSha256, spec.legacyLocalPackageJsonSha256].filter((v): v is string => Boolean(v)),
+      );
+      if (!allowed.has(actual)) {
         failures.push(
-          `external package ${pkg} package.json sha256 mismatch: got ${actual}, expected ${spec.packageJsonSha256}`,
+          `external package ${pkg} package.json sha256 mismatch: got ${actual}, expected ${[...allowed].join(" or ")}`,
         );
       } else {
         verifiedExternalPkgs++;

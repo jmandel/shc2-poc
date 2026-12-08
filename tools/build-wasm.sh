@@ -155,6 +155,22 @@ if [ "$OPT_LEVEL" != "none" ] && ! command -v wasm-opt >/dev/null 2>&1; then
   fi
 fi
 
+PINNED_WASM_OPT=""
+if [ -f "$REPO_ROOT/tools/assets-manifest.json" ]; then
+  PINNED_WASM_OPT="$(sed -n 's/^[[:space:]]*"wasmOptVersion"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$REPO_ROOT/tools/assets-manifest.json" | head -n 1)"
+fi
+if [ "$OPT_LEVEL" != "none" ] && [ -n "$PINNED_WASM_OPT" ] && command -v wasm-opt >/dev/null 2>&1; then
+  WASM_OPT_VER="$(wasm-opt --version 2>/dev/null | awk '{for (i=1;i<=NF;i++) if ($i ~ /^[0-9]+$/) {print $i; exit}}')"
+  if [ -n "$WASM_OPT_VER" ] && [ "$WASM_OPT_VER" != "$PINNED_WASM_OPT" ]; then
+    if [ "$STRICT_TOOLCHAIN" -eq 1 ]; then
+      echo "error: wasm-opt version $WASM_OPT_VER does not match tools/assets-manifest.json wasmOptVersion $PINNED_WASM_OPT" >&2
+      exit 1
+    else
+      echo "warning: wasm-opt version $WASM_OPT_VER differs from pinned version $PINNED_WASM_OPT; output SHA-256 may differ" >&2
+    fi
+  fi
+fi
+
 # Canonical deterministic build environment
 export CARGO_TARGET_DIR="$TARGET_DIR"
 export CARGO_INCREMENTAL=0

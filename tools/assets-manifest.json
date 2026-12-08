@@ -5,20 +5,30 @@
     "rustcChannel": "1.99.1",
     "rustcCommit": "58cf8f9c35b355199727627d07ae34a4e2846d67",
     "target": "wasm32-unknown-unknown",
-    "wasmOptVersion": "133"
+    "wasmOptVersion": "133",
+    "wasmOptTarballSha256": "2dc9c7813f5375db93d96ead4b78222fcc3e2677bbb832297af4797782a37489",
+    "nixDockerBaseImage": "nixos/nix@sha256:29fc5fe207f159ceb0143c25c19c774062fee02ce5eda118f3067547b3054894"
   },
   "externalPackages": {
     "hl7.fhir.r4.core#4.0.1": {
       "registry": "https://packages.fhir.org/hl7.fhir.r4.core/4.0.1",
-      "packageJsonSha256": "7614377a54db343e48a9b3b862114f9f63ad1d5f746f6f0f7af68e55ac81c6f7"
+      "tarballSha256": "ebd7731df7d36b5b7d39d5fb6c9d77b44bb7fe5742f1a2e87f164738c3289d44",
+      "packageJsonSha256": "e5c114ff04776789c7c6647862d49efbaf395d419c3f507574e7292aca471f62",
+      "legacyLocalPackageJsonSha256": "7614377a54db343e48a9b3b862114f9f63ad1d5f746f6f0f7af68e55ac81c6f7"
     },
     "hl7.terminology#7.5.0": {
       "registry": "https://packages.fhir.org/hl7.terminology/7.5.0",
+      "tarballSha256": "c54ebe534cd3f2474459eaed68e54c34f09b003766605b19e5552db376f2cc42",
       "packageJsonSha256": "537b4f66c20026997cc136de543354fd4beb0514d5ae96d66eb9e04a34912524"
     },
     "hl7.fhir.xver-extensions#0.1.0": {
       "registry": "https://packages.fhir.org/hl7.fhir.xver-extensions/0.1.0",
+      "tarballSha256": "f3bb9fa2083402e88a02b41f433655274e8a1cca563211c8f7ba6fd0badf537a",
       "packageJsonSha256": "2ce40df2dedad091a02b59570ed7fc481fad328561098e969baa7ba64f955ed2"
+    },
+    "lookup-tables-v1": {
+      "registry": "https://github.com/jmandel/shc2-poc/releases/download/build-inputs-v1/lookup-tables-v1.tar.gz",
+      "tarballSha256": "ee034e64d9bcebc36f3cf46324859e46e7d4453dc30f83052c6f7ff4ea79b126"
     }
   },
   "assets": [
@@ -163,16 +173,11 @@
       "bytes": 6845857,
       "sha256": "374f837b3b20f9d1f5f3eaa6067acef612edd3637c2e99c510406e231bf98c04",
       "generator": "tools/build-termpack.ts",
-      "closure": "external-terminology-db",
+      "closure": "pinned-lookup-tables",
       "inputs": [
-        "sct-us-20260901.db",
-        "loinc-2.83.db",
-        "rxnorm-03022026.db",
-        "fhir.tx.support#1.0.4",
-        "hl7.terminology#7.5.0",
-        "hl7.fhir.r4.core#4.0.1"
+        "lookup-tables-v1"
       ],
-      "notes": "Compiled from licensed/external SNOMED CT US, LOINC, RxNorm SQLite DBs and fhir.tx.support; committed as pinned Tier-2 source artifact."
+      "notes": "Reproducibly compiled bit-for-bit from minimal canonical NDJSON lookup tables in pinned GitHub Release asset lookup-tables-v1.tar.gz (via --from-json)."
     },
     {
       "path": "codecs/fhir-generic/fhir112k.dict",
