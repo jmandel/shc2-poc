@@ -95,19 +95,21 @@ export class FromBundleStrictError extends Error {
   }
 }
 
-const GLUCOSE_RAW_LOINC = new Set([
+const CGM_INTERSTITIAL_LOINC = new Set([
   "99504-3", // Glucose [Mass/volume] in Interstitial fluid (HL7 CGM IG 1.0.0)
   "105272-9", // Glucose [Moles/volume] in Interstitial fluid (HL7 CGM IG 1.0.0)
-  "15074-8", // Glucose [Moles/volume] in Blood
   "14745-4", // Glucose [Moles/volume] in Interstitial fluid
+]);
+
+const NON_INTERSTITIAL_GLUCOSE_LOINC = new Set([
+  "41653-7", // Glucose [Mass/volume] in Capillary blood by Glucometer
   "2339-0", // Glucose [Mass/volume] in Blood
   "2345-7", // Glucose [Mass/volume] in Serum or Plasma
-  "41653-7", // Glucose [Mass/volume] in Capillary blood by Glucometer
+  "15074-8", // Glucose [Moles/volume] in Blood
 ]);
 
 const GLUCOSE_MASS_LOINC = new Set(["99504-3", "2339-0", "2345-7", "41653-7"]);
 const GLUCOSE_MOLAR_LOINC = new Set(["105272-9", "15074-8", "14745-4"]);
-const CGM_INTERSTITIAL_LOINC = new Set(["99504-3", "105272-9", "14745-4"]);
 
 const GLUCOSE_UNITS = new Set(["mg/dl", "mmol/l"]);
 const GLUCOSE_UNIT_FAMILIES: Readonly<Record<string, string>> = {
@@ -240,7 +242,7 @@ function isValidFhirInstantStr(s: string): boolean {
 }
 
 function hasCgmOrGlucoseCoding(res: FhirResource): boolean {
-  return hasCoding(res.code, DERIVED_AGP_SUMMARY_CODES) || hasCoding(res.code, GLUCOSE_RAW_LOINC);
+  return hasCoding(res.code, DERIVED_AGP_SUMMARY_CODES) || hasCoding(res.code, CGM_INTERSTITIAL_LOINC);
 }
 
 function isDerivedCgmSummary(res: FhirResource, refMap?: BundleRefMap): boolean {
@@ -269,13 +271,28 @@ function isDerivedCgmSummary(res: FhirResource, refMap?: BundleRefMap): boolean 
 function isRawGlucoseObs(res: FhirResource, refMap?: BundleRefMap): boolean {
   if (res.resourceType !== "Observation") return false;
   if (isDerivedCgmSummary(res, refMap)) return false;
-  return hasCoding(res.code, GLUCOSE_RAW_LOINC) && isRecord(res.valueQuantity) && typeof res.valueQuantity.value === "number";
+  return (
+    hasCoding(res.code, CGM_INTERSTITIAL_LOINC) &&
+    isRecord(res.valueQuantity) &&
+    typeof res.valueQuantity.value === "number"
+  );
 }
 
 function findMatchedGlucoseLoinc(res: FhirResource): string | undefined {
   if (!isRecord(res.code) || !Array.isArray(res.code.coding)) return undefined;
   for (const raw of res.code.coding) {
-    if (isRecord(raw) && typeof raw.code === "string" && GLUCOSE_RAW_LOINC.has(raw.code)) {
+    if (isRecord(raw) && typeof raw.code === "string" && CGM_INTERSTITIAL_LOINC.has(raw.code)) {
+      return raw.code;
+    }
+  }
+  return undefined;
+}
+
+function findNonInterstitialGlucoseLoinc(res: FhirResource): string | undefined {
+  if (res.resourceType !== "Observation") return undefined;
+  if (!isRecord(res.code) || !Array.isArray(res.code.coding)) return undefined;
+  for (const raw of res.code.coding) {
+    if (isRecord(raw) && typeof raw.code === "string" && NON_INTERSTITIAL_GLUCOSE_LOINC.has(raw.code)) {
       return raw.code;
     }
   }
@@ -1506,7 +1523,20 @@ export function fromBundle(
       continue;
     }
 
-    if (!isRawGlucoseObs(res, refMap)) continue;
+    if (!isRawGlucoseObs(res, refMap)) {
+      const nonInterstitialCode = findNonInterstitialGlucoseLoinc(res);
+      if (nonInterstitialCode) {
+        skippedEntries.add(e.entryIndex);
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Observation",
+          path: "code",
+          reason: `Non-interstitial glucose LOINC (${nonInterstitialCode}) cannot be coerced into interstitial CGM reading (LOINC 99504-3); excluded from closed shc2-cgm-agp projection`,
+          summary: summarizeResource(res),
+        });
+      }
+      continue;
+    }
 
     if (strict) {
       checkAllowedKeys(res, ALLOWED_RAW_OBS_KEYS, e.entryIndex, "Observation", clinicalUnmapped);
@@ -1879,17 +1909,6 @@ export function fromBundle(
 
     if (r.deviceEntryIndex !== undefined) keptReferencedDeviceEntries.add(r.deviceEntryIndex);
     if (r.deviceRefKey) keptDeviceRefKeys.add(r.deviceRefKey);
-
-    if (!hasCoding(r.resource.code, CGM_INTERSTITIAL_LOINC)) {
-      const matchedCode = findMatchedGlucoseLoinc(r.resource) ?? "non-interstitial";
-      clinicalUnmapped.push({
-        entryIndex: r.entryIndex,
-        resourceType: "Observation",
-        path: "code",
-        reason: `Non-interstitial glucose LOINC (${matchedCode}) projected into cgm-agp, which decodes readings as interstitial glucose (LOINC 99504-3)`,
-        summary: summarizeResource(r.resource),
-      });
-    }
   }
 
   // 4. Device (optional; prefer one referenced by kept glucose observations; log multi-device re-attribution)
