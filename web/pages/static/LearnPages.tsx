@@ -130,10 +130,10 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
       <style dangerouslySetInnerHTML={{ __html: ARCH_CSS }} />
 
       <section id="glossary">
-        <h2>Four core pieces</h2>
+        <h2>Core building blocks</h2>
         <div className="arch-glossary">
           <div className="arch-term">
-            <h3>1. Closed FHIR card contents</h3>
+            <h3>Closed FHIR card contents</h3>
             <p>
               Every codec exchanges one JSON envelope — a FHIR Bundle, an optional linked record (<code>shlink</code>),
               or both — defined 1:1 by closed FHIR R4 <a href="../../codecs/cycle-log/profiles/">FSH profiles</a> and{" "}
@@ -144,7 +144,7 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
             </p>
           </div>
           <div className="arch-term purple">
-            <h3>2. Codec (FHIR Bundle ↔ bytes)</h3>
+            <h3>Codec (FHIR Bundle ↔ bytes)</h3>
             <p>
               Packs the FHIR R4 Bundle into compact binary bytes using a sandboxed, {wasmKB} KB Rust WebAssembly module (
               <a href="../../codecs/cycle-log/format/">
@@ -154,7 +154,7 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
             </p>
           </div>
           <div className="arch-term green">
-            <h3>3. Transport (bytes ↔ QR)</h3>
+            <h3>Transport (bytes ↔ QR or URL)</h3>
             <p>
               Wraps payload bytes as <code>[codec ref][payload][2B SHA-256 check]</code>, then packs every 7 bytes into
               17 decimal digits so the QR uses high-density Numeric Mode (98.8% of raw binary capacity).
@@ -162,7 +162,7 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
           </div>
           <div className="arch-term rose">
             <h3>
-              4. Subsetted tag (<code>SUBSETTED</code>)
+              Subsetted tag (<code>SUBSETTED</code>)
             </h3>
             <p>
               When a sender trims older history to fit a QR target, it tags <code>Bundle.meta.tag</code> with{" "}
@@ -174,7 +174,7 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
       </section>
 
       <section id="end-to-end">
-        <h2>Diagram 1: End-to-end architecture &amp; data flow</h2>
+        <h2>End-to-end architecture &amp; data flow</h2>
         <p className="prose">
           A sending app builds a closed FHIR R4 <code>Bundle</code> and passes it to <code>shc_encode()</code> to
           produce QR bytes. On the receiving phone, the same WebAssembly codec rebuilds the exact FHIR{" "}
@@ -355,7 +355,7 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
       </section>
 
       <section id="stages">
-        <h2>Diagram 2: Closed FHIR R4 profiles &amp; canonical normalization</h2>
+        <h2>Closed FHIR R4 profiles &amp; canonical normalization</h2>
         <p className="prose">
           Closed FHIR R4 profiles define the exact clinical fields a domain codec supports without loss, guaranteeing
           that identical clinical facts always produce identical QR bytes.
@@ -439,11 +439,11 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
 
       <section id="inside-codec">
         <h2>
-          Diagram 3: Inside <code>cycle-log</code> — outlier-resilient integer coding
+          Inside <code>cycle-log</code>: outlier-resilient integer coding
         </h2>
         <p className="prose">
           To fit a full year of daily health logs into one QR code — even when a record has unusual timestamps or
-          outlier readings — <code>cycle-log</code> combines compact integer coding with four structural guards that
+          outlier readings — <code>cycle-log</code> combines compact integer coding with structural outlier guards that
           prevent a single unusual entry from blowing up the card size.
         </p>
         <div className="arch-panel">
@@ -529,7 +529,7 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
 
       <section id="sizes">
         <h2>
-          Diagram 4: Measured card sizes across <code>cycle-log</code> sample records
+          Measured card sizes across <code>cycle-log</code> sample records
         </h2>
         <p className="prose">
           Live build-time card bytes (codec payload + 33-byte hash-addressed codec reference + 2-byte SHA-256 check)
@@ -714,9 +714,9 @@ export async function learnPages(opts: {
           <p className="eyebrow">SMART Health Cards Lab · Learn</p>
           <h1>Learn</h1>
           <p className="lede">
-            Five illustrated guides explaining how a single QR code carries a full clinical record offline, how readers
-            verify issuer trust, how specialized codecs achieve 10×–1,000×+ compression, and why the system is designed
-            this way.
+            Illustrated walkthroughs and design notes explaining how a single QR code carries a full clinical record
+            offline, how readers verify issuer trust, how specialized codecs achieve 10×–1,000×+ compression, and why
+            the system is designed this way.
           </p>
         </div>
 
@@ -729,7 +729,7 @@ export async function learnPages(opts: {
               </h3>
               <p>
                 Follow one real record from camera scan to FHIR Bundle: QR text, binary framing, 2-byte integrity check,
-                sandboxed WebAssembly decoding, and four architecture diagrams.
+                sandboxed WebAssembly decoding, and end-to-end architecture diagrams.
               </p>
               <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
                 <a className="button small primary" href="anatomy/">
@@ -914,9 +914,9 @@ export async function learnPages(opts: {
             </div>
           </div>
           <p className="prose">
-            For pasted or messaged links (never QR codes), the same card bytes can also be written as compact base64url
-            link text: <code>{SCHEME}b/&lt;base64url&gt;</code>. Either way, the card sits after the URL fragment{" "}
-            <code>#</code> so the browser never sends patient data to a server.
+            Outside QR codes — in downloadable <code>.shc2</code> files or shared URLs — the same card bytes can travel
+            directly or as compact base64url in a URL fragment (<code>#{SCHEME}b/&lt;base64url&gt;</code>). Either way,
+            the card sits after the URL fragment <code>#</code> so the browser never sends patient data to a server.
           </p>
           <p className="prose">
             Normative specifications: <a href="../../spec/transport/">Transport</a> ·{" "}
@@ -971,7 +971,7 @@ export async function learnPages(opts: {
         </div>
 
         <section id="auth-patterns">
-          <h2>Four authentication patterns</h2>
+          <h2>Authentication patterns</h2>
           <p className="prose">
             A FIPS 204 <code>ML-DSA-65</code> signature is 3,309 bytes — larger than the 2,879-byte maximum of a single
             Version 40-L QR code. Rather than forcing one trade-off on every transport, the signed-card envelope (
@@ -1000,7 +1000,7 @@ export async function learnPages(opts: {
                     <code>+0 B</code>
                   </td>
                   <td data-label="Quantum status">No issuer signature</td>
-                  <td data-label="Transport">Any QR or link; patient-held default.</td>
+                  <td data-label="Transport">Any QR code, .shc2 file, or inline URL; patient-held default.</td>
                 </tr>
                 <tr>
                   <th scope="row">
@@ -1038,7 +1038,7 @@ export async function learnPages(opts: {
                 </tr>
                 <tr>
                   <th scope="row">
-                    Inline signed link / file (<code>ML-DSA-65</code>)
+                    Inline signed file / URL (<code>ML-DSA-65</code>)
                   </th>
                   <td data-label="Wrapper">
                     <code>0x80 0x00 0x02</code>, <code>alg_id = 1</code>
@@ -1050,8 +1050,8 @@ export async function learnPages(opts: {
                     <span className="treat treat-pos">Post-quantum</span>
                   </td>
                   <td data-label="Transport">
-                    Air-gapped offline PQ verify for <code>shc2:/b/</code> links, <code>.shc2</code> files, and linked
-                    records.
+                    Air-gapped offline PQ verify for <code>.shc2</code> files, <code>#shc2:/b/</code> inline URLs, and
+                    linked records.
                   </td>
                 </tr>
               </tbody>
@@ -1159,12 +1159,12 @@ export async function learnPages(opts: {
             {signedCard && (
               <article className="card-tile card-pos">
                 <h3>
-                  Signed card (link text) <span className="treat treat-pos">Positive · PQ</span>
+                  Signed card (file / inline URL) <span className="treat treat-pos">Positive · PQ</span>
                 </h3>
                 <p>
-                  Oncology IPS carrying an inline 3,309-byte <code>ML-DSA-65</code> signature in <code>shc2:/b/</code>{" "}
-                  link text ({num.format(signedCard.cardBytes)} B). Verifies offline before decode; shows{" "}
-                  <em>&quot;Signed by {DEMO_ISSUER}&quot;</em>.
+                  Oncology IPS carrying an inline 3,309-byte <code>ML-DSA-65</code> signature in an inline{" "}
+                  <code>#shc2:/b/</code> URL ({num.format(signedCard.cardBytes)} B). Verifies offline before decode;
+                  shows <em>&quot;Signed by {DEMO_ISSUER}&quot;</em>.
                 </p>
                 <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
                   <a className="button small primary" href={`../../view/${signedCard.viewerHash}`}>
@@ -1334,7 +1334,7 @@ export async function learnPages(opts: {
   /* ---- /learn/codecs/ ---- */
   const measurements = loadMeasurements();
   const allCodecNames: CodecName[] = [
-    fhirGeneric.name as CodecName,
+    ...published.map((c) => c.name as CodecName),
     cycleLog.name as CodecName,
     ...extensions.map((e) => e.name as CodecName),
   ];
@@ -1381,8 +1381,8 @@ export async function learnPages(opts: {
           <h1>How codecs work</h1>
           <p className="lede">
             A codec is a tiny, sandboxed WebAssembly program that packs a FHIR Bundle into compact bytes for a QR code —
-            and unpacks it back into standard FHIR on the reader. The platform supports two kinds: one universal codec
-            for any FHIR Bundle, and specialized domain codecs tuned for specific clinical records.
+            and unpacks it back into standard FHIR on the reader. The platform pairs registered baseline codecs for any
+            FHIR Bundle with hash-addressed domain codecs tuned for specific clinical records.
           </p>
         </div>
 
@@ -1477,7 +1477,7 @@ export async function learnPages(opts: {
         </section>
 
         <section id="all-codecs">
-          <h2>All {totalCodecs} codecs compared</h2>
+          <h2>Codec comparison</h2>
           <p className="prose">
             Live numbers generated from <code>codecs/*/codec.json</code> and <code>measurements/codecs.json</code>:
           </p>

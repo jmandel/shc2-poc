@@ -572,7 +572,7 @@ function qrZoneFor(cardBytes: number, scale: SharedScale): { label: string; cls:
   if (cardBytes <= scale.screenCap) return { label: "Screen", cls: "zone-screen" };
   if (cardBytes <= scale.paperCap) return { label: "Full-page print", cls: "zone-paper" };
   if (cardBytes <= scale.qrMaxCap) return { label: "QR max", cls: "zone-qrmax" };
-  return { label: "Link", cls: "zone-link" };
+  return { label: "File / URL", cls: "zone-link" };
 }
 
 function ShowcaseTileCard({ tile: t, scale }: { tile: ShowcaseTile; scale: SharedScale }) {
@@ -583,7 +583,7 @@ function ShowcaseTileCard({ tile: t, scale }: { tile: ShowcaseTile; scale: Share
   const spanWidth = Math.max(0.5, Math.abs(fhirPct - cardPct));
   const zone = qrZoneFor(t.cardBytes, scale);
 
-  const qrLabel = t.qrL != null ? qrVersionText(t.qrL, "L") : "Link text";
+  const qrLabel = t.qrL != null ? qrVersionText(t.qrL, "L") : ".shc2 / URL";
   const deflateNote = t.deflateQr != null ? `DEFLATE: ${qrVersionText(t.deflateQr, "L")}` : "DEFLATE: won’t fit QR";
 
   return (
@@ -698,10 +698,10 @@ function PipelineDiagram({
   fhirGenericId: number;
 }) {
   const alt =
-    `Four-step pipeline: 1. Scan QR or Link (shc2:/ numeric QR or shc2:/b/ web link with 2-byte integrity check), ` +
-    `2. Check Trust First (QR: +${hashOverhead} B post-quantum hash list or +${es384Overhead} B classical ES384; links and files: +${num.format(inlineOverhead)} B inline ML-DSA-65; verified before decode with a clear alert if tampered), ` +
+    `Verification and decode pipeline: 1. Scan QR or Open File (shc2:/ numeric QR or .shc2 file / #shc2:/b/ inline URL with 2-byte integrity check), ` +
+    `2. Check Trust First (QR: +${hashOverhead} B post-quantum hash list or +${es384Overhead} B classical ES384; file or URL: +${num.format(inlineOverhead)} B inline ML-DSA-65; verified before decode with a clear alert if tampered), ` +
     `3. Run Sandboxed Codec (fhir-generic or domain WASM by hash with no network or file access in an isolated Web Worker), ` +
-    `4. Standard FHIR Output (offline FHIR R4–R6 Bundle plus optional linked EHR record).`;
+    `4. Standard FHIR Output (offline FHIR R4–R6 Bundle plus optional SMART Health Link chart fetch).`;
 
   return (
     <div className="pipeline-wrap">
@@ -730,16 +730,16 @@ function PipelineDiagram({
         <rect x="4" y="10" width="214" height="188" rx="10" fill="#FFFFFF" stroke="#CBD2D9" strokeWidth="1.5" />
         <rect x="4" y="10" width="214" height="6" rx="3" fill="#0E6FB8" />
         <text x="18" y="38" fill="#0E6FB8" fontFamily="Inter, system-ui, sans-serif" fontSize="11" fontWeight="700" letterSpacing="0.06em">
-          STEP 1 · SCAN
+          STEP 1 · SCAN OR OPEN
         </text>
         <text x="18" y="62" fill="#1F2933" fontFamily="Inter, system-ui, sans-serif" fontSize="15.5" fontWeight="700">
-          Scan QR or Link
+          Scan QR or Open File
         </text>
         <text x="18" y="88" fill="#4B5563" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
           shc2:/ numeric QR
         </text>
         <text x="18" y="108" fill="#4B5563" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
-          shc2:/b/ web link
+          .shc2 file or #shc2:/b/
         </text>
         <line x1="18" y1="126" x2="204" y2="126" stroke="#EEF1F4" strokeWidth="1" />
         <text x="18" y="148" fill="#5B6675" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
@@ -764,7 +764,7 @@ function PipelineDiagram({
           QR: +{hashOverhead} B hash or +{es384Overhead} B ES384
         </text>
         <text x="262" y="108" fill="#374151" fontFamily="Inter, system-ui, sans-serif" fontSize="10.8" fontWeight="600">
-          Links: +{num.format(inlineOverhead)} B ML-DSA-65
+          File / URL: +{num.format(inlineOverhead)} B ML-DSA-65
         </text>
         <line x1="262" y1="126" x2="452" y2="126" stroke="#D6EAF7" strokeWidth="1" />
         <text x="262" y="148" fill="#1F2933" fontFamily="Inter, system-ui, sans-serif" fontSize="12" fontWeight="600">
@@ -821,17 +821,17 @@ function PipelineDiagram({
           Standard JSON offline
         </text>
         <text x="754" y="168" fill="#5B6675" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
-          Optional full EHR fetch
+          SMART Health Link fetch
         </text>
       </svg>
 
       <ol className="pipeline-mobile">
         <li>
-          <span className="pm-step">Step 1 · Scan</span>
-          <strong>Scan QR or Link</strong>
+          <span className="pm-step">Step 1 · Scan or Open</span>
+          <strong>Scan QR or Open File</strong>
           <span className="pm-detail">
-            <code>shc2:/</code> numeric QR or <code>shc2:/b/</code> web link · compact numeric QR mode + 2-byte
-            integrity check
+            <code>shc2:/</code> numeric QR, <code>.shc2</code> file, or <code>#shc2:/b/</code> inline URL · compact
+            numeric QR mode + 2-byte integrity check
           </span>
         </li>
         <li className="pm-highlight">
@@ -839,8 +839,8 @@ function PipelineDiagram({
           <strong>Check Trust First</strong>
           <span className="pm-detail">
             QR: <code>+{hashOverhead} B</code> PQ hash list or <code>+{es384Overhead} B</code> <code>ES384</code> ·
-            Links: <code>+{num.format(inlineOverhead)} B</code> inline <code>ML-DSA-65</code> — verified before decode
-            with a clear alert if tampered
+            File / URL: <code>+{num.format(inlineOverhead)} B</code> inline <code>ML-DSA-65</code> — verified before
+            decode with a clear alert if tampered
           </span>
         </li>
         <li>
@@ -1023,10 +1023,10 @@ export async function homePage(opts?: {
         </div>
 
         <section id="four-ideas">
-          <h2>Four core ideas at a glance</h2>
+          <h2>At a glance</h2>
           <div className="ideas-grid">
             <article className="idea-card">
-              <span className="idea-num mono">01</span>
+              <span className="idea-num">OFFLINE QR</span>
               <h3>Clinical data in a QR</h3>
               <p>
                 Scan with any phone camera to get a complete, standard FHIR Bundle offline — no server holds your data.
@@ -1034,11 +1034,11 @@ export async function homePage(opts?: {
                 pharmacogenomics, and more.
               </p>
               <a className="idea-jump" href="#how-it-works">
-                See the 4-step pipeline ↓
+                See the decode pipeline ↓
               </a>
             </article>
             <article className="idea-card">
-              <span className="idea-num mono">02</span>
+              <span className="idea-num">WASM CODECS</span>
               <h3>10×–{num.format(maxRatioAcrossCodecs)}× smaller</h3>
               <p>
                 Records shrink 10×–{num.format(maxRatioAcrossCodecs)}× compared to plain FHIR JSON — and 2–50× smaller
@@ -1050,20 +1050,21 @@ export async function homePage(opts?: {
               </a>
             </article>
             <article className="idea-card">
-              <span className="idea-num mono">03</span>
+              <span className="idea-num">ISSUER TRUST</span>
               <h3>Optional signature</h3>
               <p>
                 Patient-shared cards stay unsigned by default. When a clinic or lab needs to vouch for a card, choose
-                post-quantum <code>ML-DSA-65</code> (<code>+{hashOverhead} B</code> via hash list, or inline on links)
-                or offline QR <code>ES384</code> (<code>+{es384Overhead} B</code>) — always verified before decoding.
+                post-quantum <code>ML-DSA-65</code> (<code>+{hashOverhead} B</code> via hash list, or inline in files
+                and URLs) or offline QR <code>ES384</code> (<code>+{es384Overhead} B</code>) — always verified before
+                decoding.
               </p>
               <a className="idea-jump" href="#idea-trust">
                 Compare trust tiers ↓
               </a>
             </article>
             <article className="idea-card">
-              <span className="idea-num mono">04</span>
-              <h3>Optional link to more</h3>
+              <span className="idea-num">LINKED CHARTS</span>
+              <h3>Optional linked chart</h3>
               <p>
                 Start with an instant offline summary, then tap to load the full encrypted chart when online. An
                 optional linked record (SMART Health Link) is cryptographically tied to the exact QR card you scanned.
@@ -1076,10 +1077,10 @@ export async function homePage(opts?: {
         </section>
 
         <section id="how-it-works">
-          <h2>How it works in four steps</h2>
+          <h2>How a card is verified and decoded</h2>
           <p className="prose">
-            Every card follows the same check-then-decode pipeline — whether scanned from a phone screen, pasted as a
-            link, or opened from an encrypted linked record.
+            Every card follows the same check-then-decode pipeline — whether scanned from a QR code, opened from a{" "}
+            <code>.shc2</code> file or inline URL (<code>#shc2:/b/</code>), or decrypted from a linked record.
           </p>
           <PipelineDiagram
             hashOverhead={hashOverhead}
@@ -1157,7 +1158,7 @@ export async function homePage(opts?: {
           </div>
           <p className="actions">
             <a className="button primary" href="codecs/">
-              Explore all {totalCodecs} codecs
+              Explore all codecs
             </a>{" "}
             <a className="button" href="evidence/">
               Benchmarks &amp; DEFLATE comparison
@@ -1171,8 +1172,7 @@ export async function homePage(opts?: {
           <p className="prose">
             A post-quantum <code>ML-DSA-65</code> signature is <b>{num.format(ML_DSA_65_SIG_BYTES)} bytes</b> — larger
             than the <b>{num.format(v40)}-byte</b> maximum of a single QR code. Rather than forcing one trade-off
-            everywhere, the signed-card wrapper lets issuers pick the right algorithm and transport across four
-            patterns:
+            everywhere, the signed-card wrapper lets issuers match the signature to the transport:
           </p>
           <div className="trust-grid">
             <article className="trust-card">
@@ -1234,7 +1234,7 @@ export async function homePage(opts?: {
             </article>
             <article className="trust-card">
               <div className="trust-head">
-                <h3>Inline Signed Link / File</h3>
+                <h3>Inline Signed File / URL</h3>
                 <span className="trust-delta mono">+{num.format(inlineOverhead)} B</span>
               </div>
               <p className="trust-badge-row">
@@ -1242,10 +1242,10 @@ export async function homePage(opts?: {
               </p>
               <p>
                 Carries a full {num.format(ML_DSA_65_SIG_BYTES)}-byte post-quantum <code>ML-DSA-65</code> signature
-                inside web links (<code>shc2:/b/</code>), <code>.shc2</code> files, and encrypted linked records —
-                verified completely offline before decoding.
+                inside downloadable <code>.shc2</code> files, inline URLs (<code>#shc2:/b/</code>), and encrypted linked
+                records — verified completely offline before decoding.
               </p>
-              <p className="trust-foot mono">Oncology IPS: {num.format(oncSignedBytes)} B (shc2:/b/)</p>
+              <p className="trust-foot mono">Oncology IPS: {num.format(oncSignedBytes)} B (.shc2 / #shc2:/b/)</p>
             </article>
           </div>
           <div className="trust-callout">
@@ -1328,8 +1328,8 @@ export async function homePage(opts?: {
             <article className="door-card">
               <h3>Viewer &amp; tools</h3>
               <p>
-                Inspect scanned cards or pasted links, test tampered cards, compose signed or linked cards in your
-                browser, and check your phone camera’s QR density limit.
+                Inspect QR scans, <code>.shc2</code> files, or <code>#shc2:/b/</code> URLs, test tampered cards, compose
+                signed or linked cards in your browser, and check your phone camera’s QR density limit.
               </p>
               <p className="actions">
                 <a className="button small primary" href="view/">
@@ -1346,8 +1346,8 @@ export async function homePage(opts?: {
             <article className="door-card">
               <h3>Build with it</h3>
               <p>
-                Four short guides by role — for readers, app developers, issuers, and codec authors — plus a runnable
-                browser example and <code>llms.txt</code>.
+                Implementation guides by role — for readers, app developers, issuers, and codec authors — plus a
+                runnable browser example and <code>llms.txt</code>.
               </p>
               <p className="actions">
                 <a className="button small primary" href="build/">
@@ -1361,8 +1361,8 @@ export async function homePage(opts?: {
             <article className="door-card">
               <h3>Specs &amp; evidence</h3>
               <p>
-                Nine protocol specifications, executable test vectors, codec wire formats, cross-codec benchmarks, and
-                MIT-licensed source on <a href={REPO}>GitHub</a>.
+                Normative protocol specifications, executable test vectors, codec wire formats, cross-codec benchmarks,
+                and MIT-licensed source on <a href={REPO}>GitHub</a>.
               </p>
               <p className="actions">
                 <a className="button small primary" href="spec/">

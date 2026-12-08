@@ -260,8 +260,8 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
                 <a href="issue/">Issue signed cards</a> <span className="tag">Issuer</span>
               </h3>
               <p>
-                Publish issuer signing keys, choose between post-quantum hash lists, inline QR signatures, and
-                link-based signatures, host card-bound linked records, and revoke cards when needed.
+                Publish issuer signing keys, choose between post-quantum hash lists, inline QR signatures, and inline
+                file/URL signatures, host card-bound linked records, and revoke cards when needed.
               </p>
               <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
                 <a className="button small primary" href="issue/">
@@ -541,8 +541,9 @@ export async function readUnsignedCard(scannedText, fetchCodecWasm) {
               <a href="../../codecs/fhir-generic/">
                 <code>fhir-generic</code>
               </a>{" "}
-              (registry ID {FHIR_GENERIC_ID}, <code>{hexByte(FHIR_GENERIC_ID)}</code>) — it compresses any FHIR Bundle
-              with Zstd + a trained FHIR dictionary and supports embedded SMART Health Links out of the box.{" "}
+              (registry ID {FHIR_GENERIC_ID}, <code>{hexByte(FHIR_GENERIC_ID)}</code>) — it compresses any FHIR R4–R6
+              Bundle with pure-spec schema and terminology tables (no domain profile needed) and supports embedded SMART
+              Health Links out of the box.{" "}
               <a href="../../compose/">Try it in Compose →</a>
             </p>
           </aside>
@@ -552,12 +553,12 @@ export async function readUnsignedCard(scannedText, fetchCodecWasm) {
           <h2>1. Assemble or project the closed FHIR Bundle</h2>
           <div className="prose">
             <p>
-              Every codec in the platform (all 15/15: <code>fhir-generic</code> plus all 14 hash-addressed domain
-              codecs, including{" "}
+              Every codec in the platform — the registered baselines (<code>raw-json</code> and{" "}
+              <code>fhir-generic</code>) and all 14 hash-addressed domain codecs, including{" "}
               <a href="../../codecs/cycle-log/">
                 <code>cycle-log</code>
-              </a>
-              ) speaks one exact JSON card-contents contract on both <code>shc_encode</code> and <code>shc_decode</code>
+              </a>{" "}
+              — speaks one exact JSON card-contents contract on both <code>shc_encode</code> and <code>shc_decode</code>
               : <code>{'{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }'}</code> (at least one present; bare
               top-level <code>Bundle</code> objects are rejected).
             </p>
@@ -578,7 +579,7 @@ export async function readUnsignedCard(scannedText, fetchCodecWasm) {
             <aside className="notice" aria-label="Ways to produce closed FHIR card contents">
               <p>
                 <b>
-                  Two ways to build <code>{"{ bundle }"}</code> for a domain codec:
+                  How to build <code>{"{ bundle }"}</code> for a domain codec:
                 </b>
               </p>
               <ul className="dense">
@@ -709,9 +710,9 @@ node example.mjs      # or: bun example.mjs`}
           </p>
           <HighlightedCode code={exampleCode(PROD, "./shc2.mjs")} lang="js" filename="example.mjs" />
           <p className="prose">
-            For text messaging or clipboard links (never QR codes), <code>toLinkText(card, SITE + &quot;#&quot;)</code>{" "}
-            writes the same card as <code>{SCHEME}b/</code> + base64url (~45% shorter). Remember that a link pasted into
-            a message persists wherever that message is stored.
+            For text messaging or clipboard sharing (never QR codes), <code>toLinkText(card, SITE + &quot;#&quot;)</code>{" "}
+            writes the same card as an inline <code>#{SCHEME}b/</code> URL (~45% shorter than decimal digits). Remember
+            that a URL pasted into a message persists wherever that message is stored.
           </p>
           <p className="actions">
             <a className="button primary" href="example/">
@@ -847,7 +848,7 @@ async function copyText(text, label) {
     copyStatus.textContent = \`Clipboard blocked — copy directly from the link box below.\`;
   }
 }
-copyLinkBtn.addEventListener("click", () => copyText(compactLink, "shc2:/b/ link"));
+copyLinkBtn.addEventListener("click", () => copyText(compactLink, "#shc2:/b/ URL"));
 copyDigitsBtn.addEventListener("click", () => copyText(qrText, "shc2:/ QR digits"));
 
 document.getElementById("status").textContent = \`Encoded \${fmt.format(card.length)} B (QR Version \${qr.version}-L) and decoded back \${fmt.format(bundle.entry.length)} FHIR R4 entries locally in this browser.\`;
@@ -948,7 +949,7 @@ document.body.dataset.ready = "1";
             </a>
             <div className="shc-card-copy-row">
               <button type="button" className="small" id="copy-link-btn" disabled>
-                Copy shc2:/b/ link
+                Copy #shc2:/b/ URL
               </button>
               <button type="button" className="small" id="copy-digits-btn" disabled>
                 Copy shc2:/ digits
@@ -958,7 +959,7 @@ document.body.dataset.ready = "1";
           <p className="shc-card-copy-status" id="copy-status" role="status" aria-live="polite" hidden />
           <div className="shc-card-link-box">
             <span className="shc-card-link-k">
-              Compact card link (<code>shc2:/b/</code>)
+              Inline card URL (<code>#shc2:/b/</code>)
             </span>
             <a id="card-link-anchor" className="shc-card-link-url" href="../../../view/">
               …
@@ -996,7 +997,7 @@ document.body.dataset.ready = "1";
   const issue = renderStaticPageHtml({
     title: "Issue signed cards: SMART Health Cards Lab",
     description:
-      "Issuer guide: mixed AKP (ML-DSA-65) and EC P-384 (ES384) JWKS, 4-hex ML-DSA-65 hash lists, inline signed QR and link cards, self-hosted application/shc2 linked records, and revocation.",
+      "Issuer guide: mixed AKP (ML-DSA-65) and EC P-384 (ES384) JWKS, 4-hex ML-DSA-65 hash lists, inline signed QR cards and files/URLs, self-hosted application/shc2 linked records, and revocation.",
     current: "build",
     root: "../../",
     mainClass: "docpage",
@@ -1033,7 +1034,7 @@ document.body.dataset.ready = "1";
                 Generate a FIPS 204 keypair and publish it in RFC 9964 Algorithm Key Pair format (
                 <code>kty: &quot;AKP&quot;</code>, <code>alg: &quot;ML-DSA-65&quot;</code>,{" "}
                 <code>use: &quot;sig&quot;</code>, thumbprint <code>kid</code>). Use it for hash-list buckets, signed
-                links/files, and bound linked records.
+                files/URLs, and bound linked records.
               </li>
               <li>
                 <b>
@@ -1111,14 +1112,14 @@ document.body.dataset.ready = "1";
                 </tr>
                 <tr>
                   <th scope="row">
-                    Inline signed link / file (<code>0x80 0x00 0x02</code>, <code>alg_id = 1</code>,{" "}
+                    Inline signed file / URL (<code>0x80 0x00 0x02</code>, <code>alg_id = 1</code>,{" "}
                     <code>ML-DSA-65</code> PQ)
                   </th>
                   <td data-label="Overhead">~3,347 bytes (3,309 B sig)</td>
                   <td data-label="Offline?">Yes (after key cache)</td>
                   <td data-label="Revocable?">No</td>
                   <td data-label="Best for">
-                    Post-quantum air-gapped <code>shc2:/b/</code> links, <code>.shc2</code> files, and remote{" "}
+                    Post-quantum air-gapped <code>.shc2</code> files, <code>#shc2:/b/</code> inline URLs, and remote{" "}
                     <code>application/shc2</code> files.
                   </td>
                 </tr>
@@ -1240,7 +1241,7 @@ document.body.dataset.ready = "1";
         </div>
 
         <section id="authoring-guides">
-          <h2>Three authoring playbooks</h2>
+          <h2>Authoring playbooks</h2>
           <p className="prose">
             Each stage of codec development has one authoritative playbook rather than scattered checklists:
           </p>
@@ -1250,7 +1251,7 @@ document.body.dataset.ready = "1";
                 <a href="making-a-codec/">Making a new codec</a> <span className="tag">Playbook</span>
               </h3>
               <p>
-                Six-step guide from idea to shipping codec: define closed FHIR profiles, benchmark 4 samples against{" "}
+                From idea to shipping codec: define closed FHIR profiles, benchmark representative samples against{" "}
                 <code>fhir-generic</code>, build the sandboxed WASM module, and pass every verification gate.
               </p>
               <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
@@ -1294,7 +1295,7 @@ document.body.dataset.ready = "1";
         </section>
 
         <section id="closed-profiles">
-          <h2>Five-step authoring roadmap</h2>
+          <h2>Authoring workflow</h2>
           <ol className="dense prose">
             <li>
               <b>
@@ -1309,7 +1310,7 @@ document.body.dataset.ready = "1";
               <b>
                 Benchmark <code>fhir-generic</code> (<code>id: 2</code>) first:
               </b>{" "}
-              Pack four representative closed FHIR Bundles (minimal, typical, complex, hybrid with <code>shlink</code>)
+              Pack representative closed FHIR Bundles (minimal, typical, complex, hybrid with <code>shlink</code>)
               through{" "}
               <a href="../../codecs/fhir-generic/">
                 <code>fhir-generic</code>
