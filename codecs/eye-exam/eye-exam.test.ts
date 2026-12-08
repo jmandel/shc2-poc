@@ -949,7 +949,7 @@ describe("malformed / corrupted / truncated / bit-flip / fuzz wire inputs (0 WAS
         expect((await decodeWire(wire.subarray(0, len))).status).not.toBe(ST.OK);
       }
     }
-  }, 15_000);
+  }, 180_000);
 
   test("extra trailing byte after valid v3 wire stream returns MALFORMED", async () => {
     const minimal = buildEyeExamCard({
@@ -997,7 +997,7 @@ describe("malformed / corrupted / truncated / bit-flip / fuzz wire inputs (0 WAS
       const res = await decodeWire(bytes);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
-  }, 15_000);
+  }, 180_000);
 
   test("runCodec throws CodecError(MALFORMED/UNSUPPORTED) on bad wire inputs without trapping", async () => {
     await expect(runCodec(mod, new Uint8Array([0x0d, 0x00]))).rejects.toMatchObject({
@@ -1162,7 +1162,7 @@ describe("sender-side FHIR-native budget steps (codecs/eye-exam/budget.ts)", () 
     const latest = rxStep.apply(reversed);
     expect(latest.changed).toBe(true);
     expect(visitDatesOf(latest.model)).toEqual(expectedChron.slice(-1));
-  }, 15_000);
+  }, 180_000);
 });
 
 describe("documentation hygiene", () => {

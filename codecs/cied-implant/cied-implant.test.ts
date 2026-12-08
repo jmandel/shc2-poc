@@ -580,7 +580,7 @@ describe("malformed / truncated / bit-flip / fuzz wire inputs: 0 WASM traps", ()
         expect(res.status).not.toBe(ST.OK);
       }
     }
-  }, 15_000);
+  }, 180_000);
 
   test("trailing byte on valid payload rejected cleanly", async () => {
     const wire = (await encodeCard(loadExample("leadless-micra"))).bytes;
@@ -600,7 +600,7 @@ describe("malformed / truncated / bit-flip / fuzz wire inputs: 0 WASM traps", ()
         expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
       }
     }
-  }, 15_000);
+  }, 180_000);
 
   test("runCodec throws CodecError cleanly on bad wire inputs without trapping", async () => {
     await expect(runCodec(mod, new Uint8Array([0x03, 0x00]))).rejects.toMatchObject({

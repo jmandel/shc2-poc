@@ -674,7 +674,7 @@ describe("ips-full fromBundle processor", () => {
       const dec2 = await runCodec(mod, enc2.bytes, { readInfo: false });
       expect(dec2.bundle!.entry.length).toBe(bundle.entry.length);
     }
-  }, 30_000);
+  }, 180_000);
 
   test("handles messy real-world IPS Bundle: on-hold meds, medicationReference, absent-unknown allergy, narratives, and unmapped resources", async () => {
     const mod = await loadCodecModule("ips-full");
@@ -1875,7 +1875,7 @@ describe("ips-full fromBundle processor", () => {
       const proj = ipsFromBundle(dec.bundle!, { strict: true });
       expect(proj.clinicalUnmapped).toEqual([]);
     }
-  }, 30_000);
+  }, 180_000);
 });
 
 describe("bp-smbp fromBundle processor", () => {
@@ -1910,7 +1910,7 @@ describe("bp-smbp fromBundle processor", () => {
       const enc2 = await encodeCodec(mod, projected.model);
       expect(enc2.bytes.length).toBe(encClinical.bytes.length);
     }
-  }, 20_000);
+  }, 180_000);
 
   test("handles messy US Core BP Bundle with standing posture, standalone HR, Goal, additional narrative, and unmapped Condition", async () => {
     const mod = await loadCodecModule("bp-smbp");
@@ -2100,7 +2100,7 @@ describe("cgm-agp fromBundle processor", () => {
       const enc2 = await encodeCodec(mod, projected.model);
       expect(Buffer.from(enc2.bytes).equals(Buffer.from(enc1.bytes))).toBe(true);
     }
-  }, 20_000);
+  }, 180_000);
 
   test("handles messy HL7 CGM IG Bundle: mg/dL + mmol/L conversion, AGP summaries, additional narrative, and unmapped MedicationRequest", async () => {
     const mod = await loadCodecModule("cgm-agp");

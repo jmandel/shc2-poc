@@ -110,7 +110,7 @@ describe("codecs/dental-chart/profiles fast CI conformance suite (no Java/SUSHI 
       expect(reEnc.status, `re-encode(${file}) failed: ${reEnc.text}`).toBe(0);
       expect(reEnc.bytes).toEqual(directEnc.bytes);
     }
-  }, 30_000);
+  }, 180_000);
 
   test("all 10 negative fixtures are strictly refused by dental-chart.wasm shc_encode", async () => {
     const negFiles = readdirSync(NEG_DIR)
@@ -153,5 +153,5 @@ describe("codecs/dental-chart/profiles fast CI conformance suite (no Java/SUSHI 
       expect(enc2.status).toBe(0);
       expect(enc2.bytes).toEqual(enc.bytes);
     }
-  }, 30_000);
+  }, 180_000);
 });

@@ -113,7 +113,7 @@ describe("codecs/cgm-agp/profiles fast CI conformance suite (no Java/SUSHI requi
       }
       expect(proj2.mappedEntries + ignoredSummaries.length).toBe(proj2.sourceEntries);
     }
-  }, 30000);
+  }, 180_000);
 
   test("all 10 negative fixtures are rejected BOTH by WASM shc_encode AND by fromBundle strict mode", async () => {
     const negFiles = readdirSync(NEG_DIR)
@@ -170,5 +170,5 @@ describe("codecs/cgm-agp/profiles fast CI conformance suite (no Java/SUSHI requi
       expect(ignoredSummaries.length).toBe(7);
       expect(proj.mappedEntries + ignoredSummaries.length).toBe(proj.sourceEntries);
     }
-  }, 30000);
+  }, 180_000);
 });

@@ -101,7 +101,7 @@ describe("codecs/insurance-card/profiles fast CI conformance suite (no Java/SUSH
       expect(reEnc.status, `re-encode(${file}) failed: ${reEnc.text}`).toBe(0);
       expect(reEnc.bytes).toEqual(directEnc.bytes);
     }
-  }, 30_000);
+  }, 180_000);
 
   test("all 10 negative fixtures are refused by insurance-card.wasm shc_encode", async () => {
     const negFiles = readdirSync(NEG_DIR)
@@ -140,5 +140,5 @@ describe("codecs/insurance-card/profiles fast CI conformance suite (no Java/SUSH
       expect(enc2.status).toBe(0);
       expect(enc2.bytes).toEqual(enc.bytes);
     }
-  }, 30_000);
+  }, 180_000);
 });

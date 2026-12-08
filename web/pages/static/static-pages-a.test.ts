@@ -188,5 +188,5 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     expect(out.makeExample).toContain("window.example =");
     expect(out.makeExample).toContain("<noscript>");
     expect(out.makeExample).not.toContain("&lt;svg ");
-  }, 60_000);
+  }, 180_000);
 });

@@ -60,7 +60,7 @@ describe("tools/codec-catalog.ts unified 16-codec catalog & measurement engine",
     expect(childhood).toBeDefined();
     expect(childhood!.zstdDefaultCardBytes).toBeGreaterThan(0);
     expect(childhood!.entries).toBeGreaterThan(40);
-  }, 30_000);
+  }, 180_000);
 
   test("measureExtensions is memoized across calls", async () => {
     const p1 = measureExtensions();

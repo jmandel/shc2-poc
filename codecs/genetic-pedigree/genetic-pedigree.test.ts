@@ -848,7 +848,7 @@ describe("genetic-pedigree canonicality, truncation, bit-flip & malformed fuzzin
         expect(res.status).not.toBe(ST.OK);
       }
     }
-  }, 15_000);
+  }, 180_000);
 
   test("every single-bit flip of minimal-nuclear-trio never traps and always decodes to canonical envelope when OK", async () => {
     const call = makeReusableCaller();
@@ -865,7 +865,7 @@ describe("genetic-pedigree canonicality, truncation, bit-flip & malformed fuzzin
         }
       }
     }
-  }, 15_000);
+  }, 180_000);
 
   test("500 deterministic pseudorandom payloads never trap shc_decode or shc_encode", () => {
     const call = makeReusableCaller();

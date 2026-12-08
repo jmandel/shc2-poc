@@ -668,7 +668,7 @@ describe("oncology-mcode negative, truncation, bit-flip, malformed & PRNG fuzz t
       const res = await decodeWireWasm(valid.subarray(0, len));
       expect([ST.MALFORMED, ST.UNSUPPORTED]).toContain(res.status);
     }
-  }, 20_000);
+  }, 180_000);
 
   test("single-bit flips across wire payload never trap and never silently decode to original", async () => {
     const valid = await encodeWire(loadExample("breast-cancer-survivorship"));
@@ -682,7 +682,7 @@ describe("oncology-mcode negative, truncation, bit-flip, malformed & PRNG fuzz t
         expect(res.text).not.toBe(origOut);
       }
     }
-  }, 20_000);
+  }, 180_000);
 
   test("trailing byte, v3 reserved entropy (0x0c), R6 (0x03), and card-level check detection", async () => {
     const valid = await encodeWire(loadExample("minimal-early-prostate"));

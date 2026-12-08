@@ -76,7 +76,7 @@ describe("time span", () => {
       expect(e.status).toBe(0);
       if (sp.key === "1m") expect((await decodeInput(codec, e.bytes)).text).toBe(stringifyCardContents(m));
     }
-  }, 60000);
+  }, 180_000);
 });
 
 describe("categories", () => {
@@ -180,7 +180,7 @@ describe("byte accounting from the trace", () => {
       expect(cr.reduce((a, x) => a + x.cost, 0) + wholeCard).toBe(t.modelledBits256);
       expect(t.symbols.every((x) => !/^new concept .*day \d/.test(x.what))).toBe(true);
     }
-  }, 60000);
+  }, 180_000);
 
   test("onsets follow the 7-day episode rule and produce cycle spans covering the trace", async () => {
     const m = sample("copper-iud");

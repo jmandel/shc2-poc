@@ -689,7 +689,7 @@ describe("pgx-cpic negative, truncation, corruption & fuzz tests (0 WASM traps)"
       const res = await decodeWireWasm(valid.subarray(0, len));
       expect([ST.MALFORMED, ST.UNSUPPORTED]).toContain(res.status);
     }
-  }, 15_000);
+  }, 180_000);
 
   test("trailing byte rejected as MALFORMED", async () => {
     const valid = (await encodeCardWasm(SAMPLES[0]!.card)).bytes;

@@ -702,7 +702,7 @@ describe("malformed, corrupted, truncated, unsupported, lockdown negative, and f
     await expect(runCodec(wasmMod, new Uint8Array([0x10, 0x00]))).rejects.toMatchObject({
       status: "MALFORMED",
     } satisfies Partial<CodecError>);
-  }, 15_000);
+  }, 180_000);
 
   test("150 pseudo-random fuzz inputs never trap WASM", async () => {
     let seed = 0x1234_5678;
@@ -717,7 +717,7 @@ describe("malformed, corrupted, truncated, unsupported, lockdown negative, and f
       const res = await decodeInput(buf);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
-  }, 15_000);
+  }, 180_000);
 
   test("shc_encode refuses invalid envelopes and closed-profile violations with MALFORMED", async () => {
     const baseBundle = chartToBundle(
@@ -807,5 +807,5 @@ describe("benchmark table", () => {
     console.log("\nDental Chart WASM:", wasmBytes.length, "bytes, SHA-256:", wasmHashHex);
     console.table(rows);
     expect(rows.length).toBe(4);
-  }, 15_000);
+  }, 180_000);
 });

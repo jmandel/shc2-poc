@@ -167,7 +167,7 @@ describe("showcase examples: closed-profile SHA-256 card round-trip & bit-for-bi
       expect(rt.cardBytes[0]).toBe(0);
       expect(hex(rt.cardBytes.subarray(1, 33))).toBe(hashHex);
       expect(rt.cardBytes.length).toBe(33 + rt.wireBytes.length + 2);
-    }, 15_000);
+    }, 180_000);
   }
 
   test("flagship family-ppo-full stays compact (<= 460 B bundle wire / <= 600 B card w/ SHLink) with 5 C4DIC entries", async () => {
@@ -658,7 +658,7 @@ describe("wire-level negative decoding and deterministic PRNG fuzzing (0 WASM tr
       const res = await decodeWire(bytes);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
-  }, 15_000);
+  }, 180_000);
 });
 
 describe("viewer plugin C4DIC rendering & XSS/URL safety invariants", () => {

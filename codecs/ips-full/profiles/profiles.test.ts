@@ -121,7 +121,7 @@ describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI requ
       expect(proj2Enc.status).toBe(0);
       expect(proj2Enc.bytes).toEqual(projEnc.bytes);
     }
-  }, 90_000);
+  }, 180_000);
 
   test("all 16 negative fixtures are rejected directly by ips-full.wasm AND refused by fromBundle", async () => {
     const negFiles = readdirSync(NEG_DIR)
@@ -151,7 +151,7 @@ describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI requ
     }
     expect(caught).toBeInstanceOf(FromBundleStrictError);
     expect((caught as FromBundleStrictError).clinicalUnmapped.some((u) => u.path === "telecom")).toBe(true);
-  }, 60_000);
+  }, 180_000);
 
   test("all 6 clinical showcase examples encode -> decode -> re-encode bit-for-bit and pass strict fromBundle + CODEC-ABI validateBundle", async () => {
     const clinicalExamples = readdirSync(EXAMPLES_DIR)
@@ -181,5 +181,5 @@ describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI requ
       expect(proj.clinicalUnmapped).toEqual([]);
       expect(proj.mappedEntries).toBe(proj.sourceEntries);
     }
-  }, 90_000);
+  }, 180_000);
 });

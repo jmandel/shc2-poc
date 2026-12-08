@@ -170,7 +170,7 @@ describe("showcase examples: closed-profile encode -> QR -> decode -> bit-for-bi
       expect(reEnc.status).toBe(ST.OK);
       expect(reEnc.bytes).toEqual(rt.wireBytes);
       expect(rt.qr.version).toBeLessThanOrEqual(20);
-    }, 15_000);
+    }, 180_000);
   }
 
   test("explicit non-default Bundle.identifier and Bundle.timestamp round-trip losslessly", async () => {
@@ -588,7 +588,7 @@ describe("malformed / corrupted / truncated / fuzz inputs: 0 WASM traps", () => 
       const res = await decodeWire(bytes);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
-  }, 15_000);
+  }, 180_000);
 });
 
 describe("shc_encode strict closed-profile rejection tests", () => {

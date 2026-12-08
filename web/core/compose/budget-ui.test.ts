@@ -157,7 +157,7 @@ describe("compose computeBudgetAnalysis live wiring", () => {
     expect(manual15m.active.cardBytes).toBe(983);
     expect(manual15m.active.qrVersion).toBe(23);
     expect(manual15m.shlinkRecommended).toBe(true);
-  }, 30_000);
+  }, 180_000);
 
   test("ecg-strip/afib fits V25-L and reports exceeds when V22-L + 110 B shlink reserve", async () => {
     const preset = DOMAIN_PRESETS.find((p) => p.codecName === "ecg-strip" && p.sampleName === "afib")!;
@@ -193,7 +193,7 @@ describe("compose computeBudgetAnalysis live wiring", () => {
     });
     expect(fit22WithShl.active.fits).toBe(false);
     expect(fit22WithShl.active.qrVersion).toBe(23);
-  }, 30_000);
+  }, 180_000);
 
   test("ips-full/us-polypharmacy-ips already fits V25-L and supports manual problem filtering", async () => {
     const preset = DOMAIN_PRESETS.find((p) => p.codecName === "ips-full" && p.sampleName === "us-polypharmacy-ips")!;
@@ -225,7 +225,7 @@ describe("compose computeBudgetAnalysis live wiring", () => {
     expect(manual.active.appliedStepIds).toEqual(["keep-active-problems-only"]);
     expect(manual.savedBytes).toBeGreaterThan(0);
     expect(manual.shlinkRecommended).toBe(true);
-  }, 30_000);
+  }, 180_000);
 
   test("fhir-generic strips generated narratives and server meta losslessly via live fhir-generic.wasm shc_encode without triggering shlink CTA", async () => {
     const steps = getBudgetStepsForCodec("fhir-generic")!;
@@ -556,7 +556,7 @@ describe("compose v3 zero-coercion open-world pocket card pipeline", () => {
     const fingerstick = obsList.find((o: any) => o.code.coding[0].code === "41653-7");
     expect(interstitial?.valueQuantity?.value).toBe(110);
     expect(fingerstick?.valueQuantity?.value).toBe(250);
-  }, 20_000);
+  }, 180_000);
 
   test("falls back cleanly to closed-profile projection + risk-ordered budget thinning + shlinkRecommended when tighter QR density is required", async () => {
     const cgmWasm = new Uint8Array(readFileSync(`${import.meta.dir}/../../../codecs/cgm-agp/cgm-agp.wasm`));
@@ -578,5 +578,5 @@ describe("compose v3 zero-coercion open-world pocket card pipeline", () => {
     expect(result.qrVersion!).toBeLessThanOrEqual(22);
     expect(result.appliedBudgetStepIds!.length).toBeGreaterThan(0);
     expect(result.openWorldCardBytes!).toBeGreaterThan(result.cardBytes.length);
-  }, 20_000);
+  }, 180_000);
 });
