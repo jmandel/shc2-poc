@@ -1924,11 +1924,5 @@
         }
       }
     ]
-  },
-  "shlink": {
-    "url": "https://lab.smarthealth.cards/demo-shl/hboc-pedigree-full.jwe",
-    "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
-    "flag": "LP",
-    "label": "Full HBOC genetic counseling note & panel PDF"
   }
 }

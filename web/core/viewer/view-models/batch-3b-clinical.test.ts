@@ -165,7 +165,7 @@ describe("Batch 3B — Universal FHIR Generic ViewModel & React Card", () => {
     const obsGroup = labVm.groups.find((g) => g.resourceType === "Observation");
     expect(obsGroup).toBeDefined();
     expect(obsGroup!.anchorId).toBe("rt-observation");
-    expect(obsGroup!.rows.length).toBeGreaterThan(0);
+    expect(obsGroup!.count).toBeGreaterThan(0);
 
     const r5Vm = extractFhirGenericViewModel(r5MedExample);
     expect(r5Vm.total).toBeGreaterThan(0);

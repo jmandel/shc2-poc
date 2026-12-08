@@ -508,8 +508,8 @@ describe("oncology-mcode Full FHIR Lockdown strict rejection & edge-case coverag
     expect((await callWasm("shc_encode", dec.text)).bytes).toEqual(enc.bytes);
 
     // SHLink-only envelope
-    const nsclc = loadExample("nsclc-egfr-targeted");
-    const shlOnly = { shlink: nsclc.shlink! };
+    const hybrid = loadExample("mcode-jenny-m-hybrid-shl");
+    const shlOnly = { shlink: hybrid.shlink! };
     const encShl = await encodeCardWasm(JSON.stringify(shlOnly));
     expect(encShl.status).toBe(ST.OK);
     const decShl = await runCodec(WASM_MOD, encShl.bytes);

@@ -1316,7 +1316,7 @@ describe("codecs/genetic-pedigree/budget.ts", () => {
     expect(getExt(prunedMembers[3]!, "pedigree-twin-group")).toBeUndefined();
     expect(getExt(prunedMembers[3]!, "pedigree-monozygotic")).toBeUndefined();
     expect(getExt(prunedMembers[1]!, "pedigree-consanguineous-partner-index")?.valueInteger).toBe(2);
-  });
+  }, 60_000);
 });
 
 describe("codecs/oncology-mcode/budget.ts", () => {

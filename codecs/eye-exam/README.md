@@ -43,7 +43,7 @@ The Rust core (`eye_exam_core`) is `#![no_std]` and `#![forbid(unsafe_code)]`, w
 
 Five sample records live in [`examples/`](./examples/):
 
-- `poag-glaucoma-3yr`: 12-visit, 3-year primary open-angle glaucoma trajectory with Pacific Time diurnal IOP curve, Goldmann/iCare tonometry, pachymetry, C/D progression, Humphrey VF MD/PSD, OCT RNFL, target IOP 15/16 mmHg, drop regimen, active progressive eyeglasses `VisionPrescription` with prism & binocular PD (`64.5` mm), and an embedded SMART Health Link to full OCT and VF PDFs.
+- `poag-glaucoma-3yr`: 12-visit, 3-year primary open-angle glaucoma trajectory with Pacific Time diurnal IOP curve, Goldmann/iCare tonometry, pachymetry, C/D progression, Humphrey VF MD/PSD, OCT RNFL, target IOP 15/16 mmHg, drop regimen, and active progressive eyeglasses `VisionPrescription` with prism & binocular PD (`64.5` mm).
 - `normal-tension-glaucoma`: 6-visit bilateral normal-tension glaucoma record with thin corneas (`486`/`491` um), low target IOP (`11` mmHg OU), Goldmann/Perkins tonometry, VF MD/PSD, OCT RNFL stabilization, and updated progressive eyeglasses Rx written by a separate optometrist.
 - `post-cataract-va-recovery`: 4-visit cataract surgery recovery trajectory tracking visual acuity improvement from `20/80` (`0.60` LogMAR) to `20/20` (`0.00` LogMAR) alongside refuted glaucoma `Condition`, stable IOP, and post-op reading/computer progressive glasses Rx.
 - `glasses-and-contacts-rx`: Pure optical prescription card carrying progressive eyeglasses with astigmatism, vertical prism, and monocular PD (`31.5`/`32` mm, `LOINC#8639-7`) plus a 1-year daily toric contact lens prescription.
@@ -53,7 +53,7 @@ Five sample records live in [`examples/`](./examples/):
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
 | `eyecare-glaucoma-hybrid-shl` | 18 | 16,684 | 1,614 | Version 30-L | 297 | 332 | 50.3× | Version 13-L / Version 15-M |
-| `poag-glaucoma-3yr` | 113 | 108,812 | 4,345 | > Version 40 | 714 | 749 | 145.3× | Version 20-L / Version 23-M |
+| `poag-glaucoma-3yr` | 113 | 108,618 | 4,206 | > Version 40 | 598 | 633 | 171.6× | Version 18-L / Version 21-M |
 | `normal-tension-glaucoma` | 70 | 63,734 | 3,151 | > Version 40 | 472 | 507 | 125.7× | Version 16-L / Version 18-M |
 | `post-cataract-va-recovery` | 30 | 26,971 | 2,109 | Version 34-L | 391 | 426 | 63.3× | Version 15-L / Version 17-M |
 | `glasses-and-contacts-rx` | 6 | 4,231 | 1,074 | Version 24-L | 269 | 304 | 13.9× | Version 12-L / Version 14-M |

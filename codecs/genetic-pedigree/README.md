@@ -45,7 +45,7 @@ The Rust core (`genetic_pedigree_core`) is `#![no_std]` and `#![forbid(unsafe_co
 
 Four sample card-contents files live in [`examples/`](./examples/):
 
-- `brca1-hboc-3gen`: 18-member, 3-generation hereditary breast and ovarian cancer pedigree with `BRCA1 c.5266dupC` segregation, monozygotic twin sister, negative-tested brother, obligate-carrier maternal grandmother, and an embedded SMART Health Link.
+- `brca1-hboc-3gen`: 18-member, 3-generation hereditary breast and ovarian cancer pedigree with `BRCA1 c.5266dupC` segregation, monozygotic twin sister, negative-tested brother, and obligate-carrier maternal grandmother.
 - `lynch-syndrome-4gen`: 22-member, 4-generation Lynch syndrome (`MSH2 c.942+3A>T`) colorectal and endometrial cancer pedigree spanning great-grandparents through proband/niece/nephew, including an adopted cousin and half-sister.
 - `hcm-cardiomyopathy-family`: 14-member, 3-generation hypertrophic cardiomyopathy (`MYBPC3 p.Arg502Trp`) and sudden cardiac death family with dizygotic twins, custom text-only conditions, and an escape gene (`FLNC` VUS).
 - `minimal-nuclear-trio`: Minimal 3-member proband + mother + father nuclear family health history.
@@ -53,7 +53,7 @@ Four sample card-contents files live in [`examples/`](./examples/):
 <!-- gen:sizes:genetic-pedigree -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `brca1-hboc-3gen` | 24 | 32,040 | 2,903 | > Version 40 | 661 | 696 | 46.0× | Version 19-L / Version 22-M |
+| `brca1-hboc-3gen` | 24 | 31,839 | 2,780 | Version 40-L | 527 | 562 | 56.7× | Version 17-L / Version 19-M |
 | `lynch-syndrome-4gen` | 28 | 36,542 | 2,888 | > Version 40 | 568 | 603 | 60.6× | Version 18-L / Version 20-M |
 | `hcm-cardiomyopathy-family` | 19 | 24,794 | 2,424 | Version 37-L | 459 | 494 | 50.2× | Version 16-L / Version 18-M |
 | `minimal-nuclear-trio` | 4 | 4,238 | 848 | Version 21-L | 103 | 138 | 30.7× | Version 8-L / Version 9-M |

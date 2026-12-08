@@ -1424,8 +1424,8 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
     });
 
     assertNoXss(view.html, { allowSafeChartSvg: false });
-    // Verify C1 aria-label attribute is properly escaped instead of breaking out of the attribute
-    expect(view.html).toContain('aria-label="Resource type breakdown: ');
+    // Verify C1 untrusted resourceType inside aria-label / data-type attributes is properly escaped instead of breaking out
+    expect(view.html).toContain('aria-label="Copy reference Observation&quot;&gt;');
     expect(view.html).toContain("&quot;&gt;&lt;img src=x onerror=alert(1)&gt;");
     expect(view.html).toMatch(/&#x27;|&#39;/);
   });
@@ -2453,7 +2453,8 @@ describe("Unified ReactCardPlugin contract, shared helpers & safety banners", ()
       ),
     ).toBe("");
 
-    // PluginTabs exposes Universal FHIR Inspector even for single-domain Bundles
+    // PluginTabs stays unobtrusive (renders nothing) when a single specialized profile viewer is active;
+    // when the user opts into the generic inspector, it renders a clean return bar back to the clinical view.
     const genericRenderer = (ctx: any) => renderReactCardToView(fhirGenericCard, ctx);
     const oneDomainTabs = renderToStaticMarkup(
       createElement(PluginTabs, {
@@ -2465,8 +2466,18 @@ describe("Unified ReactCardPlugin contract, shared helpers & safety banners", ()
         onSelect: () => {},
       }),
     );
-    expect(oneDomainTabs).toContain("View:");
-    expect(oneDomainTabs).toContain("Universal FHIR Inspector");
+    expect(oneDomainTabs).toBe("");
+    const returnBar = renderToStaticMarkup(
+      createElement(PluginTabs, {
+        matches: [
+          { id: "ecg-strip", label: "ECG Rhythm Strip", priority: 100, renderer: genericRenderer, isGeneric: false },
+          { id: "generic-fhir", label: "Universal FHIR Inspector", priority: 1, renderer: genericRenderer, isGeneric: true },
+        ],
+        activeId: "generic-fhir",
+        onSelect: () => {},
+      }),
+    );
+    expect(returnBar).toContain("Back to ECG Rhythm Strip");
     expect(
       renderToStaticMarkup(
         createElement(PluginTabs, {
@@ -2511,7 +2522,8 @@ describe("Unified ReactCardPlugin contract, shared helpers & safety banners", ()
     expect(gen.html).toContain("Dr. Ada Lovelace");
     expect(gen.html).toContain("Apixaban 5 mg Oral Tablet");
     expect(gen.html).toContain('class="pill pill-derived"');
-    expect(gen.html).toContain("Take with food · Hold 48h pre-op");
+    expect(gen.html).toContain("Take with food");
+    expect(gen.html).toContain("Hold 48h pre-op");
     expect(gen.html).toContain("Healthcare Research");
   });
 });

@@ -32,17 +32,14 @@ export const DEFAULT_LIMITS = LIMITS;
 
 export const INFO_MAX_BYTES = 4096;
 
-/** Registered baseline codec IDs (`registry.json`): `1` = eternal `raw-json`, `2` = universal `fhir-generic`. */
-export const RAW_JSON_CODEC_ID = 1;
+/** Registered baseline codec IDs (`registry.json`): `1` = built-in `raw` bytes identity, `2` = universal `fhir-generic`. */
+export const RAW_CODEC_ID = 1;
 export const FHIR_GENERIC_CODEC_ID = 2;
 
-/** Maximum RFC 8259 JSON nesting depth permitted by `raw-json` (matches `raw-json.wasm`). */
-export const MAX_RAW_JSON_DEPTH = 128;
-
-/** Static CODEC-ABI v0.2 metadata for registered codec `id: 1` (`raw-json`). */
-export const RAW_JSON_CODEC_INFO: CodecInfo = {
+/** Static metadata for built-in registered codec `id: 1` (`raw`, zero-framing arbitrary bytes). */
+export const RAW_CODEC_INFO: CodecInfo = {
   abi: "0.2",
-  name: "raw-json",
+  name: "raw",
   version: "1.0.0",
   fhirVersion: "any",
   bundleType: "any",
@@ -86,6 +83,8 @@ export interface CodecInfo {
 export interface CodecRun {
   bundle?: any;
   shlink?: EmbeddedLink;
+  /** Exact verbatim payload bytes when decoded via built-in codec `id: 1` (`raw`). */
+  rawBytes?: Uint8Array;
   text: string;
   outputBytes: number;
   memoryBytes: number;
@@ -616,146 +615,25 @@ export async function runCodec(wasm: Uint8Array | WebAssembly.Module, input: Uin
 }
 
 /**
- * Returns `true` when a card's codec reference (`id: 1`, `raw-json`) can be decoded via the
- * zero-WASM `O(1)` streaming pass-through fast-path without instantiating WebAssembly.
+ * Returns `true` when a card's codec reference (`id: 1`, built-in `raw`) decodes directly
+ * without loading or instantiating any WebAssembly module.
  */
 export function canDecodeWithoutWasm(codec: { id: number } | { sha256: Uint8Array }): boolean {
-  return "id" in codec && codec.id === RAW_JSON_CODEC_ID;
+  return "id" in codec && codec.id === RAW_CODEC_ID;
 }
 
 /**
- * Single-pass `O(1)`-extra-RAM structural scan over UTF-8 JSON bytes enforcing `raw-json`'s
- * `MAX_RAW_JSON_DEPTH = 128` limit and rejecting duplicate/unknown top-level keys before
- * `JSON.parse()` runs. Throws `CodecError("LIMIT" | "MALFORMED")`.
- */
-function scanRawJsonEnvelopeBytes(bytes: Uint8Array): void {
-  const n = bytes.length;
-  if (n === 0) throw new CodecError("MALFORMED", "empty payload");
-  let i = 0;
-  const skipWs = () => {
-    while (i < n) {
-      const b = bytes[i]!;
-      if (b === 0x20 || b === 0x09 || b === 0x0d || b === 0x0a) i++;
-      else break;
-    }
-  };
-  skipWs();
-  if (i >= n || bytes[i] !== 0x7b /* '{' */) {
-    throw new CodecError("MALFORMED", "input JSON must be a JSON object");
-  }
-
-  let depth = 0;
-  let expectingKey = false;
-  let bundleCount = 0;
-  let shlinkCount = 0;
-  // Track depth-1 top-level key state while scanning in O(1) extra memory.
-  while (i < n) {
-    const b = bytes[i]!;
-    if (b === 0x20 || b === 0x09 || b === 0x0d || b === 0x0a) {
-      i++;
-      continue;
-    }
-    if (b === 0x22 /* '"' */) {
-      const keyStart = i + 1;
-      i++;
-      let hasEscape = false;
-      while (i < n) {
-        const c = bytes[i]!;
-        if (c === 0x5c /* '\\' */) {
-          hasEscape = true;
-          i += 2;
-          continue;
-        }
-        if (c === 0x22 /* '"' */) break;
-        if (c < 0x20) {
-          throw new CodecError("MALFORMED", "unescaped control character in JSON string");
-        }
-        i++;
-      }
-      if (i >= n) throw new CodecError("MALFORMED", "unterminated JSON string");
-      const keyEnd = i;
-      i++; // closing '"'
-      if (depth === 1 && expectingKey) {
-        expectingKey = false;
-        let topKey: string | null = null;
-        if (!hasEscape) {
-          const len = keyEnd - keyStart;
-          if (
-            len === 6 &&
-            bytes[keyStart] === 0x62 &&
-            bytes[keyStart + 1] === 0x75 &&
-            bytes[keyStart + 2] === 0x6e &&
-            bytes[keyStart + 3] === 0x64 &&
-            bytes[keyStart + 4] === 0x6c &&
-            bytes[keyStart + 5] === 0x65
-          ) {
-            topKey = "bundle";
-          } else if (
-            len === 6 &&
-            bytes[keyStart] === 0x73 &&
-            bytes[keyStart + 1] === 0x68 &&
-            bytes[keyStart + 2] === 0x6c &&
-            bytes[keyStart + 3] === 0x69 &&
-            bytes[keyStart + 4] === 0x6e &&
-            bytes[keyStart + 5] === 0x6b
-          ) {
-            topKey = "shlink";
-          }
-        } else if (keyEnd - keyStart <= 64) {
-          try {
-            topKey = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(keyStart - 1, keyEnd + 1)));
-          } catch {
-            throw new CodecError("MALFORMED", "invalid escape sequence in JSON key");
-          }
-        }
-        if (topKey === "bundle") {
-          bundleCount++;
-          if (bundleCount > 1) throw new CodecError("MALFORMED", 'duplicate "bundle" field');
-        } else if (topKey === "shlink") {
-          shlinkCount++;
-          if (shlinkCount > 1) throw new CodecError("MALFORMED", 'duplicate "shlink" field');
-        }
-      }
-      continue;
-    }
-    if (b === 0x7b /* '{' */ || b === 0x5b /* '[' */) {
-      depth++;
-      if (depth > MAX_RAW_JSON_DEPTH) {
-        throw new CodecError("LIMIT", `JSON nesting depth exceeds ${MAX_RAW_JSON_DEPTH}`);
-      }
-      if (depth === 1) expectingKey = b === 0x7b;
-      i++;
-      continue;
-    }
-    if (b === 0x7d /* '}' */ || b === 0x5d /* ']' */) {
-      if (depth === 0) throw new CodecError("MALFORMED", "unexpected closing delimiter");
-      depth--;
-      if (depth === 0) {
-        i++;
-        break;
-      }
-      i++;
-      continue;
-    }
-    if (b === 0x2c /* ',' */ && depth === 1) {
-      expectingKey = true;
-    }
-    i++;
-  }
-  skipWs();
-  if (depth !== 0 || i !== n) {
-    throw new CodecError("MALFORMED", "trailing tokens or unclosed JSON structure");
-  }
-}
-
-/**
- * Zero-WASM `O(1)` streaming/pass-through decoder for registered codec `id: 1` (`raw-json`).
+ * Built-in zero-WASM pass-through decoder for registered codec `id: 1` (`raw`).
  *
- * Matches `codecs/raw-json/raw-json.wasm` (`CODEC-ABI v0.2`) semantics without instantiating
- * WebAssembly, enabling multi-hundred-MB `.shc2` / `.shc2.gz` / SMART Health Link payloads to
- * decode directly with `memoryBytes: 0`.
+ * Accepts ANY arbitrary byte sequence (PDF, DICOM, C-CDA XML, WASM binary, plain UTF-8 FHIR JSON,
+ * or opaque binary) with zero framing overhead and `memoryBytes: 0`, enforcing host input/output
+ * policy limits.
+ *
+ * By convention in clinical SHC2 flows, if the raw bytes strictly decode as UTF-8 JSON matching
+ * the standard `{ bundle?, shlink? }` card-contents envelope, `bundle`, `shlink`, and `text` are
+ * populated alongside `rawBytes`. Otherwise `rawBytes` is returned losslessly without error.
  */
-export function decodeRawJsonFastPath(input: Uint8Array, opts?: RunCodecOptions): CodecRun {
+export function decodeRawBytes(input: Uint8Array, opts?: RunCodecOptions): CodecRun {
   const started = performance.now();
   const limits = resolveHostLimits(opts);
   if (input.length > limits.maxInputBytes) {
@@ -771,68 +649,76 @@ export function decodeRawJsonFastPath(input: Uint8Array, opts?: RunCodecOptions)
     );
   }
 
-  scanRawJsonEnvelopeBytes(input);
-
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(input);
-  } catch (e) {
-    throw new CodecError("MALFORMED", `input is not valid UTF-8: ${(e as Error).message}`);
-  }
-
+  const rawBytes = input.slice();
   let bundle: any;
   let shlink: EmbeddedLink | undefined;
-  try {
-    const parsed = parseDecodedOutput(text, {
-      preserveOriginalIds: opts?.preserveOriginalIds ?? true,
-    });
-    bundle = parsed.bundle;
-    shlink = parsed.shlink;
-  } catch (e) {
-    if (e instanceof CodecError) {
-      throw new CodecError("MALFORMED", e.message);
+  let text = "";
+
+  // Check for the conventional UTF-8 `{ bundle?, shlink? }` FHIR card-contents JSON shape
+  // without polyglot sniffing: first non-ASCII-whitespace byte must be '{'.
+  let firstNonWs = 0;
+  while (firstNonWs < rawBytes.length) {
+    const b = rawBytes[firstNonWs]!;
+    if (b === 0x20 || b === 0x09 || b === 0x0d || b === 0x0a) firstNonWs++;
+    else break;
+  }
+  if (firstNonWs < rawBytes.length && rawBytes[firstNonWs] === 0x7b /* '{' */) {
+    try {
+      const candidate = new TextDecoder("utf-8", { fatal: true }).decode(rawBytes);
+      const parsed = parseDecodedOutput(candidate, {
+        preserveOriginalIds: opts?.preserveOriginalIds ?? true,
+      });
+      bundle = parsed.bundle;
+      shlink = parsed.shlink;
+      text = candidate;
+    } catch {
+      // Non-FHIR JSON or non-UTF-8 bytes starting with 0x7b: preserve as verified opaque raw bytes.
     }
-    throw new CodecError("MALFORMED", (e as Error).message);
   }
 
   const milliseconds = performance.now() - started;
   const result: CodecRun = {
     bundle,
     shlink,
+    rawBytes,
     text,
-    outputBytes: input.length,
+    outputBytes: rawBytes.length,
     memoryBytes: 0,
     milliseconds,
   };
   if (opts?.readInfo !== false) {
-    result.info = RAW_JSON_CODEC_INFO;
+    result.info = RAW_CODEC_INFO;
   }
   return result;
 }
 
 /**
- * Zero-WASM `O(1)` streaming/pass-through encoder for registered codec `id: 1` (`raw-json`).
+ * Built-in zero-WASM pass-through encoder for registered codec `id: 1` (`raw`).
  *
- * Validates the `{ bundle?, shlink? }` card-contents envelope identically to `raw-json.wasm`
- * and returns the exact UTF-8 JSON bytes unchanged with `memoryBytes: 0`.
+ * Accepts arbitrary raw `Uint8Array` bytes (copied verbatim), UTF-8 strings, or JSON-serializable
+ * objects (such as `{ bundle?, shlink? }`) with zero framing prefix and `memoryBytes: 0`.
  */
-export function encodeRawJsonFastPath(
+export function encodeRawBytes(
   input: Uint8Array | string | unknown,
   opts?: RunCodecOptions,
 ): CodecEncodeRun {
   const started = performance.now();
   const bytes =
     input instanceof Uint8Array
-      ? input
+      ? input.slice()
       : new TextEncoder().encode(typeof input === "string" ? input : JSON.stringify(input));
-  decodeRawJsonFastPath(bytes, {
-    ...opts,
-    readInfo: false,
-    maxInputBytes: opts?.maxInputBytes ?? Infinity,
-    maxOutputBytes: opts?.maxOutputBytes ?? Infinity,
-    maxMemoryPages: opts?.maxMemoryPages ?? Infinity,
-    maxMemoryBytes: opts?.maxMemoryBytes ?? Infinity,
-  });
+  if (opts?.maxInputBytes !== undefined && bytes.length > opts.maxInputBytes) {
+    throw new CodecError(
+      "HOST",
+      `input is larger than the host input limit (${bytes.length} > ${opts.maxInputBytes} bytes)`,
+    );
+  }
+  if (opts?.maxOutputBytes !== undefined && bytes.length > opts.maxOutputBytes) {
+    throw new CodecError(
+      "HOST",
+      `output is larger than the host output limit (${bytes.length} > ${opts.maxOutputBytes} bytes)`,
+    );
+  }
   return {
     bytes,
     outputBytes: bytes.length,

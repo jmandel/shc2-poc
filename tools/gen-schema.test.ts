@@ -414,8 +414,8 @@ describe("tools/gen-schema.ts drift gate & all 16 codecs", () => {
 
         // 2. Unknown root property (all 16 codecs enforce closed root objects)
         expect(validate({ __definitely_unknown_root_field__: 123 }).length).toBeGreaterThan(0);
-        if (codec === "fhir-generic" || codec === "raw-json") {
-          // fhir-generic and raw-json strictly require { bundle?, shlink? } and reject bare Bundle or {}
+        if (codec === "fhir-generic" || codec === "raw") {
+          // fhir-generic and the optional raw FHIR JSON schema require { bundle?, shlink? } and reject bare Bundle or {}
           expect(validate({}).length).toBeGreaterThan(0);
           expect(validate({ resourceType: "Bundle", entry: [] }).length).toBeGreaterThan(0);
           expect(validate({ resourceType: "Patient", entry: [] }).length).toBeGreaterThan(0);

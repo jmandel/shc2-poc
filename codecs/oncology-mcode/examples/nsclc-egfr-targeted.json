@@ -1297,12 +1297,5 @@
         }
       }
     ]
-  },
-  "shlink": {
-    "url": "https://lab.smarthealth.cards/demo-shl/nsclc-ngs-tumor-board.jwe",
-    "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
-    "exp": 1805000000,
-    "flag": "LP",
-    "label": "Full NGS Genomics Panel & Tumor Board Notes"
   }
 }

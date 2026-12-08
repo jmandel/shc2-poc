@@ -24,9 +24,12 @@ const KNOWN_DIGEST_HEX_LEN: Record<string, number> = {
 export interface RegistryEntry {
   id: number;
   name: string;
-  module: string;
-  /** Mandatory pinned SHA-256 of the module bytes (64 lowercase hex characters). */
-  sha256: string;
+  /** True for envelope-level built-in codecs (such as `id: 1`, `raw`) that require zero WASM. */
+  builtin?: boolean;
+  /** Relative path to the WASM module (required unless `builtin: true`). */
+  module?: string;
+  /** Mandatory pinned SHA-256 of the module bytes (64 lowercase hex characters; required unless `builtin: true`). */
+  sha256?: string;
   /** Optional multi-algorithm digest pins (e.g., `{ sha256, "sha3-256", "blake3-256" }`). */
   digests?: Record<string, string>;
   canonical?: boolean;
@@ -41,7 +44,7 @@ export interface RegisteredCodec extends RegistryEntry {
   wasm: Uint8Array;
 }
 
-/** Validates a raw `registry.json` codec entry, requiring a 64-char lowercase hex `sha256` pin. */
+/** Validates a raw `registry.json` codec entry, requiring a 64-char lowercase hex `sha256` pin for all WASM codecs. */
 export function validateRegistryEntry(raw: unknown): RegistryEntry {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     throw new Error("invalid registry entry: expected an object");
@@ -58,13 +61,25 @@ export function validateRegistryEntry(raw: unknown): RegistryEntry {
   if (typeof c.name !== "string" || c.name.length === 0) {
     throw new Error(`codec ${c.id}: missing required name`);
   }
-  if (typeof c.module !== "string" || c.module.length === 0) {
-    throw new Error(`codec ${c.id} (${c.name}): missing required module path`);
+  if (c.builtin !== undefined && typeof c.builtin !== "boolean") {
+    throw new Error(`codec ${c.id} (${c.name}): builtin must be a boolean`);
   }
-  if (typeof c.sha256 !== "string" || !SHA256_HEX_RE.test(c.sha256)) {
-    throw new Error(
-      `codec ${c.id} (${c.name}): missing or invalid sha256 pin (expected 64 lowercase hex characters)`,
-    );
+  if (!c.builtin) {
+    if (typeof c.module !== "string" || c.module.length === 0) {
+      throw new Error(`codec ${c.id} (${c.name}): missing required module path`);
+    }
+    if (typeof c.sha256 !== "string" || !SHA256_HEX_RE.test(c.sha256)) {
+      throw new Error(
+        `codec ${c.id} (${c.name}): missing or invalid sha256 pin (expected 64 lowercase hex characters)`,
+      );
+    }
+  } else {
+    if (c.module !== undefined && (typeof c.module !== "string" || c.module.length === 0)) {
+      throw new Error(`codec ${c.id} (${c.name}): optional module path must be a non-empty string`);
+    }
+    if (c.sha256 !== undefined && (typeof c.sha256 !== "string" || !SHA256_HEX_RE.test(c.sha256))) {
+      throw new Error(`codec ${c.id} (${c.name}): optional sha256 pin must be 64 lowercase hex characters`);
+    }
   }
   if (c.digests !== undefined) {
     if (!c.digests || typeof c.digests !== "object" || Array.isArray(c.digests)) {
@@ -122,8 +137,11 @@ export async function resolve(registry: RegisteredCodec[], ref: CodecRef): Promi
         : "codec named by hash is not available; a host would fetch it and check the hash",
     );
   }
+  if (found.builtin) {
+    return found;
+  }
   const expectedPin = "id" in ref ? found.sha256 : hex(ref.sha256);
-  await verifyModuleSha256(found.wasm, found.sha256, `codec ${found.id} (${found.name})`);
+  await verifyModuleSha256(found.wasm, found.sha256!, `codec ${found.id} (${found.name})`);
   if (expectedPin !== found.sha256) {
     throw new Error(`codec ${found.id} (${found.name}): requested hash does not match registered pin`);
   }

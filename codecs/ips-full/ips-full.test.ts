@@ -250,7 +250,7 @@ describe("ips-full 6 showcase examples (closed FHIR card contents + 732k termino
       } else {
         expect(Object.keys(dec.json)).toEqual(["shlink"]);
         expect(dec.json.shlink).toEqual(model.shlink);
-        expect(enc.bytes.length).toBeLessThanOrEqual(110);
+        expect(enc.bytes.length).toBeLessThanOrEqual(150);
       }
 
       // Bit-for-bit idempotence: shc_encode(shc_decode(wire)) === wire

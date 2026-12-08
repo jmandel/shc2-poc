@@ -46,7 +46,7 @@ The Rust core (`growth_chart_core`) is `#![no_std]` and `#![forbid(unsafe_code)]
 All showcase records in [`examples/`](./examples/) use fictional patient identities:
 
 - `full-childhood-0-to-18y`: 30 well-child visits from birth through age 18 (full length/height, weight, head circumference 0–3 years, and 19 derived BMI observations tracking the ~60th percentile).
-- `preterm-catchup-0-to-3y`: Preterm infant born at 31w4d gestation (`221` days) with 14 infant/toddler catch-up visits, clinical notes, and an embedded SMART Health Link to a NICU discharge summary.
+- `preterm-catchup-0-to-3y`: Preterm infant born at 31w4d gestation (`221` days) with 14 infant/toddler catch-up visits and clinical notes.
 - `short-stature-endocrine-workup`: 10 visits from ages 2 to 11 showing height velocity deceleration, delayed radiographic bone age (`LOINC#85151-9`), coded mid-parental target height, and per-observation endocrinology notes.
 - `minimal-newborn-6m`: Minimal 4-visit newborn-to-6-month curve with no optional provider or link metadata.
 
@@ -54,7 +54,7 @@ All showcase records in [`examples/`](./examples/) use fictional patient identit
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
 | `full-childhood-0-to-18y` | 98 | 69,325 | 2,638 | Version 39-L | 223 | 258 | 268.7× | Version 11-L / Version 13-M |
-| `preterm-catchup-0-to-3y` | 48 | 33,206 | 1,956 | Version 33-L | 451 | 486 | 68.3× | Version 16-L / Version 18-M |
+| `preterm-catchup-0-to-3y` | 48 | 32,983 | 1,820 | Version 32-L | 306 | 341 | 96.7× | Version 13-L / Version 15-M |
 | `short-stature-endocrine-workup` | 39 | 27,162 | 1,770 | Version 31-L | 297 | 332 | 81.8× | Version 13-L / Version 15-M |
 | `minimal-newborn-6m` | 13 | 8,044 | 731 | Version 19-L | 97 | 132 | 60.9× | Version 8-L / Version 9-M |
 <!-- /gen -->

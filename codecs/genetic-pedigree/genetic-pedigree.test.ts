@@ -121,7 +121,7 @@ describe("genetic-pedigree WASM static audit & CODEC-ABI v0.2 compliance", () =>
 
 describe("genetic-pedigree 4 showcase examples: Full FHIR Lockdown round-trip, QR framing & R4 conformance", () => {
   const EXAMPLE_SPECS = [
-    { name: "brca1-hboc-3gen", members: 18, hasShlink: true, maxCardBytes: 700 },
+    { name: "brca1-hboc-3gen", members: 18, hasShlink: false, maxCardBytes: 700 },
     { name: "lynch-syndrome-4gen", members: 22, hasShlink: false, maxCardBytes: 680 },
     { name: "hcm-cardiomyopathy-family", members: 14, hasShlink: false, maxCardBytes: 580 },
     { name: "minimal-nuclear-trio", members: 3, hasShlink: false, maxCardBytes: 250 },

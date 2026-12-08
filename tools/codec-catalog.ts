@@ -120,7 +120,7 @@ function cachedBrotli11Length(wasmDigestHex: string, wasmBytes: Uint8Array): num
  * ========================================================================== */
 
 export const ALL_CODECS = [
-  "raw-json",
+  "raw",
   "fhir-generic",
   "cycle-log",
   "ips-full",
@@ -139,14 +139,14 @@ export const ALL_CODECS = [
 ] as const;
 
 export type CodecName = (typeof ALL_CODECS)[number];
-export type RegisteredCodecName = "raw-json" | "fhir-generic";
+export type RegisteredCodecName = "raw" | "fhir-generic";
 export type DomainCodecName = Exclude<CodecName, RegisteredCodecName>;
 
-export const RAW_JSON_EXAMPLES = [
+export const RAW_EXAMPLES = [
   {
     name: "minimal",
-    title: "Minimal FHIR R4 Patient Bundle (verbatim UTF-8 JSON)",
-    file: "codecs/raw-json/examples/minimal.json",
+    title: "Minimal FHIR R4 Patient Bundle (verbatim UTF-8 JSON convention)",
+    file: "codecs/raw/examples/minimal.json",
   },
 ] as const;
 
@@ -181,6 +181,7 @@ export interface CodecManifest {
   name: CodecName;
   addressing: "registered" | "hash-addressed";
   id: number | null;
+  builtin?: boolean;
   module: string;
   sha256: string;
   wasmBytes: number;
@@ -252,7 +253,7 @@ export interface DemoCardMeasurement {
 export interface MeasurementsFile {
   qrForm: "viewer";
   codecs: {
-    "raw-json": { samples: DomainSampleMeasurement[] };
+    "raw": { samples: DomainSampleMeasurement[] };
     "fhir-generic": { samples: FhirGenericSampleMeasurement[] };
   } & Record<DomainCodecName, { samples: DomainSampleMeasurement[] }>;
   demoCards: DemoCardMeasurement[];
@@ -674,7 +675,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     samples: [
       { name: "stage2-90d", title: "90-day Stage 2 morning-surge hypertension log (180 readings, Omron UDI)", file: "codecs/bp-smbp/examples/stage2-90d.json" },
       { name: "controlled-30d", title: "30-day treated hypertension log well-controlled on lisinopril (60 readings)", file: "codecs/bp-smbp/examples/controlled-30d.json" },
-      { name: "pregnancy-preeclampsia-watch", title: "14-day third-trimester preeclampsia watch + embedded SMART Health Link", file: "codecs/bp-smbp/examples/pregnancy-preeclampsia-watch.json" },
+      { name: "pregnancy-preeclampsia-watch", title: "14-day third-trimester preeclampsia watch (28 readings)", file: "codecs/bp-smbp/examples/pregnancy-preeclampsia-watch.json" },
       { name: "minimal-7d", title: "7-day normal home blood pressure log (14 readings)", file: "codecs/bp-smbp/examples/minimal-7d.json" },
     ],
   },
@@ -689,7 +690,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     readme: "codecs/cied-implant/README.md",
     modelDts: "codecs/cied-implant/model.d.ts",
     samples: [
-      { name: "crt-d-heart-failure", title: "Biventricular CRT-D defibrillator (3 leads, 1.5 T MR Conditional + linked record)", file: "codecs/cied-implant/examples/crt-d-heart-failure.json" },
+      { name: "crt-d-heart-failure", title: "Biventricular CRT-D defibrillator (3 leads, 1.5 T MR Conditional, full telemetry)", file: "codecs/cied-implant/examples/crt-d-heart-failure.json" },
       { name: "dual-chamber-pacemaker", title: "Dual-chamber DDD pacemaker (1.5/3.0 T MR Conditional, full telemetry)", file: "codecs/cied-implant/examples/dual-chamber-pacemaker.json" },
       { name: "icd-abandoned-lead-mri-unsafe", title: "Single-chamber ICD with abandoned legacy lead (MR Unsafe red alert)", file: "codecs/cied-implant/examples/icd-abandoned-lead-mri-unsafe.json" },
       { name: "leadless-micra", title: "Minimal intracardiac leadless pacemaker (VVIR, 0 leads, 3.0 T MR Conditional)", file: "codecs/cied-implant/examples/leadless-micra.json" },
@@ -707,7 +708,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     modelDts: "codecs/adi-polst/model.d.ts",
     samples: [
       { name: "pacio-adi-pmo-hybrid-shl", title: "PACIO ADI 2.0 Portable Medical Orders (Betsy Smith-Johnson) + bound full PMO & signed PDF", file: "codecs/adi-polst/examples/pacio-adi-pmo-hybrid-shl.json" },
-      { name: "dnr-comfort-polst", title: "Comfort-focused DNR/DNI POLST with proxies, clinician NPI & wet-signed PDF link", file: "codecs/adi-polst/examples/dnr-comfort-polst.json" },
+      { name: "dnr-comfort-polst", title: "Comfort-focused DNR/DNI POLST with proxies, clinician NPI & witnesses", file: "codecs/adi-polst/examples/dnr-comfort-polst.json" },
       { name: "selective-treatment-polst", title: "Selective-treatment DNR POLST (IV fluids & antibiotics, no ICU intubation)", file: "codecs/adi-polst/examples/selective-treatment-polst.json" },
       { name: "full-code-advance-directive", title: "Full-code advance directive with proxies, organ donation & notarized attestation", file: "codecs/adi-polst/examples/full-code-advance-directive.json" },
       { name: "minimal-proxy-only", title: "Minimal healthcare proxy card (single primary healthcare agent)", file: "codecs/adi-polst/examples/minimal-proxy-only.json" },
@@ -725,7 +726,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     modelDts: "codecs/insurance-card/model.d.ts",
     samples: [
       { name: "c4dic-hybrid-shl", title: "CARIN Digital Insurance Card summary + bound full card (logo, barcode, 4-member roster & SBC)", file: "codecs/insurance-card/examples/c4dic-hybrid-shl.json" },
-      { name: "family-ppo-full", title: "Full family PPO card (RxBIN/PCN, 15 cost-sharing rows + 2026 SBC link)", file: "codecs/insurance-card/examples/family-ppo-full.json" },
+      { name: "family-ppo-full", title: "Full family PPO card (RxBIN/PCN, 15 in-network & out-of-network cost-sharing rows)", file: "codecs/insurance-card/examples/family-ppo-full.json" },
       { name: "hdhp-hsa-individual", title: "Individual HSA-eligible high-deductible health plan with preventive tier", file: "codecs/insurance-card/examples/hdhp-hsa-individual.json" },
       { name: "medicare-advantage-hmo", title: "Medicare Advantage HMO with assigned PCP and Part D pharmacy routing", file: "codecs/insurance-card/examples/medicare-advantage-hmo.json" },
       { name: "minimal-pharmacy-card", title: "Minimal medical and pharmacy routing card (3 FHIR resources)", file: "codecs/insurance-card/examples/minimal-pharmacy-card.json" },
@@ -743,7 +744,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     modelDts: "codecs/eye-exam/model.d.ts",
     samples: [
       { name: "eyecare-glaucoma-hybrid-shl", title: "Eyes on FHIR glaucoma exam (Eve Bill) + bound 32-resource full exam & visual field PDFs", file: "codecs/eye-exam/examples/eyecare-glaucoma-hybrid-shl.json" },
-      { name: "poag-glaucoma-3yr", title: "3-year glaucoma history (12 visits, IOP, VF/OCT, glasses Rx + linked record)", file: "codecs/eye-exam/examples/poag-glaucoma-3yr.json" },
+      { name: "poag-glaucoma-3yr", title: "3-year glaucoma history (12 visits, IOP, VF/OCT, progressive glasses Rx)", file: "codecs/eye-exam/examples/poag-glaucoma-3yr.json" },
       { name: "normal-tension-glaucoma", title: "Normal-tension glaucoma (6 visits, thin corneas, 11 mmHg target IOP & progressive Rx)", file: "codecs/eye-exam/examples/normal-tension-glaucoma.json" },
       { name: "post-cataract-va-recovery", title: "Post-cataract VA recovery (4 visits, 20/80 to 20/20 + reading/computer glasses Rx)", file: "codecs/eye-exam/examples/post-cataract-va-recovery.json" },
       { name: "glasses-and-contacts-rx", title: "Dual optical prescription (progressive prism glasses + daily toric contacts)", file: "codecs/eye-exam/examples/glasses-and-contacts-rx.json" },
@@ -762,7 +763,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     modelDts: "codecs/oncology-mcode/model.d.ts",
     samples: [
       { name: "mcode-jenny-m-hybrid-shl", title: "Official HL7 mCODE STU4 breast cancer summary (Jenny M) + bound 40-resource full chart", file: "codecs/oncology-mcode/examples/mcode-jenny-m-hybrid-shl.json" },
-      { name: "nsclc-egfr-targeted", title: "Stage IVA EGFR+ lung cancer (osimertinib, irAE alert, SBRT + linked record)", file: "codecs/oncology-mcode/examples/nsclc-egfr-targeted.json" },
+      { name: "nsclc-egfr-targeted", title: "Stage IVA EGFR+ lung cancer (osimertinib, irAE alert, SBRT)", file: "codecs/oncology-mcode/examples/nsclc-egfr-targeted.json" },
       { name: "breast-cancer-survivorship", title: "Stage IIA ER+/PR+/HER2- breast cancer survivorship (AC-T, IMRT, letrozole)", file: "codecs/oncology-mcode/examples/breast-cancer-survivorship.json" },
       { name: "colorectal-msi-h-immunotherapy", title: "Stage IIIB MSI-H colon cancer on active pembrolizumab (emergency irAE Flag)", file: "codecs/oncology-mcode/examples/colorectal-msi-h-immunotherapy.json" },
       { name: "minimal-early-prostate", title: "Stage IA prostate adenocarcinoma on active surveillance (ECOG 0)", file: "codecs/oncology-mcode/examples/minimal-early-prostate.json" },
@@ -780,7 +781,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     modelDts: "codecs/growth-chart/model.d.ts",
     samples: [
       { name: "full-childhood-0-to-18y", title: "Full childhood 0–18y curve (30 well-child visits, 19 derived BMI observations)", file: "codecs/growth-chart/examples/full-childhood-0-to-18y.json" },
-      { name: "preterm-catchup-0-to-3y", title: "Preterm 31w4d catch-up curve 0–3y (14 visits + NICU discharge link)", file: "codecs/growth-chart/examples/preterm-catchup-0-to-3y.json" },
+      { name: "preterm-catchup-0-to-3y", title: "Preterm 31w4d catch-up curve 0–3y (14 infant/toddler visits)", file: "codecs/growth-chart/examples/preterm-catchup-0-to-3y.json" },
       { name: "short-stature-endocrine-workup", title: "Short-stature endocrine workup (10 visits, delayed bone age & mid-parental target)", file: "codecs/growth-chart/examples/short-stature-endocrine-workup.json" },
       { name: "minimal-newborn-6m", title: "Minimal newborn-to-6-month curve (4 visits)", file: "codecs/growth-chart/examples/minimal-newborn-6m.json" },
     ],
@@ -796,7 +797,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     readme: "codecs/genetic-pedigree/README.md",
     modelDts: "codecs/genetic-pedigree/model.d.ts",
     samples: [
-      { name: "brca1-hboc-3gen", title: "3-generation BRCA1 pedigree (18 relatives, twins + linked record)", file: "codecs/genetic-pedigree/examples/brca1-hboc-3gen.json" },
+      { name: "brca1-hboc-3gen", title: "3-generation BRCA1 pedigree (18 relatives, monozygotic twins)", file: "codecs/genetic-pedigree/examples/brca1-hboc-3gen.json" },
       { name: "lynch-syndrome-4gen", title: "4-generation Lynch syndrome pedigree (22 members, MSH2 splice variant)", file: "codecs/genetic-pedigree/examples/lynch-syndrome-4gen.json" },
       { name: "hcm-cardiomyopathy-family", title: "3-generation HCM & sudden cardiac death family (14 members, MYBPC3 + escape gene)", file: "codecs/genetic-pedigree/examples/hcm-cardiomyopathy-family.json" },
       { name: "minimal-nuclear-trio", title: "Minimal 3-member nuclear trio family health history", file: "codecs/genetic-pedigree/examples/minimal-nuclear-trio.json" },

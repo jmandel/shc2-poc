@@ -24,15 +24,7 @@ function fmtExpDate(exp?: number): string {
   }
 }
 
-export function ShlinkPanel({
-  state,
-  onPivotCompose,
-  onClearHash,
-}: {
-  state: ActiveRecordState;
-  onPivotCompose: () => void;
-  onClearHash: () => void;
-}) {
+export function ShlinkPanel({ state }: { state: ActiveRecordState }) {
   const passcode = useViewerStore((s) => s.passcode);
   const setPasscode = useViewerStore((s) => s.setPasscode);
   const fetchShlink = useViewerStore((s) => s.fetchShlink);
@@ -181,32 +173,16 @@ export function ShlinkPanel({
             <span className="tag shl-enc-tag">Encrypted (AES-256)</span>
             <span className="tag">{modeLabel}</span>
             {expStr && <span className="tag">Expires {expStr}</span>}
-            <span className="tag">Example URL (not live)</span>
+            <span className="tag">Non-live example URL</span>
           </div>
         </div>
         <p className="shl-url">
           <code>{shlink.url}</code>
         </p>
         <p className="shl-desc">
-          This sample uses an example placeholder URL to show how a card can link to a full online
-          record alongside the offline summary below. To try live encrypted fetching and
-          verification, open the{" "}
-          <a
-            href="#pq-demos"
-            onClick={(e) => {
-              e.preventDefault();
-              onClearHash();
-            }}
-          >
-            Featured Trust &amp; Link Demos
-          </a>{" "}
-          or attach a live link in the Card Composer.
+          This embedded SMART Health Link points to an illustrative non-live example URL and cannot
+          be fetched.
         </p>
-        <div className="shl-actions">
-          <button type="button" className="small" onClick={onPivotCompose}>
-            Attach a live link in Composer →
-          </button>
-        </div>
       </section>
     );
   }

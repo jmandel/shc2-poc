@@ -1,6 +1,6 @@
 /**
  * CodecsPage.tsx — declarative React 19 SSR pages for the platform Codec Directory (/codecs/)
- * and uniform per-codec hub pages (/codecs/raw-json/, /codecs/fhir-generic/, /codecs/cycle-log/,
+ * and uniform per-codec hub pages (/codecs/raw/, /codecs/fhir-generic/, /codecs/cycle-log/,
  * and all other hash-addressed domain codecs).
  */
 import { createElement, Fragment, type ReactNode } from "react";
@@ -142,6 +142,7 @@ export function codecTabs(opts: { name: string; active: CodecTabId; base: string
 export interface PublishedCodecEntry {
   id: number;
   name: string;
+  builtin?: boolean;
   sha256: string;
   bytes: number;
   summary: string;
@@ -352,7 +353,7 @@ function CodecTile({ item }: { item: UnifiedCodecItem }) {
       <p>{item.summary}</p>
       <div className="tile-meta">
         <span title={`${num.format(item.wasmBytes)} B`}>
-          <b>WASM:</b> {formatWasmSize(item.wasmBytes)}
+          <b>WASM:</b> {item.wasmBytes === 0 ? "built-in (0 B)" : formatWasmSize(item.wasmBytes)}
         </span>
         <span>
           <b>Card:</b>{" "}
@@ -364,7 +365,7 @@ function CodecTile({ item }: { item: UnifiedCodecItem }) {
           <b>Compression:</b> {item.maxRatio != null ? `up to ${num.format(item.maxRatio)}×` : "—"}
         </span>
         <span>
-          <b>SHA-256:</b> <code>{item.sha256.slice(0, 12)}…</code>
+          <b>SHA-256:</b> {item.sha256 ? <code>{item.sha256.slice(0, 12)}…</code> : "built-in"}
         </span>
       </div>
       <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
@@ -376,10 +377,15 @@ function CodecTile({ item }: { item: UnifiedCodecItem }) {
         </a>{" "}
         <a className="button small" href={`${item.name}/format/`}>
           Format
-        </a>{" "}
-        <a className="button small" href={item.wasmHref} download={`${item.name}.wasm`}>
-          Download WASM
         </a>
+        {item.wasmHref && (
+          <>
+            {" "}
+            <a className="button small" href={item.wasmHref} download={`${item.name}.wasm`}>
+              Download WASM
+            </a>
+          </>
+        )}
       </p>
     </article>
   );
@@ -400,7 +406,7 @@ function CodecComparisonRow({ item }: { item: UnifiedCodecItem }) {
       <td data-label="Addressing">{item.addressCell}</td>
       <td data-label="FHIR">{item.fhirVersion}</td>
       <td className="n" data-label="WASM size" title={`${num.format(item.wasmBytes)} B`}>
-        {formatWasmSize(item.wasmBytes)}
+        {item.wasmBytes === 0 ? "built-in (0 B)" : formatWasmSize(item.wasmBytes)}
       </td>
       <td className="n" data-label="Samples">
         {item.sampleCount}
@@ -426,9 +432,13 @@ function CodecComparisonRow({ item }: { item: UnifiedCodecItem }) {
         )}
       </td>
       <td data-label="SHA-256">
-        <a href={item.wasmHref} download={`${item.name}.wasm`}>
-          <code>{item.sha256.slice(0, 16)}…</code>
-        </a>
+        {item.sha256 ? (
+          <a href={item.wasmHref} download={`${item.name}.wasm`}>
+            <code>{item.sha256.slice(0, 16)}…</code>
+          </a>
+        ) : (
+          "—"
+        )}
       </td>
     </tr>
   );
@@ -474,24 +484,24 @@ export function codecsDirectoryPage(opts: {
       idAttr: `codec-${c.id}`,
       name: c.name,
       title:
-        c.name === "raw-json"
-          ? "Eternal Raw JSON Pass-Through"
+        c.name === "raw"
+          ? "Raw Bytes Identity"
           : c.name === "fhir-generic"
             ? "Universal FHIR Bundle"
             : c.name,
       addressBadge: (
         <span className="tag">
-          Registry ID {c.id} · <code>{idHex}</code>
+          Registry ID {c.id} · <code>{idHex}</code>{c.builtin ? " · built-in" : ""}
         </span>
       ),
       addressCell: (
         <>
-          ID {c.id} (<code>{idHex}</code>)
+          ID {c.id} (<code>{idHex}</code>){c.builtin ? " · built-in" : ""}
         </>
       ),
       paradigm:
-        c.name === "raw-json"
-          ? "Verbatim UTF-8 JSON (O(1) RAM)"
+        c.name === "raw"
+          ? "Arbitrary raw bytes (0 B WASM)"
           : c.name === "fhir-generic"
             ? "Pure-Spec Tier-1 engine"
             : "Registered baseline",
@@ -504,7 +514,7 @@ export function codecsDirectoryPage(opts: {
       qrRange: qrRangeText(ms),
       maxRatio,
       sha256: c.sha256,
-      wasmHref: `../${c.module}`,
+      wasmHref: c.module ? `../${c.module}` : "",
       viewerHref: fgFeaturedSigned
         ? `../view/${toLinkText(fgFeaturedSigned.cardRaw, "#")}`
         : fgFeatured
@@ -603,8 +613,9 @@ export function codecsDirectoryPage(opts: {
           <h1>{PAGE_NAMES.codecs}</h1>
           <p className="lede">
             Sandboxed WebAssembly codecs that pack clinical records into scannable QR cards and
-            expand them back into standard FHIR Bundles. Start with <code>raw-json</code> (registry
-            ID 1, zero-dependency UTF-8 pass-through) or <code>fhir-generic</code> (registry ID 2)
+            expand them back into standard FHIR Bundles. Start with <code>raw</code> (registry
+            ID 1, built-in zero-WASM raw-bytes pass-through for arbitrary binary artifacts or
+            conventional UTF-8 FHIR JSON) or <code>fhir-generic</code> (registry ID 2)
             for any FHIR R4–R6 Bundle, or pick one of the {domainCount} domain codecs below when you
             need maximum QR compression.
           </p>
@@ -1176,30 +1187,20 @@ export async function extensionCodecHubPage(opts: {
   });
 }
 
-/** The raw-json eternal pass-through codec hub (/codecs/raw-json/). */
-export async function rawJsonHubPage(opts: {
+/** The built-in raw bytes pass-through codec hub (/codecs/raw/). */
+export async function rawHubPage(opts: {
   codec: PublishedCodecEntry;
   readmeHtml: string;
   sampleCardRaw: Uint8Array;
   sampleJsonBytes: number;
 }): Promise<string> {
   const { codec, readmeHtml, sampleCardRaw, sampleJsonBytes } = opts;
-  const manifest = loadCodecManifest("raw-json");
   const idHex = `0x${codec.id.toString(16).padStart(2, "0")}`;
-  const wasmKiB = (codec.bytes / 1024).toFixed(1);
-  const brotliKiB = manifest ? (manifest.brotliBytes / 1024).toFixed(1) : "—";
   const viewerHash = toLinkText(sampleCardRaw, "#");
-  const exportsList = manifest?.exports ?? [
-    "memory",
-    "shc_alloc",
-    "shc_decode",
-    "shc_encode",
-    "shc_info",
-  ];
 
   return renderStaticPageHtml({
-    title: "raw-json codec: SMART Health Cards Lab",
-    description: `Hub for raw-json (registry id ${codec.id}): eternal zero-dependency UTF-8 JSON pass-through codec for any FHIR R4–R6 Bundle or SMART Health Link.`,
+    title: "raw codec: SMART Health Cards Lab",
+    description: `Hub for raw (registry id ${codec.id}): built-in zero-WASM raw-bytes identity codec for arbitrary binary artifacts or conventional UTF-8 FHIR JSON.`,
     current: "codecs",
     root: "../../",
     mainClass: "docpage",
@@ -1210,60 +1211,53 @@ export async function rawJsonHubPage(opts: {
             <li>
               <a href="../">{PAGE_NAMES.codecs}</a>
             </li>
-            <li aria-current="page">raw-json</li>
+            <li aria-current="page">raw</li>
           </ol>
         </nav>
-        <CodecTabs name="raw-json" active="overview" base="" />
+        <CodecTabs name="raw" active="overview" base="" />
 
         <div className="pagehead">
           <div className="codec-head-tags">
             <span className="tag">
               Registry ID {codec.id} · <code>{idHex}</code>
             </span>
-            <span className="tag">Multi-FHIR-version (R4/R4B/R5/R6)</span>
-            <span className="tag">Eternal zero-dependency pass-through</span>
-            <span className="tag">Zero-WASM O(1) fast-path</span>
+            <span className="tag">Built-in (0 B WASM)</span>
+            <span className="tag">Arbitrary binary bytes</span>
+            <span className="tag">Optional FHIR R4–R6 JSON convention</span>
           </div>
-          <h1>Eternal Raw JSON Pass-Through (raw-json)</h1>
+          <h1>Raw Bytes Identity (raw)</h1>
           <p className="lede">{codec.summary}</p>
           <div className="kpi-strip">
             <div className="kpi-tile">
               <span className="k">WASM size</span>
-              <span className="v" title={`${num.format(codec.bytes)} bytes`}>
-                {wasmKiB} KiB
-              </span>
-              <span className="d">
-                {brotliKiB} KiB brotli ·{" "}
-                <a href={`../${codec.id}.wasm`} download="raw-json.wasm">
-                  codecs/{codec.id}.wasm
-                </a>
-              </span>
+              <span className="v">0 B</span>
+              <span className="d">Built-in envelope identity</span>
             </div>
             <div className="kpi-tile">
-              <span className="k">Extra RAM</span>
-              <span className="v">O(1)</span>
-              <span className="d">0 heap allocs · 0 copies</span>
+              <span className="k">Payload</span>
+              <span className="v">Any bytes</span>
+              <span className="d">PDF, DICOM, XML, WASM, or FHIR JSON</span>
             </div>
             <div className="kpi-tile">
               <span className="k">Supported FHIR</span>
               <span className="v">Any (R4–R6)</span>
-              <span className="d">median decode {medianMs("raw-json")}</span>
+              <span className="d">median decode {medianMs("raw")}</span>
             </div>
             <div className="kpi-tile">
               <span className="k">Framing</span>
               <span className="v">0 header B</span>
-              <span className="d">verbatim UTF-8 JSON</span>
+              <span className="d">verbatim byte-for-byte identity</span>
             </div>
           </div>
           <p className="actions">
             <a className="button primary" href={`../../view/${viewerHash}`}>
-              Open minimal sample in Viewer
+              Open minimal FHIR sample in Viewer
             </a>{" "}
             <a className="button" href="format/">
               Wire format
             </a>{" "}
             <a className="button" href="mapping/">
-              FHIR mapping
+              FHIR convention
             </a>
           </p>
           <dl className="facts">
@@ -1271,24 +1265,7 @@ export async function rawJsonHubPage(opts: {
               <dt>Registry ID</dt>
               <dd>
                 {codec.id}, written in a card as the single byte{" "}
-                <code>{codec.id.toString(16).padStart(2, "0")}</code>
-              </dd>
-            </div>
-            <div>
-              <dt>SHA-256</dt>
-              <dd>
-                <code>{codec.sha256}</code> (
-                <a href={`../sha256/${codec.sha256}.wasm`} download="raw-json.wasm">
-                  download by hash
-                </a>
-                )
-              </dd>
-            </div>
-            <div>
-              <dt>WASM exports</dt>
-              <dd>
-                <ExportsCodeList exportsList={exportsList} /> (0 host imports, 0 floats, host-policy
-                bounded memory)
+                <code>{codec.id.toString(16).padStart(2, "0")}</code> (built-in, no WASM required)
               </dd>
             </div>
             <div>
@@ -1309,25 +1286,21 @@ export async function rawJsonHubPage(opts: {
                 <a href="mapping/">
                   <code>MAPPING.md</code>
                 </a>{" "}
-                ·{" "}
-                <a href={`../${codec.id}.wasm`} download="raw-json.wasm">
-                  <code>codecs/{codec.id}.wasm</code>
-                </a>{" "}
-                · <a href={`${REPO}/tree/main/codecs/raw-json`}>Source on GitHub</a>
+                · <a href={`${REPO}/tree/main/codecs/raw`}>Source on GitHub</a>
               </dd>
             </div>
           </dl>
         </div>
 
         <section id="samples">
-          <h2>Sample record</h2>
-          <div className="tablewrap" tabIndex={0} role="region" aria-label="raw-json sample record">
+          <h2>Sample FHIR JSON record</h2>
+          <div className="tablewrap" tabIndex={0} role="region" aria-label="raw sample record">
             <table className="samplefiles">
               <thead>
                 <tr>
                   <th>Record</th>
                   <th className="n">Card bytes</th>
-                  <th className="n">FHIR JSON</th>
+                  <th className="n">Payload bytes</th>
                   <th>Downloads</th>
                 </tr>
               </thead>
@@ -1336,7 +1309,7 @@ export async function rawJsonHubPage(opts: {
                   <th scope="row">
                     <a href={`../../view/${viewerHash}`}>minimal</a>
                     <span className="note" style={{ display: "block", fontWeight: 400 }}>
-                      Minimal FHIR R4 Patient Bundle (verbatim UTF-8 JSON)
+                      Minimal FHIR R4 Patient Bundle (verbatim UTF-8 JSON convention)
                     </span>
                   </th>
                   <td className="n">{num.format(sampleCardRaw.length)} B</td>
@@ -1355,11 +1328,11 @@ export async function rawJsonHubPage(opts: {
           <h2>Codec notes</h2>
           <p className="meta">
             Rendered from{" "}
-            <a href={`${REPO}/blob/main/codecs/raw-json/README.md`}>
-              <code>codecs/raw-json/README.md</code>
+            <a href={`${REPO}/blob/main/codecs/raw/README.md`}>
+              <code>codecs/raw/README.md</code>
             </a>
             . For normative details see <a href="format/">Wire format</a> and{" "}
-            <a href="mapping/">FHIR mapping</a>.
+            <a href="mapping/">FHIR convention</a>.
           </p>
           <article
             className="doc-body"

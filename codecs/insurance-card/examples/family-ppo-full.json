@@ -1305,12 +1305,5 @@
         }
       }
     ]
-  },
-  "shlink": {
-    "url": "https://sbc.bluepeak.example.org/shl/ppo-2026-884120",
-    "key": "k7vM2pQ9rT4xW8yZ1aB3cD5eF6gH7iJ8kL9mN0oP1qQ",
-    "exp": 1798761599,
-    "flag": "L",
-    "label": "2026 Summary of Benefits & Coverage (SBC)"
   }
 }

@@ -75,6 +75,21 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     const registry = JSON.parse(readFileSync(join(REPO_ROOT, "registry.json"), "utf8"));
     const published: PublishedCodecEntry[] = [];
     for (const codec of registry.codecs) {
+      if (codec.builtin || !codec.module) {
+        published.push({
+          id: codec.id,
+          name: codec.name,
+          builtin: true,
+          sha256: "",
+          bytes: 0,
+          summary: codec.summary,
+          module: "",
+          moduleBySha256: "",
+          documents: `codecs/${codec.name}/`,
+          canonical: !!codec.canonical,
+        });
+        continue;
+      }
       const wasm = new Uint8Array(readFileSync(join(REPO_ROOT, codec.module)));
       const digest = hex(await sha256(wasm));
       published.push({

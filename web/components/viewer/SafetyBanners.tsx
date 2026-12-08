@@ -94,10 +94,45 @@ export function PluginTabs({
 }) {
   if (matches.length <= 1) return null;
   const domainMatches = matches.filter((m) => !m.isGeneric);
+  if (domainMatches.length === 0) return null;
+  const activeMatch = matches.find((m) => m.id === activeId);
+
+  // When a single specialized profile viewer matches and is active, keep the top
+  // completely unobstructed — the Universal FHIR Inspector escape hatch lives
+  // quietly in the bottom exploration bar instead.
+  if (domainMatches.length === 1 && activeMatch && !activeMatch.isGeneric) {
+    return null;
+  }
+
+  // When the user explicitly opted into the generic inspector while a specialized
+  // clinical viewer is available, show a subtle one-line return bar.
+  if (activeMatch?.isGeneric) {
+    return (
+      <div className="plugin-return-bar" role="navigation" aria-label="Back to the clinical view">
+        <span className="note">Showing every FHIR resource in this record</span>
+        <div className="plugin-return-actions">
+          {domainMatches.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              className="button small"
+              data-plugin-tab={m.id}
+              onClick={() => onSelect(m.id)}
+            >
+              ← Back to {m.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // Multiple specialized profile viewers matched (e.g. Eye Exam + Vision Rx):
+  // show a compact switcher for the clinical views only.
   return (
-    <div className="plugin-tabs" role="tablist" aria-label="Available views for this FHIR Bundle">
-      <span className="plugin-tabs-label">{domainMatches.length > 1 ? "Views:" : "View:"}</span>
-      {matches.map((m) => {
+    <div className="plugin-tabs" role="tablist" aria-label="Specialized views for this FHIR Bundle">
+      <span className="plugin-tabs-label">Views:</span>
+      {domainMatches.map((m) => {
         const active = m.id === activeId;
         return (
           <button

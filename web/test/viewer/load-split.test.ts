@@ -462,14 +462,10 @@ describe("trust-ui.ts & landing-ui.ts XSS and markup hardening", () => {
 
     const noop = () => {};
     const trustHtml = renderToStaticMarkup(createElement(TrustBanner, { state, onTamper: noop }));
-    const shlResolvedHtml = renderToStaticMarkup(
-      createElement(ShlinkPanel, { state, onPivotCompose: noop, onClearHash: noop }),
-    );
+    const shlResolvedHtml = renderToStaticMarkup(createElement(ShlinkPanel, { state }));
     const shlUnresolvedHtml = renderToStaticMarkup(
       createElement(ShlinkPanel, {
         state: { ...state, resolvedShlink: null },
-        onPivotCompose: noop,
-        onClearHash: noop,
       }),
     );
 

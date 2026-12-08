@@ -7682,12 +7682,5 @@
         }
       }
     ]
-  },
-  "shlink": {
-    "url": "https://eyecare.example.org/shl/poag-ramirez-2026",
-    "key": "dGhpcy1pcy1hLTMyLWJ5dGUtZ2xhdWNvbWEta2V5MDA",
-    "exp": 1802000000,
-    "flag": "L",
-    "label": "Cirrus OCT & Humphrey 24-2 VF PDFs"
   }
 }

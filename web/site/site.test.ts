@@ -26,7 +26,7 @@ describe("tools/codec-catalog.ts unified 16-codec catalog & measurement engine",
     expect(FHIR_GENERIC_EXAMPLES).toHaveLength(6);
     expect(EXTENSION_SPECS).toHaveLength(13);
     expect(new Set<string>(ALL_CODECS)).toEqual(
-      new Set<string>(["raw-json", "fhir-generic", CYCLE_LOG_META.name, ...EXTENSION_SPECS.map((e) => e.name)]),
+      new Set<string>(["raw", "fhir-generic", CYCLE_LOG_META.name, ...EXTENSION_SPECS.map((e) => e.name)]),
     );
     expect(CYCLE_LOG_META.canonical).toBe(true);
     expect(CYCLE_LOG_META.title).toBe("Menstrual Cycle & Health Log");

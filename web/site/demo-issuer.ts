@@ -241,8 +241,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     // 1. Sign all canonical clinical examples once (fhir-generic + 13 domain codecs)
     //    Mixed policy:
     //      - `ips-full/hybrid-ips-with-shlink` -> unsigned preview (trust anchored by bound SHL)
-    //      - Non-live link-only (`ips-full/shlink-only-compact`) & `cycle-log` -> unsigned
-    //      - Dense (> 700 B raw) or hybrid (embedded shlink) -> ML-DSA-65 hash-listed (+41 B)
+    //      - Dense (> 700 B raw) or hybrid/link (embedded shlink) -> ML-DSA-65 hash-listed (+41 B)
     //      - Compact clinical (<= 700 B raw, no shlink) -> inline ES384 offline QR (+133 B)
     // -------------------------------------------------------------------------
     const registry = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")).codecs as { id: number; name: string }[];
@@ -462,6 +461,20 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         label: "Full ED Trauma Transfer Summary + Labs",
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "ips-full",
+      });
+
+      // Also host a dedicated encrypted JWE bound directly to `ips-full/shlink-only-compact`
+      // so every built-in link-only example is live, fetchable, and cryptographically bound.
+      const compactKey = await detBytes("shl-key:ips-compact-shl", 32);
+      const compactSigned = await signCardInline({
+        card: remoteInner,
+        keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
+        privateKey: kp.privateKey,
+        previewInnerBody: innerOf("ips-full/shlink-only-compact"),
+      });
+      files.push({
+        path: "demo-shl/ips-compact-shl.jwe",
+        content: await encryptShlJwe(compactSigned, compactKey, "application/shc2"),
       });
     }
 

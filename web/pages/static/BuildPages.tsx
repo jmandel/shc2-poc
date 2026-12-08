@@ -553,7 +553,7 @@ export async function readUnsignedCard(scannedText, fetchCodecWasm) {
           <h2>1. Assemble or project the closed FHIR Bundle</h2>
           <div className="prose">
             <p>
-              Every codec in the platform — the registered baselines (<code>raw-json</code> and{" "}
+              Every codec in the platform — the registered baselines (<code>raw</code> and{" "}
               <code>fhir-generic</code>) and all 14 hash-addressed domain codecs, including{" "}
               <a href="../../codecs/cycle-log/">
                 <code>cycle-log</code>

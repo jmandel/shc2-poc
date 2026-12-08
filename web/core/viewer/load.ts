@@ -31,7 +31,7 @@ import type { Card, ParsedEnvelope } from "../../../src/card.ts";
 import {
   canDecodeWithoutWasm,
   CodecError,
-  decodeRawJsonFastPath,
+  decodeRawBytes,
   hex,
   LIMITS,
   runCodec,
@@ -388,12 +388,12 @@ export async function decodeInnerCard(
 ): Promise<DecodedInnerCard> {
   const maxInputBytes = opts.maxInputBytes ?? LIMITS.inputBytes;
 
-  // Zero-WASM O(1) streaming pass-through fast-path for registered codec id: 1 (`raw-json`).
+  // Built-in zero-WASM pass-through for registered codec id: 1 (`raw`, arbitrary bytes).
   if (!opts.forceWasm && canDecodeWithoutWasm(card.codec)) {
     const codec = CODECS.find((c) => "id" in card.codec && c.id === card.codec.id);
-    const fallbackName = codec?.name ?? "raw-json";
+    const fallbackName = codec?.name ?? "raw";
     try {
-      const run = decodeRawJsonFastPath(card.input, { maxInputBytes });
+      const run = decodeRawBytes(card.input, { maxInputBytes });
       return {
         run,
         codecId: codec?.id ?? 1,

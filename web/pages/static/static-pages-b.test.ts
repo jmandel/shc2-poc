@@ -8,7 +8,7 @@ import {
   extensionCodecHubPage,
   fhirGenericHubPage,
   loadCodecManifest,
-  rawJsonHubPage,
+  rawHubPage,
   renderCodecReadme,
   renderExtensionReadme,
   type HashAddressedCodecEntry,
@@ -55,21 +55,22 @@ function makeFixturePublished(): {
   extensions: MeasuredExtensionCodec[];
   sampleCardRaw: Uint8Array;
 } {
-  const rawJsonManifest = loadCodecManifest("raw-json")!;
+  const rawManifest = loadCodecManifest("raw")!;
   const fgManifest = loadCodecManifest("fhir-generic")!;
   const clManifest = loadCodecManifest("cycle-log")!;
 
   const published: PublishedCodecEntry[] = [
     {
-      id: rawJsonManifest.id ?? 1,
-      name: "raw-json",
-      sha256: rawJsonManifest.sha256,
-      bytes: rawJsonManifest.wasmBytes,
-      summary: "Eternal zero-dependency UTF-8 JSON pass-through codec.",
-      module: "codecs/1.wasm",
-      moduleBySha256: `codecs/sha256/${rawJsonManifest.sha256}.wasm`,
-      documents: "codecs/raw-json/",
-      canonical: rawJsonManifest.canonical,
+      id: rawManifest.id ?? 1,
+      name: "raw",
+      builtin: true,
+      sha256: "",
+      bytes: 0,
+      summary: "Built-in zero-dependency raw-bytes identity codec.",
+      module: "",
+      moduleBySha256: "",
+      documents: "codecs/raw/",
+      canonical: rawManifest.canonical,
     },
     {
       id: fgManifest.id ?? 2,
@@ -256,25 +257,25 @@ describe("Stage M4-B static React 19 SSR pages", () => {
     assertCleanHtml(dirHtml, "codecsDirectoryPage");
   });
 
-  test("rawJsonHubPage, fhirGenericHubPage, cycleLogHubPage, and extensionCodecHubPage render cleanly", async () => {
+  test("rawHubPage, fhirGenericHubPage, cycleLogHubPage, and extensionCodecHubPage render cleanly", async () => {
     const { published, cycleLog, cycleLogRows, fhirGenericSamples, extensions, sampleCardRaw } =
       makeFixturePublished();
-    const rawJsonCodec = published[0]!;
+    const rawCodec = published[0]!;
     const fgCodec = published[1]!;
 
-    const rjReadme = renderCodecReadme(
-      readFileSync(join(REPO_ROOT, "codecs/raw-json/README.md"), "utf8"),
-      { name: "raw-json", wasmHref: "../1.wasm" },
+    const rawReadme = renderCodecReadme(
+      readFileSync(join(REPO_ROOT, "codecs/raw/README.md"), "utf8"),
+      { name: "raw" },
     );
-    const rjHtml = await rawJsonHubPage({
-      codec: rawJsonCodec,
-      readmeHtml: rjReadme,
+    const rawHtml = await rawHubPage({
+      codec: rawCodec,
+      readmeHtml: rawReadme,
       sampleCardRaw,
       sampleJsonBytes: 128,
     });
-    expect(rjHtml).toContain('id="samples"');
-    expect(rjHtml).toContain('id="overview"');
-    assertCleanHtml(rjHtml, "rawJsonHubPage");
+    expect(rawHtml).toContain('id="samples"');
+    expect(rawHtml).toContain('id="overview"');
+    assertCleanHtml(rawHtml, "rawHubPage");
 
     const fgReadme = renderCodecReadme(
       readFileSync(join(REPO_ROOT, "codecs/fhir-generic/README.md"), "utf8"),

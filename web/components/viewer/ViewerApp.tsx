@@ -36,6 +36,11 @@ export function ViewerApp() {
   const focusNonce = useViewerStore((s) => s.focusNonce);
   const setQrDialogOpen = useViewerStore((s) => s.setQrDialogOpen);
   const setActivePluginId = useViewerStore((s) => s.setActivePluginId);
+  /** Switch between the clinical view and the inspector, landing at the top of the new view. */
+  const switchView = (id: string) => {
+    setActivePluginId(id);
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+  };
 
   const appRef = useRef<HTMLDivElement>(null);
 
@@ -103,10 +108,6 @@ export function ViewerApp() {
     const { handoff, targetUrl } = buildComposeHandoff(active, heading);
     writeComposeHandoff(handoff);
     location.href = targetUrl;
-  };
-
-  const handleClearHash = () => {
-    location.hash = "";
   };
 
   const viewModel = useMemo(() => {
@@ -330,24 +331,11 @@ export function ViewerApp() {
                       </button>
                     </p>
                   )}
-                  <button
-                    type="button"
-                    className="button small"
-                    id="pivot-compose"
-                    aria-label="Edit this record in Card Composer"
-                    onClick={handlePivotCompose}
-                  >
-                    Edit in Composer →
-                  </button>
                 </div>
               </header>
 
               <TrustBanner state={active} onTamper={handleTamper} />
-              <ShlinkPanel
-                state={active}
-                onPivotCompose={handlePivotCompose}
-                onClearHash={handleClearHash}
-              />
+              <ShlinkPanel state={active} />
 
               {viewModel.isRemote && viewModel.file?.decodeError && (
                 <div className="error" role="alert">
@@ -372,6 +360,22 @@ export function ViewerApp() {
                     }}
                   />
                 )}
+                <section className="explore-bar" aria-label="Explore this record">
+                  <p className="note">
+                    Want to modify, re-encode, or sign this link card in Composer?
+                  </p>
+                  <div className="explore-bar-actions">
+                    <button
+                      type="button"
+                      className="button small"
+                      id="pivot-compose"
+                      aria-label="Edit this record in Card Composer"
+                      onClick={handlePivotCompose}
+                    >
+                      Open in Card Composer →
+                    </button>
+                  </div>
+                </section>
                 <SampleNav
                   active={active.source.kind === "sample" ? active.source.name : undefined}
                   codecName={viewModel.codecName}
@@ -407,26 +411,13 @@ export function ViewerApp() {
                   </button>
                 </p>
               )}
-              <button
-                type="button"
-                className="button small"
-                id="pivot-compose"
-                aria-label="Edit this record in Card Composer"
-                onClick={handlePivotCompose}
-              >
-                Edit in Composer →
-              </button>
             </>
           );
 
           const afterHeader = (
             <>
               <TrustBanner state={active} onTamper={handleTamper} />
-              <ShlinkPanel
-                state={active}
-                onPivotCompose={handlePivotCompose}
-                onClearHash={handleClearHash}
-              />
+              <ShlinkPanel state={active} />
               <SubsettedBanner
                 bundle={viewModel.activeBundle}
                 hasLinkedRecord={Boolean(active.record.shlink) && !viewModel.isRemote}
@@ -441,7 +432,7 @@ export function ViewerApp() {
               <PluginTabs
                 matches={viewModel.resolution.matches}
                 activeId={viewModel.resolution.pluginId}
-                onSelect={(id) => setActivePluginId(id)}
+                onSelect={switchView}
               />
             </>
           );
@@ -470,6 +461,56 @@ export function ViewerApp() {
                     shareCaption={viewModel.resolution.shareCaption}
                   />
                 )}
+                <section className="explore-bar" aria-label="Explore this record">
+                  {(() => {
+                    const { matches, pluginId } = viewModel.resolution;
+                    const genericMatch = matches.find((m) => m.isGeneric);
+                    const onGeneric = !genericMatch || pluginId === genericMatch.id;
+                    const clinical = matches.find((m) => !m.isGeneric);
+                    return (
+                      <>
+                        <p className="note">
+                          {onGeneric
+                            ? "Re-encode, re-sign, or trim this record in Card Composer."
+                            : "See every FHIR resource in this record, or re-encode and sign it in Card Composer."}
+                        </p>
+                        <div className="explore-bar-actions">
+                          {!onGeneric && genericMatch && (
+                            <button
+                              type="button"
+                              className="button small"
+                              data-plugin-tab={genericMatch.id}
+                              onClick={() => switchView(genericMatch.id)}
+                            >
+                              Inspect all FHIR resources
+                            </button>
+                          )}
+                          {onGeneric && clinical && (
+                            <button
+                              type="button"
+                              className="button small"
+                              data-plugin-tab={clinical.id}
+                              onClick={() => switchView(clinical.id)}
+                            >
+                              ← Back to {clinical.label}
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
+                  <div className="explore-bar-actions">
+                    <button
+                      type="button"
+                      className="button small"
+                      id="pivot-compose"
+                      aria-label="Edit this record in Card Composer"
+                      onClick={handlePivotCompose}
+                    >
+                      Open in Card Composer →
+                    </button>
+                  </div>
+                </section>
                 <SampleNav
                   active={active.source.kind === "sample" ? active.source.name : undefined}
                   codecName={viewModel.codecName}

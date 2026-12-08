@@ -971,6 +971,22 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   for (const name of allCodecNames) {
     const manifest = loadCodecManifest(name);
     if (!manifest) throw new Error(`Missing codecs/${name}/codec.json`);
+    if (manifest.builtin || !manifest.module) {
+      sandboxRows.push({
+        moduleLabel: name,
+        href: `../codecs/${name}/`,
+        addressing: `Registry ID ${manifest.id} (built-in)`,
+        wasmBytes: 0,
+        brotliBytes: 0,
+        maxMemoryPages: 0,
+        imports: 0,
+        violations: 0,
+        abi: "Built-in (0 B WASM)",
+        canonical: "Pass-through",
+        sha256: "—",
+      });
+      continue;
+    }
     const wasm = new Uint8Array(readFileSync(join(REPO_ROOT, manifest.module)));
     const compiled = await WebAssembly.compile(wasm);
     const imports = WebAssembly.Module.imports(compiled).length;

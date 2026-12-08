@@ -39,7 +39,7 @@ export interface Doc {
 const repo = join(import.meta.dir, "../..");
 
 const ALL_CODEC_NAMES: readonly string[] = [
-  "raw-json",
+  "raw",
   "fhir-generic",
   "cycle-log",
   ...EXTENSION_SPECS.map((e) => e.name),
@@ -188,8 +188,8 @@ export function docList(): Doc[] {
       codecName: name,
       codecTab: "mapping",
       line:
-        name === "raw-json"
-          ? "Normative identity mapping between verbatim UTF-8 FHIR Bundles (R4–R6) / SMART Health Links and the raw-json wire format."
+        name === "raw"
+          ? "Normative raw-bytes identity specification and optional UTF-8 FHIR JSON convention for built-in codec id 1."
           : name === "fhir-generic"
             ? "Normative mapping between universal FHIR Bundles (R4–R6), resource:N reference rewriting, and the wire format."
             : `Normative mapping between ${name} closed FHIR R4 profiles and the wire format.`,

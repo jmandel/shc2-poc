@@ -1391,11 +1391,12 @@ export async function learnPages(opts: {
           <div className="door-grid">
             <article className="door-card">
               <h3>
-                Registered baseline codecs (<code>raw-json</code> id 1, <code>fhir-generic</code> id 2)
+                Registered baseline codecs (<code>raw</code> id 1, <code>fhir-generic</code> id 2)
               </h3>
               <p>
-                Two centrally registered baselines cover universal FHIR transport: <code>raw-json</code> (
-                <code>0x01</code>, eternal zero-dependency UTF-8 JSON pass-through with <code>O(1)</code> extra RAM) and{" "}
+                Two centrally registered baselines cover universal payload transport: <code>raw</code> (
+                <code>0x01</code>, built-in zero-WASM raw-bytes pass-through for arbitrary binary
+                artifacts or conventional UTF-8 FHIR JSON) and{" "}
                 <code>fhir-generic</code> (<code>0x02</code>, Pure-Spec Tier-1 engine compressing <em>any</em> FHIR
                 R4–R6 Bundle and optional linked record 6× to 12× smaller than plain JSON).
               </p>
@@ -1403,8 +1404,8 @@ export async function learnPages(opts: {
                 <a className="button small" href="../../codecs/fhir-generic/">
                   Explore fhir-generic
                 </a>{" "}
-                <a className="button small" href="../../codecs/raw-json/">
-                  Explore raw-json
+                <a className="button small" href="../../codecs/raw/">
+                  Explore raw
                 </a>{" "}
                 <a className="button small" href="../../compose/">
                   Try in Compose

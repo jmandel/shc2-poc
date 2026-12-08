@@ -2448,12 +2448,5 @@
         }
       }
     ]
-  },
-  "shlink": {
-    "url": "https://lab.smarthealth.cards/demo-shl/nicu-discharge-okafor.jwe",
-    "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
-    "exp": 1893456000,
-    "flag": "L",
-    "label": "NICU discharge summary & developmental follow-up"
   }
 }

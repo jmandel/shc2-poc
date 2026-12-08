@@ -1,0 +1,41 @@
+{
+  "codec": "raw",
+  "note": "Checked wire-format vectors for built-in codec id: 1 (raw, zero framing, arbitrary bytes + optional FHIR JSON convention).",
+  "vectors": [
+    {
+      "name": "fhir-bundle-convention",
+      "description": "Verbatim UTF-8 FHIR R4 Bundle in conventional { bundle } envelope",
+      "wireHex": "7b2262756e646c65223a7b227265736f7572636554797065223a2242756e646c65222c2274797065223a22636f6c6c656374696f6e222c22656e747279223a5b5d7d7d",
+      "expectStatus": "OK",
+      "expectFhirBundle": true
+    },
+    {
+      "name": "shlink-only-convention",
+      "description": "Verbatim UTF-8 { shlink } envelope",
+      "wireHex": "7b2273686c696e6b223a7b2275726c223a2268747470733a2f2f6578616d706c652e6f72672f73686c2f31222c226b6579223a226447567a644331725a586b744d7a4974596e6c305a584d746347467a6333526f636d39315a326774646a45227d7d",
+      "expectStatus": "OK",
+      "expectShlink": true
+    },
+    {
+      "name": "arbitrary-binary-png-header",
+      "description": "Non-UTF-8 arbitrary binary bytes (PNG magic header + raw bytes) pass through losslessly",
+      "wireHex": "89504e470d0a1a0a0000000d49484452deadbeef",
+      "expectStatus": "OK",
+      "expectFhirBundle": false
+    },
+    {
+      "name": "arbitrary-pdf-bytes",
+      "description": "Raw PDF document bytes pass through losslessly",
+      "wireHex": "255044462d312e370a25e2e3cfd30a",
+      "expectStatus": "OK",
+      "expectFhirBundle": false
+    },
+    {
+      "name": "empty-bytes",
+      "description": "Zero-byte raw payload passes through losslessly",
+      "wireHex": "",
+      "expectStatus": "OK",
+      "expectFhirBundle": false
+    }
+  ]
+}

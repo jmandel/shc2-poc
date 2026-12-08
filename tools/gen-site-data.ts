@@ -16,7 +16,7 @@ import { buildDemoIssuer, DEMO_ISSUER, DEMO_ISSUER_URL, type DemoIssuerBundle } 
 import { sampleTitle } from "../web/site/shared/terms.ts";
 import { kidPrefix8 } from "../src/auth.ts";
 import { pack, packInnerBody, parse } from "../src/card.ts";
-import { encodeCodec, FHIR_GENERIC_CODEC_ID, hex, RAW_JSON_CODEC_ID, runCodec, sha256 } from "../src/host.ts";
+import { encodeCodec, FHIR_GENERIC_CODEC_ID, hex, RAW_CODEC_ID, runCodec, sha256 } from "../src/host.ts";
 import { bytesToDigits } from "../src/transport.ts";
 import {
   CYCLE_LOG_META,
@@ -213,9 +213,9 @@ export async function generateSiteData(): Promise<SiteDataResult> {
 
   const registry = JSON.parse(readFileSync(join(REPO_ROOT, "registry.json"), "utf8")) as {
     note: string;
-    codecs: { id: number; name: string; module: string; summary: string; canonical?: boolean }[];
+    codecs: { id: number; name: string; builtin?: boolean; module?: string; summary: string; canonical?: boolean }[];
   };
-  const rawJsonId = registry.codecs.find((c) => c.name === "raw-json")?.id ?? RAW_JSON_CODEC_ID;
+  const rawId = registry.codecs.find((c) => c.name === "raw")?.id ?? RAW_CODEC_ID;
   const fhirGenericId = registry.codecs.find((c) => c.name === "fhir-generic")?.id ?? FHIR_GENERIC_CODEC_ID;
 
   const fhirGenericWasm = new Uint8Array(readFileSync(join(REPO_ROOT, "codecs/fhir-generic/fhir-generic.wasm")));
@@ -435,7 +435,7 @@ export async function generateSiteData(): Promise<SiteDataResult> {
   const composeData: ComposeData = {
     fhirGenericCodecId: fhirGenericId,
     fhirGenericWasmSha256: fhirGenericWasmSha256Hex,
-    rawJsonCodecId: rawJsonId,
+    rawCodecId: rawId,
     genericPresets,
     domainPresets,
     shlTargets,
@@ -455,6 +455,15 @@ export async function generateSiteData(): Promise<SiteDataResult> {
 
   const codecEntries = await Promise.all(
     registry.codecs.map(async (c) => {
+      if (c.builtin || !c.module) {
+        return {
+          id: c.id,
+          name: c.name,
+          builtin: true,
+          sha256: "",
+          url: "",
+        };
+      }
       const wasm = new Uint8Array(readFileSync(join(REPO_ROOT, c.module)));
       return {
         id: c.id,

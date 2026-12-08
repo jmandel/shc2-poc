@@ -7,17 +7,17 @@ import {
   callCodecExport,
   canDecodeWithoutWasm,
   CodecError,
-  decodeRawJsonFastPath,
+  decodeRawBytes,
   DEFAULT_LIMITS,
   encodeCodec,
-  encodeRawJsonFastPath,
+  encodeRawBytes,
   FHIR_GENERIC_CODEC_ID,
   hex,
   hexToBytes,
   LIMITS,
   parseDecodedOutput,
-  RAW_JSON_CODEC_ID,
-  RAW_JSON_CODEC_INFO,
+  RAW_CODEC_ID,
+  RAW_CODEC_INFO,
   readCodecInfo,
   runCodec,
   sha256,
@@ -705,39 +705,35 @@ describe("Finding #9: registry.ts mandatory sha256 pins", () => {
   });
 });
 
-describe("raw-json (id: 1) zero-WASM O(1) streaming fast-path", () => {
-  test("matches raw-json.wasm across Bundle, SHLink, hybrid, and gzipped .shc2.gz payloads with 0 WASM RAM", async () => {
-    expect(RAW_JSON_CODEC_ID).toBe(1);
+describe("raw (id: 1) built-in zero-WASM arbitrary-bytes pass-through", () => {
+  test("round-trips FHIR JSON convention, SHLink, arbitrary binary, and multi-MB payloads with 0 WASM RAM", () => {
+    expect(RAW_CODEC_ID).toBe(1);
     expect(FHIR_GENERIC_CODEC_ID).toBe(2);
     expect(canDecodeWithoutWasm({ id: 1 })).toBe(true);
     expect(canDecodeWithoutWasm({ id: 2 })).toBe(false);
     expect(canDecodeWithoutWasm({ sha256: new Uint8Array(32) })).toBe(false);
 
     const repoRoot = join(import.meta.dir, "..");
-    const rawJsonWasm = new Uint8Array(readFileSync(join(repoRoot, "codecs/raw-json/raw-json.wasm")));
-    const rawJsonMod = await WebAssembly.compile(rawJsonWasm);
-    const minimalText = readFileSync(join(repoRoot, "codecs/raw-json/examples/minimal.json"), "utf8");
+    const minimalText = readFileSync(join(repoRoot, "codecs/raw/examples/minimal.json"), "utf8");
 
-    // 1. Encode/decode parity with raw-json.wasm on minimal FHIR Bundle
-    const fastEnc = encodeRawJsonFastPath(minimalText);
-    const wasmEnc = await encodeCodec(rawJsonMod, minimalText);
-    expect(fastEnc.bytes).toEqual(wasmEnc.bytes);
-    expect(fastEnc.memoryBytes).toBe(0);
+    // 1. Verbatim FHIR Bundle JSON convention (including .shc2.gz)
+    const enc = encodeRawBytes(minimalText);
+    expect(enc.bytes).toEqual(new TextEncoder().encode(minimalText));
+    expect(enc.memoryBytes).toBe(0);
 
-    const card = pack({ codec: { id: RAW_JSON_CODEC_ID }, input: fastEnc.bytes });
+    const card = pack({ codec: { id: RAW_CODEC_ID }, input: enc.bytes });
     const gz = Bun.gzipSync(new Uint8Array(card));
     const unpacked = parse(Bun.gunzipSync(gz));
     expect(canDecodeWithoutWasm(unpacked.codec)).toBe(true);
 
-    const fastDec = decodeRawJsonFastPath(unpacked.input);
-    const wasmDec = await runCodec(rawJsonMod, unpacked.input);
-    expect(fastDec.text).toBe(wasmDec.text);
-    expect(fastDec.bundle).toEqual(wasmDec.bundle);
-    expect(fastDec.info).toEqual(RAW_JSON_CODEC_INFO);
-    expect(fastDec.info).toEqual(wasmDec.info);
-    expect(fastDec.memoryBytes).toBe(0);
+    const dec = decodeRawBytes(unpacked.input);
+    expect(dec.rawBytes).toEqual(enc.bytes);
+    expect(dec.text).toBe(minimalText);
+    expect(dec.bundle?.resourceType).toBe("Bundle");
+    expect(dec.info).toEqual(RAW_CODEC_INFO);
+    expect(dec.memoryBytes).toBe(0);
 
-    // 2. SHLink-only & hybrid envelopes
+    // 2. SHLink-only envelope convention
     const shlinkOnly = JSON.stringify({
       shlink: {
         url: "https://shl.example.org/m/fastpath",
@@ -746,20 +742,37 @@ describe("raw-json (id: 1) zero-WASM O(1) streaming fast-path", () => {
         label: "Fast-Path Link",
       },
     });
-    const encShl = encodeRawJsonFastPath(shlinkOnly);
-    const decShl = decodeRawJsonFastPath(encShl.bytes);
+    const encShl = encodeRawBytes(shlinkOnly);
+    const decShl = decodeRawBytes(encShl.bytes);
     expect(decShl.bundle).toBeUndefined();
     expect(decShl.shlink?.url).toBe("https://shl.example.org/m/fastpath");
     expect(decShl.memoryBytes).toBe(0);
 
-    // 3. Multi-MB archival payload with maxInputBytes: Infinity (0 WASM instantiation)
+    // 3. Arbitrary binary bytes (PDF, PNG, non-UTF-8, empty) pass through losslessly without error
+    for (const bin of [
+      new Uint8Array([]),
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xfe]),
+      new TextEncoder().encode("%PDF-1.7\n%%EOF\n"),
+      new TextEncoder().encode('{"nonFhir":true}'),
+      new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]),
+    ]) {
+      const eBin = encodeRawBytes(bin);
+      const dBin = decodeRawBytes(eBin.bytes);
+      expect(dBin.rawBytes).toEqual(bin);
+      expect(dBin.bundle).toBeUndefined();
+      expect(dBin.shlink).toBeUndefined();
+      expect(dBin.text).toBe("");
+      expect(dBin.memoryBytes).toBe(0);
+    }
+
+    // 4. Multi-MB archival payload with maxInputBytes: Infinity (0 WASM instantiation)
     const entries = Array.from({ length: 5000 }, (_, i) => ({
       fullUrl: `urn:uuid:obs-${i}`,
       resource: { resourceType: "Observation", status: "final", code: { text: `obs-${i}` } },
     }));
     const largeJson = JSON.stringify({ bundle: { resourceType: "Bundle", type: "collection", entry: entries } });
-    const largeEnc = encodeRawJsonFastPath(largeJson);
-    const largeDec = decodeRawJsonFastPath(largeEnc.bytes, {
+    const largeEnc = encodeRawBytes(largeJson);
+    const largeDec = decodeRawBytes(largeEnc.bytes, {
       maxInputBytes: Infinity,
       maxOutputBytes: Infinity,
     });
@@ -767,43 +780,19 @@ describe("raw-json (id: 1) zero-WASM O(1) streaming fast-path", () => {
     expect(largeDec.memoryBytes).toBe(0);
   });
 
-  test("enforces host limits, depth <= 128 (LIMIT), duplicate keys, invalid UTF-8, and bad envelopes identically to raw-json.wasm", () => {
-    const te = new TextEncoder();
-    const expectStatus = (input: Uint8Array | string, status: CodecError["status"]) => {
-      const bytes = typeof input === "string" ? te.encode(input) : input;
-      let caught: unknown;
-      try {
-        decodeRawJsonFastPath(bytes);
-      } catch (e) {
-        caught = e;
-      }
-      expect(caught).toBeInstanceOf(CodecError);
-      expect((caught as CodecError).status).toBe(status);
-    };
-
-    expectStatus("", "MALFORMED");
-    expectStatus("not json", "MALFORMED");
-    expectStatus("{}", "MALFORMED");
-    expectStatus('{"resourceType":"Bundle","entry":[]}', "MALFORMED");
-    expectStatus('{"bundle":{"resourceType":"Bundle","entry":[]},"extra":1}', "MALFORMED");
-    expectStatus('{"bundle":{"resourceType":"Bundle","entry":[]},"bundle":{"resourceType":"Bundle","entry":[]}}', "MALFORMED");
-    expectStatus('{"\\u0062undle":{"resourceType":"Bundle","entry":[]},"bundle":{"resourceType":"Bundle","entry":[]}}', "MALFORMED");
-    expectStatus('{"shlink":{"url":"","key":"abc"}}', "MALFORMED");
-    expectStatus('{"bundle":{"resourceType":"Bundle","entry":[]}} trailing', "MALFORMED");
-    expectStatus(new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]), "MALFORMED");
-
-    const deep = '{"bundle":{"resourceType":"Bundle","entry":' + "[".repeat(150) + "]".repeat(150) + "}}";
-    expectStatus(deep, "LIMIT");
-
-    // Host input limit enforced cleanly
-    const okBytes = te.encode('{"bundle":{"resourceType":"Bundle","type":"collection","entry":[]}}');
+  test("enforces host input/output limits and supports builtin registry entry validation", () => {
+    const okBytes = new TextEncoder().encode('{"bundle":{"resourceType":"Bundle","type":"collection","entry":[]}}');
     let limitErr: unknown;
     try {
-      decodeRawJsonFastPath(okBytes, { maxInputBytes: 10 });
+      decodeRawBytes(okBytes, { maxInputBytes: 10 });
     } catch (e) {
       limitErr = e;
     }
     expect(limitErr).toBeInstanceOf(CodecError);
     expect((limitErr as CodecError).status).toBe("HOST");
+
+    // Builtin registry entry (id: 1, raw) validates cleanly without module/sha256
+    const rawEntry = validateRegistryEntry({ id: 1, name: "raw", builtin: true, summary: "Raw bytes" });
+    expect(rawEntry.builtin).toBe(true);
   });
 });

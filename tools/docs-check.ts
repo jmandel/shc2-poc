@@ -27,7 +27,17 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { verifyCardInline } from "../src/auth.ts";
 import { parseEnvelope } from "../src/card.ts";
-import { callCodecExport, CodecError, hex, hexToBytes, readCodecInfo, runCodec } from "../src/host.ts";
+import {
+  callCodecExport,
+  canDecodeWithoutWasm,
+  CodecError,
+  decodeRawBytes,
+  encodeRawBytes,
+  hex,
+  hexToBytes,
+  readCodecInfo,
+  runCodec,
+} from "../src/host.ts";
 import { verifyModuleSha256 } from "../src/registry.ts";
 import { cardBytesFromText } from "../src/transport.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
@@ -125,7 +135,9 @@ async function verifySingleVector(
         }
       }
       codecInput = parsed.inner.input;
-      if ("id" in parsed.inner.codec) {
+      if (canDecodeWithoutWasm(parsed.inner.codec)) {
+        // Built-in id: 1 (`raw`) decodes without WASM
+      } else if ("id" in parsed.inner.codec) {
         wasm = codecWasmById.get(parsed.inner.codec.id);
       } else {
         wasm = codecWasmByHash.get(hex(parsed.inner.codec.sha256));
@@ -138,7 +150,11 @@ async function verifySingleVector(
       codecInput = fromBase64(vec.inputBase64);
     }
 
-    if (typeof vec.codec === "string") {
+    const isRawCodec =
+      vec.codec === "raw" ||
+      (cardBytes !== null && canDecodeWithoutWasm(parseEnvelope(cardBytes).inner.codec));
+
+    if (typeof vec.codec === "string" && vec.codec !== "raw") {
       wasm = codecWasmByName.get(vec.codec);
       if (!wasm) throw new Error(`unknown codec "${vec.codec}"`);
     }
@@ -150,14 +166,14 @@ async function verifySingleVector(
       expectedStatus !== null ||
       vec.decode === true;
 
-    if (wantsDecode && codecInput !== null && wasm === undefined && !expectedError) {
+    if (wantsDecode && codecInput !== null && !isRawCodec && wasm === undefined && !expectedError) {
       throw new Error("cannot decode vector: no codec WASM matched card codec reference");
     }
 
-    const shouldDecode = codecInput !== null && wasm !== undefined && wantsDecode;
+    const shouldDecode = codecInput !== null && (isRawCodec || wasm !== undefined) && wantsDecode;
 
-    if (shouldDecode && codecInput && wasm) {
-      const run = await runCodec(wasm, codecInput);
+    if (shouldDecode && codecInput && (isRawCodec || wasm)) {
+      const run = isRawCodec ? decodeRawBytes(codecInput) : await runCodec(wasm!, codecInput);
       if (expectedStatus && expectedStatus !== "OK") {
         throw new Error(`expected CodecError(${expectedStatus}), but decode succeeded`);
       }
@@ -216,6 +232,7 @@ async function checkVectors(
   const codecWasmById = new Map<number, Uint8Array>();
   const codecWasmByHash = new Map<string, Uint8Array>();
   for (const [name, m] of manifests) {
+    if (m.builtin || !m.module) continue;
     const bytes = new Uint8Array(readFileSync(join(root, m.module)));
     codecWasmByName.set(name, bytes);
     codecWasmByHash.set(m.sha256, bytes);
@@ -294,6 +311,15 @@ async function checkShlinkSmoke(
   for (const name of ALL_CODECS) {
     const manifest = manifests.get(name);
     if (!manifest || !manifest.hasEncode) continue;
+    if (manifest.builtin) {
+      checkedCount++;
+      const enc = encodeRawBytes(shlinkOnlyJson);
+      const decoded = decodeRawBytes(enc.bytes, { readInfo: false });
+      if (!decoded.shlink || decoded.shlink.url !== SMOKE_SHLINK.url) {
+        errors.push(`${name}: built-in raw shlink smoke check failed`);
+      }
+      continue;
+    }
     const wasmPath = join(root, manifest.module);
     if (!existsSync(wasmPath)) continue;
 
@@ -351,34 +377,40 @@ async function main() {
   const registry = loadRegistryEntries(REPO_ROOT);
   const regByName = new Map(registry.map((r) => [r.name, r]));
 
-  const hasRawJson = registry.some((r) => r.name === "raw-json" && r.id === 1);
+  const hasRaw = registry.some((r) => r.name === "raw" && r.id === 1 && r.builtin === true);
   const hasFhirGeneric = registry.some((r) => r.name === "fhir-generic" && r.id === 2);
-  if (registry.length !== 2 || !hasRawJson || !hasFhirGeneric) {
+  if (registry.length !== 2 || !hasRaw || !hasFhirGeneric) {
     failures.push(
-      `registry.json: expected 2 pinned registered baseline codecs (raw-json:1, fhir-generic:2), found ${registry.length} (${registry.map((r) => `${r.name}:${r.id}`).join(", ")})`,
+      `registry.json: expected 2 registered baseline codecs (raw:1 builtin, fhir-generic:2), found ${registry.length} (${registry.map((r) => `${r.name}:${r.id}`).join(", ")})`,
     );
   }
 
   let hashAddressedCount = 0;
 
   for (const entry of registry) {
-    const wasmPath = join(REPO_ROOT, entry.module);
-    if (!existsSync(wasmPath)) {
-      failures.push(`registry.json: codec ${entry.id} (${entry.name}) module not found: ${entry.module}`);
-      continue;
-    }
-    const wasm = new Uint8Array(readFileSync(wasmPath));
-    try {
-      await verifyModuleSha256(wasm, entry.sha256, `registry.json codec ${entry.id} (${entry.name})`);
-    } catch (e) {
-      failures.push((e as Error).message);
+    if (!entry.builtin) {
+      const wasmPath = join(REPO_ROOT, entry.module!);
+      if (!existsSync(wasmPath)) {
+        failures.push(`registry.json: codec ${entry.id} (${entry.name}) module not found: ${entry.module}`);
+        continue;
+      }
+      const wasm = new Uint8Array(readFileSync(wasmPath));
+      try {
+        await verifyModuleSha256(wasm, entry.sha256!, `registry.json codec ${entry.id} (${entry.name})`);
+      } catch (e) {
+        failures.push((e as Error).message);
+      }
     }
     const manifestPath = join(REPO_ROOT, "codecs", entry.name, "codec.json");
     if (!existsSync(manifestPath)) {
       failures.push(`registry.json: missing codecs/${entry.name}/codec.json`);
     } else {
       const m = JSON.parse(readFileSync(manifestPath, "utf8")) as CodecManifest;
-      if (m.sha256 !== entry.sha256) {
+      if (entry.builtin) {
+        if (!m.builtin || m.wasmBytes !== 0) {
+          failures.push(`registry.json vs codec.json builtin mismatch for ${entry.name}`);
+        }
+      } else if (m.sha256 !== entry.sha256) {
         failures.push(`registry.json vs codec.json sha256 mismatch for ${entry.name}: ${entry.sha256} !== ${m.sha256}`);
       }
       if (m.id !== entry.id || m.addressing !== "registered") {
@@ -391,6 +423,8 @@ async function main() {
   }
 
   for (const name of ALL_CODECS) {
+    const regEntry = regByName.get(name);
+    if (regEntry?.builtin) continue;
     const wasmPath = join(REPO_ROOT, "codecs", name, `${name}.wasm`);
     if (!existsSync(wasmPath)) {
       failures.push(`missing codec module ${relative(REPO_ROOT, wasmPath)}`);

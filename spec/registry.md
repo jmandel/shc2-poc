@@ -21,9 +21,9 @@ Every card body begins with a codec reference ([`spec/card.md`](card.md#3-card-b
   "codecs": [
     {
       "id": 1,
-      "name": "raw-json",
-      "module": "codecs/raw-json/raw-json.wasm",
-      "format": "codecs/raw-json/FORMAT.md",
+      "name": "raw",
+      "builtin": true,
+      "format": "codecs/raw/FORMAT.md",
       "canonical": false,
       "summary": "...",
       "sha256": "<64 lowercase hex characters>"
@@ -70,7 +70,7 @@ Any codec that satisfies the universal [CODEC-ABI v0.2](codec-abi.md#61-rules-fo
 
 - `canonical` is a declared registry and `shc_info()` attribute, not a gate that excludes general-purpose baseline codecs.
 - A codec admitted with `"canonical": true` MUST additionally satisfy the canonical rules in [`spec/codec-abi.md`](codec-abi.md#62-additional-rules-for-canonical-codecs-canonical-true) (closed FHIR R4 derivative profiles mirrored in `model.d.ts` and `model.schema.json`, bit-for-bit idempotent round-trip `shc_encode(shc_decode(wire)) === wire`, verified `codec-derived` summaries where used, and an encoder that refuses rather than approximates).
-- A codec admitted with `"canonical": false` (such as `raw-json`, id `1`, and `fhir-generic`, id `2`) MUST still satisfy all universal safety, determinism, and output rules; if it supports preserving original Bundle IDs, it MUST declare `"preserveOriginalIds": true` in `shc_info()`.
+- A codec admitted with `"canonical": false` (such as built-in `raw`, id `1`, and `fhir-generic`, id `2`) MUST still satisfy all universal safety and determinism rules; WASM codecs that support preserving original Bundle IDs MUST declare `"preserveOriginalIds": true` in `shc_info()`.
 
 ## 5. Resolving a hash-addressed codec
 
@@ -95,7 +95,7 @@ When a card body starts with a hash-addressed codec reference (`0x00 || sha256(3
 
 ## 6. Current registry & shipped codecs
 
-`raw-json` (registry id `1`, eternal zero-dependency UTF-8 JSON pass-through) and `fhir-generic` (registry id `2`, universal Tier-1 Pure-Spec baseline) are the two registered baseline codecs in [`registry.json`](../registry.json). All 14 specialty domain codecs (16 shipped codecs total) are hash-addressed directly by `0x00 || sha256(wasm)` without requiring central registry assignment.
+`raw` (registry id `1`, built-in zero-WASM raw-bytes identity supporting arbitrary binary artifacts or conventional UTF-8 FHIR JSON) and `fhir-generic` (registry id `2`, universal Tier-1 Pure-Spec baseline) are the two registered baseline codecs in [`registry.json`](../registry.json). All 14 specialty domain codecs (16 shipped codecs total) are hash-addressed directly by `0x00 || sha256(wasm)` without requiring central registry assignment.
 
 The tables below are generated directly from [`registry.json`](../registry.json) and each codec's `codec.json` manifest by `bun run docs:gen`.
 
@@ -104,7 +104,7 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 <!-- gen:registry -->
 | ID | Name | Canonical | Module | Size (B) | Brotli (B) | Max memory | SHA-256 |
 |---:|---|---|---|---|---:|---|---|
-| `1` | `raw-json` | `false` | `codecs/raw-json/raw-json.wasm` | 9,339 | 3,960 | unbounded | `5b326ec35617fbc6ac86026b61f6deffbcf60ea0025777da24b48ea4c7198b83` |
+| `1` | `raw` | `false` | built-in (no WASM) | 0 | 0 | 0 B (built-in) | — |
 | `2` | `fhir-generic` | `false` | `codecs/fhir-generic/fhir-generic.wasm` | 2,296,993 | 1,691,114 | unbounded | `61c602146bd721e3101d8922d3c10d5293d590dde09c35e2e31926512888069e` |
 <!-- /gen -->
 
@@ -113,7 +113,7 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 <!-- gen:all-codecs -->
 | Name | Addressing | Canonical | FHIR | Bundle type | Size (B) | Brotli (B) | Max memory | Samples |
 |---|---|---|---|---|---:|---:|---|---:|
-| `raw-json` | registered (id `1`) | `false` | `any` | `any` | 9,339 | 3,960 | unbounded | 1 |
+| `raw` | registered (id `1`) | `false` | `any` | `any` | 0 | 0 | unbounded | 1 |
 | `fhir-generic` | registered (id `2`) | `false` | `any` | `any` | 2,296,993 | 1,691,114 | unbounded | 6 |
 | `cycle-log` | hash-addressed | `true` | `4.0.1` | `collection` | 2,748,155 | 1,808,820 | unbounded | 20 |
 | `ips-full` | hash-addressed | `false` | `4.0.1` | `document` | 7,986,887 | 7,283,070 | unbounded | 7 |

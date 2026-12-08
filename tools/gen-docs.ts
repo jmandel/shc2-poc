@@ -15,10 +15,13 @@ import { pack } from "../src/card.ts";
 import { asBufferSource } from "../src/encoding.ts";
 import {
   callCodecExport,
+  decodeRawBytes,
   encodeCodec,
+  encodeRawBytes,
   hex,
   LIMITS,
   parseDecodedOutput,
+  RAW_CODEC_INFO,
   readCodecInfo,
   sha256,
 } from "../src/host.ts";
@@ -32,7 +35,7 @@ import {
   ALL_CODECS,
   EXTENSION_SPECS,
   FHIR_GENERIC_EXAMPLES,
-  RAW_JSON_EXAMPLES,
+  RAW_EXAMPLES,
   REPO_ROOT,
   type CodecManifest,
   type CodecName,
@@ -101,7 +104,7 @@ export function loadRegistryEntries(root: string = REPO_ROOT): RegistryEntry[] {
 }
 
 function sampleCountFor(name: CodecName): number {
-  if (name === "raw-json") return RAW_JSON_EXAMPLES.length;
+  if (name === "raw") return RAW_EXAMPLES.length;
   if (name === "fhir-generic") return FHIR_GENERIC_SAMPLES.length;
   if (name === "cycle-log") return CYCLE_LOG_SAMPLES.length;
   const ext = EXTENSION_SPECS.find((e) => e.name === name);
@@ -109,13 +112,36 @@ function sampleCountFor(name: CodecName): number {
   return ext.samples.length;
 }
 
-/** Builds deterministic `codec.json` manifests for all 15 codecs from disk `.wasm` files. */
+/** Builds deterministic `codec.json` manifests for all 16 codecs (built-in `raw` + 15 WASM codecs). */
 export async function buildCodecManifests(root: string = REPO_ROOT): Promise<Map<CodecName, CodecManifest>> {
   const registry = loadRegistryEntries(root);
   const regByName = new Map(registry.map((r) => [r.name, r]));
   const manifests = new Map<CodecName, CodecManifest>();
 
   for (const name of ALL_CODECS) {
+    const regEntry = regByName.get(name);
+    if (regEntry?.builtin) {
+      manifests.set(name, {
+        name,
+        addressing: "registered",
+        id: regEntry.id,
+        builtin: true,
+        module: "",
+        sha256: "",
+        wasmBytes: 0,
+        brotliBytes: 0,
+        exports: [],
+        declaredMaxMemoryPages: null,
+        canonical: false,
+        fhirVersion: RAW_CODEC_INFO.fhirVersion,
+        bundleType: RAW_CODEC_INFO.bundleType ?? null,
+        hasEncode: true,
+        preserveOriginalIds: true,
+        shcInfo: RAW_CODEC_INFO,
+        sampleCount: sampleCountFor(name),
+      });
+      continue;
+    }
     const moduleRel = `codecs/${name}/${name}.wasm`;
     const wasmBytes = new Uint8Array(readFileSync(join(root, moduleRel)));
     const audit = auditWasm(wasmBytes, { mode: "codec" });
@@ -134,7 +160,6 @@ export async function buildCodecManifests(root: string = REPO_ROOT): Promise<Map
     const brotliBytes = brotliCompressSync(wasmBytes, {
       params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 6 },
     }).length;
-    const regEntry = regByName.get(name);
     const manifest: CodecManifest = {
       name,
       addressing: regEntry ? "registered" : "hash-addressed",
@@ -225,21 +250,25 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
     });
   }
 
-  // 1a. raw-json (registered id: 1, eternal zero-dependency UTF-8 JSON pass-through)
-  const rjId = regByName.get("raw-json")!.id;
-  const rjWasm = new Uint8Array(readFileSync(join(root, "codecs/raw-json/raw-json.wasm")));
-  const rjMod = await WebAssembly.compile(rjWasm);
-  const rjSamples: DomainSampleMeasurement[] = [];
-  for (const s of RAW_JSON_EXAMPLES) {
+  // 1a. raw (built-in registered id: 1, zero-WASM arbitrary-bytes identity)
+  const rawId = regByName.get("raw")!.id;
+  const rawSamples: DomainSampleMeasurement[] = [];
+  for (const s of RAW_EXAMPLES) {
     const rawText = readFileSync(join(root, s.file), "utf8");
-    const enc = await encodeCodec(rjMod, rawText);
-    const card = pack({ codec: { id: rjId }, input: enc.bytes });
-    const { bytes: decBytes, decodeMs } = await benchmarkDecode(rjMod, enc.bytes, 5);
-    const parsed = parseDecodedOutput(decUtf8.decode(decBytes), { preserveOriginalIds: true });
+    const enc = encodeRawBytes(rawText);
+    const card = pack({ codec: { id: rawId }, input: enc.bytes });
+    const times: number[] = [];
+    let lastDec = decodeRawBytes(enc.bytes);
+    for (let i = 0; i < 5; i++) {
+      lastDec = decodeRawBytes(enc.bytes);
+      times.push(lastDec.milliseconds);
+    }
+    const decBytes = lastDec.rawBytes ?? enc.bytes;
+    const parsed = { bundle: lastDec.bundle, shlink: lastDec.shlink };
     const entries = Array.isArray(parsed.bundle?.entry) ? parsed.bundle.entry.length : 0;
     const deflateBytes = Bun.deflateSync(asBufferSource(decBytes), { level: 9 }).length;
     const { fhirGenericBytes, fhirGenericQrL } = await measureFhirGenericBaseline(parsed);
-    rjSamples.push({
+    rawSamples.push({
       name: s.name,
       title: s.title,
       file: s.file,
@@ -254,7 +283,7 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
       fhirGenericBytes,
       fhirGenericQrL,
       ratio: Number((decBytes.length / card.length).toFixed(1)),
-      decodeMs,
+      decodeMs: Number(median(times).toFixed(2)),
     });
   }
 
@@ -292,7 +321,7 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
 
   // 3. Remaining 13 hash-addressed domain codecs
   const extResults = {} as Record<
-    Exclude<CodecName, "raw-json" | "fhir-generic" | "cycle-log">,
+    Exclude<CodecName, "raw" | "fhir-generic" | "cycle-log">,
     { samples: DomainSampleMeasurement[] }
   >;
   for (const spec of EXTENSION_SPECS) {
@@ -327,7 +356,7 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
         decodeMs,
       });
     }
-    extResults[spec.name as Exclude<CodecName, "raw-json" | "fhir-generic" | "cycle-log">] = { samples };
+    extResults[spec.name as Exclude<CodecName, "raw" | "fhir-generic" | "cycle-log">] = { samples };
   }
 
   // 4. All 7 demo issuer cards
@@ -350,7 +379,7 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
   return {
     qrForm: "viewer",
     codecs: {
-      "raw-json": { samples: rjSamples },
+      "raw": { samples: rawSamples },
       "fhir-generic": { samples: fgSamples },
       "cycle-log": { samples: clSamples },
       ...extResults,
@@ -390,12 +419,15 @@ export function renderMarkerBlock(
     for (const entry of registry) {
       const m = manifests.get(entry.name as CodecName);
       if (!m) throw new Error(`registry entry "${entry.name}" has no manifest`);
-      const maxMem =
-        m.declaredMaxMemoryPages != null
+      const maxMem = m.builtin
+        ? "0 B (built-in)"
+        : m.declaredMaxMemoryPages != null
           ? `${fmtNum(m.declaredMaxMemoryPages)} pages (${Math.round((m.declaredMaxMemoryPages * 64) / 1024)} MiB)`
           : "unbounded";
+      const modCol = m.builtin ? "built-in (no WASM)" : `\`${m.module}\``;
+      const shaCol = m.builtin ? "—" : `\`${m.sha256}\``;
       lines.push(
-        `| \`${entry.id}\` | \`${entry.name}\` | \`${m.canonical}\` | \`${m.module}\` | ${fmtNum(m.wasmBytes)} | ${fmtNum(m.brotliBytes)} | ${maxMem} | \`${m.sha256}\` |`,
+        `| \`${entry.id}\` | \`${entry.name}\` | \`${m.canonical}\` | ${modCol} | ${fmtNum(m.wasmBytes)} | ${fmtNum(m.brotliBytes)} | ${maxMem} | ${shaCol} |`,
       );
     }
     return lines.join("\n");
@@ -437,9 +469,14 @@ export function renderMarkerBlock(
     const name = key.slice("codec-identity:".length) as CodecName;
     const m = manifests.get(name);
     if (!m) throw new Error(`unknown codec in marker gen:${key}`);
-    const addr = m.id != null ? `registered (id \`${m.id}\`)` : "hash-addressed (`0x00 || sha256`)";
-    const maxMem =
-      m.declaredMaxMemoryPages != null
+    const addr = m.builtin
+      ? `registered (id \`${m.id}\`, built-in)`
+      : m.id != null
+        ? `registered (id \`${m.id}\`)`
+        : "hash-addressed (`0x00 || sha256`)";
+    const maxMem = m.builtin
+      ? "0 B (built-in, no WASM)"
+      : m.declaredMaxMemoryPages != null
         ? `\`${fmtNum(m.declaredMaxMemoryPages)}\` pages (\`${Math.round((m.declaredMaxMemoryPages * 64) / 1024)}\` MiB)`
         : "unbounded";
     const lines = [
@@ -447,10 +484,17 @@ export function renderMarkerBlock(
       "|---|---|",
       `| Name | \`${m.name}\` |`,
       `| Addressing | ${addr} |`,
-      `| Module | \`${m.module}\` |`,
-      `| SHA-256 | \`${m.sha256}\` |`,
-      `| Module size | \`${fmtNum(m.wasmBytes)}\` B (\`${fmtNum(m.brotliBytes)}\` B brotli) |`,
-      `| Exports | ${m.exports.map((e) => `\`${e}\``).join(", ")} |`,
+      ...(m.builtin
+        ? [
+            `| Runtime | Built-in envelope identity (\`0\` B WASM, zero framing) |`,
+            `| Payload | Arbitrary binary bytes (optional UTF-8 FHIR JSON convention) |`,
+          ]
+        : [
+            `| Module | \`${m.module}\` |`,
+            `| SHA-256 | \`${m.sha256}\` |`,
+            `| Module size | \`${fmtNum(m.wasmBytes)}\` B (\`${fmtNum(m.brotliBytes)}\` B brotli) |`,
+            `| Exports | ${m.exports.map((e) => `\`${e}\``).join(", ")} |`,
+          ]),
       `| Declared max memory | ${maxMem} |`,
       `| Canonical | \`${m.canonical}\` |`,
       `| FHIR version / Bundle type | \`${m.fhirVersion}\` / \`${m.bundleType ?? "—"}\` |`,

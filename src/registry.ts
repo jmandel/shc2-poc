@@ -17,8 +17,11 @@ export async function loadRegistry(root: string): Promise<RegisteredCodec[]> {
   return Promise.all(
     parsed.codecs.map(async (raw: unknown) => {
       const entry = validateRegistryEntry(raw);
-      const wasm = new Uint8Array(readFileSync(join(root, entry.module)));
-      await verifyModuleSha256(wasm, entry.sha256, `codec ${entry.id} (${entry.name})`);
+      if (entry.builtin) {
+        return { ...entry, wasm: new Uint8Array(0) };
+      }
+      const wasm = new Uint8Array(readFileSync(join(root, entry.module!)));
+      await verifyModuleSha256(wasm, entry.sha256!, `codec ${entry.id} (${entry.name})`);
       return { ...entry, wasm };
     }),
   );

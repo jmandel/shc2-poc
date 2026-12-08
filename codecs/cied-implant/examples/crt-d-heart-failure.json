@@ -2,7 +2,9 @@
   "bundle": {
     "resourceType": "Bundle",
     "meta": {
-      "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle"]
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle"
+      ]
     },
     "type": "collection",
     "entry": [
@@ -12,7 +14,9 @@
           "resourceType": "Patient",
           "id": "0",
           "meta": {
-            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-patient"]
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-patient"
+            ]
           },
           "identifier": [
             {
@@ -23,7 +27,10 @@
           "name": [
             {
               "family": "Vance",
-              "given": ["Arthur", "James"]
+              "given": [
+                "Arthur",
+                "James"
+              ]
             }
           ],
           "gender": "male",
@@ -36,7 +43,9 @@
           "resourceType": "Device",
           "id": "1",
           "meta": {
-            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-generator"]
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-generator"
+            ]
           },
           "udiCarrier": [
             {
@@ -70,7 +79,11 @@
                 ],
                 "text": "Implant date"
               },
-              "valueCode": [{ "text": "2025-03-12" }]
+              "valueCode": [
+                {
+                  "text": "2025-03-12"
+                }
+              ]
             },
             {
               "type": {
@@ -126,8 +139,12 @@
               ]
             }
           ],
-          "patient": { "reference": "resource:0" },
-          "owner": { "reference": "resource:5" }
+          "patient": {
+            "reference": "resource:0"
+          },
+          "owner": {
+            "reference": "resource:5"
+          }
         }
       },
       {
@@ -136,7 +153,9 @@
           "resourceType": "Device",
           "id": "2",
           "meta": {
-            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead"]
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead"
+            ]
           },
           "status": "active",
           "manufacturer": "Medtronic",
@@ -212,7 +231,11 @@
                 ],
                 "text": "Implant date"
               },
-              "valueCode": [{ "text": "2025-03-12" }]
+              "valueCode": [
+                {
+                  "text": "2025-03-12"
+                }
+              ]
             },
             {
               "type": {
@@ -239,8 +262,12 @@
               ]
             }
           ],
-          "patient": { "reference": "resource:0" },
-          "parent": { "reference": "resource:1" }
+          "patient": {
+            "reference": "resource:0"
+          },
+          "parent": {
+            "reference": "resource:1"
+          }
         }
       },
       {
@@ -249,7 +276,9 @@
           "resourceType": "Device",
           "id": "3",
           "meta": {
-            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead"]
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead"
+            ]
           },
           "status": "active",
           "manufacturer": "Medtronic",
@@ -325,7 +354,11 @@
                 ],
                 "text": "Implant date"
               },
-              "valueCode": [{ "text": "2025-03-12" }]
+              "valueCode": [
+                {
+                  "text": "2025-03-12"
+                }
+              ]
             },
             {
               "type": {
@@ -352,8 +385,12 @@
               ]
             }
           ],
-          "patient": { "reference": "resource:0" },
-          "parent": { "reference": "resource:1" }
+          "patient": {
+            "reference": "resource:0"
+          },
+          "parent": {
+            "reference": "resource:1"
+          }
         }
       },
       {
@@ -362,7 +399,9 @@
           "resourceType": "Device",
           "id": "4",
           "meta": {
-            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead"]
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead"
+            ]
           },
           "status": "active",
           "manufacturer": "Medtronic",
@@ -438,7 +477,11 @@
                 ],
                 "text": "Implant date"
               },
-              "valueCode": [{ "text": "2025-03-12" }]
+              "valueCode": [
+                {
+                  "text": "2025-03-12"
+                }
+              ]
             },
             {
               "type": {
@@ -465,8 +508,12 @@
               ]
             }
           ],
-          "patient": { "reference": "resource:0" },
-          "parent": { "reference": "resource:1" }
+          "patient": {
+            "reference": "resource:0"
+          },
+          "parent": {
+            "reference": "resource:1"
+          }
         }
       },
       {
@@ -475,7 +522,9 @@
           "resourceType": "Organization",
           "id": "5",
           "meta": {
-            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-organization"]
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-organization"
+            ]
           },
           "active": true,
           "name": "Massachusetts General Hospital Heart Center"
@@ -487,9 +536,15 @@
           "resourceType": "Practitioner",
           "id": "6",
           "meta": {
-            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-practitioner"]
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-practitioner"
+            ]
           },
-          "name": [{ "text": "Dr. Elena Rostova, MD, FHRS" }],
+          "name": [
+            {
+              "text": "Dr. Elena Rostova, MD, FHRS"
+            }
+          ],
           "telecom": [
             {
               "system": "phone",
@@ -505,7 +560,9 @@
           "resourceType": "Observation",
           "id": "7",
           "meta": {
-            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-mri-safety"]
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-mri-safety"
+            ]
           },
           "status": "final",
           "category": [
@@ -529,9 +586,15 @@
             ],
             "text": "CIED MRI Safety Status"
           },
-          "subject": { "reference": "resource:0" },
+          "subject": {
+            "reference": "resource:0"
+          },
           "effectiveDateTime": "2026-04-02",
-          "performer": [{ "reference": "resource:6" }],
+          "performer": [
+            {
+              "reference": "resource:6"
+            }
+          ],
           "valueCodeableConcept": {
             "coding": [
               {
@@ -547,7 +610,9 @@
               "text": "1.5T MR Conditional whole-body <=2.0 W/kg SAR; disable tachy therapies & enable DOO MRI mode."
             }
           ],
-          "device": { "reference": "resource:1" },
+          "device": {
+            "reference": "resource:1"
+          },
           "component": [
             {
               "code": {
@@ -633,7 +698,9 @@
           "resourceType": "Observation",
           "id": "8",
           "meta": {
-            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-settings"]
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-settings"
+            ]
           },
           "status": "final",
           "category": [
@@ -657,9 +724,15 @@
             ],
             "text": "Programmed pacing mode and rate settings"
           },
-          "subject": { "reference": "resource:0" },
+          "subject": {
+            "reference": "resource:0"
+          },
           "effectiveDateTime": "2026-04-02",
-          "performer": [{ "reference": "resource:6" }],
+          "performer": [
+            {
+              "reference": "resource:6"
+            }
+          ],
           "valueCodeableConcept": {
             "coding": [
               {
@@ -670,7 +743,9 @@
             ],
             "text": "CRT-DDDR"
           },
-          "device": { "reference": "resource:1" },
+          "device": {
+            "reference": "resource:1"
+          },
           "component": [
             {
               "code": {
@@ -793,7 +868,9 @@
           "resourceType": "Observation",
           "id": "9",
           "meta": {
-            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-pacemaker-dependence"]
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-pacemaker-dependence"
+            ]
           },
           "status": "final",
           "category": [
@@ -817,11 +894,19 @@
             ],
             "text": "Pacemaker dependent"
           },
-          "subject": { "reference": "resource:0" },
+          "subject": {
+            "reference": "resource:0"
+          },
           "effectiveDateTime": "2026-04-02",
-          "performer": [{ "reference": "resource:6" }],
+          "performer": [
+            {
+              "reference": "resource:6"
+            }
+          ],
           "valueBoolean": true,
-          "device": { "reference": "resource:1" }
+          "device": {
+            "reference": "resource:1"
+          }
         }
       },
       {
@@ -830,7 +915,9 @@
           "resourceType": "Observation",
           "id": "10",
           "meta": {
-            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-battery"]
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-battery"
+            ]
           },
           "status": "final",
           "category": [
@@ -854,9 +941,15 @@
             ],
             "text": "CIED Battery Status and Interrogation Summary"
           },
-          "subject": { "reference": "resource:0" },
+          "subject": {
+            "reference": "resource:0"
+          },
           "effectiveDateTime": "2026-04-02",
-          "performer": [{ "reference": "resource:6" }],
+          "performer": [
+            {
+              "reference": "resource:6"
+            }
+          ],
           "valueCodeableConcept": {
             "coding": [
               {
@@ -867,7 +960,9 @@
             ],
             "text": "BOS (OK)"
           },
-          "device": { "reference": "resource:1" },
+          "device": {
+            "reference": "resource:1"
+          },
           "component": [
             {
               "code": {
@@ -950,7 +1045,9 @@
           "resourceType": "Observation",
           "id": "11",
           "meta": {
-            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead-measurement"]
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead-measurement"
+            ]
           },
           "status": "final",
           "category": [
@@ -974,9 +1071,15 @@
             ],
             "text": "Lead channel electrical measurements"
           },
-          "subject": { "reference": "resource:0" },
+          "subject": {
+            "reference": "resource:0"
+          },
           "effectiveDateTime": "2026-04-02",
-          "performer": [{ "reference": "resource:6" }],
+          "performer": [
+            {
+              "reference": "resource:6"
+            }
+          ],
           "bodySite": {
             "coding": [
               {
@@ -987,7 +1090,9 @@
             ],
             "text": "Right atrium (RA)"
           },
-          "device": { "reference": "resource:2" },
+          "device": {
+            "reference": "resource:2"
+          },
           "component": [
             {
               "code": {
@@ -1067,7 +1172,9 @@
           "resourceType": "Observation",
           "id": "12",
           "meta": {
-            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead-measurement"]
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead-measurement"
+            ]
           },
           "status": "final",
           "category": [
@@ -1091,9 +1198,15 @@
             ],
             "text": "Lead channel electrical measurements"
           },
-          "subject": { "reference": "resource:0" },
+          "subject": {
+            "reference": "resource:0"
+          },
           "effectiveDateTime": "2026-04-02",
-          "performer": [{ "reference": "resource:6" }],
+          "performer": [
+            {
+              "reference": "resource:6"
+            }
+          ],
           "bodySite": {
             "coding": [
               {
@@ -1104,7 +1217,9 @@
             ],
             "text": "Right ventricle (RV)"
           },
-          "device": { "reference": "resource:3" },
+          "device": {
+            "reference": "resource:3"
+          },
           "component": [
             {
               "code": {
@@ -1184,7 +1299,9 @@
           "resourceType": "Observation",
           "id": "13",
           "meta": {
-            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead-measurement"]
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead-measurement"
+            ]
           },
           "status": "final",
           "category": [
@@ -1208,9 +1325,15 @@
             ],
             "text": "Lead channel electrical measurements"
           },
-          "subject": { "reference": "resource:0" },
+          "subject": {
+            "reference": "resource:0"
+          },
           "effectiveDateTime": "2026-04-02",
-          "performer": [{ "reference": "resource:6" }],
+          "performer": [
+            {
+              "reference": "resource:6"
+            }
+          ],
           "bodySite": {
             "coding": [
               {
@@ -1221,7 +1344,9 @@
             ],
             "text": "Left ventricle / coronary sinus (LV)"
           },
-          "device": { "reference": "resource:4" },
+          "device": {
+            "reference": "resource:4"
+          },
           "component": [
             {
               "code": {
@@ -1296,12 +1421,5 @@
         }
       }
     ]
-  },
-  "shlink": {
-    "url": "https://cardiology.example.org/shl/cied-vance-20260402",
-    "key": "q83v_R7sT2uV4wX6yZ8aB0cD2eF4gH6iJ8kL0mN2oPA",
-    "exp": 1806624000,
-    "flag": "L",
-    "label": "Full CRT-D Interrogation PDF & Electrograms"
   }
 }

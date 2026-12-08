@@ -2,7 +2,7 @@
 
 Standing: Guidance · Audience: Clinical/engineering authors & AI coding agents
 
-Before writing a single line of Rust, prove you actually need a custom WebAssembly codec. `fhir-generic` (`id: 2`) compresses arbitrary FHIR R4/R4B/R5/R6 Bundles with the Pure-Spec Tier-1 `shc2-fhir-engine`—often fitting realistic clinical records in a single phone-scannable QR code with zero binary engineering (while `raw-json`, `id: 1`, provides an eternal zero-dependency UTF-8 JSON pass-through for large archival and SHLink payloads).
+Before writing a single line of Rust, prove you actually need a custom WebAssembly codec. `fhir-generic` (`id: 2`) compresses arbitrary FHIR R4/R4B/R5/R6 Bundles with the Pure-Spec Tier-1 `shc2-fhir-engine`—often fitting realistic clinical records in a single phone-scannable QR code with zero binary engineering (while built-in `raw`, `id: 1`, provides a zero-WASM raw-bytes pass-through for arbitrary binary artifacts or verbatim FHIR JSON in large archival and SHLink payloads).
 
 This playbook walks through the exact six-step workflow used by every codec in this repository, from clinical modeling and baseline benchmarking through `#![no_std]` WASM implementation, FHIR-native visualization, and repository verification.
 
@@ -308,7 +308,7 @@ Each JSON file in `codecs/<name>/vectors/` is verified live by `bun run docs:che
 
 ## Step 5 — Build a FHIR-Native Visualization Plugin
 
-Every new clinical domain should render cleanly in the viewer—whether the Bundle came from your new WASM codec, `fhir-generic` (`id: 2`), `raw-json` (`id: 1`), a resolved linked record, or raw pasted FHIR JSON.
+Every new clinical domain should render cleanly in the viewer—whether the Bundle came from your new WASM codec, `fhir-generic` (`id: 2`), `raw` (`id: 1`), a resolved linked record, or raw pasted FHIR JSON.
 
 Follow [`docs/visualization-guide.md`](visualization-guide.md) to author a plugin under `viewer/src/plugins/<name>.ts` and register it via `registerPlugin()` in `viewer/src/renderers.ts` / `viewer/src/main.ts`.
 

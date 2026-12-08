@@ -46,7 +46,7 @@ The Rust core (`oncology_mcode_core`) is `#![no_std]` and `#![forbid(unsafe_code
 
 Four showcase sample records live in [`examples/`](./examples/) as closed `{ "bundle", "shlink"? }` envelopes:
 
-- `nsclc-egfr-targeted`: Stage IVA EGFR `p.L858R` lung adenocarcinoma with `hasMember[]` clinical TNM staging, brain/bone metastases, active osimertinib, prior chemo-immunotherapy (with emergency irAE `Flag`), cranial SBRT (`27 Gy` / `2700 cGy` in 3 fx + `BodyStructure` volume), and an embedded SMART Health Link to the full NGS genomics panel and tumor board packet.
+- `nsclc-egfr-targeted`: Stage IVA EGFR `p.L858R` lung adenocarcinoma with `hasMember[]` clinical TNM staging, brain/bone metastases, active osimertinib, prior chemo-immunotherapy (with emergency irAE `Flag`), and cranial SBRT (`27 Gy` / `2700 cGy` in 3 fx + `BodyStructure` volume).
 - `breast-cancer-survivorship`: Stage IIA ER+/PR+/HER2- invasive ductal carcinoma in remission, left lumpectomy (`R0`), completed AC-T with cumulative doxorubicin `240 mg/m2` cardiotoxicity note, whole-breast IMRT (`50 Gy` / `5000 cGy` in 25 fx + `BodyStructure` volume), and active adjuvant letrozole.
 - `colorectal-msi-h-immunotherapy`: Stage IIIB MSI-H / BRAF `p.V600E` right-sided colon adenocarcinoma, laparoscopic right hemicolectomy (`R0`), prior FOLFOX stopped for toxicity, and active pembrolizumab with an emergency irAE `Flag`.
 - `minimal-early-prostate`: Minimal Stage IA prostate adenocarcinoma (`cT1c cN0 cM0`) with ECOG 0 on active surveillance.
@@ -55,7 +55,7 @@ Four showcase sample records live in [`examples/`](./examples/) as closed `{ "bu
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
 | `mcode-jenny-m-hybrid-shl` | 24 | 20,166 | 3,017 | > Version 40 | 760 | 795 | 25.4× | Version 20-L / Version 23-M |
-| `nsclc-egfr-targeted` | 22 | 18,695 | 3,203 | > Version 40 | 610 | 645 | 29.0× | Version 18-L / Version 21-M |
+| `nsclc-egfr-targeted` | 22 | 18,476 | 3,067 | > Version 40 | 470 | 505 | 36.6× | Version 16-L / Version 18-M |
 | `breast-cancer-survivorship` | 19 | 15,006 | 2,675 | Version 39-L | 525 | 560 | 26.8× | Version 17-L / Version 19-M |
 | `colorectal-msi-h-immunotherapy` | 17 | 13,132 | 2,545 | Version 38-L | 447 | 482 | 27.2× | Version 16-L / Version 18-M |
 | `minimal-early-prostate` | 7 | 5,726 | 1,169 | Version 25-L | 155 | 190 | 30.1× | Version 10-L / Version 11-M |

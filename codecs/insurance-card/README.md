@@ -48,7 +48,7 @@ The Rust core (`insurance_card_core`) is `#![no_std]` + `alloc` and `#![forbid(u
 Five showcase sample records live in [`examples/`](./examples/):
 
 - `c4dic-hybrid-shl`: CARIN Digital Insurance Card summary (`6` C4DIC FHIR entries) with an embedded SMART Health Link to the full card (logo, barcode, 4-member roster, and SBC).
-- `family-ppo-full`: Full family PPO card with `RxBIN`/`RxPCN`/`RxGroup`/`RxId`, PBM (`OptumRx`), C4DIC payer contact directory, claims address, non-self subscriber `RelatedPerson`, 15 in-network and out-of-network cost-sharing rows, and an embedded SMART Health Link to the 2026 SBC.
+- `family-ppo-full`: Full family PPO card with `RxBIN`/`RxPCN`/`RxGroup`/`RxId`, PBM (`OptumRx`), C4DIC payer contact directory, claims address, non-self subscriber `RelatedPerson`, and 15 in-network and out-of-network cost-sharing rows.
 - `hdhp-hsa-individual`: Individual HSA-eligible high-deductible health plan with deductible-then-coinsurance tiers and `$0` ACA preventive care.
 - `medicare-advantage-hmo`: Medicare Advantage HMO card with assigned PCP `Practitioner`, low copays, and Part D pharmacy routing.
 - `minimal-pharmacy-card`: Minimal medical and pharmacy routing card without a cost-sharing schedule (`3` C4DIC FHIR resources).
@@ -57,7 +57,7 @@ Five showcase sample records live in [`examples/`](./examples/):
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
 | `c4dic-hybrid-shl` | 6 | 21,383 | 2,825 | Version 40-L | 708 | 743 | 28.8× | Version 19-L / Version 23-M |
-| `family-ppo-full` | 5 | 19,999 | 2,615 | Version 38-L | 554 | 589 | 34.0× | Version 17-L / Version 20-M |
+| `family-ppo-full` | 5 | 19,795 | 2,484 | Version 37-L | 428 | 463 | 42.8× | Version 15-L / Version 18-M |
 | `hdhp-hsa-individual` | 4 | 12,838 | 1,918 | Version 33-L | 326 | 361 | 35.6× | Version 13-L / Version 15-M |
 | `medicare-advantage-hmo` | 5 | 12,208 | 1,950 | Version 33-L | 351 | 386 | 31.6× | Version 14-L / Version 16-M |
 | `minimal-pharmacy-card` | 3 | 3,029 | 767 | Version 20-L | 122 | 157 | 19.3× | Version 9-L / Version 10-M |

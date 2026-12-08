@@ -4896,12 +4896,5 @@
         }
       }
     ]
-  },
-  "shlink": {
-    "url": "https://lab.smarthealth.cards/demo-shl/ob-preeclampsia-chart.jwe",
-    "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
-    "exp": 1807574400,
-    "flag": "L",
-    "label": "Full OB-GYN Prenatal Chart & Lab Results"
   }
 }

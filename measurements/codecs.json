@@ -1,12 +1,12 @@
 {
   "qrForm": "viewer",
   "codecs": {
-    "raw-json": {
+    "raw": {
       "samples": [
         {
           "name": "minimal",
-          "title": "Minimal FHIR R4 Patient Bundle (verbatim UTF-8 JSON)",
-          "file": "codecs/raw-json/examples/minimal.json",
+          "title": "Minimal FHIR R4 Patient Bundle (verbatim UTF-8 JSON convention)",
+          "file": "codecs/raw/examples/minimal.json",
           "payloadBytes": 470,
           "cardBytes": 473,
           "qrL": 15,
@@ -18,7 +18,7 @@
           "fhirGenericBytes": 40,
           "fhirGenericQrL": 5,
           "ratio": 1,
-          "decodeMs": 0.04
+          "decodeMs": 0.01
         }
       ]
     },
@@ -40,7 +40,7 @@
           "fhirBytes": 15436,
           "entries": 43,
           "ratio": 27,
-          "decodeMs": 34.86
+          "decodeMs": 34.35
         },
         {
           "name": "immunization-4doses",
@@ -58,7 +58,7 @@
           "fhirBytes": 1792,
           "entries": 5,
           "ratio": 7.6,
-          "decodeMs": 34.57
+          "decodeMs": 33.94
         },
         {
           "name": "lab-bmp-cbc",
@@ -76,7 +76,7 @@
           "fhirBytes": 5048,
           "entries": 9,
           "ratio": 17.7,
-          "decodeMs": 34.1
+          "decodeMs": 34.04
         },
         {
           "name": "r5-medication-summary",
@@ -94,7 +94,7 @@
           "fhirBytes": 1906,
           "entries": 5,
           "ratio": 7.3,
-          "decodeMs": 34.79
+          "decodeMs": 32.51
         },
         {
           "name": "ips-with-urls",
@@ -112,7 +112,7 @@
           "fhirBytes": 3492,
           "entries": 6,
           "ratio": 8.9,
-          "decodeMs": 34.88
+          "decodeMs": 33.43
         },
         {
           "name": "shlink-only",
@@ -130,7 +130,7 @@
           "fhirBytes": 206,
           "entries": 0,
           "ratio": 1.5,
-          "decodeMs": 0.61
+          "decodeMs": 0.99
         }
       ]
     },
@@ -150,7 +150,7 @@
           "fhirGenericBytes": 5462,
           "fhirGenericQrL": null,
           "ratio": 878.7,
-          "decodeMs": 18.1
+          "decodeMs": 18.63
         },
         {
           "name": "copper-iud",
@@ -166,7 +166,7 @@
           "fhirGenericBytes": 1505,
           "fhirGenericQrL": 29,
           "ratio": 709.7,
-          "decodeMs": 3.73
+          "decodeMs": 4.17
         },
         {
           "name": "pcos",
@@ -182,7 +182,7 @@
           "fhirGenericBytes": 1181,
           "fhirGenericQrL": 25,
           "ratio": 485.2,
-          "decodeMs": 2.47
+          "decodeMs": 3.24
         },
         {
           "name": "minimal",
@@ -198,7 +198,7 @@
           "fhirGenericBytes": 132,
           "fhirGenericQrL": 8,
           "ratio": 286.7,
-          "decodeMs": 1.56
+          "decodeMs": 0.4
         },
         {
           "name": "perimenopause",
@@ -214,7 +214,7 @@
           "fhirGenericBytes": 2764,
           "fhirGenericQrL": 40,
           "ratio": 661.7,
-          "decodeMs": 5.51
+          "decodeMs": 6.35
         },
         {
           "name": "combined-pill",
@@ -230,7 +230,7 @@
           "fhirGenericBytes": 1384,
           "fhirGenericQrL": 27,
           "ratio": 727.9,
-          "decodeMs": 2.22
+          "decodeMs": 4.68
         },
         {
           "name": "near-empty",
@@ -246,7 +246,7 @@
           "fhirGenericBytes": 171,
           "fhirGenericQrL": 9,
           "ratio": 61,
-          "decodeMs": 0.27
+          "decodeMs": 1.7
         },
         {
           "name": "own-vocabulary",
@@ -262,7 +262,7 @@
           "fhirGenericBytes": 5312,
           "fhirGenericQrL": null,
           "ratio": 504.9,
-          "decodeMs": 9.29
+          "decodeMs": 8.77
         },
         {
           "name": "wellness-diary",
@@ -278,7 +278,7 @@
           "fhirGenericBytes": 3842,
           "fhirGenericQrL": null,
           "ratio": 397.5,
-          "decodeMs": 12.17
+          "decodeMs": 17.06
         },
         {
           "name": "calendar-only",
@@ -294,7 +294,7 @@
           "fhirGenericBytes": 272,
           "fhirGenericQrL": 11,
           "ratio": 288.8,
-          "decodeMs": 0.96
+          "decodeMs": 0.92
         },
         {
           "name": "smart-cup-hmb",
@@ -310,7 +310,7 @@
           "fhirGenericBytes": 1275,
           "fhirGenericQrL": 26,
           "ratio": 750.6,
-          "decodeMs": 3.21
+          "decodeMs": 3.34
         },
         {
           "name": "wearable",
@@ -326,7 +326,7 @@
           "fhirGenericBytes": 1414,
           "fhirGenericQrL": 28,
           "ratio": 382.2,
-          "decodeMs": 2.8
+          "decodeMs": 3.98
         },
         {
           "name": "post-ablation",
@@ -342,7 +342,7 @@
           "fhirGenericBytes": 1330,
           "fhirGenericQrL": 27,
           "ratio": 466,
-          "decodeMs": 2.53
+          "decodeMs": 3.64
         },
         {
           "name": "vitals-follow-up",
@@ -358,7 +358,7 @@
           "fhirGenericBytes": 1819,
           "fhirGenericQrL": 32,
           "ratio": 637.7,
-          "decodeMs": 7.94
+          "decodeMs": 9.79
         },
         {
           "name": "timestamped",
@@ -374,7 +374,7 @@
           "fhirGenericBytes": 5428,
           "fhirGenericQrL": null,
           "ratio": 276,
-          "decodeMs": 9.7
+          "decodeMs": 10.81
         },
         {
           "name": "bp-twice-daily",
@@ -390,7 +390,7 @@
           "fhirGenericBytes": 3540,
           "fhirGenericQrL": null,
           "ratio": 391.1,
-          "decodeMs": 10.67
+          "decodeMs": 16.5
         },
         {
           "name": "med-doses",
@@ -406,7 +406,7 @@
           "fhirGenericBytes": 3125,
           "fhirGenericQrL": null,
           "ratio": 385.1,
-          "decodeMs": 9.14
+          "decodeMs": 13.45
         },
         {
           "name": "bbt-exclusions-and-fever",
@@ -422,7 +422,7 @@
           "fhirGenericBytes": 1664,
           "fhirGenericQrL": 30,
           "ratio": 465.8,
-          "decodeMs": 4.66
+          "decodeMs": 6.16
         },
         {
           "name": "text-tags",
@@ -438,7 +438,7 @@
           "fhirGenericBytes": 3847,
           "fhirGenericQrL": null,
           "ratio": 506.9,
-          "decodeMs": 6.6
+          "decodeMs": 10.62
         },
         {
           "name": "offline-displays",
@@ -454,7 +454,7 @@
           "fhirGenericBytes": 2036,
           "fhirGenericQrL": 34,
           "ratio": 648.7,
-          "decodeMs": 6.42
+          "decodeMs": 6.78
         }
       ]
     },
@@ -475,7 +475,7 @@
           "fhirGenericBytes": 1925,
           "fhirGenericQrL": 33,
           "ratio": 8.8,
-          "decodeMs": 34.52
+          "decodeMs": 48.5
         },
         {
           "name": "afib",
@@ -492,7 +492,7 @@
           "fhirGenericBytes": 1871,
           "fhirGenericQrL": 32,
           "ratio": 8.9,
-          "decodeMs": 37.62
+          "decodeMs": 37.44
         },
         {
           "name": "bigeminy",
@@ -509,7 +509,7 @@
           "fhirGenericBytes": 2068,
           "fhirGenericQrL": 34,
           "ratio": 8,
-          "decodeMs": 34.68
+          "decodeMs": 37.34
         },
         {
           "name": "lbbb",
@@ -526,7 +526,7 @@
           "fhirGenericBytes": 2100,
           "fhirGenericQrL": 34,
           "ratio": 8.5,
-          "decodeMs": 34.84
+          "decodeMs": 35.82
         },
         {
           "name": "paced",
@@ -543,7 +543,7 @@
           "fhirGenericBytes": 2172,
           "fhirGenericQrL": 35,
           "ratio": 8.2,
-          "decodeMs": 33.74
+          "decodeMs": 41.55
         },
         {
           "name": "vtach",
@@ -560,7 +560,7 @@
           "fhirGenericBytes": 2025,
           "fhirGenericQrL": 34,
           "ratio": 7.9,
-          "decodeMs": 34.53
+          "decodeMs": 36.49
         },
         {
           "name": "av-block",
@@ -577,7 +577,7 @@
           "fhirGenericBytes": 1850,
           "fhirGenericQrL": 32,
           "ratio": 8.9,
-          "decodeMs": 33.39
+          "decodeMs": 52.92
         },
         {
           "name": "stemi",
@@ -594,7 +594,7 @@
           "fhirGenericBytes": 1435,
           "fhirGenericQrL": 28,
           "ratio": 8.6,
-          "decodeMs": 33.53
+          "decodeMs": 37.64
         },
         {
           "name": "wearable-6lead-limb",
@@ -611,7 +611,7 @@
           "fhirGenericBytes": 3142,
           "fhirGenericQrL": null,
           "ratio": 40.2,
-          "decodeMs": 34.36
+          "decodeMs": 58.21
         }
       ]
     },
@@ -632,7 +632,7 @@
           "fhirGenericBytes": 2507,
           "fhirGenericQrL": 38,
           "ratio": 1414.2,
-          "decodeMs": 74.34
+          "decodeMs": 83.65
         },
         {
           "name": "libre-7d-exact",
@@ -649,7 +649,7 @@
           "fhirGenericBytes": 2212,
           "fhirGenericQrL": 35,
           "ratio": 837.9,
-          "decodeMs": 51.86
+          "decodeMs": 73.34
         },
         {
           "name": "t1d-variable-14d",
@@ -666,7 +666,7 @@
           "fhirGenericBytes": 2014,
           "fhirGenericQrL": 34,
           "ratio": 1793.9,
-          "decodeMs": 68.74
+          "decodeMs": 108.33
         },
         {
           "name": "clinic-3d-compact",
@@ -683,7 +683,7 @@
           "fhirGenericBytes": 1142,
           "fhirGenericQrL": 25,
           "ratio": 1022.1,
-          "decodeMs": 38.99
+          "decodeMs": 58.31
         },
         {
           "name": "clinic-3d-hybrid-shl",
@@ -700,7 +700,7 @@
           "fhirGenericBytes": 1271,
           "fhirGenericQrL": 26,
           "ratio": 837.4,
-          "decodeMs": 38.94
+          "decodeMs": 91.09
         }
       ]
     },
@@ -721,7 +721,7 @@
           "fhirGenericBytes": 1835,
           "fhirGenericQrL": 32,
           "ratio": 43.6,
-          "decodeMs": 163.8
+          "decodeMs": 293.98
         },
         {
           "name": "epatient-dave",
@@ -738,7 +738,7 @@
           "fhirGenericBytes": 1505,
           "fhirGenericQrL": 29,
           "ratio": 39.1,
-          "decodeMs": 163
+          "decodeMs": 181.4
         },
         {
           "name": "mikko-virtanen-eu-ips",
@@ -755,7 +755,7 @@
           "fhirGenericBytes": 3302,
           "fhirGenericQrL": null,
           "ratio": 63.8,
-          "decodeMs": 163.68
+          "decodeMs": 223.82
         },
         {
           "name": "ed-trauma-transfer",
@@ -772,7 +772,7 @@
           "fhirGenericBytes": 1481,
           "fhirGenericQrL": 29,
           "ratio": 42.8,
-          "decodeMs": 164.76
+          "decodeMs": 185.39
         },
         {
           "name": "oncology-traveler",
@@ -789,7 +789,7 @@
           "fhirGenericBytes": 1164,
           "fhirGenericQrL": 25,
           "ratio": 34.9,
-          "decodeMs": 155.69
+          "decodeMs": 169.75
         },
         {
           "name": "hybrid-ips-with-shlink",
@@ -806,24 +806,24 @@
           "fhirGenericBytes": 2004,
           "fhirGenericQrL": 33,
           "ratio": 35.3,
-          "decodeMs": 157.16
+          "decodeMs": 273.31
         },
         {
           "name": "shlink-only-compact",
           "title": "Link-only card (compact remote pointer, no inline Bundle)",
           "file": "codecs/ips-full/examples/shlink-only-compact.json",
-          "payloadBytes": 95,
-          "cardBytes": 130,
-          "qrL": 8,
-          "qrM": 9,
-          "fhirBytes": 175,
+          "payloadBytes": 135,
+          "cardBytes": 170,
+          "qrL": 9,
+          "qrM": 10,
+          "fhirBytes": 211,
           "entries": 0,
-          "deflateBytes": 159,
+          "deflateBytes": 184,
           "deflateQrL": 9,
-          "fhirGenericBytes": 98,
-          "fhirGenericQrL": 7,
-          "ratio": 1.3,
-          "decodeMs": 0.57
+          "fhirGenericBytes": 138,
+          "fhirGenericQrL": 8,
+          "ratio": 1.2,
+          "decodeMs": 0.85
         }
       ]
     },
@@ -844,7 +844,7 @@
           "fhirGenericBytes": 1700,
           "fhirGenericQrL": 31,
           "ratio": 456.8,
-          "decodeMs": 35.06
+          "decodeMs": 35.27
         },
         {
           "name": "restorative-implants",
@@ -861,7 +861,7 @@
           "fhirGenericBytes": 1617,
           "fhirGenericQrL": 30,
           "ratio": 589.6,
-          "decodeMs": 36.99
+          "decodeMs": 33.23
         },
         {
           "name": "caries-recall",
@@ -878,7 +878,7 @@
           "fhirGenericBytes": 1499,
           "fhirGenericQrL": 29,
           "ratio": 498.7,
-          "decodeMs": 33.97
+          "decodeMs": 36.17
         },
         {
           "name": "healthy-adult",
@@ -895,7 +895,7 @@
           "fhirGenericBytes": 1287,
           "fhirGenericQrL": 26,
           "ratio": 608.9,
-          "decodeMs": 37.8
+          "decodeMs": 40.16
         }
       ]
     },
@@ -916,7 +916,7 @@
           "fhirGenericBytes": 2370,
           "fhirGenericQrL": 37,
           "ratio": 467.3,
-          "decodeMs": 32.72
+          "decodeMs": 54.06
         },
         {
           "name": "cardio-warfarin",
@@ -933,7 +933,7 @@
           "fhirGenericBytes": 1861,
           "fhirGenericQrL": 32,
           "ratio": 329.3,
-          "decodeMs": 31.07
+          "decodeMs": 36.69
         },
         {
           "name": "oncology-immuno",
@@ -950,7 +950,7 @@
           "fhirGenericBytes": 1665,
           "fhirGenericQrL": 30,
           "ratio": 325.4,
-          "decodeMs": 31.16
+          "decodeMs": 57.02
         },
         {
           "name": "all-normal-14",
@@ -967,7 +967,7 @@
           "fhirGenericBytes": 835,
           "fhirGenericQrL": 21,
           "ratio": 273,
-          "decodeMs": 30.8
+          "decodeMs": 46.03
         },
         {
           "name": "high-risk-hybrid-shl",
@@ -984,7 +984,7 @@
           "fhirGenericBytes": 3939,
           "fhirGenericQrL": null,
           "ratio": 425.8,
-          "decodeMs": 36.28
+          "decodeMs": 59.12
         }
       ]
     },
@@ -1005,7 +1005,7 @@
           "fhirGenericBytes": 1779,
           "fhirGenericQrL": 31,
           "ratio": 407.7,
-          "decodeMs": 36.83
+          "decodeMs": 42.91
         },
         {
           "name": "controlled-30d",
@@ -1022,24 +1022,24 @@
           "fhirGenericBytes": 1286,
           "fhirGenericQrL": 26,
           "ratio": 265,
-          "decodeMs": 35.93
+          "decodeMs": 38.31
         },
         {
           "name": "pregnancy-preeclampsia-watch",
-          "title": "14-day third-trimester preeclampsia watch + embedded SMART Health Link",
+          "title": "14-day third-trimester preeclampsia watch (28 readings)",
           "file": "codecs/bp-smbp/examples/pregnancy-preeclampsia-watch.json",
-          "payloadBytes": 539,
-          "cardBytes": 574,
-          "qrL": 17,
-          "qrM": 19,
-          "fhirBytes": 63679,
+          "payloadBytes": 402,
+          "cardBytes": 437,
+          "qrL": 15,
+          "qrM": 17,
+          "fhirBytes": 63464,
           "entries": 36,
-          "deflateBytes": 3044,
+          "deflateBytes": 2902,
           "deflateQrL": null,
-          "fhirGenericBytes": 1340,
-          "fhirGenericQrL": 27,
-          "ratio": 110.9,
-          "decodeMs": 32.94
+          "fhirGenericBytes": 1203,
+          "fhirGenericQrL": 25,
+          "ratio": 145.2,
+          "decodeMs": 37.87
         },
         {
           "name": "minimal-7d",
@@ -1056,7 +1056,7 @@
           "fhirGenericBytes": 897,
           "fhirGenericQrL": 22,
           "ratio": 181.7,
-          "decodeMs": 34.32
+          "decodeMs": 33.94
         }
       ]
     },
@@ -1064,20 +1064,20 @@
       "samples": [
         {
           "name": "crt-d-heart-failure",
-          "title": "Biventricular CRT-D defibrillator (3 leads, 1.5 T MR Conditional + linked record)",
+          "title": "Biventricular CRT-D defibrillator (3 leads, 1.5 T MR Conditional, full telemetry)",
           "file": "codecs/cied-implant/examples/crt-d-heart-failure.json",
-          "payloadBytes": 615,
-          "cardBytes": 650,
-          "qrL": 18,
-          "qrM": 21,
-          "fhirBytes": 21008,
+          "payloadBytes": 485,
+          "cardBytes": 520,
+          "qrL": 16,
+          "qrM": 19,
+          "fhirBytes": 20800,
           "entries": 14,
-          "deflateBytes": 3117,
+          "deflateBytes": 2985,
           "deflateQrL": null,
-          "fhirGenericBytes": 1897,
-          "fhirGenericQrL": 33,
-          "ratio": 32.3,
-          "decodeMs": 33.25
+          "fhirGenericBytes": 1767,
+          "fhirGenericQrL": 31,
+          "ratio": 40,
+          "decodeMs": 32.4
         },
         {
           "name": "dual-chamber-pacemaker",
@@ -1094,7 +1094,7 @@
           "fhirGenericBytes": 1445,
           "fhirGenericQrL": 28,
           "ratio": 38.8,
-          "decodeMs": 32.05
+          "decodeMs": 31.73
         },
         {
           "name": "icd-abandoned-lead-mri-unsafe",
@@ -1111,7 +1111,7 @@
           "fhirGenericBytes": 1455,
           "fhirGenericQrL": 28,
           "ratio": 31.3,
-          "decodeMs": 31.54
+          "decodeMs": 36.55
         },
         {
           "name": "leadless-micra",
@@ -1128,7 +1128,7 @@
           "fhirGenericBytes": 717,
           "fhirGenericQrL": 19,
           "ratio": 34,
-          "decodeMs": 32.12
+          "decodeMs": 39.31
         }
       ]
     },
@@ -1149,24 +1149,24 @@
           "fhirGenericBytes": 866,
           "fhirGenericQrL": 21,
           "ratio": 13,
-          "decodeMs": 38.04
+          "decodeMs": 46.06
         },
         {
           "name": "dnr-comfort-polst",
-          "title": "Comfort-focused DNR/DNI POLST with proxies, clinician NPI & wet-signed PDF link",
+          "title": "Comfort-focused DNR/DNI POLST with proxies, clinician NPI & witnesses",
           "file": "codecs/adi-polst/examples/dnr-comfort-polst.json",
-          "payloadBytes": 687,
-          "cardBytes": 722,
-          "qrL": 19,
-          "qrM": 22,
-          "fhirBytes": 18310,
+          "payloadBytes": 564,
+          "cardBytes": 599,
+          "qrL": 18,
+          "qrM": 20,
+          "fhirBytes": 18109,
           "entries": 19,
-          "deflateBytes": 3309,
+          "deflateBytes": 3179,
           "deflateQrL": null,
-          "fhirGenericBytes": 1763,
-          "fhirGenericQrL": 31,
-          "ratio": 25.4,
-          "decodeMs": 35.15
+          "fhirGenericBytes": 1640,
+          "fhirGenericQrL": 30,
+          "ratio": 30.2,
+          "decodeMs": 35.97
         },
         {
           "name": "selective-treatment-polst",
@@ -1183,7 +1183,7 @@
           "fhirGenericBytes": 1042,
           "fhirGenericQrL": 24,
           "ratio": 25.6,
-          "decodeMs": 35.34
+          "decodeMs": 36.11
         },
         {
           "name": "full-code-advance-directive",
@@ -1200,7 +1200,7 @@
           "fhirGenericBytes": 1379,
           "fhirGenericQrL": 27,
           "ratio": 30.4,
-          "decodeMs": 35.87
+          "decodeMs": 38.25
         },
         {
           "name": "minimal-proxy-only",
@@ -1217,7 +1217,7 @@
           "fhirGenericBytes": 411,
           "fhirGenericQrL": 14,
           "ratio": 18.6,
-          "decodeMs": 34.77
+          "decodeMs": 36.08
         }
       ]
     },
@@ -1238,24 +1238,24 @@
           "fhirGenericBytes": 1620,
           "fhirGenericQrL": 30,
           "ratio": 28.8,
-          "decodeMs": 37
+          "decodeMs": 47.73
         },
         {
           "name": "family-ppo-full",
-          "title": "Full family PPO card (RxBIN/PCN, 15 cost-sharing rows + 2026 SBC link)",
+          "title": "Full family PPO card (RxBIN/PCN, 15 in-network & out-of-network cost-sharing rows)",
           "file": "codecs/insurance-card/examples/family-ppo-full.json",
-          "payloadBytes": 554,
-          "cardBytes": 589,
-          "qrL": 17,
-          "qrM": 20,
-          "fhirBytes": 19999,
+          "payloadBytes": 428,
+          "cardBytes": 463,
+          "qrL": 15,
+          "qrM": 18,
+          "fhirBytes": 19795,
           "entries": 5,
-          "deflateBytes": 2615,
-          "deflateQrL": 38,
-          "fhirGenericBytes": 1435,
-          "fhirGenericQrL": 28,
-          "ratio": 34,
-          "decodeMs": 38.03
+          "deflateBytes": 2484,
+          "deflateQrL": 37,
+          "fhirGenericBytes": 1309,
+          "fhirGenericQrL": 26,
+          "ratio": 42.8,
+          "decodeMs": 41.38
         },
         {
           "name": "hdhp-hsa-individual",
@@ -1272,7 +1272,7 @@
           "fhirGenericBytes": 964,
           "fhirGenericQrL": 23,
           "ratio": 35.6,
-          "decodeMs": 35.5
+          "decodeMs": 38.73
         },
         {
           "name": "medicare-advantage-hmo",
@@ -1289,7 +1289,7 @@
           "fhirGenericBytes": 971,
           "fhirGenericQrL": 23,
           "ratio": 31.6,
-          "decodeMs": 37.83
+          "decodeMs": 33.27
         },
         {
           "name": "minimal-pharmacy-card",
@@ -1306,7 +1306,7 @@
           "fhirGenericBytes": 288,
           "fhirGenericQrL": 12,
           "ratio": 19.3,
-          "decodeMs": 34.5
+          "decodeMs": 45.34
         }
       ]
     },
@@ -1327,24 +1327,24 @@
           "fhirGenericBytes": 818,
           "fhirGenericQrL": 21,
           "ratio": 50.3,
-          "decodeMs": 36.58
+          "decodeMs": 33.24
         },
         {
           "name": "poag-glaucoma-3yr",
-          "title": "3-year glaucoma history (12 visits, IOP, VF/OCT, glasses Rx + linked record)",
+          "title": "3-year glaucoma history (12 visits, IOP, VF/OCT, progressive glasses Rx)",
           "file": "codecs/eye-exam/examples/poag-glaucoma-3yr.json",
-          "payloadBytes": 714,
-          "cardBytes": 749,
-          "qrL": 20,
-          "qrM": 23,
-          "fhirBytes": 108812,
+          "payloadBytes": 598,
+          "cardBytes": 633,
+          "qrL": 18,
+          "qrM": 21,
+          "fhirBytes": 108618,
           "entries": 113,
-          "deflateBytes": 4345,
+          "deflateBytes": 4206,
           "deflateQrL": null,
-          "fhirGenericBytes": 1759,
-          "fhirGenericQrL": 31,
-          "ratio": 145.3,
-          "decodeMs": 33.2
+          "fhirGenericBytes": 1643,
+          "fhirGenericQrL": 30,
+          "ratio": 171.6,
+          "decodeMs": 33.44
         },
         {
           "name": "normal-tension-glaucoma",
@@ -1361,7 +1361,7 @@
           "fhirGenericBytes": 1367,
           "fhirGenericQrL": 27,
           "ratio": 125.7,
-          "decodeMs": 34.45
+          "decodeMs": 33
         },
         {
           "name": "post-cataract-va-recovery",
@@ -1378,7 +1378,7 @@
           "fhirGenericBytes": 1001,
           "fhirGenericQrL": 23,
           "ratio": 63.3,
-          "decodeMs": 32.87
+          "decodeMs": 57.08
         },
         {
           "name": "glasses-and-contacts-rx",
@@ -1395,7 +1395,7 @@
           "fhirGenericBytes": 445,
           "fhirGenericQrL": 15,
           "ratio": 13.9,
-          "decodeMs": 34.97
+          "decodeMs": 53.92
         },
         {
           "name": "minimal-screening",
@@ -1412,7 +1412,7 @@
           "fhirGenericBytes": 385,
           "fhirGenericQrL": 14,
           "ratio": 54.1,
-          "decodeMs": 36.04
+          "decodeMs": 57.79
         }
       ]
     },
@@ -1433,24 +1433,24 @@
           "fhirGenericBytes": 1666,
           "fhirGenericQrL": 30,
           "ratio": 25.4,
-          "decodeMs": 34.21
+          "decodeMs": 44.75
         },
         {
           "name": "nsclc-egfr-targeted",
-          "title": "Stage IVA EGFR+ lung cancer (osimertinib, irAE alert, SBRT + linked record)",
+          "title": "Stage IVA EGFR+ lung cancer (osimertinib, irAE alert, SBRT)",
           "file": "codecs/oncology-mcode/examples/nsclc-egfr-targeted.json",
-          "payloadBytes": 610,
-          "cardBytes": 645,
-          "qrL": 18,
-          "qrM": 21,
-          "fhirBytes": 18695,
+          "payloadBytes": 470,
+          "cardBytes": 505,
+          "qrL": 16,
+          "qrM": 18,
+          "fhirBytes": 18476,
           "entries": 22,
-          "deflateBytes": 3203,
+          "deflateBytes": 3067,
           "deflateQrL": null,
-          "fhirGenericBytes": 1765,
-          "fhirGenericQrL": 31,
-          "ratio": 29,
-          "decodeMs": 36.48
+          "fhirGenericBytes": 1625,
+          "fhirGenericQrL": 30,
+          "ratio": 36.6,
+          "decodeMs": 53.47
         },
         {
           "name": "breast-cancer-survivorship",
@@ -1467,7 +1467,7 @@
           "fhirGenericBytes": 1397,
           "fhirGenericQrL": 27,
           "ratio": 26.8,
-          "decodeMs": 33.08
+          "decodeMs": 37.57
         },
         {
           "name": "colorectal-msi-h-immunotherapy",
@@ -1484,7 +1484,7 @@
           "fhirGenericBytes": 1326,
           "fhirGenericQrL": 27,
           "ratio": 27.2,
-          "decodeMs": 31.2
+          "decodeMs": 35.57
         },
         {
           "name": "minimal-early-prostate",
@@ -1501,7 +1501,7 @@
           "fhirGenericBytes": 513,
           "fhirGenericQrL": 16,
           "ratio": 30.1,
-          "decodeMs": 31.4
+          "decodeMs": 34.25
         }
       ]
     },
@@ -1522,24 +1522,24 @@
           "fhirGenericBytes": 783,
           "fhirGenericQrL": 20,
           "ratio": 268.7,
-          "decodeMs": 34.56
+          "decodeMs": 37.93
         },
         {
           "name": "preterm-catchup-0-to-3y",
-          "title": "Preterm 31w4d catch-up curve 0–3y (14 visits + NICU discharge link)",
+          "title": "Preterm 31w4d catch-up curve 0–3y (14 infant/toddler visits)",
           "file": "codecs/growth-chart/examples/preterm-catchup-0-to-3y.json",
-          "payloadBytes": 451,
-          "cardBytes": 486,
-          "qrL": 16,
-          "qrM": 18,
-          "fhirBytes": 33206,
+          "payloadBytes": 306,
+          "cardBytes": 341,
+          "qrL": 13,
+          "qrM": 15,
+          "fhirBytes": 32983,
           "entries": 48,
-          "deflateBytes": 1956,
-          "deflateQrL": 33,
-          "fhirGenericBytes": 859,
-          "fhirGenericQrL": 21,
-          "ratio": 68.3,
-          "decodeMs": 33.99
+          "deflateBytes": 1820,
+          "deflateQrL": 32,
+          "fhirGenericBytes": 714,
+          "fhirGenericQrL": 19,
+          "ratio": 96.7,
+          "decodeMs": 34.85
         },
         {
           "name": "short-stature-endocrine-workup",
@@ -1556,7 +1556,7 @@
           "fhirGenericBytes": 739,
           "fhirGenericQrL": 19,
           "ratio": 81.8,
-          "decodeMs": 33.86
+          "decodeMs": 36.9
         },
         {
           "name": "minimal-newborn-6m",
@@ -1573,7 +1573,7 @@
           "fhirGenericBytes": 245,
           "fhirGenericQrL": 11,
           "ratio": 60.9,
-          "decodeMs": 34.74
+          "decodeMs": 39.28
         }
       ]
     },
@@ -1581,20 +1581,20 @@
       "samples": [
         {
           "name": "brca1-hboc-3gen",
-          "title": "3-generation BRCA1 pedigree (18 relatives, twins + linked record)",
+          "title": "3-generation BRCA1 pedigree (18 relatives, monozygotic twins)",
           "file": "codecs/genetic-pedigree/examples/brca1-hboc-3gen.json",
-          "payloadBytes": 661,
-          "cardBytes": 696,
-          "qrL": 19,
-          "qrM": 22,
-          "fhirBytes": 32040,
+          "payloadBytes": 527,
+          "cardBytes": 562,
+          "qrL": 17,
+          "qrM": 19,
+          "fhirBytes": 31839,
           "entries": 24,
-          "deflateBytes": 2903,
-          "deflateQrL": null,
-          "fhirGenericBytes": 1479,
-          "fhirGenericQrL": 29,
-          "ratio": 46,
-          "decodeMs": 33.58
+          "deflateBytes": 2780,
+          "deflateQrL": 40,
+          "fhirGenericBytes": 1345,
+          "fhirGenericQrL": 27,
+          "ratio": 56.7,
+          "decodeMs": 64.2
         },
         {
           "name": "lynch-syndrome-4gen",
@@ -1611,7 +1611,7 @@
           "fhirGenericBytes": 1390,
           "fhirGenericQrL": 27,
           "ratio": 60.6,
-          "decodeMs": 33.45
+          "decodeMs": 75.42
         },
         {
           "name": "hcm-cardiomyopathy-family",
@@ -1628,7 +1628,7 @@
           "fhirGenericBytes": 1257,
           "fhirGenericQrL": 26,
           "ratio": 50.2,
-          "decodeMs": 34.21
+          "decodeMs": 37.95
         },
         {
           "name": "minimal-nuclear-trio",
@@ -1645,7 +1645,7 @@
           "fhirGenericBytes": 333,
           "fhirGenericQrL": 13,
           "ratio": 30.7,
-          "decodeMs": 33.02
+          "decodeMs": 47.83
         }
       ]
     }

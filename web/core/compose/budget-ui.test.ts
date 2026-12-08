@@ -468,7 +468,7 @@ describe("compose v3 zero-coercion open-world pocket card pipeline", () => {
     ]);
     expect(isV3OpenWorldPocketCard("cgm-agp")).toBe(true);
     expect(isV3OpenWorldPocketCard("cycle-log")).toBe(true);
-    expect(isV3OpenWorldPocketCard("raw-json")).toBe(false);
+    expect(isV3OpenWorldPocketCard("raw")).toBe(false);
   });
 
   test("mixed 110 mg/dL 99504-3 CGM + 250 mg/dL 41653-7 fingerstick bundle encodes 100% losslessly via cgm-agp open-world mode with ZERO coercion", async () => {

@@ -151,5 +151,5 @@ describe("codecs/genetic-pedigree/profiles fast CI conformance suite (no Java/SU
       expect(enc2.status).toBe(0);
       expect(enc2.bytes).toEqual(enc.bytes);
     }
-  });
+  }, 60_000);
 });

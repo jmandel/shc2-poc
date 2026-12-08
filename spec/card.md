@@ -35,7 +35,7 @@ Unsigned variable-length integers (`codec_id` and signed-card `sig_len`) use can
 A card body begins with a **codec reference** (`codec_ref`), followed immediately by `codec_input` (0 or more bytes passed untouched to the codec):
 
 - **Hash-addressed codec (`codec_id == 0`, byte `0x00`):** The single byte `0x00`, followed immediately by the 32 raw bytes of `SHA-256(codec_wasm_bytes)` (0 extra tag bytes). If fewer than 32 bytes follow `0x00`, the card body is truncated and MUST be refused.
-- **1-byte registered codec (`codec_id` in `1..119`, bytes `0x01..0x77`):** Canonical 1-byte ULEB128 registered codec IDs assigned in `registry.json` (`1` = `raw-json`, `2` = `fhir-generic`).
+- **1-byte registered codec (`codec_id` in `1..119`, bytes `0x01..0x77`):** Canonical 1-byte ULEB128 registered codec IDs assigned in `registry.json` (`1` = built-in `raw` bytes identity with zero framing and zero WASM, `2` = `fhir-generic`).
 - **Reserved hash-addressing codepoints (`codec_id` in `120..127`, bytes `0x78..0x7F`):** Reserved **exclusively** for future cryptographic hash-addressing algorithms and MUST NOT be assigned as registered codec IDs in `registry.json`:
   - `120..126` (`0x78..0x7E`): Reserved for 7 future dedicated 1-byte hash-addressed codec references (`<codepoint> || <fixed_len_digest>`, 0 extra tag bytes on migration; e.g., `SHA-384`, `SHA3-256`, `SHA3-384`, `BLAKE3-256`).
   - `127` (`0x7F`): Reserved as an extensible hash-addressed escape (`0x7F || hash_alg_id(1 B) || <fixed_len_digest>`), where `hash_alg_id` MUST NOT duplicate any algorithm assigned a dedicated 1-byte codepoint in `{0, 120..126}`.
@@ -140,7 +140,7 @@ Wire-tag index for signed-card `alg_id` (see [`spec/auth.md`](auth.md#32-algorit
 | `codec_id` | Wire encoding | Meaning | Status | Behavior on encounter |
 |---|---|---|---|---|
 | `0` | `0x00 \|\| sha256(32 B)` | Hash-addressed codec (`SHA-256`, 0 extra tag bytes) | Defined | Verify 32-byte SHA-256 digest of codec WASM |
-| `1..119` | `0x01..0x77` (1 B) | 1-byte registered codec IDs (`1` = `raw-json`, `2` = `fhir-generic`) | Defined | Look up in `registry.json` and verify digest pins |
+| `1..119` | `0x01..0x77` (1 B) | 1-byte registered codec IDs (`1` = built-in `raw` bytes, `2` = `fhir-generic`) | Defined | Built-in (`1`) or look up in `registry.json` and verify digest pins |
 | `120..126` | `0x78..0x7E \|\| digest` | 7 dedicated future 1-byte hash-addressed codec algorithms | Reserved (forbidden in `registry.json`) | MUST refuse outright |
 | `127` | `0x7F \|\| hash_alg_id(1 B) \|\| digest` | Extensible hash-addressed escape (MUST NOT duplicate `{0, 120..126}`) | Reserved (forbidden in `registry.json`) | MUST refuse outright |
 | `>= 128` (`<= 2^53 - 1`, max 8 B) | Multi-byte canonical ULEB128 | Multi-byte registered codec IDs | Defined | Look up in `registry.json` and verify digest pins |

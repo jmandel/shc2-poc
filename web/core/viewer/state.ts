@@ -36,9 +36,9 @@ export interface ActiveRecordState {
 
 export const OTHER_EXTENSIONS = EXTENSIONS.filter((e) => e.name !== "cycle-log");
 export const HASH_CODEC_COUNT = OTHER_EXTENSIONS.length + 1;
-export const TOTAL_CODEC_COUNT = HASH_CODEC_COUNT + 2; // raw-json + fhir-generic
+export const TOTAL_CODEC_COUNT = HASH_CODEC_COUNT + 2; // raw + fhir-generic
 export const KNOWN_CODECS = new Set<string>([
-  "raw-json",
+  "raw",
   "fhir-generic",
   "cycle-log",
   ...EXTENSIONS.map((e) => e.name),

@@ -170,7 +170,7 @@ describe("showcase samples: Full FHIR Lockdown round-trip & bit-for-bit idempote
     expect(rt.wireBytes.length).toBeLessThanOrEqual(720);
     expect(rt.cardBytes.length).toBeLessThanOrEqual(750);
     expect(rt.qr.version).toBeLessThanOrEqual(25);
-    expect(rt.decoded.shlink?.url).toBe("https://eyecare.example.org/shl/poag-ramirez-2026");
+    expect(rt.decoded.shlink).toBeUndefined();
 
     const vps = rt.decoded.bundle.entry.filter(
       (e: any) => e.resource.resourceType === "VisionPrescription",

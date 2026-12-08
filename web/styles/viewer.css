@@ -1,3 +1,4 @@
+@import "./fhir-inspect.css";
 /* The viewer's own styles, on top of the site's common.css. The flow scale (--f1..--f4) steps in
    lightness, so it reads without telling red from green; the heat map is one blue, light to dark. */
 :root {
@@ -1512,4 +1513,43 @@ pre.crypto-pre code {
     padding-top: 0;
     padding-bottom: 0.45rem;
   }
+}
+
+/* ---------- Bottom exploration bar & subtle generic return strip ---------- */
+.plugin-return-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle, #f8fafc);
+}
+.plugin-return-bar .note {
+  margin: 0;
+}
+.plugin-return-actions,
+.explore-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.explore-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle, #f8fafc);
+}
+.explore-bar p.note {
+  margin: 0;
 }

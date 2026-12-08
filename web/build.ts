@@ -28,7 +28,7 @@ import {
   cycleLogHubPage,
   extensionCodecHubPage,
   fhirGenericHubPage,
-  rawJsonHubPage,
+  rawHubPage,
   renderCodecReadme,
   renderExtensionReadme,
   type HashAddressedCodecEntry,
@@ -101,6 +101,7 @@ const registry = JSON.parse(readFileSync(join(REPO_ROOT, "registry.json"), "utf8
 const published: {
   id: number;
   name: string;
+  builtin?: boolean;
   sha256: string;
   bytes: number;
   summary: string;
@@ -111,6 +112,21 @@ const published: {
 }[] = [];
 
 for (const codec of registry.codecs) {
+  if (codec.builtin || !codec.module) {
+    published.push({
+      id: codec.id,
+      name: codec.name,
+      builtin: true,
+      sha256: "",
+      bytes: 0,
+      summary: codec.summary,
+      module: "",
+      moduleBySha256: "",
+      documents: `codecs/${codec.name}/`,
+      canonical: !!codec.canonical,
+    });
+    continue;
+  }
   const wasm = new Uint8Array(readFileSync(join(REPO_ROOT, codec.module)));
   const digest = hex(await sha256(wasm));
   write(`codecs/${codec.id}.wasm`, wasm);
@@ -127,7 +143,7 @@ for (const codec of registry.codecs) {
     canonical: !!codec.canonical,
   });
 }
-const rawJsonPublished = published.find((c) => c.name === "raw-json")!;
+const rawPublished = published.find((c) => c.name === "raw")!;
 const fhirGenericPublished = published.find((c) => c.name === "fhir-generic")!;
 write("registry.json", JSON.stringify({ note: registry.note, codecs: published }, null, 2) + "\n");
 
@@ -161,27 +177,26 @@ write("profiles/index.html", profilesHubPage({ fshCodecs: fshProfileCodecs }));
 
 /* ---- 6. Codec hubs & published contracts/examples ---- */
 {
-  const rjModelDts = readFileSync(join(REPO_ROOT, "codecs/raw-json/model.d.ts"), "utf8");
-  write("codecs/raw-json/model.d.ts", rjModelDts);
-  write("codecs/raw-json/model.d.ts.txt", rjModelDts);
-  write("codecs/raw-json/model.schema.json", readFileSync(join(REPO_ROOT, "codecs/raw-json/model.schema.json"), "utf8"));
-  const rjMinimalText = readFileSync(join(REPO_ROOT, "codecs/raw-json/examples/minimal.json"), "utf8");
-  const rjMinimalBytes = new TextEncoder().encode(rjMinimalText);
-  const rjSampleCard = pack({ codec: { id: rawJsonPublished.id }, input: rjMinimalBytes });
-  write("codecs/raw-json/examples/minimal.card.json", rjMinimalText.endsWith("\n") ? rjMinimalText : rjMinimalText + "\n");
-  write("codecs/raw-json/examples/minimal.card.txt", `shc2:/${bytesToDigits(rjSampleCard)}\n`);
-  const rjReadmeHtml = renderCodecReadme(readFileSync(join(REPO_ROOT, "codecs/raw-json/README.md"), "utf8"), {
-    name: "raw-json",
+  const rawModelDts = readFileSync(join(REPO_ROOT, "codecs/raw/model.d.ts"), "utf8");
+  write("codecs/raw/model.d.ts", rawModelDts);
+  write("codecs/raw/model.d.ts.txt", rawModelDts);
+  write("codecs/raw/model.schema.json", readFileSync(join(REPO_ROOT, "codecs/raw/model.schema.json"), "utf8"));
+  const rawMinimalText = readFileSync(join(REPO_ROOT, "codecs/raw/examples/minimal.json"), "utf8");
+  const rawMinimalBytes = new TextEncoder().encode(rawMinimalText);
+  const rawSampleCard = pack({ codec: { id: rawPublished.id }, input: rawMinimalBytes });
+  write("codecs/raw/examples/minimal.card.json", rawMinimalText.endsWith("\n") ? rawMinimalText : rawMinimalText + "\n");
+  write("codecs/raw/examples/minimal.card.txt", `shc2:/${bytesToDigits(rawSampleCard)}\n`);
+  const rawReadmeHtml = renderCodecReadme(readFileSync(join(REPO_ROOT, "codecs/raw/README.md"), "utf8"), {
+    name: "raw",
     localFiles: [],
-    wasmHref: `../${rawJsonPublished.id}.wasm`,
   });
   write(
-    "codecs/raw-json/index.html",
-    await rawJsonHubPage({
-      codec: rawJsonPublished,
-      readmeHtml: rjReadmeHtml,
-      sampleCardRaw: rjSampleCard,
-      sampleJsonBytes: rjMinimalBytes.length,
+    "codecs/raw/index.html",
+    await rawHubPage({
+      codec: rawPublished,
+      readmeHtml: rawReadmeHtml,
+      sampleCardRaw: rawSampleCard,
+      sampleJsonBytes: rawMinimalBytes.length,
     }),
   );
 }

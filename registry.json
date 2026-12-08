@@ -1,14 +1,13 @@
 {
-  "note": "Experimental codec registry. raw-json (ID 1) is the eternal zero-dependency UTF-8 JSON pass-through codec; fhir-generic (ID 2) is the universal Tier-1 Pure-Spec baseline codec for any FHIR Bundle. All specialty domain codecs (including cycle-log) are hash-addressed by their module SHA-256; IDs are experimental and may still change.",
+  "note": "Experimental codec registry. raw (ID 1) is the built-in zero-dependency raw-bytes identity codec (no WASM required) supporting arbitrary binary artifacts or conventional UTF-8 FHIR JSON; fhir-generic (ID 2) is the universal Tier-1 Pure-Spec baseline codec for any FHIR Bundle. All specialty domain codecs (including cycle-log) are hash-addressed by their module SHA-256; IDs are experimental and may still change.",
   "codecs": [
     {
       "id": 1,
-      "name": "raw-json",
-      "module": "codecs/raw-json/raw-json.wasm",
-      "format": "codecs/raw-json/FORMAT.md",
+      "name": "raw",
+      "builtin": true,
+      "format": "codecs/raw/FORMAT.md",
       "canonical": false,
-      "summary": "Eternal zero-dependency UTF-8 JSON pass-through codec for any FHIR R4, R4B, R5, or R6 Bundle and/or embedded SMART Health Link. Validates RFC 8259 card-contents envelopes in O(1) extra RAM with zero copying for multi-hundred-MB SHLink/archival payloads.",
-      "sha256": "5b326ec35617fbc6ac86026b61f6deffbcf60ea0025777da24b48ea4c7198b83"
+      "summary": "Built-in zero-dependency raw-bytes identity codec (0 B WASM, 0 B framing). Carries arbitrary binary bytes verbatim under the SHC2 authentication envelope (PDFs, DICOM, C-CDA XML, WASM, or opaque binary) and, by convention in clinical flows, UTF-8 FHIR { bundle?, shlink? } JSON."
     },
     {
       "id": 2,

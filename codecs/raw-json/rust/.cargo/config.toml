@@ -1,9 +1,0 @@
-# Codec ABI v0.2: WebAssembly 1.0 + mutable-globals, sign-ext, bulk-memory, multivalue.
-# No hardcoded --max-memory protocol wall; host runtime enforces memory policy.
-[target.wasm32-unknown-unknown]
-rustflags = [
-  "-C", "target-cpu=mvp",
-  "-C", "target-feature=+mutable-globals,+sign-ext,+bulk-memory,+multivalue,-nontrapping-fptoint,-reference-types,-simd128,-tail-call,-extended-const",
-  "-C", "link-arg=-zstack-size=65536",
-  "-C", "link-arg=--strip-all",
-]

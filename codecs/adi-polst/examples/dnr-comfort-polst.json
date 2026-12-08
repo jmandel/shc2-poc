@@ -1188,12 +1188,5 @@
         }
       }
     ]
-  },
-  "shlink": {
-    "url": "https://shl.example.org/adi/molst-2026-kowalski",
-    "key": "k4nQ8vR2xP7mL9wB3tF6yH1jC5dN0sA8eU4gK2pV6zA",
-    "exp": 1805328000,
-    "flag": "L",
-    "label": "Wet-Signed MA MOLST & Health Care Proxy PDF"
   }
 }

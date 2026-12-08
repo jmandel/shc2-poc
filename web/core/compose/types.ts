@@ -54,7 +54,7 @@ export interface ShlTargetPreset {
 export interface ComposeData {
   fhirGenericCodecId: number;
   fhirGenericWasmSha256: string;
-  rawJsonCodecId: number;
+  rawCodecId: number;
   genericPresets: GenericPreset[];
   domainPresets: DomainPreset[];
   shlTargets: ShlTargetPreset[];

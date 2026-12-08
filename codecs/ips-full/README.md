@@ -61,7 +61,7 @@ It operates in **Dual Mode**:
 | `ed-trauma-transfer` | 28 | 23,838 | 3,273 | > Version 40 | 522 | 557 | 42.8× | Version 17-L / Version 19-M |
 | `oncology-traveler` | 22 | 16,335 | 2,562 | Version 38-L | 433 | 468 | 34.9× | Version 15-L / Version 18-M |
 | `hybrid-ips-with-shlink` | 39 | 30,144 | 4,224 | > Version 40 | 819 | 854 | 35.3× | Version 21-L / Version 24-M |
-| `shlink-only-compact` | 0 | 175 | 159 | Version 9-L | 95 | 130 | 1.3× | Version 8-L / Version 9-M |
+| `shlink-only-compact` | 0 | 211 | 184 | Version 9-L | 135 | 170 | 1.2× | Version 9-L / Version 10-M |
 <!-- /gen -->
 
 ## Build & Test

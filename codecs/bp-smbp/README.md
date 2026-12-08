@@ -49,14 +49,14 @@ All sample records in [`examples/`](./examples/) use fictional patient identitie
 - `minimal-7d`: 7-day, 14-reading normal home BP log (`114/73` mmHg overall average, `Normal`, standard cuff).
 - `controlled-30d`: 30-day, 60-reading treated hypertension log well-controlled on lisinopril 10 mg (`124/77` mmHg, below `<130/<80` target `Goal`, with orthostatic standing check and right-arm comparison).
 - `stage2-90d`: 90-day, 180-reading morning-surge Stage 2 hypertension log (`147/92` mmHg overall, UDI-identified Omron monitor, irregular pulse detections, and medication titration notes).
-- `pregnancy-preeclampsia-watch`: 14-day, 28-reading third-trimester escalating BP log with headache/triage notes and an embedded SMART Health Link (`shlink`) to the full prenatal chart.
+- `pregnancy-preeclampsia-watch`: 14-day, 28-reading third-trimester escalating BP log with headache/triage notes.
 
 <!-- gen:sizes:bp-smbp -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
 | `stage2-90d` | 188 | 347,799 | 7,825 | > Version 40 | 818 | 853 | 407.7× | Version 21-L / Version 24-M |
 | `controlled-30d` | 68 | 123,241 | 3,821 | > Version 40 | 430 | 465 | 265.0× | Version 15-L / Version 18-M |
-| `pregnancy-preeclampsia-watch` | 36 | 63,679 | 3,044 | > Version 40 | 539 | 574 | 110.9× | Version 17-L / Version 19-M |
+| `pregnancy-preeclampsia-watch` | 36 | 63,464 | 2,902 | > Version 40 | 402 | 437 | 145.2× | Version 15-L / Version 17-M |
 | `minimal-7d` | 21 | 35,975 | 2,044 | Version 34-L | 163 | 198 | 181.7× | Version 10-L / Version 11-M |
 <!-- /gen -->
 

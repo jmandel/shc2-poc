@@ -48,7 +48,7 @@ The Rust core (`adi_polst_core`) is `#![no_std]` + `alloc` and `#![forbid(unsafe
 Five sample records live in [`examples/`](./examples/):
 
 - `pacio-adi-pmo-hybrid-shl`: PACIO ADI 2.0 Portable Medical Orders (Betsy Smith-Johnson) with `adi-document-revoke-status` and an embedded SMART Health Link to the full PMO and wet-signed PDF.
-- `dnr-comfort-polst`: Combined hospice/comfort-focused DNR/DNI POLST with primary and alternate healthcare proxies, care preferences, religious note, personal values, clinician NPI + witnesses, and an embedded SMART Health Link to the wet-signed PDF.
+- `dnr-comfort-polst`: Combined hospice/comfort-focused DNR/DNI POLST with primary and alternate healthcare proxies, care preferences, religious note, personal values, and clinician NPI + witnesses.
 - `selective-treatment-polst`: Selective-treatment DNR POLST permitting IV fluids, full antibiotics, and hospital transfer while prohibiting ICU intubation.
 - `full-code-advance-directive`: Healthy adult advance directive specifying full treatment, primary and alternate proxies, organ donation, notarized witness attestation (`v3-DocumentCompletion#LA`), and personal care values.
 - `minimal-proxy-only`: Minimal healthcare proxy card carrying patient identity and a single primary healthcare agent with phone number.
@@ -57,7 +57,7 @@ Five sample records live in [`examples/`](./examples/):
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
 | `pacio-adi-pmo-hybrid-shl` | 7 | 5,984 | 1,705 | Version 31-L | 424 | 459 | 13.0× | Version 15-L / Version 17-M |
-| `dnr-comfort-polst` | 19 | 18,310 | 3,309 | > Version 40 | 687 | 722 | 25.4× | Version 19-L / Version 22-M |
+| `dnr-comfort-polst` | 19 | 18,109 | 3,179 | > Version 40 | 564 | 599 | 30.2× | Version 18-L / Version 20-M |
 | `selective-treatment-polst` | 13 | 11,147 | 2,285 | Version 36-L | 400 | 435 | 25.6× | Version 15-L / Version 17-M |
 | `full-code-advance-directive` | 17 | 15,220 | 2,723 | Version 39-L | 465 | 500 | 30.4× | Version 16-L / Version 18-M |
 | `minimal-proxy-only` | 4 | 3,455 | 1,009 | Version 23-L | 151 | 186 | 18.6× | Version 9-L / Version 11-M |

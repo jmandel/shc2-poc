@@ -24,7 +24,7 @@ import { stringify, toBundle } from "../../../codecs/cycle-log/to-bundle.ts";
 import { CODEC_PINS, CODECS, SAMPLES } from "../../core/viewer/data.ts";
 const CYCLE_LOG = CODEC_PINS.find((c) => c.name === "cycle-log")!;
 const CYCLE_LOG_SHA256 = Uint8Array.from(CYCLE_LOG.sha256.match(/../g)!.map((h) => parseInt(h, 16)));
-const RAW_JSON = CODECS.find((c) => c.name === "raw-json")!;
+const RAW_CODEC = CODECS.find((c) => c.name === "raw")!;
 const FHIR_GENERIC = CODECS.find((c) => c.name === "fhir-generic")!;
 import { transformBundle } from "../../core/viewer/transform.ts";
 import { analyse } from "../../core/viewer/derive.ts";
@@ -36,7 +36,6 @@ import { computeSaltedCardHash, exportEcJwk, HASH_BUCKET_JWS_TYP, kidPrefix8, si
 import { b64uEncode, encryptShlJwe } from "../../../src/shl.ts";
 import { encodeCodec, hex } from "../../../src/host.ts";
 
-const RAW_JSON_WASM = new Uint8Array(readFileSync(join(import.meta.dir, "../../../codecs/raw-json/raw-json.wasm")));
 const FHIR_GENERIC_WASM = new Uint8Array(readFileSync(join(import.meta.dir, "../../../codecs/fhir-generic/fhir-generic.wasm")));
 const CYCLE_LOG_WASM = new Uint8Array(readFileSync(join(import.meta.dir, "../../../codecs/cycle-log/cycle-log.wasm")));
 const FHIR_GENERIC_MOD = await WebAssembly.compile(FHIR_GENERIC_WASM);
@@ -44,12 +43,10 @@ const FHIR_GENERIC_MOD = await WebAssembly.compile(FHIR_GENERIC_WASM);
 /** Local filesystem fetchFn serving codecs/<id>.wasm and codecs/sha256/<hex>.wasm from disk (zero network). */
 function makeLocalCodecFetch(fallback?: typeof fetch): typeof fetch {
   const byHash = new Map<string, Uint8Array>([
-    [RAW_JSON.sha256, RAW_JSON_WASM],
     [FHIR_GENERIC.sha256, FHIR_GENERIC_WASM],
     [CYCLE_LOG.sha256, CYCLE_LOG_WASM],
   ]);
   const byId = new Map<number, Uint8Array>([
-    [RAW_JSON.id, RAW_JSON_WASM],
     [FHIR_GENERIC.id, FHIR_GENERIC_WASM],
   ]);
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -103,7 +100,7 @@ describe("cards that open", () => {
     expect(rec.bundle).toEqual(sampleBundle("power-tracker"));
   });
 
-  test("registered fhir-generic (../codecs/2.wasm) and cycle-log (../codecs/sha256/<hex>.wasm) fetch on demand, cache, and reject SHA-256 tamper; raw-json (id: 1) decodes via zero-WASM fast-path", async () => {
+  test("registered fhir-generic (../codecs/2.wasm) and cycle-log (../codecs/sha256/<hex>.wasm) fetch on demand, cache, and reject SHA-256 tamper; raw (id: 1) decodes via built-in zero-WASM pass-through", async () => {
     const prevLocation = (globalThis as any).location;
     const fetched: string[] = [];
     const countingFetch = makeLocalCodecFetch() as typeof fetch;
@@ -136,12 +133,12 @@ describe("cards that open", () => {
         `https://viewer.example/codecs/${FHIR_GENERIC.id}.wasm`,
       ]);
 
-      // 2b. raw-json (id: 1) decodes via zero-WASM fast-path with ZERO additional WASM fetches!
+      // 2b. raw (id: 1) decodes via built-in zero-WASM pass-through with ZERO additional WASM fetches!
       const rawJsonBytes = new TextEncoder().encode(JSON.stringify({ bundle: miniBundle }));
-      const rawJsonDigits = bytesToDigits(pack({ codec: { id: RAW_JSON.id }, input: rawJsonBytes }));
+      const rawJsonDigits = bytesToDigits(pack({ codec: { id: RAW_CODEC.id }, input: rawJsonBytes }));
       const rjRec = await loadRecord({ kind: "shc2", digits: rawJsonDigits }, { fetchFn: spyFetch, useWorker: false });
       expect(rjRec.bundle).toEqual(miniBundle);
-      expect(rjRec.card).toMatchObject({ codecId: 1, codecName: "raw-json" });
+      expect(rjRec.card).toMatchObject({ codecId: 1, codecName: "raw" });
       expect(fetched).toEqual([
         `https://viewer.example/codecs/sha256/${CYCLE_LOG.sha256}.wasm`,
         `https://viewer.example/codecs/${FHIR_GENERIC.id}.wasm`,
@@ -206,7 +203,7 @@ describe("cards that do not open say why", () => {
     expect(await failure(digits.slice(0, digits.length - 1))).toBe(CHECK_FAILED);
   });
   test("a card naming an unregistered codec id (e.g. 99 or 3)", async () => {
-    expect(CODECS.map((c) => c.name)).toEqual(["raw-json", "fhir-generic"]);
+    expect(CODECS.map((c) => c.name)).toEqual(["raw", "fhir-generic"]);
     expect(await failure(bytesToDigits(pack({ codec: { id: 99 }, input })))).toBe(`This card needs codec number 99, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
     expect(await failure(bytesToDigits(pack({ codec: { id: 3 }, input })))).toBe(`This card needs codec number 3, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
   });

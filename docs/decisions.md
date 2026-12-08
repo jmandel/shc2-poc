@@ -29,7 +29,7 @@ Every codec is a self-contained WebAssembly module with zero imports, no start s
 *Normative home:* [`spec/codec-abi.md`](../spec/codec-abi.md).
 
 ### Open registry (`canonical` attribute) + hash-addressed domain codecs
-Any codec that satisfies universal safety, determinism, and output rules may be registered with a short integer ID in `registry.json`. Whether a codec is canonical (one exact wire encoding per dataset, closed profile, refuse rather than approximate) is an explicit metadata attribute (`canonical: true | false`), not an admission barrier — allowing eternal pass-through (`raw-json`, id `1`, `canonical: false`) and universal baseline (`fhir-generic`, id `2`, `canonical: false`) codecs to coexist with canonical clinical codecs.
+Any codec that satisfies universal safety, determinism, and output rules may be registered with a short integer ID in `registry.json`. Whether a codec is canonical (one exact wire encoding per dataset, closed profile, refuse rather than approximate) is an explicit metadata attribute (`canonical: true | false`), not an admission barrier — allowing built-in raw-bytes pass-through (`raw`, id `1`, `canonical: false`, zero WASM) and universal baseline (`fhir-generic`, id `2`, `canonical: false`) codecs to coexist with canonical clinical codecs.
 
 Domain codecs require **no central registry approval to deploy**: all 14 clinical domain codecs in this workbench deploy via hash-addressed framing (`0x00 || sha256(wasm)`), paying 33 header bytes in exchange for zero governance bottleneck and cryptographic code pinning.
 *Normative home:* [`spec/registry.md`](../spec/registry.md), [`spec/codec-abi.md`](../spec/codec-abi.md).

@@ -45,14 +45,14 @@ The Rust core (`cied_implant_core`) is `#![no_std]` and `#![forbid(unsafe_code)]
 Four showcase CIED wallet cards live in [`examples/`](./examples/):
 
 - `dual-chamber-pacemaker`: MR Conditional (1.5 T / 3.0 T) dual-chamber DDD pacemaker with two active transvenous leads, UDI, clinic contact, and full interrogation telemetry.
-- `crt-d-heart-failure`: Flagship biventricular CRT-D defibrillator with three active leads (RA, RV defibrillation, LV coronary sinus), UDI DI/HRF, VT/VF shock zones, pacemaker dependence, 1.5 T MR Conditional limits, full interrogation, and an embedded SMART Health Link (`shlink`).
+- `crt-d-heart-failure`: Flagship biventricular CRT-D defibrillator with three active leads (RA, RV defibrillation, LV coronary sinus), UDI DI/HRF, VT/VF shock zones, pacemaker dependence, 1.5 T MR Conditional limits, and full interrogation.
 - `icd-abandoned-lead-mri-unsafe`: Single-chamber ICD with an abandoned prior defibrillation lead triggering an MR Unsafe red-alert classification (`cied-implant#mr-unsafe`) and inactive unparented lead resource.
 - `leadless-micra`: Minimal intracardiac leadless pacemaker (`VVIR`, 0 transvenous leads, 3.0 T MR Conditional).
 
 <!-- gen:sizes:cied-implant -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `crt-d-heart-failure` | 14 | 21,008 | 3,117 | > Version 40 | 615 | 650 | 32.3× | Version 18-L / Version 21-M |
+| `crt-d-heart-failure` | 14 | 20,800 | 2,985 | > Version 40 | 485 | 520 | 40.0× | Version 16-L / Version 19-M |
 | `dual-chamber-pacemaker` | 12 | 15,822 | 2,534 | Version 38-L | 373 | 408 | 38.8× | Version 14-L / Version 17-M |
 | `icd-abandoned-lead-mri-unsafe` | 11 | 13,345 | 2,455 | Version 37-L | 391 | 426 | 31.3× | Version 15-L / Version 17-M |
 | `leadless-micra` | 5 | 6,194 | 1,384 | Version 27-L | 147 | 182 | 34.0× | Version 9-L / Version 11-M |

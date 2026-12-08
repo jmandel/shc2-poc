@@ -7,7 +7,7 @@ const data = rawData as unknown as ComposeData;
 
 export const FHIR_GENERIC_CODEC_ID: number = data.fhirGenericCodecId;
 export const FHIR_GENERIC_WASM_SHA256: string = data.fhirGenericWasmSha256;
-export const RAW_JSON_CODEC_ID: number = data.rawJsonCodecId;
+export const RAW_CODEC_ID: number = data.rawCodecId;
 export const GENERIC_PRESETS: GenericPreset[] = data.genericPresets;
 export const DOMAIN_PRESETS: DomainPreset[] = data.domainPresets;
 export const SHL_TARGETS: ShlTargetPreset[] = data.shlTargets;
