@@ -62,7 +62,7 @@ describe("compose budget-ui registry & presets", () => {
       expect(hasBudgetSteps(compact)).toBe(false);
       expect(getBudgetStepsForCodec(compact)).toBeNull();
     }
-    expect(BUDGET_TARGETS.map((t) => t.value)).toEqual(["off", 22, 25, 35]);
+    expect(BUDGET_TARGETS.map((t) => t.value)).toEqual(["off", 22, 25, 33]);
   });
 
   test("classifies loss-kind UI badges across all 4 visual tiers", () => {

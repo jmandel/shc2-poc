@@ -540,10 +540,10 @@ async function buildShowcaseTiles(opts: {
 
 interface SharedScale {
   screenCap: number;
-  paperCap: number;
+  denseCap: number;
   qrMaxCap: number;
   screenPct: number;
-  paperPct: number;
+  densePct: number;
   qrMaxPct: number;
 }
 
@@ -556,21 +556,21 @@ function sharedScalePct(bytes: number): number {
 
 function makeSharedScale(): SharedScale {
   const screenCap = capacity(25, "viewer");
-  const paperCap = capacity(35, "viewer");
+  const denseCap = capacity(33, "viewer");
   const qrMaxCap = capacity(40, "viewer");
   return {
     screenCap,
-    paperCap,
+    denseCap,
     qrMaxCap,
     screenPct: sharedScalePct(screenCap),
-    paperPct: sharedScalePct(paperCap),
+    densePct: sharedScalePct(denseCap),
     qrMaxPct: sharedScalePct(qrMaxCap),
   };
 }
 
 function qrZoneFor(cardBytes: number, scale: SharedScale): { label: string; cls: string } {
   if (cardBytes <= scale.screenCap) return { label: "Screen", cls: "zone-screen" };
-  if (cardBytes <= scale.paperCap) return { label: "Full-page print", cls: "zone-paper" };
+  if (cardBytes <= scale.denseCap) return { label: "Dense phone", cls: "zone-paper" };
   if (cardBytes <= scale.qrMaxCap) return { label: "QR max", cls: "zone-qrmax" };
   return { label: "File / URL", cls: "zone-link" };
 }
@@ -614,26 +614,26 @@ function ShowcaseTileCard({ tile: t, scale }: { tile: ShowcaseTile; scale: Share
               className="comp-zone z-paper"
               style={{
                 left: `${scale.screenPct.toFixed(2)}%`,
-                width: `${(scale.paperPct - scale.screenPct).toFixed(2)}%`,
+                width: `${(scale.densePct - scale.screenPct).toFixed(2)}%`,
               }}
             />
             <span
               className="comp-zone z-qrmax"
               style={{
-                left: `${scale.paperPct.toFixed(2)}%`,
-                width: `${(scale.qrMaxPct - scale.paperPct).toFixed(2)}%`,
+                left: `${scale.densePct.toFixed(2)}%`,
+                width: `${(scale.qrMaxPct - scale.densePct).toFixed(2)}%`,
               }}
             />
           </div>
           <i
             className="comp-ref ref-screen"
             style={{ left: `${scale.screenPct.toFixed(2)}%` }}
-            title={`Screen (Version 25-L): ${num.format(scale.screenCap)} B`}
+            title={`Comfortable phone screen (Version 25-L): ${num.format(scale.screenCap)} B`}
           />
           <i
             className="comp-ref ref-paper"
-            style={{ left: `${scale.paperPct.toFixed(2)}%` }}
-            title={`Full-page print (Version 35-L, 4–5" 600 DPI matte printout): ${num.format(scale.paperCap)} B`}
+            style={{ left: `${scale.densePct.toFixed(2)}%` }}
+            title={`Dense phone screen (~Version 33-L practical guideline): ${num.format(scale.denseCap)} B`}
           />
           <i
             className="comp-ref ref-qrmax"
@@ -1107,7 +1107,7 @@ export async function homePage(opts?: {
           </p>
           <div
             className="scale-legend"
-            aria-label="Shared logarithmic byte scale legend: Screen (Version 25-L), Full-page print (Version 35-L), and QR max (Version 40-L)"
+            aria-label="Shared logarithmic byte scale legend: Screen (Version 25-L), Dense phone (~Version 33-L), and QR max (Version 40-L)"
           >
             <div className="scale-legend-row">
               <span className="scale-legend-title">
@@ -1117,9 +1117,9 @@ export async function homePage(opts?: {
                 <i className="sl-zone sl-z-screen" />
                 Screen ≤ {fmtSize(sharedScale.screenCap)} (Version 25-L)
               </span>
-              <span className="sl-item" title='Full-page print (Version 35-L, 4–5" 600 DPI matte printout)'>
+              <span className="sl-item" title="Practical upper guideline for contemporary phone displays and cameras (~Version 33-L)">
                 <i className="sl-zone sl-z-paper" />
-                Full-page print ≤ {fmtSize(sharedScale.paperCap)} (Version 35-L)
+                Dense phone ≤ ~{fmtSize(sharedScale.denseCap)} (~Version 33-L)
               </span>
               <span className="sl-item">
                 <i className="sl-zone sl-z-qrmax" />
@@ -1146,8 +1146,9 @@ export async function homePage(opts?: {
             </div>
             <div className="scale-legend-row">
               <span>
-                <strong>Full-page print (Version 35-L)</strong> assumes a 4–5″ 600 DPI matte printout — not a small
-                wallet card or thermal receipt.
+                Modern phone displays and cameras scan well past Version 25-L; practical reliability tapers off around{" "}
+                <strong>~Version 33-L</strong> rather than hitting a hard wall (try the{" "}
+                <a href="scan-test/">scan test</a> on your own phone).
               </span>
             </div>
           </div>

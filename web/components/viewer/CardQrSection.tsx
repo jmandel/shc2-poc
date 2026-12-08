@@ -60,10 +60,10 @@ export function CardQrSection({
       : qr.version <= 25
         ? "slightly denser than a classic card, and scans cleanly from a phone screen"
         : qr.version <= 30
-          ? "high density; best scanned from a sharp screen or printed page"
-          : qr.version <= 35
-            ? "print-density range (best printed at 4–5″ on matte paper; too dense for most phone screens)"
-            : "exceeds the recommended print target (Version 35-L); consider trimming the record or using a linked record instead";
+          ? "high density; scans cleanly on contemporary phone displays and cameras in good lighting"
+          : qr.version <= 33
+            ? "dense phone range (around the practical ~Version 33-L guideline for modern phone screens and cameras)"
+            : "above the practical phone-scanning guideline (~Version 33-L); scanning gets pickier across phones — consider trimming the record or using a linked record instead";
 
   return (
     <section className="cardqr cardqr-card" id="card">

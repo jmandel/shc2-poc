@@ -22,7 +22,7 @@ import { BUDGET_STEPS as GROWTH_CHART_STEPS } from "../../../codecs/growth-chart
 import { BUDGET_STEPS as IPS_FULL_STEPS } from "../../../codecs/ips-full/budget.ts";
 import { BUDGET_STEPS as ONCOLOGY_MCODE_STEPS } from "../../../codecs/oncology-mcode/budget.ts";
 
-export type BudgetTarget = "off" | 22 | 25 | 35;
+export type BudgetTarget = "off" | 22 | 25 | 33;
 export type BudgetMode = "auto" | "manual";
 
 export interface BudgetTargetOption {
@@ -35,7 +35,7 @@ export const BUDGET_TARGETS: readonly BudgetTargetOption[] = [
   { value: "off", label: "Off", sublabel: "Full record" },
   { value: 22, label: "Version 22-L", sublabel: "Classic card" },
   { value: 25, label: "Version 25-L", sublabel: "Phone screen" },
-  { value: 35, label: "Version 35-L", sublabel: "Printed page" },
+  { value: 33, label: "Version 33-L", sublabel: "Dense phone" },
 ];
 
 /** All 9 codecs that define pure, declarative sender-side `BUDGET_STEPS`. */

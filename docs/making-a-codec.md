@@ -72,13 +72,13 @@ Evaluate your benchmark numbers against the viewer-prefixed QR capacity lines (`
 | QR Budget Line | Viewer-Prefixed Capacity | Bare `shc2:/` Capacity | Practical Target |
 |---|---:|---:|---|
 | **SMART Health Cards 1.x ceiling** (`Version 22-L`) | `952 B` | `983 B` | Compact phone screen (e.g., 42-dose childhood immunization record in `fhir-generic`: `934 B`, `Version 22-L`) |
-| **Phone Screen target** (`Version 25-L`) | `1,219 B` | `1,250 B` | Comfortable phone-to-phone scanning |
-| **Full-page print budget** (`Version 35-L`) | `2,237 B` | `2,268 B` | 4–5″ 600 DPI matte full-page printouts (not small wallet cards or thermal receipts) |
+| **Phone screen target** (`Version 25-L`) | `1,219 B` | `1,250 B` | Comfortable phone-to-phone scanning |
+| **Dense phone guideline** (`~Version 33-L`) | `2,005 B` | `2,035 B` | Practical upper guideline for contemporary phone displays and cameras (tapers smoothly rather than hitting a hard boundary) |
 | **Hard QR ceiling** (`Version 40-L`) | `2,879 B` | `2,910 B` | Absolute single-QR limit (above this, use a linked record) |
 
 - **STOP HERE if `fhir-generic` (`id: 2`) already fits your target QR budget** (for example, `<= Version 25-L` / `1,219 B` for screen scanning). A 42-dose childhood immunization Bundle (`19,911 B` raw FHIR JSON) already packs comfortably inside a phone-scannable QR code in `fhir-generic`. Do not build a custom WASM codec just to shave a few hundred bytes—use `fhir-generic` directly and jump straight to **Step 5** to ship a FHIR-native visualization plugin.
 - **BUILD a custom hash-addressed codec (`0x00 || sha256(wasm)`) when:**
-  1. `fhir-generic` exceeds your Screen (`Version 25-L`) or Paper (`Version 35-L`) budget—common for high-frequency waveforms (`ecg-strip`), multi-week time-series logs (`cgm-agp`, `cycle-log`), large structured charts (`dental-chart`), or embedded terminology-heavy records (`ips-full`); **or**
+  1. `fhir-generic` exceeds your phone-screen target (`Version 25-L`) or practical dense-phone guideline (`~Version 33-L`)—common for high-frequency waveforms (`ecg-strip`), multi-week time-series logs (`cgm-agp`, `cycle-log`), large structured charts (`dental-chart`), or embedded terminology-heavy records (`ips-full`); **or**
   2. You specifically require a closed, strictly canonical (`canonical: true`) binary profile with 5×–100× further byte savings and hard encode-time refusal of unrepresentable facts.
 - **Keep your `fhir-generic` (`id: 2`) baseline:** Record the `fhir-generic` card byte count and QR version alongside raw DEFLATE as your honest baseline. Every custom codec should prove its value against `fhir-generic`, not just raw uncompressed JSON.
 

@@ -1025,7 +1025,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   const cap16 = capacity(16, "viewer");
   const cap22 = capacity(22, "viewer");
   const cap30 = capacity(30, "viewer");
-  const cap35 = capacity(35, "viewer");
+  const cap33 = capacity(33, "viewer");
   const cap40 = capacity(40, "viewer");
 
   const flagshipRows: FlagshipRow[] = FLAGSHIP_SPECS.map((spec) => {
@@ -1727,16 +1727,16 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
             <div className="ev-band ev-band-4">
               <div className="ev-band-head">
                 <span className="ev-band-ver">Version 31–40</span>
-                <span className="tag">Full-page print / link</span>
+                <span className="tag">Dense phone / link</span>
               </div>
               <span className="ev-band-cap">
                 {num.format(cap30 + 1)}–{num.format(cap40)} B viewer link · {modulesFor(31)}–
                 {modulesFor(40)} modules
               </span>
               <p className="ev-band-note">
-                Requires sharp focus (σ ≤ 0.5 px), high-resolution displays, or a full-page print
-                (4–5″ 600 DPI matte printout up to Version 35-L, {num.format(cap35)} B — not a small
-                wallet card or thermal receipt). Above ~2 KB, prefer an offline summary QR + bound
+                Contemporary high-resolution phone displays and cameras can scan into this range,
+                with practical reliability tapering off around ~Version 33-L ({num.format(cap33)} B)
+                rather than at a hard cliff. Above ~2 KB, prefer an offline summary QR + bound
                 linked record.
               </p>
             </div>
