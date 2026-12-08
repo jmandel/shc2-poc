@@ -13,7 +13,7 @@ import { addDays, datedSpan, dayDiff, MAX_DAYS, type CycleLog } from "../../code
 import { pack } from "../../src/card.ts";
 import { bytesToDigits, SCHEME, toLinkText } from "../../src/transport.ts";
 import { bindShare, shareHtml } from "../../site/shared/share.ts";
-import { fmtRange } from "../../viewer/src/dates.ts";
+import { fmtRange } from "../../web/core/viewer/dates.ts";
 import { qrToSvg, encodeQr } from "../../src/qr.ts";
 import { CODEC_SHA256, encodeCard, esc, loadCodec, missingFeatures, num, type CodecModule } from "../../site/shared/runtime.ts";
 import { looksLikeCalendar, unmatchedTitles, watchingMatcher, type Unmatched } from "./ignored.ts";

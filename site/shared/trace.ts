@@ -7,7 +7,7 @@ import {
 } from "../../codecs/cycle-log/model-lib.ts";
 import { CHECK_BYTES } from "../../src/card.ts";
 import { TERMS } from "./terms.ts";
-import { knownLabels } from "../../viewer/src/vocab.ts";
+import { knownLabels } from "../../web/core/viewer/vocab.ts";
 
 export interface TraceSymbol { cat: string; day: number; days?: number; what: string; cost: number }
 export interface Trace {

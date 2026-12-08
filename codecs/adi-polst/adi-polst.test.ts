@@ -15,8 +15,9 @@ import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr } from "../../src
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms, qrVersionText } from "../../site/shared/terms.ts";
 import { qrVersionViewer } from "../../tools/gen-docs.ts";
-import { adiPolstPlugin, renderAdiPolst, scoreAdiPolst } from "../../viewer/src/plugins/adi-polst.ts";
-import type { RenderContext } from "../../viewer/src/renderers.ts";
+import { adiPolstCard, renderReactCardToView } from "../../web/components/cards/index.ts";
+import { scoreAdiPolst } from "../../web/core/viewer/view-models/adi-polst.ts";
+import type { RenderContext } from "../../web/core/viewer/renderers.ts";
 import type { Shc2AdiPolstBundle, Shc2AdiPolstCardContents } from "./model.d.ts";
 
 const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
@@ -502,8 +503,8 @@ describe("viewer plugin: pure FHIR rendering, DNR/POLST life-safety banners & Tr
   test("scores all showcase bundles at 100 and renders DNR/DNI, Selective, Full Code, and Proxy-Only banners", () => {
     const dnr = loadExample("dnr-comfort-polst").bundle;
     expect(scoreAdiPolst(dnr)).toBe(100);
-    expect(adiPolstPlugin.canRender(dnr)).toBe(100);
-    const dnrView = renderAdiPolst(makeRenderCtx(dnr, "dnr-comfort-polst", 722, 19));
+    expect(adiPolstCard.canRender(dnr)).toBe(100);
+    const dnrView = renderReactCardToView(adiPolstCard, makeRenderCtx(dnr, "dnr-comfort-polst", 722, 19));
     expect(dnrView.html).toContain("adi-code-dnr");
     expect(dnrView.html).toContain('role="alert"');
     expect(dnrView.html).toContain("DO NOT ATTEMPT RESUSCITATION (DNR) / DO NOT INTUBATE (DNI)");
@@ -512,18 +513,18 @@ describe("viewer plugin: pure FHIR rendering, DNR/POLST life-safety banners & Tr
     expect(dnrView.html).toContain("tel:+1-617-555-0142");
 
     const sel = loadExample("selective-treatment-polst").bundle;
-    const selView = renderAdiPolst(makeRenderCtx(sel, "selective-treatment-polst", 435, 15));
+    const selView = renderReactCardToView(adiPolstCard, makeRenderCtx(sel, "selective-treatment-polst", 435, 15));
     expect(selView.html).toContain("adi-code-dnr");
     expect(selView.html).toContain("Selective Treatment");
 
     const full = loadExample("full-code-advance-directive").bundle;
-    const fullView = renderAdiPolst(makeRenderCtx(full, "full-code-advance-directive", 500, 16));
+    const fullView = renderReactCardToView(adiPolstCard, makeRenderCtx(full, "full-code-advance-directive", 500, 16));
     expect(fullView.html).toContain("adi-code-full");
     expect(fullView.html).toContain("ATTEMPT CPR (FULL CODE)");
     expect(fullView.html).toContain("v3-DocumentCompletion LA");
 
     const min = loadExample("minimal-proxy-only").bundle;
-    const minView = renderAdiPolst(makeRenderCtx(min, "minimal-proxy-only", 186, 9));
+    const minView = renderReactCardToView(adiPolstCard, makeRenderCtx(min, "minimal-proxy-only", 186, 9));
     expect(minView.html).toContain("adi-code-none");
     expect(minView.html).toContain("Orders Not Recorded");
     expect(minView.html).not.toContain("Unspecified jurisdiction");
@@ -539,7 +540,7 @@ describe("viewer plugin: pure FHIR rendering, DNR/POLST life-safety banners & Tr
     const goal = hostile.entry.find((e) => e.resource.resourceType === "Goal")!.resource as any;
     goal.description.text = '"><svg onload=alert(2)>';
 
-    const view = renderAdiPolst(makeRenderCtx(hostile, "xss-hostile"));
+    const view = renderReactCardToView(adiPolstCard, makeRenderCtx(hostile, "xss-hostile"));
     expect(view.html).not.toContain("<script>");
     expect(view.html).not.toContain("<img ");
     expect(view.html).not.toContain("<svg ");

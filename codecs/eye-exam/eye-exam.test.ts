@@ -16,8 +16,9 @@ import {
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
-import { eyeExamPlugin, scoreEyeExam } from "../../viewer/src/plugins/eye-exam.ts";
-import { scoreVisionRx, visionRxPlugin } from "../../viewer/src/plugins/vision-rx.ts";
+import { eyeExamCard, renderReactCardToView, visionRxCard } from "../../web/components/cards/index.ts";
+import { scoreEyeExam } from "../../web/core/viewer/view-models/eye-exam.ts";
+import { scoreVisionRx } from "../../web/core/viewer/view-models/vision-rx.ts";
 import { BUDGET_STEPS } from "./budget.ts";
 import type { Shc2EyeExamCardContents } from "./model.d.ts";
 import {
@@ -203,7 +204,7 @@ describe("showcase samples: Full FHIR Lockdown round-trip & bit-for-bit idempote
     // Pure Rx card routes to vision-rx plugin (85 > 0) while glaucoma cards route to eye-exam (100)
     expect(scoreVisionRx(rt.decoded.bundle)).toBe(85);
     expect(scoreEyeExam(rt.decoded.bundle)).toBe(0);
-    const view = visionRxPlugin.render({
+    const view = renderReactCardToView(visionRxCard, {
       source: { kind: "sample", name: "glasses-and-contacts-rx" },
       bundle: rt.decoded.bundle,
       text: "",
@@ -221,7 +222,7 @@ describe("showcase samples: Full FHIR Lockdown round-trip & bit-for-bit idempote
   test("eye-exam viewer plugin renders poag-glaucoma-3yr cleanly with expiration date and escapes XSS", async () => {
     const poag = SAMPLES.find((s) => s.id === "poag-glaucoma-3yr")!;
     expect(scoreEyeExam(poag.card.bundle)).toBe(100);
-    const view = eyeExamPlugin.render({
+    const view = renderReactCardToView(eyeExamCard, {
       source: { kind: "sample", name: "poag-glaucoma-3yr" },
       bundle: poag.card.bundle,
       text: "",
@@ -247,7 +248,7 @@ describe("showcase samples: Full FHIR Lockdown round-trip & bit-for-bit idempote
         },
       ],
     });
-    const xssView = eyeExamPlugin.render({
+    const xssView = renderReactCardToView(eyeExamCard, {
       source: { kind: "sample", name: "xss-test" },
       bundle: xssCard.bundle,
       text: "",

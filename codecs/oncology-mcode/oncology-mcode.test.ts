@@ -16,7 +16,7 @@ import { fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
 import { BUDGET_STEPS } from "./budget.ts";
-import { oncologyMcodePlugin } from "../../viewer/src/plugins/oncology-mcode.ts";
+import { oncologyMcodeCard, renderReactCardToView } from "../../web/components/cards/index.ts";
 import type { Shc2OncologyMcodeCardContents } from "./model.d.ts";
 
 const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
@@ -532,13 +532,21 @@ describe("oncology-mcode budget policy (Track 1C clinical safety invariants)", (
   });
 });
 
-describe("viewer/src/plugins/oncology-mcode.ts rendering & XSS invariants", () => {
+describe("web/components/cards/OncologyMcodeCard.tsx rendering & XSS invariants", () => {
   test("renders mCODE 4.0.0 hasMember[] TNM, GenomicVariant/TumorMarkerTest, RT Gy dose, and escapes hostile HTML/URLs", async () => {
     const nsclc = loadExample("nsclc-egfr-targeted");
     const { bundle } = await runCodec(WASM_MOD, await encodeWire(nsclc));
 
-    expect(oncologyMcodePlugin.canRender(bundle)).toBeGreaterThan(0);
-    const view = oncologyMcodePlugin.render({ bundle, metaLine: "oncology-mcode" } as any);
+    expect(oncologyMcodeCard.canRender(bundle)).toBeGreaterThan(0);
+    const view = renderReactCardToView(oncologyMcodeCard, {
+      bundle,
+      label: "oncology-mcode",
+      source: { kind: "sample", name: "oncology-mcode" },
+      text: "",
+      hasCard: false,
+      bundleBytes: JSON.stringify(bundle).length,
+      qrVersion: null,
+    });
     expect(view.html).toContain("Stage IVA");
     expect(view.html).toContain("cT2b · cN2 · cM1b");
     expect(view.html).toContain("EGFR");
@@ -554,7 +562,15 @@ describe("viewer/src/plugins/oncology-mcode.ts rendering & XSS invariants", () =
     const prim = hostile.entry.find((e: any) => e.resource.meta?.profile?.includes(P("primary-cancer-condition"))).resource;
     prim.code.text = '<img src=x onerror="alert(2)">';
 
-    const hostileView = oncologyMcodePlugin.render({ bundle: hostile, metaLine: "oncology-mcode" } as any);
+    const hostileView = renderReactCardToView(oncologyMcodeCard, {
+      bundle: hostile,
+      label: "oncology-mcode",
+      source: { kind: "sample", name: "oncology-mcode" },
+      text: "",
+      hasCard: false,
+      bundleBytes: JSON.stringify(hostile).length,
+      qrVersion: null,
+    });
     expect(hostileView.html).not.toContain("<script>");
     expect(hostileView.html).not.toContain("<img ");
     expect(hostileView.html).not.toContain('href="javascript:');

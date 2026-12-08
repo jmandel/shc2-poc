@@ -16,19 +16,18 @@ import {
   loadRecord,
   resolveAndVerifyShlink,
   SAMPLE_CARDS,
-} from "../src/load.ts";
+} from "../../web/core/viewer/load.ts";
 import { asBufferSource } from "../../src/encoding.ts";
 import { sha256Sync } from "../../src/sha256.ts";
 import { SAMPLES as CYCLE_LOG_SAMPLES } from "../../codecs/cycle-log/sample.ts";
 import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
-import { SAMPLES } from "../src/generated/samples.ts";
-import { CODEC_PINS, CODECS } from "../src/generated/codecs.ts";
+import { CODEC_PINS, CODECS, SAMPLES } from "../../web/core/viewer/data.ts";
 const CYCLE_LOG = CODEC_PINS.find((c) => c.name === "cycle-log")!;
 const CYCLE_LOG_SHA256 = Uint8Array.from(CYCLE_LOG.sha256.match(/../g)!.map((h) => parseInt(h, 16)));
 const RAW_JSON = CODECS.find((c) => c.name === "raw-json")!;
 const FHIR_GENERIC = CODECS.find((c) => c.name === "fhir-generic")!;
-import { transformBundle } from "../src/transform.ts";
-import { analyse } from "../src/derive.ts";
+import { transformBundle } from "../../web/core/viewer/transform.ts";
+import { analyse } from "../../web/core/viewer/derive.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AUTH_ALG, CHECK_BYTES, pack, packAuthHashCheck, packAuthInline, packInnerBody, parse } from "../../src/card.ts";

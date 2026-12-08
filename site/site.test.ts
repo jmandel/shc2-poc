@@ -15,7 +15,7 @@ import {
   REPO_ROOT,
 } from "../tools/codec-catalog.ts";
 import { baseIgList, formatBaseIgLabel } from "../tools/check-profiles.ts";
-import { discoverFshProfileCodecs, fshProfilesPage, profilesHubPage } from "./profiles-page.ts";
+import { discoverFshProfileCodecs, fshProfilesPage, profilesHubPage } from "../web/pages/static/ProfilesPage.tsx";
 import { checkSpecRetiredTerms, retiredTerms } from "./shared/terms.ts";
 import * as extensionsShim from "./extensions.ts";
 import * as catalogShim from "./catalog.ts";

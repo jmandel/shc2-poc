@@ -7,7 +7,8 @@ import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr } from "../../src
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
 import { qrVersionViewer } from "../../tools/gen-docs.ts";
-import { renderCiedImplant, scoreCiedImplant } from "../../viewer/src/plugins/cied-implant.ts";
+import { ciedImplantCard, renderReactCardToView } from "../../web/components/cards/index.ts";
+import { scoreCiedImplant } from "../../web/core/viewer/view-models/cied-implant.ts";
 import type { Shc2CiedImplantCardContents } from "./model.d.ts";
 
 const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
@@ -389,12 +390,12 @@ describe("shc_encode strict closed-FHIR lockdown rejections", () => {
   }
 });
 
-describe("viewer plugin (viewer/src/plugins/cied-implant.ts): scoring, MRI alerts, and XSS safety", () => {
+describe("viewer card (web/components/cards/CiedImplantCard.tsx): scoring, MRI alerts, and XSS safety", () => {
   test("scores all 4 decoded showcase bundles at 100 and renders MRI banners, generator, leads, battery & settings", async () => {
     for (const id of EXAMPLE_IDS) {
       const rt = await roundTripCard(loadExample(id));
       expect(scoreCiedImplant(rt.decoded.bundle)).toBe(100);
-      const view = renderCiedImplant({
+      const view = renderReactCardToView(ciedImplantCard, {
         source: { kind: "sample", name: id },
         bundle: rt.decoded.bundle,
         text: "",
@@ -420,7 +421,7 @@ describe("viewer plugin (viewer/src/plugins/cied-implant.ts): scoring, MRI alert
     (card.bundle.entry[6]!.resource as any).telecom[0].value = 'javascript:alert(1)';
     (card.bundle.entry[7]!.resource as any).note[0].text = '<img src=x onerror=alert(1)>';
     const rt = await roundTripCard(card);
-    const view = renderCiedImplant({
+    const view = renderReactCardToView(ciedImplantCard, {
       source: { kind: "sample", name: "xss-test" },
       bundle: rt.decoded.bundle,
       text: "",

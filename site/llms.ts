@@ -21,10 +21,10 @@ import {
   loadCodecManifest,
   loadMeasurements,
   type HashAddressedCodecEntry,
-} from "./codecs-page.ts";
+} from "../web/pages/static/CodecsPage.tsx";
 import { ML_DSA_65_WASM_SHA256 } from "../verify/verifier.ts";
-import { discoverFshProfileCodecs, type DiscoveredFshProfileCodec } from "./profiles-page.ts";
-import type { PersonaRow } from "./home.ts";
+import { discoverFshProfileCodecs, type DiscoveredFshProfileCodec } from "../web/pages/static/ProfilesPage.tsx";
+import type { PersonaRow } from "../web/pages/static/HomePage.tsx";
 
 const root = join(import.meta.dir, "..");
 const SITE = VIEWER.replace(/#$/, ""); // https://lab.smarthealth.cards/

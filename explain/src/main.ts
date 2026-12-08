@@ -9,8 +9,8 @@
 import { addDays, ccToKey, datedSpan, datePart, isTextOnlyKey, perDaySeries, textFromKey, timePart, type CodeableConcept, type CycleLog } from "../../codecs/cycle-log/model-lib.ts";
 import { CHECK_BYTES, pack, parse } from "../../src/card.ts";
 import { bytesToDigits, SCHEME, VIEWER } from "../../src/transport.ts";
-import { readingText, type ReadingPart } from "../../viewer/src/transform.ts";
-import { unitLabel } from "../../viewer/src/vocab.ts";
+import { readingText, type ReadingPart } from "../../web/core/viewer/transform.ts";
+import { unitLabel } from "../../web/core/viewer/vocab.ts";
 import { qrToSvg } from "../../src/qr.ts";
 import { decodeInput, traceInput } from "../../site/shared/codec.ts";
 import { capacity, qrFor } from "../../site/shared/qrfit.ts";

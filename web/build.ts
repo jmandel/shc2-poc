@@ -1,0 +1,421 @@
+#!/usr/bin/env bun
+/**
+ * web/build.ts — Single unified static site builder for lab.smarthealth.cards.
+ *
+ * Replaces legacy site/build.ts + compose/build.ts + viewer/build.ts (1,440 LOC) with:
+ *  1. `generateSiteData()` (tools/gen-site-data.ts) — computes measurements, demo issuer,
+ *     and presets ONCE into `web/generated/*.json`.
+ *  2. Native `Bun.build` on idiomatic HTML entrypoints (`web/pages/compose/index.html`,
+ *     `web/pages/view/index.html`) directly into `site/dist/{compose,view}/`.
+ *  3. React 19 `renderToStaticMarkup` SSR for static documentation & directory pages.
+ *  4. Static asset, WASM, FSH profile, demo-shl, and `llms.txt` publication into `site/dist/`.
+ */
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { stringifyCardContents } from "../codecs/cycle-log/to-bundle.ts";
+import { buildExplain } from "../explain/build.ts";
+import { buildImport } from "../import/build.ts";
+import { buildLab } from "../lab/build.ts";
+import { docList, renderDocs } from "../site/docs.ts";
+import { buildLlms } from "../site/llms.ts";
+import { fillChrome, REPO } from "../site/nav.ts";
+import { PAGE_NAMES } from "../site/shared/terms.ts";
+import { pack } from "../src/card.ts";
+import { encodeCodec, hex, sha256 } from "../src/host.ts";
+import { bytesToDigits } from "../src/transport.ts";
+import { CYCLE_LOG_META, loadCodecManifest, REPO_ROOT } from "../tools/codec-catalog.ts";
+import { generateSiteData } from "../tools/gen-site-data.ts";
+import { buildPages } from "./pages/static/BuildPages.tsx";
+import {
+  codecsDirectoryPage,
+  cycleLogHubPage,
+  extensionCodecHubPage,
+  fhirGenericHubPage,
+  rawJsonHubPage,
+  renderCodecReadme,
+  renderExtensionReadme,
+  type HashAddressedCodecEntry,
+} from "./pages/static/CodecsPage.tsx";
+import { renderDocPageHtml } from "./pages/static/DocPage.tsx";
+import { evidencePage } from "./pages/static/EvidencePage.tsx";
+import { homePage } from "./pages/static/HomePage.tsx";
+import { learnPages } from "./pages/static/LearnPages.tsx";
+import { discoverFshProfileCodecs, fshProfilesPage, profilesHubPage } from "./pages/static/ProfilesPage.tsx";
+import { renderSpecIndexHtml } from "./pages/static/SpecIndexPage.tsx";
+
+const OUT = join(REPO_ROOT, "site/dist");
+const CANONICAL_BASE = "https://lab.smarthealth.cards/";
+
+const write = (relPath: string, data: string | Uint8Array) => {
+  mkdirSync(dirname(join(OUT, relPath)), { recursive: true });
+  writeFileSync(join(OUT, relPath), data);
+};
+
+const publishOptionalCodecFiles = (name: string) => {
+  for (const file of ["budget.ts", "from-bundle.ts"] as const) {
+    const src = join(REPO_ROOT, "codecs", name, file);
+    if (existsSync(src)) {
+      const content = readFileSync(src, "utf8");
+      write(`codecs/${name}/${file}`, content);
+      write(`codecs/${name}/${file}.txt`, content);
+    }
+  }
+};
+
+/* ---- 1. Shared pure data generation (runs once) + sub-apps ---- */
+const siteData = await generateSiteData();
+const { extensions, demoIssuer: demo, fhirGenericMeasured, cycleLogWasm, cycleLogSha256Bytes, cycleLogSha256Hex } =
+  siteData;
+
+await Promise.all([buildLab(), buildExplain(), buildImport()]);
+
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(OUT, { recursive: true });
+writeFileSync(join(OUT, ".nojekyll"), "");
+writeFileSync(join(OUT, "CNAME"), "lab.smarthealth.cards\n");
+
+/* ---- 2. Idiomatic Bun HTML entrypoint builds for React + Zustand interactive apps ---- */
+for (const app of ["compose", "view"] as const) {
+  const built = await Bun.build({
+    entrypoints: [join(REPO_ROOT, `web/pages/${app}/index.html`)],
+    outdir: join(OUT, app),
+    minify: true,
+    sourcemap: "linked",
+    publicPath: "./",
+  });
+  if (!built.success) {
+    throw new AggregateError(built.logs, `web/pages/${app}/index.html build failed`);
+  }
+}
+
+/* ---- 3. Sub-apps & shared static assets ---- */
+cpSync(join(REPO_ROOT, "lab/dist"), join(OUT, "codecs/cycle-log/lab"), { recursive: true });
+cpSync(join(REPO_ROOT, "explain/dist"), join(OUT, "codecs/cycle-log/explain"), { recursive: true });
+cpSync(join(REPO_ROOT, "import/dist"), join(OUT, "codecs/cycle-log/import"), { recursive: true });
+cpSync(join(REPO_ROOT, "web/styles/common.css"), join(OUT, "common.css"));
+cpSync(join(REPO_ROOT, "web/styles/fonts"), join(OUT, "fonts"), { recursive: true });
+cpSync(join(REPO_ROOT, "LICENSE"), join(OUT, "LICENSE"));
+
+/* ---- 4. Registry, WASM modules (by id & sha256), CodeSystem ---- */
+const registry = JSON.parse(readFileSync(join(REPO_ROOT, "registry.json"), "utf8"));
+const published: {
+  id: number;
+  name: string;
+  sha256: string;
+  bytes: number;
+  summary: string;
+  module: string;
+  moduleBySha256: string;
+  documents: string;
+  canonical: boolean;
+}[] = [];
+
+for (const codec of registry.codecs) {
+  const wasm = new Uint8Array(readFileSync(join(REPO_ROOT, codec.module)));
+  const digest = hex(await sha256(wasm));
+  write(`codecs/${codec.id}.wasm`, wasm);
+  write(`codecs/sha256/${digest}.wasm`, wasm);
+  published.push({
+    id: codec.id,
+    name: codec.name,
+    sha256: digest,
+    bytes: wasm.length,
+    summary: codec.summary,
+    module: `codecs/${codec.id}.wasm`,
+    moduleBySha256: `codecs/sha256/${digest}.wasm`,
+    documents: `codecs/${codec.name}/`,
+    canonical: !!codec.canonical,
+  });
+}
+const rawJsonPublished = published.find((c) => c.name === "raw-json")!;
+const fhirGenericPublished = published.find((c) => c.name === "fhir-generic")!;
+write("registry.json", JSON.stringify({ note: registry.note, codecs: published }, null, 2) + "\n");
+
+write(`codecs/sha256/${cycleLogSha256Hex}.wasm`, cycleLogWasm);
+write(CYCLE_LOG_META.toolsModule, new Uint8Array(readFileSync(join(REPO_ROOT, CYCLE_LOG_META.toolsModule))));
+const cycleLogPublished: HashAddressedCodecEntry = {
+  name: CYCLE_LOG_META.name,
+  title: CYCLE_LOG_META.title,
+  paradigm: CYCLE_LOG_META.paradigm,
+  sha256: cycleLogSha256Hex,
+  bytes: cycleLogWasm.length,
+  summary: CYCLE_LOG_META.summary,
+  moduleBySha256: `codecs/sha256/${cycleLogSha256Hex}.wasm`,
+  documents: CYCLE_LOG_META.documents,
+  canonical: CYCLE_LOG_META.canonical,
+};
+const codeSystemText = readFileSync(join(REPO_ROOT, "codecs/cycle-log/CodeSystem-cycle-log.json"), "utf8");
+write("CodeSystem/cycle-log.json", codeSystemText);
+write("CodeSystem/cycle-log", codeSystemText);
+
+/* ---- 5. Closed FHIR R4 profiles & ValueSets ---- */
+const fshProfileCodecs = discoverFshProfileCodecs();
+for (const discovered of fshProfileCodecs) {
+  const built = fshProfilesPage(discovered);
+  for (const f of built.files) write(f.path, f.text);
+  write(`codecs/${discovered.codec}/profiles/index.html`, built.html);
+}
+const cycleLogFsh = fshProfileCodecs.find((c) => c.codec === "cycle-log");
+if (!cycleLogFsh) throw new Error("Missing FSH closed-profile suite for cycle-log");
+write("profiles/index.html", profilesHubPage({ fshCodecs: fshProfileCodecs }));
+
+/* ---- 6. Codec hubs & published contracts/examples ---- */
+{
+  const rjModelDts = readFileSync(join(REPO_ROOT, "codecs/raw-json/model.d.ts"), "utf8");
+  write("codecs/raw-json/model.d.ts", rjModelDts);
+  write("codecs/raw-json/model.d.ts.txt", rjModelDts);
+  write("codecs/raw-json/model.schema.json", readFileSync(join(REPO_ROOT, "codecs/raw-json/model.schema.json"), "utf8"));
+  const rjMinimalText = readFileSync(join(REPO_ROOT, "codecs/raw-json/examples/minimal.json"), "utf8");
+  const rjMinimalBytes = new TextEncoder().encode(rjMinimalText);
+  const rjSampleCard = pack({ codec: { id: rawJsonPublished.id }, input: rjMinimalBytes });
+  write("codecs/raw-json/examples/minimal.card.json", rjMinimalText.endsWith("\n") ? rjMinimalText : rjMinimalText + "\n");
+  write("codecs/raw-json/examples/minimal.card.txt", `shc2:/${bytesToDigits(rjSampleCard)}\n`);
+  const rjReadmeHtml = renderCodecReadme(readFileSync(join(REPO_ROOT, "codecs/raw-json/README.md"), "utf8"), {
+    name: "raw-json",
+    localFiles: [],
+    wasmHref: `../${rawJsonPublished.id}.wasm`,
+  });
+  write(
+    "codecs/raw-json/index.html",
+    await rawJsonHubPage({
+      codec: rawJsonPublished,
+      readmeHtml: rjReadmeHtml,
+      sampleCardRaw: rjSampleCard,
+      sampleJsonBytes: rjMinimalBytes.length,
+    }),
+  );
+}
+
+{
+  const fgModelDts = readFileSync(join(REPO_ROOT, "codecs/fhir-generic/model.d.ts"), "utf8");
+  write("codecs/fhir-generic/model.d.ts", fgModelDts);
+  write("codecs/fhir-generic/model.d.ts.txt", fgModelDts);
+  write("codecs/fhir-generic/model.schema.json", readFileSync(join(REPO_ROOT, "codecs/fhir-generic/model.schema.json"), "utf8"));
+  publishOptionalCodecFiles("fhir-generic");
+  write("codecs/fhir-generic/fhir112k.dict", new Uint8Array(readFileSync(join(REPO_ROOT, "codecs/fhir-generic/fhir112k.dict"))));
+  for (const s of fhirGenericMeasured.samples) {
+    const decodedObj = JSON.parse(s.decodedText);
+    const signed = demo.signedSamples[`fhir-generic/${s.name}`];
+    write(`codecs/fhir-generic/examples/${s.name}.card.json`, JSON.stringify(decodedObj, null, 2) + "\n");
+    write(`codecs/fhir-generic/examples/${s.name}.card.txt`, `shc2:/${signed?.digits ?? s.digits}\n`);
+  }
+  const fgReadmeHtml = renderCodecReadme(readFileSync(join(REPO_ROOT, "codecs/fhir-generic/README.md"), "utf8"), {
+    name: "fhir-generic",
+    localFiles: ["fhir112k.dict"],
+    wasmHref: `../${fhirGenericPublished.id}.wasm`,
+  });
+  write(
+    "codecs/fhir-generic/index.html",
+    await fhirGenericHubPage({
+      codec: fhirGenericPublished,
+      samples: fhirGenericMeasured.samples,
+      readmeHtml: fgReadmeHtml,
+      brotliBytes: fhirGenericMeasured.brotliBytes,
+      dictBytes: fhirGenericMeasured.dictBytes,
+      signedSamples: demo.signedSamples,
+    }),
+  );
+}
+
+const cycleLogDir = join(REPO_ROOT, "codecs/cycle-log");
+const cycleLogExamplesDir = join(cycleLogDir, "examples");
+{
+  const types = readFileSync(join(cycleLogDir, "model.d.ts"), "utf8");
+  write("codecs/cycle-log/model.d.ts", types);
+  write("codecs/cycle-log/model.d.ts.txt", types);
+  const schemaText = readFileSync(join(cycleLogDir, "model.schema.json"), "utf8");
+  const id = JSON.parse(schemaText).$id as string;
+  if (!id.startsWith(CANONICAL_BASE)) throw new Error(`schema $id ${id} not under ${CANONICAL_BASE}`);
+  write(id.slice(CANONICAL_BASE.length), schemaText);
+  publishOptionalCodecFiles("cycle-log");
+  for (const f of readdirSync(cycleLogExamplesDir)) {
+    if (f.endsWith(".json") || f.endsWith(".md")) {
+      write(`codecs/cycle-log/examples/${f}`, readFileSync(join(cycleLogExamplesDir, f)));
+    }
+  }
+  const teaching = JSON.parse(readFileSync(join(cycleLogExamplesDir, "minimal-teaching.model.json"), "utf8"));
+  write(
+    "codecs/cycle-log/examples/minimal-teaching.card.json",
+    JSON.stringify(JSON.parse(stringifyCardContents(teaching)), null, 2) + "\n",
+  );
+}
+
+/* ---- 7. Browser library & scan-test ---- */
+const lib = await Bun.build({ entrypoints: [join(REPO_ROOT, "site/lib.ts")], target: "browser", format: "esm", minify: false });
+if (!lib.success) throw new AggregateError(lib.logs, "lib build failed");
+write(
+  "lib/shc2.js",
+  `// shc2.js: digits, card framing, a codec host and a QR encoder for the SMART Health Cards Lab. MIT licence. Source: ${REPO}\n` +
+    (await lib.outputs[0]!.text()),
+);
+
+const scanTest = await Bun.build({ entrypoints: [join(REPO_ROOT, "scan-test/app.ts")], target: "browser", format: "iife", minify: true });
+if (!scanTest.success) throw new AggregateError(scanTest.logs, "scan-test build failed");
+write("scan-test/app.js", await scanTest.outputs[0]!.text());
+write("scan-test/index.html", fillChrome(readFileSync(join(REPO_ROOT, "scan-test/index.html"), "utf8"), "scan", "../"));
+cpSync(join(REPO_ROOT, "scan-test/style.css"), join(OUT, "scan-test/style.css"));
+
+/* ---- 8. Hash-addressed domain codecs + Demo Issuer ---- */
+for (const ext of extensions) {
+  write(ext.moduleBySha256, ext.wasmRaw);
+  const modelDts = readFileSync(join(REPO_ROOT, ext.modelDtsPath), "utf8");
+  write(`codecs/${ext.name}/model.d.ts`, modelDts);
+  write(`codecs/${ext.name}/model.d.ts.txt`, modelDts);
+  write(`codecs/${ext.name}/model.schema.json`, readFileSync(join(REPO_ROOT, `codecs/${ext.name}/model.schema.json`), "utf8"));
+  publishOptionalCodecFiles(ext.name);
+  for (const s of ext.samples) {
+    const signed = demo.signedSamples[`${ext.name}/${s.name}`];
+    write(`codecs/${ext.name}/examples/${s.name}.card.json`, s.modelText);
+    write(`codecs/${ext.name}/examples/${s.name}.card.txt`, `shc2:/${signed?.digits ?? s.digits}\n`);
+  }
+  const readmeHtml = renderExtensionReadme(readFileSync(join(REPO_ROOT, ext.readmePath), "utf8"), ext);
+  write(`codecs/${ext.name}/index.html`, await extensionCodecHubPage({ ext, readmeHtml, signedSamples: demo.signedSamples }));
+}
+
+const mlDsaVerifierWasm = new Uint8Array(readFileSync(join(REPO_ROOT, "verify/ml-dsa-65.wasm")));
+const mlDsaVerifierSha256 = hex(await sha256(mlDsaVerifierWasm));
+write("verify/ml-dsa-65.wasm", mlDsaVerifierWasm);
+
+const mlDsaDemoSignerWasm = new Uint8Array(readFileSync(join(REPO_ROOT, "verify/ml-dsa-65-demo-signer.wasm")));
+const mlDsaDemoSignerSha256 = hex(await sha256(mlDsaDemoSignerWasm));
+write("verify/ml-dsa-65-demo-signer.wasm", mlDsaDemoSignerWasm);
+write("verify/demo-key.jwk.json", readFileSync(join(REPO_ROOT, "site/demo-key.jwk.json"), "utf8"));
+
+for (const f of demo.files) write(f.path, f.content);
+
+/* ---- 9. Home, Learn, Build, Spec, Docs, Codecs Directory, Evidence, llms.txt ---- */
+const home = await homePage({ extensions, demo });
+write("index.html", home.html);
+cpSync(join(REPO_ROOT, "web/styles/home.css"), join(OUT, "home.css"));
+
+{
+  const codec = await WebAssembly.compile(cycleLogWasm);
+  for (const r of home.rows) {
+    const rawExample = JSON.parse(readFileSync(join(cycleLogExamplesDir, `${r.name}.model.json`), "utf8"));
+    const encodeText = rawExample.bundle || rawExample.shlink ? JSON.stringify(rawExample) : stringifyCardContents(rawExample);
+    const e = await encodeCodec(codec, encodeText);
+    const card = bytesToDigits(pack({ codec: { sha256: cycleLogSha256Bytes }, input: e.bytes }));
+    if (card !== r.digits) throw new Error(`examples/${r.name}.model.json does not encode to ${r.name} card`);
+    write(`codecs/cycle-log/examples/${r.name}.card.json`, JSON.stringify({ bundle: JSON.parse(r.bundleText) }, null, 2) + "\n");
+    write(`codecs/cycle-log/examples/${r.name}.card.txt`, `shc2:/${r.digits}\n`);
+  }
+}
+
+const learn = await learnPages({ published, cycleLog: cycleLogPublished, rows: home.rows, extensions, demo });
+write("learn/index.html", learn.index);
+write("learn/anatomy/index.html", learn.anatomy);
+write("learn/trust/index.html", learn.trust);
+write("learn/codecs/index.html", learn.codecs);
+
+const build = await buildPages({ codecCount: published.length + 1 + extensions.length });
+write("build/index.html", build.index);
+write("build/read/index.html", build.read);
+write("build/make/index.html", build.make);
+write("build/make/example/index.html", build.makeExample);
+write("build/issue/index.html", build.issue);
+write("build/codec/index.html", build.codec);
+
+const docs = docList();
+const rendered = renderDocs(docs);
+for (const r of rendered) write(`${r.doc.out}index.html`, renderDocPageHtml(r));
+
+{
+  const normativeSpecs = docs.filter((d) => d.group === "spec");
+  const allCodecNames = [...published.map((c) => c.name), cycleLogPublished.name, ...extensions.map((e) => e.name)];
+  const codecRows = allCodecNames.map((name) => {
+    const m = loadCodecManifest(name);
+    return {
+      name,
+      addressing: m?.addressing === "registered" ? `Registered (${m.id})` : "Hash-addressed",
+    };
+  });
+  write("spec/index.html", renderSpecIndexHtml({ normativeSpecs, codecRows }));
+}
+
+const codeSystem = JSON.parse(codeSystemText);
+write(
+  "codecs/index.html",
+  codecsDirectoryPage({
+    note: registry.note,
+    published,
+    fhirGenericSamples: fhirGenericMeasured.samples,
+    cycleLog: cycleLogPublished,
+    cycleLogRows: home.rows,
+    extensions,
+    signedSamples: demo.signedSamples,
+  }),
+);
+write(
+  "codecs/cycle-log/index.html",
+  await cycleLogHubPage({
+    codec: cycleLogPublished,
+    docs,
+    rows: home.rows,
+    profileCount: cycleLogFsh.profileCount,
+    valueSetCount: cycleLogFsh.valueSetCount,
+    codeSystem,
+  }),
+);
+
+{
+  const { llms, llmsFull } = buildLlms({
+    published,
+    cycleLog: cycleLogPublished,
+    rows: home.rows,
+    extensions,
+    demo,
+    fshProfileCodecs,
+  });
+  write("llms.txt", llms);
+  write("llms-full.txt", llmsFull);
+}
+
+{
+  const builtPages: string[] = [];
+  const walkHtml = (dir: string) => {
+    for (const entry of readdirSync(join(OUT, dir)).sort()) {
+      const p = dir ? `${dir}/${entry}` : entry;
+      const full = join(OUT, p);
+      if (statSync(full).isDirectory()) walkHtml(p);
+      else if (entry === "index.html") builtPages.push(p.replace(/index\.html$/, ""));
+    }
+  };
+  walkHtml("");
+  builtPages.push("evidence/");
+  builtPages.sort();
+
+  const fontFileList = readdirSync(join(REPO_ROOT, "web/styles/fonts")).filter((f: string) => f.endsWith(".woff2"));
+  const fontBytes = fontFileList.reduce((a: number, f: string) => a + statSync(join(REPO_ROOT, "web/styles/fonts", f)).size, 0);
+
+  write(
+    "evidence/index.html",
+    await evidencePage({
+      published,
+      cycleLog: cycleLogPublished,
+      cycleLogRows: home.rows,
+      fhirGenericSamples: fhirGenericMeasured.samples,
+      extensions,
+      demo,
+      docs,
+      builtPages,
+      mlDsaVerifier: { bytes: mlDsaVerifierWasm.length, sha256: mlDsaVerifierSha256, wasm: mlDsaVerifierWasm },
+      mlDsaDemoSigner: { bytes: mlDsaDemoSignerWasm.length, sha256: mlDsaDemoSignerSha256, wasm: mlDsaDemoSignerWasm },
+      codeSystemConceptCount: codeSystem.concept.length,
+      profileCount: cycleLogFsh.profileCount,
+      valueSetCount: cycleLogFsh.valueSetCount,
+      profileSuiteCount: fshProfileCodecs.length,
+      fontFiles: fontFileList.length,
+      fontBytes,
+    }),
+  );
+}
+
+/* ---- 10. Chrome verification ---- */
+for (const f of ["index.html", "learn/index.html", "build/index.html", "spec/index.html", "evidence/index.html", "codecs/index.html", "profiles/index.html", "scan-test/index.html"]) {
+  const html = readFileSync(join(OUT, f), "utf8");
+  if (html.includes("<!--site-")) throw new Error(`${f}: unfilled header/footer marker`);
+}
+
+console.log(
+  `web/build.ts -> site/dist: React+Zustand compose/ & view/ (Bun HTML entrypoints), home, learn/, build/, spec/, profiles/ (${fshProfileCodecs.length}), evidence/, codecs/ (${published.length + 1 + extensions.length}), ${rendered.length} markdown docs, demo issuer (${demo.cards.length} cards)`,
+);

@@ -7,12 +7,30 @@ import { describe, expect, test } from "bun:test";
 import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
 import { DEVICE_REF, KEY_ORDER, stringify, SUBJECT, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
 import { addDays as addModelDays, ccToKey, datedSpan, datePart, normalize, PER_DAY_SERIES, perDaySeries, validate } from "../../codecs/cycle-log/model-lib.ts";
-import { CODEC_KEYS, DEVICE_REF as DEVICE_REF_C, SUBJECT as SUBJECT_C } from "../src/contract.ts";
-import { stampOf, transformBundle } from "../src/transform.ts";
-import { dayBody, rowsFor } from "../src/daypanel.ts";
-import { analyse } from "../src/derive.ts";
-import { bleedClass, renderRecord } from "../src/render.ts";
-import { CYCLE_LOG_CS } from "../src/vocab.ts";
+import { CODEC_KEYS, DEVICE_REF as DEVICE_REF_C, SUBJECT as SUBJECT_C } from "../../web/core/viewer/contract.ts";
+import { stampOf, transformBundle } from "../../web/core/viewer/transform.ts";
+import { analyse } from "../../web/core/viewer/derive.ts";
+import { CYCLE_LOG_CS } from "../../web/core/viewer/vocab.ts";
+import { CRITERIA, figoPattern } from "../../web/core/viewer/figo.ts";
+import {
+  ageOn,
+  bleedClass,
+  buildDayPanelRows,
+  extractDayPanelView,
+  fmtBirth,
+} from "../../web/core/viewer/view-models/cycle-log.ts";
+import { cycleLogCard, renderReactCardToView } from "../../web/components/cards/index.ts";
+
+const renderCycleHtml = (bundle: any, label = "test") =>
+  renderReactCardToView(cycleLogCard, {
+    source: { kind: "sample", name: label || "test" },
+    bundle,
+    text: "",
+    label,
+    hasCard: false,
+    bundleBytes: JSON.stringify(bundle).length,
+    qrVersion: null,
+  }).html;
 
 const cache = new Map<string, string>();
 const sample = (name: string) => {
@@ -82,25 +100,27 @@ describe("sample Bundles", () => {
   }
 
   test("exportedAt (Bundle.timestamp) is read, extends the display span, and renders in header meta", () => {
-    const { vm, a } = view(sample("power-tracker"));
+    const bPt = sample("power-tracker");
+    const { vm } = view(bPt);
     expect(vm.exportedAt).toBe("2026-12-01T08:15:00-05:00");
     expect(vm.window).toEqual({ start: "2025-12-01", end: "2026-12-01", days: 366, declared: true });
-    const html = renderRecord(vm, a, "test").html;
+    const html = renderCycleHtml(bPt, "test");
     expect(html).toContain("exported Dec 1, 2026");
 
-    const { vm: vmMin, a: aMin } = view(sample("minimal"));
+    const bMin = sample("minimal");
+    const { vm: vmMin } = view(bMin);
     expect(vmMin.exportedAt).toBeNull();
     expect(vmMin.window.declared).toBe(false);
-    expect(renderRecord(vmMin, aMin, "test").html).not.toContain("exported ");
+    expect(renderCycleHtml(bMin, "test")).not.toContain("exported ");
   });
 
   test("a Bundle with zero dated entries renders cleanly without throwing", () => {
     for (const m of [{}, { conditions: [{ code: "pcos" as const, status: "active" as const }] }]) {
       const b = JSON.parse(stringify(toBundle(m)));
-      const { vm, a } = view(b);
+      const { vm } = view(b);
       expect(vm.window).toEqual({ start: "", end: "", days: 0, declared: false });
       expect(vm.days).toEqual([]);
-      const { html } = renderRecord(vm, a, "test");
+      const html = renderCycleHtml(b, "test");
       expect(html).toContain("No dated entries");
       expect(html).not.toMatch(/NaN|undefined/);
     }
@@ -115,23 +135,24 @@ describe("sample Bundles", () => {
   });
 
   test("text-tags: text-only custom series, symptoms and escapes stay distinct and render cleanly", () => {
-    const { vm, a } = view(sample("text-tags"));
+    const b = sample("text-tags");
+    const { vm } = view(b);
     expect(vm.otherSeries.map((s) => s.label).sort()).toEqual(["Cervix position", "Emotions", "Energy (5-point)"]);
     expect(vm.otherSeries.every((s) => s.labelled)).toBe(true);
     expect([...vm.labels.values()].some((l) => l.label === "Brain fog" && l.known)).toBe(true);
     expect(new Set(vm.otherEntries.map((e) => e.text))).toEqual(new Set(["Sexual activity: Solo sex / masturbation"]));
-    const { html, charts } = renderRecord(vm, a, "test");
+    const html = renderCycleHtml(b, "test");
     expect(html).toContain("Brain fog");
     expect(html).toContain("Energy (5-point)");
     expect(html).toContain("Emotions");
     expect(html).toContain("Cervix position");
     expect(html).toContain("Solo sex / masturbation");
-    expect(html).not.toMatch(/NaN|undefined|Unrecognised code/);
-    for (const c of charts) expect(c.draw(600, 16)).not.toMatch(/NaN|undefined|="null"/);
+    expect(html).not.toMatch(/NaN|undefined|Unrecognised code|="null"/);
   });
 
   test("offline-displays: standard escape codes carry offline display and plain-text labels cleanly", () => {
-    const { vm, a } = view(sample("offline-displays"));
+    const b = sample("offline-displays");
+    const { vm } = view(b);
     expect(vm.otherEntries).toEqual([]);
     expect(vm.conditions.map((c) => c.label)).toEqual(["Endometriosis", "High blood pressure"]);
     expect(vm.otherSeries.map((s) => [s.label, s.vital]).sort()).toEqual([["Blood pressure", true], ["Oral fever check", true]]);
@@ -141,10 +162,9 @@ describe("sample Bundles", () => {
     expect(medLabels).toContain("Magnesium oxide 400 mg tablet");
     const symLabels = new Set([...vm.labels.values()].map((l) => l.label));
     expect(symLabels).toContain("Vomiting");
-    const { html, charts } = renderRecord(vm, a, "test");
+    const html = renderCycleHtml(b, "test");
     for (const t of ["High blood pressure", "Oral fever check", "Blood pressure pill", "Migraine rescue", "Vomiting"]) expect(html).toContain(t);
-    expect(html).not.toMatch(/NaN|undefined/);
-    for (const c of charts) expect(c.draw(600, 16)).not.toMatch(/NaN|undefined|="null"/);
+    expect(html).not.toMatch(/NaN|undefined|="null"/);
   });
 
   test("text-only CodeableConcepts work in every slot without coding arrays", () => {
@@ -160,7 +180,7 @@ describe("sample Bundles", () => {
       obs(txt("Mood tag"), "2026-01-04", { valueCodeableConcept: txt("Calm") }),
       obs(cc(PROP, "cervical-mucus"), "2026-01-04", { valueCodeableConcept: txt("Unusual texture") }),
     );
-    const { vm, a } = view(b);
+    const { vm } = view(b);
     expect(vm.days[0]!.symptoms).toHaveLength(2);
     expect(vm.days[1]!.meds[0]).toMatchObject({ label: "Evening primrose oil", known: true, taken: true });
     expect(vm.conditions[0]).toMatchObject({ label: "Suspected adenomyosis", known: true, status: "active" });
@@ -168,7 +188,7 @@ describe("sample Bundles", () => {
     expect(vm.intervals[0]).toMatchObject({ group: "other", label: "Supplement: CoQ10" });
     expect(vm.otherSeries.map((s) => s.label)).toEqual(["Mood tag"]);
     expect(vm.otherEntries.map((e) => e.text)).toContain("Cervical mucus: Unusual texture");
-    const { html } = renderRecord(vm, a, "test");
+    const html = renderCycleHtml(b, "test");
     for (const t of ["Brain fog", "Jaw clenching", "Evening primrose oil", "Suspected adenomyosis", "Diagnostic laparoscopy", "Supplement: CoQ10", "Mood tag", "Calm", "Unusual texture"]) {
       expect(html).toContain(t);
     }
@@ -373,7 +393,7 @@ describe("unknown codes are shown as unknown, not dropped", () => {
     expect(vm.intervals).toEqual([expect.objectContaining({ group: "contraception", label: "Unrecognised code LOINC LA99999-9" })]);
   });
   test("they appear on the rendered page", () => {
-    const { html } = renderRecord(vm, a, "test");
+    const html = renderCycleHtml(b, "test");
     for (const t of ["Unrecognised code SNOMED CT 999999001", "Jaw pain", "mucus-spinnbarkeit", "hydration", "Unrecognised code RxNorm 000000"]) expect(html).toContain(t);
   });
 });
@@ -381,19 +401,18 @@ describe("unknown codes are shown as unknown, not dropped", () => {
 describe("rendering", () => {
   test("every sample renders; sections for untracked categories are absent", () => {
     for (const s of SAMPLES) {
-      const { vm, a } = view(sample(s.name));
-      const { html } = renderRecord(vm, a, s.name);
+      const bSample = sample(s.name);
+      const { a } = view(bSample);
+      const html = renderCycleHtml(bSample, s.name);
       expect(html).toContain('id="summary"');
       if (!a.present.bbt && !a.present.mucus && !a.present.ovTest && !a.present.skinTemp) expect(html).not.toContain('id="fertility"');
       if (!a.present.mood && !a.present.energy && !a.present.sleep) expect(html).not.toContain('id="wellbeing"');
     }
-    const near = view(sample("near-empty"));
-    const html = renderRecord(near.vm, near.a, "").html;
+    const html = renderCycleHtml(sample("near-empty"), "");
     for (const id of ["cycles", "fertility", "symptoms", "wellbeing", "sex", "tests", "meds", "other"]) expect(html).not.toContain(`id="${id}"`);
   });
 });
 
-import { ageOn, fmtBirth } from "../src/render.ts";
 describe("birth date and age", () => {
   test("age only when the precision allows it", () => {
     expect(ageOn("1994-02-09", "2026-12-07")).toBe(32);
@@ -436,7 +455,7 @@ describe("post-ablation: absent bleeding is expected", () => {
   });
   test("the screening answers agree with the log, and are shown as answered", () => {
     expect(a.answers.map((x) => [x.label, x.text, x.differs])).toEqual([["Number of menstrual periods per year", "0 a year", false], ["A menstrual period within the last year", "No", false]]);
-    const html = renderRecord(vm, a, "").html;
+    const html = renderCycleHtml(sample("post-ablation"), "");
     expect(html).toContain('id="answers"');
     expect(html).toContain("Surgery before this record");
     expect(html).toContain("Reported by the person");
@@ -474,7 +493,7 @@ describe("smart-cup-hmb: measured fluid volume", () => {
     expect(vm.conditions.map((c) => c.label)).toEqual(["Uterine fibroids (leiomyoma)", "Iron deficiency anaemia"]);
   });
   test("the page explains fluid is not blood, and does not apply 80 mL of blood to fluid", () => {
-    const html = renderRecord(vm, a, "").html;
+    const html = renderCycleHtml(sample("smart-cup-hmb"), "");
     expect(html).toContain("Fluid is not blood.");
     expect(html).toContain("Creinin 2023");
     expect(html).toContain("PMID 3969232");
@@ -494,15 +513,14 @@ describe("wearable: nightly skin temperature", () => {
     expect(vm.days.filter((d) => d.skinTemp != null).length).toBeGreaterThan(300);
   });
   test("charted per cycle, labelled as a deviation", () => {
-    const { html, charts } = renderRecord(vm, a, "");
+    const html = renderCycleHtml(sample("wearable"), "");
     expect(html).toContain('id="fertility"');
-    const svg = charts.find((c) => c.id.startsWith("fc"))!.draw(600, 16);
-    expect(svg).toContain("difference from the device&#39;s baseline");
-    expect(svg).not.toContain("Basal temperature");
+    const fertSection = /<section id="fertility">([\s\S]*?)<\/section>/.exec(html)?.[1] ?? "";
+    expect(fertSection).toMatch(/difference from the device(?:&#39;|&#x27;|')s baseline/);
+    expect(fertSection).not.toContain("Basal temperature");
   });
 });
 
-import { CRITERIA, figoPattern } from "../src/figo.ts";
 describe("FIGO terms and the PCOS-guideline criteria", () => {
   test("every threshold lives in CRITERIA", () => {
     expect(CRITERIA.figo).toMatchObject({ frequencyLow: 24, frequencyHigh: 38, durationMax: 8, absentDays: 90 });
@@ -523,9 +541,10 @@ describe("FIGO terms and the PCOS-guideline criteria", () => {
     expect(irr.findings[0].caveat).toMatch(/at least 6 cycles are needed when cycles vary/);
   });
   test("pcos: consistent with irregular cycles, worded as such", () => {
-    const { vm, a } = view(sample("pcos"));
+    const bPcos = sample("pcos");
+    const { a } = view(bPcos);
     expect(a.figo.pcos!.met).toContain("4 cycles over 35 days");
-    const html = renderRecord(vm, a, "").html;
+    const html = renderCycleHtml(bPcos, "");
     expect(html).toContain("Consistent with irregular cycles");
     expect(html).toContain("not a diagnosis");
     expect(html).toContain("doi:10.1002/ijgo.12666");
@@ -551,7 +570,7 @@ describe("screening answers beside the log", () => {
     const { vm, a } = view(b);
     expect(vm.answers).toEqual([{ question: "periods-per-year", code: "92656-8", label: "Number of menstrual periods per year", date: "2026-01-01", answer: "5", text: "5 a year", num: 5 }]);
     expect(a.answers[0]).toMatchObject({ differs: true });
-    expect(renderRecord(vm, a, "").html).toContain("Neither is taken to be wrong.");
+    expect(renderCycleHtml(b, "")).toContain("Neither is taken to be wrong.");
   });
 });
 
@@ -560,11 +579,11 @@ describe("a reduced card", () => {
     const b = sample("copper-iud");
     const plainView = view(b);
     expect(plainView.vm.reduced).toBe(false);
-    expect(renderRecord(plainView.vm, plainView.a, "test").html).not.toContain("reduced-note");
+    expect(renderCycleHtml(b, "test")).not.toContain("reduced-note");
     const tagged = { ...b, meta: { tag: [{ system: "http://terminology.hl7.org/CodeSystem/v3-ObservationValue", code: "SUBSETTED", display: "subsetted" }] } };
     const v = view(tagged);
     expect(v.vm.reduced).toBe(true);
-    const html = renderRecord(v.vm, v.a, "test").html;
+    const html = renderCycleHtml(tagged, "test");
     expect(html).toContain("This record was reduced to fit:");
     expect(html.indexOf("reduced-note")).toBeLessThan(html.indexOf('id="summary"'));
   });
@@ -572,7 +591,8 @@ describe("a reduced card", () => {
 
 describe("vital signs and readings with components", () => {
   test("vitals-follow-up: blood pressure, heart rate and weight are vital-sign series; nothing else is left over", () => {
-    const { vm, a } = view(sample("vitals-follow-up"));
+    const bVitals = sample("vitals-follow-up");
+    const { vm, a } = view(bVitals);
     expect(vm.otherSeries.map((s) => [s.label, s.vital]).sort()).toEqual([["Blood pressure", true], ["Body weight", true], ["Heart rate", true]]);
     expect(vm.otherEntries).toEqual([]);
     expect(vm.issues).toEqual([]);
@@ -585,7 +605,7 @@ describe("vital signs and readings with components", () => {
     const d = vm.days[vm.index(first.date)];
     expect(d.vitals[bp.key]![0]).toBe(`${sys}/${dia} mmHg`);
     expect(d.other).toEqual([]);
-    const html = renderRecord(vm, a, "test").html;
+    const html = renderCycleHtml(bVitals, "test");
     expect(html).toContain('id="vitals"');
     expect(html).not.toContain('id="other"');
     expect(a.statements.some((s) => /^Vital signs: blood pressure on \d+ days \(median \d+\/\d+ mmHg\); heart rate on \d+ days \(median \d+ per minute\); body weight on \d+ days \(median [\d.]+ kg\)/.test(s.text))).toBe(true);
@@ -618,14 +638,16 @@ describe("times of day", () => {
   test("timestamped: the day panel shows each fact's time, with the offset only when it is not the record's usual one", () => {
     const { vm, a } = view(sample("timestamped"));
     expect(vm.usualOffset).toBe("-04:00"); // summer time covers most of the year
-    const rows = rowsFor(vm, a);
+    const rows = buildDayPanelRows(vm, a);
     const i = vm.days.findIndex((d) => d.entries.bbt?.[0]?.time?.offset === "-04:00");
-    const html = dayBody(vm, a, rows, i);
-    expect(html).toContain(`at ${vm.days[i].entries.bbt![0].time!.local}</span>`);
+    const panel = extractDayPanelView(vm, a, rows, i);
+    const bbtRow = panel.rows.find((r) => r.label === "Basal temperature")!;
+    expect(bbtRow.timeText ?? bbtRow.items?.[0]?.timeText).toBe(vm.days[i].entries.bbt![0].time!.local);
     const away = vm.days.findIndex((d) => Object.values(d.entries).some((es) => es.some((e) => e.time?.offset === "+01:00")));
     expect(away).toBeGreaterThan(-1);
     // a day whose times all carry another offset says it once, in the day's line; a mixed day says it per time
-    expect(dayBody(vm, a, rows, away)).toMatch(/times in UTC\+01:00|\(UTC\+01:00\)/);
+    const awayPanel = extractDayPanelView(vm, a, rows, away);
+    expect(JSON.stringify(awayPanel)).toMatch(/times in UTC\+01:00|\(UTC\+01:00\)/);
   });
   test("timestamped: spotting then flow on one day is one bleeding day at its heaviest, each entry listed in time order", () => {
     const { vm, a } = view(sample("timestamped"));
@@ -634,9 +656,11 @@ describe("times of day", () => {
     const flows = d.entries.bleeding!.map((e) => (e.value as any).flow);
     expect(d.bleeding).toBe(true);
     expect(d.flow).toBe(Math.max(...flows));
-    const html = dayBody(vm, a, rowsFor(vm, a), i);
-    expect(html).toContain('class="dp-entries"');
-    expect(html).toContain("(the day&#39;s heaviest)");
+    const panel = extractDayPanelView(vm, a, buildDayPanelRows(vm, a), i);
+    const bleedRow = panel.rows.find((r) => r.label === "Bleeding")!;
+    const flowRow = panel.rows.find((r) => r.label === "Flow")!;
+    expect(bleedRow.kind).toBe("list");
+    expect(flowRow.text).toContain("(the day's heaviest)");
     const times = d.entries.bleeding!.map((e) => e.time!.minutes);
     expect(times).toEqual([...times].sort((x, y) => x - y));
   });
@@ -679,17 +703,16 @@ describe("one, two and five entries a day, for every kind of series", () => {
       expect(validate(m).filter((p) => p.level === "error").map((p) => `${p.path} ${p.message}`)).toEqual([]);
       const b = JSON.parse(stringify(toBundle(m)));
       const { vm, a } = view(b);
-      const { html, charts } = renderRecord(vm, a, "test");
-      expect(html).not.toMatch(/NaN|undefined/);
-      for (const c of charts) for (const w of [320, 1200]) expect(c.draw(w, 16), `${c.id} at ${w}`).not.toMatch(/NaN|undefined|="null"/);
-      const rows = rowsFor(vm, a);
+      const html = renderCycleHtml(b, "test");
+      expect(html).not.toMatch(/NaN|undefined|="null"/);
+      const rows = buildDayPanelRows(vm, a);
       [1, 2, 5].forEach((k, j) => {
         const i = vm.index(addModelDays(baseDate, j));
         const d = vm.days[i];
         for (const [key, es] of Object.entries(d.entries)) if (key !== "bleeding") expect(es.length, `${key} on day ${j}`).toBe(k);
-        const panel = dayBody(vm, a, rows, i);
-        expect(panel).not.toMatch(/NaN|undefined/);
-        if (k > 1) expect((panel.match(/class="dp-entries"/g) ?? []).length).toBeGreaterThan(3);
+        const panel = extractDayPanelView(vm, a, rows, i);
+        expect(JSON.stringify(panel)).not.toMatch(/NaN|undefined/);
+        if (k > 1) expect(panel.rows.filter((r) => r.kind === "list").length).toBeGreaterThan(3);
       });
       expect(a.statements.map((s) => s.text).join(" ")).not.toMatch(/NaN|undefined/);
     });

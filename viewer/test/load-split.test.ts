@@ -8,6 +8,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   BIND_NONE,
   BIND_TO_CARD,
@@ -19,14 +21,14 @@ import {
   UNSIGNED_AUTH,
   type RemoteShc2Info,
   type SignedAuthStatus,
-} from "../src/auth-check.ts";
+} from "../../web/core/viewer/auth-check.ts";
 import {
   createDemoFetch,
   isSyntheticPlaceholderShlink,
   readShlPasscode,
   type ResolvedLinkedFile,
   type ResolvedShlinkResult,
-} from "../src/shl-resolve.ts";
+} from "../../web/core/viewer/shl-resolve.ts";
 import {
   clearCodecWasmCache,
   DEMO_CARDS,
@@ -37,16 +39,13 @@ import {
   loadFromCard,
   loadFromText,
   SAMPLE_CARDS,
-} from "../src/load.ts";
-import { CODEC_PINS, CODECS } from "../src/generated/codecs.ts";
-import {
-  cardAuthBannerHtml,
-  linkedFileBannerHtml,
-  shlinkPanelHtml,
-  trustBannerHtml,
-  type ActiveRecordState,
-} from "../src/trust-ui.ts";
-import { landing, openForm, qrDialogHtml, renderCardSection, sampleNav } from "../src/landing-ui.ts";
+} from "../../web/core/viewer/load.ts";
+import { CODEC_PINS, CODECS } from "../../web/core/viewer/data.ts";
+import { computeCardQr, type ActiveRecordState } from "../../web/core/viewer/state.ts";
+import { CardAuthBanner, TrustBanner } from "../../web/components/viewer/TrustBanner.tsx";
+import { ShlinkPanel } from "../../web/components/viewer/ShlinkPanel.tsx";
+import { LandingView, OpenRecordForm, SampleNav } from "../../web/components/viewer/LandingView.tsx";
+import { CardQrSection, QrDialog } from "../../web/components/viewer/CardQrSection.tsx";
 import { AUTH_ALG, pack, packInnerBody } from "../../src/card.ts";
 import { computePreviewBinding, exportEcJwk, kidPrefix8, signCardInline } from "../../src/auth.ts";
 import { encodeCodec, hex } from "../../src/host.ts";
@@ -376,7 +375,14 @@ describe("trust-ui.ts & landing-ui.ts XSS and markup hardening", () => {
       envelopeTag: 0x02,
     };
 
-    const banner = cardAuthBannerHtml(fakeSignedAuth, undefined, null, "shc2");
+    const banner = renderToStaticMarkup(
+      createElement(CardAuthBanner, {
+        auth: fakeSignedAuth,
+        shlink: undefined,
+        offlineBundle: null,
+        sourceKind: "shc2",
+      }),
+    );
     expect(banner).not.toContain("<img");
     expect(banner).not.toMatch(/\bonclick\s*=/i);
     expect(banner).toContain("&lt;img src=x onerror=alert(1)&gt;");
@@ -454,27 +460,45 @@ describe("trust-ui.ts & landing-ui.ts XSS and markup hardening", () => {
       shlError: `Failed ${XSS}`,
     };
 
-    const linkedBanner = linkedFileBannerHtml(file, resolved, state);
-    const trustHtml = trustBannerHtml(state);
-    const shlResolvedHtml = shlinkPanelHtml(state);
-    const shlUnresolvedHtml = shlinkPanelHtml({ ...state, resolvedShlink: null });
+    const noop = () => {};
+    const trustHtml = renderToStaticMarkup(createElement(TrustBanner, { state, onTamper: noop }));
+    const shlResolvedHtml = renderToStaticMarkup(
+      createElement(ShlinkPanel, { state, onPivotCompose: noop, onClearHash: noop }),
+    );
+    const shlUnresolvedHtml = renderToStaticMarkup(
+      createElement(ShlinkPanel, {
+        state: { ...state, resolvedShlink: null },
+        onPivotCompose: noop,
+        onClearHash: noop,
+      }),
+    );
 
-    for (const html of [linkedBanner, trustHtml, shlResolvedHtml, shlUnresolvedHtml]) {
+    for (const html of [trustHtml, shlResolvedHtml, shlUnresolvedHtml]) {
       expect(html).not.toContain("<img");
       expect(html).not.toMatch(/\bonclick\s*=/i);
     }
-    expect(linkedBanner).toContain("trust-loud");
-    expect(linkedBanner).toContain('role="alert"');
+    expect(trustHtml).toContain("trust-loud");
+    expect(trustHtml).toContain('role="alert"');
     expect(shlUnresolvedHtml).toContain('id="shl-passcode"');
   });
 
-  test("landing-ui emits zero inline onclick handlers and zero retired terms", () => {
-    const landingHtml = landing();
-    const formHtml = openForm();
-    const navHtml = sampleNav("minimal", "cycle-log");
+  test("React LandingView / OpenRecordForm / SampleNav / CardQrSection / QrDialog emit zero inline onclick handlers and zero retired terms", () => {
+    const noop = () => {};
+    const landingHtml = renderToStaticMarkup(createElement(LandingView, { onOpenText: noop }));
+    const formHtml = renderToStaticMarkup(createElement(OpenRecordForm, { onOpenText: noop }));
+    const navHtml = renderToStaticMarkup(createElement(SampleNav, { active: "minimal", codecName: "cycle-log" }));
     const sampleBytes = digitsToBytes(SAMPLE_CARDS.get("minimal")!.digits);
-    const { html: cardHtml, qr } = renderCardSection(sampleBytes, 1000, "qr", "https://lab.smarthealth.cards/");
-    const dialogHtml = qrDialogHtml(qr);
+    const qr = computeCardQr(sampleBytes, "https://lab.smarthealth.cards/");
+    const cardHtml = renderToStaticMarkup(
+      createElement(CardQrSection, {
+        bytes: sampleBytes,
+        bundleBytes: 1000,
+        opened: "qr",
+        siteRootUrl: "https://lab.smarthealth.cards/",
+        qr,
+      }),
+    );
+    const dialogHtml = renderToStaticMarkup(createElement(QrDialog, { qr, open: true, onClose: noop }));
 
     for (const html of [landingHtml, formHtml, navHtml, cardHtml, dialogHtml]) {
       expect(html).not.toMatch(/\bonclick\s*=/i);

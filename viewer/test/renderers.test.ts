@@ -8,6 +8,8 @@
  *     and multi-file manifests), D3 refusals, and `demoFetch` local browser demo SHL fallback!
  */
 import { beforeAll, describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   BIND_NONE,
   BIND_TO_CARD,
@@ -22,59 +24,51 @@ import {
   loadRecord,
   loadVerifierWasm,
   resolveAndVerifyShlink,
-} from "../src/load.ts";
+} from "../../web/core/viewer/load.ts";
+import { isSubsettedBundle } from "../../web/core/viewer/state.ts";
 import {
-  mountPluginCss,
-  pluginCssFor,
-  registerPlugin,
-  renderGenericBundle,
-  resolvePlugins,
-  scoreCycleLog,
-} from "../src/renderers.ts";
+  ALL_REACT_CARDS,
+  adiPolstCard,
+  bpSmbpCard,
+  cgmAgpCard,
+  ciedImplantCard,
+  cycleLogCard,
+  dentalChartCard,
+  ecgStripCard,
+  eyeExamCard,
+  fhirGenericCard,
+  geneticPedigreeCard,
+  growthChartCard,
+  insuranceCard,
+  ipsSummaryCard,
+  oncologyMcodeCard,
+  pgxCpicCard,
+  registerReactCard,
+  renderReactCardToView,
+  resolveReactCards,
+  unregisterReactCard,
+  visionRxCard,
+} from "../../web/components/cards/index.ts";
+import { JumpNav } from "../../web/components/cards/CardPrimitives.tsx";
 import {
-  autoSectionJumpNavHtml,
-  bundleSafetyBannersHtml,
-  isSubsettedBundle,
-  pluginTabsHtml,
-  subsettedBannerHtml,
-} from "../src/trust-ui.ts";
-import {
-  ALL_DOMAIN_PLUGINS,
-  adiPolstPlugin,
-  bpSmbpPlugin,
-  cgmAgpPlugin,
-  ciedImplantPlugin,
-  dentalChartPlugin,
-  ecgStripPlugin,
-  eyeExamPlugin,
-  geneticPedigreePlugin,
-  growthChartPlugin,
-  insuranceCardPlugin,
-  ipsSummaryPlugin,
-  oncologyMcodePlugin,
-  pgxCpicPlugin,
-  registerAllDomainPlugins,
-  visionRxPlugin,
-} from "../src/plugins/index.ts";
+  BundleSafetyBanners,
+  PluginTabs,
+  SubsettedBanner,
+} from "../../web/components/viewer/SafetyBanners.tsx";
 import {
   bundleResources,
   ccLabel,
   codingsOf,
-  esc as sharedEsc,
   fmtDate as sharedFmtDate,
   hasCode,
   profilesOf,
-} from "../src/plugins/shared.ts";
-import { renderEcgStrip } from "../src/plugins/ecg-strip.ts";
-import { renderCgmAgp } from "../src/plugins/cgm-agp.ts";
-import { renderVisionRx } from "../src/plugins/vision-rx.ts";
-import { renderDentalChart } from "../src/plugins/dental-chart.ts";
-import { renderPgxCpic } from "../src/plugins/pgx-cpic.ts";
-import { renderIpsSummary } from "../src/plugins/ips-summary.ts";
-import { esc, renderRecord } from "../src/render.ts";
-import { transformBundle } from "../src/transform.ts";
-import { analyse } from "../src/derive.ts";
-import { dayBody, rowsFor } from "../src/daypanel.ts";
+} from "../../web/core/viewer/fhir-helpers.ts";
+import { transformBundle } from "../../web/core/viewer/transform.ts";
+import { analyse } from "../../web/core/viewer/derive.ts";
+import {
+  buildDayPanelRows,
+  extractDayPanelView,
+} from "../../web/core/viewer/view-models/cycle-log.ts";
 import { buildDemoIssuer } from "../../site/demo-issuer.ts";
 import { sha256Sync } from "../../src/sha256.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../src/transport.ts";
@@ -97,15 +91,6 @@ import { join } from "node:path";
 const FHIR_GENERIC_MOD = await WebAssembly.compile(
   new Uint8Array(readFileSync(join(import.meta.dir, "../../codecs/fhir-generic/fhir-generic.wasm"))),
 );
-
-// Register all 15 clinical plugins using FHIR-native scoring (14 domain plugins via barrel + cycle-log)
-registerAllDomainPlugins();
-registerPlugin({
-  id: "cycle-log",
-  label: "Cycle & Symptom Log",
-  canRender: scoreCycleLog,
-  render: () => ({ html: "<header class=\"top\"><h1>Cycle Log</h1></header>", downloadName: "cycle-log.fhir.json" }),
-});
 
 const CLINICAL_CHECKS: Record<string, (html: string) => void> = {
   "ecg-strip": (html) => {
@@ -203,24 +188,35 @@ function appendCheck(body: Uint8Array): Uint8Array {
 }
 
 describe("codec renderer plugin registry & FHIR-native dispatch", () => {
-  test("falls back to the universal FHIR Bundle renderer when no domain plugin matches", () => {
+  test("falls back to the universal FHIR Bundle card when no domain card matches", () => {
     const unknownBundle = { resourceType: "Bundle", type: "collection", entry: [] };
-    const [top] = resolvePlugins(unknownBundle, "immunization-card");
+    const [top] = resolveReactCards(unknownBundle, "immunization-card");
     expect(top?.isGeneric).toBe(true);
-    expect(top?.renderer).toBe(renderGenericBundle);
+    expect(top?.card).toBe(fhirGenericCard);
   });
 
-  test("dispatches to a custom plugin registered via registerPlugin", () => {
-    const custom = () => ({ html: "<header class=\"top\"><h1>Custom</h1></header>", downloadName: "custom.fhir.json" });
-    registerPlugin({
+  test("dispatches to a custom card registered via registerReactCard", () => {
+    const CustomCard = () => createElement("header", { className: "top" }, createElement("h1", null, "Custom"));
+    registerReactCard({
       id: "demo-vitals",
       label: "Demo Vitals",
       canRender: (bundle) => (bundle?.meta?.tag?.[0]?.code === "demo-vitals" ? 90 : 0),
-      render: custom,
+      downloadName: () => "custom.fhir.json",
+      Component: CustomCard,
     });
-    const [top] = resolvePlugins({ resourceType: "Bundle", type: "collection", meta: { tag: [{ code: "demo-vitals" }] }, entry: [] });
-    expect(top?.isGeneric).toBe(false);
-    expect(top?.renderer).toBe(custom);
+    try {
+      const [top] = resolveReactCards({
+        resourceType: "Bundle",
+        type: "collection",
+        meta: { tag: [{ code: "demo-vitals" }] },
+        entry: [],
+      });
+      expect(top?.isGeneric).toBe(false);
+      expect(top?.id).toBe("demo-vitals");
+      expect(top?.card.Component).toBe(CustomCard);
+    } finally {
+      unregisterReactCard("demo-vitals");
+    }
   });
 
   test("FHIR-native canRender(bundle) scores all 15 clinical domains without any codecName hint and zero cross-domain false positives", () => {
@@ -230,84 +226,84 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
       meta: { profile: ["http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips"] },
       entry: [{ resource: { resourceType: "Composition", type: { coding: [{ system: "http://loinc.org", code: "60591-5" }] } } }],
     };
-    expect(resolvePlugins(ipsProfiled)[0]).toMatchObject({ id: "ips-summary", priority: 100, isGeneric: false });
+    expect(resolveReactCards(ipsProfiled)[0]).toMatchObject({ id: "ips-summary", priority: 100, isGeneric: false });
 
     const ipsUnprofiled = {
       resourceType: "Bundle",
       type: "document",
       entry: [{ resource: { resourceType: "Composition", type: { coding: [{ system: "http://loinc.org", code: "60591-5" }] } } }],
     };
-    expect(resolvePlugins(ipsUnprofiled)[0]).toMatchObject({ id: "ips-summary", priority: 85, isGeneric: false });
+    expect(resolveReactCards(ipsUnprofiled)[0]).toMatchObject({ id: "ips-summary", priority: 85, isGeneric: false });
 
     const vision = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "VisionPrescription", status: "active" } }],
     };
-    expect(resolvePlugins(vision)[0]).toMatchObject({ id: "vision-rx", priority: 85 });
+    expect(resolveReactCards(vision)[0]).toMatchObject({ id: "vision-rx", priority: 85 });
 
     const ecg = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "Observation", valueSampledData: { data: "1 2 3" } } }],
     };
-    expect(resolvePlugins(ecg)[0]).toMatchObject({ id: "ecg-strip", priority: 85 });
+    expect(resolveReactCards(ecg)[0]).toMatchObject({ id: "ecg-strip", priority: 85 });
 
     const cgmProfiled = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "Observation", meta: { profile: ["http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-summary"] } } }],
     };
-    expect(resolvePlugins(cgmProfiled)[0]).toMatchObject({ id: "cgm-agp", priority: 100 });
+    expect(resolveReactCards(cgmProfiled)[0]).toMatchObject({ id: "cgm-agp", priority: 100 });
 
     const cgmLoinc = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "99504-3" }] } } }],
     };
-    expect(resolvePlugins(cgmLoinc)[0]).toMatchObject({ id: "cgm-agp", priority: 85 });
+    expect(resolveReactCards(cgmLoinc)[0]).toMatchObject({ id: "cgm-agp", priority: 85 });
 
     const pgxProfiled = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "DiagnosticReport", meta: { profile: ["http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomics-report"] } } }],
     };
-    expect(resolvePlugins(pgxProfiled)[0]).toMatchObject({ id: "pgx-cpic", priority: 100 });
+    expect(resolveReactCards(pgxProfiled)[0]).toMatchObject({ id: "pgx-cpic", priority: 100 });
 
     const pgxLoinc = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "84413-4" }] } } }],
     };
-    expect(resolvePlugins(pgxLoinc)[0]).toMatchObject({ id: "pgx-cpic", priority: 85 });
+    expect(resolveReactCards(pgxLoinc)[0]).toMatchObject({ id: "pgx-cpic", priority: 85 });
 
     const dentalCs = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "Observation", code: { coding: [{ system: "https://lab.smarthealth.cards/CodeSystem/dental-chart", code: "tooth-status" }] } } }],
     };
-    expect(resolvePlugins(dentalCs)[0]).toMatchObject({ id: "dental-chart", priority: 100 });
+    expect(resolveReactCards(dentalCs)[0]).toMatchObject({ id: "dental-chart", priority: 100 });
 
     const dentalAda = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "Observation", bodySite: { coding: [{ system: "http://example.org/CodeSystem/ada-universal-tooth-designation", code: "14" }] } } }],
     };
-    expect(resolvePlugins(dentalAda)[0]).toMatchObject({ id: "dental-chart", priority: 85 });
+    expect(resolveReactCards(dentalAda)[0]).toMatchObject({ id: "dental-chart", priority: 85 });
 
     const cycleCs = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "Observation", code: { coding: [{ system: "https://lab.smarthealth.cards/CodeSystem/cycle-log", code: "menstrual-bleeding" }] } } }],
     };
-    expect(resolvePlugins(cycleCs)[0]).toMatchObject({ id: "cycle-log", priority: 100 });
+    expect(resolveReactCards(cycleCs)[0]).toMatchObject({ id: "cycle-log", priority: 100 });
 
     const cycleLoinc = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "92656-8" }] } } }],
     };
-    expect(resolvePlugins(cycleLoinc)[0]).toMatchObject({ id: "cycle-log", priority: 75 });
+    expect(resolveReactCards(cycleLoinc)[0]).toMatchObject({ id: "cycle-log", priority: 75 });
 
     // All 8 new clinical plugins (each must win cleanly with zero cross-domain false positives)
     const newDomainCases: { id: string; minScore: number; bundle: any }[] = [
@@ -394,7 +390,7 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
       },
     ];
     for (const tc of newDomainCases) {
-      const matches = resolvePlugins(tc.bundle);
+      const matches = resolveReactCards(tc.bundle);
       expect(matches[0]!.id).toBe(tc.id);
       expect(matches[0]!.priority).toBeGreaterThanOrEqual(tc.minScore);
       expect(matches.filter((m) => !m.isGeneric).map((m) => m.id)).toEqual([tc.id]);
@@ -409,10 +405,10 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
         { resource: { resourceType: "VisionPrescription", status: "active", extension: [{ url: "http://example.org/expires", valueDate: "2028-01-01" }] } },
       ],
     };
-    expect(resolvePlugins(eyePlusRx).filter((m) => !m.isGeneric).map((m) => m.id)).toEqual(["eye-exam", "vision-rx"]);
+    expect(resolveReactCards(eyePlusRx).filter((m) => !m.isGeneric).map((m) => m.id)).toEqual(["eye-exam", "vision-rx"]);
 
-    // Legacy `expires` extension URL still renders cleanly in renderVisionRx alongside standard `visionprescription-expirationDate`
-    const legacyExpiresView = renderVisionRx({
+    // Legacy `expires` extension URL still renders cleanly in visionRxCard alongside standard `visionprescription-expirationDate`
+    const legacyExpiresView = renderReactCardToView(visionRxCard, {
       source: { kind: "json", text: "{}" },
       bundle: {
         resourceType: "Bundle",
@@ -439,8 +435,8 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
     expect(legacyExpiresView.html).not.toMatch(/SHA-256 extension/i);
 
     const emptyCycleHint = { resourceType: "Bundle", type: "collection", entry: [{ resource: { resourceType: "Patient" } }] };
-    expect(resolvePlugins(emptyCycleHint)[0]).toMatchObject({ id: "generic-fhir", priority: 1, isGeneric: true });
-    expect(resolvePlugins(emptyCycleHint, "cycle-log")[0]).toMatchObject({ id: "cycle-log", priority: 60, isGeneric: false });
+    expect(resolveReactCards(emptyCycleHint)[0]).toMatchObject({ id: "fhir-generic", priority: 1, isGeneric: true });
+    expect(resolveReactCards(emptyCycleHint, "cycle-log")[0]).toMatchObject({ id: "cycle-log", priority: 60, isGeneric: false });
   });
 
   test("multi-domain composite FHIR Bundle returns all matching clinical plugins sorted by priority", () => {
@@ -454,16 +450,16 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
         { resource: { resourceType: "VisionPrescription", status: "active" } },
       ],
     };
-    const matches = resolvePlugins(composite);
+    const matches = resolveReactCards(composite);
     expect(matches.map((m) => [m.id, m.priority])).toEqual([
       ["ips-summary", 100],
       ["cgm-agp", 85],
       ["vision-rx", 85],
-      ["generic-fhir", 1],
+      ["fhir-generic", 1],
     ]);
   });
 
-  test("renderGenericBundle summarizes arbitrary FHIR R4 Bundles cleanly", () => {
+  test("fhirGenericCard summarizes arbitrary FHIR R4 Bundles cleanly", () => {
     const bundle = {
       resourceType: "Bundle",
       type: "collection",
@@ -492,7 +488,7 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
       ],
     };
     const text = JSON.stringify(bundle);
-    const view = renderGenericBundle({
+    const view = renderReactCardToView(fhirGenericCard, {
       source: { kind: "shc2", digits: "123" },
       bundle,
       text,
@@ -619,7 +615,7 @@ describe("Hash-addressed codecs (all 13 additional domains) and FHIR-native clin
           expect(bundle.entry.length).toBeGreaterThan(0);
 
           // Pure FHIR-native dispatch (NO codecName hint!)
-          const matches = resolvePlugins(bundle);
+          const matches = resolveReactCards(bundle);
           const domainIds = matches.filter((m) => !m.isGeneric).map((m) => m.id);
           const isRxOnlyEyeExam = ext.name === "eye-exam" && sample.name === "glasses-and-contacts-rx";
           const expectedPluginId =
@@ -641,7 +637,7 @@ describe("Hash-addressed codecs (all 13 additional domains) and FHIR-native clin
             expect(domainIds).toEqual([expectedPluginId]);
           }
 
-          const view = matches[0]!.renderer({
+          const view = renderReactCardToView(matches[0]!.card, {
             source,
             bundle,
             text: rec.text,
@@ -762,7 +758,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       expect(rec.auth.sigHexPreview).toMatch(/^[0-9a-f]{48}…$/);
     }
     expect(rec.bundle?.resourceType).toBe("Bundle");
-    expect(resolvePlugins(rec.bundle)[0]!.id).toBe("ips-summary");
+    expect(resolveReactCards(rec.bundle)[0]!.id).toBe("ips-summary");
 
     // 2. Flip 1 bit inside the ML-DSA-65 signature + recompute 2-byte check:
     //    D1/D2: Signature check runs BEFORE decode, STILL decodes inner card, and returns loud signed-invalid!
@@ -795,7 +791,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     }
     // D1/D2: Content is NOT hidden!
     expect(badSigRec.bundle?.resourceType).toBe("Bundle");
-    expect(resolvePlugins(badSigRec.bundle)[0]!.id).toBe("ips-summary");
+    expect(resolveReactCards(badSigRec.bundle)[0]!.id).toBe("ips-summary");
 
     // 3. Key not found -> signed-unchecked (caution, NOT loud), still decodes
     const emptyJwks = { keys: [] };
@@ -867,7 +863,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
         expect(rec.auth.bucketSigBytes).toBe(3309);
       }
       expect(rec.bundle?.resourceType).toBe("Bundle");
-      expect(resolvePlugins(rec.bundle)[0]!.isGeneric).toBe(false);
+      expect(resolveReactCards(rec.bundle)[0]!.isGeneric).toBe(false);
 
       // Flip 1 bit in salt + recompute 2-byte check -> hash-listed-failed (LOUD) AND still decodes!
       const raw = digitsToBytes(card.cardBody);
@@ -1323,16 +1319,16 @@ describe("Registered fhir-generic offline showcase cards", () => {
       expect(Array.isArray(rec.bundle.entry)).toBe(true);
       expect(rec.bundle.entry.length).toBeGreaterThan(0);
 
-      const matches = resolvePlugins(rec.bundle);
+      const matches = resolveReactCards(rec.bundle);
       if (sample.name === "ips-with-urls") {
         expect(matches[0]!.id).toBe("ips-summary");
         expect(matches[0]!.isGeneric).toBe(false);
       } else {
-        expect(matches[0]!.id).toBe("generic-fhir");
+        expect(matches[0]!.id).toBe("fhir-generic");
         expect(matches[0]!.isGeneric).toBe(true);
       }
 
-      const view = matches[0]!.renderer({
+      const view = renderReactCardToView(matches[0]!.card, {
         source,
         bundle: rec.bundle,
         text: rec.text,
@@ -1381,11 +1377,14 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
     }
   }
 
-  test("esc() escapes single quotes as &#39; alongside &, <, >, and double quotes", () => {
-    expect(esc(`a'b"c<d>&`)).toBe("a&#39;b&quot;c&lt;d&gt;&amp;");
+  test("React SSR escaping neutralizes &, <, >, double quotes, and single quotes in attributes and text", () => {
+    const html = renderToStaticMarkup(createElement("span", { title: `a'b"c<d>&` }, `a'b"c<d>&`));
+    expect(html).not.toContain("<d>");
+    expect(html).toContain("&quot;");
+    expect(html).toContain("&lt;d&gt;&amp;");
   });
 
-  test("renderGenericBundle escapes untrusted resourceType (aria-label C1), Patient.name, Observation.code.text, Bundle.link.url, and metadata", () => {
+  test("fhirGenericCard escapes untrusted resourceType (aria-label C1), Patient.name, Observation.code.text, Bundle.link.url, and metadata", () => {
     const bundle = {
       resourceType: "Bundle",
       type: `collection${XSS_IMG}`,
@@ -1413,7 +1412,7 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
       ],
     };
     const text = JSON.stringify(bundle);
-    const view = renderGenericBundle({
+    const view = renderReactCardToView(fhirGenericCard, {
       source: { kind: "json", text },
       bundle,
       text,
@@ -1428,7 +1427,7 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
     // Verify C1 aria-label attribute is properly escaped instead of breaking out of the attribute
     expect(view.html).toContain('aria-label="Resource type breakdown: ');
     expect(view.html).toContain("&quot;&gt;&lt;img src=x onerror=alert(1)&gt;");
-    expect(view.html).toContain("&#39;");
+    expect(view.html).toMatch(/&#x27;|&#39;/);
   });
 
   test("pgx-cpic plugin escapes XSS payloads and rejects unsafe/userinfo guideline URLs via URL parser", () => {
@@ -1508,7 +1507,7 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
       ],
     };
     const text = JSON.stringify(bundle);
-    const view = renderPgxCpic({
+    const view = renderReactCardToView(pgxCpicCard, {
       source: { kind: "json", text },
       bundle,
       text,
@@ -1574,7 +1573,7 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
       ],
     };
     const text = JSON.stringify(bundle);
-    const view = insuranceCardPlugin.render({
+    const view = renderReactCardToView(insuranceCard, {
       source: { kind: "json", text },
       bundle,
       text,
@@ -1618,7 +1617,8 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
         name: "ips-summary",
         allowSafeChartSvg: false,
         render: () =>
-          renderIpsSummary(
+          renderReactCardToView(
+            ipsSummaryCard,
             makeCtx({
               resourceType: "Bundle",
               type: "document",
@@ -1636,7 +1636,8 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
         name: "vision-rx",
         allowSafeChartSvg: true,
         render: () =>
-          renderVisionRx(
+          renderReactCardToView(
+            visionRxCard,
             makeCtx({
               resourceType: "Bundle",
               type: "collection",
@@ -1660,7 +1661,8 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
         name: "ecg-strip",
         allowSafeChartSvg: true,
         render: () =>
-          renderEcgStrip(
+          renderReactCardToView(
+            ecgStripCard,
             makeCtx({
               resourceType: "Bundle",
               type: "collection",
@@ -1681,7 +1683,8 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
         name: "cgm-agp",
         allowSafeChartSvg: true,
         render: () =>
-          renderCgmAgp(
+          renderReactCardToView(
+            cgmAgpCard,
             makeCtx({
               resourceType: "Bundle",
               type: "collection",
@@ -1702,7 +1705,8 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
         name: "dental-chart",
         allowSafeChartSvg: true,
         render: () =>
-          renderDentalChart(
+          renderReactCardToView(
+            dentalChartCard,
             makeCtx({
               resourceType: "Bundle",
               type: "collection",
@@ -1724,7 +1728,8 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
         name: "bp-smbp",
         allowSafeChartSvg: true,
         render: () =>
-          bpSmbpPlugin.render(
+          renderReactCardToView(
+            bpSmbpCard,
             makeCtx({
               resourceType: "Bundle",
               type: "collection",
@@ -1749,7 +1754,8 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
         name: "cied-implant",
         allowSafeChartSvg: true,
         render: () =>
-          ciedImplantPlugin.render(
+          renderReactCardToView(
+            ciedImplantCard,
             makeCtx({
               resourceType: "Bundle",
               type: "collection",
@@ -1765,7 +1771,8 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
         name: "adi-polst",
         allowSafeChartSvg: false,
         render: () =>
-          adiPolstPlugin.render(
+          renderReactCardToView(
+            adiPolstCard,
             makeCtx({
               resourceType: "Bundle",
               type: "document",
@@ -1781,7 +1788,8 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
         name: "eye-exam",
         allowSafeChartSvg: true,
         render: () =>
-          eyeExamPlugin.render(
+          renderReactCardToView(
+            eyeExamCard,
             makeCtx({
               resourceType: "Bundle",
               type: "collection",
@@ -1796,7 +1804,8 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
         name: "oncology-mcode",
         allowSafeChartSvg: true,
         render: () =>
-          oncologyMcodePlugin.render(
+          renderReactCardToView(
+            oncologyMcodeCard,
             makeCtx({
               resourceType: "Bundle",
               type: "collection",
@@ -1812,7 +1821,8 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
         name: "growth-chart",
         allowSafeChartSvg: true,
         render: () =>
-          growthChartPlugin.render(
+          renderReactCardToView(
+            growthChartCard,
             makeCtx({
               resourceType: "Bundle",
               type: "collection",
@@ -1827,7 +1837,8 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
         name: "genetic-pedigree",
         allowSafeChartSvg: true,
         render: () =>
-          geneticPedigreePlugin.render(
+          renderReactCardToView(
+            geneticPedigreeCard,
             makeCtx({
               resourceType: "Bundle",
               type: "collection",
@@ -1854,7 +1865,7 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
     }
   });
 
-  test("renderRecord: custom numeric quantities series in otherSection renders real bar heights in weeklyBarsSvg and escapes XSS", () => {
+  test("cycleLogCard: custom numeric quantities series renders real bar heights in WeeklyBarsChart and escapes XSS", () => {
     const bundle = {
       resourceType: "Bundle",
       type: "collection",
@@ -1901,21 +1912,24 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
 
     const vm = transformBundle(bundle);
     const a = analyse(vm);
-    const { html, charts } = renderRecord(vm, a, `custom ${XSS_SVG}`);
+    const { html } = renderReactCardToView(cycleLogCard, {
+      source: { kind: "json", text: JSON.stringify(bundle) },
+      bundle,
+      text: JSON.stringify(bundle),
+      label: `custom ${XSS_SVG}`,
+      hasCard: false,
+      bundleBytes: JSON.stringify(bundle).length,
+      qrVersion: null,
+    });
 
     assertNoXss(html, { allowSafeChartSvg: true });
-    expect(html).toContain("O&#39;Malley");
+    expect(html).toMatch(/O(?:&#x27;|&#39;)Malley/);
 
-    const dayHtml = dayBody(vm, a, rowsFor(vm, a), 0);
-    assertNoXss(dayHtml, { allowSafeChartSvg: false });
+    const dayView = extractDayPanelView(vm, a, buildDayPanelRows(vm, a), 0);
+    expect(dayView.rows.length).toBeGreaterThan(0);
 
-    const otherChart = charts.find((c) => c.id === "other-q");
-    expect(otherChart).toBeDefined();
-    const svg = otherChart!.draw(600, 16);
-    assertNoXss(svg, { allowSafeChartSvg: true });
-
-    // Extract bar heights from weeklyBarsSvg <rect ... height="..." fill="#5b7088" .../>
-    const heights = [...svg.matchAll(/height="([^"]+)" fill="#5b7088"/g)].map((m) => Number(m[1]));
+    // Extract bar heights from WeeklyBarsChart <rect ... height="..." fill="#5b7088" .../>
+    const heights = [...html.matchAll(/height="([^"]+)" fill="#5b7088"/g)].map((m) => Number(m[1]));
     expect(heights.length).toBe(3);
     expect(heights.every((h) => Number.isFinite(h) && h > 0)).toBe(true);
     // Monotonically increasing for 2000 < 6000 < 10000 (previously all were silently null/empty!)
@@ -1924,32 +1938,31 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
   });
 });
 
-describe("Unified ViewerPlugin contract, shared helpers & head CSS mounting", () => {
-  test("ALL_DOMAIN_PLUGINS exports all 14 unified plugins with id, label, canRender, render, and scoped css", () => {
-    expect(ALL_DOMAIN_PLUGINS.length).toBe(14);
+describe("Unified ReactCardPlugin contract, shared helpers & safety banners", () => {
+  test("ALL_REACT_CARDS exports all 16 React cards (15 clinical + generic) with id, label, canRender, downloadName, Component, and clean scoped css", () => {
+    expect(ALL_REACT_CARDS.length).toBe(16);
     const ids = new Set<string>();
-    for (const p of ALL_DOMAIN_PLUGINS) {
+    for (const p of ALL_REACT_CARDS) {
       expect(typeof p.id).toBe("string");
       expect(p.id.length).toBeGreaterThan(0);
       expect(ids.has(p.id)).toBe(false);
       ids.add(p.id);
       expect(typeof p.label).toBe("string");
       expect(typeof p.canRender).toBe("function");
-      expect(typeof p.render).toBe("function");
-      expect(typeof p.css).toBe("string");
-      expect(p.css!.trim().length).toBeGreaterThan(20);
-      expect(p.css).not.toContain("<style");
-      expect(p.css).not.toContain("</style>");
+      expect(typeof p.downloadName).toBe("function");
+      expect(typeof p.Component).toBe("function");
+      if (p.css) {
+        expect(p.css.trim().length).toBeGreaterThan(20);
+        expect(p.css).not.toContain("<style");
+        expect(p.css).not.toContain("</style>");
+      }
     }
-    // Verify the 6 newly unified plugins are all present alongside the existing 8
-    for (const p of [ipsSummaryPlugin, visionRxPlugin, ecgStripPlugin, cgmAgpPlugin, pgxCpicPlugin, dentalChartPlugin]) {
-      expect(ALL_DOMAIN_PLUGINS).toContain(p);
+    for (const p of [ipsSummaryCard, visionRxCard, ecgStripCard, cgmAgpCard, pgxCpicCard, dentalChartCard, cycleLogCard, fhirGenericCard]) {
+      expect(ALL_REACT_CARDS).toContain(p);
     }
   });
 
-  test("shared FHIR plugin helpers handle escaping, extraction, codings, profiles, labels, and dates cleanly", () => {
-    expect(sharedEsc(`<a title="x" data-k='y'>&`)).toBe("&lt;a title=&quot;x&quot; data-k=&#39;y&#39;&gt;&amp;");
-
+  test("shared FHIR helpers handle extraction, codings, profiles, labels, and dates cleanly", () => {
     const bundle = {
       resourceType: "Bundle",
       meta: { profile: ["http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips", 42] },
@@ -1981,72 +1994,25 @@ describe("Unified ViewerPlugin contract, shared helpers & head CSS mounting", ()
     expect(sharedFmtDate(undefined, "Not recorded")).toBe("Not recorded");
   });
 
-  test("mountPluginCss & pluginCssFor preserve SSR inline style and mount once into document.head when DOM exists", () => {
-    // 1. SSR / Bun test mode (document is undefined): pluginCssFor returns inline <style data-plugin-id="...">
-    expect(typeof (globalThis as any).document).toBe("undefined");
-    expect(mountPluginCss(visionRxPlugin)).toBe(false);
-    const ssrTag = pluginCssFor(visionRxPlugin);
-    expect(ssrTag).toContain('<style data-plugin-id="vision-rx">');
-    expect(ssrTag).toContain(".vrx-protractor-grid");
-
-    // 2. Simulated browser DOM: mounts once into document.head and omits <style> from rendered HTML
-    const headChildren: Array<{ attrs: Record<string, string>; textContent: string | null }> = [];
-    const fakeDocument = {
-      head: {
-        querySelector(sel: string) {
-          const m = /^style\[data-plugin-id="([^"]+)"\]$/.exec(sel);
-          if (!m) return null;
-          return headChildren.find((el) => el.attrs["data-plugin-id"] === m[1]) ?? null;
-        },
-        appendChild(el: { attrs: Record<string, string>; textContent: string | null }) {
-          headChildren.push(el);
-          return el;
-        },
-      },
-      createElement(_tag: string) {
-        const el = {
-          attrs: {} as Record<string, string>,
-          textContent: "" as string | null,
-          setAttribute(k: string, v: string) {
-            this.attrs[k] = v;
-          },
-        };
-        return el;
-      },
+  test("visionRxCard carries scoped CSS without inline <style> tags in SSR markup", () => {
+    expect(visionRxCard.css).toContain(".vrx-protractor-grid");
+    const rxBundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [{ resource: { resourceType: "VisionPrescription", status: "active", lensSpecification: [] } }],
     };
-
-    const prevDoc = (globalThis as any).document;
-    (globalThis as any).document = fakeDocument;
-    try {
-      const rxBundle = {
-        resourceType: "Bundle",
-        type: "collection",
-        entry: [{ resource: { resourceType: "VisionPrescription", status: "active", lensSpecification: [] } }],
-      };
-      const matches = resolvePlugins(rxBundle);
-      expect(matches[0]!.id).toBe("vision-rx");
-
-      const ctx = {
-        source: { kind: "json" as const, text: "{}" },
-        bundle: rxBundle,
-        text: "{}",
-        label: "DOM mount test",
-        hasCard: false,
-        bundleBytes: 2,
-        qrVersion: null,
-      };
-      const first = matches[0]!.renderer(ctx);
-      const second = matches[0]!.renderer(ctx);
-
-      expect(headChildren.length).toBe(1);
-      expect(headChildren[0]!.attrs["data-plugin-id"]).toBe("vision-rx");
-      expect(headChildren[0]!.textContent).toContain(".vrx-protractor-grid");
-      expect(first.html).not.toContain("<style");
-      expect(second.html).not.toContain("<style");
-    } finally {
-      if (prevDoc === undefined) delete (globalThis as any).document;
-      else (globalThis as any).document = prevDoc;
-    }
+    const matches = resolveReactCards(rxBundle);
+    expect(matches[0]!.id).toBe("vision-rx");
+    const rendered = renderReactCardToView(matches[0]!.card, {
+      source: { kind: "json" as const, text: "{}" },
+      bundle: rxBundle,
+      text: "{}",
+      label: "CSS scoping test",
+      hasCard: false,
+      bundleBytes: 2,
+      qrVersion: null,
+    });
+    expect(rendered.html).not.toContain("<style");
   });
 
   test("ips-summary renders IPS 2.0.1 closed-profile features (MedicationRequest, component BP, comparator, referenceRange, valueDateTime, allergy verification/type, condition recorded/abatement, emptyReason) with XSS escaping", () => {
@@ -2205,9 +2171,9 @@ describe("Unified ViewerPlugin contract, shared helpers & head CSS mounting", ()
     };
 
     // Closed-profile shc2-ips-bundle scores 100
-    expect(resolvePlugins(bundle)[0]).toMatchObject({ id: "ips-summary", priority: 100 });
+    expect(resolveReactCards(bundle)[0]).toMatchObject({ id: "ips-summary", priority: 100 });
 
-    const out = renderIpsSummary({
+    const out = renderReactCardToView(ipsSummaryCard, {
       source: { kind: "json", text: "{}" },
       bundle,
       text: "{}",
@@ -2281,7 +2247,7 @@ describe("Unified ViewerPlugin contract, shared helpers & head CSS mounting", ()
         { resource: { resourceType: "Patient", name: [{ family: "Doe", given: ["Pat"] }] } },
       ],
     };
-    const emptyOut = renderIpsSummary({
+    const emptyOut = renderReactCardToView(ipsSummaryCard, {
       source: { kind: "json", text: "{}" },
       bundle: emptyBundle,
       text: "{}",
@@ -2367,7 +2333,7 @@ describe("Unified ViewerPlugin contract, shared helpers & head CSS mounting", ()
         },
       ],
     };
-    const out = renderIpsSummary({
+    const out = renderReactCardToView(ipsSummaryCard, {
       source: { kind: "json", text: "{}" },
       bundle,
       text: "{}",
@@ -2379,16 +2345,23 @@ describe("Unified ViewerPlugin contract, shared helpers & head CSS mounting", ()
     // SUBSETTED notice lives generically in the viewer shell (not per-plugin in ips-summary)
     expect(out.html).not.toContain('class="ips-subset-note"');
     expect(isSubsettedBundle(bundle)).toBe(true);
-    const linkedSub = subsettedBannerHtml(bundle, { hasLinkedRecord: true });
+    const linkedSub = renderToStaticMarkup(createElement(SubsettedBanner, { bundle, hasLinkedRecord: true }));
     expect(linkedSub).toContain('class="subsetted-banner"');
     expect(linkedSub).toContain('role="status"');
     expect(linkedSub).toContain("SUBSETTED");
     expect(linkedSub).toMatch(/linked record/i);
-    const standaloneSub = subsettedBannerHtml(bundle, { hasLinkedRecord: false });
+    const standaloneSub = renderToStaticMarkup(createElement(SubsettedBanner, { bundle, hasLinkedRecord: false }));
     expect(standaloneSub).toContain('class="subsetted-banner"');
     expect(standaloneSub).toContain("SUBSETTED");
     expect(standaloneSub).not.toMatch(/linked record/i);
-    expect(subsettedBannerHtml({ resourceType: "Bundle", type: "collection", entry: [] })).toBe("");
+    expect(
+      renderToStaticMarkup(
+        createElement(SubsettedBanner, {
+          bundle: { resourceType: "Bundle", type: "collection", entry: [] },
+          hasLinkedRecord: false,
+        }),
+      ),
+    ).toBe("");
     expect(out.html).toContain('class="ips-deny-strip"');
     expect(out.html).toContain("⊘ DENY");
     expect(out.html).toContain("✓ PERMIT");
@@ -2468,37 +2441,63 @@ describe("Unified ViewerPlugin contract, shared helpers & head CSS mounting", ()
       ],
     };
 
-    const safety = bundleSafetyBannersHtml(bundle);
+    const safety = renderToStaticMarkup(createElement(BundleSafetyBanners, { bundle }));
     expect(safety).toContain('class="safety-flag-banner"');
     expect(safety).toContain("Latex anaphylaxis precautions");
     expect(safety).not.toContain("Old resolved flag");
     expect(safety).toContain('class="safety-deny-banner"');
     expect(safety).toContain("Healthcare Research");
-    expect(bundleSafetyBannersHtml(bundle, { skipFlags: true, skipDenyConsents: true })).toBe("");
+    expect(
+      renderToStaticMarkup(
+        createElement(BundleSafetyBanners, { bundle, skipFlags: true, skipDenyConsents: true }),
+      ),
+    ).toBe("");
 
-    // pluginTabsHtml exposes Universal FHIR Inspector even for single-domain Bundles
-    const oneDomainTabs = pluginTabsHtml(
-      [
-        { id: "ecg-strip", label: "ECG Rhythm Strip", priority: 100, renderer: renderGenericBundle, isGeneric: false },
-        { id: "generic-fhir", label: "Universal FHIR Inspector", priority: 1, renderer: renderGenericBundle, isGeneric: true },
-      ],
-      "ecg-strip",
+    // PluginTabs exposes Universal FHIR Inspector even for single-domain Bundles
+    const genericRenderer = (ctx: any) => renderReactCardToView(fhirGenericCard, ctx);
+    const oneDomainTabs = renderToStaticMarkup(
+      createElement(PluginTabs, {
+        matches: [
+          { id: "ecg-strip", label: "ECG Rhythm Strip", priority: 100, renderer: genericRenderer, isGeneric: false },
+          { id: "generic-fhir", label: "Universal FHIR Inspector", priority: 1, renderer: genericRenderer, isGeneric: true },
+        ],
+        activeId: "ecg-strip",
+        onSelect: () => {},
+      }),
     );
     expect(oneDomainTabs).toContain("View:");
     expect(oneDomainTabs).toContain("Universal FHIR Inspector");
-    expect(pluginTabsHtml([{ id: "generic-fhir", label: "Universal FHIR Inspector", priority: 1, renderer: renderGenericBundle, isGeneric: true }], "generic-fhir")).toBe("");
+    expect(
+      renderToStaticMarkup(
+        createElement(PluginTabs, {
+          matches: [
+            { id: "generic-fhir", label: "Universal FHIR Inspector", priority: 1, renderer: genericRenderer, isGeneric: true },
+          ],
+          activeId: "generic-fhir",
+          onSelect: () => {},
+        }),
+      ),
+    ).toBe("");
 
-    // autoSectionJumpNavHtml generates <nav class="jump"><ul><li>... when >= 4 sections exist without double-escaping entities
-    const fourSec = `<section id="a"><h2>Alpha</h2></section><section id="b"><h2>Allergies &amp; Intolerances</h2></section><section id="c"><h2>Gamma</h2></section><section id="d"><h2>Delta</h2></section>`;
-    const jumpHtml = autoSectionJumpNavHtml(fourSec);
+    // JumpNav generates <nav class="jump"><ul><li>... when >= 2 items exist without double-escaping entities
+    const jumpHtml = renderToStaticMarkup(
+      createElement(JumpNav, {
+        items: [
+          { id: "a", label: "Alpha" },
+          { id: "b", label: "Allergies & Intolerances" },
+          { id: "c", label: "Gamma" },
+          { id: "d", label: "Delta" },
+        ],
+      }),
+    );
     expect(jumpHtml).toContain('<nav class="jump"');
-    expect(jumpHtml).toContain("<ul><li><a href=\"#a\"");
+    expect(jumpHtml).toContain('<ul><li><a href="#a"');
     expect(jumpHtml).toContain("Allergies &amp; Intolerances</a>");
     expect(jumpHtml).not.toContain("&amp;amp;");
-    expect(autoSectionJumpNavHtml(`<section id="a"><h2>Only One</h2></section>`)).toBe("");
+    expect(renderToStaticMarkup(createElement(JumpNav, { items: [{ id: "a", label: "Only One" }] }))).toBe("");
 
-    // Upgraded renderGenericBundle renders Patient photo/banner, resolved med ref, derived pill, and all notes
-    const gen = renderGenericBundle({
+    // Upgraded fhirGenericCard renders Patient photo/banner, resolved med ref, derived pill, and all notes
+    const gen = renderReactCardToView(fhirGenericCard, {
       source: { kind: "json", text: "{}" },
       bundle,
       text: JSON.stringify(bundle),

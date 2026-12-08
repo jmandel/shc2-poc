@@ -15,7 +15,8 @@ import {
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
-import { insuranceCardPlugin, scoreInsuranceCard } from "../../viewer/src/plugins/insurance-card.ts";
+import { insuranceCard, renderReactCardToView } from "../../web/components/cards/index.ts";
+import { scoreInsuranceCard } from "../../web/core/viewer/view-models/insurance-card.ts";
 import {
   buildInsuranceCardContents,
   type BuiltinPlanType,
@@ -674,11 +675,12 @@ describe("viewer plugin C4DIC rendering & XSS/URL safety invariants", () => {
     });
     for (const s of SAMPLES) {
       expect(scoreInsuranceCard(s.contents.bundle)).toBe(100);
-      const rendered = insuranceCardPlugin.render(mkCtx(s.contents.bundle, s.id, 256, 12));
+      const rendered = renderReactCardToView(insuranceCard, mkCtx(s.contents.bundle, s.id, 256, 12));
       expect(rendered.html).toContain("Health Insurance Card");
       expect(rendered.html).not.toContain("<script");
     }
-    const fullRender = insuranceCardPlugin.render(
+    const fullRender = renderReactCardToView(
+      insuranceCard,
       mkCtx(SAMPLES.find((s) => s.id === "family-ppo-full")!.contents.bundle, "family-ppo-full", 589, 17),
     );
     expect(fullRender.html).toContain("OptumRx");
@@ -686,7 +688,8 @@ describe("viewer plugin C4DIC rendering & XSS/URL safety invariants", () => {
     expect(fullRender.html).toContain("https://members.bluepeak.example.org");
     expect(fullRender.html).toContain("Annual Deductibles");
 
-    const medRender = insuranceCardPlugin.render(
+    const medRender = renderReactCardToView(
+      insuranceCard,
       mkCtx(SAMPLES.find((s) => s.id === "medicare-advantage-hmo")!.contents.bundle, "medicare-advantage-hmo", 386, 14),
     );
     expect(medRender.html).toContain("Dr. Hannah Lin, MD");
@@ -701,7 +704,7 @@ describe("viewer plugin C4DIC rendering & XSS/URL safety invariants", () => {
         payerWebsite: "https://user:pass@evil.example.org/phish",
       },
     });
-    const rendered = insuranceCardPlugin.render({
+    const rendered = renderReactCardToView(insuranceCard, {
       bundle: evil.bundle,
       label: "xss-test",
       source: { kind: "sample", name: "xss-test" },

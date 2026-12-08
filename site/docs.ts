@@ -14,7 +14,7 @@ import { basename, dirname, join, posix, relative } from "node:path";
 import { EXTENSION_SPECS } from "./extensions.ts";
 import { enhanceCodeBlocks } from "./highlight.ts";
 import { REPO } from "./nav.ts";
-import { esc } from "./layout.ts";
+import { esc } from "./shared/html.ts";
 
 export interface Doc {
   /** Repository path of the Markdown source. */

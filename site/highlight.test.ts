@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createElement } from "react";
 import { codeBlock, detectLanguage, enhanceCodeBlocks, highlightCode, unescapeHtml } from "./highlight.ts";
-import { page } from "./layout.ts";
+import { renderStaticPageHtml } from "../web/components/SiteLayout.tsx";
 import { checkSpecRetiredTerms, retiredTerms } from "./shared/terms.ts";
 
 /** Extract plain textContent from highlighted HTML by stripping tags and unescaping entities. */
@@ -293,22 +294,22 @@ describe("codeBlock & layout integration", () => {
     expect(noCopy).not.toContain("code-copy");
   });
 
-  test("layout.page emits copy script only on pages with code-copy buttons", () => {
-    const withCode = page({
+  test("renderStaticPageHtml emits copy script only on pages with code-copy buttons", () => {
+    const withCode = renderStaticPageHtml({
       title: "With code",
       description: "desc",
       current: "build",
       root: "../",
-      body: codeBlock(`const a = 1;`, "js"),
+      children: createElement("div", { dangerouslySetInnerHTML: { __html: codeBlock(`const a = 1;`, "js") } }),
     });
     expect(withCode).toContain("navigator.clipboard");
 
-    const withoutCode = page({
+    const withoutCode = renderStaticPageHtml({
       title: "No code",
       description: "desc",
       current: "home",
       root: "",
-      body: "<p>Hello</p>",
+      children: createElement("p", null, "Hello"),
     });
     expect(withoutCode).not.toContain("navigator.clipboard");
   });

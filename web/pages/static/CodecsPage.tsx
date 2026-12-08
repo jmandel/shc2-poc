@@ -1,0 +1,2234 @@
+/**
+ * CodecsPage.tsx — declarative React 19 SSR pages for the platform Codec Directory (/codecs/)
+ * and uniform per-codec hub pages (/codecs/raw-json/, /codecs/fhir-generic/, /codecs/cycle-log/,
+ * and all other hash-addressed domain codecs).
+ */
+import { createElement, Fragment, type ReactNode } from "react";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { renderToStaticMarkup } from "react-dom/server";
+import { REPO, renderStaticPageHtml } from "../../components/SiteLayout.tsx";
+import { enhanceCodeBlocks } from "../../../site/highlight.ts";
+import { PAGE_NAMES, qrVersionText, TERMS } from "../../../site/shared/terms.ts";
+import { capacity } from "../../../site/shared/qrfit.ts";
+import { CHECK_BYTES } from "../../../src/card.ts";
+import { toLinkText } from "../../../src/transport.ts";
+import type { BudgetStep } from "../../../src/budget.ts";
+import { slugify, type Doc } from "../../../site/docs.ts";
+import type { PersonaRow } from "./HomePage.tsx";
+import type { SignedSampleCard } from "../../../site/demo-issuer.ts";
+import {
+  getMeasuredSamples,
+  loadCodecManifest,
+  loadMeasurements,
+  measureFhirGenericSamples,
+  REPO_ROOT,
+  type CodecManifest,
+  type FhirGenericSampleRow,
+  type MeasuredExtensionCodec,
+  type MeasurementsFile,
+  type MeasurementSample,
+} from "../../../tools/codec-catalog.ts";
+
+export {
+  loadCodecManifest,
+  loadMeasurements,
+  measureFhirGenericSamples,
+  type CodecManifest,
+  type FhirGenericSampleRow,
+  type MeasurementsFile,
+  type MeasurementSample,
+};
+
+export type CodecManifestJson = CodecManifest;
+
+const num = new Intl.NumberFormat("en-US");
+const HERO = "copper-iud";
+const WORDS = [
+  "No",
+  "One",
+  "Two",
+  "Three",
+  "Four",
+  "Five",
+  "Six",
+  "Seven",
+  "Eight",
+  "Nine",
+  "Ten",
+  "Eleven",
+  "Twelve",
+  "Thirteen",
+  "Fourteen",
+  "Fifteen",
+  "Sixteen",
+  "Seventeen",
+  "Eighteen",
+  "Nineteen",
+  "Twenty",
+];
+const words = (n: number) => WORDS[n] ?? String(n);
+const listJoin = (xs: string[]) =>
+  xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
+const qrText = (v: number | null) => (v ? `Version ${v}` : "none");
+
+function hasFshProfiles(name: string): boolean {
+  return existsSync(join(REPO_ROOT, "codecs", name, "profiles", "profiles.json"));
+}
+
+export type CodecTabId =
+  | "overview"
+  | "model"
+  | "format"
+  | "mapping"
+  | "examples"
+  | "tools"
+  | "profiles"
+  | "notes";
+
+/**
+ * Uniform top tab bar rendered on every codec hub (/codecs/<name>/) and its sub-pages
+ * (/codecs/<name>/{format,mapping,profiles,notes}/).
+ * `base` is "" on the hub page itself and "../" on direct sub-pages.
+ */
+export function CodecTabs({
+  name,
+  active,
+  base,
+}: {
+  name: string;
+  active: CodecTabId;
+  base: string;
+}) {
+  const isCycleLog = name === "cycle-log";
+  const hasClosedProfiles = isCycleLog || hasFshProfiles(name);
+  const examplesAnchor = isCycleLog
+    ? "#sample-files"
+    : name === "fhir-generic"
+      ? "#benchmarks"
+      : "#samples";
+  const tabs: { id: CodecTabId; label: string; href: string }[] = [
+    { id: "overview", label: "Overview", href: base || "./" },
+    { id: "model", label: "Model", href: `${base}model.d.ts.txt` },
+    { id: "format", label: "Format", href: `${base}format/` },
+    { id: "mapping", label: "FHIR Mapping", href: `${base}mapping/` },
+    { id: "examples", label: "Examples", href: `${base}${examplesAnchor}` },
+  ];
+  if (isCycleLog) {
+    tabs.push(
+      { id: "tools", label: "Tools", href: `${base}#tools` },
+      { id: "profiles", label: "Profiles", href: `${base}profiles/` },
+      { id: "notes", label: "Notes", href: `${base}notes/` },
+    );
+  } else if (hasClosedProfiles) {
+    tabs.push({ id: "profiles", label: "Profiles", href: `${base}profiles/` });
+  }
+  return (
+    <nav className="codec-tabs" aria-label={`${name} sections`}>
+      {tabs.map((t) => (
+        <a key={t.id} href={t.href} aria-current={t.id === active ? "page" : undefined}>
+          {t.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+export function codecTabs(opts: { name: string; active: CodecTabId; base: string }): string {
+  return renderToStaticMarkup(<CodecTabs {...opts} />);
+}
+
+export interface PublishedCodecEntry {
+  id: number;
+  name: string;
+  sha256: string;
+  bytes: number;
+  summary: string;
+  module: string;
+  moduleBySha256: string;
+  documents: string;
+  canonical: boolean;
+}
+
+export interface HashAddressedCodecEntry {
+  name: string;
+  title: string;
+  paradigm: string;
+  sha256: string;
+  bytes: number;
+  summary: string;
+  moduleBySha256: string;
+  documents: string;
+  canonical: boolean;
+}
+
+const decodeEntities = (s: string) =>
+  s
+    .replace(/<[^>]+>/g, "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+
+function anchorOpenTag(href: string): string {
+  return renderToStaticMarkup(<a href={href} />).replace(/><\/a>$/, "");
+}
+
+/**
+ * Render a codec's README.md for embedding inside its hub page (/codecs/<name>/).
+ * Strips the leading h1, shifts remaining headings down by one level, rewrites relative links
+ * to published site URLs or GitHub, and wraps tables in accessible scrolling containers.
+ */
+export function renderCodecReadme(
+  md: string,
+  opts: { name: string; localFiles?: string[]; wasmHref?: string },
+): string {
+  const { name, localFiles = [], wasmHref } = opts;
+  const localSet = new Set(localFiles);
+  let html: string = Bun.markdown.html(md);
+
+  html = html.replace(/<h1(?:\s[^>]*)?>[\s\S]*?<\/h1>\s*/, "");
+
+  const seenIds = new Map<string, number>();
+  html = html.replace(/<h([2-6])>([\s\S]*?)<\/h\1>/g, (_m, lvlStr: string, inner: string) => {
+    const lvl = Math.min(6, Number(lvlStr) + 1);
+    const base = `spec-${slugify(decodeEntities(inner)) || "section"}`;
+    const n = seenIds.get(base) ?? 0;
+    seenIds.set(base, n + 1);
+    const id = n ? `${base}-${n}` : base;
+    return renderToStaticMarkup(
+      createElement(`h${lvl}`, { id, dangerouslySetInnerHTML: { __html: inner } }),
+    );
+  });
+
+  const blocks: string[] = [];
+  html = html.replace(/<pre>[\s\S]*?<\/pre>/g, (m) => `\u0000${blocks.push(m) - 1}\u0000`);
+
+  html = html.replace(/<a href="([^"]+)"/g, (m, rawHref: string) => {
+    const href = rawHref.replace(/&amp;/g, "&");
+    if (/^[a-z]+:|^#|^\//i.test(href)) return m;
+    const [rawPath, frag] = href.split("#") as [string, string | undefined];
+    const clean = rawPath.replace(/^\.\//, "");
+    const suffix = frag ? `#${frag}` : "";
+    if (!clean) return m;
+    if (clean === "model.d.ts") return anchorOpenTag(`model.d.ts.txt${suffix}`);
+    if (
+      (clean === "budget.ts" || clean === "from-bundle.ts") &&
+      existsSync(join(REPO_ROOT, "codecs", name, clean))
+    ) {
+      return anchorOpenTag(`${clean}.txt${suffix}`);
+    }
+    if (clean === "FORMAT.md") return anchorOpenTag("format/");
+    if (clean === "MAPPING.md") return anchorOpenTag("mapping/");
+    if (clean === "NOTES.md" && name === "cycle-log") return anchorOpenTag("notes/");
+    if ((clean === "profiles/" || clean === "profiles/README.md") && hasFshProfiles(name)) {
+      return anchorOpenTag(`profiles/${suffix}`);
+    }
+    if (clean === "profiles/profiles.json" && hasFshProfiles(name)) {
+      return anchorOpenTag(`profiles/profiles.json${suffix}`);
+    }
+    if (clean === `${name}.wasm`) return anchorOpenTag(`${wasmHref ?? `${name}.wasm`}${suffix}`);
+    if (localSet.has(clean)) return anchorOpenTag(`${clean}${suffix}`);
+    const specMatch = /^(?:\.\.\/)+spec\/([a-z0-9-]+)\.md$/.exec(clean);
+    if (specMatch) return anchorOpenTag(`../../spec/${specMatch[1]}/`);
+    const docsMatch = /^(?:\.\.\/)+docs\/([a-z0-9-]+)\.md$/.exec(clean);
+    if (docsMatch) {
+      if (docsMatch[1] === "making-a-codec") return anchorOpenTag("../../build/codec/making-a-codec/");
+      if (docsMatch[1] === "model-dts-guide") return anchorOpenTag("../../build/codec/schema-guide/");
+      if (docsMatch[1] === "visualization-guide") {
+        return anchorOpenTag("../../build/codec/visualization-guide/");
+      }
+      return anchorOpenTag(`../../learn/${docsMatch[1]}/`);
+    }
+    if (clean.startsWith("../")) {
+      const resolved = clean.replace(/^(?:\.\.\/)+/, "");
+      return anchorOpenTag(`${REPO}/blob/main/${resolved}${suffix}`);
+    }
+    return anchorOpenTag(`${REPO}/blob/main/codecs/${name}/${clean}${suffix}`);
+  });
+
+  html = html.replace(/\u0000(\d+)\u0000/g, (_m, n) => blocks[Number(n)]!);
+  html = enhanceCodeBlocks(html);
+
+  let heading = `${name} overview`;
+  const seenTables = new Map<string, number>();
+  html = html.replace(
+    /<h[2-6] id="[^"]*">([\s\S]*?)<\/h[2-6]>|<table>[\s\S]*?<\/table>/g,
+    (m, inner: string | undefined) => {
+      if (inner !== undefined) {
+        heading = decodeEntities(inner).trim();
+        return m;
+      }
+      const n = (seenTables.get(heading) ?? 0) + 1;
+      seenTables.set(heading, n);
+      const label = `Table: ${heading}${n > 1 ? ` (${n})` : ""}`;
+      return renderToStaticMarkup(
+        <div
+          className="tablewrap"
+          tabIndex={0}
+          role="region"
+          aria-label={label}
+          dangerouslySetInnerHTML={{ __html: `\n${m}\n` }}
+        />,
+      );
+    },
+  );
+
+  return html;
+}
+
+export function renderExtensionReadme(md: string, ext: MeasuredExtensionCodec): string {
+  return renderCodecReadme(md, { name: ext.name, wasmHref: `../sha256/${ext.sha256}.wasm` });
+}
+
+/** Compact, mobile-friendly WASM module size label (e.g. "6.67 MiB", "51.2 KB", "8,400 B"). */
+export function formatWasmSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+  if (bytes >= 10_000) return `${(bytes / 1000).toFixed(1)} KB`;
+  return `${num.format(bytes)} B`;
+}
+
+function qrRangeText(samples: { qrL: number | null }[]): string {
+  const qs = samples.map((s) => s.qrL).filter((v): v is number => v != null);
+  if (!qs.length) return "—";
+  const lo = Math.min(...qs);
+  const hi = Math.max(...qs);
+  return lo === hi ? qrVersionText(lo, "L") : `Version ${lo}–${hi} (L)`;
+}
+
+function medianMs(name: string): string {
+  const samples = getMeasuredSamples(loadMeasurements(), name);
+  if (!samples.length) return "—";
+  const times = samples.map((s) => s.decodeMs).sort((a, b) => a - b);
+  const mid = times[Math.floor(times.length / 2)]!;
+  return `${mid.toFixed(1)} ms`;
+}
+
+function SignedSampleBadge({ signed }: { signed?: SignedSampleCard }) {
+  if (!signed || signed.authMode === "unsigned") return null;
+  const qr = signed.qrL != null ? ` · ${qrVersionText(signed.qrL, "L")}` : "";
+  const label =
+    signed.authMode === "es384"
+      ? `Signed demo: ES384 · ${num.format(signed.cardBytes)} B${qr}`
+      : `Signed demo: ML-DSA-65 hash-list · ${num.format(signed.cardBytes)} B${qr}`;
+  return (
+    <span className="note" style={{ display: "block", fontWeight: 400 }}>
+      {label}
+    </span>
+  );
+}
+
+interface UnifiedCodecItem {
+  idAttr: string;
+  name: string;
+  title: string;
+  addressBadge: ReactNode;
+  addressCell: ReactNode;
+  paradigm: string;
+  fhirVersion: string;
+  summary: string;
+  wasmBytes: number;
+  sampleCount: number;
+  minCard: number | null;
+  maxCard: number | null;
+  qrRange: string;
+  maxRatio: number | null;
+  sha256: string;
+  wasmHref: string;
+  viewerHref: string;
+}
+
+function CodecTile({ item }: { item: UnifiedCodecItem }) {
+  return (
+    <article className="card-tile" id={item.idAttr}>
+      <h3>
+        <a href={`${item.name}/`}>{item.title}</a> {item.addressBadge}
+      </h3>
+      <p className="note">
+        <code>{item.name}</code> · {item.paradigm} · {item.fhirVersion}
+      </p>
+      <p>{item.summary}</p>
+      <div className="tile-meta">
+        <span title={`${num.format(item.wasmBytes)} B`}>
+          <b>WASM:</b> {formatWasmSize(item.wasmBytes)}
+        </span>
+        <span>
+          <b>Card:</b>{" "}
+          {item.minCard != null && item.maxCard != null
+            ? `${num.format(item.minCard)}–${num.format(item.maxCard)} B`
+            : "—"}
+        </span>
+        <span>
+          <b>Compression:</b> {item.maxRatio != null ? `up to ${num.format(item.maxRatio)}×` : "—"}
+        </span>
+        <span>
+          <b>SHA-256:</b> <code>{item.sha256.slice(0, 12)}…</code>
+        </span>
+      </div>
+      <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
+        <a className="button small primary" href={item.viewerHref}>
+          Try in Viewer
+        </a>{" "}
+        <a className="button small" href={`${item.name}/`}>
+          Overview
+        </a>{" "}
+        <a className="button small" href={`${item.name}/format/`}>
+          Format
+        </a>{" "}
+        <a className="button small" href={item.wasmHref} download={`${item.name}.wasm`}>
+          Download WASM
+        </a>
+      </p>
+    </article>
+  );
+}
+
+function CodecComparisonRow({ item }: { item: UnifiedCodecItem }) {
+  const showProfiles = item.name === "cycle-log" || hasFshProfiles(item.name);
+  return (
+    <tr>
+      <th scope="row">
+        <a href={`${item.name}/`}>
+          <code>{item.name}</code>
+        </a>
+        <span className="note" style={{ display: "block", fontWeight: 400 }}>
+          {item.title}
+        </span>
+      </th>
+      <td data-label="Addressing">{item.addressCell}</td>
+      <td data-label="FHIR">{item.fhirVersion}</td>
+      <td className="n" data-label="WASM size" title={`${num.format(item.wasmBytes)} B`}>
+        {formatWasmSize(item.wasmBytes)}
+      </td>
+      <td className="n" data-label="Samples">
+        {item.sampleCount}
+      </td>
+      <td className="n" data-label="Card bytes">
+        {item.minCard != null && item.maxCard != null
+          ? `${num.format(item.minCard)}–${num.format(item.maxCard)} B`
+          : "—"}
+      </td>
+      <td className="n" data-label="QR L range">
+        {item.qrRange}
+      </td>
+      <td className="n" data-label="Compression">
+        {item.maxRatio != null ? `${num.format(item.maxRatio)}×` : "—"}
+      </td>
+      <td data-label="Docs">
+        <a href={`${item.name}/format/`}>Format</a> · <a href={`${item.name}/mapping/`}>Mapping</a>
+        {showProfiles && (
+          <>
+            {" "}
+            · <a href={`${item.name}/profiles/`}>Profiles</a>
+          </>
+        )}
+      </td>
+      <td data-label="SHA-256">
+        <a href={item.wasmHref} download={`${item.name}.wasm`}>
+          <code>{item.sha256.slice(0, 16)}…</code>
+        </a>
+      </td>
+    </tr>
+  );
+}
+
+/** The platform Codec Directory & Registry (/codecs/). */
+export function codecsDirectoryPage(opts: {
+  note: string;
+  published: PublishedCodecEntry[];
+  fhirGenericSamples?: FhirGenericSampleRow[];
+  cycleLog: HashAddressedCodecEntry;
+  cycleLogRows: PersonaRow[];
+  extensions?: MeasuredExtensionCodec[];
+  signedSamples?: Record<string, SignedSampleCard>;
+}): string {
+  const {
+    note,
+    published,
+    fhirGenericSamples = [],
+    cycleLog,
+    cycleLogRows,
+    extensions = [],
+    signedSamples,
+  } = opts;
+  const measurements = loadMeasurements();
+
+  const registeredItems: UnifiedCodecItem[] = published.map((c) => {
+    const idHex = `0x${c.id.toString(16).padStart(2, "0")}`;
+    const manifest = loadCodecManifest(c.name);
+    const ms = getMeasuredSamples(measurements, c.name);
+    const fgFeatured =
+      c.name === "fhir-generic"
+        ? (fhirGenericSamples.find((s) => s.name === "childhood-immunizations-2020") ??
+          fhirGenericSamples[0])
+        : undefined;
+    const fgFeaturedSigned = fgFeatured
+      ? signedSamples?.[`${c.name}/${fgFeatured.name}`]
+      : undefined;
+    const minCard = ms.length ? Math.min(...ms.map((s) => s.cardBytes)) : null;
+    const maxCard = ms.length ? Math.max(...ms.map((s) => s.cardBytes)) : null;
+    const maxRatio = ms.length ? Math.max(...ms.map((s) => Math.round(s.ratio))) : null;
+    return {
+      idAttr: `codec-${c.id}`,
+      name: c.name,
+      title:
+        c.name === "raw-json"
+          ? "Eternal Raw JSON Pass-Through"
+          : c.name === "fhir-generic"
+            ? "Universal FHIR Bundle"
+            : c.name,
+      addressBadge: (
+        <span className="tag">
+          Registry ID {c.id} · <code>{idHex}</code>
+        </span>
+      ),
+      addressCell: (
+        <>
+          ID {c.id} (<code>{idHex}</code>)
+        </>
+      ),
+      paradigm:
+        c.name === "raw-json"
+          ? "Verbatim UTF-8 JSON (O(1) RAM)"
+          : c.name === "fhir-generic"
+            ? "Pure-Spec Tier-1 engine"
+            : "Registered baseline",
+      fhirVersion: manifest?.fhirVersion ?? "4.0.1",
+      summary: c.summary,
+      wasmBytes: c.bytes,
+      sampleCount: ms.length,
+      minCard,
+      maxCard,
+      qrRange: qrRangeText(ms),
+      maxRatio,
+      sha256: c.sha256,
+      wasmHref: `../${c.module}`,
+      viewerHref: fgFeaturedSigned
+        ? `../view/${toLinkText(fgFeaturedSigned.cardRaw, "#")}`
+        : fgFeatured
+          ? `../view/${fgFeatured.linkHash}`
+          : `${c.name}/`,
+    };
+  });
+
+  const clManifest = loadCodecManifest("cycle-log");
+  const clMinCard = cycleLogRows.length ? Math.min(...cycleLogRows.map((r) => r.cardBytes)) : null;
+  const clMaxCard = cycleLogRows.length ? Math.max(...cycleLogRows.map((r) => r.cardBytes)) : null;
+  const clMaxRatio = cycleLogRows.length
+    ? Math.max(...cycleLogRows.map((r) => Math.round(r.bundleBytes / r.cardBytes)))
+    : null;
+  const clFeatured = cycleLogRows.find((r) => r.name === "copper-iud") ?? cycleLogRows[0];
+
+  const domainItems: UnifiedCodecItem[] = [
+    {
+      idAttr: "ext-cycle-log",
+      name: "cycle-log",
+      title: cycleLog.title,
+      addressBadge: (
+        <span className="tag">
+          Hash-addressed · <code>0x00</code>
+        </span>
+      ),
+      addressCell: (
+        <>
+          <code>0x00</code> · sha256
+        </>
+      ),
+      paradigm: cycleLog.paradigm,
+      fhirVersion: clManifest?.fhirVersion ?? "4.0.1",
+      summary: cycleLog.summary,
+      wasmBytes: cycleLog.bytes,
+      sampleCount: cycleLogRows.length,
+      minCard: clMinCard,
+      maxCard: clMaxCard,
+      qrRange: qrRangeText(cycleLogRows),
+      maxRatio: clMaxRatio,
+      sha256: cycleLog.sha256,
+      wasmHref: `../${cycleLog.moduleBySha256}`,
+      viewerHref: clFeatured ? `../view/#sample=${clFeatured.name}` : "../view/#sample=copper-iud",
+    },
+    ...extensions.map((ext): UnifiedCodecItem => {
+      const manifest = loadCodecManifest(ext.name);
+      const featured = ext.samples.find((s) => s.name === ext.featuredSample) ?? ext.samples[0]!;
+      const featuredSigned = signedSamples?.[`${ext.name}/${featured.name}`];
+      const minCard = Math.min(...ext.samples.map((s) => s.cardBytes));
+      const maxCard = Math.max(...ext.samples.map((s) => s.cardBytes));
+      const maxRatio = Math.max(...ext.samples.map((s) => Math.round(s.bundleBytes / s.cardBytes)));
+      return {
+        idAttr: `ext-${ext.name}`,
+        name: ext.name,
+        title: ext.title,
+        addressBadge: (
+          <span className="tag">
+            Hash-addressed · <code>0x00</code>
+          </span>
+        ),
+        addressCell: (
+          <>
+            <code>0x00</code> · sha256
+          </>
+        ),
+        paradigm: ext.paradigm,
+        fhirVersion: manifest?.fhirVersion ?? "4.0.1",
+        summary: ext.summary,
+        wasmBytes: ext.wasmBytes,
+        sampleCount: ext.samples.length,
+        minCard,
+        maxCard,
+        qrRange: qrRangeText(ext.samples),
+        maxRatio,
+        sha256: ext.sha256,
+        wasmHref: `../${ext.moduleBySha256}`,
+        viewerHref: `../view/${toLinkText(featuredSigned?.cardRaw ?? featured.cardRaw, "#")}`,
+      };
+    }),
+  ];
+
+  const allItems = [...registeredItems, ...domainItems];
+  const domainCount = domainItems.length;
+
+  return renderStaticPageHtml({
+    title: `${PAGE_NAMES.codecs}: SMART Health Cards Lab`,
+    description:
+      "Directory and registry of portable WebAssembly codecs (registered and hash-addressed) for SMART Health Cards Lab QR codes.",
+    current: "codecs",
+    root: "../",
+    mainClass: "docpage",
+    children: (
+      <>
+        <div className="pagehead">
+          <p className="eyebrow">SMART Health Cards Lab · Codec Directory</p>
+          <h1>{PAGE_NAMES.codecs}</h1>
+          <p className="lede">
+            Sandboxed WebAssembly codecs that pack clinical records into scannable QR cards and
+            expand them back into standard FHIR Bundles. Start with <code>raw-json</code> (registry
+            ID 1, zero-dependency UTF-8 pass-through) or <code>fhir-generic</code> (registry ID 2)
+            for any FHIR R4–R6 Bundle, or pick one of the {domainCount} domain codecs below when you
+            need maximum QR compression.
+          </p>
+          <p className="prose">
+            {note} The machine-readable registry lives at{" "}
+            <a href="../registry.json">
+              <code>registry.json</code>
+            </a>{" "}
+            with mandatory SHA-256 pins (<a href="../spec/registry/">registry specification</a>).
+            Specialty domain codecs are referenced directly by their module SHA-256 hash.
+          </p>
+        </div>
+        {"\n"}
+        <section id="directory">
+          <h2>Registered baseline codecs ({published.length})</h2>
+          <div className="card-grid">
+            {registeredItems.map((item) => (
+              <CodecTile key={item.name} item={item} />
+            ))}
+          </div>
+        </section>
+        {"\n"}
+        <section id="hash-addressed">
+          <h2>Hash-addressed domain codecs ({domainCount})</h2>
+          <div className="prose">
+            <p>
+              These {domainCount} domain codecs — including <code>cycle-log</code> and{" "}
+              {extensions.length} clinical specialties — deploy without central registry approval.
+              Each card references its codec by SHA-256 hash (<code>0x00 || sha256</code>), so
+              readers verify the exact WebAssembly bytes before running the decoder in an isolated
+              sandbox.
+            </p>
+          </div>
+          <div className="card-grid">
+            {domainItems.map((item) => (
+              <CodecTile key={item.name} item={item} />
+            ))}
+          </div>
+        </section>
+        {"\n"}
+        <section id="compare">
+          <h2>All {allItems.length} codecs compared</h2>
+          <div
+            className="tablewrap stacks"
+            tabIndex={0}
+            role="region"
+            aria-label="All codecs comparison table"
+          >
+            <table>
+              <thead>
+                <tr>
+                  <th>Codec</th>
+                  <th>Addressing</th>
+                  <th>FHIR</th>
+                  <th className="n">WASM size</th>
+                  <th className="n">Samples</th>
+                  <th className="n">Card bytes</th>
+                  <th className="n">QR L range</th>
+                  <th className="n">Compression</th>
+                  <th>Docs</th>
+                  <th>SHA-256</th>
+                </tr>
+              </thead>
+              <tbody>
+                {allItems.map((item) => (
+                  <CodecComparisonRow key={item.name} item={item} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        {"\n"}
+        <section id="authoring">
+          <h2>Writing or adding a codec</h2>
+          <div className="prose">
+            <p>
+              Every codec runs in a sandboxed, deterministic WebAssembly environment with zero host
+              imports and ships with closed FHIR R4 profiles, TypeScript types (
+              <code>model.d.ts</code>), wire documentation, and checked test vectors. Benchmark your
+              records against <code>fhir-generic</code> first, then follow the{" "}
+              <a href="../build/codec/making-a-codec/">Making a new codec playbook</a>,{" "}
+              <a href="../build/codec/schema-guide/">schema guide</a>, and{" "}
+              <a href="../build/codec/visualization-guide/">visualization guide</a>.
+            </p>
+            <p className="actions">
+              <a className="button primary" href="../build/codec/">
+                Write a codec
+              </a>{" "}
+              <a className="button" href="../profiles/">
+                Closed FHIR profiles
+              </a>{" "}
+              <a className="button" href="../build/codec/making-a-codec/">
+                Making a new codec
+              </a>{" "}
+              <a className="button" href="../spec/codec-abi/">
+                Read Codec ABI
+              </a>{" "}
+              <a className="button" href="../learn/codecs/">
+                How codecs work
+              </a>
+            </p>
+          </div>
+        </section>
+      </>
+    ),
+  });
+}
+
+function OptionalMachineLinks({ name }: { name: string }) {
+  const hasBudget = existsSync(join(REPO_ROOT, "codecs", name, "budget.ts"));
+  const hasFromBundle = existsSync(join(REPO_ROOT, "codecs", name, "from-bundle.ts"));
+  const hasProfiles = hasFshProfiles(name);
+  return (
+    <>
+      {hasBudget && (
+        <>
+          {" "}
+          ·{" "}
+          <a href="budget.ts.txt">
+            <code>budget.ts</code>
+          </a>
+        </>
+      )}
+      {hasFromBundle && (
+        <>
+          {" "}
+          ·{" "}
+          <a href="from-bundle.ts.txt">
+            <code>from-bundle.ts</code>
+          </a>
+        </>
+      )}
+      {hasProfiles && (
+        <>
+          {" "}
+          ·{" "}
+          <a href="profiles/">
+            <code>profiles/</code>
+          </a>{" "}
+          ·{" "}
+          <a href="profiles/profiles.json">
+            <code>profiles.json</code>
+          </a>
+        </>
+      )}
+    </>
+  );
+}
+
+function FromBundleFactRow({ name }: { name: string }) {
+  if (!existsSync(join(REPO_ROOT, "codecs", name, "from-bundle.ts"))) return null;
+  return (
+    <div>
+      <dt>FHIR Bundle projection</dt>
+      <dd>
+        <a href="from-bundle.ts.txt">
+          <code>from-bundle.ts</code>
+        </a>{" "}
+        — optional IG-aware adapter returning{" "}
+        <code>{"{ model, clinicalUnmapped[], structuralIgnored[] }"}</code> (paste a FHIR Bundle in{" "}
+        <a href="../../compose/">Compose</a> to try)
+      </dd>
+    </div>
+  );
+}
+
+function ClosedProfilesFactRow({ name }: { name: string }) {
+  if (!hasFshProfiles(name)) return null;
+  return (
+    <div>
+      <dt>Closed FHIR profiles</dt>
+      <dd>
+        <a href="profiles/">Browse compiled StructureDefinitions, ValueSets &amp; FSH sources</a> ·{" "}
+        <a href="profiles/profiles.json">
+          <code>profiles.json</code>
+        </a>{" "}
+        · <a href="../../profiles/">All closed profiles</a>
+      </dd>
+    </div>
+  );
+}
+
+export async function loadCodecBudgetSteps(
+  name: string,
+): Promise<readonly BudgetStep<unknown>[] | null> {
+  const p = join(REPO_ROOT, "codecs", name, "budget.ts");
+  if (!existsSync(p)) return null;
+  const mod = (await import(pathToFileURL(p).href)) as {
+    BUDGET_STEPS?: readonly BudgetStep<unknown>[];
+  };
+  return Array.isArray(mod.BUDGET_STEPS) && mod.BUDGET_STEPS.length > 0 ? mod.BUDGET_STEPS : null;
+}
+
+function lossKindPillLabel(step: BudgetStep<unknown>): string {
+  if (step.lossKind === "lossless-semantic") return "Lossless";
+  if (step.lossKind === "omission-only") {
+    return step.id.includes("note") ? "Drop notes" : "Filter / trim";
+  }
+  if (step.lossKind === "coarsening") return "Reduce detail";
+  return "Link offload";
+}
+
+function CodecBudgetDetails({
+  name,
+  steps,
+}: {
+  name: string;
+  steps: readonly BudgetStep<unknown>[] | null;
+}) {
+  if (!steps?.length) return null;
+  const seenKinds = new Set<string>();
+  for (const s of steps) seenKinds.add(lossKindPillLabel(s));
+  const distinctLossKinds = [...seenKinds].join(", ");
+  return (
+    <details className="codec-budget-details">
+      <summary>
+        QR size trimming (<code>fitToBudget</code>) — {steps.length} ordered{" "}
+        {steps.length === 1 ? "step" : "steps"} ({distinctLossKinds})
+      </summary>
+      <div className="codec-budget-body">
+        <p className="note">
+          <a href={`../../compose/?codec=${name}`}>Try interactively in Card Composer →</a> ·
+          Source:{" "}
+          <a href="budget.ts.txt">
+            <code>budget.ts</code>
+          </a>
+        </p>
+        <div
+          className="tablewrap"
+          tabIndex={0}
+          role="region"
+          aria-label={`${name} QR size trimming steps`}
+        >
+          <table className="codec-budget-table">
+            <thead>
+              <tr>
+                <th>Step</th>
+                <th>Effect</th>
+                <th>What it does</th>
+              </tr>
+            </thead>
+            <tbody>
+              {steps.map((step) => (
+                <tr key={step.id}>
+                  <th scope="row">
+                    {step.label}
+                    <span className="note" style={{ display: "block", fontWeight: 400 }}>
+                      <code>{step.id}</code>
+                    </span>
+                  </th>
+                  <td>
+                    <span className="budget-pills">
+                      <span className="tag">{lossKindPillLabel(step)}</span>
+                      {step.setsSubsetted && (
+                        <>
+                          {" "}
+                          <span className="tag budget-subsetted">SUBSETTED</span>
+                        </>
+                      )}
+                    </span>
+                  </td>
+                  <td>{step.description}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+  );
+}
+
+function ExportsCodeList({ exportsList }: { exportsList: string[] }) {
+  return (
+    <>
+      {exportsList.map((e, i) => (
+        <Fragment key={e}>
+          {i > 0 && ", "}
+          <code>{e}</code>
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+/** Per-codec hub page for a hash-addressed domain codec (/codecs/<name>/). */
+export async function extensionCodecHubPage(opts: {
+  ext: MeasuredExtensionCodec;
+  readmeHtml: string;
+  signedSamples?: Record<string, SignedSampleCard>;
+}): Promise<string> {
+  const { ext, readmeHtml, signedSamples } = opts;
+  const manifest = loadCodecManifest(ext.name);
+  const budgetSteps = await loadCodecBudgetSteps(ext.name);
+  const featured = ext.samples.find((s) => s.name === ext.featuredSample) ?? ext.samples[0]!;
+  const signedFor = (sampleName: string) => signedSamples?.[`${ext.name}/${sampleName}`];
+  const featuredCardRaw = signedFor(featured.name)?.cardRaw ?? featured.cardRaw;
+  const minCard = Math.min(...ext.samples.map((s) => s.cardBytes));
+  const maxCard = Math.max(...ext.samples.map((s) => s.cardBytes));
+  const maxRatio = Math.max(...ext.samples.map((s) => Math.round(s.bundleBytes / s.cardBytes)));
+  const qrLs = ext.samples.map((s) => s.qrL).filter((v): v is number => v != null);
+  const bestQrL = qrLs.length ? Math.min(...qrLs) : null;
+  const worstQrL = qrLs.length ? Math.max(...qrLs) : null;
+
+  const memPages = manifest?.declaredMaxMemoryPages;
+  const memLabel =
+    memPages != null ? `${memPages} pages (${Math.round((memPages * 64) / 1024)} MiB)` : "bounded";
+  const wasmHref = `../sha256/${ext.sha256}.wasm`;
+
+  return renderStaticPageHtml({
+    title: `${ext.name} (${ext.title}): SMART Health Cards Lab`,
+    description: ext.summary,
+    current: "codecs",
+    root: "../../",
+    mainClass: "docpage",
+    children: (
+      <>
+        <nav className="crumbs" aria-label="Breadcrumb">
+          <ol>
+            <li>
+              <a href="../">{PAGE_NAMES.codecs}</a>
+            </li>
+            <li aria-current="page">{ext.name}</li>
+          </ol>
+        </nav>
+        <CodecTabs name={ext.name} active="overview" base="" />
+
+        <div className="pagehead">
+          <div className="codec-head-tags">
+            <span className="tag">
+              Hash-addressed · <code>0x00</code>
+            </span>
+            <span className="tag">{manifest?.canonical ? "Canonical" : "Non-canonical"}</span>
+            <span className="tag">
+              FHIR {manifest?.fhirVersion ?? "4.0.1"} · {manifest?.bundleType ?? "collection"}
+            </span>
+            <span className="tag">{ext.imports} WASM imports · 0 floats</span>
+          </div>
+          <h1>{ext.title}</h1>
+          <p className="lede">{ext.summary}</p>
+          <div className="kpi-strip">
+            <div className="kpi-tile">
+              <span className="k">WASM module</span>
+              <span className="v" title={`${num.format(ext.wasmBytes)} bytes`}>
+                {formatWasmSize(ext.wasmBytes)}
+              </span>
+              <span className="d">
+                {manifest ? `${formatWasmSize(manifest.brotliBytes)} brotli · ` : ""}
+                <a href={wasmHref} download={`${ext.name}.wasm`}>
+                  {ext.name}.wasm
+                </a>
+              </span>
+            </div>
+            <div className="kpi-tile">
+              <span className="k">Card sizes</span>
+              <span className="v">
+                {num.format(minCard)}–{num.format(maxCard)} B
+              </span>
+              <span className="d">
+                across {ext.samples.length} {TERMS.samples}
+              </span>
+            </div>
+            <div className="kpi-tile">
+              <span className="k">Peak compression</span>
+              <span className="v">{num.format(maxRatio)}×</span>
+              <span className="d">median decode {medianMs(ext.name)}</span>
+            </div>
+            <div className="kpi-tile">
+              <span className="k">Best QR version</span>
+              <span className="v">{bestQrL != null ? qrVersionText(bestQrL, "L") : "—"}</span>
+              <span className="d">
+                {worstQrL != null && worstQrL !== bestQrL
+                  ? `up to ${qrVersionText(worstQrL, "L")}`
+                  : "error correction level L"}
+              </span>
+            </div>
+          </div>
+          <p className="actions">
+            <a className="button primary" href={`../../view/${toLinkText(featuredCardRaw, "#")}`}>
+              Try live in Viewer ({featured.name})
+            </a>{" "}
+            <a className="button" href={`../../compose/?codec=${ext.name}`}>
+              Open in Compose
+            </a>{" "}
+            <a className="button" href="format/">
+              Wire format
+            </a>{" "}
+            <a className="button" href="mapping/">
+              FHIR mapping
+            </a>
+          </p>
+          <p className="note">Quick launch any {TERMS.sample} in the viewer:</p>
+          <p className="actions" style={{ marginTop: "var(--space-2)" }}>
+            {ext.samples.map((s, idx) => {
+              const linkCardRaw = signedFor(s.name)?.cardRaw ?? s.cardRaw;
+              return (
+                <Fragment key={s.name}>
+                  {idx > 0 && " "}
+                  <a
+                    className={`button small${s.name === featured.name ? " primary" : ""}`}
+                    href={`../../view/${toLinkText(linkCardRaw, "#")}`}
+                  >
+                    {s.name}
+                  </a>
+                </Fragment>
+              );
+            })}
+          </p>
+          <dl className="facts">
+            <div>
+              <dt>Card reference</dt>
+              <dd>
+                Hash-addressed (<code>0x00</code> + 32-byte module SHA-256; 35 B total framing
+                including 2-byte integrity check)
+              </dd>
+            </div>
+            <div>
+              <dt>SHA-256</dt>
+              <dd>
+                <code>{ext.sha256}</code> (
+                <a href={wasmHref} download={`${ext.name}.wasm`}>
+                  download by hash
+                </a>
+                )
+              </dd>
+            </div>
+            <div>
+              <dt>WASM size &amp; memory</dt>
+              <dd>
+                {formatWasmSize(ext.wasmBytes)} ({num.format(ext.wasmBytes)} bytes
+                {manifest ? `, ${formatWasmSize(manifest.brotliBytes)} brotli` : ""}) · max memory{" "}
+                {memLabel}
+              </dd>
+            </div>
+            <div>
+              <dt>WASM exports</dt>
+              <dd>
+                <ExportsCodeList exportsList={ext.exports} /> ({ext.imports} host imports)
+              </dd>
+            </div>
+            <div>
+              <dt>Machine-readable files</dt>
+              <dd>
+                <a href="model.d.ts.txt">
+                  <code>model.d.ts</code>
+                </a>{" "}
+                ·{" "}
+                <a href="model.schema.json">
+                  <code>model.schema.json</code>
+                </a>
+                <OptionalMachineLinks name={ext.name} /> ·{" "}
+                <a href="format/">
+                  <code>FORMAT.md</code>
+                </a>{" "}
+                ·{" "}
+                <a href="mapping/">
+                  <code>MAPPING.md</code>
+                </a>{" "}
+                ·{" "}
+                <a href={wasmHref} download={`${ext.name}.wasm`}>
+                  <code>{ext.name}.wasm</code>
+                </a>{" "}
+                · <a href={`${REPO}/tree/main/codecs/${ext.name}`}>Source on GitHub</a>
+              </dd>
+            </div>
+            <FromBundleFactRow name={ext.name} />
+            <ClosedProfilesFactRow name={ext.name} />
+          </dl>
+          <CodecBudgetDetails name={ext.name} steps={budgetSteps} />
+        </div>
+
+        <section id="samples">
+          <h2>Sample records &amp; benchmarks ({ext.samples.length})</h2>
+          <p className="prose">
+            Each {TERMS.sample} below was encoded at build time with <code>{ext.name}.wasm</code>{" "}
+            and decoded back into a standard FHIR R4 Bundle. The table reports raw unsigned card
+            bytes; Viewer links and QR text downloads include a Demo Issuer signature (inline{" "}
+            <code>ES384</code> for cards ≤ 700 B, or <code>ML-DSA-65</code> hash-list for larger
+            cards).
+          </p>
+          <div
+            className="tablewrap"
+            tabIndex={0}
+            role="region"
+            aria-label={`${ext.name} sample records and benchmarks`}
+          >
+            <table className="samplefiles">
+              <thead>
+                <tr>
+                  <th>Record</th>
+                  <th className="n">Card &amp; QR (L / M)</th>
+                  <th className="n">FHIR JSON</th>
+                  <th className="n">DEFLATE (L9)</th>
+                  <th className="n">Compression</th>
+                  <th>Downloads</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ext.samples.map((s) => {
+                  const signed = signedFor(s.name);
+                  const linkCardRaw = signed?.cardRaw ?? s.cardRaw;
+                  const ratio = Math.round(s.bundleBytes / s.cardBytes);
+                  const qrCell = `${s.qrL ? qrVersionText(s.qrL, "L") : "—"} / ${s.qrM ? qrVersionText(s.qrM, "M") : "—"}`;
+                  const deflateQrCell = s.deflateQr ? qrVersionText(s.deflateQr, "L") : "fits none";
+                  const entriesLabel =
+                    s.entries === 0
+                      ? "Link only"
+                      : `${num.format(s.entries)} ${s.entries === 1 ? "entry" : "entries"}`;
+                  return (
+                    <tr key={s.name}>
+                      <th scope="row">
+                        <a href={`../../view/${toLinkText(linkCardRaw, "#")}`}>{s.name}</a>
+                        <span className="note" style={{ display: "block", fontWeight: 400 }}>
+                          {s.title}
+                        </span>
+                        <SignedSampleBadge signed={signed} />
+                      </th>
+                      <td className="n">
+                        {num.format(s.cardBytes)} B
+                        <span className="note" style={{ display: "block" }}>
+                          {qrCell}
+                        </span>
+                      </td>
+                      <td className="n">
+                        {num.format(s.bundleBytes)} B
+                        <span className="note" style={{ display: "block" }}>
+                          {entriesLabel}
+                        </span>
+                      </td>
+                      <td className="n">
+                        {num.format(s.deflateBytes)} B
+                        <span className="note" style={{ display: "block" }}>
+                          {deflateQrCell}
+                        </span>
+                      </td>
+                      <td className="n">
+                        <b>{num.format(ratio)}×</b>
+                      </td>
+                      <td>
+                        <a href={`examples/${s.name}.card.json`}>FHIR JSON</a> ·{" "}
+                        <a href={`examples/${s.name}.card.txt`}>QR text</a>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="overview">
+          <h2>Codec notes</h2>
+          <p className="meta">
+            Rendered from{" "}
+            <a href={`${REPO}/blob/main/${ext.readmePath}`}>
+              <code>{ext.readmePath}</code>
+            </a>
+            . For normative details see <a href="format/">Wire format</a> and{" "}
+            <a href="mapping/">FHIR mapping</a>.
+          </p>
+          <article
+            className="doc-body"
+            data-source="markdown"
+            dangerouslySetInnerHTML={{ __html: readmeHtml }}
+          />
+        </section>
+      </>
+    ),
+  });
+}
+
+/** The raw-json eternal pass-through codec hub (/codecs/raw-json/). */
+export async function rawJsonHubPage(opts: {
+  codec: PublishedCodecEntry;
+  readmeHtml: string;
+  sampleCardRaw: Uint8Array;
+  sampleJsonBytes: number;
+}): Promise<string> {
+  const { codec, readmeHtml, sampleCardRaw, sampleJsonBytes } = opts;
+  const manifest = loadCodecManifest("raw-json");
+  const idHex = `0x${codec.id.toString(16).padStart(2, "0")}`;
+  const wasmKiB = (codec.bytes / 1024).toFixed(1);
+  const brotliKiB = manifest ? (manifest.brotliBytes / 1024).toFixed(1) : "—";
+  const viewerHash = toLinkText(sampleCardRaw, "#");
+  const exportsList = manifest?.exports ?? [
+    "memory",
+    "shc_alloc",
+    "shc_decode",
+    "shc_encode",
+    "shc_info",
+  ];
+
+  return renderStaticPageHtml({
+    title: "raw-json codec: SMART Health Cards Lab",
+    description: `Hub for raw-json (registry id ${codec.id}): eternal zero-dependency UTF-8 JSON pass-through codec for any FHIR R4–R6 Bundle or SMART Health Link.`,
+    current: "codecs",
+    root: "../../",
+    mainClass: "docpage",
+    children: (
+      <>
+        <nav className="crumbs" aria-label="Breadcrumb">
+          <ol>
+            <li>
+              <a href="../">{PAGE_NAMES.codecs}</a>
+            </li>
+            <li aria-current="page">raw-json</li>
+          </ol>
+        </nav>
+        <CodecTabs name="raw-json" active="overview" base="" />
+
+        <div className="pagehead">
+          <div className="codec-head-tags">
+            <span className="tag">
+              Registry ID {codec.id} · <code>{idHex}</code>
+            </span>
+            <span className="tag">Multi-FHIR-version (R4/R4B/R5/R6)</span>
+            <span className="tag">Eternal zero-dependency pass-through</span>
+            <span className="tag">Zero-WASM O(1) fast-path</span>
+          </div>
+          <h1>Eternal Raw JSON Pass-Through (raw-json)</h1>
+          <p className="lede">{codec.summary}</p>
+          <div className="kpi-strip">
+            <div className="kpi-tile">
+              <span className="k">WASM size</span>
+              <span className="v" title={`${num.format(codec.bytes)} bytes`}>
+                {wasmKiB} KiB
+              </span>
+              <span className="d">
+                {brotliKiB} KiB brotli ·{" "}
+                <a href={`../${codec.id}.wasm`} download="raw-json.wasm">
+                  codecs/{codec.id}.wasm
+                </a>
+              </span>
+            </div>
+            <div className="kpi-tile">
+              <span className="k">Extra RAM</span>
+              <span className="v">O(1)</span>
+              <span className="d">0 heap allocs · 0 copies</span>
+            </div>
+            <div className="kpi-tile">
+              <span className="k">Supported FHIR</span>
+              <span className="v">Any (R4–R6)</span>
+              <span className="d">median decode {medianMs("raw-json")}</span>
+            </div>
+            <div className="kpi-tile">
+              <span className="k">Framing</span>
+              <span className="v">0 header B</span>
+              <span className="d">verbatim UTF-8 JSON</span>
+            </div>
+          </div>
+          <p className="actions">
+            <a className="button primary" href={`../../view/${viewerHash}`}>
+              Open minimal sample in Viewer
+            </a>{" "}
+            <a className="button" href="format/">
+              Wire format
+            </a>{" "}
+            <a className="button" href="mapping/">
+              FHIR mapping
+            </a>
+          </p>
+          <dl className="facts">
+            <div>
+              <dt>Registry ID</dt>
+              <dd>
+                {codec.id}, written in a card as the single byte{" "}
+                <code>{codec.id.toString(16).padStart(2, "0")}</code>
+              </dd>
+            </div>
+            <div>
+              <dt>SHA-256</dt>
+              <dd>
+                <code>{codec.sha256}</code> (
+                <a href={`../sha256/${codec.sha256}.wasm`} download="raw-json.wasm">
+                  download by hash
+                </a>
+                )
+              </dd>
+            </div>
+            <div>
+              <dt>WASM exports</dt>
+              <dd>
+                <ExportsCodeList exportsList={exportsList} /> (0 host imports, 0 floats, host-policy
+                bounded memory)
+              </dd>
+            </div>
+            <div>
+              <dt>Machine-readable files</dt>
+              <dd>
+                <a href="model.d.ts.txt">
+                  <code>model.d.ts</code>
+                </a>{" "}
+                ·{" "}
+                <a href="model.schema.json">
+                  <code>model.schema.json</code>
+                </a>{" "}
+                ·{" "}
+                <a href="format/">
+                  <code>FORMAT.md</code>
+                </a>{" "}
+                ·{" "}
+                <a href="mapping/">
+                  <code>MAPPING.md</code>
+                </a>{" "}
+                ·{" "}
+                <a href={`../${codec.id}.wasm`} download="raw-json.wasm">
+                  <code>codecs/{codec.id}.wasm</code>
+                </a>{" "}
+                · <a href={`${REPO}/tree/main/codecs/raw-json`}>Source on GitHub</a>
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <section id="samples">
+          <h2>Sample record</h2>
+          <div className="tablewrap" tabIndex={0} role="region" aria-label="raw-json sample record">
+            <table className="samplefiles">
+              <thead>
+                <tr>
+                  <th>Record</th>
+                  <th className="n">Card bytes</th>
+                  <th className="n">FHIR JSON</th>
+                  <th>Downloads</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">
+                    <a href={`../../view/${viewerHash}`}>minimal</a>
+                    <span className="note" style={{ display: "block", fontWeight: 400 }}>
+                      Minimal FHIR R4 Patient Bundle (verbatim UTF-8 JSON)
+                    </span>
+                  </th>
+                  <td className="n">{num.format(sampleCardRaw.length)} B</td>
+                  <td className="n">{num.format(sampleJsonBytes)} B</td>
+                  <td>
+                    <a href="examples/minimal.card.json">FHIR JSON</a> ·{" "}
+                    <a href="examples/minimal.card.txt">QR text</a>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="overview">
+          <h2>Codec notes</h2>
+          <p className="meta">
+            Rendered from{" "}
+            <a href={`${REPO}/blob/main/codecs/raw-json/README.md`}>
+              <code>codecs/raw-json/README.md</code>
+            </a>
+            . For normative details see <a href="format/">Wire format</a> and{" "}
+            <a href="mapping/">FHIR mapping</a>.
+          </p>
+          <article
+            className="doc-body"
+            data-source="markdown"
+            dangerouslySetInnerHTML={{ __html: readmeHtml }}
+          />
+        </section>
+      </>
+    ),
+  });
+}
+
+/** The fhir-generic universal codec hub (/codecs/fhir-generic/). */
+export async function fhirGenericHubPage(opts: {
+  codec: PublishedCodecEntry;
+  samples: FhirGenericSampleRow[];
+  readmeHtml: string;
+  brotliBytes?: number;
+  dictBytes?: number;
+  signedSamples?: Record<string, SignedSampleCard>;
+}): Promise<string> {
+  const {
+    codec,
+    samples,
+    readmeHtml,
+    brotliBytes = 46_670,
+    dictBytes = 114_688,
+    signedSamples,
+  } = opts;
+  const manifest = loadCodecManifest("fhir-generic");
+  const budgetSteps = await loadCodecBudgetSteps("fhir-generic");
+  const idHex = `0x${codec.id.toString(16).padStart(2, "0")}`;
+  const featured = samples.find((s) => s.name === "childhood-immunizations-2020") ?? samples[0]!;
+  const signedFor = (sampleName: string) => signedSamples?.[`fhir-generic/${sampleName}`];
+  const viewerHashFor = (s: FhirGenericSampleRow) => {
+    const signed = signedFor(s.name);
+    return signed ? toLinkText(signed.cardRaw, "#") : s.linkHash;
+  };
+  const wasmKiB = (codec.bytes / 1024).toFixed(1);
+  const brotliKiB = ((manifest?.brotliBytes ?? brotliBytes) / 1024).toFixed(1);
+  const dictKiB = Math.round(dictBytes / 1024);
+  const exportsList = manifest?.exports ?? ["memory", "shc_alloc", "shc_decode", "shc_info"];
+
+  return renderStaticPageHtml({
+    title: "fhir-generic codec: SMART Health Cards Lab",
+    description: `Hub for fhir-generic (registry id ${codec.id}): universal multi-FHIR-version (R4/R4B/R5/R6) Zstd + 112 KiB dictionary baseline codec with deep resource:N reference rewriting and native embedded link support.`,
+    current: "codecs",
+    root: "../../",
+    mainClass: "docpage",
+    children: (
+      <>
+        <nav className="crumbs" aria-label="Breadcrumb">
+          <ol>
+            <li>
+              <a href="../">{PAGE_NAMES.codecs}</a>
+            </li>
+            <li aria-current="page">fhir-generic</li>
+          </ol>
+        </nav>
+        <CodecTabs name="fhir-generic" active="overview" base="" />
+
+        <div className="pagehead">
+          <div className="codec-head-tags">
+            <span className="tag">
+              Registry ID {codec.id} · <code>{idHex}</code>
+            </span>
+            <span className="tag">Multi-FHIR-version (R4/R4B/R5/R6)</span>
+            <span className="tag">{codec.canonical ? "Canonical" : "Non-canonical baseline"}</span>
+            <span className="tag">Zstd + {dictKiB} KiB FHIR dict</span>
+            <span className="tag">Native embedded link</span>
+          </div>
+          <h1>Universal FHIR Bundle (fhir-generic)</h1>
+          <p className="lede">{codec.summary}</p>
+          <div className="kpi-strip">
+            <div className="kpi-tile">
+              <span className="k">WASM size</span>
+              <span className="v" title={`${num.format(codec.bytes)} bytes`}>
+                {wasmKiB} KiB
+              </span>
+              <span className="d">
+                {brotliKiB} KiB brotli ·{" "}
+                <a href={`../${codec.id}.wasm`} download="fhir-generic.wasm">
+                  codecs/{codec.id}.wasm
+                </a>
+              </span>
+            </div>
+            <div className="kpi-tile">
+              <span className="k">Dictionary</span>
+              <span className="v">{dictKiB} KiB</span>
+              <span className="d">
+                <a href="fhir112k.dict" download>
+                  fhir112k.dict
+                </a>
+              </span>
+            </div>
+            <div className="kpi-tile">
+              <span className="k">Supported FHIR</span>
+              <span className="v">Any (R4–R6)</span>
+              <span className="d">median decode {medianMs("fhir-generic")}</span>
+            </div>
+            <div className="kpi-tile">
+              <span className="k">Samples</span>
+              <span className="v">{samples.length}</span>
+              <span className="d">R4, R5 &amp; link-only benchmarks</span>
+            </div>
+          </div>
+          <p className="actions">
+            <a className="button primary" href={`../../view/${viewerHashFor(featured)}`}>
+              Open sample in Viewer
+            </a>{" "}
+            <a className="button" href="../../compose/?codec=fhir-generic">
+              Open in Compose
+            </a>{" "}
+            <a className="button" href="format/">
+              Wire format
+            </a>{" "}
+            <a className="button" href="mapping/">
+              FHIR mapping
+            </a>
+          </p>
+          <p className="note">Quick launch any showcase {TERMS.sample} in the viewer:</p>
+          <p className="actions" style={{ marginTop: "var(--space-2)" }}>
+            {samples.map((s, idx) => (
+              <Fragment key={s.name}>
+                {idx > 0 && " "}
+                <a
+                  className={`button small${s.name === featured.name ? " primary" : ""}`}
+                  href={`../../view/${viewerHashFor(s)}`}
+                >
+                  {s.name}
+                </a>
+              </Fragment>
+            ))}
+          </p>
+          <dl className="facts">
+            <div>
+              <dt>Registry ID</dt>
+              <dd>
+                {codec.id}, written in a card as the single byte{" "}
+                <code>{codec.id.toString(16).padStart(2, "0")}</code>
+              </dd>
+            </div>
+            <div>
+              <dt>SHA-256</dt>
+              <dd>
+                <code>{codec.sha256}</code> (
+                <a href={`../sha256/${codec.sha256}.wasm`} download="fhir-generic.wasm">
+                  download by hash
+                </a>
+                )
+              </dd>
+            </div>
+            <div>
+              <dt>WASM exports</dt>
+              <dd>
+                <ExportsCodeList exportsList={exportsList} /> (0 host imports, 0 floats
+                {manifest?.declaredMaxMemoryPages
+                  ? `, max ${manifest.declaredMaxMemoryPages} pages`
+                  : ""}
+                )
+              </dd>
+            </div>
+            <div>
+              <dt>Machine-readable files</dt>
+              <dd>
+                <a href="model.d.ts.txt">
+                  <code>model.d.ts</code>
+                </a>{" "}
+                ·{" "}
+                <a href="model.schema.json">
+                  <code>model.schema.json</code>
+                </a>
+                <OptionalMachineLinks name="fhir-generic" /> ·{" "}
+                <a href="format/">
+                  <code>FORMAT.md</code>
+                </a>{" "}
+                ·{" "}
+                <a href="mapping/">
+                  <code>MAPPING.md</code>
+                </a>{" "}
+                ·{" "}
+                <a href="fhir112k.dict" download>
+                  <code>fhir112k.dict</code>
+                </a>{" "}
+                ·{" "}
+                <a href={`../${codec.id}.wasm`} download="fhir-generic.wasm">
+                  <code>codecs/{codec.id}.wasm</code>
+                </a>{" "}
+                · <a href={`${REPO}/tree/main/codecs/fhir-generic`}>Source on GitHub</a>
+              </dd>
+            </div>
+            <FromBundleFactRow name="fhir-generic" />
+            <ClosedProfilesFactRow name="fhir-generic" />
+          </dl>
+          <CodecBudgetDetails name="fhir-generic" steps={budgetSteps} />
+        </div>
+
+        <section id="benchmarks">
+          <h2>Showcase benchmarks &amp; sample records ({samples.length})</h2>
+          <p className="prose">
+            Each {TERMS.sample} below was encoded at build time with <code>fhir-generic.wasm</code>{" "}
+            (Zstd with a {dictKiB} KiB FHIR dictionary) in both modes — shortening internal
+            references to <code>resource:N</code> (default) and keeping original IDs verbatim (
+            <code>preserveIds: true</code>) — and compared against raw DEFLATE. Table columns show
+            unsigned card bytes; Viewer links and QR text downloads include a Demo Issuer signature.
+          </p>
+          <div
+            className="tablewrap"
+            tabIndex={0}
+            role="region"
+            aria-label="fhir-generic showcase benchmarks"
+          >
+            <table className="samplefiles">
+              <thead>
+                <tr>
+                  <th>Record</th>
+                  <th className="n">Original JSON</th>
+                  <th className="n">
+                    Zstd (<code>resource:N</code> default)
+                  </th>
+                  <th className="n">
+                    Zstd (<code>preserveIds: true</code>)
+                  </th>
+                  <th className="n">Savings</th>
+                  <th className="n">Raw DEFLATE</th>
+                  <th className="n">QR Version-L</th>
+                  <th>Downloads</th>
+                </tr>
+              </thead>
+              <tbody>
+                {samples.map((s) => {
+                  const signed = signedFor(s.name);
+                  const savedBytes = s.zstdPreservePayloadBytes - s.zstdDefaultPayloadBytes;
+                  const savedPct =
+                    s.zstdPreservePayloadBytes > 0
+                      ? ((savedBytes / s.zstdPreservePayloadBytes) * 100).toFixed(1)
+                      : "0.0";
+                  const qrCell = s.qrL ? qrVersionText(s.qrL, "L") : "—";
+                  const qrMNote = s.qrM ? qrVersionText(s.qrM, "M") : "—";
+                  const deflateQrNote = s.deflateQrL
+                    ? qrVersionText(s.deflateQrL, "L")
+                    : "fits none";
+                  const entriesLabel = !s.hasBundle
+                    ? "Link only"
+                    : `${num.format(s.entries)} ${s.entries === 1 ? "entry" : "entries"} · ${s.fhirVersion}`;
+                  return (
+                    <tr key={s.name}>
+                      <th scope="row">
+                        <a href={`../../view/${viewerHashFor(s)}`}>{s.name}</a>
+                        <span className="note" style={{ display: "block", fontWeight: 400 }}>
+                          {s.title}
+                        </span>
+                        <SignedSampleBadge signed={signed} />
+                      </th>
+                      <td className="n">
+                        {num.format(s.origJsonBytes)} B
+                        <span className="note" style={{ display: "block" }}>
+                          {entriesLabel}
+                        </span>
+                      </td>
+                      <td className="n">
+                        <b>{num.format(s.zstdDefaultCardBytes)} B</b>
+                        <span className="note" style={{ display: "block" }}>
+                          {num.format(s.zstdDefaultPayloadBytes)} B payload
+                        </span>
+                      </td>
+                      <td className="n">
+                        {num.format(s.zstdPreserveCardBytes)} B
+                        <span className="note" style={{ display: "block" }}>
+                          {num.format(s.zstdPreservePayloadBytes)} B payload
+                        </span>
+                      </td>
+                      <td className="n">
+                        {s.hasBundle && savedBytes > 0 ? (
+                          <>
+                            <b>-{num.format(savedBytes)} B</b>
+                            <span className="note" style={{ display: "block" }}>
+                              -{savedPct}% ({num.format(s.rewrittenRefs)} refs,{" "}
+                              {num.format(s.strippedIds)} ids)
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            —
+                            <span className="note" style={{ display: "block" }}>
+                              {s.hasBundle ? "no internal refs" : "link only"}
+                            </span>
+                          </>
+                        )}
+                      </td>
+                      <td className="n">
+                        {num.format(s.deflateOrigBytes)} B
+                        <span className="note" style={{ display: "block" }}>
+                          {deflateQrNote}
+                        </span>
+                      </td>
+                      <td className="n">
+                        <b>{qrCell}</b>
+                        <span className="note" style={{ display: "block" }}>
+                          {qrMNote}
+                        </span>
+                      </td>
+                      <td>
+                        <a href={`examples/${s.name}.card.json`}>FHIR JSON</a> ·{" "}
+                        <a href={`examples/${s.name}.card.txt`}>QR text</a>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="overview">
+          <h2>Codec notes</h2>
+          <p className="meta">
+            Rendered from{" "}
+            <a href={`${REPO}/blob/main/codecs/fhir-generic/README.md`}>
+              <code>codecs/fhir-generic/README.md</code>
+            </a>
+            . For normative details see <a href="format/">Wire format</a> and{" "}
+            <a href="mapping/">FHIR mapping</a>.
+          </p>
+          <article
+            className="doc-body"
+            data-source="markdown"
+            dangerouslySetInnerHTML={{ __html: readmeHtml }}
+          />
+        </section>
+      </>
+    ),
+  });
+}
+
+function deflateRange(rows: PersonaRow[]): string {
+  const pct = rows.map((r) => (100 * (r.deflateDefaultBytes - r.deflateBytes)) / r.deflateBytes);
+  return `${Math.round(Math.min(...pct))}% to ${Math.round(Math.max(...pct))}%`;
+}
+
+/** The dot plot: card, DEFLATE and FHIR bytes per sample record on one log axis, with what one QR code holds. */
+function CycleLogSizePlot({ rows, v22, v40 }: { rows: PersonaRow[]; v22: number; v40: number }) {
+  const lo = 1;
+  const hi = 6.3; // 10 bytes .. 2 MB
+  const x = (n: number) => `${(((Math.log10(n) - lo) / (hi - lo)) * 100).toFixed(2)}%`;
+  const ticks = [
+    [10, "10 B"],
+    [100, "100 B"],
+    [1000, "1 kB"],
+    [10_000, "10 kB"],
+    [100_000, "100 kB"],
+    [1_000_000, "1 MB"],
+  ] as const;
+  const sorted = [...rows].sort((a, b) => a.cardBytes - b.cardBytes);
+
+  return (
+    <figure className="plot" aria-labelledby="plot-cap">
+      <figcaption id="plot-cap">
+        Bytes for each record, on a logarithmic scale: the card, DEFLATE of the FHIR JSON, and the
+        FHIR JSON itself. The shaded band is what one QR code holds with the viewer URL prefix; the
+        lines mark Version 22 ({num.format(v22)} bytes) and Version 40 ({num.format(v40)} bytes).
+        The table below has every value.
+      </figcaption>
+      <p className="legend" aria-hidden="true">
+        <span>
+          <i className="m card" />
+          Card
+        </span>
+        <span>
+          <i className="m deflate" />
+          DEFLATE of the FHIR JSON
+        </span>
+        <span>
+          <i className="m fhir" />
+          FHIR JSON
+        </span>
+        <span>
+          <i className="sw" />
+          Fits one QR code
+        </span>
+      </p>
+      <div className="plot-rows" aria-hidden="true">
+        <div className="prow head">
+          <span className="pl" />
+          <div className="ptrack axis">
+            {ticks.map(([v, l], i) => (
+              <span key={v} className={`tick${i % 2 ? " odd" : ""}`} style={{ left: x(v) }}>
+                {l}
+              </span>
+            ))}
+          </div>
+        </div>
+        {sorted.map((r) => (
+          <div key={r.name} className="prow">
+            <span className="pl">{r.name}</span>
+            <div className="ptrack">
+              {ticks.map(([v]) => (
+                <i key={v} className="gl" style={{ left: x(v) }} />
+              ))}
+              <i className="fits" style={{ width: x(v40) }} />
+              <i className="line" style={{ left: x(v22) }} />
+              <i className="line l40" style={{ left: x(v40) }} />
+              <i
+                className="m fhir"
+                style={{ left: x(r.bundleBytes) }}
+                title={`${r.name}: FHIR JSON, ${num.format(r.bundleBytes)} bytes`}
+              />
+              <i
+                className="m deflate"
+                style={{ left: x(r.deflateBytes) }}
+                title={`${r.name}: DEFLATE of the FHIR JSON, ${num.format(r.deflateBytes)} bytes`}
+              />
+              <i
+                className="m card"
+                style={{ left: x(r.cardBytes) }}
+                title={`${r.name}: card, ${num.format(r.cardBytes)} bytes`}
+              />
+            </div>
+          </div>
+        ))}
+        <div className="prow foot">
+          <span className="pl" />
+          <div className="ptrack axis">
+            <span className="qlabel to-left" style={{ left: x(v22) }}>
+              Version 22
+            </span>
+            <span className="qlabel to-right" style={{ left: x(v40) }}>
+              Version 40
+            </span>
+          </div>
+        </div>
+      </div>
+    </figure>
+  );
+}
+
+/** The measured results for the cycle-log sample records, rendered on /codecs/cycle-log/. */
+function CycleLogResultsSection({ rows, root }: { rows: PersonaRow[]; root: string }) {
+  const v22 = capacity(22, "viewer");
+  const v25 = capacity(25, "viewer");
+  const v30 = capacity(30, "viewer");
+  const v40 = capacity(40, "viewer");
+  const hero = rows.find((r) => r.name === HERO) ?? rows[0]!;
+  const overV22 = rows.filter((r) => (r.qrL ?? 41) > 22);
+  const deflateFits = rows.filter((r) => r.deflateQr != null);
+  const oovCount = rows.filter((r) => r.outOfVocabulary).length;
+  const oovWord = ["no", "one", "two", "three", "four"][oovCount] ?? oovCount;
+
+  return (
+    <section id="results">
+      <h2>
+        {words(rows.length)} {TERMS.samples}, measured
+      </h2>
+      <div className="prose">
+        <p>
+          Each record below was encoded by the codec, decoded back, and checked byte for byte
+          against a FHIR Bundle built independently from the same data. QR versions are for the full
+          text (viewer URL prefix plus digits) at error correction level L (the level SMART Health
+          Cards 1.x uses) and M. SMART Health Cards 1.x treats Version 22 ({num.format(v22)} bytes
+          in this form) as the practical limit; Version 40, the largest QR code, holds{" "}
+          {num.format(v40)} bytes.
+        </p>
+        <p>
+          {overV22.length
+            ? `${overV22.length} of the ${rows.length} records need more than Version 22 at level L: ${overV22.map((r) => `${r.name} (Version ${r.qrL})`).join(", ")}.`
+            : "Every record fits within Version 22 at level L."}{" "}
+          The {oovWord} records marked “own vocabulary” keep most of their data in an app&apos;s own
+          codes and scales, which a card can carry but must spell out once. DEFLATE, the usual
+          general-purpose compression, fits{" "}
+          {deflateFits.length
+            ? listJoin(deflateFits.map((r) => `${r.name} (Version ${r.deflateQr})`))
+            : "none of them"}{" "}
+          into a QR code{deflateFits.length ? " and none of the others" : ""}.
+        </p>
+      </div>
+      <CycleLogSizePlot rows={rows} v22={v22} v40={v40} />
+      <div className="tablewrap" tabIndex={0} role="region" aria-labelledby="results-cap">
+        <table className="results">
+          <caption id="results-cap">
+            Card, QR code, FHIR and DEFLATE sizes for each {TERMS.sample}
+          </caption>
+          <thead>
+            <tr>
+              <th>Record</th>
+              <th className="n">Card, bytes</th>
+              <th className="n">QR at L</th>
+              <th className="n">QR at M</th>
+              <th className="n">FHIR JSON, bytes</th>
+              <th className="n">Entries</th>
+              <th className="n">DEFLATE, bytes</th>
+              <th className="n">DEFLATE QR at L</th>
+              <th className="n">FHIR ÷ card</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.name} className={r.outOfVocabulary ? "oov" : undefined}>
+                <th scope="row">
+                  <a href={`${root}view/#sample=${r.name}`}>{r.name}</a>
+                  {r.outOfVocabulary && (
+                    <>
+                      {" "}
+                      <span className="tag">own vocabulary</span>
+                    </>
+                  )}
+                  <span className="sub">{r.title}</span>
+                </th>
+                <td className="n">{num.format(r.cardBytes)}</td>
+                <td className="n">{qrText(r.qrL)}</td>
+                <td className="n">{qrText(r.qrM)}</td>
+                <td className="n">{num.format(r.bundleBytes)}</td>
+                <td className="n">{num.format(r.entries)}</td>
+                <td className="n">{num.format(r.deflateBytes)}</td>
+                <td className="n">{r.deflateQr ? `Version ${r.deflateQr}` : "fits none"}</td>
+                <td className="n">{num.format(Math.round(r.bundleBytes / r.cardBytes))}×</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="note prose">
+        DEFLATE here is raw DEFLATE (no zlib header) at zlib&apos;s highest level, 9, measured at
+        build time on the minified FHIR JSON and written into the QR code the same way as a card.
+        The <a href={`${root}codecs/cycle-log/lab/`}>{PAGE_NAMES.lab.toLowerCase()}</a> and browser
+        benchmarks use the browser&apos;s <code>CompressionStream</code>, which takes no level and
+        gives zlib&apos;s default, 6: {deflateRange(rows)} more bytes for these records ({hero.name}
+        : {num.format(hero.deflateDefaultBytes)} against {num.format(hero.deflateBytes)}). Card
+        bytes include the 33-byte hash-addressed codec reference (<code>0x00 || sha256</code>) and
+        the {CHECK_BYTES}-byte check. Version 25 holds {num.format(v25)} bytes and Version 30 holds{" "}
+        {num.format(v30)} in this form.
+      </p>
+    </section>
+  );
+}
+
+/** The cycle-log codec hub (/codecs/cycle-log/). */
+export async function cycleLogHubPage(opts: {
+  codec: HashAddressedCodecEntry;
+  docs: Doc[];
+  rows: PersonaRow[];
+  profileCount: number;
+  valueSetCount: number;
+  codeSystem: {
+    version: string;
+    status: string;
+    description: string;
+    concept: { code: string; display: string; definition?: string }[];
+  };
+}): Promise<string> {
+  const { codec, docs, rows, profileCount, valueSetCount, codeSystem } = opts;
+  const manifest = loadCodecManifest("cycle-log");
+  const budgetSteps = await loadCodecBudgetSteps("cycle-log");
+  const minCard = Math.min(...rows.map((r) => r.cardBytes));
+  const maxCard = Math.max(...rows.map((r) => r.cardBytes));
+
+  const tools = [
+    {
+      title: "Open in Viewer",
+      href: "../../view/#sample=copper-iud",
+      desc: "Inspect sample cycle-log cards with the specialized clinical view: KPI snapshot, calendar, cycles, BBT, symptoms, medications, and scannable QR.",
+      meta: "cycle-log viewer plugin",
+    },
+    {
+      title: PAGE_NAMES.import,
+      href: "import/",
+      desc: "Turn period days in a calendar export (.ics) into a cycle-log record, card, and QR code locally in your browser.",
+      meta: "Client-side .ics importer",
+    },
+    {
+      title: PAGE_NAMES.lab,
+      href: "lab/",
+      desc: "Trim span, toggle categories, and watch the real WASM encoder's card size, QR version, and byte breakdown react live.",
+      meta: "Interactive budget explorer",
+    },
+    {
+      title: PAGE_NAMES.explain,
+      href: "explain/",
+      desc: "Take a real cycle-log card apart symbol by symbol, from QR digits and card bytes down to each day's range-coder cost.",
+      meta: "Bit-level explainer",
+    },
+  ];
+
+  const relDoc = (outPath: string) => outPath.replace(/^codecs\/cycle-log\//, "");
+  const cycleDocs = docs.filter((d) => d.group === "codec" && d.codecName === "cycle-log");
+  const docItems = [
+    {
+      href: "model.d.ts.txt",
+      label: "Card-contents contract (model.d.ts)",
+      line: "Normative TypeScript definition of the closed FHIR R4 { bundle?, shlink? } envelope mirroring the FSH StructureDefinitions 1:1.",
+    },
+    {
+      href: "profiles/",
+      label: PAGE_NAMES.profiles,
+      line: `${profileCount} closed FHIR R4 StructureDefinitions and ${valueSetCount} ValueSets compiled from FSH / SUSHI.`,
+    },
+    ...cycleDocs.map((d) => ({ href: relDoc(d.out), label: d.label, line: d.line })),
+  ];
+
+  const wasmHref = `../sha256/${codec.sha256}.wasm`;
+  const exportsList = manifest?.exports ?? [
+    "memory",
+    "shc_alloc",
+    "shc_decode",
+    "shc_encode",
+    "shc_info",
+  ];
+
+  return renderStaticPageHtml({
+    title: "cycle-log codec: SMART Health Cards Lab",
+    description:
+      "Hub for cycle-log (hash-addressed, 0x00 || sha256): interactive tools, closed FHIR R4 profiles, TypeScript contract, wire format, CodeSystem, and sample records.",
+    current: "codecs",
+    root: "../../",
+    css: "../../home.css",
+    mainClass: "docpage",
+    children: (
+      <>
+        <nav className="crumbs" aria-label="Breadcrumb">
+          <ol>
+            <li>
+              <a href="../">{PAGE_NAMES.codecs}</a>
+            </li>
+            <li aria-current="page">cycle-log</li>
+          </ol>
+        </nav>
+        <CodecTabs name="cycle-log" active="overview" base="" />
+
+        <div className="pagehead">
+          <div className="codec-head-tags">
+            <span className="tag">
+              Hash-addressed · <code>0x00 || sha256</code>
+            </span>
+            <span className="tag">{codec.canonical ? "Canonical" : "Non-canonical"}</span>
+            <span className="tag">
+              FHIR {manifest?.fhirVersion ?? "4.0.1"} · {manifest?.bundleType ?? "collection"}
+            </span>
+            <span className="tag">0 WASM imports · 0 floats</span>
+          </div>
+          <h1>Menstrual Cycle &amp; Health Log (cycle-log)</h1>
+          <p className="lede">{codec.summary}</p>
+          <div className="kpi-strip">
+            <div className="kpi-tile">
+              <span className="k">WASM module</span>
+              <span className="v" title={`${num.format(codec.bytes)} bytes`}>
+                {formatWasmSize(codec.bytes)}
+              </span>
+              <span className="d">
+                {manifest ? `${formatWasmSize(manifest.brotliBytes)} brotli · ` : ""}
+                <a href={wasmHref} download="cycle-log.wasm">
+                  cycle-log.wasm
+                </a>
+              </span>
+            </div>
+            <div className="kpi-tile">
+              <span className="k">Card sizes</span>
+              <span className="v">
+                {num.format(minCard)}–{num.format(maxCard)} B
+              </span>
+              <span className="d">
+                across {rows.length} {TERMS.samples}
+              </span>
+            </div>
+            <div className="kpi-tile">
+              <span className="k">FHIR profiles</span>
+              <span className="v">{profileCount}</span>
+              <span className="d">
+                {valueSetCount} value sets · median decode {medianMs("cycle-log")}
+              </span>
+            </div>
+            <div className="kpi-tile">
+              <span className="k">Proposed codes</span>
+              <span className="v">{codeSystem.concept.length}</span>
+              <span className="d">
+                <a href="#codesystem">CodeSystem/cycle-log</a>
+              </span>
+            </div>
+          </div>
+          <p className="actions">
+            <a className="button primary" href="../../view/#sample=copper-iud">
+              Try live in Viewer (copper-iud)
+            </a>{" "}
+            <a className="button" href="../../compose/?codec=cycle-log">
+              Open in Compose
+            </a>{" "}
+            <a className="button" href="format/">
+              Wire format
+            </a>{" "}
+            <a className="button" href="mapping/">
+              FHIR mapping
+            </a>
+          </p>
+          <dl className="facts">
+            <div>
+              <dt>Card reference</dt>
+              <dd>
+                Hash-addressed (<code>0x00</code> + 32-byte module SHA-256; 35 B total framing
+                including 2-byte integrity check)
+              </dd>
+            </div>
+            <div>
+              <dt>SHA-256</dt>
+              <dd>
+                <code>{codec.sha256}</code> (
+                <a href={wasmHref} download="cycle-log.wasm">
+                  download by hash
+                </a>
+                )
+              </dd>
+            </div>
+            <div>
+              <dt>WASM exports</dt>
+              <dd>
+                <ExportsCodeList exportsList={exportsList} />
+                {manifest?.declaredMaxMemoryPages
+                  ? ` · max ${manifest.declaredMaxMemoryPages} pages`
+                  : ""}
+              </dd>
+            </div>
+            <div>
+              <dt>Machine-readable files</dt>
+              <dd>
+                <a href="model.d.ts.txt">
+                  <code>model.d.ts</code>
+                </a>{" "}
+                ·{" "}
+                <a href="model.schema.json">
+                  <code>model.schema.json</code>
+                </a>
+                <OptionalMachineLinks name="cycle-log" /> ·{" "}
+                <a href="../../CodeSystem/cycle-log.json">
+                  <code>CodeSystem/cycle-log.json</code>
+                </a>{" "}
+                ·{" "}
+                <a href="examples/minimal-teaching.card.json">
+                  <code>minimal-teaching.card.json</code>
+                </a>{" "}
+                ·{" "}
+                <a href={wasmHref} download="cycle-log.wasm">
+                  <code>cycle-log.wasm</code>
+                </a>
+              </dd>
+            </div>
+            <FromBundleFactRow name="cycle-log" />
+          </dl>
+          <CodecBudgetDetails name="cycle-log" steps={budgetSteps} />
+        </div>
+
+        <section id="tools">
+          <h2>Interactive tools</h2>
+          <p className="prose">
+            Interactive tools built for exploring, importing, and inspecting <code>cycle-log</code>{" "}
+            records:
+          </p>
+          <div className="card-grid">
+            {tools.map((t) => (
+              <article key={t.href} className="card-tile">
+                <h3>
+                  <a href={t.href}>{t.title}</a>
+                </h3>
+                <p>{t.desc}</p>
+                <div className="tile-meta">
+                  <span>{t.meta}</span>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section id="specs">
+          <h2>Specification &amp; documentation</h2>
+          <dl className="facts">
+            {docItems.map((d) => (
+              <div key={d.href}>
+                <dt>
+                  <a href={d.href}>{d.label}</a>
+                </dt>
+                <dd>{d.line}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        <section id="sample-files">
+          <h2>Sample records ({rows.length})</h2>
+          <p className="prose">
+            Each {TERMS.sample} in two forms: the closed FHIR <code>{"{ bundle }"}</code> card
+            contents accepted and emitted by <code>cycle-log.wasm</code>, and the encoded QR card.
+          </p>
+          <div className="tablewrap">
+            <table className="samplefiles">
+              <thead>
+                <tr>
+                  <th>Record</th>
+                  <th>Card contents (FHIR)</th>
+                  <th>Card</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.name}>
+                    <th scope="row">
+                      <a href={`../../view/#sample=${r.name}`}>{r.name}</a>
+                    </th>
+                    <td>
+                      <a href={`examples/${r.name}.card.json`}>FHIR JSON</a>{" "}
+                      <span className="note">
+                        {num.format(r.bundleBytes)} B closed FHIR <code>{"{ bundle }"}</code>
+                      </span>
+                    </td>
+                    <td>
+                      <a href={`examples/${r.name}.card.txt`}>QR text</a> ·{" "}
+                      <a href={`../../${toLinkText(r.firstBytes, "#")}`}>Viewer link</a>{" "}
+                      <span className="note">{num.format(r.cardBytes)} B</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="note">
+            Also published:{" "}
+            <a href="examples/minimal-teaching.card.json">minimal-teaching.card.json</a>, the
+            smallest useful example.
+          </p>
+        </section>
+
+        <CycleLogResultsSection rows={rows} root="../../" />
+
+        <section id="codesystem">
+          <h2>Proposed CodeSystem ({codeSystem.concept.length} concepts)</h2>
+          <p className="prose">
+            {codeSystem.description} Version {codeSystem.version}, status {codeSystem.status}. FHIR
+            JSON:{" "}
+            <a href="../../CodeSystem/cycle-log.json">
+              <code>CodeSystem/cycle-log.json</code>
+            </a>
+            , also served at its canonical address{" "}
+            <a href="../../CodeSystem/cycle-log">
+              <code>CodeSystem/cycle-log</code>
+            </a>
+            .
+          </p>
+          <details>
+            <summary>Show all {codeSystem.concept.length} proposed concepts</summary>
+            <div className="tablewrap" tabIndex={0} role="region" aria-label="Proposed concepts">
+              <table className="concepts">
+                <thead>
+                  <tr>
+                    <th>Code</th>
+                    <th>Display</th>
+                    <th>Definition</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {codeSystem.concept.map((c) => (
+                    <tr key={c.code}>
+                      <td>
+                        <code>{c.code}</code>
+                      </td>
+                      <td>{c.display}</td>
+                      <td>{c.definition ?? ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+      </>
+    ),
+  });
+}

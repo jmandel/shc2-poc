@@ -12,7 +12,8 @@ import { callCodecExport, CodecError, hex, readCodecInfo, runCodec, sha256 } fro
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr, toViewerQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
-import { renderGrowthChart, scoreGrowthChart } from "../../viewer/src/plugins/growth-chart.ts";
+import { growthChartCard, renderReactCardToView } from "../../web/components/cards/index.ts";
+import { scoreGrowthChart } from "../../web/core/viewer/view-models/growth-chart.ts";
 import { BUDGET_STEPS } from "./budget.ts";
 import type {
   AdministrativeGender,
@@ -280,7 +281,7 @@ describe("all 4 clinical examples: Full FHIR Lockdown round-trip, bit-for-bit id
 
       // Viewer plugin check (score + render + XSS safety)
       expect(scoreGrowthChart(run.bundle)).toBe(100);
-      const view = renderGrowthChart({
+      const view = renderReactCardToView(growthChartCard, {
         bundle: run.bundle,
         label: name,
         source: { kind: "sample", name },
@@ -330,7 +331,7 @@ describe("all 4 clinical examples: Full FHIR Lockdown round-trip, bit-for-bit id
       given: ["Safe"],
       visits: [{ date: "2024-01-01", heightCm: 50.0, recumbent: true, weightKg: 3.4, heightNote: xss }],
     });
-    const view = renderGrowthChart({
+    const view = renderReactCardToView(growthChartCard, {
       bundle: card.bundle,
       label: xss,
       source: { kind: "sample", name: "xss" },

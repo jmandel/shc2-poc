@@ -1,0 +1,664 @@
+/**
+ * load.ts — Top-level input coordinator for the SHC vNext viewer (Protocol v0.2).
+ *
+ * Coordinates:
+ *  - `loadFromText` / `loadFromCard` / `loadFromBytes` / `loadRecord` / `loadBundle`
+ *  - On-demand codec WASM loading via `WasmModuleCache` (SHA-256 pin verification,
+ *    static `auditWasm(..., { mode: "codec" })`, and in-flight fetch deduplication)
+ *  - Isolated Web Worker execution (`runCodecInWorker`) for all browser codec runs
+ *  - Pre-decode authentication verification (`auth-check.ts`) and embedded SHL resolution (`shl-resolve.ts`)
+ *
+ * Stateless: all loaded metadata (`bundle`, `shlink`, `text`, `card`, `envelope`, `auth`,
+ * `innerRawBody`) is returned cleanly on `LoadedRecord` with zero mutable module globals.
+ */
+import { SAMPLES } from "./data.ts";
+import { CODEC_PINS, CODECS } from "./data.ts";
+import { CARDS } from "./data.ts";
+import { GENERIC_CARDS, type GenericCardEntry } from "./data.ts";
+import { EXTENSIONS, type ExtensionCodecEntry, type ExtensionSampleEntry } from "./data.ts";
+import {
+  DEMO_CARDS,
+  DEMO_ISSUER,
+  DEMO_ISSUER_ES384_KID,
+  DEMO_ISSUER_KID,
+  DEMO_ISSUER_URL,
+  DEMO_JWKS,
+  type DemoCardItem,
+  type DemoCardKind,
+} from "./data.ts";
+import { cardBytesFromText, digitsToBytes, SCHEME } from "../../../src/transport.ts";
+import type { Card, ParsedEnvelope } from "../../../src/card.ts";
+import {
+  canDecodeWithoutWasm,
+  CodecError,
+  decodeRawJsonFastPath,
+  hex,
+  LIMITS,
+  runCodec,
+  type CodecInfo,
+  type CodecRun,
+  type EmbeddedLink,
+} from "../../../src/host.ts";
+import { runCodecInWorker } from "../../../src/worker-host.ts";
+import type { Jwks } from "../../../src/auth.ts";
+import { WasmModuleCache, type VerifiedWasmSource } from "../../../src/wasm-loader.ts";
+import {
+  BIND_NONE,
+  BIND_TO_CARD,
+  CardError,
+  CHECK_FAILED,
+  checkHashListedEnvelope,
+  checkInlineSignedEnvelope,
+  clearVerifierWasmCache,
+  DEFAULT_ALLOWED_BUCKET_ALGS,
+  DEFAULT_ALLOWED_INLINE_ALGS,
+  DEFAULT_ALLOWED_LINKED_ALGS,
+  displayIssuer,
+  ENVELOPE_HASH_LISTED,
+  ENVELOPE_SIGNED,
+  ES384_VERIFIED_DETAIL,
+  hasNativeMlDsa65,
+  loadVerifierWasm,
+  ML_DSA_65_VERIFIED_DETAIL,
+  parseEnvelopeChecked,
+  UNSIGNED_AUTH,
+  type AuthStatus,
+  type CardAuth,
+  type HashListedAuthStatus,
+  type HashListedEnvelopeMeta,
+  type LinkedTrustKind,
+  type LinkedTrustStatus,
+  type RemoteShc2Info,
+  type SignedAuthStatus,
+  type SignedEnvelopeMeta,
+  type TrustLevel,
+  type VerifyEngine,
+} from "./auth-check.ts";
+import {
+  createDemoFetch,
+  demoFetch,
+  isSyntheticPlaceholderShlink,
+  readShlPasscode,
+  resolveAndVerifyShlink,
+  resolveEmbeddedShlink,
+  type DecodedInnerCard,
+  type ResolveAndVerifyShlinkOptions,
+  type ResolvedLinkedFile,
+  type ResolvedShlinkResult,
+} from "./shl-resolve.ts";
+
+export {
+  GENERIC_CARDS,
+  EXTENSIONS,
+  DEMO_CARDS,
+  DEMO_ISSUER,
+  DEMO_ISSUER_KID,
+  DEMO_ISSUER_ES384_KID,
+  DEMO_ISSUER_URL,
+  DEMO_JWKS,
+  DEFAULT_ALLOWED_BUCKET_ALGS,
+  DEFAULT_ALLOWED_INLINE_ALGS,
+  DEFAULT_ALLOWED_LINKED_ALGS,
+  ENVELOPE_HASH_LISTED,
+  ENVELOPE_SIGNED,
+  BIND_NONE,
+  BIND_TO_CARD,
+  ES384_VERIFIED_DETAIL,
+  ML_DSA_65_VERIFIED_DETAIL,
+  UNSIGNED_AUTH,
+  CHECK_FAILED,
+  CardError,
+  displayIssuer,
+  hasNativeMlDsa65,
+  loadVerifierWasm,
+  clearVerifierWasmCache,
+  parseEnvelopeChecked,
+  createDemoFetch,
+  demoFetch,
+  isSyntheticPlaceholderShlink,
+  readShlPasscode,
+  resolveAndVerifyShlink,
+  resolveEmbeddedShlink,
+  type GenericCardEntry,
+  type ExtensionCodecEntry,
+  type ExtensionSampleEntry,
+  type DemoCardItem,
+  type DemoCardKind,
+  type EmbeddedLink,
+  type VerifyEngine,
+  type TrustLevel,
+  type SignedEnvelopeMeta,
+  type HashListedEnvelopeMeta,
+  type HashListedAuthStatus,
+  type SignedAuthStatus,
+  type AuthStatus,
+  type CardAuth,
+  type RemoteShc2Info,
+  type LinkedTrustKind,
+  type LinkedTrustStatus,
+  type ResolvedLinkedFile,
+  type ResolvedShlinkResult,
+  type ResolveAndVerifyShlinkOptions,
+};
+
+/** Metadata describing a decoded SHC2 card. */
+export interface CardInfo {
+  bytes: Uint8Array;
+  cardBytes: number;
+  digits: number;
+  codecId: number | null;
+  codecName: string;
+  codecSha256: string;
+  codecInfo?: CodecInfo | null;
+  bundleBytes: number;
+  milliseconds: number;
+  shlinkOnly: boolean;
+}
+
+/** Complete, self-contained return value for every viewer load operation. */
+export interface LoadedRecord {
+  bundle: any | null;
+  shlink?: EmbeddedLink;
+  text: string;
+  card: CardInfo | null;
+  envelope: ParsedEnvelope | null;
+  auth: AuthStatus;
+  innerRawBody: Uint8Array | null;
+}
+
+export interface LoadOptions {
+  fetchFn?: typeof fetch;
+  jwks?: Jwks;
+  jwksIssuer?: string;
+  publicKeyBytes?: Uint8Array;
+  allowedAlgs?: readonly number[];
+  allowedBucketAlgs?: readonly string[];
+  wasmBytes?: Uint8Array;
+  forceWasm?: boolean;
+  useWorker?: boolean;
+}
+
+export const SAMPLE_CARDS = new Map(
+  CARDS.map((c) => [
+    c.name,
+    { digits: c.card, cardBytes: c.cardBytes, bundleBytes: SAMPLES.find((s) => s.name === c.name)!.bytes },
+  ]),
+);
+
+export const SAMPLE_LIST: { name: string; title: string }[] = SAMPLES.map(({ name, title }) => ({ name, title }));
+
+export type Source =
+  | { kind: "sample"; name: string }
+  | { kind: "json"; text: string }
+  | { kind: "shc2"; digits: string }
+  /** a fragment that is none of the above: said so, rather than silently showing the index */
+  | { kind: "unknown"; fragment: string }
+  | { kind: "none" };
+
+/** Read the source named by the URL fragment (or query string). */
+export function sourceFromLocation(loc: { hash: string; search: string } = location): Source {
+  let frag = loc.hash.replace(/^#/, "");
+  try {
+    frag = decodeURIComponent(frag);
+  } catch {
+    /* keep it as typed; a malformed escape is reported below */
+  }
+  if (frag.startsWith("shc2:/")) return { kind: "shc2", digits: frag.slice("shc2:/".length) };
+  const params = new URLSearchParams(frag.includes("=") ? frag : loc.search);
+  const name = params.get("sample");
+  if (name) return { kind: "sample", name };
+  if (frag.trim()) return { kind: "unknown", fragment: frag };
+  return { kind: "none" };
+}
+
+export class NoSource extends Error {}
+/** A fragment the viewer does not recognise. */
+export class UnknownLink extends Error {}
+
+/* ---------- Unified On-Demand Codec WASM Loader (WasmModuleCache) ---------- */
+
+const codecWasmCache = new WasmModuleCache();
+
+/** Clears the in-memory codec WASM cache (for tests verifying fetch, deduplication, and SHA-256 rejection). */
+export function clearCodecWasmCache(): void {
+  codecWasmCache.clear();
+}
+
+function isBrowserHttp(): boolean {
+  return typeof location !== "undefined" && /^https?:/.test(location.href);
+}
+
+interface CodecWasmSpec {
+  name?: string;
+  sha256: string;
+  url: string;
+  localName?: string;
+}
+
+function formatCodecLoadError(spec: CodecWasmSpec, err: unknown): CardError {
+  const msg = (err as Error).message || String(err);
+  if (/failed SHA-256 verification|failed static WASM audit/.test(msg)) {
+    return new CardError(`${msg}. Refusing to run it.`);
+  }
+  const digest = spec.sha256;
+  if (spec.name) {
+    return new CardError(`Could not load the ${spec.name} codec (${digest.slice(0, 12)}…): ${msg}`);
+  }
+  return new CardError(
+    `This card names its codec by a SHA-256 hash (${digest.slice(0, 12)}…) instead of a registered number. ${msg}, so this viewer cannot open this card.`,
+  );
+}
+
+async function loadCodecWasm(
+  spec: CodecWasmSpec,
+  fetchFn: typeof fetch,
+  hasCustomFetch: boolean,
+): Promise<Uint8Array> {
+  const label = spec.name ? `The ${spec.name} codec` : "The hash-addressed codec";
+  const localPath = spec.localName ? `codecs/${spec.localName}/${spec.localName}.wasm` : undefined;
+
+  if (isBrowserHttp()) {
+    const src: VerifiedWasmSource = {
+      url: spec.url,
+      sha256: spec.sha256,
+      label,
+      auditMode: "codec",
+    };
+    try {
+      return await codecWasmCache.getBytes(src, fetchFn);
+    } catch (e) {
+      throw formatCodecLoadError(spec, e);
+    }
+  }
+
+  if (hasCustomFetch) {
+    const rel = spec.url.replace(/^\.\.\//, "");
+    const remoteSrc: VerifiedWasmSource = {
+      url: `${DEMO_ISSUER_URL}/${rel}`,
+      sha256: spec.sha256,
+      label,
+      auditMode: "codec",
+    };
+    try {
+      return await codecWasmCache.getBytes(remoteSrc, fetchFn);
+    } catch (e) {
+      const msg = (e as Error).message || String(e);
+      if (/failed SHA-256 verification|failed static WASM audit/.test(msg)) {
+        throw formatCodecLoadError(spec, e);
+      }
+      if (!localPath) {
+        throw formatCodecLoadError(spec, e);
+      }
+      // Offline Bun tests may supply a custom fetchFn that only mocks issuer endpoints (JWKS/buckets/SHLs)
+    }
+  }
+
+  if (localPath) {
+    const localSrc: VerifiedWasmSource = {
+      url: spec.url,
+      sha256: spec.sha256,
+      label,
+      localPath,
+      auditMode: "codec",
+    };
+    try {
+      return await codecWasmCache.getBytes(localSrc);
+    } catch (e) {
+      throw formatCodecLoadError(spec, e);
+    }
+  }
+
+  throw new CardError(
+    `This card names its codec by a SHA-256 hash (${spec.sha256.slice(0, 12)}…) instead of a registered number. This viewer runs only its registered codecs and published hash-addressed codecs, so it cannot open this card.`,
+  );
+}
+
+/* ---------- Card Text Parsing & Sandboxed Codec Execution ---------- */
+
+/** The text after "shc2:/" -> card bytes, with each way it can fail put in plain terms. */
+function cardTextToBytes(body: string): Uint8Array {
+  if (body.startsWith("b/")) {
+    if (body.length === 2) {
+      throw new CardError(`The link has nothing after "${SCHEME}b/"; the text that holds the record is missing.`, undefined, true);
+    }
+    try {
+      return cardBytesFromText(SCHEME + body);
+    } catch (e) {
+      const m = (e as Error).message;
+      if (/not base64url/.test(m)) {
+        throw new CardError(
+          `The link must contain only letters, digits, "-" and "_" after "${SCHEME}b/", but this one has other characters. It may have been copied incompletely or changed by the program it passed through.`,
+          undefined,
+          true,
+        );
+      }
+      throw new CardError(CHECK_FAILED, undefined, true);
+    }
+  }
+  return digitsToBytes(body);
+}
+
+/** The text after "shc2:/" -> raw card bytes (D3 refusals throw CardError). */
+function readCardBytes(digits: string): Uint8Array {
+  if (!digits) {
+    throw new CardError(`The code has nothing after "${SCHEME}"; the digits that hold the record are missing.`, undefined, true);
+  }
+  try {
+    return cardTextToBytes(digits);
+  } catch (e) {
+    if (e instanceof CardError) throw e;
+    const m = (e as Error).message;
+    if (/not a digit string/.test(m)) {
+      throw new CardError(
+        'The code must be digits only after "shc2:/", but this one contains other characters. It may have been copied incompletely or edited.',
+        undefined,
+        true,
+      );
+    }
+    throw new CardError(CHECK_FAILED, undefined, true);
+  }
+}
+
+/** What a codec failure means for the person holding the card. */
+function codecFailure(name: string, e: unknown): string {
+  if (e instanceof CodecError) {
+    const said = e.message ? ` (codec message: ${e.message})` : "";
+    switch (e.status) {
+      case "MALFORMED":
+        return `The ${name} codec could not read this card: it is damaged, cut off, or was not made for this codec${said}.`;
+      case "UNSUPPORTED":
+        return `This card uses a version or feature of ${name} that the codec shipped with this viewer does not support${said}.`;
+      case "LIMIT":
+        return `The record on this card exceeded the host execution limit${said}.`;
+      default:
+        return `The viewer stopped the ${name} codec: ${e.message}.`;
+    }
+  }
+  return `The ${name} codec failed while reading this card, which means the card is damaged or was not made for this codec.`;
+}
+
+/**
+ * Shared codec resolution & sandboxed execution (registered codecs AND hash-addressed codecs).
+ * Routes ALL browser codec runs (QR/link cards AND linked records) through `runCodecInWorker`
+ * when `Worker` is available, falling back to direct `runCodec` only in non-Worker environments.
+ */
+export async function decodeInnerCard(
+  card: Card,
+  opts: { fetchFn: typeof fetch; hasCustomFetch: boolean; useWorker?: boolean; maxInputBytes?: number; forceWasm?: boolean },
+): Promise<DecodedInnerCard> {
+  const maxInputBytes = opts.maxInputBytes ?? LIMITS.inputBytes;
+
+  // Zero-WASM O(1) streaming pass-through fast-path for registered codec id: 1 (`raw-json`).
+  if (!opts.forceWasm && canDecodeWithoutWasm(card.codec)) {
+    const codec = CODECS.find((c) => "id" in card.codec && c.id === card.codec.id);
+    const fallbackName = codec?.name ?? "raw-json";
+    try {
+      const run = decodeRawJsonFastPath(card.input, { maxInputBytes });
+      return {
+        run,
+        codecId: codec?.id ?? 1,
+        codecName: run.info?.name ?? fallbackName,
+        codecSha256: codec?.sha256 ?? "",
+      };
+    } catch (e) {
+      const isRefusal = e instanceof CodecError && (e.status === "HOST" || e.status === "LIMIT");
+      throw new CardError(codecFailure(fallbackName, e), undefined, isRefusal);
+    }
+  }
+
+  let codecId: number | null;
+  let fallbackCodecName: string;
+  let codecSha256: string;
+  let wasm: Uint8Array;
+
+  if ("id" in card.codec) {
+    const id = card.codec.id;
+    const codec = CODECS.find((c) => c.id === id);
+    if (!codec) {
+      throw new CardError(
+        `This card needs codec number ${id}, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`,
+        undefined,
+        true,
+      );
+    }
+    codecId = codec.id;
+    fallbackCodecName = codec.name;
+    codecSha256 = codec.sha256;
+    wasm = await loadCodecWasm(
+      { name: codec.name, sha256: codec.sha256, url: codec.url, localName: codec.name },
+      opts.fetchFn,
+      opts.hasCustomFetch,
+    );
+  } else {
+    const digest = hex(card.codec.sha256);
+    const codec = CODECS.find((c) => c.sha256 === digest);
+    if (codec) {
+      codecId = codec.id;
+      fallbackCodecName = codec.name;
+      codecSha256 = codec.sha256;
+      wasm = await loadCodecWasm(
+        { name: codec.name, sha256: codec.sha256, url: codec.url, localName: codec.name },
+        opts.fetchFn,
+        opts.hasCustomFetch,
+      );
+    } else {
+      const pinned = CODEC_PINS.find((c) => c.sha256 === digest);
+      if (pinned) {
+        codecId = null;
+        fallbackCodecName = pinned.name;
+        codecSha256 = pinned.sha256;
+        wasm = await loadCodecWasm(
+          { name: pinned.name, sha256: pinned.sha256, url: pinned.url, localName: pinned.name },
+          opts.fetchFn,
+          opts.hasCustomFetch,
+        );
+      } else {
+        const ext = EXTENSIONS.find((e) => e.sha256 === digest);
+        codecId = null;
+        fallbackCodecName = ext?.name ?? `sha256:${digest.slice(0, 12)}`;
+        codecSha256 = digest;
+        wasm = await loadCodecWasm(
+          {
+            name: ext?.name,
+            sha256: digest,
+            url: `../codecs/sha256/${digest}.wasm`,
+            localName: ext?.name,
+          },
+          opts.fetchFn,
+          opts.hasCustomFetch,
+        );
+      }
+    }
+  }
+
+  const useWorker = opts.useWorker ?? typeof Worker !== "undefined";
+  let run: CodecRun;
+  try {
+    run = useWorker
+      ? await runCodecInWorker(wasm, card.input, {
+          maxInputBytes,
+          timeoutMs: LIMITS.timeoutMs,
+        })
+      : await runCodec(wasm, card.input, { maxInputBytes });
+  } catch (e) {
+    const isRefusal = e instanceof CodecError && (e.status === "HOST" || e.status === "LIMIT");
+    throw new CardError(codecFailure(fallbackCodecName, e), undefined, isRefusal);
+  }
+
+  const codecName = run.info?.name ?? fallbackCodecName;
+  return { run, codecId, codecName, codecSha256 };
+}
+
+/* ---------- Top-Level Entrypoints: loadFromBytes / loadFromCard / loadFromText / loadRecord ---------- */
+
+/**
+ * Loads a raw SHC2 card byte buffer following D1–D3 check-then-show semantics:
+ *  1. 2-byte check + wrapper parse (D3 refusal on damage or reserved tags)
+ *  2. Inline signature or hash-list verification BEFORE codec WASM decode (D1)
+ *  3. Sandboxed codec decode, returning full `LoadedRecord` (D2: failed checks never hide content).
+ */
+export async function loadFromBytes(
+  bytes: Uint8Array,
+  opts: LoadOptions & { digitsLength?: number } = {},
+): Promise<LoadedRecord> {
+  const envelope = parseEnvelopeChecked(bytes);
+  const fetchFn = opts.fetchFn ?? demoFetch;
+  let authStatus: AuthStatus = UNSIGNED_AUTH;
+
+  // Step 2 (D1): Run signature / hash-list checks BEFORE running any codec WASM!
+  if (envelope.auth.kind === "inline-sig") {
+    authStatus = await checkInlineSignedEnvelope(envelope, {
+      fetchFn,
+      jwks: opts.jwks,
+      jwksIssuer: opts.jwksIssuer,
+      publicKeyBytes: opts.publicKeyBytes,
+      allowedAlgs: opts.allowedAlgs,
+      wasmBytes: opts.wasmBytes,
+      forceWasm: opts.forceWasm,
+    });
+  } else if (envelope.auth.kind === "hash-bucket") {
+    authStatus = await checkHashListedEnvelope(envelope, {
+      fetchFn,
+      jwks: opts.jwks,
+      jwksIssuer: opts.jwksIssuer,
+      allowedBucketAlgs: opts.allowedBucketAlgs,
+      wasmBytes: opts.wasmBytes,
+      forceWasm: opts.forceWasm,
+    });
+  }
+
+  // Step 3 (D1): Decode inner card through sandboxed codec AFTER checks have completed.
+  let decoded: DecodedInnerCard;
+  try {
+    decoded = await decodeInnerCard(envelope.inner, {
+      fetchFn,
+      hasCustomFetch: Boolean(opts.fetchFn),
+      useWorker: opts.useWorker,
+      maxInputBytes: LIMITS.inputBytes,
+    });
+  } catch (e) {
+    if (e instanceof CardError) {
+      e.auth = authStatus;
+      throw e;
+    }
+    throw new CardError((e as Error).message, authStatus);
+  }
+
+  const { run, codecId, codecName, codecSha256 } = decoded;
+  const cardInfo: CardInfo = {
+    bytes,
+    cardBytes: bytes.length,
+    digits: opts.digitsLength ?? bytes.length,
+    codecId,
+    codecName,
+    codecSha256,
+    codecInfo: run.info ?? null,
+    bundleBytes: run.outputBytes,
+    milliseconds: run.milliseconds,
+    shlinkOnly: !run.bundle && Boolean(run.shlink),
+  };
+
+  return {
+    bundle: run.bundle ?? null,
+    shlink: run.shlink,
+    text: run.text,
+    card: cardInfo,
+    envelope,
+    auth: authStatus,
+    innerRawBody: envelope.inner.rawBody,
+  };
+}
+
+/**
+ * Loads a card from its `shc2:/...` string or bare card body (`<digits>` or `b/<base64url>`).
+ */
+export async function loadFromCard(cardBodyOrUri: string, opts: LoadOptions = {}): Promise<LoadedRecord> {
+  const body = cardBodyOrUri.startsWith(SCHEME) ? cardBodyOrUri.slice(SCHEME.length) : cardBodyOrUri;
+  const bytes = readCardBytes(body);
+  return loadFromBytes(bytes, { ...opts, digitsLength: body.length });
+}
+
+/**
+ * Loads pasted/dropped text: either an `shc2:/` link/card text or raw FHIR Bundle JSON.
+ */
+export async function loadFromText(text: string, opts: LoadOptions = {}): Promise<LoadedRecord> {
+  const trimmed = text.trim();
+  const at = trimmed.indexOf(SCHEME);
+  if (at >= 0 && !trimmed.startsWith("{")) {
+    const body = trimmed.slice(at + SCHEME.length).replace(/\s+/g, "");
+    return loadFromCard(body, opts);
+  }
+  let bundle: any;
+  try {
+    bundle = JSON.parse(text);
+  } catch (e) {
+    throw new Error(`Not valid JSON: ${(e as Error).message}`);
+  }
+  if (bundle?.resourceType !== "Bundle") {
+    throw new Error(`Expected a FHIR Bundle; got resourceType "${bundle?.resourceType ?? "none"}".`);
+  }
+  return {
+    bundle,
+    text,
+    card: null,
+    envelope: null,
+    auth: UNSIGNED_AUTH,
+    innerRawBody: null,
+  };
+}
+
+/**
+ * Full v0.2 loader returning bundle, optional embedded link, auth status (D1/D2), and card metadata.
+ * Check order (D1): 2-byte check + wrapper parse (D3) -> signature or hash-list check -> codec decode.
+ * Failed signature or hash-list checks NEVER hide the decoded content; they return loud/caution labels (D2).
+ */
+export async function loadRecord(
+  source: Source = sourceFromLocation(location),
+  opts: LoadOptions = {},
+): Promise<LoadedRecord> {
+  switch (source.kind) {
+    case "sample": {
+      const s = SAMPLES.find((x) => x.name === source.name);
+      if (!s) {
+        throw new Error(`No sample named "${source.name}". Available: ${SAMPLES.map((x) => x.name).join(", ")}.`);
+      }
+      const cardEntry = SAMPLE_CARDS.get(s.name);
+      if (!cardEntry) throw new Error(`No encoded card found for sample "${source.name}".`);
+      const envelope = parseEnvelopeChecked(readCardBytes(cardEntry.digits));
+      const fetchFn = opts.fetchFn ?? demoFetch;
+      const decoded = await decodeInnerCard(envelope.inner, {
+        fetchFn,
+        hasCustomFetch: Boolean(opts.fetchFn),
+        useWorker: opts.useWorker,
+        maxInputBytes: LIMITS.inputBytes,
+      });
+      return {
+        bundle: decoded.run.bundle,
+        text: decoded.run.text,
+        card: null,
+        envelope: null,
+        auth: UNSIGNED_AUTH,
+        innerRawBody: null,
+      };
+    }
+    case "json":
+      return loadFromText(source.text, opts);
+    case "shc2":
+      return loadFromCard(source.digits, opts);
+    case "unknown":
+      throw new UnknownLink(
+        `The part of the link after "#" ("${source.fragment.length > 40 ? source.fragment.slice(0, 40) + "…" : source.fragment}") is not a card, a sample or anything else this viewer opens. A card's link has "${SCHEME}" after the "#".`,
+      );
+    case "none":
+      throw new NoSource("No Bundle given.");
+  }
+}
+
+/** Backward-compatible loader returning the decoded FHIR Bundle (or `null` for link-only cards). */
+export async function loadBundle(
+  source: Source = sourceFromLocation(location),
+  opts?: LoadOptions,
+): Promise<any> {
+  const rec = await loadRecord(source, opts);
+  return rec.bundle;
+}

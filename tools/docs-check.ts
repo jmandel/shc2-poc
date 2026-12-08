@@ -437,7 +437,7 @@ async function main() {
     ...walkFiles(join(REPO_ROOT, "src"), /\.ts$/),
     ...walkFiles(join(REPO_ROOT, "verify"), /\.ts$/),
     ...walkFiles(join(REPO_ROOT, "viewer", "src"), /\.ts$/),
-    ...walkFiles(join(REPO_ROOT, "compose", "src"), /\.ts$/),
+    ...walkFiles(join(REPO_ROOT, "web"), /\.tsx?$/),
     join(REPO_ROOT, "registry.json"),
   ];
 

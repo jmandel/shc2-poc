@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "bun site/build.ts",
+    "dev": "bun web/dev.ts",
+    "build": "bun web/build.ts",
     "test": "bun test",
     "typecheck": "bunx tsc --noEmit",
     "serve": "bun tools/site-qa/serve.ts",
@@ -15,6 +16,13 @@
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
   }
 }

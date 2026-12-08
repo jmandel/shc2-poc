@@ -7,7 +7,7 @@ import {
   computeBudgetAnalysis,
   getBudgetStepsForCodec,
   hasBudgetSteps,
-} from "./src/budget-ui.ts";
+} from "../web/core/compose/budget.ts";
 import {
   composeZeroCoercionBundle,
   detectFromBundleMatch,
@@ -15,8 +15,8 @@ import {
   isV3OpenWorldPocketCard,
   selectPrimaryComposition,
   V3_OPEN_WORLD_POCKET_CARDS,
-} from "./src/pipeline.ts";
-import { DOMAIN_PRESETS, FHIR_GENERIC_WASM_SHA256, GENERIC_PRESETS } from "./src/generated/presets.ts";
+} from "../web/core/compose/pipeline.ts";
+import { DOMAIN_PRESETS, FHIR_GENERIC_WASM_SHA256, GENERIC_PRESETS } from "../web/core/compose/presets.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import { pack, parse } from "../src/card.ts";
 import { buildBundleRefMap } from "../src/from-bundle.ts";

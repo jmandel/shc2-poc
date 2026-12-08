@@ -44,7 +44,7 @@ import { datedSpan, normalize } from "../../codecs/cycle-log/model-lib.ts";
 import { pack } from "../../src/card.ts";
 import { callCodecExport, encodeCodec, runCodec, sha256 } from "../../src/host.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../src/transport.ts";
-import { EXAMPLE_MODEL } from "../../site/build-page.ts";
+import { EXAMPLE_MODEL } from "../../web/pages/static/BuildPages.tsx";
 import { run as reviewViewer } from "./review-viewer.ts";
 import { run as reviewFitImport } from "./review-fit-import.ts";
 import { run as reviewSite } from "./review-site.ts";

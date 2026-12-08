@@ -16,7 +16,8 @@ import {
 import { cardBytesFromText, fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
-import { renderDentalChart, scoreDentalChart } from "../../viewer/src/plugins/dental-chart.ts";
+import { dentalChartCard, renderReactCardToView } from "../../web/components/cards/index.ts";
+import { scoreDentalChart } from "../../web/core/viewer/view-models/dental-chart.ts";
 import type { Shc2DentalChartCardContents, Shc2DentalChartShLinkOnly, ShlInput } from "./model.d.ts";
 import {
   ADA_UNIVERSAL_SYSTEM,
@@ -239,7 +240,7 @@ describe("4 clinical showcase samples: Full FHIR Lockdown bit-for-bit round-trip
 
       // Verify viewer plugin scores 100 and renders cleanly with valid RenderContext
       expect(scoreDentalChart(bundle)).toBe(100);
-      const rendered = renderDentalChart({
+      const rendered = renderReactCardToView(dentalChartCard, {
         bundle,
         text: "",
         source: { kind: "sample", name: id },

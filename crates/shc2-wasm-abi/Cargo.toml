@@ -1,0 +1,9 @@
+[package]
+name = "shc2-wasm-abi"
+version = "0.2.0"
+edition = "2021"
+description = "Shared #![no_std] CODEC-ABI v0.2 WASM coalescing allocator and export shim for SHC2 codecs"
+license = "MIT"
+
+[dependencies]
+shc2-codec-kit = { path = "../shc2-codec-kit", default-features = false }
