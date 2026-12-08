@@ -90,6 +90,8 @@ export function instrument(buf: Uint8Array, perFunction = false): Uint8Array {
           else if (op >= 0x28 && op <= 0x3e) { uleb(); uleb(); }
           else if (op === 0x3f || op === 0x40) p++;
           else if (op === 0x41 || op === 0x42) sleb();
+          else if (op === 0x43) p += 4;
+          else if (op === 0x44) p += 8;
           else if (op === 0x00 || op === 0x01 || op === 0x05 || op === 0x0b || op === 0x0f || op === 0x1a || op === 0x1b) {}
           else if (op >= 0x45 && op <= 0xc4) {}
           else if (op === 0xfc) { const sub = uleb(); if (sub === 8) { uleb(); p++; } else if (sub === 9 || sub === 13) uleb(); else if (sub === 10) p += 2; else if (sub === 11) p++; else if (sub === 12 || sub === 14) { uleb(); uleb(); } else throw new Error(`0xfc ${sub}`); }

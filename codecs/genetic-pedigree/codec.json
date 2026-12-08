@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/genetic-pedigree/genetic-pedigree.wasm",
-  "sha256": "495796281bd154f8875fce0096e369ced2ced15ccd5ad929db5c1ec4a1a64fa9",
-  "wasmBytes": 143097,
-  "brotliBytes": 53412,
+  "sha256": "cf0cc6d2bab85f07cab3faed409574d18b4d23ee99c9588aa2515bb0a628712a",
+  "wasmBytes": 2408563,
+  "brotliBytes": 1728888,
   "exports": [
     "memory",
     "shc_alloc",
@@ -13,25 +13,25 @@
     "shc_encode",
     "shc_info"
   ],
-  "declaredMaxMemoryPages": 256,
-  "canonical": true,
+  "declaredMaxMemoryPages": null,
+  "canonical": false,
   "fhirVersion": "4.0.1",
   "bundleType": "collection",
   "hasEncode": true,
-  "preserveOriginalIds": false,
+  "preserveOriginalIds": true,
   "shcInfo": {
     "abi": "0.2",
     "name": "genetic-pedigree",
-    "version": "0.1.0",
+    "version": "3.0.0",
     "fhirVersion": "4.0.1",
     "bundleType": "collection",
-    "canonical": true,
+    "canonical": false,
+    "preserveOriginalIds": true,
     "profileHints": [
       "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle",
       "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history",
       "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-variant"
     ],
-    "maxMemoryPages": 256,
     "hasEncode": true
   },
   "sampleCount": 4

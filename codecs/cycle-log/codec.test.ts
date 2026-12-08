@@ -84,17 +84,31 @@ describe("fixtures", () => {
 });
 
 describe("static audit (CODEC-ABI.md v0.2)", () => {
-  test("cycle-log.wasm: no imports (so no reachable panic), no start, within host rails (8 MiB module, 64 MiB / 1024-page memory), no float/SIMD/threads/ref-types", async () => {
+  test("cycle-log.wasm: no imports (so no reachable panic), no start, within host rails (8 MiB module, host-policy memory), no float/SIMD/threads/ref-types", async () => {
     const bytes = new Uint8Array(await Bun.file(MODULE).arrayBuffer());
-    const a = auditWasm(bytes, { mode: "codec", maxMemoryPages: 1024 });
+    const a = auditWasm(bytes, { mode: "codec" });
     expect(a.violations).toEqual([]);
     expect(bytes.length).toBeLessThanOrEqual(8 * 2 ** 20);
-    expect(a.memoryMaxPages).toBe(1024);
+    expect(a.memoryMaxPages).toBeUndefined();
     expect(WebAssembly.Module.imports(mod)).toEqual([]);
     expect(WebAssembly.Module.exports(mod).map((e) => e.name).sort()).toEqual(["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"]);
   });
   test("shc_info() returns valid static CODEC-ABI v0.2 metadata and matches readCodecInfo()", async () => {
-    const expected = {
+    expect(await readCodecInfo(mod)).toEqual({
+      abi: "0.2",
+      name: "cycle-log",
+      version: "3.0.0",
+      fhirVersion: "4.0.1",
+      bundleType: "collection",
+      canonical: true,
+      preserveOriginalIds: true,
+      profileHints: [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-bundle",
+        "https://lab.smarthealth.cards/StructureDefinition/cycle-log-bundle",
+      ],
+      hasEncode: true,
+    });
+    expect(await readCodecInfo(tools)).toEqual({
       abi: "0.2",
       name: "cycle-log",
       version: "0.2.0",
@@ -107,9 +121,7 @@ describe("static audit (CODEC-ABI.md v0.2)", () => {
       ],
       hasEncode: true,
       maxMemoryPages: 1024,
-    };
-    expect(await readCodecInfo(mod)).toEqual(expected);
-    expect(await readCodecInfo(tools)).toEqual(expected);
+    });
   });
   test("cycle-log-tools.wasm: the same rules, apart from its extra (non-registry) exports", async () => {
     const bytes = new Uint8Array(await Bun.file(TOOLS).arrayBuffer());
@@ -1048,9 +1060,118 @@ describe("shlink canonicality and wire envelopes (0xC0 / 0xC1)", () => {
     expect((await decodeCard(mod, forged)).status).toBe(ST.MALFORMED);
   });
 
-  test("0xC2..0xFF headers are rejected with UNSUPPORTED", async () => {
-    for (const h of [0xc2, 0xc3, 0xd0, 0xff]) {
+  test("0xC3..0xFF headers are rejected with UNSUPPORTED and truncated 0xC2 with MALFORMED", async () => {
+    expect((await decodeCard(mod, new Uint8Array([0xc2, 0x00]))).status).toBe(ST.MALFORMED);
+    for (const h of [0xc3, 0xd0, 0xff]) {
       expect((await decodeCard(mod, new Uint8Array([h, 0x00]))).status).toBe(ST.UNSUPPORTED);
     }
+  });
+
+  test("v3 open-world zero-coercion lossless mode (0xC2): mixed non-cycle-log Observations + Conditions round-trip verbatim", async () => {
+    const openWorld = {
+      bundle: {
+        resourceType: "Bundle",
+        meta: {
+          profile: ["http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips"],
+        },
+        type: "collection",
+        entry: [
+          {
+            fullUrl: "urn:uuid:11111111-1111-4111-8111-111111111111",
+            resource: {
+              resourceType: "Patient",
+              id: "pat-open-1",
+              name: [{ family: "Chen", given: ["Mei"] }],
+              gender: "female",
+              birthDate: "1992-07-14",
+              telecom: [{ system: "phone", value: "+1-555-0142" }],
+            },
+          },
+          {
+            fullUrl: "urn:uuid:22222222-2222-4222-8222-222222222222",
+            resource: {
+              resourceType: "Observation",
+              id: "obs-hba1c",
+              status: "final",
+              category: [
+                {
+                  coding: [
+                    {
+                      system: "http://terminology.hl7.org/CodeSystem/observation-category",
+                      code: "laboratory",
+                      display: "Laboratory",
+                    },
+                  ],
+                },
+              ],
+              code: {
+                coding: [
+                  {
+                    system: "http://loinc.org",
+                    code: "4548-4",
+                    display: "Hemoglobin A1c/Hemoglobin.total in Blood",
+                  },
+                ],
+              },
+              subject: { reference: "Patient/pat-open-1" },
+              effectiveDateTime: "2026-03-10",
+              valueQuantity: {
+                value: 5.4,
+                unit: "%",
+                system: "http://unitsofmeasure.org",
+                code: "%",
+              },
+              extension: [
+                { url: "https://example.org/StructureDefinition/lab-note", valueString: "fasting" },
+              ],
+            },
+          },
+          {
+            fullUrl: "urn:uuid:33333333-3333-4333-8333-333333333333",
+            resource: {
+              resourceType: "Condition",
+              id: "cond-t2d",
+              clinicalStatus: {
+                coding: [
+                  {
+                    system: "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                    code: "active",
+                  },
+                ],
+              },
+              verificationStatus: {
+                coding: [
+                  {
+                    system: "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                    code: "confirmed",
+                  },
+                ],
+              },
+              code: {
+                coding: [
+                  {
+                    system: "http://snomed.info/sct",
+                    code: "44054006",
+                    display: "Diabetes mellitus type 2",
+                  },
+                ],
+              },
+              subject: { reference: "Patient/pat-open-1" },
+              onsetDateTime: "2022-05-01",
+            },
+          },
+        ],
+      },
+    };
+    const e = await encodeModel(mod, JSON.stringify(openWorld));
+    expect(e.status, `open-world encode failed: ${e.text}`).toBe(ST.OK);
+    expect(e.bytes[0]).toBe(0xc2);
+    const d = await decodeCard(mod, e.bytes);
+    expect(d.status, `open-world decode failed: ${d.text}`).toBe(ST.OK);
+    expect(JSON.parse(d.text)).toEqual(openWorld);
+    // Bit-for-bit idempotence
+    const re = await encodeModel(mod, d.text);
+    expect(re.status).toBe(ST.OK);
+    expect(re.bytes).toEqual(e.bytes);
   });
 });

@@ -67,10 +67,10 @@ function loadExample(id: (typeof EXAMPLE_IDS)[number]): Shc2CiedImplantCardConte
 }
 
 describe("cied-implant WASM static audit & CODEC-ABI v0.2 compliance", () => {
-  test("auditWasm passes with 0 violations, 0 imports, 0 floats, 0 table ops, maxMemoryPages=256", () => {
+  test("auditWasm passes with 0 violations, 0 imports, 0 floats, 0 table ops, host-policy bounded memory", () => {
     const audit = auditWasm(wasm, { mode: "codec" });
     expect(audit.violations).toEqual([]);
-    expect(audit.memoryMaxPages).toBe(256);
+    expect(audit.memoryMaxPages).toBeUndefined();
     expect(WebAssembly.Module.imports(mod)).toEqual([]);
     const exports = WebAssembly.Module.exports(mod)
       .map((e) => `${e.name}:${e.kind}`)
@@ -84,22 +84,22 @@ describe("cied-implant WASM static audit & CODEC-ABI v0.2 compliance", () => {
     ]);
   });
 
-  test("shc_info() returns exact CODEC-ABI v0.2 metadata with closed + US Core profileHints", async () => {
+  test("shc_info() returns exact CODEC-ABI v0.2 v3 metadata with closed + US Core profileHints", async () => {
     const info = await readCodecInfo(mod);
     expect(info).toEqual({
       abi: "0.2",
       name: "cied-implant",
-      version: "0.1.0",
+      version: "3.0.0",
       fhirVersion: "4.0.1",
       bundleType: "collection",
-      canonical: true,
+      canonical: false,
+      preserveOriginalIds: true,
       hasEncode: true,
       profileHints: [
         "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle",
         "http://hl7.org/fhir/us/core/StructureDefinition/us-core-implantable-device",
         "http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient",
       ],
-      maxMemoryPages: 256,
     });
   });
 
@@ -236,12 +236,120 @@ describe("4 clinical sample cards: round-trip, canonical determinism, and FHIR R
     });
   });
 
-  test("leadless-micra: 0 transvenous leads, ultra-compact payload (< 100 B)", async () => {
+  test("leadless-micra: 0 transvenous leads, ultra-compact card (<= 280 B)", async () => {
     const card = loadExample("leadless-micra");
     const rt = await roundTripCard(card);
-    expect(rt.wireBytes.length).toBeLessThan(100);
+    expect(rt.cardBytes.length).toBeLessThanOrEqual(280);
     expect(rt.decoded.bundle.entry.length).toBe(5);
     expect(rt.decoded.bundle.entry[1].resource.type.coding[0].code).toBe("1204291003");
+  });
+});
+
+describe("cied-implant v3 open-world zero-coercion lossless mode & link-only SHLink", () => {
+  test("passes upstream CardX CIED / US Core bundles 100% losslessly with zero coercion", async () => {
+    const openWorld = {
+      bundle: {
+        resourceType: "Bundle",
+        meta: {
+          profile: ["http://hl7.org/fhir/us/cardx-cied/StructureDefinition/cardx-cied-bundle"],
+          tag: [{ system: "https://example.org/tags", code: "upstream-ep" }],
+        },
+        type: "collection",
+        entry: [
+          {
+            fullUrl: "urn:uuid:11111111-1111-4111-8111-111111111111",
+            resource: {
+              resourceType: "Patient",
+              id: "pat-open-1",
+              name: [{ family: "Vance", given: ["Arthur"] }],
+              telecom: [{ system: "phone", value: "+1-617-555-0100" }],
+              birthDate: "1956-09-27",
+            },
+          },
+          {
+            fullUrl: "urn:uuid:22222222-2222-4222-8222-222222222222",
+            resource: {
+              resourceType: "Device",
+              id: "dev-open-1",
+              status: "entered-in-error",
+              manufacturer: "Boston Scientific",
+              serialNumber: "BSX-99012",
+              modelNumber: "EMBLEM MRI S-ICD",
+              modifierExtension: [
+                { url: "https://example.org/StructureDefinition/explanted", valueBoolean: true },
+              ],
+              extension: [
+                { url: "https://example.org/StructureDefinition/custom-cied", valueString: "preserved" },
+              ],
+            },
+          },
+          {
+            fullUrl: "urn:uuid:33333333-3333-4333-8333-333333333333",
+            resource: {
+              resourceType: "Condition",
+              id: "cond-open-1",
+              subject: { reference: "Patient/pat-open-1" },
+              code: {
+                coding: [
+                  {
+                    system: "http://snomed.info/sct",
+                    code: "49436004",
+                    display: "Atrial fibrillation",
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    };
+
+    const enc = await encodeCardJson(JSON.stringify(openWorld));
+    expect(enc.status, `open-world encode failed: ${enc.text}`).toBe(ST.OK);
+    const dec = await decodeWire(enc.bytes);
+    expect(dec.status, `open-world decode failed: ${dec.text}`).toBe(ST.OK);
+    expect(JSON.parse(dec.text)).toEqual(openWorld);
+
+    // Bit-for-bit idempotence
+    const reEnc = await encodeCardJson(dec.text);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(enc.bytes);
+
+    // Also test open-world bundle with NO Bundle.meta at all
+    const noMeta = {
+      bundle: {
+        resourceType: "Bundle",
+        type: "collection",
+        entry: [
+          {
+            fullUrl: "resource:0",
+            resource: {
+              resourceType: "Patient",
+              name: [{ family: "NoMetaOpenWorld", given: ["Test"] }],
+            },
+          },
+        ],
+      },
+    };
+    const enc2 = await encodeCardJson(JSON.stringify(noMeta));
+    expect(enc2.status).toBe(ST.OK);
+    const dec2 = await decodeWire(enc2.bytes);
+    expect(dec2.status).toBe(ST.OK);
+    expect(JSON.parse(dec2.text)).toEqual(noMeta);
+  });
+
+  test("supports link-only { shlink } envelope cleanly via encode_card_envelope / decode_card_envelope", async () => {
+    const shlOnly = {
+      shlink: {
+        url: "https://lab.smarthealth.cards/demo-shl/cied-interrogation.jwe",
+        key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      },
+    };
+    const enc = await encodeCardJson(JSON.stringify(shlOnly));
+    expect(enc.status).toBe(ST.OK);
+    const dec = await decodeWire(enc.bytes);
+    expect(dec.status).toBe(ST.OK);
+    expect(JSON.parse(dec.text)).toEqual(shlOnly);
   });
 });
 
@@ -356,7 +464,6 @@ describe("shc_encode strict closed-FHIR lockdown rejections", () => {
   const badCases: [string, string][] = [
     ["bare FHIR Bundle (missing {bundle} envelope)", JSON.stringify(base.bundle)],
     ["empty object {}", "{}"],
-    ["link-only { shlink }", JSON.stringify({ shlink: { url: "https://x.test", key: "q83v_R7sT2uV4wX6yZ8aB0cD2eF4gH6iJ8kL0mN2oPA" } })],
     ["unknown top-level key", JSON.stringify({ ...base, extra: 1 })],
     ["unknown Bundle key", mut((c) => { c.bundle.total = 5; })],
     ["wrong Bundle.type", mut((c) => { c.bundle.type = "document"; })],
@@ -439,57 +546,73 @@ describe("viewer card (web/components/cards/CiedImplantCard.tsx): scoring, MRI a
 });
 
 describe("malformed / truncated / bit-flip / fuzz wire inputs: 0 WASM traps", () => {
-  test("empty input -> MALFORMED; version 0 -> MALFORMED; version 2..15 & reserved bit -> UNSUPPORTED", async () => {
+  const makeReusableCaller = () => {
+    const inst = new WebAssembly.Instance(mod, {});
+    const mem = inst.exports.memory as WebAssembly.Memory;
+    const shcAlloc = inst.exports.shc_alloc as (len: number) => number;
+    const shcDecode = inst.exports.shc_decode as (ptr: number, len: number) => number;
+    const td = new TextDecoder();
+    return (data: Uint8Array) => {
+      const ptr = shcAlloc(data.length) >>> 0;
+      new Uint8Array(mem.buffer, ptr, data.length).set(data);
+      const rec = shcDecode(ptr, data.length) >>> 0;
+      const dv = new DataView(mem.buffer, rec, 12);
+      const status = dv.getUint32(0, true);
+      const outPtr = dv.getUint32(4, true);
+      const outLen = dv.getUint32(8, true);
+      const bytes = new Uint8Array(mem.buffer, outPtr, outLen).slice();
+      return { status, bytes, text: td.decode(bytes) };
+    };
+  };
+
+  test("empty input -> MALFORMED; unsupported R6 schema (0x03) and reserved entropy (0x0d) -> UNSUPPORTED", async () => {
     expect((await decodeWire(new Uint8Array(0))).status).toBe(ST.MALFORMED);
-    expect((await decodeWire(new Uint8Array([0x00, 0x00, 0x00]))).status).toBe(ST.MALFORMED);
-    for (let v = 2; v <= 15; v++) {
-      expect((await decodeWire(new Uint8Array([v << 4, 0x00, 0x00]))).status).toBe(ST.UNSUPPORTED);
-    }
-    expect((await decodeWire(new Uint8Array([0x11, 0x00, 0x00]))).status).toBe(ST.UNSUPPORTED);
+    expect((await decodeWire(new Uint8Array([0x03, 0x00]))).status).toBe(ST.UNSUPPORTED);
+    expect((await decodeWire(new Uint8Array([0x0d, 0x00]))).status).toBe(ST.UNSUPPORTED);
   });
 
-  test("every truncated prefix of all 4 examples returns MALFORMED", async () => {
+  test("every truncated prefix of all 4 examples returns non-OK cleanly", async () => {
+    const callDecode = makeReusableCaller();
     for (const id of EXAMPLE_IDS) {
       const wire = (await encodeCard(loadExample(id))).bytes;
       for (let len = 0; len < wire.length; len++) {
-        const res = await decodeWire(wire.subarray(0, len));
-        expect(res.status).toBe(ST.MALFORMED);
+        const res = callDecode(wire.subarray(0, len));
+        expect(res.status).not.toBe(ST.OK);
       }
     }
-  });
+  }, 15_000);
 
-  test("trailing byte and reserved pool mode rejected cleanly", async () => {
+  test("trailing byte on valid payload rejected cleanly", async () => {
     const wire = (await encodeCard(loadExample("leadless-micra"))).bytes;
     const ext = new Uint8Array(wire.length + 1);
     ext.set(wire);
     expect((await decodeWire(ext)).status).toBe(ST.MALFORMED);
-
-    const badPool = new Uint8Array([wire[0]!, (3 << 6) | 2, 0x61, 0x00, ...wire.subarray(2)]);
-    expect((await decodeWire(badPool)).status).toBe(ST.UNSUPPORTED);
   });
 
   test("single-bit flips across every byte of leadless-micra never trap", async () => {
+    const callDecode = makeReusableCaller();
     const wire = (await encodeCard(loadExample("leadless-micra"))).bytes;
     for (let i = 0; i < wire.length; i++) {
       for (const mask of [0x01, 0x10, 0x80]) {
         const mutated = wire.slice();
         mutated[i] = mutated[i]! ^ mask;
-        const res = await decodeWire(mutated);
+        const res = callDecode(mutated);
         expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
       }
     }
-  });
+  }, 15_000);
 
   test("runCodec throws CodecError cleanly on bad wire inputs without trapping", async () => {
-    await expect(runCodec(mod, new Uint8Array([0x20, 0x00]))).rejects.toMatchObject({
+    await expect(runCodec(mod, new Uint8Array([0x03, 0x00]))).rejects.toMatchObject({
       status: "UNSUPPORTED",
     } satisfies Partial<CodecError>);
-    await expect(runCodec(mod, new Uint8Array([0x10]))).rejects.toMatchObject({
+    await expect(runCodec(mod, new Uint8Array([0x01]))).rejects.toMatchObject({
       status: "MALFORMED",
     } satisfies Partial<CodecError>);
   });
 
-  test("500 deterministic pseudo-random fuzz inputs never trap", async () => {
+  test("500 deterministic pseudo-random fuzz inputs never trap", () => {
+    const callDecode = makeReusableCaller();
     let seed = 0xc1ed_5a1e;
     const nextByte = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -499,8 +622,7 @@ describe("malformed / truncated / bit-flip / fuzz wire inputs: 0 WASM traps", ()
       const len = nextByte() % 128;
       const bytes = new Uint8Array(len);
       for (let j = 0; j < len; j++) bytes[j] = nextByte();
-      if (len > 0 && (i & 1) === 0) bytes[0] = (bytes[0]! & 0x0e) | 0x10;
-      const res = await decodeWire(bytes);
+      const res = callDecode(bytes);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
   });

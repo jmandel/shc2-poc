@@ -12,13 +12,14 @@ Canonical dense-QR codec for menstrual-cycle and longitudinal health tracking sp
 | Name | `cycle-log` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/cycle-log/cycle-log.wasm` |
-| SHA-256 | `b7b929d782a1e6c717267632659bc44973c498f8dccfa317193d1b91bba9a6ed` |
-| Module size | `399,939` B (`135,269` B brotli) |
+| SHA-256 | `7daa3cb8587c78fa528059f7a0b6a477b085455792dc8245de41f49dd692fbf0` |
+| Module size | `2,748,155` B (`1,808,820` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | `1,024` pages (`64` MiB) |
+| Declared max memory | unbounded |
 | Canonical | `true` |
 | FHIR version / Bundle type | `4.0.1` / `collection` |
-| ABI | `0.2` (codec version `0.2.0`) |
+| ABI | `0.2` (codec version `3.0.0`) |
+| Preserve original IDs | `true` (baseline opt-out exception) |
 | Samples | `20` |
 <!-- /gen -->
 

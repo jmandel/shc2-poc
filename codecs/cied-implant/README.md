@@ -19,13 +19,14 @@
 | Name | `cied-implant` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/cied-implant/cied-implant.wasm` |
-| SHA-256 | `b83c6acfaa554d669b42a070c8b069d8df61e772f99994022044c16c2ca62033` |
-| Module size | `152,105` B (`54,633` B brotli) |
+| SHA-256 | `59f0890fc3a18e005c70fcb18e8c826c4584336ce2909fa21accdf39ce3eb757` |
+| Module size | `2,401,726` B (`1,727,263` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | `256` pages (`16` MiB) |
-| Canonical | `true` |
+| Declared max memory | unbounded |
+| Canonical | `false` |
 | FHIR version / Bundle type | `4.0.1` / `collection` |
-| ABI | `0.2` (codec version `0.1.0`) |
+| ABI | `0.2` (codec version `3.0.0`) |
+| Preserve original IDs | `true` (baseline opt-out exception) |
 | Samples | `4` |
 <!-- /gen -->
 
@@ -51,10 +52,10 @@ Four showcase CIED wallet cards live in [`examples/`](./examples/):
 <!-- gen:sizes:cied-implant -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `crt-d-heart-failure` | 14 | 21,008 | 3,117 | > Version 40 | 472 | 507 | 41.4× | Version 16-L / Version 18-M |
-| `dual-chamber-pacemaker` | 12 | 15,822 | 2,534 | Version 38-L | 289 | 324 | 48.8× | Version 12-L / Version 15-M |
-| `icd-abandoned-lead-mri-unsafe` | 11 | 13,345 | 2,455 | Version 37-L | 289 | 324 | 41.2× | Version 12-L / Version 15-M |
-| `leadless-micra` | 5 | 6,194 | 1,384 | Version 27-L | 92 | 127 | 48.8× | Version 8-L / Version 9-M |
+| `crt-d-heart-failure` | 14 | 21,008 | 3,117 | > Version 40 | 615 | 650 | 32.3× | Version 18-L / Version 21-M |
+| `dual-chamber-pacemaker` | 12 | 15,822 | 2,534 | Version 38-L | 373 | 408 | 38.8× | Version 14-L / Version 17-M |
+| `icd-abandoned-lead-mri-unsafe` | 11 | 13,345 | 2,455 | Version 37-L | 391 | 426 | 31.3× | Version 15-L / Version 17-M |
+| `leadless-micra` | 5 | 6,194 | 1,384 | Version 27-L | 147 | 182 | 34.0× | Version 9-L / Version 11-M |
 <!-- /gen -->
 
 ## Build & Test

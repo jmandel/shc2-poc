@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/bp-smbp/bp-smbp.wasm",
-  "sha256": "4b03ad5a3707ba964bd9a5fb24ab885f2b66f9c9a1d37c3a14d72efe09bfd6bf",
-  "wasmBytes": 150537,
-  "brotliBytes": 53892,
+  "sha256": "d284f7371a737eba24fdaea6416d0c8be07c6eaa2fd754ed48240b06da8735c2",
+  "wasmBytes": 2414522,
+  "brotliBytes": 1729172,
   "exports": [
     "memory",
     "shc_alloc",
@@ -13,25 +13,25 @@
     "shc_encode",
     "shc_info"
   ],
-  "declaredMaxMemoryPages": 512,
-  "canonical": true,
+  "declaredMaxMemoryPages": null,
+  "canonical": false,
   "fhirVersion": "4.0.1",
   "bundleType": "collection",
   "hasEncode": true,
-  "preserveOriginalIds": false,
+  "preserveOriginalIds": true,
   "shcInfo": {
     "abi": "0.2",
     "name": "bp-smbp",
-    "version": "0.1.0",
+    "version": "3.0.0",
     "fhirVersion": "4.0.1",
     "bundleType": "collection",
-    "canonical": true,
+    "canonical": false,
+    "preserveOriginalIds": true,
     "profileHints": [
       "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle",
       "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/average-smbp",
       "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/self-measured-bp"
     ],
-    "maxMemoryPages": 512,
     "hasEncode": true
   },
   "sampleCount": 4

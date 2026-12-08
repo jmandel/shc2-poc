@@ -552,8 +552,8 @@
           "label": "NICU discharge summary"
         }
       },
-      "inputHex": "017f44ebee1dead0cd41618686e30e81441bc351a4be7e0757f3074e88671ac46441d5a73fb43d6b39af7f17b700cf33438c263bb8eb4167bc866f7f1c45a55c922a2f156f9e4438db8a4758de2d7171fcdde50ead39fda123ac6f16b882b6a505b18732b200b87c3cbdfe7943a486b662903146d4dc48ff5611178dfc56c022b4c264e50f1067feaffc4e38f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1ff0163df0c0e0100e06a40400b4dc05dc403bc83c2d0",
-      "cardHex": "001e2edb257c4f460976d924c330c8d8964d6ef1331cd68b2d39ada48a06cabb37017f44ebee1dead0cd41618686e30e81441bc351a4be7e0757f3074e88671ac46441d5a73fb43d6b39af7f17b700cf33438c263bb8eb4167bc866f7f1c45a55c922a2f156f9e4438db8a4758de2d7171fcdde50ead39fda123ac6f16b882b6a505b18732b200b87c3cbdfe7943a486b662903146d4dc48ff5611178dfc56c022b4c264e50f1067feaffc4e38f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1ff0163df0c0e0100e06a40400b4dc05dc403bc83c2d05b73",
+      "inputHex": "89fc49b18588b9cdb585c9d1a19585b1d1a0b98d85c991ccbd9195b5bcb5cda1b0bdb9a58dd4b591a5cd8da185c99d94b9a9dd940004080c1014181c2024282c3034383c4044484c5054585c6064686c7074787fc058f7c303964e494355206469736368617267652073756d6d6172798502000092d3a5ad93c5e35762e4fe673e0fe93a0b2ac196a928435fa417dffb33e956e0ba632fce9014c9e7eb5b7055e583e9bd938412f29bde812b9b4ed335e58b277a2dc0cb7297a68ad902029d40a3661e4e69ff8ce02ebcceb84c77309578f3eb9e6837a8587edcabb7f6581fc340c58c5305a9e016fe6935d9ae266ab740176811762413f68d1fae3f6ef4c36a1e298c4f5b181b1ec4773669d5b5e0adc313b9165904d9f67416d2251c520caf4aaba209b70c34635e7d595d468cbaa4",
+      "cardHex": "00724612d5a94b394a8e55e5c37c2208e51e469b83c937eca3c342a79e7b8f463189fc49b18588b9cdb585c9d1a19585b1d1a0b98d85c991ccbd9195b5bcb5cda1b0bdb9a58dd4b591a5cd8da185c99d94b9a9dd940004080c1014181c2024282c3034383c4044484c5054585c6064686c7074787fc058f7c303964e494355206469736368617267652073756d6d6172798502000092d3a5ad93c5e35762e4fe673e0fe93a0b2ac196a928435fa417dffb33e956e0ba632fce9014c9e7eb5b7055e583e9bd938412f29bde812b9b4ed335e58b277a2dc0cb7297a68ad902029d40a3661e4e69ff8ce02ebcceb84c77309578f3eb9e6837a8587edcabb7f6581fc340c58c5305a9e016fe6935d9ae266ab740176811762413f68d1fae3f6ef4c36a1e298c4f5b181b1ec4773669d5b5e0adc313b9165904d9f67416d2251c520caf4aaba209b70c34635e7d595d468cbaa4b54a",
       "expectedAuthKind": "none",
       "expectedStatus": "OK",
       "expectedEntries": 12,
@@ -1111,24 +1111,24 @@
       "expectedStatus": "MALFORMED"
     },
     {
-      "name": "version-zero-malformed",
-      "description": "Leading version byte 0x00 must be rejected as MALFORMED.",
+      "name": "schemaless-with-schema-flags-malformed",
+      "description": "v3 wire header with schemaless (0x00) plus schema-only has_templates bit (0x10) must be rejected as MALFORMED.",
       "codec": "growth-chart",
-      "inputHex": "004ad87c09861b57798c3c406610b13488080712702548eda05fbc0b641b1804",
+      "inputHex": "1000",
       "expectedStatus": "MALFORMED"
     },
     {
-      "name": "unsupported-version-2",
-      "description": "Leading version byte 0x02 must be rejected as UNSUPPORTED.",
+      "name": "reserved-entropy-mode-unsupported",
+      "description": "v3 wire header with reserved entropy bits (0x0c) must be rejected as UNSUPPORTED.",
       "codec": "growth-chart",
-      "inputHex": "024ad87c09861b57798c3c406610b13488080712702548eda05fbc0b641b1804",
+      "inputHex": "0d7100008c3a27c1c39143d0a00164f93c9ef735997b9ed3f88ba3726de56721dad4d9fcba33be7acf6a45eeeaf141f1ff624c1bddd0626b3619904801d6fe06895898ccaa0481788b9091b25c8dc44589751d6b1dce112492c50d542b4ef88cf5d7a0",
       "expectedStatus": "UNSUPPORTED"
     },
     {
-      "name": "trailing-byte-noncanonical",
-      "description": "Extra trailing byte violates canonical re-encode check and must return MALFORMED.",
+      "name": "trailing-byte-malformed",
+      "description": "Valid v3 payload with extra trailing byte must return MALFORMED.",
       "codec": "growth-chart",
-      "inputHex": "014ad87c09861b57798c3c406610b13488080712702548eda05fbc0b641b180400",
+      "inputHex": "097100008c3a27c1c39143d0a00164f93c9ef735997b9ed3f88ba3726de56721dad4d9fcba33be7acf6a45eeeaf141f1ff624c1bddd0626b3619904801d6fe06895898ccaa0481788b9091b25c8dc44589751d6b1dce112492c50d542b4ef88cf5d7a000",
       "expectedStatus": "MALFORMED"
     }
   ]

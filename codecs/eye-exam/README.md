@@ -19,13 +19,14 @@
 | Name | `eye-exam` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/eye-exam/eye-exam.wasm` |
-| SHA-256 | `4db8a980234ea30b23e4b7caec2b2cd140f39d5d708c451dfc7135656e7a8fa6` |
-| Module size | `166,218` B (`60,005` B brotli) |
+| SHA-256 | `ad0d46a54a528b7abe57053139c50125ce610f622d8e633543c1d0a1c2b36c93` |
+| Module size | `2,430,503` B (`1,736,158` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | `256` pages (`16` MiB) |
-| Canonical | `true` |
+| Declared max memory | unbounded |
+| Canonical | `false` |
 | FHIR version / Bundle type | `4.0.1` / `collection` |
-| ABI | `0.2` (codec version `0.1.0`) |
+| ABI | `0.2` (codec version `3.0.0`) |
+| Preserve original IDs | `true` (baseline opt-out exception) |
 | Samples | `6` |
 <!-- /gen -->
 
@@ -51,12 +52,12 @@ Five sample records live in [`examples/`](./examples/):
 <!-- gen:sizes:eye-exam -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `eyecare-glaucoma-hybrid-shl` | 18 | 16,684 | 1,614 | Version 30-L | 202 | 237 | 70.4× | Version 11-L / Version 12-M |
-| `poag-glaucoma-3yr` | 113 | 108,812 | 4,345 | > Version 40 | 574 | 609 | 178.7× | Version 18-L / Version 20-M |
-| `normal-tension-glaucoma` | 70 | 63,734 | 3,151 | > Version 40 | 372 | 407 | 156.6× | Version 14-L / Version 17-M |
-| `post-cataract-va-recovery` | 30 | 26,971 | 2,109 | Version 34-L | 323 | 358 | 75.3× | Version 13-L / Version 15-M |
-| `glasses-and-contacts-rx` | 6 | 4,231 | 1,074 | Version 24-L | 197 | 232 | 18.2× | Version 11-L / Version 12-M |
-| `minimal-screening` | 7 | 5,357 | 897 | Version 22-L | 27 | 62 | 86.4× | Version 5-L / Version 6-M |
+| `eyecare-glaucoma-hybrid-shl` | 18 | 16,684 | 1,614 | Version 30-L | 297 | 332 | 50.3× | Version 13-L / Version 15-M |
+| `poag-glaucoma-3yr` | 113 | 108,812 | 4,345 | > Version 40 | 714 | 749 | 145.3× | Version 20-L / Version 23-M |
+| `normal-tension-glaucoma` | 70 | 63,734 | 3,151 | > Version 40 | 472 | 507 | 125.7× | Version 16-L / Version 18-M |
+| `post-cataract-va-recovery` | 30 | 26,971 | 2,109 | Version 34-L | 391 | 426 | 63.3× | Version 15-L / Version 17-M |
+| `glasses-and-contacts-rx` | 6 | 4,231 | 1,074 | Version 24-L | 269 | 304 | 13.9× | Version 12-L / Version 14-M |
+| `minimal-screening` | 7 | 5,357 | 897 | Version 22-L | 64 | 99 | 54.1× | Version 7-L / Version 8-M |
 <!-- /gen -->
 
 ## Build & Test

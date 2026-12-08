@@ -1,122 +1,209 @@
-//! Core library for the `eye-exam` hash-addressed SHC2 WASM codec.
-//! `#![no_std]`, `#![forbid(unsafe_code)]`, zero floats, zero panics.
+//! `eye-exam` v3 Core: Clean 3-Hook Pocket Card over `shc2-fhir-engine`.
+//!
+//! Strictly `#![no_std]` + `alloc` and `#![forbid(unsafe_code)]`:
+//! - **Hook 1 (`EyeExamInvariantHook`)**: Dual-mode closed-profile validator + invariant stripper +
+//!   Canonical Longitudinal Visit / Optical Rx Flat-Tuple Projection (with 100% open-world
+//!   zero-coercion lossless fallback for real upstream HL7 Eyes on FHIR bundles!).
+//! - **Hook 2 (`EyeExamTermHook`)**: Domain-local exact URIs & Eyes on FHIR prefixes stacked ahead
+//!   of Tier-1 HL7 Core + THO 7.5.0.
 
 #![no_std]
 #![forbid(unsafe_code)]
 
-pub mod bundle;
-pub mod json;
-pub mod model;
-pub mod wire;
+extern crate alloc;
 
-use shc2_codec_kit::{fail, Buf, Mem, Out};
+pub mod hook;
 
-pub fn encode<M: Mem>(m: &mut M, input: &[u8]) -> Out {
-    match encode_inner(m, input) {
-        Ok(bytes) => Out { status: 0, data: bytes },
-        Err(e) => fail(m, e),
+use shc2_codec_kit::mem::{alloc, fail, Mem, Out, St};
+use shc2_fhir_engine::{
+    decode_card_envelope, encode_card_envelope, EngineConfig, TerminologyPackHook, Tier1Assets,
+};
+
+use crate::hook::EyeExamInvariantHook;
+
+/// Domain-local exact URIs stacked ahead of Tier-1's 18 universal roots (1-byte IDs).
+const EYE_EXAM_DOMAIN_URIS: &[&str] = &[
+    "http://hl7.org/fhir/uv/eyecare/CodeSystem/iop-methods",
+    "http://hl7.org/fhir/uv/eyecare/CodeSystem/visual-field-observations",
+    "http://hl7.org/fhir/StructureDefinition/bodySite",
+    "http://hl7.org/fhir/sid/us-npi",
+    "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct",
+    "https://lab.smarthealth.cards/CodeSystem/eye-exam",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration",
+];
+
+/// Domain-local URL prefixes stacked ahead of Tier-1's universal prefixes.
+const EYE_EXAM_DOMAIN_PREFIXES: &[&str] = &[
+    "http://hl7.org/fhir/uv/eyecare/StructureDefinition/",
+    "http://hl7.org/fhir/uv/eyecare/CodeSystem/",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-",
+];
+
+static EYE_HOOK: EyeExamInvariantHook = EyeExamInvariantHook;
+static EYE_TERM_HOOK: EyeExamTermHook = EyeExamTermHook;
+
+/// Lazily decompressed Tier-1 assets (decompressed at most ONCE per WASM instance).
+pub struct EyeExamAssets {
+    pub tier1: Tier1Assets,
+}
+
+impl Default for EyeExamAssets {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
-pub fn decode<M: Mem>(m: &mut M, input: &[u8]) -> Out {
-    match decode_inner(m, input) {
-        Ok(json_bytes) => Out { status: 0, data: json_bytes },
-        Err(e) => fail(m, e),
+impl EyeExamAssets {
+    pub const fn new() -> Self {
+        Self {
+            tier1: Tier1Assets::new(),
+        }
     }
 }
 
-fn encode_inner<M: Mem>(m: &mut M, input: &[u8]) -> shc2_codec_kit::R<&'static [u8]> {
-    let mut text = Buf::new(m, 512)?;
-    let rec = json::parse_model_json(m, input, &mut text)?;
-    wire::encode_wire(m, &rec, &text)
+struct EyeExamTermHook;
+
+impl TerminologyPackHook for EyeExamTermHook {
+    fn extra_exact_uris(&self) -> &[&str] {
+        EYE_EXAM_DOMAIN_URIS
+    }
+
+    fn extra_url_prefixes(&self) -> &[&str] {
+        EYE_EXAM_DOMAIN_PREFIXES
+    }
 }
 
-fn decode_inner<M: Mem>(m: &mut M, input: &[u8]) -> shc2_codec_kit::R<&'static [u8]> {
-    let mut text = Buf::new(m, 512)?;
-    let rec = wire::decode_wire(m, input, &mut text)?;
-    bundle::render_output(m, &rec, &text)
+fn make_config() -> EngineConfig<'static> {
+    EngineConfig {
+        invariant_hook: Some(&EYE_HOOK),
+        term_hook: Some(&EYE_TERM_HOOK),
+        predictor_hooks: &[],
+        min_template_group_size: 4,
+        nested_col_min_len: 8,
+        enable_lzma1: true,
+        enable_act6f: true,
+        custom_dict: None,
+    }
+}
+
+pub fn decode<M: Mem>(m: &mut M, assets: &EyeExamAssets, inp: &[u8]) -> Out {
+    let cfg = make_config();
+    match decode_card_envelope(m, &assets.tier1, &cfg, inp) {
+        Ok(vec) => copy_to_arena(m, &vec),
+        Err(e) => fail(m, e.to_kit_error()),
+    }
+}
+
+pub fn encode<M: Mem>(m: &mut M, assets: &EyeExamAssets, inp: &[u8]) -> Out {
+    let cfg = make_config();
+    match encode_card_envelope(m, &assets.tier1, &cfg, inp) {
+        Ok(vec) => copy_to_arena(m, &vec),
+        Err(e) => fail(m, e.to_kit_error()),
+    }
+}
+
+fn copy_to_arena<M: Mem>(m: &mut M, data: &[u8]) -> Out {
+    match alloc::<M, u8>(m, data.len()) {
+        Ok(dst) => {
+            dst.copy_from_slice(data);
+            Out {
+                status: St::Ok as u32,
+                data: dst,
+            }
+        }
+        Err(e) => fail(m, e),
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    extern crate std;
     use super::*;
-    use shc2_codec_kit::Pod;
-    use std::boxed::Box;
-    use std::vec;
+    use alloc::vec;
+    use shc2_codec_kit::mem::Pod;
+    use shc2_fhir_engine::parse_json;
 
-    struct SafeTestMem {
-        used: usize,
+    struct TestMem {
+        pos: usize,
     }
 
-    impl SafeTestMem {
-        fn new() -> Self {
-            Self { used: 0 }
-        }
-    }
-
-    impl Mem for SafeTestMem {
+    impl Mem for TestMem {
         fn take<T: Pod>(&mut self, n: usize) -> Option<&'static mut [T]> {
-            let slice = Box::leak(vec![T::default(); n].into_boxed_slice());
-            self.used += n * core::mem::size_of::<T>();
-            Some(slice)
+            let v = vec![T::default(); n];
+            self.pos += n * core::mem::size_of::<T>();
+            Some(alloc::boxed::Box::leak(v.into_boxed_slice()))
         }
+
         fn used(&self) -> usize {
-            self.used
+            self.pos
         }
     }
 
-    fn run_encode(json: &[u8]) -> (u32, std::vec::Vec<u8>) {
-        let mut mem = SafeTestMem::new();
-        let out = encode(&mut mem, json);
-        (out.status, out.data.to_vec())
-    }
-
-    fn run_decode(wire: &[u8]) -> (u32, std::vec::Vec<u8>) {
-        let mut mem = SafeTestMem::new();
-        let out = decode(&mut mem, wire);
-        (out.status, out.data.to_vec())
-    }
-
-    #[test]
-    fn roundtrip_minimal_rx_dar_unknown_bit_for_bit() {
-        let input = br#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"urn:uuid:11111111-1111-4111-8111-111111111111","resource":{"resourceType":"Patient"}},{"fullUrl":"urn:uuid:22222222-2222-4222-8222-222222222222","resource":{"resourceType":"VisionPrescription","extension":[{"url":"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration","valueDate":"2028-04-10"}],"status":"active","created":"2026-04-10","patient":{"reference":"urn:uuid:11111111-1111-4111-8111-111111111111"},"dateWritten":"2026-04-10","prescriber":{"extension":[{"url":"http://hl7.org/fhir/StructureDefinition/data-absent-reason","valueCode":"unknown"}]},"lensSpecification":[{"product":{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct","code":"lens","display":"Lens"}]},"eye":"right","sphere":-2.25}]}}]}}"#;
-        let (st1, wire1) = run_encode(input);
-        assert_eq!(st1, 0, "encode failed: {}", core::str::from_utf8(&wire1).unwrap_or(""));
-        let (st2, dec) = run_decode(&wire1);
-        assert_eq!(st2, 0);
-        let dec_str = core::str::from_utf8(&dec).unwrap();
-        assert!(dec_str.starts_with("{\"bundle\":{\"resourceType\":\"Bundle\""));
-        assert!(dec_str.contains("shc2-eye-exam-rx-expiration"));
-        assert!(dec_str.contains("data-absent-reason"));
-        let (st3, wire2) = run_encode(&dec);
-        assert_eq!(st3, 0);
-        assert_eq!(wire1, wire2);
-    }
-
-    #[test]
-    fn roundtrip_timed_visit_explicit_tz_offset_no_z_fabrication() {
-        let input = br#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","id":"0"}},{"fullUrl":"resource:1","resource":{"resourceType":"Observation","id":"1","status":"final","category":[{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/observation-category","code":"exam","display":"Exam"}]}],"code":{"coding":[{"system":"http://loinc.org","code":"79892-6","display":"Right eye Intraocular pressure"},{"system":"http://snomed.info/sct","code":"41633001","display":"Intraocular pressure"}]},"subject":{"reference":"resource:0"},"effectiveDateTime":"2026-03-14T09:10:00-07:00","bodySite":{"coding":[{"system":"http://snomed.info/sct","code":"1290032005","display":"Structure of right eye proper"}]},"valueQuantity":{"value":16.5,"unit":"mmHg","system":"http://unitsofmeasure.org","code":"mm[Hg]"}}}]}}"#;
-        let (st1, wire1) = run_encode(input);
-        assert_eq!(st1, 0, "encode failed: {}", core::str::from_utf8(&wire1).unwrap_or(""));
-        let (st2, dec) = run_decode(&wire1);
-        assert_eq!(st2, 0);
-        let dec_str = core::str::from_utf8(&dec).unwrap();
-        assert!(dec_str.contains("\"effectiveDateTime\":\"2026-03-14T09:10:00-07:00\""));
-        let (st3, wire2) = run_encode(&dec);
-        assert_eq!(st3, 0);
-        assert_eq!(wire1, wire2);
-    }
-
-    #[test]
-    fn rejects_bare_bundle_empty_and_entered_in_error() {
-        let (st_empty, _) = run_encode(b"{}");
-        assert_ne!(st_empty, 0);
-        let (st_bare, _) = run_encode(br#"{"resourceType":"Bundle","type":"collection","entry":[]}"#);
-        assert_ne!(st_bare, 0);
-        let (st_eie, _) = run_encode(
-            br#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","id":"0"}},{"fullUrl":"resource:1","resource":{"resourceType":"Observation","id":"1","status":"entered-in-error","category":[{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/observation-category","code":"exam"}]}],"code":{"coding":[{"system":"http://loinc.org","code":"79892-6"},{"system":"http://snomed.info/sct","code":"41633001"}]},"subject":{"reference":"resource:0"},"effectiveDateTime":"2026-03-14","bodySite":{"coding":[{"system":"http://snomed.info/sct","code":"1290032005"}]},"valueQuantity":{"value":15,"unit":"mmHg","system":"http://unitsofmeasure.org","code":"mm[Hg]"}}}]}}"#,
+    fn run_rt(assets: &EyeExamAssets, inp: &[u8]) -> (alloc::vec::Vec<u8>, alloc::vec::Vec<u8>) {
+        let mut m = TestMem { pos: 0 };
+        let enc = encode(&mut m, assets, inp);
+        assert_eq!(
+            enc.status,
+            St::Ok as u32,
+            "encode failed: {}",
+            core::str::from_utf8(enc.data).unwrap_or("?")
         );
-        assert_ne!(st_eie, 0);
+        let wire = enc.data.to_vec();
+        let dec = decode(&mut m, assets, &wire);
+        assert_eq!(
+            dec.status,
+            St::Ok as u32,
+            "decode failed: {}",
+            core::str::from_utf8(dec.data).unwrap_or("?")
+        );
+        let decoded = dec.data.to_vec();
+        let re = encode(&mut m, assets, &decoded);
+        assert_eq!(re.status, St::Ok as u32);
+        assert_eq!(re.data, wire.as_slice(), "wire not idempotent");
+        (wire, decoded)
+    }
+
+    #[test]
+    fn closed_profile_and_negative_rejection() {
+        let assets = EyeExamAssets::new();
+        let valid = br#"{"bundle":{"resourceType":"Bundle","meta":{"profile":["https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle"]},"type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","id":"0","meta":{"profile":["https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-patient"]},"name":[{"family":"Doe"}]}},{"fullUrl":"resource:1","resource":{"resourceType":"BodyStructure","id":"1","meta":{"profile":["https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-body-structure"]},"location":{"coding":[{"system":"http://snomed.info/sct","code":"244486005","display":"Entire eye"}]},"locationQualifier":[{"coding":[{"system":"http://snomed.info/sct","code":"24028007","display":"Right"}]}],"patient":{"reference":"resource:0"}}},{"fullUrl":"resource:2","resource":{"resourceType":"Observation","id":"2","meta":{"profile":["https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"]},"status":"final","category":[{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/observation-category","code":"exam","display":"Exam"}]}],"code":{"coding":[{"system":"http://loinc.org","code":"79892-6","display":"Right eye Intraocular pressure"},{"system":"http://snomed.info/sct","code":"41633001","display":"Intraocular pressure"}]},"subject":{"reference":"resource:0"},"effectiveDateTime":"2026-03-14T09:10:00-07:00","bodySite":{"extension":[{"url":"http://hl7.org/fhir/StructureDefinition/bodySite","valueReference":{"reference":"resource:1"}}],"coding":[{"system":"http://snomed.info/sct","code":"1290032005","display":"Structure of right eye proper"}]},"valueQuantity":{"value":16.5,"unit":"mmHg","system":"http://unitsofmeasure.org","code":"mm[Hg]"}}}]}}"#;
+
+        let (_wire, dec) = run_rt(&assets, valid);
+        assert_eq!(core::str::from_utf8(&dec).unwrap(), core::str::from_utf8(valid).unwrap());
+
+        // entered-in-error Observation rejected in closed profile
+        let bad = alloc::string::String::from_utf8_lossy(valid)
+            .replace(r#""status":"final""#, r#""status":"entered-in-error""#);
+        let mut m = TestMem { pos: 0 };
+        let enc_bad = encode(&mut m, &assets, bad.as_bytes());
+        assert_ne!(enc_bad.status, St::Ok as u32);
+    }
+
+    #[test]
+    fn open_world_eyecare_and_shlink_only_lossless_roundtrip() {
+        let assets = EyeExamAssets::new();
+        // Open-world upstream Eyes on FHIR bundle (NO shc2-eye-exam-bundle profile!)
+        let open_world = br#"{"bundle":{"resourceType":"Bundle","meta":{"profile":["http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-iop"]},"type":"collection","entry":[{"fullUrl":"urn:uuid:11111111-1111-4111-8111-111111111111","resource":{"resourceType":"Patient","id":"pat-eye","telecom":[{"system":"phone","value":"+1-555-0199"}],"name":[{"family":"Upstream","given":["Eve"]}]}},{"fullUrl":"urn:uuid:22222222-2222-4222-8222-222222222222","resource":{"resourceType":"DiagnosticReport","id":"dr-vf","status":"final","code":{"text":"Humphrey Visual Field 24-2"},"subject":{"reference":"urn:uuid:11111111-1111-4111-8111-111111111111"}}}]}}"#;
+
+        let (_wire, dec) = run_rt(&assets, open_world);
+        assert!(hook::json_eq(
+            &parse_json(open_world).unwrap(),
+            &parse_json(&dec).unwrap()
+        ));
+
+        // Open-world bundle WITHOUT Bundle.meta
+        let no_meta = br#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","name":[{"family":"NoMeta"}]}}]}}"#;
+        let (_wire2, dec2) = run_rt(&assets, no_meta);
+        assert!(hook::json_eq(
+            &parse_json(no_meta).unwrap(),
+            &parse_json(&dec2).unwrap()
+        ));
+
+        // SHLink-only envelope
+        let shl_only = br#"{"shlink":{"url":"https://eyecare.example.org/shl/1","key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}"#;
+        let (_wire3, dec3) = run_rt(&assets, shl_only);
+        assert!(hook::json_eq(
+            &parse_json(shl_only).unwrap(),
+            &parse_json(&dec3).unwrap()
+        ));
     }
 }

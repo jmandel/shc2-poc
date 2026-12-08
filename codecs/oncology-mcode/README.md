@@ -21,13 +21,14 @@ Whenever a systemic therapy regimen carries an active immune checkpoint inhibito
 | Name | `oncology-mcode` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/oncology-mcode/oncology-mcode.wasm` |
-| SHA-256 | `e859f5d0e860312c6f8fd185cc05ab3b6039b2e6b3123d5a7057091636b2bdbc` |
-| Module size | `193,465` B (`66,414` B brotli) |
+| SHA-256 | `888a7699fdb4c13c173ea9f4749b56841dd3c18e9f3f3c2d765caabb9daedd48` |
+| Module size | `2,431,628` B (`1,736,356` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | `256` pages (`16` MiB) |
-| Canonical | `true` |
+| Declared max memory | unbounded |
+| Canonical | `false` |
 | FHIR version / Bundle type | `4.0.1` / `collection` |
-| ABI | `0.2` (codec version `0.1.0`) |
+| ABI | `0.2` (codec version `3.0.0`) |
+| Preserve original IDs | `true` (baseline opt-out exception) |
 | Samples | `5` |
 <!-- /gen -->
 
@@ -53,11 +54,11 @@ Four showcase sample records live in [`examples/`](./examples/) as closed `{ "bu
 <!-- gen:sizes:oncology-mcode -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `mcode-jenny-m-hybrid-shl` | 24 | 20,166 | 3,017 | > Version 40 | 914 | 949 | 21.2× | Version 22-L / Version 26-M |
-| `nsclc-egfr-targeted` | 22 | 18,695 | 3,203 | > Version 40 | 439 | 474 | 39.4× | Version 15-L / Version 18-M |
-| `breast-cancer-survivorship` | 19 | 15,006 | 2,675 | Version 39-L | 406 | 441 | 34.0× | Version 15-L / Version 17-M |
-| `colorectal-msi-h-immunotherapy` | 17 | 13,132 | 2,545 | Version 38-L | 342 | 377 | 34.8× | Version 13-L / Version 16-M |
-| `minimal-early-prostate` | 7 | 5,726 | 1,169 | Version 25-L | 117 | 152 | 37.7× | Version 9-L / Version 10-M |
+| `mcode-jenny-m-hybrid-shl` | 24 | 20,166 | 3,017 | > Version 40 | 760 | 795 | 25.4× | Version 20-L / Version 23-M |
+| `nsclc-egfr-targeted` | 22 | 18,695 | 3,203 | > Version 40 | 610 | 645 | 29.0× | Version 18-L / Version 21-M |
+| `breast-cancer-survivorship` | 19 | 15,006 | 2,675 | Version 39-L | 525 | 560 | 26.8× | Version 17-L / Version 19-M |
+| `colorectal-msi-h-immunotherapy` | 17 | 13,132 | 2,545 | Version 38-L | 447 | 482 | 27.2× | Version 16-L / Version 18-M |
+| `minimal-early-prostate` | 7 | 5,726 | 1,169 | Version 25-L | 155 | 190 | 30.1× | Version 10-L / Version 11-M |
 <!-- /gen -->
 
 ## Build & Test

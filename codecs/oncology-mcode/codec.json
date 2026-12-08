@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/oncology-mcode/oncology-mcode.wasm",
-  "sha256": "e859f5d0e860312c6f8fd185cc05ab3b6039b2e6b3123d5a7057091636b2bdbc",
-  "wasmBytes": 193465,
-  "brotliBytes": 66414,
+  "sha256": "888a7699fdb4c13c173ea9f4749b56841dd3c18e9f3f3c2d765caabb9daedd48",
+  "wasmBytes": 2431628,
+  "brotliBytes": 1736356,
   "exports": [
     "memory",
     "shc_alloc",
@@ -13,26 +13,27 @@
     "shc_encode",
     "shc_info"
   ],
-  "declaredMaxMemoryPages": 256,
-  "canonical": true,
+  "declaredMaxMemoryPages": null,
+  "canonical": false,
   "fhirVersion": "4.0.1",
   "bundleType": "collection",
   "hasEncode": true,
-  "preserveOriginalIds": false,
+  "preserveOriginalIds": true,
   "shcInfo": {
     "abi": "0.2",
     "name": "oncology-mcode",
-    "version": "0.1.0",
+    "version": "3.0.0",
     "fhirVersion": "4.0.1",
     "bundleType": "collection",
-    "canonical": true,
+    "canonical": false,
+    "preserveOriginalIds": true,
     "profileHints": [
       "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle",
       "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-primary-cancer-condition",
       "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-genomic-variant"
     ],
-    "maxMemoryPages": 256,
-    "hasEncode": true
+    "hasEncode": true,
+    "maxMemoryPages": 1024
   },
   "sampleCount": 5
 }

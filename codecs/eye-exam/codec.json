@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/eye-exam/eye-exam.wasm",
-  "sha256": "4db8a980234ea30b23e4b7caec2b2cd140f39d5d708c451dfc7135656e7a8fa6",
-  "wasmBytes": 166218,
-  "brotliBytes": 60005,
+  "sha256": "ad0d46a54a528b7abe57053139c50125ce610f622d8e633543c1d0a1c2b36c93",
+  "wasmBytes": 2430503,
+  "brotliBytes": 1736158,
   "exports": [
     "memory",
     "shc_alloc",
@@ -13,21 +13,22 @@
     "shc_encode",
     "shc_info"
   ],
-  "declaredMaxMemoryPages": 256,
-  "canonical": true,
+  "declaredMaxMemoryPages": null,
+  "canonical": false,
   "fhirVersion": "4.0.1",
   "bundleType": "collection",
   "hasEncode": true,
-  "preserveOriginalIds": false,
+  "preserveOriginalIds": true,
   "shcInfo": {
     "abi": "0.2",
     "name": "eye-exam",
-    "version": "0.1.0",
+    "version": "3.0.0",
     "fhirVersion": "4.0.1",
     "bundleType": "collection",
-    "canonical": true,
+    "canonical": false,
+    "preserveOriginalIds": true,
     "hasEncode": true,
-    "maxMemoryPages": 256
+    "maxMemoryPages": 1024
   },
   "sampleCount": 6
 }

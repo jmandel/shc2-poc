@@ -231,9 +231,9 @@
           ]
         }
       },
-      "inputHex": "01003d9fc3b766",
-      "cardHex": "00044f3a172ac3b9b51d30782828cff908ce3db62d0fd608de9cc28474394d457d01003d9fc3b766b165",
-      "qrText": "shc2:/000047383235242915227200766333136858539136394311213044574582335576363271410133952128017345636523749733",
+      "inputHex": "05890b80010c0100020020670020608010000004038896010001010003",
+      "cardHex": "00ba6105ce696c1764d8fe6047ec196de9541933bddd00f2d723f2ef7eb56d1eea05890b80010c01000200206700206080100000040388960100010100038350",
+      "qrText": "shc2:/002049258720075320658480760778135607157723323511741622070128445979993566532734025869703236966728531970000356267558421760450359969471093400281479288456067080",
       "expectedAuthKind": "none",
       "expectedStatus": "OK",
       "expectedEntries": 2,
@@ -463,24 +463,24 @@
       }
     },
     {
-      "name": "version-zero-malformed",
-      "description": "Leading version byte 0x00 must be rejected as MALFORMED.",
+      "name": "schemaless-with-template-flag-malformed",
+      "description": "Header byte 0x10 sets FLAG_HAS_TEMPLATES with schema_ver=0 and must be rejected as MALFORMED.",
       "codec": "dental-chart",
-      "inputHex": "006fd62e538666f9ac90d0dc61b4586f0fa674f3068d1b61b0a23398604c6b25471980a4818aaeac2e7c08237947ba1e203da064b7eee18db26f279db00461aaae65d3ff0babe6",
+      "inputHex": "1000",
       "expectedStatus": "MALFORMED"
     },
     {
-      "name": "unsupported-version-2",
-      "description": "Leading version byte 0x02 must be rejected as UNSUPPORTED.",
+      "name": "reserved-entropy-mode-unsupported",
+      "description": "Header byte 0x0d sets reserved entropy mode bits (0x0c) and must be rejected as UNSUPPORTED.",
       "codec": "dental-chart",
-      "inputHex": "026fd62e538666f9ac90d0dc61b4586f0fa674f3068d1b61b0a23398604c6b25471980a4818aaeac2e7c08237947ba1e203da064b7eee18db26f279db00461aaae65d3ff0babe6",
+      "inputHex": "0d00",
       "expectedStatus": "UNSUPPORTED"
     },
     {
       "name": "trailing-byte-noncanonical",
-      "description": "Extra trailing byte violates canonical re-encode check and must return MALFORMED.",
+      "description": "Extra trailing byte after valid v3 wire stream must return MALFORMED.",
       "codec": "dental-chart",
-      "inputHex": "016fd62e538666f9ac90d0dc61b4586f0fa674f3068d1b61b0a23398604c6b25471980a4818aaeac2e7c08237947ba1e203da064b7eee18db26f279db00461aaae65d3ff0babe655",
+      "inputHex": "09fb01000087f1cb7f885743e2689678162e7f1d740c7026a36a1e387d7b69ebbbd98849b954040f74ccc1ddc24dac0e0ee963e6fe7744a47b0dbf1396bca651ec32b0915335877879b0689220f3253594ae293f27ab3ada5fb0f19a4b39596bdbebd475429b4caf51853477198521355aad8b7263b6ae0d762d2eaacb2d2c8be2c6134db58f29098291fdcad97ca9cd8fee5a7dcc7dbcd7c108a2d3b4f69b55",
       "expectedStatus": "MALFORMED"
     }
   ]

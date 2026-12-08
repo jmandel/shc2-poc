@@ -21,13 +21,14 @@
 | Name | `growth-chart` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/growth-chart/growth-chart.wasm` |
-| SHA-256 | `1e2edb257c4f460976d924c330c8d8964d6ef1331cd68b2d39ada48a06cabb37` |
-| Module size | `104,259` B (`39,176` B brotli) |
+| SHA-256 | `724612d5a94b394a8e55e5c37c2208e51e469b83c937eca3c342a79e7b8f4631` |
+| Module size | `2,376,187` B (`1,717,379` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | `256` pages (`16` MiB) |
-| Canonical | `true` |
+| Declared max memory | unbounded |
+| Canonical | `false` |
 | FHIR version / Bundle type | `4.0.1` / `collection` |
-| ABI | `0.2` (codec version `0.1.0`) |
+| ABI | `0.2` (codec version `3.0.0`) |
+| Preserve original IDs | `true` (baseline opt-out exception) |
 | Samples | `4` |
 <!-- /gen -->
 
@@ -52,10 +53,10 @@ All showcase records in [`examples/`](./examples/) use fictional patient identit
 <!-- gen:sizes:growth-chart -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `full-childhood-0-to-18y` | 98 | 69,325 | 2,638 | Version 39-L | 214 | 249 | 278.4× | Version 11-L / Version 13-M |
-| `preterm-catchup-0-to-3y` | 48 | 33,206 | 1,956 | Version 33-L | 364 | 399 | 83.2× | Version 14-L / Version 16-M |
-| `short-stature-endocrine-workup` | 39 | 27,162 | 1,770 | Version 31-L | 271 | 306 | 88.8× | Version 12-L / Version 14-M |
-| `minimal-newborn-6m` | 13 | 8,044 | 731 | Version 19-L | 40 | 75 | 107.3× | Version 6-L / Version 7-M |
+| `full-childhood-0-to-18y` | 98 | 69,325 | 2,638 | Version 39-L | 223 | 258 | 268.7× | Version 11-L / Version 13-M |
+| `preterm-catchup-0-to-3y` | 48 | 33,206 | 1,956 | Version 33-L | 451 | 486 | 68.3× | Version 16-L / Version 18-M |
+| `short-stature-endocrine-workup` | 39 | 27,162 | 1,770 | Version 31-L | 297 | 332 | 81.8× | Version 13-L / Version 15-M |
+| `minimal-newborn-6m` | 13 | 8,044 | 731 | Version 19-L | 97 | 132 | 60.9× | Version 8-L / Version 9-M |
 <!-- /gen -->
 
 ## Build & Test

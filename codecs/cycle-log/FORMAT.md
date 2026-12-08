@@ -39,7 +39,10 @@ A `cycle-log` codec input begins with byte `0` (`hdr`), selecting one of three c
   2. **Shared string pool** (`PoolProfile::Deflate32k`) containing `shlink`'s text strings first, followed by the clinical walk's strings in walk order.
   3. **Bit-packed `shlink` section:** 1-byte length `shl_len` (`33..=64`), followed immediately by `shl_len` bytes produced by `encode_shlink_pooled`.
   4. **Range-coder stream** for the clinical model. Decodes to `{"bundle":...,"shlink":...}`.
-- **Reserved (`0xC2..=0xFF`):** rejected with `UNSUPPORTED`.
+- **Open-world zero-coercion lossless mode (`hdr == 0xC2`, non-`cycle-log` FHIR R4 Bundles):**
+  1. Lead byte `0xC2`.
+  2. Remainder `&payload[1..]` encoded and decoded via `shc2-fhir-engine` v3 (`encode_card_envelope` / `decode_card_envelope`) with `CycleLogTermHook` (`https://lab.smarthealth.cards/CodeSystem/cycle-log` + menstrual LOINC/SNOMED concepts ahead of Tier-1 HL7 Core + THO 7.5.0). Preserves all arbitrary FHIR R4 resources, extensions, `urn:uuid:` references, and fields 100% losslessly with zero coercion.
+- **Reserved (`0xC3..=0xFF`):** rejected with `UNSUPPORTED`.
 
 The two byte-aligned sections inside every clinical payload are:
 
@@ -535,7 +538,7 @@ The first range-coder bit selects `0` = modelled or `1` = plain. In plain mode, 
 | Intervals | `256` |
 | Procedures | `512` |
 | Distinct escape labels (displays, coded texts, text-only concepts) | `512` |
-| Declared WASM linear memory maximum | `1,024` pages (`64` MiB) |
+| WASM linear memory ceiling | Host runtime policy (no hardcoded `--max-memory` protocol limit in `cycle-log.wasm`; `cycle-log-tools.wasm` retains `1,024` pages / `64` MiB) |
 
 Every loop is bounded by model limits, every count is checked immediately on decode, JSON parsing uses an explicit bounded stack, and the panic handler references an undefined external symbol so any surviving panic fails linking.
 

@@ -1,6 +1,6 @@
 [package]
 name = "growth_chart_wasm"
-version = "0.1.0"
+version = "3.0.0"
 edition = "2021"
 
 [lib]
@@ -9,4 +9,4 @@ path = "src/lib.rs"
 
 [dependencies]
 growth_chart_core = { path = "../core" }
-shc2-codec-kit = { path = "../../../../crates/shc2-codec-kit", default-features = false, features = ["dict-8k"] }
+shc2-wasm-abi = { path = "../../../../crates/shc2-wasm-abi" }

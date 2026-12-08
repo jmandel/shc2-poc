@@ -112,7 +112,7 @@ describe("codecs/bp-smbp/profiles fast CI conformance suite (no Java/SUSHI requi
       expect(projEnc.status).toBe(0);
       expect(projEnc.bytes).toEqual(directEnc.bytes);
     }
-  });
+  }, 30_000);
 
   test("all 10 negative fixtures are refused by both bp-smbp.wasm shc_encode and strict fromBundle", async () => {
     const negFiles = readdirSync(NEG_DIR)
@@ -172,5 +172,5 @@ describe("codecs/bp-smbp/profiles fast CI conformance suite (no Java/SUSHI requi
       const proj = fromBundle(decoded.bundle, { strict: true });
       expect(proj.clinicalUnmapped).toEqual([]);
     }
-  });
+  }, 30_000);
 });

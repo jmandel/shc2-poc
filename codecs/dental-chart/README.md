@@ -19,13 +19,14 @@
 | Name | `dental-chart` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/dental-chart/dental-chart.wasm` |
-| SHA-256 | `044f3a172ac3b9b51d30782828cff908ce3db62d0fd608de9cc28474394d457d` |
-| Module size | `114,451` B (`48,329` B brotli) |
+| SHA-256 | `ba6105ce696c1764d8fe6047ec196de9541933bddd00f2d723f2ef7eb56d1eea` |
+| Module size | `2,376,287` B (`1,721,300` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | `256` pages (`16` MiB) |
-| Canonical | `true` |
+| Declared max memory | unbounded |
+| Canonical | `false` |
 | FHIR version / Bundle type | `4.0.1` / `collection` |
-| ABI | `0.2` (codec version `0.2.0`) |
+| ABI | `0.2` (codec version `3.0.0`) |
+| Preserve original IDs | `true` (baseline opt-out exception) |
 | Samples | `4` |
 <!-- /gen -->
 
@@ -52,10 +53,10 @@ Four clinical showcase records live in [`examples/`](./examples/):
 <!-- gen:sizes:dental-chart -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `stage3-periodontitis` | 72 | 201,459 | 5,286 | > Version 40 | 206 | 241 | 835.9× | Version 11-L / Version 12-M |
-| `restorative-implants` | 75 | 191,042 | 4,942 | > Version 40 | 154 | 189 | 1010.8× | Version 9-L / Version 11-M |
-| `caries-recall` | 74 | 151,615 | 4,361 | > Version 40 | 141 | 176 | 861.4× | Version 9-L / Version 11-M |
-| `healthy-adult` | 66 | 142,480 | 4,002 | > Version 40 | 107 | 142 | 1003.4× | Version 8-L / Version 10-M |
+| `stage3-periodontitis` | 72 | 201,459 | 5,286 | > Version 40 | 406 | 441 | 456.8× | Version 15-L / Version 17-M |
+| `restorative-implants` | 75 | 191,042 | 4,942 | > Version 40 | 289 | 324 | 589.6× | Version 12-L / Version 15-M |
+| `caries-recall` | 74 | 151,615 | 4,361 | > Version 40 | 269 | 304 | 498.7× | Version 12-L / Version 14-M |
+| `healthy-adult` | 66 | 142,480 | 4,002 | > Version 40 | 199 | 234 | 608.9× | Version 11-L / Version 12-M |
 <!-- /gen -->
 
 ## Build & Test

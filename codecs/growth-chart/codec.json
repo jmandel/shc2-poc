@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/growth-chart/growth-chart.wasm",
-  "sha256": "1e2edb257c4f460976d924c330c8d8964d6ef1331cd68b2d39ada48a06cabb37",
-  "wasmBytes": 104259,
-  "brotliBytes": 39176,
+  "sha256": "724612d5a94b394a8e55e5c37c2208e51e469b83c937eca3c342a79e7b8f4631",
+  "wasmBytes": 2376187,
+  "brotliBytes": 1717379,
   "exports": [
     "memory",
     "shc_alloc",
@@ -13,19 +13,20 @@
     "shc_encode",
     "shc_info"
   ],
-  "declaredMaxMemoryPages": 256,
-  "canonical": true,
+  "declaredMaxMemoryPages": null,
+  "canonical": false,
   "fhirVersion": "4.0.1",
   "bundleType": "collection",
   "hasEncode": true,
-  "preserveOriginalIds": false,
+  "preserveOriginalIds": true,
   "shcInfo": {
     "abi": "0.2",
     "name": "growth-chart",
-    "version": "0.1.0",
+    "version": "3.0.0",
     "fhirVersion": "4.0.1",
     "bundleType": "collection",
-    "canonical": true,
+    "canonical": false,
+    "preserveOriginalIds": true,
     "profileHints": [
       "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bundle",
       "http://hl7.org/fhir/StructureDefinition/bodyheight",
@@ -33,7 +34,6 @@
       "http://hl7.org/fhir/StructureDefinition/bmi",
       "http://hl7.org/fhir/StructureDefinition/headcircum"
     ],
-    "maxMemoryPages": 256,
     "hasEncode": true
   },
   "sampleCount": 4

@@ -1180,8 +1180,9 @@ describe("ConditionStatus (all 6 FHIR R4 condition-clinical codes), Bleeding esc
     const eEmptyLink = await callCodecExport(cycleLogMod, "shc_encode", JSON.stringify(emptyPlusLink));
     expect(eEmptyLink.status).not.toBe(ST.OK);
 
-    // Unsupported header 0xC2 rejected with UNSUPPORTED
-    expect((await callCodecExport(cycleLogMod, "shc_decode", new Uint8Array([0xc2, 0x00]))).status).toBe(ST.UNSUPPORTED);
+    // Truncated 0xC2 open-world header rejected with MALFORMED; reserved 0xC3 rejected with UNSUPPORTED
+    expect((await callCodecExport(cycleLogMod, "shc_decode", new Uint8Array([0xc2, 0x00]))).status).toBe(ST.MALFORMED);
+    expect((await callCodecExport(cycleLogMod, "shc_decode", new Uint8Array([0xc3, 0x00]))).status).toBe(ST.UNSUPPORTED);
 
     // Invalid shlink inputs rejected by both validate() and WASM
     const badShlinks: any[] = [

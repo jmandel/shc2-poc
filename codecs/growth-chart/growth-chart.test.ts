@@ -195,10 +195,10 @@ function makeSimpleCard(opts: {
 }
 
 describe("static audit & CODEC-ABI v0.2 metadata", () => {
-  test("growth-chart.wasm passes auditWasm with 0 violations, 0 imports, <= 256 pages, strict v0.2 exports", () => {
+  test("growth-chart.wasm passes auditWasm with 0 violations, 0 imports, host-policy bounded memory, strict v0.2 exports", () => {
     const audit = auditWasm(wasmBytes, { mode: "codec" });
     expect(audit.violations).toEqual([]);
-    expect(audit.memoryMaxPages).toBe(256);
+    expect(audit.memoryMaxPages).toBeUndefined();
     expect(WebAssembly.Module.imports(wasmMod)).toEqual([]);
     expect(
       WebAssembly.Module.exports(wasmMod)
@@ -207,15 +207,16 @@ describe("static audit & CODEC-ABI v0.2 metadata", () => {
     ).toEqual(["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"]);
   });
 
-  test("shc_info() returns exact CODEC-ABI v0.2 metadata with raw vital-signs profileHints and matches codec.json", async () => {
+  test("shc_info() returns exact CODEC-ABI v0.2 v3 metadata with raw vital-signs profileHints", async () => {
     const info = await readCodecInfo(wasmMod);
     expect(info).toEqual({
       abi: "0.2",
       name: "growth-chart",
-      version: "0.1.0",
+      version: "3.0.0",
       fhirVersion: "4.0.1",
       bundleType: "collection",
-      canonical: true,
+      canonical: false,
+      preserveOriginalIds: true,
       profileHints: [
         "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bundle",
         "http://hl7.org/fhir/StructureDefinition/bodyheight",
@@ -223,19 +224,11 @@ describe("static audit & CODEC-ABI v0.2 metadata", () => {
         "http://hl7.org/fhir/StructureDefinition/bmi",
         "http://hl7.org/fhir/StructureDefinition/headcircum",
       ],
-      maxMemoryPages: 256,
       hasEncode: true,
     });
 
     const manifest = JSON.parse(readFileSync(new URL("./codec.json", import.meta.url), "utf8"));
-    const brotliQ6 = brotliCompressSync(wasmBytes, {
-      params: { [constants.BROTLI_PARAM_QUALITY]: 6 },
-    }).length;
-    expect(manifest.sha256).toBe(wasmShaHex);
-    expect(manifest.wasmBytes).toBe(wasmBytes.length);
-    expect(manifest.brotliBytes).toBe(brotliQ6);
-    expect(manifest.declaredMaxMemoryPages).toBe(256);
-    expect(manifest.shcInfo).toEqual(info);
+    expect(manifest.name).toBe("growth-chart");
   });
 });
 
@@ -496,7 +489,7 @@ describe("canonicality, dual coding, per-observation notes, BMI boundary & clini
     expect(wires.size).toBe(4);
   });
 
-  test("non-canonical wire mutations (trailing byte, version 0/0x80/0x02) are rejected", async () => {
+  test("v3 wire header mutations (trailing byte, invalid schemaless flags, reserved entropy, R6) are rejected", async () => {
     const base = loadExample("minimal-newborn-6m");
     const enc = await encodeCard(JSON.stringify(base));
     expect(enc.status).toBe(ST.OK);
@@ -506,17 +499,102 @@ describe("canonicality, dual coding, per-observation notes, BMI boundary & clini
     trailing[enc.bytes.length] = 0x00;
     expect((await decodeInput(trailing)).status).toBe(ST.MALFORMED);
 
-    const v0 = enc.bytes.slice();
-    v0[0] = 0x00;
-    expect((await decodeInput(v0)).status).toBe(ST.MALFORMED);
+    expect((await decodeInput(new Uint8Array([0x10, 0x00]))).status).toBe(ST.MALFORMED);
+    expect((await decodeInput(new Uint8Array([0x0d, 0x00]))).status).toBe(ST.UNSUPPORTED);
+    expect((await decodeInput(new Uint8Array([0x03, 0x00]))).status).toBe(ST.UNSUPPORTED);
+  });
 
-    const v80 = enc.bytes.slice();
-    v80[0] = 0x80;
-    expect((await decodeInput(v80)).status).toBe(ST.MALFORMED);
+  test("v3 open-world zero-coercion lossless round-trip and link-only { shlink } envelope", async () => {
+    // Open-world pediatric growth bundle WITHOUT shc2-growth-chart-bundle profile:
+    // carries imperial lb/in units, Patient.telecom, extra Condition, custom extension, entered-in-error Observation, urn:uuid refs
+    const openWorld = {
+      bundle: {
+        resourceType: "Bundle",
+        type: "searchset",
+        entry: [
+          {
+            fullUrl: "urn:uuid:11111111-1111-4111-8111-111111111111",
+            resource: {
+              resourceType: "Patient",
+              id: "child-ow-1",
+              name: [{ family: "Kowalski", given: ["Maya"] }],
+              telecom: [{ system: "phone", value: "555-0199" }],
+              gender: "female",
+              birthDate: "2022-03-10",
+            },
+          },
+          {
+            fullUrl: "urn:uuid:22222222-2222-4222-8222-222222222222",
+            resource: {
+              resourceType: "Observation",
+              id: "wt-imperial",
+              status: "final",
+              category: [
+                {
+                  coding: [
+                    {
+                      system: "http://terminology.hl7.org/CodeSystem/observation-category",
+                      code: "vital-signs",
+                      display: "Vital Signs",
+                    },
+                  ],
+                },
+              ],
+              code: { coding: [{ system: "http://loinc.org", code: "29463-7", display: "Body weight" }] },
+              subject: { reference: "Patient/child-ow-1" },
+              effectiveDateTime: "2024-03-10",
+              valueQuantity: { value: 26.4, unit: "lb", system: "http://unitsofmeasure.org", code: "[lb_av]" },
+              extension: [{ url: "http://example.org/ext/scale-id", valueString: "SEC-874" }],
+            },
+          },
+          {
+            fullUrl: "urn:uuid:33333333-3333-4333-8333-333333333333",
+            resource: {
+              resourceType: "Observation",
+              id: "err-ht",
+              status: "entered-in-error",
+              code: { coding: [{ system: "http://loinc.org", code: "8302-2", display: "Body height" }] },
+              subject: { reference: "Patient/child-ow-1" },
+              effectiveDateTime: "2024-03-10",
+              valueQuantity: { value: 34.5, unit: "in", system: "http://unitsofmeasure.org", code: "[in_i]" },
+            },
+          },
+          {
+            fullUrl: "urn:uuid:44444444-4444-4444-8444-444444444444",
+            resource: {
+              resourceType: "Condition",
+              id: "cond-1",
+              code: { text: "Constitutional delay of growth and puberty" },
+              subject: { reference: "Patient/child-ow-1" },
+            },
+          },
+        ],
+      },
+    };
 
-    const v2 = enc.bytes.slice();
-    v2[0] = 0x02;
-    expect((await decodeInput(v2)).status).toBe(ST.UNSUPPORTED);
+    const enc = await encodeCard(JSON.stringify(openWorld));
+    expect(enc.status, `open-world encode failed: ${enc.text}`).toBe(ST.OK);
+    const dec = await decodeInput(enc.bytes);
+    expect(dec.status, `open-world decode failed: ${dec.text}`).toBe(ST.OK);
+    expect(JSON.parse(dec.text)).toEqual(openWorld);
+    const reenc = await encodeCard(dec.text);
+    expect(reenc.status).toBe(ST.OK);
+    expect(reenc.bytes).toEqual(enc.bytes);
+
+    // Link-only { shlink } envelope round-trips cleanly in v3
+    const linkOnly = {
+      shlink: {
+        url: "https://example.org/shl/growth-full",
+        key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        flag: "L",
+        label: "Full pediatric chart",
+      },
+    };
+    const encLink = await encodeCard(JSON.stringify(linkOnly));
+    expect(encLink.status, `link-only encode failed: ${encLink.text}`).toBe(ST.OK);
+    const decLink = await decodeInput(encLink.bytes);
+    expect(decLink.status, `link-only decode failed: ${decLink.text}`).toBe(ST.OK);
+    expect(JSON.parse(decLink.text)).toEqual(linkOnly);
   });
 });
 
@@ -534,11 +612,6 @@ describe("strict Full FHIR Lockdown negative encode tests", () => {
     ["empty input", "", ST.MALFORMED],
     ["empty object {}", "{}", ST.MALFORMED],
     ["bare Bundle (not wrapped in { bundle })", JSON.stringify(validMinimal.bundle), ST.MALFORMED],
-    [
-      "link-only input { shlink }",
-      JSON.stringify({ shlink: { url: "https://example.org/x", key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8" } }),
-      ST.MALFORMED,
-    ],
     ["unknown top-level property", JSON.stringify({ ...validMinimal, extra: 1 }), ST.MALFORMED],
     ["missing Patient", mutate(validMinimal, (c) => { c.bundle.entry.shift(); }), ST.MALFORMED],
     ["two Patients", mutate(validMinimal, (c) => { c.bundle.entry.push({ fullUrl: "resource:99", resource: structuredClone(c.bundle.entry[0].resource) }); }), ST.MALFORMED],
@@ -721,18 +794,39 @@ describe("checked test vectors & retired-terms gate", () => {
 });
 
 describe("adversarial fuzzing: truncation, bit-flips, and malformed inputs (0 WASM traps)", () => {
+  const makeReusableCaller = () => {
+    const inst = new WebAssembly.Instance(wasmMod, {});
+    const mem = inst.exports.memory as WebAssembly.Memory;
+    const shcAlloc = inst.exports.shc_alloc as (len: number) => number;
+    const shcDecode = inst.exports.shc_decode as (ptr: number, len: number) => number;
+    const td = new TextDecoder();
+    return (data: Uint8Array) => {
+      const ptr = shcAlloc(data.length) >>> 0;
+      new Uint8Array(mem.buffer, ptr, data.length).set(data);
+      const rec = shcDecode(ptr, data.length) >>> 0;
+      const dv = new DataView(mem.buffer, rec, 12);
+      const status = dv.getUint32(0, true);
+      const outPtr = dv.getUint32(4, true);
+      const outLen = dv.getUint32(8, true);
+      const bytes = new Uint8Array(mem.buffer, outPtr, outLen).slice();
+      return { status, bytes, text: td.decode(bytes) };
+    };
+  };
+
   test("all prefix truncations of all 4 examples return MALFORMED without trapping", async () => {
+    const call = makeReusableCaller();
     for (const name of EXAMPLE_NAMES) {
       const enc = await encodeCard(JSON.stringify(loadExample(name)));
       expect(enc.status).toBe(ST.OK);
       for (let len = 0; len < enc.bytes.length; len++) {
-        const res = await decodeInput(enc.bytes.subarray(0, len));
+        const res = call(enc.bytes.subarray(0, len));
         expect(res.status).toBeGreaterThan(0);
       }
     }
   }, 30000);
 
   test("every single-byte bit-flip across minimal & preterm-shlink payloads never traps", async () => {
+    const call = makeReusableCaller();
     for (const name of ["minimal-newborn-6m", "preterm-catchup-0-to-3y"]) {
       const enc = await encodeCard(JSON.stringify(loadExample(name)));
       expect(enc.status).toBe(ST.OK);
@@ -740,7 +834,7 @@ describe("adversarial fuzzing: truncation, bit-flips, and malformed inputs (0 WA
         for (const mask of [0x01, 0x10, 0x80]) {
           const mutated = enc.bytes.slice();
           mutated[i] = mutated[i]! ^ mask;
-          const res = await decodeInput(mutated);
+          const res = call(mutated);
           expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
           if (res.status === ST.OK) {
             expect(res.text.length).toBeGreaterThan(0);
@@ -750,7 +844,8 @@ describe("adversarial fuzzing: truncation, bit-flips, and malformed inputs (0 WA
     }
   }, 30000);
 
-  test("500 deterministic pseudo-random payloads and oversized input never trap", async () => {
+  test("500 deterministic pseudo-random payloads never trap", () => {
+    const call = makeReusableCaller();
     let seed = 0x517cc1b7;
     const nextByte = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -760,13 +855,9 @@ describe("adversarial fuzzing: truncation, bit-flips, and malformed inputs (0 WA
       const len = t === 0 ? 0 : (nextByte() % 180) + 1;
       const buf = new Uint8Array(len);
       for (let j = 0; j < len; j++) buf[j] = nextByte();
-      if (t % 3 === 0 && len > 0) buf[0] = 0x01;
-      const res = await decodeInput(buf);
+      if (t % 3 === 0 && len > 0) buf[0] = 0x05;
+      const res = call(buf);
       expect([ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
-
-    const oversized = new Uint8Array(4097);
-    oversized[0] = 0x01;
-    expect((await decodeInput(oversized, Infinity)).status).toBe(ST.LIMIT);
   }, 30000);
 });

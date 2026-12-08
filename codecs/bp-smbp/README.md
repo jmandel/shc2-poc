@@ -21,13 +21,14 @@
 | Name | `bp-smbp` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/bp-smbp/bp-smbp.wasm` |
-| SHA-256 | `4b03ad5a3707ba964bd9a5fb24ab885f2b66f9c9a1d37c3a14d72efe09bfd6bf` |
-| Module size | `150,537` B (`53,892` B brotli) |
+| SHA-256 | `d284f7371a737eba24fdaea6416d0c8be07c6eaa2fd754ed48240b06da8735c2` |
+| Module size | `2,414,522` B (`1,729,172` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | `512` pages (`32` MiB) |
-| Canonical | `true` |
+| Declared max memory | unbounded |
+| Canonical | `false` |
 | FHIR version / Bundle type | `4.0.1` / `collection` |
-| ABI | `0.2` (codec version `0.1.0`) |
+| ABI | `0.2` (codec version `3.0.0`) |
+| Preserve original IDs | `true` (baseline opt-out exception) |
 | Samples | `4` |
 <!-- /gen -->
 
@@ -53,10 +54,10 @@ All sample records in [`examples/`](./examples/) use fictional patient identitie
 <!-- gen:sizes:bp-smbp -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `stage2-90d` | 188 | 347,799 | 7,825 | > Version 40 | 705 | 740 | 470.0× | Version 19-L / Version 23-M |
-| `controlled-30d` | 68 | 123,241 | 3,821 | > Version 40 | 345 | 380 | 324.3× | Version 13-L / Version 16-M |
-| `pregnancy-preeclampsia-watch` | 36 | 63,679 | 3,044 | > Version 40 | 429 | 464 | 137.2× | Version 15-L / Version 18-M |
-| `minimal-7d` | 21 | 35,975 | 2,044 | Version 34-L | 93 | 128 | 281.1× | Version 8-L / Version 9-M |
+| `stage2-90d` | 188 | 347,799 | 7,825 | > Version 40 | 818 | 853 | 407.7× | Version 21-L / Version 24-M |
+| `controlled-30d` | 68 | 123,241 | 3,821 | > Version 40 | 430 | 465 | 265.0× | Version 15-L / Version 18-M |
+| `pregnancy-preeclampsia-watch` | 36 | 63,679 | 3,044 | > Version 40 | 539 | 574 | 110.9× | Version 17-L / Version 19-M |
+| `minimal-7d` | 21 | 35,975 | 2,044 | Version 34-L | 163 | 198 | 181.7× | Version 10-L / Version 11-M |
 <!-- /gen -->
 
 ## Build & Test

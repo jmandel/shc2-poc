@@ -21,13 +21,14 @@
 | Name | `pgx-cpic` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/pgx-cpic/pgx-cpic.wasm` |
-| SHA-256 | `3a030b9cafad4db0c2c409f29eac9c4e84bbe785a298283b443352cbd253a9e9` |
-| Module size | `126,139` B (`49,731` B brotli) |
+| SHA-256 | `de560212c360ca16c2ace218dee4c70bbd75eeb7d667a86b0b51d821f0b94650` |
+| Module size | `2,378,952` B (`1,719,224` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | `256` pages (`16` MiB) |
-| Canonical | `true` |
+| Declared max memory | unbounded |
+| Canonical | `false` |
 | FHIR version / Bundle type | `4.0.1` / `collection` |
-| ABI | `0.2` (codec version `1.2.0`) |
+| ABI | `0.2` (codec version `3.0.0`) |
+| Preserve original IDs | `true` (baseline opt-out exception) |
 | Samples | `5` |
 <!-- /gen -->
 
@@ -67,11 +68,11 @@ Five showcase panels live in [`examples/`](./examples/):
 <!-- gen:sizes:pgx-cpic -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `high-risk-multi` | 29 | 54,670 | 4,061 | > Version 40 | 42 | 77 | 710.0× | Version 6-L / Version 7-M |
-| `cardio-warfarin` | 22 | 38,860 | 3,102 | > Version 40 | 40 | 75 | 518.1× | Version 6-L / Version 7-M |
-| `oncology-immuno` | 23 | 38,717 | 2,916 | > Version 40 | 41 | 76 | 509.4× | Version 6-L / Version 7-M |
-| `all-normal-14` | 31 | 36,849 | 1,993 | Version 33-L | 43 | 78 | 472.4× | Version 6-L / Version 7-M |
-| `high-risk-hybrid-shl` | 62 | 114,968 | 6,994 | > Version 40 | 153 | 188 | 611.5× | Version 9-L / Version 11-M |
+| `high-risk-multi` | 29 | 54,670 | 4,061 | > Version 40 | 82 | 117 | 467.3× | Version 8-L / Version 9-M |
+| `cardio-warfarin` | 22 | 38,860 | 3,102 | > Version 40 | 83 | 118 | 329.3× | Version 8-L / Version 9-M |
+| `oncology-immuno` | 23 | 38,717 | 2,916 | > Version 40 | 84 | 119 | 325.4× | Version 8-L / Version 9-M |
+| `all-normal-14` | 31 | 36,849 | 1,993 | Version 33-L | 100 | 135 | 273.0× | Version 8-L / Version 9-M |
+| `high-risk-hybrid-shl` | 62 | 114,968 | 6,994 | > Version 40 | 235 | 270 | 425.8× | Version 11-L / Version 13-M |
 <!-- /gen -->
 
 ## Build & Test

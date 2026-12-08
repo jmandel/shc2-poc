@@ -99,13 +99,22 @@ const countFmt = new Intl.NumberFormat("en-US");
 
 /* ---------- v3 Open-World Zero-Coercion Pocket Card Composer ---------- */
 
-/** The 5 v3 3-Hook Pocket Cards supporting dual-mode open-world lossless + closed-profile encoding. */
+/** All 14 v3 3-Hook Pocket Cards supporting dual-mode open-world lossless + closed-profile encoding. */
 export const V3_OPEN_WORLD_POCKET_CARDS = new Set<string>([
   "ips-full",
   "cgm-agp",
   "ecg-strip",
   "adi-polst",
   "insurance-card",
+  "oncology-mcode",
+  "pgx-cpic",
+  "eye-exam",
+  "dental-chart",
+  "genetic-pedigree",
+  "bp-smbp",
+  "cied-implant",
+  "growth-chart",
+  "cycle-log",
 ]);
 
 /** Returns `true` when `codecName` is a v3 3-Hook Pocket Card supporting zero-coercion open-world lossless mode. */

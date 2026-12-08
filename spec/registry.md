@@ -115,18 +115,18 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 |---|---|---|---|---|---:|---:|---|---:|
 | `raw-json` | registered (id `1`) | `false` | `any` | `any` | 9,339 | 3,960 | unbounded | 1 |
 | `fhir-generic` | registered (id `2`) | `false` | `any` | `any` | 2,296,993 | 1,691,114 | unbounded | 6 |
-| `cycle-log` | hash-addressed | `true` | `4.0.1` | `collection` | 399,939 | 135,269 | 1,024 pages (64 MiB) | 20 |
+| `cycle-log` | hash-addressed | `true` | `4.0.1` | `collection` | 2,748,155 | 1,808,820 | unbounded | 20 |
 | `ips-full` | hash-addressed | `false` | `4.0.1` | `document` | 7,986,887 | 7,283,070 | unbounded | 7 |
 | `ecg-strip` | hash-addressed | `false` | `4.0.1` | `collection` | 2,348,581 | 1,709,910 | unbounded | 9 |
 | `cgm-agp` | hash-addressed | `false` | `4.0.1` | `collection` | 2,360,182 | 1,713,266 | unbounded | 5 |
-| `dental-chart` | hash-addressed | `true` | `4.0.1` | `collection` | 114,451 | 48,329 | 256 pages (16 MiB) | 4 |
-| `pgx-cpic` | hash-addressed | `true` | `4.0.1` | `collection` | 126,139 | 49,731 | 256 pages (16 MiB) | 5 |
-| `bp-smbp` | hash-addressed | `true` | `4.0.1` | `collection` | 150,537 | 53,892 | 512 pages (32 MiB) | 4 |
-| `cied-implant` | hash-addressed | `true` | `4.0.1` | `collection` | 152,105 | 54,633 | 256 pages (16 MiB) | 4 |
+| `dental-chart` | hash-addressed | `false` | `4.0.1` | `collection` | 2,376,287 | 1,721,300 | unbounded | 4 |
+| `pgx-cpic` | hash-addressed | `false` | `4.0.1` | `collection` | 2,378,952 | 1,719,224 | unbounded | 5 |
+| `bp-smbp` | hash-addressed | `false` | `4.0.1` | `collection` | 2,414,522 | 1,729,172 | unbounded | 4 |
+| `cied-implant` | hash-addressed | `false` | `4.0.1` | `collection` | 2,401,726 | 1,727,263 | unbounded | 4 |
 | `adi-polst` | hash-addressed | `false` | `4.0.1` | `document` | 2,372,357 | 1,718,142 | unbounded | 5 |
 | `insurance-card` | hash-addressed | `false` | `4.0.1` | `collection` | 2,372,570 | 1,718,491 | unbounded | 5 |
-| `eye-exam` | hash-addressed | `true` | `4.0.1` | `collection` | 166,218 | 60,005 | 256 pages (16 MiB) | 6 |
-| `oncology-mcode` | hash-addressed | `true` | `4.0.1` | `collection` | 193,465 | 66,414 | 256 pages (16 MiB) | 5 |
-| `growth-chart` | hash-addressed | `true` | `4.0.1` | `collection` | 104,259 | 39,176 | 256 pages (16 MiB) | 4 |
-| `genetic-pedigree` | hash-addressed | `true` | `4.0.1` | `collection` | 143,097 | 53,412 | 256 pages (16 MiB) | 4 |
+| `eye-exam` | hash-addressed | `false` | `4.0.1` | `collection` | 2,430,503 | 1,736,158 | unbounded | 6 |
+| `oncology-mcode` | hash-addressed | `false` | `4.0.1` | `collection` | 2,431,628 | 1,736,356 | unbounded | 5 |
+| `growth-chart` | hash-addressed | `false` | `4.0.1` | `collection` | 2,376,187 | 1,717,379 | unbounded | 4 |
+| `genetic-pedigree` | hash-addressed | `false` | `4.0.1` | `collection` | 2,408,563 | 1,728,888 | unbounded | 4 |
 <!-- /gen -->

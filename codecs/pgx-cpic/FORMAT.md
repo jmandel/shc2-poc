@@ -1,109 +1,58 @@
-# `pgx-cpic` Wire Format
+# `pgx-cpic` v3 Wire Format
 
 > Standing: Normative · Wire format
 
-This document specifies the canonical binary payload encoded by `shc_encode` and decoded by `shc_decode` for `pgx-cpic` (source: `rust/core/src/wire.rs`, `cpic.rs`, `util.rs`).
+This document specifies the v3 binary payload encoded by `shc_encode` and decoded by `shc_decode` for `pgx-cpic` (source: `rust/core/src/lib.rs`, `rust/core/src/hook.rs`, `rust/core/src/cpic.rs`, and shared `crates/shc2-fhir-engine/`).
 
-## 1. Top-Level Layout & Bounds
+`pgx-cpic` v3 uses **zero custom binary formats**: every payload uses the unified `shc2-fhir-engine` v3 wire framing combined with two declarative hooks (`PgxInvariantHook` and `PgxTermHook`).
 
-Every valid `pgx-cpic` codec input is a non-empty byte sequence of length `1..=4096` bytes (`0` bytes returns `MALFORMED`; `> 4096` bytes returns `LIMIT`):
+## 1. Top-Level Wire Framing (`shc2-fhir-engine` v3)
+
+Every valid `pgx-cpic` v3 payload begins with a 1-byte `flags` header:
 
 ```text
-[header: 1 byte][strpool section][structured bytes]
+[flags: 1 byte][optional shlink bitstream (byte-aligned)][bundle payload]
 ```
-
-Multi-byte fixed integers (`u16`) are little-endian. Varints use canonical unsigned LEB128 (shortest form). Calendar dates (`DiagnosticReport.effectiveDateTime` wire field `test_days`, `Patient.birthDate` wire field `birth_days`) are `u16` LE day offsets since `1900-01-01` (`0..=65535`, covering `1900-01-01..=2079-06-06`).
-
-## 2. Header Byte (Byte 0)
 
 | Bits | Mask | Field | Meaning |
 |---|---|---|---|
-| `7..5` | `0xE0` | `version` | Must be `0`; any non-zero value (`1..=7`) returns `UNSUPPORTED`. |
-| `4` | `0x10` | `has_shlink` | `1` if an embedded SMART Health Link is present. |
-| `3` | `0x08` | `has_lab` | `1` if a performing `Organization` (`Organization.name`) is present. |
-| `2` | `0x04` | `has_birth_date` | `1` if `Patient.birthDate` is present. |
-| `1` | `0x02` | `has_given` | `1` if `Patient.name[0].given[]` is present (`1..=8` strings). |
-| `0` | `0x01` | `has_family` | `1` if `Patient.name[0].family` is present. |
+| `1..0` | `0x03` | `schema_ver` | `0` = Schemaless UTF-8 JSON, `1` = FHIR R4 (`FSHM` v1), `2` = FHIR R5 (`FSHM` v1 delta), `3` = FHIR R6 (`UNSUPPORTED`). |
+| `3..2` | `0x0C` | `entropy_mode` | `0` = Raw uncompressed, `1` = `Brotli-11 (-w 21) + SpecDict-2M`, `2` = `LZMA1(lc=0, lp=0, pb=0) + SpecDict-2M`, `3` = Reserved (`UNSUPPORTED`). |
+| `4` | `0x10` | `has_templates` | `1` iff `Hybrid-B` top-level `Bundle.entry[]` templates are enabled (requires `schema_ver >= 1`). |
+| `5` | `0x20` | `has_nested_col` | `1` iff `minLen >= 8` nested `0..*` `BackboneElement` columnarization is enabled (requires `schema_ver >= 1`). |
+| `6` | `0x40` | `has_act6f` | `1` iff a trailing `Act6F-Rng` signal stream follows `[uvar main_len][main_bytes]` outside entropy compression (requires `schema_ver >= 1`). |
+| `7` | `0x80` | `has_shlink` | `1` iff a byte-aligned `shc2-codec-kit::shlink` bitstream precedes the bundle payload. `flags == 0x80` with `0` trailing bytes encodes an SHLink-only card (`{"shlink":...}`). |
 
-## 3. String Pool Section (`shc2-codec-kit::strpool`)
+Malformed headers (`len == 0`, `schema_ver == 0` with `has_templates`/`has_nested_col`/`has_act6f` set, truncated streams, or trailing garbage) return `MALFORMED` (`1`). Reserved entropy (`0x0C`) or unsupported schema version (`schema_ver == 3`) return `UNSUPPORTED` (`2`).
 
-Immediately after Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section using profile `PoolProfile::Deflate8k` (`MAX_STR_POOL_BYTES = 4096` bytes):
+## 2. Hook 1: Dual-Mode `PgxInvariantHook` (`rust/core/src/hook.rs`)
 
-- `0x00`: empty pool (`0` strings).
-- Non-empty lead byte `(mode << 6) | low6`: `mode = 0` (raw `\0`-terminated UTF-8), `mode = 1` (static order-0 canonical Huffman, 257 symbols, MSB-first), `mode = 2` (RFC 1951 raw DEFLATE + 8 KiB clinical dict), `mode = 3` (`UNSUPPORTED`). `low6 == 0` with `mode != 0` returns `MALFORMED`; `low6 == 63` is followed by canonical ULEB128 `extra` (`len = 63 + extra`).
+Before schema encoding (`strip()`) and after schema decoding (`hydrate()`), `PgxInvariantHook` performs a pure lossless FHIR-to-FHIR `JsonValue` transformation:
 
-Strings are pushed and pulled sequentially in exact canonical order (every text string must be non-empty valid UTF-8 with no ASCII control characters):
+### 2.1 Dual-Mode Contract
 
-1. **Escape diplotype strings** (`Observation.valueCodeableConcept.text`) — in ascending gene index order `0..=13` for every tested built-in gene whose bit-packed code equals `GENES[i].escape_code` (`1..=64` B each). Must NOT match any built-in diplotype string for that gene (`MALFORMED` if duplicated).
-2. **Custom escaped gene strings** (`LOINC#48018-6` component `CodeableConcept` + `Observation.valueCodeableConcept.text`) — when `(gene_mask & 0x8000) != 0`, for each custom gene `0..custom_count-1`: per coding `0..ncodings` present `system` (`1..=128` B), `code` (`1..=64` B), `display` (`1..=128` B), optional `text` (`1..=128` B), followed by `diplotype` (`1..=64` B).
-3. **`Patient.name[0].family`** — when `has_family == 1` (`1..=128` B).
-4. **`Patient.name[0].given[0..given_len]`** — when `has_given == 1` (`1..=8` strings, each `1..=64` B).
-5. **`Organization.name`** — when `has_lab == 1` (`1..=128` B).
-6. **`shlink.url` body** — when `has_shlink == 1`: if `SHL_FLAG_HTTPS` is set, the suffix after `"https://"` (`1..=504` B); otherwise the full URL (`1..=512` B; a literal `"https://"` prefix with `SHL_FLAG_HTTPS == 0` returns `MALFORMED`).
-7. **`shlink.flag`** — when `has_shlink == 1`, `SHL_FLAG_FLAG` is set, and `flag_kind == 3` (`1..=16` B; `"L"`, `"P"`, and `"LP"` return `MALFORMED`).
-8. **`shlink.label`** — when `has_shlink == 1` and `SHL_FLAG_LABEL` is set (`1..=80` B).
+- **Closed-Profile Mode** (active iff `Bundle.meta.profile` contains `https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-bundle`):
+  1. **Strict Closed-Profile Validation:** Rejects non-`collection` `Bundle.type`, duplicate JSON keys, missing `Patient` or `DiagnosticReport`, multiple `Patient`/`DiagnosticReport`/`Organization` entries, unsupported resource types, non-`final` `DiagnosticReport.status` or `Observation.status`, non-`YYYY-MM-DD` dates (`effectiveDateTime`, `birthDate`, range `1900-01-01..=2079-06-06`), missing/empty gene panels (`>= 1` genotype `Observation` required), duplicate built-in or custom genes, mismatched `DiagnosticReport.result` / `subject` / `performer` references, therapeutic implication `Observation`s not linked via `derivedFrom` to a genotype `Observation`, or invalid CPIC diplotype/phenotype pairings.
+  2. **Deterministic CPIC Genomics Reporting 3.0.0 Hydration:** Strips all deterministic Genomics Reporting 3.0.0 boilerplate (`Bundle.meta`, `Bundle.type`, fixed resource `id`/`fullUrl`, `DiagnosticReport.code` = `LOINC#81247-9`, `DiagnosticReport.category` = `GE`, `DiagnosticReport.result[]`, per-genotype `Observation.meta.profile`, `LOINC#84413-4`, `LOINC#48018-6` HGNC gene component, and all derived CPIC `therapeutic-implication` `Observation`s with RxNorm drug codings, CPIC phenotype codings, and deterministic `codec-provenance` tags).
+  3. **Canonical Flat-Component Projection:** Collapses all built-in and custom genotype `Observation`s into a single compact `Observation` (`code.text = "@pgx-panel"`) carrying `component[]` entries: each built-in gene emits `{ code: { text: "<gene>" }, valueCodeableConcept: { coding: [{ system: "https://cpicpgx.org/diplotype", code: "<diplotype>" }] } }` (or `{ text: "<escape-diplotype>" }` for non-built-in diplotypes), and custom genes preserve their full `LOINC#48018-6` `CodeableConcept` + diplotype text. On decode, `hydrate()` expands the flat panel back into the exact canonical HL7 FHIR R4 Genomics Reporting 3.0.0 `Bundle` with all genotype and derived therapeutic-implication `Observation`s.
+- **Open-World Lossless Mode** (active whenever `Bundle.meta.profile` does not declare `shc2-pgx-cpic-bundle`):
+  - Applies zero domain coercion, zero reference rewriting, zero dropped entries, and zero invariant stripping (only rejecting duplicate JSON keys).
+  - Because Closed-Profile Mode removes `Bundle.meta`, any open-world bundle already carrying `Bundle.meta` passes through unchanged at `0` extra bytes. If an open-world bundle omits `Bundle.meta`, `strip()` inserts a bijective `{ "versionId": "@ow" }` marker (escaping literal `@ow` values by prepending `@`), which `hydrate()` removes verbatim.
 
-`shlink.key` is **never** placed in the string pool. After decoding structured fields, `str_pool.finish()` rejects any unconsumed bytes as `MALFORMED`.
+## 3. Hook 2: CPIC Pharmacogenomics Tier-3 Domain Pack (`PgxTermHook`)
 
-## 4. Structured Bytes
+`PgxTermHook` stacks two declarative tables ahead of Tier-1 HL7 R4 Core + THO 7.5.0:
 
-Immediately following the string pool section (minimum 4 bytes):
+1. **Tier-3 `TPK2` Pack (`rust/core/assets/pgx-cpic.tpk.br`, generated by `rust/gen-domain-pack.ts`):** 6 CodeSystems, 203 concepts (`1,862 B` Br11, `4,819 B` raw) across CPIC diplotypes (`https://cpicpgx.org/diplotype`), HGNC (`http://www.genenames.org`), LOINC (`http://loinc.org`), Genomics Reporting TBD codes (`tbd-codes-cs`), RxNorm (`http://www.nlm.nih.gov/research/umls/rxnorm`), and `v2-0074`, assigned compact uvarint ordinals.
+2. **Domain Exact URI Table (8 URIs at 1-byte IDs):** `shc2-pgx-cpic-bundle`, `https://cpicpgx.org/diplotype`, `http://www.genenames.org`, `tbd-codes-cs`, `genomic-report`, `genotype`, `therapeutic-implication`, and `codec-provenance`.
 
-1. **`test_days` (`u16` LE):** days since `1900-01-01`.
-2. **`gene_mask` (`u16` LE):** 14-bit built-in gene presence mask (bits `0..=13`) plus bit `15` (`0x8000`) = `has_custom_genes`. Must be non-zero (`(gene_mask & 0x3FFF) != 0` or `has_custom_genes == 1`); reserved bit `14` (`0x4000`) must be `0` (`MALFORMED` otherwise).
-3. **Bit-packed diplotype indices (LSB-first, zero-padded to byte boundary; 0 bytes when `(gene_mask & 0x3FFF) == 0`):**
-   For each `i` in `0..=13` where `((gene_mask >> i) & 1) != 0`, write/read `GENES[i].bits` bits LSB-first into/from the byte stream:
+## 4. Deterministic Candidate Selection & Idempotence
 
-   | Index `i` | Gene | `bits` | Built-in Codes | `escape_code` |
-   |---:|---|---:|---|---:|
-   | `0` | `CYP2C19` | `4` | `0..=14` | `15` |
-   | `1` | `CYP2D6` | `5` | `0..=30` | `31` |
-   | `2` | `CYP2C9` | `4` | `0..=14` | `15` |
-   | `3` | `VKORC1` | `2` | `0..=2` | `3` |
-   | `4` | `SLCO1B1` | `4` | `0..=14` | `15` |
-   | `5` | `DPYD` | `4` | `0..=14` | `15` |
-   | `6` | `TPMT` | `4` | `0..=14` | `15` |
-   | `7` | `NUDT15` | `3` | `0..=6` | `7` |
-   | `8` | `UGT1A1` | `3` | `0..=6` | `7` |
-   | `9` | `CYP3A5` | `3` | `0..=6` | `7` |
-   | `10` | `HLA-B*57:01` | `2` | `0..=1` | `2` (`3` invalid) |
-   | `11` | `HLA-B*58:01` | `2` | `0..=1` | `2` (`3` invalid) |
-   | `12` | `HLA-B*15:02` | `2` | `0..=1` | `2` (`3` invalid) |
-   | `13` | `G6PD` | `2` | `0..=2` | `3` |
+`shc_encode` evaluates `shc2-fhir-engine::encode_card_envelope` deterministically across Raw, Flat+Br11, and Schema (`R4`/`R5` × `templates` × `nested_col`) under `Brotli-11 (-w 21)` and `LZMA1(lc=0)` with `SpecDict-2M`, selecting the strictly smallest payload. For every valid encoded payload, `shc_encode(shc_decode(wire)) === wire` bit-for-bit.
 
-   Any code not in `0..diplotypes.len()` and not equal to `escape_code` (for example, `3` for an `HLA-B` locus) returns `MALFORMED`. Any non-zero padding bits in the final byte of the bit-packed region return `MALFORMED`.
-4. **Custom escaped genes (`(gene_mask & 0x8000) != 0`):**
-   - `custom_count` (`u8`, `1..=16`).
-   - For each custom gene `0..custom_count-1`:
-     - `cc_hdr` (`u8`): bits `2..0` = `ncodings` (`0..=4`), bit `3` = `has_text`, bits `7..4` = `0` (reserved). Rejects `ncodings > 4` or `ncodings == 0 && !has_text`.
-     - For each coding `0..ncodings`: `c_flags` (`u8`, bit `0` = `has_system`, bit `1` = `has_code`, bit `2` = `has_display`, bits `7..3` = `0`; `0` invalid), pulling present strings from `strpool`.
-     - If `has_text == 1`: pulls `text` from `strpool`.
-     - Pulls `diplotype` (`1..=64` B) from `strpool`.
-     - Canonical duplicates of any of the 14 built-in genes and duplicate custom `CodeableConcept` genes return `MALFORMED`.
-5. **Optional `given_len` (`has_given == 1`):** `u8` in `1..=8` (the `given_len` strings are pulled from the string pool).
-6. **Optional `birth_days` (`has_birth_date == 1`):** `u16` LE days since `1900-01-01`.
-7. **Optional Embedded Link (`has_shlink == 1`):**
-   - `sflags` (`u8`):
-     - Bit `0` (`0x01`): `has_exp`.
-     - Bit `1` (`0x02`): `has_flag`.
-     - Bit `2` (`0x04`): `has_label`.
-     - Bit `3` (`0x08`): `raw_key32` (`1` when `shlink.key` is a canonical 43-character unpadded base64url encoding of 32 bytes).
-     - Bit `4` (`0x10`): `is_https` (`1` when `shlink.url` starts with `"https://"` and has at least one trailing byte).
-     - Bits `6..5` (`0x60`): `flag_kind` when `has_flag == 1`: `0` = `"L"`, `1` = `"P"`, `2` = `"LP"`, `3` = custom flag pulled from string pool. Must be `0` when `has_flag == 0`.
-     - Bit `7` (`0x80`): reserved (`0`).
-   - **Key bytes (outside the string pool):**
-     - If `raw_key32 == 1`: 32 raw bytes directly in the structured stream (re-encoded to canonical 43-char base64url on decode).
-     - If `raw_key32 == 0`: `klen` (`u8`, `1..=64`) followed by `klen` UTF-8 bytes; rejected as `MALFORMED` if decodable as a 32-byte base64url key.
-   - **Optional `exp` (`has_exp == 1`):** canonical ULEB128 (`<= 2^53 - 1`).
-8. **End of input:** zero trailing bytes may remain (`MALFORMED` otherwise).
+## 5. Test Vectors
 
-## 5. Canonicality
-
-After decoding the `Panel`, `decode_wire` re-encodes it with `encode_wire` and verifies exact byte equality with the input. Any non-optimal string pool mode, non-canonical escape diplotype, unpacked HTTPS URL or 32-byte key, or trailing bytes returns `MALFORMED`.
-
-## 6. Test Vectors
-
-Checked test vectors exercising actionable CPIC panels, escape diplotypes, summary-with-link cards, and malformed/unsupported rejections live in [`vectors/`](./vectors/):
+Checked test vectors exercising actionable CPIC panels, escape diplotypes, summary-with-link cards, and malformed/unsupported wire rejections live in [`vectors/`](./vectors/):
 
 - [`vectors/actionable-panel.json`](./vectors/actionable-panel.json)
 - [`vectors/summary-with-link-and-escape.json`](./vectors/summary-with-link-and-escape.json)

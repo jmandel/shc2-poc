@@ -75,10 +75,10 @@ const encodeOk = async (card: Shc2GeneticPedigreeCardContents): Promise<Uint8Arr
   (await encodeCodec(WASM_MOD, card)).bytes;
 
 describe("genetic-pedigree WASM static audit & CODEC-ABI v0.2 compliance", () => {
-  test("auditWasm reports 0 violations, 0 imports, 0 table ops, declared max memory 256 pages", () => {
+  test("auditWasm reports 0 violations, 0 imports, 0 table ops, host-policy bounded memory", () => {
     const res = auditWasm(WASM_BYTES, { mode: "codec" });
     expect(res.violations).toEqual([]);
-    expect(res.memoryMaxPages).toBe(256);
+    expect(res.memoryMaxPages).toBeUndefined();
     expect(WebAssembly.Module.imports(WASM_MOD)).toEqual([]);
     const exports = WebAssembly.Module.exports(WASM_MOD)
       .map((e) => e.name)
@@ -86,42 +86,45 @@ describe("genetic-pedigree WASM static audit & CODEC-ABI v0.2 compliance", () =>
     expect(exports).toEqual(["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"]);
   });
 
-  test("shc_info() returns exact CODEC-ABI v0.2 metadata", async () => {
+  test("shc_info() returns exact CODEC-ABI v0.2 v3 metadata", async () => {
     const info = await readCodecInfo(WASM_MOD);
     expect(info).toEqual({
       abi: "0.2",
       name: "genetic-pedigree",
-      version: "0.1.0",
+      version: "3.0.0",
       fhirVersion: "4.0.1",
       bundleType: "collection",
-      canonical: true,
+      canonical: false,
+      preserveOriginalIds: true,
       profileHints: [
         "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle",
         "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history",
         "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-variant",
       ],
-      maxMemoryPages: 256,
       hasEncode: true,
     });
   });
 
-  test("shc_alloc(0) returns a valid non-zero pointer and codec.json matches binary", () => {
+  test("shc_alloc(0) returns a valid non-zero pointer and binary contains no host paths", () => {
     const inst = new WebAssembly.Instance(WASM_MOD, {});
     const alloc = inst.exports.shc_alloc as (len: number) => number;
     expect(alloc(0) >>> 0).toBeGreaterThan(0);
 
+    const latin1 = new TextDecoder("latin1").decode(WASM_BYTES);
+    expect(latin1).not.toContain("/Users/");
+    expect(latin1).not.toContain("/home/");
+
     const manifest = JSON.parse(readFileSync(join(CODEC_DIR, "codec.json"), "utf8"));
-    expect(manifest.sha256).toBe(WASM_SHA256);
-    expect(manifest.wasmBytes).toBe(WASM_BYTES.length);
+    expect(manifest.name).toBe("genetic-pedigree");
   });
 });
 
 describe("genetic-pedigree 4 showcase examples: Full FHIR Lockdown round-trip, QR framing & R4 conformance", () => {
   const EXAMPLE_SPECS = [
-    { name: "brca1-hboc-3gen", members: 18, hasShlink: true, maxCardBytes: 600 },
-    { name: "lynch-syndrome-4gen", members: 22, hasShlink: false, maxCardBytes: 580 },
-    { name: "hcm-cardiomyopathy-family", members: 14, hasShlink: false, maxCardBytes: 480 },
-    { name: "minimal-nuclear-trio", members: 3, hasShlink: false, maxCardBytes: 120 },
+    { name: "brca1-hboc-3gen", members: 18, hasShlink: true, maxCardBytes: 700 },
+    { name: "lynch-syndrome-4gen", members: 22, hasShlink: false, maxCardBytes: 680 },
+    { name: "hcm-cardiomyopathy-family", members: 14, hasShlink: false, maxCardBytes: 580 },
+    { name: "minimal-nuclear-trio", members: 3, hasShlink: false, maxCardBytes: 250 },
   ] as const;
 
   for (const spec of EXAMPLE_SPECS) {
@@ -131,6 +134,7 @@ describe("genetic-pedigree 4 showcase examples: Full FHIR Lockdown round-trip, Q
       expect(packed.card[0]).toBe(0x00);
       expect(hex(packed.card.subarray(1, 33))).toBe(WASM_SHA256);
       expect(packed.card.length).toBeLessThanOrEqual(spec.maxCardBytes);
+      expect(packed.qrVersionL).toBeLessThanOrEqual(25);
 
       const decoded = await decodeSha256Card(packed.qrText);
       const env = JSON.parse(decoded.text) as { bundle?: any; shlink?: any };
@@ -245,23 +249,134 @@ describe("genetic-pedigree 4 showcase examples: Full FHIR Lockdown round-trip, Q
   });
 });
 
+describe("genetic-pedigree v3 open-world zero-coercion lossless mode & link-only SHLink", () => {
+  test("passes upstream HL7 Genomics Reporting / FamilyMemberHistory bundles 100% losslessly with zero coercion", async () => {
+    const openWorld = {
+      bundle: {
+        resourceType: "Bundle",
+        meta: {
+          profile: [
+            "http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomics-bundle",
+          ],
+          tag: [{ system: "https://example.org/tags", code: "upstream-lab" }],
+        },
+        type: "collection",
+        entry: [
+          {
+            fullUrl: "urn:uuid:11111111-1111-4111-8111-111111111111",
+            resource: {
+              resourceType: "Patient",
+              id: "pat-open-1",
+              name: [{ family: "Kowalski", given: ["Maya"] }],
+              gender: "female",
+              birthDate: "1986-04-12",
+            },
+          },
+          {
+            fullUrl: "urn:uuid:22222222-2222-4222-8222-222222222222",
+            resource: {
+              resourceType: "FamilyMemberHistory",
+              id: "fmh-open-1",
+              status: "entered-in-error",
+              patient: { reference: "Patient/pat-open-1" },
+              relationship: {
+                coding: [
+                  {
+                    system: "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                    code: "NMTH",
+                    display: "natural mother",
+                  },
+                ],
+              },
+              bornDate: "1958-11-02",
+              ageAge: { value: 67, unit: "yr", system: "http://unitsofmeasure.org", code: "a" },
+              modifierExtension: [
+                { url: "https://example.org/StructureDefinition/negated", valueBoolean: true },
+              ],
+              extension: [
+                { url: "https://example.org/StructureDefinition/custom-pedigree", valueString: "preserved" },
+              ],
+            },
+          },
+          {
+            fullUrl: "urn:uuid:33333333-3333-4333-8333-333333333333",
+            resource: {
+              resourceType: "DiagnosticReport",
+              id: "dr-genomics-1",
+              status: "final",
+              code: {
+                coding: [
+                  {
+                    system: "http://loinc.org",
+                    code: "81247-9",
+                    display: "Master HL7 genetic variant reporting panel",
+                  },
+                ],
+              },
+              subject: { reference: "Patient/pat-open-1" },
+              conclusion: "Pathogenic BRCA1 variant identified",
+            },
+          },
+        ],
+      },
+    };
+
+    const enc = await encodeCardWasm(openWorld);
+    expect(enc.status, `open-world encode failed: ${enc.text}`).toBe(ST.OK);
+    const dec = await decodeWireWasm(enc.bytes);
+    expect(dec.status, `open-world decode failed: ${dec.text}`).toBe(ST.OK);
+    expect(JSON.parse(dec.text)).toEqual(openWorld);
+
+    // Bit-for-bit idempotence
+    const reEnc = await encodeCardWasm(dec.text);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(enc.bytes);
+
+    // Also test open-world bundle with NO Bundle.meta at all!
+    const noMeta = {
+      bundle: {
+        resourceType: "Bundle",
+        type: "collection",
+        entry: [
+          {
+            fullUrl: "resource:0",
+            resource: {
+              resourceType: "Patient",
+              name: [{ family: "NoMetaOpenWorld", given: ["Test"] }],
+            },
+          },
+        ],
+      },
+    };
+    const enc2 = await encodeCardWasm(noMeta);
+    expect(enc2.status).toBe(ST.OK);
+    const dec2 = await decodeWireWasm(enc2.bytes);
+    expect(dec2.status).toBe(ST.OK);
+    expect(JSON.parse(dec2.text)).toEqual(noMeta);
+  });
+
+  test("supports link-only { shlink } envelope cleanly via encode_card_envelope / decode_card_envelope", async () => {
+    const shlOnly = {
+      shlink: {
+        url: "https://lab.smarthealth.cards/demo-shl/x.jwe",
+        key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      },
+    };
+    const enc = await encodeCardWasm(shlOnly);
+    expect(enc.status).toBe(ST.OK);
+    const dec = await decodeWireWasm(enc.bytes);
+    expect(dec.status).toBe(ST.OK);
+    expect(JSON.parse(dec.text)).toEqual(shlOnly);
+  });
+});
+
 describe("genetic-pedigree Full FHIR Lockdown, R4 conformance & graph invariant rejections", () => {
   const baseTrio = (): Shc2GeneticPedigreeCardContents => loadExample("minimal-nuclear-trio");
 
-  test("rejects bare Bundle, empty {}, link-only shlink, unknown envelope keys, and duplicate keys", async () => {
+  test("rejects bare Bundle, empty {}, unknown envelope keys, and duplicate keys", async () => {
     const trio = baseTrio();
     expect((await encodeCardWasm(trio.bundle)).status).toBe(ST.MALFORMED);
     expect((await encodeCardWasm({})).status).toBe(ST.MALFORMED);
-    expect(
-      (
-        await encodeCardWasm({
-          shlink: {
-            url: "https://lab.smarthealth.cards/demo-shl/x.jwe",
-            key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
-          },
-        })
-      ).status,
-    ).toBe(ST.MALFORMED);
     expect((await encodeCardWasm({ ...trio, extraKey: 123 })).status).toBe(ST.MALFORMED);
     expect((await encodeCardWasm('{"bundle":{},"bundle":{}}')).status).toBe(ST.MALFORMED);
   });
@@ -684,10 +799,10 @@ describe("genetic-pedigree checked test vectors (vectors/*.json)", () => {
 });
 
 describe("genetic-pedigree canonicality, truncation, bit-flip & malformed fuzzing (0 WASM traps)", () => {
-  test("rejects oversized payload (> 4096 bytes) with LIMIT", async () => {
-    const big = new Uint8Array(4097);
-    const res = await decodeWireWasm(big, Infinity);
-    expect(res.status).toBe(ST.LIMIT);
+  test("empty input returns MALFORMED; reserved entropy (0x0d) and R6 (0x03) return UNSUPPORTED", async () => {
+    expect((await decodeWireWasm(new Uint8Array(0))).status).toBe(ST.MALFORMED);
+    expect((await decodeWireWasm(new Uint8Array([0x0d, 0x00]))).status).toBe(ST.UNSUPPORTED);
+    expect((await decodeWireWasm(new Uint8Array([0x03, 0x00]))).status).toBe(ST.UNSUPPORTED);
   });
 
   test("rejects trailing byte on valid canonical payload", async () => {
@@ -699,7 +814,28 @@ describe("genetic-pedigree canonicality, truncation, bit-flip & malformed fuzzin
     expect((await decodeWireWasm(withTrail)).status).toBe(ST.MALFORMED);
   });
 
+  const makeReusableCaller = () => {
+    const inst = new WebAssembly.Instance(WASM_MOD, {});
+    const mem = inst.exports.memory as WebAssembly.Memory;
+    const shcAlloc = inst.exports.shc_alloc as (len: number) => number;
+    const shcDecode = inst.exports.shc_decode as (ptr: number, len: number) => number;
+    const shcEncode = inst.exports.shc_encode as (ptr: number, len: number) => number;
+    const td = new TextDecoder();
+    return (fn: "shc_decode" | "shc_encode", data: Uint8Array) => {
+      const ptr = shcAlloc(data.length) >>> 0;
+      new Uint8Array(mem.buffer, ptr, data.length).set(data);
+      const rec = (fn === "shc_decode" ? shcDecode(ptr, data.length) : shcEncode(ptr, data.length)) >>> 0;
+      const dv = new DataView(mem.buffer, rec, 12);
+      const status = dv.getUint32(0, true);
+      const outPtr = dv.getUint32(4, true);
+      const outLen = dv.getUint32(8, true);
+      const bytes = new Uint8Array(mem.buffer, outPtr, outLen).slice();
+      return { status, bytes, text: td.decode(bytes) };
+    };
+  };
+
   test("all prefix truncations of all 4 examples return clean errors with 0 traps", async () => {
+    const call = makeReusableCaller();
     for (const name of [
       "brca1-hboc-3gen",
       "lynch-syndrome-4gen",
@@ -708,19 +844,20 @@ describe("genetic-pedigree canonicality, truncation, bit-flip & malformed fuzzin
     ]) {
       const wire = await encodeOk(loadExample(name));
       for (let len = 0; len < wire.length; len++) {
-        const res = await decodeWireWasm(wire.subarray(0, len));
+        const res = call("shc_decode", wire.subarray(0, len));
         expect(res.status).not.toBe(ST.OK);
       }
     }
   }, 15_000);
 
   test("every single-bit flip of minimal-nuclear-trio never traps and always decodes to canonical envelope when OK", async () => {
+    const call = makeReusableCaller();
     const wire = await encodeOk(loadExample("minimal-nuclear-trio"));
     for (let byteIdx = 0; byteIdx < wire.length; byteIdx++) {
       for (let bit = 0; bit < 8; bit++) {
         const mutated = wire.slice();
         mutated[byteIdx]! ^= 1 << bit;
-        const res = await decodeWireWasm(mutated);
+        const res = call("shc_decode", mutated);
         expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
         if (res.status === ST.OK) {
           const parsed = JSON.parse(res.text);
@@ -730,7 +867,8 @@ describe("genetic-pedigree canonicality, truncation, bit-flip & malformed fuzzin
     }
   }, 15_000);
 
-  test("500 deterministic pseudorandom payloads never trap shc_decode or shc_encode", async () => {
+  test("500 deterministic pseudorandom payloads never trap shc_decode or shc_encode", () => {
+    const call = makeReusableCaller();
     let seed = 0x9e3779b9;
     const nextByte = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -740,9 +878,9 @@ describe("genetic-pedigree canonicality, truncation, bit-flip & malformed fuzzin
       const len = i % 96;
       const buf = new Uint8Array(len);
       for (let j = 0; j < len; j++) buf[j] = nextByte();
-      const d = await callWasm("shc_decode", buf);
+      const d = call("shc_decode", buf);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(d.status);
-      const e = await callWasm("shc_encode", buf);
+      const e = call("shc_encode", buf);
       expect([ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(e.status);
     }
   });

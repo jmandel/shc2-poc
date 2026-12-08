@@ -449,16 +449,26 @@ describe("compose pipeline detectFromBundleMatch", () => {
 });
 
 describe("compose v3 zero-coercion open-world pocket card pipeline", () => {
-  test("registers all 5 v3 3-Hook Pocket Cards for zero-coercion open-world encoding", () => {
+  test("registers all 14 v3 3-Hook Pocket Cards for zero-coercion open-world encoding", () => {
     expect([...V3_OPEN_WORLD_POCKET_CARDS].sort()).toEqual([
       "adi-polst",
+      "bp-smbp",
       "cgm-agp",
+      "cied-implant",
+      "cycle-log",
+      "dental-chart",
       "ecg-strip",
+      "eye-exam",
+      "genetic-pedigree",
+      "growth-chart",
       "insurance-card",
       "ips-full",
+      "oncology-mcode",
+      "pgx-cpic",
     ]);
     expect(isV3OpenWorldPocketCard("cgm-agp")).toBe(true);
-    expect(isV3OpenWorldPocketCard("cycle-log")).toBe(false);
+    expect(isV3OpenWorldPocketCard("cycle-log")).toBe(true);
+    expect(isV3OpenWorldPocketCard("raw-json")).toBe(false);
   });
 
   test("mixed 110 mg/dL 99504-3 CGM + 250 mg/dL 41653-7 fingerstick bundle encodes 100% losslessly via cgm-agp open-world mode with ZERO coercion", async () => {

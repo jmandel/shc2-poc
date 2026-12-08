@@ -1,142 +1,202 @@
-//! Core library for the Dental Chart SHA-256 extension codec.
-//! `#![no_std]`, `#![forbid(unsafe_code)]`, zero floats, zero panics.
+//! `dental-chart` v3 Core: Clean 3-Hook Pocket Card over `shc2-fhir-engine`.
+//!
+//! Strictly `#![no_std]` + `alloc` and `#![forbid(unsafe_code)]`:
+//! - **Hook 1 (`DentalInvariantHook`)**: Dual-mode closed-profile validator + invariant stripper +
+//!   32-tooth / 192-site 2D Arch-Walk `SampledData` Flat-Tuple Projection (with 100% open-world
+//!   zero-coercion lossless fallback!).
+//! - **Hook 2 (`DentalTermHook`)**: Domain-local ADA Universal / HL7 THO `ex-tooth` / ADA CDT /
+//!   `dental-chart` exact URIs & prefixes stacked ahead of Tier-1 HL7 Core + THO 7.5.0.
 
 #![no_std]
 #![forbid(unsafe_code)]
 
-pub mod bundle;
-pub mod codec;
-pub mod json;
-pub mod model;
-pub mod rc;
+extern crate alloc;
+
+pub mod hook;
 pub mod tooth;
-pub mod util;
 
-pub use util::{Mem, Out, Pod};
+use shc2_codec_kit::mem::{alloc, fail, Mem, Out, St};
+use shc2_fhir_engine::{
+    decode_card_envelope, encode_card_envelope, EngineConfig, TerminologyPackHook, Tier1Assets,
+};
 
-fn finish<M: Mem>(m: &mut M, res: util::R<&'static [u8]>) -> Out {
-    match res {
-        Ok(data) => Out { status: 0, data },
-        Err(e) => util::fail(m, e),
+use crate::hook::DentalInvariantHook;
+
+/// Domain-local exact URIs stacked ahead of Tier-1's 18 universal roots (1-byte IDs).
+const DENTAL_DOMAIN_URIS: &[&str] = &[
+    "http://terminology.hl7.org/CodeSystem/ex-tooth",
+    "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+    "http://www.ada.org/cdt",
+    "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+    "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+];
+
+/// Domain-local URL prefixes stacked ahead of Tier-1's universal prefixes.
+const DENTAL_DOMAIN_PREFIXES: &[&str] = &[
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-",
+];
+
+static DENTAL_HOOK: DentalInvariantHook = DentalInvariantHook;
+static DENTAL_TERM_HOOK: DentalTermHook = DentalTermHook;
+
+/// Lazily decompressed Tier-1 assets (decompressed at most ONCE per WASM instance).
+pub struct DentalChartAssets {
+    pub tier1: Tier1Assets,
+}
+
+impl Default for DentalChartAssets {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
-pub fn decode<M: Mem>(m: &mut M, inp: &[u8]) -> Out {
-    let res = (|| {
-        let chart = codec::decode_chart(m, inp)?;
-        bundle::emit_bundle(m, &chart)
-    })();
-    finish(m, res)
+impl DentalChartAssets {
+    pub const fn new() -> Self {
+        Self {
+            tier1: Tier1Assets::new(),
+        }
+    }
 }
 
-pub fn encode<M: Mem>(m: &mut M, inp: &[u8]) -> Out {
-    let res = (|| {
-        let chart = json::parse_card_json(m, inp)?;
-        codec::encode_chart(m, &chart)
-    })();
-    finish(m, res)
+struct DentalTermHook;
+
+impl TerminologyPackHook for DentalTermHook {
+    fn extra_exact_uris(&self) -> &[&str] {
+        DENTAL_DOMAIN_URIS
+    }
+
+    fn extra_url_prefixes(&self) -> &[&str] {
+        DENTAL_DOMAIN_PREFIXES
+    }
+}
+
+fn make_config() -> EngineConfig<'static> {
+    EngineConfig {
+        invariant_hook: Some(&DENTAL_HOOK),
+        term_hook: Some(&DENTAL_TERM_HOOK),
+        predictor_hooks: &[],
+        min_template_group_size: 4,
+        nested_col_min_len: 8,
+        enable_lzma1: true,
+        enable_act6f: true,
+        custom_dict: None,
+    }
+}
+
+pub fn decode<M: Mem>(m: &mut M, assets: &DentalChartAssets, inp: &[u8]) -> Out {
+    let cfg = make_config();
+    match decode_card_envelope(m, &assets.tier1, &cfg, inp) {
+        Ok(vec) => copy_to_arena(m, &vec),
+        Err(e) => fail(m, e.to_kit_error()),
+    }
+}
+
+pub fn encode<M: Mem>(m: &mut M, assets: &DentalChartAssets, inp: &[u8]) -> Out {
+    let cfg = make_config();
+    match encode_card_envelope(m, &assets.tier1, &cfg, inp) {
+        Ok(vec) => copy_to_arena(m, &vec),
+        Err(e) => fail(m, e.to_kit_error()),
+    }
+}
+
+fn copy_to_arena<M: Mem>(m: &mut M, data: &[u8]) -> Out {
+    match alloc::<M, u8>(m, data.len()) {
+        Ok(dst) => {
+            dst.copy_from_slice(data);
+            Out {
+                status: St::Ok as u32,
+                data: dst,
+            }
+        }
+        Err(e) => fail(m, e),
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    extern crate std;
     use super::*;
-    use std::boxed::Box;
-    use std::vec;
+    use alloc::vec;
+    use shc2_codec_kit::mem::Pod;
+    use shc2_fhir_engine::parse_json;
 
-    struct SafeTestMem {
-        used: usize,
+    struct TestMem {
+        pos: usize,
     }
 
-    impl SafeTestMem {
-        fn new() -> Self {
-            Self { used: 0 }
-        }
-    }
-
-    impl Mem for SafeTestMem {
+    impl Mem for TestMem {
         fn take<T: Pod>(&mut self, n: usize) -> Option<&'static mut [T]> {
-            let slice = Box::leak(vec![T::default(); n].into_boxed_slice());
-            self.used += n * core::mem::size_of::<T>();
-            Some(slice)
+            let v = vec![T::default(); n];
+            self.pos += n * core::mem::size_of::<T>();
+            Some(alloc::boxed::Box::leak(v.into_boxed_slice()))
         }
+
         fn used(&self) -> usize {
-            self.used
+            self.pos
         }
     }
 
-    fn run_encode(inp: &[u8]) -> (u32, std::vec::Vec<u8>) {
-        let mut mem = SafeTestMem::new();
-        let out = encode(&mut mem, inp);
-        (out.status, out.data.to_vec())
-    }
-
-    fn run_decode(wire: &[u8]) -> (u32, std::vec::Vec<u8>) {
-        let mut mem = SafeTestMem::new();
-        let out = decode(&mut mem, wire);
-        (out.status, out.data.to_vec())
-    }
-
-    const MINIMAL_NO_SUMMARY: &[u8] = br#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"urn:uuid:11111111-1111-4111-8111-111111111111","resource":{"resourceType":"Patient","name":[{"family":"Patel","given":["Arjun"]}],"birthDate":"1979-11-04"}},{"fullUrl":"urn:uuid:22222222-2222-4222-8222-222222222222","resource":{"resourceType":"Observation","status":"final","category":[{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/observation-category","code":"exam"}]}],"subject":{"reference":"urn:uuid:11111111-1111-4111-8111-111111111111"},"effectiveDateTime":"2026-04-18","code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/dental-chart","code":"tooth-status"}]},"bodySite":{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/ex-tooth","code":"16"}]},"valueCodeableConcept":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/dental-chart","code":"present"}]}}}]}}"#;
-
-    #[test]
-    fn roundtrip_optional_perio_summary_bit_for_bit() {
-        let (st1, wire1) = run_encode(MINIMAL_NO_SUMMARY);
-        assert_eq!(st1, 0, "encode failed: {}", core::str::from_utf8(&wire1).unwrap_or(""));
-        let (st2, dec1) = run_decode(&wire1);
-        assert_eq!(st2, 0);
-        let dec_str = core::str::from_utf8(&dec1).unwrap();
-        assert!(dec_str.starts_with(r#"{"bundle":{"resourceType":"Bundle""#));
-        assert!(dec_str.contains("shc2-dental-chart-bundle"));
-        assert!(dec_str.contains("shc2-dental-chart-perio-summary"));
-        assert!(dec_str.contains("codec-derived"));
-        assert!(dec_str.contains("http://terminology.hl7.org/CodeSystem/ex-tooth"));
-        assert!(dec_str.contains("http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem"));
-        assert!(!dec_str.contains("ada-universal-tooth-designation"));
-        assert!(!dec_str.contains("736535008"));
-
-        let (st3, wire2) = run_encode(&dec1);
-        assert_eq!(st3, 0, "re-encode failed: {}", core::str::from_utf8(&wire2).unwrap_or(""));
-        assert_eq!(wire1, wire2);
-    }
-
-    #[test]
-    fn rejects_tampered_perio_summary() {
-        let (st1, wire1) = run_encode(MINIMAL_NO_SUMMARY);
-        assert_eq!(st1, 0);
-        let (st2, dec1) = run_decode(&wire1);
-        assert_eq!(st2, 0);
-        let s = core::str::from_utf8(&dec1).unwrap();
-        // Tamper teeth-present from 1 to 2
-        let tampered = s.replacen(
-            r#""code":"teeth-present","display":"Teeth present"}]},"valueQuantity":{"value":1"#,
-            r#""code":"teeth-present","display":"Teeth present"}]},"valueQuantity":{"value":2"#,
-            1,
+    fn run_rt(
+        assets: &DentalChartAssets,
+        inp: &[u8],
+    ) -> (alloc::vec::Vec<u8>, alloc::vec::Vec<u8>) {
+        let mut m = TestMem { pos: 0 };
+        let enc = encode(&mut m, assets, inp);
+        assert_eq!(
+            enc.status,
+            St::Ok as u32,
+            "encode failed: {}",
+            core::str::from_utf8(enc.data).unwrap_or("?")
         );
-        assert_ne!(tampered, s);
-        let (st3, _) = run_encode(tampered.as_bytes());
-        assert_eq!(st3, 1);
+        let wire = enc.data.to_vec();
+        let dec = decode(&mut m, assets, &wire);
+        assert_eq!(
+            dec.status,
+            St::Ok as u32,
+            "decode failed: {}",
+            core::str::from_utf8(dec.data).unwrap_or("?")
+        );
+        let decoded = dec.data.to_vec();
+        let re = encode(&mut m, assets, &decoded);
+        assert_eq!(re.status, St::Ok as u32);
+        assert_eq!(re.data, wire.as_slice(), "wire not idempotent");
+        (wire, decoded)
     }
 
     #[test]
-    fn rejects_fake_ada_uri_and_bare_bundle_and_empty() {
-        assert_eq!(run_encode(b"{}").0, 1);
-        assert_eq!(run_encode(br#"{"resourceType":"Bundle","type":"collection","entry":[]}"#).0, 1);
-        let bad_uri = br#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","id":"0","active":true}},{"fullUrl":"resource:1","resource":{"resourceType":"Observation","id":"tooth-3","status":"final","category":[{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/observation-category","code":"exam"}]}],"subject":{"reference":"resource:0"},"effectiveDateTime":"2026-04-18","code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/dental-chart","code":"tooth-status"}]},"bodySite":{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/ada-universal-tooth-designation","code":"3"}]},"valueCodeableConcept":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/dental-chart","code":"present"}]}}}]}}"#;
-        assert_eq!(run_encode(bad_uri).0, 1);
+    fn closed_profile_empty_chart_and_negative_rejection() {
+        let assets = DentalChartAssets::new();
+        let valid = br#"{"bundle":{"resourceType":"Bundle","meta":{"profile":["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-bundle"]},"type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","id":"0","meta":{"profile":["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-patient"]},"active":true}},{"fullUrl":"resource:1","resource":{"resourceType":"Observation","id":"perio-summary","meta":{"profile":["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio-summary"],"tag":[{"system":"https://lab.smarthealth.cards/CodeSystem/codec-provenance","code":"codec-derived","display":"Computed deterministically by WASM codec from charted tooth findings"}]},"status":"final","category":[{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/observation-category","code":"exam","display":"Exam"}]}],"subject":{"reference":"resource:0"},"effectiveDateTime":"2026-04-18","code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/dental-chart","code":"perio-summary","display":"Periodontal examination summary"}],"text":"Periodontal examination summary"},"component":[{"code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/dental-chart","code":"teeth-present","display":"Teeth present"}]},"valueQuantity":{"value":0,"unit":"{teeth}","system":"http://unitsofmeasure.org","code":"{teeth}"}},{"code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/dental-chart","code":"teeth-missing","display":"Teeth missing"}]},"valueQuantity":{"value":0,"unit":"{teeth}","system":"http://unitsofmeasure.org","code":"{teeth}"}},{"code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/dental-chart","code":"teeth-implants","display":"Dental implants"}]},"valueQuantity":{"value":0,"unit":"{teeth}","system":"http://unitsofmeasure.org","code":"{teeth}"}},{"code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/dental-chart","code":"sites-probed","display":"Periodontal sites probed"}]},"valueQuantity":{"value":0,"unit":"{sites}","system":"http://unitsofmeasure.org","code":"{sites}"}},{"code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/dental-chart","code":"bop-percent","display":"Bleeding on probing percentage"}]},"valueQuantity":{"value":0,"unit":"%","system":"http://unitsofmeasure.org","code":"%"}},{"code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/dental-chart","code":"sites-ge-4mm","display":"Probing sites >= 4 mm"}]},"valueQuantity":{"value":0,"unit":"{sites}","system":"http://unitsofmeasure.org","code":"{sites}"}},{"code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/dental-chart","code":"sites-ge-6mm","display":"Probing sites >= 6 mm"}]},"valueQuantity":{"value":0,"unit":"{sites}","system":"http://unitsofmeasure.org","code":"{sites}"}},{"code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/dental-chart","code":"max-probing-depth","display":"Maximum probing depth"}]},"valueQuantity":{"value":0,"unit":"mm","system":"http://unitsofmeasure.org","code":"mm"}},{"code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/dental-chart","code":"active-caries-teeth","display":"Teeth with active caries"}]},"valueQuantity":{"value":0,"unit":"{teeth}","system":"http://unitsofmeasure.org","code":"{teeth}"}}]}}]}}"#;
+
+        let (_wire, dec) = run_rt(&assets, valid);
+        assert_eq!(
+            core::str::from_utf8(&dec).unwrap(),
+            core::str::from_utf8(valid).unwrap()
+        );
+
+        // Tampered perio-summary rejected in closed profile
+        let bad = alloc::string::String::from_utf8_lossy(valid)
+            .replace(r#""value":0,"unit":"{teeth}""#, r#""value":1,"unit":"{teeth}""#);
+        let mut m = TestMem { pos: 0 };
+        let enc_bad = encode(&mut m, &assets, bad.as_bytes());
+        assert_ne!(enc_bad.status, St::Ok as u32);
     }
 
     #[test]
-    fn roundtrip_shlink_only_bit_for_bit() {
-        let inp = br#"{"shlink":{"url":"https://dental.example.org/shl/cbct","key":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8","flag":"LP","label":"CBCT"}}"#;
-        let (st1, wire1) = run_encode(inp);
-        assert_eq!(st1, 0);
-        let (st2, dec) = run_decode(&wire1);
-        assert_eq!(st2, 0);
-        let dec_str = core::str::from_utf8(&dec).unwrap();
-        assert!(dec_str.starts_with(r#"{"shlink":{"url":"https://dental.example.org/shl/cbct""#));
-        let (st3, wire2) = run_encode(&dec);
-        assert_eq!(st3, 0);
-        assert_eq!(wire1, wire2);
+    fn open_world_dental_and_shlink_only_lossless_roundtrip() {
+        let assets = DentalChartAssets::new();
+        let open_world = br#"{"bundle":{"resourceType":"Bundle","meta":{"profile":["http://example.org/StructureDefinition/open-dental-exchange"]},"type":"collection","entry":[{"fullUrl":"urn:uuid:11111111-1111-4111-8111-111111111111","resource":{"resourceType":"Patient","id":"pat-1","telecom":[{"system":"phone","value":"+1-555-0100"}],"name":[{"family":"OpenDental","given":["Dana"]}]}},{"fullUrl":"urn:uuid:22222222-2222-4222-8222-222222222222","resource":{"resourceType":"Procedure","id":"proc-1","status":"completed","code":{"coding":[{"system":"http://www.ada.org/cdt","code":"D2740","display":"Crown - porcelain/ceramic"}]},"subject":{"reference":"urn:uuid:11111111-1111-4111-8111-111111111111"}}}]}}"#;
+
+        let (_wire, dec) = run_rt(&assets, open_world);
+        assert!(hook::json_eq(
+            &parse_json(open_world).unwrap(),
+            &parse_json(&dec).unwrap()
+        ));
+
+        let shl_only = br#"{"shlink":{"url":"http://clinic.local/shl/dental-archive","key":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8","flag":"LPX","label":"Local dental archive"}}"#;
+        let (_wire2, dec2) = run_rt(&assets, shl_only);
+        assert!(hook::json_eq(
+            &parse_json(shl_only).unwrap(),
+            &parse_json(&dec2).unwrap()
+        ));
     }
 }
