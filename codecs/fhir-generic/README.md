@@ -17,7 +17,7 @@ Because `fhir-generic` accepts any valid FHIR `Bundle` across Schemaless Raw, Fl
 | SHA-256 | `61c602146bd721e3101d8922d3c10d5293d590dde09c35e2e31926512888069e` |
 | Module size | `2,296,993` B (`1,691,114` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | unbounded (host-policy bounded) |
+| Declared max memory | unbounded |
 | Canonical | `false` |
 | FHIR version / Bundle type | `any` / `any` |
 | ABI | `0.2` (codec version `3.0.0`) |

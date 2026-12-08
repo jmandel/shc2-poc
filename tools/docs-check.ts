@@ -351,9 +351,11 @@ async function main() {
   const registry = loadRegistryEntries(REPO_ROOT);
   const regByName = new Map(registry.map((r) => [r.name, r]));
 
-  if (registry.length !== 1 || registry[0]?.name !== "fhir-generic" || registry[0]?.id !== 1) {
+  const hasRawJson = registry.some((r) => r.name === "raw-json" && r.id === 1);
+  const hasFhirGeneric = registry.some((r) => r.name === "fhir-generic" && r.id === 2);
+  if (registry.length !== 2 || !hasRawJson || !hasFhirGeneric) {
     failures.push(
-      `registry.json: expected 1 pinned registered baseline codec (fhir-generic, id 1), found ${registry.length} (${registry.map((r) => `${r.name}:${r.id}`).join(", ")})`,
+      `registry.json: expected 2 pinned registered baseline codecs (raw-json:1, fhir-generic:2), found ${registry.length} (${registry.map((r) => `${r.name}:${r.id}`).join(", ")})`,
     );
   }
 
@@ -516,9 +518,9 @@ async function main() {
 
   console.log(`docs:check OK [${elapsed}s]:`);
   console.log(
-    `  - registry.json: ${registry.length} pinned registered codec (${registry.map((r) => r.name).join(", ")}) + ${hashAddressedCount} hash-addressed domain codecs verified against .wasm & codec.json`,
+    `  - registry.json: ${registry.length} pinned registered codecs (${registry.map((r) => `${r.name}:${r.id}`).join(", ")}) + ${hashAddressedCount} hash-addressed domain codecs verified against .wasm & codec.json`,
   );
-  console.log(`  - codecs: ${ALL_CODECS.length}/15 manifests fresh, auditWasm 0 violations, shc_info() valid`);
+  console.log(`  - codecs: ${ALL_CODECS.length}/${ALL_CODECS.length} manifests fresh, auditWasm 0 violations, shc_info() valid`);
   console.log(`  - measurements/codecs.json: fresh (${genCheck.measurements.demoCards.length} demo cards)`);
   console.log(`  - markdown markers: ${genCheck.markersChecked} marker block(s) verified`);
   console.log(
@@ -530,7 +532,7 @@ async function main() {
     `  - enum-lint: 0 violations across ${enumLint.checkedCodecs} codec(s) (${enumLint.checkedEnums} enum(s))`,
   );
   console.log(`  - shlink smoke: ${shlinkSmoke.checkedCount} encodable codec(s) verified live`);
-  console.log(`  - schemas: ${schemaCheck.codecs.length}/15 model.schema.json files fresh (zero drift)`);
+  console.log(`  - schemas: ${schemaCheck.codecs.length}/${ALL_CODECS.length} model.schema.json files fresh (zero drift)`);
 }
 
 if (import.meta.main) {

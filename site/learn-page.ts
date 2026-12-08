@@ -651,9 +651,9 @@ ${d2Rows.map(([n, sit, shown, cls, treat, label]) => `<tr>
 <h2>Registered baseline vs. hash-addressed domain codecs</h2>
 <div class="door-grid">
 <article class="door-card">
-<h3>Registered universal baseline (<code>fhir-generic</code>, id 1)</h3>
-<p>The only centrally registered codec (1-byte reference <code>0x01</code>). Compresses <em>any</em> FHIR Bundle (R4, R4B, R5, or R6) and optional linked record using Zstd with a trained FHIR dictionary — typically 6× to 12× smaller than plain JSON.</p>
-<p class="actions"><a class="button small" href="../../codecs/fhir-generic/">Explore fhir-generic</a> <a class="button small" href="../../compose/">Try in Compose</a></p>
+<h3>Registered baseline codecs (<code>raw-json</code> id 1, <code>fhir-generic</code> id 2)</h3>
+<p>Two centrally registered baselines cover universal FHIR transport: <code>raw-json</code> (<code>0x01</code>, eternal zero-dependency UTF-8 JSON pass-through with <code>O(1)</code> extra RAM) and <code>fhir-generic</code> (<code>0x02</code>, Pure-Spec Tier-1 engine compressing <em>any</em> FHIR R4–R6 Bundle and optional linked record 6× to 12× smaller than plain JSON).</p>
+<p class="actions"><a class="button small" href="../../codecs/fhir-generic/">Explore fhir-generic</a> <a class="button small" href="../../codecs/raw-json/">Explore raw-json</a> <a class="button small" href="../../compose/">Try in Compose</a></p>
 </article>
 <article class="door-card">
 <h3>Hash-addressed canonical domain codecs (${domainCount} domains)</h3>

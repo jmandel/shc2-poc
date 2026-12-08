@@ -543,10 +543,10 @@ ${whoHtml}
     : "Est. from strip · insufficient beats";
   const rateSub = primary
     ? derivedCount > 0
-      ? `${primary.sampleRateHz} Hz · ${wiredLeads.length} wired + ${derivedCount} derived leads (${fmtInt(wiredSamples)} lossless samples)`
+      ? `${primary.sampleRateHz} Hz · ${wiredLeads.length} wired + ${derivedCount} derived leads (${fmtInt(wiredSamples)} samples)`
       : leads.length > 1
-        ? `${primary.sampleRateHz} Hz · ${leads.length} leads (${fmtInt(totalSamples)} lossless samples)`
-        : `${primary.sampleRateHz} Hz · ${fmtInt(totalSamples)} lossless samples`
+        ? `${primary.sampleRateHz} Hz · ${leads.length} leads (${fmtInt(totalSamples)} samples)`
+        : `${primary.sampleRateHz} Hz · ${fmtInt(totalSamples)} samples`
     : "";
   const swingSub = primary
     ? `${leads.length > 1 ? `Lead ${primary.leadName}: ` : ""}${primary.minMv.toFixed(2)} to ${primary.maxMv >= 0 ? "+" : ""}${primary.maxMv.toFixed(2)} mV (${Math.round(primary.factorMv * 1000)} µV/LSB)`
@@ -620,7 +620,7 @@ ${interpLead.interpretationText && interpLead.interpretationDisplay && interpLea
       ? `ECG Rhythm Strips (${leads.length} leads)`
       : "ECG Rhythm Strip";
   const derivedIntro = derivedCount > 0
-    ? `<p class="ecg-derived-note">Simultaneous limb acquisition: Leads <b>${esc(wiredLeads.map((l) => l.leadName).join(" & "))}</b> are stored losslessly on the wire; Leads <b>${esc(derivedLeads.map((l) => l.leadName).join(", "))}</b> are deterministically reconstructed via Einthoven/Goldberger integer equations and tagged <code>codec-derived</code>.</p>`
+    ? `<p class="ecg-derived-note">Simultaneous limb acquisition: Leads <b>${esc(wiredLeads.map((l) => l.leadName).join(" & "))}</b> are encoded on the wire; Leads <b>${esc(derivedLeads.map((l) => l.leadName).join(", "))}</b> are deterministically reconstructed via Einthoven/Goldberger integer equations and tagged <code>codec-derived</code>.</p>`
     : "";
   const cardsMarkup = leads.length > 1
     ? `<div class="ecg-multi-grid${isSixLeadLimb ? " ecg-limb-grid" : ""}">\n${leads.map(renderCard).join("\n")}\n</div>`
@@ -657,9 +657,15 @@ ${cardsMarkup}
   }
   if (allNotes.length) factRows.push(["Provenance / notes", allNotes.join(" · ")]);
 
-  const fidelityText = derivedCount > 0
-    ? `<b>100% bit-exact lossless (${wiredLeads.length} wired + ${derivedCount} codec-derived leads):</b> all ${fmtInt(wiredSamples)} signed integer ADC samples for ${esc(wiredLeads.map((l) => `Lead ${l.leadName}`).join(" & "))} are preserved verbatim on the wire with zero lossy filtering; ${esc(derivedLeads.map((l) => l.leadName).join(", "))} are deterministically reconstructed in the codec via exact integer Einthoven/Goldberger equations and tagged <code>codec-derived</code>.`
-    : `<b>100% bit-exact lossless:</b> all ${fmtInt(totalSamples)} signed integer ADC samples are preserved verbatim in <code>Observation.valueSampledData.data</code> with zero lossy filtering or resampling.`;
+  const isSubsetted = Boolean(
+    ctx.bundle?.meta?.tag?.some((t: any) => t?.code === "SUBSETTED") ||
+      ctx.bundle?.meta?.security?.some((t: any) => t?.code === "SUBSETTED"),
+  );
+  const fidelityText = isSubsetted
+    ? `<b>Subsetted waveform card:</b> carries ${fmtInt(derivedCount > 0 ? wiredSamples : totalSamples)} signed integer ADC samples in <code>Observation.valueSampledData.data</code> (trimmed or quantized to fit the QR budget); open the linked record (if attached) for the original full-resolution strip.`
+    : derivedCount > 0
+      ? `<b>Integer ADC waveform samples (${wiredLeads.length} wired + ${derivedCount} codec-derived leads):</b> ${fmtInt(wiredSamples)} signed integer ADC samples for ${esc(wiredLeads.map((l) => `Lead ${l.leadName}`).join(" & "))} are encoded directly in <code>Observation.valueSampledData.data</code>; ${esc(derivedLeads.map((l) => l.leadName).join(", "))} are deterministically reconstructed via integer Einthoven/Goldberger equations and tagged <code>codec-derived</code>.`
+      : `<b>Integer ADC waveform samples:</b> ${fmtInt(totalSamples)} signed integer ADC samples are encoded directly in <code>Observation.valueSampledData.data</code>.`;
 
   const provenanceHtml = `<section id="provenance">
 <h2>Waveform fidelity &amp; provenance</h2>

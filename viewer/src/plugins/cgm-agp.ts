@@ -779,15 +779,23 @@ ${qrCardKpiTile(ctx)}
   const dailyHtml = renderDailyGrid(readings);
 
   // Device & Provenance
+  const isSubsetted = Boolean(
+    ctx.bundle?.meta?.tag?.some((t: any) => t?.code === "SUBSETTED") ||
+      ctx.bundle?.meta?.security?.some((t: any) => t?.code === "SUBSETTED"),
+  );
   const factRows: [string, string][] = [];
   if (rangeText) factRows.push(["Reporting period", `${rangeText}${summary.utcOffset ? ` (UTC${summary.utcOffset})` : ""}`]);
   if (device) factRows.push(["CGM sensor", `${device.name}${device.serialNumber ? ` · S/N ${device.serialNumber}` : ""}`]);
   if (readings.length) factRows.push(["Individual readings", `${fmtInt(readings.length)} Observations (LOINC 99504-3, interstitial glucose in mg/dL)`]);
-  factRows.push(["FHIR profile", "HL7 FHIR R4 CGM Implementation Guide (deterministic summary + lossless time series)"]);
+  factRows.push(["FHIR profile", "HL7 FHIR R4 CGM Implementation Guide (summary + glucose readings)"]);
+
+  const fidelityCallout = isSubsetted
+    ? `<b>Subsetted CGM card:</b> carries ${fmtInt(readings.length)} individual interstitial glucose readings (LOINC <code>99504-3</code>) alongside HL7 CGM IG summary observations; open the linked record (if attached) for the complete unthinned history.`
+    : `<b>CGM readings included:</b> ${fmtInt(readings.length)} individual interstitial glucose readings (LOINC <code>99504-3</code>) are encoded as FHIR <code>Observation</code> resources alongside HL7 CGM IG summary observations.`;
 
   const footerHtml = `<section id="details">
 <h2>Sensor &amp; fidelity details</h2>
-<div class="info-callout"><b>100% lossless CGM history:</b> all ${fmtInt(readings.length)} individual glucose readings are preserved verbatim in FHIR <code>Observation</code> resources alongside deterministically computed HL7 CGM IG summary observations.</div>
+<div class="info-callout">${fidelityCallout}</div>
 <dl class="facts">${factRows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
 </section>`;
 

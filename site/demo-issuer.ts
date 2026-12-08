@@ -25,7 +25,7 @@ import {
   signHashBucket,
 } from "../src/auth.ts";
 import { AUTH_ALG, packAuthHashCheck, packInnerBody, parse } from "../src/card.ts";
-import { encodeCodec, hex, sha256 } from "../src/host.ts";
+import { encodeCodec, FHIR_GENERIC_CODEC_ID, hex, sha256 } from "../src/host.ts";
 import { b64uEncode, encryptShlJwe } from "../src/shl.ts";
 import { bytesToDigits, digitsToBytes, qrVersionForBytes, toLinkText } from "../src/transport.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
@@ -245,7 +245,9 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     //      - Dense (> 700 B raw) or hybrid (embedded shlink) -> ML-DSA-65 hash-listed (+41 B)
     //      - Compact clinical (<= 700 B raw, no shlink) -> inline ES384 offline QR (+133 B)
     // -------------------------------------------------------------------------
-    const fhirGenericMeasured = await measureFhirGenericSamples(1);
+    const registry = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")).codecs as { id: number; name: string }[];
+    const fhirGenericId = registry.find((c) => c.name === "fhir-generic")?.id ?? FHIR_GENERIC_CODEC_ID;
+    const fhirGenericMeasured = await measureFhirGenericSamples(fhirGenericId);
     const rawInnerByKey = new Map<string, Uint8Array>();
 
     for (const s of fhirGenericMeasured.samples) {
@@ -320,7 +322,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       const encRemote = (
         await encodeCodec(fhirGenericMod, { bundle: prepareBundle(fullIpsBundle, { preserveIds: false }).bundle })
       ).bytes;
-      const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
+      const remoteInner = packInnerBody({ codec: { id: fhirGenericId }, input: encRemote });
       const signedRemote = await signCardInline({
         card: remoteInner,
         keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
@@ -355,7 +357,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       mikkoKb = Math.round(utf8.encode(mikkoRawText).length / 1024);
 
       const encRemote = (await encodeCodec(fhirGenericMod, { bundle: mikkoRawBundle })).bytes;
-      const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
+      const remoteInner = packInnerBody({ codec: { id: fhirGenericId }, input: encRemote });
       const signedRemote = await signCardInline({
         card: remoteInner,
         keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
@@ -472,7 +474,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       const c4dicKb = Math.round(utf8.encode(c4dicRawText).length / 1024);
 
       const encRemote = (await encodeCodec(fhirGenericMod, { bundle: c4dicRawBundle })).bytes;
-      const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
+      const remoteInner = packInnerBody({ codec: { id: fhirGenericId }, input: encRemote });
       const signedRemote = await signCardInline({
         card: remoteInner,
         keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
@@ -537,7 +539,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       const kb = Math.round(utf8.encode(rawText).length / 1024);
 
       const encRemote = (await encodeCodec(fhirGenericMod, { bundle: rawBundle })).bytes;
-      const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
+      const remoteInner = packInnerBody({ codec: { id: fhirGenericId }, input: encRemote });
       const signedRemote = await signCardInline({
         card: remoteInner,
         keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },

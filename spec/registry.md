@@ -21,6 +21,15 @@ Every card body begins with a codec reference ([`spec/card.md`](card.md#3-card-b
   "codecs": [
     {
       "id": 1,
+      "name": "raw-json",
+      "module": "codecs/raw-json/raw-json.wasm",
+      "format": "codecs/raw-json/FORMAT.md",
+      "canonical": false,
+      "summary": "...",
+      "sha256": "<64 lowercase hex characters>"
+    },
+    {
+      "id": 2,
       "name": "fhir-generic",
       "module": "codecs/fhir-generic/fhir-generic.wasm",
       "format": "codecs/fhir-generic/FORMAT.md",
@@ -61,7 +70,7 @@ Any codec that satisfies the universal [CODEC-ABI v0.2](codec-abi.md#61-rules-fo
 
 - `canonical` is a declared registry and `shc_info()` attribute, not a gate that excludes general-purpose baseline codecs.
 - A codec admitted with `"canonical": true` MUST additionally satisfy the canonical rules in [`spec/codec-abi.md`](codec-abi.md#62-additional-rules-for-canonical-codecs-canonical-true) (closed FHIR R4 derivative profiles mirrored in `model.d.ts` and `model.schema.json`, bit-for-bit idempotent round-trip `shc_encode(shc_decode(wire)) === wire`, verified `codec-derived` summaries where used, and an encoder that refuses rather than approximates).
-- A codec admitted with `"canonical": false` (such as `fhir-generic`, id `1`) MUST still satisfy all universal safety, determinism, and output rules; if it supports preserving original Bundle IDs, it MUST declare `"preserveOriginalIds": true` in `shc_info()`.
+- A codec admitted with `"canonical": false` (such as `raw-json`, id `1`, and `fhir-generic`, id `2`) MUST still satisfy all universal safety, determinism, and output rules; if it supports preserving original Bundle IDs, it MUST declare `"preserveOriginalIds": true` in `shc_info()`.
 
 ## 5. Resolving a hash-addressed codec
 
@@ -86,16 +95,17 @@ When a card body starts with a hash-addressed codec reference (`0x00 || sha256(3
 
 ## 6. Current registry & shipped codecs
 
-`fhir-generic` (registry id `1`) is the sole registered baseline codec in [`registry.json`](../registry.json). All 14 canonical domain codecs (15 shipped codecs total) are hash-addressed directly by `0x00 || sha256(wasm)` without requiring central registry assignment.
+`raw-json` (registry id `1`, eternal zero-dependency UTF-8 JSON pass-through) and `fhir-generic` (registry id `2`, universal Tier-1 Pure-Spec baseline) are the two registered baseline codecs in [`registry.json`](../registry.json). All 14 specialty domain codecs (16 shipped codecs total) are hash-addressed directly by `0x00 || sha256(wasm)` without requiring central registry assignment.
 
 The tables below are generated directly from [`registry.json`](../registry.json) and each codec's `codec.json` manifest by `bun run docs:gen`.
 
-### 6.1 Registered baseline codec
+### 6.1 Registered baseline codecs
 
 <!-- gen:registry -->
 | ID | Name | Canonical | Module | Size (B) | Brotli (B) | Max memory | SHA-256 |
 |---:|---|---|---|---|---:|---|---|
-| `1` | `fhir-generic` | `false` | `codecs/fhir-generic/fhir-generic.wasm` | 1,106,751 | 518,498 | 1,024 pages (64 MiB) | `9052b3145dfa019c56f15940327dfb2c86db30b27eec7f7cd52ca3e0d73fc734` |
+| `1` | `raw-json` | `false` | `codecs/raw-json/raw-json.wasm` | 9,339 | 3,960 | unbounded | `5b326ec35617fbc6ac86026b61f6deffbcf60ea0025777da24b48ea4c7198b83` |
+| `2` | `fhir-generic` | `false` | `codecs/fhir-generic/fhir-generic.wasm` | 2,296,993 | 1,691,114 | unbounded | `61c602146bd721e3101d8922d3c10d5293d590dde09c35e2e31926512888069e` |
 <!-- /gen -->
 
 ### 6.2 All shipped codecs (registered and hash-addressed)
@@ -103,17 +113,18 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 <!-- gen:all-codecs -->
 | Name | Addressing | Canonical | FHIR | Bundle type | Size (B) | Brotli (B) | Max memory | Samples |
 |---|---|---|---|---|---:|---:|---|---:|
-| `fhir-generic` | registered (id `1`) | `false` | `any` | `any` | 1,106,751 | 518,498 | 1,024 pages (64 MiB) | 6 |
+| `raw-json` | registered (id `1`) | `false` | `any` | `any` | 9,339 | 3,960 | unbounded | 1 |
+| `fhir-generic` | registered (id `2`) | `false` | `any` | `any` | 2,296,993 | 1,691,114 | unbounded | 6 |
 | `cycle-log` | hash-addressed | `true` | `4.0.1` | `collection` | 399,939 | 135,269 | 1,024 pages (64 MiB) | 20 |
-| `ips-full` | hash-addressed | `true` | `4.0.1` | `document` | 7,090,294 | 6,822,382 | 512 pages (32 MiB) | 7 |
-| `ecg-strip` | hash-addressed | `true` | `4.0.1` | `collection` | 106,099 | 44,344 | 256 pages (16 MiB) | 9 |
-| `cgm-agp` | hash-addressed | `true` | `4.0.1` | `collection` | 116,605 | 46,973 | 512 pages (32 MiB) | 5 |
+| `ips-full` | hash-addressed | `false` | `4.0.1` | `document` | 7,986,887 | 7,283,070 | unbounded | 7 |
+| `ecg-strip` | hash-addressed | `false` | `4.0.1` | `collection` | 2,348,581 | 1,709,910 | unbounded | 9 |
+| `cgm-agp` | hash-addressed | `false` | `4.0.1` | `collection` | 2,360,182 | 1,713,266 | unbounded | 5 |
 | `dental-chart` | hash-addressed | `true` | `4.0.1` | `collection` | 114,451 | 48,329 | 256 pages (16 MiB) | 4 |
 | `pgx-cpic` | hash-addressed | `true` | `4.0.1` | `collection` | 126,139 | 49,731 | 256 pages (16 MiB) | 5 |
 | `bp-smbp` | hash-addressed | `true` | `4.0.1` | `collection` | 150,537 | 53,892 | 512 pages (32 MiB) | 4 |
 | `cied-implant` | hash-addressed | `true` | `4.0.1` | `collection` | 152,105 | 54,633 | 256 pages (16 MiB) | 4 |
-| `adi-polst` | hash-addressed | `true` | `4.0.1` | `document` | 155,777 | 55,774 | 256 pages (16 MiB) | 5 |
-| `insurance-card` | hash-addressed | `true` | `4.0.1` | `collection` | 140,429 | 52,248 | 256 pages (16 MiB) | 5 |
+| `adi-polst` | hash-addressed | `false` | `4.0.1` | `document` | 2,372,357 | 1,718,142 | unbounded | 5 |
+| `insurance-card` | hash-addressed | `false` | `4.0.1` | `collection` | 2,372,570 | 1,718,491 | unbounded | 5 |
 | `eye-exam` | hash-addressed | `true` | `4.0.1` | `collection` | 166,218 | 60,005 | 256 pages (16 MiB) | 6 |
 | `oncology-mcode` | hash-addressed | `true` | `4.0.1` | `collection` | 193,465 | 66,414 | 256 pages (16 MiB) | 5 |
 | `growth-chart` | hash-addressed | `true` | `4.0.1` | `collection` | 104,259 | 39,176 | 256 pages (16 MiB) | 4 |

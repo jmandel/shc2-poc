@@ -1440,6 +1440,6 @@ if (import.meta.main) {
   }
 
   console.log(
-    `schemas:${write ? "gen" : "check"} OK: ${res.codecs.length}/15 codecs verified [${elapsed}s]`,
+    `schemas:${write ? "gen" : "check"} OK: ${res.codecs.length}/${res.codecs.length} codecs verified [${elapsed}s]`,
   );
 }

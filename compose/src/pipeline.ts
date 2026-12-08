@@ -46,9 +46,22 @@ import {
   validateSinglePatientScope,
   type BundleRefMap,
   type FromBundleProcessor,
+  type FromBundleResult,
   type IndexedBundleEntry,
 } from "../../src/from-bundle.ts";
-import { encodeCodec, hex, hexToBytes, LIMITS, runCodec, sha256 } from "../../src/host.ts";
+import {
+  fitToBudget,
+  type BudgetClinicalRisk,
+} from "../../src/budget.ts";
+import {
+  encodeCodec,
+  FHIR_GENERIC_CODEC_ID,
+  hex,
+  hexToBytes,
+  LIMITS,
+  runCodec,
+  sha256,
+} from "../../src/host.ts";
 import { encodeQr, type QrCode } from "../../src/qr.ts";
 import { b64uEncode, encryptShlJwe, type EmbeddedLink } from "../../src/shl.ts";
 import { bytesToDigits, qrVersionForBytes, SCHEME, toLinkText } from "../../src/transport.ts";
@@ -83,6 +96,187 @@ import {
 
 const utf8 = new TextEncoder();
 const countFmt = new Intl.NumberFormat("en-US");
+
+/* ---------- v3 Open-World Zero-Coercion Pocket Card Composer ---------- */
+
+/** The 5 v3 3-Hook Pocket Cards supporting dual-mode open-world lossless + closed-profile encoding. */
+export const V3_OPEN_WORLD_POCKET_CARDS = new Set<string>([
+  "ips-full",
+  "cgm-agp",
+  "ecg-strip",
+  "adi-polst",
+  "insurance-card",
+]);
+
+/** Returns `true` when `codecName` is a v3 3-Hook Pocket Card supporting zero-coercion open-world lossless mode. */
+export function isV3OpenWorldPocketCard(codecName: string): boolean {
+  return V3_OPEN_WORLD_POCKET_CARDS.has(codecName);
+}
+
+export interface ComposeZeroCoercionParams {
+  codecName: string;
+  bundle: Record<string, unknown>;
+  /** Optional pre-loaded WASM module or raw bytes; if omitted, loaded via `loadCodecWasm` using `wasmSha256`. */
+  wasm?: WebAssembly.Module | Uint8Array;
+  /** Hex SHA-256 of the codec WASM module (computed automatically if `wasm` is `Uint8Array`). */
+  wasmSha256?: string;
+  baseHref?: string;
+  /** Target QR version for direct open-world lossless encoding (default: 40; e.g. 25 for phone screens). */
+  targetQrVersion?: number;
+  /** Optional embedded SMART Health Link to carry alongside the Bundle. */
+  shlink?: EmbeddedLink;
+  /** Optional viewer QR prefix (defaults to `https://lab.smarthealth.cards/#shc2:/`). */
+  viewerPrefix?: string;
+  /** Optional clinical risk ceiling for fallback `budget.ts` thinning. */
+  maxClinicalRisk?: BudgetClinicalRisk;
+}
+
+export interface ComposeZeroCoercionResult {
+  mode: "open-world-lossless" | "closed-profile-projected";
+  codecName: string;
+  cardBytes: Uint8Array;
+  qrVersion: number | null;
+  fitsTarget: boolean;
+  lossless: boolean;
+  shlinkRecommended: boolean;
+  openWorldCardBytes?: number;
+  openWorldQrVersion?: number | null;
+  projection?: FromBundleResult<any>;
+  appliedBudgetStepIds?: string[];
+  budgetReceipts?: string[];
+}
+
+/**
+ * Zero-coercion composer for v3 3-Hook Pocket Cards (`ips-full`, `cgm-agp`, `ecg-strip`,
+ * `adi-polst`, `insurance-card`).
+ *
+ * 1. When the raw/upstream Bundle fits within `targetQrVersion` directly through the v3 codec's
+ *    open-world lossless mode (zero coercion, zero dropped fields, zero relabeling), returns that
+ *    lossless card immediately.
+ * 2. When tighter QR density is needed (or for closed-only codecs), falls back explicitly to
+ *    closed-profile `fromBundle` projection + risk-ordered `budget.ts` thinning and recommends
+ *    attaching a bound `SHLink` (`shlinkRecommended: true`) to preserve the full upstream record.
+ */
+export async function composeZeroCoercionBundle(
+  params: ComposeZeroCoercionParams,
+): Promise<ComposeZeroCoercionResult> {
+  const {
+    codecName,
+    bundle,
+    wasm,
+    baseHref,
+    targetQrVersion = 40,
+    shlink,
+    viewerPrefix,
+    maxClinicalRisk,
+  } = params;
+
+  let mod: WebAssembly.Module;
+  let sha256Hex: string;
+  if (wasm instanceof Uint8Array) {
+    sha256Hex = params.wasmSha256 ?? hex(await sha256(wasm));
+    mod = await WebAssembly.compile(wasm);
+  } else if (wasm) {
+    if (!params.wasmSha256) {
+      throw new Error("composeZeroCoercionBundle requires wasmSha256 when wasm is a pre-compiled WebAssembly.Module");
+    }
+    sha256Hex = params.wasmSha256;
+    mod = wasm;
+  } else {
+    if (!params.wasmSha256) {
+      throw new Error(`composeZeroCoercionBundle requires wasm or wasmSha256 for ${codecName}`);
+    }
+    sha256Hex = params.wasmSha256;
+    mod = await loadCodecWasm(codecName, sha256Hex, baseHref);
+  }
+
+  const codecRef: CodecRef = { sha256: hexToBytes(sha256Hex) };
+  const measureQr = (cardBytes: Uint8Array) =>
+    qrVersionForBytes(cardBytes.length, { ...(viewerPrefix ? { prefix: viewerPrefix } : {}), ecLevel: "L" });
+
+  let openWorldCardBytes: number | undefined;
+  let openWorldQrVersion: number | null | undefined;
+
+  // 1. Prefer direct zero-coercion open-world lossless encoding for v3 3-Hook Pocket Cards.
+  if (isV3OpenWorldPocketCard(codecName)) {
+    const rawEnvelope = shlink ? { bundle, shlink } : { bundle };
+    const enc = await encodeCodec(mod, rawEnvelope);
+    const cardBytes = pack({ codec: codecRef, input: enc.bytes });
+    const qrVersion = measureQr(cardBytes);
+    openWorldCardBytes = cardBytes.length;
+    openWorldQrVersion = qrVersion;
+
+    if (qrVersion !== null && qrVersion <= targetQrVersion) {
+      return {
+        mode: "open-world-lossless",
+        codecName,
+        cardBytes,
+        qrVersion,
+        fitsTarget: true,
+        lossless: true,
+        shlinkRecommended: false,
+        openWorldCardBytes,
+        openWorldQrVersion,
+      };
+    }
+  }
+
+  // 2. Tighter QR density needed (or closed-only codec): explicit closed-profile projection + risk-ordered budget thinning.
+  const processor = FROM_BUNDLE_PROCESSORS.find((p) => p.codecName === codecName);
+  if (!processor) {
+    throw new Error(`No fromBundle processor registered for codec "${codecName}"`);
+  }
+  const projection = processor.fromBundle(bundle);
+  const steps = getBudgetStepsForCodec(codecName) ?? [];
+  const encodeModel = async (m: unknown): Promise<Uint8Array> => {
+    const payload =
+      shlink && m && typeof m === "object" && !Array.isArray(m)
+        ? { ...(m as Record<string, unknown>), shlink }
+        : m;
+    const enc = await encodeCodec(mod, payload);
+    return pack({ codec: codecRef, input: enc.bytes });
+  };
+
+  if (steps.length > 0) {
+    const fitted = await fitToBudget(projection.model, steps, encodeModel, {
+      targetQrVersion,
+      orderByRisk: true,
+      ...(maxClinicalRisk ? { maxClinicalRisk } : {}),
+      ...(viewerPrefix ? { viewerPrefix } : {}),
+    });
+    const finalCard = await encodeModel(fitted.model);
+    const finalQr = measureQr(finalCard);
+    return {
+      mode: "closed-profile-projected",
+      codecName,
+      cardBytes: finalCard,
+      qrVersion: finalQr,
+      fitsTarget: finalQr !== null && finalQr <= targetQrVersion,
+      lossless: false,
+      shlinkRecommended: true,
+      ...(openWorldCardBytes !== undefined ? { openWorldCardBytes, openWorldQrVersion } : {}),
+      projection,
+      appliedBudgetStepIds: fitted.appliedStepIds,
+      budgetReceipts: fitted.receipts,
+    };
+  }
+
+  const projectedCard = await encodeModel(projection.model);
+  const projectedQr = measureQr(projectedCard);
+  return {
+    mode: "closed-profile-projected",
+    codecName,
+    cardBytes: projectedCard,
+    qrVersion: projectedQr,
+    fitsTarget: projectedQr !== null && projectedQr <= targetQrVersion,
+    lossless: false,
+    shlinkRecommended: true,
+    ...(openWorldCardBytes !== undefined ? { openWorldCardBytes, openWorldQrVersion } : {}),
+    projection,
+    appliedBudgetStepIds: [],
+    budgetReceipts: [],
+  };
+}
 
 /* ---------- IG-Aware fromBundle Detection ---------- */
 
@@ -413,7 +607,7 @@ export async function applyBudgetFit(params: ApplyBudgetFitParams): Promise<Budg
       return pack({ codec: codecRef, input: enc.bytes });
     };
   } else {
-    const codecRef: CodecRef = { id: 1 };
+    const codecRef: CodecRef = { id: FHIR_GENERIC_CODEC_ID };
     if (!wasmCache.has(FHIR_GENERIC_WASM_SHA256)) {
       onCodecBusy?.("Loading fhir-generic codec…");
     }
@@ -602,7 +796,7 @@ async function buildInnerPayload(
       if (!isStale?.()) onCodecBusy?.(null);
     }
     const enc = await encodeCodec(mod, { shlink: activeShlink! });
-    const codecRef: CodecRef = { id: 1 };
+    const codecRef: CodecRef = { id: FHIR_GENERIC_CODEC_ID };
     const innerBody = packInnerBody({ codec: codecRef, input: enc.bytes });
     return {
       codecRef,
@@ -783,7 +977,7 @@ async function buildInnerPayload(
   const shlinkBytes = activeShlink
     ? Math.max(0, (await encodeCodec(mod, { shlink: activeShlink })).bytes.length - 1)
     : 0;
-  const codecRef: CodecRef = { id: 1 };
+  const codecRef: CodecRef = { id: FHIR_GENERIC_CODEC_ID };
   const innerBody = packInnerBody({ codec: codecRef, input: enc.bytes });
   return {
     codecRef,

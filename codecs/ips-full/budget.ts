@@ -110,6 +110,84 @@ function normalizeText(s: string): string {
   return s.trim().toLowerCase();
 }
 
+function xmlEscape(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function conceptNarrativeLabel(cc: CodeableConcept | undefined): string {
+  if (!cc) return "";
+  if (typeof cc.text === "string" && cc.text.length > 0) return cc.text;
+  const c0 = cc.coding?.[0];
+  if (c0) {
+    if (typeof c0.display === "string" && c0.display.length > 0) return c0.display;
+    if (typeof c0.code === "string" && c0.code.length > 0) return c0.code;
+  }
+  return "";
+}
+
+function entryNarrativeLabel(entries: Shc2IpsBundleEntry[], refStr: string): string {
+  const idx = resolveEntryIndex(entries, refStr);
+  const r = idx >= 0 ? entries[idx]!.resource : undefined;
+  if (!r) return "";
+  switch (r.resourceType) {
+    case "AllergyIntolerance":
+    case "Condition":
+    case "Procedure":
+    case "Observation":
+    case "Flag":
+      return conceptNarrativeLabel(r.code);
+    case "Immunization":
+      return conceptNarrativeLabel(r.vaccineCode);
+    case "MedicationStatement":
+    case "MedicationRequest": {
+      if (r.medicationCodeableConcept) return conceptNarrativeLabel(r.medicationCodeableConcept);
+      const mref = r.medicationReference?.reference;
+      if (mref) {
+        const midx = resolveEntryIndex(entries, mref);
+        const mr = midx >= 0 ? entries[midx]!.resource : undefined;
+        if (mr && mr.resourceType === "Medication") return conceptNarrativeLabel(mr.code);
+      }
+      return "";
+    }
+    case "DeviceUseStatement": {
+      const dref = r.device?.reference;
+      if (dref) {
+        const didx = resolveEntryIndex(entries, dref);
+        const dr = didx >= 0 ? entries[didx]!.resource : undefined;
+        if (dr && dr.resourceType === "Device") return conceptNarrativeLabel(dr.type);
+      }
+      return "";
+    }
+    case "Consent":
+      return conceptNarrativeLabel(r.category?.[0]);
+    default:
+      return "";
+  }
+}
+
+/**
+ * Re-sync generated Composition.section[].text narratives with the current entries after a
+ * budget step drops concepts or prunes resources, so narratives remain clinically truthful
+ * (never retaining dropped items) and stay aligned with v3 IPS_HOOK generated-text elision.
+ */
+function refreshGeneratedSectionNarratives(bundle: Shc2IpsBundle): void {
+  const comp = findComposition(bundle);
+  if (!comp || !Array.isArray(comp.section)) return;
+  for (const sec of comp.section) {
+    if (sec.text?.status !== "generated" || !Array.isArray(sec.entry) || sec.entry.length === 0) {
+      continue;
+    }
+    let items = "";
+    for (const ref of sec.entry) {
+      items += `<li>${xmlEscape(entryNarrativeLabel(bundle.entry, ref.reference))}</li>`;
+    }
+    sec.text = {
+      status: "generated",
+      div: `<div xmlns="http://www.w3.org/1999/xhtml"><ul>${items}</ul></div>`,
+    };
+  }
+}
+
 function clearDerivedUuidV5Identifier(bundle: Shc2IpsBundle): void {
   if (
     bundle.identifier &&
@@ -118,6 +196,7 @@ function clearDerivedUuidV5Identifier(bundle: Shc2IpsBundle): void {
   ) {
     delete bundle.identifier;
   }
+  refreshGeneratedSectionNarratives(bundle);
 }
 
 function stampSubsettedTag(bundle: Shc2IpsBundle): void {

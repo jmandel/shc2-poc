@@ -10,7 +10,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import * as zlib from "node:zlib";
 import { pack } from "../src/card.ts";
-import { encodeCodec, hex, LIMITS, runCodec, sha256, type CodecInfo } from "../src/host.ts";
+import { encodeCodec, FHIR_GENERIC_CODEC_ID, hex, LIMITS, runCodec, sha256, type CodecInfo } from "../src/host.ts";
 import { bytesToDigits, qrVersionForBytes, toLinkText } from "../src/transport.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import type { FhirGenericInput } from "../codecs/fhir-generic/model.d.ts";
@@ -21,10 +21,11 @@ export const REPO_ROOT = join(import.meta.dir, "..");
 const utf8 = new TextEncoder();
 
 /* ============================================================================
- * 1. Canonical 15-codec list & metadata
+ * 1. Canonical 16-codec list & metadata
  * ========================================================================== */
 
 export const ALL_CODECS = [
+  "raw-json",
   "fhir-generic",
   "cycle-log",
   "ips-full",
@@ -43,7 +44,16 @@ export const ALL_CODECS = [
 ] as const;
 
 export type CodecName = (typeof ALL_CODECS)[number];
-export type DomainCodecName = Exclude<CodecName, "fhir-generic">;
+export type RegisteredCodecName = "raw-json" | "fhir-generic";
+export type DomainCodecName = Exclude<CodecName, RegisteredCodecName>;
+
+export const RAW_JSON_EXAMPLES = [
+  {
+    name: "minimal",
+    title: "Minimal FHIR R4 Patient Bundle (verbatim UTF-8 JSON)",
+    file: "codecs/raw-json/examples/minimal.json",
+  },
+] as const;
 
 export interface CycleLogMeta {
   readonly name: "cycle-log";
@@ -147,6 +157,7 @@ export interface DemoCardMeasurement {
 export interface MeasurementsFile {
   qrForm: "viewer";
   codecs: {
+    "raw-json": { samples: DomainSampleMeasurement[] };
     "fhir-generic": { samples: FhirGenericSampleMeasurement[] };
   } & Record<DomainCodecName, { samples: DomainSampleMeasurement[] }>;
   demoCards: DemoCardMeasurement[];
@@ -323,7 +334,7 @@ const cachedFhirGenericPromises = new Map<number, Promise<MeasuredFhirGenericRes
  * Memoized measurement of all 6 `fhir-generic` showcase examples in both default (`resource:#`)
  * and `preserveIds` modes through the real `fhir-generic.wasm` module.
  */
-export function measureFhirGenericSamples(codecId = 1): Promise<MeasuredFhirGenericResult> {
+export function measureFhirGenericSamples(codecId = FHIR_GENERIC_CODEC_ID): Promise<MeasuredFhirGenericResult> {
   let pending = cachedFhirGenericPromises.get(codecId);
   if (!pending) {
     pending = (async () => {

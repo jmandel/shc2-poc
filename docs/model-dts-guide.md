@@ -49,7 +49,7 @@ Every `model.d.ts` MUST begin with a single top-level JSDoc block (`/** ... */`)
  * Published at https://lab.smarthealth.cards/codecs/<codec-name>/model.d.ts
  *
  * Codec metadata
- * - Addressing: hash-addressed (`0x00 || sha256(wasm)`) (or: registered, id 1)
+ * - Addressing: hash-addressed (`0x00 || sha256(wasm)`) (or: registered, id 1 / id 2)
  * - FHIR target: FHIR R4 (4.0.1), `Bundle.type = "<collection|document|any>"`
  *   (`https://lab.smarthealth.cards/StructureDefinition/shc2-<codec-name>-bundle`, derived from <IG or base R4>)
  * - Card-contents contract: `shc_encode` and `shc_decode` speak ONLY `{ "bundle"?: <BundleType>,

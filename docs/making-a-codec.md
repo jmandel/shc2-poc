@@ -2,7 +2,7 @@
 
 Standing: Guidance · Audience: Clinical/engineering authors & AI coding agents
 
-Before writing a single line of Rust, prove you actually need a custom WebAssembly codec. `fhir-generic` (`id: 1`) compresses arbitrary FHIR R4/R4B/R5/R6 Bundles with Zstandard and a trained 112 KiB multi-version FHIR dictionary—often fitting realistic clinical records in a single phone-scannable QR code with zero binary engineering.
+Before writing a single line of Rust, prove you actually need a custom WebAssembly codec. `fhir-generic` (`id: 2`) compresses arbitrary FHIR R4/R4B/R5/R6 Bundles with the Pure-Spec Tier-1 `shc2-fhir-engine`—often fitting realistic clinical records in a single phone-scannable QR code with zero binary engineering (while `raw-json`, `id: 1`, provides an eternal zero-dependency UTF-8 JSON pass-through for large archival and SHLink payloads).
 
 This playbook walks through the exact six-step workflow used by every codec in this repository, from clinical modeling and baseline benchmarking through `#![no_std]` WASM implementation, FHIR-native visualization, and repository verification.
 
@@ -41,9 +41,9 @@ Create four representative closed FHIR `Bundle` card-contents JSON files (`{ "bu
 
 ---
 
-### Step 3 — Benchmark Against `fhir-generic` (`id: 1`) First
+### Step 3 — Benchmark Against `fhir-generic` (`id: 2`) First
 
-Measure all four card-contents envelopes through `fhir-generic` (`id: 1`, Zstd level 19 + `fhir112k.dict` + automatic `resource:N` reference rewriting) before writing any custom encoder:
+Measure all four card-contents envelopes through `fhir-generic` (`id: 2`, Tier-1 Pure-Spec engine + automatic `resource:N` reference rewriting) before writing any custom encoder:
 
 ```ts
 // Run from repo root: bun benchmark-generic.ts sample1.json sample2.json ...
@@ -58,7 +58,7 @@ for (const file of Bun.argv.slice(2)) {
   const raw = JSON.parse(readFileSync(file, "utf8")); // { bundle?, shlink? } card contents
   const input = raw.bundle ? { ...raw, bundle: prepareBundle(raw.bundle).bundle } : raw;
   const { bytes } = await encodeCodec(wasm, input);   // zstd + embedded fhir112k.dict + resource:N
-  const card = pack({ codec: { id: 1 }, input: bytes });
+  const card = pack({ codec: { id: 2 }, input: bytes });
   const ver = qrVersionForBytes(card.length, { ecLevel: "L" });
   const qr = ver != null ? `Version ${ver}-L` : "> Version 40-L";
   console.log(`${file}: ${card.length} B card -> ${qr} (minified JSON ${JSON.stringify(raw).length} B)`);
@@ -76,11 +76,11 @@ Evaluate your benchmark numbers against the viewer-prefixed QR capacity lines (`
 | **Full-page print budget** (`Version 35-L`) | `2,237 B` | `2,268 B` | 4–5″ 600 DPI matte full-page printouts (not small wallet cards or thermal receipts) |
 | **Hard QR ceiling** (`Version 40-L`) | `2,879 B` | `2,910 B` | Absolute single-QR limit (above this, use a linked record) |
 
-- **STOP HERE if `fhir-generic` (`id: 1`) already fits your target QR budget** (for example, `<= Version 25-L` / `1,219 B` for screen scanning). A 42-dose childhood immunization Bundle (`19,911 B` raw FHIR JSON) already packs to `934 B` (`Version 22-L`) in `fhir-generic`. Do not build a custom WASM codec just to shave a few hundred bytes—use `fhir-generic` directly and jump straight to **Step 5** to ship a FHIR-native visualization plugin.
+- **STOP HERE if `fhir-generic` (`id: 2`) already fits your target QR budget** (for example, `<= Version 25-L` / `1,219 B` for screen scanning). A 42-dose childhood immunization Bundle (`19,911 B` raw FHIR JSON) already packs comfortably inside a phone-scannable QR code in `fhir-generic`. Do not build a custom WASM codec just to shave a few hundred bytes—use `fhir-generic` directly and jump straight to **Step 5** to ship a FHIR-native visualization plugin.
 - **BUILD a custom hash-addressed codec (`0x00 || sha256(wasm)`) when:**
   1. `fhir-generic` exceeds your Screen (`Version 25-L`) or Paper (`Version 35-L`) budget—common for high-frequency waveforms (`ecg-strip`), multi-week time-series logs (`cgm-agp`, `cycle-log`), large structured charts (`dental-chart`), or embedded terminology-heavy records (`ips-full`); **or**
   2. You specifically require a closed, strictly canonical (`canonical: true`) binary profile with 5×–100× further byte savings and hard encode-time refusal of unrepresentable facts.
-- **Keep your `fhir-generic` (`id: 1`) baseline:** Record the `fhir-generic` card byte count and QR version alongside raw DEFLATE as your honest baseline. Every custom codec should prove its value against `fhir-generic`, not just raw uncompressed JSON.
+- **Keep your `fhir-generic` (`id: 2`) baseline:** Record the `fhir-generic` card byte count and QR version alongside raw DEFLATE as your honest baseline. Every custom codec should prove its value against `fhir-generic`, not just raw uncompressed JSON.
 
 ---
 
@@ -308,7 +308,7 @@ Each JSON file in `codecs/<name>/vectors/` is verified live by `bun run docs:che
 
 ## Step 5 — Build a FHIR-Native Visualization Plugin
 
-Every new clinical domain should render cleanly in the viewer—whether the Bundle came from your new WASM codec, `fhir-generic` (`id: 1`), a resolved linked record, or raw pasted FHIR JSON.
+Every new clinical domain should render cleanly in the viewer—whether the Bundle came from your new WASM codec, `fhir-generic` (`id: 2`), `raw-json` (`id: 1`), a resolved linked record, or raw pasted FHIR JSON.
 
 Follow [`docs/visualization-guide.md`](visualization-guide.md) to author a plugin under `viewer/src/plugins/<name>.ts` and register it via `registerPlugin()` in `viewer/src/renderers.ts` / `viewer/src/main.ts`.
 
@@ -340,7 +340,7 @@ bun run docs:gen && bun run docs:check && bun tools/check-profiles.ts <name> --c
 
 A new codec is ready to merge when all 9 verifiable gates pass:
 
-1. **Baseline documented:** `fhir-generic` (`id: 1`) card size and viewer QR version were measured on all 4 sample FHIR Bundles, demonstrating why a custom codec is warranted (and recorded as the honest baseline).
+1. **Baseline documented:** `fhir-generic` (`id: 2`) card size and viewer QR version were measured on all 4 sample FHIR Bundles, demonstrating why a custom codec is warranted (and recorded as the honest baseline).
 2. **Closed FSH profiles & 5-stage validation clean:** `codecs/<name>/profiles/` (`profiles.json` with `"directFhirInput": true`) passes all 5 stages of `bun tools/check-profiles.ts <name> --compile --tx online` with **HL7 FHIR Validator 7.0.5** (offline `-tx n/a` + live `https://tx.fhir.org`), including direct WASM bit-for-bit idempotence and direct WASM refusal of every negative fixture.
 3. **`model.d.ts` & enum lint compliant:** Mirrors the closed FSH `StructureDefinition`s 1:1 inside `{ "bundle"?: ClosedFhirBundle, "shlink"?: ShlInput }`, follows [`docs/model-dts-guide.md`](model-dts-guide.md) (file-top banner, top-down sections, complete JSDoc bounds/`@code`/`@fhir-required`/`@wire-only`/`@profile-fixed` tags, complete FHIR R4 `required` ValueSets, `CodeableConcept` escapes on every open clinical slot, pure ambient declarations, zero drift from Rust source), and passes `tools/enum-lint.ts` with 0 violations.
 4. **Static WASM audit clean:** `auditWasm(wasm, { mode: "codec" }).violations` is `[]` (zero imports, zero `table.*`/SIMD/threads/reference-types, single unshared 32-bit linear memory; memory ceilings enforced via host policy).

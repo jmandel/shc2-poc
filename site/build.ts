@@ -35,6 +35,7 @@ import {
   cycleLogHubPage,
   extensionCodecHubPage,
   fhirGenericHubPage,
+  rawJsonHubPage,
   renderCodecReadme,
   renderExtensionReadme,
   type HashAddressedCodecEntry,
@@ -129,6 +130,7 @@ for (const codec of registry.codecs) {
     canonical: !!codec.canonical,
   });
 }
+const rawJsonPublished = published.find((c) => c.name === "raw-json")!;
 const fhirGenericPublished = published.find((c) => c.name === "fhir-generic")!;
 write("registry.json", JSON.stringify({ note: registry.note, codecs: published }, null, 2) + "\n");
 
@@ -184,6 +186,35 @@ write(
     fshCodecs: fshProfileCodecs,
   }),
 );
+
+/* ---- raw-json: model, minimal example, and hub page ---- */
+{
+  const rjModelDts = readFileSync(join(root, "codecs/raw-json/model.d.ts"), "utf8");
+  write("codecs/raw-json/model.d.ts", rjModelDts);
+  write("codecs/raw-json/model.d.ts.txt", rjModelDts);
+  const rjSchema = readFileSync(join(root, "codecs/raw-json/model.schema.json"), "utf8");
+  write("codecs/raw-json/model.schema.json", rjSchema);
+  const rjMinimalText = readFileSync(join(root, "codecs/raw-json/examples/minimal.json"), "utf8");
+  const rjMinimalBytes = new TextEncoder().encode(rjMinimalText);
+  const rjSampleCard = pack({ codec: { id: rawJsonPublished.id }, input: rjMinimalBytes });
+  write("codecs/raw-json/examples/minimal.card.json", rjMinimalText.endsWith("\n") ? rjMinimalText : rjMinimalText + "\n");
+  write("codecs/raw-json/examples/minimal.card.txt", `shc2:/${bytesToDigits(rjSampleCard)}\n`);
+  const rjReadmeMd = readFileSync(join(root, "codecs/raw-json/README.md"), "utf8");
+  const rjReadmeHtml = renderCodecReadme(rjReadmeMd, {
+    name: "raw-json",
+    localFiles: [],
+    wasmHref: `../${rawJsonPublished.id}.wasm`,
+  });
+  write(
+    "codecs/raw-json/index.html",
+    await rawJsonHubPage({
+      codec: rawJsonPublished,
+      readmeHtml: rjReadmeHtml,
+      sampleCardRaw: rjSampleCard,
+      sampleJsonBytes: rjMinimalBytes.length,
+    }),
+  );
+}
 
 /* ---- fhir-generic: model, 112 KiB FHIR dictionary, showcase examples, and hub page ---- */
 const fhirGenericMeasured = await measureFhirGenericSamples(fhirGenericPublished.id);

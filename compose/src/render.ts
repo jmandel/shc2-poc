@@ -521,13 +521,22 @@ export function renderFromBundleSuggestHtml(
   detection: FromBundleDetection,
 ): { hidden: boolean; blocked: boolean; html: string } {
   if (detection?.kind === "match") {
+    const isV3OpenWorld =
+      detection.processor.codecName === "ips-full" ||
+      detection.processor.codecName === "cgm-agp" ||
+      detection.processor.codecName === "ecg-strip" ||
+      detection.processor.codecName === "adi-polst" ||
+      detection.processor.codecName === "insurance-card";
+    const desc = isV3OpenWorld
+      ? "Supports zero-coercion open-world lossless encoding when it fits your QR budget, or explicit closed-profile projection with risk-ordered trimming and a bound linked record."
+      : "Converts this FHIR Bundle into a much smaller card locally and flags any clinical items that couldn't be mapped.";
     return {
       hidden: false,
       blocked: false,
       html:
         `<div class="from-bundle-suggest-copy">` +
           `<p class="from-bundle-suggest-title">Detected <strong>${esc(detection.processor.igLabel)}</strong> — switch to the <code>${esc(detection.processor.codecName)}</code> codec?</p>` +
-          `<p class="from-bundle-suggest-desc">Converts this FHIR Bundle into a much smaller card locally and flags any clinical items that couldn't be mapped.</p>` +
+          `<p class="from-bundle-suggest-desc">${desc}</p>` +
         `</div>` +
         `<button type="button" class="small primary" id="run-from-bundle-btn" data-project-codec="${esc(detection.processor.codecName)}">Convert to ${esc(detection.processor.codecName)} →</button>`,
     };

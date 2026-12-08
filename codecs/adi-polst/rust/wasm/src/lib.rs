@@ -15,7 +15,6 @@ use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use shc2_codec_kit::{Mem, Out, Pod, St};
 
 const PAGE: usize = 65_536;
-const MAX_PAGES: usize = 1024; // 64 MiB (matches shc_info().maxMemoryPages)
 
 const INFO_JSON: &[u8] = br#"{"abi":"0.2","name":"adi-polst","version":"3.0.0","fhirVersion":"4.0.1","bundleType":"document","canonical":false,"preserveOriginalIds":true,"profileHints":["https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle","https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-composition","https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-consent"],"hasEncode":true,"maxMemoryPages":1024}"#;
 static mut INFO_REC: [u32; 3] = [0; 3];
@@ -46,9 +45,6 @@ fn grow_to(end: usize) -> bool {
         return true;
     }
     let need = (end - have).div_ceil(PAGE);
-    if have / PAGE + need > MAX_PAGES {
-        return false;
-    }
     core::arch::wasm32::memory_grow(0, need) != usize::MAX
 }
 

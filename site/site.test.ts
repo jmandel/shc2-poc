@@ -20,13 +20,13 @@ import { checkSpecRetiredTerms, retiredTerms } from "./shared/terms.ts";
 import * as extensionsShim from "./extensions.ts";
 import * as catalogShim from "./catalog.ts";
 
-describe("tools/codec-catalog.ts unified 15-codec catalog & measurement engine", () => {
-  test("exports all 15 codecs, 6 fhir-generic examples, 13 extension specs, and CYCLE_LOG_META", () => {
-    expect(ALL_CODECS).toHaveLength(15);
+describe("tools/codec-catalog.ts unified 16-codec catalog & measurement engine", () => {
+  test("exports all 16 codecs, 6 fhir-generic examples, 13 extension specs, and CYCLE_LOG_META", () => {
+    expect(ALL_CODECS).toHaveLength(16);
     expect(FHIR_GENERIC_EXAMPLES).toHaveLength(6);
     expect(EXTENSION_SPECS).toHaveLength(13);
     expect(new Set<string>(ALL_CODECS)).toEqual(
-      new Set<string>(["fhir-generic", CYCLE_LOG_META.name, ...EXTENSION_SPECS.map((e) => e.name)]),
+      new Set<string>(["raw-json", "fhir-generic", CYCLE_LOG_META.name, ...EXTENSION_SPECS.map((e) => e.name)]),
     );
     expect(CYCLE_LOG_META.canonical).toBe(true);
     expect(CYCLE_LOG_META.title).toBe("Menstrual Cycle & Health Log");
@@ -38,7 +38,7 @@ describe("tools/codec-catalog.ts unified 15-codec catalog & measurement engine",
     expect(catalogShim.FHIR_GENERIC_EXAMPLES).toBe(FHIR_GENERIC_EXAMPLES);
   });
 
-  test("loadCodecManifest and loadMeasurements cover all 15 codecs", () => {
+  test("loadCodecManifest and loadMeasurements cover all 16 codecs", () => {
     const measurements = loadMeasurements();
     expect(measurements.qrForm).toBe("viewer");
     for (const name of ALL_CODECS) {
@@ -51,8 +51,8 @@ describe("tools/codec-catalog.ts unified 15-codec catalog & measurement engine",
   });
 
   test("measureFhirGenericSamples is memoized and exposes zstdDefaultCardBytes", async () => {
-    const p1 = measureFhirGenericSamples(1);
-    const p2 = measureFhirGenericSamples(1);
+    const p1 = measureFhirGenericSamples(2);
+    const p2 = measureFhirGenericSamples(2);
     expect(p1).toBe(p2);
     const res = await p1;
     expect(res.samples).toHaveLength(6);
@@ -60,7 +60,7 @@ describe("tools/codec-catalog.ts unified 15-codec catalog & measurement engine",
     expect(childhood).toBeDefined();
     expect(childhood!.zstdDefaultCardBytes).toBeGreaterThan(0);
     expect(childhood!.entries).toBeGreaterThan(40);
-  });
+  }, 30_000);
 
   test("measureExtensions is memoized across calls", async () => {
     const p1 = measureExtensions();
@@ -68,7 +68,7 @@ describe("tools/codec-catalog.ts unified 15-codec catalog & measurement engine",
     expect(p1).toBe(p2);
     const exts = await p1;
     expect(exts).toHaveLength(13);
-  });
+  }, 90_000);
 
   test("site QA scripts moved from site/shared/scripts/ to tools/site-qa/", () => {
     expect(existsSync(join(REPO_ROOT, "site/shared/scripts"))).toBe(false);

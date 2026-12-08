@@ -76,6 +76,7 @@ describe("ecg-strip WASM static audit (CODEC-ABI v0.2)", () => {
       fhirVersion: "4.0.1",
       bundleType: "collection",
       canonical: false,
+      preserveOriginalIds: true,
       hasEncode: true,
     });
   });

@@ -62,7 +62,7 @@ export async function buildViewer(ctx?: BuildViewerContext): Promise<void> {
       )};\n`,
   );
 
-  // Registered codec pins (fhir-generic -> ../codecs/1.wasm) and hash-addressed cycle-log pin
+  // Registered codec pins (raw-json -> ../codecs/1.wasm, fhir-generic -> ../codecs/2.wasm) and hash-addressed cycle-log pin
   // (../codecs/sha256/<hex>.wasm). All .wasm binaries stay out of app.js and are fetched + SHA-256
   // verified on demand in load.ts, uniform with the 13 extension codecs.
   const codecEntries = await Promise.all(

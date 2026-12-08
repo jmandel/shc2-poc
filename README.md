@@ -4,7 +4,7 @@ Experimental workbench for portable, zero-import WebAssembly QR codecs, embedded
 
 Live demo: **https://lab.smarthealth.cards/**
 
-A QR code carries compact bytes in decimal numeric mode (`shc2:/<digits>`). On the receiving device, a sandboxed WebAssembly **codec** speaks `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card contents on both encode and decode across all 15 shipped codecs — with the 14 canonical domain codecs governed by closed FHIR R4 derivative profiles (mirrored in `model.d.ts` and `model.schema.json`), zero server involvement for offline cards, and optional post-quantum issuer authentication (`0x80 0x00` hash-listed or signed wrappers) checked *before* any codec runs.
+A QR code carries compact bytes in decimal numeric mode (`shc2:/<digits>`). On the receiving device, a sandboxed WebAssembly **codec** speaks `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card contents on both encode and decode across all 16 shipped codecs — 2 registered baselines (`raw-json` id `1` and `fhir-generic` id `2`) plus 14 hash-addressed domain codecs governed by closed FHIR R4 derivative profiles (mirrored in `model.d.ts` and `model.schema.json`), with zero server involvement for offline cards and optional post-quantum issuer authentication (`0x80 0x00` hash-listed or signed wrappers) checked *before* any codec runs.
 
 > **Status:** Experimental prototype — not a production standard. All sample records are synthetic and demo signing keys are public test keys.
 
@@ -34,8 +34,8 @@ bun site/build.ts           # build static site into site/dist/
 |---|---|
 | `spec/`, `docs/` | Normative protocol specs, executable test vectors, security model, architecture decisions, and codec authoring guides |
 | `src/` | Reference TypeScript library: transport, card framing, auth, SHL resolver, codec host, Worker sandbox, static WASM audit, registry |
-| `crates/` | Shared `#![no_std]` Rust crates: `shc2-codec-kit` (`strpool`, packed `shlink`, `fhir_bundle`, `wasm_abi`, bit I/O, DEFLATE) and `shc2-termpack` (`TPK1`) |
-| `codecs/`, `registry.json` | 15 shipped codecs: 1 registered baseline (`fhir-generic`, id `1`) and 14 hash-addressed domain codecs with pinned SHA-256 manifests (`codec.json`) |
+| `crates/` | Shared `#![no_std]` Rust crates: `shc2-fhir-engine` (v3 Pure-Spec Tier-1 + 3-Hook Pocket Card engine), `shc2-codec-kit` (`strpool`, packed `shlink`, `fhir_bundle`, `wasm_abi`, bit I/O, DEFLATE), and `shc2-termpack` (`TPK1`) |
+| `codecs/`, `registry.json` | 16 shipped codecs: 2 registered baselines (`raw-json` id `1`, `fhir-generic` id `2`) and 14 hash-addressed domain codecs with pinned SHA-256 manifests (`codec.json`) |
 | `verify/` | Policy-pinned FIPS 204 `ML-DSA-65` WASM verifier (`VERIFY-ABI v0.1`) and browser demo signer |
 | `viewer/`, `compose/` | Universal clinical viewer (check-then-show trust UI) and interactive Card Composer |
 | `import/`, `lab/`, `explain/`, `scan-test/` | `cycle-log` calendar importer, squeeze lab, bit-level explainer, and QR scan-density test |

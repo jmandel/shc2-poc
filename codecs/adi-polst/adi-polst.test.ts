@@ -87,10 +87,10 @@ function makeRenderCtx(
 }
 
 describe("adi-polst.wasm v3 CODEC-ABI v0.2 & static audit", () => {
-  test("passes auditWasm with 0 violations (zero imports, zero SIMD, <=1024 pages)", () => {
+  test("passes auditWasm with 0 violations (zero imports, zero SIMD, host-policy bounded memory)", () => {
     const audit = auditWasm(wasm, { mode: "codec", maxMemoryPages: 1024 });
     expect(audit.violations).toEqual([]);
-    expect(audit.memoryMaxPages).toBe(1024);
+    expect(audit.memoryMaxPages).toBeUndefined();
     expect(WebAssembly.Module.imports(mod)).toEqual([]);
     const exports = WebAssembly.Module.exports(mod)
       .map((e) => `${e.name}:${e.kind}`)
@@ -139,7 +139,7 @@ describe("adi-polst.wasm v3 CODEC-ABI v0.2 & static audit", () => {
     expect(meta.wasmBytes).toBe(wasm.length);
     expect(meta.brotliBytes).toBe(brotliBytes);
     expect(meta.bundleType).toBe("document");
-    expect(meta.declaredMaxMemoryPages).toBe(1024);
+    expect(meta.declaredMaxMemoryPages).toBeNull();
     expect(meta.canonical).toBe(false);
     expect(meta.preserveOriginalIds).toBe(true);
   });

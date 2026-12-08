@@ -27,8 +27,8 @@ const count = new Intl.NumberFormat("en-US");
 
 export const OTHER_EXTENSIONS = EXTENSIONS.filter((e) => e.name !== "cycle-log");
 export const HASH_CODEC_COUNT = OTHER_EXTENSIONS.length + 1; // +1 for hash-addressed cycle-log
-export const TOTAL_CODEC_COUNT = HASH_CODEC_COUNT + 1; // +1 for registered baseline fhir-generic
-export const KNOWN_CODECS = new Set<string>(["fhir-generic", "cycle-log", ...EXTENSIONS.map((e) => e.name)]);
+export const TOTAL_CODEC_COUNT = HASH_CODEC_COUNT + 2; // +2 for registered baselines raw-json (id 1) & fhir-generic (id 2)
+export const KNOWN_CODECS = new Set<string>(["raw-json", "fhir-generic", "cycle-log", ...EXTENSIONS.map((e) => e.name)]);
 
 export function sampleTitle(name: string): string {
   return cleanTitle(SAMPLE_LIST.find((s) => s.name === name)?.title ?? "");

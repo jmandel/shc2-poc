@@ -5,7 +5,23 @@
 export { bytesToDigits, cardBytesFromText, digitCountForBytes, digitsToBytes, qrVersionForBytes, SCHEME, toLinkText } from "../src/transport.ts";
 export { b64uDecode, b64uEncode } from "../src/encoding.ts";
 export { pack, parse, parseEnvelope, type Card, type CodecRef, type ParsedEnvelope } from "../src/card.ts";
-export { CodecError, encodeCodec, hex, hexToBytes, readCodecInfo, runCodec, sha256, LIMITS } from "../src/host.ts";
+export {
+  canDecodeWithoutWasm,
+  CodecError,
+  decodeRawJsonFastPath,
+  encodeCodec,
+  encodeRawJsonFastPath,
+  FHIR_GENERIC_CODEC_ID,
+  hex,
+  hexToBytes,
+  LIMITS,
+  MAX_RAW_JSON_DEPTH,
+  RAW_JSON_CODEC_ID,
+  RAW_JSON_CODEC_INFO,
+  readCodecInfo,
+  runCodec,
+  sha256,
+} from "../src/host.ts";
 export { auditWasm, type AuditOptions, type AuditResult } from "../src/wasm-audit.ts";
 export { fetchVerifiedWasm, WasmModuleCache, type VerifiedWasmSource } from "../src/wasm-loader.ts";
 export { encodeQr, qrToSvg, type QrCode, type QrSegment } from "../src/qr.ts";

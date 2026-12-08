@@ -22,13 +22,14 @@
 | Name | `ecg-strip` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/ecg-strip/ecg-strip.wasm` |
-| SHA-256 | `68d7dc7becb324720cfa4ad6197839a9237f5688f1c124441eccf3a266429ca7` |
-| Module size | `2,346,876` B (`1,707,956` B brotli) |
+| SHA-256 | `9ffcfc7ced231b8ab81957cd95717aa86d41273560a57a144999a984f56eb937` |
+| Module size | `2,348,581` B (`1,709,910` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | unbounded (host policy) |
+| Declared max memory | unbounded |
 | Canonical | `false` |
 | FHIR version / Bundle type | `4.0.1` / `collection` |
 | ABI | `0.2` (codec version `3.0.0`) |
+| Preserve original IDs | `true` (baseline opt-out exception) |
 | Samples | `9` |
 <!-- /gen -->
 

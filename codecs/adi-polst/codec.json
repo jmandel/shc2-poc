@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/adi-polst/adi-polst.wasm",
-  "sha256": "a06975d28a33e2395b8e606796206d40d173ab8f4d5e503a09956486ca2c9658",
-  "wasmBytes": 2370714,
-  "brotliBytes": 1717583,
+  "sha256": "f2f816013dd4f64762ac725686a89b45bcda1677ae4052e2df5e870b597964b3",
+  "wasmBytes": 2372357,
+  "brotliBytes": 1718142,
   "exports": [
     "memory",
     "shc_alloc",
@@ -13,7 +13,7 @@
     "shc_encode",
     "shc_info"
   ],
-  "declaredMaxMemoryPages": 1024,
+  "declaredMaxMemoryPages": null,
   "canonical": false,
   "fhirVersion": "4.0.1",
   "bundleType": "document",

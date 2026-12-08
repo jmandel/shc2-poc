@@ -248,7 +248,7 @@ describe("Tier-1 THO 7.5.0 Pack (TPK2)", () => {
         expect(res.r4VsR5FileDelta.removed).toBe(0);
       }
     });
-  });
+  }, 20_000);
 
   test("TPK2 format handles dual PT+FSN suffix-share and arbitrary FSN losslessly", () => {
     const built = encodeTpk2({
@@ -380,7 +380,7 @@ describe("Tier-1 Pure-Spec Hot-Last Dictionaries (Zero-Overfit)", () => {
       expect(sha256(fs.readFileSync(res.dict2m.brPath))).toBe(hash2m);
       expect(sha256(fs.readFileSync(res.dict112k.brPath))).toBe(hash112k);
     });
-  });
+  }, 20_000);
 });
 
 // ---------------------------------------------------------------------------

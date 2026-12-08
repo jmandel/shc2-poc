@@ -175,6 +175,7 @@ describe("static audit (CODEC-ABI v0.2)", () => {
       fhirVersion: "4.0.1",
       bundleType: "collection",
       canonical: false,
+      preserveOriginalIds: true,
       profileHints: [
         SHC2_CGM_PROFILES.bundle,
         "http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-summary",

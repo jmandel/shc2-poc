@@ -213,7 +213,7 @@ function renderCompressionSvg(rows: FlagshipRow[], cap22: number, cap40: number,
     })
     .join("\n");
 
-  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Log-scale byte comparison across all ${codecCount} codecs showing SHC2 card bytes, fhir-generic (id: 1) baseline bytes, Raw DEFLATE bytes, and FHIR JSON bytes relative to QR Version 22-L and Version 40-L capacities">
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Log-scale byte comparison across all ${codecCount} codecs showing SHC2 card bytes, fhir-generic (id: 2) baseline bytes, Raw DEFLATE bytes, and FHIR JSON bytes relative to QR Version 22-L and Version 40-L capacities">
 <title>Compression benchmark across all ${codecCount} codecs (log10 byte scale)</title>
 <rect x="${plotX0}" y="${yTop}" width="${(x22 - plotX0).toFixed(1)}" height="${yBottom - yTop}" fill="#EAF4FC"/>
 <rect x="${x22.toFixed(1)}" y="${yTop}" width="${(x40 - x22).toFixed(1)}" height="${yBottom - yTop}" fill="#F3F6FA"/>
@@ -859,7 +859,7 @@ ${bullets}
 <figcaption>Byte sizes on a shared logarithmic scale (<code>100 B</code> to <code>1 MB</code>). The shaded bands mark single-QR viewer-link capacity at Error Correction Level L: Version 22-L (${num.format(cap22)} B) and Version 40-L (${num.format(cap40)} B).</figcaption>
 <p class="ev-legend" aria-hidden="true">
 <span class="ev-legend-item"><i class="ev-dot"></i>SHC2 Card</span>
-<span class="ev-legend-item"><svg width="11" height="10" viewBox="0 0 11 10" aria-hidden="true"><polygon points="5.5,1 10.5,9.2 0.5,9.2" fill="#0A7B64" stroke="#FFFFFF" stroke-width="1.2"/></svg>fhir-generic (id: 1)</span>
+<span class="ev-legend-item"><svg width="11" height="10" viewBox="0 0 11 10" aria-hidden="true"><polygon points="5.5,1 10.5,9.2 0.5,9.2" fill="#0A7B64" stroke="#FFFFFF" stroke-width="1.2"/></svg>fhir-generic (id: 2)</span>
 <span class="ev-legend-item"><i class="ev-diamond"></i>Raw DEFLATE (level 9)</span>
 <span class="ev-legend-item"><i class="ev-square"></i>FHIR JSON</span>
 <span class="ev-legend-item"><i class="ev-swatch ev-swatch-22"></i>≤ Version 22-L</span>
@@ -878,7 +878,7 @@ ${renderCompressionSvg(flagshipRows, cap22, cap40, allCodecNames.length)}
 <div class="notice ev-takeaways">
 <p><strong>Key takeaways</strong></p>
 <ul>
-<li><code>fhir-generic</code> (registry <code>id: 1</code>, Zstd + 112 KiB FHIR dictionary + <code>resource:N</code> rewriting) shrinks arbitrary FHIR R4–R6 Bundles <strong>${fgMinVsDeflate}–${fgMaxVsDeflate}× smaller than raw DEFLATE</strong> with zero schema coupling — <a href="../build/codec/making-a-codec/">benchmark here first</a> before writing a custom codec.</li>
+<li><code>fhir-generic</code> (registry <code>id: 2</code>, Tier-1 Pure-Spec engine + <code>resource:N</code> rewriting) shrinks arbitrary FHIR R4–R6 Bundles <strong>${fgMinVsDeflate}–${fgMaxVsDeflate}× smaller than raw DEFLATE</strong> with zero schema coupling — <a href="../build/codec/making-a-codec/">benchmark here first</a> before writing a custom codec.</li>
 <li>Hash-addressed domain codecs (<code>0x00 || sha256</code>) go <strong>${domMinVsDeflate}–${num.format(domMaxVsDeflate)}× smaller than raw DEFLATE</strong>${domMinVsFg && domMaxVsFg ? ` (and <strong>${domMinVsFg}–${num.format(domMaxVsFg)}× smaller than <code>fhir-generic</code></strong>)` : ""}, fitting clinical ECG rhythm strips, 14-day CGM traces, full IPS charts, 90-day BP logs, 30-visit growth charts, 4-generation pedigrees, and year-long daily health logs inside a single QR code.</li>
 </ul>
 </div>

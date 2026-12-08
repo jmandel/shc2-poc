@@ -22,13 +22,14 @@
 | Name | `cgm-agp` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/cgm-agp/cgm-agp.wasm` |
-| SHA-256 | `cc197220a0388330106c96eebed5ea4c803512f941a8d68763d0ceccd1084469` |
-| Module size | `2,358,473` B (`1,712,268` B brotli) |
+| SHA-256 | `8394f5b4d6efcfb17a52e1157e79cd1c8a21b8c2fe6d685e7ff0d72a23da0bec` |
+| Module size | `2,360,182` B (`1,713,266` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | unbounded (host policy) |
+| Declared max memory | unbounded |
 | Canonical | `false` |
 | FHIR version / Bundle type | `4.0.1` / `collection` |
 | ABI | `0.2` (codec version `3.0.0`) |
+| Preserve original IDs | `true` (baseline opt-out exception) |
 | Samples | `5` |
 <!-- /gen -->
 

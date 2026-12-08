@@ -32,6 +32,25 @@ export const DEFAULT_LIMITS = LIMITS;
 
 export const INFO_MAX_BYTES = 4096;
 
+/** Registered baseline codec IDs (`registry.json`): `1` = eternal `raw-json`, `2` = universal `fhir-generic`. */
+export const RAW_JSON_CODEC_ID = 1;
+export const FHIR_GENERIC_CODEC_ID = 2;
+
+/** Maximum RFC 8259 JSON nesting depth permitted by `raw-json` (matches `raw-json.wasm`). */
+export const MAX_RAW_JSON_DEPTH = 128;
+
+/** Static CODEC-ABI v0.2 metadata for registered codec `id: 1` (`raw-json`). */
+export const RAW_JSON_CODEC_INFO: CodecInfo = {
+  abi: "0.2",
+  name: "raw-json",
+  version: "1.0.0",
+  fhirVersion: "any",
+  bundleType: "any",
+  canonical: false,
+  preserveOriginalIds: true,
+  hasEncode: true,
+};
+
 export const SUPPORTED_CODEC_ABIS = new Set(["0.1", "0.2"]);
 
 export const STATUS = ["OK", "MALFORMED", "UNSUPPORTED", "LIMIT"] as const;
@@ -594,4 +613,230 @@ export async function runCodec(wasm: Uint8Array | WebAssembly.Module, input: Uin
   };
   if (info !== undefined) result.info = info;
   return result;
+}
+
+/**
+ * Returns `true` when a card's codec reference (`id: 1`, `raw-json`) can be decoded via the
+ * zero-WASM `O(1)` streaming pass-through fast-path without instantiating WebAssembly.
+ */
+export function canDecodeWithoutWasm(codec: { id: number } | { sha256: Uint8Array }): boolean {
+  return "id" in codec && codec.id === RAW_JSON_CODEC_ID;
+}
+
+/**
+ * Single-pass `O(1)`-extra-RAM structural scan over UTF-8 JSON bytes enforcing `raw-json`'s
+ * `MAX_RAW_JSON_DEPTH = 128` limit and rejecting duplicate/unknown top-level keys before
+ * `JSON.parse()` runs. Throws `CodecError("LIMIT" | "MALFORMED")`.
+ */
+function scanRawJsonEnvelopeBytes(bytes: Uint8Array): void {
+  const n = bytes.length;
+  if (n === 0) throw new CodecError("MALFORMED", "empty payload");
+  let i = 0;
+  const skipWs = () => {
+    while (i < n) {
+      const b = bytes[i]!;
+      if (b === 0x20 || b === 0x09 || b === 0x0d || b === 0x0a) i++;
+      else break;
+    }
+  };
+  skipWs();
+  if (i >= n || bytes[i] !== 0x7b /* '{' */) {
+    throw new CodecError("MALFORMED", "input JSON must be a JSON object");
+  }
+
+  let depth = 0;
+  let expectingKey = false;
+  let bundleCount = 0;
+  let shlinkCount = 0;
+  // Track depth-1 top-level key state while scanning in O(1) extra memory.
+  while (i < n) {
+    const b = bytes[i]!;
+    if (b === 0x20 || b === 0x09 || b === 0x0d || b === 0x0a) {
+      i++;
+      continue;
+    }
+    if (b === 0x22 /* '"' */) {
+      const keyStart = i + 1;
+      i++;
+      let hasEscape = false;
+      while (i < n) {
+        const c = bytes[i]!;
+        if (c === 0x5c /* '\\' */) {
+          hasEscape = true;
+          i += 2;
+          continue;
+        }
+        if (c === 0x22 /* '"' */) break;
+        if (c < 0x20) {
+          throw new CodecError("MALFORMED", "unescaped control character in JSON string");
+        }
+        i++;
+      }
+      if (i >= n) throw new CodecError("MALFORMED", "unterminated JSON string");
+      const keyEnd = i;
+      i++; // closing '"'
+      if (depth === 1 && expectingKey) {
+        expectingKey = false;
+        let topKey: string | null = null;
+        if (!hasEscape) {
+          const len = keyEnd - keyStart;
+          if (
+            len === 6 &&
+            bytes[keyStart] === 0x62 &&
+            bytes[keyStart + 1] === 0x75 &&
+            bytes[keyStart + 2] === 0x6e &&
+            bytes[keyStart + 3] === 0x64 &&
+            bytes[keyStart + 4] === 0x6c &&
+            bytes[keyStart + 5] === 0x65
+          ) {
+            topKey = "bundle";
+          } else if (
+            len === 6 &&
+            bytes[keyStart] === 0x73 &&
+            bytes[keyStart + 1] === 0x68 &&
+            bytes[keyStart + 2] === 0x6c &&
+            bytes[keyStart + 3] === 0x69 &&
+            bytes[keyStart + 4] === 0x6e &&
+            bytes[keyStart + 5] === 0x6b
+          ) {
+            topKey = "shlink";
+          }
+        } else if (keyEnd - keyStart <= 64) {
+          try {
+            topKey = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(keyStart - 1, keyEnd + 1)));
+          } catch {
+            throw new CodecError("MALFORMED", "invalid escape sequence in JSON key");
+          }
+        }
+        if (topKey === "bundle") {
+          bundleCount++;
+          if (bundleCount > 1) throw new CodecError("MALFORMED", 'duplicate "bundle" field');
+        } else if (topKey === "shlink") {
+          shlinkCount++;
+          if (shlinkCount > 1) throw new CodecError("MALFORMED", 'duplicate "shlink" field');
+        }
+      }
+      continue;
+    }
+    if (b === 0x7b /* '{' */ || b === 0x5b /* '[' */) {
+      depth++;
+      if (depth > MAX_RAW_JSON_DEPTH) {
+        throw new CodecError("LIMIT", `JSON nesting depth exceeds ${MAX_RAW_JSON_DEPTH}`);
+      }
+      if (depth === 1) expectingKey = b === 0x7b;
+      i++;
+      continue;
+    }
+    if (b === 0x7d /* '}' */ || b === 0x5d /* ']' */) {
+      if (depth === 0) throw new CodecError("MALFORMED", "unexpected closing delimiter");
+      depth--;
+      if (depth === 0) {
+        i++;
+        break;
+      }
+      i++;
+      continue;
+    }
+    if (b === 0x2c /* ',' */ && depth === 1) {
+      expectingKey = true;
+    }
+    i++;
+  }
+  skipWs();
+  if (depth !== 0 || i !== n) {
+    throw new CodecError("MALFORMED", "trailing tokens or unclosed JSON structure");
+  }
+}
+
+/**
+ * Zero-WASM `O(1)` streaming/pass-through decoder for registered codec `id: 1` (`raw-json`).
+ *
+ * Matches `codecs/raw-json/raw-json.wasm` (`CODEC-ABI v0.2`) semantics without instantiating
+ * WebAssembly, enabling multi-hundred-MB `.shc2` / `.shc2.gz` / SMART Health Link payloads to
+ * decode directly with `memoryBytes: 0`.
+ */
+export function decodeRawJsonFastPath(input: Uint8Array, opts?: RunCodecOptions): CodecRun {
+  const started = performance.now();
+  const limits = resolveHostLimits(opts);
+  if (input.length > limits.maxInputBytes) {
+    throw new CodecError(
+      "HOST",
+      `input is larger than the host input limit (${input.length} > ${limits.maxInputBytes} bytes)`,
+    );
+  }
+  if (input.length > limits.maxOutputBytes) {
+    throw new CodecError(
+      "HOST",
+      `output is larger than the host output limit (${input.length} > ${limits.maxOutputBytes} bytes)`,
+    );
+  }
+
+  scanRawJsonEnvelopeBytes(input);
+
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(input);
+  } catch (e) {
+    throw new CodecError("MALFORMED", `input is not valid UTF-8: ${(e as Error).message}`);
+  }
+
+  let bundle: any;
+  let shlink: EmbeddedLink | undefined;
+  try {
+    const parsed = parseDecodedOutput(text, {
+      preserveOriginalIds: opts?.preserveOriginalIds ?? true,
+    });
+    bundle = parsed.bundle;
+    shlink = parsed.shlink;
+  } catch (e) {
+    if (e instanceof CodecError) {
+      throw new CodecError("MALFORMED", e.message);
+    }
+    throw new CodecError("MALFORMED", (e as Error).message);
+  }
+
+  const milliseconds = performance.now() - started;
+  const result: CodecRun = {
+    bundle,
+    shlink,
+    text,
+    outputBytes: input.length,
+    memoryBytes: 0,
+    milliseconds,
+  };
+  if (opts?.readInfo !== false) {
+    result.info = RAW_JSON_CODEC_INFO;
+  }
+  return result;
+}
+
+/**
+ * Zero-WASM `O(1)` streaming/pass-through encoder for registered codec `id: 1` (`raw-json`).
+ *
+ * Validates the `{ bundle?, shlink? }` card-contents envelope identically to `raw-json.wasm`
+ * and returns the exact UTF-8 JSON bytes unchanged with `memoryBytes: 0`.
+ */
+export function encodeRawJsonFastPath(
+  input: Uint8Array | string | unknown,
+  opts?: RunCodecOptions,
+): CodecEncodeRun {
+  const started = performance.now();
+  const bytes =
+    input instanceof Uint8Array
+      ? input
+      : new TextEncoder().encode(typeof input === "string" ? input : JSON.stringify(input));
+  decodeRawJsonFastPath(bytes, {
+    ...opts,
+    readInfo: false,
+    maxInputBytes: opts?.maxInputBytes ?? Infinity,
+    maxOutputBytes: opts?.maxOutputBytes ?? Infinity,
+    maxMemoryPages: opts?.maxMemoryPages ?? Infinity,
+    maxMemoryBytes: opts?.maxMemoryBytes ?? Infinity,
+  });
+  return {
+    bytes,
+    outputBytes: bytes.length,
+    memoryBytes: 0,
+    milliseconds: performance.now() - started,
+  };
 }

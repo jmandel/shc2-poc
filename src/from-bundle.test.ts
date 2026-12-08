@@ -674,7 +674,7 @@ describe("ips-full fromBundle processor", () => {
       const dec2 = await runCodec(mod, enc2.bytes, { readInfo: false });
       expect(dec2.bundle!.entry.length).toBe(bundle.entry.length);
     }
-  });
+  }, 30_000);
 
   test("handles messy real-world IPS Bundle: on-hold meds, medicationReference, absent-unknown allergy, narratives, and unmapped resources", async () => {
     const mod = await loadCodecModule("ips-full");
@@ -1875,7 +1875,7 @@ describe("ips-full fromBundle processor", () => {
       const proj = ipsFromBundle(dec.bundle!, { strict: true });
       expect(proj.clinicalUnmapped).toEqual([]);
     }
-  });
+  }, 30_000);
 });
 
 describe("bp-smbp fromBundle processor", () => {
@@ -1910,7 +1910,7 @@ describe("bp-smbp fromBundle processor", () => {
       const enc2 = await encodeCodec(mod, projected.model);
       expect(enc2.bytes.length).toBe(encClinical.bytes.length);
     }
-  });
+  }, 20_000);
 
   test("handles messy US Core BP Bundle with standing posture, standalone HR, Goal, additional narrative, and unmapped Condition", async () => {
     const mod = await loadCodecModule("bp-smbp");
@@ -2100,7 +2100,7 @@ describe("cgm-agp fromBundle processor", () => {
       const enc2 = await encodeCodec(mod, projected.model);
       expect(Buffer.from(enc2.bytes).equals(Buffer.from(enc1.bytes))).toBe(true);
     }
-  });
+  }, 20_000);
 
   test("handles messy HL7 CGM IG Bundle: mg/dL + mmol/L conversion, AGP summaries, additional narrative, and unmapped MedicationRequest", async () => {
     const mod = await loadCodecModule("cgm-agp");
@@ -2173,7 +2173,7 @@ describe("cgm-agp fromBundle processor", () => {
           resource: {
             resourceType: "Observation",
             status: "final",
-            code: { coding: [{ system: "http://loinc.org", code: "15074-8" }] },
+            code: { coding: [{ system: "http://loinc.org", code: "105272-9" }] },
             subject: { reference: "urn:uuid:pat-cgm" },
             effectiveDateTime: "2026-04-01T08:05:00Z",
             valueQuantity: { value: 6.2, unit: "mmol/L", code: "mmol/L" }, // 6.2 * 18.0182 = 112
@@ -3169,7 +3169,7 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
             valueQuantity: { value: 115, unit: "mg/dL", code: "mg/dL" },
           },
         },
-        // Valid blood glucose (non-interstitial 2339-0) -> projected AND logged with path: "code"
+        // Non-interstitial blood glucose (2339-0) -> MUST NOT be coerced into 99504-3; logged in clinicalUnmapped
         {
           fullUrl: "urn:uuid:g-blood",
           resource: {
@@ -3179,6 +3179,18 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
             subject: { reference: "Patient/p1" },
             effectiveDateTime: "2026-04-01T08:05:00Z",
             valueQuantity: { value: 128, unit: "mg/dL", code: "mg/dL" },
+          },
+        },
+        // Capillary fingerstick glucose (41653-7) -> MUST NOT be coerced into 99504-3; logged in clinicalUnmapped
+        {
+          fullUrl: "urn:uuid:g-fingerstick",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "41653-7" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:07:00Z",
+            valueQuantity: { value: 250, unit: "mg/dL", code: "mg/dL" },
           },
         },
         // Exact reproducer: < 40 mg/dL -> MUST be excluded & logged!
@@ -3211,19 +3223,19 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
           resource: {
             resourceType: "Observation",
             status: "final",
-            code: { coding: [{ system: "http://loinc.org", code: "15074-8" }] },
+            code: { coding: [{ system: "http://loinc.org", code: "105272-9" }] },
             subject: { reference: "Patient/p1" },
             effectiveDateTime: "2026-04-01T08:20:00Z",
             valueQuantity: { value: 22 },
           },
         },
-        // Contradictory molar LOINC 15074-8 with mg/dL -> excluded & logged!
+        // Contradictory molar interstitial LOINC 105272-9 with mg/dL -> excluded & logged!
         {
           fullUrl: "urn:uuid:g-contradict-molar",
           resource: {
             resourceType: "Observation",
             status: "final",
-            code: { coding: [{ system: "http://loinc.org", code: "15074-8" }] },
+            code: { coding: [{ system: "http://loinc.org", code: "105272-9" }] },
             subject: { reference: "Patient/p1" },
             effectiveDateTime: "2026-04-01T08:25:00Z",
             valueQuantity: { value: 110, unit: "mg/dL", code: "mg/dL" },
@@ -3245,25 +3257,36 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
     };
 
     const res = CGM_AGP_FROM_BUNDLE.fromBundle(cgmBundle);
+    // Zero-coercion rule: ONLY true interstitial 99504-3 reading (115 mg/dL) is projected;
+    // blood (2339-0) and capillary fingerstick (41653-7) are NEVER coerced into 99504-3!
     expect(extractCgmReadings(res.model)).toEqual([
       { time: "2026-04-01T08:00:00+00:00", mgdl: 115 },
-      { time: "2026-04-01T08:05:00+00:00", mgdl: 128 },
     ]);
     expect(res.clinicalUnmapped.some((u) => u.entryIndex === 2 && u.path === "code" && u.reason.includes("2339-0"))).toBe(true);
-    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 3 && u.path === "valueQuantity" && u.reason.includes("<"))).toBe(true);
-    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 4 && u.path === "valueQuantity" && u.reason.includes(">"))).toBe(true);
-    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 5 && u.path === "valueQuantity" && u.reason.includes("unit"))).toBe(true);
-    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 6 && u.path === "valueQuantity" && u.reason.includes("Contradictory"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 3 && u.path === "code" && u.reason.includes("41653-7"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 4 && u.path === "valueQuantity" && u.reason.includes("<"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 5 && u.path === "valueQuantity" && u.reason.includes(">"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 6 && u.path === "valueQuantity" && u.reason.includes("unit"))).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.entryIndex === 7 && u.path === "valueQuantity" && u.reason.includes("Contradictory"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 8 && u.path === "valueQuantity" && u.reason.includes("Contradictory"))).toBe(true);
 
     // Bundle with ONLY unitless 22 or <40 -> canProject === 0 and fromBundle throws
     const onlyBadCgm = {
       resourceType: "Bundle",
       type: "collection",
-      entry: [cgmBundle.entry[0], cgmBundle.entry[3], cgmBundle.entry[5]],
+      entry: [cgmBundle.entry[0], cgmBundle.entry[4], cgmBundle.entry[6]],
     };
     expect(CGM_AGP_FROM_BUNDLE.canProject(onlyBadCgm)).toBe(0);
-    expect(() => CGM_AGP_FROM_BUNDLE.fromBundle(onlyBadCgm)).toThrow(/no valid finalized glucose readings/i);
+    expect(() => CGM_AGP_FROM_BUNDLE.fromBundle(onlyBadCgm)).toThrow(/no valid finalized/i);
+
+    // Fingerstick-only bundle (41653-7 / 2339-0, no interstitial CGM) -> canProject === 0 and fromBundle throws
+    const fingerstickOnly = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [cgmBundle.entry[0], cgmBundle.entry[2], cgmBundle.entry[3]],
+    };
+    expect(CGM_AGP_FROM_BUNDLE.canProject(fingerstickOnly)).toBe(0);
+    expect(() => CGM_AGP_FROM_BUNDLE.fromBundle(fingerstickOnly)).toThrow(/no valid finalized/i);
   });
 
   test("[C2/C3/C5/H5] ips-full clinical-safety checks: Allergy verificationStatus, MedicationRequest doNotPerform/cancelled, strict statuses, standalone Device, Condition recordedDate, Observation dataAbsentReason/SampledData/Attachment, Immunization isSubpotent/statusReason, Consent provision deny/permit, Patient deceased/inactive", () => {

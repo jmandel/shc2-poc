@@ -345,14 +345,14 @@ export function compileValidator(root: Record<string, any>) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Tests across all 15 codecs                                          */
+/* Tests across all 16 codecs                                          */
 /* ------------------------------------------------------------------ */
 
 const ALL_CODECS = discoverCodecs(REPO_ROOT);
 
-describe("tools/gen-schema.ts drift gate & all 15 codecs", () => {
-  test("discovers all 15 codecs and reports zero schema drift", async () => {
-    expect(ALL_CODECS.length).toBe(15);
+describe("tools/gen-schema.ts drift gate & all 16 codecs", () => {
+  test("discovers all 16 codecs and reports zero schema drift", async () => {
+    expect(ALL_CODECS.length).toBe(16);
     const res = await runGenSchemas({ write: false, root: REPO_ROOT });
     expect(res.errors).toEqual([]);
     expect(res.stale).toEqual([]);
@@ -412,10 +412,10 @@ describe("tools/gen-schema.ts drift gate & all 15 codecs", () => {
           expect(validate(bad).length).toBeGreaterThan(0);
         }
 
-        // 2. Unknown root property (all 15 codecs enforce closed root objects)
+        // 2. Unknown root property (all 16 codecs enforce closed root objects)
         expect(validate({ __definitely_unknown_root_field__: 123 }).length).toBeGreaterThan(0);
-        if (codec === "fhir-generic") {
-          // fhir-generic strictly requires { bundle?, shlink? } and rejects bare Bundle or {}
+        if (codec === "fhir-generic" || codec === "raw-json") {
+          // fhir-generic and raw-json strictly require { bundle?, shlink? } and reject bare Bundle or {}
           expect(validate({}).length).toBeGreaterThan(0);
           expect(validate({ resourceType: "Bundle", entry: [] }).length).toBeGreaterThan(0);
           expect(validate({ resourceType: "Patient", entry: [] }).length).toBeGreaterThan(0);

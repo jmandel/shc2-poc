@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/cgm-agp/cgm-agp.wasm",
-  "sha256": "cc197220a0388330106c96eebed5ea4c803512f941a8d68763d0ceccd1084469",
-  "wasmBytes": 2358473,
-  "brotliBytes": 1712268,
+  "sha256": "8394f5b4d6efcfb17a52e1157e79cd1c8a21b8c2fe6d685e7ff0d72a23da0bec",
+  "wasmBytes": 2360182,
+  "brotliBytes": 1713266,
   "exports": [
     "memory",
     "shc_alloc",
@@ -18,7 +18,7 @@
   "fhirVersion": "4.0.1",
   "bundleType": "collection",
   "hasEncode": true,
-  "preserveOriginalIds": false,
+  "preserveOriginalIds": true,
   "shcInfo": {
     "abi": "0.2",
     "name": "cgm-agp",
@@ -26,6 +26,7 @@
     "fhirVersion": "4.0.1",
     "bundleType": "collection",
     "canonical": false,
+    "preserveOriginalIds": true,
     "profileHints": [
       "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle",
       "http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-summary"

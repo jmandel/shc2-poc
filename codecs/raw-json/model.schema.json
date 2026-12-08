@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lab.smarthealth.cards/codecs/raw-json/model.schema.json",
+  "$comment": "Derived from codecs/raw-json/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
+  "title": "raw-json model",
+  "description": "Card-contents JSON envelope validated and returned verbatim by `raw-json.wasm` (`shc_encode` and `shc_decode`), carrying a FHIR `Bundle`, an embedded SMART Health Link (`shlink`), or both.\n\nCross-field rule: At least one of `bundle` or `shlink` MUST be provided; bare top-level `{ \"resourceType\": \"Bundle\", ... }`, `{}`, duplicate keys, and unknown top-level keys are rejected with `MALFORMED`.",
+  "$ref": "#/$defs/RawJsonInput",
+  "$defs": {
+    "RawJsonBundleEntry": {
+      "title": "One entry in `Bundle.entry`",
+      "description": "One entry in `Bundle.entry`. Open pass-through object.",
+      "type": "object",
+      "properties": {
+        "fullUrl": {
+          "title": "Optional entry URI (`Bundle.entry.fullUrl`)",
+          "description": "Optional entry URI (`Bundle.entry.fullUrl`).",
+          "type": "string"
+        },
+        "resource": {
+          "title": "Optional contained FHIR resource (`Bundle.entry.resource`)",
+          "description": "Optional contained FHIR resource (`Bundle.entry.resource`).",
+          "$ref": "#/$defs/RawJsonFhirResource"
+        }
+      },
+      "additionalProperties": true
+    },
+    "RawJsonFhirBundle": {
+      "title": "Any FHIR `Bundle` across FHIR R4, R4B, R5, or R6",
+      "description": "Any FHIR `Bundle` across FHIR R4, R4B, R5, or R6.\n\nOpen pass-through object: every JSON property passes through byte-for-byte unchanged. The streaming validator requires root `\"resourceType\": \"Bundle\"`, `\"entry\": [...]`, valid UTF-8, strict RFC 8259 syntax, and nesting depth `<= 128`.",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Required FHIR resource type discriminator; MUST be `\"Bundle\"`",
+          "description": "Required FHIR resource type discriminator; MUST be `\"Bundle\"`.",
+          "const": "Bundle"
+        },
+        "type": {
+          "title": "Optional FHIR `Bundle.type` (e.g. `\"collection\"`, `\"document\"`)",
+          "description": "Optional FHIR `Bundle.type` (e.g. `\"collection\"`, `\"document\"`).",
+          "type": "string"
+        },
+        "id": {
+          "title": "Optional logical resource id (`Bundle.id`)",
+          "description": "Optional logical resource id (`Bundle.id`).",
+          "type": "string"
+        },
+        "meta": {
+          "title": "Optional FHIR `Bundle.meta` metadata object",
+          "description": "Optional FHIR `Bundle.meta` metadata object.",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "identifier": {
+          "title": "Optional persistent business identifier (`Bundle.identifier`)",
+          "description": "Optional persistent business identifier (`Bundle.identifier`).",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "timestamp": {
+          "title": "Optional assembly timestamp (`Bundle.timestamp`, FHIR `instant`)",
+          "description": "Optional assembly timestamp (`Bundle.timestamp`, FHIR `instant`).",
+          "examples": [
+            "2026-03-10T14:30:00Z"
+          ],
+          "type": "string"
+        },
+        "entry": {
+          "title": "Required FHIR `Bundle.entry` array",
+          "description": "Required FHIR `Bundle.entry` array.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RawJsonBundleEntry"
+          }
+        }
+      },
+      "required": [
+        "resourceType",
+        "entry"
+      ],
+      "additionalProperties": true
+    },
+    "RawJsonFhirResource": {
+      "title": "Any FHIR resource inside `Bundle.entry[].resource`",
+      "description": "Any FHIR resource inside `Bundle.entry[].resource`.",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "FHIR resource type name (e.g. `\"Patient\"`, `\"Observation\"`, `\"Composition\"`)",
+          "description": "FHIR resource type name (e.g. `\"Patient\"`, `\"Observation\"`, `\"Composition\"`).",
+          "type": "string"
+        },
+        "id": {
+          "title": "Optional logical resource id (`Resource.id`)",
+          "description": "Optional logical resource id (`Resource.id`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "resourceType"
+      ],
+      "additionalProperties": true
+    },
+    "RawJsonInput": {
+      "title": "Card-contents JSON envelope validated and returned verbatim by `raw-json.wasm` (`shc_encode` and `shc_decode`), carrying a FHIR `Bundle`, an embedded SMART Health Link (`shlink`), or both",
+      "description": "Card-contents JSON envelope validated and returned verbatim by `raw-json.wasm` (`shc_encode` and `shc_decode`), carrying a FHIR `Bundle`, an embedded SMART Health Link (`shlink`), or both.\n\nCross-field rule: At least one of `bundle` or `shlink` MUST be provided; bare top-level `{ \"resourceType\": \"Bundle\", ... }`, `{}`, duplicate keys, and unknown top-level keys are rejected with `MALFORMED`.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "bundle": {
+              "title": "FHIR Bundle (R4, R4B, R5, or R6) preserved byte-for-byte verbatim",
+              "description": "FHIR Bundle (R4, R4B, R5, or R6) preserved byte-for-byte verbatim.",
+              "$ref": "#/$defs/RawJsonFhirBundle"
+            },
+            "shlink": {
+              "title": "Optional embedded SMART Health Link (`shlink`)",
+              "description": "Optional embedded SMART Health Link (`shlink`).",
+              "$ref": "#/$defs/RawJsonShlink"
+            }
+          },
+          "required": [
+            "bundle"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "bundle": {
+              "title": "Optional FHIR Bundle (R4, R4B, R5, or R6) preserved byte-for-byte verbatim",
+              "description": "Optional FHIR Bundle (R4, R4B, R5, or R6) preserved byte-for-byte verbatim.",
+              "$ref": "#/$defs/RawJsonFhirBundle"
+            },
+            "shlink": {
+              "title": "Embedded SMART Health Link (`shlink`)",
+              "description": "Embedded SMART Health Link (`shlink`).",
+              "$ref": "#/$defs/RawJsonShlink"
+            }
+          },
+          "required": [
+            "shlink"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "RawJsonShlink": {
+      "title": "Embedded SMART Health Link (`shlink`) JSON object passed through verbatim inside `{ shlink }`",
+      "description": "Embedded SMART Health Link (`shlink`) JSON object passed through verbatim inside `{ shlink }`.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Non-empty manifest or direct-file URL for the SMART Health Link",
+          "description": "Non-empty manifest or direct-file URL for the SMART Health Link.",
+          "examples": [
+            "https://shl.example.org/m/passthrough"
+          ],
+          "type": "string",
+          "minLength": 1
+        },
+        "key": {
+          "title": "Non-empty base64url decryption key for the SMART Health Link",
+          "description": "Non-empty base64url decryption key for the SMART Health Link.",
+          "examples": [
+            "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA"
+          ],
+          "type": "string",
+          "minLength": 1
+        },
+        "exp": {
+          "title": "Optional link expiration timestamp in whole UNIX epoch seconds",
+          "description": "Optional link expiration timestamp in whole UNIX epoch seconds.",
+          "type": "number",
+          "minimum": 0
+        },
+        "flag": {
+          "title": "Optional SMART Health Link flags (e.g. `\"L\"`, `\"P\"`, `\"U\"`)",
+          "description": "Optional SMART Health Link flags (e.g. `\"L\"`, `\"P\"`, `\"U\"`).",
+          "type": "string"
+        },
+        "label": {
+          "title": "Optional human-readable link label",
+          "description": "Optional human-readable link label.",
+          "type": "string"
+        },
+        "v": {
+          "title": "Optional SMART Health Link protocol version integer",
+          "description": "Optional SMART Health Link protocol version integer.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "url",
+        "key"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

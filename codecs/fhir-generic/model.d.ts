@@ -7,7 +7,7 @@
  * Published at https://lab.smarthealth.cards/codecs/fhir-generic/model.d.ts
  *
  * Codec metadata
- * - Addressing: registered, id 1 (`0x01`)
+ * - Addressing: registered, id 2 (`0x02`)
  * - FHIR target: version-agnostic FHIR R4 / R4B / R5 / R6 (`fhirVersion: "any"`),
  *   `Bundle.type = "any"` (preserves any FHIR `Bundle.type` verbatim)
  * - Canonicality & exports: non-canonical (`canonical: false`, multiple Zstd compression

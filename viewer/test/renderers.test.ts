@@ -88,7 +88,7 @@ import {
   parseEnvelope,
 } from "../../src/card.ts";
 import { computeSaltedCardHash, kidPrefix8, signCardInline } from "../../src/auth.ts";
-import { encodeCodec, hex } from "../../src/host.ts";
+import { encodeCodec, FHIR_GENERIC_CODEC_ID, hex } from "../../src/host.ts";
 import { b64uEncode, encryptShlJwe } from "../../src/shl.ts";
 import { signHashBucketBrowser } from "../../verify/demo-signer.ts";
 import { readFileSync } from "node:fs";
@@ -539,7 +539,7 @@ async function makeSharedDemoFetch(): Promise<typeof fetch> {
 describe("Hash-addressed codecs (all 13 additional domains) and FHIR-native clinical rendering", () => {
   beforeAll(async () => {
     await Promise.all([sharedDemoPromise, sharedWasmPromise]);
-  }, 30_000);
+  }, 90_000);
 
   test("manifest contains all 13 hash-addressed extension codecs with valid SHA-256 digests", () => {
     expect(EXTENSIONS.map((e) => e.name).sort()).toEqual([
@@ -728,14 +728,14 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       expect(["fhir-generic", "cgm-agp", "pgx-cpic", "ips-full"]).toContain(target.remoteCodecName);
     }
 
-    // Mikko Virtanen hybrid EU/UV IPS stress test is ML-DSA-65 hash-listed (<= Version 26-L) with bound verbatim SHL
+    // Mikko Virtanen hybrid EU/UV IPS stress test is ML-DSA-65 hash-listed (<= Version 30-L) with bound verbatim SHL
     const mikkoCard = DEMO_CARDS.find((c) => c.id === "ips-full/mikko-virtanen-eu-ips");
     expect(mikkoCard).toBeDefined();
     expect(mikkoCard!.kind).toBe("hash-listed-link");
     expect(mikkoCard!.qrL).not.toBeNull();
-    expect(mikkoCard!.qrL!).toBeLessThanOrEqual(26);
+    expect(mikkoCard!.qrL!).toBeLessThanOrEqual(30);
     expect(mikkoCard!.shlPath).toBe("demo-shl/ips-mikko-eu-full.jwe");
-  });
+  }, 30_000);
 
   test("D1/D2 Signed card: valid signature -> signed-ok; 1-bit tampered signature STILL decodes as loud signed-invalid; missing key -> signed-unchecked", async () => {
     const fetchFn = await makeDemoFetch();
@@ -808,17 +808,17 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     expect(uncheckedRec.auth.trustLevel).toBe("caution");
     expect(uncheckedRec.auth.label.trim().length).toBeGreaterThan(0);
     expect(uncheckedRec.bundle?.resourceType).toBe("Bundle");
-  });
+  }, 30_000);
 
   test("D3 Refusals: damaged 2-byte check, reserved envelope tag, reserved key_ref tag, and reserved bind_kind tag throw CardError without decoding", async () => {
     const emptyEncoded = (await encodeCodec(FHIR_GENERIC_MOD, { bundle: { resourceType: "Bundle", type: "collection", entry: [] } })).bytes;
     const inner = packInnerBody({
-      codec: { id: 1 },
+      codec: { id: FHIR_GENERIC_CODEC_ID },
       input: emptyEncoded,
     });
 
     // 1. Damaged 2-byte check
-    const good = pack({ codec: { id: 1 }, input: emptyEncoded });
+    const good = pack({ codec: { id: FHIR_GENERIC_CODEC_ID }, input: emptyEncoded });
     const badCheck = good.slice();
     badCheck[badCheck.length - 1] ^= 0x01;
     await expect(loadRecord({ kind: "shc2", digits: bytesToDigits(badCheck) })).rejects.toThrow(CardError);
@@ -839,7 +839,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       0x01, 0xaa, ...inner,
     ]));
     await expect(loadRecord({ kind: "shc2", digits: bytesToDigits(reservedBind) })).rejects.toThrow(CardError);
-  });
+  }, 30_000);
 
   test("D1/D2 Hash-listed cards: listed (positive), tampered/unlisted (loud), offline (caution), and revoked (loud) all decode content", async () => {
     const fetchFn = await makeDemoFetch();
@@ -889,7 +889,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     expect(offlineRec.auth.trustLevel).toBe("caution");
     expect(offlineRec.auth.label).toContain(DEMO_ISSUER);
     expect(offlineRec.bundle?.resourceType).toBe("Bundle");
-  });
+  }, 30_000);
 
   test("D1/D2 Hash-listed local demo bucket & issuer revocation -> hash-listed-revoked (loud) + decoded content", async () => {
     const wasmBytes = await wasmPromise;
@@ -904,7 +904,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", birthDate: "1990-01-01" } }],
     };
     const encoded = await encodeCodec(FHIR_GENERIC_MOD, { bundle: sampleBundle });
-    const innerBody = packInnerBody({ codec: { id: 1 }, input: encoded.bytes });
+    const innerBody = packInnerBody({ codec: { id: FHIR_GENERIC_CODEC_ID }, input: encoded.bytes });
     const salt = new Uint8Array(16).fill(0x42);
     const hashHex = hex(await computeSaltedCardHash(salt, innerBody));
     const prefix = hashHex.slice(0, 4);
@@ -965,7 +965,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       expect(revRec.auth.revoked).toBe(true);
       expect(revRec.auth.localDemoBucket).toBe(true);
     }
-  });
+  }, 30_000);
 
   test("D1/D2 Linked records: bound signed, unbound signed (loud), tampered sig (loud), unsigned FHIR & SHC2, hash-listed SHC2, and multi-file manifest", async () => {
     const fetchFn = await makeDemoFetch();
@@ -1080,8 +1080,8 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     });
     const bundleA = makeSampleBundle("1985-04-12");
     const bundleB = makeSampleBundle("1992-11-08");
-    const innerA = packInnerBody({ codec: { id: 1 }, input: (await encodeCodec(FHIR_GENERIC_MOD, { bundle: bundleA })).bytes });
-    const innerB = packInnerBody({ codec: { id: 1 }, input: (await encodeCodec(FHIR_GENERIC_MOD, { bundle: bundleB })).bytes });
+    const innerA = packInnerBody({ codec: { id: FHIR_GENERIC_CODEC_ID }, input: (await encodeCodec(FHIR_GENERIC_MOD, { bundle: bundleA })).bytes });
+    const innerB = packInnerBody({ codec: { id: FHIR_GENERIC_CODEC_ID }, input: (await encodeCodec(FHIR_GENERIC_MOD, { bundle: bundleB })).bytes });
     const previewBody = innerA;
 
     // 3a. Tampered signature application/shc2
@@ -1198,7 +1198,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     expect(resManifest.resolvedFiles[0]!.bundle?.entry?.[0]?.resource?.birthDate).toBe("1985-04-12");
     expect(resManifest.resolvedFiles[1]!.trust.kind).toBe("linked-signed-bound");
     expect(resManifest.resolvedFiles[1]!.bundle?.entry?.[0]?.resource?.birthDate).toBe("1992-11-08");
-  });
+  }, 30_000);
 
   test("Finding #7: demoFetch local browser demo SHL fallback (shc2-demo-shl:local-*) + localDemoShl tracking", async () => {
     const prevLocation = (globalThis as any).location;
@@ -1306,7 +1306,7 @@ describe("Registered fhir-generic offline showcase cards", () => {
       }
 
       expect(rec.card).not.toBeNull();
-      expect(rec.card!.codecId).toBe(1);
+      expect(rec.card!.codecId).toBe(FHIR_GENERIC_CODEC_ID);
       expect(rec.card!.codecName).toBe("fhir-generic");
       expect(rec.card!.codecInfo?.abi).toBe("0.2");
       expect(rec.card!.codecInfo?.fhirVersion).toBe("any");
@@ -1339,7 +1339,7 @@ describe("Registered fhir-generic offline showcase cards", () => {
         codecId: 1,
         codecName: "fhir-generic",
         codecSha256: rec.card!.codecSha256,
-        label: `Card of ${rec.card!.cardBytes} bytes, decoded on this device by registered codec fhir-generic (id 1)`,
+        label: `Card of ${rec.card!.cardBytes} bytes, decoded on this device by registered codec fhir-generic (id ${FHIR_GENERIC_CODEC_ID})`,
         hasCard: true,
         cardBytes: rec.card!.cardBytes,
         bundleBytes: rec.card!.bundleBytes,

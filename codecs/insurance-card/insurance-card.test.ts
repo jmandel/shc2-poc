@@ -81,10 +81,10 @@ const SAMPLES: { id: (typeof SAMPLE_IDS)[number]; contents: Shc2InsuranceCardCon
   );
 
 describe("insurance-card v3 WASM static audit & CODEC-ABI v0.2 compliance", () => {
-  test("auditWasm(mode: 'codec') passes with 0 violations, 0 imports, 0 SIMD, max memory 1024 pages", () => {
+  test("auditWasm(mode: 'codec') passes with 0 violations, 0 imports, 0 SIMD, host-policy bounded memory", () => {
     const audit = auditWasm(wasm, { mode: "codec", maxMemoryPages: 1024 });
     expect(audit.violations).toEqual([]);
-    expect(audit.memoryMaxPages).toBe(1024);
+    expect(audit.memoryMaxPages).toBeUndefined();
     expect(WebAssembly.Module.imports(mod)).toEqual([]);
     const exports = WebAssembly.Module.exports(mod)
       .map((e) => `${e.name}:${e.kind}`)
@@ -136,7 +136,7 @@ describe("insurance-card v3 WASM static audit & CODEC-ABI v0.2 compliance", () =
     expect(manifest.sha256).toBe(hashHex);
     expect(manifest.wasmBytes).toBe(wasm.length);
     expect(manifest.brotliBytes).toBe(brotliBytes);
-    expect(manifest.declaredMaxMemoryPages).toBe(1024);
+    expect(manifest.declaredMaxMemoryPages).toBeNull();
     expect(manifest.canonical).toBe(false);
     expect(manifest.preserveOriginalIds).toBe(true);
     expect(manifest.shcInfo).toEqual(await readCodecInfo(mod));

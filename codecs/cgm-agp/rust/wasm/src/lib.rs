@@ -16,7 +16,7 @@ use shc2_codec_kit::{Mem, Out, Pod, St};
 
 const PAGE: usize = 65_536;
 
-const INFO_JSON: &[u8] = br#"{"abi":"0.2","name":"cgm-agp","version":"3.0.0","fhirVersion":"4.0.1","bundleType":"collection","canonical":false,"profileHints":["https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle","http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-summary"],"hasEncode":true}"#;
+const INFO_JSON: &[u8] = br#"{"abi":"0.2","name":"cgm-agp","version":"3.0.0","fhirVersion":"4.0.1","bundleType":"collection","canonical":false,"preserveOriginalIds":true,"profileHints":["https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle","http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-summary"],"hasEncode":true}"#;
 static mut INFO_REC: [u32; 3] = [0; 3];
 
 struct SingleThreadCell<T>(UnsafeCell<T>);

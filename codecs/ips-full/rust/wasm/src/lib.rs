@@ -19,7 +19,6 @@ use ips_full_core::IpsAssets;
 use shc2_codec_kit::{Mem, Out, Pod, St};
 
 const PAGE: usize = 65_536;
-const MAX_PAGES: usize = 4096; // 256 MiB internal safety guard (typical encode/decode peak <= 60 MiB)
 
 const INFO_JSON: &[u8] = br#"{"abi":"0.2","name":"ips-full","version":"3.0.0","fhirVersion":"4.0.1","bundleType":"document","canonical":false,"preserveOriginalIds":true,"profileHints":["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle","http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips"],"maxMemoryPages":1024,"hasEncode":true}"#;
 static mut INFO_REC: [u32; 3] = [0; 3];
@@ -50,9 +49,6 @@ fn grow_to(end: usize) -> bool {
         return true;
     }
     let need = (end - have).div_ceil(PAGE);
-    if have / PAGE + need > MAX_PAGES {
-        return false;
-    }
     core::arch::wasm32::memory_grow(0, need) != usize::MAX
 }
 

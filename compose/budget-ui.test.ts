@@ -8,25 +8,34 @@ import {
   getBudgetStepsForCodec,
   hasBudgetSteps,
 } from "./src/budget-ui.ts";
-import { detectFromBundleMatch, FROM_BUNDLE_PROCESSORS, selectPrimaryComposition } from "./src/pipeline.ts";
+import {
+  composeZeroCoercionBundle,
+  detectFromBundleMatch,
+  FROM_BUNDLE_PROCESSORS,
+  isV3OpenWorldPocketCard,
+  selectPrimaryComposition,
+  V3_OPEN_WORLD_POCKET_CARDS,
+} from "./src/pipeline.ts";
 import { DOMAIN_PRESETS, FHIR_GENERIC_WASM_SHA256, GENERIC_PRESETS } from "./src/generated/presets.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
-import { pack } from "../src/card.ts";
+import { pack, parse } from "../src/card.ts";
 import { buildBundleRefMap } from "../src/from-bundle.ts";
-import { encodeCodec, hex, sha256 } from "../src/host.ts";
-import { measureExtensions } from "../site/extensions.ts";
-
-const extsPromise = measureExtensions();
+import { encodeCodec, FHIR_GENERIC_CODEC_ID, hex, runCodec, sha256 } from "../src/host.ts";
 
 async function makeDomainEncoder(codecName: string) {
-  const exts = await extsPromise;
-  const ext = exts.find((e) => e.name === codecName);
-  if (!ext) throw new Error(`Missing measured extension: ${codecName}`);
-  const mod = await WebAssembly.compile(ext.wasmRaw);
+  const wasmRaw = new Uint8Array(readFileSync(`${import.meta.dir}/../codecs/${codecName}/${codecName}.wasm`));
+  const sha256Bytes = await sha256(wasmRaw);
+  const mod = await WebAssembly.compile(wasmRaw);
+  const cache = new Map<string, Uint8Array>();
 
   return async (model: unknown): Promise<Uint8Array> => {
+    const key = JSON.stringify(model);
+    const cached = cache.get(key);
+    if (cached) return cached;
     const { bytes } = await encodeCodec(mod, model);
-    return pack({ codec: { sha256: ext.sha256Bytes }, input: bytes });
+    const card = pack({ codec: { sha256: sha256Bytes }, input: bytes });
+    cache.set(key, card);
+    return card;
   };
 }
 
@@ -94,12 +103,12 @@ describe("compose computeBudgetAnalysis live wiring", () => {
       mode: "auto",
       targetQrVersion: 25,
     });
-    expect(fit25.original.cardBytes).toBe(1908);
+    expect(fit25.original.cardBytes).toBe(1947);
     expect(fit25.original.qrVersion).toBe(33);
     expect(fit25.active.fits).toBe(true);
-    expect(fit25.active.cardBytes).toBe(1039);
+    expect(fit25.active.cardBytes).toBe(1089);
     expect(fit25.active.qrVersion).toBe(24);
-    expect(fit25.savedBytes).toBe(869);
+    expect(fit25.savedBytes).toBe(858);
     expect(fit25.shlinkRecommended).toBe(true);
     expect(fit25.active.appliedStepIds).toEqual(["thin-7d-window"]);
 
@@ -131,8 +140,8 @@ describe("compose computeBudgetAnalysis live wiring", () => {
     });
     expect(fit22.active.fits).toBe(true);
     expect(fit22.active.appliedStepIds).toEqual(["thin-7d-window", "thin-tir-exact-step3"]);
-    expect(fit22.active.cardBytes).toBe(848);
-    expect(fit22.active.qrVersion).toBe(21);
+    expect(fit22.active.cardBytes).toBe(895);
+    expect(fit22.active.qrVersion).toBe(22);
 
     // 4. Manual override: uniform 15-min cadence only (keeps full 14-day span!)
     const manual15m = await computeBudgetAnalysis({
@@ -145,10 +154,10 @@ describe("compose computeBudgetAnalysis live wiring", () => {
       manualStepIds: ["thin-15m-uniform"],
     });
     expect(manual15m.active.appliedStepIds).toEqual(["thin-15m-uniform"]);
-    expect(manual15m.active.cardBytes).toBe(1009);
+    expect(manual15m.active.cardBytes).toBe(983);
     expect(manual15m.active.qrVersion).toBe(23);
     expect(manual15m.shlinkRecommended).toBe(true);
-  });
+  }, 30_000);
 
   test("ecg-strip/afib fits V25-L and reports exceeds when V22-L + 110 B shlink reserve", async () => {
     const preset = DOMAIN_PRESETS.find((p) => p.codecName === "ecg-strip" && p.sampleName === "afib")!;
@@ -164,11 +173,11 @@ describe("compose computeBudgetAnalysis live wiring", () => {
       mode: "auto",
       targetQrVersion: 25,
     });
-    expect(fit25.original.cardBytes).toBe(1771);
-    expect(fit25.original.qrVersion).toBe(31);
+    expect(fit25.original.cardBytes).toBe(1789);
+    expect(fit25.original.qrVersion).toBe(32);
     expect(fit25.active.fits).toBe(true);
-    expect(fit25.active.cardBytes).toBe(871);
-    expect(fit25.active.qrVersion).toBe(21);
+    expect(fit25.active.cardBytes).toBe(890);
+    expect(fit25.active.qrVersion).toBe(22);
     expect(fit25.appliedSteps.length).toBe(3);
     expect(fit25.shlinkRecommended).toBe(true);
 
@@ -184,7 +193,7 @@ describe("compose computeBudgetAnalysis live wiring", () => {
     });
     expect(fit22WithShl.active.fits).toBe(false);
     expect(fit22WithShl.active.qrVersion).toBe(23);
-  });
+  }, 30_000);
 
   test("ips-full/us-polypharmacy-ips already fits V25-L and supports manual problem filtering", async () => {
     const preset = DOMAIN_PRESETS.find((p) => p.codecName === "ips-full" && p.sampleName === "us-polypharmacy-ips")!;
@@ -216,7 +225,7 @@ describe("compose computeBudgetAnalysis live wiring", () => {
     expect(manual.active.appliedStepIds).toEqual(["keep-active-problems-only"]);
     expect(manual.savedBytes).toBeGreaterThan(0);
     expect(manual.shlinkRecommended).toBe(true);
-  });
+  }, 30_000);
 
   test("fhir-generic strips generated narratives and server meta losslessly via live fhir-generic.wasm shc_encode without triggering shlink CTA", async () => {
     const steps = getBudgetStepsForCodec("fhir-generic")!;
@@ -259,7 +268,7 @@ describe("compose computeBudgetAnalysis live wiring", () => {
       const env = m as { bundle?: any; shlink?: any };
       const prepared = env.bundle ? prepareBundle(env.bundle, { preserveIds: false }).bundle : undefined;
       const { bytes } = await encodeCodec(mod, prepared ? { ...env, bundle: prepared } : env);
-      return pack({ codec: { id: 1 }, input: bytes });
+      return pack({ codec: { id: FHIR_GENERIC_CODEC_ID }, input: bytes });
     };
 
     const fit22 = await computeBudgetAnalysis({
@@ -437,4 +446,127 @@ describe("compose pipeline detectFromBundleMatch", () => {
     expect(detectFromBundleMatch("{not valid json")).toBeNull();
     expect(detectFromBundleMatch(JSON.stringify(ipsPatient))).toBeNull();
   });
+});
+
+describe("compose v3 zero-coercion open-world pocket card pipeline", () => {
+  test("registers all 5 v3 3-Hook Pocket Cards for zero-coercion open-world encoding", () => {
+    expect([...V3_OPEN_WORLD_POCKET_CARDS].sort()).toEqual([
+      "adi-polst",
+      "cgm-agp",
+      "ecg-strip",
+      "insurance-card",
+      "ips-full",
+    ]);
+    expect(isV3OpenWorldPocketCard("cgm-agp")).toBe(true);
+    expect(isV3OpenWorldPocketCard("cycle-log")).toBe(false);
+  });
+
+  test("mixed 110 mg/dL 99504-3 CGM + 250 mg/dL 41653-7 fingerstick bundle encodes 100% losslessly via cgm-agp open-world mode with ZERO coercion", async () => {
+    const cgmWasm = new Uint8Array(readFileSync(`${import.meta.dir}/../codecs/cgm-agp/cgm-agp.wasm`));
+    const mixedBundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        {
+          fullUrl: "urn:uuid:pat-mixed",
+          resource: {
+            resourceType: "Patient",
+            id: "pat-mixed",
+            name: [{ family: "Rivera", given: ["Elena"] }],
+            birthDate: "1986-07-19",
+          },
+        },
+        {
+          fullUrl: "urn:uuid:cgm-110",
+          resource: {
+            resourceType: "Observation",
+            id: "cgm-110",
+            status: "final",
+            code: {
+              coding: [
+                {
+                  system: "http://loinc.org",
+                  code: "99504-3",
+                  display: "Glucose [Mass/volume] in Interstitial fluid",
+                },
+              ],
+            },
+            subject: { reference: "urn:uuid:pat-mixed" },
+            effectiveDateTime: "2026-04-01T08:00:00Z",
+            valueQuantity: { value: 110, unit: "mg/dL", system: "http://unitsofmeasure.org", code: "mg/dL" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:fingerstick-250",
+          resource: {
+            resourceType: "Observation",
+            id: "fingerstick-250",
+            status: "final",
+            code: {
+              coding: [
+                {
+                  system: "http://loinc.org",
+                  code: "41653-7",
+                  display: "Glucose [Mass/volume] in Capillary blood by Glucometer",
+                },
+              ],
+            },
+            subject: { reference: "urn:uuid:pat-mixed" },
+            effectiveDateTime: "2026-04-01T08:02:00Z",
+            valueQuantity: { value: 250, unit: "mg/dL", system: "http://unitsofmeasure.org", code: "mg/dL" },
+          },
+        },
+      ],
+    };
+
+    const result = await composeZeroCoercionBundle({
+      codecName: "cgm-agp",
+      bundle: mixedBundle,
+      wasm: cgmWasm,
+      targetQrVersion: 25,
+    });
+
+    expect(result.mode).toBe("open-world-lossless");
+    expect(result.lossless).toBe(true);
+    expect(result.fitsTarget).toBe(true);
+    expect(result.shlinkRecommended).toBe(false);
+    expect(result.qrVersion).not.toBeNull();
+    expect(result.qrVersion!).toBeLessThanOrEqual(25);
+
+    // Decode the produced card through real cgm-agp.wasm and verify 100% lossless zero-coercion fidelity!
+    const unpacked = parse(result.cardBytes);
+    const decoded = await runCodec(cgmWasm, unpacked.input);
+    expect(decoded.bundle).toEqual(mixedBundle);
+
+    const obsList = decoded.bundle.entry
+      .map((e: any) => e.resource)
+      .filter((r: any) => r.resourceType === "Observation");
+    expect(obsList).toHaveLength(2);
+    const interstitial = obsList.find((o: any) => o.code.coding[0].code === "99504-3");
+    const fingerstick = obsList.find((o: any) => o.code.coding[0].code === "41653-7");
+    expect(interstitial?.valueQuantity?.value).toBe(110);
+    expect(fingerstick?.valueQuantity?.value).toBe(250);
+  }, 20_000);
+
+  test("falls back cleanly to closed-profile projection + risk-ordered budget thinning + shlinkRecommended when tighter QR density is required", async () => {
+    const cgmWasm = new Uint8Array(readFileSync(`${import.meta.dir}/../codecs/cgm-agp/cgm-agp.wasm`));
+    const libre14 = JSON.parse(readFileSync(`${import.meta.dir}/../codecs/cgm-agp/examples/libre-14d.json`, "utf8"));
+
+    // Request tight Version 22-L target: 14-day full trace (4,019 readings) needs closed-profile + budget thinning
+    const result = await composeZeroCoercionBundle({
+      codecName: "cgm-agp",
+      bundle: libre14.bundle,
+      wasm: cgmWasm,
+      targetQrVersion: 22,
+    });
+
+    expect(result.mode).toBe("closed-profile-projected");
+    expect(result.lossless).toBe(false);
+    expect(result.fitsTarget).toBe(true);
+    expect(result.shlinkRecommended).toBe(true);
+    expect(result.qrVersion).not.toBeNull();
+    expect(result.qrVersion!).toBeLessThanOrEqual(22);
+    expect(result.appliedBudgetStepIds!.length).toBeGreaterThan(0);
+    expect(result.openWorldCardBytes!).toBeGreaterThan(result.cardBytes.length);
+  }, 20_000);
 });

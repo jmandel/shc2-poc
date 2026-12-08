@@ -22,10 +22,10 @@
 | Name | `adi-polst` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/adi-polst/adi-polst.wasm` |
-| SHA-256 | `a06975d28a33e2395b8e606796206d40d173ab8f4d5e503a09956486ca2c9658` |
-| Module size | `2,370,714` B (`1,717,583` B brotli) |
+| SHA-256 | `f2f816013dd4f64762ac725686a89b45bcda1677ae4052e2df5e870b597964b3` |
+| Module size | `2,372,357` B (`1,718,142` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | `1,024` pages (`64` MiB) |
+| Declared max memory | unbounded |
 | Canonical | `false` |
 | FHIR version / Bundle type | `4.0.1` / `document` |
 | ABI | `0.2` (codec version `3.0.0`) |
@@ -56,11 +56,11 @@ Five sample records live in [`examples/`](./examples/):
 <!-- gen:sizes:adi-polst -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `pacio-adi-pmo-hybrid-shl` | 7 | 5,730 | 1,568 | Version 29-L | 424 | 459 | 12.5× | Version 15-L / Version 17-M |
-| `dnr-comfort-polst` | 19 | 18,098 | 3,178 | > Version 40 | 687 | 722 | 25.1× | Version 19-L / Version 22-M |
-| `selective-treatment-polst` | 13 | 11,136 | 2,283 | Version 36-L | 400 | 435 | 25.6× | Version 15-L / Version 17-M |
-| `full-code-advance-directive` | 17 | 15,209 | 2,722 | Version 39-L | 465 | 500 | 30.4× | Version 16-L / Version 18-M |
-| `minimal-proxy-only` | 4 | 3,444 | 1,006 | Version 23-L | 151 | 186 | 18.5× | Version 9-L / Version 11-M |
+| `pacio-adi-pmo-hybrid-shl` | 7 | 5,984 | 1,705 | Version 31-L | 424 | 459 | 13.0× | Version 15-L / Version 17-M |
+| `dnr-comfort-polst` | 19 | 18,310 | 3,309 | > Version 40 | 687 | 722 | 25.4× | Version 19-L / Version 22-M |
+| `selective-treatment-polst` | 13 | 11,147 | 2,285 | Version 36-L | 400 | 435 | 25.6× | Version 15-L / Version 17-M |
+| `full-code-advance-directive` | 17 | 15,220 | 2,723 | Version 39-L | 465 | 500 | 30.4× | Version 16-L / Version 18-M |
+| `minimal-proxy-only` | 4 | 3,455 | 1,009 | Version 23-L | 151 | 186 | 18.6× | Version 9-L / Version 11-M |
 <!-- /gen -->
 
 ## Build & Test

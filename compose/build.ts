@@ -28,7 +28,7 @@ import {
 import { buildDemoIssuer, DEMO_ISSUER, DEMO_ISSUER_URL, type DemoIssuerBundle } from "../site/demo-issuer.ts";
 import { kidPrefix8 } from "../src/auth.ts";
 import { pack, packInnerBody, parse } from "../src/card.ts";
-import { encodeCodec, hex, sha256 } from "../src/host.ts";
+import { encodeCodec, FHIR_GENERIC_CODEC_ID, hex, sha256 } from "../src/host.ts";
 
 const root = import.meta.dir;
 const repo = `${root}/..`;
@@ -198,6 +198,8 @@ export async function buildCompose(ctx?: ComposeBuildContext): Promise<void> {
   await mkdir(`${root}/src/generated`, { recursive: true });
 
   // 1. Baseline codec (fhir-generic) presets (all 6 examples from tools/codec-catalog.ts)
+  const registry = JSON.parse(readFileSync(`${repo}/registry.json`, "utf8")).codecs as { id: number; name: string }[];
+  const fhirGenericId = registry.find((c) => c.name === "fhir-generic")?.id ?? FHIR_GENERIC_CODEC_ID;
   const fhirGenericWasm = new Uint8Array(readFileSync(`${repo}/codecs/fhir-generic/fhir-generic.wasm`));
   const fhirGenericMod = await WebAssembly.compile(fhirGenericWasm);
   const fhirGenericWasmSha256Hex = hex(await sha256(fhirGenericWasm));
@@ -327,7 +329,7 @@ export async function buildCompose(ctx?: ComposeBuildContext): Promise<void> {
       const fullJsonBytes = Buffer.byteLength(JSON.stringify(fullBundle), "utf8");
       const fullEntries = Array.isArray(fullBundle.entry) ? fullBundle.entry.length : 0;
       const encRemote = (await encodeCodec(fhirGenericMod, { bundle: prepareBundle(fullBundle).bundle })).bytes;
-      const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
+      const remoteInner = packInnerBody({ codec: { id: fhirGenericId }, input: encRemote });
       return {
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "fhir-generic",
@@ -341,7 +343,7 @@ export async function buildCompose(ctx?: ComposeBuildContext): Promise<void> {
       const fullJsonBytes = Buffer.byteLength(mikkoRawText, "utf8");
       const fullEntries = Array.isArray(mikkoBundle.entry) ? mikkoBundle.entry.length : 0;
       const encRemote = (await encodeCodec(fhirGenericMod, { bundle: mikkoBundle })).bytes;
-      const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
+      const remoteInner = packInnerBody({ codec: { id: fhirGenericId }, input: encRemote });
       return {
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "fhir-generic",
@@ -392,7 +394,7 @@ export async function buildCompose(ctx?: ComposeBuildContext): Promise<void> {
       const fullJsonBytes = Buffer.byteLength(rawText, "utf8");
       const fullEntries = Array.isArray(bundle.entry) ? bundle.entry.length : 0;
       const encRemote = (await encodeCodec(fhirGenericMod, { bundle })).bytes;
-      const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
+      const remoteInner = packInnerBody({ codec: { id: fhirGenericId }, input: encRemote });
       return {
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "fhir-generic",
@@ -472,6 +474,7 @@ export async function buildCompose(ctx?: ComposeBuildContext): Promise<void> {
       `  targetEntries: number;\n` +
       `  targetFhirBytes: number;\n` +
       `}\n\n` +
+      `export const FHIR_GENERIC_CODEC_ID = ${fhirGenericId};\n` +
       `export const FHIR_GENERIC_WASM_SHA256 = ${JSON.stringify(fhirGenericWasmSha256Hex)};\n\n` +
       `export const GENERIC_PRESETS: GenericPreset[] = ${JSON.stringify(genericPresets, null, 1)};\n\n` +
       `export const DOMAIN_PRESETS: DomainPreset[] = ${JSON.stringify(domainPresets, null, 1)};\n\n` +

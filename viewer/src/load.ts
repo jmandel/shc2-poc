@@ -29,7 +29,9 @@ import {
 import { cardBytesFromText, digitsToBytes, SCHEME } from "../../src/transport.ts";
 import type { Card, ParsedEnvelope } from "../../src/card.ts";
 import {
+  canDecodeWithoutWasm,
   CodecError,
+  decodeRawJsonFastPath,
   hex,
   LIMITS,
   runCodec,
@@ -382,8 +384,28 @@ function codecFailure(name: string, e: unknown): string {
  */
 export async function decodeInnerCard(
   card: Card,
-  opts: { fetchFn: typeof fetch; hasCustomFetch: boolean; useWorker?: boolean; maxInputBytes?: number },
+  opts: { fetchFn: typeof fetch; hasCustomFetch: boolean; useWorker?: boolean; maxInputBytes?: number; forceWasm?: boolean },
 ): Promise<DecodedInnerCard> {
+  const maxInputBytes = opts.maxInputBytes ?? LIMITS.inputBytes;
+
+  // Zero-WASM O(1) streaming pass-through fast-path for registered codec id: 1 (`raw-json`).
+  if (!opts.forceWasm && canDecodeWithoutWasm(card.codec)) {
+    const codec = CODECS.find((c) => "id" in card.codec && c.id === card.codec.id);
+    const fallbackName = codec?.name ?? "raw-json";
+    try {
+      const run = decodeRawJsonFastPath(card.input, { maxInputBytes });
+      return {
+        run,
+        codecId: codec?.id ?? 1,
+        codecName: run.info?.name ?? fallbackName,
+        codecSha256: codec?.sha256 ?? "",
+      };
+    } catch (e) {
+      const isRefusal = e instanceof CodecError && (e.status === "HOST" || e.status === "LIMIT");
+      throw new CardError(codecFailure(fallbackName, e), undefined, isRefusal);
+    }
+  }
+
   let codecId: number | null;
   let fallbackCodecName: string;
   let codecSha256: string;
@@ -449,7 +471,6 @@ export async function decodeInnerCard(
     }
   }
 
-  const maxInputBytes = opts.maxInputBytes ?? LIMITS.inputBytes;
   const useWorker = opts.useWorker ?? typeof Worker !== "undefined";
   let run: CodecRun;
   try {

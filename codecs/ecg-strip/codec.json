@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/ecg-strip/ecg-strip.wasm",
-  "sha256": "68d7dc7becb324720cfa4ad6197839a9237f5688f1c124441eccf3a266429ca7",
-  "wasmBytes": 2346876,
-  "brotliBytes": 1707956,
+  "sha256": "9ffcfc7ced231b8ab81957cd95717aa86d41273560a57a144999a984f56eb937",
+  "wasmBytes": 2348581,
+  "brotliBytes": 1709910,
   "exports": [
     "memory",
     "shc_alloc",
@@ -18,7 +18,7 @@
   "fhirVersion": "4.0.1",
   "bundleType": "collection",
   "hasEncode": true,
-  "preserveOriginalIds": false,
+  "preserveOriginalIds": true,
   "shcInfo": {
     "abi": "0.2",
     "name": "ecg-strip",
@@ -26,6 +26,7 @@
     "fhirVersion": "4.0.1",
     "bundleType": "collection",
     "canonical": false,
+    "preserveOriginalIds": true,
     "hasEncode": true
   },
   "sampleCount": 9

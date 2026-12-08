@@ -32,6 +32,7 @@ import {
   ALL_CODECS,
   EXTENSION_SPECS,
   FHIR_GENERIC_EXAMPLES,
+  RAW_JSON_EXAMPLES,
   REPO_ROOT,
   type CodecManifest,
   type CodecName,
@@ -100,6 +101,7 @@ export function loadRegistryEntries(root: string = REPO_ROOT): RegistryEntry[] {
 }
 
 function sampleCountFor(name: CodecName): number {
+  if (name === "raw-json") return RAW_JSON_EXAMPLES.length;
   if (name === "fhir-generic") return FHIR_GENERIC_SAMPLES.length;
   if (name === "cycle-log") return CYCLE_LOG_SAMPLES.length;
   const ext = EXTENSION_SPECS.find((e) => e.name === name);
@@ -223,6 +225,39 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
     });
   }
 
+  // 1a. raw-json (registered id: 1, eternal zero-dependency UTF-8 JSON pass-through)
+  const rjId = regByName.get("raw-json")!.id;
+  const rjWasm = new Uint8Array(readFileSync(join(root, "codecs/raw-json/raw-json.wasm")));
+  const rjMod = await WebAssembly.compile(rjWasm);
+  const rjSamples: DomainSampleMeasurement[] = [];
+  for (const s of RAW_JSON_EXAMPLES) {
+    const rawText = readFileSync(join(root, s.file), "utf8");
+    const enc = await encodeCodec(rjMod, rawText);
+    const card = pack({ codec: { id: rjId }, input: enc.bytes });
+    const { bytes: decBytes, decodeMs } = await benchmarkDecode(rjMod, enc.bytes, 5);
+    const parsed = parseDecodedOutput(decUtf8.decode(decBytes), { preserveOriginalIds: true });
+    const entries = Array.isArray(parsed.bundle?.entry) ? parsed.bundle.entry.length : 0;
+    const deflateBytes = Bun.deflateSync(asBufferSource(decBytes), { level: 9 }).length;
+    const { fhirGenericBytes, fhirGenericQrL } = await measureFhirGenericBaseline(parsed);
+    rjSamples.push({
+      name: s.name,
+      title: s.title,
+      file: s.file,
+      payloadBytes: enc.bytes.length,
+      cardBytes: card.length,
+      qrL: qrVersionForBytes(card.length, { ecLevel: "L" }),
+      qrM: qrVersionForBytes(card.length, { ecLevel: "M" }),
+      fhirBytes: decBytes.length,
+      entries,
+      deflateBytes,
+      deflateQrL: qrVersionForBytes(deflateBytes, { ecLevel: "L" }),
+      fhirGenericBytes,
+      fhirGenericQrL,
+      ratio: Number((decBytes.length / card.length).toFixed(1)),
+      decodeMs,
+    });
+  }
+
   // 2. cycle-log (20 samples, hash-addressed: 0x00 || sha256(wasm))
   const clWasm = new Uint8Array(readFileSync(join(root, "codecs/cycle-log/cycle-log.wasm")));
   const clSha256 = await sha256(clWasm);
@@ -257,7 +292,7 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
 
   // 3. Remaining 13 hash-addressed domain codecs
   const extResults = {} as Record<
-    Exclude<CodecName, "fhir-generic" | "cycle-log">,
+    Exclude<CodecName, "raw-json" | "fhir-generic" | "cycle-log">,
     { samples: DomainSampleMeasurement[] }
   >;
   for (const spec of EXTENSION_SPECS) {
@@ -292,7 +327,7 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
         decodeMs,
       });
     }
-    extResults[spec.name as Exclude<CodecName, "fhir-generic" | "cycle-log">] = { samples };
+    extResults[spec.name as Exclude<CodecName, "raw-json" | "fhir-generic" | "cycle-log">] = { samples };
   }
 
   // 4. All 7 demo issuer cards
@@ -315,6 +350,7 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
   return {
     qrForm: "viewer",
     codecs: {
+      "raw-json": { samples: rjSamples },
       "fhir-generic": { samples: fgSamples },
       "cycle-log": { samples: clSamples },
       ...extResults,

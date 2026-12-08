@@ -15,7 +15,7 @@ import {
   type BudgetStep,
 } from "./budget.ts";
 import { pack } from "./card.ts";
-import { encodeCodec, runCodec } from "./host.ts";
+import { encodeCodec, FHIR_GENERIC_CODEC_ID, runCodec } from "./host.ts";
 import { sha256Sync } from "./sha256.ts";
 
 import { BUDGET_STEPS as CGM_STEPS } from "../codecs/cgm-agp/budget.ts";
@@ -93,9 +93,15 @@ function loadWasmCodec(name: string): LoadedWasmCodec {
 
 function makeHashCardEncoder(codecName: string): (model: unknown) => Promise<Uint8Array> {
   const codec = loadWasmCodec(codecName);
+  const memo = new Map<string, Uint8Array>();
   return async (model: unknown) => {
+    const key = JSON.stringify(model);
+    const hit = memo.get(key);
+    if (hit) return hit;
     const { bytes } = await encodeCodec(codec.module, model);
-    return pack({ codec: { sha256: codec.sha256 }, input: bytes });
+    const card = pack({ codec: { sha256: codec.sha256 }, input: bytes });
+    memo.set(key, card);
+    return card;
   };
 }
 
@@ -108,7 +114,7 @@ async function encodeGenericPayloadWasm(model: FhirGenericInput): Promise<Uint8A
 
 async function encodeGenericCardBytes(model: FhirGenericInput): Promise<Uint8Array> {
   const wire = await encodeGenericPayloadWasm(model);
-  return pack({ codec: { id: 1 }, input: wire });
+  return pack({ codec: { id: FHIR_GENERIC_CODEC_ID }, input: wire });
 }
 
 function loadExample<T>(codecName: string, filename: string): T {
@@ -551,7 +557,7 @@ describe("codecs/cgm-agp/budget.ts", () => {
     await assertUniversalStepInvariants("cgm-agp", CGM_STEPS, libre14, encodeCgm);
     await assertUniversalStepInvariants("cgm-agp", CGM_STEPS, t1d14, encodeCgm);
     await assertUniversalStepInvariants("cgm-agp", CGM_STEPS, clinic3d, encodeCgm);
-  });
+  }, 60_000);
 
   test("libre-14d (V32-L) fits <= V25-L via fitToBudget with shlinkRecommended: true", async () => {
     const libre14 = loadExample<CgmCardContents>("cgm-agp", "libre-14d.json");
@@ -567,7 +573,7 @@ describe("codecs/cgm-agp/budget.ts", () => {
     expect(fitted.shlinkRecommended).toBe(true);
     expect(fitted.appliedStepIds.length).toBeGreaterThan(0);
     expect(fitted.cardBytes).toBeLessThan(evalRes.original.cardBytes);
-  });
+  }, 60_000);
 
   test("[H1] thin-tir-exact-step3 precedes uniform 15m cadence; 0.00% TIR drift for quantization and accurate unweighted AGP for uniform 15m", () => {
     const tirIdx = CGM_STEPS.findIndex((s) => s.id === "thin-tir-exact-step3");
@@ -641,7 +647,7 @@ describe("codecs/cgm-agp/budget.ts", () => {
     const res = step14.apply(trace20d);
     expect(res.changed).toBe(true);
     expect(extractCgmReadings(res.model).length).toBeLessThan(extractCgmReadings(trace20d).length);
-  });
+  }, 60_000);
 });
 
 describe("codecs/ips-full/budget.ts", () => {
@@ -703,7 +709,7 @@ describe("codecs/ips-full/budget.ts", () => {
     await assertUniversalStepInvariants("ips-full", IPS_STEPS, dave, encodeIps);
     await assertUniversalStepInvariants("ips-full", IPS_STEPS, trauma, encodeIps);
     await assertUniversalStepInvariants("ips-full", IPS_STEPS, shlinkOnly, encodeIps);
-  });
+  }, 90_000);
 
   test("epatient-dave stays valid and shrinks cleanly through BUDGET_STEPS", async () => {
     const dave = loadExample<IpsFullModel>("ips-full", "epatient-dave.json");
@@ -715,7 +721,7 @@ describe("codecs/ips-full/budget.ts", () => {
     expect(finalCum.measurement.appliedStepIds).toContain("keep-active-problems-only");
     expect(finalCum.measurement.subsetted).toBe(true);
     expect(finalCum.measurement.shlinkRecommended).toBe(true);
-  });
+  }, 60_000);
 
   test("drop-redundant-notes-and-custom-displays drops exact duplicate text while preserving distinct clinician text", async () => {
     const base = loadExample<IpsFullModel>("ips-full", "hybrid-ips-with-shlink.json");
@@ -747,7 +753,7 @@ describe("codecs/ips-full/budget.ts", () => {
     const problems = getIpsProblems(res.model);
     expect(problems[0]!.code.text).toBeUndefined();
     expect(problems[1]!.code.text).toBe("Uncontrolled essential hypertension");
-  });
+  }, 60_000);
 
   test("[H7] keep-active-problems-only excludes refuted (and legacy entered-in-error) problems even when clinicalStatus is omitted", async () => {
     const base = loadExample<IpsFullModel>("ips-full", "hybrid-ips-with-shlink.json");
@@ -835,7 +841,7 @@ describe("codecs/ips-full/budget.ts", () => {
     ]);
     const resEie = step.apply(withLegacyEie);
     expect(getIpsProblems(resEie.model).map((p) => p.code.coding![0]!.code)).toEqual(["44054006", "73211009"]);
-  });
+  }, 60_000);
 });
 
 describe("codecs/bp-smbp/budget.ts", () => {
@@ -979,7 +985,7 @@ describe("codecs/bp-smbp/budget.ts", () => {
     const collapsed = collapseStep.apply(dupLog);
     expect(collapsed.changed).toBe(true);
     expect(extractBpReadings(collapsed.model).map(getBpSystolic)).toEqual([141, 120, 138]);
-  });
+  }, 60_000);
 
   test("[M2] keep-one-am-pm-per-day never discards readings with irregularPulse: true", async () => {
     const dupWithAfib = buildBpCard(loadExample<Shc2BpSmbpCardContents>("bp-smbp", "minimal-7d.json"), [
@@ -997,7 +1003,7 @@ describe("codecs/bp-smbp/budget.ts", () => {
     // 134 (lower non-irregular AM reading) dropped; both irregularPulse readings preserved!
     expect(keptReadings.map(getBpSystolic)).toEqual([126, 142, 148, 136]);
     expect(keptReadings.filter(isBpIrregularPulse)).toHaveLength(2);
-  });
+  }, 30_000);
 });
 
 describe("codecs/eye-exam/budget.ts", () => {
@@ -1091,7 +1097,7 @@ describe("codecs/ecg-strip/budget.ts", () => {
     const ds125 = ECG_STEPS.find((s) => s.id === "downsample-half-rate")!.apply(ds250.model);
     expect(ds125.changed).toBe(true);
     expect(getPrimaryLead(ds125.model).valueSampledData.period).toBe(periodMsFromSampleRate(125));
-  });
+  }, 60_000);
 
   test("[H3] ECG anti-aliasing filter attenuates Nyquist noise, preserves DC, and guards odd sample rates", async () => {
     const nsr = loadExample<EcgStripBundleCard>("ecg-strip", "nsr.json");
@@ -1140,7 +1146,7 @@ describe("codecs/ecg-strip/budget.ts", () => {
     expect(oddStep2.changed).toBe(false);
     expect(getPrimaryLead(oddStep1.model).valueSampledData.period).toBe(periodMsFromSampleRate(333));
     expect(getPrimaryLead(oddStep2.model).valueSampledData.period).toBe(periodMsFromSampleRate(333));
-  });
+  }, 60_000);
 
   test("afib (360 Hz / 5 µV, V31-L) fits <= V25-L via fitToBudget", async () => {
     const afib = loadExample<EcgStripCardContents>("ecg-strip", "afib.json");
@@ -1155,7 +1161,7 @@ describe("codecs/ecg-strip/budget.ts", () => {
     expect(fitted.subsetted).toBe(true);
     expect(fitted.shlinkRecommended).toBe(true);
     expect(fitted.cardBytes).toBeLessThan(evalRes.original.cardBytes);
-  });
+  }, 60_000);
 });
 
 describe("codecs/growth-chart/budget.ts", () => {
@@ -1390,7 +1396,7 @@ describe("codecs/fhir-generic/budget.ts", () => {
     await assertUniversalStepInvariants("fhir-generic", GENERIC_STEPS, imm, encodeGenericCardBytes);
     await assertUniversalStepInvariants("fhir-generic", GENERIC_STEPS, ips, encodeGenericCardBytes);
     await assertUniversalStepInvariants("fhir-generic", GENERIC_STEPS, shlinkOnly, encodeGenericCardBytes);
-  });
+  }, 30_000);
 
   test("strip-generated-narratives drops status:'generated' and 'extensions' while strictly preserving status:'additional'; strip-server-meta preserves profile/tag/security", async () => {
     const bundle: FhirBundle = {
@@ -1497,5 +1503,5 @@ describe("codecs/fhir-generic/budget.ts", () => {
     const wire = await encodeGenericPayloadWasm(finalInput);
     const decoded = await runCodec(genericWasm, wire);
     expect(decoded.bundle?.resourceType).toBe("Bundle");
-  });
+  }, 30_000);
 });

@@ -20,8 +20,8 @@
     },
     {
       "name": "link-text-fhir-generic-shlink-only",
-      "linkText": "https://lab.smarthealth.cards/#shc2:/b/AQL8Dc2hsLmV4YW1wbGUub3JnL20vOWY4ZTdkNmM1YjRhMzIxMHRlc3Qtc2hsaW5rcy0zMi1ieXRlLWtleS12YWx1ZS0w8BY98MDlFBhdGllbnQgU3VtbWFyeSBMaW5rfVA",
-      "cardHex": "0102fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bce598e194dd90d98cd588d184ccc8c4c1d195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c058f7c3039450617469656e742053756d6d617279204c696e6b7d50",
+      "linkText": "https://lab.smarthealth.cards/#shc2:/b/AoD8Dc2hsLmV4YW1wbGUub3JnL20vOWY4ZTdkNmM1YjRhMzIxMHRlc3Qtc2hsaW5rcy0zMi1ieXRlLWtleS12YWx1ZS0w8BY98MDlFBhdGllbnQgU3VtbWFyeSBMaW5rSu8",
+      "cardHex": "0280fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bce598e194dd90d98cd588d184ccc8c4c1d195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c058f7c3039450617469656e742053756d6d617279204c696e6b4aef",
       "expectedAuthKind": "none",
       "expectedShlink": {
         "url": "https://shl.example.org/m/9f8e7d6c5b4a3210",

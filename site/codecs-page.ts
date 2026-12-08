@@ -304,7 +304,9 @@ export function codecsDirectoryPage(opts: {
     const manifest = loadCodecManifest(c.name);
     const ms = getMeasuredSamples(measurements, c.name);
     const fgFeatured =
-      fhirGenericSamples.find((s) => s.name === "childhood-immunizations-2020") ?? fhirGenericSamples[0];
+      c.name === "fhir-generic"
+        ? (fhirGenericSamples.find((s) => s.name === "childhood-immunizations-2020") ?? fhirGenericSamples[0])
+        : undefined;
     const fgFeaturedSigned = fgFeatured ? signedSamples?.[`${c.name}/${fgFeatured.name}`] : undefined;
     const minCard = ms.length ? Math.min(...ms.map((s) => s.cardBytes)) : null;
     const maxCard = ms.length ? Math.max(...ms.map((s) => s.cardBytes)) : null;
@@ -312,10 +314,20 @@ export function codecsDirectoryPage(opts: {
     return {
       idAttr: `codec-${c.id}`,
       name: c.name,
-      title: c.name === "fhir-generic" ? "Universal FHIR Bundle" : c.name,
+      title:
+        c.name === "raw-json"
+          ? "Eternal Raw JSON Pass-Through"
+          : c.name === "fhir-generic"
+            ? "Universal FHIR Bundle"
+            : c.name,
       addressBadgeHtml: `<span class="tag">Registry ID ${c.id} · <code>${idHex}</code></span>`,
       addressCellHtml: `ID ${c.id} (<code>${idHex}</code>)`,
-      paradigm: c.name === "fhir-generic" ? "Zstd + FHIR dictionary" : "Registered baseline",
+      paradigm:
+        c.name === "raw-json"
+          ? "Verbatim UTF-8 JSON (O(1) RAM)"
+          : c.name === "fhir-generic"
+            ? "Pure-Spec Tier-1 engine"
+            : "Registered baseline",
       fhirVersion: manifest?.fhirVersion ?? "4.0.1",
       summary: c.summary,
       wasmBytes: c.bytes,
@@ -416,12 +428,12 @@ export function codecsDirectoryPage(opts: {
   const body = `<div class="pagehead">
 <p class="eyebrow">SMART Health Cards Lab · Codec Directory</p>
 <h1>${PAGE_NAMES.codecs}</h1>
-<p class="lede">Sandboxed WebAssembly codecs that pack clinical records into scannable QR cards and expand them back into standard FHIR Bundles. Start with <code>fhir-generic</code> (registry ID 1) for any FHIR R4–R6 Bundle, or pick one of the ${domainCount} domain codecs below when you need maximum QR compression.</p>
+<p class="lede">Sandboxed WebAssembly codecs that pack clinical records into scannable QR cards and expand them back into standard FHIR Bundles. Start with <code>raw-json</code> (registry ID 1, zero-dependency UTF-8 pass-through) or <code>fhir-generic</code> (registry ID 2) for any FHIR R4–R6 Bundle, or pick one of the ${domainCount} domain codecs below when you need maximum QR compression.</p>
 <p class="prose">${esc(note)} The machine-readable registry lives at <a href="../registry.json"><code>registry.json</code></a> with mandatory SHA-256 pins (<a href="../spec/registry/">registry specification</a>). Specialty domain codecs are referenced directly by their module SHA-256 hash.</p>
 </div>
 
 <section id="directory">
-<h2>Registered baseline codec (${published.length})</h2>
+<h2>Registered baseline codecs (${published.length})</h2>
 <div class="card-grid">${cards}</div>
 </section>
 
@@ -615,6 +627,86 @@ ${readmeHtml}
   return page({
     title: `${ext.name} (${ext.title}): SMART Health Cards Lab`,
     description: ext.summary,
+    current: "codecs",
+    root: "../../",
+    body,
+    mainClass: "docpage",
+  });
+}
+
+/** The raw-json eternal pass-through codec hub (/codecs/raw-json/). */
+export async function rawJsonHubPage(opts: {
+  codec: PublishedCodecEntry;
+  readmeHtml: string;
+  sampleCardRaw: Uint8Array;
+  sampleJsonBytes: number;
+}): Promise<string> {
+  const { codec, readmeHtml, sampleCardRaw, sampleJsonBytes } = opts;
+  const manifest = loadCodecManifest("raw-json");
+  const idHex = `0x${codec.id.toString(16).padStart(2, "0")}`;
+  const wasmKiB = (codec.bytes / 1024).toFixed(1);
+  const brotliKiB = manifest ? (manifest.brotliBytes / 1024).toFixed(1) : "—";
+  const viewerHash = toLinkText(sampleCardRaw, "#");
+
+  const body = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">${PAGE_NAMES.codecs}</a></li><li aria-current="page">raw-json</li></ol></nav>
+${codecTabs({ name: "raw-json", active: "overview", base: "" })}
+
+<div class="pagehead">
+<div class="codec-head-tags">
+<span class="tag">Registry ID ${codec.id} · <code>${idHex}</code></span>
+<span class="tag">Multi-FHIR-version (R4/R4B/R5/R6)</span>
+<span class="tag">Eternal zero-dependency pass-through</span>
+<span class="tag">Zero-WASM O(1) fast-path</span>
+</div>
+<h1>Eternal Raw JSON Pass-Through (raw-json)</h1>
+<p class="lede">${esc(codec.summary)}</p>
+<div class="kpi-strip">
+<div class="kpi-tile"><span class="k">WASM size</span><span class="v" title="${num.format(codec.bytes)} bytes">${wasmKiB} KiB</span><span class="d">${brotliKiB} KiB brotli · <a href="../${codec.id}.wasm" download="raw-json.wasm">codecs/${codec.id}.wasm</a></span></div>
+<div class="kpi-tile"><span class="k">Extra RAM</span><span class="v">O(1)</span><span class="d">0 heap allocs · 0 copies</span></div>
+<div class="kpi-tile"><span class="k">Supported FHIR</span><span class="v">Any (R4–R6)</span><span class="d">median decode ${medianMs("raw-json")}</span></div>
+<div class="kpi-tile"><span class="k">Framing</span><span class="v">0 header B</span><span class="d">verbatim UTF-8 JSON</span></div>
+</div>
+<p class="actions">
+<a class="button primary" href="../../view/${viewerHash}">Open minimal sample in Viewer</a>
+<a class="button" href="format/">Wire format</a>
+<a class="button" href="mapping/">FHIR mapping</a>
+</p>
+<dl class="facts">
+<div><dt>Registry ID</dt><dd>${codec.id}, written in a card as the single byte <code>${codec.id.toString(16).padStart(2, "0")}</code></dd></div>
+<div><dt>SHA-256</dt><dd><code>${codec.sha256}</code> (<a href="../sha256/${codec.sha256}.wasm" download="raw-json.wasm">download by hash</a>)</dd></div>
+<div><dt>WASM exports</dt><dd>${(manifest?.exports ?? ["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"]).map((e) => `<code>${esc(e)}</code>`).join(", ")} (0 host imports, 0 floats, host-policy bounded memory)</dd></div>
+<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a> · <a href="format/"><code>FORMAT.md</code></a> · <a href="mapping/"><code>MAPPING.md</code></a> · <a href="../${codec.id}.wasm" download="raw-json.wasm"><code>codecs/${codec.id}.wasm</code></a> · <a href="${REPO}/tree/main/codecs/raw-json">Source on GitHub</a></dd></div>
+</dl>
+</div>
+
+<section id="samples">
+<h2>Sample record</h2>
+<div class="tablewrap" tabindex="0" role="region" aria-label="raw-json sample record">
+<table class="samplefiles">
+<thead><tr><th>Record</th><th class="n">Card bytes</th><th class="n">FHIR JSON</th><th>Downloads</th></tr></thead>
+<tbody>
+<tr>
+<th scope="row"><a href="../../view/${viewerHash}">minimal</a><span class="note" style="display:block;font-weight:400">Minimal FHIR R4 Patient Bundle (verbatim UTF-8 JSON)</span></th>
+<td class="n">${num.format(sampleCardRaw.length)} B</td>
+<td class="n">${num.format(sampleJsonBytes)} B</td>
+<td><a href="examples/minimal.card.json">FHIR JSON</a> · <a href="examples/minimal.card.txt">QR text</a></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section id="overview">
+<h2>Codec notes</h2>
+<p class="meta">Rendered from <a href="${REPO}/blob/main/codecs/raw-json/README.md"><code>codecs/raw-json/README.md</code></a>. For normative details see <a href="format/">Wire format</a> and <a href="mapping/">FHIR mapping</a>.</p>
+<article class="doc-body" data-source="markdown">
+${readmeHtml}
+</article>
+</section>`;
+
+  return page({
+    title: "raw-json codec: SMART Health Cards Lab",
+    description: `Hub for raw-json (registry id ${codec.id}): eternal zero-dependency UTF-8 JSON pass-through codec for any FHIR R4–R6 Bundle or SMART Health Link.`,
     current: "codecs",
     root: "../../",
     body,
