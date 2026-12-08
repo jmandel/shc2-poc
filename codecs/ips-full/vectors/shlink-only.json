@@ -1,10 +1,10 @@
 {
   "name": "shlink-only",
-  "description": "Link-only card (header 0x14) encoded with encode_shlink_pooled (URL/label in Deflate32k string pool, raw 32-byte key in structured bitstream).",
+  "description": "Link-only card (header 0x80: has_shlink=1, 0 trailing bytes) using shc2-codec-kit bit-packed SHLink.",
   "codec": "ips-full",
   "expectedAuthKind": "none",
-  "cardHex": "00100bf171cbf75a5382de8f47376ca6ce657193b3753f4ac47b883e099d8f9a8a14a2038614f2f1b5c02a2ddbb2c2a8cca4c0a2d0b0c83ccf34d7181e24b0c10d70060700ba32b9ba16b9b43634b735b996999916b13cba3296b5b2bc96bb30b63ab29698780d9dbd9068e434",
-  "inputHex": "14a2038614f2f1b5c02a2ddbb2c2a8cca4c0a2d0b0c83ccf34d7181e24b0c10d70060700ba32b9ba16b9b43634b735b996999916b13cba3296b5b2bc96bb30b63ab29698780d9dbd9068",
+  "cardHex": "00fc2d9a6a1d2ca8c1771212c9526d81b4f1b0f80194cad4e12babb18760da2e1280fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bdace5e0c9d8d1c0e1c4c5c8ddb8d5b4cdd195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c06cedec835450617469656e742053756d6d617279204c696e6b4c78",
+  "inputHex": "80fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bdace5e0c9d8d1c0e1c4c5c8ddb8d5b4cdd195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c06cedec835450617469656e742053756d6d617279204c696e6b",
   "expectedShlink": {
     "url": "https://shl.example.org/m/k9x2v4p8q1r7n5m3",
     "key": "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA",

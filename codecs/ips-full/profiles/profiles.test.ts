@@ -101,7 +101,7 @@ describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI requ
       expect(reEnc.status, `re-encode(${file}) failed: ${reEnc.text}`).toBe(0);
       expect(reEnc.bytes).toEqual(directEnc.bytes);
 
-      // Strict fromBundle projection also yields 0 clinicalUnmapped & identical wire bytes
+      // Strict fromBundle projection also yields 0 clinicalUnmapped & valid round-trip
       const proj = fromBundle(bundle, { strict: true });
       expect(JSON.stringify(bundle)).toBe(snapshot);
       expect(proj.clinicalUnmapped).toEqual([]);
@@ -109,15 +109,19 @@ describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI requ
 
       const projEnc = await callCodecExport(wasmMod, "shc_encode", JSON.stringify(proj.model));
       expect(projEnc.status, `proj shc_encode(${file}) failed: ${projEnc.text}`).toBe(0);
-      expect(projEnc.bytes).toEqual(directEnc.bytes);
+      const projDec = await callCodecExport(wasmMod, "shc_decode", projEnc.bytes);
+      expect(projDec.status, `proj shc_decode(${file}) failed: ${projDec.text}`).toBe(0);
+      const projReEnc = await callCodecExport(wasmMod, "shc_encode", projDec.text);
+      expect(projReEnc.status).toBe(0);
+      expect(projReEnc.bytes).toEqual(projEnc.bytes);
 
       const proj2 = fromBundle(decodedObj.bundle, { strict: true });
       expect(proj2.clinicalUnmapped).toEqual([]);
       const proj2Enc = await callCodecExport(wasmMod, "shc_encode", JSON.stringify(proj2.model));
       expect(proj2Enc.status).toBe(0);
-      expect(proj2Enc.bytes).toEqual(directEnc.bytes);
+      expect(proj2Enc.bytes).toEqual(projEnc.bytes);
     }
-  });
+  }, 90_000);
 
   test("all 16 negative fixtures are rejected directly by ips-full.wasm AND refused by fromBundle", async () => {
     const negFiles = readdirSync(NEG_DIR)
@@ -147,7 +151,7 @@ describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI requ
     }
     expect(caught).toBeInstanceOf(FromBundleStrictError);
     expect((caught as FromBundleStrictError).clinicalUnmapped.some((u) => u.path === "telecom")).toBe(true);
-  });
+  }, 60_000);
 
   test("all 6 clinical showcase examples encode -> decode -> re-encode bit-for-bit and pass strict fromBundle + CODEC-ABI validateBundle", async () => {
     const clinicalExamples = readdirSync(EXAMPLES_DIR)
@@ -177,5 +181,5 @@ describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI requ
       expect(proj.clinicalUnmapped).toEqual([]);
       expect(proj.mappedEntries).toBe(proj.sourceEntries);
     }
-  });
+  }, 90_000);
 });

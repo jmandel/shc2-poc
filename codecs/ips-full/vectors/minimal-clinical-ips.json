@@ -1,10 +1,10 @@
 {
   "name": "minimal-clinical-ips",
-  "description": "Clinical IPS document Bundle (header 0x18) exercising dual-coded SNOMED+ICD-10-CM, RxNorm, LOINC, UCUM TPK1 ordinal hydration, mandatory nilknown Allergies section, SHC2 closed profiles, and strict resource:N references.",
+  "description": "Clinical IPS document Bundle (v3 3-Hook shc2-fhir-engine) exercising dual-coded SNOMED+ICD-10-CM, RxNorm, LOINC, UCUM TPK2 ordinal hydration, mandatory nilknown Allergies section, SHC2 closed profiles, deterministic UUID v5 identifier folding, and strict resource:N references.",
   "codec": "ips-full",
   "expectedAuthKind": "none",
-  "cardHex": "00100bf171cbf75a5382de8f47376ca6ce657193b3753f4ac47b883e099d8f9a8a189af34b2fad0456edc030cc00fa1db2d114f5ee72507b06697d170012943953f1245200640109d0184554305784004121220193d00cc341083fee7e198820000100cafb",
-  "inputHex": "189af34b2fad0456edc030cc00fa1db2d114f5ee72507b06697d170012943953f1245200640109d0184554305784004121220193d00cc341083fee7e198820000100",
+  "cardHex": "00fc2d9a6a1d2ca8c1771212c9526d81b4f1b0f80194cad4e12babb18760da2e1209dc010000945f3dadca01673d389d90e281612032dfbdadd1ea33d223dbc094edf4fc9fee5471adae8edcba531f6a6faec45e8a00f702482407617a6e80098534804d86123d960f440b44209cf97408ee7faef1b8140da81f35581bc81cfc9ad86ed615f2dc95853b6d1df5cca1a928064f9b64a67370955cf78126d431c4025b595e81df2e6b9c9d88723658f696c4d9da4de93395fb31e3617437293f71b66ef6483110e13cee723baf19d1d009500a342dc800fa9b",
+  "inputHex": "09dc010000945f3dadca01673d389d90e281612032dfbdadd1ea33d223dbc094edf4fc9fee5471adae8edcba531f6a6faec45e8a00f702482407617a6e80098534804d86123d960f440b44209cf97408ee7faef1b8140da81f35581bc81cfc9ad86ed615f2dc95853b6d1df5cca1a928064f9b64a67370955cf78126d431c4025b595e81df2e6b9c9d88723658f696c4d9da4de93395fb31e3617437293f71b66ef6483110e13cee723baf19d1d009500a342dc800",
   "expectedEntries": 6,
   "expectedBundle": {
     "resourceType": "Bundle",
@@ -15,7 +15,7 @@
     },
     "identifier": {
       "system": "urn:ietf:rfc:3986",
-      "value": "urn:uuid:b0209715-7e75-527b-a5b6-7496f9e5edac"
+      "value": "urn:uuid:5a883d88-140b-5903-b913-dc1ab53d939f"
     },
     "type": "document",
     "timestamp": "2026-03-10T00:00:00Z",
@@ -218,7 +218,6 @@
           },
           "dosage": [
             {
-              "text": "twice daily",
               "doseAndRate": [
                 {
                   "doseQuantity": {
@@ -228,7 +227,8 @@
                     "code": "mg"
                   }
                 }
-              ]
+              ],
+              "text": "twice daily"
             }
           ]
         }

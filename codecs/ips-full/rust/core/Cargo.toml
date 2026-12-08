@@ -1,8 +1,9 @@
 [package]
 name = "ips_full_core"
-version = "1.0.0"
+version = "3.0.0"
 edition = "2021"
 
 [dependencies]
-shc2-codec-kit = { path = "../../../../crates/shc2-codec-kit", features = ["dict-32k"] }
-shc2-termpack = { path = "../../../../crates/shc2-termpack" }
+brotli = { version = "8.0.4", default-features = false, features = ["disallow_large_window_size"] }
+shc2-codec-kit = { path = "../../../../crates/shc2-codec-kit" }
+shc2-fhir-engine = { path = "../../../../crates/shc2-fhir-engine" }

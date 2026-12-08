@@ -2,11 +2,11 @@
   "vectors": [
     {
       "name": "summary-with-link",
-      "description": "Summary with link (header 0x1c: has_clinical=1, has_shlink=1) emitting { bundle, shlink }.",
+      "description": "Summary with link (has_shlink=1 + R4 schema-typed IPS bundle) emitting { bundle, shlink }.",
       "codec": "ips-full",
       "expectedAuthKind": "none",
-      "cardHex": "00100bf171cbf75a5382de8f47376ca6ce657193b3753f4ac47b883e099d8f9a8a1cbaf34b2fad0456edc030cc00fa1db2d114f5ee72507b06697d17306891cfbb05d681d996154665260516858645e679a6b9c6f030848d86804b040012943953f1245200640109d0184554305784004121220193d00cc341083fee7e19882000010ba32b9ba16b9b43634b735b996999916b13cba3296b5b2bc96bb30b63ab29698780d9dbd90680367d",
-      "inputHex": "1cbaf34b2fad0456edc030cc00fa1db2d114f5ee72507b06697d17306891cfbb05d681d996154665260516858645e679a6b9c6f030848d86804b040012943953f1245200640109d0184554305784004121220193d00cc341083fee7e19882000010ba32b9ba16b9b43634b735b996999916b13cba3296b5b2bc96bb30b63ab29698780d9dbd90680",
+      "cardHex": "00fc2d9a6a1d2ca8c1771212c9526d81b4f1b0f80194cad4e12babb18760da2e1289fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bdace5e0c9d8d1c0e1c4c5c8ddb8d5b4cdd195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c06cedec835450617469656e742053756d6d617279204c696e6bdc010000945f3dadca01673d389d90e281612032dfbdadd1ea33d223dbc094edf4fc9fee5471adae8edcba531f6a6faec45e8a00f702482407617a6e80098534804d86123d960f440b44209cf97408ee7faef1b8140da81f35581bc81cfc9ad86ed615f2dc95853b6d1df5cca1a928064f9b64a67370955cf78126d431c4025b595e81df2e6b9c9d88723658f696c4d9da4de93395fb31e3617437293f71b66ef6483110e13cee723baf19d1d009500a342dc800249f",
+      "inputHex": "89fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bdace5e0c9d8d1c0e1c4c5c8ddb8d5b4cdd195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c06cedec835450617469656e742053756d6d617279204c696e6bdc010000945f3dadca01673d389d90e281612032dfbdadd1ea33d223dbc094edf4fc9fee5471adae8edcba531f6a6faec45e8a00f702482407617a6e80098534804d86123d960f440b44209cf97408ee7faef1b8140da81f35581bc81cfc9ad86ed615f2dc95853b6d1df5cca1a928064f9b64a67370955cf78126d431c4025b595e81df2e6b9c9d88723658f696c4d9da4de93395fb31e3617437293f71b66ef6483110e13cee723baf19d1d009500a342dc800",
       "expectedEntries": 6,
       "expectedBundle": {
         "resourceType": "Bundle",
@@ -17,7 +17,7 @@
         },
         "identifier": {
           "system": "urn:ietf:rfc:3986",
-          "value": "urn:uuid:0f090f6d-9b5c-5226-888d-9f7f436048d6"
+          "value": "urn:uuid:94a5178d-84cf-5497-b89d-e9f3d1e925f7"
         },
         "type": "document",
         "timestamp": "2026-03-10T00:00:00Z",
@@ -220,7 +220,6 @@
               },
               "dosage": [
                 {
-                  "text": "twice daily",
                   "doseAndRate": [
                     {
                       "doseQuantity": {
@@ -230,7 +229,8 @@
                         "code": "mg"
                       }
                     }
-                  ]
+                  ],
+                  "text": "twice daily"
                 }
               ]
             }
@@ -374,38 +374,38 @@
       "expectedStatus": "MALFORMED"
     },
     {
-      "name": "reject-unsupported-version",
-      "description": "Wire version 2 (header 0x28) returns UNSUPPORTED.",
+      "name": "reject-unsupported-r6-schema",
+      "description": "FHIR R6 schema_ver slot (bits 0..1 = 0x03) returns UNSUPPORTED.",
       "codec": "ips-full",
-      "inputHex": "2800",
+      "inputHex": "0300",
       "expectedStatus": "UNSUPPORTED"
     },
     {
-      "name": "reject-reserved-header-bits",
-      "description": "Non-zero reserved bits in header byte (0x19) return UNSUPPORTED.",
+      "name": "reject-reserved-entropy-mode",
+      "description": "Reserved entropy_mode = 3 (0x0C) returns UNSUPPORTED.",
       "codec": "ips-full",
-      "inputHex": "1900",
+      "inputHex": "0d00",
       "expectedStatus": "UNSUPPORTED"
     },
     {
-      "name": "reject-neither-clinical-nor-shlink",
-      "description": "Header byte 0x10 sets neither has_clinical nor has_shlink -> MALFORMED.",
+      "name": "reject-schemaless-with-template-flag",
+      "description": "Schemaless (schema_ver = 0) with has_templates (0x10) returns MALFORMED.",
       "codec": "ips-full",
       "inputHex": "1000",
       "expectedStatus": "MALFORMED"
     },
     {
-      "name": "reject-reserved-strpool-mode",
-      "description": "String pool mode 3 (0b11, lead byte 0xc1) returns UNSUPPORTED.",
+      "name": "reject-empty-bundle-after-flags",
+      "description": "Header byte 0x01 with 0 trailing bundle bytes returns MALFORMED.",
       "codec": "ips-full",
-      "inputHex": "14c100",
-      "expectedStatus": "UNSUPPORTED"
+      "inputHex": "01",
+      "expectedStatus": "MALFORMED"
     },
     {
       "name": "reject-trailing-bytes",
-      "description": "Trailing byte after structured bitstream returns MALFORMED.",
+      "description": "Trailing garbage byte after SHLink-only payload (header 0x80) returns MALFORMED.",
       "codec": "ips-full",
-      "inputHex": "14a2038614f2f1b5c02a2ddbb2c2a8cca4c0a2d0b0c83ccf34d7181e24b0c10d70060700ba32b9ba16b9b43634b735b996999916b13cba3296b5b2bc96bb30b63ab29698780d9dbd906800",
+      "inputHex": "80fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bdace5e0c9d8d1c0e1c4c5c8ddb8d5b4cdd195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c06cedec835450617469656e742053756d6d617279204c696e6b00",
       "expectedStatus": "MALFORMED"
     }
   ]

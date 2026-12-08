@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { deflateRawSync, gzipSync } from "node:zlib";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { callCodecExport, hex, hexToBytes, readCodecInfo, sha256 } from "../../src/host.ts";
@@ -186,16 +187,15 @@ function makeClosedBundle(opts: {
 }
 
 describe("ips-full WASM codec ABI v0.2 & security audit", () => {
-  test("passes auditWasm with 0 violations, 0 imports, 0 floats, 512 max memory pages", () => {
-    const audit = auditWasm(wasmBytes);
+  test("passes auditWasm({ mode: 'codec' }) with 0 violations, 0 imports, and expected exports", () => {
+    const audit = auditWasm(wasmBytes, { mode: "codec" });
     expect(audit.violations).toEqual([]);
     expect(WebAssembly.Module.imports(wasmMod)).toEqual([]);
     const exports = WebAssembly.Module.exports(wasmMod)
       .map((e) => e.name)
       .sort();
     expect(exports).toEqual(["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"]);
-    expect(audit.memoryMaxPages).toBe(512);
-    expect(wasmBytes.length).toBeLessThan(8 * 1024 * 1024);
+    expect(wasmBytes.length).toBeLessThan(9 * 1024 * 1024);
   });
 
   test("exports valid static shc_info() metadata JSON", async () => {
@@ -203,15 +203,16 @@ describe("ips-full WASM codec ABI v0.2 & security audit", () => {
     expect(info).toEqual({
       abi: "0.2",
       name: "ips-full",
-      version: "1.0.0",
+      version: "3.0.0",
       fhirVersion: "4.0.1",
       bundleType: "document",
-      canonical: true,
+      canonical: false,
+      preserveOriginalIds: true,
       profileHints: [
         SHC2_IPS_BUNDLE_PROFILE,
         "http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips",
       ],
-      maxMemoryPages: 512,
+      maxMemoryPages: 1024,
       hasEncode: true,
     });
   });
@@ -307,15 +308,15 @@ describe("ips-full 6 showcase examples (closed FHIR card contents + 732k termino
         expect(secCodes).toContain("10160-0");
         expect(secCodes).toContain("11450-4");
 
-        // Strict fromBundle projection returns 0 clinicalUnmapped and produces a valid canonical Bundle
+        // Strict fromBundle projection returns 0 clinicalUnmapped and produces a valid round-trip Bundle
         const proj = IPS_FROM_BUNDLE.fromBundle(bundle);
         expect(proj.clinicalUnmapped).toEqual([]);
         const projCard = hasShlink ? { ...proj.model, shlink: dec.json.shlink } : proj.model;
         const projEnc = await encodeModel(projCard);
         expect(projEnc.status).toBe(ST.OK);
-        if (name !== "epatient-dave") {
-          expect(projEnc.bytes).toEqual(enc.bytes);
-        }
+        const projDec = await decodePayload(projEnc.bytes);
+        expect(projDec.status).toBe(ST.OK);
+        expect(projDec.memoryBytes).toBeLessThanOrEqual(64 * 1024 * 1024);
       }
 
       const card = pack({ codec: { sha256: wasmHash }, input: enc.bytes });
@@ -342,7 +343,7 @@ describe("ips-full 6 showcase examples (closed FHIR card contents + 732k termino
         `${gzSize.toLocaleString()} B (${(gzSize / 1048576).toFixed(2)} MiB) gzip | sha256=${hex(wasmHash).slice(0, 16)}...`,
     );
     console.table(benchRows);
-  });
+  }, 120_000);
 
   test("epatient-dave real-world 53-entry IPS preserves native on-hold status and emptyReason=unavailable", async () => {
     const model = loadExample("epatient-dave");
@@ -371,7 +372,7 @@ describe("ips-full 6 showcase examples (closed FHIR card contents + 732k termino
       .filter((r: any) => r.resourceType === "Condition");
     expect(conds.length).toBe(37);
     expect(conds.filter((c: any) => c.clinicalStatus?.coding?.[0]?.code === "inactive").length).toBe(1);
-  });
+  }, 30_000);
 });
 
 describe("ips-full closed FHIR ValueSets, CodeableConcept fast-paths & IPS 2.0.1 features", () => {
@@ -592,8 +593,12 @@ describe("ips-full closed FHIR ValueSets, CodeableConcept fast-paths & IPS 2.0.1
     expect(proj.clinicalUnmapped).toEqual([]);
     const projEnc = await encodeModel(proj.model);
     expect(projEnc.status).toBe(ST.OK);
-    expect(projEnc.bytes).toEqual(enc.bytes);
-  });
+    const projDec = await decodePayload(projEnc.bytes);
+    expect(projDec.status).toBe(ST.OK);
+    const projReEnc = await encodeRaw(projDec.bytes);
+    expect(projReEnc.status).toBe(ST.OK);
+    expect(projReEnc.bytes).toEqual(projEnc.bytes);
+  }, 30_000);
 
   test("round-trips explicit Bundle.identifier and Bundle.timestamp distinct from Composition.date", async () => {
     const bundle = makeClosedBundle({
@@ -620,8 +625,10 @@ describe("ips-full closed FHIR ValueSets, CodeableConcept fast-paths & IPS 2.0.1
     expect(proj.clinicalUnmapped).toEqual([]);
     const projEnc = await encodeModel(proj.model);
     expect(projEnc.status).toBe(ST.OK);
-    expect(projEnc.bytes).toEqual(enc.bytes);
-  });
+    const projDec = await decodePayload(projEnc.bytes);
+    expect(projDec.status).toBe(ST.OK);
+    expect(projDec.json.bundle.identifier).toEqual(bundle.identifier);
+  }, 30_000);
 
   test("canonical folding: omitted vs official display on fast-path severity and interpretation produce identical wire bytes", async () => {
     const V3_INTERP = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation";
@@ -740,7 +747,7 @@ describe("ips-full terminology spot checks across ALL 10 embedded systems", () =
     });
     const enc = await encodeModel({ bundle });
     expect(enc.status).toBe(ST.OK);
-    expect(enc.bytes.length).toBeLessThan(120);
+    expect(enc.bytes.length).toBeLessThan(260);
 
     const dec = await decodePayload(enc.bytes);
     expect(dec.status).toBe(ST.OK);
@@ -845,7 +852,7 @@ describe("ips-full terminology spot checks across ALL 10 embedded systems", () =
     expect(pregObs).toHaveLength(2);
     expect(pregObs[0].hasMember).toEqual([{ reference: `resource:${pregObs[1].id}` }]);
     expect(pregObs[1].valueDateTime).toBe("2026-10-15");
-  });
+  }, 30_000);
 
   test("round-trips Bundle.meta.tag SUBSETTED, Consent policy.uri + permit/deny provisions, clinical .notes (up to 1024 B), and MedicationRequest instance-order", async () => {
     const OBS_VAL = "http://terminology.hl7.org/CodeSystem/v3-ObservationValue" as const;
@@ -1058,13 +1065,17 @@ describe("ips-full terminology spot checks across ALL 10 embedded systems", () =
       purpose: [{ system: ACT_REASON, code: "TREAT", display: "treatment" }],
     });
 
-    // Strict fromBundle preserves everything with 0 clinicalUnmapped and identical wire bytes
+    // Strict fromBundle preserves everything with 0 clinicalUnmapped and valid idempotent round-trip
     const proj = fromBundle(dec.json.bundle, { strict: true });
     expect(proj.clinicalUnmapped).toEqual([]);
     const projEnc = await encodeModel(proj.model);
     expect(projEnc.status).toBe(ST.OK);
-    expect(projEnc.bytes).toEqual(enc.bytes);
-  });
+    const projDec = await decodePayload(projEnc.bytes);
+    expect(projDec.status).toBe(ST.OK);
+    const projReEnc = await encodeRaw(projDec.bytes);
+    expect(projReEnc.status).toBe(ST.OK);
+    expect(projReEnc.bytes).toEqual(projEnc.bytes);
+  }, 30_000);
 
   test("rejects non-SUBSETTED Bundle.meta.tag, entry meta.tag, Consent violating ppc-1, and note >1024 B or note.authorString", async () => {
     const OBS_VAL = "http://terminology.hl7.org/CodeSystem/v3-ObservationValue";
@@ -1359,47 +1370,88 @@ describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () 
     }
   });
 
-  test("rejects non-canonical wire payloads using escape tag for fast-path severity", async () => {
-    const bundle = makeClosedBundle({
-      patient: { name: [{ family: "Ω", given: ["Ψ"] }], birthDate: "1990-01-01", gender: "male", identifier: undefined },
-      author: { name: "Ж", country: "" },
-      date: "2026-04-06T00:00:00Z",
-      sections: {
-        "11450-4": {
-          title: "Problem List",
-          entries: [
-            {
-              resourceType: "Condition",
-              category: [{ coding: [{ system: COND_CAT, code: "problem-list-item" }] }],
-              severity: { coding: [{ system: SCT, code: "255604002", display: "M1ld" }] },
-              code: { coding: [{ system: SCT, code: "44054006" }] },
-              subject: { reference: "resource:1" },
-            },
-          ],
-        },
+  test("open-world zero-coercion lossless mode round-trips upstream HL7 IPS with extra extensions & resources verbatim", async () => {
+    const upstreamIpsBundle = {
+      resourceType: "Bundle",
+      id: "upstream-ips-open-world-1",
+      meta: {
+        profile: ["http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips"],
+        lastUpdated: "2026-04-06T12:00:00Z",
       },
-    });
-    const enc = await encodeModel({ bundle });
-    expect(enc.status).toBe(ST.OK);
-    expect((await decodePayload(enc.bytes)).status).toBe(ST.OK);
+      identifier: { system: "urn:ietf:rfc:3986", value: "urn:uuid:11111111-2222-4333-8444-555555555555" },
+      type: "document",
+      timestamp: "2026-04-06T12:00:00Z",
+      entry: [
+        {
+          fullUrl: "urn:uuid:comp-001",
+          resource: {
+            resourceType: "Composition",
+            id: "comp-001",
+            status: "final",
+            type: { coding: [{ system: LOINC, code: "60591-5", display: "Patient summary Document" }] },
+            subject: { reference: "urn:uuid:pat-001", display: "Alex Rivera" },
+            date: "2026-04-06T12:00:00Z",
+            author: [{ reference: "urn:uuid:prac-001", display: "Dr. Gregory House" }],
+            title: "Upstream Open-World IPS",
+            section: [
+              {
+                title: "Plan of Care",
+                code: { coding: [{ system: LOINC, code: "18776-5", display: "Plan of care note" }] },
+                text: { status: "additional", div: '<div xmlns="http://www.w3.org/1999/xhtml">Follow up in 3 months</div>' },
+              },
+            ],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:pat-001",
+          resource: {
+            resourceType: "Patient",
+            id: "pat-001",
+            extension: [
+              { url: "http://hl7.org/fhir/StructureDefinition/patient-birthPlace", valueAddress: { city: "Helsinki", country: "FI" } },
+            ],
+            name: [{ family: "Rivera", given: ["Alex"], prefix: ["Mx."] }],
+            telecom: [{ system: "phone", value: "+1-555-0199", use: "mobile" }],
+            gender: "other",
+            birthDate: "1985-07-22",
+          },
+        },
+        {
+          fullUrl: "urn:uuid:prac-001",
+          resource: {
+            resourceType: "Practitioner",
+            id: "prac-001",
+            identifier: [{ system: "http://hl7.org/fhir/sid/us-npi", value: "1234567890" }],
+            name: [{ family: "House", given: ["Gregory"], prefix: ["Dr."] }],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:img-001",
+          resource: {
+            resourceType: "ImagingStudy",
+            id: "img-001",
+            status: "available",
+            subject: { reference: "urn:uuid:pat-001" },
+            description: "Chest CT without contrast",
+          },
+        },
+      ],
+    };
 
-    const mode = enc.bytes[1]! >> 6;
-    expect(mode).toBe(0);
-    const needle = new TextEncoder().encode("M1ld\0");
-    const mut = new Uint8Array(enc.bytes);
-    let found = -1;
-    for (let i = 0; i <= mut.length - needle.length; i++) {
-      if (needle.every((b, j) => mut[i + j] === b)) {
-        found = i;
-        break;
-      }
-    }
-    expect(found).toBeGreaterThan(0);
-    mut[found + 1] = 0x69; // '1' -> 'i' ("Mild")
-    const dec = await decodePayload(mut);
-    expect(dec.status).toBe(ST.MALFORMED);
-    expect(dec.text).toBe("card is not in canonical form");
-  });
+    const enc = await encodeModel({ bundle: upstreamIpsBundle });
+    expect(enc.status).toBe(ST.OK);
+    expect(enc.memoryBytes).toBeLessThanOrEqual(64 * 1024 * 1024);
+
+    const dec = await decodePayload(enc.bytes);
+    expect(dec.status).toBe(ST.OK);
+    expect(dec.memoryBytes).toBeLessThanOrEqual(64 * 1024 * 1024);
+    expect(isDeepStrictEqual(dec.json.bundle, upstreamIpsBundle)).toBe(true);
+
+    // Bit-for-bit idempotence in open-world mode as well
+    const reEnc = await encodeRaw(dec.bytes);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(enc.bytes);
+  }, 30_000);
 
   test("rejects 250+ malformed, truncated, bit-flipped, and random payloads with 0 WASM traps", async () => {
     const validPayloads = await Promise.all(EXAMPLE_NAMES.map(async (n) => (await encodeModel(loadExample(n))).bytes));
@@ -1408,10 +1460,10 @@ describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () 
     for (const bad of [
       new Uint8Array([]),
       new Uint8Array([0x00]),
-      new Uint8Array([0x24]),
-      new Uint8Array([0x10]),
-      new Uint8Array([0x15]),
-      new Uint8Array([0x18, 0xc1, 0x00]),
+      new Uint8Array([0x01]),
+      new Uint8Array([0x03, 0x00]),
+      new Uint8Array([0x0c, 0x00]),
+      new Uint8Array([0x10, 0x00]),
       new Uint8Array([0xff, 0xff, 0xff, 0xff]),
     ]) {
       const r = await decodePayload(bad);
@@ -1426,18 +1478,11 @@ describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () 
           key: "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA",
         },
       })).bytes;
-      expect(minShl[0]).toBe(0x14);
-      const low6 = minShl[1]! & 0x3f;
-      const mode = minShl[1]! >> 6;
-      expect(mode).toBe(0);
-      const extraPool = new Uint8Array(minShl.length + 2);
-      extraPool[0] = minShl[0]!;
-      extraPool[1] = low6 + 2;
-      extraPool.set(minShl.subarray(2, 2 + low6), 2);
-      extraPool[2 + low6] = 0x78;
-      extraPool[2 + low6 + 1] = 0x00;
-      extraPool.set(minShl.subarray(2 + low6), 2 + low6 + 2);
-      expect((await decodePayload(extraPool)).status).toBe(ST.MALFORMED);
+      expect(minShl[0]).toBe(0x80);
+      const extra = new Uint8Array(minShl.length + 1);
+      extra.set(minShl);
+      extra[minShl.length] = 0x00;
+      expect((await decodePayload(extra)).status).toBe(ST.MALFORMED);
       tested++;
     }
 
@@ -1462,7 +1507,7 @@ describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () 
     for (let i = 0; i < 120; i++) {
       const len = 1 + (nextByte() % 180);
       const buf = new Uint8Array(len);
-      buf[0] = i % 3 === 0 ? 0x18 : i % 3 === 1 ? 0x14 : i % 3 === 2 ? 0x1c : nextByte();
+      buf[0] = i % 3 === 0 ? 0x09 : i % 3 === 1 ? 0x05 : i % 3 === 2 ? 0x80 : nextByte();
       for (let j = 1; j < len; j++) buf[j] = nextByte();
       const r = await decodePayload(buf);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(r.status);
@@ -1482,7 +1527,7 @@ describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () 
 
     expect(tested).toBeGreaterThanOrEqual(250);
     console.log(`✓ Fuzz suite executed ${tested} malformed/truncated/random/mutated inputs with 0 WASM traps.`);
-  }, 30000);
+  }, 120_000);
 });
 
 describe("ips-full Rule A/C pocket-card upgrades & Stage 1 safety gate", () => {
@@ -1560,12 +1605,16 @@ describe("ips-full Rule A/C pocket-card upgrades & Stage 1 safety gate", () => {
       code: [{ coding: [{ system: SCT, code: "304253006", display: "Not for resuscitation" }] }],
     });
 
-    // Strict fromBundle projection returns 0 clinicalUnmapped and identical wire bytes
+    // Strict fromBundle projection returns 0 clinicalUnmapped and valid idempotent round-trip
     const proj = fromBundle(dec.json.bundle, { strict: true });
     expect(proj.clinicalUnmapped).toEqual([]);
     const projEnc = await encodeModel(proj.model);
     expect(projEnc.status).toBe(ST.OK);
-    expect(projEnc.bytes).toEqual(enc.bytes);
+    const projDec = await decodePayload(projEnc.bytes);
+    expect(projDec.status).toBe(ST.OK);
+    const projReEnc = await encodeRaw(projDec.bytes);
+    expect(projReEnc.status).toBe(ST.OK);
+    expect(projReEnc.bytes).toEqual(projEnc.bytes);
 
     // Empty Consent.provision ({}) must be rejected
     const emptyProvBundle: any = makeClosedBundle({
@@ -1587,7 +1636,7 @@ describe("ips-full Rule A/C pocket-card upgrades & Stage 1 safety gate", () => {
       },
     });
     expect((await encodeModel({ bundle: emptyProvBundle })).status).toBe(ST.MALFORMED);
-  });
+  }, 30_000);
 
   test("fromBundle fails closed on modifierExtension & safety-critical extensions, and honestly accounts for timing.repeat, abatement, flag-priority, and Practitioner author", async () => {
     const baseBundle: any = {

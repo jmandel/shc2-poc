@@ -1,6 +1,6 @@
 [package]
 name = "ips_full_wasm"
-version = "1.0.0"
+version = "3.0.0"
 edition = "2021"
 
 [lib]
@@ -9,3 +9,4 @@ crate-type = ["cdylib"]
 [dependencies]
 ips_full_core = { path = "../core" }
 shc2-codec-kit = { path = "../../../../crates/shc2-codec-kit" }
+shc2-fhir-engine = { path = "../../../../crates/shc2-fhir-engine" }
