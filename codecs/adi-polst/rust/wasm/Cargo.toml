@@ -1,12 +1,12 @@
 [package]
 name = "adi_polst_wasm"
-version = "0.1.0"
+version = "3.0.0"
 edition = "2021"
 
 [lib]
 crate-type = ["cdylib"]
-path = "src/lib.rs"
 
 [dependencies]
 adi_polst_core = { path = "../core" }
-shc2-codec-kit = { path = "../../../../crates/shc2-codec-kit", default-features = false }
+shc2-fhir-engine = { path = "../../../../crates/shc2-fhir-engine" }
+shc2-codec-kit = { path = "../../../../crates/shc2-codec-kit" }

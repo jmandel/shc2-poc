@@ -1,9 +1,9 @@
 {
-  "description": "Minimal medical + pharmacy routing card (3 C4DIC FHIR entries, no InsurancePlan, no shlink) plus negative wire rejection vectors.",
+  "description": "Minimal medical + pharmacy routing card (3 C4DIC FHIR entries, no InsurancePlan, no shlink) plus v3 negative wire rejection vectors.",
   "vectors": [
     {
       "name": "minimal-pharmacy-card",
-      "description": "Minimal EPO medical + pharmacy routing card exercising subscriberId == memberId deduplication and 20-bit RxBIN packing.",
+      "description": "Minimal EPO medical + pharmacy routing card (3 C4DIC FHIR entries, no InsurancePlan, no shlink).",
       "codec": "insurance-card",
       "model": {
         "bundle": {
@@ -217,35 +217,22 @@
           ]
         }
       },
-      "inputHex": "18bf010b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b70008170000091020400b3c503cdd00",
-      "cardHex": "00c8c248189a5c9e21246fdcac86d895e15f3af638f127bd7ba5c9fe737af7840118bf010b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b70008170000091020400b3c503cdd0052e4",
-      "qrText": "shc2:/00220736758782556445094866995559746096339016738156067879164164033022325048258119006070029357562193005201952546837777488511288516174408722702467545705692444943708509506331620685726582402934708150086254203901454332633606795135635964908666960647392461639686403162540059983954228",
+      "inputHex": "09a40100008ae631c1e4aac8125bdec670d65b1f2f6d6576a071b96e0ba7184c436aaad84005776c6710c9811c055fe375c5578fa8fa22867542d7fd6377d7f38df3c5e6cb9581d4a2df67e22d349794b36f2c7c59824bcc4f2cbb532f4943b9ea7e79a287d2dd75b04f09bca1c1c739f6a6a59d300a7d3188f3",
+      "cardHex": "00409586cdb51f5b8d2670ca13bd1772c1b6a10a8b297e79a3cf9a22b5d441446d09a40100008ae631c1e4aac8125bdec670d65b1f2f6d6576a071b96e0ba7184c436aaad84005776c6710c9811c055fe375c5578fa8fa22867542d7fd6377d7f38df3c5e6cb9581d4a2df67e22d349794b36f2c7c59824bcc4f2cbb532f4943b9ea7e79a287d2dd75b04f09bca1c1c739f6a6a59d300a7d3188f391ab",
+      "qrText": "shc2:/0007101095593295925769419121234877066001007826069871167953494957110651180347570588068002814773070524816436407096822138231760884245163365333904575546029190683925187715692801538682352880001078872087440766314043671394415136260795723647021965686160143894123084584458349636520741855586622265730213352636782559192062213908204585838230970460032777530951492648280704661620081722612015962539",
       "expectedAuthKind": "none",
       "expectedStatus": "OK",
       "expectedEntries": 3,
       "expectedBundle": {
         "resourceType": "Bundle",
-        "meta": {
-          "profile": [
-            "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
-          ]
-        },
-        "type": "collection",
         "entry": [
           {
             "fullUrl": "resource:0",
             "resource": {
               "resourceType": "Patient",
-              "id": "0",
-              "meta": {
-                "lastUpdated": "2026-01-01T00:00:00Z",
-                "profile": [
-                  "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient",
-                  "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"
-                ]
-              },
               "identifier": [
                 {
+                  "value": "PRN-772104",
                   "type": {
                     "coding": [
                       {
@@ -255,8 +242,7 @@
                       }
                     ]
                   },
-                  "system": "https://lab.smarthealth.cards/sid/member-id",
-                  "value": "PRN-772104"
+                  "system": "https://lab.smarthealth.cards/sid/member-id"
                 }
               ],
               "name": [
@@ -267,13 +253,22 @@
                   ]
                 }
               ],
-              "birthDate": "1995-05-15"
+              "birthDate": "1995-05-15",
+              "id": "0",
+              "meta": {
+                "lastUpdated": "2026-01-01T00:00:00Z",
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient",
+                  "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"
+                ]
+              }
             }
           },
           {
             "fullUrl": "resource:1",
             "resource": {
               "resourceType": "Organization",
+              "name": "Pacific Rim Health",
               "id": "1",
               "meta": {
                 "lastUpdated": "2026-01-01T00:00:00Z",
@@ -293,41 +288,13 @@
                     }
                   ]
                 }
-              ],
-              "name": "Pacific Rim Health"
+              ]
             }
           },
           {
             "fullUrl": "resource:2",
             "resource": {
               "resourceType": "Coverage",
-              "id": "2",
-              "meta": {
-                "lastUpdated": "2026-01-01T00:00:00Z",
-                "profile": [
-                  "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage",
-                  "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"
-                ]
-              },
-              "identifier": [
-                {
-                  "type": {
-                    "coding": [
-                      {
-                        "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
-                        "code": "MB",
-                        "display": "Member Number"
-                      }
-                    ]
-                  },
-                  "system": "https://lab.smarthealth.cards/sid/member-id",
-                  "value": "PRN-772104",
-                  "assigner": {
-                    "reference": "resource:1"
-                  }
-                }
-              ],
-              "status": "active",
               "type": {
                 "coding": [
                   {
@@ -347,9 +314,6 @@
                 "reference": "resource:0"
               },
               "subscriberId": "PRN-772104",
-              "beneficiary": {
-                "reference": "resource:0"
-              },
               "relationship": {
                 "coding": [
                   {
@@ -362,11 +326,6 @@
               "period": {
                 "start": "2026-01-01"
               },
-              "payor": [
-                {
-                  "reference": "resource:1"
-                }
-              ],
               "class": [
                 {
                   "type": {
@@ -428,39 +387,80 @@
                   },
                   "value": "GRP10492"
                 }
+              ],
+              "id": "2",
+              "meta": {
+                "lastUpdated": "2026-01-01T00:00:00Z",
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage",
+                  "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"
+                ]
+              },
+              "status": "active",
+              "beneficiary": {
+                "reference": "resource:0"
+              },
+              "payor": [
+                {
+                  "reference": "resource:1"
+                }
+              ],
+              "identifier": [
+                {
+                  "value": "PRN-772104",
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                        "code": "MB",
+                        "display": "Member Number"
+                      }
+                    ]
+                  },
+                  "system": "https://lab.smarthealth.cards/sid/member-id",
+                  "assigner": {
+                    "reference": "resource:1"
+                  }
+                }
               ]
             }
           }
-        ]
+        ],
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
+          ]
+        },
+        "type": "collection"
       }
     },
     {
-      "name": "version-zero-malformed",
-      "description": "Header version nibble 0 must be rejected as MALFORMED.",
+      "name": "empty-payload-malformed",
+      "description": "Empty 0-byte wire payload must return MALFORMED.",
       "codec": "insurance-card",
-      "inputHex": "08bf010b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b70008170000091020400b3c503cdd00",
+      "inputHex": "",
       "expectedStatus": "MALFORMED"
     },
     {
-      "name": "unsupported-version-2",
-      "description": "Header version nibble 2 must be rejected as UNSUPPORTED.",
+      "name": "reserved-entropy-mode-unsupported",
+      "description": "Header byte 0x0d sets reserved entropy mode bits (0x0c) and must return UNSUPPORTED.",
       "codec": "insurance-card",
-      "inputHex": "28bf010b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b70008170000091020400b3c503cdd00",
+      "inputHex": "0d00",
       "expectedStatus": "UNSUPPORTED"
     },
     {
-      "name": "trailing-byte",
-      "description": "Extra trailing byte after structured bitstream must be rejected as MALFORMED.",
+      "name": "r6-schema-unsupported",
+      "description": "Header byte 0x03 requests FHIR R6 schema delta (not embedded) and must return UNSUPPORTED.",
       "codec": "insurance-card",
-      "inputHex": "18bf010b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b70008170000091020400b3c503cdd0000",
+      "inputHex": "0300",
+      "expectedStatus": "UNSUPPORTED"
+    },
+    {
+      "name": "schemaless-with-template-flag-malformed",
+      "description": "Header byte 0x10 sets FLAG_HAS_TEMPLATES with schema_ver=0 and must return MALFORMED.",
+      "codec": "insurance-card",
+      "inputHex": "1000",
       "expectedStatus": "MALFORMED"
-    },
-    {
-      "name": "reserved-pool-mode-3",
-      "description": "Reserved strpool compression mode 3 must be rejected as UNSUPPORTED.",
-      "codec": "insurance-card",
-      "inputHex": "18c261010b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b70008170000091020400b3c503cdd00",
-      "expectedStatus": "UNSUPPORTED"
     }
   ]
 }

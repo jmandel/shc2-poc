@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/insurance-card/insurance-card.wasm",
-  "sha256": "c8c248189a5c9e21246fdcac86d895e15f3af638f127bd7ba5c9fe737af78401",
-  "wasmBytes": 140429,
-  "brotliBytes": 52248,
+  "sha256": "409586cdb51f5b8d2670ca13bd1772c1b6a10a8b297e79a3cf9a22b5d441446d",
+  "wasmBytes": 2370906,
+  "brotliBytes": 1717246,
   "exports": [
     "memory",
     "shc_alloc",
@@ -13,21 +13,22 @@
     "shc_encode",
     "shc_info"
   ],
-  "declaredMaxMemoryPages": 256,
-  "canonical": true,
+  "declaredMaxMemoryPages": 1024,
+  "canonical": false,
   "fhirVersion": "4.0.1",
   "bundleType": "collection",
   "hasEncode": true,
-  "preserveOriginalIds": false,
+  "preserveOriginalIds": true,
   "shcInfo": {
     "abi": "0.2",
     "name": "insurance-card",
-    "version": "0.1.0",
+    "version": "3.0.0",
     "fhirVersion": "4.0.1",
     "bundleType": "collection",
-    "canonical": true,
+    "canonical": false,
+    "preserveOriginalIds": true,
     "hasEncode": true,
-    "maxMemoryPages": 256
+    "maxMemoryPages": 1024
   },
   "sampleCount": 5
 }

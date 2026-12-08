@@ -251,36 +251,23 @@
       ]
     }
   },
-  "inputHex": "10a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d180005683e00388d9020",
-  "cardHex": "005c8d535f9d84ef074287e1e441d92b1f437f1a13291dae8be101ae4b019b4b2a10a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d180005683e00388d90201fb8",
+  "inputHex": "09c40100008a5e365d89b874b2a455b43abb54f4687a832d3b4ae45fe00506abf118edab9ea3765fd0950962a260936ed72e836a02cd25e4e5b9ffe3f3d191446fecb8c6fb8e62f1108e2668771aaf3a68e9cc0360ca8417abe28a0ac43aee96ad57ed2817dd0b5504971b3af2e6357e09d8e09b36e55b4966a911c9c0ba23b677816d5e668bd39a0d6591da937ea5037e2cc0f413c620",
+  "cardHex": "00a06975d28a33e2395b8e606796206d40d173ab8f4d5e503a09956486ca2c965809c40100008a5e365d89b874b2a455b43abb54f4687a832d3b4ae45fe00506abf118edab9ea3765fd0950962a260936ed72e836a02cd25e4e5b9ffe3f3d191446fecb8c6fb8e62f1108e2668771aaf3a68e9cc0360ca8417abe28a0ac43aee96ad57ed2817dd0b5504971b3af2e6357e09d8e09b36e55b4966a911c9c0ba23b677816d5e668bd39a0d6591da937ea5037e2cc0f413c6202752",
+  "qrText": "shc2:/00176374808742451636764101300980700912732441409422321777271870821732379399397289517480028147729814076538764883162191284165315222013528351273156679708672501877901853961118460105750972358104570513256318118729839427658638777720267553937337436663125926716286504659895239908015164409020086601703718072393335059616587879569943848067169652050880271659261920307042463221054861691238475888292836238623363782896376520343361876303319934464472116088637633323995986",
   "expectedAuthKind": "none",
   "expectedStatus": "OK",
   "expectedEntries": 4,
   "expectedBundle": {
     "resourceType": "Bundle",
-    "meta": {
-      "profile": [
-        "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle"
-      ]
-    },
     "identifier": {
       "system": "urn:ietf:rfc:3986",
       "value": "urn:uuid:4ff7135d-db7d-55cc-a224-fad5d75f3624"
     },
-    "type": "document",
-    "timestamp": "2026-04-01T00:00:00Z",
     "entry": [
       {
         "fullUrl": "resource:0",
         "resource": {
           "resourceType": "Composition",
-          "id": "0",
-          "meta": {
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-composition"
-            ]
-          },
-          "status": "final",
           "type": {
             "coding": [
               {
@@ -290,6 +277,20 @@
               }
             ]
           },
+          "date": "2026-04-01T00:00:00Z",
+          "author": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "title": "Advance Healthcare Directive",
+          "id": "0",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-composition"
+            ]
+          },
+          "status": "final",
           "category": [
             {
               "coding": [
@@ -304,13 +305,6 @@
           "subject": {
             "reference": "resource:1"
           },
-          "date": "2026-04-01T00:00:00Z",
-          "author": [
-            {
-              "reference": "resource:1"
-            }
-          ],
-          "title": "Advance Healthcare Directive",
           "section": [
             {
               "title": "Healthcare Agents",
@@ -361,12 +355,6 @@
         "fullUrl": "resource:1",
         "resource": {
           "resourceType": "Patient",
-          "id": "1",
-          "meta": {
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
-            ]
-          },
           "identifier": [
             {
               "system": "urn:ietf:rfc:3986",
@@ -381,37 +369,29 @@
               ]
             }
           ],
-          "birthDate": "1979-04-12"
+          "birthDate": "1979-04-12",
+          "id": "1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
+            ]
+          }
         }
       },
       {
         "fullUrl": "resource:2",
         "resource": {
           "resourceType": "RelatedPerson",
-          "id": "2",
-          "meta": {
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
-            ]
-          },
-          "text": {
-            "status": "generated",
-            "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 1: Carlos Rivera</div>"
-          },
-          "active": true,
-          "patient": {
-            "reference": "resource:1"
-          },
           "relationship": [
             {
+              "text": "Priority 1: Full healthcare authority",
               "coding": [
                 {
                   "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
                   "code": "HPOWATT",
                   "display": "healthcare power of attorney"
                 }
-              ],
-              "text": "Priority 1: Full healthcare authority"
+              ]
             },
             {
               "coding": [
@@ -435,13 +415,64 @@
               "use": "mobile",
               "rank": 1
             }
-          ]
+          ],
+          "id": "2",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
+            ]
+          },
+          "active": true,
+          "patient": {
+            "reference": "resource:1"
+          },
+          "text": {
+            "status": "generated",
+            "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 1: Carlos Rivera</div>"
+          }
         }
       },
       {
         "fullUrl": "resource:3",
         "resource": {
           "resourceType": "Consent",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "42348-3",
+                  "display": "Advance Healthcare Directives"
+                }
+              ]
+            }
+          ],
+          "provision": {
+            "actor": [
+              {
+                "role": {
+                  "text": "Full healthcare authority",
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                      "code": "HPOWATT",
+                      "display": "healthcare power of attorney"
+                    }
+                  ]
+                },
+                "reference": {
+                  "reference": "resource:2"
+                }
+              }
+            ],
+            "period": {
+              "start": "2026-04-01"
+            },
+            "type": "permit"
+          },
+          "policyRule": {
+            "text": "Unspecified jurisdiction"
+          },
           "id": "3",
           "meta": {
             "profile": [
@@ -458,50 +489,19 @@
               }
             ]
           },
-          "category": [
-            {
-              "coding": [
-                {
-                  "system": "http://loinc.org",
-                  "code": "42348-3",
-                  "display": "Advance Healthcare Directives"
-                }
-              ]
-            }
-          ],
           "patient": {
             "reference": "resource:1"
           },
-          "dateTime": "2026-04-01",
-          "policyRule": {
-            "text": "Unspecified jurisdiction"
-          },
-          "provision": {
-            "type": "permit",
-            "period": {
-              "start": "2026-04-01"
-            },
-            "actor": [
-              {
-                "role": {
-                  "coding": [
-                    {
-                      "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
-                      "code": "HPOWATT",
-                      "display": "healthcare power of attorney"
-                    }
-                  ],
-                  "text": "Full healthcare authority"
-                },
-                "reference": {
-                  "reference": "resource:2"
-                }
-              }
-            ]
-          }
+          "dateTime": "2026-04-01"
         }
       }
-    ]
-  },
-  "qrText": "shc2:/001017620589193006728050176281094561127483222596115115731095534309582111238974590582603099407361774619497914266465661160668917406613242903603603412307317036725644774604852934156824763190408120"
+    ],
+    "meta": {
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle"
+      ]
+    },
+    "type": "document",
+    "timestamp": "2026-04-01T00:00:00Z"
+  }
 }

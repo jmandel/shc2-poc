@@ -1,9 +1,9 @@
 {
-  "description": "Full hospice DNR/DNI POLST with primary/alternate healthcare proxies, care preferences, clinician attestation, and embedded SMART Health Link, plus negative rejection vectors.",
+  "description": "Comprehensive DNR/DNI POLST card with embedded SHLink plus v3 wire negative rejection vectors.",
   "vectors": [
     {
       "name": "dnr-comfort-polst",
-      "description": "Flagship combined POLST and advance directive with DNR/DNI comfort-focused orders, two proxies, care goals, clinician NPI + witnesses, and embedded shlink.",
+      "description": "Comprehensive comfort-focused DNR/DNI POLST with 2 proxies, 7 orders, 4 care preferences, personal goal, clinician NPI, Provenance, and embedded SHLink.",
       "codec": "adi-polst",
       "model": {
         "bundle": {
@@ -1204,36 +1204,23 @@
           "label": "Wet-Signed MA MOLST & Health Care Proxy PDF"
         }
       },
-      "inputHex": "1fbfaa02755a5d4f833014ed4fe9932f5a36ccd099bd38b79918451771f1b983220df261010dffde735b58b644df20e9057ab85fe79eee22112ed963f5835c9a6b6264596740d41b5567200cc5dee8e4435d702cda940306b07443452a08b1f2d0b79412092ce91bbc593a9246cfb7ce0fb7b42a51aedb057042133ad87114c9bd4a69f0bc092334a2b26c521a4785488780afe587cf3af7c5957f2d822010537f76797a3f9fb3c2cb87a5b7c30c9bea395bc367d5e73f8fb999b1e44fabd78aa4e095e5c43a5ef0da453278a24e6934e5a15ded48e2311a49b4369af04cadea46f30d2bf03bc21de938f758349c11a8f10f550acb111f772002dcc3a269c13a6c9dd6143d1a525cc4d47c236d92f0968dc9178b3ae7d4f6c0067f58ed3c4bdfe181bde4cf529bd3fdfa5312174a9951a0245fdf44df23545d007467aa2a6f1822c63b0262822a3e41366a5a41d12846b0d8bb6a05c5345c215cf2f0e5297ae367fc5838d952d2e4dbf53dfb050968235abf498edfe6acc88880e25689833e2d04458afe8fb5a08e4e2743cbd1db13fb98bf70077b45eb21f58c2e5d374b00f1e53880ada957acc3c05ef66e0300",
-      "cardHex": "005c8d535f9d84ef074287e1e441d92b1f437f1a13291dae8be101ae4b019b4b2a1fbfaa02755a5d4f833014ed4fe9932f5a36ccd099bd38b79918451771f1b983220df261010dffde735b58b644df20e9057ab85fe79eee22112ed963f5835c9a6b6264596740d41b5567200cc5dee8e4435d702cda940306b07443452a08b1f2d0b79412092ce91bbc593a9246cfb7ce0fb7b42a51aedb057042133ad87114c9bd4a69f0bc092334a2b26c521a4785488780afe587cf3af7c5957f2d822010537f76797a3f9fb3c2cb87a5b7c30c9bea395bc367d5e73f8fb999b1e44fabd78aa4e095e5c43a5ef0da453278a24e6934e5a15ded48e2311a49b4369af04cadea46f30d2bf03bc21de938f758349c11a8f10f550acb111f772002dcc3a269c13a6c9dd6143d1a525cc4d47c236d92f0968dc9178b3ae7d4f6c0067f58ed3c4bdfe181bde4cf529bd3fdfa5312174a9951a0245fdf44df23545d007467aa2a6f1822c63b0262822a3e41366a5a41d12846b0d8bb6a05c5345c215cf2f0e5297ae367fc5838d952d2e4dbf53dfb050968235abf498edfe6acc88880e25689833e2d04458afe8fb5a08e4e2743cbd1db13fb98bf70077b45eb21f58c2e5d374b00f1e53880ada957acc3c05ef66e03003bfd",
+      "inputHex": "89fc21cda1b0b995e185b5c1b194b9bdc99cbd8591a4bdb5bdb1cdd0b4c8c0c8d8b5adbddd85b1cdada64e2743cbd1db13fb98bf70077b45eb21f58c2e5d374b00f1e53880ada957acc3c05ef66e031f0c5765742d5369676e6564204d41204d4f4c53542026204865616c746820436172652050726f787920504446d8070000a8c3f4e0687ac96b13e272fa6992f1659d51e41dc14d4847bf2ea95727f9373634ccc9ec75c0c9ae81ac457da3067a4cb39440727d98abbeff59fed568ec1d3ca57f8468ea120bd62f10d3f428582ae2a51e3332a3eff991608f3d903c804cbf8a9d00c53ffbe5447f6134491780dbe4cb6b52be8980ba85e99d7fe0297310dae09dac2aad109a0a0d62dcaa5be3e978c0f0a14635218a569b22016da2b520e46b2749522b6cad43d7828984fa84cc5eeedff1b3ff2278dccd682ab2b95cbd2a6bcec3adba5799e18b9245f53459777d080cdb1080b8feb9e203a9906ca109555b420ba0295068be8d94e19528cc6af0d0eac1617caea9e986ede10f2d833f58d44b4572ed8f463f97b8ccc54bc2567a694999e3d2df6a5715a4303e079666e01e376c7afbc8e1977d6e45d8d9fa496fed23d676770abcb5010f060ac4d38eb20366d5c1a6ae0f68e351985f6d0ac083a7cd8bac37837fcb4729d6d561fc947ffec1307aea7941eceae7a9d0b4e7fd583bc8225ca5cdabfb15a96a6bf8822b7162b9448f34749b306b051622628c8946956c9056756ea992c9dea6ddf38a8576b8319d1958e278bce28bbd31e1e1fc725f88932d53e786ee95ecf861ae3b5492c0bf5aac17801ea5155f53fefecf45d7d6c968a57d81342bf6d2c83c4e48ab454ca531776ea932d6d05e1426702b1cfe8c3de4d9e3cc3535baf7665f96f0a30d7b254df3d75e879a2ec934796b211a9ab83c11ba3562bfe3318ffd7404a2a7b1c85bba33ad38b18461667b6afb4df0",
+      "cardHex": "00a06975d28a33e2395b8e606796206d40d173ab8f4d5e503a09956486ca2c965889fc21cda1b0b995e185b5c1b194b9bdc99cbd8591a4bdb5bdb1cdd0b4c8c0c8d8b5adbddd85b1cdada64e2743cbd1db13fb98bf70077b45eb21f58c2e5d374b00f1e53880ada957acc3c05ef66e031f0c5765742d5369676e6564204d41204d4f4c53542026204865616c746820436172652050726f787920504446d8070000a8c3f4e0687ac96b13e272fa6992f1659d51e41dc14d4847bf2ea95727f9373634ccc9ec75c0c9ae81ac457da3067a4cb39440727d98abbeff59fed568ec1d3ca57f8468ea120bd62f10d3f428582ae2a51e3332a3eff991608f3d903c804cbf8a9d00c53ffbe5447f6134491780dbe4cb6b52be8980ba85e99d7fe0297310dae09dac2aad109a0a0d62dcaa5be3e978c0f0a14635218a569b22016da2b520e46b2749522b6cad43d7828984fa84cc5eeedff1b3ff2278dccd682ab2b95cbd2a6bcec3adba5799e18b9245f53459777d080cdb1080b8feb9e203a9906ca109555b420ba0295068be8d94e19528cc6af0d0eac1617caea9e986ede10f2d833f58d44b4572ed8f463f97b8ccc54bc2567a694999e3d2df6a5715a4303e079666e01e376c7afbc8e1977d6e45d8d9fa496fed23d676770abcb5010f060ac4d38eb20366d5c1a6ae0f68e351985f6d0ac083a7cd8bac37837fcb4729d6d561fc947ffec1307aea7941eceae7a9d0b4e7fd583bc8225ca5cdabfb15a96a6bf8822b7162b9448f34749b306b051622628c8946956c9056756ea992c9dea6ddf38a8576b8319d1958e278bce28bbd31e1e1fc725f88932d53e786ee95ecf861ae3b5492c0bf5aac17801ea5155f53fefecf45d7d6c968a57d81342bf6d2c83c4e48ab454ca531776ea932d6d05e1426702b1cfe8c3de4d9e3cc3535baf7665f96f0a30d7b254df3d75e879a2ec934796b211a9ab83c11ba3562bfe3318ffd7404a2a7b1c85bba33ad38b18461667b6afb4df0db29",
+      "qrText": "shc2:/00176374808742451636764101300980700912732441409422321777271870821732379399397289845720951476856983292937636015415146941567488081225084775115554214449684054264028614999517376316688422866311908292562373724053884897986997025691155000543997446808750022706210348628926988578307087392937818309952966859639974305318331389901165396090491193501535803276558507713802109095651681401120225930691995893764750325259177031330139685820590482679471957454432652175304619410466311251539619663049665575653815423161955991253485483541729157030783934718750700982057251707046570353717003331722377950248248169508717330424614427636875654140598918387436189002168785997180152736056127251146057257423400435898376930345670516350474425788020599704672967592303786258648147734652491976166654087043400402020567671915110581413564040356066064714593198026721293411024674340197719793138492610368775236906952450664093815365690189281555271806166116494519344201030862693009749256868405798052885363591615434977230101127613735292491634664038648471281068204846573332349346959693752576378244226402332071687707436091906091501616993894630836181752206806349843473667503370449489246410358335073278354429500303116267828106260167091668347107229670087322993954723232088414707157217665295802876417990286927777063413095799112750450920571100973090260780006296180892995506261127613052148252542540592301234151323434331986754188033777447730666785660403389902917289648892501880614345414114040634578067336414266599663817176670119292235483454253591683629086464668703325549591965909089508697336367635424921660220349486226895853361719521003529405671762735726220174215980601971735262636473063440303794574849070942381686475907710510931792604968185015026750055616509326561939430953875241116474169865728846147037425883041",
       "expectedAuthKind": "none",
       "expectedStatus": "OK",
       "expectedEntries": 19,
       "expectedBundle": {
         "resourceType": "Bundle",
-        "meta": {
-          "profile": [
-            "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle"
-          ]
-        },
         "identifier": {
           "system": "urn:ietf:rfc:3986",
           "value": "urn:uuid:c905b878-5f60-5578-9a09-f99ebbd0b8de"
         },
-        "type": "document",
-        "timestamp": "2026-03-18T00:00:00Z",
         "entry": [
           {
             "fullUrl": "resource:0",
             "resource": {
               "resourceType": "Composition",
-              "id": "0",
-              "meta": {
-                "profile": [
-                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-composition"
-                ]
-              },
-              "status": "final",
               "type": {
                 "coding": [
                   {
@@ -1249,27 +1236,12 @@
                 ],
                 "text": "Advance Directive and Portable Medical Orders (POLST)"
               },
-              "category": [
-                {
-                  "coding": [
-                    {
-                      "system": "http://loinc.org",
-                      "code": "42348-3",
-                      "display": "Advance Healthcare Directives"
-                    }
-                  ]
-                }
-              ],
-              "subject": {
-                "reference": "resource:1"
-              },
               "date": "2026-03-18T00:00:00Z",
               "author": [
                 {
                   "reference": "resource:17"
                 }
               ],
-              "title": "Advance Healthcare Directive and Portable Medical Orders (POLST)",
               "attester": [
                 {
                   "mode": "personal",
@@ -1286,6 +1258,28 @@
                   }
                 }
               ],
+              "id": "0",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-composition"
+                ]
+              },
+              "status": "final",
+              "title": "Advance Healthcare Directive and Portable Medical Orders (POLST)",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "42348-3",
+                      "display": "Advance Healthcare Directives"
+                    }
+                  ]
+                }
+              ],
+              "subject": {
+                "reference": "resource:1"
+              },
               "section": [
                 {
                   "title": "Portable Medical Orders",
@@ -1414,12 +1408,6 @@
             "fullUrl": "resource:1",
             "resource": {
               "resourceType": "Patient",
-              "id": "1",
-              "meta": {
-                "profile": [
-                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
-                ]
-              },
               "identifier": [
                 {
                   "system": "urn:ietf:rfc:3986",
@@ -1441,37 +1429,29 @@
                 {
                   "text": "Cambridge, MA"
                 }
-              ]
+              ],
+              "id": "1",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
+                ]
+              }
             }
           },
           {
             "fullUrl": "resource:2",
             "resource": {
               "resourceType": "RelatedPerson",
-              "id": "2",
-              "meta": {
-                "profile": [
-                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
-                ]
-              },
-              "text": {
-                "status": "generated",
-                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 1: Margaret Kowalski</div>"
-              },
-              "active": true,
-              "patient": {
-                "reference": "resource:1"
-              },
               "relationship": [
                 {
+                  "text": "Priority 1: Full healthcare authority",
                   "coding": [
                     {
                       "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
                       "code": "HPOWATT",
                       "display": "healthcare power of attorney"
                     }
-                  ],
-                  "text": "Priority 1: Full healthcare authority"
+                  ]
                 },
                 {
                   "coding": [
@@ -1505,37 +1485,37 @@
                   "system": "email",
                   "value": "m.kowalski@example.org"
                 }
-              ]
+              ],
+              "id": "2",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
+                ]
+              },
+              "active": true,
+              "patient": {
+                "reference": "resource:1"
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 1: Margaret Kowalski</div>"
+              }
             }
           },
           {
             "fullUrl": "resource:3",
             "resource": {
               "resourceType": "RelatedPerson",
-              "id": "3",
-              "meta": {
-                "profile": [
-                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
-                ]
-              },
-              "text": {
-                "status": "generated",
-                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 2: Daniel Kowalski</div>"
-              },
-              "active": true,
-              "patient": {
-                "reference": "resource:1"
-              },
               "relationship": [
                 {
+                  "text": "Priority 2: Full healthcare authority",
                   "coding": [
                     {
                       "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
                       "code": "HPOWATT",
                       "display": "healthcare power of attorney"
                     }
-                  ],
-                  "text": "Priority 2: Full healthcare authority"
+                  ]
                 },
                 {
                   "coding": [
@@ -1563,28 +1543,68 @@
                   "system": "email",
                   "value": "dkowalski@example.org"
                 }
-              ]
+              ],
+              "id": "3",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
+                ]
+              },
+              "active": true,
+              "patient": {
+                "reference": "resource:1"
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 2: Daniel Kowalski</div>"
+              }
             }
           },
           {
             "fullUrl": "resource:4",
             "resource": {
               "resourceType": "Consent",
-              "id": "4",
-              "meta": {
-                "profile": [
-                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-consent"
-                ]
+              "policyRule": {
+                "text": "US-MA"
               },
-              "status": "active",
-              "scope": {
-                "coding": [
+              "provision": {
+                "period": {
+                  "end": "2027-03-18",
+                  "start": "2026-03-18"
+                },
+                "actor": [
                   {
-                    "system": "http://terminology.hl7.org/CodeSystem/consentscope",
-                    "code": "adr",
-                    "display": "Advanced Care Directive"
+                    "role": {
+                      "text": "Full healthcare authority",
+                      "coding": [
+                        {
+                          "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                          "code": "HPOWATT",
+                          "display": "healthcare power of attorney"
+                        }
+                      ]
+                    },
+                    "reference": {
+                      "reference": "resource:2"
+                    }
+                  },
+                  {
+                    "role": {
+                      "text": "Full healthcare authority",
+                      "coding": [
+                        {
+                          "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                          "code": "HPOWATT",
+                          "display": "healthcare power of attorney"
+                        }
+                      ]
+                    },
+                    "reference": {
+                      "reference": "resource:3"
+                    }
                   }
-                ]
+                ],
+                "type": "permit"
               },
               "category": [
                 {
@@ -1602,71 +1622,37 @@
                   ]
                 }
               ],
-              "patient": {
-                "reference": "resource:1"
-              },
-              "dateTime": "2026-03-18",
               "performer": [
                 {
                   "reference": "resource:1"
                 }
               ],
-              "policyRule": {
-                "text": "US-MA"
+              "id": "4",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-consent"
+                ]
               },
-              "provision": {
-                "type": "permit",
-                "period": {
-                  "start": "2026-03-18",
-                  "end": "2027-03-18"
-                },
-                "actor": [
+              "status": "active",
+              "scope": {
+                "coding": [
                   {
-                    "role": {
-                      "coding": [
-                        {
-                          "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
-                          "code": "HPOWATT",
-                          "display": "healthcare power of attorney"
-                        }
-                      ],
-                      "text": "Full healthcare authority"
-                    },
-                    "reference": {
-                      "reference": "resource:2"
-                    }
-                  },
-                  {
-                    "role": {
-                      "coding": [
-                        {
-                          "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
-                          "code": "HPOWATT",
-                          "display": "healthcare power of attorney"
-                        }
-                      ],
-                      "text": "Full healthcare authority"
-                    },
-                    "reference": {
-                      "reference": "resource:3"
-                    }
+                    "system": "http://terminology.hl7.org/CodeSystem/consentscope",
+                    "code": "adr",
+                    "display": "Advanced Care Directive"
                   }
                 ]
-              }
+              },
+              "patient": {
+                "reference": "resource:1"
+              },
+              "dateTime": "2026-03-18"
             }
           },
           {
             "fullUrl": "resource:5",
             "resource": {
               "resourceType": "ServiceRequest",
-              "id": "5",
-              "meta": {
-                "profile": [
-                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
-                ]
-              },
-              "status": "active",
-              "intent": "order",
               "category": [
                 {
                   "coding": [
@@ -1683,6 +1669,7 @@
                   ]
                 }
               ],
+              "doNotPerform": true,
               "code": {
                 "coding": [
                   {
@@ -1693,7 +1680,14 @@
                 ],
                 "text": "Do Not Attempt Resuscitation (DNR)"
               },
-              "doNotPerform": true,
+              "id": "5",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+                ]
+              },
+              "status": "active",
+              "intent": "order",
               "subject": {
                 "reference": "resource:1"
               },
@@ -1707,14 +1701,6 @@
             "fullUrl": "resource:6",
             "resource": {
               "resourceType": "ServiceRequest",
-              "id": "6",
-              "meta": {
-                "profile": [
-                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
-                ]
-              },
-              "status": "active",
-              "intent": "order",
               "category": [
                 {
                   "coding": [
@@ -1746,24 +1732,48 @@
                 ],
                 "text": "Comfort-focused treatment"
               },
+              "note": [
+                {
+                  "text": "Enrolled in home hospice. Manage dyspnea and pain with comfort kit; call hospice RN before EMS transfer."
+                }
+              ],
+              "id": "6",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+                ]
+              },
+              "status": "active",
+              "intent": "order",
               "subject": {
                 "reference": "resource:1"
               },
               "authoredOn": "2026-03-18",
               "requester": {
                 "reference": "resource:17"
-              },
-              "note": [
-                {
-                  "text": "Enrolled in home hospice. Manage dyspnea and pain with comfort kit; call hospice RN before EMS transfer."
-                }
-              ]
+              }
             }
           },
           {
             "fullUrl": "resource:7",
             "resource": {
               "resourceType": "ServiceRequest",
+              "doNotPerform": true,
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "112798008",
+                    "display": "Insertion of endotracheal tube"
+                  }
+                ],
+                "text": "Intubation: Do not intubate"
+              },
+              "orderDetail": [
+                {
+                  "text": "do-not-intubate"
+                }
+              ],
               "id": "7",
               "meta": {
                 "profile": [
@@ -1783,22 +1793,6 @@
                   ]
                 }
               ],
-              "code": {
-                "coding": [
-                  {
-                    "system": "http://snomed.info/sct",
-                    "code": "112798008",
-                    "display": "Insertion of endotracheal tube"
-                  }
-                ],
-                "text": "Intubation: Do not intubate"
-              },
-              "orderDetail": [
-                {
-                  "text": "do-not-intubate"
-                }
-              ],
-              "doNotPerform": true,
               "subject": {
                 "reference": "resource:1"
               },
@@ -1812,14 +1806,6 @@
             "fullUrl": "resource:8",
             "resource": {
               "resourceType": "ServiceRequest",
-              "id": "8",
-              "meta": {
-                "profile": [
-                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
-                ]
-              },
-              "status": "active",
-              "intent": "order",
               "category": [
                 {
                   "coding": [
@@ -1836,6 +1822,7 @@
                   ]
                 }
               ],
+              "doNotPerform": true,
               "code": {
                 "coding": [
                   {
@@ -1851,7 +1838,14 @@
                   "text": "none"
                 }
               ],
-              "doNotPerform": true,
+              "id": "8",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+                ]
+              },
+              "status": "active",
+              "intent": "order",
               "subject": {
                 "reference": "resource:1"
               },
@@ -1865,6 +1859,22 @@
             "fullUrl": "resource:9",
             "resource": {
               "resourceType": "ServiceRequest",
+              "doNotPerform": false,
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "281800008",
+                    "display": "Intravenous fluid replacement"
+                  }
+                ],
+                "text": "IV fluids: Comfort only"
+              },
+              "orderDetail": [
+                {
+                  "text": "comfort-only"
+                }
+              ],
               "id": "9",
               "meta": {
                 "profile": [
@@ -1884,22 +1894,6 @@
                   ]
                 }
               ],
-              "code": {
-                "coding": [
-                  {
-                    "system": "http://snomed.info/sct",
-                    "code": "281800008",
-                    "display": "Intravenous fluid replacement"
-                  }
-                ],
-                "text": "IV fluids: Comfort only"
-              },
-              "orderDetail": [
-                {
-                  "text": "comfort-only"
-                }
-              ],
-              "doNotPerform": false,
               "subject": {
                 "reference": "resource:1"
               },
@@ -1913,6 +1907,22 @@
             "fullUrl": "resource:10",
             "resource": {
               "resourceType": "ServiceRequest",
+              "doNotPerform": false,
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "281789004",
+                    "display": "Antibiotic therapy"
+                  }
+                ],
+                "text": "Antibiotics: Comfort only"
+              },
+              "orderDetail": [
+                {
+                  "text": "comfort-only"
+                }
+              ],
               "id": "10",
               "meta": {
                 "profile": [
@@ -1932,22 +1942,6 @@
                   ]
                 }
               ],
-              "code": {
-                "coding": [
-                  {
-                    "system": "http://snomed.info/sct",
-                    "code": "281789004",
-                    "display": "Antibiotic therapy"
-                  }
-                ],
-                "text": "Antibiotics: Comfort only"
-              },
-              "orderDetail": [
-                {
-                  "text": "comfort-only"
-                }
-              ],
-              "doNotPerform": false,
               "subject": {
                 "reference": "resource:1"
               },
@@ -1961,6 +1955,22 @@
             "fullUrl": "resource:11",
             "resource": {
               "resourceType": "ServiceRequest",
+              "doNotPerform": false,
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "19712007",
+                    "display": "Patient transfer, to another health care facility"
+                  }
+                ],
+                "text": "Hospital transfer: Comfort-only transfer"
+              },
+              "orderDetail": [
+                {
+                  "text": "comfort-only-transfer"
+                }
+              ],
               "id": "11",
               "meta": {
                 "profile": [
@@ -1980,22 +1990,6 @@
                   ]
                 }
               ],
-              "code": {
-                "coding": [
-                  {
-                    "system": "http://snomed.info/sct",
-                    "code": "19712007",
-                    "display": "Patient transfer, to another health care facility"
-                  }
-                ],
-                "text": "Hospital transfer: Comfort-only transfer"
-              },
-              "orderDetail": [
-                {
-                  "text": "comfort-only-transfer"
-                }
-              ],
-              "doNotPerform": false,
               "subject": {
                 "reference": "resource:1"
               },
@@ -2009,33 +2003,6 @@
             "fullUrl": "resource:12",
             "resource": {
               "resourceType": "Observation",
-              "id": "12",
-              "meta": {
-                "profile": [
-                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
-                ]
-              },
-              "text": {
-                "status": "generated",
-                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Organ donation preference</div>"
-              },
-              "status": "final",
-              "category": [
-                {
-                  "coding": [
-                    {
-                      "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS",
-                      "code": "care-experience-preference",
-                      "display": "Care experience preference"
-                    },
-                    {
-                      "system": "http://loinc.org",
-                      "code": "81337-8",
-                      "display": "Patient Goals, preferences, and priorities upon death"
-                    }
-                  ]
-                }
-              ],
               "code": {
                 "coding": [
                   {
@@ -2045,10 +2012,6 @@
                   }
                 ]
               },
-              "subject": {
-                "reference": "resource:1"
-              },
-              "effectiveDateTime": "2026-03-18",
               "valueCodeableConcept": {
                 "coding": [
                   {
@@ -2058,22 +2021,12 @@
                   }
                 ],
                 "text": "No organ or tissue donation"
-              }
-            }
-          },
-          {
-            "fullUrl": "resource:13",
-            "resource": {
-              "resourceType": "Observation",
-              "id": "13",
+              },
+              "id": "12",
               "meta": {
                 "profile": [
                   "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
                 ]
-              },
-              "text": {
-                "status": "generated",
-                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Autopsy preference</div>"
               },
               "status": "final",
               "category": [
@@ -2092,6 +2045,20 @@
                   ]
                 }
               ],
+              "subject": {
+                "reference": "resource:1"
+              },
+              "effectiveDateTime": "2026-03-18",
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Organ donation preference</div>"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:13",
+            "resource": {
+              "resourceType": "Observation",
               "code": {
                 "coding": [
                   {
@@ -2101,26 +2068,12 @@
                   }
                 ]
               },
-              "subject": {
-                "reference": "resource:1"
-              },
-              "effectiveDateTime": "2026-03-18",
-              "valueString": "Not wanted"
-            }
-          },
-          {
-            "fullUrl": "resource:14",
-            "resource": {
-              "resourceType": "Observation",
-              "id": "14",
+              "valueString": "Not wanted",
+              "id": "13",
               "meta": {
                 "profile": [
                   "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
                 ]
-              },
-              "text": {
-                "status": "generated",
-                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Preferred place of care</div>"
               },
               "status": "final",
               "category": [
@@ -2139,6 +2092,20 @@
                   ]
                 }
               ],
+              "subject": {
+                "reference": "resource:1"
+              },
+              "effectiveDateTime": "2026-03-18",
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Autopsy preference</div>"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:14",
+            "resource": {
+              "resourceType": "Observation",
               "code": {
                 "coding": [
                   {
@@ -2148,26 +2115,12 @@
                   }
                 ]
               },
-              "subject": {
-                "reference": "resource:1"
-              },
-              "effectiveDateTime": "2026-03-18",
-              "valueString": "Hospice"
-            }
-          },
-          {
-            "fullUrl": "resource:15",
-            "resource": {
-              "resourceType": "Observation",
-              "id": "15",
+              "valueString": "Hospice",
+              "id": "14",
               "meta": {
                 "profile": [
                   "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
                 ]
-              },
-              "text": {
-                "status": "generated",
-                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Religious or cultural beliefs</div>"
               },
               "status": "final",
               "category": [
@@ -2186,6 +2139,20 @@
                   ]
                 }
               ],
+              "subject": {
+                "reference": "resource:1"
+              },
+              "effectiveDateTime": "2026-03-18",
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Preferred place of care</div>"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:15",
+            "resource": {
+              "resourceType": "Observation",
               "code": {
                 "coding": [
                   {
@@ -2196,26 +2163,52 @@
                 ],
                 "text": "Religious or cultural preferences"
               },
+              "valueString": "Roman Catholic; please notify St. Paul parish priest for Anointing of the Sick.",
+              "id": "15",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
+                ]
+              },
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS",
+                      "code": "care-experience-preference",
+                      "display": "Care experience preference"
+                    },
+                    {
+                      "system": "http://loinc.org",
+                      "code": "81337-8",
+                      "display": "Patient Goals, preferences, and priorities upon death"
+                    }
+                  ]
+                }
+              ],
               "subject": {
                 "reference": "resource:1"
               },
               "effectiveDateTime": "2026-03-18",
-              "valueString": "Roman Catholic; please notify St. Paul parish priest for Anointing of the Sick."
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Religious or cultural beliefs</div>"
+              }
             }
           },
           {
             "fullUrl": "resource:16",
             "resource": {
               "resourceType": "Goal",
+              "description": {
+                "text": "Staying peaceful and pain-free at home with Margaret and my grandchildren rather than returning to an ICU."
+              },
               "id": "16",
               "meta": {
                 "profile": [
                   "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-goal"
                 ]
-              },
-              "text": {
-                "status": "generated",
-                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Staying peaceful and pain-free at home with Margaret and my grandchildren rather than returning to an ICU.</div>"
               },
               "lifecycleStatus": "active",
               "category": [
@@ -2229,14 +2222,15 @@
                   ]
                 }
               ],
-              "description": {
-                "text": "Staying peaceful and pain-free at home with Margaret and my grandchildren rather than returning to an ICU."
-              },
               "subject": {
                 "reference": "resource:1"
               },
               "expressedBy": {
                 "reference": "resource:1"
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Staying peaceful and pain-free at home with Margaret and my grandchildren rather than returning to an ICU.</div>"
               }
             }
           },
@@ -2244,16 +2238,10 @@
             "fullUrl": "resource:17",
             "resource": {
               "resourceType": "Practitioner",
-              "id": "17",
-              "meta": {
-                "profile": [
-                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-practitioner"
-                ]
-              },
               "identifier": [
                 {
-                  "system": "http://hl7.org/fhir/sid/us-npi",
-                  "value": "1487923451"
+                  "value": "1487923451",
+                  "system": "http://hl7.org/fhir/sid/us-npi"
                 }
               ],
               "name": [
@@ -2280,37 +2268,24 @@
                     "text": "MD/DO"
                   }
                 }
-              ]
+              ],
+              "id": "17",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-practitioner"
+                ]
+              }
             }
           },
           {
             "fullUrl": "resource:18",
             "resource": {
               "resourceType": "Provenance",
-              "id": "18",
-              "meta": {
-                "profile": [
-                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-provenance"
-                ]
-              },
-              "target": [
-                {
-                  "reference": "resource:0"
-                }
-              ],
-              "recorded": "2026-03-18T00:00:00Z",
-              "activity": {
-                "coding": [
-                  {
-                    "system": "http://terminology.hl7.org/CodeSystem/v3-DataOperation",
-                    "code": "CREATE",
-                    "display": "create"
-                  }
-                ],
-                "text": "Advance directive / POLST attestation"
-              },
               "agent": [
                 {
+                  "who": {
+                    "reference": "resource:1"
+                  },
                   "type": {
                     "coding": [
                       {
@@ -2319,12 +2294,12 @@
                         "display": "Author"
                       }
                     ]
-                  },
-                  "who": {
-                    "reference": "resource:1"
                   }
                 },
                 {
+                  "who": {
+                    "reference": "resource:17"
+                  },
                   "type": {
                     "coding": [
                       {
@@ -2333,26 +2308,12 @@
                         "display": "Verifier"
                       }
                     ]
-                  },
-                  "who": {
-                    "reference": "resource:17"
                   }
                 },
                 {
-                  "type": {
-                    "coding": [
-                      {
-                        "system": "http://terminology.hl7.org/CodeSystem/provenance-participant-type",
-                        "code": "attester",
-                        "display": "Attester"
-                      }
-                    ]
-                  },
                   "who": {
                     "display": "Hannah Lindqvist"
-                  }
-                },
-                {
+                  },
                   "type": {
                     "coding": [
                       {
@@ -2361,9 +2322,20 @@
                         "display": "Attester"
                       }
                     ]
-                  },
+                  }
+                },
+                {
                   "who": {
                     "display": "Samuel Brooks"
+                  },
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/provenance-participant-type",
+                        "code": "attester",
+                        "display": "Attester"
+                      }
+                    ]
                   }
                 }
               ],
@@ -2394,10 +2366,39 @@
                     "reference": "resource:17"
                   }
                 }
-              ]
+              ],
+              "id": "18",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-provenance"
+                ]
+              },
+              "target": [
+                {
+                  "reference": "resource:0"
+                }
+              ],
+              "recorded": "2026-03-18T00:00:00Z",
+              "activity": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v3-DataOperation",
+                    "code": "CREATE",
+                    "display": "create"
+                  }
+                ],
+                "text": "Advance directive / POLST attestation"
+              }
             }
           }
-        ]
+        ],
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle"
+          ]
+        },
+        "type": "document",
+        "timestamp": "2026-03-18T00:00:00Z"
       },
       "expectedShlink": {
         "url": "https://shl.example.org/adi/molst-2026-kowalski",
@@ -2405,36 +2406,35 @@
         "exp": 1805328000,
         "flag": "L",
         "label": "Wet-Signed MA MOLST & Health Care Proxy PDF"
-      },
-      "qrText": "shc2:/00101762058919300672805017628109456112748322259611511573109553430958211123897459096954785344909130534713533808362623791253930012049237045167825025547928152217052977586433039405055804274461938563085772255226994792573571374611899760682338352769488286481308324038760371314408642503632830368200085177986470839402447456255579154025826544947264584117320455566533550712026122225008185984919232237535328058946919043514815585994152519375159187193132875833015602534788536627001464813177344099023069377354664541951530860125829073618419599522418600101590633902483128056325826723468065274018220707240952048452051489884547999043611358539433715037074854919613211603455690762282467852327314985247335307188944001055438890868408838107408907787205667308423344771422953918978914757837435845097984352225365190624241653317148840380054184922975551201297631099443826011933861194409847516237027727665662342762254051144836507765275239366081641726162814308154083292693784422857786441814104336103329312270241205983649292219270354783870637487582554671652654330039847190829256237372405388489798699702569115500054399744680875002270621034862892698857830700015357"
+      }
     },
     {
-      "name": "version-zero-malformed",
-      "description": "Header version nibble 0 must be rejected as MALFORMED.",
+      "name": "empty-payload-malformed",
+      "description": "Empty 0-byte wire payload must return MALFORMED.",
       "codec": "adi-polst",
-      "inputHex": "00a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d180015a0f801c46c8000",
+      "inputHex": "",
       "expectedStatus": "MALFORMED"
     },
     {
-      "name": "unsupported-version-2",
-      "description": "Header version nibble 2 must be rejected as UNSUPPORTED.",
+      "name": "reserved-entropy-mode-unsupported",
+      "description": "Header byte 0x0d sets reserved entropy mode bits (0x0c) and must return UNSUPPORTED.",
       "codec": "adi-polst",
-      "inputHex": "20a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d180015a0f801c46c8000",
+      "inputHex": "0d00",
       "expectedStatus": "UNSUPPORTED"
     },
     {
-      "name": "trailing-byte",
-      "description": "Extra trailing byte after the structured bitstream must be rejected as MALFORMED.",
+      "name": "r6-schema-unsupported",
+      "description": "Header byte 0x03 requests FHIR R6 schema delta (not embedded) and must return UNSUPPORTED.",
       "codec": "adi-polst",
-      "inputHex": "1fbfaa02755a5d4f833014ed4fe9932f5a36ccd099bd38b79918451771f1b983220df261010dffde735b58b644df20e9057ab85fe79eee22112ed963f5835c9a6b6264596740d41b5567200cc5dee8e4435d702cda940306b07443452a08b1f2d0b79412092ce91bbc593a9246cfb7ce0fb7b42a51aedb057042133ad87114c9bd4a69f0bc092334a2b26c521a4785488780afe587cf3af7c5957f2d822010537f76797a3f9fb3c2cb87a5b7c30c9bea395bc367d5e73f8fb999b1e44fabd78aa4e095e5c43a5ef0da453278a24e6934e5a15ded48e2311a49b4369af04cadea46f30d2bf03bc21de938f758349c11a8f10f550acb111f772002dcc3a269c13a6c9dd6143d1a525cc4d47c236d92f0968dc9178b3ae7d4f6c0067f58ed3c4bdfe181bde4cf529bd3fdfa5312174a9951a0245fdf44df23545d007467aa2a6f1822c63b0262822a3e41366a5a41d12846b0d8bb6a05c5345c215cf2f0e5297ae367fc5838d952d2e4dbf53dfb050968235abf498edfe6acc88880e25689833e2d04458afe8fb5a08e4e2743cbd1db13fb98bf70077b45eb21f58c2e5d374b00f1e53880ada957acc3c05ef66e030000",
+      "inputHex": "0300",
+      "expectedStatus": "UNSUPPORTED"
+    },
+    {
+      "name": "schemaless-with-template-flag-malformed",
+      "description": "Header byte 0x10 sets FLAG_HAS_TEMPLATES with schema_ver=0 and must return MALFORMED.",
+      "codec": "adi-polst",
+      "inputHex": "1000",
       "expectedStatus": "MALFORMED"
-    },
-    {
-      "name": "reserved-pool-mode-3",
-      "description": "Reserved string pool compression mode 3 must be rejected as UNSUPPORTED.",
-      "codec": "adi-polst",
-      "inputHex": "10c261000b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d180015a0f801c46c8000",
-      "expectedStatus": "UNSUPPORTED"
     }
   ]
 }

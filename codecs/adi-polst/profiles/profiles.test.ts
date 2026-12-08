@@ -104,7 +104,7 @@ describe("codecs/adi-polst/profiles fast CI conformance suite (no Java/SUSHI req
       expect(reEnc.status, `re-encode(${file}) failed: ${reEnc.text}`).toBe(0);
       expect(reEnc.bytes).toEqual(directEnc.bytes);
     }
-  });
+  }, 30_000);
 
   test("all 12 negative fixtures are refused by adi-polst.wasm shc_encode", async () => {
     const negFiles = readdirSync(NEG_DIR)
@@ -150,5 +150,5 @@ describe("codecs/adi-polst/profiles fast CI conformance suite (no Java/SUSHI req
       expect(enc2.status).toBe(0);
       expect(enc2.bytes).toEqual(enc.bytes);
     }
-  });
+  }, 30_000);
 });
