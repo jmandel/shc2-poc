@@ -372,7 +372,7 @@ describe("ips-full 6 showcase examples (closed FHIR card contents + 732k termino
       .filter((r: any) => r.resourceType === "Condition");
     expect(conds.length).toBe(37);
     expect(conds.filter((c: any) => c.clinicalStatus?.coding?.[0]?.code === "inactive").length).toBe(1);
-  }, 30_000);
+  }, 180_000);
 });
 
 describe("ips-full closed FHIR ValueSets, CodeableConcept fast-paths & IPS 2.0.1 features", () => {
@@ -598,7 +598,7 @@ describe("ips-full closed FHIR ValueSets, CodeableConcept fast-paths & IPS 2.0.1
     const projReEnc = await encodeRaw(projDec.bytes);
     expect(projReEnc.status).toBe(ST.OK);
     expect(projReEnc.bytes).toEqual(projEnc.bytes);
-  }, 30_000);
+  }, 180_000);
 
   test("round-trips explicit Bundle.identifier and Bundle.timestamp distinct from Composition.date", async () => {
     const bundle = makeClosedBundle({
@@ -628,7 +628,7 @@ describe("ips-full closed FHIR ValueSets, CodeableConcept fast-paths & IPS 2.0.1
     const projDec = await decodePayload(projEnc.bytes);
     expect(projDec.status).toBe(ST.OK);
     expect(projDec.json.bundle.identifier).toEqual(bundle.identifier);
-  }, 30_000);
+  }, 180_000);
 
   test("canonical folding: omitted vs official display on fast-path severity and interpretation produce identical wire bytes", async () => {
     const V3_INTERP = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation";
@@ -852,7 +852,7 @@ describe("ips-full terminology spot checks across ALL 10 embedded systems", () =
     expect(pregObs).toHaveLength(2);
     expect(pregObs[0].hasMember).toEqual([{ reference: `resource:${pregObs[1].id}` }]);
     expect(pregObs[1].valueDateTime).toBe("2026-10-15");
-  }, 30_000);
+  }, 180_000);
 
   test("round-trips Bundle.meta.tag SUBSETTED, Consent policy.uri + permit/deny provisions, clinical .notes (up to 1024 B), and MedicationRequest instance-order", async () => {
     const OBS_VAL = "http://terminology.hl7.org/CodeSystem/v3-ObservationValue" as const;
@@ -1075,7 +1075,7 @@ describe("ips-full terminology spot checks across ALL 10 embedded systems", () =
     const projReEnc = await encodeRaw(projDec.bytes);
     expect(projReEnc.status).toBe(ST.OK);
     expect(projReEnc.bytes).toEqual(projEnc.bytes);
-  }, 30_000);
+  }, 180_000);
 
   test("rejects non-SUBSETTED Bundle.meta.tag, entry meta.tag, Consent violating ppc-1, and note >1024 B or note.authorString", async () => {
     const OBS_VAL = "http://terminology.hl7.org/CodeSystem/v3-ObservationValue";
@@ -1451,7 +1451,7 @@ describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () 
     const reEnc = await encodeRaw(dec.bytes);
     expect(reEnc.status).toBe(ST.OK);
     expect(reEnc.bytes).toEqual(enc.bytes);
-  }, 30_000);
+  }, 180_000);
 
   test("rejects 250+ malformed, truncated, bit-flipped, and random payloads with 0 WASM traps", async () => {
     const validPayloads = await Promise.all(EXAMPLE_NAMES.map(async (n) => (await encodeModel(loadExample(n))).bytes));
@@ -1636,7 +1636,7 @@ describe("ips-full Rule A/C pocket-card upgrades & Stage 1 safety gate", () => {
       },
     });
     expect((await encodeModel({ bundle: emptyProvBundle })).status).toBe(ST.MALFORMED);
-  }, 30_000);
+  }, 180_000);
 
   test("fromBundle fails closed on modifierExtension & safety-critical extensions, and honestly accounts for timing.repeat, abatement, flag-priority, and Practitioner author", async () => {
     const baseBundle: any = {

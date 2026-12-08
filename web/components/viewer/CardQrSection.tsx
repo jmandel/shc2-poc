@@ -1,53 +1,13 @@
 import { useEffect, useRef } from "react";
-import { bindFhirJson } from "../../../site/shared/fhir-json.ts";
-import { bindShare, shareHtml } from "../../../site/shared/share.ts";
 import type { QrCode } from "../../../src/qr.ts";
 import { bytesToDigits, SCHEME, toLinkText } from "../../../src/transport.ts";
+import { FhirJsonActions } from "../FhirJsonActions.tsx";
 import { QrSvg } from "../QrSvg.tsx";
+import { ShareCardActions } from "../ShareCardActions.tsx";
+
+export { FhirJsonActions };
 
 const count = new Intl.NumberFormat("en-US");
-
-export function FhirJsonActions({
-  id = "fhir-json",
-  entries,
-  bytes,
-  text,
-  downloadName,
-}: {
-  id?: string;
-  entries: number;
-  bytes: number;
-  text: string;
-  downloadName: string;
-}) {
-  const wrapRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const parent = wrapRef.current?.parentElement;
-    if (parent) {
-      bindFhirJson(parent, id, text, downloadName);
-    }
-  }, [id, text, downloadName]);
-
-  return (
-    <div className="fhirjson" id={id} data-fhirjson ref={wrapRef}>
-      <button type="button" className="small" data-fhir-open aria-label="Open the FHIR Bundle (JSON)">
-        FHIR JSON
-      </button>
-      <a
-        className="button small"
-        data-fhir-download
-        href="#"
-        download={downloadName}
-        aria-label="Download FHIR Bundle JSON"
-      >
-        Download
-      </a>
-      <span className="size">
-        {count.format(entries)} entries · {count.format(bytes)} B JSON
-      </span>
-    </div>
-  );
-}
 
 export function CardQrSection({
   bytes,
@@ -64,25 +24,13 @@ export function CardQrSection({
   qr: QrCode | null;
   shareCaption?: { caption: string; filename: string };
 }) {
-  const panelRef = useRef<HTMLDivElement>(null);
   const digits = bytesToDigits(bytes);
   const cardBytes = bytes.length;
   const text = siteRootUrl + "#" + SCHEME;
   const linkText = toLinkText(bytes, siteRootUrl + "#");
   const digitsLen = qr ? (text + digits).length : linkText.length;
-
-  useEffect(() => {
-    const el = panelRef.current;
-    if (!el) return;
-    el.innerHTML = shareHtml("copy-link", linkText, digitsLen);
-    void bindShare(
-      el,
-      "copy-link",
-      qr,
-      [shareCaption?.caption ?? "SMART Health Cards Lab Record", "Open with a phone camera"],
-      shareCaption?.filename ?? "shc2-card-qr.png",
-    );
-  }, [linkText, digitsLen, qr, shareCaption?.caption, shareCaption?.filename]);
+  const caption = [shareCaption?.caption ?? "SMART Health Cards Lab Record", "Open with a phone camera"];
+  const fileName = shareCaption?.filename ?? "shc2-card-qr.png";
 
   const ratio = bundleBytes > 0 && cardBytes > 0 ? Math.round(bundleBytes / cardBytes) : null;
   const size =
@@ -101,7 +49,7 @@ export function CardQrSection({
           {size} This card is too large for a single QR code (for example, when carrying a full
           inline post-quantum signature), so share it as a direct link instead.
         </p>
-        <div ref={panelRef} />
+        <ShareCardActions id="copy-link" link={linkText} digitsLength={digitsLen} qr={null} caption={caption} fileName={fileName} />
       </section>
     );
   }
@@ -139,7 +87,9 @@ export function CardQrSection({
             digits
           </p>
         </div>
-        <div className="cardqr-panel" ref={panelRef} />
+        <div className="cardqr-panel">
+          <ShareCardActions id="copy-link" link={linkText} digitsLength={digitsLen} qr={qr} caption={caption} fileName={fileName} />
+        </div>
       </div>
       <div className="cardqr-foot">
         <p className="cardqr-summary">{size}</p>

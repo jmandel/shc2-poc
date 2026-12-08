@@ -5,7 +5,7 @@ import { pack, parse, parseEnvelope } from "../../src/card.ts";
 import { callCodecExport, CodecError, encodeCodec, hex, hexToBytes, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
-import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
+import { checkSpecRetiredTerms } from "../../web/site/shared/terms.ts";
 import { qrVersionViewer } from "../../tools/gen-docs.ts";
 import { ciedImplantCard, renderReactCardToView } from "../../web/components/cards/index.ts";
 import { scoreCiedImplant } from "../../web/core/viewer/view-models/cied-implant.ts";

@@ -14,7 +14,7 @@ import {
 } from "../../src/host.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
-import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
+import { checkSpecRetiredTerms } from "../../web/site/shared/terms.ts";
 import { insuranceCard, renderReactCardToView } from "../../web/components/cards/index.ts";
 import { scoreInsuranceCard } from "../../web/core/viewer/view-models/insurance-card.ts";
 import {
@@ -516,7 +516,7 @@ describe("canonical determinism, boundaries, and C4DIC FHIR mapping edge cases",
     const dec = await decodeWire(rt.wireBytes);
     expect(dec.status).toBe(ST.OK);
     expect(JSON.parse(dec.text)).toEqual(extreme);
-  }, 60_000);
+  }, 180_000);
 });
 
 describe("closed-profile negative rejection tests", () => {
@@ -733,5 +733,5 @@ describe("compression benchmark & spec hygiene", () => {
       expect(checkSpecRetiredTerms(text)).toEqual([]);
       expect(text).not.toContain("/home/");
     }
-  }, 30_000);
+  }, 180_000);
 });

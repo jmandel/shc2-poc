@@ -2,7 +2,7 @@
 
 Standing: Normative
 
-This specification defines how an embedded SMART Health Link carried inside a card resolves to one or more encrypted remote linked records — including self-hosted `application/shc2` cards cryptographically bound to the scanned card — in both direct `U`-flag and manifest `POST` modes. Reference implementation: [`src/shl.ts`](../src/shl.ts) and [`viewer/src/load.ts`](../viewer/src/load.ts).
+This specification defines how an embedded SMART Health Link carried inside a card resolves to one or more encrypted remote linked records — including self-hosted `application/shc2` cards cryptographically bound to the scanned card — in both direct `U`-flag and manifest `POST` modes. Reference implementation: [`src/shl.ts`](../src/shl.ts) and [`web/core/viewer/load.ts`](../web/core/viewer/load.ts).
 
 ## 1. Embedded link (`shlink`) resolution semantics
 

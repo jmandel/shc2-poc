@@ -13,10 +13,10 @@ import { CHECK_BYTES, ES384_SIG_BYTES, pack } from "../../../src/card.ts";
 import { encodeCodec, hex, runCodec, sha256 } from "../../../src/host.ts";
 import { bytesToDigits, qrVersionForBytes, SCHEME, toLinkText, toViewerQr } from "../../../src/transport.ts";
 import { ML_DSA_65_SIG_BYTES } from "../../../verify/verifier.ts";
-import { capacity, versionFor } from "../../../site/shared/qrfit.ts";
-import { OUT_OF_VOCABULARY } from "../../../site/shared/build-page.ts";
-import { PAGE_NAMES, qrVersionText, sampleTitle, TERMS } from "../../../site/shared/terms.ts";
-import type { DemoIssuerBundle } from "../../../site/demo-issuer.ts";
+import { capacity, versionFor } from "../../site/shared/qrfit.ts";
+import { OUT_OF_VOCABULARY } from "../../../tools/gen-site-data.ts";
+import { PAGE_NAMES, qrVersionText, sampleTitle, TERMS } from "../../site/shared/terms.ts";
+import type { DemoIssuerBundle } from "../../site/demo-issuer.ts";
 import {
   getMeasuredSamples,
   loadMeasurements,

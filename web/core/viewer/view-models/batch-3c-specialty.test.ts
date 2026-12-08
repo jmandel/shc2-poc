@@ -168,7 +168,7 @@ describe("Batch 3C — Home Blood Pressure (BP SMBP)", () => {
 
 describe("Batch 3C — Ophthalmology & Glaucoma (Eye Exam)", () => {
   test("extracts site/demo-eyecare-glaucoma-bundle.json and POAG 3-year vector bundle", async () => {
-    const demoBundle = await readJson("site/demo-eyecare-glaucoma-bundle.json");
+    const demoBundle = await readJson("web/site/demo-eyecare-glaucoma-bundle.json");
     expect(scoreEyeExam(demoBundle)).toBeGreaterThanOrEqual(95);
 
     const demoVm = extractEyeExamViewModel(demoBundle);

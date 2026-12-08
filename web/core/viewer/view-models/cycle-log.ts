@@ -5,7 +5,7 @@
  * Builds directly on web/core/viewer/{transform,derive,figo,vitals,vocab,dates}.ts.
  * 100% pure TypeScript — zero React, zero DOM, zero HTML strings, zero Node APIs.
  */
-import { TERMS } from "../../../../site/shared/terms.ts";
+import { TERMS } from "../../../site/shared/terms.ts";
 import { fmtDate, fmtRange, fmtShort, median, MONTHS } from "../dates.ts";
 import {
   fmtPartial,

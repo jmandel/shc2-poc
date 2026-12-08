@@ -13,7 +13,7 @@ import { CYCLE_LOG_CS } from "../../codecs/cycle-log/vocab.ts";
 import type { Page } from "./cdp.ts";
 import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
 import { addDays, datedSpan, normalize } from "../../codecs/cycle-log/model-lib.ts";
-import { REPEAT_DAYS, repeatsModel } from "../../site/shared/repeats-record.ts";
+import { REPEAT_DAYS, repeatsModel } from "../../web/site/shared/repeats-record.ts";
 import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
 import { pack } from "../../src/card.ts";
 import { encodeCodec, runCodec, sha256 } from "../../src/host.ts";

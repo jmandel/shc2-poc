@@ -2,7 +2,7 @@
 
 Standing: Normative
 
-This specification defines what a conformant reader MUST check, in what order, what it MUST refuse outright, and how it MUST label and present decoded records and derived clinical data. Reference implementation: [`viewer/src/load.ts`](../viewer/src/load.ts) and [`viewer/src/main.ts`](../viewer/src/main.ts).
+This specification defines what a conformant reader MUST check, in what order, what it MUST refuse outright, and how it MUST label and present decoded records and derived clinical data. Reference implementation: [`web/core/viewer/load.ts`](../web/core/viewer/load.ts) and [`web/components/viewer/ViewerApp.tsx`](../web/components/viewer/ViewerApp.tsx).
 
 ## 1. Fixed check order
 

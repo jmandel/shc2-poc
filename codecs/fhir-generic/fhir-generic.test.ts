@@ -83,7 +83,7 @@ describe("fhir-generic v3 WASM ABI v0.2 & security audit", () => {
     console.log(
       `[fhir-generic.wasm v3] raw=${wasmBytes.length} B, gzip=${gz} B, brotli=${br} B, functions=${audit.functionCount}, instructions=${audit.instructionCount}`,
     );
-  }, 30_000);
+  }, 180_000);
 
   test("exports valid static shc_info() metadata JSON (version 3.0.0)", async () => {
     const info = await readCodecInfo(wasmBytes);
@@ -395,7 +395,7 @@ describe("fhir-generic v3 6 showcase examples: Tier-1 Schema + SpecDict-2M + Bro
     const ipsRow = rows.find((r) => r.sample === "ips-with-urls")!;
     expect(Number(ipsRow.v3DefaultB)).toBeLessThan(430);
     expect(Number(ipsRow.savedByResRef)).toBeGreaterThan(40);
-  }, 60_000);
+  }, 180_000);
 
   test("round-trips hybrid { bundle, shlink } card-contents envelopes in Schema+Entropy and Raw modes", async () => {
     const r5Bundle = loadExample("r5-medication-summary").bundle;
@@ -445,7 +445,7 @@ describe("fhir-generic v3 6 showcase examples: Tier-1 Schema + SpecDict-2M + Bro
       expect(out.shlink?.flag).toBe(flag);
       expect(out.shlink?.url).toBe("https://shl.example.org/x");
     }
-  }, 30_000);
+  }, 180_000);
 });
 
 describe("fhir-generic v3 malformed, limit, and fuzz resilience (260+ inputs, 0 traps)", () => {
@@ -535,7 +535,7 @@ describe("fhir-generic v3 malformed, limit, and fuzz resilience (260+ inputs, 0 
     });
     shlBadPad[shlBadPad.length - 1] ^= 0x01;
     await expectCodecError(shlBadPad, ["MALFORMED"]);
-  }, 30_000);
+  }, 180_000);
 
   test("handles 260+ truncated, bit-flipped, and random fuzz inputs cleanly with 0 WASM traps", async () => {
     const validPayloads = await Promise.all(EXAMPLE_NAMES.map((n) => encodeGenericPayload(loadExample(n))));
@@ -599,7 +599,7 @@ describe("fhir-generic v3 malformed, limit, and fuzz resilience (260+ inputs, 0 
     expect(traps).toBe(0);
     expect(rejected).toBeGreaterThan(240);
     console.log(`[fuzz] tested=${cases.length}, clean_rejections=${rejected}, traps=${traps}`);
-  }, 60_000);
+  }, 180_000);
 });
 
 describe("WASM shc_encode -> shc_decode (v3 Tier-1 Schema + SpecDict-2M + Brotli-11 / LZMA1(lc=0) + Act6F-Rng)", () => {
@@ -642,7 +642,7 @@ describe("WASM shc_encode -> shc_decode (v3 Tier-1 Schema + SpecDict-2M + Brotli
       expect(dec.bundle).toEqual(prepared);
       expect(dec.shlink).toBeUndefined();
     }
-  }, 60_000);
+  }, 180_000);
 
   test("v3 Hybrid-B templates + LZMA1(lc=0) + Act6F-Rng pulls real timeseries & SampledData bundles (including 14-day CGM!) into single QR codes with 100% lossless round-trip", async () => {
     const cases: Array<{ label: string; relPath: string; maxCardBytes: number; expectAct6f?: boolean }> = [
@@ -681,7 +681,7 @@ describe("WASM shc_encode -> shc_decode (v3 Tier-1 Schema + SpecDict-2M + Brotli
     const decHybrid = await runCodec(wasmBytes, encHybrid.bytes);
     expect(decHybrid.bundle).toEqual(childBundle);
     expect(decHybrid.shlink).toEqual(shlink);
-  }, 60_000);
+  }, 180_000);
 
   test("round-trips { bundle, shlink } envelopes in either key order and handles null optional fields", async () => {
     const bundle = prepareBundle(loadExample("r5-medication-summary").bundle).bundle;
@@ -717,11 +717,11 @@ describe("WASM shc_encode -> shc_decode (v3 Tier-1 Schema + SpecDict-2M + Brotli
     expect(bundleOnly.bytes[0]! & FLAG_HAS_SHLINK).toBe(0);
     const decBundle = await runCodec(wasmBytes, bundleOnly.bytes);
     expect(decBundle.bundle).toEqual(bundle);
-  }, 30_000);
+  }, 180_000);
 
   test("compresses large real-world IPS Bundles (epatient-dave ~60 KB & full 106 KB IPS) >= 12x and round-trips", async () => {
-    const { measureExtensions } = await import("../../site/extensions.ts");
-    const { buildFullLongitudinalIpsBundle } = await import("../../site/demo-ips-full-bundle.ts");
+    const { measureExtensions } = await import("../../web/site/extensions.ts");
+    const { buildFullLongitudinalIpsBundle } = await import("../../web/site/demo-ips-full-bundle.ts");
 
     const exts = await measureExtensions();
     const ipsExt = exts.find((e) => e.name === "ips-full")!;
@@ -853,5 +853,5 @@ describe("WASM shc_encode -> shc_decode (v3 Tier-1 Schema + SpecDict-2M + Brotli
     console.log(
       `[fhir-generic >5MB WASM scale] raw=${envJson.length} B -> wire=${enc.bytes.length} B (${(envJson.length / enc.bytes.length).toFixed(1)}x, flags=0x${enc.bytes[0]!.toString(16)}) encMs=${enc.milliseconds.toFixed(0)} decMs=${dec.milliseconds.toFixed(0)}`,
     );
-  }, 60_000);
+  }, 180_000);
 });

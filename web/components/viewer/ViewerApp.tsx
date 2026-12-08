@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { writeComposeHandoff } from "../../../site/shared/demo-store.ts";
+import { writeComposeHandoff } from "../../site/shared/demo-store.ts";
 import { bytesToDigits, digitsToBytes, toLinkText } from "../../../src/transport.ts";
 import { SAMPLE_CARDS, sourceFromLocation } from "../../core/viewer/load.ts";
 import type { RenderContext } from "../../core/viewer/renderers.ts";

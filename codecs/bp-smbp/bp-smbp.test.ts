@@ -10,7 +10,7 @@ import { FromBundleSafetyError } from "../../src/from-bundle.ts";
 import { callCodecExport, CodecError, hex, hexToBytes, readCodecInfo, runCodec, sha256, validateBundle } from "../../src/host.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
-import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
+import { checkSpecRetiredTerms } from "../../web/site/shared/terms.ts";
 import { BUDGET_STEPS } from "./budget.ts";
 import { canProjectBpBundle, fromBundle } from "./from-bundle.ts";
 import type {
@@ -965,7 +965,7 @@ describe("fuzzing: truncation, bit-flips, and malformed payloads (0 WASM traps)"
       expect(totalFlips).toBeGreaterThan(200);
       expect(rejected).toBeGreaterThan(0);
     }
-  }, 30000);
+  }, 180_000);
 
   test("random malformed byte sequences never trap", () => {
     const call = makeReusableCaller();

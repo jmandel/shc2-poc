@@ -2,24 +2,21 @@
 /**
  * web/build.ts — Single unified static site builder for lab.smarthealth.cards.
  *
- * Replaces legacy site/build.ts + compose/build.ts + viewer/build.ts (1,440 LOC) with:
+ * Unifies the entire web application under `web/`:
  *  1. `generateSiteData()` (tools/gen-site-data.ts) — computes measurements, demo issuer,
  *     and presets ONCE into `web/generated/*.json`.
- *  2. Native `Bun.build` on idiomatic HTML entrypoints (`web/pages/compose/index.html`,
- *     `web/pages/view/index.html`) directly into `site/dist/{compose,view}/`.
+ *  2. Native `Bun.build` on idiomatic HTML entrypoints (`compose`, `view`, `explain`,
+ *     `lab`, `import`) directly into `web/dist/`.
  *  3. React 19 `renderToStaticMarkup` SSR for static documentation & directory pages.
- *  4. Static asset, WASM, FSH profile, demo-shl, and `llms.txt` publication into `site/dist/`.
+ *  4. Static asset, WASM, FSH profile, demo-shl, and `llms.txt` publication into `web/dist/`.
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { stringifyCardContents } from "../codecs/cycle-log/to-bundle.ts";
-import { buildExplain } from "../explain/build.ts";
-import { buildImport } from "../import/build.ts";
-import { buildLab } from "../lab/build.ts";
-import { docList, renderDocs } from "../site/docs.ts";
-import { buildLlms } from "../site/llms.ts";
-import { fillChrome, REPO } from "../site/nav.ts";
-import { PAGE_NAMES } from "../site/shared/terms.ts";
+import { docList, renderDocs } from "./site/docs.ts";
+import { buildLlms } from "./site/llms.ts";
+import { fillChrome, REPO } from "./site/nav.ts";
+import { PAGE_NAMES } from "./site/shared/terms.ts";
 import { pack } from "../src/card.ts";
 import { encodeCodec, hex, sha256 } from "../src/host.ts";
 import { bytesToDigits } from "../src/transport.ts";
@@ -43,7 +40,7 @@ import { learnPages } from "./pages/static/LearnPages.tsx";
 import { discoverFshProfileCodecs, fshProfilesPage, profilesHubPage } from "./pages/static/ProfilesPage.tsx";
 import { renderSpecIndexHtml } from "./pages/static/SpecIndexPage.tsx";
 
-const OUT = join(REPO_ROOT, "site/dist");
+const OUT = join(REPO_ROOT, "web/dist");
 const CANONICAL_BASE = "https://lab.smarthealth.cards/";
 
 const write = (relPath: string, data: string | Uint8Array) => {
@@ -62,36 +59,39 @@ const publishOptionalCodecFiles = (name: string) => {
   }
 };
 
-/* ---- 1. Shared pure data generation (runs once) + sub-apps ---- */
+/* ---- 1. Shared pure data generation (runs once) ---- */
 const siteData = await generateSiteData();
 const { extensions, demoIssuer: demo, fhirGenericMeasured, cycleLogWasm, cycleLogSha256Bytes, cycleLogSha256Hex } =
   siteData;
-
-await Promise.all([buildLab(), buildExplain(), buildImport()]);
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, ".nojekyll"), "");
 writeFileSync(join(OUT, "CNAME"), "lab.smarthealth.cards\n");
 
-/* ---- 2. Idiomatic Bun HTML entrypoint builds for React + Zustand interactive apps ---- */
-for (const app of ["compose", "view"] as const) {
+/* ---- 2. Idiomatic Bun HTML entrypoint builds for all 5 React + Zustand interactive apps ---- */
+const INTERACTIVE_APPS: readonly { entry: string; outSubdir: string }[] = [
+  { entry: "web/pages/compose/index.html", outSubdir: "compose" },
+  { entry: "web/pages/view/index.html", outSubdir: "view" },
+  { entry: "web/pages/explain/index.html", outSubdir: "codecs/cycle-log/explain" },
+  { entry: "web/pages/lab/index.html", outSubdir: "codecs/cycle-log/lab" },
+  { entry: "web/pages/import/index.html", outSubdir: "codecs/cycle-log/import" },
+];
+
+for (const app of INTERACTIVE_APPS) {
   const built = await Bun.build({
-    entrypoints: [join(REPO_ROOT, `web/pages/${app}/index.html`)],
-    outdir: join(OUT, app),
+    entrypoints: [join(REPO_ROOT, app.entry)],
+    outdir: join(OUT, app.outSubdir),
     minify: true,
     sourcemap: "linked",
     publicPath: "./",
   });
   if (!built.success) {
-    throw new AggregateError(built.logs, `web/pages/${app}/index.html build failed`);
+    throw new AggregateError(built.logs, `${app.entry} build failed`);
   }
 }
 
-/* ---- 3. Sub-apps & shared static assets ---- */
-cpSync(join(REPO_ROOT, "lab/dist"), join(OUT, "codecs/cycle-log/lab"), { recursive: true });
-cpSync(join(REPO_ROOT, "explain/dist"), join(OUT, "codecs/cycle-log/explain"), { recursive: true });
-cpSync(join(REPO_ROOT, "import/dist"), join(OUT, "codecs/cycle-log/import"), { recursive: true });
+/* ---- 3. Shared static assets ---- */
 cpSync(join(REPO_ROOT, "web/styles/common.css"), join(OUT, "common.css"));
 cpSync(join(REPO_ROOT, "web/styles/fonts"), join(OUT, "fonts"), { recursive: true });
 cpSync(join(REPO_ROOT, "LICENSE"), join(OUT, "LICENSE"));
@@ -241,7 +241,7 @@ const cycleLogExamplesDir = join(cycleLogDir, "examples");
 }
 
 /* ---- 7. Browser library & scan-test ---- */
-const lib = await Bun.build({ entrypoints: [join(REPO_ROOT, "site/lib.ts")], target: "browser", format: "esm", minify: false });
+const lib = await Bun.build({ entrypoints: [join(REPO_ROOT, "web/site/lib.ts")], target: "browser", format: "esm", minify: false });
 if (!lib.success) throw new AggregateError(lib.logs, "lib build failed");
 write(
   "lib/shc2.js",
@@ -279,7 +279,7 @@ write("verify/ml-dsa-65.wasm", mlDsaVerifierWasm);
 const mlDsaDemoSignerWasm = new Uint8Array(readFileSync(join(REPO_ROOT, "verify/ml-dsa-65-demo-signer.wasm")));
 const mlDsaDemoSignerSha256 = hex(await sha256(mlDsaDemoSignerWasm));
 write("verify/ml-dsa-65-demo-signer.wasm", mlDsaDemoSignerWasm);
-write("verify/demo-key.jwk.json", readFileSync(join(REPO_ROOT, "site/demo-key.jwk.json"), "utf8"));
+write("verify/demo-key.jwk.json", readFileSync(join(REPO_ROOT, "web/site/demo-key.jwk.json"), "utf8"));
 
 for (const f of demo.files) write(f.path, f.content);
 
@@ -417,5 +417,5 @@ for (const f of ["index.html", "learn/index.html", "build/index.html", "spec/ind
 }
 
 console.log(
-  `web/build.ts -> site/dist: React+Zustand compose/ & view/ (Bun HTML entrypoints), home, learn/, build/, spec/, profiles/ (${fshProfileCodecs.length}), evidence/, codecs/ (${published.length + 1 + extensions.length}), ${rendered.length} markdown docs, demo issuer (${demo.cards.length} cards)`,
+  `web/build.ts -> web/dist: 5 React+Zustand Bun HTML apps (compose, view, explain, lab, import), home, learn/, build/, spec/, profiles/ (${fshProfileCodecs.length}), evidence/, codecs/ (${published.length + 1 + extensions.length}), ${rendered.length} markdown docs, demo issuer (${demo.cards.length} cards)`,
 );

@@ -6,7 +6,7 @@
  * Also importable: serveSite(port) returns the server.
  */
 import { join } from "node:path";
-const dist = join(import.meta.dir, "../../site/dist");
+const dist = join(import.meta.dir, "../../web/dist");
 export const PREFIX = "/";
 
 export function serveSite(port = 0) {

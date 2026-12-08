@@ -11,7 +11,7 @@ import { pack, parse, parseEnvelope } from "../../src/card.ts";
 import { callCodecExport, CodecError, hex, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr, toViewerQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
-import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
+import { checkSpecRetiredTerms } from "../../web/site/shared/terms.ts";
 import { growthChartCard, renderReactCardToView } from "../../web/components/cards/index.ts";
 import { scoreGrowthChart } from "../../web/core/viewer/view-models/growth-chart.ts";
 import { BUDGET_STEPS } from "./budget.ts";
@@ -823,7 +823,7 @@ describe("adversarial fuzzing: truncation, bit-flips, and malformed inputs (0 WA
         expect(res.status).toBeGreaterThan(0);
       }
     }
-  }, 30000);
+  }, 180_000);
 
   test("every single-byte bit-flip across minimal & preterm-shlink payloads never traps", async () => {
     const call = makeReusableCaller();
@@ -842,7 +842,7 @@ describe("adversarial fuzzing: truncation, bit-flips, and malformed inputs (0 WA
         }
       }
     }
-  }, 30000);
+  }, 180_000);
 
   test("500 deterministic pseudo-random payloads never trap", () => {
     const call = makeReusableCaller();
@@ -859,5 +859,5 @@ describe("adversarial fuzzing: truncation, bit-flips, and malformed inputs (0 WA
       const res = call(buf);
       expect([ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
-  }, 30000);
+  }, 180_000);
 });

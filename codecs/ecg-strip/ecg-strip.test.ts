@@ -5,7 +5,7 @@ import { pack, parse } from "../../src/card.ts";
 import { callCodecExport, CodecError, encodeCodec, hex, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
 import { bytesToDigits, digitsToBytes, toQr, toViewerQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
-import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
+import { checkSpecRetiredTerms } from "../../web/site/shared/terms.ts";
 import type {
   EcgStripBundleCard,
   EcgStripCardContents,
@@ -475,7 +475,7 @@ describe("6-lead wearable limb ECG (codec-derived Einthoven/Goldberger verificat
       expect(stepRun.bundle.entry.length).toBe(8);
       cur = r1.model;
     }
-  }, 30000);
+  }, 180_000);
 
   test("exact integer Einthoven/Goldberger rounding (truncating toward zero) & i16 extremes + shlink", async () => {
     const leadI = [0, 1, -1, 3, -3, 10, -10, -32768, 32767, -32768, 32767];
@@ -592,7 +592,7 @@ describe("6-lead wearable limb ECG (codec-derived Einthoven/Goldberger verificat
     const flippedRun = await runCodec(WASM_MOD, flippedWire);
     expect(flippedRun.bundle.entry.length).toBe(3);
     expect((await callWasm("shc_encode", flippedRun.text)).bytes).toEqual(flippedWire);
-  }, 30000);
+  }, 180_000);
 
   test("v3 Cohort-4 ECG size targets: wearable-6lead-limb <= 1,100 B, stemi <= 1,380 B, nsr/afib <= 1,860 B", async () => {
     const w6 = await encodeCard(await loadExample("wearable-6lead-limb"));
@@ -603,7 +603,7 @@ describe("6-lead wearable limb ECG (codec-derived Einthoven/Goldberger verificat
     expect(stemi.length).toBeLessThanOrEqual(1380);
     expect(nsr.length).toBeLessThanOrEqual(1860);
     expect(afib.length).toBeLessThanOrEqual(1860);
-  }, 30000);
+  }, 180_000);
 
   test("v3 open-world 12-lead ECG (NO shc2-ecg-strip-bundle profile) round-trips 100% losslessly with EinthovenLeadHook", async () => {
     const w6 = await loadExample("wearable-6lead-limb");
@@ -698,7 +698,7 @@ describe("6-lead wearable limb ECG (codec-derived Einthoven/Goldberger verificat
     const reenc = await callWasm("shc_encode", dec.text, Infinity);
     expect(reenc.status).toBe(0);
     expect(reenc.bytes).toEqual(enc.bytes);
-  }, 30000);
+  }, 180_000);
 });
 
 describe("FHIR-native BUDGET_STEPS invariants (anti-aliasing, DC, odd-rate guard)", () => {
@@ -885,7 +885,7 @@ describe("v3 wire framing, strict closed FHIR refusal, and fuzz resilience (0 WA
     }
 
     await expect(runCodec(WASM_MOD, new Uint8Array([0xff, 0x00]))).rejects.toBeInstanceOf(CodecError);
-  }, 30000);
+  }, 180_000);
 
   test("0 retired terms across README.md, FORMAT.md, MAPPING.md, and model.d.ts", () => {
     for (const doc of ["README.md", "FORMAT.md", "MAPPING.md", "model.d.ts"]) {

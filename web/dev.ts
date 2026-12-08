@@ -1,20 +1,27 @@
 #!/usr/bin/env bun
 /**
- * web/dev.ts — Idiomatic Bun multi-route dev server with HMR for the interactive React apps
- * (`/compose/`, `/view/`) and static serving of `site/dist/` (WASM codecs, demo-shl/*.jwe,
- * `.well-known/*`, and rendered doc pages) under a single origin.
+ * web/dev.ts — Idiomatic Bun multi-route dev server with HMR for all 5 interactive React apps
+ * (`/compose/`, `/view/`, `/codecs/cycle-log/{explain,lab,import}/`) and static serving of
+ * `web/dist/` (WASM codecs, demo-shl/*.jwe, `.well-known/*`, and rendered doc pages) under a
+ * single origin.
  *
  * Single-page dev also works directly via:
  *   bun web/pages/compose/index.html
  *   bun web/pages/view/index.html
+ *   bun web/pages/explain/index.html
+ *   bun web/pages/lab/index.html
+ *   bun web/pages/import/index.html
  */
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import composeHtml from "./pages/compose/index.html";
+import explainHtml from "./pages/explain/index.html";
+import importHtml from "./pages/import/index.html";
+import labHtml from "./pages/lab/index.html";
 import viewHtml from "./pages/view/index.html";
 
 const REPO_ROOT = join(import.meta.dir, "..");
-const DIST_DIR = join(REPO_ROOT, "site/dist");
+const DIST_DIR = join(REPO_ROOT, "web/dist");
 const PORT = Number(process.env.PORT || 4173);
 
 const server = Bun.serve({
@@ -25,6 +32,12 @@ const server = Bun.serve({
     "/compose/": composeHtml,
     "/view": viewHtml,
     "/view/": viewHtml,
+    "/codecs/cycle-log/explain": explainHtml,
+    "/codecs/cycle-log/explain/": explainHtml,
+    "/codecs/cycle-log/lab": labHtml,
+    "/codecs/cycle-log/lab/": labHtml,
+    "/codecs/cycle-log/import": importHtml,
+    "/codecs/cycle-log/import/": importHtml,
   },
   async fetch(req) {
     const url = new URL(req.url);
@@ -51,5 +64,5 @@ const server = Bun.serve({
 });
 
 console.log(`SHC2 Lab dev server running at http://localhost:${server.port}/`);
-console.log(`  HMR apps: /compose/  /view/`);
-console.log(`  Static:   serving site/dist/ (run \`bun run build\` first if empty)`);
+console.log(`  HMR apps: /compose/  /view/  /codecs/cycle-log/{explain,lab,import}/`);
+console.log(`  Static:   serving web/dist/ (run \`bun run build\` first if empty)`);

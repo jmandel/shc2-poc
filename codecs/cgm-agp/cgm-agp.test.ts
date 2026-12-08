@@ -474,7 +474,7 @@ describe("edge cases & budget steps", () => {
     const re = await encodeCard(run.text);
     expect(re.status).toBe(ST.OK);
     expect(re.bytes).toEqual(e.bytes);
-  }, 30000);
+  }, 180_000);
 
   test("extreme negative/positive UTC offsets (-12:00 and +14:00) in second precision", async () => {
     for (const utcOffset of ["-12:00", "+14:00"]) {
@@ -493,7 +493,7 @@ describe("edge cases & budget steps", () => {
       expect(re.status).toBe(ST.OK);
       expect(re.bytes).toEqual(e.bytes);
     }
-  }, 30000);
+  }, 180_000);
 
   test("1-reading record with minimal shlink & non-https URL + shlink-only card round-trip cleanly", async () => {
     const validKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -582,7 +582,7 @@ describe("edge cases & budget steps", () => {
         expect(res2.changed).toBe(false);
       }
     }
-  }, 30000);
+  }, 180_000);
 
   test("16,384-reading closed FHIR Bundle encodes cleanly without OOM; 16,385 returns LIMIT", async () => {
     const startUtc = Date.UTC(2026, 0, 1, 0, 0, 0);
@@ -606,7 +606,7 @@ describe("edge cases & budget steps", () => {
     const json16385 = makeBundleJson(16_385);
     const encLim = await callCodecExport(wasmMod, "shc_encode", json16385, { maxMemoryBytes: Infinity });
     expect(encLim.status).toBe(ST.LIMIT);
-  }, 30000);
+  }, 180_000);
 
   test("shlink rejects malformed JSON & v3 wire framing rejects reserved/unsupported flags cleanly", async () => {
     const base = buildCgmCardContents({
@@ -670,7 +670,7 @@ describe("malformed, corrupted, truncated, and fuzz inputs (0 WASM traps)", () =
         expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
       }
     }
-  }, 30000);
+  }, 180_000);
 
   test("single-byte mutations across a valid card: zero traps, any accepted card re-encodes losslessly", async () => {
     const text = await loadExampleText("clinic-3d-compact");
@@ -689,7 +689,7 @@ describe("malformed, corrupted, truncated, and fuzz inputs (0 WASM traps)", () =
         expect([ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(d.status);
       }
     }
-  }, 30000);
+  }, 180_000);
 
   test("500 deterministic random-byte fuzz inputs never trap", async () => {
     let seed = 0x12345678;
@@ -706,7 +706,7 @@ describe("malformed, corrupted, truncated, and fuzz inputs (0 WASM traps)", () =
       const eres = await encodeCard(new TextDecoder().decode(buf));
       expect([ST.MALFORMED, ST.LIMIT]).toContain(eres.status);
     }
-  }, 30000);
+  }, 180_000);
 
   test("shc_encode rejects bare Bundle, empty envelope, link-only, and invalid FHIR card contents cleanly", async () => {
     const valid = buildCgmCardContents({

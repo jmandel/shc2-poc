@@ -41,8 +41,8 @@ import {
   type FhirGenericSampleMeasurement,
   type MeasurementsFile,
 } from "./codec-catalog.ts";
-import { buildDemoIssuer } from "../site/demo-issuer.ts";
-import { qrVersionText } from "../site/shared/terms.ts";
+import { buildDemoIssuer } from "../web/site/demo-issuer.ts";
+import { qrVersionText } from "../web/site/shared/terms.ts";
 import { runGenSchemas } from "./gen-schema.ts";
 
 export {

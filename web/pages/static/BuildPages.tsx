@@ -13,8 +13,8 @@ import { toCardContents } from "../../../codecs/cycle-log/to-bundle.ts";
 import { pack } from "../../../src/card.ts";
 import { callCodecExport, encodeCodec, runCodec, STATUS } from "../../../src/host.ts";
 import { bytesToDigits, SCHEME, toViewerQr, VIEWER } from "../../../src/transport.ts";
-import { capacity } from "../../../site/shared/qrfit.ts";
-import { highlightCode } from "../../../site/highlight.ts";
+import { capacity } from "../../site/shared/qrfit.ts";
+import { highlightCode } from "../../site/highlight.ts";
 import { renderStaticPageHtml, REPO } from "../../components/SiteLayout.tsx";
 
 const repo = join(import.meta.dir, "../../..");

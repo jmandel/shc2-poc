@@ -66,7 +66,7 @@ import { encodeQr, type QrCode } from "../../../src/qr.ts";
 import { b64uEncode, encryptShlJwe, type EmbeddedLink } from "../../../src/shl.ts";
 import { bytesToDigits, qrVersionForBytes, SCHEME, toLinkText } from "../../../src/transport.ts";
 import { WasmModuleCache } from "../../../src/wasm-loader.ts";
-import { saveDemoBucket, saveDemoShl } from "../../../site/shared/demo-store.ts";
+import { saveDemoBucket, saveDemoShl } from "../../site/shared/demo-store.ts";
 import {
   decodeMlDsa65PrivateKey,
   ML_DSA_65_DEMO_SIGNER_WASM_SHA256,

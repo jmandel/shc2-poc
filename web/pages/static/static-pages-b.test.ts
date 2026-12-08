@@ -20,8 +20,8 @@ import {
   profilesHubPage,
 } from "./ProfilesPage.tsx";
 import { evidencePage } from "./EvidencePage.tsx";
-import { checkSpecRetiredTerms, retiredTerms } from "../../../site/shared/terms.ts";
-import { docList } from "../../../site/docs.ts";
+import { checkSpecRetiredTerms, retiredTerms } from "../../site/shared/terms.ts";
+import { docList } from "../../site/docs.ts";
 import {
   CYCLE_LOG_META,
   EXTENSION_SPECS,
@@ -30,7 +30,7 @@ import {
   type MeasuredExtensionCodec,
 } from "../../../tools/codec-catalog.ts";
 import type { PersonaRow } from "./HomePage.tsx";
-import type { DemoIssuerBundle } from "../../../site/demo-issuer.ts";
+import type { DemoIssuerBundle } from "../../site/demo-issuer.ts";
 import {
   AUTH_ALG,
   pack,

@@ -31,7 +31,7 @@ jobs:
       - name: Run unit and integration tests
         run: >-
           bun test --parallel=4 --timeout 180000
-          src/ verify/ tools/ web/ viewer/ site/ compose/ import/
+          src/ verify/ tools/ web/
           codecs/raw-json/ codecs/adi-polst/ codecs/bp-smbp/ codecs/cgm-agp/ codecs/cied-implant/
           codecs/cycle-log/import-ics.test.ts codecs/cycle-log/model-schema.test.ts codecs/cycle-log/profiles/
           codecs/dental-chart/ codecs/ecg-strip/ codecs/eye-exam/ codecs/fhir-generic/
@@ -39,7 +39,7 @@ jobs:
           codecs/oncology-mcode/ codecs/pgx-cpic/
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site/dist
+          path: web/dist
 
   deploy:
     needs: build

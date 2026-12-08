@@ -31,7 +31,7 @@ import { callCodecExport, CodecError, hex, hexToBytes, readCodecInfo, runCodec }
 import { verifyModuleSha256 } from "../src/registry.ts";
 import { cardBytesFromText } from "../src/transport.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
-import { checkSpecRetiredTerms } from "../site/shared/terms.ts";
+import { checkSpecRetiredTerms } from "../web/site/shared/terms.ts";
 import { lintCodecEnums } from "./enum-lint.ts";
 import { runGenSchemas } from "./gen-schema.ts";
 import {
@@ -436,8 +436,10 @@ async function main() {
   const codeTargets: string[] = [
     ...walkFiles(join(REPO_ROOT, "src"), /\.ts$/),
     ...walkFiles(join(REPO_ROOT, "verify"), /\.ts$/),
-    ...walkFiles(join(REPO_ROOT, "viewer", "src"), /\.ts$/),
-    ...walkFiles(join(REPO_ROOT, "web"), /\.tsx?$/),
+    ...walkFiles(join(REPO_ROOT, "web"), /\.tsx?$/).filter((f) => {
+      const rel = relative(REPO_ROOT, f);
+      return rel !== "web/site/shared/terms.ts" && !/\.test\.tsx?$/.test(rel);
+    }),
     join(REPO_ROOT, "registry.json"),
   ];
 

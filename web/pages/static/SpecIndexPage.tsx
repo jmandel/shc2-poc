@@ -1,5 +1,5 @@
 import { REPO, renderStaticPageHtml } from "../../components/SiteLayout.tsx";
-import { rel, type Doc } from "../../../site/docs.ts";
+import { rel, type Doc } from "../../site/docs.ts";
 
 export interface CodecSpecRow {
   name: string;

@@ -14,7 +14,7 @@ import {
 } from "../../src/host.ts";
 import { cardBytesFromText, fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
-import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
+import { checkSpecRetiredTerms } from "../../web/site/shared/terms.ts";
 import { BUDGET_STEPS } from "./budget.ts";
 import {
   ageQty,

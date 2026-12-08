@@ -37,7 +37,7 @@ const verifierWasmBytes = new Uint8Array(
   readFileSync(new URL("./ml-dsa-65.wasm", import.meta.url)),
 );
 const demoKeyJson = JSON.parse(
-  readFileSync(new URL("../site/demo-key.jwk.json", import.meta.url), "utf8"),
+  readFileSync(new URL("../web/site/demo-key.jwk.json", import.meta.url), "utf8"),
 ) as {
   privateJwk: AkpPrivateJwk;
   publicJwk: AkpJwk;

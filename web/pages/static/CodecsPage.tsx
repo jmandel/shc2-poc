@@ -9,15 +9,15 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { REPO, renderStaticPageHtml } from "../../components/SiteLayout.tsx";
-import { enhanceCodeBlocks } from "../../../site/highlight.ts";
-import { PAGE_NAMES, qrVersionText, TERMS } from "../../../site/shared/terms.ts";
-import { capacity } from "../../../site/shared/qrfit.ts";
+import { enhanceCodeBlocks } from "../../site/highlight.ts";
+import { PAGE_NAMES, qrVersionText, TERMS } from "../../site/shared/terms.ts";
+import { capacity } from "../../site/shared/qrfit.ts";
 import { CHECK_BYTES } from "../../../src/card.ts";
 import { toLinkText } from "../../../src/transport.ts";
 import type { BudgetStep } from "../../../src/budget.ts";
-import { slugify, type Doc } from "../../../site/docs.ts";
+import { slugify, type Doc } from "../../site/docs.ts";
 import type { PersonaRow } from "./HomePage.tsx";
-import type { SignedSampleCard } from "../../../site/demo-issuer.ts";
+import type { SignedSampleCard } from "../../site/demo-issuer.ts";
 import {
   getMeasuredSamples,
   loadCodecManifest,

@@ -15,7 +15,7 @@ import type { PrepareStats } from "../../../codecs/fhir-generic/prepare.ts";
 import type { HashBucketPayload } from "../../../src/auth.ts";
 import type { FromBundleResult } from "../../../src/from-bundle.ts";
 import type { QrCode } from "../../../src/qr.ts";
-import type { ComposeHandoffPayload } from "../../../site/shared/demo-store.ts";
+import type { ComposeHandoffPayload } from "../../site/shared/demo-store.ts";
 import type { BudgetMode, BudgetTarget, BudgetUiAnalysis } from "./budget.ts";
 
 export const DOMAIN_CODEC_COUNT = new Set(DOMAIN_PRESETS.map((d) => d.codecName)).size;

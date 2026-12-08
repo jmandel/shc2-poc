@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { renderStaticPageHtml } from "./SiteLayout.tsx";
-import { checkSpecRetiredTerms, retiredTerms } from "../../site/shared/terms.ts";
+import { checkSpecRetiredTerms, retiredTerms } from "../site/shared/terms.ts";
 
 describe("web/components/SiteLayout.tsx", () => {
   test("renders full accessible static HTML document with zero retired terms or unfilled markers", () => {

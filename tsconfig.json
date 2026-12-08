@@ -17,7 +17,7 @@
     "node_modules",
     "**/dist/**",
     "**/target/**",
-    "site/dist",
+    "web/dist",
     "codecs/**/rust/**",
     "verify/rust/**",
     "verify/signer-rust/**",

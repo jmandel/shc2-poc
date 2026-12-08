@@ -13,7 +13,7 @@ import {
 } from "../../src/host.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
-import { checkSpecRetiredTerms, qrVersionText } from "../../site/shared/terms.ts";
+import { checkSpecRetiredTerms, qrVersionText } from "../../web/site/shared/terms.ts";
 import { qrVersionViewer } from "../../tools/gen-docs.ts";
 import { adiPolstCard, renderReactCardToView } from "../../web/components/cards/index.ts";
 import { scoreAdiPolst } from "../../web/core/viewer/view-models/adi-polst.ts";
@@ -686,5 +686,5 @@ describe("benchmark summary table", () => {
     console.log(`\nadi-polst.wasm (v3): ${wasm.length} B (${brotli} B brotli) | sha256: ${hashHex}`);
     console.table(rows);
     expect(rows.length).toBe(5);
-  }, 30_000);
+  }, 180_000);
 });

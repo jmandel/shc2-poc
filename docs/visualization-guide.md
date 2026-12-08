@@ -4,7 +4,7 @@ Standing: Guidance
 
 Every clinical viewer plugin in `viewer/src/plugins/` turns a standard FHIR Bundle into an immediate, clinician- and patient-readable view inside the browser Viewer. Because the Viewer opens records from QR cards, decrypted linked records, pasted FHIR JSON, and multi-domain composite Bundles through the same pipeline, every plugin MUST be **FHIR-native, clinically safe, XSS-hardened, and responsive from `320px` to `1280px`**.
 
-Reference exemplars in this repository: [`ips-summary.ts`](../viewer/src/plugins/ips-summary.ts) (emergency banner + safety alerts + stacked tables), [`cgm-agp.ts`](../viewer/src/plugins/cgm-agp.ts) (shared-scale inline SVG charts), [`ecg-strip.ts`](../viewer/src/plugins/ecg-strip.ts) (calibrated medical graph paper + viewer-estimate disclosure), [`dental-chart.ts`](../viewer/src/plugins/dental-chart.ts) (pattern/hatch redundancy + contained horizontal scroll), [`pgx-cpic.ts`](../viewer/src/plugins/pgx-cpic.ts) (severity-grouped CDS alerts + URL allowlist), and [`vision-rx.ts`](../viewer/src/plugins/vision-rx.ts) (signed clinical numeric formatting + side-by-side SVG protractors).
+Reference exemplars in this repository: [`IpsSummaryCard.tsx`](../web/components/cards/IpsSummaryCard.tsx) (emergency banner + safety alerts + stacked tables), [`CgmAgpCard.tsx`](../web/components/cards/CgmAgpCard.tsx) (shared-scale inline SVG charts), [`EcgStripCard.tsx`](../web/components/cards/EcgStripCard.tsx) (calibrated medical graph paper + viewer-estimate disclosure), [`DentalChartCard.tsx`](../web/components/cards/DentalChartCard.tsx) (pattern/hatch redundancy + contained horizontal scroll), [`PgxCpicCard.tsx`](../web/components/cards/PgxCpicCard.tsx) (severity-grouped CDS alerts + URL allowlist), and [`VisionRxCard.tsx`](../web/components/cards/VisionRxCard.tsx) (signed clinical numeric formatting + side-by-side SVG protractors).
 
 ---
 
@@ -17,7 +17,7 @@ Plugins inspect and render **only standard FHIR R4 / R4B / R5 / R6 `Bundle` JSON
 
 ### `canRender(bundle)` Priority Ladder
 
-[`viewer/src/renderers.ts`](../viewer/src/renderers.ts) resolves plugins by running every registered `ViewerPlugin.canRender(bundle)` and sorting positive scores descending:
+[`web/components/cards/index.ts`](../web/components/cards/index.ts) resolves plugins by running every registered `ReactCardPlugin.canRender(bundle)` and sorting positive scores descending:
 
 | Score | Meaning | Examples in `viewer/src/renderers.ts` |
 |---|---|---|
@@ -83,7 +83,7 @@ The Viewer ships **zero external charting libraries**. All clinical plots, wavef
   - Calibrated `25 mm/s × 10 mm/mV` ECG grid + `1 mV × 0.2 s` square calibration pulse
   - Periodontal `3 mm` healthy probing threshold line
   - ACC/AHA blood pressure stage bands, target IOP lines, or WHO/CDC pediatric growth centile curves
-- **Colorblind-safe palettes + redundant encoding:** Follow [`site/common.css`](../site/common.css): never rely on red vs. green alone, and never repurpose the SMART spectrum stripe colors (`--smart-*`) for clinical status. Pair luminance contrast with hatching/patterns, dash styles, markers (`▲`, `▼`, `●`, `✓`, `×`), and direct inline text labels (`HIGH`, `MOD`, `50%`, `AXIS 090°`).
+- **Colorblind-safe palettes + redundant encoding:** Follow [`web/styles/common.css`](../web/styles/common.css): never rely on red vs. green alone, and never repurpose the SMART spectrum stripe colors (`--smart-*`) for clinical status. Pair luminance contrast with hatching/patterns, dash styles, markers (`▲`, `▼`, `●`, `✓`, `×`), and direct inline text labels (`HIGH`, `MOD`, `50%`, `AXIS 090°`).
 
 ### Deterministic Formatting & Strict XSS Escaping
 
@@ -104,7 +104,7 @@ Every plugin runs inside the shared Viewer frame (`site/common.css` + `viewer/st
 
 ### Reuse Shared Tokens & Components
 
-Use the design tokens defined in [`site/common.css`](../site/common.css) rather than hardcoding mismatched grays or fonts:
+Use the design tokens defined in [`web/styles/common.css`](../web/styles/common.css) rather than hardcoding mismatched grays or fonts:
 
 | Category | Tokens / Classes to Reuse |
 |---|---|

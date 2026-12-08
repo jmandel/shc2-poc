@@ -6,19 +6,114 @@
  * Shared across `tools/gen-docs.ts`, `tools/docs-check.ts`, `site/build.ts`, `site/codecs-page.ts`,
  * `site/evidence-page.ts`, `site/home.ts`, `viewer/build.ts`, and `compose/build.ts`.
  */
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as zlib from "node:zlib";
 import { pack } from "../src/card.ts";
 import { encodeCodec, FHIR_GENERIC_CODEC_ID, hex, LIMITS, runCodec, sha256, type CodecInfo } from "../src/host.ts";
+import { sha256Sync } from "../src/sha256.ts";
 import { bytesToDigits, qrVersionForBytes, toLinkText } from "../src/transport.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import type { FhirGenericInput } from "../codecs/fhir-generic/model.d.ts";
-import { versionFor } from "../site/shared/qrfit.ts";
+import { versionFor } from "../web/site/shared/qrfit.ts";
 
 export const REPO_ROOT = join(import.meta.dir, "..");
 
 const utf8 = new TextEncoder();
+const MEASURE_CACHE_DIR = join(tmpdir(), "shc2-measure-cache-v1");
+
+function measureCacheEnabled(): boolean {
+  return process.env.SHC2_NO_MEASURE_CACHE !== "1";
+}
+
+function atomicWriteJson(filePath: string, data: unknown): void {
+  try {
+    mkdirSync(MEASURE_CACHE_DIR, { recursive: true });
+    const tmp = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+    writeFileSync(tmp, JSON.stringify(data));
+    renameSync(tmp, filePath);
+  } catch {
+    // Cache is strictly best-effort; never fail a measurement on tmpdir write errors.
+  }
+}
+
+export async function cachedEncodeCodec(
+  wasmDigestHex: string,
+  compiled: WebAssembly.Module,
+  input: string | object,
+): Promise<{ bytes: Uint8Array }> {
+  const inputJson = typeof input === "string" ? input : JSON.stringify(input);
+  const inputHash = hex(sha256Sync(utf8.encode(inputJson)));
+  const cachePath = join(MEASURE_CACHE_DIR, `enc-${wasmDigestHex.slice(0, 16)}-${inputHash.slice(0, 16)}.json`);
+  if (measureCacheEnabled() && existsSync(cachePath)) {
+    try {
+      const hit = JSON.parse(readFileSync(cachePath, "utf8")) as { encB64: string };
+      if (typeof hit.encB64 === "string") {
+        return { bytes: new Uint8Array(Buffer.from(hit.encB64, "base64")) };
+      }
+    } catch {
+      // Fall through to live WASM execution
+    }
+  }
+  const enc = await encodeCodec(compiled, inputJson);
+  if (measureCacheEnabled()) {
+    atomicWriteJson(cachePath, { encB64: Buffer.from(enc.bytes).toString("base64") });
+  }
+  return { bytes: enc.bytes };
+}
+
+async function cachedCodecRoundTrip(
+  wasmDigestHex: string,
+  compiled: WebAssembly.Module,
+  inputJson: string,
+  maxInputBytes?: number,
+): Promise<{ encBytes: Uint8Array; decText: string; bundle: any; shlink: any }> {
+  const inputHash = hex(sha256Sync(utf8.encode(inputJson)));
+  const cachePath = join(MEASURE_CACHE_DIR, `rt-${wasmDigestHex.slice(0, 16)}-${inputHash.slice(0, 16)}.json`);
+  if (measureCacheEnabled() && existsSync(cachePath)) {
+    try {
+      const hit = JSON.parse(readFileSync(cachePath, "utf8")) as { encB64: string; decText: string };
+      if (typeof hit.encB64 === "string" && typeof hit.decText === "string") {
+        const parsed = JSON.parse(hit.decText);
+        return {
+          encBytes: new Uint8Array(Buffer.from(hit.encB64, "base64")),
+          decText: hit.decText,
+          bundle: parsed.bundle,
+          shlink: parsed.shlink,
+        };
+      }
+    } catch {
+      // Fall through to live WASM execution on corrupt cache entry.
+    }
+  }
+  const enc = await encodeCodec(compiled, inputJson);
+  const dec = await runCodec(compiled, enc.bytes, maxInputBytes ? { maxInputBytes } : undefined);
+  if (measureCacheEnabled()) {
+    atomicWriteJson(cachePath, {
+      encB64: Buffer.from(enc.bytes).toString("base64"),
+      decText: dec.text,
+    });
+  }
+  return { encBytes: enc.bytes, decText: dec.text, bundle: dec.bundle, shlink: dec.shlink };
+}
+
+function cachedBrotli11Length(wasmDigestHex: string, wasmBytes: Uint8Array): number {
+  const cachePath = join(MEASURE_CACHE_DIR, `br11-${wasmDigestHex.slice(0, 24)}.json`);
+  if (measureCacheEnabled() && existsSync(cachePath)) {
+    try {
+      const hit = JSON.parse(readFileSync(cachePath, "utf8")) as { brotliBytes: number };
+      if (typeof hit.brotliBytes === "number" && hit.brotliBytes > 0) return hit.brotliBytes;
+    } catch {
+      // Fall through
+    }
+  }
+  const brotliBytes = zlib.brotliCompressSync(wasmBytes, {
+    params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 },
+  }).length;
+  if (measureCacheEnabled()) atomicWriteJson(cachePath, { brotliBytes });
+  return brotliBytes;
+}
 
 /* ============================================================================
  * 1. Canonical 16-codec list & metadata
@@ -339,11 +434,10 @@ export function measureFhirGenericSamples(codecId = FHIR_GENERIC_CODEC_ID): Prom
   if (!pending) {
     pending = (async () => {
       const wasmBytes = new Uint8Array(readFileSync(join(REPO_ROOT, "codecs/fhir-generic/fhir-generic.wasm")));
+      const wasmDigestHex = hex(sha256Sync(wasmBytes));
       const wasmMod = await WebAssembly.compile(wasmBytes);
       const dictBytes = statSync(join(REPO_ROOT, "codecs/fhir-generic/fhir112k.dict")).size;
-      const brotliBytes = zlib.brotliCompressSync(wasmBytes, {
-        params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 },
-      }).length;
+      const brotliBytes = cachedBrotli11Length(wasmDigestHex, wasmBytes);
 
       const samples: FhirGenericSampleRow[] = [];
       for (const spec of FHIR_GENERIC_EXAMPLES) {
@@ -363,21 +457,20 @@ export function measureFhirGenericSamples(codecId = FHIR_GENERIC_CODEC_ID): Prom
           preparedJsonBytes = utf8.encode(JSON.stringify(prep.bundle)).length;
         }
 
-        const encDefault = await encodeCodec(wasmMod, defaultInput);
-        const encPreserve = await encodeCodec(wasmMod, input);
+        const rtDefault = await cachedCodecRoundTrip(wasmDigestHex, wasmMod, JSON.stringify(defaultInput));
+        const encPreserve = await cachedEncodeCodec(wasmDigestHex, wasmMod, input);
 
-        const cardDefault = pack({ codec: { id: codecId }, input: encDefault.bytes });
+        const cardDefault = pack({ codec: { id: codecId }, input: rtDefault.encBytes });
         const cardPreserve = pack({ codec: { id: codecId }, input: encPreserve.bytes });
 
-        const decoded = await runCodec(wasmMod, encDefault.bytes);
-        if (!decoded.bundle && !decoded.shlink) {
+        if (!rtDefault.bundle && !rtDefault.shlink) {
           throw new Error(`fhir-generic/${spec.name}: decoded output lacked bundle and shlink`);
         }
         const deflateOrigBytes = Bun.deflateSync(utf8.encode(minifiedOrig), { level: 9 }).length;
 
-        const hasBundle = Boolean(decoded.bundle);
-        const hasShlink = Boolean(decoded.shlink);
-        const entries = hasBundle && Array.isArray(decoded.bundle?.entry) ? decoded.bundle.entry.length : 0;
+        const hasBundle = Boolean(rtDefault.bundle);
+        const hasShlink = Boolean(rtDefault.shlink);
+        const entries = hasBundle && Array.isArray(rtDefault.bundle?.entry) ? rtDefault.bundle.entry.length : 0;
 
         samples.push({
           name: spec.name,
@@ -386,7 +479,7 @@ export function measureFhirGenericSamples(codecId = FHIR_GENERIC_CODEC_ID): Prom
           fhirVersion: spec.fhirVersion,
           origJsonBytes,
           preparedJsonBytes,
-          zstdDefaultPayloadBytes: encDefault.bytes.length,
+          zstdDefaultPayloadBytes: rtDefault.encBytes.length,
           zstdDefaultCardBytes: cardDefault.length,
           zstdPreservePayloadBytes: encPreserve.bytes.length,
           zstdPreserveCardBytes: cardPreserve.length,
@@ -403,7 +496,7 @@ export function measureFhirGenericSamples(codecId = FHIR_GENERIC_CODEC_ID): Prom
           strippedIds: prepareStats.strippedIds,
           savedBytes: prepareStats.savedBytes,
           origText: rawText,
-          decodedText: decoded.text,
+          decodedText: rtDefault.decText,
         });
       }
 
@@ -730,18 +823,17 @@ export function measureExtensions(): Promise<MeasuredExtensionCodec[]> {
       for (const s of spec.samples) {
         const modelText = readFileSync(join(REPO_ROOT, s.file), "utf8");
         const modelBytes = utf8.encode(modelText).length;
-        const enc = await encodeCodec(compiled, modelText);
-        const dec = await runCodec(compiled, enc.bytes, { maxInputBytes: LIMITS.linkedInputBytes });
-        const bundleText = dec.text;
+        const rt = await cachedCodecRoundTrip(digest, compiled, modelText, LIMITS.linkedInputBytes);
+        const bundleText = rt.decText;
         const bundleRaw = utf8.encode(bundleText);
-        const bundleObj = dec.bundle ?? null;
-        const hasShlink = Boolean(dec.shlink);
+        const bundleObj = rt.bundle ?? null;
+        const hasShlink = Boolean(rt.shlink);
         if (!bundleObj && !hasShlink) {
           throw new Error(
             `${spec.name}/${s.name}: decoded output is not a valid { bundle?, shlink? } card contents object`,
           );
         }
-        const cardRaw = pack({ codec: { sha256: sha256Bytes }, input: enc.bytes });
+        const cardRaw = pack({ codec: { sha256: sha256Bytes }, input: rt.encBytes });
         const digits = bytesToDigits(cardRaw);
         const deflateBytes = Bun.deflateSync(bundleRaw, { level: 9 }).length;
         samples.push({

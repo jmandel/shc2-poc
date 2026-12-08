@@ -4,8 +4,8 @@
  *
  * 100% pure TypeScript — zero React, zero DOM, zero Node APIs.
  */
-import type { ComposeHandoffPayload } from "../../../site/shared/demo-store.ts";
-import { sampleTitle as cleanTitle } from "../../../site/shared/terms.ts";
+import type { ComposeHandoffPayload } from "../../site/shared/demo-store.ts";
+import { sampleTitle as cleanTitle } from "../../site/shared/terms.ts";
 import type { EmbeddedLink } from "../../../src/host.ts";
 import { encodeQr, type QrCode } from "../../../src/qr.ts";
 import { sha256Sync } from "../../../src/sha256.ts";

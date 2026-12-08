@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { readComposeHandoff } from "../../../site/shared/demo-store.ts";
+import { readComposeHandoff } from "../../site/shared/demo-store.ts";
 import { composeStore } from "../../stores/compose-store.ts";
 import { SiteLayout } from "../SiteLayout.tsx";
 import { BudgetCard } from "./BudgetCard.tsx";

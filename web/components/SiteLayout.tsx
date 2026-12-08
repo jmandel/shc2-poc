@@ -11,8 +11,8 @@ import {
   SITE_LINKS,
   type NavPage,
   type SitePage,
-} from "../../site/nav.ts";
-import { PAGE_NAMES } from "../../site/shared/terms.ts";
+} from "../site/nav.ts";
+import { PAGE_NAMES } from "../site/shared/terms.ts";
 
 export {
   DOC_LINKS,

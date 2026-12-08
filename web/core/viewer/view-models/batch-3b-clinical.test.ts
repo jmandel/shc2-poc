@@ -48,7 +48,7 @@ function renderCardHtml(
 }
 
 describe("Batch 3B — IPS Summary ViewModel & React Card", () => {
-  const mikkoBundle = loadJson("site/demo-ips-mikko-bundle.json");
+  const mikkoBundle = loadJson("web/site/demo-ips-mikko-bundle.json");
 
   test("scores IPS bundles accurately", () => {
     expect(scoreIps(mikkoBundle)).toBe(100);
@@ -201,7 +201,7 @@ describe("Batch 3B — Universal FHIR Generic ViewModel & React Card", () => {
 });
 
 describe("Batch 3B — Oncology mCODE ViewModel & React Card", () => {
-  const jennyBundle = loadJson("site/demo-mcode-jenny-m-bundle.json");
+  const jennyBundle = loadJson("web/site/demo-mcode-jenny-m-bundle.json");
   const msiImmunoBundle = loadJson(
     "codecs/oncology-mcode/examples/colorectal-msi-h-immunotherapy.json",
   ).bundle;

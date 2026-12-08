@@ -15,8 +15,8 @@ import {
   formatBaseIgLabel,
   type CodecProfilesManifest,
 } from "../../../tools/check-profiles.ts";
-import { highlightCode } from "../../../site/highlight.ts";
-import { PAGE_NAMES } from "../../../site/shared/terms.ts";
+import { highlightCode } from "../../site/highlight.ts";
+import { PAGE_NAMES } from "../../site/shared/terms.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
@@ -714,7 +714,7 @@ FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts ${code
 
 /**
  * Builds `/codecs/<name>/profiles/` and collects static files to publish under
- * `site/dist/codecs/<name>/profiles/` and at canonical `StructureDefinition/` & `ValueSet/` URLs.
+ * `web/dist/codecs/<name>/profiles/` and at canonical `StructureDefinition/` & `ValueSet/` URLs.
  */
 export function fshProfilesPage(discovered: DiscoveredFshProfileCodec): {
   html: string;

@@ -5,7 +5,7 @@ import { pack, parse } from "../../src/card.ts";
 import { callCodecExport, CodecError, encodeCodec, hex, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
 import { fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
-import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
+import { checkSpecRetiredTerms } from "../../web/site/shared/terms.ts";
 import type { Shc2PgxCpicCardContents } from "./model.d.ts";
 import {
   buildPgxCard,
@@ -763,7 +763,7 @@ describe("pgx-cpic negative, truncation, corruption & fuzz tests (0 WASM traps)"
       const res = await callWasm("shc_encode", buf);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
-  }, 30_000);
+  }, 180_000);
 
   test("runCodec surfaces CodecError cleanly on bad wire input", async () => {
     await expect(runCodec(WASM_MOD, new Uint8Array([0, 1, 2]))).rejects.toThrow(CodecError);

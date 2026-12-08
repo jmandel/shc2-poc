@@ -15,7 +15,7 @@ import {
 } from "../../src/host.ts";
 import { cardBytesFromText, fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
-import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
+import { checkSpecRetiredTerms } from "../../web/site/shared/terms.ts";
 import { dentalChartCard, renderReactCardToView } from "../../web/components/cards/index.ts";
 import { scoreDentalChart } from "../../web/core/viewer/view-models/dental-chart.ts";
 import type { Shc2DentalChartCardContents, Shc2DentalChartShLinkOnly, ShlInput } from "./model.d.ts";

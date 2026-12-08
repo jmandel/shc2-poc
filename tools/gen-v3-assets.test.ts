@@ -28,6 +28,10 @@ import {
 const REPO_ROOT = path.resolve(import.meta.dir, "..");
 const ASSETS_DIR = path.join(REPO_ROOT, "crates", "shc2-fhir-engine", "assets");
 const PACKS_DIR = path.join(ASSETS_DIR, "packs");
+const FHIR_CACHE = process.env.FHIR_CACHE || path.join(os.homedir(), ".fhir", "packages");
+const HAS_LOCAL_FHIR_CACHE =
+  fs.existsSync(path.join(FHIR_CACHE, "hl7.fhir.r4.core#4.0.1", "package")) &&
+  fs.existsSync(path.join(FHIR_CACHE, "hl7.terminology#7.5.0", "package"));
 
 function sha256(buf: Uint8Array): string {
   return crypto.createHash("sha256").update(buf).digest("hex");
@@ -162,7 +166,7 @@ describe("Tier-1 FHIR Schema (FSHM v1)", () => {
     }
   });
 
-  test("regenerates byte-identically (deterministic SHA-256)", () => {
+  test.skipIf(!HAS_LOCAL_FHIR_CACHE)("regenerates byte-identically (deterministic SHA-256)", () => {
     const committedBinHash = sha256(fs.readFileSync(binPath));
     const committedBrHash = sha256(fs.readFileSync(brPath));
 
@@ -237,7 +241,7 @@ describe("Tier-1 THO 7.5.0 Pack (TPK2)", () => {
     expect(dualSeen).toBeGreaterThanOrEqual(0);
   });
 
-  test("regenerates tho-7.5.0.tpk.br byte-identically (deterministic SHA-256)", () => {
+  test.skipIf(!HAS_LOCAL_FHIR_CACHE)("regenerates tho-7.5.0.tpk.br byte-identically (deterministic SHA-256)", () => {
     const committedHash = sha256(fs.readFileSync(thoPath));
     withTempDir("shc2-tho-det-", (tmp) => {
       const outPath = path.join(tmp, "tho-7.5.0.tpk.br");
@@ -371,7 +375,7 @@ describe("Tier-1 Pure-Spec Hot-Last Dictionaries (Zero-Overfit)", () => {
     }
   });
 
-  test("regenerates spec-dict-2m.br and spec-dict-112k.br byte-identically", () => {
+  test.skipIf(!HAS_LOCAL_FHIR_CACHE)("regenerates spec-dict-2m.br and spec-dict-112k.br byte-identically", () => {
     const hash2m = sha256(fs.readFileSync(dict2mPath));
     const hash112k = sha256(fs.readFileSync(dict112kPath));
 

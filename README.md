@@ -17,7 +17,8 @@ bun test                    # run test suite
 bun run docs:check          # verify registry pins, manifests, measurements, markers, terms & vectors
 bun run profiles:check      # validate closed FHIR R4 profiles, FSH StructureDefinitions & round-trip conformance
 bun demo.ts                 # end-to-end encode -> QR -> zbarimg scan -> decode
-bun site/build.ts           # build static site into site/dist/
+bun run build               # build static site into web/dist/
+bun run dev                 # HMR dev server for all 5 React+Zustand apps + web/dist/
 ```
 
 ## Documentation map
@@ -37,9 +38,9 @@ bun site/build.ts           # build static site into site/dist/
 | `crates/` | Shared `#![no_std]` Rust crates: `shc2-fhir-engine` (v3 Pure-Spec Tier-1 + 3-Hook Pocket Card engine), `shc2-codec-kit` (`strpool`, packed `shlink`, `fhir_bundle`, `wasm_abi`, bit I/O, DEFLATE), and `shc2-termpack` (`TPK1`) |
 | `codecs/`, `registry.json` | 16 shipped codecs: 2 registered baselines (`raw-json` id `1`, `fhir-generic` id `2`) and 14 hash-addressed domain codecs with pinned SHA-256 manifests (`codec.json`) |
 | `verify/` | Policy-pinned FIPS 204 `ML-DSA-65` WASM verifier (`VERIFY-ABI v0.1`) and browser demo signer |
-| `viewer/`, `compose/` | Universal clinical viewer (check-then-show trust UI) and interactive Card Composer |
-| `import/`, `lab/`, `explain/`, `scan-test/` | `cycle-log` calendar importer, squeeze lab, bit-level explainer, and QR scan-density test |
-| `tools/`, `measurements/` | Generators (`docs:gen`, `docs:check`, dictionary & table builders) and live codec measurements |
-| `site/`, `research/` | Static site builder (`lab.smarthealth.cards`) and scan-density / scanner evidence |
+| `web/` | Unified React 19 + Zustand + Bun web app (`web/core/`, `web/stores/`, `web/components/`, `web/pages/{compose,view,explain,lab,import,static}/`, `web/site/`, `web/build.ts`, `web/dev.ts`, built to `web/dist/`) |
+| `scan-test/` | QR scan-density test harness |
+| `tools/`, `measurements/` | Generators (`docs:gen`, `docs:check`, `gen-site-data.ts`, dictionary & table builders) and live codec measurements |
+| `research/` | Scan-density and scanner evidence |
 
 MIT license (adapted design assets under Apache 2.0; bundled fonts under SIL OFL — see [`LICENSE`](LICENSE)).

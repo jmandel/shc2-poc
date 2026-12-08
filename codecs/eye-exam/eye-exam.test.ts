@@ -15,7 +15,7 @@ import {
 } from "../../src/host.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
-import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
+import { checkSpecRetiredTerms } from "../../web/site/shared/terms.ts";
 import { eyeExamCard, renderReactCardToView, visionRxCard } from "../../web/components/cards/index.ts";
 import { scoreEyeExam } from "../../web/core/viewer/view-models/eye-exam.ts";
 import { scoreVisionRx } from "../../web/core/viewer/view-models/vision-rx.ts";

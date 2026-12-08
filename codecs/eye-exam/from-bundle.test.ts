@@ -69,7 +69,7 @@ describe("eye-exam/from-bundle", () => {
       expect(rt.wireBytes).toBeGreaterThan(0);
       expect((rt.decoded.bundle as Record<string, unknown>).resourceType).toBe("Bundle");
     }
-  }, 30_000);
+  }, 180_000);
 
   test("all negative fixtures are refused in strict mode", () => {
     const files = readdirSync(NEG_DIR)

@@ -24,10 +24,11 @@ bun run docs:check                    # verify registry pins, manifests, measure
 ### Build the static site
 
 ```sh
-bun site/build.ts                     # builds the complete static site into site/dist/
+bun run build                         # builds the complete static site into web/dist/
+bun run dev                           # starts Bun HMR dev server for all 5 interactive apps
 ```
 
-Deployment to `https://lab.smarthealth.cards/` is automated on pushes to `main` via [`.github/workflows/pages.yml`](.github/workflows/pages.yml) (runs `bun site/build.ts` and publishes `site/dist`).
+Deployment to `https://lab.smarthealth.cards/` is automated on pushes to `main` via [`.github/workflows/pages.yml`](.github/workflows/pages.yml) (runs `bun run build` and publishes `web/dist`).
 
 ## 3. Regenerating derived artifacts
 
@@ -53,7 +54,7 @@ Every contribution to `spec/`, `docs/`, `README.md`, or `codecs/*/` MUST follow 
 3. **No history in normative text.** Write `spec/` and `FORMAT.md` as the current state only. Record all protocol, ABI, registry, and model changes in [`CHANGELOG.md`](CHANGELOG.md), and settled architectural rationale in [`docs/decisions.md`](docs/decisions.md).
 4. **Spec examples are executable test vectors.** Every wire example belongs in [`spec/vectors/`](spec/vectors/) or `codecs/<name>/vectors/` as JSON verified automatically by `bun run docs:check`.
 5. **One-line standing header.** Every document opens with its standing (`Standing: Normative · Version 0.2`, `Standing: Explanation`, `Standing: Guide`, `Standing: Evidence`, or `Standing: Reference`).
-6. **One word per thing.** Follow the canonical terms in [`spec/overview.md`](spec/overview.md) and [`site/shared/terms.ts`](site/shared/terms.ts). `bun run docs:check` rejects retired terminology.
+6. **One word per thing.** Follow the canonical terms in [`spec/overview.md`](spec/overview.md) and [`web/site/shared/terms.ts`](web/site/shared/terms.ts). `bun run docs:check` rejects retired terminology.
 7. **Thin site pages.** Site landing pages introduce, embed generated data or live demos, and link to `spec/` and `docs/` rather than restating normative text.
 
 ## 5. Codec admission checklist

@@ -11,8 +11,9 @@ import { join } from "node:path";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import { SAMPLES } from "../codecs/cycle-log/sample.ts";
 import { stringify, stringifyCardContents, toBundle } from "../codecs/cycle-log/to-bundle.ts";
-import { buildFullLongitudinalIpsBundle } from "../site/demo-ips-full-bundle.ts";
-import { buildDemoIssuer, DEMO_ISSUER, DEMO_ISSUER_URL, type DemoIssuerBundle } from "../site/demo-issuer.ts";
+import { buildFullLongitudinalIpsBundle } from "../web/site/demo-ips-full-bundle.ts";
+import { buildDemoIssuer, DEMO_ISSUER, DEMO_ISSUER_URL, type DemoIssuerBundle } from "../web/site/demo-issuer.ts";
+import { sampleTitle } from "../web/site/shared/terms.ts";
 import { kidPrefix8 } from "../src/auth.ts";
 import { pack, packInnerBody, parse } from "../src/card.ts";
 import { encodeCodec, FHIR_GENERIC_CODEC_ID, hex, RAW_JSON_CODEC_ID, runCodec, sha256 } from "../src/host.ts";
@@ -30,6 +31,16 @@ import type { ViewerData } from "../web/core/viewer/types.ts";
 
 const GENERATED_DIR = join(REPO_ROOT, "web/generated");
 const CYCLE_LOG_WASM_PATH = join(REPO_ROOT, CYCLE_LOG_META.module);
+const CYCLE_LOG_TOOLS_WASM_PATH = join(REPO_ROOT, CYCLE_LOG_META.toolsModule);
+
+/** Personas whose data lie mostly outside the built-in vocabularies (MODEL.md 7.2 h, i, s). */
+export const OUT_OF_VOCABULARY = ["own-vocabulary", "wellness-diary", "text-tags"];
+
+export interface CycleLogGeneratedData {
+  codecSha256Hex: string;
+  toolsSha256Hex: string;
+  personas: { name: string; title: string; outOfVocabulary: boolean }[];
+}
 
 function stripShlinkField(modelText: string): string {
   const parsed = JSON.parse(modelText);
@@ -194,6 +205,7 @@ export interface SiteDataResult {
   cycleLogSha256Hex: string;
   composeData: ComposeData;
   viewerData: ViewerData;
+  cycleLogData: CycleLogGeneratedData;
 }
 
 export async function generateSiteData(): Promise<SiteDataResult> {
@@ -313,7 +325,7 @@ export async function generateSiteData(): Promise<SiteDataResult> {
     }),
   ];
 
-  const es384KeyFile = JSON.parse(readFileSync(join(REPO_ROOT, "site/demo-key-es384.jwk.json"), "utf8"));
+  const es384KeyFile = JSON.parse(readFileSync(join(REPO_ROOT, "web/site/demo-key-es384.jwk.json"), "utf8"));
   const es384KidPrefix8Hex = hex(await kidPrefix8(demoIssuer.es384Kid));
 
   async function computeTargetStats(id: string) {
@@ -339,7 +351,7 @@ export async function generateSiteData(): Promise<SiteDataResult> {
       };
     }
     if (id === "ips-mikko-eu-full") {
-      const rawText = readFileSync(join(REPO_ROOT, "site/demo-ips-mikko-bundle.json"), "utf8");
+      const rawText = readFileSync(join(REPO_ROOT, "web/site/demo-ips-mikko-bundle.json"), "utf8");
       const bundle = JSON.parse(rawText);
       const encRemote = (await encodeCodec(fhirGenericMod, { bundle })).bytes;
       const remoteInner = packInnerBody({ codec: { id: fhirGenericId }, input: encRemote });
@@ -378,10 +390,10 @@ export async function generateSiteData(): Promise<SiteDataResult> {
       };
     }
     const verbatimBundleTargets: Record<string, string> = {
-      "insurance-c4dic-full": "site/demo-c4dic-full-bundle.json",
-      "oncology-mcode-jenny-m": "site/demo-mcode-jenny-m-bundle.json",
-      "adi-polst-pacio-pmo": "site/demo-pacio-adi-pmo-bundle.json",
-      "eye-exam-glaucoma-32": "site/demo-eyecare-glaucoma-bundle.json",
+      "insurance-c4dic-full": "web/site/demo-c4dic-full-bundle.json",
+      "oncology-mcode-jenny-m": "web/site/demo-mcode-jenny-m-bundle.json",
+      "adi-polst-pacio-pmo": "web/site/demo-pacio-adi-pmo-bundle.json",
+      "eye-exam-glaucoma-32": "web/site/demo-eyecare-glaucoma-bundle.json",
     };
     const rel = verbatimBundleTargets[id];
     if (rel) {
@@ -533,8 +545,21 @@ export async function generateSiteData(): Promise<SiteDataResult> {
     demoCards: demoIssuer.cards,
   };
 
+  const cycleLogToolsWasm = new Uint8Array(readFileSync(CYCLE_LOG_TOOLS_WASM_PATH));
+  const cycleLogToolsSha256Hex = hex(await sha256(cycleLogToolsWasm));
+  const cycleLogData: CycleLogGeneratedData = {
+    codecSha256Hex: cycleLogSha256Hex,
+    toolsSha256Hex: cycleLogToolsSha256Hex,
+    personas: SAMPLES.map((s) => ({
+      name: s.name,
+      title: sampleTitle(s.title),
+      outOfVocabulary: OUT_OF_VOCABULARY.includes(s.name),
+    })),
+  };
+
   writeFileSync(join(GENERATED_DIR, "compose-data.json"), JSON.stringify(composeData, null, 1) + "\n");
   writeFileSync(join(GENERATED_DIR, "viewer-data.json"), JSON.stringify(viewerData, null, 1) + "\n");
+  writeFileSync(join(GENERATED_DIR, "cycle-log-data.json"), JSON.stringify(cycleLogData, null, 1) + "\n");
 
   return {
     extensions,
@@ -545,6 +570,7 @@ export async function generateSiteData(): Promise<SiteDataResult> {
     cycleLogSha256Hex,
     composeData,
     viewerData,
+    cycleLogData,
   };
 }
 

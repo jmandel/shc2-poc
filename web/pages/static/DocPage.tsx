@@ -1,6 +1,6 @@
 import { REPO, renderStaticPageHtml, type SitePage } from "../../components/SiteLayout.tsx";
-import { PAGE_NAMES } from "../../../site/shared/terms.ts";
-import { rel, tocHtml, type Rendered } from "../../../site/docs.ts";
+import { PAGE_NAMES } from "../../site/shared/terms.ts";
+import { rel, tocHtml, type Rendered } from "../../site/docs.ts";
 import { codecTabs } from "./CodecsPage.tsx";
 
 export function renderDocPageHtml(r: Rendered): string {

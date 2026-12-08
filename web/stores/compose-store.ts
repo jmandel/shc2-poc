@@ -11,7 +11,7 @@ import {
   clearDemoStorage,
   countDemoStorage,
   type ComposeHandoffPayload,
-} from "../../site/shared/demo-store.ts";
+} from "../site/shared/demo-store.ts";
 import { getBudgetStepsForCodec, type BudgetTarget } from "../core/compose/budget.ts";
 import {
   applyBudgetFit,

@@ -17,10 +17,10 @@ import {
   type HashAddressedCodecEntry,
   type PublishedCodecEntry,
 } from "./CodecsPage.tsx";
-import { DEMO_ISSUER, type DemoIssuerBundle } from "../../../site/demo-issuer.ts";
-import type { MeasuredExtensionCodec } from "../../../site/extensions.ts";
-import { capacity } from "../../../site/shared/qrfit.ts";
-import { qrVersionText } from "../../../site/shared/terms.ts";
+import { DEMO_ISSUER, type DemoIssuerBundle } from "../../site/demo-issuer.ts";
+import type { MeasuredExtensionCodec } from "../../site/extensions.ts";
+import { capacity } from "../../site/shared/qrfit.ts";
+import { qrVersionText } from "../../site/shared/terms.ts";
 import { QrSvg } from "../../components/QrSvg.tsx";
 import { renderStaticPageHtml } from "../../components/SiteLayout.tsx";
 import type { PersonaRow } from "./HomePage.tsx";

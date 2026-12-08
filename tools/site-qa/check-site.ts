@@ -59,7 +59,7 @@ if (!out) { console.error("usage: check-site.ts <output dir> [sizes] [--no-shots
 await Bun.$`mkdir -p ${out}`;
 const overall = setTimeout(() => { console.error("OVERALL TIMEOUT"); process.exit(3); }, 60 * 60_000);
 
-const dist = join(import.meta.dir, "../../site/dist");
+const dist = join(import.meta.dir, "../../web/dist");
 if (!existsSync(join(dist, "index.html"))) { console.error("no site/dist: run bun site/build.ts first"); process.exit(2); }
 const results: { name: string; ok: boolean; detail?: string }[] = [];
 const check = (name: string, ok: boolean, detail?: string) => { results.push({ name, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail && !ok ? ` — ${detail}` : detail ? ` (${detail})` : ""}`); };

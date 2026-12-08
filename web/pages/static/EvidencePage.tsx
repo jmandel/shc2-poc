@@ -19,7 +19,7 @@ import {
 import { auditWasm } from "../../../src/wasm-audit.ts";
 import { CHECK_BYTES, parseEnvelope } from "../../../src/card.ts";
 import { cardBytesFromText, toLinkText } from "../../../src/transport.ts";
-import { rel, type Doc } from "../../../site/docs.ts";
+import { rel, type Doc } from "../../site/docs.ts";
 import {
   getMeasuredSamples,
   loadCodecManifest,
@@ -29,10 +29,10 @@ import {
   type MeasuredExtensionCodec,
   type MeasurementSample,
 } from "../../../tools/codec-catalog.ts";
-import type { DemoIssuerBundle } from "../../../site/demo-issuer.ts";
+import type { DemoIssuerBundle } from "../../site/demo-issuer.ts";
 import type { PersonaRow } from "./HomePage.tsx";
-import { capacity, modulesFor, versionFor } from "../../../site/shared/qrfit.ts";
-import { qrVersionText, sampleTitle } from "../../../site/shared/terms.ts";
+import { capacity, modulesFor, versionFor } from "../../site/shared/qrfit.ts";
+import { qrVersionText, sampleTitle } from "../../site/shared/terms.ts";
 
 const num = new Intl.NumberFormat("en-US");
 
@@ -2158,7 +2158,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
         <section id="sitemap">
           <h2>Published artifacts &amp; generated sitemap</h2>
           <p className="prose">
-            Generated automatically during the site build from <code>site/dist/</code> (
+            Generated automatically during the site build from <code>web/dist/</code> (
             {builtPages.length} HTML pages plus {artifacts.length} machine-readable binaries,
             schemas, profiles, and demo issuer endpoints).
           </p>

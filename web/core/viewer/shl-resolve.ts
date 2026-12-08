@@ -6,7 +6,7 @@
 import {
   createDemoFetch as createSharedDemoFetch,
   type CreateDemoFetchOptions,
-} from "../../../site/shared/demo-store.ts";
+} from "../../site/shared/demo-store.ts";
 import { computePreviewBinding, type Jwks } from "../../../src/auth.ts";
 import type { Card } from "../../../src/card.ts";
 import { hex, LIMITS, type CodecRun, type EmbeddedLink } from "../../../src/host.ts";

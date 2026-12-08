@@ -1,16 +1,7 @@
 node_modules/
 .scratch/
 target/
-viewer/dist/
-site/dist/
-viewer/src/generated/
-lab/dist/
-explain/dist/
-site/shared/generated/
-import/dist/
-fit/dist/
-compose/dist/
-compose/src/generated/
+web/dist/
 .claude/
 crates/shc2-fhir-engine/assets/**/*.tpk
 crates/shc2-fhir-engine/assets/**/*.dict

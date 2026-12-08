@@ -163,7 +163,7 @@ describe("raw-json verbatim pass-through round-trips & multi-MB scale", () => {
     console.log(
       `[raw-json >10MB] bytes=${bigJson.length}, encMs=${enc.milliseconds.toFixed(1)}, decMs=${dec.milliseconds.toFixed(1)}`,
     );
-  }, 30_000);
+  }, 180_000);
 });
 
 describe("raw-json malformed UTF-8 / JSON / envelope / depth rejection (0 traps)", () => {

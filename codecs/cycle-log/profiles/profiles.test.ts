@@ -18,7 +18,7 @@ import { ADDRESSING, BASE_URL, PREFIX, RESTATED, SD_URL, SHAPES, VALUE_SETS } fr
 import { GENERATED_DIR, outputs, vsConcepts } from "./make-profiles.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { publication } from "./publish.ts";
-import { retiredTerms } from "../../../site/shared/terms.ts";
+import { retiredTerms } from "../../../web/site/shared/terms.ts";
 import { CROSS_FIELD_RULES } from "../make-schema.ts";
 import { RESIDUAL } from "./residual.ts";
 
