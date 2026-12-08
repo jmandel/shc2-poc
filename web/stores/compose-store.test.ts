@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createComposeStore } from "./compose-store.ts";
 import { CUSTOM_ID, activeCodecName, effectiveLinkMode } from "../core/compose/state.ts";
 import { DOMAIN_PRESETS, GENERIC_PRESETS } from "../core/compose/presets.ts";
+import { composeCard } from "../core/compose/pipeline.ts";
 
 describe("web/stores/compose-store.ts (headless Zustand store)", () => {
   test("initializes to first generic preset and switches cleanly across generic, domain, and custom presets", () => {
@@ -82,5 +83,19 @@ describe("web/stores/compose-store.ts (headless Zustand store)", () => {
 
     store.getState().dismissHandoff();
     expect(store.getState().handoffBanner).toBeNull();
+  });
+
+  test("composeCard emits root-level shareable linkText without view/ prefix", async () => {
+    const store = createComposeStore({ autoRecompute: false });
+    const ipsPreset = DOMAIN_PRESETS.find((d) => d.codecName === "ips-full")!;
+    store.getState().selectPreset(ipsPreset.id);
+    const out = await composeCard({
+      state: store.getState(),
+      siteRootUrl: "https://lab.smarthealth.cards/",
+    });
+    expect(out).not.toBeNull();
+    expect(out!.linkText.startsWith("https://lab.smarthealth.cards/#shc2:/b/")).toBe(true);
+    expect(out!.linkText).not.toContain("/view/#");
+    expect(out!.viewerHref.startsWith("../view/#shc2:/b/")).toBe(true);
   });
 });

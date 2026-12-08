@@ -580,7 +580,7 @@ export function codecsDirectoryPage(opts: {
       wasmHref: `../${cycleLog.moduleBySha256}`,
       viewerHref: clFeatured
         ? `../view/${toLinkText(clFeaturedSigned?.cardRaw ?? clFeatured.firstBytes, "#")}`
-        : "../view/#sample=copper-iud",
+        : "../view/#cycle-log/copper-iud",
     },
     ...extensions.map((ext): UnifiedCodecItem => {
       const manifest = loadCodecManifest(ext.name);
@@ -1987,7 +1987,7 @@ export async function cycleLogHubPage(opts: {
   const heroRow = rows.find((r) => r.name === HERO) ?? rows[0];
   const heroViewerHref = heroRow
     ? `../../view/${toLinkText(heroRow.firstBytes, "#")}`
-    : "../../view/#sample=copper-iud";
+    : "../../view/#cycle-log/copper-iud";
   const clinicalRows = rows.filter((r) => !CYCLE_LOG_STRESS_FIXTURES.has(r.name));
   const stressRows = rows.filter((r) => CYCLE_LOG_STRESS_FIXTURES.has(r.name));
 

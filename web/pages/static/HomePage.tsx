@@ -19,12 +19,15 @@ import { DOMAIN_CODECS_ORDERED } from "../../site/shared/codec-groups.ts";
 import { PAGE_NAMES, qrVersionText, sampleTitle, TERMS } from "../../site/shared/terms.ts";
 import type { DemoIssuerBundle } from "../../site/demo-issuer.ts";
 import {
+  EXTENSION_SPECS,
+  FHIR_GENERIC_EXAMPLES,
   getMeasuredSamples,
   loadMeasurements,
   measureFhirGenericSamples,
   type MeasuredExtensionCodec,
   type MeasurementsFile,
 } from "../../../tools/codec-catalog.ts";
+import { buildRootRedirectScript, collectRootRedirectAliases } from "../../core/viewer/alias-keys.ts";
 import { QrSvg } from "../../components/QrSvg.tsx";
 import { renderStaticPageHtml, REPO } from "../../components/SiteLayout.tsx";
 
@@ -302,7 +305,7 @@ export function ResultsSection({ rows, root }: { rows: PersonaRow[]; root: strin
             {rows.map((r) => (
               <tr key={r.name} className={r.outOfVocabulary ? "oov" : undefined}>
                 <th scope="row">
-                  <a href={`${root}view/#sample=${r.name}`}>{r.name}</a>
+                  <a href={`${root}view/${toLinkText(r.firstBytes, "#")}`}>{r.name}</a>
                   {r.outOfVocabulary && (
                     <>
                       {" "}
@@ -860,8 +863,6 @@ function PipelineDiagram({
   );
 }
 
-const ROOT_REDIRECT_SCRIPT = `(function(){var h=location.hash;if(/^#(shc2(:|%3A)|sample=)/i.test(h))location.replace("view/"+h);})();`;
-
 export async function homePage(opts?: {
   extensions?: MeasuredExtensionCodec[];
   demo?: DemoIssuerBundle;
@@ -870,6 +871,22 @@ export async function homePage(opts?: {
   const demo = opts?.demo;
   const measurements = readMeasurementsSnapshot();
   const { rows, fhirGenericId, moduleBytes, exports, imports } = await measure();
+  const rootRedirectScript = buildRootRedirectScript(
+    collectRootRedirectAliases({
+      cycleLogSamples: rows.map((r) => r.name),
+      genericSamples: FHIR_GENERIC_EXAMPLES.map((e) => e.name),
+      extensions:
+        extensions.length > 0
+          ? extensions
+          : EXTENSION_SPECS.map((spec) => ({
+              name: spec.name,
+              samples: measurements
+                ? getMeasuredSamples(measurements, spec.name)
+                : [{ name: spec.featuredSample }],
+            })),
+      demoIds: (demo?.cards ?? measurements?.demoCards ?? []).map((c) => c.id),
+    }),
+  );
   const hero = rows.find((r) => r.name === HERO)!;
   const qr = toViewerQr(hero.firstBytes, { ecLevel: "L", maxVersion: 40 });
   const v22 = capacity(22, "viewer");
@@ -959,7 +976,7 @@ export async function homePage(opts?: {
       "SMART Health Cards Lab (lab.smarthealth.cards): scan a single QR code to get a complete, standard FHIR Bundle offline via sandboxed WebAssembly codecs, with optional issuer signatures and linked EHR records.",
     current: "home",
     root: "",
-    headExtra: <script dangerouslySetInnerHTML={{ __html: ROOT_REDIRECT_SCRIPT }} />,
+    headExtra: <script dangerouslySetInnerHTML={{ __html: rootRedirectScript }} />,
     css: "home.css",
     mainClass: "home",
     children: (

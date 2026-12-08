@@ -15,9 +15,9 @@ import { bundleResources, ccLabel, fmtDate } from "./fhir-helpers.ts";
 import type { AuthStatus } from "./auth-check.ts";
 import { CODEC_PINS, type ExtensionCodecEntry } from "./data.ts";
 import {
-  DEMO_CARDS,
   EXTENSIONS,
-  GENERIC_CARDS,
+  lookupSampleNameForBytes,
+  resolveCardAlias,
   SAMPLE_CARDS,
   SAMPLE_LIST,
   type CardInfo,
@@ -260,10 +260,10 @@ export function buildComposeHandoff(
 
   const rawCodecName = isRemote
     ? file?.remoteCodecName
-    : state.source.kind === "shc2" && record.card
+    : record.card
       ? record.card.codecName
-      : state.source.kind === "sample"
-        ? "cycle-log"
+      : state.source.kind === "alias" || state.source.kind === "sample"
+        ? resolveCardAlias(state.source.name)?.codecName
         : undefined;
   const codecName = rawCodecName && KNOWN_CODECS.has(rawCodecName) ? rawCodecName : undefined;
 
@@ -271,48 +271,23 @@ export function buildComposeHandoff(
   let title: string | undefined;
 
   if (!isRemote) {
-    if (state.source.kind === "sample") {
-      activeSampleName = state.source.name;
-      title = sampleTitle(state.source.name) || state.source.name;
-    } else if (state.source.kind === "shc2" && record.card) {
-      const digits = bytesToDigits(record.card.bytes);
-      let innerDigits: string | undefined;
-      const innerRaw = record.innerRawBody;
-      if (innerRaw && record.envelope?.auth.kind !== "none") {
-        const innerCard = new Uint8Array(innerRaw.length + 2);
-        innerCard.set(innerRaw, 0);
-        innerCard.set(sha256Sync(innerRaw).subarray(0, 2), innerRaw.length);
-        innerDigits = bytesToDigits(innerCard);
+    if (record.card) {
+      const matched = lookupSampleNameForBytes(record.card.bytes, record.innerRawBody);
+      if (matched) {
+        activeSampleName = matched.sampleName;
+        title =
+          matched.codecName === "cycle-log"
+            ? sampleTitle(matched.sampleName) || matched.sampleName
+            : matched.title;
       }
-      const matchesCard = (cardDigits: string) =>
-        cardDigits === digits || (innerDigits != null && cardDigits === innerDigits);
-
-      if (codecName === "fhir-generic") {
-        const g = GENERIC_CARDS.find((x) => matchesCard(x.card));
-        if (g) {
-          activeSampleName = g.name;
-          title = g.title;
-        }
-      } else if (codecName === "cycle-log") {
-        const s = SAMPLE_LIST.find((x) => {
-          const d = SAMPLE_CARDS.get(x.name)?.digits;
-          return d != null && matchesCard(d);
-        });
-        if (s) {
-          activeSampleName = s.name;
-          title = sampleTitle(s.name) || s.name;
-        }
-      } else if (codecName) {
-        const ext = EXTENSIONS.find((e) => e.name === codecName);
-        const s = ext?.samples.find((x) => matchesCard(x.card));
-        if (s) {
-          activeSampleName = s.name;
-          title = s.title;
-        }
-      }
-      if (!title) {
-        const demo = DEMO_CARDS.find((d) => d.cardBody === digits);
-        if (demo) title = demo.title;
+    } else if (state.source.kind === "alias" || state.source.kind === "sample") {
+      const resolved = resolveCardAlias(state.source.name);
+      if (resolved) {
+        activeSampleName = resolved.sampleName;
+        title =
+          resolved.codecName === "cycle-log"
+            ? sampleTitle(resolved.sampleName) || resolved.sampleName
+            : resolved.sampleName;
       }
     }
   } else if (record.shlink?.label) {

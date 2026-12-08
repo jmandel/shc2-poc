@@ -27,5 +27,7 @@ table.skipped td.n, table.skipped th.n { text-align: right; }
 .window-row label { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--fs-sm); font-weight: 600; }
 .window-row input[type="date"] { font: inherit; font-size: var(--fs-sm); min-height: 2.75rem; padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
 .result .big { font-size: var(--fs-lg); }
+.result .qr .qr-fit-host { max-width: 18rem; }
 .result .qr svg { width: min(100%, 18rem); border: 1px solid var(--border); }
+.result .qr .qr-box { outline: 1px solid var(--border); outline-offset: 1px; }
 fieldset, .window-row { max-width: var(--measure); }

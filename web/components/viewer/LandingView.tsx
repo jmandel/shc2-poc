@@ -211,7 +211,7 @@ export function SampleNav({
           {SAMPLE_LIST.map((s) => {
             const c = SAMPLE_CARDS.get(s.name);
             const isCurrent = s.name === active || (c != null && activeDigits === c.digits);
-            const href = c ? `#${SCHEME}${c.digits}` : `#sample=${encodeURIComponent(s.name)}`;
+            const href = c ? `#${SCHEME}${c.digits}` : `#cycle-log/${encodeURIComponent(s.name)}`;
             return (
               <li key={s.name}>
                 {isCurrent ? (

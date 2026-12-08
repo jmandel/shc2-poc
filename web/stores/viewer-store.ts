@@ -119,7 +119,7 @@ export function createViewerStore(deps: ViewerRuntimeDeps = {}) {
               auth: e.auth,
             },
           });
-        } else if (source.kind === "shc2") {
+        } else if (source.kind === "shc2" || source.kind === "alias" || source.kind === "sample") {
           set({
             status: "error",
             active: null,
@@ -144,7 +144,12 @@ export function createViewerStore(deps: ViewerRuntimeDeps = {}) {
 
       if (seq !== loadSeq) return;
 
-      if (source.kind === "shc2" && !source.digits.startsWith("b/") && rec.card?.bytes) {
+      const shouldCompactHash =
+        Boolean(rec.card?.bytes) &&
+        (source.kind === "alias" ||
+          source.kind === "sample" ||
+          (source.kind === "shc2" && !source.digits.startsWith("b/")));
+      if (shouldCompactHash && rec.card?.bytes) {
         const compactHash = toLinkText(rec.card.bytes, "#");
         deps.onCompactHash?.(compactHash);
       }
@@ -253,8 +258,23 @@ export function createViewerStore(deps: ViewerRuntimeDeps = {}) {
 
 export const viewerStore = createViewerStore({
   onCompactHash: (compactHash) => {
-    if (typeof location !== "undefined" && typeof history !== "undefined" && location.hash !== compactHash) {
-      history.replaceState(history.state, "", compactHash);
+    if (typeof location !== "undefined" && typeof history !== "undefined") {
+      if (location.search) {
+        const sp = new URLSearchParams(location.search);
+        if (sp.has("sample")) {
+          sp.delete("sample");
+          const qs = sp.toString();
+          history.replaceState(
+            history.state,
+            "",
+            location.pathname + (qs ? `?${qs}` : "") + compactHash,
+          );
+          return;
+        }
+      }
+      if (location.hash !== compactHash) {
+        history.replaceState(history.state, "", compactHash);
+      }
     }
   },
 });

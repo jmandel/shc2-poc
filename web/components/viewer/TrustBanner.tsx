@@ -768,7 +768,7 @@ export function CardAuthBanner({
     );
   }
 
-  if (sourceKind === "shc2") {
+  if (sourceKind === "shc2" || sourceKind === "alias" || sourceKind === "sample") {
     const baseLabel = auth.label.replace(/\.$/, "");
     return (
       <div className="trust-pill" id="trust-banner">

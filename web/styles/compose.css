@@ -730,8 +730,11 @@
   display: flex;
   justify-content: center;
 }
+.qr-stage .qr-fit-host {
+  max-width: 20.5rem;
+}
 .qr-stage .qr svg {
-  width: min(100%, 18.5rem);
+  width: min(100%, 20.5rem);
   height: auto;
   display: block;
 }

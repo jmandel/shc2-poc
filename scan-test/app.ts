@@ -5,6 +5,13 @@
 // phone, and can copy all its results as text for the tester to pass on. Nothing is sent anywhere.
 
 import { type QrCode, encodeQr, qrToSvg } from "../src/qr.ts";
+import {
+  buildCanvasTransform,
+  computeQrPhysicalLayout,
+  computeSubpixelShift,
+  drawQrToCanvas,
+  resolveAvailPhysWidth,
+} from "../web/core/qr-layout.ts";
 
 type Level = "L" | "M";
 const VERSIONS = [15, 20, 22, 25, 27, 30, 32, 35, 38, 40];
@@ -116,7 +123,32 @@ function showResult(digits: string) {
 }
 
 let version = 22, level: Level = "L", scale = window.innerWidth >= 896 ? 80 : window.innerWidth >= 720 ? 55 : 100;
+let teardownObservers: (() => void) | null = null;
+let lastDrawKey = "";
+
+function snapScanOrigin() {
+  const qrBox = app.querySelector<HTMLElement>(".qr .qr-box");
+  const canvas = qrBox?.querySelector<HTMLCanvasElement>("canvas");
+  if (!qrBox || !canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = qrBox.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  const { shiftXCss, shiftYCss } = computeSubpixelShift({
+    leftCss: rect.left,
+    topCss: rect.top,
+    dpr,
+  });
+  const nextTransform = buildCanvasTransform({ shiftXCss, shiftYCss, dpr });
+  if (canvas.style.transform !== nextTransform) {
+    canvas.style.transform = nextTransform;
+  }
+}
+
 function showCodes() {
+  teardownObservers?.();
+  teardownObservers = null;
+  lastDrawKey = "";
+
   app.innerHTML = `<div class="pagehead"><h1>QR scan test</h1>
 <p class="lede">Find out which QR versions a phone's camera reads.</p>
 <p>Show a code on one screen and scan it with another phone's camera. If the phone opens the link, the page that appears says whether every digit arrived, and keeps the result on that phone. Try larger versions until it stops working, and try shrinking the code to the size of a phone screen. The scanning phone can then copy all its results as text.</p></div>
@@ -134,36 +166,165 @@ function showCodes() {
 </div>
 </div>` + resultList();
   drawCode();
+
+  const box = app.querySelector<HTMLElement>(".qr");
+  let ro: ResizeObserver | null = null;
+  if (box) {
+    ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const dpr = window.devicePixelRatio || 1;
+      const rectW = entry.contentRect.width > 0 ? entry.contentRect.width : box.getBoundingClientRect().width;
+      const physW = resolveAvailPhysWidth(rectW, dpr, entry.devicePixelContentBoxSize?.[0]?.inlineSize);
+      if (physW > 0) drawCode(physW);
+    });
+    try {
+      ro.observe(box, { box: "device-pixel-content-box" });
+    } catch {
+      ro.observe(box);
+    }
+  }
+
+  let mql: MediaQueryList | null = null;
+  const onDprChange = () => {
+    lastDrawKey = "";
+    drawCode();
+    watchDpr();
+  };
+  const watchDpr = () => {
+    if (mql) mql.removeEventListener("change", onDprChange);
+    const dpr = window.devicePixelRatio || 1;
+    mql = window.matchMedia(`(resolution: ${dpr}dppx)`);
+    mql.addEventListener("change", onDprChange, { once: true });
+  };
+  watchDpr();
+
+  let rafSnap = 0;
+  const onScroll = () => {
+    if (rafSnap) return;
+    rafSnap = requestAnimationFrame(() => {
+      rafSnap = 0;
+      snapScanOrigin();
+    });
+  };
+  const onResize = () => drawCode();
+  addEventListener("resize", onResize, { passive: true });
+  addEventListener("scroll", onScroll, { passive: true });
+  window.visualViewport?.addEventListener("resize", onResize, { passive: true });
+
+  teardownObservers = () => {
+    ro?.disconnect();
+    if (mql) mql.removeEventListener("change", onDprChange);
+    if (rafSnap) cancelAnimationFrame(rafSnap);
+    removeEventListener("resize", onResize);
+    removeEventListener("scroll", onScroll);
+    window.visualViewport?.removeEventListener("resize", onResize);
+  };
+
   for (const input of app.querySelectorAll<HTMLInputElement>("input[name=v]")) input.addEventListener("change", () => { version = Number(input.value); showCodes(); });
   for (const input of app.querySelectorAll<HTMLInputElement>("input[name=l]")) input.addEventListener("change", () => { level = input.value as Level; showCodes(); });
   const slider = document.getElementById("scale") as HTMLInputElement;
-  slider.addEventListener("input", () => { scale = Number(slider.value); document.getElementById("pct")!.textContent = String(scale); (app.querySelector(".qr") as HTMLElement).style.width = `${scale}%`; });
-  slider.addEventListener("change", () => drawCode());
+  slider.addEventListener("input", () => {
+    scale = Number(slider.value);
+    document.getElementById("pct")!.textContent = String(scale);
+    (app.querySelector(".qr") as HTMLElement).style.width = `${scale}%`;
+    drawCode();
+  });
+  slider.addEventListener("change", () => {
+    lastDrawKey = "";
+    drawCode();
+  });
   bindResults(showCodes);
 }
 
-/** Draw the code for the size it is shown at now. */
-function drawCode() {
+/** Draw the code snapped to the largest exact integer physical device pixel multiple that fits. */
+function drawCode(availPhysOverride?: number) {
   const box = app.querySelector<HTMLElement>(".qr");
   if (!box) return;
-  const width = Math.round(box.getBoundingClientRect().width);
-  const { qr, digits } = make(version, level, { scale, width });
-  box.innerHTML = qrToSvg(qr, { border: 4 });
-  box.dataset.shownWidth = String(width);
-  box.dataset.link = here + digits; // the code's text, for the site's checks
-  const bytes = Math.floor((digits.length * 7) / 17);
-  document.getElementById("caption")!.innerHTML = `<b>Version ${version}-${level}</b>: ${qr.size}×${qr.size} modules, ${count.format(digits.length)} digits (about ${count.format(bytes)} bytes of card data). Shown ${count.format(width)} px wide (${(width / (qr.size + 8)).toFixed(1)} px per module).`;
-}
+  const dpr = window.devicePixelRatio || 1;
+  const boxCssW = box.getBoundingClientRect().width;
+  const availPhysW =
+    availPhysOverride && availPhysOverride > 0
+      ? availPhysOverride
+      : Math.floor(boxCssW * dpr + 1e-6);
+  if (availPhysW <= 0) return;
 
-let resizeTimer = 0;
-addEventListener("resize", () => {
-  clearTimeout(resizeTimer);
-  resizeTimer = window.setTimeout(() => { const box = app.querySelector<HTMLElement>(".qr"); if (box && Math.round(box.getBoundingClientRect().width) !== Number(box.dataset.shownWidth)) drawCode(); }, 250);
-});
+  const border = 4;
+  const modules = 4 * version + 17;
+  const layout = computeQrPhysicalLayout({ modules, border, availPhysW, dpr });
+  const shownCssWidth = layout.isIntegerSnapped
+    ? Math.round(layout.cssPx)
+    : Math.max(1, Math.round(boxCssW));
+
+  const drawKey = `${version}:${level}:${scale}:${shownCssWidth}:${layout.pxPerModule}:${layout.physicalPx}:${dpr}`;
+  if (drawKey === lastDrawKey) {
+    snapScanOrigin();
+    return;
+  }
+  lastDrawKey = drawKey;
+
+  const { qr, digits } = make(version, level, { scale, width: shownCssWidth });
+  box.dataset.shownWidth = String(shownCssWidth);
+  box.dataset.link = here + digits; // the code's text, for the site's checks
+
+  const bytes = Math.floor((digits.length * 7) / 17);
+  const captionEl = document.getElementById("caption")!;
+
+  if (layout.isIntegerSnapped) {
+    let qrBox = box.querySelector<HTMLElement>(".qr-box");
+    let canvas = qrBox?.querySelector<HTMLCanvasElement>("canvas") ?? null;
+    if (!qrBox || !canvas) {
+      box.textContent = "";
+      qrBox = document.createElement("span");
+      qrBox.className = "qr-box";
+      qrBox.style.position = "relative";
+      qrBox.style.display = "block";
+      qrBox.style.flex = "none";
+      qrBox.style.overflow = "hidden";
+      qrBox.style.contain = "layout";
+      qrBox.style.background = "#fff";
+      canvas = document.createElement("canvas");
+      canvas.style.position = "absolute";
+      canvas.style.left = "0";
+      canvas.style.top = "0";
+      canvas.style.boxSizing = "content-box";
+      canvas.style.transformOrigin = "0 0";
+      canvas.style.imageRendering = "pixelated";
+      canvas.style.display = "block";
+      canvas.style.background = "#fff";
+      qrBox.appendChild(canvas);
+      box.appendChild(qrBox);
+    }
+    qrBox.style.width = `${layout.cssPx}px`;
+    qrBox.style.height = `${layout.cssPx}px`;
+    drawQrToCanvas(canvas, qr, border, layout.pxPerModule);
+    canvas.style.width = `${layout.physicalPx}px`;
+    canvas.style.height = `${layout.physicalPx}px`;
+    canvas.dataset.qrGrid = String(layout.gridModules);
+    canvas.dataset.qrPxPerModule = String(layout.pxPerModule);
+    canvas.dataset.qrPhysicalPx = String(layout.physicalPx);
+    canvas.dataset.qrSnapped = "true";
+    snapScanOrigin();
+
+    captionEl.innerHTML = `<b>Version ${version}-${level}</b>: ${qr.size}×${qr.size} modules, ${count.format(digits.length)} digits (about ${count.format(bytes)} bytes of card data). Shown ${count.format(shownCssWidth)} CSS px wide (${count.format(layout.physicalPx)} device px · ${layout.pxPerModule}×${layout.pxPerModule} px/module).`;
+  } else {
+    box.innerHTML = qrToSvg(qr, { border }).replace(
+      'shape-rendering="crispEdges"',
+      `shape-rendering="auto" data-qr-grid="${layout.gridModules}" data-qr-snapped="false"`,
+    );
+    captionEl.innerHTML = `<b>Version ${version}-${level}</b>: ${qr.size}×${qr.size} modules, ${count.format(digits.length)} digits (about ${count.format(bytes)} bytes of card data). Shown ${count.format(shownCssWidth)} CSS px wide (${(shownCssWidth / layout.gridModules).toFixed(2)} CSS px/module).`;
+  }
+}
 
 function route() {
   const digits = decodeURIComponent(location.hash.replace(/^#/, ""));
-  if (digits) showResult(digits); else showCodes();
+  if (digits) {
+    teardownObservers?.();
+    teardownObservers = null;
+    showResult(digits);
+  } else {
+    showCodes();
+  }
 }
 addEventListener("hashchange", route);
 route();

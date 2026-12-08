@@ -3431,7 +3431,7 @@ export const cycleLogCard: ReactCardPlugin = {
     `cycle-log-${
       ctx.source.kind === "sample"
         ? ctx.source.name
-        : ctx.source.kind === "shc2"
+        : ctx.source.kind === "alias" || ctx.source.kind === "shc2"
           ? "card"
           : "pasted"
     }.fhir.json`,

@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { QrCode } from "../../../src/qr.ts";
 import { bytesToDigits, SCHEME, toLinkText } from "../../../src/transport.ts";
+import type { QrPhysicalLayout } from "../../core/qr-layout.ts";
 import { FhirJsonActions } from "../FhirJsonActions.tsx";
 import { QrSvg } from "../QrSvg.tsx";
 import { ShareCardActions } from "../ShareCardActions.tsx";
@@ -24,6 +25,7 @@ export function CardQrSection({
   qr: QrCode | null;
   shareCaption?: { caption: string; filename: string };
 }) {
+  const [qrLayout, setQrLayout] = useState<QrPhysicalLayout | null>(null);
   const digits = bytesToDigits(bytes);
   const cardBytes = bytes.length;
   const text = siteRootUrl + "#" + SCHEME;
@@ -80,11 +82,12 @@ export function CardQrSection({
             role="img"
             aria-label={`QR code, Version ${qr.version}: a link to this site followed by this record as ${count.format(digits.length)} digits`}
           >
-            <QrSvg qr={qr} border={4} />
+            <QrSvg qr={qr} border={4} onLayout={setQrLayout} />
           </div>
           <p className="cardqr-caption">
             Version {qr.version}-L · {qr.size}×{qr.size} modules · {count.format(digits.length)}{" "}
             digits
+            {qrLayout?.isIntegerSnapped ? ` · ${qrLayout.pxPerModule}×${qrLayout.pxPerModule} px/module` : ""}
           </p>
         </div>
         <div className="cardqr-panel">
@@ -130,6 +133,7 @@ export function QrDialog({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [qrLayout, setQrLayout] = useState<QrPhysicalLayout | null>(null);
 
   useEffect(() => {
     const dlg = ref.current;
@@ -167,10 +171,22 @@ export function QrDialog({
         role="img"
         aria-label={`QR code, Version ${qr.version}: a link to this site followed by this record`}
       >
-        <QrSvg qr={qr} border={4} />
+        {open && (
+          <QrSvg
+            qr={qr}
+            border={4}
+            fitViewportHeight
+            chromeHeightCss={148}
+            onLayout={setQrLayout}
+          />
+        )}
       </div>
       <p className="note">
-        Hold your phone&apos;s camera to this code. Version {qr.version}; {qr.size} modules a side.
+        Hold your phone&apos;s camera to this code. Version {qr.version}; {qr.size} modules a side
+        {qrLayout?.isIntegerSnapped
+          ? ` (${qrLayout.pxPerModule}×${qrLayout.pxPerModule} px/module)`
+          : ""}
+        .
       </p>
     </dialog>
   );

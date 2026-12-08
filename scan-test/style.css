@@ -13,8 +13,10 @@ main { max-width: 68rem; }
 .scan-controls { min-width: 0; }
 .scan-controls fieldset:first-child { margin-top: 0; }
 .scan-stage { min-width: 0; }
-.qr { margin: var(--space-2) auto var(--space-2) 0; max-width: 100%; }
-.qr svg { display: block; width: 100%; height: auto; max-width: none; border: 1px solid var(--border); background: #fff; }
+.qr { display: flex; justify-content: center; align-items: center; margin: var(--space-2) auto var(--space-2) 0; max-width: 100%; }
+.qr .qr-box { outline: 1px solid var(--border); outline-offset: 1px; }
+.qr canvas { display: block; box-sizing: content-box; background: #fff; image-rendering: pixelated; }
+.qr svg { display: block; width: 100%; height: auto; max-width: none; outline: 1px solid var(--border); background: #fff; }
 .caption { font-variant-numeric: tabular-nums; }
 @media (min-width: 56rem) {
   .scan-workbench { grid-template-columns: minmax(0, 25rem) minmax(0, 1fr); gap: var(--space-6); }

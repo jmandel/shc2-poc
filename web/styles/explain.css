@@ -6,7 +6,9 @@ main { max-width: 60rem; }
 .hex { background: var(--bg-alt); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); line-height: 1.7; max-height: 16rem; overflow-y: auto; word-spacing: 0.1em; }
 .hex span { white-space: nowrap; }
 .refmark { font-family: var(--font-mono); }
+.qr.small .qr-fit-host { max-width: 15rem; }
 .qr.small svg { width: min(100%, 15rem); border: 1px solid var(--border); }
+.qr.small .qr-box { outline: 1px solid var(--border); outline-offset: 1px; }
 table.blocks td.mono { word-break: break-all; }
 ol.syms { list-style: none; margin: var(--space-1) 0 var(--space-3); padding: 0; font-size: var(--fs-sm); }
 ol.syms li { display: grid; grid-template-columns: 3.6em minmax(0, 1fr); gap: 0.6em; padding: 0.15rem 0; border-bottom: 1px solid var(--bg-alt); margin: 0; }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { writeComposeHandoff } from "../../site/shared/demo-store.ts";
-import { bytesToDigits, digitsToBytes, toLinkText } from "../../../src/transport.ts";
-import { SAMPLE_CARDS, sourceFromLocation } from "../../core/viewer/load.ts";
+import { bytesToDigits, toLinkText } from "../../../src/transport.ts";
+import { sourceFromLocation } from "../../core/viewer/load.ts";
 import type { LinkedRecordKpi, RenderContext } from "../../core/viewer/renderers.ts";
 import {
   activeLinkedFile,
@@ -9,7 +9,6 @@ import {
   computeCardQr,
   createTamperedCardBytes,
   isViewingLoud,
-  sampleTitle,
 } from "../../core/viewer/state.ts";
 import { normalizePasteToSource, useViewerStore, viewerStore } from "../../stores/viewer-store.ts";
 import { SiteLayout } from "../SiteLayout.tsx";
@@ -159,42 +158,25 @@ export function ViewerApp() {
     const activeText = isRemote ? file!.text : record.text;
     const isLoud = isViewingLoud(active);
 
-    const codecName =
-      source.kind === "shc2" && card
-        ? card.codecName
-        : source.kind === "sample"
-          ? "cycle-log"
-          : undefined;
-    const codecId = source.kind === "shc2" && card ? (card.codecId ?? undefined) : undefined;
-    const codecSha256 = source.kind === "shc2" && card ? card.codecSha256 : undefined;
+    const codecName = card?.codecName;
+    const codecId = card ? (card.codecId ?? undefined) : undefined;
+    const codecSha256 = card?.codecSha256;
 
-    const sampleCard = source.kind === "sample" ? SAMPLE_CARDS.get(source.name) : undefined;
-    const cardRawBytes = sampleCard
-      ? digitsToBytes(sampleCard.digits)
-      : source.kind === "shc2" && card
-        ? card.bytes
-        : null;
-    const cardBundleBytes = sampleCard
-      ? sampleCard.bundleBytes
-      : source.kind === "shc2" && card
-        ? card.bundleBytes
-        : 0;
+    const cardRawBytes = card?.bytes ?? null;
+    const cardBundleBytes = card?.bundleBytes ?? 0;
     const opened: "" | "qr" | "link" =
-      source.kind === "shc2" ? (source.digits.startsWith("b/") ? "link" : "qr") : "";
+      source.kind === "shc2"
+        ? source.digits.startsWith("b/")
+          ? "link"
+          : "qr"
+        : source.kind === "alias" || source.kind === "sample"
+          ? "link"
+          : "";
 
     const qr = cardRawBytes ? computeCardQr(cardRawBytes, siteRootUrl()) : null;
-    const cardBytes = sampleCard
-      ? sampleCard.cardBytes
-      : source.kind === "shc2" && card
-        ? card.cardBytes
-        : undefined;
+    const cardBytes = card?.cardBytes;
     const bundleBytes = activeText ? new TextEncoder().encode(activeText).length : 0;
-    const activeDigits =
-      source.kind === "shc2"
-        ? source.digits.startsWith("b/") && card
-          ? bytesToDigits(card.bytes)
-          : source.digits
-        : undefined;
+    const activeDigits = card ? bytesToDigits(card.bytes) : undefined;
 
     if (!activeBundle && shlink) {
       return {
@@ -215,14 +197,11 @@ export function ViewerApp() {
       };
     }
 
-    const title = source.kind === "sample" ? sampleTitle(source.name) : "";
     let label: string;
     if (isRemote && file) {
       const codecPart = file.remoteCodecName ? ` via ${file.remoteCodecName}` : "";
       label = `Decrypted linked record (${count.format(bundleBytes)} B FHIR${codecPart})`;
-    } else if (source.kind === "sample") {
-      label = `Sample record "${source.name}"${title ? `: ${title}` : ""}`;
-    } else if (source.kind === "shc2" && card) {
+    } else if (card) {
       label = `Decoded locally from ${count.format(card.cardBytes)} B card (${card.codecName}, ${Math.max(1, Math.round(card.milliseconds))} ms)`;
     } else {
       label = "Opened from pasted or dropped FHIR JSON in this browser";

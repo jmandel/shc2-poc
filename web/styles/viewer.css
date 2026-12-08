@@ -94,10 +94,12 @@ nav.jump a { display: inline-block; padding: 0.45em 0; font-size: var(--fs-sm); 
 }
 
 /* the QR code, large, over the page */
-dialog.qr-big { width: min(calc(100vw - 0.5rem), 36rem); max-width: none; max-height: calc(100vh - 0.5rem); padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg); color: var(--fg-1); }
+dialog.qr-big { width: min(calc(100vw - 1.5rem), 46rem); max-width: none; max-height: calc(100vh - 1rem); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg); color: var(--fg-1); }
 dialog.qr-big::backdrop { background: rgba(24, 33, 44, 0.6); }
-.qr-big-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.qr-big-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-2); }
 .qr-big-top h2 { margin: 0; font-size: var(--fs-lg); }
+dialog.qr-big .qr { display: flex; justify-content: center; width: 100%; }
+dialog.qr-big .qr-fit-host { max-width: none; }
 dialog.qr-big .qr svg { display: block; width: 100%; height: auto; max-height: calc(100vh - 9rem); background: #fff; }
 .after h2 { font-size: var(--fs-lg); }
 .vw .rec > section, .vw .rec .card-host-legacy > div > section { max-width: 52rem; }
@@ -270,7 +272,7 @@ svg .sel-day { fill: rgba(31, 41, 51, 0.12); stroke: #1F2933; stroke-width: 1.5;
 @media (min-width: 52rem) {
   .cardqr-card { padding: var(--space-5); }
   .cardqr-grid {
-    grid-template-columns: minmax(15rem, 19.5rem) minmax(0, 1fr);
+    grid-template-columns: minmax(15rem, 22.5rem) minmax(0, 1fr);
     gap: var(--space-5);
   }
 }
@@ -284,7 +286,8 @@ svg .sel-day { fill: rgba(31, 41, 51, 0.12); stroke: #1F2933; stroke-width: 1.5;
   background: #fff;
 }
 .cardqr-stage .qr { margin: 0; width: 100%; display: flex; justify-content: center; }
-.cardqr-stage .qr svg { display: block; width: min(100%, 19rem); height: auto; background: #fff; border: 0; }
+.cardqr-stage .qr-fit-host { max-width: 21.5rem; }
+.cardqr-stage .qr svg { display: block; width: min(100%, 21.5rem); height: auto; background: #fff; border: 0; }
 .cardqr-caption {
   margin: var(--space-2) 0 0;
   font-size: var(--fs-xs);
@@ -306,7 +309,7 @@ svg .sel-day { fill: rgba(31, 41, 51, 0.12); stroke: #1F2933; stroke-width: 1.5;
 .cardqr .qr { margin: var(--space-3) 0; }
 .cardqr .qr svg { display: block; width: min(100%, 24rem); height: auto; background: #fff; border: 1px solid var(--border); }
 .cardqr-stage .qr { margin: 0; }
-.cardqr-stage .qr svg { border: 0; width: min(100%, 19rem); }
+.cardqr-stage .qr svg { border: 0; width: min(100%, 21.5rem); }
 
 /* summary: what the person reports, the FIGO findings, the log */
 dl.context { margin-top: var(--space-2); }

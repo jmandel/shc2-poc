@@ -16,6 +16,7 @@ import {
   loadRecord,
   resolveAndVerifyShlink,
   SAMPLE_CARDS,
+  sourceFromLocation,
 } from "../../core/viewer/load.ts";
 import { asBufferSource } from "../../../src/encoding.ts";
 import { sha256Sync } from "../../../src/sha256.ts";
@@ -93,11 +94,36 @@ describe("cards that open", () => {
     expect(rec.innerRawBody).toEqual(rec.envelope!.inner.rawBody);
   });
 
-  test("?sample=<name> decodes the compact cycle-log card via cycle-log.wasm", async () => {
+  test("?sample=<name> and #alias decode through the canonical loadFromBytes pipeline", async () => {
     const rec = await loadRecord({ kind: "sample", name: "power-tracker" }, { fetchFn: localCodecFetch });
-    expect(rec.card).toBeNull();
+    expect(rec.card).toMatchObject({ codecId: null, codecName: "cycle-log", cardBytes: 1301 });
+    expect(rec.envelope).not.toBeNull();
+    expect(rec.innerRawBody).toEqual(rec.envelope!.inner.rawBody);
     expect(rec.auth.kind).toBe("unsigned");
     expect(rec.bundle).toEqual(sampleBundle("power-tracker"));
+
+    const aliasRec = await loadRecord({ kind: "alias", name: "cycle-log/copper-iud" }, { fetchFn: localCodecFetch });
+    expect(aliasRec.card).toMatchObject({ codecId: null, codecName: "cycle-log", cardBytes: 354 });
+    expect(aliasRec.bundle).toEqual(sampleBundle("copper-iud"));
+
+    expect(sourceFromLocation({ hash: "#cgm-agp", search: "" })).toEqual({ kind: "alias", name: "cgm-agp" });
+    expect(sourceFromLocation({ hash: "#cgm-agp/libre-14d", search: "" })).toEqual({
+      kind: "alias",
+      name: "cgm-agp/libre-14d",
+    });
+    expect(sourceFromLocation({ hash: "#copper-iud", search: "" })).toEqual({ kind: "alias", name: "copper-iud" });
+    expect(sourceFromLocation({ hash: "#sample=copper-iud", search: "" })).toEqual({
+      kind: "sample",
+      name: "copper-iud",
+    });
+    expect(sourceFromLocation({ hash: "", search: "?sample=power-tracker" })).toEqual({
+      kind: "sample",
+      name: "power-tracker",
+    });
+    expect(sourceFromLocation({ hash: "#not-a-known-alias", search: "" })).toEqual({
+      kind: "unknown",
+      fragment: "not-a-known-alias",
+    });
   });
 
   test("registered fhir-generic (../codecs/2.wasm) and cycle-log (../codecs/sha256/<hex>.wasm) fetch on demand, cache, and reject SHA-256 tamper; raw (id: 1) decodes via built-in zero-WASM pass-through", async () => {

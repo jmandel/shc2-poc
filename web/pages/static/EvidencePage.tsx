@@ -946,7 +946,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
     if (codec === "cycle-log") {
       const clRow = cycleLogRows.find((r) => r.name === sampleName);
       if (clRow) return `../view/${toLinkText(clRow.firstBytes, "#")}`;
-      return `../view/#sample=${encodeURIComponent(sampleName)}`;
+      return `../view/#cycle-log/${encodeURIComponent(sampleName)}`;
     }
     if (codec === "fhir-generic") {
       const s = fhirGenericSamples.find((x) => x.name === sampleName);

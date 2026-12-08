@@ -1012,7 +1012,7 @@ async function buildInnerPayload(
 export interface ComposeCardParams {
   state: ComposerState;
   siteRootUrl: string;
-  viewRootUrl: string;
+  viewRootUrl?: string;
   baseHref?: string;
   onCodecBusy?: (message: string | null) => void;
   onSigningStart?: () => void;
@@ -1024,7 +1024,7 @@ export interface ComposeCardParams {
  * and QR generation. Returns `null` if superseded (`isStale`), or throws `ComposePipelineError`.
  */
 export async function composeCard(params: ComposeCardParams): Promise<ComposedOutput | null> {
-  const { state, siteRootUrl, viewRootUrl, baseHref, onCodecBusy, onSigningStart, isStale } = params;
+  const { state, siteRootUrl, baseHref, onCodecBusy, onSigningStart, isStale } = params;
 
   let built: BuiltInner;
   try {
@@ -1179,7 +1179,7 @@ export async function composeCard(params: ComposeCardParams): Promise<ComposedOu
   }
 
   const isLinkOnly = qr === null;
-  const linkText = toLinkText(cardBytes, viewRootUrl + "#");
+  const linkText = toLinkText(cardBytes, siteRootUrl + "#");
   const viewerHref = toLinkText(cardBytes, "../view/#");
 
   return {

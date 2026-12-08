@@ -75,6 +75,13 @@ import {
   type VerifyEngine,
 } from "./auth-check.ts";
 import {
+  listRootRedirectAliases,
+  lookupSampleNameForBytes,
+  resolveCardAlias,
+  type MatchedSampleInfo,
+  type ResolvedCardAlias,
+} from "./aliases.ts";
+import {
   createDemoFetch,
   demoFetch,
   isSyntheticPlaceholderShlink,
@@ -119,6 +126,11 @@ export {
   readShlPasscode,
   resolveAndVerifyShlink,
   resolveEmbeddedShlink,
+  listRootRedirectAliases,
+  lookupSampleNameForBytes,
+  resolveCardAlias,
+  type MatchedSampleInfo,
+  type ResolvedCardAlias,
   type GenericCardEntry,
   type ExtensionCodecEntry,
   type ExtensionSampleEntry,
@@ -188,6 +200,7 @@ export const SAMPLE_CARDS = new Map(
 export const SAMPLE_LIST: { name: string; title: string }[] = SAMPLES.map(({ name, title }) => ({ name, title }));
 
 export type Source =
+  | { kind: "alias"; name: string }
   | { kind: "sample"; name: string }
   | { kind: "json"; text: string }
   | { kind: "shc2"; digits: string }
@@ -207,7 +220,11 @@ export function sourceFromLocation(loc: { hash: string; search: string } = locat
   const params = new URLSearchParams(frag.includes("=") ? frag : loc.search);
   const name = params.get("sample");
   if (name) return { kind: "sample", name };
-  if (frag.trim()) return { kind: "unknown", fragment: frag };
+  const trimmed = frag.trim();
+  if (trimmed) {
+    if (resolveCardAlias(trimmed)) return { kind: "alias", name: trimmed };
+    return { kind: "unknown", fragment: frag };
+  }
   return { kind: "none" };
 }
 
@@ -617,29 +634,15 @@ export async function loadRecord(
   opts: LoadOptions = {},
 ): Promise<LoadedRecord> {
   switch (source.kind) {
+    case "alias":
     case "sample": {
-      const s = SAMPLES.find((x) => x.name === source.name);
-      if (!s) {
-        throw new Error(`No sample named "${source.name}". Available: ${SAMPLES.map((x) => x.name).join(", ")}.`);
+      const resolved = resolveCardAlias(source.name);
+      if (!resolved) {
+        throw new UnknownLink(
+          `No card or sample matches "${source.name}". Use a card link ("${SCHEME}…") or a codec/record alias like "#cgm-agp", "#ips-full", or "#cycle-log/power-tracker".`,
+        );
       }
-      const cardEntry = SAMPLE_CARDS.get(s.name);
-      if (!cardEntry) throw new Error(`No encoded card found for sample "${source.name}".`);
-      const envelope = parseEnvelopeChecked(readCardBytes(cardEntry.digits));
-      const fetchFn = opts.fetchFn ?? demoFetch;
-      const decoded = await decodeInnerCard(envelope.inner, {
-        fetchFn,
-        hasCustomFetch: Boolean(opts.fetchFn),
-        useWorker: opts.useWorker,
-        maxInputBytes: LIMITS.inputBytes,
-      });
-      return {
-        bundle: decoded.run.bundle,
-        text: decoded.run.text,
-        card: null,
-        envelope: null,
-        auth: UNSIGNED_AUTH,
-        innerRawBody: null,
-      };
+      return loadFromBytes(resolved.cardBytes, opts);
     }
     case "json":
       return loadFromText(source.text, opts);
@@ -647,7 +650,7 @@ export async function loadRecord(
       return loadFromCard(source.digits, opts);
     case "unknown":
       throw new UnknownLink(
-        `The part of the link after "#" ("${source.fragment.length > 40 ? source.fragment.slice(0, 40) + "…" : source.fragment}") is not a card, a sample or anything else this viewer opens. A card's link has "${SCHEME}" after the "#".`,
+        `The part of the link after "#" ("${source.fragment.length > 40 ? source.fragment.slice(0, 40) + "…" : source.fragment}") is not a card or known alias. Use "${SCHEME}…" or a codec/record alias like "#<codec>" or "#<codec>/<record>" (e.g. "#cgm-agp" or "#cgm-agp/libre-14d").`,
       );
     case "none":
       throw new NoSource("No Bundle given.");

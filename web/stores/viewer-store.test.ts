@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { createViewerStore, normalizePasteToSource } from "./viewer-store.ts";
 import { UNSIGNED_AUTH } from "../core/viewer/auth-check.ts";
+import { resolveCardAlias } from "../core/viewer/aliases.ts";
 import { CardError, UnknownLink, type LoadedRecord } from "../core/viewer/load.ts";
-import { extractBundleSafetyAlerts, isSubsettedBundle } from "../core/viewer/state.ts";
+import { buildComposeHandoff, extractBundleSafetyAlerts, isSubsettedBundle } from "../core/viewer/state.ts";
 
 const sampleBundle = {
   resourceType: "Bundle",
@@ -115,5 +116,52 @@ describe("web/stores/viewer-store.ts (headless Zustand store)", () => {
       kind: "hash",
       hash: "shc2:/12345678",
     });
+  });
+
+  test("rewrites alias and legacy sample loads to canonical #shc2:/b/... hash and preserves Compose handoff preset", async () => {
+    const resolvedCgm = resolveCardAlias("cgm-agp/libre-14d")!;
+    const resolvedCycle = resolveCardAlias("copper-iud")!;
+    const compacted: string[] = [];
+
+    const makeCardRecord = (codecName: string, bytes: Uint8Array): LoadedRecord => ({
+      bundle: sampleBundle,
+      text: JSON.stringify(sampleBundle),
+      card: {
+        bytes,
+        cardBytes: bytes.length,
+        digits: bytes.length,
+        codecId: null,
+        codecName,
+        codecSha256: "0".repeat(64),
+        bundleBytes: 1000,
+        milliseconds: 2,
+        shlinkOnly: false,
+      },
+      envelope: null,
+      innerRawBody: null,
+      auth: UNSIGNED_AUTH,
+    });
+
+    const store = createViewerStore({
+      loadRecordImpl: async (src) => {
+        if (src.kind === "alias") return makeCardRecord("cgm-agp", resolvedCgm.cardBytes);
+        return makeCardRecord("cycle-log", resolvedCycle.cardBytes);
+      },
+      onCompactHash: (h) => compacted.push(h),
+    });
+
+    await store.getState().loadSource({ kind: "alias", name: "cgm-agp" });
+    expect(store.getState().status).toBe("ready");
+    expect(compacted).toEqual([resolvedCgm.compactHash]);
+    expect(compacted[0]!.startsWith("#shc2:/b/")).toBe(true);
+
+    const cgmHandoff = buildComposeHandoff(store.getState().active!);
+    expect(cgmHandoff.targetUrl).toBe("../compose/?from=view&codec=cgm-agp&sample=libre-14d");
+
+    await store.getState().loadSource({ kind: "sample", name: "copper-iud" });
+    expect(compacted).toEqual([resolvedCgm.compactHash, resolvedCycle.compactHash]);
+
+    const cycleHandoff = buildComposeHandoff(store.getState().active!);
+    expect(cycleHandoff.targetUrl).toBe("../compose/?from=view&codec=cycle-log&sample=copper-iud");
   });
 });
