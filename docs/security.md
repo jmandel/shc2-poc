@@ -10,7 +10,7 @@ A common mistake in credential systems is treating a cryptographic signature as 
 
 Therefore, **the defense against hostile bytes is the codec sandbox**, not the signature:
 
-- **Static WASM audit before compilation:** Every codec module is verified for zero imports, no start section, no exception tags, WebAssembly 1.0 numeric value types and opcodes only (plus sign-extension, saturating float-to-int truncations, and memory-only bulk ops; no SIMD, no threads, no reference types or table bulk-memory ops), allowed ABI exports only, and a declared linear memory maximum within the host's configured policy.
+- **Static WASM audit before compilation:** Every codec module is verified for protocol sandbox invariants — zero imports, no start section, no exception tags, WebAssembly 1.0 numeric value types and opcodes only (plus sign-extension, saturating float-to-int truncations, and memory-only bulk ops; no SIMD, no threads, no reference types or table bulk-memory ops), allowed ABI exports only, and a single unshared 32-bit linear memory. Module-size, static/live memory, output-size, and timeout ceilings are host-configured runtime policies (for example, `LIMITS` on untrusted QR readers), not hardcoded protocol limits.
 - **Fresh instance per card:** Zero state persists between invocations.
 - **Worker isolation with hard timeout:** In browsers, every codec execution runs in a dedicated Web Worker that is forcibly terminated if it exceeds the host's wall-clock budget.
 - **Mandatory SHA-256 pinning:** Registered codecs are checked against their pinned `registry.json` `sha256`; hash-addressed codecs are checked against the 32-byte digest carried in the card body; fallback verifier modules (`VERIFY-ABI v0.1`) are checked against their policy-pinned SHA-256.

@@ -4,9 +4,10 @@
 // What it checks:
 //  - magic/version, every section well-formed and in bounds;
 //  - import section: absent or zero entries; no start section (id 8);
-//  - memory section: exactly one memory, with a declared maximum <= maxMemoryPages
-//    (default 1024 pages = 64 MiB for codecs, 256 pages = 16 MiB for verifiers;
-//    configurable host policy, pass Infinity to disable the static ceiling), not shared;
+//  - memory section: exactly one non-shared 32-bit linear memory; no hardcoded static
+//    memory ceiling at the protocol level (default maxMemoryPages = Infinity). Hosts
+//    that choose to enforce a static memory ceiling pass a finite opts.maxMemoryPages
+//    (and optionally requireDeclaredMemoryMax: true);
 //  - type section: WebAssembly 1.0 numeric value types only (i32, i64, f32, f64 — no v128 or reference types);
 //  - global section: WebAssembly 1.0 numeric value types only, init expressions scanned like code;
 //  - code section: local declarations numeric-only (i32, i64, f32, f64), and every instruction of
@@ -16,7 +17,8 @@
 //    + multi-value is reported: 0xFC 12-14 (table.init, elem.drop, table.copy), 0xFD (SIMD),
 //    0xFE (threads/atomics), reference-type and table instructions (0x25, 0x26, 0x1C, 0xD0-0xD2,
 //    0xFC 15-17), exception handling / tail calls / any unknown opcode (unknown = violation).
-//  - file size <= maxModuleBytes (default 16 MiB); no unexpected exports beyond the allowed ABI set.
+//  - file size <= maxModuleBytes (default Infinity — host runtime policy, not a protocol limit);
+//    no unexpected exports beyond the allowed ABI set.
 // What it does NOT check:
 //  - element and data segment offset expressions (only their presence in the
 //    section list is reported); custom sections are ignored;
@@ -36,10 +38,12 @@ export interface AuditResult {
 export interface AuditOptions {
   /** Which ABI export set to allow: "codec", "verifier", "signer", or "any" (default: "any"). */
   mode?: "codec" | "verifier" | "signer" | "any";
-  /** Host policy: maximum allowed module size in bytes (default: 16 MiB; pass Infinity to disable). */
+  /** Host policy: maximum allowed module size in bytes (default: Infinity — no protocol ceiling; pass a finite value to enforce host policy). */
   maxModuleBytes?: number;
-  /** Host policy: maximum allowed declared memory pages (default: 1024 for codec/any, 256 for verifier/signer; pass Infinity to disable). */
+  /** Host policy: maximum allowed initial/declared memory pages (default: Infinity — no protocol ceiling; pass a finite value to enforce host policy). */
   maxMemoryPages?: number;
+  /** Host policy: when true (and maxMemoryPages is finite), also reject modules whose memory section omits a declared maximum (default: false). */
+  requireDeclaredMemoryMax?: boolean;
 }
 
 const ALLOWED_VAL_TYPES = new Set([0x7f, 0x7e, 0x7d, 0x7c]); // i32, i64, f32, f64
@@ -72,9 +76,9 @@ const ANY_EXPORTS = new Map<string, number>([
 
 export function auditWasm(buf: Uint8Array, opts?: AuditOptions): AuditResult {
   const mode = opts?.mode ?? "any";
-  const maxModuleBytes = opts?.maxModuleBytes ?? 16 * 1024 * 1024;
-  const maxMemoryPages =
-    opts?.maxMemoryPages ?? (mode === "verifier" || mode === "signer" ? 256 : 1024);
+  const maxModuleBytes = opts?.maxModuleBytes ?? Infinity;
+  const maxMemoryPages = opts?.maxMemoryPages ?? Infinity;
+  const requireDeclaredMemoryMax = opts?.requireDeclaredMemoryMax ?? false;
   const allowedExports =
     mode === "codec"
       ? CODEC_EXPORTS
@@ -241,13 +245,14 @@ export function auditWasm(buf: Uint8Array, opts?: AuditOptions): AuditResult {
       if (n !== 1) v.push(`memory section declares ${n} memories`);
       for (let i = 0; i < n; i++) {
         const flags = uleb();
-        uleb();
+        const minPages = uleb();
         if (flags & 2) v.push("shared memory");
         if (flags & 4) v.push("memory64");
+        if (minPages > maxMemoryPages) v.push(`memory initial ${minPages} pages > ${maxMemoryPages}`);
         if (flags & 1) {
           res.memoryMaxPages = uleb();
           if (res.memoryMaxPages > maxMemoryPages) v.push(`memory maximum ${res.memoryMaxPages} pages > ${maxMemoryPages}`);
-        } else if (Number.isFinite(maxMemoryPages)) {
+        } else if (requireDeclaredMemoryMax && Number.isFinite(maxMemoryPages)) {
           v.push("memory has no declared maximum");
         }
       }
@@ -292,10 +297,9 @@ export function auditWasm(buf: Uint8Array, opts?: AuditOptions): AuditResult {
   }
   if (
     !sawMemorySection &&
-    (mode === "codec" || mode === "verifier" || mode === "signer") &&
-    Number.isFinite(maxMemoryPages)
+    (mode === "codec" || mode === "verifier" || mode === "signer")
   ) {
-    v.push("memory section is missing (memory must declare a maximum)");
+    v.push("memory section is missing (module must declare linear memory)");
   }
   return res;
 }

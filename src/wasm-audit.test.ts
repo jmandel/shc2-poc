@@ -170,12 +170,66 @@ describe("auditWasm WebAssembly 1.0 floats & sandbox invariants", () => {
       expect(auditWasm(mod, { mode: "codec" }).violations.some((m) => m.includes(`0xFC ${sub}`))).toBe(true);
     }
 
-    // Shared memory & maxModuleBytes
+    // Shared memory, memory64, missing memory section, & maxModuleBytes
     const sharedMem = buildMinimalModule({ memory: [1, 3, 1, 4] });
     expect(auditWasm(sharedMem, { mode: "codec" }).violations).toContain("shared memory");
+
+    const mem64 = buildMinimalModule({ memory: [1, 4, 1] });
+    expect(auditWasm(mem64, { mode: "codec" }).violations).toContain("memory64");
+
+    const noMem = buildMinimalModule({ memory: [] });
+    expect(auditWasm(noMem, { mode: "codec" }).violations.some((m) => m.includes("memory section is missing"))).toBe(true);
 
     const clean = buildMinimalModule();
     expect(auditWasm(clean, { mode: "codec" }).violations).toEqual([]);
     expect(auditWasm(clean, { mode: "codec", maxModuleBytes: 16 }).violations.some((m) => m.includes("> 16 bytes"))).toBe(true);
+  });
+
+  test("default protocol audit imposes no static memory or module-size ceiling, while explicit host policy options enforce bounds", () => {
+    // Unbounded declared memory (flags = 0, min = 1 page, no max) passes default protocol audit AND finite maxMemoryPages unless requireDeclaredMemoryMax is set
+    const unbounded = buildMinimalModule({ memory: [1, 0, 1] });
+    const unboundedDefault = auditWasm(unbounded, { mode: "codec" });
+    expect(unboundedDefault.violations).toEqual([]);
+    expect(unboundedDefault.memoryMaxPages).toBeUndefined();
+    expect(auditWasm(unbounded, { mode: "verifier" }).violations).toEqual([]);
+    expect(auditWasm(unbounded, { mode: "codec", maxMemoryPages: 1024 }).violations).toEqual([]);
+
+    // Explicit host policy requireDeclaredMemoryMax + finite maxMemoryPages rejects missing declared max
+    expect(
+      auditWasm(unbounded, { mode: "codec", maxMemoryPages: 1024, requireDeclaredMemoryMax: true }).violations,
+    ).toContain("memory has no declared maximum");
+    expect(
+      auditWasm(unbounded, { mode: "verifier", maxMemoryPages: 256, requireDeclaredMemoryMax: true }).violations,
+    ).toContain("memory has no declared maximum");
+
+    // Large initial memory (> maxMemoryPages) is caught even without a declared max when host sets finite maxMemoryPages
+    const bigInitial = buildMinimalModule({ memory: [1, 0, ...uleb(2048)] });
+    expect(auditWasm(bigInitial, { mode: "codec" }).violations).toEqual([]);
+    expect(
+      auditWasm(bigInitial, { mode: "codec", maxMemoryPages: 1024 }).violations.some((m) =>
+        m.includes("2048 pages > 1024"),
+      ),
+    ).toBe(true);
+
+    // Large declared maximum (4096 pages = 256 MiB) passes default protocol audit, enforced when host sets a lower ceiling
+    const bigDeclared = buildMinimalModule({ memory: [1, 1, 1, ...uleb(4096)] });
+    const bigDefault = auditWasm(bigDeclared, { mode: "codec" });
+    expect(bigDefault.violations).toEqual([]);
+    expect(bigDefault.memoryMaxPages).toBe(4096);
+    expect(
+      auditWasm(bigDeclared, { mode: "codec", maxMemoryPages: 1024 }).violations.some((m) =>
+        m.includes("4096 pages > 1024"),
+      ),
+    ).toBe(true);
+    expect(auditWasm(bigDeclared, { mode: "codec", maxMemoryPages: 4096 }).violations).toEqual([]);
+
+    // Default maxModuleBytes is Infinity (no hardcoded protocol ceiling); explicit maxModuleBytes enforces host policy
+    const clean = buildMinimalModule();
+    expect(auditWasm(clean, { mode: "codec" }).violations).toEqual([]);
+    expect(
+      auditWasm(clean, { mode: "codec", maxModuleBytes: clean.length - 1 }).violations.some((m) =>
+        m.includes(`> ${clean.length - 1} bytes`),
+      ),
+    ).toBe(true);
   });
 });

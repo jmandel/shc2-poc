@@ -231,13 +231,13 @@ When a runtime lacks native WebCrypto `ML-DSA-65` support, hosts fall back trans
 | Module path | `verify/ml-dsa-65.wasm` (`13,119` bytes) |
 | Pinned SHA-256 (`ML_DSA_65_WASM_SHA256`) | `24decb431a363f88264573f8862ce4589baa765a815bea32c9bbf54e06b60914` |
 | Imports / Start section / SIMD / Threads | `0` (passes `auditWasm(..., { mode: "verifier" })`; `ml-dsa-65.wasm` is also integer-only) |
-| Declared linear memory maximum | `128` pages (`8 MiB`; default verifier audit ceiling is `256` pages = `16 MiB`, configurable by host policy) |
+| Declared linear memory maximum | `128` pages (`8 MiB`; no protocol ceiling — hosts may optionally enforce a finite `maxMemoryPages` host policy such as `256` pages = `16 MiB`) |
 
 ### 5.2 Required exports (exact set of 3)
 
 | Export | Kind | Signature | Meaning |
 |---|---|---|---|
-| `memory` | Memory (2) | linear memory | Single unshared 32-bit linear memory with declared maximum. |
+| `memory` | Memory (2) | linear memory | Single unshared 32-bit linear memory (declared maximum optional at the protocol level; enforced by host policy if configured). |
 | `shc_alloc` | Function (0) | `(len: i32) -> i32` | Allocates `len` writable bytes (8-byte aligned) and returns the pointer, or `0` on failure. |
 | `shc_verify` | Function (0) | `(pk_ptr: i32, pk_len: i32, msg_ptr: i32, msg_len: i32, sig_ptr: i32, sig_len: i32) -> i32` | Verifies FIPS 204 `ML-DSA-65` (`ctx = ""`). |
 
@@ -279,7 +279,7 @@ Hosts configure WebAssembly verifiers exclusively through a local policy table m
 alg_id -> { wasmUrl, sha256, sha384? }
 ```
 
-Verifier modules MUST NEVER be fetched from untrusted URLs carried in a card. Adding a new `alg_id` or rotating a verifier build requires only updating the host's pinned policy entry; every verifier implements the same 3-export `VERIFY-ABI v0.1` (`memory`, `shc_alloc`, `shc_verify`), passes `auditWasm(..., { mode: "verifier" })` (zero imports, no SIMD/threads/table bulk-memory ops, default `256`-page / `16 MiB` memory ceiling), and is verified against every configured digest pin (`sha256` and optional `sha384`) before compilation.
+Verifier modules MUST NEVER be fetched from untrusted URLs carried in a card. Adding a new `alg_id` or rotating a verifier build requires only updating the host's pinned policy entry; every verifier implements the same 3-export `VERIFY-ABI v0.1` (`memory`, `shc_alloc`, `shc_verify`), passes `auditWasm(..., { mode: "verifier" })` (zero imports, no SIMD/threads/table bulk-memory ops; hosts may additionally enforce a finite `maxMemoryPages` policy), and is verified against every configured digest pin (`sha256` and optional `sha384`) before compilation.
 
 ## 7. Test vectors
 

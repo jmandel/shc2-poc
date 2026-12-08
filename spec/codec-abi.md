@@ -10,12 +10,12 @@ A conformant codec MUST be a single WebAssembly binary version 1 module with:
 
 - **Zero imports** (import section absent or containing 0 entries).
 - **No start section** (section id 8 MUST be absent).
-- **Exactly one linear memory**, unshared, 32-bit (not `memory64`), with a declared maximum.
+- **Exactly one linear memory**, unshared, 32-bit (not `memory64`). Declaring a static memory maximum is optional at the protocol level; memory ceilings are enforced as host runtime/audit policy (Section 7).
 - **No unexpected exports** outside the table below.
 
 | Export | Kind | Signature | Required | Meaning |
 |---|---|---|---|---|
-| `memory` | Memory (2) | linear memory | Yes | Single linear memory with a declared maximum. |
+| `memory` | Memory (2) | linear memory | Yes | Single unshared 32-bit linear memory (declared maximum optional at the protocol level; enforced by host policy if configured). |
 | `shc_alloc` | Function (0) | `(len: i32) -> i32` | Yes | Allocates `len` writable bytes and returns their pointer, or `0` on failure. `shc_alloc(0)` MUST return a valid non-zero pointer. |
 | `shc_decode` | Function (0) | `(ptr: i32, len: i32) -> i32` | Yes | Decodes the `len` bytes at `ptr`. Returns a pointer to a 12-byte result record. |
 | `shc_info` | Function (0) | `() -> i32` | Yes | Returns a pointer to a 12-byte result record (`status = 0`, `out_len <= 4096`) containing codec metadata JSON. |
@@ -132,15 +132,15 @@ A codec declared `canonical: true` MUST additionally satisfy:
 
 ## 7. Host-policy resource limits
 
-Resource limits (module size, card input size, linked-record input size, output size, linear memory, and execution timeout) are **host and implementer policy decisions**, not fixed protocol ceilings.
+Resource limits (module size, card input size, linked-record input size, output size, linear memory, and execution timeout) are **host and implementer policy decisions**, not fixed protocol ceilings. Protocol wire widths (codec IDs, signature lengths, string/array counts) use unbounded canonical LEB128 so the wire format scales naturally to orders-of-magnitude larger records, while untrusted QR readers enforce bounded execution as host policy.
 
-- A conformant host **MUST** enforce bounded execution across all six dimensions (module size, input size, declared and live memory, decoded output size, and wall-clock execution time) before and during codec execution.
-- A conformant host **SHOULD** allow callers or deployments to configure these limits to match their environment and threat profile so legitimate future codecs (such as large terminology packs or multi-megabyte linked records) are not artificially blocked.
-- In browser environments, a host **MUST** execute every codec run (both QR/link cards and linked records, whether registered or hash-addressed) inside an isolated Web Worker (or equivalent preemptible sandbox) so a runaway module can be forcibly terminated on timeout.
+- A conformant untrusted-input reader host **MUST** enforce bounded execution across all six dimensions (module size, input size, declared/live memory, decoded output size, and wall-clock execution time) before and during codec execution.
+- A conformant host **SHOULD** allow callers or deployments to configure these limits to match their environment and threat profile so legitimate future codecs (such as large terminology packs or multi-megabyte linked records) and sender-side encoding (`encodeCodec`) are not artificially blocked.
+- In browser environments, a host **MUST** execute every untrusted codec run (both QR/link cards and linked records, whether registered or hash-addressed) inside an isolated Web Worker (or equivalent preemptible sandbox) so a runaway module can be forcibly terminated on timeout.
 
 ### 7.1 Recommended default profiles
 
-| Limit | Mobile web viewer defaults *(reference host)* | Constrained / embedded reader *(illustrative)* | Server / EHR ingestion host *(illustrative)* |
+| Limit | Untrusted QR web viewer defaults *(reference host)* | Constrained / embedded reader *(illustrative)* | Server / EHR ingestion host *(illustrative)* |
 |---|---|---|---|
 | Module size (`maxModuleBytes`) | `16 MiB` (`16,777,216 B`) | `2 MiB` | `64 MiB` |
 | QR / link input (`maxInputBytes`) | `4,096 B` | `4,096 B` | `4,096 B` |
@@ -150,7 +150,7 @@ Resource limits (module size, card input size, linked-record input size, output 
 | Wall-clock timeout (`timeoutMs`) | `2,000 ms` | `1,000 ms` | `10,000 ms` |
 | `shc_info()` output (`INFO_MAX_BYTES`) | `4,096 B` | `4,096 B` | `4,096 B` |
 
-Codecs intended for general mobile web compatibility SHOULD declare a linear memory maximum of at most `1,024` pages (`64 MiB`) so they pass default mobile viewer policy without requiring overrides.
+Module-size and memory ceilings are a **host runtime policy**, not a protocol invariant. Default static protocol auditing (`auditWasm`) imposes neither a hardcoded module-size ceiling (`maxModuleBytes: Infinity`) nor a hardcoded memory ceiling (`maxMemoryPages: Infinity`). Hosts that enforce finite policy limits check module size, initial/declared memory pages (with optional `requireDeclaredMemoryMax`), and live runtime linear memory (`memory.buffer.byteLength <= maxMemoryBytes`), while sender-side encoding (`encodeCodec`) does not apply the 64 MiB untrusted-reader cap unless the caller explicitly requests one.
 
 ## 8. Sandbox execution & static audit
 
@@ -174,7 +174,7 @@ A host MUST reject any module failing any of these static checks ([`src/wasm-aud
 - **Header & framing:** Valid WASM magic (`00 61 73 6D`), binary version `1`, every section well-formed and within bounds.
 - **Imports (section 2):** Absent or 0 entries.
 - **Start (section 8) & Tags / Exceptions (section 13):** Forbidden.
-- **Memory (section 5):** Exactly 1 memory; NOT shared (`flags & 2 == 0`); NOT memory64 (`flags & 4 == 0`); MUST declare a maximum (`flags & 1 != 0`) that is `<= maxMemoryPages` (when `maxMemoryPages` is finite).
+- **Memory (section 5):** Exactly 1 memory; NOT shared (`flags & 2 == 0`); NOT memory64 (`flags & 4 == 0`). No static memory maximum or module-size ceiling is required by the protocol (`maxMemoryPages` and `maxModuleBytes` both default to `Infinity`); when a host configures a finite `maxMemoryPages` policy, initial pages (and declared maximum pages, if present) MUST be `<= maxMemoryPages`, and hosts may additionally set `requireDeclaredMemoryMax: true` to require `flags & 1 != 0`.
 - **Exports (section 7):** Every export name and kind MUST be in the allowed CODEC-ABI set (`memory` kind 2; `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` kind 0).
 - **Value types (sections 1, 6, 10, blocktypes):** WebAssembly 1.0 numeric types only: `i32` (`0x7F`), `i64` (`0x7E`), `f32` (`0x7D`), and `f64` (`0x7C`). No `v128` or reference types (`funcref`, `externref`).
 - **Allowed instructions** (all globals init expressions and every function body):

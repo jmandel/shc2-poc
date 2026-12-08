@@ -75,6 +75,7 @@ function buildTestCodecWasm(opts: {
   includeFloat?: boolean;
   extraDecodeOps?: number[];
   extraExport?: string;
+  exportEncode?: boolean;
   memMinPages?: number;
   memMaxPages?: number | null; // null => omit declared max
   inputPtr?: number;
@@ -111,6 +112,7 @@ function buildTestCodecWasm(opts: {
   const hasInfo = Boolean(opts.infoJson);
   const funcTypeIndices = [0, 1];
   if (hasInfo) funcTypeIndices.push(2);
+  if (opts.exportEncode) funcTypeIndices.push(1);
   if (opts.extraExport) funcTypeIndices.push(2);
   const funcs = [funcTypeIndices.length, ...funcTypeIndices];
 
@@ -129,6 +131,7 @@ function buildTestCodecWasm(opts: {
   ];
   let nextIdx = 2;
   if (hasInfo) expEntries.push([...str("shc_info"), 0x00, nextIdx++]);
+  if (opts.exportEncode) expEntries.push([...str("shc_encode"), 0x00, nextIdx++]);
   if (opts.extraExport) expEntries.push([...str(opts.extraExport), 0x00, nextIdx++]);
   const exportsSec = [expEntries.length, ...expEntries.flat()];
 
@@ -153,6 +156,7 @@ function buildTestCodecWasm(opts: {
   }
   const bodies: number[][] = [allocBody, decodeBody];
   if (hasInfo) bodies.push([0, 0x41, ...sleb(0x0420), 0x0b]);
+  if (opts.exportEncode) bodies.push([0, 0x41, ...sleb(0x0400), 0x0b]);
   if (opts.extraExport) bodies.push([0, 0x41, 0, 0x0b]);
 
   const codeSec = [bodies.length, ...bodies.flatMap((b) => [...uleb(b.length), ...b])];
@@ -388,26 +392,64 @@ describe("CODEC-ABI v0.2 host & audit hardening", () => {
     const extraExportWasm = buildTestCodecWasm({ decodeOutput: bundle, extraExport: "sneaky_fn" });
     await expect(runCodec(extraExportWasm, new Uint8Array([1]))).rejects.toThrow(/static audit/);
 
-    // Memory max > 1024 pages rejected by default for codec, allowed when host raises maxMemoryPages or passes Infinity
+    // Protocol auditWasm imposes no hardcoded memory ceiling by default; explicit maxMemoryPages enforces host policy
     const bigMemWasm = buildTestCodecWasm({ decodeOutput: bundle, memMinPages: 1, memMaxPages: 2048 });
-    expect(auditWasm(bigMemWasm, { mode: "codec" }).violations.some((m) => m.includes("2048 pages > 1024"))).toBe(true);
+    expect(auditWasm(bigMemWasm, { mode: "codec" }).violations).toEqual([]);
+    expect(auditWasm(bigMemWasm, { mode: "codec" }).memoryMaxPages).toBe(2048);
+    expect(
+      auditWasm(bigMemWasm, { mode: "codec", maxMemoryPages: 1024 }).violations.some((m) =>
+        m.includes("2048 pages > 1024"),
+      ),
+    ).toBe(true);
     expect(auditWasm(bigMemWasm, { mode: "codec", maxMemoryPages: 2048 }).violations).toEqual([]);
     expect(auditWasm(bigMemWasm, { mode: "codec", maxMemoryPages: Infinity }).violations).toEqual([]);
 
-    // Host runCodec respects caller's maxMemoryPages override without clamping downward
+    // Host runCodec enforces LIMITS.maxMemoryPages (1024) as host policy and respects caller overrides without clamping downward
     await expect(runCodec(bigMemWasm, new Uint8Array([1]))).rejects.toThrow(/static audit/);
     const bigMemRun = await runCodec(bigMemWasm, new Uint8Array([1]), { maxMemoryPages: 2048 });
     expect(bigMemRun.bundle).toEqual({ resourceType: "Bundle", type: "collection", entry: [] });
 
-    // Missing declared memory maximum rejected by default, allowed with maxMemoryPages: Infinity
+    // Missing declared memory maximum passes default protocol auditWasm and runCodec (bounded at runtime by limits.maxMemoryBytes);
+    // hosts that require a static declared cap opt in via requireDeclaredMemoryMax: true
     const unboundedMemWasm = buildTestCodecWasm({ decodeOutput: bundle, memMinPages: 1, memMaxPages: null });
-    expect(auditWasm(unboundedMemWasm, { mode: "codec" }).violations).toContain("memory has no declared maximum");
-    expect(auditWasm(unboundedMemWasm, { mode: "codec", maxMemoryPages: Infinity }).violations).toEqual([]);
+    expect(auditWasm(unboundedMemWasm, { mode: "codec" }).violations).toEqual([]);
+    expect(auditWasm(unboundedMemWasm, { mode: "codec", maxMemoryPages: 1024 }).violations).toEqual([]);
+    expect(
+      auditWasm(unboundedMemWasm, { mode: "codec", maxMemoryPages: 1024, requireDeclaredMemoryMax: true }).violations,
+    ).toContain("memory has no declared maximum");
+    const unboundedRun = await runCodec(unboundedMemWasm, new Uint8Array([1]));
+    expect(unboundedRun.bundle).toEqual({ resourceType: "Bundle", type: "collection", entry: [] });
 
-    // Verifier mode defaults to 256 pages
+    // Sender-side encodeCodec does not strangle modules with > 64 MiB declared memory or unbounded memory
+    // (unless caller explicitly passes a finite host ceiling)
+    const bigEncodeWasm = buildTestCodecWasm({
+      decodeOutput: bundle,
+      memMinPages: 1,
+      memMaxPages: 2048,
+      exportEncode: true,
+    });
+    const encOk = await encodeCodec(bigEncodeWasm, "{}");
+    expect(encOk.outputBytes).toBe(bundle.length);
+    await expect(encodeCodec(bigEncodeWasm, "{}", { maxMemoryPages: 1024 })).rejects.toThrow(/static audit/);
+
+    const unboundedEncodeWasm = buildTestCodecWasm({
+      decodeOutput: bundle,
+      memMinPages: 1,
+      memMaxPages: null,
+      exportEncode: true,
+    });
+    const encUnboundedOk = await encodeCodec(unboundedEncodeWasm, "{}");
+    expect(encUnboundedOk.outputBytes).toBe(bundle.length);
+
+    // Verifier mode has no hardcoded protocol ceiling by default; explicit maxMemoryPages: 256 enforces host policy
     const verifierOverWasm = buildTestCodecWasm({ decodeOutput: bundle, memMinPages: 1, memMaxPages: 512 });
     expect(
-      auditWasm(verifierOverWasm, { mode: "verifier" }).violations.some((m) => m.includes("512 pages > 256")),
+      auditWasm(verifierOverWasm, { mode: "verifier" }).violations.some((m) => m.includes("pages")),
+    ).toBe(false);
+    expect(
+      auditWasm(verifierOverWasm, { mode: "verifier", maxMemoryPages: 256 }).violations.some((m) =>
+        m.includes("512 pages > 256"),
+      ),
     ).toBe(true);
 
     // 0xFC memory.copy (10) & memory.fill (11) are allowed

@@ -8,12 +8,15 @@ import { sha256Sync } from "./sha256.ts";
 
 export { hex, hexToBytes };
 
-// Default host safety policy (configurable per call via RunCodecOptions / WorkerCodecOptions):
+// Default untrusted QR reader host safety policy (configurable per call via RunCodecOptions / WorkerCodecOptions).
+// These are host runtime policy defaults for untrusted QR decoding — NOT protocol limits
+// (protocol wire lengths use unbounded canonical LEB128; sender-side `encodeCodec()` does not
+// impose the 64 MiB untrusted-reader cap by default):
 // - 16 MiB default module size policy (supports full terminology packs)
 // - 4 KiB default QR / link-text input policy
 // - 16 MiB default linked-record input policy
 // - 32 MiB default decoded output policy
-// - 64 MiB (1,024 WASM pages) default memory policy
+// - 64 MiB (1,024 WASM pages) default untrusted-reader memory policy
 // - 2,000 ms default timeout (enforced by worker-host.ts)
 export const LIMITS = {
   moduleBytes: 16 * 1024 * 1024,
@@ -516,6 +519,11 @@ export const callAbiExport = callCodecExport;
 /**
  * Encodes a typed model, JSON string, or raw UTF-8 bytes through a CODEC-ABI v0.2 WASM module's
  * `shc_encode` export in a fresh isolated instance.
+ *
+ * Sender-side encoding operates on caller-supplied clinical data (which may be multi-MB FHIR
+ * Bundles with large terminology packs), so untrusted-QR-reader ceilings (`LIMITS`) are NOT
+ * applied by default; callers may still pass explicit `opts` ceilings when desired, and full
+ * protocol sandbox auditing (zero imports, no start section, allowed opcodes/exports) still runs.
  */
 export async function encodeCodec(
   wasm: Uint8Array | WebAssembly.Module,
@@ -528,7 +536,15 @@ export async function encodeCodec(
       : typeof input === "string"
         ? input
         : JSON.stringify(input);
-  const res = await callCodecExport(wasm, "shc_encode", payload, opts);
+  const senderOpts: RunCodecOptions = {
+    ...opts,
+    maxModuleBytes: opts?.maxModuleBytes ?? Infinity,
+    maxInputBytes: opts?.maxInputBytes ?? Infinity,
+    maxOutputBytes: opts?.maxOutputBytes ?? Infinity,
+    maxMemoryPages: opts?.maxMemoryPages ?? Infinity,
+    maxMemoryBytes: opts?.maxMemoryBytes ?? Infinity,
+  };
+  const res = await callCodecExport(wasm, "shc_encode", payload, senderOpts);
   if (res.status !== 0) {
     throw new CodecError(
       STATUS[res.status] && res.status > 0 ? (STATUS[res.status] as Exclude<Status, "OK">) : "HOST",
