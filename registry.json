@@ -1,5 +1,5 @@
 {
-  "note": "Experimental codec registry. raw (ID 1) is the built-in zero-dependency raw-bytes identity codec (no WASM required) supporting arbitrary binary artifacts or conventional UTF-8 FHIR JSON; fhir-generic (ID 2) is the universal Tier-1 Pure-Spec baseline codec for any FHIR Bundle. All specialty domain codecs (including cycle-log) are hash-addressed by their module SHA-256; IDs are experimental and may still change.",
+  "note": "Experimental codec registry. raw (ID 1) is the built-in zero-dependency raw-bytes identity codec (no WASM required) supporting arbitrary binary artifacts or conventional UTF-8 FHIR JSON; fhir-generic (ID 2) is the universal Tier-1 Pure-Spec baseline codec for any FHIR Bundle. All 14 specialty domain codecs are hash-addressed by their module SHA-256; IDs are experimental and may still change.",
   "codecs": [
     {
       "id": 1,

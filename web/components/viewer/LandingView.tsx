@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { SCHEME } from "../../../src/transport.ts";
+import { CLINICAL_CODEC_GROUPS, domainCodecRank } from "../../site/shared/codec-groups.ts";
 import {
   DEMO_CARDS,
   EXTENSIONS,
@@ -9,12 +10,12 @@ import {
   type DemoCardKind,
 } from "../../core/viewer/load.ts";
 import {
+  ALL_DOMAIN_CODECS,
   fmtWasmSize,
   HASH_CODEC_COUNT,
-  OTHER_EXTENSIONS,
-  sampleTitle,
   TOTAL_CODEC_COUNT,
 } from "../../core/viewer/state.ts";
+import { fileBytesToOpenPayload } from "./ViewerApp.tsx";
 
 const count = new Intl.NumberFormat("en-US");
 
@@ -29,15 +30,82 @@ function sampleAuthShort(authMode?: string): string {
   return authMode === "es384" ? " · ES384" : authMode === "hash-listed" ? " · ML-DSA-65" : "";
 }
 
-export function OpenRecordForm({ onOpenText }: { onOpenText: (text: string) => void }) {
+export function OpenRecordForm({
+  onOpenText,
+  compact = false,
+}: {
+  onOpenText: (text: string) => void;
+  compact?: boolean;
+}) {
   const [paste, setPaste] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    e.target.value = "";
+    if (bytes.length > 0) {
+      onOpenText(fileBytesToOpenPayload(bytes));
+    }
+  };
+
+  if (compact) {
+    return (
+      <section id="open" className="open-quick-bar" aria-labelledby="open-quick-h">
+        <div className="open-quick-head">
+          <h2 id="open-quick-h">Open a card link, .shc2 file, or FHIR Bundle</h2>
+          <span className="open-quick-hint">
+            Paste <code>{SCHEME}…</code> or FHIR JSON, or drop any file anywhere on this page
+          </span>
+        </div>
+        <div className="open-quick-controls">
+          <textarea
+            id="paste"
+            rows={2}
+            spellCheck={false}
+            placeholder={`${SCHEME}… or { "resourceType": "Bundle", … }`}
+            aria-label="FHIR Bundle JSON or card link"
+            value={paste}
+            onChange={(e) => setPaste(e.target.value)}
+          />
+          <div className="open-quick-actions">
+            <button
+              type="button"
+              className="primary"
+              id="show"
+              onClick={() => onOpenText(paste)}
+            >
+              Open record
+            </button>
+            <button
+              type="button"
+              className="small"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              Upload .shc2 / JSON
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".shc2,.json,application/shc2,application/json,application/fhir+json"
+              hidden
+              onChange={handleFileChange}
+            />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section id="open">
       <h2>Open a card or FHIR Bundle</h2>
       <p>
-        Paste a card link (<code>{SCHEME}…</code>) or paste/drop{" "}
-        <strong>any FHIR Bundle JSON</strong> anywhere on this page. Signed cards, linked records,
-        and specialty clinical views are detected and verified locally in your browser.
+        Paste a card link (<code>{SCHEME}…</code>), upload a <code>.shc2</code> or{" "}
+        <code>.json</code> file, or paste/drop <strong>any FHIR Bundle JSON</strong> anywhere on
+        this page. Signed cards, linked records, and specialty clinical views are detected and
+        verified locally in your browser.
       </p>
       <textarea
         id="paste"
@@ -51,6 +119,16 @@ export function OpenRecordForm({ onOpenText }: { onOpenText: (text: string) => v
         <button type="button" id="show" onClick={() => onOpenText(paste)}>
           Open record
         </button>
+        <button type="button" onClick={() => fileInputRef.current?.click()}>
+          Upload .shc2 / JSON
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".shc2,.json,application/shc2,application/json,application/fhir+json"
+          hidden
+          onChange={handleFileChange}
+        />
       </p>
     </section>
   );
@@ -130,15 +208,21 @@ export function SampleNav({
       <nav className="samples" aria-labelledby="samples-h">
         <h2 id="samples-h">Other sample records (Menstrual &amp; Cycle Log)</h2>
         <ul className="inline">
-          {SAMPLE_LIST.map((s) => (
-            <li key={s.name}>
-              {s.name === active ? (
-                <b aria-current="page">{s.name}</b>
-              ) : (
-                <a href={`#sample=${encodeURIComponent(s.name)}`}>{s.name}</a>
-              )}
-            </li>
-          ))}
+          {SAMPLE_LIST.map((s) => {
+            const c = SAMPLE_CARDS.get(s.name);
+            const isCurrent = s.name === active || (c != null && activeDigits === c.digits);
+            const href = c ? `#${SCHEME}${c.digits}` : `#sample=${encodeURIComponent(s.name)}`;
+            return (
+              <li key={s.name}>
+                {isCurrent ? (
+                  <b aria-current="page">{s.name}</b>
+                ) : (
+                  <a href={href}>{s.name}</a>
+                )}
+                {c && <span className="nav-meta">{` (${count.format(c.cardBytes)} B)`}</span>}
+              </li>
+            );
+          })}
         </ul>
         <p className="samples-hub-links">
           <a href="#">Browse all {TOTAL_CODEC_COUNT} codecs &amp; demos</a> ·{" "}
@@ -158,7 +242,17 @@ export function SampleNav({
   );
 }
 
-const CYCLE_FEATURED_NAMES = ["power-tracker", "copper-iud", "pcos", "minimal"] as const;
+const ORDERED_DOMAIN_CODECS = [...ALL_DOMAIN_CODECS].sort(
+  (a, b) => domainCodecRank(a.name) - domainCodecRank(b.name),
+);
+
+const GROUPED_CLINICAL_CODECS = CLINICAL_CODEC_GROUPS.map((group) => {
+  const inGroup = new Set(group.codecs);
+  return {
+    ...group,
+    entries: ORDERED_DOMAIN_CODECS.filter((ext) => inGroup.has(ext.name)),
+  };
+}).filter((group) => group.entries.length > 0);
 
 export function LandingView({ onOpenText }: { onOpenText: (text: string) => void }) {
   return (
@@ -171,11 +265,12 @@ export function LandingView({ onOpenText }: { onOpenText: (text: string) => void
           <code>ES384</code>) and post-quantum (<code>ML-DSA-65</code>) signatures.
         </p>
         <p>
-          Try any sample card below, scan a QR code, or paste any FHIR Bundle JSON to view it
-          locally. Browse all {TOTAL_CODEC_COUNT} codecs in the{" "}
-          <a href="../codecs/">Codec directory</a>.
+          Paste a card or FHIR Bundle right below, or pick a featured clinical demo across all{" "}
+          {TOTAL_CODEC_COUNT} codecs (<a href="../codecs/">Codec directory</a>).
         </p>
       </div>
+
+      <OpenRecordForm onOpenText={onOpenText} compact />
 
       <section id="pq-demos">
         <div className="section-head-row">
@@ -222,7 +317,7 @@ export function LandingView({ onOpenText }: { onOpenText: (text: string) => void
 
       <section id="generic-codec">
         <h2>
-          General-purpose FHIR cards (<code>fhir-generic</code>)
+          Universal FHIR baseline (<code>fhir-generic</code>)
         </h2>
         <p className="note">
           Works with any FHIR R4, R4B, R5, or R6 Bundle — and with link-only cards — using built-in
@@ -258,130 +353,64 @@ export function LandingView({ onOpenText }: { onOpenText: (text: string) => void
       <section id="extensions">
         <h2>Specialty clinical codecs ({HASH_CODEC_COUNT} domains)</h2>
         <p className="note">
-          Specialized WebAssembly codecs tuned for high-density clinical records like patient
-          summaries, ECGs, CGM traces, and immunization logs. Each card verifies its codec&apos;s
-          SHA-256 hash, decodes inside an isolated sandbox, and opens the matching clinical view
-          automatically.
+          Specialized WebAssembly codecs tuned for high-density clinical summaries, longitudinal
+          logs, physiological waveforms, and specialty passports. Each card verifies its
+          codec&apos;s SHA-256 hash, decodes inside an isolated sandbox, and opens the matching
+          clinical view automatically.
         </p>
-        <div className="ext-grid">
-          {OTHER_EXTENSIONS.map((ext) => (
-            <article key={ext.name} className="ext-card">
-              <div className="ext-card-head">
-                <div className="ext-card-title-row">
-                  <h3>{ext.title}</h3>
-                  <a className="ext-hub-link" href={`../codecs/${encodeURIComponent(ext.name)}/`}>
-                    Codec hub
-                  </a>
-                </div>
-                <div className="ext-card-badges">
-                  <span className="tag ext-paradigm">{ext.paradigm}</span>
-                  <span className="tag ext-wasm">{fmtWasmSize(ext.wasmBytes)} WASM</span>
-                </div>
-                <p className="ext-summary">{ext.summary}</p>
-              </div>
-              <ul className="ext-samples">
-                {ext.samples.map((s) => {
-                  const qr = s.qrL != null ? ` · Version ${s.qrL}-L` : "";
-                  const auth = sampleAuthShort(s.authMode);
-                  const featured = s.name === ext.featuredSample ? " is-featured" : "";
-                  return (
-                    <li key={s.name}>
-                      <a className={`ext-sample-link${featured}`} href={`#${SCHEME}${s.card}`}>
-                        <span className="ext-sample-main">
-                          <strong className="ext-sample-name">{s.name}</strong>
-                          <span className="ext-sample-title">{s.title}</span>
-                        </span>
-                        <span className="ext-sample-meta">
-                          {count.format(s.cardBytes)} B{qr}
-                          {auth}
-                        </span>
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
-            </article>
-          ))}
 
-          <article className="ext-card">
-            <div className="ext-card-head">
-              <div className="ext-card-title-row">
-                <h3>Menstrual &amp; Cycle Log</h3>
-                <a className="ext-hub-link" href="../codecs/cycle-log/">
-                  Codec hub
-                </a>
-              </div>
-              <div className="ext-card-badges">
-                <span className="tag ext-paradigm">Daily sparse longitudinal events</span>
-                <span className="tag ext-wasm">bundled offline</span>
-              </div>
-              <p className="ext-summary">
-                Multi-year menstrual cycles, bleeding flow, basal temperature, fertility tests,
-                symptoms, and contraception history.
-              </p>
+        {GROUPED_CLINICAL_CODECS.map((group) => (
+          <div key={group.id} className="ext-category" id={`group-${group.id}`}>
+            <div className="ext-category-head">
+              <h3>{group.label}</h3>
+              <p className="note">{group.description}</p>
             </div>
-            <ul className="ext-samples">
-              {CYCLE_FEATURED_NAMES.map((name) => {
-                const c = SAMPLE_CARDS.get(name);
-                if (!c) return null;
-                return (
-                  <li key={name}>
-                    <a
-                      className={`ext-sample-link${name === "power-tracker" ? " is-featured" : ""}`}
-                      href={`#sample=${encodeURIComponent(name)}`}
-                    >
-                      <span className="ext-sample-main">
-                        <strong className="ext-sample-name">{name}</strong>
-                        <span className="ext-sample-title">{sampleTitle(name)}</span>
-                      </span>
-                      <span className="ext-sample-meta">{count.format(c.cardBytes)} B</span>
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          </article>
-        </div>
-
-        <details className="cycle-all-samples" id="samples">
-          <summary>
-            All {SAMPLE_LIST.length} <code>cycle-log</code> sample records
-          </summary>
-          <div className="tablewrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Record</th>
-                  <th>What it is</th>
-                  <th className="n">Card, bytes</th>
-                  <th className="n">FHIR JSON, bytes</th>
-                </tr>
-              </thead>
-              <tbody>
-                {SAMPLE_LIST.map((s) => {
-                  const c = SAMPLE_CARDS.get(s.name)!;
-                  return (
-                    <tr key={s.name}>
-                      <th scope="row">
-                        <a href={`#sample=${encodeURIComponent(s.name)}`}>{s.name}</a>
-                      </th>
-                      <td>{sampleTitle(s.name)}</td>
-                      <td className="n">{count.format(c.cardBytes)}</td>
-                      <td className="n">{count.format(c.bundleBytes)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <div className="ext-grid">
+              {group.entries.map((ext) => (
+                <article key={ext.name} className="ext-card">
+                  <div className="ext-card-head">
+                    <div className="ext-card-title-row">
+                      <h4>{ext.title}</h4>
+                      <a
+                        className="ext-hub-link"
+                        href={`../codecs/${encodeURIComponent(ext.name)}/`}
+                      >
+                        Codec hub
+                      </a>
+                    </div>
+                    <div className="ext-card-badges">
+                      <span className="tag ext-paradigm">{ext.paradigm}</span>
+                      <span className="tag ext-wasm">{fmtWasmSize(ext.wasmBytes)} WASM</span>
+                    </div>
+                    <p className="ext-summary">{ext.summary}</p>
+                  </div>
+                  <ul className="ext-samples">
+                    {ext.samples.map((s) => {
+                      const qr = s.qrL != null ? ` · Version ${s.qrL}-L` : "";
+                      const auth = sampleAuthShort(s.authMode);
+                      const featured = s.name === ext.featuredSample ? " is-featured" : "";
+                      return (
+                        <li key={s.name}>
+                          <a className={`ext-sample-link${featured}`} href={`#${SCHEME}${s.card}`}>
+                            <span className="ext-sample-main">
+                              <strong className="ext-sample-name">{s.name}</strong>
+                              <span className="ext-sample-title">{s.title}</span>
+                            </span>
+                            <span className="ext-sample-meta">
+                              {count.format(s.cardBytes)} B{qr}
+                              {auth}
+                            </span>
+                          </a>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </article>
+              ))}
+            </div>
           </div>
-          <p className="note">
-            Each record&apos;s input model, card, and FHIR Bundle are also published on the{" "}
-            <a href="../codecs/cycle-log/#sample-files">cycle-log codec hub</a>.
-          </p>
-        </details>
+        ))}
       </section>
-
-      <OpenRecordForm onOpenText={onOpenText} />
     </>
   );
 }

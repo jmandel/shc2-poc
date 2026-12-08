@@ -15,6 +15,7 @@ import { bytesToDigits, qrVersionForBytes, SCHEME, toLinkText, toViewerQr } from
 import { ML_DSA_65_SIG_BYTES } from "../../../verify/verifier.ts";
 import { capacity, versionFor } from "../../site/shared/qrfit.ts";
 import { OUT_OF_VOCABULARY } from "../../../tools/gen-site-data.ts";
+import { DOMAIN_CODECS_ORDERED } from "../../site/shared/codec-groups.ts";
 import { PAGE_NAMES, qrVersionText, sampleTitle, TERMS } from "../../site/shared/terms.ts";
 import type { DemoIssuerBundle } from "../../site/demo-issuer.ts";
 import {
@@ -365,10 +366,19 @@ function readMeasurementsSnapshot(): MeasurementsFile | null {
   return loadMeasurements();
 }
 
-async function measureGenericChildhoodVaccines(fhirGenericId: number): Promise<ShowcaseTile> {
+async function measureGenericChildhoodVaccines(
+  fhirGenericId: number,
+  measurements: MeasurementsFile | null,
+): Promise<ShowcaseTile> {
   const measured = await measureFhirGenericSamples(fhirGenericId);
   const s = measured.samples.find((e) => e.name === "childhood-immunizations-2020")!;
+  const measSample = measurements?.codecs["fhir-generic"]?.samples.find(
+    (e) => e.name === "childhood-immunizations-2020",
+  );
   const entries = s.entries || 43;
+  const fhirBytes = measSample?.fhirBytes ?? utf8.encode(s.decodedText).length;
+  const deflateBytes = measSample?.rawDeflateBytes ?? s.deflateOrigBytes;
+  const deflateQr = measSample ? measSample.deflateQrL : s.deflateQrL;
   return {
     codec: "fhir-generic",
     domain: "Childhood Vaccines (Born 2020)",
@@ -376,11 +386,11 @@ async function measureGenericChildhoodVaccines(fhirGenericId: number): Promise<S
     addressing: "universal",
     addressBadge: `id ${fhirGenericId} · universal`,
     cardBytes: s.zstdDefaultCardBytes,
-    fhirBytes: s.origJsonBytes,
-    deflateBytes: s.deflateOrigBytes,
-    deflateQr: s.deflateQrL,
+    fhirBytes,
+    deflateBytes,
+    deflateQr,
     qrL: s.qrL,
-    ratio: Math.round(s.origJsonBytes / s.zstdDefaultCardBytes),
+    ratio: Math.round(fhirBytes / s.zstdDefaultCardBytes),
     viewHref: `view/${s.linkHash}`,
   };
 }
@@ -519,21 +529,8 @@ async function buildShowcaseTiles(opts: {
   };
 
   const ordered: (ShowcaseTile | null)[] = [
-    await measureGenericChildhoodVaccines(fhirGenericId),
-    fromExt("ips-full"),
-    cycleTile,
-    fromExt("bp-smbp"),
-    fromExt("cied-implant"),
-    fromExt("adi-polst"),
-    fromExt("insurance-card"),
-    fromExt("eye-exam"),
-    fromExt("oncology-mcode"),
-    fromExt("growth-chart"),
-    fromExt("genetic-pedigree"),
-    fromExt("ecg-strip"),
-    fromExt("cgm-agp"),
-    fromExt("dental-chart"),
-    fromExt("pgx-cpic"),
+    await measureGenericChildhoodVaccines(fhirGenericId, measurements),
+    ...DOMAIN_CODECS_ORDERED.map((name) => (name === "cycle-log" ? cycleTile : fromExt(name))),
   ];
   return ordered.filter((x): x is ShowcaseTile => x !== null);
 }
@@ -888,7 +885,14 @@ export async function homePage(opts?: {
   const tiles = await buildShowcaseTiles({ fhirGenericId, hero, extensions, measurements });
   const totalCodecs = tiles.length;
   const domainCodecs = totalCodecs - 1;
-  const maxRatioAcrossCodecs = Math.max(...tiles.map((t) => t.ratio), ratio);
+  const allMeasuredPeak = measurements
+    ? Math.max(
+        ...Object.values(measurements.codecs).flatMap((c) =>
+          c.samples.map((s) => Math.round(s.fhirBytes / s.cardBytes)),
+        ),
+      )
+    : 0;
+  const maxRatioAcrossCodecs = Math.max(allMeasuredPeak, ...tiles.map((t) => t.ratio), ratio);
 
   // Live-computed trust tier sizes from demo + extensions (with measurements fallback)
   const ipsExt = extensions.find((e) => e.name === "ips-full");
@@ -966,9 +970,9 @@ export async function homePage(opts?: {
             <h1>Rich clinical records in one QR code</h1>
             <p className="lede">
               Scan a single QR code to get a complete, standard FHIR Bundle offline — 10× to{" "}
-              {num.format(maxRatioAcrossCodecs)}× smaller than plain FHIR JSON. Each card points to a tiny, sandboxed
-              WebAssembly decoder that runs right on your device, with optional issuer signatures and links to the full
-              EHR chart — without locking readers into one clinical schema.
+              {num.format(maxRatioAcrossCodecs)}× smaller than minified FHIR JSON. Each card points to a self-contained,
+              sandboxed WebAssembly decoder that runs right on your device, with optional issuer signatures and links to
+              the full EHR chart — without locking readers into one clinical schema.
             </p>
             <p className="actions">
               <a className="button primary" href={viewLink}>
@@ -1098,12 +1102,14 @@ export async function homePage(opts?: {
           <p className="eyebrow">Portable WebAssembly Codecs</p>
           <h2>What fits in one QR code</h2>
           <p className="prose">
-            Standard DEFLATE compression hits a wall on rich clinical data — a 10-second ECG strip, 14-day glucose
-            trace, or full dental chart simply will not fit in a QR code. Instead of hard-coding every clinical schema
-            into reader apps, each card names a tiny, sandboxed WebAssembly decoder. Start with{" "}
-            <code>fhir-generic</code> (registry ID {fhirGenericId}, 2–3× smaller than DEFLATE on any FHIR R4–R6 Bundle),
-            or choose from {domainCodecs} specialized domain codecs identified by hash so anyone can publish a new
-            clinical format without central gatekeeping.
+            Standard DEFLATE compression hits a wall on rich clinical records — a polypharmacy emergency IPS summary,
+            advance directive, full year of daily health logs, 14-day CGM glucose trace, or 10-second ECG strip simply
+            will not fit in a QR code. Instead of hard-coding every clinical schema into reader apps, each card names a
+            self-contained, sandboxed WebAssembly decoder. Start with <code>fhir-generic</code> (registry ID{" "}
+            {fhirGenericId}, 2–3× smaller than DEFLATE on any FHIR R4–R6 Bundle), or choose from {domainCodecs}{" "}
+            specialized domain codecs — ordered below from patient summaries and directives to longitudinal waveforms and
+            specialty clinical passports — identified by SHA-256 hash so anyone can publish a new clinical format without
+            central gatekeeping.
           </p>
           <div
             className="scale-legend"
@@ -1270,12 +1276,13 @@ export async function homePage(opts?: {
         </section>
 
         <section id="idea-hybrid">
-          <p className="eyebrow">Great Offline · Even Better Online</p>
-          <h2>Start offline, open the full EHR chart when online</h2>
+          <p className="eyebrow">Offline Resilience · Online Depth</p>
+          <h2>Self-contained offline, full EHR depth when online</h2>
           <p className="prose">
-            A QR card doesn’t have to trade offline speed for full clinical depth. An optional linked record (SMART
-            Health Link) opens an encrypted full chart that is cryptographically tied to the exact QR card you just
-            scanned — preventing swap attacks.
+            A QR card doesn’t have to trade self-contained offline resilience and zero-server availability for full
+            clinical depth. The QR summary decodes anywhere without network access or hosting dependencies, while an
+            optional linked record (SMART Health Link) opens an encrypted full chart cryptographically bound to the exact
+            QR card you scanned — preventing swap attacks.
           </p>
           <div className="hybrid-flow">
             <article className="hybrid-pane">

@@ -8,6 +8,7 @@ import { importStore, useImportStore } from "../../stores/import-store.ts";
 import { QrSvg } from "../QrSvg.tsx";
 import { ShareCardActions } from "../ShareCardActions.tsx";
 import { SiteLayout } from "../SiteLayout.tsx";
+import { CycleLogToolNav } from "../explain/CycleLogToolNav.tsx";
 
 const plural = (n: number, one: string, many = `${one}s`) =>
   `${num.format(n)} ${n === 1 ? one : many}`;
@@ -221,6 +222,7 @@ export function ImportApp() {
           <li aria-current="page">Import a calendar</li>
         </ol>
       </nav>
+      <CycleLogToolNav active="import" />
       <div id="app">
         {missing ? (
           <>
@@ -240,8 +242,8 @@ export function ImportApp() {
                 export into a record, with its card and QR code.
               </p>
               <p>
-                The file is read here, in this browser; it never leaves it and nothing is sent
-                anywhere. Only events whose titles have a period, bleeding or spotting word (in
+                Your calendar file is parsed locally in your browser — nothing is uploaded or sent
+                to any server. Only events whose titles have a period, bleeding or spotting word (in
                 English, such as &quot;period&quot;, &quot;menstruation&quot; or
                 &quot;spotting&quot;) are used. Every other event is listed after reading, with the
                 reason, and you can tick any of them to count it.

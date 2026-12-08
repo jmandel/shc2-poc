@@ -249,6 +249,10 @@ export function extractCycleSnapshot(vm: ViewModel, a: Analysis): CycleSnapshotD
   const rawMedLen = median(lens);
   const medLen = rawMedLen != null ? Math.round(rawMedLen) : null;
   const bleedDays = a.episodes.reduce((s, e) => s + e.bleedDays, 0);
+  const periodCount = a.periods.length;
+  const spottingCount = Math.max(0, a.episodes.length - periodCount);
+  const periodBleedDays = a.periods.reduce((s, e) => s + e.bleedDays, 0);
+  const spottingNote = spottingCount > 0 ? ` · +${spottingCount} spotting` : "";
 
   return {
     loggedDays,
@@ -259,12 +263,27 @@ export function extractCycleSnapshot(vm: ViewModel, a: Analysis): CycleSnapshotD
     totalDataEntries,
     categories,
     hasEpisodes: a.episodes.length > 0,
-    episodeLabel: a.allWithdrawal ? "Withdrawal bleeds" : "Periods",
-    episodeCount: a.episodes.length,
+    episodeLabel:
+      periodCount > 0
+        ? a.allWithdrawal
+          ? periodCount === 1
+            ? "Withdrawal bleed"
+            : "Withdrawal bleeds"
+          : periodCount === 1
+            ? "Period"
+            : "Periods"
+        : a.episodes.length === 1
+          ? "Spotting episode"
+          : "Spotting episodes",
+    episodeCount: periodCount > 0 ? periodCount : a.episodes.length,
     episodeSub:
-      medLen != null
-        ? `median ${medLen}d · range ${Math.min(...lens)}–${Math.max(...lens)}d`
-        : plural(bleedDays, "bleeding day"),
+      periodCount > 0
+        ? medLen != null
+          ? spottingCount > 0
+            ? `median ${medLen}d (${Math.min(...lens)}–${Math.max(...lens)}d)${spottingNote}`
+            : `median ${medLen}d · range ${Math.min(...lens)}–${Math.max(...lens)}d`
+          : `${plural(periodBleedDays, "bleeding day")}${spottingNote}`
+        : plural(bleedDays, "spotting day"),
   };
 }
 

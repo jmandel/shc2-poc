@@ -4,14 +4,16 @@
  *
  * 100% pure TypeScript — zero React, zero DOM, zero Node APIs.
  */
+import { CLINICAL_CODEC_GROUPS, domainCodecRank } from "../../site/shared/codec-groups.ts";
 import type { ComposeHandoffPayload } from "../../site/shared/demo-store.ts";
 import { sampleTitle as cleanTitle } from "../../site/shared/terms.ts";
 import type { EmbeddedLink } from "../../../src/host.ts";
 import { encodeQr, type QrCode } from "../../../src/qr.ts";
 import { sha256Sync } from "../../../src/sha256.ts";
-import { bytesToDigits, SCHEME } from "../../../src/transport.ts";
+import { bytesToDigits, digitsToBytes, SCHEME } from "../../../src/transport.ts";
 import { bundleResources, ccLabel, fmtDate } from "./fhir-helpers.ts";
 import type { AuthStatus } from "./auth-check.ts";
+import { CODEC_PINS, type ExtensionCodecEntry } from "./data.ts";
 import {
   DEMO_CARDS,
   EXTENSIONS,
@@ -47,6 +49,46 @@ export const KNOWN_CODECS = new Set<string>([
 export function sampleTitle(name: string): string {
   return cleanTitle(SAMPLE_LIST.find((s) => s.name === name)?.title ?? "");
 }
+
+const CYCLE_FEATURED_SAMPLE_NAMES = [
+  "copper-iud",
+  "power-tracker",
+  "pcos",
+  "smart-cup-hmb",
+  "minimal",
+] as const;
+
+export const CYCLE_LOG_EXTENSION: ExtensionCodecEntry = {
+  name: "cycle-log",
+  title: "Menstrual & Cycle Log",
+  paradigm: "Daily sparse longitudinal events",
+  summary:
+    "Multi-year menstrual cycles, bleeding flow, basal temperature, fertility tests, symptoms, and contraception history.",
+  featuredSample: "copper-iud",
+  sha256: CODEC_PINS.find((p) => p.name === "cycle-log")?.sha256 ?? "",
+  wasmBytes: 2_955_832,
+  samples: CYCLE_FEATURED_SAMPLE_NAMES.flatMap((name) => {
+    const c = SAMPLE_CARDS.get(name);
+    if (!c) return [];
+    const qr = computeCardQr(digitsToBytes(c.digits), "https://lab.smarthealth.cards/");
+    return [
+      {
+        name,
+        title: sampleTitle(name),
+        card: c.digits,
+        cardBytes: c.cardBytes,
+        bundleBytes: c.bundleBytes,
+        qrL: qr?.version ?? null,
+        authMode: "unsigned" as const,
+      },
+    ];
+  }),
+};
+
+export const ALL_DOMAIN_CODECS: ExtensionCodecEntry[] = [
+  ...OTHER_EXTENSIONS,
+  CYCLE_LOG_EXTENSION,
+].sort((a, b) => domainCodecRank(a.name) - domainCodecRank(b.name));
 
 export function fmtWasmSize(bytes: number): string {
   if (bytes >= 1_000_000) return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;

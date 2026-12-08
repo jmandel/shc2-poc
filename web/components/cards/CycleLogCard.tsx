@@ -2087,16 +2087,25 @@ export function CycleLogCard({ ctx, recActions, afterHeader }: ReactCardProps) {
                   </span>
                 </div>
               )}
-              {ctx.cardBytes != null && ctx.bundleBytes > 0 && (
+              {ctx.linkedKpi ? (
                 <div className="kpi kpi-accent">
-                  <span className="kpi-label">QR card size</span>
-                  <strong className="kpi-val">{fmtCount(ctx.cardBytes)} B</strong>
-                  <span className="kpi-sub">
-                    {ctx.qrVersion ? `Version ${ctx.qrVersion} · ` : ""}
-                    {fmtCount(Math.max(1, Math.round(ctx.bundleBytes / ctx.cardBytes)))}× smaller
-                    than {fmtCycleBytesShort(ctx.bundleBytes)} FHIR
-                  </span>
+                  <span className="kpi-label">Linked record</span>
+                  <strong className="kpi-val">{ctx.linkedKpi.sizeLabel}</strong>
+                  <span className="kpi-sub">{ctx.linkedKpi.detail}</span>
                 </div>
+              ) : (
+                ctx.cardBytes != null &&
+                ctx.bundleBytes > 0 && (
+                  <div className="kpi kpi-accent">
+                    <span className="kpi-label">QR card size</span>
+                    <strong className="kpi-val">{fmtCount(ctx.cardBytes)} B</strong>
+                    <span className="kpi-sub">
+                      {ctx.qrVersion ? `Version ${ctx.qrVersion} · ` : ""}
+                      {fmtCount(Math.max(1, Math.round(ctx.bundleBytes / ctx.cardBytes)))}× smaller
+                      than {fmtCycleBytesShort(ctx.bundleBytes)} FHIR
+                    </span>
+                  </div>
+                )
               )}
             </div>
 
@@ -3392,7 +3401,8 @@ export function CycleLogCard({ ctx, recActions, afterHeader }: ReactCardProps) {
                 </p>
                 {vm.window.days > 0 && (
                   <p className="note">
-                    {fmtRange(vm.window.start, vm.window.end)}: {a.periods.length} period
+                    {fmtRange(vm.window.start, vm.window.end)}: {a.periods.length}{" "}
+                    {a.allWithdrawal ? "withdrawal bleed" : "period"}
                     {a.periods.length === 1 ? "" : "s"},{" "}
                     {vm.days.filter((d) => d.n > 0).length} days with entries.
                   </p>

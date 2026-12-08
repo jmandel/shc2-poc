@@ -64,11 +64,15 @@ export const MENU_BUILD_LINKS: { label: string; href: string }[] = [
 export const MENU_SPEC_LINKS: { label: string; href: string }[] = [
   { label: "All specifications", href: "spec/" },
   { label: "Overview", href: "spec/overview/" },
+  { label: "Transport", href: "spec/transport/" },
   { label: "Card framing", href: "spec/card/" },
-  { label: "Codec ABI", href: "spec/codec-abi/" },
   { label: "Issuer auth", href: "spec/auth/" },
+  { label: "Codec ABI", href: "spec/codec-abi/" },
+  { label: "Registry", href: "spec/registry/" },
+  { label: "Codec Kit", href: "spec/codec-kit/" },
   { label: "Linked records", href: "spec/linked-records/" },
   { label: "Reader behavior", href: "spec/reader/" },
+  { label: PAGE_NAMES.profiles, href: "profiles/" },
 ];
 
 export const MENU_TOOL_LINKS: { page: SitePage; label: string; href: string }[] = [
@@ -89,11 +93,13 @@ export const DOC_LINKS: { label: string; href: string }[] = [
   { label: "Specification overview", href: "spec/overview/" },
   { label: "Transport (QR & link text)", href: "spec/transport/" },
   { label: "Card framing & check", href: "spec/card/" },
+  { label: "Issuer auth & VERIFY-ABI", href: "spec/auth/" },
   { label: "Codec ABI", href: "spec/codec-abi/" },
   { label: "Registry & hash addressing", href: "spec/registry/" },
-  { label: "Issuer auth & VERIFY-ABI", href: "spec/auth/" },
+  { label: "Shared codec kit", href: "spec/codec-kit/" },
   { label: "Linked records", href: "spec/linked-records/" },
   { label: "Reader behavior", href: "spec/reader/" },
+  { label: PAGE_NAMES.profiles, href: "profiles/" },
 ];
 
 /** The SMART logo mark, as smart-health-checkin.org's site chrome draws it. */

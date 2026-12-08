@@ -340,11 +340,73 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
 .nav-meta { font-size: var(--fs-xs); color: var(--fg-3); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .samples-hub-links { margin: var(--space-2) 0 0; font-size: var(--fs-sm); color: var(--fg-2); }
 
+.ext-category {
+  margin: var(--space-5) 0 var(--space-4);
+}
+.ext-category-head {
+  margin-bottom: var(--space-3);
+}
+.ext-category-head h3 {
+  margin: 0 0 0.2rem;
+  font-size: var(--fs-md);
+  color: var(--fg-1);
+}
+.ext-category-head .note {
+  margin: 0;
+}
+.open-quick-bar {
+  margin: var(--space-2) 0 var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--brand);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+}
+.open-quick-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.2rem var(--space-3);
+  margin-bottom: var(--space-2);
+}
+.open-quick-head h2 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.open-quick-hint {
+  font-size: var(--fs-xs);
+  color: var(--fg-3);
+}
+.open-quick-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+.open-quick-controls textarea {
+  flex: 1 1 20rem;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-xs);
+  padding: 0.45rem 0.65rem;
+  resize: vertical;
+}
+.open-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.open-quick-actions button {
+  white-space: nowrap;
+}
 .ext-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
   gap: var(--space-4);
-  margin: var(--space-4) 0;
+  margin: var(--space-3) 0;
 }
 .ext-card {
   min-width: 0;
@@ -363,7 +425,8 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
   align-items: flex-start;
   gap: var(--space-2);
 }
-.ext-card-title-row h3 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 1.05rem; line-height: 1.3; color: var(--fg-1); }
+.ext-card-title-row h3,
+.ext-card-title-row h4 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 1.05rem; font-weight: 700; line-height: 1.3; color: var(--fg-1); }
 .ext-hub-link { flex: none; margin-top: 2px; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
 .ext-card-badges {
   display: flex;
@@ -389,7 +452,7 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
 .ext-summary { margin: 0; font-size: var(--fs-sm); color: var(--fg-2); line-height: 1.45; }
 .ext-samples {
   list-style: none;
-  margin: auto 0 0;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -451,7 +514,7 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
 .ext-sample-title {
   color: var(--fg-2);
   font-size: var(--fs-xs);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .ext-sample-meta {
   font-family: var(--font-mono);
@@ -849,8 +912,9 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
   font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 1.35;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  flex-shrink: 0;
   max-width: 100%;
 }
 .pill-ok { background: #e8f7ef; border-color: #86d4a8; color: #0f5132; }
@@ -988,8 +1052,9 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
   border-color: var(--brand);
   color: #fff;
   font-weight: 600;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  flex-shrink: 0;
   max-width: 100%;
   padding: 0.2rem 0.65rem;
   border-radius: var(--radius-sm);
@@ -1379,8 +1444,9 @@ mark.crypto-prefix {
   font-weight: 700;
   line-height: 1.4;
   vertical-align: baseline;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  flex-shrink: 0;
   max-width: 100%;
 }
 .crypto-badge-ok {

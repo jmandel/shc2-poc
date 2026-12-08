@@ -46,6 +46,8 @@ import { CardAuthBanner, TrustBanner } from "../../components/viewer/TrustBanner
 import { ShlinkPanel } from "../../components/viewer/ShlinkPanel.tsx";
 import { LandingView, OpenRecordForm, SampleNav } from "../../components/viewer/LandingView.tsx";
 import { CardQrSection, QrDialog } from "../../components/viewer/CardQrSection.tsx";
+import { fileBytesToOpenPayload } from "../../components/viewer/ViewerApp.tsx";
+import { QrCardKpiTile } from "../../components/cards/CardPrimitives.tsx";
 import { AUTH_ALG, pack, packInnerBody } from "../../../src/card.ts";
 import { computePreviewBinding, exportEcJwk, kidPrefix8, signCardInline } from "../../../src/auth.ts";
 import { encodeCodec, hex } from "../../../src/host.ts";
@@ -501,7 +503,59 @@ describe("trust-ui.ts & landing-ui.ts XSS and markup hardening", () => {
     }
     expect(landingHtml).not.toMatch(/Mode [A-F]\b|Codec #[0-9]|SHA-256 extension/i);
     expect(landingHtml).toContain('class="demo-card"');
+    // Quick open bar is surfaced at the top (before #pq-demos) and 14 domain codecs are grouped into 3 clinical categories
+    expect(landingHtml.indexOf('id="open"')).toBeGreaterThan(-1);
+    expect(landingHtml.indexOf('id="open"')).toBeLessThan(landingHtml.indexOf('id="pq-demos"'));
+    expect(landingHtml).toContain('id="group-summaries-directives"');
+    expect(landingHtml).toContain('id="group-logs-waveforms"');
+    expect(landingHtml).toContain('id="group-specialty-genomics"');
+    expect(landingHtml).toContain("2.82 MiB WASM");
+    expect(landingHtml).not.toContain("bundled offline");
+    expect(landingHtml).not.toContain("cycle-all-samples");
+    expect(navHtml).toContain("#shc2:/");
     expect(qr).not.toBeNull();
     expect(dialogHtml).toContain('id="qr-big"');
+  });
+
+  test("TrustBanner unsigned+link punctuation, QrCardKpiTile remote linked-record provenance, and binary .shc2 upload decoding", () => {
+    const unsignedLinkHtml = renderToStaticMarkup(
+      createElement(CardAuthBanner, {
+        auth: UNSIGNED_AUTH,
+        shlink: { url: "https://lab.smarthealth.cards/demo-shl/elena/manifest.json", key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" },
+        offlineBundle: { resourceType: "Bundle", type: "document", entry: [] },
+        sourceKind: "shc2",
+      }),
+    );
+    expect(unsignedLinkHtml).toContain(
+      "Unsigned card — no issuer signature. Open the linked record below to check if the full record is signed.",
+    );
+
+    const offlineKpiHtml = renderToStaticMarkup(
+      createElement(QrCardKpiTile, { cardBytes: 849, bundleBytes: 6800, qrVersion: 21 }),
+    );
+    expect(offlineKpiHtml).toContain("QR card size");
+    expect(offlineKpiHtml).toContain("849 B");
+
+    const remoteKpiHtml = renderToStaticMarkup(
+      createElement(QrCardKpiTile, {
+        cardBytes: undefined,
+        bundleBytes: 94_160,
+        qrVersion: null,
+        linkedKpi: {
+          sizeLabel: "94.2 KB",
+          detail: "✓ ML-DSA-65 verified · fhir-generic",
+          tone: "ok",
+        },
+      }),
+    );
+    expect(remoteKpiHtml).toContain("Linked record");
+    expect(remoteKpiHtml).toContain("94.2 KB");
+    expect(remoteKpiHtml).toContain("ML-DSA-65 verified");
+    expect(remoteKpiHtml).not.toContain("849 B");
+
+    const sampleBytes = digitsToBytes(SAMPLE_CARDS.get("minimal")!.digits);
+    expect(fileBytesToOpenPayload(sampleBytes)).toBe(toLinkText(sampleBytes, ""));
+    const jsonText = '  {"resourceType":"Bundle","type":"collection","entry":[]}';
+    expect(fileBytesToOpenPayload(new TextEncoder().encode(jsonText))).toBe(jsonText);
   });
 });

@@ -44,6 +44,71 @@
   }
 }
 
+/* Compact sticky bottom output summary bar on mobile (<= 768px) */
+.compose-mobile-bar {
+  display: none;
+}
+@media (max-width: 48rem) {
+  .compose-app {
+    padding-bottom: 4.25rem;
+  }
+  .compose-mobile-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 25;
+    padding: 0.55rem var(--rail, 1rem);
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    border-top: 2px solid var(--brand);
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.12);
+    font-size: var(--fs-xs);
+  }
+  .compose-mobile-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.15rem 0.4rem;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .compose-mobile-bytes {
+    font-family: var(--font-mono);
+    font-size: var(--fs-sm);
+    color: var(--fg-1);
+    white-space: nowrap;
+  }
+  .compose-mobile-qr {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: var(--brand-ink);
+    white-space: nowrap;
+  }
+  .compose-mobile-auth {
+    color: var(--fg-2);
+    white-space: nowrap;
+  }
+  .compose-mobile-sep {
+    color: var(--fg-3);
+  }
+  .compose-mobile-err {
+    color: #991b1b;
+    font-weight: 600;
+  }
+  .compose-mobile-busy {
+    color: var(--fg-2);
+  }
+  .compose-mobile-jump {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
 /* ---------- Control Cards ---------- */
 .control-card {
   border: 1px solid var(--border);
@@ -335,7 +400,9 @@
   border-radius: var(--radius-pill);
   padding: 0.2rem 0.65rem;
   font-weight: 600;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  flex-shrink: 0;
 }
 .shl-status-chip.is-static {
   color: #6b4509;
@@ -625,7 +692,9 @@
   background: var(--bg-alt);
   color: var(--fg-2);
   max-width: 100%;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  flex-shrink: 0;
 }
 .sign-badge.is-signed {
   background: #edf7f1;

@@ -1,6 +1,6 @@
 import { REPO, renderStaticPageHtml, type SitePage } from "../../components/SiteLayout.tsx";
 import { PAGE_NAMES } from "../../site/shared/terms.ts";
-import { rel, tocHtml, type Rendered } from "../../site/docs.ts";
+import { rel, stripLeadingStanding, tocHtml, type Rendered } from "../../site/docs.ts";
 import { codecTabs } from "./CodecsPage.tsx";
 
 export function renderDocPageHtml(r: Rendered): string {
@@ -42,6 +42,7 @@ export function renderDocPageHtml(r: Rendered): string {
   }
 
   const toc = tocHtml(r.toc).replace('<nav class="toc"', '<nav class="toc" data-source="markdown"');
+  const bodyHtml = r.doc.standing ? stripLeadingStanding(r.body) : r.body;
 
   return renderStaticPageHtml({
     title: `${r.title}: SMART Health Cards Lab`,
@@ -82,7 +83,7 @@ export function renderDocPageHtml(r: Rendered): string {
           <article
             className="doc-body"
             data-source="markdown"
-            dangerouslySetInnerHTML={{ __html: r.body }}
+            dangerouslySetInnerHTML={{ __html: bodyHtml }}
           />
         </div>
       </>

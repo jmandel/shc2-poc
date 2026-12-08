@@ -4607,6 +4607,56 @@ function auditStrictClosedProfile(bundle: FhirResource, ctx: IpsProjectionContex
   }
 }
 
+function isNonR4FhirBundle(bundle: FhirResource, refMap: BundleRefMap): boolean {
+  if (isRecord(bundle.meta) && Array.isArray(bundle.meta.tag)) {
+    for (const tag of bundle.meta.tag) {
+      if (
+        isRecord(tag) &&
+        tag.system === "http://hl7.org/fhir/FHIR-version" &&
+        typeof tag.code === "string" &&
+        !tag.code.startsWith("4.")
+      ) {
+        return true;
+      }
+    }
+  }
+  for (const e of refMap.entries) {
+    if (e.resourceType === "MedicationUsage" || e.resourceType === "DeviceUsage") {
+      return true;
+    }
+    if (
+      (e.resourceType === "MedicationRequest" || e.resourceType === "MedicationStatement") &&
+      isRecord(e.resource.medication)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function declaresAnyIpsProfile(bundle: FhirResource, refMap: BundleRefMap): boolean {
+  if (declaresClosedIpsProfile(bundle)) return true;
+  const matchesIpsUrl = (p: unknown): boolean =>
+    typeof p === "string" &&
+    (p.includes("/StructureDefinition/Bundle-uv-ips") ||
+      p.includes("/StructureDefinition/Composition-uv-ips") ||
+      p.includes("/StructureDefinition/shc2-ips-"));
+  if (isRecord(bundle.meta) && Array.isArray(bundle.meta.profile) && bundle.meta.profile.some(matchesIpsUrl)) {
+    return true;
+  }
+  for (const e of refMap.entries) {
+    if (
+      e.resourceType === "Composition" &&
+      isRecord(e.resource.meta) &&
+      Array.isArray(e.resource.meta.profile) &&
+      e.resource.meta.profile.some(matchesIpsUrl)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function canProjectIpsBundle(bundle: unknown): number {
   if (!isFhirBundle(bundle) || !Array.isArray(bundle.entry) || bundle.entry.length === 0) {
     return 0;
@@ -4614,6 +4664,7 @@ export function canProjectIpsBundle(bundle: unknown): number {
 
   const refMap = buildBundleRefMap(bundle);
   if (refMap.entries.length === 0) return 0;
+  if (isNonR4FhirBundle(bundle, refMap)) return 0;
 
   const compEntry =
     refMap.entries.find((e) => isIpsComposition(e.resource)) ??
@@ -4635,6 +4686,7 @@ export function canProjectIpsBundle(bundle: unknown): number {
   const clinicalTypes = new Set<string>();
   let obsCount = 0;
   let singleDomainObsCount = 0;
+  const hasIpsProfile = declaresAnyIpsProfile(bundle, refMap);
 
   for (const e of refMap.entries) {
     if (isIpsComposition(e.resource)) {
@@ -4659,8 +4711,14 @@ export function canProjectIpsBundle(bundle: unknown): number {
   if (hasIpsComp) {
     return bundle.type === "document" && hasPatient ? 95 : 90;
   }
+  if (hasIpsProfile && hasPatient) {
+    return bundle.type === "document" ? 92 : 90;
+  }
   if (hasAnyComp && bundle.type === "document" && hasPatient && clinicalTypes.size >= 1) {
     return 85;
+  }
+  if (hasAnyComp && hasPatient && clinicalTypes.size >= 1) {
+    return 75;
   }
 
   // Reject single-domain CGM or BP-only collection bundles (no Composition, no non-Observation clinical IPS types).
@@ -4668,11 +4726,11 @@ export function canProjectIpsBundle(bundle: unknown): number {
     return 0;
   }
 
+  // Without an IPS Composition or IPS profile declaration, require multi-section clinical summary
+  // content (>= 2 distinct IPS clinical resource types) — never misclassify a plain single-domain
+  // collection (e.g. Patient + Immunization[]) as an International Patient Summary.
   if (hasPatient && clinicalTypes.size >= 2) {
-    return 70;
-  }
-  if (hasPatient && clinicalTypes.size === 1) {
-    return 55;
+    return bundle.type === "document" ? 75 : 65;
   }
   return 0;
 }

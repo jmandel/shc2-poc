@@ -7,6 +7,15 @@
 import { bundleResources, codingsOf } from "./fhir-helpers.ts";
 import type { Source } from "./load.ts";
 
+export interface LinkedRecordKpi {
+  /** Formatted size of the decrypted remote linked record (e.g. "94.2 KB"). */
+  sizeLabel: string;
+  /** Cryptographic verification & codec detail (e.g. "✓ ML-DSA-65 verified · fhir-generic"). */
+  detail: string;
+  /** KPI tile visual tone. */
+  tone: "ok" | "accent" | "alert";
+}
+
 export interface RenderContext {
   source: Source;
   bundle: any;
@@ -19,6 +28,7 @@ export interface RenderContext {
   cardBytes?: number;
   bundleBytes: number;
   qrVersion: number | null;
+  linkedKpi?: LinkedRecordKpi;
 }
 
 export interface RenderedView {

@@ -11,6 +11,7 @@ import { analyse } from "../../core/viewer/derive.ts";
 import { variationLimit } from "../../core/viewer/figo.ts";
 import {
   buildDayPanelRows,
+  extractCycleSnapshot,
   extractDayPanelView,
   extractEndContext,
 } from "../../core/viewer/view-models/cycle-log.ts";
@@ -303,5 +304,15 @@ describe("V10: the day panel's rows", () => {
       const pLast = extractDayPanelView(vm, a, rows, vm.days.length - 1);
       expect(pFirst.rows.length).toBe(pLast.rows.length);
     }
+  });
+
+  test("copper-iud KPI snapshot reports actual menstrual periods (13) matching the day panel, not total bleeding+spotting episodes (22)", () => {
+    const { vm, a } = page(bundleOf("copper-iud"));
+    const snap = extractCycleSnapshot(vm, a);
+    expect(a.periods.length).toBe(13);
+    expect(a.episodes.length).toBe(22);
+    expect(snap.episodeLabel).toBe("Periods");
+    expect(snap.episodeCount).toBe(13);
+    expect(snap.episodeSub).toContain("+9 spotting");
   });
 });

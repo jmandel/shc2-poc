@@ -21,6 +21,10 @@ import {
 } from "./ProfilesPage.tsx";
 import { evidencePage } from "./EvidencePage.tsx";
 import { checkSpecRetiredTerms, retiredTerms } from "../../site/shared/terms.ts";
+import { CLINICAL_CODEC_GROUPS } from "../../site/shared/codec-groups.ts";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createElement } from "react";
+import { CycleLogToolNav } from "../../components/explain/CycleLogToolNav.tsx";
 import { docList } from "../../site/docs.ts";
 import {
   CYCLE_LOG_META,
@@ -77,7 +81,8 @@ function makeFixturePublished(): {
       name: "fhir-generic",
       sha256: fgManifest.sha256,
       bytes: fgManifest.wasmBytes,
-      summary: "Universal multi-FHIR-version Zstd + dictionary baseline codec.",
+      summary:
+        "Universal multi-FHIR-version (R4–R6) Pure-Spec shc2-fhir-engine v3 baseline codec.",
       module: "codecs/2.wasm",
       moduleBySha256: `codecs/sha256/${fgManifest.sha256}.wasm`,
       documents: "codecs/fhir-generic/",
@@ -254,6 +259,17 @@ describe("Stage M4-B static React 19 SSR pages", () => {
     expect(dirHtml).toContain('id="codec-2"');
     expect(dirHtml).toContain('id="ext-cycle-log"');
     expect(dirHtml).toContain('id="ext-ips-full"');
+    // Verify 3 clinical category subsections and canonical clinical sort order (ips-full before cycle-log before oncology-mcode)
+    for (const g of CLINICAL_CODEC_GROUPS) {
+      expect(dirHtml).toContain(`id="group-${g.id}"`);
+    }
+    expect(dirHtml).not.toContain("including cycle-log");
+    expect(dirHtml).not.toContain("13 clinical specialties");
+    expect(dirHtml.indexOf('id="codec-2"')).toBeLessThan(dirHtml.indexOf('id="codec-1"'));
+    expect(dirHtml.indexOf('id="ext-ips-full"')).toBeLessThan(dirHtml.indexOf('id="ext-cycle-log"'));
+    expect(dirHtml.indexOf('id="ext-cycle-log"')).toBeLessThan(
+      dirHtml.indexOf('id="ext-oncology-mcode"'),
+    );
     assertCleanHtml(dirHtml, "codecsDirectoryPage");
   });
 
@@ -288,15 +304,26 @@ describe("Stage M4-B static React 19 SSR pages", () => {
     });
     expect(fgHtml).toContain('id="benchmarks"');
     expect(fgHtml).toContain('id="overview"');
+    expect(fgHtml).toContain("SpecDict-2M + Brotli-11 / LZMA1");
+    expect(fgHtml).toContain("Peak compression");
+    expect(fgHtml).toContain("Best QR version");
+    expect(fgHtml).not.toContain("fhir112k.dict");
+    expect(fgHtml).not.toContain("112 KiB FHIR dict");
     assertCleanHtml(fgHtml, "fhirGenericHubPage");
 
+    const stressRow: PersonaRow = {
+      ...cycleLogRows[0]!,
+      name: "own-vocabulary",
+      title: "app with its own scales and codes throughout",
+      outOfVocabulary: true,
+    };
     const codeSystem = JSON.parse(
       readFileSync(join(REPO_ROOT, "codecs/cycle-log/CodeSystem-cycle-log.json"), "utf8"),
     );
     const clHtml = await cycleLogHubPage({
       codec: cycleLog,
       docs: docList(),
-      rows: cycleLogRows,
+      rows: [...cycleLogRows, stressRow],
       profileCount: 15,
       valueSetCount: 4,
       codeSystem,
@@ -306,6 +333,12 @@ describe("Stage M4-B static React 19 SSR pages", () => {
     expect(clHtml).toContain('id="results"');
     expect(clHtml).toContain('id="codesystem"');
     expect(clHtml).toContain('href="../../home.css"');
+    expect(clHtml).toContain("Peak compression");
+    expect(clHtml).toContain("Best QR version");
+    expect(clHtml).toContain("Quick launch clinical");
+    expect(clHtml).toContain("stress-test fixtures");
+    expect(clHtml).toContain('href="../../view/#shc2:/');
+    expect(clHtml).not.toContain('href="../../#shc2:/');
     assertCleanHtml(clHtml, "cycleLogHubPage");
 
     const ipsExt = extensions.find((e) => e.name === "ips-full")!;
@@ -477,6 +510,23 @@ describe("Stage M4-B static React 19 SSR pages", () => {
     expect(html).toContain("<svg ");
     expect(html).toContain('id="ev-sig-hatch"');
     expect(html).toContain('id="ev-es384-hatch"');
+    expect(html).toContain('class="ev-chart-scroll"');
+    expect(html).toContain('paint-order="stroke"');
+    expect(html).toContain('id="all-samples"');
+    expect(html).toContain("Domain case study · cycle-log");
     assertCleanHtml(html, "evidencePage");
+  });
+
+  test("CycleLogToolNav renders CodecTabs parity and cross-tool links with zero retired terms", () => {
+    for (const active of ["lab", "explain", "import"] as const) {
+      const navHtml = renderToStaticMarkup(createElement(CycleLogToolNav, { active }));
+      expect(navHtml).toContain('class="codec-tabs"');
+      expect(navHtml).toContain('aria-label="cycle-log sections"');
+      expect(navHtml).toContain('aria-label="cycle-log interactive tools"');
+      expect(navHtml).toContain('href="../"');
+      expect(navHtml).toContain('href="../format/"');
+      expect(navHtml).toContain('href="../../../compose/?codec=cycle-log"');
+      assertCleanHtml(navHtml, `CycleLogToolNav(${active})`);
+    }
   });
 });

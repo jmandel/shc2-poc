@@ -142,6 +142,14 @@ export type CodecName = (typeof ALL_CODECS)[number];
 export type RegisteredCodecName = "raw" | "fhir-generic";
 export type DomainCodecName = Exclude<CodecName, RegisteredCodecName>;
 
+export {
+  CLINICAL_CODEC_GROUPS,
+  DOMAIN_CODECS_ORDERED,
+  clinicalGroupForCodec,
+  domainCodecRank,
+  type ClinicalCodecGroup,
+} from "../web/site/shared/codec-groups.ts";
+
 export const RAW_EXAMPLES = [
   {
     name: "minimal",

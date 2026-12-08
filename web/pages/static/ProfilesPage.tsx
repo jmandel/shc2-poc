@@ -574,7 +574,7 @@ FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts ${code
                     </th>
                     <td data-label="Requirement">{inv.human}</td>
                     <td data-label="FHIRPath">
-                      <code>{inv.expression}</code>
+                      <code className="wrap-code">{inv.expression}</code>
                     </td>
                   </tr>
                 ))}
@@ -780,7 +780,7 @@ export function profilesHubPage(opts: { fshCodecs: DiscoveredFshProfileCodec[] }
   return renderStaticPageHtml({
     title: `${PAGE_NAMES.profiles}: SMART Health Cards Lab`,
     description: `Closed FHIR R4 profile suites for ${totalSuites} codecs (${suiteNames}), with ${totalProfiles} canonical StructureDefinitions, ${totalValueSets} ValueSets, FSH sources, and design-time validation.`,
-    current: "codecs",
+    current: "spec",
     root: "../",
     mainClass: "docpage",
     children: (
@@ -814,6 +814,11 @@ export function profilesHubPage(opts: { fshCodecs: DiscoveredFshProfileCodec[] }
 
         <section id="suites">
           <h2>Published closed-profile suites ({totalSuites} codecs)</h2>
+          <p className="prose">
+            All {totalSuites} specialty domain codecs author closed FSH / SUSHI suites compiled to
+            canonical <code>StructureDefinition</code> and <code>ValueSet</code> JSON and verified
+            against HL7 FHIR Validator 7.0+ and WASM round-trips:
+          </p>
           <div
             className="tablewrap stacks"
             tabIndex={0}
@@ -824,8 +829,8 @@ export function profilesHubPage(opts: { fshCodecs: DiscoveredFshProfileCodec[] }
               <thead>
                 <tr>
                   <th>Codec</th>
-                  <th>Method</th>
                   <th>Upstream IG</th>
+                  <th>Bundle</th>
                   <th className="n">Profiles</th>
                   <th className="n">ValueSets</th>
                   <th>Closed Bundle</th>
@@ -843,9 +848,6 @@ export function profilesHubPage(opts: { fshCodecs: DiscoveredFshProfileCodec[] }
                         {c.codecTitle}
                       </span>
                     </th>
-                    <td data-label="Method">
-                      <span className="tag">FSH / SUSHI</span>
-                    </td>
                     <td data-label="Upstream IG">
                       {c.baseIgs.length > 0 ? (
                         c.baseIgs.map((ig, i) => (
@@ -857,6 +859,9 @@ export function profilesHubPage(opts: { fshCodecs: DiscoveredFshProfileCodec[] }
                       ) : (
                         <code>FHIR R4 ({c.manifest.fhirVersion})</code>
                       )}
+                    </td>
+                    <td data-label="Bundle">
+                      <code>{c.bundleType}</code>
                     </td>
                     <td className="n" data-label="Profiles">
                       {c.profileCount}
@@ -878,81 +883,6 @@ export function profilesHubPage(opts: { fshCodecs: DiscoveredFshProfileCodec[] }
                 ))}
               </tbody>
             </table>
-          </div>
-          <div className="card-grid card-grid-2" style={{ marginTop: "var(--space-5)" }}>
-            {fshCodecs.map((c) => (
-              <article key={c.codec} className="card-tile">
-                <h3>
-                  <a href={`../codecs/${c.codec}/profiles/`}>
-                    <code>{c.codec}</code> — {c.codecTitle}
-                  </a>{" "}
-                  <span className="tag">FSH / SUSHI</span>{" "}
-                  <span className="tag">
-                    {c.baseIgs.length > 0 ? c.baseIgs.join(" + ") : "Base FHIR R4"}
-                  </span>
-                </h3>
-                <p>
-                  <strong>{c.profileCount} StructureDefinitions</strong>
-                  {c.datatypeProfileCount > 0 &&
-                    ` (${c.resourceProfileCount} resource profiles + ${c.datatypeProfileCount} closed datatypes)`}
-                  {c.valueSetCount > 0 && (
-                    <>
-                      {" "}
-                      and <strong>{c.valueSetCount} closed ValueSets</strong>
-                    </>
-                  )}
-                  ,{" "}
-                  {c.baseIgs.length > 0 ? (
-                    <>
-                      derived directly from <JoinedCodeList items={c.baseIgs} sep=" + " /> via FSH
-                    </>
-                  ) : (
-                    <>
-                      authored in FSH directly on base FHIR R4 (<code>{c.manifest.fhirVersion}</code>
-                      )
-                    </>
-                  )}
-                  .
-                </p>
-                <ul className="dense">
-                  <li>
-                    <b>Closed Bundle URL:</b>{" "}
-                    <a href={`../StructureDefinition/${c.closedBundleId}.json`}>
-                      <code>{c.closedBundleId}</code>
-                    </a>
-                  </li>
-                  <li>
-                    <b>Bundle type:</b> <code>{c.bundleType}</code> ·{" "}
-                    {c.hasFromBundle ? (
-                      <>
-                        Strict <code>fromBundle({"{ strict: true }"})</code> opt-in verified
-                      </>
-                    ) : (
-                      "Round-trip verified against WASM decoder output"
-                    )}
-                    .
-                  </li>
-                  <li>
-                    <b>Verification:</b> <code>bun run profiles:check {c.codec}</code> (SUSHI + HL7
-                    Validator 7.0+ + WASM round-trip).
-                  </li>
-                </ul>
-                <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                  <a className="button small primary" href={`../codecs/${c.codec}/profiles/`}>
-                    Browse profiles
-                  </a>{" "}
-                  <a
-                    className="button small"
-                    href={`../codecs/${c.codec}/profiles/profiles.json`}
-                  >
-                    profiles.json
-                  </a>{" "}
-                  <a className="button small" href={`../codecs/${c.codec}/`}>
-                    {c.codec} hub
-                  </a>
-                </p>
-              </article>
-            ))}
           </div>
         </section>
 

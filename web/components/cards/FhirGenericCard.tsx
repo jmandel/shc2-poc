@@ -65,7 +65,12 @@ function FhirGenericCard({ ctx, recActions, afterHeader }: ReactCardProps) {
           <span className="v">{fmtInt(ctx.bundleBytes)} B</span>
           <span className="d">{vm.bundleType} Bundle</span>
         </div>
-        <QrCardKpiTile cardBytes={ctx.cardBytes} bundleBytes={ctx.bundleBytes} qrVersion={ctx.qrVersion} />
+        <QrCardKpiTile
+          cardBytes={ctx.cardBytes}
+          bundleBytes={ctx.bundleBytes}
+          qrVersion={ctx.qrVersion}
+          linkedKpi={ctx.linkedKpi}
+        />
         {vm.timestamp && (
           <div className="kpi-tile">
             <span className="k">Timestamp</span>

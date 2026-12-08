@@ -37,6 +37,7 @@ import { FhirJsonActions } from "../FhirJsonActions.tsx";
 import { QrSvg } from "../QrSvg.tsx";
 import { SiteLayout } from "../SiteLayout.tsx";
 import { ByteMapView, GlossText } from "./ByteMapView.tsx";
+import { CycleLogToolNav } from "./CycleLogToolNav.tsx";
 
 function PipeArrow() {
   return (
@@ -160,7 +161,6 @@ function CategoryDetails({
 }
 
 function PipelineStrip({ card, qr }: { card: ExplainCard; qr: ReturnType<typeof qrFor> }) {
-  const totalChars = SCHEME.length + card.digits.length;
   const poolBytes = card.trace.poolBytes ?? 0;
   const rcBytes = Math.max(0, card.input.length - poolBytes);
   const multBundle = card.card.length > 0 ? Math.round(card.bundleBytes / card.card.length) : 0;
@@ -193,7 +193,7 @@ function PipelineStrip({ card, qr }: { card: ExplainCard; qr: ReturnType<typeof 
         <span className="pipe-step">Stage 2</span>
         <strong className="pipe-name">{TERMS.inputModel}</strong>
         <div className="pipe-val mono">{num.format(card.modelJsonBytes)} B</div>
-        <div className="pipe-sub">{multModel}× smaller than FHIR</div>
+        <div className="pipe-sub">{multModel}× smaller · normalized daily series</div>
         <div className="pipe-bar" aria-hidden="true">
           <span style={{ width: `${modelPct.toFixed(1)}%` }} />
         </div>
@@ -216,9 +216,11 @@ function PipelineStrip({ card, qr }: { card: ExplainCard; qr: ReturnType<typeof 
       <div className="pipe-stage">
         <span className="pipe-step">Stage 4</span>
         <strong className="pipe-name">QR digits</strong>
-        <div className="pipe-val mono">{num.format(totalChars)} chars</div>
+        <div className="pipe-val mono">{num.format(card.digits.length)} digits</div>
         <div className="pipe-sub">
-          {qr ? `Version ${qr.version}-L (${qr.size}×${qr.size} modules)` : "Over Version 40-L"}
+          {qr
+            ? `Version ${qr.version}-L (${qr.size}×${qr.size} modules, viewer link)`
+            : "Over Version 40-L"}
         </div>
         <div className="pipe-bar" aria-hidden="true">
           <span style={{ width: `${cardPct.toFixed(1)}%` }} />
@@ -263,7 +265,8 @@ function ExplainBody({
 }) {
   const [modelJsonOpen, setModelJsonOpen] = useState(false);
 
-  const qr = useMemo(() => qrFor(card.card, "bare"), [card.card]);
+  const qr = useMemo(() => qrFor(card.card, "viewer"), [card.card]);
+  const qrBare = useMemo(() => qrFor(card.card, "bare"), [card.card]);
   const blocks = useMemo(() => digitBlockRows(card.card, card.digits), [card.card, card.digits]);
   const counts = useMemo(() => inputModelCounts(card.model), [card.model]);
   const rec = useMemo(
@@ -370,16 +373,17 @@ function ExplainBody({
         <>
           <h2 tabIndex={-1}>1. The text in the QR code</h2>
           <p className="mono qrtext">
-            <span className="scheme">{SCHEME}</span>
+            <span className="scheme">{VIEWER}</span>
             {card.digits}
           </p>
           <p>
-            {num.format(SCHEME.length + card.digits.length)} characters: the {SCHEME.length}
-            -character scheme <code>{SCHEME}</code> and {num.format(card.digits.length)} decimal
-            digits. A QR code stores digits in numeric mode, 3 digits in 10 bits, and every scanner
-            hands digits back unchanged.
+            {num.format(VIEWER.length + card.digits.length)} characters: the {VIEWER.length}
+            -character viewer link prefix <code>{VIEWER}</code> and {num.format(card.digits.length)}{" "}
+            decimal digits. A QR code stores the URL prefix in byte mode and the digits in numeric
+            mode (3 digits in 10 bits), so a phone camera opens the viewer directly while keeping
+            everything after <code>#</code> strictly inside the browser (never sent to a server).
             {qr
-              ? ` This text is a Version ${qr.version} QR code (${qr.size} modules a side) at error correction L.`
+              ? ` This viewer-linked QR code is Version ${qr.version}-L (${qr.size} modules a side) at error correction L.`
               : ""}
           </p>
           {qr && (
@@ -388,9 +392,13 @@ function ExplainBody({
             </div>
           )}
           <p className="note">
-            The form meant for phone cameras puts a link to the viewer in front,{" "}
-            <code>{VIEWER}</code>, so a camera opens the viewer with the card after the{" "}
-            <code>#</code>, which browsers never send to a server.
+            Without the viewer URL in front, the bare scheme <code>{SCHEME}</code> plus{" "}
+            {num.format(card.digits.length)} digits ({num.format(SCHEME.length + card.digits.length)}{" "}
+            characters) is{" "}
+            {qrBare
+              ? `Version ${qrBare.version}-L (${qrBare.size}×${qrBare.size} modules)`
+              : "larger than Version 40-L"}
+            .
           </p>
         </>
       ),
@@ -460,8 +468,10 @@ function ExplainBody({
         <>
           <h2 tabIndex={-1}>4. What the codec input says</h2>
           <p>
-            Developers never build the bytes by hand. They fill in a small input model, one value
-            per day per series, and call the codec&apos;s encoder. For this record the model is{" "}
+            Developers never build wire bytes by hand. <code>cycle-log.wasm</code> accepts the
+            standard closed FHIR R4 <code>{"{ bundle }"}</code> envelope directly and normalizes it
+            into a daily series representation (one value per day per series) before running the
+            encoder. For this record that normalized representation is{" "}
             {num.format(card.modelJsonBytes)} bytes of JSON {spanDesc}:
           </p>
           <ul className="dense">
@@ -908,7 +918,7 @@ function ExplainBody({
           <p>
             The field-by-field audit against what Apple Health, Clue, Flo, Natural Cycles, Fitbit,
             Samsung and drip store, with everything that does not fit and why:{" "}
-            <a href="../expressiveness/">What the model can and cannot carry</a>. The wire format:{" "}
+            <a href="../notes/">Design notes &amp; expressiveness</a>. The wire format:{" "}
             <a href="../format/">Wire format</a>.
           </p>
         </>
@@ -1010,6 +1020,7 @@ export function ExplainApp() {
           <li aria-current="page">How a card is packed</li>
         </ol>
       </nav>
+      <CycleLogToolNav active="explain" />
 
       <div id="app">
         {missing ? (

@@ -11,6 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { REPO, renderStaticPageHtml } from "../../components/SiteLayout.tsx";
 import { enhanceCodeBlocks } from "../../site/highlight.ts";
 import { PAGE_NAMES, qrVersionText, TERMS } from "../../site/shared/terms.ts";
+import { CLINICAL_CODEC_GROUPS, domainCodecRank } from "../../site/shared/codec-groups.ts";
 import { capacity } from "../../site/shared/qrfit.ts";
 import { CHECK_BYTES } from "../../../src/card.ts";
 import { toLinkText } from "../../../src/transport.ts";
@@ -72,6 +73,16 @@ const words = (n: number) => WORDS[n] ?? String(n);
 const listJoin = (xs: string[]) =>
   xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
 const qrText = (v: number | null) => (v ? `Version ${v}` : "none");
+
+/** Encoding and custom-vocabulary stress-test fixtures within the 20 cycle-log sample records. */
+const CYCLE_LOG_STRESS_FIXTURES = new Set<string>([
+  "own-vocabulary",
+  "wellness-diary",
+  "timestamped",
+  "bbt-exclusions-and-fever",
+  "text-tags",
+  "offline-displays",
+]);
 
 function hasFshProfiles(name: string): boolean {
   return existsSync(join(REPO_ROOT, "codecs", name, "profiles", "profiles.json"));
@@ -463,9 +474,16 @@ export function codecsDirectoryPage(opts: {
     extensions = [],
     signedSamples,
   } = opts;
+  void note;
   const measurements = loadMeasurements();
 
-  const registeredItems: UnifiedCodecItem[] = published.map((c) => {
+  const baselineOrder = (name: string): number =>
+    name === "fhir-generic" ? 0 : name === "raw" ? 1 : 2;
+  const orderedPublished = [...published].sort(
+    (a, b) => baselineOrder(a.name) - baselineOrder(b.name) || a.id - b.id,
+  );
+
+  const registeredItems: UnifiedCodecItem[] = orderedPublished.map((c) => {
     const idHex = `0x${c.id.toString(16).padStart(2, "0")}`;
     const manifest = loadCodecManifest(c.name);
     const ms = getMeasuredSamples(measurements, c.name);
@@ -479,7 +497,9 @@ export function codecsDirectoryPage(opts: {
       : undefined;
     const minCard = ms.length ? Math.min(...ms.map((s) => s.cardBytes)) : null;
     const maxCard = ms.length ? Math.max(...ms.map((s) => s.cardBytes)) : null;
-    const maxRatio = ms.length ? Math.max(...ms.map((s) => Math.round(s.ratio))) : null;
+    const maxRatio = ms.length
+      ? Math.max(...ms.map((s) => Math.round(s.fhirBytes / s.cardBytes)))
+      : null;
     return {
       idAttr: `codec-${c.id}`,
       name: c.name,
@@ -503,7 +523,7 @@ export function codecsDirectoryPage(opts: {
         c.name === "raw"
           ? "Arbitrary raw bytes (0 B WASM)"
           : c.name === "fhir-generic"
-            ? "Pure-Spec Tier-1 engine"
+            ? "Pure-Spec v3 engine (SpecDict-2M + Brotli-11 / LZMA1)"
             : "Registered baseline",
       fhirVersion: manifest?.fhirVersion ?? "4.0.1",
       summary: c.summary,
@@ -530,6 +550,7 @@ export function codecsDirectoryPage(opts: {
     ? Math.max(...cycleLogRows.map((r) => Math.round(r.bundleBytes / r.cardBytes)))
     : null;
   const clFeatured = cycleLogRows.find((r) => r.name === "copper-iud") ?? cycleLogRows[0];
+  const clFeaturedSigned = clFeatured ? signedSamples?.[`cycle-log/${clFeatured.name}`] : undefined;
 
   const domainItems: UnifiedCodecItem[] = [
     {
@@ -557,7 +578,9 @@ export function codecsDirectoryPage(opts: {
       maxRatio: clMaxRatio,
       sha256: cycleLog.sha256,
       wasmHref: `../${cycleLog.moduleBySha256}`,
-      viewerHref: clFeatured ? `../view/#sample=${clFeatured.name}` : "../view/#sample=copper-iud",
+      viewerHref: clFeatured
+        ? `../view/${toLinkText(clFeaturedSigned?.cardRaw ?? clFeatured.firstBytes, "#")}`
+        : "../view/#sample=copper-iud",
     },
     ...extensions.map((ext): UnifiedCodecItem => {
       const manifest = loadCodecManifest(ext.name);
@@ -594,7 +617,11 @@ export function codecsDirectoryPage(opts: {
         viewerHref: `../view/${toLinkText(featuredSigned?.cardRaw ?? featured.cardRaw, "#")}`,
       };
     }),
-  ];
+  ].sort((a, b) => domainCodecRank(a.name) - domainCodecRank(b.name) || a.name.localeCompare(b.name));
+
+  const domainByName = new Map(domainItems.map((item) => [item.name, item]));
+  const groupedCodecNames = new Set(CLINICAL_CODEC_GROUPS.flatMap((g) => g.codecs));
+  const ungroupedDomainItems = domainItems.filter((item) => !groupedCodecNames.has(item.name));
 
   const allItems = [...registeredItems, ...domainItems];
   const domainCount = domainItems.length;
@@ -612,20 +639,20 @@ export function codecsDirectoryPage(opts: {
           <p className="eyebrow">SMART Health Cards Lab · Codec Directory</p>
           <h1>{PAGE_NAMES.codecs}</h1>
           <p className="lede">
-            Sandboxed WebAssembly codecs that pack clinical records into scannable QR cards and
-            expand them back into standard FHIR Bundles. Start with <code>raw</code> (registry
-            ID 1, built-in zero-WASM raw-bytes pass-through for arbitrary binary artifacts or
-            conventional UTF-8 FHIR JSON) or <code>fhir-generic</code> (registry ID 2)
-            for any FHIR R4–R6 Bundle, or pick one of the {domainCount} domain codecs below when you
-            need maximum QR compression.
+            Sandboxed WebAssembly codecs pack clinical records into scannable QR cards and decode
+            them back into standard FHIR Bundles. Start with universal <code>fhir-generic</code>{" "}
+            (registry ID 2) for any FHIR R4–R6 Bundle or built-in <code>raw</code> (registry ID 1)
+            for verbatim byte pass-through, or choose one of the {domainCount} clinical domain
+            codecs below when a record needs maximum QR density.
           </p>
           <p className="prose">
-            {note} The machine-readable registry lives at{" "}
+            Registered baseline codecs are pinned in{" "}
             <a href="../registry.json">
               <code>registry.json</code>
             </a>{" "}
-            with mandatory SHA-256 pins (<a href="../spec/registry/">registry specification</a>).
-            Specialty domain codecs are referenced directly by their module SHA-256 hash.
+            (<a href="../spec/registry/">registry specification</a>), while domain codecs are
+            addressed directly by their 32-byte WebAssembly SHA-256 digest (
+            <code>0x00 || sha256</code>).
           </p>
         </div>
         {"\n"}
@@ -642,18 +669,44 @@ export function codecsDirectoryPage(opts: {
           <h2>Hash-addressed domain codecs ({domainCount})</h2>
           <div className="prose">
             <p>
-              These {domainCount} domain codecs — including <code>cycle-log</code> and{" "}
-              {extensions.length} clinical specialties — deploy without central registry approval.
-              Each card references its codec by SHA-256 hash (<code>0x00 || sha256</code>), so
-              readers verify the exact WebAssembly bytes before running the decoder in an isolated
-              sandbox.
+              All {domainCount} domain codecs — spanning patient summaries, longitudinal logs,
+              physiological waveforms, and specialty clinical passports — deploy without central
+              registry approval. Readers verify each module against the SHA-256 digest embedded in
+              the card (<code>0x00 || sha256</code>) before executing it inside an isolated,
+              zero-import WebAssembly sandbox.
             </p>
           </div>
-          <div className="card-grid">
-            {domainItems.map((item) => (
-              <CodecTile key={item.name} item={item} />
-            ))}
-          </div>
+          {CLINICAL_CODEC_GROUPS.map((group) => {
+            const items = group.codecs
+              .map((name) => domainByName.get(name))
+              .filter((x): x is UnifiedCodecItem => x !== undefined);
+            if (!items.length) return null;
+            return (
+              <div
+                key={group.id}
+                id={`group-${group.id}`}
+                className="codec-group"
+                style={{ marginTop: "var(--space-5)" }}
+              >
+                <h3>
+                  {group.label} ({items.length})
+                </h3>
+                <p className="note">{group.description}</p>
+                <div className="card-grid">
+                  {items.map((item) => (
+                    <CodecTile key={item.name} item={item} />
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+          {ungroupedDomainItems.length > 0 && (
+            <div className="card-grid" style={{ marginTop: "var(--space-4)" }}>
+              {ungroupedDomainItems.map((item) => (
+                <CodecTile key={item.name} item={item} />
+              ))}
+            </div>
+          )}
         </section>
         {"\n"}
         <section id="compare">
@@ -1358,11 +1411,16 @@ export async function fhirGenericHubPage(opts: {
     codec,
     samples,
     readmeHtml,
-    brotliBytes = 46_670,
-    dictBytes = 114_688,
+    brotliBytes = 1_691_114,
+    dictBytes,
     signedSamples,
   } = opts;
+  void dictBytes;
   const manifest = loadCodecManifest("fhir-generic");
+  const measurements = loadMeasurements();
+  const measuredByName = new Map(
+    getMeasuredSamples(measurements, "fhir-generic").map((m) => [m.name, m]),
+  );
   const budgetSteps = await loadCodecBudgetSteps("fhir-generic");
   const idHex = `0x${codec.id.toString(16).padStart(2, "0")}`;
   const featured = samples.find((s) => s.name === "childhood-immunizations-2020") ?? samples[0]!;
@@ -1371,14 +1429,25 @@ export async function fhirGenericHubPage(opts: {
     const signed = signedFor(s.name);
     return signed ? toLinkText(signed.cardRaw, "#") : s.linkHash;
   };
-  const wasmKiB = (codec.bytes / 1024).toFixed(1);
-  const brotliKiB = ((manifest?.brotliBytes ?? brotliBytes) / 1024).toFixed(1);
-  const dictKiB = Math.round(dictBytes / 1024);
-  const exportsList = manifest?.exports ?? ["memory", "shc_alloc", "shc_decode", "shc_info"];
+  const actualBrotli = manifest?.brotliBytes ?? brotliBytes;
+  const minCard = samples.length ? Math.min(...samples.map((s) => s.zstdDefaultCardBytes)) : 0;
+  const maxCard = samples.length ? Math.max(...samples.map((s) => s.zstdDefaultCardBytes)) : 0;
+  const ratioFor = (s: FhirGenericSampleRow): number => {
+    const m = measuredByName.get(s.name);
+    const fhirMinifiedBytes =
+      m && m.cardBytes === s.zstdDefaultCardBytes ? m.fhirBytes : s.preparedJsonBytes;
+    return Math.round(fhirMinifiedBytes / s.zstdDefaultCardBytes);
+  };
+  const maxRatio = samples.length ? Math.max(...samples.map(ratioFor)) : 0;
+  const qrLs = samples.map((s) => s.qrL).filter((v): v is number => v != null);
+  const bestQrL = qrLs.length ? Math.min(...qrLs) : null;
+  const worstQrL = qrLs.length ? Math.max(...qrLs) : null;
+  const exportsList =
+    manifest?.exports ?? ["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"];
 
   return renderStaticPageHtml({
     title: "fhir-generic codec: SMART Health Cards Lab",
-    description: `Hub for fhir-generic (registry id ${codec.id}): universal multi-FHIR-version (R4/R4B/R5/R6) Zstd + 112 KiB dictionary baseline codec with deep resource:N reference rewriting and native embedded link support.`,
+    description: `Hub for fhir-generic (registry id ${codec.id}): universal multi-FHIR-version (R4/R4B/R5/R6) Pure-Spec shc2-fhir-engine v3 baseline codec (SpecDict-2M + Brotli-11 / LZMA1, zero scraped IG examples) with deep resource:N reference rewriting and native embedded link support.`,
     current: "codecs",
     root: "../../",
     mainClass: "docpage",
@@ -1401,42 +1470,46 @@ export async function fhirGenericHubPage(opts: {
             </span>
             <span className="tag">Multi-FHIR-version (R4/R4B/R5/R6)</span>
             <span className="tag">{codec.canonical ? "Canonical" : "Non-canonical baseline"}</span>
-            <span className="tag">Zstd + {dictKiB} KiB FHIR dict</span>
+            <span className="tag">Pure-Spec v3 · SpecDict-2M + Brotli-11 / LZMA1</span>
             <span className="tag">Native embedded link</span>
           </div>
           <h1>Universal FHIR Bundle (fhir-generic)</h1>
           <p className="lede">{codec.summary}</p>
           <div className="kpi-strip">
             <div className="kpi-tile">
-              <span className="k">WASM size</span>
+              <span className="k">WASM module</span>
               <span className="v" title={`${num.format(codec.bytes)} bytes`}>
-                {wasmKiB} KiB
+                {formatWasmSize(codec.bytes)}
               </span>
               <span className="d">
-                {brotliKiB} KiB brotli ·{" "}
+                {formatWasmSize(actualBrotli)} brotli ·{" "}
                 <a href={`../${codec.id}.wasm`} download="fhir-generic.wasm">
                   codecs/{codec.id}.wasm
                 </a>
               </span>
             </div>
             <div className="kpi-tile">
-              <span className="k">Dictionary</span>
-              <span className="v">{dictKiB} KiB</span>
+              <span className="k">Card sizes</span>
+              <span className="v">
+                {num.format(minCard)}–{num.format(maxCard)} B
+              </span>
               <span className="d">
-                <a href="fhir112k.dict" download>
-                  fhir112k.dict
-                </a>
+                across {samples.length} {TERMS.samples} (R4, R5 &amp; link-only)
               </span>
             </div>
             <div className="kpi-tile">
-              <span className="k">Supported FHIR</span>
-              <span className="v">Any (R4–R6)</span>
-              <span className="d">median decode {medianMs("fhir-generic")}</span>
+              <span className="k">Peak compression</span>
+              <span className="v">{maxRatio > 0 ? `${num.format(maxRatio)}×` : "—"}</span>
+              <span className="d">median decode {medianMs("fhir-generic")} · 0 scraped IGs</span>
             </div>
             <div className="kpi-tile">
-              <span className="k">Samples</span>
-              <span className="v">{samples.length}</span>
-              <span className="d">R4, R5 &amp; link-only benchmarks</span>
+              <span className="k">Best QR version</span>
+              <span className="v">{bestQrL != null ? qrVersionText(bestQrL, "L") : "—"}</span>
+              <span className="d">
+                {worstQrL != null && worstQrL !== bestQrL
+                  ? `up to ${qrVersionText(worstQrL, "L")} · FHIR R4–R6`
+                  : "FHIR R4–R6"}
+              </span>
             </div>
           </div>
           <p className="actions">
@@ -1473,6 +1546,15 @@ export async function fhirGenericHubPage(opts: {
               <dd>
                 {codec.id}, written in a card as the single byte{" "}
                 <code>{codec.id.toString(16).padStart(2, "0")}</code>
+              </dd>
+            </div>
+            <div>
+              <dt>Pure-Spec engine</dt>
+              <dd>
+                <code>shc2-fhir-engine</code> v3 — official HL7 FHIR R4/R5 Core Schema, HL7
+                Terminology (THO 7.5.0), and <code>SpecDict-2M</code> with deterministic{" "}
+                <code>Brotli-11</code> / <code>LZMA1</code> smallest-candidate selection (zero
+                scraped IG examples)
               </dd>
             </div>
             <div>
@@ -1514,10 +1596,6 @@ export async function fhirGenericHubPage(opts: {
                   <code>MAPPING.md</code>
                 </a>{" "}
                 ·{" "}
-                <a href="fhir112k.dict" download>
-                  <code>fhir112k.dict</code>
-                </a>{" "}
-                ·{" "}
                 <a href={`../${codec.id}.wasm`} download="fhir-generic.wasm">
                   <code>codecs/{codec.id}.wasm</code>
                 </a>{" "}
@@ -1534,10 +1612,12 @@ export async function fhirGenericHubPage(opts: {
           <h2>Showcase benchmarks &amp; sample records ({samples.length})</h2>
           <p className="prose">
             Each {TERMS.sample} below was encoded at build time with <code>fhir-generic.wasm</code>{" "}
-            (Zstd with a {dictKiB} KiB FHIR dictionary) in both modes — shortening internal
-            references to <code>resource:N</code> (default) and keeping original IDs verbatim (
-            <code>preserveIds: true</code>) — and compared against raw DEFLATE. Table columns show
-            unsigned card bytes; Viewer links and QR text downloads include a Demo Issuer signature.
+            (<code>shc2-fhir-engine</code> v3: Pure-Spec HL7 schema + THO 7.5.0 +{" "}
+            <code>SpecDict-2M</code> + <code>Brotli-11</code> / <code>LZMA1</code>, zero scraped IG
+            examples) in both modes — shortening internal references to <code>resource:N</code>{" "}
+            (default) and keeping original IDs verbatim (<code>preserveIds: true</code>) — and
+            compared against raw DEFLATE. Compression ratios divide minified FHIR JSON by unsigned
+            card bytes; Viewer links and QR text downloads include a Demo Issuer signature.
           </p>
           <div
             className="tablewrap"
@@ -1549,14 +1629,14 @@ export async function fhirGenericHubPage(opts: {
               <thead>
                 <tr>
                   <th>Record</th>
-                  <th className="n">Original JSON</th>
+                  <th className="n">Minified FHIR JSON</th>
                   <th className="n">
-                    Zstd (<code>resource:N</code> default)
+                    Default (<code>resource:N</code>)
                   </th>
                   <th className="n">
-                    Zstd (<code>preserveIds: true</code>)
+                    Preserve IDs (<code>preserveIds: true</code>)
                   </th>
-                  <th className="n">Savings</th>
+                  <th className="n">ID rewrite savings</th>
                   <th className="n">Raw DEFLATE</th>
                   <th className="n">QR Version-L</th>
                   <th>Downloads</th>
@@ -1565,6 +1645,10 @@ export async function fhirGenericHubPage(opts: {
               <tbody>
                 {samples.map((s) => {
                   const signed = signedFor(s.name);
+                  const m = measuredByName.get(s.name);
+                  const minifiedFhirBytes =
+                    m && m.cardBytes === s.zstdDefaultCardBytes ? m.fhirBytes : s.preparedJsonBytes;
+                  const ratio = ratioFor(s);
                   const savedBytes = s.zstdPreservePayloadBytes - s.zstdDefaultPayloadBytes;
                   const savedPct =
                     s.zstdPreservePayloadBytes > 0
@@ -1588,7 +1672,7 @@ export async function fhirGenericHubPage(opts: {
                         <SignedSampleBadge signed={signed} />
                       </th>
                       <td className="n">
-                        {num.format(s.origJsonBytes)} B
+                        {num.format(minifiedFhirBytes)} B
                         <span className="note" style={{ display: "block" }}>
                           {entriesLabel}
                         </span>
@@ -1596,7 +1680,7 @@ export async function fhirGenericHubPage(opts: {
                       <td className="n">
                         <b>{num.format(s.zstdDefaultCardBytes)} B</b>
                         <span className="note" style={{ display: "block" }}>
-                          {num.format(s.zstdDefaultPayloadBytes)} B payload
+                          {num.format(ratio)}× · {num.format(s.zstdDefaultPayloadBytes)} B payload
                         </span>
                       </td>
                       <td className="n">
@@ -1828,28 +1912,37 @@ function CycleLogResultsSection({ rows, root }: { rows: PersonaRow[]; root: stri
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
-              <tr key={r.name} className={r.outOfVocabulary ? "oov" : undefined}>
-                <th scope="row">
-                  <a href={`${root}view/#sample=${r.name}`}>{r.name}</a>
-                  {r.outOfVocabulary && (
-                    <>
-                      {" "}
-                      <span className="tag">own vocabulary</span>
-                    </>
-                  )}
-                  <span className="sub">{r.title}</span>
-                </th>
-                <td className="n">{num.format(r.cardBytes)}</td>
-                <td className="n">{qrText(r.qrL)}</td>
-                <td className="n">{qrText(r.qrM)}</td>
-                <td className="n">{num.format(r.bundleBytes)}</td>
-                <td className="n">{num.format(r.entries)}</td>
-                <td className="n">{num.format(r.deflateBytes)}</td>
-                <td className="n">{r.deflateQr ? `Version ${r.deflateQr}` : "fits none"}</td>
-                <td className="n">{num.format(Math.round(r.bundleBytes / r.cardBytes))}×</td>
-              </tr>
-            ))}
+            {rows.map((r) => {
+              const isStress = CYCLE_LOG_STRESS_FIXTURES.has(r.name);
+              return (
+                <tr key={r.name} className={r.outOfVocabulary ? "oov" : undefined}>
+                  <th scope="row">
+                    <a href={`${root}view/${toLinkText(r.firstBytes, "#")}`}>{r.name}</a>
+                    {r.outOfVocabulary && (
+                      <>
+                        {" "}
+                        <span className="tag">own vocabulary</span>
+                      </>
+                    )}
+                    {isStress && !r.outOfVocabulary && (
+                      <>
+                        {" "}
+                        <span className="tag">stress-test fixture</span>
+                      </>
+                    )}
+                    <span className="sub">{r.title}</span>
+                  </th>
+                  <td className="n">{num.format(r.cardBytes)}</td>
+                  <td className="n">{qrText(r.qrL)}</td>
+                  <td className="n">{qrText(r.qrM)}</td>
+                  <td className="n">{num.format(r.bundleBytes)}</td>
+                  <td className="n">{num.format(r.entries)}</td>
+                  <td className="n">{num.format(r.deflateBytes)}</td>
+                  <td className="n">{r.deflateQr ? `Version ${r.deflateQr}` : "fits none"}</td>
+                  <td className="n">{num.format(Math.round(r.bundleBytes / r.cardBytes))}×</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -1887,11 +1980,21 @@ export async function cycleLogHubPage(opts: {
   const budgetSteps = await loadCodecBudgetSteps("cycle-log");
   const minCard = Math.min(...rows.map((r) => r.cardBytes));
   const maxCard = Math.max(...rows.map((r) => r.cardBytes));
+  const maxRatio = Math.max(...rows.map((r) => Math.round(r.bundleBytes / r.cardBytes)));
+  const qrLs = rows.map((r) => r.qrL).filter((v): v is number => v != null);
+  const bestQrL = qrLs.length ? Math.min(...qrLs) : null;
+  const worstQrL = qrLs.length ? Math.max(...qrLs) : null;
+  const heroRow = rows.find((r) => r.name === HERO) ?? rows[0];
+  const heroViewerHref = heroRow
+    ? `../../view/${toLinkText(heroRow.firstBytes, "#")}`
+    : "../../view/#sample=copper-iud";
+  const clinicalRows = rows.filter((r) => !CYCLE_LOG_STRESS_FIXTURES.has(r.name));
+  const stressRows = rows.filter((r) => CYCLE_LOG_STRESS_FIXTURES.has(r.name));
 
   const tools = [
     {
       title: "Open in Viewer",
-      href: "../../view/#sample=copper-iud",
+      href: heroViewerHref,
       desc: "Inspect sample cycle-log cards with the specialized clinical view: KPI snapshot, calendar, cycles, BBT, symptoms, medications, and scannable QR.",
       meta: "cycle-log viewer plugin",
     },
@@ -1992,30 +2095,35 @@ export async function cycleLogHubPage(opts: {
                 {num.format(minCard)}–{num.format(maxCard)} B
               </span>
               <span className="d">
-                across {rows.length} {TERMS.samples}
+                {stressRows.length > 0
+                  ? `${clinicalRows.length} clinical ${TERMS.samples} + ${stressRows.length} stress-test fixtures`
+                  : `across ${rows.length} ${TERMS.samples}`}
               </span>
             </div>
             <div className="kpi-tile">
-              <span className="k">FHIR profiles</span>
-              <span className="v">{profileCount}</span>
-              <span className="d">
-                {valueSetCount} value sets · median decode {medianMs("cycle-log")}
-              </span>
+              <span className="k">Peak compression</span>
+              <span className="v">{num.format(maxRatio)}×</span>
+              <span className="d">median decode {medianMs("cycle-log")}</span>
             </div>
             <div className="kpi-tile">
-              <span className="k">Proposed codes</span>
-              <span className="v">{codeSystem.concept.length}</span>
+              <span className="k">Best QR version</span>
+              <span className="v">{bestQrL != null ? qrVersionText(bestQrL, "L") : "—"}</span>
               <span className="d">
-                <a href="#codesystem">CodeSystem/cycle-log</a>
+                {worstQrL != null && worstQrL !== bestQrL
+                  ? `up to ${qrVersionText(worstQrL, "L")}`
+                  : "error correction level L"}
               </span>
             </div>
           </div>
           <p className="actions">
-            <a className="button primary" href="../../view/#sample=copper-iud">
-              Try live in Viewer (copper-iud)
+            <a className="button primary" href={heroViewerHref}>
+              Try live in Viewer ({heroRow?.name ?? "copper-iud"})
             </a>{" "}
             <a className="button" href="../../compose/?codec=cycle-log">
               Open in Compose
+            </a>{" "}
+            <a className="button" href="import/">
+              {PAGE_NAMES.import}
             </a>{" "}
             <a className="button" href="format/">
               Wire format
@@ -2023,6 +2131,26 @@ export async function cycleLogHubPage(opts: {
             <a className="button" href="mapping/">
               FHIR mapping
             </a>
+          </p>
+          <p className="note">
+            Quick launch clinical {TERMS.samples} in the viewer
+            {stressRows.length > 0
+              ? ` (${stressRows.length} encoding & vocabulary stress-test fixtures listed below)`
+              : ""}
+            :
+          </p>
+          <p className="actions" style={{ marginTop: "var(--space-2)" }}>
+            {clinicalRows.map((r, idx) => (
+              <Fragment key={r.name}>
+                {idx > 0 && " "}
+                <a
+                  className={`button small${r.name === heroRow?.name ? " primary" : ""}`}
+                  href={`../../view/${toLinkText(r.firstBytes, "#")}`}
+                >
+                  {r.name}
+                </a>
+              </Fragment>
+            ))}
           </p>
           <dl className="facts">
             <div>
@@ -2049,6 +2177,14 @@ export async function cycleLogHubPage(opts: {
                 {manifest?.declaredMaxMemoryPages
                   ? ` · max ${manifest.declaredMaxMemoryPages} pages`
                   : ""}
+              </dd>
+            </div>
+            <div>
+              <dt>Profiles &amp; terminology</dt>
+              <dd>
+                <a href="profiles/">{profileCount} closed FHIR R4 StructureDefinitions</a> ·{" "}
+                {valueSetCount} ValueSets ·{" "}
+                <a href="#codesystem">{codeSystem.concept.length} proposed CodeSystem concepts</a>
               </dd>
             </div>
             <div>
@@ -2120,6 +2256,16 @@ export async function cycleLogHubPage(opts: {
           <p className="prose">
             Each {TERMS.sample} in two forms: the closed FHIR <code>{"{ bundle }"}</code> card
             contents accepted and emitted by <code>cycle-log.wasm</code>, and the encoded QR card.
+            {stressRows.length > 0 && (
+              <>
+                {" "}
+                The suite pairs <strong>{clinicalRows.length} clinical {TERMS.samples}</strong>{" "}
+                (routine cycle tracking, contraception, fertility charting, perimenopause, and
+                gynecologic follow-up) with{" "}
+                <strong>{stressRows.length} stress-test fixtures</strong> exercising custom app
+                vocabularies, dense timestamps, exclusions, and offline display labels.
+              </>
+            )}
           </p>
           <div className="tablewrap">
             <table className="samplefiles">
@@ -2131,24 +2277,36 @@ export async function cycleLogHubPage(opts: {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
-                  <tr key={r.name}>
-                    <th scope="row">
-                      <a href={`../../view/#sample=${r.name}`}>{r.name}</a>
-                    </th>
-                    <td>
-                      <a href={`examples/${r.name}.card.json`}>FHIR JSON</a>{" "}
-                      <span className="note">
-                        {num.format(r.bundleBytes)} B closed FHIR <code>{"{ bundle }"}</code>
-                      </span>
-                    </td>
-                    <td>
-                      <a href={`examples/${r.name}.card.txt`}>QR text</a> ·{" "}
-                      <a href={`../../${toLinkText(r.firstBytes, "#")}`}>Viewer link</a>{" "}
-                      <span className="note">{num.format(r.cardBytes)} B</span>
-                    </td>
-                  </tr>
-                ))}
+                {rows.map((r) => {
+                  const viewerHref = `../../view/${toLinkText(r.firstBytes, "#")}`;
+                  const isStress = CYCLE_LOG_STRESS_FIXTURES.has(r.name);
+                  return (
+                    <tr key={r.name}>
+                      <th scope="row">
+                        <a href={viewerHref}>{r.name}</a>
+                        {isStress && (
+                          <>
+                            {" "}
+                            <span className="tag">
+                              {r.outOfVocabulary ? "own vocabulary · stress test" : "stress-test fixture"}
+                            </span>
+                          </>
+                        )}
+                      </th>
+                      <td>
+                        <a href={`examples/${r.name}.card.json`}>FHIR JSON</a>{" "}
+                        <span className="note">
+                          {num.format(r.bundleBytes)} B closed FHIR <code>{"{ bundle }"}</code>
+                        </span>
+                      </td>
+                      <td>
+                        <a href={`examples/${r.name}.card.txt`}>QR text</a> ·{" "}
+                        <a href={viewerHref}>Viewer link</a>{" "}
+                        <span className="note">{num.format(r.cardBytes)} B</span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

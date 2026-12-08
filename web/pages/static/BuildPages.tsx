@@ -554,12 +554,10 @@ export async function readUnsignedCard(scannedText, fetchCodecWasm) {
           <div className="prose">
             <p>
               Every codec in the platform — the registered baselines (<code>raw</code> and{" "}
-              <code>fhir-generic</code>) and all 14 hash-addressed domain codecs, including{" "}
-              <a href="../../codecs/cycle-log/">
-                <code>cycle-log</code>
-              </a>{" "}
-              — speaks one exact JSON card-contents contract on both <code>shc_encode</code> and <code>shc_decode</code>
-              : <code>{'{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }'}</code> (at least one present; bare
+              <code>fhir-generic</code>) and all 14 hash-addressed specialty domain codecs — speaks
+              one exact JSON card-contents contract on both <code>shc_encode</code> and{" "}
+              <code>shc_decode</code>:{" "}
+              <code>{'{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }'}</code> (at least one present; bare
               top-level <code>Bundle</code> objects are rejected).
             </p>
             <p>

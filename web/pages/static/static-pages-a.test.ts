@@ -2,13 +2,20 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { hex, sha256 } from "../../../src/host.ts";
-import { CYCLE_LOG_META, measureExtensions, REPO_ROOT } from "../../../tools/codec-catalog.ts";
+import { CYCLE_LOG_META, loadCodecManifest, measureExtensions, REPO_ROOT } from "../../../tools/codec-catalog.ts";
 import { buildDemoIssuer } from "../../site/demo-issuer.ts";
+import { docList, renderDocs } from "../../site/docs.ts";
+import { buildLlms } from "../../site/llms.ts";
+import { DOC_LINKS, MENU_SPEC_LINKS } from "../../site/nav.ts";
+import { DOMAIN_CODECS_ORDERED } from "../../site/shared/codec-groups.ts";
 import type { HashAddressedCodecEntry, PublishedCodecEntry } from "./CodecsPage.tsx";
 import { checkSpecRetiredTerms, retiredTerms } from "../../site/shared/terms.ts";
+import { renderDocPageHtml } from "./DocPage.tsx";
 import { homePage, measure, resultsSection } from "./HomePage.tsx";
 import { learnPages } from "./LearnPages.tsx";
 import { buildPages, EXAMPLE_MODEL } from "./BuildPages.tsx";
+import { discoverFshProfileCodecs, profilesHubPage } from "./ProfilesPage.tsx";
+import { renderSpecIndexHtml } from "./SpecIndexPage.tsx";
 
 function assertCleanStaticPage(html: string, label: string, expectedIds: string[]) {
   expect(html.length, `${label}: non-empty HTML`).toBeGreaterThan(1000);
@@ -57,6 +64,21 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     expect(html).toContain('class="pipeline-svg"');
     expect(html).toContain('shape-rendering="crispEdges"');
     expect(html).toContain('class="qr-link"');
+
+    // Canonical clinical codec ordering in #idea-codecs (fhir-generic first, then DOMAIN_CODECS_ORDERED)
+    const ideaSection = html.slice(html.indexOf('id="idea-codecs"'), html.indexOf('id="idea-trust"'));
+    const tileOrder = ["fhir-generic", ...DOMAIN_CODECS_ORDERED];
+    let lastPos = -1;
+    for (const codecName of tileOrder) {
+      const pos = ideaSection.indexOf(`<code>${codecName}</code>`);
+      expect(pos, `#idea-codecs includes ${codecName} in canonical order`).toBeGreaterThan(lastPos);
+      lastPos = pos;
+    }
+
+    // Minified-JSON denominator for childhood-immunizations-2020 (27x, matching EvidencePage) & offline resilience copy
+    expect(ideaSection).toContain("<b>27×</b> smaller");
+    expect(html).not.toContain("trade offline speed for full clinical depth");
+    expect(html).toContain("offline resilience");
 
     // ResultsSection compatibility helper
     const resultsHtml = resultsSection(rows, "../../");
@@ -144,9 +166,27 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
 
     expect(out.anatomy).toContain('shape-rendering="crispEdges"');
     expect(out.anatomy).toContain(".arch-glossary");
+    expect(out.anatomy).toContain("svg-scroll");
+    expect(out.anatomy).toContain("fhir-generic");
     expect(out.trust).toContain("Signature does not match. This card may have been altered or forged.");
+    expect(out.trust).toContain("<span>Inline signed QR (<code>ES384</code>)</span>");
     expect(out.codecs).toContain("fhir-generic");
     expect(out.codecs).toContain("cycle-log");
+    expect(out.codecs).not.toContain("plus 13 clinical specialties");
+    // ips-full must be classified as Specialty domain, never Universal baseline, and #all-codecs must follow DOMAIN_CODECS_ORDERED
+    const allCodecsSection = out.codecs.slice(out.codecs.indexOf('id="all-codecs"'));
+    const ipsRowIdx = allCodecsSection.indexOf("<code>ips-full</code>");
+    expect(ipsRowIdx).toBeGreaterThan(-1);
+    const ipsRowSlice = allCodecsSection.slice(ipsRowIdx, ipsRowIdx + 350);
+    expect(ipsRowSlice).toContain("Specialty domain");
+    expect(ipsRowSlice).not.toContain("Universal baseline");
+
+    let lastCodecIdx = -1;
+    for (const c of ["raw", "fhir-generic", ...DOMAIN_CODECS_ORDERED]) {
+      const idx = allCodecsSection.indexOf(`<code>${c}</code>`);
+      expect(idx, `/learn/codecs/ #all-codecs includes ${c} in canonical order`).toBeGreaterThan(lastCodecIdx);
+      lastCodecIdx = idx;
+    }
   }, 180_000);
 
   test("BuildPages exports EXAMPLE_MODEL and renders all 6 /build/ pages cleanly", async () => {
@@ -203,5 +243,114 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     expect(out.makeExample).toContain("window.example =");
     expect(out.makeExample).toContain("<noscript>");
     expect(out.makeExample).not.toContain("&lt;svg ");
+    expect(out.make).not.toContain("all 14 hash-addressed domain codecs, including");
+  }, 180_000);
+
+  test("Nav, SpecIndexPage, DocPage, ProfilesPage, llms.ts, and docs satisfy UX & retired-term invariants", async () => {
+    // 1. Global nav includes all 9 normative specs + profiles/ in More menu and footer
+    const expectedSpecHrefs = [
+      "spec/overview/",
+      "spec/transport/",
+      "spec/card/",
+      "spec/auth/",
+      "spec/codec-abi/",
+      "spec/registry/",
+      "spec/codec-kit/",
+      "spec/linked-records/",
+      "spec/reader/",
+      "profiles/",
+    ];
+    for (const h of expectedSpecHrefs) {
+      expect(MENU_SPEC_LINKS.some((l) => l.href === h), `MENU_SPEC_LINKS includes ${h}`).toBe(true);
+      expect(DOC_LINKS.some((l) => l.href === h), `DOC_LINKS includes ${h}`).toBe(true);
+    }
+
+    // 2. DocPage & renderDocs strip duplicate Standing: paragraph from body
+    const docs = docList();
+    const sampleDocs = docs.filter(
+      (d) =>
+        d.src === "spec/overview.md" ||
+        d.src === "docs/decisions.md" ||
+        d.src === "docs/making-a-codec.md" ||
+        d.src === "docs/model-dts-guide.md" ||
+        d.src === "codecs/cycle-log/FORMAT.md",
+    );
+    const rendered = renderDocs(sampleDocs);
+    for (const r of rendered) {
+      const pageHtml = renderDocPageHtml(r);
+      expect(pageHtml, `${r.doc.src}: keeps .spec-standing pill`).toContain('class="spec-standing"');
+      expect(pageHtml, `${r.doc.src}: strips duplicate Standing: body line`).not.toMatch(/<p>\s*Standing:/i);
+      expect(checkSpecRetiredTerms(pageHtml), `${r.doc.src}: zero checkSpecRetiredTerms`).toEqual([]);
+    }
+
+    // 3. SpecIndexPage lists baselines first, then 14 domain codecs in alphabetical order
+    const normativeSpecs = docs.filter((d) => d.group === "spec");
+    expect(normativeSpecs).toHaveLength(9);
+    const rawNames = ["raw", "fhir-generic", "cycle-log", "ecg-strip", "ips-full", "adi-polst", "pgx-cpic"];
+    const specHtml = renderSpecIndexHtml({
+      normativeSpecs,
+      codecRows: rawNames.map((name) => {
+        const m = loadCodecManifest(name);
+        return {
+          name,
+          addressing: m?.addressing === "registered" ? `Registered (${m.id})` : "Hash-addressed",
+        };
+      }),
+    });
+    assertCleanStaticPage(specHtml, "SpecIndexPage (/spec/)", ["protocol-specs", "codec-specs", "verification"]);
+    const codecSpecsSection = specHtml.slice(specHtml.indexOf('id="codec-specs"'));
+    const expectedAlphaOrder = ["raw", "fhir-generic", "adi-polst", "cycle-log", "ecg-strip", "ips-full", "pgx-cpic"];
+    let prevIdx = -1;
+    for (const c of expectedAlphaOrder) {
+      const idx = codecSpecsSection.indexOf(`<code>${c}</code>`);
+      expect(idx, `/spec/ orders ${c} alphabetically after baselines`).toBeGreaterThan(prevIdx);
+      prevIdx = idx;
+    }
+
+    // 4. ProfilesPage renders crisp 14-row table without duplicate 14-card grid
+    const fshCodecs = discoverFshProfileCodecs();
+    const profilesHtml = profilesHubPage({ fshCodecs });
+    assertCleanStaticPage(profilesHtml, "ProfilesPage (/profiles/)", ["suites", "methodology"]);
+    expect(profilesHtml).not.toContain('class="card-tile"');
+
+    // 5. Scrubbed copy relics & zero retired terms in registry.json, docs, and llms.ts
+    for (const relFile of ["registry.json", "docs/making-a-codec.md", "docs/model-dts-guide.md"]) {
+      const text = readFileSync(join(REPO_ROOT, relFile), "utf8");
+      expect(text.toLowerCase(), `${relFile}: no 'including cycle-log' relic`).not.toContain("including cycle-log");
+      expect(text.toLowerCase(), `${relFile}: no 'including \`cycle-log\`' relic`).not.toContain("including `cycle-log`");
+      expect(checkSpecRetiredTerms(text), `${relFile}: zero checkSpecRetiredTerms`).toEqual([]);
+    }
+
+    const extensions = await measureExtensions();
+    const registry = JSON.parse(readFileSync(join(REPO_ROOT, "registry.json"), "utf8"));
+    const fgEntry = registry.codecs.find((c: { name: string }) => c.name === "fhir-generic");
+    const fgWasm = new Uint8Array(readFileSync(join(REPO_ROOT, fgEntry.module)));
+    const { llms } = buildLlms({
+      published: [
+        {
+          id: 1,
+          name: "raw",
+          sha256: "",
+          bytes: 0,
+          summary: registry.codecs[0].summary,
+          module: "",
+          moduleBySha256: "",
+        },
+        {
+          id: fgEntry.id,
+          name: fgEntry.name,
+          sha256: hex(await sha256(fgWasm)),
+          bytes: fgWasm.length,
+          summary: fgEntry.summary,
+          module: `codecs/${fgEntry.id}.wasm`,
+          moduleBySha256: `codecs/sha256/${hex(await sha256(fgWasm))}.wasm`,
+        },
+      ],
+      extensions,
+      fshProfileCodecs: fshCodecs,
+    });
+    expect(llms).not.toContain("plus 13 clinical");
+    expect(llms.toLowerCase()).not.toContain("including `cycle-log`, zero exceptions");
+    expect(checkSpecRetiredTerms(llms)).toEqual([]);
   }, 180_000);
 });

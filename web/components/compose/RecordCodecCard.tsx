@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { countFmt, fmtBytes } from "../../core/compose/format.ts";
 import { detectFromBundleMatch, isV3OpenWorldPocketCard } from "../../core/compose/pipeline.ts";
-import { DOMAIN_PRESETS, GENERIC_PRESETS } from "../../core/compose/presets.ts";
+import { DOMAIN_PRESET_GROUPS, GENERIC_PRESETS } from "../../core/compose/presets.ts";
 import {
   CUSTOM_ID,
   DOMAIN_CODEC_COUNT,
@@ -32,8 +32,12 @@ export function RecordCodecCard() {
 
   const detection = useMemo(() => {
     if (dom || isShlOnlyPreset || state.jsonError) return null;
-    return detectFromBundleMatch(state.originalJsonText || state.jsonText);
-  }, [dom, isShlOnlyPreset, state.jsonError, state.originalJsonText, state.jsonText]);
+    const res = detectFromBundleMatch(state.originalJsonText || state.jsonText);
+    if (gen && !state.jsonDirty) {
+      return res?.kind === "match" && res.score >= 90 ? res : null;
+    }
+    return res;
+  }, [dom, gen, isShlOnlyPreset, state.jsonDirty, state.jsonError, state.originalJsonText, state.jsonText]);
 
   const compressionTag = (() => {
     if (linkMode === "link-only") {
@@ -98,7 +102,7 @@ export function RecordCodecCard() {
         value={state.presetId}
         onChange={(e) => state.selectPreset(e.target.value)}
       >
-        <optgroup label="General FHIR (fhir-generic · R4–R6)">
+        <optgroup label="Universal baseline (fhir-generic · R4–R6)">
           {GENERIC_PRESETS.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name} — {p.title}
@@ -106,13 +110,15 @@ export function RecordCodecCard() {
           ))}
           <option value={CUSTOM_ID}>Custom FHIR Bundle (paste R4–R6 JSON)</option>
         </optgroup>
-        <optgroup label="Specialty codecs (hash-addressed)">
-          {DOMAIN_PRESETS.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.codecName}/{d.sampleName} — {d.title}
-            </option>
-          ))}
-        </optgroup>
+        {DOMAIN_PRESET_GROUPS.map((group) => (
+          <optgroup key={group.id} label={group.label}>
+            {group.presets.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.codecName}/{d.sampleName} — {d.title}
+              </option>
+            ))}
+          </optgroup>
+        ))}
       </select>
 
       <p className="preset-desc" id="preset-desc">

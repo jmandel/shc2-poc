@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hex, sha256 } from "../../src/host.ts";
+import { domainCodecRank } from "./shared/codec-groups.ts";
 import { capacity } from "./shared/qrfit.ts";
 import { VIEWER, SCHEME } from "../../src/transport.ts";
 import { docList } from "./docs.ts";
@@ -140,30 +141,32 @@ function buildHashAddressedSection(opts: {
   const clWasmBytes = clManifest?.wasmBytes ?? cycleLog.bytes;
   const totalDomainCount = 1 + extensions.length;
 
-  const rows = [
-    `| \`cycle-log\` | ${formatWasmSize(clWasmBytes)} (${clWasmBytes.toLocaleString("en-US")} B) | ${cycleLog.minCard.toLocaleString("en-US")}–${cycleLog.maxCard.toLocaleString("en-US")} B | \`${cycleLog.sha256}\` | ${SITE}codecs/cycle-log/ | ${cycleLog.sampleCount} samples (see below) |`,
+  const domainItems = [
+    {
+      name: "cycle-log",
+      row: `| \`cycle-log\` | ${formatWasmSize(clWasmBytes)} (${clWasmBytes.toLocaleString("en-US")} B) | ${cycleLog.minCard.toLocaleString("en-US")}–${cycleLog.maxCard.toLocaleString("en-US")} B | \`${cycleLog.sha256}\` | ${SITE}codecs/cycle-log/ | ${cycleLog.sampleCount} samples (see below) |`,
+      bullet: `- **\`cycle-log\` (Menstrual Cycle & Health Log)** — Canonical adaptive range coder + dominant grids + \`shc2-codec-kit::strpool\` spanning up to 10,000 days. WASM (${formatWasmSize(clWasmBytes)}, ${clWasmBytes.toLocaleString("en-US")} B): ${SITE}${cycleLog.moduleBySha256} · Hub: ${SITE}codecs/cycle-log/ · Format: ${SITE}codecs/cycle-log/format/ · Mapping: ${SITE}codecs/cycle-log/mapping/ · Model: ${SITE}codecs/cycle-log/model.d.ts.txt · Schema: ${SITE}codecs/cycle-log/model.schema.json${optionalCodecLlmsUrls("cycle-log")}`,
+    },
     ...extensions.map((ext) => {
       const m = loadCodecManifest(ext.name);
       const wasmBytes = m?.wasmBytes ?? ext.wasmBytes;
       const minCard = Math.min(...ext.samples.map((s) => s.cardBytes));
       const maxCard = Math.max(...ext.samples.map((s) => s.cardBytes));
       const sampleNames = ext.samples.map((s) => `\`${s.name}\``).join(", ");
-      return `| \`${ext.name}\` | ${formatWasmSize(wasmBytes)} (${wasmBytes.toLocaleString("en-US")} B) | ${minCard.toLocaleString("en-US")}–${maxCard.toLocaleString("en-US")} B | \`${ext.sha256}\` | ${SITE}codecs/${ext.name}/ | ${sampleNames} |`;
+      return {
+        name: ext.name,
+        row: `| \`${ext.name}\` | ${formatWasmSize(wasmBytes)} (${wasmBytes.toLocaleString("en-US")} B) | ${minCard.toLocaleString("en-US")}–${maxCard.toLocaleString("en-US")} B | \`${ext.sha256}\` | ${SITE}codecs/${ext.name}/ | ${sampleNames} |`,
+        bullet: `- **\`${ext.name}\` (${ext.title})** — ${ext.paradigm}. WASM (${formatWasmSize(wasmBytes)}, ${wasmBytes.toLocaleString("en-US")} B): ${SITE}${ext.moduleBySha256} · Hub: ${SITE}codecs/${ext.name}/ · Format: ${SITE}codecs/${ext.name}/format/ · Mapping: ${SITE}codecs/${ext.name}/mapping/ · Model: ${SITE}codecs/${ext.name}/model.d.ts.txt · Schema: ${SITE}codecs/${ext.name}/model.schema.json${optionalCodecLlmsUrls(ext.name)}`,
+      };
     }),
-  ];
-  const bullets = [
-    `- **\`cycle-log\` (Menstrual Cycle & Health Log)** — Canonical adaptive range coder + dominant grids + \`shc2-codec-kit::strpool\` spanning up to 10,000 days. WASM (${formatWasmSize(clWasmBytes)}, ${clWasmBytes.toLocaleString("en-US")} B): ${SITE}${cycleLog.moduleBySha256} · Hub: ${SITE}codecs/cycle-log/ · Format: ${SITE}codecs/cycle-log/format/ · Mapping: ${SITE}codecs/cycle-log/mapping/ · Model: ${SITE}codecs/cycle-log/model.d.ts.txt · Schema: ${SITE}codecs/cycle-log/model.schema.json${optionalCodecLlmsUrls("cycle-log")}`,
-    ...extensions.map((ext) => {
-      const m = loadCodecManifest(ext.name);
-      const wasmBytes = m?.wasmBytes ?? ext.wasmBytes;
-      return `- **\`${ext.name}\` (${ext.title})** — ${ext.paradigm}. WASM (${formatWasmSize(wasmBytes)}, ${wasmBytes.toLocaleString("en-US")} B): ${SITE}${ext.moduleBySha256} · Hub: ${SITE}codecs/${ext.name}/ · Format: ${SITE}codecs/${ext.name}/format/ · Mapping: ${SITE}codecs/${ext.name}/mapping/ · Model: ${SITE}codecs/${ext.name}/model.d.ts.txt · Schema: ${SITE}codecs/${ext.name}/model.schema.json${optionalCodecLlmsUrls(ext.name)}`;
-    }),
-  ];
+  ].sort((a, b) => domainCodecRank(a.name) - domainCodecRank(b.name));
+  const rows = domainItems.map((d) => d.row);
+  const bullets = domainItems.map((d) => d.bullet);
   return `---
 
 ## Hash-Addressed Domain Codecs (${totalDomainCount} Domains, \`0x00 || sha256(wasm)\`)
 
-All ${totalDomainCount} domain codecs — \`cycle-log\` plus ${extensions.length} clinical domains — deploy without central registration, addressed directly by SHA-256 (\`pack({ codec: { sha256 }, input })\`, 33-byte header + 2-byte SHA-256 check). Readers fetch the module from \`${SITE}codecs/sha256/<hex>.wasm\`, verify its SHA-256 digest, and run it in the same sandbox (including \`ips-full\`, embedding 732,411 active concepts across 10 clinical terminologies in a ${ipsSize} zero-import WASM with optional embedded SMART Health Links):
+All ${totalDomainCount} specialty domain codecs — spanning patient summaries and directives, longitudinal logs and physiological waveforms, and specialty clinical passports — deploy without central registration, addressed directly by SHA-256 (\`pack({ codec: { sha256 }, input })\`, 33-byte header + 2-byte SHA-256 check). Readers fetch the module from \`${SITE}codecs/sha256/<hex>.wasm\`, verify its SHA-256 digest, and run it in the same sandbox (for example \`ips-full\`, embedding 732,411 active concepts across 10 clinical terminologies in a ${ipsSize} zero-import WASM with optional embedded SMART Health Links):
 
 | Codec | WASM Size | Card Size Range | SHA-256 | Hub URL | Samples |
 |---|---:|---:|---|---|---|
@@ -219,7 +222,7 @@ function buildAuthAndDemoSection(opts: {
 
 ## Codec ABI, Post-Quantum Auth, Linked Records & Reader Rules
 
-1. **Universal single card-contents contract (\`{ bundle?, shlink? }\`, all 15/15 codecs):** Every codec (\`fhir-generic\` + all 14 domain codecs, including \`cycle-log\`, zero exceptions) accepts and emits ONE exact JSON envelope on both \`shc_encode\` and \`shc_decode\`: \`{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }\` (at least one present; bare top-level \`Bundle\` rejected). For all 14 domain codecs, \`shc_encode(shc_decode(wire)) === wire\` is bit-for-bit idempotent at zero extra QR wire bytes.
+1. **Universal single card-contents contract (\`{ bundle?, shlink? }\`, all codecs):** Every FHIR-speaking codec (\`fhir-generic\` + all 14 specialty domain codecs, alongside UTF-8 JSON payloads in built-in \`raw\`) accepts and emits ONE exact JSON envelope on both \`shc_encode\` and \`shc_decode\`: \`{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }\` (at least one present; bare top-level \`Bundle\` rejected). Canonical closed-profile domain payloads round-trip bit-for-bit idempotently (\`shc_encode(shc_decode(wire)) === wire\`) at zero extra QR wire bytes.
 2. **Mandatory \`shc_info() -> i32\` metadata export:** Returns a 12-byte result record (\`status = 0\`, \`out_len <= 4096\`) with UTF-8 JSON declaring \`abi\`, \`name\`, \`version\`, \`fhirVersion\`, \`bundleType\`, \`canonical\`, \`hasEncode\`, \`maxMemoryPages\`, and optional \`profileHints\` / \`preserveOriginalIds\`.
 3. **Worker isolation & configurable host policy limits (\`src/worker-host.ts\`, \`spec/codec-abi.md\`):**
    - Recommended mobile web viewer defaults: \`2,000 ms\` Worker timeout (\`LIMIT\` on timeout, \`MALFORMED\` on trap), \`64 MiB\` (\`1,024\` pages) linear memory ceiling, \`16 MiB\` max module size (accommodating \`ips-full\` at ${ipsSize}), \`4,096 B\` max QR/link input, \`16 MiB\` max linked-record input, \`32 MiB\` max decoded output, and \`32 MiB\` max SHL inflate cap.
@@ -282,11 +285,13 @@ export function buildLlms(opts: {
   const extCount = extList.length;
   const domainCount = 1 + extCount;
   const totalCodecCount = opts.published.length + domainCount;
-  const extNamesMd = extList.map((e) => `\`${e.name}\``);
-  const extNamesSentence =
-    extNamesMd.length > 1
-      ? `${extNamesMd.slice(0, -1).join(", ")}, and ${extNamesMd.at(-1)}`
-      : (extNamesMd[0] ?? "domain codecs");
+  const allDomainNamesMd = ["cycle-log", ...extList.map((e) => e.name)]
+    .sort((a, b) => domainCodecRank(a) - domainCodecRank(b))
+    .map((n) => `\`${n}\``);
+  const allDomainNamesSentence =
+    allDomainNamesMd.length > 1
+      ? `${allDomainNamesMd.slice(0, -1).join(", ")}, and ${allDomainNamesMd.at(-1)}`
+      : (allDomainNamesMd[0] ?? "domain codecs");
 
   const fgManifest = loadCodecManifest("fhir-generic");
   const clManifest = loadCodecManifest("cycle-log");
@@ -319,10 +324,10 @@ export function buildLlms(opts: {
 
   const fhirGenericArtifactBlock = fhirGeneric
     ? `- **\`fhir-generic\` WASM (registry id \`${fhirGeneric.id}\`, \`${fgHex}\` — universal multi-FHIR-version R4/R4B/R5/R6 + embedded link baseline):** ${SITE}${fhirGeneric.module}
-  - Size: **${fhirGeneric.bytes.toLocaleString("en-US")} bytes** (${formatWasmSize(fhirGeneric.bytes)}${fgManifest ? `, ${formatWasmSize(fgManifest.brotliBytes)} brotli` : ""}, zero imports, zero floats, max ${fgManifest?.declaredMaxMemoryPages ?? 512} pages)
+  - Size: **${fhirGeneric.bytes.toLocaleString("en-US")} bytes** (${formatWasmSize(fhirGeneric.bytes)}${fgManifest ? `, ${formatWasmSize(fgManifest.brotliBytes)} brotli` : ""}, zero imports, max ${fgManifest?.declaredMaxMemoryPages ?? 512} pages)
   - SHA-256: \`${fhirGeneric.sha256}\`
   - Immutable URL by hash: ${SITE}${fhirGeneric.moduleBySha256}
-  - Hub: ${SITE}codecs/fhir-generic/ · Format: ${SITE}codecs/fhir-generic/format/ · Mapping: ${SITE}codecs/fhir-generic/mapping/ · Model: ${SITE}codecs/fhir-generic/model.d.ts.txt · Schema: ${SITE}codecs/fhir-generic/model.schema.json${optionalCodecLlmsUrls("fhir-generic")} · Dictionary: ${SITE}codecs/fhir-generic/fhir112k.dict
+  - Hub: ${SITE}codecs/fhir-generic/ · Format: ${SITE}codecs/fhir-generic/format/ · Mapping: ${SITE}codecs/fhir-generic/mapping/ · Model: ${SITE}codecs/fhir-generic/model.d.ts.txt · Schema: ${SITE}codecs/fhir-generic/model.schema.json${optionalCodecLlmsUrls("fhir-generic")}
   - Interactive browser Compose tool: ${SITE}compose/
 `
     : "";
@@ -339,9 +344,9 @@ export function buildLlms(opts: {
 
   const llms = `# SMART Health Cards Lab (\`lab.smarthealth.cards\`)
 
-> Offline, server-free sharing of clinical FHIR records in a single phone-scannable QR code. The experimental registry publishes **${opts.published.length} registered baseline codec** (with a mandatory \`sha256\` pin in \`registry.json\`) plus **${domainCount} hash-addressed domain codecs** (\`0x00 || sha256(wasm)\`, needing no central registry — **${totalCodecCount} codecs total**):
-> - **\`fhir-generic\` (sole registered codec, registry id \`${fgId}\`, \`${fgHex}\`, \`codecs/${fgId}.wasm\`):** Universal, FHIR-version-agnostic (**R4 / R4B / R5 / R6**) FHIR Bundle + native embedded SMART Health Link baseline using Zstd + a trained 112 KiB multi-version FHIR dictionary (\`fhir112k.dict\`) and default deep \`resource:N\` reference rewriting (\`preserveIds: true\` opt-out). Try it live in [Compose](${SITE}compose/).
-> - **${domainCount} hash-addressed canonical domain codecs (\`${SITE}codecs/sha256/<hex>.wasm\`):** Including **\`cycle-log\`** (longitudinal menstrual-cycle and personal health tracking spanning up to \`10,000\` days / ~27 years, measured at ${clMinCard.toLocaleString("en-US")}–${clMaxCard.toLocaleString("en-US")} B cards expanding to ${fmtBytes(clMinFhir)}–${fmtBytes(clMaxFhir)} of FHIR R4 JSON across ${cycleSamples.length} sample records, \`${clModuleBySha256}\`), plus ${extNamesSentence}.
+> Offline, server-free sharing of clinical FHIR records in a single phone-scannable QR code. The experimental registry publishes **${opts.published.length} registered baseline ${opts.published.length === 1 ? "codec" : "codecs"}** in \`registry.json\` plus **${domainCount} hash-addressed specialty domain codecs** (\`0x00 || sha256(wasm)\`, needing no central registry — **${totalCodecCount} codecs total**):
+> - **Registered baselines (\`raw\` id \`1\`, \`fhir-generic\` id \`${fgId}\` / \`${fgHex}\`, \`codecs/${fgId}.wasm\`):** Built-in \`raw\` (\`0x01\`, 0 B WASM raw-bytes identity pass-through) and \`fhir-generic\` (\`${fgHex}\`), a universal FHIR-version-agnostic (**R4 / R4B / R5 / R6**) FHIR Bundle + embedded SMART Health Link baseline powered by Pure-Spec \`shc2-fhir-engine\` v3 (official HL7 R4/R5 schema + THO 7.5.0 TPK2 + SpecDict-2M + Brotli-11 / LZMA1) and default deep \`resource:N\` reference rewriting (\`preserveIds: true\` opt-out). Try it live in [Compose](${SITE}compose/).
+> - **${domainCount} hash-addressed specialty domain codecs (\`${SITE}codecs/sha256/<hex>.wasm\`):** ${allDomainNamesSentence} — spanning patient summaries and directives, longitudinal logs and physiological waveforms (such as \`cycle-log\`, measured at ${clMinCard.toLocaleString("en-US")}–${clMaxCard.toLocaleString("en-US")} B cards expanding to ${fmtBytes(clMinFhir)}–${fmtBytes(clMaxFhir)} of FHIR R4 JSON across ${cycleSamples.length} sample records), and specialty clinical passports.
 
 **Full bundled specification & authoring guides (for large-context agents):** ${SITE}llms-full.txt
 
@@ -366,14 +371,14 @@ Read these three playbooks **before** designing a new clinical codec, writing \`
 ## Architecture at a Glance
 
 \`\`\`
-Path 1 — Universal Multi-Version FHIR Bundle + Embedded Link (fhir-generic, sole registered codec, id ${fgId}):
+Path 1 — Universal Multi-Version FHIR Bundle + Embedded Link (fhir-generic, registered id ${fgId}):
 [{ "bundle"?: AnyFhirBundle (R4/R4B/R5/R6), "shlink"?: EmbeddedLink }]
     ──► prepareBundle() (default deep resource:N rewrite; preserveIds opt-out)
-    ──► Zstd + 112 KiB FHIR dict (or raw uncompressed flag 0x04 in browser)
+    ──► shc2-fhir-engine v3 (Pure-Spec HL7 schema + TPK2 + SpecDict-2M + Brotli-11 / LZMA1)
     ──► pack({ codec: { id: ${fgId} }, input }) ──► [${fgHex}][payload][2B SHA-256]
     ──► QR / Link ──► codecs/${fgId}.wasm :: shc_decode() ──► { "bundle"?, "shlink"? }
 
-Path 2 — Hash-Addressed Canonical Domain Codec (all 14 domains, 0x00 || sha256(wasm)):
+Path 2 — Hash-Addressed Specialty Domain Codec (all 14 domains, 0x00 || sha256(wasm)):
 [Closed FHIR R4 Bundle (or Open EHR Bundle via fromBundle())]
     ──► { "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }
                                                                │
@@ -399,9 +404,9 @@ Path 2 — Hash-Addressed Canonical Domain Codec (all 14 domains, 0x00 || sha256
 
 Key design guarantees:
 - **Zero server dependency:** Everything after \`#\` stays on-device; decoding runs locally in zero-import WebAssembly inside an isolated Web Worker.
-- **Universal single card-contents contract (15/15 codecs):** Every codec accepts and emits \`{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }\` (bare top-level \`Bundle\` rejected).
-- **Sole registered baseline (\`fhir-generic\`, id \`${fgId}\`):** Compresses arbitrary open FHIR R4/R4B/R5/R6 Bundles and/or embedded links with Zstd + \`fhir112k.dict\` and deep \`resource:N\` reference rewriting (\`canonical: false\`, \`preserveOriginalIds: true\`).
-- **${domainCount} hash-addressed canonical domain codecs (\`0x00 || sha256(wasm)\`):** \`cycle-log\` plus ${extCount} clinical domains require no central registry, enforce closed FSH FHIR R4 profiles directly inside WASM via \`shc2-codec-kit::fhir_bundle\`, round-trip bit-for-bit idempotently at zero extra QR wire bytes, and share the unified **\`shc2-codec-kit::strpool\`** free-text compression layer: a byte-aligned \`\\0\`-delimited sequential string pool with raw UTF-8, static canonical Huffman, and deterministic preset-dictionary RFC 1951 raw DEFLATE (\`spec/codec-kit.md\`).
+- **Universal single card-contents contract:** Every FHIR-speaking codec accepts and emits \`{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }\` (bare top-level \`Bundle\` rejected).
+- **Registered baselines (\`raw\` id \`1\`, \`fhir-generic\` id \`${fgId}\`):** \`raw\` carries arbitrary binary or verbatim UTF-8 JSON with zero WASM; \`fhir-generic\` compresses arbitrary open FHIR R4/R4B/R5/R6 Bundles and/or embedded links with Pure-Spec \`shc2-fhir-engine\` v3 and deep \`resource:N\` reference rewriting (\`canonical: false\`, \`preserveOriginalIds: true\`).
+- **${domainCount} hash-addressed specialty domain codecs (\`0x00 || sha256(wasm)\`):** All ${domainCount} clinical domain codecs deploy without a central registry, enforce closed FSH FHIR R4 profiles inside WASM, and share common \`shc2-codec-kit\` / \`shc2-fhir-engine\` primitives (including \`shc2-codec-kit::strpool\`, a byte-aligned \`\\0\`-delimited string pool with raw UTF-8, static canonical Huffman, and deterministic preset-dictionary RFC 1951 raw DEFLATE, \`spec/codec-kit.md\`).
 - **Unsigned default + composable algorithm-agile auth:** Cards carry no cryptographic signature by default for patient-reported records; optional authentication wrappers (\`0x80 0x00\`) support post-quantum FIPS 204 \`ML-DSA-65\` (\`AUTH_ALG.ML_DSA_65 = 1\`, QR hash lists, inline links/files, and \`BIND_TO_CARD\` linked records) plus classical transitional \`ES384\` (\`AUTH_ALG.ES384 = 4\`, 96 B raw \`r || s\`, ~+134 B offline QR today; rejectable by PQ-only readers via \`allowedAlgs\`), always checked before any codec runs.
 - **Explicit subset marking:** When a sender exports a trimmed subset of a record to fit a QR budget, tag \`Bundle.meta.tag\` with \`http://terminology.hl7.org/CodeSystem/v3-ObservationValue#SUBSETTED\` and never alter or round recorded clinical values.
 
@@ -415,7 +420,7 @@ ${fhirGenericArtifactBlock}- **\`cycle-log\` WASM (hash-addressed \`0x00 || sha2
   - Hub: ${SITE}codecs/cycle-log/ · Format: ${SITE}codecs/cycle-log/format/ · Mapping: ${SITE}codecs/cycle-log/mapping/
 - **Browser / Node / Bun helper library (ES module):** ${SITE}lib/shc2.js
   - Exports: \`bytesToDigits\`, \`digitsToBytes\`, \`cardBytesFromText\`, \`toLinkText\`, \`SCHEME\`, \`pack\`, \`parse\`, \`runCodec\`, \`CodecError\`, \`LIMITS\`, \`encodeQr\`, \`qrToSvg\`, \`fitToBudget\`, \`evaluateBudgetSteps\`, \`measureCardQrVersion\`, \`BUDGET_LOSS_RANK\`
-- **Registry JSON (1 pinned baseline codec, \`fhir-generic\` id \`${fgId}\`):** ${SITE}registry.json
+- **Registry JSON (registered baseline codecs: \`raw\` id \`1\`, \`fhir-generic\` id \`${fgId}\`):** ${SITE}registry.json
 - **Normative Card-Contents Contract for \`cycle-log\` (TypeScript, 1:1 mirror of closed FSH profiles):** ${SITE}codecs/cycle-log/model.d.ts.txt
 - **Derived JSON Schemas (2020-12, all ${totalCodecCount} codecs):** ${SITE}codecs/<name>/model.schema.json (e.g., ${SITE}codecs/cycle-log/model.schema.json, ${SITE}codecs/fhir-generic/model.schema.json)
 - **FHIR CodeSystem:** ${SITE}CodeSystem/cycle-log.json

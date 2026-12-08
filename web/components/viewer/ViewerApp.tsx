@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { writeComposeHandoff } from "../../site/shared/demo-store.ts";
 import { bytesToDigits, digitsToBytes, toLinkText } from "../../../src/transport.ts";
 import { SAMPLE_CARDS, sourceFromLocation } from "../../core/viewer/load.ts";
-import type { RenderContext } from "../../core/viewer/renderers.ts";
+import type { LinkedRecordKpi, RenderContext } from "../../core/viewer/renderers.ts";
 import {
   activeLinkedFile,
   buildComposeHandoff,
@@ -26,6 +26,26 @@ function siteRootUrl(): string {
   return typeof location !== "undefined"
     ? new URL("../", location.href).href.replace(/#.*$/, "")
     : "https://lab.smarthealth.cards/";
+}
+
+export function fileBytesToOpenPayload(bytes: Uint8Array): string {
+  let i = 0;
+  while (i < bytes.length && (bytes[i] === 0x20 || bytes[i] === 0x09 || bytes[i] === 0x0a || bytes[i] === 0x0d)) {
+    i++;
+  }
+  const first = bytes[i];
+  if (first === 0x7b || first === 0x5b || first === 0x73 || first === 0x68) {
+    try {
+      const decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      const trimmed = decoded.trimStart();
+      if (trimmed.startsWith("{") || trimmed.includes("shc2:/")) {
+        return decoded;
+      }
+    } catch {
+      // Binary .shc2 card whose first byte happened to collide with ASCII
+    }
+  }
+  return toLinkText(bytes, "");
 }
 
 export function ViewerApp() {
@@ -53,10 +73,29 @@ export function ViewerApp() {
     const onDrop = async (ev: DragEvent) => {
       ev.preventDefault();
       const f = ev.dataTransfer?.files?.[0];
-      const text = f ? await f.text() : ev.dataTransfer?.getData("text/plain");
+      if (f) {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        if (bytes.length > 0) {
+          const payload = fileBytesToOpenPayload(bytes);
+          const norm = normalizePasteToSource(payload);
+          if (norm.kind === "hash") {
+            location.hash = norm.hash;
+          } else {
+            history.replaceState(null, "", location.pathname + location.search);
+            void viewerStore.getState().loadSource({ kind: "json", text: norm.text }, true);
+          }
+        }
+        return;
+      }
+      const text = ev.dataTransfer?.getData("text/plain");
       if (text) {
-        history.replaceState(null, "", location.pathname + location.search);
-        void viewerStore.getState().loadSource({ kind: "json", text }, true);
+        const norm = normalizePasteToSource(text);
+        if (norm.kind === "hash") {
+          location.hash = norm.hash;
+        } else {
+          history.replaceState(null, "", location.pathname + location.search);
+          void viewerStore.getState().loadSource({ kind: "json", text: norm.text }, true);
+        }
       }
     };
     document.addEventListener("dragover", onDragOver);
@@ -189,18 +228,54 @@ export function ViewerApp() {
       label = "Opened from pasted or dropped FHIR JSON in this browser";
     }
 
+    const fmtRemoteSize = (b: number) =>
+      b >= 10_000 ? `${(b / 1000).toFixed(1)} KB` : `${count.format(b)} B`;
+    const linkedKpi: LinkedRecordKpi | undefined =
+      isRemote && file
+        ? (() => {
+            const codecBit = file.remoteCodecName ? ` · ${file.remoteCodecName}` : "";
+            if (file.trust.loud) {
+              return {
+                sizeLabel: fmtRemoteSize(bundleBytes),
+                detail: `✕ Verification failed${codecBit}`,
+                tone: "alert",
+              };
+            }
+            if (file.trust.kind === "linked-signed-bound" && file.verifiedShc2) {
+              return {
+                sizeLabel: fmtRemoteSize(bundleBytes),
+                detail: `✓ ${file.verifiedShc2.algName} verified${codecBit}`,
+                tone: "ok",
+              };
+            }
+            if (file.trust.kind === "linked-hash-listed-ok") {
+              return {
+                sizeLabel: fmtRemoteSize(bundleBytes),
+                detail: `✓ ${file.hashListAuth?.algName ?? "Hash-list"} verified${codecBit}`,
+                tone: "ok",
+              };
+            }
+            return {
+              sizeLabel: fmtRemoteSize(bundleBytes),
+              detail: `AES-256-GCM decrypted${codecBit}`,
+              tone: "accent",
+            };
+          })()
+        : undefined;
+
     const renderCtx: RenderContext = {
       source,
       bundle: activeBundle,
       text: activeText,
-      codecId: isRemote ? undefined : codecId,
+      codecId: isRemote ? (file?.remoteCodecId ?? undefined) : codecId,
       codecName: isRemote ? undefined : codecName,
-      codecSha256: isRemote ? undefined : codecSha256,
+      codecSha256: isRemote ? file?.remoteCodecSha256 : codecSha256,
       label,
-      hasCard: Boolean(cardRawBytes),
-      cardBytes,
+      hasCard: !isRemote && Boolean(cardRawBytes),
+      cardBytes: isRemote ? undefined : cardBytes,
       bundleBytes,
-      qrVersion: qr?.version ?? null,
+      qrVersion: isRemote ? null : (qr?.version ?? null),
+      linkedKpi,
     };
 
     try {
@@ -331,6 +406,15 @@ export function ViewerApp() {
                       </button>
                     </p>
                   )}
+                  <button
+                    type="button"
+                    className="small"
+                    data-pivot-compose=""
+                    aria-label="Open this record in Card Composer"
+                    onClick={handlePivotCompose}
+                  >
+                    Open in Composer
+                  </button>
                 </div>
               </header>
 
@@ -389,8 +473,34 @@ export function ViewerApp() {
         )}
 
         {viewModel?.kind === "bundle" && active && (() => {
+          const { matches, pluginId } = viewModel.resolution;
+          const genericMatch = matches.find((m) => m.isGeneric);
+          const onGeneric = !genericMatch || pluginId === genericMatch.id;
+          const primaryClinical = matches.find((m) => !m.isGeneric);
+
           const recActions = (
             <>
+              {!onGeneric && genericMatch && (
+                <button
+                  type="button"
+                  className="small"
+                  data-plugin-tab={genericMatch.id}
+                  aria-label="Inspect all FHIR resources"
+                  onClick={() => switchView(genericMatch.id)}
+                >
+                  FHIR Inspector
+                </button>
+              )}
+              {onGeneric && primaryClinical && (
+                <button
+                  type="button"
+                  className="small"
+                  data-plugin-tab={primaryClinical.id}
+                  onClick={() => switchView(primaryClinical.id)}
+                >
+                  ← {primaryClinical.label}
+                </button>
+              )}
               <FhirJsonActions
                 entries={(viewModel.activeBundle.entry ?? []).length}
                 bytes={viewModel.bundleBytes}
@@ -407,10 +517,19 @@ export function ViewerApp() {
                     aria-label="Show QR code"
                     onClick={() => setQrDialogOpen(true)}
                   >
-                    Show QR
+                    {viewModel.isRemote ? "Show Card QR" : "Show QR"}
                   </button>
                 </p>
               )}
+              <button
+                type="button"
+                className="small"
+                data-pivot-compose=""
+                aria-label="Open this record in Card Composer"
+                onClick={handlePivotCompose}
+              >
+                Open in Composer
+              </button>
             </>
           );
 

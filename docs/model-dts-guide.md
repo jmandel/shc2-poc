@@ -2,7 +2,7 @@
 
 Standing: Guidance
 
-Every codec in this repository publishes a normative `codecs/<name>/model.d.ts` file (served directly at `https://lab.smarthealth.cards/codecs/<name>/model.d.ts` and `model.d.ts.txt`). All **15 codecs** (`fhir-generic` plus all 14 domain codecs, including `cycle-log`, zero exceptions) speak one exact JSON card-contents contract on both `shc_encode` and `shc_decode`:
+Every codec in this repository publishes a normative `codecs/<name>/model.d.ts` file (served directly at `https://lab.smarthealth.cards/codecs/<name>/model.d.ts` and `model.d.ts.txt`). All **15 WebAssembly codecs** (`fhir-generic` plus all 14 specialty domain codecs, alongside UTF-8 JSON payloads in built-in `raw`) speak one exact JSON card-contents contract on both `shc_encode` and `shc_decode`:
 
 ```json
 { "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }

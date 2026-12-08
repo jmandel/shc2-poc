@@ -19,6 +19,7 @@ import {
 } from "./CodecsPage.tsx";
 import { DEMO_ISSUER, type DemoIssuerBundle } from "../../site/demo-issuer.ts";
 import type { MeasuredExtensionCodec } from "../../site/extensions.ts";
+import { domainCodecRank } from "../../site/shared/codec-groups.ts";
 import { capacity } from "../../site/shared/qrfit.ts";
 import { qrVersionText } from "../../site/shared/terms.ts";
 import { QrSvg } from "../../components/QrSvg.tsx";
@@ -69,50 +70,102 @@ async function buildUnlistedHashCard(ext: MeasuredExtensionCodec): Promise<{ vie
 }
 
 const ARCH_CSS = `
+.anatomy-hero{align-items:start}
+@media (min-width:56rem){.hero.anatomy-hero{grid-template-columns:18rem minmax(0,1fr);align-items:start}}
+@media (max-width:48rem){.anatomy-hero ol.stages{grid-template-columns:minmax(0,1fr)}}
 .arch-glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:.75rem;margin:1.25rem 0 1.75rem}
 .arch-term{background:var(--surface,#fff);border:1px solid var(--border,#cbd5e1);border-radius:10px;padding:.85rem 1rem;border-top:3px solid #2563eb}
 .arch-term.teal{border-top-color:#0d9488}.arch-term.amber{border-top-color:#d97706}
 .arch-term.purple{border-top-color:#7c3aed}.arch-term.green{border-top-color:#16a34a}.arch-term.rose{border-top-color:#e11d48}
 .arch-term h3{margin:0 0 .3rem;font-size:.95rem}.arch-term p{margin:0;font-size:.86rem;color:var(--muted,#475569);line-height:1.45}
-.arch-panel{background:var(--surface,#fff);border:1px solid var(--border,#cbd5e1);border-radius:12px;padding:1rem;margin:.75rem 0 1.75rem;overflow-x:auto}
-.arch-panel svg{display:block;margin:0 auto;max-width:100%;height:auto}
+.arch-panel{background:var(--surface,#fff);border:1px solid var(--border,#cbd5e1);border-radius:12px;padding:1rem;margin:.75rem 0 1.75rem;overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+.arch-panel.svg-scroll svg,.arch-panel svg{display:block;margin:0 auto;width:100%;min-width:44rem;max-width:none;height:auto}
 `;
 
+interface AnatomySizeBar {
+  key: string;
+  label: string;
+  cardBytes: number;
+  fhirBytes: number;
+  qrL: number | null;
+  isBaseline?: boolean;
+}
+
 /** Inline SVG architecture diagrams embedded in /learn/anatomy/. */
-function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; rows: PersonaRow[] }) {
-  const wasmKB = Math.round(wasmBytes / 1024);
+function ArchitectureDiagramSections({
+  wasmBytes,
+  fhirGenericId,
+  fhirGenericBytes,
+  rows,
+  measurements,
+}: {
+  wasmBytes: number;
+  fhirGenericId: number;
+  fhirGenericBytes: number;
+  rows: PersonaRow[];
+  measurements: ReturnType<typeof loadMeasurements>;
+}) {
+  const cycleWasmLabel = formatWasmSize(wasmBytes);
+  const fgWasmLabel = formatWasmSize(fhirGenericBytes);
   const cap22 = capacity(22, "viewer");
   const cap30 = capacity(30, "viewer");
   const cap40 = capacity(40, "viewer");
 
-  const preferredNames = [
-    "minimal",
-    "copper-iud",
-    "bbt-exclusions-and-fever",
-    "vitals-follow-up",
-    "power-tracker",
-    "med-doses",
-    "own-vocabulary",
-    "bp-twice-daily",
-    "timestamped",
+  const crossDomainSpecs: { codec: CodecName; sample: string; label: string; isBaseline?: boolean }[] = [
+    { codec: "fhir-generic", sample: "childhood-immunizations-2020", label: "fhir-generic · 42 vaccines", isBaseline: true },
+    { codec: "ips-full", sample: "us-polypharmacy-ips", label: "ips-full · emergency IPS" },
+    { codec: "adi-polst", sample: "dnr-comfort-polst", label: "adi-polst · DNR & proxies" },
+    { codec: "cycle-log", sample: "copper-iud", label: "cycle-log · 1-year log" },
+    { codec: "bp-smbp", sample: "stage2-90d", label: "bp-smbp · 90-day BP" },
+    { codec: "oncology-mcode", sample: "nsclc-egfr-targeted", label: "oncology-mcode · NSCLC" },
+    { codec: "dental-chart", sample: "stage3-periodontitis", label: "dental-chart · 32 teeth" },
+    { codec: "ecg-strip", sample: "afib", label: "ecg-strip · 10s ECG" },
+    { codec: "cgm-agp", sample: "libre-14d", label: "cgm-agp · 14-day CGM" },
   ];
-  const chartRows: PersonaRow[] = [];
-  for (const n of preferredNames) {
-    const found = rows.find((r) => r.name === n);
-    if (found) chartRows.push(found);
-  }
-  if (chartRows.length < 4) {
-    for (const r of [...rows].sort((a, b) => a.cardBytes - b.cardBytes)) {
-      if (!chartRows.includes(r)) chartRows.push(r);
-      if (chartRows.length >= 8) break;
+
+  const chartBars: AnatomySizeBar[] = [];
+  for (const spec of crossDomainSpecs) {
+    const ms = measurements.codecs[spec.codec]?.samples ?? [];
+    const found = ms.find((s) => s.name === spec.sample);
+    if (found) {
+      chartBars.push({
+        key: `${spec.codec}/${spec.sample}`,
+        label: spec.label,
+        cardBytes: found.cardBytes,
+        fhirBytes: found.fhirBytes,
+        qrL: found.qrL,
+        isBaseline: spec.isBaseline,
+      });
+    } else if (spec.codec === "cycle-log") {
+      const r = rows.find((x) => x.name === spec.sample);
+      if (r) {
+        chartBars.push({
+          key: `cycle-log/${r.name}`,
+          label: spec.label,
+          cardBytes: r.cardBytes,
+          fhirBytes: r.bundleBytes,
+          qrL: r.qrL,
+        });
+      }
     }
   }
-  chartRows.sort((a, b) => a.cardBytes - b.cardBytes);
+  if (chartBars.length < 4) {
+    for (const r of [...rows].sort((a, b) => a.cardBytes - b.cardBytes).slice(0, 8)) {
+      chartBars.push({
+        key: `cycle-log/${r.name}`,
+        label: r.name,
+        cardBytes: r.cardBytes,
+        fhirBytes: r.bundleBytes,
+        qrL: r.qrL,
+      });
+    }
+  }
+  chartBars.sort((a, b) => a.cardBytes - b.cardBytes);
 
-  const plotX0 = 195;
+  const plotX0 = 215;
   const plotX1 = 790;
   const plotW = plotX1 - plotX0;
-  const maxCardInChart = Math.max(...chartRows.map((r) => r.cardBytes), cap30 + 250);
+  const maxCardInChart = Math.max(...chartBars.map((r) => r.cardBytes), cap30 + 250);
   const axisMax = Math.ceil(maxCardInChart / 250) * 250;
   const scaleX = (b: number) => plotX0 + (Math.min(b, axisMax) / axisMax) * plotW;
 
@@ -120,7 +173,7 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
   const x30 = scaleX(cap30);
   const rowStep = 30;
   const yStart = 58;
-  const yBottom = yStart + chartRows.length * rowStep + 14;
+  const yBottom = yStart + chartBars.length * rowStep + 14;
   const svgH = yBottom + 36;
 
   const gridTicks = [0, 500, 1000, 1500, 2000, 2500].filter((t) => t <= axisMax);
@@ -133,41 +186,38 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
         <h2>Core building blocks</h2>
         <div className="arch-glossary">
           <div className="arch-term">
-            <h3>Closed FHIR card contents</h3>
+            <h3>Universal card-contents envelope</h3>
             <p>
-              Every codec exchanges one JSON envelope — a FHIR Bundle, an optional linked record (<code>shlink</code>),
-              or both — defined 1:1 by closed FHIR R4 <a href="../../codecs/cycle-log/profiles/">FSH profiles</a> and{" "}
-              <a href="../../codecs/cycle-log/model.d.ts.txt">
-                <code>model.d.ts</code>
-              </a>
-              .
+              Every codec exchanges one JSON envelope — <code>{"{ bundle?, shlink? }"}</code> — carrying any open FHIR
+              R4–R6 Bundle (in <code>fhir-generic</code>) or a closed FHIR R4 Bundle defined 1:1 by{" "}
+              <a href="../../profiles/">FSH profiles</a> and <code>model.d.ts</code> (in specialty domain codecs).
             </p>
           </div>
           <div className="arch-term purple">
-            <h3>Codec (FHIR Bundle ↔ bytes)</h3>
+            <h3>Sandboxed WebAssembly codec</h3>
             <p>
-              Packs the FHIR R4 Bundle into compact binary bytes using a sandboxed, {wasmKB} KB Rust WebAssembly module (
-              <a href="../../codecs/cycle-log/format/">
-                <code>cycle-log.wasm</code>
-              </a>
-              ) with no network or file access, and unpacks the identical Bundle on the receiver.
+              Packs the FHIR Bundle into compact binary bytes inside a zero-import WebAssembly module — either
+              registered <a href="../../codecs/fhir-generic/"><code>fhir-generic</code></a> (1-byte ID{" "}
+              <code>0x0{fhirGenericId}</code>, {fgWasmLabel}) or a hash-addressed domain codec (33-byte{" "}
+              <code>0x00 || sha256</code>) — with no network or file access.
             </p>
           </div>
           <div className="arch-term green">
-            <h3>Transport (bytes ↔ QR or URL)</h3>
+            <h3>Framing, auth &amp; QR transport</h3>
             <p>
-              Wraps payload bytes as <code>[codec ref][payload][2B SHA-256 check]</code>, then packs every 7 bytes into
-              17 decimal digits so the QR uses high-density Numeric Mode (98.8% of raw binary capacity).
+              Wraps payload bytes as <code>[optional auth][1B ID or 33B hash][payload][2B SHA-256 check]</code>, then
+              packs every 7 bytes into 17 decimal digits so QR codes use high-density Numeric Mode (98.8% of raw binary
+              capacity).
             </p>
           </div>
           <div className="arch-term rose">
             <h3>
-              Subsetted tag (<code>SUBSETTED</code>)
+              Explicit subsetting &amp; linked charts
             </h3>
             <p>
-              When a sender trims older history to fit a QR target, it tags <code>Bundle.meta.tag</code> with{" "}
-              <code>SUBSETTED</code> so receivers know part of the history was omitted while every included fact stays
-              verbatim.
+              When a sender trims a large record to fit a QR target, it marks <code>Bundle.meta.tag</code> with{" "}
+              <code>SUBSETTED</code> (keeping every included fact verbatim) and can attach an optional{" "}
+              <code>shlink</code> to the full encrypted EHR chart.
             </p>
           </div>
         </div>
@@ -176,11 +226,14 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
       <section id="end-to-end">
         <h2>End-to-end architecture &amp; data flow</h2>
         <p className="prose">
-          A sending app builds a closed FHIR R4 <code>Bundle</code> and passes it to <code>shc_encode()</code> to
-          produce QR bytes. On the receiving phone, the same WebAssembly codec rebuilds the exact FHIR{" "}
-          <code>Bundle</code> locally without contacting a server.
+          A sending app or EHR packages a FHIR <code>Bundle</code> (and optional <code>shlink</code>) into{" "}
+          <code>{"{ bundle?, shlink? }"}</code> and passes it to <code>shc_encode()</code> — using{" "}
+          <code>fhir-generic</code> (<code>1-byte</code> registered ID <code>0x0{fhirGenericId}</code>) for any open
+          FHIR R4–R6 Bundle, or a hash-addressed specialty codec (<code>33-byte</code> <code>0x00 || sha256</code>) for
+          tighter domain compression. On the receiving phone, the reader checks any signature wrapper first, verifies
+          the codec pin or SHA-256 hash, and rebuilds standard FHIR JSON locally without contacting a server.
         </p>
-        <div className="arch-panel">
+        <div className="arch-panel svg-scroll">
           <svg
             viewBox="0 0 1060 360"
             width="1060"
@@ -228,10 +281,10 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
               Sending App / EHR
             </text>
             <text x="103" y="134" textAnchor="middle" fontSize="11" fill="#3b82f6">
-              Builds or projects
+              Any R4–R6 Bundle
             </text>
             <text x="103" y="150" textAnchor="middle" fontSize="10.5" fill="#64748b">
-              closed FHIR R4 Bundle
+              or closed R4 profile
             </text>
 
             <rect x="214" y="68" width="178" height="122" rx="10" fill="#ffffff" stroke="#2563eb" strokeWidth="2.2" />
@@ -239,20 +292,20 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
               CARD CONTENTS
             </text>
             <text x="303" y="109" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="#475569">
-              {"{ bundle, shlink? }"}
+              {"{ bundle?, shlink? }"}
             </text>
             <line x1="230" y1="118" x2="376" y2="118" stroke="#e2e8f0" />
             <text x="303" y="135" textAnchor="middle" fontSize="10.5" fill="#334155">
-              Closed FHIR R4 Bundle
+              Open R4–R6 (fhir-generic)
             </text>
             <text x="303" y="151" textAnchor="middle" fontSize="10.5" fill="#334155">
-              1:1 FSH profiles &amp; model.d.ts
+              or Closed R4 (14 domains)
             </text>
             <text x="303" y="167" textAnchor="middle" fontSize="10.5" fill="#334155">
-              SNOMED CT / LOINC + escapes
+              1:1 FSH profiles &amp; model.d.ts
             </text>
             <text x="303" y="182" textAnchor="middle" fontSize="10.5" fill="#334155">
-              Optional SUBSETTED tag
+              Optional SUBSETTED + shlink
             </text>
 
             <path d="M 178 130 L 212 130" fill="none" stroke="#2563eb" strokeWidth="1.8" markerEnd="url(#arr-blue)" />
@@ -264,21 +317,21 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
             <text x="509" y="130" textAnchor="middle" fontSize="11" fontWeight="600" fill="#5b21b6">
               shc_encode()
             </text>
-            <text x="509" y="148" textAnchor="middle" fontSize="10.5" fill="#334155">
-              Profile check +
+            <text x="509" y="148" textAnchor="middle" fontSize="10" fill="#334155">
+              1B id 0x0{fhirGenericId} (fhir-generic)
             </text>
-            <text x="509" y="162" textAnchor="middle" fontSize="10.5" fill="#334155">
-              domain binary pack
+            <text x="509" y="162" textAnchor="middle" fontSize="10" fill="#334155">
+              or 33B 0x00 || sha256
             </text>
 
             <line x1="392" y1="130" x2="432" y2="130" stroke="#475569" strokeWidth="1.8" markerEnd="url(#arr)" />
 
-            <rect x="480" y="266" width="268" height="62" rx="10" fill="#0f172a" stroke="#0f172a" />
+            <rect x="466" y="266" width="296" height="62" rx="10" fill="#0f172a" stroke="#0f172a" />
             <text x="614" y="290" textAnchor="middle" fontSize="12.5" fontWeight="700" fill="#ffffff">
-              QR CODE  (shc2:/00599451...)
+              QR CODE  (shc2:/...)
             </text>
-            <text x="614" y="308" textAnchor="middle" fontSize="10.5" fill="#94a3b8">
-              [0x00 || 32B sha256] [payload] [2B SHA-256]
+            <text x="614" y="308" textAnchor="middle" fontSize="10.2" fill="#94a3b8">
+              [opt auth] [1B id | 0x00||32B sha256] [payload] [2B check]
             </text>
             <text x="614" y="322" textAnchor="middle" fontSize="10" fill="#38bdf8">
               7 bytes → 17 digits • 98.8% binary density
@@ -302,21 +355,21 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
               1. Verify 2B check &amp; auth
             </text>
             <text x="741" y="185" textAnchor="middle" fontSize="10.5" fill="#334155">
-              2. Audit &amp; run WASM
+              2. Pin / hash &amp; auditWasm
             </text>
             <text x="741" y="200" textAnchor="middle" fontSize="10.5" fill="#334155">
-              3. Canonical bytes only
+              3. Isolated Web Worker
             </text>
             <text x="741" y="214" textAnchor="middle" fontSize="10" fill="#64748b">
-              (0 imports, 0 floats)
+              (0 imports, no network/FS)
             </text>
 
             <rect x="658" y="54" width="166" height="58" rx="10" fill="#ffffff" stroke="#16a34a" strokeWidth="2" />
-            <text x="741" y="76" textAnchor="middle" fontSize="13" fontWeight="700" fill="#15803d">
-              Closed FHIR R4 Bundle
+            <text x="741" y="76" textAnchor="middle" fontSize="12.5" fontWeight="700" fill="#15803d">
+              Standard FHIR Output
             </text>
-            <text x="741" y="96" textAnchor="middle" fontSize="10.5" fill="#334155">
-              {"Identical { bundle, shlink? }"}
+            <text x="741" y="96" textAnchor="middle" fontSize="10.2" fill="#334155">
+              {"R4–R6 or closed R4 { bundle? }"}
             </text>
 
             <line x1="741" y1="130" x2="741" y2="114" stroke="#15803d" strokeWidth="1.8" markerEnd="url(#arr)" />
@@ -326,7 +379,7 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
               Viewer / EHR
             </text>
             <text x="945" y="97" textAnchor="middle" fontSize="10.5" fill="#166534">
-              FHIR-native plugins
+              FHIR-native cards
             </text>
             <text x="945" y="112" textAnchor="middle" fontSize="10.5" fill="#166534">
               Flags SUBSETTED
@@ -339,28 +392,29 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
 
             <rect x="860" y="156" width="170" height="84" rx="8" fill="#ffffff" stroke="#bbf7d0" />
             <text x="945" y="176" textAnchor="middle" fontSize="11" fontWeight="700" fill="#166534">
-              Key Guarantee
+              Key Guarantees
             </text>
             <text x="945" y="193" textAnchor="middle" fontSize="10" fill="#334155">
-              Closed FHIR in,
+              Auth verified before WASM.
             </text>
             <text x="945" y="207" textAnchor="middle" fontSize="10" fill="#334155">
-              identical closed FHIR out.
+              Zero host imports.
             </text>
             <text x="945" y="223" textAnchor="middle" fontSize="10" fill="#334155">
-              Bit-for-bit idempotent.
+              Deterministic FHIR output.
             </text>
           </svg>
         </div>
       </section>
 
       <section id="stages">
-        <h2>Closed FHIR R4 profiles &amp; canonical normalization</h2>
+        <h2>Closed FHIR R4 profiles &amp; canonical normalization (specialty codecs)</h2>
         <p className="prose">
-          Closed FHIR R4 profiles define the exact clinical fields a domain codec supports without loss, guaranteeing
-          that identical clinical facts always produce identical QR bytes.
+          While <code>fhir-generic</code> compresses arbitrary open FHIR R4–R6 Bundles, the 14 specialty domain codecs
+          use closed FHIR R4 profiles defining the exact clinical fields preserved without loss — guaranteeing that
+          identical clinical facts produce identical QR bytes.
         </p>
-        <div className="arch-panel">
+        <div className="arch-panel svg-scroll">
           <svg
             viewBox="0 0 1060 220"
             width="1060"
@@ -439,14 +493,16 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
 
       <section id="inside-codec">
         <h2>
-          Inside <code>cycle-log</code>: outlier-resilient integer coding
+          Case study: outlier-resilient coding inside the <code>copper-iud</code> codec (<code>cycle-log</code>)
         </h2>
         <p className="prose">
-          To fit a full year of daily health logs into one QR code — even when a record has unusual timestamps or
-          outlier readings — <code>cycle-log</code> combines compact integer coding with structural outlier guards that
-          prevent a single unusual entry from blowing up the card size.
+          Each specialty codec exploits the structure of its clinical domain — embedded 732k-concept terminology tables
+          in <code>ips-full</code>, linear-predictive waveform coding in <code>ecg-strip</code>, or arch-symmetric tooth
+          grids in <code>dental-chart</code>. In the <code>copper-iud</code> card traced above, <code>cycle-log</code>{" "}
+          ({cycleWasmLabel} WASM) pairs adaptive range coding with structural outlier guards so one unusual entry never
+          inflates the whole year:
         </p>
-        <div className="arch-panel">
+        <div className="arch-panel svg-scroll">
           <svg
             viewBox="0 0 1060 320"
             width="1060"
@@ -511,13 +567,13 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
             <rect x="540" y="168" width="506" height="138" rx="10" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.5" />
             <rect x="540" y="168" width="6" height="138" rx="3" fill="#d97706" />
             <text x="558" y="192" fontSize="13" fontWeight="700" fill="#b45309">
-              4. 2-Level KT + Shared UTF-8 String Pool + {wasmKB} KB WASM
+              4. 2-Level KT + Shared UTF-8 String Pool ({cycleWasmLabel} WASM)
             </text>
             <text x="558" y="214" fontSize="10.2" fill="#334155">
               • Unified shc2-codec-kit::strpool compresses free-text labels &amp; non-Latin names cleanly.
             </text>
             <text x="558" y="234" fontSize="10.2" fill="#334155">
-              • Zero-import, integer-only Rust WASM ({wasmKB} KB; 0 traps across fuzzing suites).
+              • Zero-import, integer-only Rust WASM ({cycleWasmLabel}; 0 traps across fuzzing suites).
             </text>
             <rect x="558" y="250" width="470" height="40" rx="6" fill="#fffbeb" />
             <text x="572" y="274" fontSize="11.5" fontWeight="700" fill="#b45309">
@@ -528,16 +584,14 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
       </section>
 
       <section id="sizes">
-        <h2>
-          Measured card sizes across <code>cycle-log</code> sample records
-        </h2>
+        <h2>Measured card sizes across clinical codecs</h2>
         <p className="prose">
-          Live build-time card bytes (codec payload + 33-byte hash-addressed codec reference + 2-byte SHA-256 check)
-          across {chartRows.length} representative records out of {rows.length} measured. Vertical dashed lines mark
+          Live build-time card bytes (codec payload + 1-byte registered ID or 33-byte hash-addressed reference + 2-byte
+          SHA-256 check) across {chartBars.length} representative clinical records. Vertical dashed lines mark
           viewer-link QR capacity at comfortable phone scanning (Version 22-L, {num.format(cap22)} B) and stretch
           scanning (Version 30-L, {num.format(cap30)} B; hard Version 40-L ceiling {num.format(cap40)} B).
         </p>
-        <div className="arch-panel">
+        <div className="arch-panel svg-scroll">
           <svg
             viewBox={`0 0 1060 ${svgH}`}
             width="1060"
@@ -545,9 +599,13 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
             xmlns="http://www.w3.org/2000/svg"
             fontFamily="Inter, system-ui, -apple-system, sans-serif"
           >
-            <rect x={plotX0} y="8" width="14" height="12" rx="2" fill="#0d9488" />
+            <rect x={plotX0} y="8" width="14" height="12" rx="2" fill="#2563eb" />
             <text x={plotX0 + 20} y="18" fontSize="11.5" fill="#334155">
-              cycle-log card bytes ({wasmKB} KB hash-addressed WASM, including 35 B framing)
+              Universal baseline (1B ID + 2B check)
+            </text>
+            <rect x={plotX0 + 240} y="8" width="14" height="12" rx="2" fill="#0d9488" />
+            <text x={plotX0 + 260} y="18" fontSize="11.5" fill="#334155">
+              Hash-addressed specialty codecs (33B hash + 2B check)
             </text>
 
             {gridTicks.map((t) => {
@@ -589,20 +647,27 @@ function ArchitectureDiagramSections({ wasmBytes, rows }: { wasmBytes: number; r
             </text>
 
             <text x="16" y="48" fontSize="11" fontWeight="700" fill="#475569">
-              REPRESENTATIVE SAMPLE RECORDS (LIVE MEASURED)
+              REPRESENTATIVE RECORDS (LIVE MEASURED)
             </text>
 
-            {chartRows.map((r, i) => {
+            {chartBars.map((r, i) => {
               const y = yStart + i * rowStep;
               const barW = Math.max(4, scaleX(r.cardBytes) - plotX0);
               const qrLabel = r.qrL != null ? qrVersionText(r.qrL, "L") : "over Version 40-L";
-              const ratio = Math.round(r.bundleBytes / r.cardBytes);
+              const ratio = Math.round(r.fhirBytes / r.cardBytes);
               return (
-                <Fragment key={r.name}>
-                  <text x={plotX0 - 10} y={y + 11} textAnchor="end" fontSize="11.5" fill="#0f172a">
-                    {r.name}
+                <Fragment key={r.key}>
+                  <text x={plotX0 - 10} y={y + 11} textAnchor="end" fontSize="11.2" fill="#0f172a">
+                    {r.label}
                   </text>
-                  <rect x={plotX0} y={y} width={barW.toFixed(1)} height="14" rx="2" fill="#0d9488" />
+                  <rect
+                    x={plotX0}
+                    y={y}
+                    width={barW.toFixed(1)}
+                    height="14"
+                    rx="2"
+                    fill={r.isBaseline ? "#2563eb" : "#0d9488"}
+                  />
                   <text x={(plotX0 + barW + 8).toFixed(1)} y={y + 11} fontSize="10.5" fill="#334155">
                     {num.format(r.cardBytes)} B ({qrLabel}, {num.format(ratio)}× smaller than FHIR)
                   </text>
@@ -695,6 +760,12 @@ export async function learnPages(opts: {
 }): Promise<LearnPagesOutput> {
   const { published, cycleLog, rows, extensions, demo } = opts;
   const fhirGeneric = published.find((c) => c.name === "fhir-generic")!;
+  const measurements = loadMeasurements();
+  const peakRatio = Math.max(
+    ...Object.values(measurements.codecs).flatMap((c) =>
+      c.samples.map((s) => Math.round(s.fhirBytes / s.cardBytes)),
+    ),
+  );
   const hero = rows.find((r) => r.name === "copper-iud") ?? rows[0]!;
   const qr = toViewerQr(hero.firstBytes, { ecLevel: "L", maxVersion: 40 });
   const ratio = Math.round(hero.bundleBytes / hero.cardBytes);
@@ -715,8 +786,8 @@ export async function learnPages(opts: {
           <h1>Learn</h1>
           <p className="lede">
             Illustrated walkthroughs and design notes explaining how a single QR code carries a full clinical record
-            offline, how readers verify issuer trust, how specialized codecs achieve 10×–1,000×+ compression, and why
-            the system is designed this way.
+            offline, how readers verify issuer trust, how specialized codecs achieve 10×–{num.format(peakRatio)}×
+            compression, and why the system is designed this way.
           </p>
         </div>
 
@@ -853,7 +924,7 @@ export async function learnPages(opts: {
 
         <section id="walkthrough">
           <h2>One real card, step by step</h2>
-          <div className="hero" style={{ padding: "var(--space-3) 0 var(--space-4)" }}>
+          <div className="hero anatomy-hero" style={{ padding: "var(--space-3) 0 var(--space-4)" }}>
             <figure className="hero-qr" style={{ margin: 0 }}>
               <div className="qr">
                 <a
@@ -924,7 +995,13 @@ export async function learnPages(opts: {
           </p>
         </section>
 
-        <ArchitectureDiagramSections wasmBytes={cycleLog.bytes} rows={rows} />
+        <ArchitectureDiagramSections
+          wasmBytes={cycleLog.bytes}
+          fhirGenericId={fhirGeneric.id}
+          fhirGenericBytes={fhirGeneric.bytes}
+          rows={rows}
+          measurements={measurements}
+        />
       </>
     ),
   });
@@ -1080,7 +1157,8 @@ export async function learnPages(opts: {
               <code>.well-known/jwks.json</code>
             </a>
             ) — both an <code>ML-DSA-65</code> post-quantum key and an <code>ES384</code> key — verified locally in
-            your browser via WebCrypto or the built-in{" "}
+            your browser via native WebCrypto (for <code>ES384</code>, and <code>ML-DSA-65</code> where supported) or
+            the built-in{" "}
             <a href="../../verify/ml-dsa-65.wasm">
               <code>ml-dsa-65.wasm</code>
             </a>{" "}
@@ -1092,7 +1170,7 @@ export async function learnPages(opts: {
           <div className="card-grid">
             <article className="card-tile card-neu">
               <h3>
-                Unsigned card <span className="treat treat-neu">Neutral</span>
+                <span>Unsigned card</span> <span className="treat treat-neu">Neutral</span>
               </h3>
               <p>
                 Self-reported <code>cycle-log</code> record ({num.format(hero.cardBytes)} B, Version {qr.version}-L). No
@@ -1107,7 +1185,7 @@ export async function learnPages(opts: {
             {hashListedCard && (
               <article className="card-tile card-pos">
                 <h3>
-                  Hash-listed card <span className="treat treat-pos">Positive · PQ</span>
+                  <span>Hash-listed card</span> <span className="treat treat-pos">Positive · PQ</span>
                 </h3>
                 <p>
                   {hashListedCard.title} ({num.format(hashListedCard.cardBytes)} B). Looked up in{" "}
@@ -1124,7 +1202,9 @@ export async function learnPages(opts: {
             {es384QrCard && (
               <article className="card-tile card-pos">
                 <h3>
-                  Inline signed QR (<code>ES384</code>){" "}
+                  <span>
+                    Inline signed QR (<code>ES384</code>)
+                  </span>{" "}
                   <span className="treat treat-caut">Offline QR · Classical</span>
                 </h3>
                 <p>
@@ -1143,7 +1223,7 @@ export async function learnPages(opts: {
             {boundLinkedCard && (
               <article className="card-tile card-pos">
                 <h3>
-                  Summary with linked record <span className="treat treat-pos">Positive · PQ</span>
+                  <span>Summary with linked record</span> <span className="treat treat-pos">Positive · PQ</span>
                 </h3>
                 <p>
                   Elena Martinez’s offline emergency summary ({num.format(boundLinkedCard.cardBytes)} B) with a linked
@@ -1159,7 +1239,7 @@ export async function learnPages(opts: {
             {signedCard && (
               <article className="card-tile card-pos">
                 <h3>
-                  Signed card (file / inline URL) <span className="treat treat-pos">Positive · PQ</span>
+                  <span>Signed card (file / inline URL)</span> <span className="treat treat-pos">Positive · PQ</span>
                 </h3>
                 <p>
                   Oncology IPS carrying an inline 3,309-byte <code>ML-DSA-65</code> signature in an inline{" "}
@@ -1176,7 +1256,7 @@ export async function learnPages(opts: {
             {hashListedLinkCard && (
               <article className="card-tile card-pos">
                 <h3>
-                  Hash-listed link-only card <span className="treat treat-pos">Positive · PQ</span>
+                  <span>Hash-listed link-only card</span> <span className="treat treat-pos">Positive · PQ</span>
                 </h3>
                 <p>
                   Contains no clinical data in the QR itself ({num.format(hashListedLinkCard.cardBytes)} B). The
@@ -1197,7 +1277,7 @@ export async function learnPages(opts: {
             {tamperedSignedHash && (
               <article className="card-tile card-loud">
                 <h3>
-                  1-bit flipped signed card <span className="treat treat-loud">Loud failure</span>
+                  <span>1-bit flipped signed card</span> <span className="treat treat-loud">Loud failure</span>
                 </h3>
                 <p>
                   Valid 2-byte transport check and intact inner record, with 1 bit flipped inside the inline{" "}
@@ -1213,7 +1293,7 @@ export async function learnPages(opts: {
             )}
             <article className="card-tile card-loud">
               <h3>
-                Card missing from issuer’s hash list <span className="treat treat-loud">Loud failure</span>
+                <span>Card missing from issuer’s hash list</span> <span className="treat treat-loud">Loud failure</span>
               </h3>
               <p>
                 Wraps a real <code>{unlistedExt.name}</code> card ({num.format(unlistedHashCard.cardBytes)} B) naming{" "}
@@ -1228,7 +1308,8 @@ export async function learnPages(opts: {
             </article>
             <article className="card-tile card-loud">
               <h3>
-                Truncated card (bad 2-byte check) <span className="treat treat-loud">Outright refusal</span>
+                <span>Truncated card (bad 2-byte check)</span>{" "}
+                <span className="treat treat-loud">Outright refusal</span>
               </h3>
               <p>
                 Drops the last 3 digits from a valid QR card. Fails the 2-byte integrity check: the reader refuses
@@ -1332,26 +1413,28 @@ export async function learnPages(opts: {
   });
 
   /* ---- /learn/codecs/ ---- */
-  const measurements = loadMeasurements();
-  const allCodecNames: CodecName[] = [
-    ...published.map((c) => c.name as CodecName),
+  const domainCodecNames: CodecName[] = [
     cycleLog.name as CodecName,
     ...extensions.map((e) => e.name as CodecName),
+  ].sort((a, b) => domainCodecRank(a) - domainCodecRank(b));
+  const allCodecNames: CodecName[] = [
+    ...published.map((c) => c.name as CodecName),
+    ...domainCodecNames,
   ];
   const totalCodecs = allCodecNames.length;
-  const domainCount = totalCodecs - published.length;
-  const extraDomainCount = extensions.length;
+  const domainCount = domainCodecNames.length;
   const compareRows = allCodecNames.map((name) => {
     const m = loadCodecManifest(name);
     const ms = measurements.codecs[name]?.samples ?? [];
     const minCard = ms.length ? Math.min(...ms.map((s) => s.cardBytes)) : 0;
     const maxCard = ms.length ? Math.max(...ms.map((s) => s.cardBytes)) : 0;
     const maxRatio = ms.length ? Math.max(...ms.map((s) => Math.round(s.ratio))) : 0;
-    const kind = m?.addressing === "registered" ? `Registered (${m.id})` : "Hash-addressed";
+    const isRegistered = m?.addressing === "registered";
+    const kind = isRegistered ? `Registered (${m.id})` : "Hash-addressed";
     return {
       name,
       kind,
-      cls: m?.canonical ? "Canonical domain" : "Universal baseline",
+      cls: isRegistered ? "Universal baseline" : "Specialty domain",
       fhirVersion: m?.fhirVersion ?? "4.0.1",
       wasmSize: m ? formatWasmSize(m.wasmBytes) : "—",
       cardRange: `${num.format(minCard)}–${num.format(maxCard)} B`,
@@ -1362,7 +1445,7 @@ export async function learnPages(opts: {
   const codecs = renderStaticPageHtml({
     title: "How codecs work: SMART Health Cards Lab",
     description:
-      "Universal fhir-generic baseline vs canonical domain codecs, closed FHIR R4 profiles with open escapes, and shared strpool compression.",
+      "Universal fhir-generic baseline vs specialty domain codecs, closed FHIR R4 profiles with open escapes, and shared strpool compression.",
     current: "learn",
     root: "../../",
     mainClass: "docpage",
@@ -1380,9 +1463,9 @@ export async function learnPages(opts: {
           <p className="eyebrow">Walkthrough</p>
           <h1>How codecs work</h1>
           <p className="lede">
-            A codec is a tiny, sandboxed WebAssembly program that packs a FHIR Bundle into compact bytes for a QR code —
-            and unpacks it back into standard FHIR on the reader. The platform pairs registered baseline codecs for any
-            FHIR Bundle with hash-addressed domain codecs tuned for specific clinical records.
+            A codec is a self-contained, sandboxed WebAssembly module that packs a FHIR Bundle into compact bytes for a
+            QR code — and unpacks it back into standard FHIR on the reader. The platform pairs registered baseline
+            codecs for any FHIR Bundle with hash-addressed domain codecs tuned for specific clinical records.
           </p>
         </div>
 
@@ -1398,7 +1481,7 @@ export async function learnPages(opts: {
                 <code>0x01</code>, built-in zero-WASM raw-bytes pass-through for arbitrary binary
                 artifacts or conventional UTF-8 FHIR JSON) and{" "}
                 <code>fhir-generic</code> (<code>0x02</code>, Pure-Spec Tier-1 engine compressing <em>any</em> FHIR
-                R4–R6 Bundle and optional linked record 6× to 12× smaller than plain JSON).
+                R4–R6 Bundle and optional linked record 6× to 27× smaller than minified JSON).
               </p>
               <p className="actions">
                 <a className="button small" href="../../codecs/fhir-generic/">
@@ -1413,15 +1496,16 @@ export async function learnPages(opts: {
               </p>
             </article>
             <article className="door-card">
-              <h3>Hash-addressed canonical domain codecs ({domainCount} domains)</h3>
+              <h3>Hash-addressed specialty domain codecs ({domainCount} domains)</h3>
               <p>
-                All {domainCount} domain codecs — <code>cycle-log</code> plus {extraDomainCount} clinical specialties —
-                deploy permissionlessly by SHA-256 hash. Each maps to closed FHIR R4 profiles (
+                All {domainCount} specialty domain codecs — spanning patient summaries and directives, longitudinal logs
+                and physiological waveforms, and specialty clinical passports — deploy permissionlessly by SHA-256 hash.
+                Each maps to closed FHIR R4 profiles (
                 <a href="../../profiles/">
                   <code>/profiles/</code>
                 </a>
-                ) and uses clinical-domain compression (range coding, waveform prediction, spatial tooth-arch coding, or
-                built-in terminology tables) — shrinking records 40× to 1,000×+ compared to plain FHIR JSON.
+                ) and uses clinical-domain compression (terminology packs, waveform prediction, range coding, or spatial
+                tooth-arch grids) — shrinking records up to {num.format(peakRatio)}× compared to minified FHIR JSON.
               </p>
               <p className="actions">
                 <a className="button small" href="../../codecs/">

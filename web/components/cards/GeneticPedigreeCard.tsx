@@ -364,6 +364,7 @@ export function GeneticPedigreeCard({ ctx, recActions, afterHeader }: ReactCardP
           cardBytes={ctx.cardBytes}
           bundleBytes={ctx.bundleBytes}
           qrVersion={ctx.qrVersion}
+          linkedKpi={ctx.linkedKpi}
         />
       </div>
 

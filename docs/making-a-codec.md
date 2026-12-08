@@ -12,7 +12,7 @@ This playbook walks through the exact six-step workflow used by every codec in t
 
 ### Step 1 — Define Closed FHIR R4 Profiles (`profiles/`) & Mirror Them 1:1 in `model.d.ts`
 
-Start with clinical semantics and closed FHIR R4 profiles, never bit layouts. All 14 domain codecs in this repository (zero exceptions, including `cycle-log`) author machine-verified closed FSH/SUSHI profile suites under `codecs/<name>/profiles/` and mirror those closed `StructureDefinition`s **1:1** in `codecs/<name>/model.d.ts` (following [`docs/model-dts-guide.md`](model-dts-guide.md)) inside the universal card-contents envelope `{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }`:
+Start with clinical semantics and closed FHIR R4 profiles, never bit layouts. All 14 specialty domain codecs in this repository author machine-verified closed FSH/SUSHI profile suites under `codecs/<name>/profiles/` and mirror those closed `StructureDefinition`s **1:1** in `codecs/<name>/model.d.ts` (following [`docs/model-dts-guide.md`](model-dts-guide.md)) inside the universal card-contents envelope `{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }`:
 
 1. **Derive closed FSH profiles from a pinned upstream HL7 IG or base FHIR R4:**
    - Where a mature domain IG exists (8 codecs), derive via `Parent: <UpstreamProfile>` from the real pinned package (never from memory): `hl7.fhir.uv.ips#2.0.1` (`ips-full`), `hl7.fhir.uv.cardx-htn-mng#1.0.0` (`bp-smbp`), `hl7.fhir.uv.cgm#1.0.0` (`cgm-agp`), `hl7.fhir.us.mcode#4.0.0` (`oncology-mcode`), `hl7.fhir.us.insurance-card#1.1.0` (`insurance-card`), `hl7.fhir.us.core#7.0.0` (`cied-implant`), `hl7.fhir.us.pacio-adi#1.0.0` (`adi-polst`), and `hl7.fhir.uv.genomics-reporting#3.0.0` (`pgx-cpic`).

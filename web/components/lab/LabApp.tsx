@@ -36,6 +36,7 @@ import { FhirJsonActions } from "../FhirJsonActions.tsx";
 import { QrSvg } from "../QrSvg.tsx";
 import { CopyLinkBox } from "../ShareCardActions.tsx";
 import { SiteLayout } from "../SiteLayout.tsx";
+import { CycleLogToolNav } from "../explain/CycleLogToolNav.tsx";
 
 function LabControls({
   baseModel,
@@ -706,6 +707,7 @@ export function LabApp() {
           <li aria-current="page">Squeeze lab</li>
         </ol>
       </nav>
+      <CycleLogToolNav active="lab" />
 
       <div id="app">
         {isFatalBootError ? (

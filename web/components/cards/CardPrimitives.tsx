@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { fmtInt } from "../../core/viewer/fhir-helpers.ts";
+import type { LinkedRecordKpi } from "../../core/viewer/renderers.ts";
 
 export function RecordHeader({
   tags,
@@ -37,11 +38,28 @@ export function QrCardKpiTile({
   cardBytes,
   bundleBytes,
   qrVersion,
+  linkedKpi,
 }: {
   cardBytes?: number;
   bundleBytes: number;
   qrVersion: number | null;
+  linkedKpi?: LinkedRecordKpi;
 }) {
+  if (linkedKpi) {
+    const toneClass =
+      linkedKpi.tone === "ok"
+        ? "kpi-ok"
+        : linkedKpi.tone === "alert"
+          ? "kpi-alert"
+          : "kpi-accent";
+    return (
+      <div className={`kpi-tile ${toneClass}`}>
+        <span className="k">Linked record</span>
+        <span className="v">{linkedKpi.sizeLabel}</span>
+        <span className="d">{linkedKpi.detail}</span>
+      </div>
+    );
+  }
   if (cardBytes == null) return null;
   const ratio = cardBytes > 0 ? Math.round(bundleBytes / cardBytes) : null;
   const qrText = qrVersion != null ? `Version ${qrVersion}-L` : "Link form";

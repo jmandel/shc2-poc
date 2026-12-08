@@ -115,17 +115,24 @@ function showResult(digits: string) {
   bindResults(() => showResult(digits));
 }
 
-let version = 22, level: Level = "L", scale = window.innerWidth >= 720 ? 45 : 100;
+let version = 22, level: Level = "L", scale = window.innerWidth >= 896 ? 80 : window.innerWidth >= 720 ? 55 : 100;
 function showCodes() {
   app.innerHTML = `<div class="pagehead"><h1>QR scan test</h1>
 <p class="lede">Find out which QR versions a phone's camera reads.</p>
 <p>Show a code on one screen and scan it with another phone's camera. If the phone opens the link, the page that appears says whether every digit arrived, and keeps the result on that phone. Try larger versions until it stops working, and try shrinking the code to the size of a phone screen. The scanning phone can then copy all its results as text.</p></div>
+<div class="scan-workbench">
+<div class="scan-controls">
 <fieldset><legend>QR version</legend><div class="choices narrow">${VERSIONS.map((v) => `<label><input type="radio" name="v" value="${v}"${v === version ? " checked" : ""}> ${v}</label>`).join("")}</div></fieldset>
 <fieldset><legend>Error correction</legend><div class="choices wide"><label><input type="radio" name="l" value="L"${level === "L" ? " checked" : ""}> L (most data)</label><label><input type="radio" name="l" value="M"${level === "M" ? " checked" : ""}> M (more resilient)</label></div></fieldset>
 <label class="size">Displayed size: <span id="pct">${scale}</span>% of the available width <input id="scale" type="range" min="30" max="100" step="5" value="${scale}"></label>
-<p class="caption" id="caption"></p>
+<p class="note">For a fair test, turn up the display screen's brightness. On a phone, 100% is as large as the code can be. Each QR code encodes its displayed size so the scan result reports it automatically.</p>
+<p class="note">Compare your results against our <a href="../evidence/#scan-density">camera scan-density benchmarks</a>: Version 17–22 at level L is the comfortable phone-to-phone target, tapering around Version 30–33 at level L.</p>
+</div>
+<div class="scan-stage">
 <div class="qr" style="width:${scale}%" role="img" aria-label="Test QR code, Version ${version}, level ${level}"></div>
-<p class="note">For a fair test, turn up the display screen's brightness. On a phone, 100% is as large as the code can be. Each QR code encodes its displayed size so the scan result reports it automatically.</p>` + resultList();
+<p class="caption" id="caption"></p>
+</div>
+</div>` + resultList();
   drawCode();
   for (const input of app.querySelectorAll<HTMLInputElement>("input[name=v]")) input.addEventListener("change", () => { version = Number(input.value); showCodes(); });
   for (const input of app.querySelectorAll<HTMLInputElement>("input[name=l]")) input.addEventListener("change", () => { level = input.value as Level; showCodes(); });

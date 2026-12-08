@@ -676,6 +676,20 @@ describe("ips-full fromBundle processor", () => {
     }
   }, 180_000);
 
+  test("does not misclassify bare single-domain collections (childhood-immunizations-2020) or FHIR R5 summaries as IPS", () => {
+    const childhoodVaccines = loadJson("codecs/fhir-generic/examples/childhood-immunizations-2020.json").bundle;
+    const covidVaccines = loadJson("codecs/fhir-generic/examples/immunization-4doses.json").bundle;
+    const labPanel = loadJson("codecs/fhir-generic/examples/lab-bmp-cbc.json").bundle;
+    const r5Meds = loadJson("codecs/fhir-generic/examples/r5-medication-summary.json").bundle;
+    const ipsWithUrls = loadJson("codecs/fhir-generic/examples/ips-with-urls.json").bundle;
+
+    expect(IPS_FROM_BUNDLE.canProject(childhoodVaccines)).toBe(0);
+    expect(IPS_FROM_BUNDLE.canProject(covidVaccines)).toBe(0);
+    expect(IPS_FROM_BUNDLE.canProject(labPanel)).toBe(0);
+    expect(IPS_FROM_BUNDLE.canProject(r5Meds)).toBe(0);
+    expect(IPS_FROM_BUNDLE.canProject(ipsWithUrls)).toBe(95);
+  });
+
   test("handles messy real-world IPS Bundle: on-hold meds, medicationReference, absent-unknown allergy, narratives, and unmapped resources", async () => {
     const mod = await loadCodecModule("ips-full");
     const messyIpsBundle = {

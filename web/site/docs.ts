@@ -11,7 +11,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, posix, relative } from "node:path";
-import { EXTENSION_SPECS } from "./extensions.ts";
+import { DOMAIN_CODECS_ORDERED } from "./shared/codec-groups.ts";
 import { enhanceCodeBlocks } from "./highlight.ts";
 import { REPO } from "./nav.ts";
 import { esc } from "./shared/html.ts";
@@ -41,8 +41,7 @@ const repo = join(import.meta.dir, "../..");
 const ALL_CODEC_NAMES: readonly string[] = [
   "raw",
   "fhir-generic",
-  "cycle-log",
-  ...EXTENSION_SPECS.map((e) => e.name),
+  ...DOMAIN_CODECS_ORDERED,
 ];
 
 export function docList(): Doc[] {
@@ -346,6 +345,14 @@ export function rel(from: string, to: string): string {
   return r + (frag !== undefined ? "#" + frag : "");
 }
 
+const LEADING_STANDING_HTML_RE =
+  /^\s*(?:<blockquote>\s*<p>\s*(?:<(?:strong|b)>)?Standing:?(?:<\/(?:strong|b)>)?\s*:?[\s\S]*?<\/p>\s*<\/blockquote>|<p>\s*(?:<(?:strong|b)>)?Standing:?(?:<\/(?:strong|b)>)?\s*:?[\s\S]*?<\/p>)\s*/i;
+
+/** Strip a leading `Standing: ...` paragraph or blockquote when the page chrome already displays a standing pill. */
+export function stripLeadingStanding(html: string): string {
+  return html.replace(LEADING_STANDING_HTML_RE, "");
+}
+
 export interface Rendered {
   doc: Doc;
   title: string;
@@ -463,6 +470,9 @@ export function renderDocs(docs: Doc[]): Rendered[] {
     const h1 = heads.find((h) => h.level === 1);
     const title = d.title ?? (h1 ? h1.text : d.label);
     html = html.replace(/<h1 id="[^"]*">[\s\S]*?<\/h1>\s*/, "");
+    if (d.standing) {
+      html = stripLeadingStanding(html);
+    }
     return { doc: d, title, body: html, toc: heads.filter((h) => h.level === 2 || h.level === 3) };
   });
 }

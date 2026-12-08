@@ -769,12 +769,14 @@ export function CardAuthBanner({
   }
 
   if (sourceKind === "shc2") {
+    const baseLabel = auth.label.replace(/\.$/, "");
     return (
       <div className="trust-pill" id="trust-banner">
         <span className="trust-dot" aria-hidden="true" />
         <span>
-          {auth.label}
-          {shlink ? " Open the linked record below to check if the full record is signed." : ""}
+          {shlink
+            ? `${baseLabel}. Open the linked record below to check if the full record is signed.`
+            : auth.label}
         </span>
       </div>
     );

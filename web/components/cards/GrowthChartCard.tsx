@@ -451,6 +451,7 @@ export function GrowthChartCard({ ctx, recActions, afterHeader }: ReactCardProps
           cardBytes={ctx.cardBytes}
           bundleBytes={ctx.bundleBytes}
           qrVersion={ctx.qrVersion}
+          linkedKpi={ctx.linkedKpi}
         />
       </div>
 

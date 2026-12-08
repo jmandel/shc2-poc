@@ -32,6 +32,7 @@ import {
 import type { DemoIssuerBundle } from "../../site/demo-issuer.ts";
 import type { PersonaRow } from "./HomePage.tsx";
 import { capacity, modulesFor, versionFor } from "../../site/shared/qrfit.ts";
+import { CLINICAL_CODEC_GROUPS, domainCodecRank } from "../../site/shared/codec-groups.ts";
 import { qrVersionText, sampleTitle } from "../../site/shared/terms.ts";
 
 const num = new Intl.NumberFormat("en-US");
@@ -62,6 +63,7 @@ interface FlagshipSpec {
 }
 
 const FLAGSHIP_SPECS: FlagshipSpec[] = [
+  /* Universal baseline (Registry ID 2) */
   {
     codec: "fhir-generic",
     sample: "childhood-immunizations-2020",
@@ -73,18 +75,11 @@ const FLAGSHIP_SPECS: FlagshipSpec[] = [
     sample: "r5-medication-summary",
     label: "FHIR R5 medication summary",
   },
+  /* 1. Patient summaries, directives & coverage */
   {
     codec: "ips-full",
     sample: "us-polypharmacy-ips",
     label: "US polypharmacy IPS (Elena Martinez)",
-  },
-  { codec: "cycle-log", sample: "copper-iud", label: "1-year cycle, BBT & mucus log" },
-  { codec: "cycle-log", sample: "power-tracker", label: "Heavy fertility & cycle log" },
-  { codec: "bp-smbp", sample: "stage2-90d", label: "90-day Stage 2 home BP log (180 readings)" },
-  {
-    codec: "cied-implant",
-    sample: "icd-abandoned-lead-mri-unsafe",
-    label: "ICD with abandoned lead (MRI-unsafe)",
   },
   {
     codec: "adi-polst",
@@ -96,34 +91,44 @@ const FLAGSHIP_SPECS: FlagshipSpec[] = [
     sample: "family-ppo-full",
     label: "Family PPO insurance card (15 benefits)",
   },
+  /* 2. Longitudinal logs & physiological waveforms */
+  { codec: "cycle-log", sample: "copper-iud", label: "1-year cycle, BBT & mucus log" },
+  { codec: "cycle-log", sample: "power-tracker", label: "Heavy fertility & cycle log" },
+  { codec: "cgm-agp", sample: "libre-14d", label: "14-day FreeStyle Libre (4,019 readings)" },
+  { codec: "bp-smbp", sample: "stage2-90d", label: "90-day Stage 2 home BP log (180 readings)" },
+  { codec: "ecg-strip", sample: "afib", label: "Atrial fibrillation ECG (10 s, 360 Hz)" },
   {
-    codec: "eye-exam",
-    sample: "poag-glaucoma-3yr",
-    label: "3-year POAG glaucoma exam & glasses Rx",
+    codec: "growth-chart",
+    sample: "full-childhood-0-to-18y",
+    label: "Birth–18 yr pediatric growth curve (30 visits)",
   },
+  /* 3. Specialty clinical passports & genomics */
   {
     codec: "oncology-mcode",
     sample: "nsclc-egfr-targeted",
     label: "Stage IV NSCLC, 5 biomarkers & targeted tx",
   },
   {
-    codec: "growth-chart",
-    sample: "full-childhood-0-to-18y",
-    label: "Birth–18 yr pediatric growth curve (30 visits)",
+    codec: "cied-implant",
+    sample: "icd-abandoned-lead-mri-unsafe",
+    label: "ICD with abandoned lead (MRI-unsafe)",
   },
+  { codec: "pgx-cpic", sample: "high-risk-multi", label: "14-gene CPIC panel (16 alerts)" },
   {
     codec: "genetic-pedigree",
     sample: "lynch-syndrome-4gen",
     label: "4-generation Lynch syndrome pedigree (22 relatives)",
   },
-  { codec: "ecg-strip", sample: "afib", label: "Atrial fibrillation ECG (10 s, 360 Hz)" },
-  { codec: "cgm-agp", sample: "libre-14d", label: "14-day FreeStyle Libre (4,019 readings)" },
+  {
+    codec: "eye-exam",
+    sample: "poag-glaucoma-3yr",
+    label: "3-year POAG glaucoma exam & glasses Rx",
+  },
   {
     codec: "dental-chart",
     sample: "stage3-periodontitis",
     label: "32-tooth periodontal & dental exam",
   },
-  { codec: "pgx-cpic", sample: "high-risk-multi", label: "14-gene CPIC panel (16 alerts)" },
 ];
 
 interface FlagshipRow {
@@ -246,6 +251,7 @@ function CompressionChartSvg({
       viewBox={`0 0 ${W} ${H}`}
       width={W}
       height={H}
+      style={{ minWidth: "660px", width: "100%", height: "auto", display: "block" }}
       role="img"
       aria-label={`Log-scale byte comparison across all ${codecCount} codecs showing SHC2 card bytes, fhir-generic (id: 2) baseline bytes, Raw DEFLATE bytes, and FHIR JSON bytes relative to QR Version 22-L and Version 40-L capacities`}
     >
@@ -264,6 +270,19 @@ function CompressionChartSvg({
         height={yBottom - yTop}
         fill="#F3F6FA"
       />
+      {rows.map((r, i) =>
+        i % 2 === 1 ? (
+          <rect
+            key={`bg-${r.codec}/${r.sample}`}
+            x={0}
+            y={yTop + i * rowH}
+            width={W}
+            height={rowH}
+            fill="#F8FAFC"
+            fillOpacity={0.62}
+          />
+        ) : null,
+      )}
       {ticks.map((v) => {
         const x = xPos(v).toFixed(1);
         return (
@@ -282,6 +301,24 @@ function CompressionChartSvg({
           </Fragment>
         );
       })}
+      <line
+        x1={x22.toFixed(1)}
+        y1={yTop - 4}
+        x2={x22.toFixed(1)}
+        y2={yBottom + 8}
+        stroke="#0E6FB8"
+        strokeWidth={1.5}
+        strokeDasharray="4 3"
+      />
+      <line
+        x1={x40.toFixed(1)}
+        y1={yTop - 4}
+        x2={x40.toFixed(1)}
+        y2={yBottom + 8}
+        stroke="#4B5563"
+        strokeWidth={1.5}
+        strokeDasharray="4 3"
+      />
       {rows.map((r, i) => {
         const yRow = yTop + i * rowH;
         const cy = yRow + rowH / 2;
@@ -298,7 +335,6 @@ function CompressionChartSvg({
 
         return (
           <Fragment key={`${r.codec}/${r.sample}`}>
-            {i % 2 === 1 && <rect x={0} y={yRow} width={W} height={rowH} fill="#F8FAFC" />}
             <text
               x={6}
               y={(cy - 2).toFixed(1)}
@@ -363,6 +399,10 @@ function CompressionChartSvg({
               y={(cy + 3.5).toFixed(1)}
               textAnchor={cardLblAnchor}
               fill="#094D80"
+              stroke="#FFFFFF"
+              strokeWidth={4}
+              strokeLinejoin="round"
+              paintOrder="stroke"
               fontSize="10"
               fontWeight="600"
               fontFamily="JetBrains Mono, monospace"
@@ -383,24 +423,6 @@ function CompressionChartSvg({
           </Fragment>
         );
       })}
-      <line
-        x1={x22.toFixed(1)}
-        y1={yTop - 4}
-        x2={x22.toFixed(1)}
-        y2={yBottom + 8}
-        stroke="#0E6FB8"
-        strokeWidth={1.5}
-        strokeDasharray="4 3"
-      />
-      <line
-        x1={x40.toFixed(1)}
-        y1={yTop - 4}
-        x2={x40.toFixed(1)}
-        y2={yBottom + 8}
-        stroke="#4B5563"
-        strokeWidth={1.5}
-        strokeDasharray="4 3"
-      />
       <line x1={plotX0} y1={yBottom} x2={plotX1} y2={yBottom} stroke="#CBD2D9" strokeWidth={1} />
       <text
         x={6}
@@ -540,6 +562,7 @@ function AuthBudgetSvg({
       viewBox={`0 0 ${W} ${H}`}
       width={W}
       height={H}
+      style={{ minWidth: "640px", width: "100%", height: "auto", display: "block" }}
       role="img"
       aria-label="Horizontal byte-budget comparison of unsigned, post-quantum hash-listed, summary with bound linked record, classical transitional ES384 inline QR, and post-quantum inline ML-DSA-65 signed cards against QR Version 22-L and Version 40-L limits"
     >
@@ -908,15 +931,23 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   } = opts;
 
   const measurements = loadMeasurements();
-  const allCodecNames = [
-    ...published.map((c) => c.name),
-    cycleLog.name,
-    ...extensions.map((e) => e.name),
-  ];
+  const baselineOrder = (name: string): number =>
+    name === "fhir-generic" ? 0 : name === "raw" ? 1 : 2;
+  const orderedPublishedNames = [...published]
+    .sort((a, b) => baselineOrder(a.name) - baselineOrder(b.name) || a.id - b.id)
+    .map((c) => c.name);
+  const orderedDomainNames = [cycleLog.name, ...extensions.map((e) => e.name)].sort(
+    (a, b) => domainCodecRank(a) - domainCodecRank(b) || a.localeCompare(b),
+  );
+  const allCodecNames = [...orderedPublishedNames, ...orderedDomainNames];
 
   /* ---- Live viewer link lookup for every codec sample ---- */
   const viewerHrefFor = (codec: string, sampleName: string): string => {
-    if (codec === "cycle-log") return `../view/#sample=${encodeURIComponent(sampleName)}`;
+    if (codec === "cycle-log") {
+      const clRow = cycleLogRows.find((r) => r.name === sampleName);
+      if (clRow) return `../view/${toLinkText(clRow.firstBytes, "#")}`;
+      return `../view/#sample=${encodeURIComponent(sampleName)}`;
+    }
     if (codec === "fhir-generic") {
       const s = fhirGenericSamples.find((x) => x.name === sampleName);
       if (s) return `../view/${s.linkHash}`;
@@ -1003,7 +1034,11 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
       imports,
       violations: audit.violations.length,
       abi: `CODEC-ABI ${abi}`,
-      canonical: manifest.canonical ? "Canonical" : "Universal",
+      canonical: manifest.canonical
+        ? "Canonical"
+        : manifest.addressing === "registered"
+          ? "Universal"
+          : "Dual-mode",
       sha256: manifest.sha256,
     });
   }
@@ -1329,17 +1364,19 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
           <h2>Compression across all {allCodecNames.length} codecs</h2>
           <p className="prose">
             How much smaller are SMART Health Cards than plain FHIR JSON and standard DEFLATE
-            compression? The chart and table below compare representative records from raw FHIR JSON
-            through raw DEFLATE (SMART Health Cards 1.x style), the universal{" "}
-            <code>fhir-generic</code> baseline, and each specialty domain codec. Every QR version
-            shown assumes a full viewer link at Error Correction Level L.
+            compression? The chart and table below compare representative records from{" "}
+            <strong>minified UTF-8 FHIR JSON</strong> (no pretty-print indentation) through raw
+            DEFLATE (SMART Health Cards 1.x style), the universal <code>fhir-generic</code>{" "}
+            baseline, and each clinical domain codec. Every QR version shown assumes a full viewer
+            link at Error Correction Level L.
           </p>
 
           <figure className="ev-chart">
             <figcaption>
-              Byte sizes on a shared logarithmic scale (<code>100 B</code> to <code>1 MB</code>).
-              The shaded bands mark single-QR viewer-link capacity at Error Correction Level L:
-              Version 22-L ({num.format(cap22)} B) and Version 40-L ({num.format(cap40)} B).
+              Byte sizes on a shared logarithmic scale (<code>100 B</code> to <code>1 MB</code>),
+              ordered by clinical category. The shaded bands mark single-QR viewer-link capacity at
+              Error Correction Level L: Version 22-L ({num.format(cap22)} B) and Version 40-L (
+              {num.format(cap40)} B).
             </figcaption>
             <p className="ev-legend" aria-hidden="true">
               <span className="ev-legend-item">
@@ -1347,7 +1384,13 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                 SHC2 Card
               </span>
               <span className="ev-legend-item">
-                <svg width={11} height={10} viewBox="0 0 11 10" aria-hidden="true">
+                <svg
+                  width={11}
+                  height={10}
+                  viewBox="0 0 11 10"
+                  style={{ width: 11, height: 10, flexShrink: 0 }}
+                  aria-hidden="true"
+                >
                   <polygon
                     points="5.5,1 10.5,9.2 0.5,9.2"
                     fill="#0A7B64"
@@ -1363,7 +1406,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
               </span>
               <span className="ev-legend-item">
                 <i className="ev-square" />
-                FHIR JSON
+                FHIR JSON (minified)
               </span>
               <span className="ev-legend-item">
                 <i className="ev-swatch ev-swatch-22" />≤ Version 22-L
@@ -1373,12 +1416,20 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                 Version 23–40 (L) · stretch / full-page print
               </span>
             </p>
-            <CompressionChartSvg
-              rows={flagshipRows}
-              cap22={cap22}
-              cap40={cap40}
-              codecCount={allCodecNames.length}
-            />
+            <div
+              className="ev-chart-scroll"
+              tabIndex={0}
+              role="region"
+              aria-label="Log-scale compression chart"
+              style={{ overflowX: "auto", maxWidth: "100%", WebkitOverflowScrolling: "touch" }}
+            >
+              <CompressionChartSvg
+                rows={flagshipRows}
+                cap22={cap22}
+                cap40={cap40}
+                codecCount={allCodecNames.length}
+              />
+            </div>
           </figure>
 
           <div
@@ -1524,7 +1575,15 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
               <code>ES384</code> QR, and post-quantum inline <code>ML-DSA-65</code> signed cards on
               one linear byte scale.
             </figcaption>
-            <AuthBudgetSvg data={authBudget} cap22={cap22} cap40={cap40} />
+            <div
+              className="ev-chart-scroll"
+              tabIndex={0}
+              role="region"
+              aria-label="Authentication byte-budget chart"
+              style={{ overflowX: "auto", maxWidth: "100%", WebkitOverflowScrolling: "touch" }}
+            >
+              <AuthBudgetSvg data={authBudget} cap22={cap22} cap40={cap40} />
+            </div>
           </figure>
 
           <div
@@ -2004,15 +2063,33 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
             </table>
           </div>
 
-          <h3>Individual samples by codec</h3>
-          {codecSummaries.map((cs) => {
+          <h3 id="all-samples">Individual samples by codec</h3>
+          {codecSummaries.map((cs, idx) => {
             const isGeneric = cs.name === "fhir-generic";
+            const groupLabel =
+              cs.manifest?.addressing === "registered"
+                ? "Registered baseline codecs"
+                : (CLINICAL_CODEC_GROUPS.find((g) => g.codecs.includes(cs.name))?.label ??
+                  "Domain codecs");
+            const prevCs = idx > 0 ? codecSummaries[idx - 1] : undefined;
+            const prevGroupLabel = prevCs
+              ? prevCs.manifest?.addressing === "registered"
+                ? "Registered baseline codecs"
+                : (CLINICAL_CODEC_GROUPS.find((g) => g.codecs.includes(prevCs.name))?.label ??
+                  "Domain codecs")
+              : null;
             return (
-              <details key={cs.name}>
-                <summary>
-                  <code>{cs.name}</code> — {cs.samples.length} samples ({num.format(cs.minCard)}–
-                  {num.format(cs.maxCard)} B · peak {num.format(cs.maxRatio)}×)
-                </summary>
+              <Fragment key={cs.name}>
+                {groupLabel !== prevGroupLabel && (
+                  <h4 style={{ marginTop: "var(--space-4)", marginBottom: "var(--space-2)" }}>
+                    {groupLabel}
+                  </h4>
+                )}
+                <details>
+                  <summary>
+                    <code>{cs.name}</code> — {cs.samples.length} samples ({num.format(cs.minCard)}–
+                    {num.format(cs.maxCard)} B · peak {num.format(cs.maxRatio)}×)
+                  </summary>
                 <p className="note" style={{ marginBottom: "var(--space-2)" }}>
                   Full wire format, FHIR mapping, and downloadable files:{" "}
                   <a href={`../codecs/${cs.name}/`}>
@@ -2121,7 +2198,8 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                     </tbody>
                   </table>
                 </div>
-              </details>
+                </details>
+              </Fragment>
             );
           })}
           <p className="actions">
@@ -2135,40 +2213,64 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
         </section>
 
         <section id="research">
-          <h2>Dated research notes</h2>
+          <h2>Platform research studies</h2>
           <p className="prose">
-            Empirical studies and prior-art reviews committed under <code>research/</code>, labeled
-            with their verification status.
+            Empirical QR scanning benchmarks and cross-platform interop reviews committed under{" "}
+            <code>research/</code>, labeled with their verification status.
           </p>
           <div className="ev-research-grid">
-            {researchDocs.map((d) => {
-              const fileName = d.src.split("/").pop() ?? "";
-              const info = RESEARCH_SUMMARIES[fileName];
+            {researchDocs
+              .filter((d) => !d.src.endsWith("adversarial-histories-prompt.md"))
+              .map((d) => {
+                const fileName = d.src.split("/").pop() ?? "";
+                const info = RESEARCH_SUMMARIES[fileName];
+                const href = rel("evidence/", d.out);
+                return (
+                  <article key={d.src} className="ev-research-card">
+                    <div>{d.standing && <span className="tag">{d.standing}</span>}</div>
+                    <h3>
+                      <a href={href}>{d.label}</a>
+                    </h3>
+                    {info ? (
+                      <ul>
+                        {info.highlights.map((h) => (
+                          <li key={h}>{h}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>{d.line}</p>
+                    )}
+                    <p className="actions">
+                      <a className="button small" href={href}>
+                        Read full study →
+                      </a>
+                    </p>
+                  </article>
+                );
+              })}
+          </div>
+          {researchDocs
+            .filter((d) => d.src.endsWith("adversarial-histories-prompt.md"))
+            .map((d) => {
               const href = rel("evidence/", d.out);
               return (
-                <article key={d.src} className="ev-research-card">
-                  <div>{d.standing && <span className="tag">{d.standing}</span>}</div>
-                  <h3>
-                    <a href={href}>{d.label}</a>
-                  </h3>
-                  {info ? (
-                    <ul>
-                      {info.highlights.map((h) => (
-                        <li key={h}>{h}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p>{d.line}</p>
-                  )}
-                  <p className="actions">
-                    <a className="button small" href={href}>
-                      Read full note →
+                <details key={d.src} style={{ marginTop: "var(--space-4)" }}>
+                  <summary>
+                    Domain-specific codec case study (<code>cycle-log</code>): {d.label}
+                  </summary>
+                  <p className="prose" style={{ marginTop: "var(--space-2)" }}>
+                    <span className="tag">Domain case study · cycle-log</span>{" "}
+                    {d.standing && <span className="tag">{d.standing}</span>} — Methodology and
+                    generation prompt used during <code>cycle-log</code> development to stress-test
+                    custom vocabularies, irregular logging bursts, and entropy-coding edge cases.{" "}
+                    <a href={href}>Read domain methodology note →</a> ·{" "}
+                    <a href="../codecs/cycle-log/notes/">
+                      <code>cycle-log</code> design notes
                     </a>
                   </p>
-                </article>
+                </details>
               );
             })}
-          </div>
         </section>
 
         <section id="sitemap">

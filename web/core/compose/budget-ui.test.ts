@@ -16,7 +16,7 @@ import {
   selectPrimaryComposition,
   V3_OPEN_WORLD_POCKET_CARDS,
 } from "./pipeline.ts";
-import { DOMAIN_PRESETS, FHIR_GENERIC_WASM_SHA256, GENERIC_PRESETS } from "./presets.ts";
+import { DOMAIN_PRESET_GROUPS, DOMAIN_PRESETS, FHIR_GENERIC_WASM_SHA256, GENERIC_PRESETS } from "./presets.ts";
 import { prepareBundle } from "../../../codecs/fhir-generic/prepare.ts";
 import { pack, parse } from "../../../src/card.ts";
 import { buildBundleRefMap } from "../../../src/from-bundle.ts";
@@ -445,6 +445,28 @@ describe("compose pipeline detectFromBundleMatch", () => {
     // Invalid JSON and non-Bundle objects return null
     expect(detectFromBundleMatch("{not valid json")).toBeNull();
     expect(detectFromBundleMatch(JSON.stringify(ipsPatient))).toBeNull();
+  });
+
+  test("does not trigger false-positive IPS match on default childhood-immunizations-2020 or R5 presets, and groups DOMAIN_PRESETS by clinical categories", () => {
+    const childhoodPreset = GENERIC_PRESETS.find((p) => p.name === "childhood-immunizations-2020")!;
+    const r5Preset = GENERIC_PRESETS.find((p) => p.name === "r5-medication-summary")!;
+    const ipsUrlsPreset = GENERIC_PRESETS.find((p) => p.name === "ips-with-urls")!;
+
+    expect(detectFromBundleMatch(childhoodPreset.rawJson)).toBeNull();
+    expect(detectFromBundleMatch(r5Preset.rawJson)).toBeNull();
+    const ipsMatch = detectFromBundleMatch(ipsUrlsPreset.rawJson);
+    expect(ipsMatch?.kind).toBe("match");
+    if (ipsMatch?.kind === "match") {
+      expect(ipsMatch.processor.codecName).toBe("ips-full");
+      expect(ipsMatch.score).toBe(95);
+    }
+
+    expect(DOMAIN_PRESET_GROUPS.map((g) => g.id)).toEqual([
+      "summaries-directives",
+      "logs-waveforms",
+      "specialty-genomics",
+    ]);
+    expect(DOMAIN_PRESET_GROUPS[0]!.presets[0]!.codecName).toBe("ips-full");
   });
 });
 
