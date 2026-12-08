@@ -12,7 +12,8 @@
     "docs:check": "bun tools/docs-check.ts",
     "schemas:gen": "bun tools/gen-schema.ts --write",
     "schemas:check": "bun tools/gen-schema.ts --check",
-    "profiles:check": "bun tools/check-profiles.ts"
+    "profiles:check": "bun tools/check-profiles.ts",
+    "determinism:check": "bun tools/check-determinism.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

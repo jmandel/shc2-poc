@@ -90,6 +90,12 @@ function parseArgs(argv: string[]): CliConfig {
 // 1. Dynamic Anti-Leakage Scanner Over Repo Codec Fixtures
 // ---------------------------------------------------------------------------
 
+function cmpAscii(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+const PINNED_ZSTD_DICT_ID = "1397244722"; // 0x53484332 ("SHC2") — avoids random dictID
+
 function collectFixtureStrings(): string[] {
   const excluded = new Set<string>();
   const codecsDir = join(REPO_ROOT, "codecs");
@@ -120,10 +126,10 @@ function collectFixtureStrings(): string[] {
     }
   };
 
-  for (const codec of readdirSync(codecsDir)) {
+  for (const codec of readdirSync(codecsDir).sort(cmpAscii)) {
     const exDir = join(codecsDir, codec, "examples");
     if (!existsSync(exDir)) continue;
-    for (const f of readdirSync(exDir)) {
+    for (const f of readdirSync(exDir).sort(cmpAscii)) {
       if (!f.endsWith(".json")) continue;
       try {
         const parsed = JSON.parse(readFileSync(join(exDir, f), "utf8"));
@@ -134,7 +140,7 @@ function collectFixtureStrings(): string[] {
     }
   }
 
-  return Array.from(excluded);
+  return Array.from(excluded).sort(cmpAscii);
 }
 
 function makeLeakChecker(excludedLower: string[]): (candidate: string) => boolean {
@@ -281,7 +287,7 @@ function extractHeldOutFhirStrings(
     for (const dir of scanDirs) {
       const files = readdirSync(dir)
         .filter((f) => f.endsWith(".json") && !f.toLowerCase().includes("ips"))
-        .sort();
+        .sort(cmpAscii);
       for (const f of files) {
         try {
           const data = JSON.parse(readFileSync(join(dir, f), "utf8"));
@@ -481,12 +487,24 @@ function buildDeflateDict(
   const sampleDir = join(workDir, `samples_${tag}`);
   const outDict = join(workDir, `${tag}.zdict`);
   mkdirSync(sampleDir, { recursive: true });
+  const samplePaths: string[] = [];
   for (let i = 0; i < samples.length; i++) {
-    writeFileSync(join(sampleDir, `s${i.toString().padStart(4, "0")}.bin`), samples[i]!);
+    const fp = join(sampleDir, `s${i.toString().padStart(4, "0")}.bin`);
+    writeFileSync(fp, samples[i]!);
+    samplePaths.push(fp);
   }
   execFileSync(
     "zstd",
-    ["--train", "-r", sampleDir, `--maxdict=${targetBytes + 1536}`, "-o", outDict, "-q"],
+    [
+      "--train",
+      "-T1",
+      `--dictID=${PINNED_ZSTD_DICT_ID}`,
+      `--maxdict=${targetBytes + 1536}`,
+      "-o",
+      outDict,
+      "-q",
+      ...samplePaths,
+    ],
     { stdio: "pipe" },
   );
   const full = new Uint8Array(readFileSync(outDict));

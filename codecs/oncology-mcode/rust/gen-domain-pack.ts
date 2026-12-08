@@ -12,7 +12,11 @@ import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 import { encodeTpk2, Tpk2Reader, type Tpk2SystemInput } from "../../../tools/gen-tho-pack.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const OUT_BR = join(HERE, "core", "assets", "oncology-mcode.tpk.br");
+const outFlagIdx = process.argv.indexOf("--out");
+const OUT_BR =
+  outFlagIdx >= 0 && process.argv[outFlagIdx + 1]
+    ? process.argv[outFlagIdx + 1]!
+    : join(HERE, "core", "assets", "oncology-mcode.tpk.br");
 
 const CS_SNOMED = "http://snomed.info/sct";
 const CS_LOINC = "http://loinc.org";

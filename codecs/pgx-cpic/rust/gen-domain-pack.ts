@@ -14,7 +14,11 @@ import { encodeTpk2, Tpk2Reader, type Tpk2SystemInput } from "../../../tools/gen
 import { GENE_SPECS } from "../test-helpers.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const OUT_BR = join(HERE, "core", "assets", "pgx-cpic.tpk.br");
+const outFlagIdx = process.argv.indexOf("--out");
+const OUT_BR =
+  outFlagIdx >= 0 && process.argv[outFlagIdx + 1]
+    ? process.argv[outFlagIdx + 1]!
+    : join(HERE, "core", "assets", "pgx-cpic.tpk.br");
 
 const CS_CPIC_DIP = "https://cpicpgx.org/diplotype";
 const CS_HGNC = "http://www.genenames.org";

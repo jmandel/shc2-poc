@@ -109,11 +109,15 @@ function findFirstExisting(candidates: string[], label: string): string {
   throw new Error(`Could not find ${label}. Checked:\n  - ${candidates.filter(Boolean).join("\n  - ")}`);
 }
 
+function cmpAscii(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function findMatchingFile(dir: string, pattern: RegExp): string {
   if (!dir || !existsSync(dir)) return "";
   const matches = readdirSync(dir)
     .filter((f) => pattern.test(f))
-    .sort()
+    .sort(cmpAscii)
     .reverse();
   return matches[0] ? join(dir, matches[0]) : "";
 }
@@ -317,7 +321,7 @@ function loadTables(cfg: CliConfig): TableInput[] {
   );
   const sctDb = new Database(sctPath, { readonly: true });
   const sctRows = sctDb
-    .query("SELECT code, display FROM concept WHERE active=1 AND display IS NOT NULL AND display != ''")
+    .query("SELECT code, display FROM concept WHERE active=1 AND display IS NOT NULL AND display != '' ORDER BY code, display")
     .all() as { code: string; display: string }[];
   sctDb.close();
   const sctMap = new Map<bigint, Entry>();
@@ -341,7 +345,8 @@ function loadTables(cfg: CliConfig): TableInput[] {
        JOIN property_def p ON p.property_id = l.property_id
        WHERE p.code = 'STATUS' AND l.value = 'ACTIVE'
          AND c.code GLOB '[0-9]*-[0-9]'
-         AND c.display IS NOT NULL AND c.display != ''`,
+         AND c.display IS NOT NULL AND c.display != ''
+       ORDER BY c.code, c.display`,
     )
     .all() as { code: string; display: string }[];
   loincDb.close();
@@ -371,7 +376,8 @@ function loadTables(cfg: CliConfig): TableInput[] {
        WHERE c.active = 1
          AND (sup.value IS NULL OR sup.value = 'N')
          AND c.code GLOB '[0-9]*'
-         AND c.display IS NOT NULL AND c.display != ''`,
+         AND c.display IS NOT NULL AND c.display != ''
+       ORDER BY c.code, c.display`,
     )
     .all() as { code: string; display: string }[];
   rxDb.close();
@@ -488,7 +494,7 @@ function buildDictionaryForEntries(entries: Entry[], maxBytes = 32_768): Buffer 
   const ranked = [...phraseCounts.entries()]
     .map(([s, c]) => ({ s, score: c * (s.length - 2) }))
     .filter((x) => x.score > 40)
-    .sort((a, b) => b.score - a.score || (a.s < b.s ? -1 : 1));
+    .sort((a, b) => b.score - a.score || cmpAscii(a.s, b.s));
 
   const chosen: Buffer[] = [];
   let total = 0;
