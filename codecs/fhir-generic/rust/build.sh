@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds pure-Rust fhir-generic.wasm (CODEC-ABI v0.2: shc_decode + shc_encode + shc_info,
-# zero imports, zero SIMD, 1024-page / 64 MiB bounded memory).
+# zero imports, zero SIMD, host-policy bounded linear memory).
 #
 # v3 Strictly Tier-1 Pure-Spec Generic Core (shc2-fhir-engine):
 # Official HL7 R4/R5 Schema + HL7 Core/THO 7.5.0 + SpecDict-2M + Hybrid-B + Nested Backbone + Act6F-Rng + Brotli-11 / LZMA1(lc=0).

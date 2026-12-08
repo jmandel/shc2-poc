@@ -2,16 +2,18 @@
 
 use shc2_codec_kit::mem::{limit, malformed, unsupported, E};
 
-/// Hard maximum decoded/encoded JSON output size (16 MiB).
-pub const MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
-/// Hard maximum JSON / schema nesting depth.
+/// Default unbounded output limit for library calls (`usize::MAX`; callers/hosts enforce
+/// policy ceilings via `*_with_cap` and runtime/sandbox limits rather than a 16 MiB protocol wall).
+pub const MAX_OUTPUT_BYTES: usize = usize::MAX;
+/// Hard maximum JSON / schema nesting depth (stack safety guard against malformed deep nesting).
 pub const MAX_JSON_DEPTH: usize = 128;
-/// Hard maximum number of items in a single columnarized array / template group.
-pub const MAX_COL_ITEMS: usize = 2_000_000;
-/// Hard maximum number of entries in a decoded FHIR Bundle.
-pub const MAX_BUNDLE_ENTRIES: usize = 250_000;
-/// Hard maximum number of unique strings/entries in a local column dictionary.
-pub const MAX_LOCAL_DICT: usize = 131_072;
+/// Upper sanity bound on items in a single columnarized array / template group (actual allocations
+/// are further bounded by fallible `try_reserve` OOM checks and host memory policy).
+pub const MAX_COL_ITEMS: usize = 64_000_000;
+/// Upper sanity bound on entries in a decoded FHIR Bundle (supports multi-year 100k–1M+ entry bundles).
+pub const MAX_BUNDLE_ENTRIES: usize = 10_000_000;
+/// Upper sanity bound on unique strings/entries in a local column dictionary.
+pub const MAX_LOCAL_DICT: usize = 16_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EngineError {

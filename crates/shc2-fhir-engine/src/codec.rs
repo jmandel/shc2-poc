@@ -16,7 +16,6 @@ use alloc::vec::Vec;
 
 use crate::error::{
     EngineError, Result, MAX_BUNDLE_ENTRIES, MAX_COL_ITEMS, MAX_JSON_DEPTH, MAX_LOCAL_DICT,
-    MAX_OUTPUT_BYTES,
 };
 use crate::hooks::ColumnPredictorHook;
 use crate::io::{
@@ -2695,9 +2694,6 @@ impl<'a> Decoder<'a> {
                 match flg {
                     1 => {
                         let len = self.r_struct.uvar_usize()?;
-                        if len > MAX_OUTPUT_BYTES {
-                            return Err(EngineError::Limit("base64 binary exceeds limit"));
-                        }
                         let raw = self.read_binary_bytes(len)?;
                         Ok(JsonValue::String(encode_base64(raw)?))
                     }

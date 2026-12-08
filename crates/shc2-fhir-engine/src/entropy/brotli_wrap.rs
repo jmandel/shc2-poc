@@ -1,6 +1,8 @@
 //! Pure-Rust Brotli (`brotli 8.0.4`, `#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`)
-//! with preset dictionary support (`SpecDict-2M`, `-q 11 -w 22`) and strict decompression bounds.
+//! with preset dictionary support (`SpecDict-2M`, `-q 11 -w 21`), zero-trap OOM guards,
+//! and caller-bounded decompression/compression caps.
 
+use alloc::rc::Rc;
 use alloc::vec;
 use alloc::vec::Vec;
 use brotli::enc::{BrotliAlloc, BrotliCompressCustomIoCustomDict, BrotliEncoderParams};
@@ -8,11 +10,20 @@ use brotli::{
     Allocator, BrotliDecompressStream, BrotliResult, BrotliState, CustomRead, CustomWrite,
     SliceWrapper, SliceWrapperMut,
 };
+use core::cell::Cell;
 
-use crate::error::{EngineError, Result, MAX_OUTPUT_BYTES};
+use crate::error::{EngineError, Result};
 
-#[derive(Clone, Copy, Default)]
-struct VecAlloc;
+#[derive(Clone, Default)]
+struct VecAlloc {
+    oom: Rc<Cell<bool>>,
+}
+
+impl VecAlloc {
+    fn new(oom: Rc<Cell<bool>>) -> Self {
+        Self { oom }
+    }
+}
 
 struct VecMem<T>(Vec<T>);
 
@@ -41,6 +52,8 @@ impl<T: Default + Clone> Allocator<T> for VecAlloc {
         let mut v = Vec::new();
         if v.try_reserve_exact(len).is_ok() {
             v.resize(len, T::default());
+        } else {
+            self.oom.set(true);
         }
         VecMem(v)
     }
@@ -83,7 +96,7 @@ impl CustomWrite<EngineError> for BoundedVecWriter {
             .checked_add(data.len())
             .ok_or(EngineError::Limit("compressed output size overflow"))?;
         if new_len > self.max {
-            return Err(EngineError::Limit("compressed output exceeds 16 MiB limit"));
+            return Err(EngineError::Limit("compressed output exceeds caller cap"));
         }
         self.buf
             .try_reserve(data.len())
@@ -97,34 +110,65 @@ impl CustomWrite<EngineError> for BoundedVecWriter {
     }
 }
 
+/// Estimate peak temporary working-set RAM required by `brotli 8.0.4` for `(quality, lgwin, raw_len)`
+/// and perform a fallible pre-flight `try_reserve_exact` probe so low-memory hosts return
+/// `EngineError::Limit` cleanly BEFORE entering `brotli-8.0.4` (0 WASM traps on OOM).
+fn preflight_brotli_ram(quality: i32, lgwin: i32, raw_len: usize) -> Result<()> {
+    let win = 1usize.checked_shl(lgwin as u32).unwrap_or(usize::MAX);
+    let ring = win.saturating_add(256 * 1024);
+    let hasher = if quality >= 10 {
+        win.saturating_mul(8).saturating_add(512 * 1024)
+    } else if quality >= 6 {
+        33 * 1024 * 1024
+    } else if quality == 5 {
+        2 * 1024 * 1024
+    } else {
+        1024 * 1024
+    };
+    let zopfli = if quality >= 10 {
+        raw_len.saturating_mul(24).min(8 * 1024 * 1024)
+    } else {
+        512 * 1024
+    };
+    let est = ring
+        .saturating_add(hasher)
+        .saturating_add(zopfli)
+        .saturating_add(512 * 1024);
+    let mut probe = Vec::<u8>::new();
+    probe
+        .try_reserve_exact(est)
+        .map_err(|_| EngineError::Limit("insufficient memory for brotli compressor"))?;
+    drop(probe);
+    Ok(())
+}
+
 /// Compress `raw` using pure-Rust Brotli with optional raw preset dictionary (`dict`),
 /// `-q 11` (Zopfli HQ) and `-w 21` (2 MiB window: covers `2,097,136` of `2,097,152` B of
-/// `SpecDict-2M` while halving H10 forest RAM from 32 MiB to 16 MiB so 400 KB–3 MB bundles
-/// stay comfortably inside 64 MiB WASM linear memory).
+/// `SpecDict-2M` while halving H10 forest RAM from 32 MiB to 16 MiB).
 ///
-/// For giant raw inputs (`> 512 KiB`) uses `quality = 4` to keep WASM memory and latency bounded.
+/// For giant raw inputs (`> 512 KiB`) uses `quality = 4` to keep memory and latency low.
 pub fn brotli_compress_with_dict(raw: &[u8], dict: &[u8]) -> Result<Vec<u8>> {
     brotli_compress_with_dict_lgwin(raw, dict, 21)
 }
 
-/// Same as `brotli_compress_with_dict` with an explicit maximum `lgwin` cap (e.g. `21` on
-/// multi-megabyte inputs to save 18 MiB of H10 forest RAM while keeping >99% of `SpecDict-2M`).
+/// Same as `brotli_compress_with_dict` with an explicit maximum `lgwin` cap.
 pub fn brotli_compress_with_dict_lgwin(
     raw: &[u8],
     dict: &[u8],
     max_lgwin: i32,
 ) -> Result<Vec<u8>> {
-    brotli_compress_ex(
+    brotli_compress_ex_with_cap(
         raw,
         dict,
         if raw.len() <= 512 * 1024 { 11 } else { 4 },
         max_lgwin,
+        usize::MAX,
     )
 }
 
 /// Fast Brotli compression helper (e.g. for scoring predictor candidates inside `predictors.rs`).
 pub fn brotli_compress_fast(raw: &[u8], quality: i32) -> Result<Vec<u8>> {
-    brotli_compress_ex(raw, &[], quality, 18)
+    brotli_compress_ex_with_cap(raw, &[], quality, 18, usize::MAX)
 }
 
 /// Compress `raw` with explicit `quality` and `max_lgwin`.
@@ -134,26 +178,39 @@ pub fn brotli_compress_ex(
     quality: i32,
     max_lgwin: i32,
 ) -> Result<Vec<u8>> {
+    brotli_compress_ex_with_cap(raw, dict, quality, max_lgwin, usize::MAX)
+}
+
+/// Compress `raw` with explicit `quality`, `max_lgwin`, and `max_out` caller cap.
+pub fn brotli_compress_ex_with_cap(
+    raw: &[u8],
+    dict: &[u8],
+    quality: i32,
+    max_lgwin: i32,
+    max_out: usize,
+) -> Result<Vec<u8>> {
     let mut params = BrotliEncoderParams::default();
     params.quality = quality;
     params.size_hint = raw.len();
 
     let need = dict.len().saturating_add(raw.len()).saturating_add(16);
-    // For quality >= 10 with a 2 MiB dict, lgwin = 22 holds the full 2 MiB dict + up to 2 MiB input.
-    // When no dict is supplied, pick the smallest lgwin >= 16 covering the input.
     let mut lgwin = if dict.is_empty() { 16i32 } else { 18i32 };
     while lgwin < max_lgwin && (1usize << (lgwin as u32)) < need {
         lgwin += 1;
     }
     params.lgwin = lgwin;
 
+    preflight_brotli_ram(quality, lgwin, raw.len())?;
+
     let mut reader = SliceReader { src: raw, pos: 0 };
     let mut writer = BoundedVecWriter {
         buf: Vec::new(),
-        max: MAX_OUTPUT_BYTES,
+        max: max_out,
     };
     let mut in_buf = vec![0u8; 16_384];
     let mut out_buf = vec![0u8; 16_384];
+    let oom = Rc::new(Cell::new(false));
+    let alloc = VecAlloc::new(Rc::clone(&oom));
     let mut noop_cb = |_: &mut brotli::interface::PredictionModeContextMap<
         brotli::InputReferenceMut,
     >,
@@ -167,11 +224,14 @@ pub fn brotli_compress_ex(
         &mut in_buf,
         &mut out_buf,
         &params,
-        VecAlloc,
+        alloc,
         &mut noop_cb,
         dict,
         EngineError::Malformed("unexpected EOF during brotli compression"),
     )?;
+    if oom.get() {
+        return Err(EngineError::Limit("out of memory in brotli compressor"));
+    }
     Ok(writer.buf)
 }
 
@@ -186,10 +246,21 @@ pub fn brotli_decompress_with_dict(src: &[u8], dict: &[u8], max_out: usize) -> R
         dict_vec.extend_from_slice(dict);
     }
 
+    // Pre-flight probe for Brotli decoder ringbuffer (~4 MiB max for standard RFC 7932 lgwin <= 22)
+    {
+        let mut probe = Vec::<u8>::new();
+        let probe_sz = if dict.is_empty() { 512 * 1024 } else { 4 * 1024 * 1024 };
+        probe
+            .try_reserve_exact(probe_sz)
+            .map_err(|_| EngineError::Limit("insufficient memory for brotli decompressor"))?;
+        drop(probe);
+    }
+
+    let oom = Rc::new(Cell::new(false));
     let mut state = BrotliState::new_with_custom_dictionary(
-        VecAlloc,
-        VecAlloc,
-        VecAlloc,
+        VecAlloc::new(Rc::clone(&oom)),
+        VecAlloc::new(Rc::clone(&oom)),
+        VecAlloc::new(Rc::clone(&oom)),
         VecMem(dict_vec),
     );
 
@@ -212,6 +283,9 @@ pub fn brotli_decompress_with_dict(src: &[u8], dict: &[u8], max_out: usize) -> R
             &mut total_out,
             &mut state,
         );
+        if oom.get() {
+            return Err(EngineError::Limit("out of memory in brotli decompressor"));
+        }
 
         if output_offset > 0 {
             let new_len = out
@@ -244,8 +318,8 @@ pub fn brotli_decompress_with_dict(src: &[u8], dict: &[u8], max_out: usize) -> R
     }
 }
 
-/// Decompress an embedded Brotli-11 asset (e.g. `fhir-schema.bin.br`, `tho-7.5.0.tpk.br`, `spec-dict-2m.br`).
+/// Decompress an embedded Brotli-11 asset (e.g. `fhir-schema.bin.br`, `tho-7.5.0.tpk.br`,
+/// `spec-dict-2m.br`, or Tier-2 terminology packs of arbitrary size).
 pub fn decompress_asset_br(br_bytes: &[u8]) -> Result<Vec<u8>> {
-    // Tier-2 SNOMED pack is ~16.8 MiB uncompressed; allow up to 32 MiB for asset decompression.
-    brotli_decompress_with_dict(br_bytes, &[], 32 * 1024 * 1024)
+    brotli_decompress_with_dict(br_bytes, &[], usize::MAX)
 }

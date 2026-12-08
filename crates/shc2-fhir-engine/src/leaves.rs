@@ -4,7 +4,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::error::{EngineError, Result, MAX_OUTPUT_BYTES};
+use crate::error::{EngineError, Result};
 use crate::io::{ByteReader, ByteWriter};
 use crate::json::{is_valid_json_number, JsonValue};
 use crate::predictors::push_u64;
@@ -935,9 +935,6 @@ pub fn encode_base64(raw: &[u8]) -> Result<String> {
         .div_ceil(3)
         .checked_mul(4)
         .ok_or(EngineError::Limit("base64 length overflow"))?;
-    if out_len > MAX_OUTPUT_BYTES {
-        return Err(EngineError::Limit("base64 string exceeds 16 MiB limit"));
-    }
     let mut out = Vec::new();
     out.try_reserve_exact(out_len)
         .map_err(|_| EngineError::Limit("out of memory encoding base64"))?;

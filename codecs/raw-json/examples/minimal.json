@@ -1,0 +1,24 @@
+{
+  "bundle": {
+    "resourceType": "Bundle",
+    "type": "collection",
+    "entry": [
+      {
+        "fullUrl": "https://ehr.example.org/fhir/Patient/pat-1",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "pat-1",
+          "name": [
+            {
+              "family": "Rivera",
+              "given": [
+                "Elena"
+              ]
+            }
+          ],
+          "birthDate": "1988-04-12"
+        }
+      }
+    ]
+  }
+}

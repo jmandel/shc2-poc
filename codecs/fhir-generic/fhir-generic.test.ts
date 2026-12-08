@@ -63,10 +63,11 @@ function loadExample(name: string): any {
 }
 
 describe("fhir-generic v3 WASM ABI v0.2 & security audit", () => {
-  test("passes auditWasm with 0 violations, 0 imports, 0 SIMD, <= 1024 max memory pages", async () => {
+  test("passes auditWasm with 0 violations, 0 imports, 0 SIMD, no hardcoded static memory wall", async () => {
     const audit = auditWasm(wasmBytes, { mode: "codec" });
     expect(audit.violations).toEqual([]);
-    expect(audit.memoryMaxPages).toBe(1024);
+    expect(audit.memoryMaxPages).toBeUndefined();
+    expect(auditWasm(wasmBytes, { mode: "codec", maxMemoryPages: 1024 }).violations).toEqual([]);
 
     const mod = await WebAssembly.compile(wasmBytes);
     expect(WebAssembly.Module.imports(mod)).toEqual([]);
@@ -94,7 +95,6 @@ describe("fhir-generic v3 WASM ABI v0.2 & security audit", () => {
       bundleType: "any",
       canonical: false,
       preserveOriginalIds: true,
-      maxMemoryPages: 1024,
       hasEncode: true,
     });
   });
@@ -362,7 +362,7 @@ describe("fhir-generic v3 6 showcase examples: Tier-1 Schema + SpecDict-2M + Bro
         }
       }
 
-      const card = pack({ codec: { id: 1 }, input: encDefaultPayload });
+      const card = pack({ codec: { id: 2 }, input: encDefaultPayload });
       const qr = toQr(card, { ecLevel: "L" });
       const rawBasis = isShlinkOnly ? example : example.bundle;
       const rawJsonBytes = te.encode(JSON.stringify(rawBasis)).length;
@@ -663,7 +663,7 @@ describe("WASM shc_encode -> shc_decode (v3 Tier-1 Schema + SpecDict-2M + Brotli
       if (c.expectAct6f) {
         expect((flags & FLAG_HAS_ACT6F) !== 0).toBe(true);
       }
-      const card = pack({ codec: { id: 1 }, input: enc.bytes });
+      const card = pack({ codec: { id: 2 }, input: enc.bytes });
       expect(card.length).toBeLessThanOrEqual(c.maxCardBytes);
 
       const dec = await runCodec(wasmBytes, enc.bytes, { maxInputBytes: 65536 });
@@ -804,4 +804,54 @@ describe("WASM shc_encode -> shc_decode (v3 Tier-1 Schema + SpecDict-2M + Brotli
     const deepRes = await callCodecExport(wasmMod, "shc_encode", deep);
     expect(deepRes.status).toBe(3); // LIMIT
   });
+
+  test("scale stress: encodes and decodes a >5 MB longitudinal FHIR Bundle inside WASM losslessly with 0 traps", async () => {
+    const entries: any[] = [
+      {
+        fullUrl: "resource:0",
+        resource: {
+          resourceType: "Patient",
+          name: [{ family: "Longitudinal", given: ["WasmScale"] }],
+          birthDate: "1982-09-14",
+        },
+      },
+    ];
+    for (let i = 1; i <= 15_000; i++) {
+      entries.push({
+        fullUrl: `resource:${i}`,
+        resource: {
+          resourceType: "Observation",
+          status: "final",
+          code: {
+            coding: [
+              {
+                system: "http://loinc.org",
+                code: "2339-0",
+                display: "Glucose [Mass/volume] in Blood",
+              },
+            ],
+          },
+          subject: { reference: "resource:0" },
+          effectiveDateTime: `2025-01-${String(1 + (i % 28)).padStart(2, "0")}T08:00:00Z`,
+          valueQuantity: { value: 80 + (i % 100), unit: "mg/dL", system: "http://unitsofmeasure.org", code: "mg/dL" },
+        },
+      });
+    }
+    const envJson = JSON.stringify({ bundle: { resourceType: "Bundle", type: "collection", entry: entries } });
+    expect(envJson.length).toBeGreaterThan(5 * 1024 * 1024);
+
+    const enc = await encodeCodec(wasmMod, envJson);
+    expect(enc.bytes.length).toBeLessThan(envJson.length / 20);
+
+    const dec = await runCodec(wasmBytes, enc.bytes, {
+      maxInputBytes: Infinity,
+      maxOutputBytes: Infinity,
+      maxMemoryPages: Infinity,
+      maxMemoryBytes: Infinity,
+    });
+    expect(dec.text).toBe(envJson);
+    console.log(
+      `[fhir-generic >5MB WASM scale] raw=${envJson.length} B -> wire=${enc.bytes.length} B (${(envJson.length / enc.bytes.length).toFixed(1)}x, flags=0x${enc.bytes[0]!.toString(16)}) encMs=${enc.milliseconds.toFixed(0)} decMs=${dec.milliseconds.toFixed(0)}`,
+    );
+  }, 60_000);
 });

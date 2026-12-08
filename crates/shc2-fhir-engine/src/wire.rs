@@ -21,13 +21,17 @@ use shc2_codec_kit::shlink::{
 
 use crate::codec::{decode_schema_bundle, encode_schema_bundle, SchemaCodecOptions, UriTable};
 use crate::entropy::brotli_wrap::{
-    brotli_compress_with_dict_lgwin, brotli_decompress_with_dict, decompress_asset_br,
+    brotli_compress_ex_with_cap, brotli_compress_with_dict_lgwin, brotli_decompress_with_dict,
+    decompress_asset_br,
 };
 use crate::entropy::lzma1_wrap::{lzma1_decompress_with_dict, LzmaDictIndex};
-use crate::error::{EngineError, Result, MAX_OUTPUT_BYTES};
+use crate::error::{EngineError, Result};
 use crate::hooks::EngineConfig;
 use crate::io::{ByteReader, ByteWriter};
-use crate::json::{minify_validated_json, parse_json, validate_bundle_value, JsonValue};
+use crate::json::{
+    extract_envelope_slices_streaming, minify_validated_json, parse_json,
+    validate_bundle_json_streaming, validate_bundle_value, JsonValue,
+};
 use crate::schema::{FhirSchema, SchemaVer};
 use crate::tpk2::{Tpk2Chain, Tpk2Pack};
 
@@ -152,17 +156,99 @@ fn build_terminology_and_uris<'a>(
     Ok((chain, uri_table))
 }
 
+/// Threshold above which `encode_card_envelope_with_cap` switches to the zero-AST streaming
+/// single-pass fast path (`Brotli q=4 + SpecDict-2M` vs `Raw`) when no `InvariantHook` is set.
+/// Keeps all QR-scale bundles (including 4,000-entry 14-day CGM at ~2.75 MiB) on the full
+/// schema/LZMA1/Act6F `encode_best()` path while letting 5–50+ MiB SHLink bundles encode fast
+/// in low RAM.
+const LARGE_STREAMING_THRESHOLD_BYTES: usize = 4 * 1024 * 1024;
+
 /// Encode a validated card-contents envelope `{ bundle?, shlink? }` JSON byte slice using
-/// `encode_best()` deterministic smallest-candidate selection!
+/// `encode_best()` deterministic smallest-candidate selection (unbounded caller cap).
 pub fn encode_card_envelope<M: Mem>(
     m: &mut M,
     assets: &Tier1Assets,
     cfg: &EngineConfig<'_>,
     inp: &[u8],
 ) -> Result<Vec<u8>> {
-    if inp.len() > MAX_OUTPUT_BYTES {
-        return Err(EngineError::Limit("input exceeds 16 MiB limit"));
+    encode_card_envelope_with_cap(m, assets, cfg, inp, usize::MAX)
+}
+
+/// Encode a validated card-contents envelope `{ bundle?, shlink? }` JSON byte slice bounded by
+/// caller-supplied `out_cap` (pass `usize::MAX` for unbounded host-policy mode).
+pub fn encode_card_envelope_with_cap<M: Mem>(
+    m: &mut M,
+    assets: &Tier1Assets,
+    cfg: &EngineConfig<'_>,
+    inp: &[u8],
+    out_cap: usize,
+) -> Result<Vec<u8>> {
+    // Fast zero-AST streaming path for multi-megabyte SHLink-scale inputs (> 4 MiB JSON) when
+    // no Hook 1 InvariantHook is configured: skips building a JsonValue AST and skips Zopfli q=11
+    // / optimal-parse LZMA1, running single-pass Brotli q=4 (+ SpecDict-2M) vs Raw!
+    if inp.len() > LARGE_STREAMING_THRESHOLD_BYTES && cfg.invariant_hook.is_none() {
+        let (bundle_slice, shlink_slice) = extract_envelope_slices_streaming(inp)?;
+
+        let mut shlink_wire: Vec<u8> = Vec::new();
+        let has_shlink = if let Some(sv_raw) = shlink_slice {
+            let sv_bytes = minify_validated_json(sv_raw)?;
+            let mut pool = Buf::new(m, 256)?;
+            let mut jr = JsonReader::new(&sv_bytes);
+            let shl = parse_shlink_json(&mut jr, m, &mut pool)?;
+            let mut bw = BitWriter::new(m, 1024)?;
+            encode_shlink(&mut bw, &pool, &shl)?;
+            shlink_wire.extend_from_slice(bw.finish());
+            true
+        } else {
+            false
+        };
+
+        let Some(b_raw) = bundle_slice else {
+            let total = 1usize
+                .checked_add(shlink_wire.len())
+                .ok_or(EngineError::Limit("encoded payload size overflow"))?;
+            if total > out_cap {
+                return Err(EngineError::Limit("encoded payload exceeds caller cap"));
+            }
+            let mut out = Vec::new();
+            out.try_reserve_exact(total)
+                .map_err(|_| EngineError::Limit("out of memory assembling output"))?;
+            out.push(FLAG_HAS_SHLINK);
+            out.extend_from_slice(&shlink_wire);
+            return Ok(out);
+        };
+
+        validate_bundle_json_streaming(b_raw)?;
+        let raw_min = minify_validated_json(b_raw)?;
+        let dict: &[u8] = match cfg.custom_dict {
+            Some(d) => d,
+            None => assets.spec_dict_2m()?,
+        };
+        let mut bundle_flags = FLAG_ENTROPY_RAW;
+        let mut bundle_wire = raw_min;
+        if let Ok(br4) = brotli_compress_ex_with_cap(&bundle_wire, dict, 4, 21, out_cap) {
+            if br4.len() < bundle_wire.len() {
+                bundle_flags = FLAG_ENTROPY_BR11;
+                bundle_wire = br4;
+            }
+        }
+        let final_flags = bundle_flags | if has_shlink { FLAG_HAS_SHLINK } else { 0 };
+        let total = 1usize
+            .checked_add(shlink_wire.len())
+            .and_then(|n| n.checked_add(bundle_wire.len()))
+            .ok_or(EngineError::Limit("encoded payload size overflow"))?;
+        if total > out_cap {
+            return Err(EngineError::Limit("encoded payload exceeds caller cap"));
+        }
+        let mut out = Vec::new();
+        out.try_reserve_exact(total)
+            .map_err(|_| EngineError::Limit("out of memory assembling encoded payload"))?;
+        out.push(final_flags);
+        out.extend_from_slice(&shlink_wire);
+        out.extend_from_slice(&bundle_wire);
+        return Ok(out);
     }
+
     // Pre-warm permanent Tier-1 cached assets BEFORE parsing large JSON inputs so the
     // cached R4 schema / THO pack / SpecDict-2M sit contiguously at the bottom of the WASM
     // heap rather than pinning the top of the heap above the temporary JsonValue AST!
@@ -271,18 +357,20 @@ pub fn encode_card_envelope<M: Mem>(
     let brotli_max_lgwin = 21;
 
     let (bundle_flags, bundle_wire) =
-        compress_best_candidates(assets, cfg, prepared, brotli_max_lgwin)?;
+        compress_best_candidates(assets, cfg, prepared, brotli_max_lgwin, out_cap)?;
     let final_flags = bundle_flags | if has_shlink { FLAG_HAS_SHLINK } else { 0 };
 
     let total = 1usize
         .checked_add(shlink_wire.len())
         .and_then(|n| n.checked_add(bundle_wire.len()))
         .ok_or(EngineError::Limit("encoded payload size overflow"))?;
-    if total > MAX_OUTPUT_BYTES {
-        return Err(EngineError::Limit("encoded payload exceeds 16 MiB limit"));
+    if total > out_cap {
+        return Err(EngineError::Limit("encoded payload exceeds caller cap"));
     }
 
-    let mut out = Vec::with_capacity(total);
+    let mut out = Vec::new();
+    out.try_reserve_exact(total)
+        .map_err(|_| EngineError::Limit("out of memory assembling encoded payload"))?;
     out.push(final_flags);
     out.extend_from_slice(&shlink_wire);
     out.extend_from_slice(&bundle_wire);
@@ -547,6 +635,7 @@ fn compress_best_candidates(
     cfg: &EngineConfig<'_>,
     mut prep: PreparedCandidates,
     brotli_max_lgwin: i32,
+    out_cap: usize,
 ) -> Result<(u8, Vec<u8>)> {
     let dict: &[u8] = match cfg.custom_dict {
         Some(d) => d,
@@ -579,6 +668,37 @@ fn compress_best_candidates(
             w.into_vec()
         }
     };
+
+    // Fast single-pass path when even the smallest schema representation exceeds 256 KiB
+    // (guaranteed SHLink-scale, not QR-scale): avoid multi-candidate Zopfli q=11 & optimal LZMA1.
+    if prep.min_schema_raw_len > 256 * 1024 {
+        if let Some(best_cand) = prep
+            .schema_cands
+            .iter()
+            .min_by_key(|c| c.main_bytes.len() + c.signal_bytes.len())
+        {
+            let flags = best_cand.schema_ver_bits
+                | FLAG_ENTROPY_BR11
+                | if best_cand.has_templates { FLAG_HAS_TEMPLATES } else { 0 }
+                | if best_cand.has_nested_col { FLAG_HAS_NESTED_COL } else { 0 }
+                | if best_cand.has_act6f { FLAG_HAS_ACT6F } else { 0 };
+            if let Ok(comp) =
+                brotli_compress_ex_with_cap(&best_cand.main_bytes, dict, 4, brotli_max_lgwin, out_cap)
+            {
+                let framed = frame_stream(comp, &best_cand.signal_bytes);
+                consider(flags, framed);
+            }
+        }
+        if let Some(raw_min) = raw_for_flat {
+            if let Ok(flat_br) =
+                brotli_compress_ex_with_cap(&raw_min, dict, 4, brotli_max_lgwin, out_cap)
+            {
+                consider(FLAG_ENTROPY_BR11, flat_br);
+            }
+        }
+        let wire = best_wire.ok_or(EngineError::Malformed("no valid encoded candidate produced"))?;
+        return Ok((best_flags, wire));
+    }
 
     // Phase A: Evaluate Brotli-11 (-w 21) + SpecDict-2M FIRST while linear heap is cleanly rewound,
     // so Brotli's temporary 16 MiB H10 table allocates at the bottom of free space and frees completely
@@ -623,22 +743,23 @@ fn compress_best_candidates(
 
     // Phase C: Evaluate LZMA1(lc=0, lp=0, pb=0) + SpecDict-2M using ONE shared LzmaDictIndex!
     if cfg.enable_lzma1 && prep.min_schema_raw_len <= 256 * 1024 {
-        let mut lzma_idx = LzmaDictIndex::build(dict)?;
-        for cand in &prep.schema_cands {
-            if cand.main_bytes.len() > 256 * 1024 {
-                continue;
+        if let Ok(mut lzma_idx) = LzmaDictIndex::build(dict) {
+            for cand in &prep.schema_cands {
+                if cand.main_bytes.len() > 256 * 1024 {
+                    continue;
+                }
+                let flags = cand.schema_ver_bits
+                    | FLAG_ENTROPY_LZMA1
+                    | if cand.has_templates { FLAG_HAS_TEMPLATES } else { 0 }
+                    | if cand.has_nested_col { FLAG_HAS_NESTED_COL } else { 0 }
+                    | if cand.has_act6f { FLAG_HAS_ACT6F } else { 0 };
+                if let Ok(comp) = lzma_idx.compress(&cand.main_bytes) {
+                    let framed = frame_stream(comp, &cand.signal_bytes);
+                    consider(flags, framed);
+                }
             }
-            let flags = cand.schema_ver_bits
-                | FLAG_ENTROPY_LZMA1
-                | if cand.has_templates { FLAG_HAS_TEMPLATES } else { 0 }
-                | if cand.has_nested_col { FLAG_HAS_NESTED_COL } else { 0 }
-                | if cand.has_act6f { FLAG_HAS_ACT6F } else { 0 };
-            if let Ok(comp) = lzma_idx.compress(&cand.main_bytes) {
-                let framed = frame_stream(comp, &cand.signal_bytes);
-                consider(flags, framed);
-            }
+            drop(lzma_idx);
         }
-        drop(lzma_idx);
     }
 
     let wire = best_wire.ok_or(EngineError::Malformed("no valid encoded candidate produced"))?;
@@ -657,7 +778,7 @@ pub fn encode_best(
     bundle: &JsonValue,
 ) -> Result<(u8, Vec<u8>)> {
     let prep = prepare_encode_candidates(assets, cfg, bundle)?;
-    compress_best_candidates(assets, cfg, prep, 21)
+    compress_best_candidates(assets, cfg, prep, 21, usize::MAX)
 }
 
 /// Decode a v3 wire payload into minified card-contents envelope JSON (`{"bundle":...}` / `{"shlink":...}` / `{"bundle":...,"shlink":...}`).
@@ -666,6 +787,17 @@ pub fn decode_card_envelope<M: Mem>(
     assets: &Tier1Assets,
     cfg: &EngineConfig<'_>,
     inp: &[u8],
+) -> Result<Vec<u8>> {
+    decode_card_envelope_with_cap(m, assets, cfg, inp, usize::MAX)
+}
+
+/// Decode a v3 wire payload into minified card-contents envelope JSON bounded by caller-supplied `out_cap`.
+pub fn decode_card_envelope_with_cap<M: Mem>(
+    m: &mut M,
+    assets: &Tier1Assets,
+    cfg: &EngineConfig<'_>,
+    inp: &[u8],
+    out_cap: usize,
 ) -> Result<Vec<u8>> {
     let Some(&flags) = inp.first() else {
         return Err(EngineError::Malformed("empty payload"));
@@ -743,8 +875,8 @@ pub fn decode_card_envelope<M: Mem>(
     let decompressed_owned: Vec<u8>;
     let payload_bytes: &[u8] = match entropy_mode {
         FLAG_ENTROPY_RAW => {
-            if comp_bytes.len() > MAX_OUTPUT_BYTES {
-                return Err(EngineError::Limit("raw payload exceeds 16 MiB limit"));
+            if comp_bytes.len() > out_cap {
+                return Err(EngineError::Limit("raw payload exceeds caller cap"));
             }
             comp_bytes
         }
@@ -753,7 +885,7 @@ pub fn decode_card_envelope<M: Mem>(
                 Some(d) => d,
                 None => assets.spec_dict_2m()?,
             };
-            decompressed_owned = brotli_decompress_with_dict(comp_bytes, dict, MAX_OUTPUT_BYTES)?;
+            decompressed_owned = brotli_decompress_with_dict(comp_bytes, dict, out_cap)?;
             &decompressed_owned
         }
         FLAG_ENTROPY_LZMA1 => {
@@ -761,7 +893,7 @@ pub fn decode_card_envelope<M: Mem>(
                 Some(d) => d,
                 None => assets.spec_dict_2m()?,
             };
-            decompressed_owned = lzma1_decompress_with_dict(comp_bytes, dict, MAX_OUTPUT_BYTES)?;
+            decompressed_owned = lzma1_decompress_with_dict(comp_bytes, dict, out_cap)?;
             &decompressed_owned
         }
         _ => return Err(EngineError::Unsupported("unsupported entropy mode")),
@@ -769,15 +901,19 @@ pub fn decode_card_envelope<M: Mem>(
 
     // Decode bundle (either schemaless JSON or FHIR schema stream) + optional Hook 1 hydration
     let bundle_json_bytes: Vec<u8> = if schema_ver == SchemaVer::Schemaless {
-        let parsed = parse_json(payload_bytes)?;
         if let Some(hook) = cfg.invariant_hook {
+            let parsed = parse_json(payload_bytes)?;
             let hydrated = hook.hydrate(&parsed)?;
             validate_bundle_value(&hydrated)?;
-            hydrated.to_minified_bytes()?
+            hydrated.to_minified_bytes_with_cap(out_cap)?
         } else {
-            validate_bundle_value(&parsed)?;
-            // Preserve exact original key order & formatting when raw/flat JSON has no invariant hook
-            minify_validated_json(payload_bytes)?
+            // Zero-AST streaming validation (O(depth) RAM for multi-100MB SHLink Bundles!)
+            validate_bundle_json_streaming(payload_bytes)?;
+            let min = minify_validated_json(payload_bytes)?;
+            if min.len() > out_cap {
+                return Err(EngineError::Limit("bundle output exceeds caller cap"));
+            }
+            min
         }
     } else {
         let schema = assets.schema(schema_ver)?;
@@ -796,15 +932,12 @@ pub fn decode_card_envelope<M: Mem>(
             decoded
         };
         validate_bundle_value(&final_bundle)?;
-        final_bundle.to_minified_bytes()?
+        final_bundle.to_minified_bytes_with_cap(out_cap)?
     };
 
     // Assemble final card-contents envelope `{"bundle":...}` or `{"bundle":...,"shlink":...}`
     let extra = if has_shlink { 512 } else { 16 };
     let cap = bundle_json_bytes.len().saturating_add(extra);
-    if cap > MAX_OUTPUT_BYTES {
-        return Err(EngineError::Limit("output exceeds 16 MiB limit"));
-    }
 
     let mut out = Vec::new();
     out.try_reserve(cap)
@@ -821,8 +954,8 @@ pub fn decode_card_envelope<M: Mem>(
         out.extend_from_slice(sbuf.into_slice());
     }
     out.push(b'}');
-    if out.len() > MAX_OUTPUT_BYTES {
-        return Err(EngineError::Limit("output exceeds 16 MiB limit"));
+    if out.len() > out_cap {
+        return Err(EngineError::Limit("output exceeds caller cap"));
     }
     Ok(out)
 }

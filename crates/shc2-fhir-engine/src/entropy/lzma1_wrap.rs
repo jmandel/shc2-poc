@@ -22,7 +22,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::error::{EngineError, Result, MAX_OUTPUT_BYTES};
+use crate::error::{EngineError, Result};
 use crate::io::{ByteReader, ByteWriter};
 
 const K_TOP_VALUE: u32 = 1 << 24;
@@ -1286,11 +1286,7 @@ impl<'a> LzmaDictIndex<'a> {
             }
         }
 
-        let out = rc.finish();
-        if out.len() > MAX_OUTPUT_BYTES {
-            return Err(EngineError::Limit("LZMA1 output exceeds 16 MiB limit"));
-        }
-        Ok(out)
+        Ok(rc.finish())
     }
 }
 

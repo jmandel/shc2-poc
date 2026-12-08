@@ -2,7 +2,7 @@
 
 > Standing: Normative · Wire format
 
-This document specifies the exact binary wire format encoded and decoded by `fhir-generic` v3 (registered codec id `0x01`, pure-Rust WASM powered by [`crates/shc2-fhir-engine/`](../../crates/shc2-fhir-engine/) and thin wrapper [`rust/`](rust/), invoked via `shc_encode` / `shc_decode` in [`src/host.ts`](../../src/host.ts) with optional reference rewriting and generated-narrative stripping in [`prepare.ts`](prepare.ts)).
+This document specifies the exact binary wire format encoded and decoded by `fhir-generic` v3 (registered codec id `0x02`, pure-Rust WASM powered by [`crates/shc2-fhir-engine/`](../../crates/shc2-fhir-engine/) and thin wrapper [`rust/`](rust/), invoked via `shc_encode` / `shc_decode` in [`src/host.ts`](../../src/host.ts) with optional reference rewriting and generated-narrative stripping in [`prepare.ts`](prepare.ts)).
 
 `fhir-generic` v3 is strictly **Tier 1 (Pure-Spec, Zero-Overfit)**: it embeds ONLY official HL7 FHIR R4/R5 StructureDefinitions (`fhir-schema.bin.br`), HL7 Terminology THO 7.5.0 (`tho-7.5.0.tpk.br`), and a pure-spec 2 MiB preset dictionary (`spec-dict-2m.br`). Zero IG scraping, zero example-trained dictionaries, zero third-party licensing friction.
 
@@ -68,9 +68,9 @@ If `has_act6f == 1`, the Bundle payload is framed as `[main_len: uvar][comp_main
 
 `comp_main` is decompressed according to `entropy_mode`:
 
-- **`0` (Raw):** `comp_main` is used directly (bounded to `MAX_OUTPUT_BYTES = 16 MiB`).
-- **`1` (Brotli + `SpecDict-2M`):** Standard RFC 7932 Brotli (`disallow_large_window_size`) using the embedded 2 MiB pure-spec `SpecDict-2M` as a custom raw LZ77 prefix dictionary. Truncated streams, invalid streams, or trailing bytes return `MALFORMED`; outputs `> 16 MiB` return `LIMIT`.
-- **`2` (`LZMA1(lc=0, lp=0, pb=0)` + `SpecDict-2M`):** Raw LZMA1 stream prefixed with canonical ULEB128 `uncompressed_len`, initialized with the full 2 MiB `SpecDict-2M` preset dictionary and `(lc=0, lp=0, pb=0)`. Truncated streams, non-zero trailing range state, or trailing bytes return `MALFORMED`; `uncompressed_len > 16 MiB` returns `LIMIT`.
+- **`0` (Raw):** `comp_main` is used directly (bounded by host policy / caller cap).
+- **`1` (Brotli + `SpecDict-2M`):** Standard RFC 7932 Brotli (`disallow_large_window_size`) using the embedded 2 MiB pure-spec `SpecDict-2M` as a custom raw LZ77 prefix dictionary. Truncated streams, invalid streams, or trailing bytes return `MALFORMED`; outputs exceeding the caller cap or available memory return `LIMIT`.
+- **`2` (`LZMA1(lc=0, lp=0, pb=0)` + `SpecDict-2M`):** Raw LZMA1 stream prefixed with canonical ULEB128 `uncompressed_len`, initialized with the full 2 MiB `SpecDict-2M` preset dictionary and `(lc=0, lp=0, pb=0)`. Truncated streams, non-zero trailing range state, or trailing bytes return `MALFORMED`; outputs exceeding the caller cap or available memory return `LIMIT`.
 
 ### 4.1 Schemaless Mode (`schema_ver == 0`)
 
@@ -104,7 +104,7 @@ Every decoded Bundle MUST pass strict validation before emission:
 2. Strict RFC 8259 JSON syntax (no unescaped control characters `< 0x20`, valid escape sequences, valid JSON numbers, no trailing tokens).
 3. Nesting depth MUST NOT exceed `MAX_JSON_DEPTH = 128`, else return `LIMIT`.
 4. The root value MUST be a JSON object containing `"resourceType": "Bundle"` and `"entry": [...]`.
-5. Final emitted output (`{"bundle":...}` / `{"shlink":...}` / `{"bundle":...,"shlink":...}`) MUST NOT exceed `MAX_OUTPUT_BYTES` (`16 MiB`), else return `LIMIT`.
+5. Final emitted output (`{"bundle":...}` / `{"shlink":...}` / `{"bundle":...,"shlink":...}`) is bounded by host policy / caller cap and fallible memory allocation (returning `LIMIT` on cap/OOM, never trapping).
 
 ## 5. Encoder Pre-Processing (`prepareBundle`)
 

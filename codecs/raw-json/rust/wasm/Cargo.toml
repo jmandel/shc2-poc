@@ -1,0 +1,12 @@
+[package]
+name = "raw_json_wasm"
+version = "1.0.0"
+edition = "2021"
+description = "CODEC-ABI v0.2 WASM export wrapper for eternal pass-through codec raw-json (id: 1)"
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+raw_json_core = { path = "../core" }

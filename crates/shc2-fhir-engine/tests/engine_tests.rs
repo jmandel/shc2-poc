@@ -606,3 +606,65 @@ fn test_large_cgm_14d_roundtrip() {
         &parse_json(&dec).unwrap()
     ));
 }
+
+#[test]
+fn test_scale_20mb_longitudinal_bundle_and_out_cap() {
+    use shc2_fhir_engine::{decode_card_envelope_with_cap, encode_card_envelope_with_cap};
+
+    let assets = Tier1Assets::new();
+    let cfg = EngineConfig::tier1_generic();
+
+    // Build a > 20 MiB synthetic multi-year longitudinal FHIR Bundle (~55,000 entries!)
+    let mut json = String::with_capacity(22 * 1024 * 1024);
+    json.push_str(r#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","name":[{"family":"Longitudinal","given":["Alex"]}],"birthDate":"1980-01-15"}}"#);
+    let n_obs = 55_000usize;
+    for i in 1..=n_obs {
+        let day = 1 + (i % 28);
+        let month = 1 + ((i / 28) % 12);
+        let year = 2015 + ((i / 336) % 11);
+        let val = 80 + (i % 120);
+        json.push_str(&format!(
+            r#",{{"fullUrl":"resource:{i}","resource":{{"resourceType":"Observation","status":"final","category":[{{"coding":[{{"system":"http://terminology.hl7.org/CodeSystem/observation-category","code":"laboratory"}}]}}],"code":{{"coding":[{{"system":"http://loinc.org","code":"2339-0","display":"Glucose [Mass/volume] in Blood"}}]}},"subject":{{"reference":"resource:0"}},"effectiveDateTime":"{year:04}-{month:02}-{day:02}T08:00:00Z","valueQuantity":{{"value":{val},"unit":"mg/dL","system":"http://unitsofmeasure.org","code":"mg/dL"}}}}}}"#
+        ));
+    }
+    json.push_str("]}}");
+    assert!(
+        json.len() > 20 * 1024 * 1024,
+        "synthetic longitudinal bundle must exceed 20 MiB, got {} B",
+        json.len()
+    );
+
+    let mut arena = HostArena::new();
+    let wire = encode_card_envelope(&mut arena, &assets, &cfg, json.as_bytes())
+        .expect("encode 20+ MiB longitudinal bundle");
+    eprintln!(
+        "[20MB scale] raw={} B -> wire={} B ({:.1}x), flags=0x{:02x}",
+        json.len(),
+        wire.len(),
+        json.len() as f64 / wire.len() as f64,
+        wire[0]
+    );
+    assert!(
+        wire.len() < json.len() / 20,
+        "20+ MiB longitudinal bundle should compress >20x"
+    );
+
+    // Caller cap enforcement: reject decode cleanly with EngineError::Limit when cap < output size
+    let cap_err = decode_card_envelope_with_cap(&mut arena, &assets, &cfg, &wire, 1024 * 1024);
+    assert!(
+        matches!(cap_err, Err(EngineError::Limit(_))),
+        "expected Limit when out_cap < 20 MiB, got {:?}",
+        cap_err.err()
+    );
+    let enc_cap_err = encode_card_envelope_with_cap(&mut arena, &assets, &cfg, json.as_bytes(), 128);
+    assert!(
+        matches!(enc_cap_err, Err(EngineError::Limit(_))),
+        "expected Limit when encode out_cap is tiny"
+    );
+
+    // Full unbounded lossless round-trip of > 20 MiB payload!
+    let dec = decode_card_envelope(&mut arena, &assets, &cfg, &wire)
+        .expect("decode 20+ MiB longitudinal bundle");
+    assert_eq!(dec.len(), json.len());
+    assert_eq!(dec.as_slice(), json.as_bytes());
+}

@@ -35,7 +35,8 @@ pub use json::{parse_json, validate_bundle_value, JsonValue};
 pub use schema::{FhirSchema, SchemaVer};
 pub use tpk2::{Tpk2Chain, Tpk2Concept, Tpk2Pack};
 pub use wire::{
-    decode_card_envelope, encode_best, encode_card_envelope, Tier1Assets, FLAG_ENTROPY_BR11,
-    FLAG_ENTROPY_LZMA1, FLAG_ENTROPY_MASK, FLAG_ENTROPY_RAW, FLAG_ENTROPY_RESERVED, FLAG_HAS_ACT6F,
+    decode_card_envelope, decode_card_envelope_with_cap, encode_best, encode_card_envelope,
+    encode_card_envelope_with_cap, Tier1Assets, FLAG_ENTROPY_BR11, FLAG_ENTROPY_LZMA1,
+    FLAG_ENTROPY_MASK, FLAG_ENTROPY_RAW, FLAG_ENTROPY_RESERVED, FLAG_HAS_ACT6F,
     FLAG_HAS_NESTED_COL, FLAG_HAS_SHLINK, FLAG_HAS_TEMPLATES, FLAG_SCHEMA_VER_MASK,
 };

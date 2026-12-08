@@ -1,11 +1,11 @@
-//! CODEC-ABI v0.2 WASM export shim for `fhir-generic.wasm` (Codec #1, v3 — Strictly Tier 1).
+//! CODEC-ABI v0.2 WASM export shim for `fhir-generic.wasm` (Codec #2, v3 — Strictly Tier 1).
 //!
-//! Pure Rust, zero imports, zero SIMD, bounded 1024-page (64 MiB) linear memory.
+//! Pure Rust, zero imports, zero SIMD, host-policy bounded linear memory (no hardcoded static cap).
 //! Exports: `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info`.
 //!
 //! Uses a compact boundary-tag coalescing free-list allocator so temporary LZMA1 (~9.5 MiB)
-//! and Brotli-11 (-w 22, ~36 MiB) buffers are immediately coalesced and reused inside the
-//! 64 MiB (1024-page) linear memory ceiling, while lazily caching Tier-1 assets once per instance.
+//! and Brotli-11 (-w 21, ~18 MiB) buffers are immediately coalesced and reused, while lazily
+//! caching Tier-1 assets once per instance and scaling smoothly to multi-megabyte bundles.
 
 #![no_std]
 
@@ -19,9 +19,8 @@ use shc2_codec_kit::{Mem, Out, Pod, St};
 use shc2_fhir_engine::Tier1Assets;
 
 const PAGE: usize = 65_536;
-const MAX_PAGES: usize = 1024; // 64 MiB (matches shc_info().maxMemoryPages)
 
-const INFO_JSON: &[u8] = br#"{"abi":"0.2","name":"fhir-generic","version":"3.0.0","fhirVersion":"any","bundleType":"any","canonical":false,"preserveOriginalIds":true,"maxMemoryPages":1024,"hasEncode":true}"#;
+const INFO_JSON: &[u8] = br#"{"abi":"0.2","name":"fhir-generic","version":"3.0.0","fhirVersion":"any","bundleType":"any","canonical":false,"preserveOriginalIds":true,"hasEncode":true}"#;
 static mut INFO_REC: [u32; 3] = [0; 3];
 
 struct SingleThreadCell<T>(UnsafeCell<T>);
@@ -55,9 +54,6 @@ fn grow_to(end: usize) -> bool {
         return true;
     }
     let need = (end - have).div_ceil(PAGE);
-    if have / PAGE + need > MAX_PAGES {
-        return false;
-    }
     core::arch::wasm32::memory_grow(0, need) != usize::MAX
 }
 

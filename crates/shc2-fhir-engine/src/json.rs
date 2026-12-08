@@ -1,12 +1,13 @@
-//! Lossless, exact-key-order, exact-decimal JSON DOM (`JsonValue`) parser & minified UTF-8 serializer.
+//! Lossless, exact-key-order, exact-decimal JSON DOM (`JsonValue`) parser, streaming validator,
+//! and minified UTF-8 serializer.
 //!
 //! Strictly enforces RFC 8259 syntax, UTF-8 validity, bounded nesting depth (`MAX_JSON_DEPTH`),
-//! and bounded output size (`MAX_OUTPUT_BYTES`), with zero panics and `#![forbid(unsafe_code)]`.
+//! and caller-supplied output caps + fallible OOM checks, with zero panics and `#![forbid(unsafe_code)]`.
 
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::error::{EngineError, Result, MAX_JSON_DEPTH, MAX_OUTPUT_BYTES};
+use crate::error::{EngineError, Result, MAX_JSON_DEPTH};
 
 /// Lossless JSON value preserving exact object key order and exact decimal number text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -123,45 +124,60 @@ impl JsonValue {
         s.parse::<i64>().ok()
     }
 
-    /// Serialize to minified UTF-8 JSON bytes.
+    /// Serialize to minified UTF-8 JSON bytes (bounded by fallible allocation / caller cap).
     pub fn to_minified_bytes(&self) -> Result<Vec<u8>> {
+        self.to_minified_bytes_with_cap(usize::MAX)
+    }
+
+    /// Serialize to minified UTF-8 JSON bytes bounded by `max_out`.
+    pub fn to_minified_bytes_with_cap(&self, max_out: usize) -> Result<Vec<u8>> {
         let mut out = Vec::new();
-        self.write_minified(&mut out, 0)?;
+        self.write_minified_with_cap(&mut out, 0, max_out)?;
         Ok(out)
     }
 
-    /// Serialize directly into an output buffer with depth & size bounds.
+    /// Serialize directly into an output buffer with depth bounds.
     pub fn write_minified(&self, out: &mut Vec<u8>, depth: usize) -> Result<()> {
+        self.write_minified_with_cap(out, depth, usize::MAX)
+    }
+
+    /// Serialize directly into an output buffer with depth & caller `max_out` bounds.
+    pub fn write_minified_with_cap(
+        &self,
+        out: &mut Vec<u8>,
+        depth: usize,
+        max_out: usize,
+    ) -> Result<()> {
         if depth > MAX_JSON_DEPTH {
             return Err(EngineError::Limit("JSON serialization depth exceeded"));
         }
         match self {
-            JsonValue::Null => push_bytes(out, b"null")?,
-            JsonValue::Bool(true) => push_bytes(out, b"true")?,
-            JsonValue::Bool(false) => push_bytes(out, b"false")?,
-            JsonValue::Number(n) => push_bytes(out, n.as_bytes())?,
-            JsonValue::String(s) => write_json_string(out, s)?,
+            JsonValue::Null => push_bytes(out, b"null", max_out)?,
+            JsonValue::Bool(true) => push_bytes(out, b"true", max_out)?,
+            JsonValue::Bool(false) => push_bytes(out, b"false", max_out)?,
+            JsonValue::Number(n) => push_bytes(out, n.as_bytes(), max_out)?,
+            JsonValue::String(s) => write_json_string_with_cap(out, s, max_out)?,
             JsonValue::Array(arr) => {
-                push_byte(out, b'[')?;
+                push_byte(out, b'[', max_out)?;
                 for (i, item) in arr.iter().enumerate() {
                     if i > 0 {
-                        push_byte(out, b',')?;
+                        push_byte(out, b',', max_out)?;
                     }
-                    item.write_minified(out, depth + 1)?;
+                    item.write_minified_with_cap(out, depth + 1, max_out)?;
                 }
-                push_byte(out, b']')?;
+                push_byte(out, b']', max_out)?;
             }
             JsonValue::Object(entries) => {
-                push_byte(out, b'{')?;
+                push_byte(out, b'{', max_out)?;
                 for (i, (k, v)) in entries.iter().enumerate() {
                     if i > 0 {
-                        push_byte(out, b',')?;
+                        push_byte(out, b',', max_out)?;
                     }
-                    write_json_string(out, k)?;
-                    push_byte(out, b':')?;
-                    v.write_minified(out, depth + 1)?;
+                    write_json_string_with_cap(out, k, max_out)?;
+                    push_byte(out, b':', max_out)?;
+                    v.write_minified_with_cap(out, depth + 1, max_out)?;
                 }
-                push_byte(out, b'}')?;
+                push_byte(out, b'}', max_out)?;
             }
         }
         Ok(())
@@ -169,9 +185,9 @@ impl JsonValue {
 }
 
 #[inline]
-fn push_byte(out: &mut Vec<u8>, b: u8) -> Result<()> {
-    if out.len() >= MAX_OUTPUT_BYTES {
-        return Err(EngineError::Limit("JSON output exceeds 16 MiB limit"));
+fn push_byte(out: &mut Vec<u8>, b: u8, max_out: usize) -> Result<()> {
+    if out.len() >= max_out {
+        return Err(EngineError::Limit("JSON output exceeds caller cap"));
     }
     out.try_reserve(1)
         .map_err(|_| EngineError::Limit("out of memory serializing JSON"))?;
@@ -180,13 +196,13 @@ fn push_byte(out: &mut Vec<u8>, b: u8) -> Result<()> {
 }
 
 #[inline]
-fn push_bytes(out: &mut Vec<u8>, bytes: &[u8]) -> Result<()> {
+fn push_bytes(out: &mut Vec<u8>, bytes: &[u8], max_out: usize) -> Result<()> {
     let new_len = out
         .len()
         .checked_add(bytes.len())
         .ok_or(EngineError::Limit("JSON output size overflow"))?;
-    if new_len > MAX_OUTPUT_BYTES {
-        return Err(EngineError::Limit("JSON output exceeds 16 MiB limit"));
+    if new_len > max_out {
+        return Err(EngineError::Limit("JSON output exceeds caller cap"));
     }
     out.try_reserve(bytes.len())
         .map_err(|_| EngineError::Limit("out of memory serializing JSON"))?;
@@ -196,7 +212,11 @@ fn push_bytes(out: &mut Vec<u8>, bytes: &[u8]) -> Result<()> {
 
 /// Write an RFC 8259 JSON string literal with minimal escaping.
 pub fn write_json_string(out: &mut Vec<u8>, s: &str) -> Result<()> {
-    push_byte(out, b'"')?;
+    write_json_string_with_cap(out, s, usize::MAX)
+}
+
+fn write_json_string_with_cap(out: &mut Vec<u8>, s: &str, max_out: usize) -> Result<()> {
+    push_byte(out, b'"', max_out)?;
     let bytes = s.as_bytes();
     let mut start = 0usize;
     for (i, &b) in bytes.iter().enumerate() {
@@ -210,11 +230,11 @@ pub fn write_json_string(out: &mut Vec<u8>, s: &str) -> Result<()> {
             b'\t' => Some(b"\\t"),
             c if c < 0x20 => {
                 if start < i {
-                    push_bytes(out, &bytes[start..i])?;
+                    push_bytes(out, &bytes[start..i], max_out)?;
                 }
                 const HEX: &[u8; 16] = b"0123456789abcdef";
                 let buf = [b'\\', b'u', b'0', b'0', HEX[(c >> 4) as usize], HEX[(c & 0x0f) as usize]];
-                push_bytes(out, &buf)?;
+                push_bytes(out, &buf, max_out)?;
                 start = i + 1;
                 continue;
             }
@@ -222,24 +242,21 @@ pub fn write_json_string(out: &mut Vec<u8>, s: &str) -> Result<()> {
         };
         if let Some(e) = esc {
             if start < i {
-                push_bytes(out, &bytes[start..i])?;
+                push_bytes(out, &bytes[start..i], max_out)?;
             }
-            push_bytes(out, e)?;
+            push_bytes(out, e, max_out)?;
             start = i + 1;
         }
     }
     if start < bytes.len() {
-        push_bytes(out, &bytes[start..])?;
+        push_bytes(out, &bytes[start..], max_out)?;
     }
-    push_byte(out, b'"')?;
+    push_byte(out, b'"', max_out)?;
     Ok(())
 }
 
 /// Parse strict UTF-8 RFC 8259 JSON into a lossless `JsonValue`.
 pub fn parse_json(input: &[u8]) -> Result<JsonValue> {
-    if input.len() > MAX_OUTPUT_BYTES {
-        return Err(EngineError::Limit("input JSON exceeds 16 MiB limit"));
-    }
     if core::str::from_utf8(input).is_err() {
         return Err(EngineError::Malformed("input is not valid UTF-8"));
     }
@@ -626,4 +643,315 @@ impl<'a> Parser<'a> {
             .map_err(|_| EngineError::Malformed("invalid UTF-8 in JSON number"))?;
         Ok(String::from(s))
     }
+
+    // --- Zero-AST streaming RFC 8259 validators (O(depth) RAM for multi-100MB payloads) ---
+
+    fn skip_string(&mut self) -> Result<()> {
+        if self.peek() != Some(b'"') {
+            return Err(EngineError::Malformed("expected '\"'"));
+        }
+        self.pos += 1;
+        while let Some(&b) = self.s.get(self.pos) {
+            if b == b'"' {
+                self.pos += 1;
+                return Ok(());
+            }
+            if b < 0x20 {
+                return Err(EngineError::Malformed("unescaped control character in JSON string"));
+            }
+            if b == b'\\' {
+                self.pos += 1;
+                let esc = *self
+                    .s
+                    .get(self.pos)
+                    .ok_or(EngineError::Malformed("unterminated escape in JSON string"))?;
+                self.pos += 1;
+                match esc {
+                    b'"' | b'\\' | b'/' | b'b' | b'f' | b'n' | b'r' | b't' => {}
+                    b'u' => {
+                        let cp1 = self.parse_hex4()?;
+                        if (0xD800..=0xDBFF).contains(&cp1) {
+                            if self.s.get(self.pos..self.pos + 2) != Some(b"\\u") {
+                                return Err(EngineError::Malformed("unpaired high surrogate in JSON string"));
+                            }
+                            self.pos += 2;
+                            let cp2 = self.parse_hex4()?;
+                            if !(0xDC00..=0xDFFF).contains(&cp2) {
+                                return Err(EngineError::Malformed("invalid low surrogate in JSON string"));
+                            }
+                        } else if (0xDC00..=0xDFFF).contains(&cp1) {
+                            return Err(EngineError::Malformed("unpaired low surrogate in JSON string"));
+                        }
+                    }
+                    _ => return Err(EngineError::Malformed("invalid JSON escape sequence")),
+                }
+            } else {
+                self.pos += 1;
+            }
+        }
+        Err(EngineError::Malformed("unterminated JSON string"))
+    }
+
+    fn skip_number(&mut self) -> Result<()> {
+        if self.peek() == Some(b'-') {
+            self.pos += 1;
+        }
+        match self.peek() {
+            Some(b'0') => self.pos += 1,
+            Some(b'1'..=b'9') => {
+                while matches!(self.peek(), Some(b'0'..=b'9')) {
+                    self.pos += 1;
+                }
+            }
+            _ => return Err(EngineError::Malformed("invalid JSON number")),
+        }
+        if self.peek() == Some(b'.') {
+            self.pos += 1;
+            if !matches!(self.peek(), Some(b'0'..=b'9')) {
+                return Err(EngineError::Malformed("missing fractional digits in JSON number"));
+            }
+            while matches!(self.peek(), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+        }
+        if matches!(self.peek(), Some(b'e' | b'E')) {
+            self.pos += 1;
+            if matches!(self.peek(), Some(b'+' | b'-')) {
+                self.pos += 1;
+            }
+            if !matches!(self.peek(), Some(b'0'..=b'9')) {
+                return Err(EngineError::Malformed("missing exponent digits in JSON number"));
+            }
+            while matches!(self.peek(), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+        }
+        Ok(())
+    }
+
+    fn skip_value(&mut self, depth: usize) -> Result<()> {
+        if depth > MAX_JSON_DEPTH {
+            return Err(EngineError::Limit("JSON nesting depth exceeds 128"));
+        }
+        let b = self
+            .peek()
+            .ok_or(EngineError::Malformed("unexpected EOF expecting JSON value"))?;
+        match b {
+            b'{' => {
+                self.pos += 1;
+                self.skip_ws();
+                if self.peek() == Some(b'}') {
+                    self.pos += 1;
+                    return Ok(());
+                }
+                loop {
+                    self.skip_ws();
+                    self.skip_string()?;
+                    self.skip_ws();
+                    if self.peek() != Some(b':') {
+                        return Err(EngineError::Malformed("expected ':' after object key"));
+                    }
+                    self.pos += 1;
+                    self.skip_ws();
+                    self.skip_value(depth + 1)?;
+                    self.skip_ws();
+                    match self.peek() {
+                        Some(b',') => self.pos += 1,
+                        Some(b'}') => {
+                            self.pos += 1;
+                            return Ok(());
+                        }
+                        _ => return Err(EngineError::Malformed("expected ',' or '}' in JSON object")),
+                    }
+                }
+            }
+            b'[' => {
+                self.pos += 1;
+                self.skip_ws();
+                if self.peek() == Some(b']') {
+                    self.pos += 1;
+                    return Ok(());
+                }
+                loop {
+                    self.skip_ws();
+                    self.skip_value(depth + 1)?;
+                    self.skip_ws();
+                    match self.peek() {
+                        Some(b',') => self.pos += 1,
+                        Some(b']') => {
+                            self.pos += 1;
+                            return Ok(());
+                        }
+                        _ => return Err(EngineError::Malformed("expected ',' or ']' in JSON array")),
+                    }
+                }
+            }
+            b'"' => self.skip_string(),
+            b't' => self.parse_literal(b"true"),
+            b'f' => self.parse_literal(b"false"),
+            b'n' => self.parse_literal(b"null"),
+            b'-' | b'0'..=b'9' => self.skip_number(),
+            _ => Err(EngineError::Malformed("unexpected byte in JSON value")),
+        }
+    }
+}
+
+/// Validate strict UTF-8 RFC 8259 FHIR Bundle JSON (`"resourceType":"Bundle"` + `"entry":[...]`)
+/// in a single zero-AST streaming pass (`O(depth)` RAM, works on 100+ MiB Bundles!).
+pub fn validate_bundle_json_streaming(input: &[u8]) -> Result<()> {
+    if core::str::from_utf8(input).is_err() {
+        return Err(EngineError::Malformed("input is not valid UTF-8"));
+    }
+    let mut p = Parser { s: input, pos: 0 };
+    p.skip_ws();
+    if p.peek() != Some(b'{') {
+        return Err(EngineError::Malformed("bundle JSON must be a JSON object"));
+    }
+    p.pos += 1;
+    p.skip_ws();
+    let mut has_rt = false;
+    let mut has_entry = false;
+    if p.peek() != Some(b'}') {
+        loop {
+            p.skip_ws();
+            if p.peek() != Some(b'"') {
+                return Err(EngineError::Malformed("expected string key in JSON object"));
+            }
+            let key = p.parse_string()?;
+            p.skip_ws();
+            if p.peek() != Some(b':') {
+                return Err(EngineError::Malformed("expected ':' after object key"));
+            }
+            p.pos += 1;
+            p.skip_ws();
+            if key == "resourceType" {
+                if p.peek() == Some(b'"') {
+                    let v = p.parse_string()?;
+                    has_rt = v == "Bundle";
+                } else {
+                    has_rt = false;
+                    p.skip_value(1)?;
+                }
+            } else if key == "entry" {
+                has_entry = p.peek() == Some(b'[');
+                p.skip_value(1)?;
+            } else {
+                p.skip_value(1)?;
+            }
+            p.skip_ws();
+            match p.peek() {
+                Some(b',') => p.pos += 1,
+                Some(b'}') => {
+                    p.pos += 1;
+                    break;
+                }
+                _ => return Err(EngineError::Malformed("expected ',' or '}' in JSON object")),
+            }
+        }
+    } else {
+        p.pos += 1;
+    }
+    p.skip_ws();
+    if p.pos != p.s.len() {
+        return Err(EngineError::Malformed("trailing tokens after root JSON value"));
+    }
+    if !has_rt {
+        return Err(EngineError::Malformed("JSON object missing resourceType:\"Bundle\""));
+    }
+    if !has_entry {
+        return Err(EngineError::Malformed("Bundle JSON missing \"entry\" array"));
+    }
+    Ok(())
+}
+
+/// Validate a `{ bundle?, shlink? }` card-contents envelope in a single zero-AST streaming pass,
+/// returning the raw UTF-8 byte slices of non-null `bundle` and `shlink` fields (`O(depth)` RAM).
+pub fn extract_envelope_slices_streaming(input: &[u8]) -> Result<(Option<&[u8]>, Option<&[u8]>)> {
+    if core::str::from_utf8(input).is_err() {
+        return Err(EngineError::Malformed("input is not valid UTF-8"));
+    }
+    let mut p = Parser { s: input, pos: 0 };
+    p.skip_ws();
+    if p.peek() != Some(b'{') {
+        return Err(EngineError::Malformed("input JSON must be a JSON object"));
+    }
+    p.pos += 1;
+    p.skip_ws();
+
+    let mut bundle_slice: Option<&[u8]> = None;
+    let mut shlink_slice: Option<&[u8]> = None;
+    let mut bundle_seen = 0usize;
+    let mut shlink_seen = 0usize;
+    let mut other_keys = 0usize;
+
+    if p.peek() != Some(b'}') {
+        loop {
+            p.skip_ws();
+            if p.peek() != Some(b'"') {
+                return Err(EngineError::Malformed("expected string key in JSON object"));
+            }
+            let key = p.parse_string()?;
+            p.skip_ws();
+            if p.peek() != Some(b':') {
+                return Err(EngineError::Malformed("expected ':' after object key"));
+            }
+            p.pos += 1;
+            p.skip_ws();
+            let v_start = p.pos;
+            p.skip_value(1)?;
+            let v_end = p.pos;
+            let raw_val = &input[v_start..v_end];
+
+            if key == "bundle" {
+                bundle_seen += 1;
+                if raw_val != b"null" {
+                    bundle_slice = Some(raw_val);
+                }
+            } else if key == "shlink" {
+                shlink_seen += 1;
+                if raw_val != b"null" {
+                    shlink_slice = Some(raw_val);
+                }
+            } else {
+                other_keys += 1;
+            }
+            p.skip_ws();
+            match p.peek() {
+                Some(b',') => p.pos += 1,
+                Some(b'}') => {
+                    p.pos += 1;
+                    break;
+                }
+                _ => return Err(EngineError::Malformed("expected ',' or '}' in JSON object")),
+            }
+        }
+    } else {
+        p.pos += 1;
+    }
+    p.skip_ws();
+    if p.pos != p.s.len() {
+        return Err(EngineError::Malformed("trailing tokens after root JSON value"));
+    }
+    if other_keys > 0 {
+        if bundle_seen == 0 && shlink_seen == 0 {
+            return Err(EngineError::Malformed(
+                "expected card contents envelope {bundle?, shlink?}",
+            ));
+        }
+        return Err(EngineError::Malformed(
+            "unknown field in card contents envelope {bundle?, shlink?}",
+        ));
+    }
+    if bundle_seen > 1 {
+        return Err(EngineError::Malformed("duplicate \"bundle\" field"));
+    }
+    if shlink_seen > 1 {
+        return Err(EngineError::Malformed("duplicate \"shlink\" field"));
+    }
+    if bundle_slice.is_none() && shlink_slice.is_none() {
+        return Err(EngineError::Malformed(
+            "expected card contents envelope {bundle?, shlink?}",
+        ));
+    }
+    Ok((bundle_slice, shlink_slice))
 }

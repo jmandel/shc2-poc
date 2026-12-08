@@ -4,7 +4,7 @@ use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::error::{EngineError, Result, MAX_COL_ITEMS, MAX_OUTPUT_BYTES};
+use crate::error::{EngineError, Result, MAX_COL_ITEMS};
 
 /// Growable binary writer with fallible memory reservation.
 #[derive(Clone, Debug, Default)]
@@ -295,13 +295,15 @@ impl<'a> ByteReader<'a> {
         }
         let end = self.pos;
         self.pos += 1; // skip closing '"'
-        if end - start > MAX_OUTPUT_BYTES {
-            return Err(EngineError::Limit("qstr exceeds max output size"));
-        }
         if !has_escape {
             let s = core::str::from_utf8(&self.buf[start..end])
                 .map_err(|_| EngineError::Malformed("invalid UTF-8 in qstr"))?;
-            return Ok(String::from(s));
+            let mut out_s = String::new();
+            out_s
+                .try_reserve(s.len())
+                .map_err(|_| EngineError::Limit("out of memory in qstr"))?;
+            out_s.push_str(s);
+            return Ok(out_s);
         }
         let mut out = Vec::new();
         out.try_reserve(end - start)
