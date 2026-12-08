@@ -3616,6 +3616,7 @@ fn emit_canonical_pedigree_bundle(ped: &Pedigree) -> Result<JsonValue> {
                 JsonValue::Array(vec![jobj(vec![
                     ("system", js(COND_CLIN_SYS)),
                     ("code", js(COND_CLIN_CODES[cond.clinical_status as usize])),
+                    ("display", js(COND_CLIN_DISPLAYS[cond.clinical_status as usize])),
                 ])]),
             )]),
         ));
@@ -3626,6 +3627,7 @@ fn emit_canonical_pedigree_bundle(ped: &Pedigree) -> Result<JsonValue> {
                 JsonValue::Array(vec![jobj(vec![
                     ("system", js(COND_VER_SYS)),
                     ("code", js("confirmed")),
+                    ("display", js("Confirmed")),
                 ])]),
             )]),
         ));

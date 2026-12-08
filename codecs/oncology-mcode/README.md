@@ -21,8 +21,8 @@ Whenever a systemic therapy regimen carries an active immune checkpoint inhibito
 | Name | `oncology-mcode` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/oncology-mcode/oncology-mcode.wasm` |
-| SHA-256 | `888a7699fdb4c13c173ea9f4749b56841dd3c18e9f3f3c2d765caabb9daedd48` |
-| Module size | `2,431,628` B (`1,736,356` B brotli) |
+| SHA-256 | `492201fb281ecb1ba2e0043bc7e959fc6db1cdf667c77e319492c0b5920ad386` |
+| Module size | `2,431,989` B (`1,736,686` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | unbounded |
 | Canonical | `false` |
@@ -55,10 +55,10 @@ Four showcase sample records live in [`examples/`](./examples/) as closed `{ "bu
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
 | `mcode-jenny-m-hybrid-shl` | 24 | 20,166 | 3,017 | > Version 40 | 760 | 795 | 25.4× | Version 20-L / Version 23-M |
-| `nsclc-egfr-targeted` | 22 | 18,476 | 3,067 | > Version 40 | 470 | 505 | 36.6× | Version 16-L / Version 18-M |
-| `breast-cancer-survivorship` | 19 | 15,006 | 2,675 | Version 39-L | 525 | 560 | 26.8× | Version 17-L / Version 19-M |
-| `colorectal-msi-h-immunotherapy` | 17 | 13,132 | 2,545 | Version 38-L | 447 | 482 | 27.2× | Version 16-L / Version 18-M |
-| `minimal-early-prostate` | 7 | 5,726 | 1,169 | Version 25-L | 155 | 190 | 30.1× | Version 10-L / Version 11-M |
+| `nsclc-egfr-targeted` | 22 | 18,644 | 3,112 | > Version 40 | 491 | 526 | 35.4× | Version 16-L / Version 19-M |
+| `breast-cancer-survivorship` | 19 | 15,083 | 2,701 | Version 39-L | 536 | 571 | 26.4× | Version 17-L / Version 19-M |
+| `colorectal-msi-h-immunotherapy` | 17 | 13,182 | 2,556 | Version 38-L | 456 | 491 | 26.8× | Version 16-L / Version 18-M |
+| `minimal-early-prostate` | 7 | 5,769 | 1,172 | Version 25-L | 155 | 190 | 30.4× | Version 10-L / Version 11-M |
 <!-- /gen -->
 
 ## Build & Test

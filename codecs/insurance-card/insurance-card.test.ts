@@ -115,6 +115,12 @@ describe("insurance-card v3 WASM static audit & CODEC-ABI v0.2 compliance", () =
       bundleType: "collection",
       canonical: false,
       preserveOriginalIds: true,
+      profileHints: [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle",
+        "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage",
+        "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient",
+        "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization",
+      ],
       hasEncode: true,
       maxMemoryPages: 1024,
     });

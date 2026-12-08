@@ -272,11 +272,11 @@ const SCT = {
   palpitations: "palpitations" as SymptomKind, incontinence: "urinary-incontinence" as SymptomKind, memory: "memory-lapses" as SymptomKind,
   hairLoss: "hair-loss" as SymptomKind, libidoUp: "increased-libido" as SymptomKind, libidoDown: "reduced-libido" as SymptomKind,
   // escapes (SNOMED CT outside the built-in table; verified in codes-verified.json)
-  vaginalItch: sctCC("34363003"), hirsutism: sctCC("399939002"), jointPain: sctCC("57676002"),
+  vaginalItch: sctCC("34363003", "Pruritus of vagina"), hirsutism: sctCC("399939002", "Hirsutism"), jointPain: sctCC("57676002", "Pain of joint"),
 };
 const MED: Record<string, MedicationKind | CodeableConcept> = {
   ibuprofen: "ibuprofen", naproxen: "naproxen", acetaminophen: "acetaminophen",
-  tranexamic: "tranexamic-acid", iron: "iron", folic: "folic-acid", metformin: sctCC("109081006"),
+  tranexamic: "tranexamic-acid", iron: "iron", folic: "folic-acid", metformin: sctCC("109081006", "Metformin-containing product"),
 };
 
 /** Daily mood/energy from phase and a latent "bad day" factor. */
@@ -658,7 +658,7 @@ function nearEmpty(r: Rng, start: string, days: number): CycleLog {
 const APP = "https://flowly.invalid/fhir/CodeSystem/flowly"; // reserved TLD (RFC 2606); example.org URLs are a validator error
 const DIARY = "https://diary.invalid/codes";
 const RXN = "http://www.nlm.nih.gov/research/umls/rxnorm";
-const SEVERITY = [sctCC("255604002"), sctCC("6736007"), sctCC("24484000")]; // SNOMED CT Mild, Moderate severity, Severe
+const SEVERITY = [sctCC("255604002", "Mild"), sctCC("6736007", "Moderate severity"), sctCC("24484000", "Severe")]; // SNOMED CT Mild, Moderate severity, Severe
 
 function ownVocabulary(r: Rng, start: string, days: number): CycleLog {
   const m = emptyModel();
@@ -699,8 +699,8 @@ function ownVocabulary(r: Rng, start: string, days: number): CycleLog {
       headSevEntries.push({ date, value: headSevToday });
     }
     if (pre && r.chance(0.35)) pushSyms(symptoms, date, cc(APP, "brain-fog", "Brain fog"));
-    if (r.chance(0.04)) pushSyms(symptoms, date, sctCC("68962001")); // muscle pain
-    if (info.menses && r.chance(0.1)) pushSyms(symptoms, date, sctCC("422400008")); // vomiting
+    if (r.chance(0.04)) pushSyms(symptoms, date, sctCC("68962001", "Muscle pain")); // muscle pain
+    if (info.menses && r.chance(0.1)) pushSyms(symptoms, date, sctCC("422400008", "Vomiting")); // vomiting
     if (pre && r.chance(0.5)) pushSyms(symptoms, date, SCT.bloating);
     if (r.chance(0.8)) {
       const lvl = Math.round(Math.min(5, Math.max(1, 3.4 + r.normal(0, 0.8) - (pre ? 0.9 : 0) - (info.menses && info.cd <= 1 ? 1 : 0))));
@@ -716,8 +716,8 @@ function ownVocabulary(r: Rng, start: string, days: number): CycleLog {
     if (r.chance(0.9)) wristEntries.push({ date, value: fromHundredths(Math.round((info.rel != null && info.rel > 1 ? 0.3 : -0.1) * 100 + r.normal(0, 12))) });
     if (r.chance(0.93)) sleep.push({ date, value: Math.round(r.clamp(r.normal(440, 40), 200, 640)) });
     if (r.chance(0.12) && !info.menses) sex.push({ date, value: r.chance(0.2) ? cc(APP, "sex-solo", "Solo sex / masturbation") : "protected" });
-    if (crampSevToday && crampSevToday !== SEVERITY[0]) medications.push({ date, code: cc(RXN, "197805"), status: r.chance(0.9) ? "taken" : "not-taken" });
-    if (headSevToday && r.chance(0.6)) medications.push({ date, code: cc(RXN, "849574"), status: "taken" });
+    if (crampSevToday && crampSevToday !== SEVERITY[0]) medications.push({ date, code: cc(RXN, "197805", "ibuprofen 400 MG Oral Tablet"), status: r.chance(0.9) ? "taken" : "not-taken" });
+    if (headSevToday && r.chance(0.6)) medications.push({ date, code: cc(RXN, "849574", "naproxen sodium 220 MG Oral Tablet"), status: "taken" });
   }
   m.bleeding = bleeding; m.symptoms = symptoms; m.sleep = sleep; m.sex = sex; m.medications = medications;
   m.custom = [
@@ -729,7 +729,7 @@ function ownVocabulary(r: Rng, start: string, days: number): CycleLog {
   ];
   m.skinTemp = { kind: "deviation", unit: "Cel", entries: wristEntries };
   m.patient = { family: "Testperson", given: ["Jordan", "Lee"], birthDate: "1988-11" };
-  m.intervals = [{ code: cc(SYS.loinc, "8659-5"), value: cc(SYS.loinc, "LA27913-5"), start: dt(0), end: dt(days - 1) }];
+  m.intervals = [{ code: cc(SYS.loinc, "8659-5"), value: cc(SYS.loinc, "LA27913-5", "Diaphragm or cervical cap"), start: dt(0), end: dt(days - 1) }];
   return m;
 }
 
@@ -760,10 +760,10 @@ function wellnessDiary(r: Rng, start: string, days: number): CycleLog {
       if (menstrual) t.add("menses");
       for (let k = r.int(0, 2); k > 0; k--) t.add(r.pick(["stress", "poor-sleep", "alcohol", "weather", "skipped-meal", "screen-time"]));
       for (const x of t) triggerEntries.push({ date, value: cc(DIARY, `trigger-${x}`, x[0].toUpperCase() + x.slice(1).replace("-", " ")) });
-      if (r.chance(0.85)) medications.push({ date, code: cc(RXN, "313161"), status: "taken" });
+      if (r.chance(0.85)) medications.push({ date, code: cc(RXN, "313161", "sumatriptan 50 MG Oral Tablet"), status: "taken" });
     }
-    if (r.chance(0.85)) medications.push({ date, code: cc(RXN, "198741"), status: r.chance(0.9) ? "taken" : "not-taken" });
-    if (d >= 120) medications.push({ date, code: cc(RXN, "1368932"), status: r.chance(0.92) ? "taken" : "not-taken" });
+    if (r.chance(0.85)) medications.push({ date, code: cc(RXN, "198741", "magnesium oxide 400 MG Oral Tablet"), status: r.chance(0.9) ? "taken" : "not-taken" });
+    if (d >= 120) medications.push({ date, code: cc(RXN, "1368932", "riboflavin 400 MG Oral Tablet"), status: r.chance(0.92) ? "taken" : "not-taken" });
     if (r.chance(0.8)) caffeineEntries.push({ date, value: Math.round(r.clamp(r.normal(180, 70), 0, 500) / 5) * 5 });
     if (r.chance(0.95)) stepsEntries.push({ date, value: Math.round(r.clamp(r.normal(isWeekend(start, d) ? 6500 : 8800, 2500), 400, 25000)) });
     if (r.chance(0.95)) rhrEntries.push({ date, value: Math.round(r.normal(info.rel != null && info.rel > 0 ? 64 : 61, 2)) });
@@ -774,7 +774,7 @@ function wellnessDiary(r: Rng, start: string, days: number): CycleLog {
     { code: sctCC("37796009"), valueType: "boolean", entries: migraineEntries },
     { code: cc(DIARY, "migraine-triggers", "Suspected migraine triggers"), valueType: "coded", entries: triggerEntries },
     { code: cc(DIARY, "caffeine", "Caffeine intake"), valueType: "quantity", unit: "mg", entries: caffeineEntries },
-    { code: cc(SYS.loinc, "41950-7"), valueType: "quantity", unit: "/d", entries: stepsEntries },
+    { code: cc(SYS.loinc, "41950-7", "Number of steps in 24 hour Measured"), valueType: "quantity", unit: "/d", entries: stepsEntries },
     { code: cc(DIARY, "resting-heart-rate", "Resting heart rate"), valueType: "quantity", unit: "/min", entries: rhrEntries },
   ];
   m.patient = { family: "Okafor", given: ["Nadia"], birthDate: "1990-09" };
@@ -897,9 +897,9 @@ function vitalsFollowUp(r: Rng, start: string, days: number): CycleLog {
   const dt = (d: number) => addDays(start, d);
   const cycles = buildCycles(r, days, -r.int(2, 10), () => ovulatory(r, { meanLen: 28, sdFollicular: 2.5, flow: FLOWS.typical, painPeak: 4 }));
   const tl = timeline(cycles, days);
-  const SYS_BP = cc(SYS.loinc, "8480-6"), DIA_BP = cc(SYS.loinc, "8462-4");
+  const SYS_BP = cc(SYS.loinc, "8480-6", "Systolic blood pressure"), DIA_BP = cc(SYS.loinc, "8462-4", "Diastolic blood pressure");
   const bp: CustomComponentsSeries = {
-    code: cc(SYS.loinc, "85354-9"),
+    code: cc(SYS.loinc, "85354-9", "Blood pressure panel with all children optional"),
     valueType: "components",
     components: [{ code: SYS_BP, valueType: "quantity", unit: "mm[Hg]" }, { code: DIA_BP, valueType: "quantity", unit: "mm[Hg]" }],
     entries: [],
@@ -917,7 +917,7 @@ function vitalsFollowUp(r: Rng, start: string, days: number): CycleLog {
     if (info.menses) bleeding.push({ date, value: info.cycle!.flow[info.cd] });
     if (info.menses && info.cd <= 1 && r.chance(0.6)) pain.push({ date, value: r.int(2, 6) });
     if (info.menses && info.cd <= 1 && r.chance(0.5)) pushSyms(symptoms, date, SCT.cramp);
-    if (r.chance(0.9)) medications.push({ date, code: cc(RXN, "314076"), status: r.chance(0.95) ? "taken" : "not-taken" });
+    if (r.chance(0.9)) medications.push({ date, code: cc(RXN, "314076", "lisinopril 10 MG Oral Tablet"), status: r.chance(0.95) ? "taken" : "not-taken" });
     const luteal = info.rel != null && info.rel > 1 ? 2 : 0;
     if (r.chance(0.85)) hrEntries.push({ date, value: Math.round(76 - 6 * t + luteal + r.normal(0, 3)) });
     if (weekday(start, d) === 1 && r.chance(0.9)) weightEntries.push({ date, value: fromDecimalParts(Math.round((79.2 - 2.5 * t + r.normal(0, 0.4)) * 10), 1) });
@@ -930,10 +930,10 @@ function vitalsFollowUp(r: Rng, start: string, days: number): CycleLog {
   m.bleeding = bleeding; m.pain = pain; m.symptoms = symptoms; m.medications = medications;
   m.custom = [
     bp,
-    { code: cc(SYS.loinc, "8867-4"), valueType: "quantity", unit: "/min", entries: hrEntries },
-    { code: cc(SYS.loinc, "29463-7"), valueType: "quantity", unit: "kg", entries: weightEntries },
+    { code: cc(SYS.loinc, "8867-4", "Heart rate"), valueType: "quantity", unit: "/min", entries: hrEntries },
+    { code: cc(SYS.loinc, "29463-7", "Body weight"), valueType: "quantity", unit: "kg", entries: weightEntries },
   ];
-  m.conditions = [{ code: sctCC("59621000"), status: "active", onset: "2025-09" }];
+  m.conditions = [{ code: sctCC("59621000", "Essential hypertension"), status: "active", onset: "2025-09" }];
   m.patient = { family: "Brooks", given: ["Tessa"], birthDate: "1981-07-19" };
   m.source = { name: "BP & Cycle (synthetic)", version: "2.0" };
   return m;
@@ -1048,9 +1048,9 @@ function bpTwiceDaily(r: Rng, start: string, days: number): CycleLog {
     const date = dt(d), mm = Math.round(r.clamp(min, 0, 1439));
     return `${date}T${pad(Math.floor(mm / 60))}:${pad(mm % 60)}${date >= "2026-03-08" && date <= "2026-10-31" ? "-07:00" : "-08:00"}`;
   };
-  const SYS_BP = cc(SYS.loinc, "8480-6"), DIA_BP = cc(SYS.loinc, "8462-4");
+  const SYS_BP = cc(SYS.loinc, "8480-6", "Systolic blood pressure"), DIA_BP = cc(SYS.loinc, "8462-4", "Diastolic blood pressure");
   const bp: CustomComponentsSeries = {
-    code: cc(SYS.loinc, "85354-9"),
+    code: cc(SYS.loinc, "85354-9", "Blood pressure panel with all children optional"),
     valueType: "components",
     components: [{ code: SYS_BP, valueType: "quantity", unit: "mm[Hg]" }, { code: DIA_BP, valueType: "quantity", unit: "mm[Hg]" }],
     entries: [],
@@ -1067,7 +1067,7 @@ function bpTwiceDaily(r: Rng, start: string, days: number): CycleLog {
     if (info.menses && info.cd <= 1 && r.chance(0.5)) pushSyms(symptoms, date, SCT.cramp);
     if (r.chance(0.92)) {
       const status = r.chance(0.96) ? "taken" : "not-taken";
-      medications.push({ date: stampAt(d, r.normal(445, 15)), code: cc(RXN, "314076"), status });
+      medications.push({ date: stampAt(d, r.normal(445, 15)), code: cc(RXN, "314076", "lisinopril 10 MG Oral Tablet"), status });
     }
     if (r.chance(0.85)) {
       const morning = stampAt(d, r.normal(430, 12));
@@ -1085,8 +1085,8 @@ function bpTwiceDaily(r: Rng, start: string, days: number): CycleLog {
     }
   }
   m.bleeding = bleeding; m.symptoms = symptoms; m.medications = medications;
-  m.custom = [bp, { code: cc(SYS.loinc, "8867-4"), valueType: "quantity", unit: "/min", entries: hrEntries }];
-  m.conditions = [{ code: sctCC("59621000"), status: "active", onset: "2025-11" }];
+  m.custom = [bp, { code: cc(SYS.loinc, "8867-4", "Heart rate"), valueType: "quantity", unit: "/min", entries: hrEntries }];
+  m.conditions = [{ code: sctCC("59621000", "Essential hypertension"), status: "active", onset: "2025-11" }];
   m.patient = { family: "Morales", given: ["Sofia"], birthDate: "1979-12" };
   m.source = { name: "BP & Cycle (synthetic)", version: "2.1" };
   return m;
@@ -1102,7 +1102,7 @@ function medDoses(r: Rng, start: string, days: number): CycleLog {
     const mm = Math.round(r.clamp(min, 0, 1439));
     return `${date}T${pad(Math.floor(mm / 60))}:${pad(mm % 60)}-05:00`;
   };
-  const MAGNESIUM = cc(RXN, "198741");
+  const MAGNESIUM = cc(RXN, "198741", "magnesium oxide 400 MG Oral Tablet");
   const HEATED_PAD = cc(APP, "heated-pad", "Heating pad overnight");
   const skinEntries: TempEntry[] = [];
   const bleeding: ObservationEntry<Bleeding>[] = [];
@@ -1220,7 +1220,7 @@ function bbtExclusionsAndFever(r: Rng, start: string, days: number): CycleLog {
   }
   m.bleeding = bleeding; m.mucus = mucus; m.ovulationTest = ovulationTest; m.symptoms = symptoms; m.medications = medications;
   m.bbt = { unit: "Cel", entries: bbtEntries };
-  m.custom = [{ code: cc(SYS.loinc, "8310-5"), valueType: "quantity", unit: "Cel", entries: feverEntries }];
+  m.custom = [{ code: cc(SYS.loinc, "8310-5", "Body temperature"), valueType: "quantity", unit: "Cel", entries: feverEntries }];
   m.patient = { family: "Gallagher", given: ["Fiona"], birthDate: "1995-02-24" };
   m.source = { name: "BbtChart (synthetic)", version: "3.1" };
   return m;

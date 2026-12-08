@@ -609,7 +609,8 @@
               "coding": [
                 {
                   "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
-                  "code": "IndOutDed"
+                  "code": "IndOutDed",
+                  "display": "Invidual Out of Network Deductible"
                 },
                 {
                   "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
@@ -820,7 +821,8 @@
                   "coding": [
                     {
                       "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
-                      "code": "IndOutDed"
+                      "code": "IndOutDed",
+                      "display": "Invidual Out of Network Deductible"
                     },
                     {
                       "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",

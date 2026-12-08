@@ -14,11 +14,11 @@
  * conditions Conditions, and the source application one Device.
  */
 import {
-  BLEEDING, CODED_SERIES, CONDITION_KEY_BY_KIND, CONDITION_KIND_BY_KEY, CONDITION_STATUS, EXCLUDE_REASON, EXCLUDE_REASON_BY_KEY,
+  BLEEDING, CODED_SERIES, CONDITION_KEY_BY_KIND, CONDITION_KIND_BY_KEY, CONDITION_STATUS, CONDITION_STATUS_DISPLAY, EXCLUDE_REASON, EXCLUDE_REASON_BY_KEY,
   EXCLUDE_REASON_COMP, EXCLUDE_REASON_KEY, EXCLUDED_COMP, FLOW_VALUE, INTERVAL_CODE, LEVELS, LEVEL_NAMES,
   MEDICATION_KEY_BY_KIND, MEDICATION_KIND_BY_KEY, OBS, PROCEDURE, PROCEDURE_CODE, QUESTIONS, QUESTION_NAMES,
   R4_VITAL_SIGN_CODES, SYMPTOM_KEY_BY_KIND, SYMPTOM_KIND_BY_KEY, SYS, VITAL_SIGNS, answerKey, answerNames,
-  canonInstant, ccToKey, codingToKey, conceptKey, datePart, emptyModel, errors, hasClinicalContent, instantProblem, isBuiltinDisplayKey,
+  builtinDisplay, canonInstant, ccToKey, codingToKey, conceptKey, datePart, emptyModel, errors, hasClinicalContent, instantProblem, isBuiltinDisplayKey,
   isCodedQuestion, isTextOnlyKey, normalize, parseConcept, textOnlyKey, toFhirDateTime, toFhirInstant,
   type Bbt, type Bleeding, type Code, type CodeableConcept, type ConceptKey, type CustomComponent,
   type CustomComponentsEntry, type CustomComponentValue, type CycleLog, type DateTime, type FhirDateTime,
@@ -94,12 +94,14 @@ export function toBundle(model: CycleLog): Json {
 
   const ccKey = (k: ConceptKey, fixedDisplay?: string) => {
     const { system, code } = parseConcept(k);
-    return { coding: [fixedDisplay ? { system, code, display: fixedDisplay } : { system, code }] };
+    const disp = fixedDisplay ?? builtinDisplay(k);
+    return { coding: [disp != null ? { system, code, display: disp } : { system, code }] };
   };
   const ccFromModel = (cc: CodeableConcept): Json => {
     if ("coding" in cc && Array.isArray(cc.coding) && cc.coding.length === 1) {
       const c = cc.coding[0];
-      const coding = [c.display != null ? { system: c.system, code: c.code, display: c.display } : { system: c.system, code: c.code }];
+      const disp = c.display ?? builtinDisplay(codingToKey(c));
+      const coding = [disp != null ? { system: c.system, code: c.code, display: disp } : { system: c.system, code: c.code }];
       return cc.text != null ? { coding, text: cc.text } : { coding };
     }
     return { text: (cc as { text: string }).text };
@@ -235,7 +237,7 @@ export function toBundle(model: CycleLog): Json {
   items.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || a.rank - b.rank || a.sub - b.sub);
   const conditions = (m.conditions ?? []).map((c) => ({
     resourceType: "Condition",
-    ...(c.status ? { clinicalStatus: { coding: [{ system: SYS.conditionClinical, code: c.status }] } } : {}),
+    ...(c.status ? { clinicalStatus: { coding: [{ system: SYS.conditionClinical, code: c.status, display: CONDITION_STATUS_DISPLAY[c.status] }] } } : {}),
     code: typeof c.code === "string" ? ccKey(CONDITION_KEY_BY_KIND[c.code]) : ccFromModel(c.code),
     subject: subject(),
     ...(c.onset ? { onsetDateTime: c.onset } : {}),
@@ -324,14 +326,6 @@ export function stringifyCardContents(model: CycleLog): string {
 /* ------------------------------------------------------------------ */
 /* fromBundle                                                          */
 /* ------------------------------------------------------------------ */
-
-/**
- * The displays some built-in Observation codes carry (`OBS` entries with a display).
- * They appear on Observation.code and nowhere else: the same concepts used anywhere
- * else (an escape value, a custom code) carry no display.
- */
-const OBS_CODE_DISPLAY = new Map<string, string>(
-  Object.values(OBS).filter((c: Code) => c.display).map((c: Code) => [key(c), c.display!]));
 
 /** The canonical URL of a cycle-log profile (profiles/shapes.ts SD_URL). */
 export const PROFILE_URL = (name: string) => `https://lab.smarthealth.cards/StructureDefinition/cycle-log-${name}`;
@@ -484,9 +478,9 @@ export function fromBundle(bundle: Json): CycleLog {
     for (const k of Object.keys(raw)) if (k !== "system" && k !== "code" && k !== "display") throw new Error(`Coding.${k} is not carried`);
     const { system, code, display } = raw;
     const k = conceptKey(system, code);
-    const fixed = asObservationCode ? OBS_CODE_DISPLAY.get(k) : undefined;
-    if (fixed != null) {
-      if (display !== fixed) throw new Error(`${k} must carry display "${fixed}"`);
+    const official = builtinDisplay(k);
+    if (official != null) {
+      if (display !== undefined && display !== official) throw new Error(`${k} carries wrong display "${display}" (expected "${official}")`);
       if (hasText) throw new Error(`built-in concept ${k} carries text`);
       return { coding: [{ system, code }] };
     }
@@ -556,8 +550,16 @@ export function fromBundle(bundle: Json): CycleLog {
     if (r?.resourceType === "Observation" && JSON.stringify(r.device) !== JSON.stringify(dev ? DEVICE_REF : undefined)) throw new Error("Observation.device must reference the Device exactly when the card has one");
     if (r?.resourceType === "Condition") {
       if (JSON.stringify(r.asserter) !== JSON.stringify(SUBJECT)) throw new Error("Condition.asserter must be the Patient");
-      const status = r.clinicalStatus ? r.clinicalStatus.coding?.[0]?.code : undefined;
-      if (r.clinicalStatus && (Object.keys(r.clinicalStatus).some((k) => k !== "coding") || r.clinicalStatus.coding?.length !== 1 || Object.keys(r.clinicalStatus.coding[0] ?? {}).some((k) => k !== "system" && k !== "code") || r.clinicalStatus.coding[0].system !== SYS.conditionClinical || !(CONDITION_STATUS as readonly string[]).includes(status))) throw new Error("unsupported Condition.clinicalStatus");
+      const csC0 = r.clinicalStatus?.coding?.[0];
+      const status = csC0?.code;
+      if (r.clinicalStatus && (
+        Object.keys(r.clinicalStatus).some((k) => k !== "coding") ||
+        r.clinicalStatus.coding?.length !== 1 ||
+        Object.keys(csC0 ?? {}).some((k) => k !== "system" && k !== "code" && k !== "display") ||
+        csC0.system !== SYS.conditionClinical ||
+        !(CONDITION_STATUS as readonly string[]).includes(status) ||
+        (csC0.display !== undefined && csC0.display !== CONDITION_STATUS_DISPLAY[status as (typeof CONDITION_STATUS)[number]])
+      )) throw new Error("unsupported Condition.clinicalStatus");
       const cc = cCC(r.code);
       const kind = isCodedOnly(cc) ? CONDITION_KIND_BY_KEY.get(codingToKey(cc.coding[0])) : undefined;
       (m.conditions ??= []).push({ code: kind ?? cc, ...(status ? { status } : {}), ...(r.onsetDateTime ? { onset: r.onsetDateTime } : {}) });

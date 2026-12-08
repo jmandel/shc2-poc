@@ -301,6 +301,7 @@ export function buildSchema(typesSrc?: string): S {
   defs.Shc2CycleLogConditionStatusCoding = obj("Shc2CycleLogConditionStatusCoding", {
     system: { type: "string", const: SYS.conditionClinical },
     code: ref("ConditionClinicalStatus"),
+    display: text(LIMITS.labelMaxChars),
   }, defs);
 
   defs.Shc2CycleLogConditionStatus = obj("Shc2CycleLogConditionStatus", {

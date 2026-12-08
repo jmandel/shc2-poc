@@ -1,27 +1,14 @@
 {
   "bundle": {
     "resourceType": "Bundle",
-    "meta": {
-      "profile": [
-        "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
-      ]
-    },
-    "type": "collection",
     "entry": [
       {
         "fullUrl": "resource:0",
         "resource": {
           "resourceType": "Patient",
-          "id": "0",
-          "meta": {
-            "lastUpdated": "2026-01-01T00:00:00Z",
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient",
-              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"
-            ]
-          },
           "identifier": [
             {
+              "value": "H5521-084-771209",
               "type": {
                 "coding": [
                   {
@@ -31,8 +18,7 @@
                   }
                 ]
               },
-              "system": "https://lab.smarthealth.cards/sid/member-id",
-              "value": "H5521-084-771209"
+              "system": "https://lab.smarthealth.cards/sid/member-id"
             }
           ],
           "name": [
@@ -50,23 +36,24 @@
             {
               "reference": "resource:3"
             }
-          ]
+          ],
+          "id": "0",
+          "meta": {
+            "lastUpdated": "2026-01-01T00:00:00Z",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient",
+              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"
+            ]
+          }
         }
       },
       {
         "fullUrl": "resource:1",
         "resource": {
           "resourceType": "Organization",
-          "id": "1",
-          "meta": {
-            "lastUpdated": "2026-01-01T00:00:00Z",
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization",
-              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization"
-            ]
-          },
           "identifier": [
             {
+              "value": "H5521",
               "type": {
                 "coding": [
                   {
@@ -75,20 +62,7 @@
                     "display": "Payer ID"
                   }
                 ]
-              },
-              "value": "H5521"
-            }
-          ],
-          "active": true,
-          "type": [
-            {
-              "coding": [
-                {
-                  "system": "http://terminology.hl7.org/CodeSystem/organization-type",
-                  "code": "pay",
-                  "display": "Payer"
-                }
-              ]
+              }
             }
           ],
           "name": "Heartland Senior Care",
@@ -145,6 +119,26 @@
                 "text": "PO Box 42010, Des Moines, IA 50306"
               }
             }
+          ],
+          "id": "1",
+          "meta": {
+            "lastUpdated": "2026-01-01T00:00:00Z",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization",
+              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization"
+            ]
+          },
+          "active": true,
+          "type": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/organization-type",
+                  "code": "pay",
+                  "display": "Payer"
+                }
+              ]
+            }
           ]
         }
       },
@@ -152,41 +146,6 @@
         "fullUrl": "resource:2",
         "resource": {
           "resourceType": "Coverage",
-          "id": "2",
-          "meta": {
-            "lastUpdated": "2026-01-01T00:00:00Z",
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage",
-              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"
-            ]
-          },
-          "extension": [
-            {
-              "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-AdditionalCardInformation-extension",
-              "valueAnnotation": {
-                "text": "PCP referral required for non-emergency specialist visits."
-              }
-            }
-          ],
-          "identifier": [
-            {
-              "type": {
-                "coding": [
-                  {
-                    "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
-                    "code": "MB",
-                    "display": "Member Number"
-                  }
-                ]
-              },
-              "system": "https://lab.smarthealth.cards/sid/member-id",
-              "value": "H5521-084-771209",
-              "assigner": {
-                "reference": "resource:1"
-              }
-            }
-          ],
-          "status": "active",
           "type": {
             "coding": [
               {
@@ -206,9 +165,6 @@
             "reference": "resource:0"
           },
           "subscriberId": "H5521-084-771209",
-          "beneficiary": {
-            "reference": "resource:0"
-          },
           "relationship": {
             "coding": [
               {
@@ -222,11 +178,6 @@
             "start": "2026-01-01",
             "end": "2026-12-31"
           },
-          "payor": [
-            {
-              "reference": "resource:1"
-            }
-          ],
           "class": [
             {
               "type": {
@@ -288,6 +239,49 @@
                 ]
               },
               "value": "RXH5521"
+            }
+          ],
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-AdditionalCardInformation-extension",
+              "valueAnnotation": {
+                "text": "PCP referral required for non-emergency specialist visits."
+              }
+            }
+          ],
+          "id": "2",
+          "meta": {
+            "lastUpdated": "2026-01-01T00:00:00Z",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage",
+              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"
+            ]
+          },
+          "status": "active",
+          "beneficiary": {
+            "reference": "resource:0"
+          },
+          "payor": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "identifier": [
+            {
+              "value": "H5521-084-771209",
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                    "code": "MB",
+                    "display": "Member Number"
+                  }
+                ]
+              },
+              "system": "https://lab.smarthealth.cards/sid/member-id",
+              "assigner": {
+                "reference": "resource:1"
+              }
             }
           ],
           "costToBeneficiary": [
@@ -453,12 +447,6 @@
         "fullUrl": "resource:3",
         "resource": {
           "resourceType": "Practitioner",
-          "id": "3",
-          "meta": {
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-pcp"
-            ]
-          },
           "name": [
             {
               "text": "Dr. Hannah Lin, MD"
@@ -470,91 +458,21 @@
               "value": "1-515-555-0128",
               "use": "work"
             }
-          ]
+          ],
+          "id": "3",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-pcp"
+            ]
+          }
         }
       },
       {
         "fullUrl": "resource:4",
         "resource": {
           "resourceType": "InsurancePlan",
-          "id": "4",
-          "meta": {
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-plan"
-            ]
-          },
-          "status": "active",
-          "type": [
-            {
-              "coding": [
-                {
-                  "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
-                  "code": "MCPOL",
-                  "display": "managed care policy"
-                },
-                {
-                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
-                  "code": "medicare-advantage",
-                  "display": "Medicare Advantage"
-                }
-              ],
-              "text": "Medicare Advantage"
-            }
-          ],
-          "name": "Heartland Gold Plus HMO (Part C + D)",
-          "period": {
-            "start": "2026-01-01",
-            "end": "2026-12-31"
-          },
-          "ownedBy": {
-            "reference": "resource:1"
-          },
           "plan": [
             {
-              "identifier": [
-                {
-                  "value": "MA-2026-084"
-                }
-              ],
-              "type": {
-                "coding": [
-                  {
-                    "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
-                    "code": "MCPOL",
-                    "display": "managed care policy"
-                  },
-                  {
-                    "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
-                    "code": "medicare-advantage",
-                    "display": "Medicare Advantage"
-                  }
-                ],
-                "text": "Medicare Advantage"
-              },
-              "generalCost": [
-                {
-                  "type": {
-                    "coding": [
-                      {
-                        "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
-                        "code": "IndInMax",
-                        "display": "Individual In Network Out of Pocket Maximum"
-                      },
-                      {
-                        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
-                        "code": "oop-max-ind",
-                        "display": "Individual Out-of-Pocket Maximum"
-                      }
-                    ],
-                    "text": "Individual Out-of-Pocket Maximum (In Network)"
-                  },
-                  "cost": {
-                    "value": 3900,
-                    "currency": "USD"
-                  },
-                  "comment": "In Network"
-                }
-              ],
               "specificCost": [
                 {
                   "category": {
@@ -818,11 +736,93 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "generalCost": [
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                        "code": "IndInMax",
+                        "display": "Individual In Network Out of Pocket Maximum"
+                      },
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                        "code": "oop-max-ind",
+                        "display": "Individual Out-of-Pocket Maximum"
+                      }
+                    ],
+                    "text": "Individual Out-of-Pocket Maximum (In Network)"
+                  },
+                  "cost": {
+                    "value": 3900,
+                    "currency": "USD"
+                  },
+                  "comment": "In Network"
+                }
+              ],
+              "identifier": [
+                {
+                  "value": "MA-2026-084"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+                    "code": "MCPOL",
+                    "display": "managed care policy"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
+                    "code": "medicare-advantage",
+                    "display": "Medicare Advantage"
+                  }
+                ],
+                "text": "Medicare Advantage"
+              }
             }
-          ]
+          ],
+          "id": "4",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-plan"
+            ]
+          },
+          "status": "active",
+          "ownedBy": {
+            "reference": "resource:1"
+          },
+          "type": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+                  "code": "MCPOL",
+                  "display": "managed care policy"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
+                  "code": "medicare-advantage",
+                  "display": "Medicare Advantage"
+                }
+              ],
+              "text": "Medicare Advantage"
+            }
+          ],
+          "name": "Heartland Gold Plus HMO (Part C + D)",
+          "period": {
+            "start": "2026-01-01",
+            "end": "2026-12-31"
+          }
         }
       }
-    ]
+    ],
+    "meta": {
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
+      ]
+    },
+    "type": "collection"
   }
 }

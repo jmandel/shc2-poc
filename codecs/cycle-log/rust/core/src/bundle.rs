@@ -94,8 +94,11 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
         start_entry!();
         b.s(mem, b"{\"resourceType\":\"Condition\"")?;
         if co.status >= 1 && co.status <= 6 {
+            let idx = (co.status - 1) as usize;
             b.s(mem, b",\"clinicalStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-clinical\",\"code\":\"")?;
-            b.s(mem, at(&COND_STATUS_NAMES, (co.status - 1) as usize).as_bytes())?;
+            b.s(mem, at(&COND_STATUS_NAMES, idx).as_bytes())?;
+            b.s(mem, b"\",\"display\":\"")?;
+            b.s(mem, at(&COND_STATUS_DISPLAYS, idx).as_bytes())?;
             b.s(mem, b"\"}]}")?;
         }
         b.s(mem, b",\"code\":")?;
@@ -483,11 +486,12 @@ fn emit_obs_code<M: Mem>(mem: &mut M, b: &mut Buf, idx: usize) -> R<()> {
 }
 
 fn emit_pair_cc<M: Mem>(mem: &mut M, b: &mut Buf, sys: &[u8], code: &[u8], disp: Option<&[u8]>) -> R<()> {
+    let d_opt = disp.or_else(|| builtin_display(sys, code).map(|s| s.as_bytes()));
     b.s(mem, b"{\"coding\":[{\"system\":")?;
     b.jstr(mem, sys)?;
     b.s(mem, b",\"code\":")?;
     b.jstr(mem, code)?;
-    if let Some(d) = disp {
+    if let Some(d) = d_opt {
         b.s(mem, b",\"display\":")?;
         b.jstr(mem, d)?;
     }
@@ -500,15 +504,22 @@ fn emit_cc<M: Mem>(mem: &mut M, b: &mut Buf, cs: &Concepts, id: u32) -> R<()> {
         b.jstr(mem, cs.text_bytes(id))?;
         return b.byte(mem, b'}');
     }
+    let sys = cs.sys_bytes(id);
+    let code = cs.code_bytes(id);
     let lbl = cs.label_bytes(id);
+    let disp = if !lbl.is_empty() {
+        Some(lbl)
+    } else {
+        builtin_display(sys, code).map(|s| s.as_bytes())
+    };
     let txt = cs.text_bytes(id);
     b.s(mem, b"{\"coding\":[{\"system\":")?;
-    b.jstr(mem, cs.sys_bytes(id))?;
+    b.jstr(mem, sys)?;
     b.s(mem, b",\"code\":")?;
-    b.jstr(mem, cs.code_bytes(id))?;
-    if !lbl.is_empty() {
+    b.jstr(mem, code)?;
+    if let Some(d) = disp {
         b.s(mem, b",\"display\":")?;
-        b.jstr(mem, lbl)?;
+        b.jstr(mem, d)?;
     }
     b.s(mem, b"}]")?;
     if !txt.is_empty() {
@@ -584,11 +595,11 @@ fn emit_temp_obs<M: Mem>(
     if it.excluded != 0 {
         b.s(mem, b",\"component\":[{\"code\":{\"coding\":[{\"system\":\"")?;
         b.s(mem, CS_V2.as_bytes())?;
-        b.s(mem, b"\",\"code\":\"reading-excluded\"}]},\"valueBoolean\":true}")?;
+        b.s(mem, b"\",\"code\":\"reading-excluded\",\"display\":\"Reading excluded from baseline/shift\"}]},\"valueBoolean\":true}")?;
         if it.reason >= 0 {
             b.s(mem, b",{\"code\":{\"coding\":[{\"system\":\"")?;
             b.s(mem, CS_V2.as_bytes())?;
-            b.s(mem, b"\",\"code\":\"reading-exclusion-reason\"}]},\"valueCodeableConcept\":")?;
+            b.s(mem, b"\",\"code\":\"reading-exclusion-reason\",\"display\":\"Reason reading was excluded\"}]},\"valueCodeableConcept\":")?;
             if it.reason < 8 {
                 let (s, c) = at(&EXCLUDE_REASON_CODES, it.reason as usize);
                 emit_pair_cc(mem, b, s.as_bytes(), c.as_bytes(), None)?;

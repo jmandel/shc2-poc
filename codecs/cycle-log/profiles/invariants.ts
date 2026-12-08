@@ -13,7 +13,7 @@
  * them as residual rules.
  */
 import {
-  BBT_RANGE, BUILTIN_CONCEPTS, EXCLUDED_COMP, EXCLUDE_REASON_COMP, LIMITS, MAX_DATE, MAX_DAYS, MAX_FACTS, MAX_HISTORY_YEAR, MIN_DATE, MIN_HISTORY_YEAR,
+  BBT_RANGE, BUILTIN_CONCEPTS, BUILTIN_DISPLAY, CONDITION_STATUS_DISPLAY, EXCLUDED_COMP, EXCLUDE_REASON_COMP, LIMITS, MAX_DATE, MAX_DAYS, MAX_FACTS, MAX_HISTORY_YEAR, MIN_DATE, MIN_HISTORY_YEAR,
   OBS, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SKIN_TEMP_RANGE, SYS, UCUM_VITALS_COMMON, VITAL_SIGNS, VITAL_SIGN_PROFILES,
   WELL_KNOWN_SYSTEMS, addDays, dayDiff, isDate, parseConcept,
 } from "../model-lib.ts";
@@ -110,10 +110,11 @@ const decimalsRe = (n: number) => `^-?[0-9]+(\\.[0-9]{0,${n}}0*)?$`;
 const num = (x: number) => (x < 0 ? `(0 - ${-x})` : String(x));
 const decimalsOk = (v: unknown, n: number) => typeof v === "number" && Number.isFinite(v) && Math.abs(v * 10 ** n - Math.round(v * 10 ** n)) < 1e-6;
 
-/** Displays fixed by position (the displays OBS fixes on Observation.code, the vital-signs category, the SUBSETTED tag): never labels. */
+/** Displays fixed by built-in vocabulary (never carried as escape labels on the wire). */
 export const FIXED_DISPLAY = new Set([
-  ...Object.values(OBS).filter((c: Json) => c.display).map((c: Json) => `${c.system}|${c.code}|${c.display}`),
-  ...[EXCLUDED_COMP, EXCLUDE_REASON_COMP, VITAL_SIGNS, SUBSETTED].filter((c: Json) => c.display).map((c: Json) => `${c.system}|${c.code}|${c.display}`),
+  ...[...BUILTIN_DISPLAY.entries()].map(([ck, d]) => `${sysCode(ck)}|${d}`),
+  ...Object.entries(CONDITION_STATUS_DISPLAY).map(([c, d]) => `${SYS.conditionClinical}|${c}|${d}`),
+  `${SUBSETTED.system}|${SUBSETTED.code}|${SUBSETTED.display}`,
 ]);
 
 export const WK = WELL_KNOWN_SYSTEMS;

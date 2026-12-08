@@ -774,7 +774,15 @@ fn parse_tooth_body_site(res: &JsonValue) -> Result<usize> {
             if !(1..=32).contains(&u) {
                 return Err(EngineError::Malformed("ADA Universal tooth must be 1..32"));
             }
-            (u - 1) as usize
+            let idx = (u - 1) as usize;
+            if let Some(disp) = c.display.as_deref() {
+                if disp != ada_universal_display(&TEETH[idx]) {
+                    return Err(EngineError::Malformed(
+                        "non-canonical ADAUniversalToothDesignationSystem display",
+                    ));
+                }
+            }
+            idx
         } else {
             return Err(EngineError::Malformed("unsupported bodySite.coding.system"));
         };
@@ -2523,6 +2531,22 @@ fn lean_to_closed(lean: &JsonValue) -> Result<DentalClosed> {
 // Canonical FHIR R4 Bundle Hydrator (Exact Key Order & Derived perio-summary)
 // ---------------------------------------------------------------------------
 
+fn ada_universal_display(tm: &ToothMeta) -> String {
+    match tm.universal {
+        // Exact literal displays from HL7 THO 7.5.0 CodeSystem/ADAUniversalToothDesignationSystem
+        19 => String::from("Permanent mandibular left second molar tooth"),
+        21 => String::from("Permanent mandibular lower left first premolar tooth"),
+        _ => {
+            let q = tm.fdi / 10;
+            let pos = (tm.fdi % 10).saturating_sub(1) as usize;
+            let arch = if q <= 2 { "maxillary " } else { "mandibular " };
+            let side = if q == 1 || q == 4 { "right " } else { "left " };
+            let kind = core::str::from_utf8(TOOTH_KINDS[pos]).unwrap_or("tooth");
+            format!("Permanent {arch}{side}{kind} tooth")
+        }
+    }
+}
+
 fn build_tooth_body_site(tm: &ToothMeta) -> JsonValue {
     let q = tm.fdi / 10;
     let pos = (tm.fdi % 10).saturating_sub(1) as usize;
@@ -2530,6 +2554,7 @@ fn build_tooth_body_site(tm: &ToothMeta) -> JsonValue {
     let side = if q == 1 || q == 4 { "right " } else { "left " };
     let kind = core::str::from_utf8(TOOTH_KINDS[pos]).unwrap_or("tooth");
     let snomed_disp = format!("Structure of permanent {arch}{side}{kind} tooth");
+    let ada_disp = ada_universal_display(tm);
     let fdi_s = tm.fdi.to_string();
     let univ_s = tm.universal.to_string();
     jobj(vec![
@@ -2538,7 +2563,7 @@ fn build_tooth_body_site(tm: &ToothMeta) -> JsonValue {
             JsonValue::Array(vec![
                 jcoding(CS_SNOMED, &tm.sctid.to_string(), &snomed_disp),
                 jcoding(CS_EX_TOOTH, &fdi_s, &fdi_s),
-                jobj(vec![("system", js(CS_ADA_UNIV)), ("code", js(&univ_s))]),
+                jcoding(CS_ADA_UNIV, &univ_s, &ada_disp),
             ]),
         ),
         ("text", js(&format!("Tooth #{} (FDI {})", tm.universal, tm.fdi))),

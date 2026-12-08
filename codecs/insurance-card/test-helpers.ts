@@ -383,7 +383,12 @@ function primaryBenefitCoding(
           code: "IndInDed",
           display: "Individual In Network Deductible",
         };
-      if (net === "out-of-network") return { system: CS_C4DIC_COPAY_TYPE, code: "IndOutDed" };
+      if (net === "out-of-network")
+        return {
+          system: CS_C4DIC_COPAY_TYPE,
+          code: "IndOutDed",
+          display: "Invidual Out of Network Deductible",
+        };
       return { system: CS_COPAY_TYPE, code: "deductible", display: "Deductible" };
     case "deductible-fam":
       if (net === "in-network")

@@ -341,6 +341,13 @@ export function computePeriodontalSummary(spec: DentalChartSpec): PeriodontalSum
   };
 }
 
+/** Official HL7 THO 7.5.0 CodeSystem/ADAUniversalToothDesignationSystem display for permanent teeth 1..32. */
+export function adaUniversalDisplay(info: ToothInfo): string {
+  if (info.universal === 19) return "Permanent mandibular left second molar tooth";
+  if (info.universal === 21) return "Permanent mandibular lower left first premolar tooth";
+  return `Permanent ${info.display.slice("Structure of permanent ".length)}`;
+}
+
 function buildToothBodySite(toothNum: number) {
   const info = TEETH_INFO[toothNum - 1];
   if (!info) throw new Error(`tooth out of range 1..32: ${toothNum}`);
@@ -348,7 +355,7 @@ function buildToothBodySite(toothNum: number) {
     coding: [
       { system: SNOMED_SYSTEM, code: info.sctid, display: info.display },
       { system: EX_TOOTH_SYSTEM, code: info.fdi, display: info.fdi },
-      { system: ADA_UNIVERSAL_SYSTEM, code: String(info.universal) },
+      { system: ADA_UNIVERSAL_SYSTEM, code: String(info.universal), display: adaUniversalDisplay(info) },
     ],
     text: `Tooth #${info.universal} (FDI ${info.fdi})`,
   };

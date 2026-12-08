@@ -309,8 +309,9 @@ export interface Shc2CycleLogCoding {
    */
   code: string;
   /**
-   * Optional human-readable display string (`1..=128` Unicode chars). Forbidden on built-in concepts
-   * other than the 5 Observation codes with fixed displays; consistent per `(system, code)` on escapes.
+   * Optional human-readable display string (`1..=128` Unicode chars). On built-in concepts, may be
+   * omitted or match the official verified built-in display (always hydrated on decode at 0 wire bytes);
+   * consistent per `(system, code)` on escapes.
    * @maxLength 128
    */
   display?: string;
@@ -445,9 +446,11 @@ export interface Shc2CycleLogConditionStatusCoding {
   system: "http://terminology.hl7.org/CodeSystem/condition-clinical";
   /** Required FHIR R4 condition clinical status code. */
   code: ConditionClinicalStatus;
+  /** Optional official FHIR R4 condition clinical status display string (`Active`, `Recurrence`, `Relapse`, `Inactive`, `Remission`, `Resolved`). */
+  display?: string;
 }
 
-/** Closed `Condition.clinicalStatus` `CodeableConcept` (1 coding, no display or text). */
+/** Closed `Condition.clinicalStatus` `CodeableConcept` (1 coding, optional official display, no text). */
 export interface Shc2CycleLogConditionStatus {
   /**
    * Single-element `condition-clinical` coding array.

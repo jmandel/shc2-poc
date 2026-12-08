@@ -507,7 +507,7 @@
       "date": "2026-01-30",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "34363003" }
+          { "system": "http://snomed.info/sct", "code": "34363003", "display": "Pruritus of vagina" }
         ]
       }
     },
@@ -515,7 +515,7 @@
       "date": "2026-01-31",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "34363003" }
+          { "system": "http://snomed.info/sct", "code": "34363003", "display": "Pruritus of vagina" }
         ]
       }
     },
@@ -524,7 +524,7 @@
       "date": "2026-02-01",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "34363003" }
+          { "system": "http://snomed.info/sct", "code": "34363003", "display": "Pruritus of vagina" }
         ]
       }
     },
@@ -532,7 +532,7 @@
       "date": "2026-02-02",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "34363003" }
+          { "system": "http://snomed.info/sct", "code": "34363003", "display": "Pruritus of vagina" }
         ]
       }
     },
@@ -541,7 +541,7 @@
       "date": "2026-02-03",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "34363003" }
+          { "system": "http://snomed.info/sct", "code": "34363003", "display": "Pruritus of vagina" }
         ]
       }
     },

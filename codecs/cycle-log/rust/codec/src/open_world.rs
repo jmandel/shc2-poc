@@ -192,12 +192,13 @@ fn build_local_tpk2(
 }
 
 fn build_cycle_log_tpk2() -> Result<Tpk2Pack> {
+    let bd = |sys: &str, code: &str| cycle_log_v2_core::vocab::builtin_display(sys.as_bytes(), code.as_bytes()).unwrap_or("");
     let mut cied_local: Vec<(&str, &str)> = vec![
-        ("reading-excluded", ""),
-        ("reading-exclusion-reason", ""),
-        ("estrogen-surge", ""),
-        ("no-sexual-intercourse", ""),
-        ("hot-flash", ""),
+        ("reading-excluded", bd(CS_V2, "reading-excluded")),
+        ("reading-exclusion-reason", bd(CS_V2, "reading-exclusion-reason")),
+        ("estrogen-surge", bd(CS_V2, "estrogen-surge")),
+        ("no-sexual-intercourse", bd(CS_V2, "no-sexual-intercourse")),
+        ("hot-flash", bd(CS_V2, "hot-flash")),
     ];
     let mut loincs: Vec<(&str, &str)> = vec![
         ("85354-9", "Blood pressure panel with all children optional"),
@@ -208,16 +209,16 @@ fn build_cycle_log_tpk2() -> Result<Tpk2Pack> {
         ("29463-7", "Body weight"),
     ];
     let mut snomeds: Vec<(&str, &str)> = vec![
-        ("260385009", "Negative"),
-        ("10828004", "Positive"),
-        ("82334004", "Indeterminate"),
-        ("63537005", ""),
-        ("2314005", ""),
-        ("70256003", ""),
+        ("260385009", bd(SYS_SCT, "260385009")),
+        ("10828004", bd(SYS_SCT, "10828004")),
+        ("82334004", bd(SYS_SCT, "82334004")),
+        ("63537005", bd(SYS_SCT, "63537005")),
+        ("2314005", bd(SYS_SCT, "2314005")),
+        ("70256003", bd(SYS_SCT, "70256003")),
     ];
 
     for &(sys, code, disp) in &OBS_CODES {
-        let d = disp.unwrap_or("");
+        let d = disp.unwrap_or_else(|| bd(sys, code));
         if sys == CS_V2 {
             cied_local.push((code, d));
         } else if sys == SYS_LOINC {
@@ -227,48 +228,51 @@ fn build_cycle_log_tpk2() -> Result<Tpk2Pack> {
         }
     }
     for &c in &FLOW_CODES {
-        cied_local.push((c, ""));
+        cied_local.push((c, bd(CS_V2, c)));
     }
     for &c in &MUCUS_CODES {
-        cied_local.push((c, ""));
+        cied_local.push((c, bd(CS_V2, c)));
     }
     for &c in &MOOD_CODES {
-        cied_local.push((c, ""));
+        cied_local.push((c, bd(CS_V2, c)));
     }
     for &c in &ENERGY_CODES {
-        cied_local.push((c, ""));
+        cied_local.push((c, bd(CS_V2, c)));
     }
     for &(_, c) in &EXCLUDE_REASON_CODES {
-        cied_local.push((c, ""));
+        cied_local.push((c, bd(CS_V2, c)));
     }
     for &(sys, code) in &BUILTIN_SYMPTOMS {
         if sys == SYS_SCT {
-            snomeds.push((code, ""));
+            snomeds.push((code, bd(SYS_SCT, code)));
         } else if sys == CS_V2 {
-            cied_local.push((code, ""));
+            cied_local.push((code, bd(CS_V2, code)));
         }
     }
     for &c in &BUILTIN_MEDS {
-        snomeds.push((c, ""));
+        snomeds.push((c, bd(SYS_SCT, c)));
     }
     for &c in &BUILTIN_CONDS {
-        snomeds.push((c, ""));
+        snomeds.push((c, bd(SYS_SCT, c)));
     }
     for &c in &PROCEDURE_CODES {
-        snomeds.push((c, ""));
+        snomeds.push((c, bd(SYS_SCT, c)));
     }
     for &(q, a) in &INTERVAL_PAIRS {
-        loincs.push((q, ""));
-        loincs.push((a, ""));
+        loincs.push((q, bd(SYS_LOINC, q)));
+        loincs.push((a, bd(SYS_LOINC, a)));
     }
     for &q in &QUESTION_LOINC {
-        loincs.push((q, ""));
+        loincs.push((q, bd(SYS_LOINC, q)));
     }
     for &(_, a) in Q0_ANS.iter().chain(Q3_ANS.iter()).chain(Q4_ANS.iter()) {
-        loincs.push((a, ""));
+        loincs.push((a, bd(SYS_LOINC, a)));
     }
 
-    let cond_clin: Vec<(&str, &str)> = COND_STATUS_NAMES.iter().map(|&c| (c, "")).collect();
+    let cond_clin: Vec<(&str, &str)> = COND_STATUS_NAMES
+        .iter()
+        .map(|&c| (c, cycle_log_v2_core::vocab::cond_status_display(c.as_bytes()).unwrap_or("")))
+        .collect();
 
     build_local_tpk2(
         "shc2-cycle-log-local",
@@ -415,16 +419,34 @@ fn looks_like_malformed_closed_cycle_log(bundle: &JsonValue) -> bool {
     let Some(r0) = e0.get("resource") else {
         return false;
     };
-    if r0.get("resourceType").and_then(|x| x.as_str()) != Some("Patient")
-        || r0.get("id").and_then(|x| x.as_str()) != Some("0")
-    {
+    if r0.get("resourceType").and_then(|x| x.as_str()) != Some("Patient") {
+        return false;
+    }
+    let pat_is_closed = match r0.get("id") {
+        Some(idv) => idv.as_str() == Some("0"),
+        None => {
+            // Canonical named cycle-log Patient carries no id and only closed keys (resourceType, name, birthDate)
+            r0.as_object().is_some_and(|obj| {
+                obj.iter()
+                    .all(|(k, _)| matches!(k.as_str(), "resourceType" | "name" | "birthDate"))
+            })
+        }
+    };
+    if !pat_is_closed {
         return false;
     }
     entries.iter().all(|e| {
+        let Some(r) = e.get("resource") else {
+            return false;
+        };
+        if r.get("extension").is_some()
+            || r.get("modifierExtension").is_some()
+            || r.get("contained").is_some()
+        {
+            return false;
+        }
         matches!(
-            e.get("resource")
-                .and_then(|r| r.get("resourceType"))
-                .and_then(|x| x.as_str()),
+            r.get("resourceType").and_then(|x| x.as_str()),
             Some("Patient" | "Device" | "Observation" | "Condition" | "Procedure" | "MedicationStatement")
         )
     })

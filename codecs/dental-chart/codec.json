@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/dental-chart/dental-chart.wasm",
-  "sha256": "ba6105ce696c1764d8fe6047ec196de9541933bddd00f2d723f2ef7eb56d1eea",
-  "wasmBytes": 2376287,
-  "brotliBytes": 1721300,
+  "sha256": "038de3fd4b24f0029e73b65905902a64c6406cef0e7cdedde80c921da75148e3",
+  "wasmBytes": 2375769,
+  "brotliBytes": 1720529,
   "exports": [
     "memory",
     "shc_alloc",
@@ -27,6 +27,14 @@
     "bundleType": "collection",
     "canonical": false,
     "preserveOriginalIds": true,
+    "profileHints": [
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-bundle",
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio-summary",
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status",
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio",
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-restoration",
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-caries"
+    ],
     "hasEncode": true,
     "maxMemoryPages": 1024
   },

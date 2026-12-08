@@ -124,7 +124,8 @@
               },
               {
                 "system": "http://hl7.org/fhir/sid/icd-10-cm",
-                "code": "C50.412"
+                "code": "C50.412",
+                "display": "Malignant neoplasm of upper-outer quadrant of left female breast"
               }
             ],
             "text": "Invasive ductal carcinoma, Nottingham Grade 2"

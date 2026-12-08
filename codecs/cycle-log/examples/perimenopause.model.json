@@ -191,7 +191,7 @@
       "date": "2025-12-07",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -202,7 +202,7 @@
       "date": "2025-12-11",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -225,7 +225,7 @@
       "date": "2025-12-27",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -245,7 +245,7 @@
       "date": "2026-01-04",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -261,7 +261,7 @@
       "date": "2026-01-14",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -280,7 +280,7 @@
       "date": "2026-01-26",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -288,7 +288,7 @@
       "date": "2026-01-27",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -301,7 +301,7 @@
       "date": "2026-02-02",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -320,7 +320,7 @@
       "date": "2026-02-17",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -333,7 +333,7 @@
       "date": "2026-02-21",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -383,7 +383,7 @@
       "date": "2026-03-31",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -404,7 +404,7 @@
       "date": "2026-04-14",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -421,7 +421,7 @@
       "date": "2026-04-24",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -430,7 +430,7 @@
       "date": "2026-04-26",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -460,7 +460,7 @@
       "date": "2026-05-10",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -526,7 +526,7 @@
       "date": "2026-06-21",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -562,7 +562,7 @@
       "date": "2026-07-08",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -585,7 +585,7 @@
       "date": "2026-07-18",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -635,7 +635,7 @@
       "date": "2026-08-26",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -662,7 +662,7 @@
       "date": "2026-09-02",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -693,7 +693,7 @@
       "date": "2026-09-15",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -731,7 +731,7 @@
       "date": "2026-10-06",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -765,7 +765,7 @@
       "date": "2026-10-18",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },
@@ -792,7 +792,7 @@
       "date": "2026-10-28",
       "value": {
         "coding": [
-          { "system": "http://snomed.info/sct", "code": "57676002" }
+          { "system": "http://snomed.info/sct", "code": "57676002", "display": "Pain of joint" }
         ]
       }
     },

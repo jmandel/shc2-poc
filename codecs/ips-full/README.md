@@ -16,8 +16,8 @@ It operates in **Dual Mode**:
 | Name | `ips-full` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/ips-full/ips-full.wasm` |
-| SHA-256 | `8130e391b7e56965193e6448b9720e056e02f49ead22a50542de783ee2a49b35` |
-| Module size | `7,986,887` B (`7,283,070` B brotli) |
+| SHA-256 | `4492f1794765cd8591a8e81bff5be7d6375c561b8a43cce77ed688c8c81b53c4` |
+| Module size | `7,985,962` B (`7,283,433` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | unbounded |
 | Canonical | `false` |
@@ -55,12 +55,12 @@ It operates in **Dual Mode**:
 <!-- gen:sizes:ips-full -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `us-polypharmacy-ips` | 39 | 29,899 | 4,058 | > Version 40 | 650 | 685 | 43.6× | Version 19-L / Version 22-M |
-| `epatient-dave` | 53 | 33,836 | 3,382 | > Version 40 | 830 | 865 | 39.1× | Version 21-L / Version 25-M |
-| `mikko-virtanen-eu-ips` | 115 | 92,906 | 8,063 | > Version 40 | 1,422 | 1,457 | 63.8× | Version 28-L / Version 32-M |
-| `ed-trauma-transfer` | 28 | 23,838 | 3,273 | > Version 40 | 522 | 557 | 42.8× | Version 17-L / Version 19-M |
-| `oncology-traveler` | 22 | 16,335 | 2,562 | Version 38-L | 433 | 468 | 34.9× | Version 15-L / Version 18-M |
-| `hybrid-ips-with-shlink` | 39 | 30,144 | 4,224 | > Version 40 | 819 | 854 | 35.3× | Version 21-L / Version 24-M |
+| `us-polypharmacy-ips` | 39 | 30,147 | 4,066 | > Version 40 | 645 | 680 | 44.3× | Version 19-L / Version 22-M |
+| `epatient-dave` | 53 | 34,541 | 3,394 | > Version 40 | 828 | 863 | 40.0× | Version 21-L / Version 25-M |
+| `mikko-virtanen-eu-ips` | 115 | 93,329 | 8,080 | > Version 40 | 1,420 | 1,455 | 64.1× | Version 28-L / Version 32-M |
+| `ed-trauma-transfer` | 28 | 24,004 | 3,275 | > Version 40 | 520 | 555 | 43.3× | Version 17-L / Version 19-M |
+| `oncology-traveler` | 22 | 16,376 | 2,573 | Version 38-L | 432 | 467 | 35.1× | Version 15-L / Version 18-M |
+| `hybrid-ips-with-shlink` | 39 | 30,392 | 4,233 | > Version 40 | 814 | 849 | 35.8× | Version 21-L / Version 24-M |
 | `shlink-only-compact` | 0 | 211 | 184 | Version 9-L | 135 | 170 | 1.2× | Version 9-L / Version 10-M |
 <!-- /gen -->
 

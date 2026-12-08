@@ -5,8 +5,8 @@
       "description": "Summary with link (has_shlink=1 + R4 schema-typed IPS bundle) emitting { bundle, shlink }.",
       "codec": "ips-full",
       "expectedAuthKind": "none",
-      "cardHex": "008130e391b7e56965193e6448b9720e056e02f49ead22a50542de783ee2a49b3589fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bdace5e0c9d8d1c0e1c4c5c8ddb8d5b4cdd195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c06cedec835450617469656e742053756d6d617279204c696e6bdc010000945f3dadca01673d389d90e281612032dfbdadd1ea33d223dbc094edf4fc9fee5471adae8edcba531f6a6faec45e8a00f702482407617a6e80098534804d86123d960f440b44209cf97408ee7faef1b8140da81f35581bc81cfc9ad86ed615f2dc95853b6d1df5cca1a928064f9b64a67370955cf78126d431c4025b595e81df2e6b9c9d88723658f696c4d9da4de93395fb31e3617437293f71b66ef6483110e13cee723baf19d1d009500a342dc8009c5b",
-      "inputHex": "89fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bdace5e0c9d8d1c0e1c4c5c8ddb8d5b4cdd195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c06cedec835450617469656e742053756d6d617279204c696e6bdc010000945f3dadca01673d389d90e281612032dfbdadd1ea33d223dbc094edf4fc9fee5471adae8edcba531f6a6faec45e8a00f702482407617a6e80098534804d86123d960f440b44209cf97408ee7faef1b8140da81f35581bc81cfc9ad86ed615f2dc95853b6d1df5cca1a928064f9b64a67370955cf78126d431c4025b595e81df2e6b9c9d88723658f696c4d9da4de93395fb31e3617437293f71b66ef6483110e13cee723baf19d1d009500a342dc800",
+      "cardHex": "004492f1794765cd8591a8e81bff5be7d6375c561b8a43cce77ed688c8c81b53c489fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bdace5e0c9d8d1c0e1c4c5c8ddb8d5b4cdd195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c06cedec835450617469656e742053756d6d617279204c696e6bf001000094a12c3befec89648c67e1d8fe70baecf6b683c01dabf5da425aeb01a55bc3f059539399996982a6c9e46155e46427b0fe1e8a8aa840c6b20ca11cc41c1ce102e001a8555979b2e4f60a84577ad57a1bd806f22d6bccbf58dabf22bed49effe921318004aecf478efdc64b0f57392aae9b55c4f2b067567d4343f1b28851cadae2ac61ff14c44e0fedb7a0c887c2bd29bbffb5e23bb21b90e716f449266522ffc9657e2dc187ca81243fa91f46503dfd454627f39e47c20c3aa9efa0004678a9a47c000457",
+      "inputHex": "89fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bdace5e0c9d8d1c0e1c4c5c8ddb8d5b4cdd195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c06cedec835450617469656e742053756d6d617279204c696e6bf001000094a12c3befec89648c67e1d8fe70baecf6b683c01dabf5da425aeb01a55bc3f059539399996982a6c9e46155e46427b0fe1e8a8aa840c6b20ca11cc41c1ce102e001a8555979b2e4f60a84577ad57a1bd806f22d6bccbf58dabf22bed49effe921318004aecf478efdc64b0f57392aae9b55c4f2b067567d4343f1b28851cadae2ac61ff14c44e0fedb7a0c887c2bd29bbffb5e23bb21b90e716f449266522ffc9657e2dc187ca81243fa91f46503dfd454627f39e47c20c3aa9efa0004678a9a47c00",
       "expectedEntries": 6,
       "expectedBundle": {
         "resourceType": "Bundle",
@@ -249,7 +249,8 @@
                 "coding": [
                   {
                     "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                    "code": "active"
+                    "code": "active",
+                    "display": "Active"
                   }
                 ]
               },
@@ -257,7 +258,8 @@
                 "coding": [
                   {
                     "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
-                    "code": "confirmed"
+                    "code": "confirmed",
+                    "display": "Confirmed"
                   }
                 ]
               },

@@ -1,27 +1,14 @@
 {
   "bundle": {
     "resourceType": "Bundle",
-    "meta": {
-      "profile": [
-        "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
-      ]
-    },
-    "type": "collection",
     "entry": [
       {
         "fullUrl": "resource:0",
         "resource": {
           "resourceType": "Patient",
-          "id": "0",
-          "meta": {
-            "lastUpdated": "2026-01-01T00:00:00Z",
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient",
-              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"
-            ]
-          },
           "identifier": [
             {
+              "value": "PRN-772104",
               "type": {
                 "coding": [
                   {
@@ -31,8 +18,7 @@
                   }
                 ]
               },
-              "system": "https://lab.smarthealth.cards/sid/member-id",
-              "value": "PRN-772104"
+              "system": "https://lab.smarthealth.cards/sid/member-id"
             }
           ],
           "name": [
@@ -43,13 +29,22 @@
               ]
             }
           ],
-          "birthDate": "1995-05-15"
+          "birthDate": "1995-05-15",
+          "id": "0",
+          "meta": {
+            "lastUpdated": "2026-01-01T00:00:00Z",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient",
+              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"
+            ]
+          }
         }
       },
       {
         "fullUrl": "resource:1",
         "resource": {
           "resourceType": "Organization",
+          "name": "Pacific Rim Health",
           "id": "1",
           "meta": {
             "lastUpdated": "2026-01-01T00:00:00Z",
@@ -69,41 +64,13 @@
                 }
               ]
             }
-          ],
-          "name": "Pacific Rim Health"
+          ]
         }
       },
       {
         "fullUrl": "resource:2",
         "resource": {
           "resourceType": "Coverage",
-          "id": "2",
-          "meta": {
-            "lastUpdated": "2026-01-01T00:00:00Z",
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage",
-              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"
-            ]
-          },
-          "identifier": [
-            {
-              "type": {
-                "coding": [
-                  {
-                    "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
-                    "code": "MB",
-                    "display": "Member Number"
-                  }
-                ]
-              },
-              "system": "https://lab.smarthealth.cards/sid/member-id",
-              "value": "PRN-772104",
-              "assigner": {
-                "reference": "resource:1"
-              }
-            }
-          ],
-          "status": "active",
           "type": {
             "coding": [
               {
@@ -123,9 +90,6 @@
             "reference": "resource:0"
           },
           "subscriberId": "PRN-772104",
-          "beneficiary": {
-            "reference": "resource:0"
-          },
           "relationship": {
             "coding": [
               {
@@ -138,11 +102,6 @@
           "period": {
             "start": "2026-01-01"
           },
-          "payor": [
-            {
-              "reference": "resource:1"
-            }
-          ],
           "class": [
             {
               "type": {
@@ -204,9 +163,50 @@
               },
               "value": "GRP10492"
             }
+          ],
+          "id": "2",
+          "meta": {
+            "lastUpdated": "2026-01-01T00:00:00Z",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage",
+              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"
+            ]
+          },
+          "status": "active",
+          "beneficiary": {
+            "reference": "resource:0"
+          },
+          "payor": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "identifier": [
+            {
+              "value": "PRN-772104",
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                    "code": "MB",
+                    "display": "Member Number"
+                  }
+                ]
+              },
+              "system": "https://lab.smarthealth.cards/sid/member-id",
+              "assigner": {
+                "reference": "resource:1"
+              }
+            }
           ]
         }
       }
-    ]
+    ],
+    "meta": {
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
+      ]
+    },
+    "type": "collection"
   }
 }

@@ -150,7 +150,7 @@ Profile: Shc2CycleLogConditionStatusCC
 Parent: CodeableConcept
 Id: shc2-cycle-log-condition-status-cc
 Title: "SHC2 Cycle-Log Closed Condition ClinicalStatus"
-Description: "Closed CodeableConcept carrying exactly one condition-clinical Coding without display or text."
+Description: "Closed CodeableConcept carrying exactly one condition-clinical Coding (optional official display, no text)."
 * extension 0..0
 * coding 1..1
 * coding.extension 0..0
@@ -158,7 +158,8 @@ Description: "Closed CodeableConcept carrying exactly one condition-clinical Cod
 * coding.system = $COND-CLIN (exactly)
 * coding.version 0..0
 * coding.code 1..1
-* coding.display 0..0
+* coding.display 0..1
+* coding.display ^maxLength = 128
 * coding.userSelected 0..0
 * text 0..0
 

@@ -115,18 +115,18 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 |---|---|---|---|---|---:|---:|---|---:|
 | `raw` | registered (id `1`) | `false` | `any` | `any` | 0 | 0 | unbounded | 1 |
 | `fhir-generic` | registered (id `2`) | `false` | `any` | `any` | 2,296,993 | 1,691,114 | unbounded | 6 |
-| `cycle-log` | hash-addressed | `true` | `4.0.1` | `collection` | 2,748,155 | 1,808,820 | unbounded | 20 |
-| `ips-full` | hash-addressed | `false` | `4.0.1` | `document` | 7,986,887 | 7,283,070 | unbounded | 7 |
-| `ecg-strip` | hash-addressed | `false` | `4.0.1` | `collection` | 2,348,581 | 1,709,910 | unbounded | 9 |
+| `cycle-log` | hash-addressed | `true` | `4.0.1` | `collection` | 2,955,832 | 1,819,941 | unbounded | 20 |
+| `ips-full` | hash-addressed | `false` | `4.0.1` | `document` | 7,985,962 | 7,283,433 | unbounded | 7 |
+| `ecg-strip` | hash-addressed | `false` | `4.0.1` | `collection` | 2,347,321 | 1,709,599 | unbounded | 9 |
 | `cgm-agp` | hash-addressed | `false` | `4.0.1` | `collection` | 2,360,182 | 1,713,266 | unbounded | 5 |
-| `dental-chart` | hash-addressed | `false` | `4.0.1` | `collection` | 2,376,287 | 1,721,300 | unbounded | 4 |
+| `dental-chart` | hash-addressed | `false` | `4.0.1` | `collection` | 2,375,769 | 1,720,529 | unbounded | 4 |
 | `pgx-cpic` | hash-addressed | `false` | `4.0.1` | `collection` | 2,378,952 | 1,719,224 | unbounded | 5 |
 | `bp-smbp` | hash-addressed | `false` | `4.0.1` | `collection` | 2,414,522 | 1,729,172 | unbounded | 4 |
 | `cied-implant` | hash-addressed | `false` | `4.0.1` | `collection` | 2,401,726 | 1,727,263 | unbounded | 4 |
 | `adi-polst` | hash-addressed | `false` | `4.0.1` | `document` | 2,372,357 | 1,718,142 | unbounded | 5 |
-| `insurance-card` | hash-addressed | `false` | `4.0.1` | `collection` | 2,372,570 | 1,718,491 | unbounded | 5 |
-| `eye-exam` | hash-addressed | `false` | `4.0.1` | `collection` | 2,430,503 | 1,736,158 | unbounded | 6 |
-| `oncology-mcode` | hash-addressed | `false` | `4.0.1` | `collection` | 2,431,628 | 1,736,356 | unbounded | 5 |
+| `insurance-card` | hash-addressed | `false` | `4.0.1` | `collection` | 2,371,412 | 1,718,148 | unbounded | 5 |
+| `eye-exam` | hash-addressed | `false` | `4.0.1` | `collection` | 2,429,321 | 1,736,562 | unbounded | 6 |
+| `oncology-mcode` | hash-addressed | `false` | `4.0.1` | `collection` | 2,431,989 | 1,736,686 | unbounded | 5 |
 | `growth-chart` | hash-addressed | `false` | `4.0.1` | `collection` | 2,376,187 | 1,717,379 | unbounded | 4 |
-| `genetic-pedigree` | hash-addressed | `false` | `4.0.1` | `collection` | 2,408,563 | 1,728,888 | unbounded | 4 |
+| `genetic-pedigree` | hash-addressed | `false` | `4.0.1` | `collection` | 2,407,088 | 1,728,566 | unbounded | 4 |
 <!-- /gen -->

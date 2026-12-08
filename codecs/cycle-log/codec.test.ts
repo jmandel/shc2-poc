@@ -126,10 +126,10 @@ describe("static audit (CODEC-ABI.md v0.2)", () => {
   test("cycle-log-tools.wasm: the same rules, apart from its extra (non-registry) exports", async () => {
     const bytes = new Uint8Array(await Bun.file(TOOLS).arrayBuffer());
     const extra = ["cy_trace", "cy_encode_p", "cy_decode_p", "cy_sizes", "cy_encode_mode", "cy_cost"];
-    const a = auditWasm(bytes, { mode: "codec", maxMemoryPages: 1024 });
+    const a = auditWasm(bytes, { mode: "codec" });
     const v = a.violations.filter((x) => !extra.some((e) => x.startsWith(`unexpected export ${e} `)));
     expect(v).toEqual([]);
-    expect(a.memoryMaxPages).toBe(1024);
+    expect(a.memoryMaxPages).toBeUndefined();
     expect(bytes.length).toBeLessThanOrEqual(8 * 2 ** 20);
     expect(WebAssembly.Module.imports(tools)).toEqual([]);
   });

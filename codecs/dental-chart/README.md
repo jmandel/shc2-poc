@@ -19,8 +19,8 @@
 | Name | `dental-chart` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/dental-chart/dental-chart.wasm` |
-| SHA-256 | `ba6105ce696c1764d8fe6047ec196de9541933bddd00f2d723f2ef7eb56d1eea` |
-| Module size | `2,376,287` B (`1,721,300` B brotli) |
+| SHA-256 | `038de3fd4b24f0029e73b65905902a64c6406cef0e7cdedde80c921da75148e3` |
+| Module size | `2,375,769` B (`1,720,529` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | unbounded |
 | Canonical | `false` |
@@ -53,10 +53,10 @@ Four clinical showcase records live in [`examples/`](./examples/):
 <!-- gen:sizes:dental-chart -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `stage3-periodontitis` | 72 | 201,459 | 5,286 | > Version 40 | 406 | 441 | 456.8× | Version 15-L / Version 17-M |
-| `restorative-implants` | 75 | 191,042 | 4,942 | > Version 40 | 289 | 324 | 589.6× | Version 12-L / Version 15-M |
-| `caries-recall` | 74 | 151,615 | 4,361 | > Version 40 | 269 | 304 | 498.7× | Version 12-L / Version 14-M |
-| `healthy-adult` | 66 | 142,480 | 4,002 | > Version 40 | 199 | 234 | 608.9× | Version 11-L / Version 12-M |
+| `stage3-periodontitis` | 72 | 205,430 | 5,442 | > Version 40 | 406 | 441 | 465.8× | Version 15-L / Version 17-M |
+| `restorative-implants` | 75 | 195,200 | 5,092 | > Version 40 | 289 | 324 | 602.5× | Version 12-L / Version 15-M |
+| `caries-recall` | 74 | 155,711 | 4,515 | > Version 40 | 269 | 304 | 512.2× | Version 12-L / Version 14-M |
+| `healthy-adult` | 66 | 146,110 | 4,159 | > Version 40 | 199 | 234 | 624.4× | Version 11-L / Version 12-M |
 <!-- /gen -->
 
 ## Build & Test

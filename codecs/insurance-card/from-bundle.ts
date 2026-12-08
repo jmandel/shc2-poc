@@ -527,8 +527,12 @@ function c4dicPrimaryBenefitCoding(
         return { system: CS_C4DIC_COPAY_TYPE, code: "IndInDed", display: "Individual In Network Deductible" };
       }
       if (network === "out-of-network") {
-        // C4DIC 1.1.0 CodeSystem defines display with typo "Invidual"; omit display on this coding.
-        return { system: CS_C4DIC_COPAY_TYPE, code: "IndOutDed" };
+        // C4DIC 1.1.0 CodeSystem defines display with literal spelling "Invidual".
+        return {
+          system: CS_C4DIC_COPAY_TYPE,
+          code: "IndOutDed",
+          display: "Invidual Out of Network Deductible",
+        };
       }
       return { system: CS_COPAY_TYPE, code: "deductible", display: "Deductible" };
     case 11:

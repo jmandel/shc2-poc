@@ -759,7 +759,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -803,7 +804,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -847,7 +849,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -891,7 +894,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -935,7 +939,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -979,7 +984,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1023,7 +1029,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1067,7 +1074,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1111,7 +1119,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1155,7 +1164,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1199,7 +1209,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1243,7 +1254,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1287,7 +1299,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1331,7 +1344,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1375,7 +1389,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1419,7 +1434,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1463,7 +1479,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1507,7 +1524,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1551,7 +1569,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1595,7 +1614,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1639,7 +1659,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1683,7 +1704,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1727,7 +1749,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1771,7 +1794,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1815,7 +1839,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1859,7 +1884,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1903,7 +1929,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1947,7 +1974,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1991,7 +2019,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -2035,7 +2064,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -2078,7 +2108,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -2121,7 +2152,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -2165,7 +2197,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -2208,7 +2241,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -2251,7 +2285,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -2295,7 +2330,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -2338,7 +2374,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "inactive"
+                "code": "inactive",
+                "display": "Inactive"
               }
             ]
           },

@@ -451,6 +451,7 @@ describe("adi-polst fromBundle — honest clinicalUnmapped accounting & strict r
     expect(sr?.intent).toBe("directive");
     expect(sr?.doNotPerform).toBe(true);
     expect(sr?.code?.coding?.[0]?.code).toBe("LA33470-8");
+    expect(sr?.code?.coding?.[0]?.display).toBe("Yes CPR");
     const obs = dec.bundle.entry.find((e: any) => e.resource.resourceType === "Observation")?.resource as any;
     expect(obs?.extension?.[0]?.valueCodeableConcept?.text).toBe(
       "If I appear to be approaching the end of my life",

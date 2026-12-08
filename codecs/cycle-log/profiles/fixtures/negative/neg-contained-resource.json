@@ -77,7 +77,8 @@
           "coding": [
             {
               "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
-              "code": "flow-moderate"
+              "code": "flow-moderate",
+              "display": "Moderate flow"
             }
           ]
         },
@@ -136,7 +137,8 @@
           "coding": [
             {
               "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
-              "code": "flow-light"
+              "code": "flow-light",
+              "display": "Light flow"
             }
           ]
         },
@@ -195,7 +197,8 @@
           "coding": [
             {
               "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
-              "code": "flow-spotting"
+              "code": "flow-spotting",
+              "display": "Spotting"
             }
           ]
         },

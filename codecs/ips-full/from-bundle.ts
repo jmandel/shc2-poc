@@ -5386,6 +5386,21 @@ function buildClosedIpsBundle(clinical: IpsClinicalModel): Shc2IpsBundle {
   }
 
   // Conditions
+  const condClinDisp: Record<ConditionClinicalStatus, string> = {
+    active: "Active",
+    recurrence: "Recurrence",
+    relapse: "Relapse",
+    inactive: "Inactive",
+    remission: "Remission",
+    resolved: "Resolved",
+  };
+  const condVerDisp: Record<ConditionVerificationStatus, string> = {
+    unconfirmed: "Unconfirmed",
+    provisional: "Provisional",
+    differential: "Differential",
+    confirmed: "Confirmed",
+    refuted: "Refuted",
+  };
   for (let i = 0; i < problems.length; i++) {
     const p = problems[i]!;
     const id = probId0 + i;
@@ -5394,10 +5409,20 @@ function buildClosedIpsBundle(clinical: IpsClinicalModel): Shc2IpsBundle {
       id: String(id),
       meta: { profile: [`${SHC2_PROFILE_BASE}/shc2-ips-condition`] },
       ...(p.clinicalStatus
-        ? { clinicalStatus: { coding: [{ system: COND_CLIN_SYS, code: p.clinicalStatus }] } }
+        ? {
+            clinicalStatus: {
+              coding: [{ system: COND_CLIN_SYS, code: p.clinicalStatus, display: condClinDisp[p.clinicalStatus] }],
+            },
+          }
         : {}),
       ...(p.verificationStatus
-        ? { verificationStatus: { coding: [{ system: COND_VER_SYS, code: p.verificationStatus }] } }
+        ? {
+            verificationStatus: {
+              coding: [
+                { system: COND_VER_SYS, code: p.verificationStatus, display: condVerDisp[p.verificationStatus] },
+              ],
+            },
+          }
         : {}),
       category: [{ coding: [{ system: COND_CAT_SYS, code: "problem-list-item", display: "Problem List Item" }] }],
       ...(p.severity ? { severity: p.severity } : {}),

@@ -56,7 +56,7 @@ Five sample records live in [`examples/`](./examples/):
 <!-- gen:sizes:adi-polst -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `pacio-adi-pmo-hybrid-shl` | 7 | 5,984 | 1,705 | Version 31-L | 424 | 459 | 13.0× | Version 15-L / Version 17-M |
+| `pacio-adi-pmo-hybrid-shl` | 7 | 6,002 | 1,713 | Version 31-L | 431 | 466 | 12.9× | Version 15-L / Version 18-M |
 | `dnr-comfort-polst` | 19 | 18,109 | 3,179 | > Version 40 | 564 | 599 | 30.2× | Version 18-L / Version 20-M |
 | `selective-treatment-polst` | 13 | 11,147 | 2,285 | Version 36-L | 400 | 435 | 25.6× | Version 15-L / Version 17-M |
 | `full-code-advance-directive` | 17 | 15,220 | 2,723 | Version 39-L | 465 | 500 | 30.4× | Version 16-L / Version 18-M |

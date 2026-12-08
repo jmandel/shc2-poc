@@ -12,8 +12,8 @@ Canonical dense-QR codec for menstrual-cycle and longitudinal health tracking sp
 | Name | `cycle-log` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/cycle-log/cycle-log.wasm` |
-| SHA-256 | `7daa3cb8587c78fa528059f7a0b6a477b085455792dc8245de41f49dd692fbf0` |
-| Module size | `2,748,155` B (`1,808,820` B brotli) |
+| SHA-256 | `834f63d7a31d6e2d6aaec7b7bcb146f9845f342bfc47238cff416ad6c0b5c0c2` |
+| Module size | `2,955,832` B (`1,819,941` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | unbounded |
 | Canonical | `true` |
@@ -70,26 +70,26 @@ Generated from `cycle-log.wasm` across all 20 sample records (`bun run docs:gen`
 <!-- gen:sizes:cycle-log -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `power-tracker` | 2,840 | 1,133,578 | 29,045 | > Version 40 | 1,255 | 1,290 | 878.7× | Version 26-L / Version 30-M |
-| `copper-iud` | 694 | 251,242 | 6,427 | > Version 40 | 319 | 354 | 709.7× | Version 13-L / Version 15-M |
-| `pcos` | 494 | 160,599 | 5,081 | > Version 40 | 296 | 331 | 485.2× | Version 13-L / Version 15-M |
+| `power-tracker` | 2,840 | 1,233,452 | 34,732 | > Version 40 | 1,266 | 1,301 | 948.1× | Version 26-L / Version 30-M |
+| `copper-iud` | 694 | 261,276 | 6,910 | > Version 40 | 319 | 354 | 738.1× | Version 13-L / Version 15-M |
+| `pcos` | 494 | 175,751 | 5,876 | > Version 40 | 319 | 354 | 496.5× | Version 13-L / Version 15-M |
 | `minimal` | 61 | 19,208 | 721 | Version 19-L | 32 | 67 | 286.7× | Version 6-L / Version 7-M |
-| `perimenopause` | 1,434 | 494,321 | 13,106 | > Version 40 | 712 | 747 | 661.7× | Version 20-L / Version 23-M |
-| `combined-pill` | 630 | 213,274 | 5,894 | > Version 40 | 258 | 293 | 727.9× | Version 12-L / Version 14-M |
-| `near-empty` | 9 | 3,051 | 455 | Version 15-L | 15 | 50 | 61.0× | Version 5-L / Version 6-M |
-| `own-vocabulary` | 2,225 | 844,774 | 23,666 | > Version 40 | 1,638 | 1,673 | 504.9× | Version 30-L / Version 35-M |
-| `wellness-diary` | 2,416 | 762,708 | 24,270 | > Version 40 | 1,884 | 1,919 | 397.5× | Version 33-L / Version 37-M |
-| `calendar-only` | 69 | 24,834 | 1,031 | Version 23-L | 51 | 86 | 288.8× | Version 6-L / Version 8-M |
-| `smart-cup-hmb` | 818 | 282,224 | 7,490 | > Version 40 | 341 | 376 | 750.6× | Version 13-L / Version 16-M |
-| `wearable` | 744 | 280,518 | 7,474 | > Version 40 | 699 | 734 | 382.2× | Version 19-L / Version 23-M |
-| `post-ablation` | 615 | 235,807 | 6,426 | > Version 40 | 471 | 506 | 466.0× | Version 16-L / Version 18-M |
-| `vitals-follow-up` | 1,045 | 485,898 | 12,619 | > Version 40 | 727 | 762 | 637.7× | Version 20-L / Version 23-M |
-| `timestamped` | 1,285 | 553,480 | 18,225 | > Version 40 | 1,970 | 2,005 | 276.0× | Version 33-L / Version 38-M |
-| `bp-twice-daily` | 1,323 | 728,991 | 19,921 | > Version 40 | 1,829 | 1,864 | 391.1× | Version 32-L / Version 37-M |
-| `med-doses` | 1,213 | 497,106 | 13,485 | > Version 40 | 1,256 | 1,291 | 385.1× | Version 26-L / Version 30-M |
-| `bbt-exclusions-and-fever` | 709 | 301,391 | 8,046 | > Version 40 | 612 | 647 | 465.8× | Version 18-L / Version 21-M |
-| `text-tags` | 2,187 | 739,015 | 22,254 | > Version 40 | 1,423 | 1,458 | 506.9× | Version 28-L / Version 32-M |
-| `offline-displays` | 1,037 | 490,415 | 12,462 | > Version 40 | 721 | 756 | 648.7× | Version 20-L / Version 23-M |
+| `perimenopause` | 1,434 | 536,516 | 14,651 | > Version 40 | 720 | 755 | 710.6× | Version 20-L / Version 23-M |
+| `combined-pill` | 630 | 243,172 | 6,702 | > Version 40 | 258 | 293 | 829.9× | Version 12-L / Version 14-M |
+| `near-empty` | 9 | 3,278 | 530 | Version 16-L | 15 | 50 | 65.6× | Version 5-L / Version 6-M |
+| `own-vocabulary` | 2,225 | 893,982 | 26,204 | > Version 40 | 1,705 | 1,740 | 513.8× | Version 31-L / Version 35-M |
+| `wellness-diary` | 2,416 | 822,467 | 24,437 | > Version 40 | 1,948 | 1,983 | 414.8× | Version 33-L / Version 38-M |
+| `calendar-only` | 69 | 25,110 | 1,102 | Version 24-L | 51 | 86 | 292.0× | Version 6-L / Version 8-M |
+| `smart-cup-hmb` | 818 | 302,634 | 7,896 | > Version 40 | 341 | 376 | 804.9× | Version 13-L / Version 16-M |
+| `wearable` | 744 | 317,409 | 8,078 | > Version 40 | 699 | 734 | 432.4× | Version 19-L / Version 23-M |
+| `post-ablation` | 615 | 249,658 | 6,834 | > Version 40 | 471 | 506 | 493.4× | Version 16-L / Version 18-M |
+| `vitals-follow-up` | 1,045 | 535,801 | 14,071 | > Version 40 | 809 | 844 | 634.8× | Version 21-L / Version 24-M |
+| `timestamped` | 1,285 | 605,097 | 21,192 | > Version 40 | 1,970 | 2,005 | 301.8× | Version 33-L / Version 38-M |
+| `bp-twice-daily` | 1,323 | 824,372 | 21,040 | > Version 40 | 1,901 | 1,936 | 425.8× | Version 33-L / Version 38-M |
+| `med-doses` | 1,213 | 544,099 | 15,212 | > Version 40 | 1,279 | 1,314 | 414.1× | Version 27-L / Version 30-M |
+| `bbt-exclusions-and-fever` | 709 | 316,399 | 8,784 | > Version 40 | 619 | 654 | 483.8× | Version 18-L / Version 21-M |
+| `text-tags` | 2,187 | 784,223 | 24,098 | > Version 40 | 1,423 | 1,458 | 537.9× | Version 28-L / Version 32-M |
+| `offline-displays` | 1,037 | 493,607 | 12,951 | > Version 40 | 721 | 756 | 652.9× | Version 20-L / Version 23-M |
 <!-- /gen -->
 
 `power-tracker`, `copper-iud`, and `combined-pill` were looked at during model design; the remaining 17 sample records are held out, including `text-tags` (text-only `{ text }` concepts without synthetic app URIs) and `offline-displays` (standard SNOMED CT / RxNorm escape concepts with inline `display` and `text`).

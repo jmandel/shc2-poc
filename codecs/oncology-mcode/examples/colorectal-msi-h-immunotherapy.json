@@ -123,7 +123,8 @@
               },
               {
                 "system": "http://hl7.org/fhir/sid/icd-10-cm",
-                "code": "C18.2"
+                "code": "C18.2",
+                "display": "Malignant neoplasm of ascending colon"
               }
             ],
             "text": "Poorly differentiated mucinous colon adenocarcinoma"

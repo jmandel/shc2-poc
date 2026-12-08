@@ -1,27 +1,14 @@
 {
   "bundle": {
     "resourceType": "Bundle",
-    "meta": {
-      "profile": [
-        "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
-      ]
-    },
-    "type": "collection",
     "entry": [
       {
         "fullUrl": "resource:0",
         "resource": {
           "resourceType": "Patient",
-          "id": "0",
-          "meta": {
-            "lastUpdated": "2026-01-01T00:00:00Z",
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient",
-              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"
-            ]
-          },
           "identifier": [
             {
+              "value": "BPK-90218442-02",
               "type": {
                 "coding": [
                   {
@@ -31,8 +18,7 @@
                   }
                 ]
               },
-              "system": "https://lab.smarthealth.cards/sid/member-id",
-              "value": "BPK-90218442-02"
+              "system": "https://lab.smarthealth.cards/sid/member-id"
             }
           ],
           "name": [
@@ -45,23 +31,24 @@
             }
           ],
           "gender": "female",
-          "birthDate": "1991-08-19"
+          "birthDate": "1991-08-19",
+          "id": "0",
+          "meta": {
+            "lastUpdated": "2026-01-01T00:00:00Z",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient",
+              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"
+            ]
+          }
         }
       },
       {
         "fullUrl": "resource:1",
         "resource": {
           "resourceType": "Organization",
-          "id": "1",
-          "meta": {
-            "lastUpdated": "2026-01-01T00:00:00Z",
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization",
-              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization"
-            ]
-          },
           "identifier": [
             {
+              "value": "60054",
               "type": {
                 "coding": [
                   {
@@ -70,20 +57,7 @@
                     "display": "Payer ID"
                   }
                 ]
-              },
-              "value": "60054"
-            }
-          ],
-          "active": true,
-          "type": [
-            {
-              "coding": [
-                {
-                  "system": "http://terminology.hl7.org/CodeSystem/organization-type",
-                  "code": "pay",
-                  "display": "Payer"
-                }
-              ]
+              }
             }
           ],
           "name": "BluePeak Health Plans",
@@ -199,6 +173,26 @@
                 "text": "PO Box 981106, El Paso, TX 79998-1106"
               }
             }
+          ],
+          "id": "1",
+          "meta": {
+            "lastUpdated": "2026-01-01T00:00:00Z",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization",
+              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization"
+            ]
+          },
+          "active": true,
+          "type": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/organization-type",
+                  "code": "pay",
+                  "display": "Payer"
+                }
+              ]
+            }
           ]
         }
       },
@@ -206,41 +200,6 @@
         "fullUrl": "resource:2",
         "resource": {
           "resourceType": "Coverage",
-          "id": "2",
-          "meta": {
-            "lastUpdated": "2026-01-01T00:00:00Z",
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage",
-              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"
-            ]
-          },
-          "extension": [
-            {
-              "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-AdditionalCardInformation-extension",
-              "valueAnnotation": {
-                "text": "Prior authorization required for non-emergency inpatient admissions."
-              }
-            }
-          ],
-          "identifier": [
-            {
-              "type": {
-                "coding": [
-                  {
-                    "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
-                    "code": "MB",
-                    "display": "Member Number"
-                  }
-                ]
-              },
-              "system": "https://lab.smarthealth.cards/sid/member-id",
-              "value": "BPK-90218442-02",
-              "assigner": {
-                "reference": "resource:1"
-              }
-            }
-          ],
-          "status": "active",
           "type": {
             "coding": [
               {
@@ -260,9 +219,6 @@
             "reference": "resource:3"
           },
           "subscriberId": "BPK-90218442-01",
-          "beneficiary": {
-            "reference": "resource:0"
-          },
           "relationship": {
             "coding": [
               {
@@ -276,11 +232,6 @@
             "start": "2026-01-01",
             "end": "2026-12-31"
           },
-          "payor": [
-            {
-              "reference": "resource:1"
-            }
-          ],
           "class": [
             {
               "type": {
@@ -355,6 +306,49 @@
                 ]
               },
               "value": "RXM90218442"
+            }
+          ],
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-AdditionalCardInformation-extension",
+              "valueAnnotation": {
+                "text": "Prior authorization required for non-emergency inpatient admissions."
+              }
+            }
+          ],
+          "id": "2",
+          "meta": {
+            "lastUpdated": "2026-01-01T00:00:00Z",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage",
+              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"
+            ]
+          },
+          "status": "active",
+          "beneficiary": {
+            "reference": "resource:0"
+          },
+          "payor": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "identifier": [
+            {
+              "value": "BPK-90218442-02",
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                    "code": "MB",
+                    "display": "Member Number"
+                  }
+                ]
+              },
+              "system": "https://lab.smarthealth.cards/sid/member-id",
+              "assigner": {
+                "reference": "resource:1"
+              }
             }
           ],
           "costToBeneficiary": [
@@ -600,7 +594,8 @@
                 "coding": [
                   {
                     "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
-                    "code": "IndOutDed"
+                    "code": "IndOutDed",
+                    "display": "Invidual Out of Network Deductible"
                   },
                   {
                     "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
@@ -685,6 +680,11 @@
         "fullUrl": "resource:3",
         "resource": {
           "resourceType": "RelatedPerson",
+          "name": [
+            {
+              "text": "Carlos Rivera"
+            }
+          ],
           "id": "3",
           "meta": {
             "profile": [
@@ -693,183 +693,15 @@
           },
           "patient": {
             "reference": "resource:0"
-          },
-          "name": [
-            {
-              "text": "Carlos Rivera"
-            }
-          ]
+          }
         }
       },
       {
         "fullUrl": "resource:4",
         "resource": {
           "resourceType": "InsurancePlan",
-          "id": "4",
-          "meta": {
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-plan"
-            ]
-          },
-          "status": "active",
-          "type": [
-            {
-              "coding": [
-                {
-                  "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
-                  "code": "PPO",
-                  "display": "preferred provider organization policy"
-                },
-                {
-                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
-                  "code": "ppo",
-                  "display": "PPO"
-                }
-              ],
-              "text": "PPO"
-            }
-          ],
-          "name": "BluePeak Choice PPO 1500",
-          "period": {
-            "start": "2026-01-01",
-            "end": "2026-12-31"
-          },
-          "ownedBy": {
-            "reference": "resource:1"
-          },
           "plan": [
             {
-              "identifier": [
-                {
-                  "value": "GRP-884120"
-                }
-              ],
-              "type": {
-                "coding": [
-                  {
-                    "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
-                    "code": "PPO",
-                    "display": "preferred provider organization policy"
-                  },
-                  {
-                    "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
-                    "code": "ppo",
-                    "display": "PPO"
-                  }
-                ],
-                "text": "PPO"
-              },
-              "generalCost": [
-                {
-                  "type": {
-                    "coding": [
-                      {
-                        "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
-                        "code": "IndInDed",
-                        "display": "Individual In Network Deductible"
-                      },
-                      {
-                        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
-                        "code": "deductible-ind",
-                        "display": "Individual Deductible"
-                      }
-                    ],
-                    "text": "Individual Deductible (In Network)"
-                  },
-                  "cost": {
-                    "value": 1500,
-                    "currency": "USD"
-                  },
-                  "comment": "In Network"
-                },
-                {
-                  "type": {
-                    "coding": [
-                      {
-                        "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
-                        "code": "IndOutDed"
-                      },
-                      {
-                        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
-                        "code": "deductible-ind",
-                        "display": "Individual Deductible"
-                      }
-                    ],
-                    "text": "Individual Deductible (Out of Network)"
-                  },
-                  "cost": {
-                    "value": 3000,
-                    "currency": "USD"
-                  },
-                  "comment": "Out of Network"
-                },
-                {
-                  "type": {
-                    "coding": [
-                      {
-                        "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
-                        "code": "FamInDed",
-                        "display": "Family In Network Deductible"
-                      },
-                      {
-                        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
-                        "code": "deductible-fam",
-                        "display": "Family Deductible"
-                      }
-                    ],
-                    "text": "Family Deductible (In Network)"
-                  },
-                  "cost": {
-                    "value": 3000,
-                    "currency": "USD"
-                  },
-                  "comment": "In Network"
-                },
-                {
-                  "type": {
-                    "coding": [
-                      {
-                        "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
-                        "code": "IndInMax",
-                        "display": "Individual In Network Out of Pocket Maximum"
-                      },
-                      {
-                        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
-                        "code": "oop-max-ind",
-                        "display": "Individual Out-of-Pocket Maximum"
-                      }
-                    ],
-                    "text": "Individual Out-of-Pocket Maximum (In Network)"
-                  },
-                  "cost": {
-                    "value": 5000,
-                    "currency": "USD"
-                  },
-                  "comment": "In Network"
-                },
-                {
-                  "type": {
-                    "coding": [
-                      {
-                        "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
-                        "code": "FamInMax",
-                        "display": "Family In Network Out of Pocket Maximum"
-                      },
-                      {
-                        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
-                        "code": "oop-max-fam",
-                        "display": "Family Out-of-Pocket Maximum"
-                      }
-                    ],
-                    "text": "Family Out-of-Pocket Maximum (In Network)"
-                  },
-                  "cost": {
-                    "value": 10000,
-                    "currency": "USD"
-                  },
-                  "comment": "In Network"
-                }
-              ],
               "specificCost": [
                 {
                   "category": {
@@ -1299,11 +1131,188 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "generalCost": [
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                        "code": "IndInDed",
+                        "display": "Individual In Network Deductible"
+                      },
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                        "code": "deductible-ind",
+                        "display": "Individual Deductible"
+                      }
+                    ],
+                    "text": "Individual Deductible (In Network)"
+                  },
+                  "cost": {
+                    "value": 1500,
+                    "currency": "USD"
+                  },
+                  "comment": "In Network"
+                },
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                        "code": "IndOutDed",
+                        "display": "Invidual Out of Network Deductible"
+                      },
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                        "code": "deductible-ind",
+                        "display": "Individual Deductible"
+                      }
+                    ],
+                    "text": "Individual Deductible (Out of Network)"
+                  },
+                  "cost": {
+                    "value": 3000,
+                    "currency": "USD"
+                  },
+                  "comment": "Out of Network"
+                },
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                        "code": "FamInDed",
+                        "display": "Family In Network Deductible"
+                      },
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                        "code": "deductible-fam",
+                        "display": "Family Deductible"
+                      }
+                    ],
+                    "text": "Family Deductible (In Network)"
+                  },
+                  "cost": {
+                    "value": 3000,
+                    "currency": "USD"
+                  },
+                  "comment": "In Network"
+                },
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                        "code": "IndInMax",
+                        "display": "Individual In Network Out of Pocket Maximum"
+                      },
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                        "code": "oop-max-ind",
+                        "display": "Individual Out-of-Pocket Maximum"
+                      }
+                    ],
+                    "text": "Individual Out-of-Pocket Maximum (In Network)"
+                  },
+                  "cost": {
+                    "value": 5000,
+                    "currency": "USD"
+                  },
+                  "comment": "In Network"
+                },
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                        "code": "FamInMax",
+                        "display": "Family In Network Out of Pocket Maximum"
+                      },
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                        "code": "oop-max-fam",
+                        "display": "Family Out-of-Pocket Maximum"
+                      }
+                    ],
+                    "text": "Family Out-of-Pocket Maximum (In Network)"
+                  },
+                  "cost": {
+                    "value": 10000,
+                    "currency": "USD"
+                  },
+                  "comment": "In Network"
+                }
+              ],
+              "identifier": [
+                {
+                  "value": "GRP-884120"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+                    "code": "PPO",
+                    "display": "preferred provider organization policy"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
+                    "code": "ppo",
+                    "display": "PPO"
+                  }
+                ],
+                "text": "PPO"
+              }
             }
-          ]
+          ],
+          "id": "4",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-plan"
+            ]
+          },
+          "status": "active",
+          "ownedBy": {
+            "reference": "resource:1"
+          },
+          "type": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+                  "code": "PPO",
+                  "display": "preferred provider organization policy"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
+                  "code": "ppo",
+                  "display": "PPO"
+                }
+              ],
+              "text": "PPO"
+            }
+          ],
+          "name": "BluePeak Choice PPO 1500",
+          "period": {
+            "start": "2026-01-01",
+            "end": "2026-12-31"
+          }
         }
       }
-    ]
+    ],
+    "meta": {
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
+      ]
+    },
+    "type": "collection"
+  },
+  "shlink": {
+    "url": "https://sbc.bluepeak.example.org/shl/ppo-2026-884120",
+    "key": "k7vM2pQ9rT4xW8yZ1aB3cD5eF6gH7iJ8kL9mN0oP1qQ",
+    "exp": 1798761599,
+    "flag": "L",
+    "label": "2026 Summary of Benefits & Coverage (SBC)"
   }
 }

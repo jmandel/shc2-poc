@@ -123,7 +123,8 @@
               },
               {
                 "system": "http://hl7.org/fhir/sid/icd-10-cm",
-                "code": "C34.11"
+                "code": "C34.11",
+                "display": "Malignant neoplasm of upper lobe, right bronchus or lung"
               }
             ],
             "text": "Lung adenocarcinoma, acinar-predominant"
@@ -472,7 +473,8 @@
               },
               {
                 "system": "http://hl7.org/fhir/sid/icd-10-cm",
-                "code": "C79.51"
+                "code": "C79.51",
+                "display": "Secondary malignant neoplasm of bone"
               }
             ],
             "text": "Metastatic neoplasm of bone"
@@ -550,7 +552,8 @@
               },
               {
                 "system": "http://hl7.org/fhir/sid/icd-10-cm",
-                "code": "C79.31"
+                "code": "C79.31",
+                "display": "Secondary malignant neoplasm of brain"
               }
             ],
             "text": "Metastatic neoplasm of brain"

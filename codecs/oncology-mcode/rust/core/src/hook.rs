@@ -1147,7 +1147,7 @@ fn strip_closed_oncology(bundle: &JsonValue) -> Result<JsonValue> {
             .ok_or(EngineError::Malformed("Condition.code required"))?;
         check_cc_strict(code_cc)?;
         let mut matched_site: Option<usize> = None;
-        let mut custom_icd10: Option<String> = None;
+        let mut custom_icd10: Option<(String, Option<String>)> = None;
         let mut custom_histology: Option<String> = None;
         let n_cod = cc_coding_len(code_cc);
         if (n_cod == 1 || n_cod == 2) && code_cc.get("text").is_some() {
@@ -1164,14 +1164,17 @@ fn strip_closed_oncology(bundle: &JsonValue) -> Result<JsonValue> {
                             let c1 = &codings[1];
                             c1.get("system").and_then(|v| v.as_str()) == Some(ICD10)
                                 && c1.get("code").and_then(|v| v.as_str()).is_some()
-                                && c1.get("display").is_none()
                         };
                         if disp_ok && second_ok {
                             matched_site = Some(sidx as usize);
                             if n_cod == 2 {
                                 let ic = codings[1].get("code").unwrap().as_str().unwrap();
-                                if ic.as_bytes() != spec.icd10 {
-                                    custom_icd10 = Some(String::from(ic));
+                                let idisp = codings[1].get("display").and_then(|v| v.as_str());
+                                let is_default_icd10 = ic.as_bytes() == spec.icd10
+                                    && (idisp.is_none()
+                                        || idisp == Some(s_utf8(spec.icd10_display)));
+                                if !is_default_icd10 {
+                                    custom_icd10 = Some((String::from(ic), idisp.map(String::from)));
                                 }
                             }
                             let txt = code_cc.get("text").unwrap().as_str().unwrap();
@@ -1348,8 +1351,8 @@ fn strip_closed_oncology(bundle: &JsonValue) -> Result<JsonValue> {
         if let Some(si) = matched_site {
             let spec = &CANCER_SITES[si];
             let mut codings = vec![jcoding(SNOMED, s_utf8(spec.snomed), None)];
-            if let Some(ic) = custom_icd10 {
-                codings.push(jcoding(ICD10, &ic, None));
+            if let Some((ic, idisp)) = custom_icd10 {
+                codings.push(jcoding(ICD10, &ic, idisp.as_deref()));
             }
             let mut code_fields = vec![("coding", JsonValue::Array(codings))];
             if let Some(hist) = custom_histology {
@@ -3409,10 +3412,15 @@ fn hydrate_closed_oncology(lean: &JsonValue) -> Result<JsonValue> {
             let mut out_cods = vec![jcoding(SNOMED, s_utf8(spec.snomed), Some(s_utf8(spec.display)))];
             if let Some(c1) = codings.get(1) {
                 if let Some(ic) = c1.get("code").and_then(|v| v.as_str()) {
-                    out_cods.push(jcoding(ICD10, ic, None));
+                    let idisp = c1.get("display").and_then(|v| v.as_str());
+                    out_cods.push(jcoding(ICD10, ic, idisp));
                 }
             } else if !spec.icd10.is_empty() {
-                out_cods.push(jcoding(ICD10, s_utf8(spec.icd10), None));
+                out_cods.push(jcoding(
+                    ICD10,
+                    s_utf8(spec.icd10),
+                    Some(s_utf8(spec.icd10_display)),
+                ));
             }
             let cond_txt = raw_code
                 .get("text")
@@ -3739,7 +3747,11 @@ fn hydrate_closed_oncology(lean: &JsonValue) -> Result<JsonValue> {
         let mut bs_fields: Vec<(&str, JsonValue)> = Vec::new();
         if let Some(mi) = lookup_metastatic_site(site_txt.as_bytes()) {
             let spec = &METASTATIC_SITES[mi as usize];
-            code_codings.push(jcoding(ICD10, s_utf8(spec.icd10), None));
+            code_codings.push(jcoding(
+                ICD10,
+                s_utf8(spec.icd10),
+                Some(s_utf8(spec.icd10_display)),
+            ));
             bs_fields.push((
                 "coding",
                 JsonValue::Array(vec![jcoding(

@@ -12,7 +12,7 @@
 import {
   BBT_RANGE, BUILTIN_CONDITIONS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CODED_SERIES, CONDITION_STATUS, EXCLUDE_REASON_KEY, FLOW_VALUE,
   INTERVAL_CODE, LEVELS, LIMITS, OBS, PROCEDURE_CODE, QUESTIONS, QUESTION_NAMES, SKIN_TEMP_RANGE, SLEEP_MAX_MIN, SOURCE_NAME_MAX, SOURCE_VERSION_MAX,
-  SYS, VITAL_SIGNS, VOLUME_MAX_ML, answerKey, answerNames, conceptKey, isCodedQuestion, parseConcept, type Code, type ConceptKey,
+  SYS, VITAL_SIGNS, VOLUME_MAX_ML, answerKey, answerNames, builtinDisplay, conceptKey, isCodedQuestion, parseConcept, type Code, type ConceptKey,
 } from "../model-lib.ts";
 import { DEVICE_REF, SUBJECT, SUBSETTED } from "../to-bundle.ts";
 
@@ -98,7 +98,7 @@ function cc(p: string, o: { fixed?: Code; label?: boolean; binding?: Rule["bindi
   if (o.fixed) {
     r[`${p}.coding.system`] = fix(o.fixed.system);
     r[`${p}.coding.code`] = fix(o.fixed.code);
-    if (o.fixed.display) r[`${p}.coding.display`] = fix(o.fixed.display);
+    if (o.fixed.display) r[`${p}.coding.display`] = { min: 0, max: "1", fixed: o.fixed.display };
   } else {
     r[`${p}.coding.system`] = { ...one, maxLength: LIMITS.systemMaxChars };
     r[`${p}.coding.code`] = { ...one, maxLength: LIMITS.codeMaxChars };
@@ -109,7 +109,11 @@ function cc(p: string, o: { fixed?: Code; label?: boolean; binding?: Rule["bindi
   }
   return r;
 }
-const concept = (k: ConceptKey): Code => parseConcept(k);
+const concept = (k: ConceptKey): Code => {
+  const c = parseConcept(k);
+  const d = builtinDisplay(k);
+  return d != null ? { ...c, display: d } : c;
+};
 /** A reference: only `reference`, in any form that resolves within the Bundle (cy-b-references); the decoder writes `reference` (resource:0, resource:1). */
 const ref = (p: string, reference: string, min = 1): Rules => { void reference; return { [p]: { min, max: "1" }, [`${p}.reference`]: { ...one } }; };
 function qty(p: string, o: { unit?: string; unitBinding?: Rule["binding"]; minValue?: number; maxValue?: number }): Rules {
@@ -182,6 +186,7 @@ add({
 const tempExcludeComp: Rules = {
   "Observation.component": { min: 0, max: "2" },
   ...cc("Observation.component.code", { label: false }),
+  "Observation.component.code.coding.display": { min: 0, max: "1", maxLength: LIMITS.labelMaxChars },
   "Observation.component.value[x]": { ...one, types: ["boolean", "CodeableConcept"] },
   "Observation.component.value[x]:valueBoolean": { min: 0, max: "1", fixed: true },
   ...cc("Observation.component.value[x]:valueCodeableConcept", { label: true, min: 0, binding: vs("exclude-reasons") }),
@@ -281,6 +286,7 @@ add({
   rules: {
     ...cc("Condition.clinicalStatus", { min: 0, binding: vs("condition-status", "required") }),
     "Condition.clinicalStatus.coding.system": fix(SYS.conditionClinical),
+    "Condition.clinicalStatus.coding.display": { min: 0, max: "1", maxLength: LIMITS.labelMaxChars },
     ...cc("Condition.code", { label: true, binding: vs("conditions") }),
     ...ref("Condition.subject", SUBJECT.reference),
     "Condition.onset[x]": { min: 0, max: "1", types: ["dateTime"] },

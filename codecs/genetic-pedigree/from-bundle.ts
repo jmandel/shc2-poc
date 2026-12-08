@@ -3382,6 +3382,15 @@ export function fromBundle(
   entries.push({ fullUrl: `resource:${nextIdx++}`, resource: groupOut });
 
   // Proband Conditions
+  const COND_CLIN_DISPLAY: Record<ConditionClinicalStatus, string> = {
+    active: "Active",
+    recurrence: "Recurrence",
+    relapse: "Relapse",
+    inactive: "Inactive",
+    remission: "Remission",
+    resolved: "Resolved",
+  };
+
   for (let i = 0; i < probandConditions.length; i++) {
     const c = probandConditions[i]!;
     const condOut: Shc2GeneticPedigreeCondition = {
@@ -3393,8 +3402,10 @@ export function fromBundle(
             extension: [{ url: `${EXT_PREFIX}pedigree-contributed-to-death`, valueBoolean: true }],
           }
         : {}),
-      clinicalStatus: { coding: [{ system: COND_CLIN_SYS, code: c.clinicalStatus }] },
-      verificationStatus: { coding: [{ system: COND_VER_SYS, code: "confirmed" }] },
+      clinicalStatus: {
+        coding: [{ system: COND_CLIN_SYS, code: c.clinicalStatus, display: COND_CLIN_DISPLAY[c.clinicalStatus] }],
+      },
+      verificationStatus: { coding: [{ system: COND_VER_SYS, code: "confirmed", display: "Confirmed" }] },
       code: c.code,
       subject: { reference: "resource:0" },
       ...(c.onsetAge !== undefined ? { onsetAge: makeAgeQty(c.onsetAge) } : {}),

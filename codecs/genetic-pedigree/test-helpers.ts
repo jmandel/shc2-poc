@@ -432,8 +432,18 @@ export function buildPedigreeCard(
   }
   entries.push({ fullUrl: makeUrl(groupSlot), resource: group });
 
+  const COND_CLIN_DISPLAY: Record<ConditionClinicalStatus, string> = {
+    active: "Active",
+    recurrence: "Recurrence",
+    relapse: "Relapse",
+    inactive: "Inactive",
+    remission: "Remission",
+    resolved: "Resolved",
+  };
+
   // 5. Proband Conditions
   (proband.conditions ?? []).forEach((c, ci) => {
+    const clinCode = c.clinicalStatus ?? "active";
     const cond: Shc2GeneticPedigreeCondition = {
       resourceType: "Condition",
       id: `proband-cond-${ci + 1}`,
@@ -442,12 +452,19 @@ export function buildPedigreeCard(
         coding: [
           {
             system: "http://terminology.hl7.org/CodeSystem/condition-clinical",
-            code: c.clinicalStatus ?? "active",
+            code: clinCode,
+            display: COND_CLIN_DISPLAY[clinCode],
           },
         ],
       },
       verificationStatus: {
-        coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-ver-status", code: "confirmed" }],
+        coding: [
+          {
+            system: "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+            code: "confirmed",
+            display: "Confirmed",
+          },
+        ],
       },
       code: buildConditionCode(c),
       subject: { reference: patUrl },

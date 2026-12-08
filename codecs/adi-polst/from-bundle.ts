@@ -2158,9 +2158,22 @@ export function fromBundle(
         narrativeItem = "CPR: Attempt Resuscitation / CPR (Full Code)";
       } else {
         // Custom CPR code (e.g. PACIO ADI 2.0 PMO LOINC LA33470-8 + doNotPerform: true)
-        outCode = codeCc;
+        const CPR_LOINC_DISPLAY: Record<string, string> = {
+          "LA33470-8": "Yes CPR",
+          "LA33471-6": "No CPR: Do Not Attempt Resuscitation",
+        };
+        outCode = codeCc.coding
+          ? {
+              ...codeCc,
+              coding: codeCc.coding.map((c) =>
+                c.system === LOINC && c.code && !c.display && CPR_LOINC_DISPLAY[c.code]
+                  ? { ...c, display: CPR_LOINC_DISPLAY[c.code] }
+                  : c,
+              ),
+            }
+          : codeCc;
         outDnp = dnpOpt;
-        narrativeItem = `CPR: ${outDnp === true ? "Do Not Perform: " : ""}${summarizeCc(codeCc)}`;
+        narrativeItem = `CPR: ${outDnp === true ? "Do Not Perform: " : ""}${summarizeCc(outCode)}`;
       }
 
       if (sr.note !== undefined) {

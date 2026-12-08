@@ -338,7 +338,7 @@
         },
         "display": {
           "title": "Optional human-readable display string (`1..=128` Unicode chars)",
-          "description": "Optional human-readable display string (`1..=128` Unicode chars). Forbidden on built-in concepts other than the 5 Observation codes with fixed displays; consistent per `(system, code)` on escapes.",
+          "description": "Optional human-readable display string (`1..=128` Unicode chars). On built-in concepts, may be omitted or match the official verified built-in display (always hydrated on decode at 0 wire bytes); consistent per `(system, code)` on escapes.",
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
@@ -407,8 +407,8 @@
       "additionalProperties": false
     },
     "Shc2CycleLogConditionStatus": {
-      "title": "Closed `Condition.clinicalStatus` `CodeableConcept` (1 coding, no display or text)",
-      "description": "Closed `Condition.clinicalStatus` `CodeableConcept` (1 coding, no display or text).",
+      "title": "Closed `Condition.clinicalStatus` `CodeableConcept` (1 coding, optional official display, no text)",
+      "description": "Closed `Condition.clinicalStatus` `CodeableConcept` (1 coding, optional official display, no text).",
       "type": "object",
       "properties": {
         "coding": {
@@ -442,6 +442,14 @@
           "title": "Required FHIR R4 condition clinical status code",
           "description": "Required FHIR R4 condition clinical status code.",
           "$ref": "#/$defs/ConditionClinicalStatus"
+        },
+        "display": {
+          "title": "Optional official FHIR R4 condition clinical status display string (`Active`, `Recurrence`, `Relapse`, `Inactive`, `Remission`, `Resolved`)",
+          "description": "Optional official FHIR R4 condition clinical status display string (`Active`, `Recurrence`, `Relapse`, `Inactive`, `Remission`, `Resolved`).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]*[^\\s\\x00-\\x1f\\x7f])?$"
         }
       },
       "required": [

@@ -21,6 +21,7 @@ import { scoreDentalChart } from "../../web/core/viewer/view-models/dental-chart
 import type { Shc2DentalChartCardContents, Shc2DentalChartShLinkOnly, ShlInput } from "./model.d.ts";
 import {
   ADA_UNIVERSAL_SYSTEM,
+  adaUniversalDisplay,
   bundleToChartSpec,
   canonicalizeSpec,
   chartToBundle,
@@ -139,6 +140,14 @@ describe("dental-chart WASM ABI & audit", () => {
       bundleType: "collection",
       canonical: false,
       preserveOriginalIds: true,
+      profileHints: [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-bundle",
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio-summary",
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status",
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio",
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-restoration",
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-caries",
+      ],
       hasEncode: true,
       maxMemoryPages: 1024,
     });
@@ -232,8 +241,10 @@ describe("4 clinical showcase samples: Full FHIR Lockdown bit-for-bit round-trip
         expect(obs.code.coding[0].system).toBe(SNOMED_SYSTEM);
         expect(obs.code.coding[0].code).toBe(SNOMED_PERIO_POCKET_DEPTH);
         const codings = obs.bodySite.coding;
-        const uNum = Number(codings.find((c: any) => c.system === ADA_UNIVERSAL_SYSTEM).code);
+        const adaCoding = codings.find((c: any) => c.system === ADA_UNIVERSAL_SYSTEM);
+        const uNum = Number(adaCoding.code);
         const info = TEETH_INFO[uNum - 1]!;
+        expect(adaCoding.display).toBe(adaUniversalDisplay(info));
         expect(codings.find((c: any) => c.system === SNOMED_SYSTEM).code).toBe(info.sctid);
         expect(codings.find((c: any) => c.system === EX_TOOTH_SYSTEM).code).toBe(info.fdi);
         expect(obs.bodySite.text).toBe(`Tooth #${info.universal} (FDI ${info.fdi})`);
@@ -302,6 +313,22 @@ describe("edge cases, optional perio-summary, escapes, shlink, and Unicode", () 
     const enc2 = await encodeCard(dec1.text);
     expect(enc2.status).toBe(ST.OK);
     expect(enc2.bytes).toEqual(enc1.bytes);
+
+    // Omitting ADAUniversalToothDesignationSystem display encodes canonically to identical wire bytes
+    const omittedAdaDisplay = JSON.parse(dec1.text);
+    for (const e of omittedAdaDisplay.bundle.entry) {
+      const ada = e.resource?.bodySite?.coding?.find((c: any) => c.system === ADA_UNIVERSAL_SYSTEM);
+      if (ada) delete ada.display;
+    }
+    const encOmitted = await encodeCard(JSON.stringify(omittedAdaDisplay));
+    expect(encOmitted.status).toBe(ST.OK);
+    expect(encOmitted.bytes).toEqual(enc1.bytes);
+
+    // Non-canonical ADAUniversalToothDesignationSystem display is rejected with MALFORMED
+    const badAdaDisplay = JSON.parse(dec1.text);
+    const tooth1 = badAdaDisplay.bundle.entry.find((e: any) => e.resource.id === "tooth-1").resource;
+    tooth1.bodySite.coding.find((c: any) => c.system === ADA_UNIVERSAL_SYSTEM).display = "Wrong tooth name";
+    expect((await encodeCard(JSON.stringify(badAdaDisplay))).status).toBe(ST.MALFORMED);
 
     // Tampering any derived metric in perio-summary MUST be rejected as MALFORMED
     const metricsToTamper = [

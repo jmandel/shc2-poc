@@ -19,8 +19,8 @@
 | Name | `eye-exam` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/eye-exam/eye-exam.wasm` |
-| SHA-256 | `ad0d46a54a528b7abe57053139c50125ce610f622d8e633543c1d0a1c2b36c93` |
-| Module size | `2,430,503` B (`1,736,158` B brotli) |
+| SHA-256 | `88714a507b16ce2b376a0a5241ba820c2b6b874e30d53e71411ace14053f895d` |
+| Module size | `2,429,321` B (`1,736,562` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | unbounded |
 | Canonical | `false` |

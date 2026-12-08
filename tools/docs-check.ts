@@ -8,21 +8,24 @@
 // Enforces:
 //   1. registry.json pins: every entry has a valid 64-hex sha256 matching both the .wasm file
 //      on disk and codecs/<name>/codec.json.
-//   2. All 15 codecs have up-to-date codecs/<name>/codec.json, pass auditWasm with 0 violations,
-//      and export valid shc_info().
+//   2. All 16 codecs have up-to-date codecs/<name>/codec.json, pass auditWasm with 0 violations,
+//      export valid shc_info(), and domain codecs with profiles/profiles.json declare non-empty
+//      shc_info().profileHints including their closedBundleProfile.
 //   3. measurements/codecs.json is up to date (ignoring non-deterministic decodeMs jitter).
 //   4. Every <!-- gen:... -->...<!-- /gen --> block in README.md, spec/*.md, docs/*.md, and
 //      codecs/*/{README,FORMAT,MAPPING}.md matches disk byte-for-byte.
 //   5. Retired-terms check (checkSpecRetiredTerms) passes with 0 hits across src/, verify/,
-//      viewer/src/, compose/src/, registry.json, spec/ & docs/ (when present),
+//      web/, registry.json, spec/ & docs/ (when present),
 //      and migrated/all codecs/*/{README,FORMAT,MAPPING}.md.
 //   6. Every *.json test vector in spec/vectors/ and codecs/*/vectors/ decodes and verifies
 //      against the real implementation and WASM codecs.
 //   7. Automated AST enum, escape-hatch & `shlink` lint gate (tools/enum-lint.ts) passes with
 //      0 violations across all codecs' model.d.ts files.
 //   8. Live WASM `shlink` smoke check passes for every codec exporting `shc_encode`.
-//   9. Derived JSON Schema 2020-12 freshness gate (tools/gen-schema.ts): all 15 codecs'
+//   9. Derived JSON Schema 2020-12 freshness gate (tools/gen-schema.ts): all 16 codecs'
 //      codecs/<name>/model.schema.json files match disk byte-for-byte with zero drift.
+//  10. Built-in Coding.display hydration gate: every domain codec's examples/*.json and live
+//      WASM decode output have 0 clinical Coding objects missing a non-empty `display`.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { verifyCardInline } from "../src/auth.ts";
@@ -364,6 +367,151 @@ async function checkShlinkSmoke(
   return { checkedCount, errors };
 }
 
+interface MissingDisplayHit {
+  path: string;
+  system: string;
+  code: string;
+}
+
+function findMissingCodingDisplays(
+  node: unknown,
+  path: string,
+  out: MissingDisplayHit[],
+): void {
+  if (!node || typeof node !== "object") return;
+  if (Array.isArray(node)) {
+    for (let i = 0; i < node.length; i++) {
+      findMissingCodingDisplays(node[i], `${path}[${i}]`, out);
+    }
+    return;
+  }
+  for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+    if (k === "coding" && Array.isArray(v)) {
+      for (let i = 0; i < v.length; i++) {
+        const c = v[i] as Record<string, unknown> | null;
+        if (c && typeof c === "object" && typeof c.code === "string") {
+          if (typeof c.display !== "string" || c.display.trim().length === 0) {
+            out.push({
+              path: `${path}.coding[${i}]`,
+              system: typeof c.system === "string" ? c.system : "(none)",
+              code: c.code,
+            });
+          }
+        }
+      }
+    } else if (k === "valueCoding" && v && typeof v === "object" && !Array.isArray(v)) {
+      const c = v as Record<string, unknown>;
+      if (typeof c.code === "string" && (typeof c.display !== "string" || c.display.trim().length === 0)) {
+        out.push({
+          path: `${path}.valueCoding`,
+          system: typeof c.system === "string" ? c.system : "(none)",
+          code: c.code,
+        });
+      }
+    } else {
+      findMissingCodingDisplays(v, `${path}.${k}`, out);
+    }
+  }
+}
+
+async function checkDomainCodingDisplays(
+  root: string,
+  manifests: Map<CodecName, CodecManifest>,
+): Promise<{ checkedCodecs: number; checkedExamples: number; errors: string[] }> {
+  const errors: string[] = [];
+  let checkedCodecs = 0;
+  let checkedExamples = 0;
+
+  for (const name of ALL_CODECS) {
+    const profilesPath = join(root, "codecs", name, "profiles", "profiles.json");
+    if (!existsSync(profilesPath)) continue;
+    const manifest = manifests.get(name);
+    if (!manifest || manifest.builtin || !manifest.module) continue;
+
+    checkedCodecs++;
+    const exDir = join(root, "codecs", name, "examples");
+    const codecMisses: MissingDisplayHit[] = [];
+
+    let firstClinicalExample: Record<string, unknown> | null = null;
+    if (existsSync(exDir)) {
+      for (const file of readdirSync(exDir).filter((f: string) => f.endsWith(".json")).sort()) {
+        const parsed = JSON.parse(readFileSync(join(exDir, file), "utf8"));
+        // Only scan FHIR Bundle examples (skip non-Bundle shorthand files like cycle-log's *.model.json,
+        // whose live decoded FHIR Bundles are checked below via vectors + live WASM round-trip).
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !parsed.bundle) {
+          continue;
+        }
+        checkedExamples++;
+        findMissingCodingDisplays(parsed.bundle, `${file}.bundle`, codecMisses);
+        if (!firstClinicalExample) {
+          firstClinicalExample = parsed as Record<string, unknown>;
+        }
+      }
+    }
+
+    // Also scan positive vector expectedBundles (covers codecs like cycle-log whose examples/ store *.model.json)
+    const vecDir = join(root, "codecs", name, "vectors");
+    if (existsSync(vecDir)) {
+      for (const file of readdirSync(vecDir).filter((f: string) => f.endsWith(".json")).sort()) {
+        const parsed = JSON.parse(readFileSync(join(vecDir, file), "utf8"));
+        const items: Record<string, unknown>[] = Array.isArray(parsed)
+          ? parsed
+          : Array.isArray(parsed?.vectors)
+            ? parsed.vectors
+            : [parsed];
+        for (const vec of items) {
+          if (vec && typeof vec === "object" && vec.expectedBundle) {
+            checkedExamples++;
+            findMissingCodingDisplays(vec.expectedBundle, `vectors/${file}.expectedBundle`, codecMisses);
+            if (!firstClinicalExample) {
+              firstClinicalExample = { bundle: vec.expectedBundle };
+            }
+          }
+        }
+      }
+    }
+
+    if (codecMisses.length > 0) {
+      const sample = codecMisses
+        .slice(0, 3)
+        .map((m) => `${m.path} (${m.system}|${m.code})`)
+        .join(", ");
+      errors.push(`${name}: ${codecMisses.length} example Coding(s) missing display (e.g. ${sample})`);
+    }
+
+    // Live WASM round-trip check on first clinical example so decoder hydration cannot drift from examples
+    if (firstClinicalExample && manifest.hasEncode) {
+      const wasmPath = join(root, manifest.module);
+      if (existsSync(wasmPath)) {
+        try {
+          const mod = await WebAssembly.compile(new Uint8Array(readFileSync(wasmPath)));
+          const enc = await callCodecExport(mod, "shc_encode", JSON.stringify(firstClinicalExample));
+          if (enc.status !== 0) {
+            errors.push(`${name}: live display-hydration encode failed (${enc.status}): ${enc.text}`);
+          } else {
+            const decoded = await runCodec(mod, enc.bytes, { skipAudit: true, readInfo: false });
+            const decodedMisses: MissingDisplayHit[] = [];
+            findMissingCodingDisplays(decoded.bundle, "decoded.bundle", decodedMisses);
+            if (decodedMisses.length > 0) {
+              const sample = decodedMisses
+                .slice(0, 3)
+                .map((m) => `${m.path} (${m.system}|${m.code})`)
+                .join(", ");
+              errors.push(
+                `${name}: ${decodedMisses.length} live-decoded Coding(s) missing display (e.g. ${sample})`,
+              );
+            }
+          }
+        } catch (e) {
+          errors.push(`${name}: live display-hydration check threw: ${(e as Error).message}`);
+        }
+      }
+    }
+  }
+
+  return { checkedCodecs, checkedExamples, errors };
+}
+
 async function main() {
   const args = new Set(Bun.argv.slice(2));
   const strictDocs = args.has("--strict-docs");
@@ -438,6 +586,30 @@ async function main() {
     const info = await readCodecInfo(wasm);
     if (!info) {
       failures.push(`${name}: shc_info() is not exported`);
+    } else {
+      const profilesPath = join(REPO_ROOT, "codecs", name, "profiles", "profiles.json");
+      if (existsSync(profilesPath)) {
+        const hints = info.profileHints;
+        if (!Array.isArray(hints) || hints.length === 0) {
+          failures.push(`${name}: shc_info().profileHints must be a non-empty array when profiles/profiles.json exists`);
+        } else {
+          for (const h of hints) {
+            if (typeof h !== "string" || !/^https?:\/\//.test(h)) {
+              failures.push(`${name}: shc_info().profileHints contains invalid URL ${JSON.stringify(h)}`);
+            }
+          }
+          try {
+            const profCfg = JSON.parse(readFileSync(profilesPath, "utf8")) as { closedBundleProfile?: string };
+            if (profCfg.closedBundleProfile && !hints.includes(profCfg.closedBundleProfile)) {
+              failures.push(
+                `${name}: shc_info().profileHints must include closedBundleProfile ${JSON.stringify(profCfg.closedBundleProfile)}`,
+              );
+            }
+          } catch (e) {
+            failures.push(`${name}: failed to parse profiles/profiles.json: ${(e as Error).message}`);
+          }
+        }
+      }
     }
     if (!regByName.has(name)) {
       const manifestPath = join(REPO_ROOT, "codecs", name, "codec.json");
@@ -535,7 +707,7 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // 9. Derived JSON Schema 2020-12 freshness gate (all 15 codecs)
+  // 9. Derived JSON Schema 2020-12 freshness gate (all 16 codecs)
   // -------------------------------------------------------------------------
   const schemaCheck = await runGenSchemas({ write: false, root: REPO_ROOT });
   for (const s of schemaCheck.stale) {
@@ -543,6 +715,14 @@ async function main() {
   }
   for (const err of schemaCheck.errors) {
     failures.push(`schema: ${err}`);
+  }
+
+  // -------------------------------------------------------------------------
+  // 10. Built-in Coding.display hydration gate (all domain codecs)
+  // -------------------------------------------------------------------------
+  const displayCheck = await checkDomainCodingDisplays(REPO_ROOT, genCheck.manifests);
+  for (const err of displayCheck.errors) {
+    failures.push(`coding-display: ${err}`);
   }
 
   const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
@@ -556,7 +736,7 @@ async function main() {
   console.log(
     `  - registry.json: ${registry.length} pinned registered codecs (${registry.map((r) => `${r.name}:${r.id}`).join(", ")}) + ${hashAddressedCount} hash-addressed domain codecs verified against .wasm & codec.json`,
   );
-  console.log(`  - codecs: ${ALL_CODECS.length}/${ALL_CODECS.length} manifests fresh, auditWasm 0 violations, shc_info() valid`);
+  console.log(`  - codecs: ${ALL_CODECS.length}/${ALL_CODECS.length} manifests fresh, auditWasm 0 violations, shc_info() + profileHints valid`);
   console.log(`  - measurements/codecs.json: fresh (${genCheck.measurements.demoCards.length} demo cards)`);
   console.log(`  - markdown markers: ${genCheck.markersChecked} marker block(s) verified`);
   console.log(
@@ -569,6 +749,9 @@ async function main() {
   );
   console.log(`  - shlink smoke: ${shlinkSmoke.checkedCount} encodable codec(s) verified live`);
   console.log(`  - schemas: ${schemaCheck.codecs.length}/${ALL_CODECS.length} model.schema.json files fresh (zero drift)`);
+  console.log(
+    `  - coding displays: 0 missing across ${displayCheck.checkedCodecs} domain codec(s) (${displayCheck.checkedExamples} example(s) + live WASM decode)`,
+  );
 }
 
 if (import.meta.main) {

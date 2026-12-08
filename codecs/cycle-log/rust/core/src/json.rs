@@ -960,15 +960,6 @@ fn parse_reference_stack(jr: &mut JsonReader<'_>, dst: &mut [u8; 512]) -> R<usiz
     Ok(rlen)
 }
 
-fn fixed_obs_display(sys: &[u8], code: &[u8]) -> Option<&'static [u8]> {
-    for &(os, oc, od) in OBS_CODES.iter() {
-        if sys == os.as_bytes() && code == oc.as_bytes() {
-            return od.map(|d| d.as_bytes());
-        }
-    }
-    None
-}
-
 fn apply_disp(cs: &mut Concepts, cid: u32, sr: Sref) {
     if sr.len > 0 && cs.label_bytes(cid).is_empty() {
         let mut c = cs.list.get(cid as usize);
@@ -991,7 +982,7 @@ fn parse_cc<M: Mem>(
     jr: &mut JsonReader<'_>,
     cs: &mut Concepts,
     ctx: &mut BundleCtx,
-    as_obs_code: bool,
+    _as_obs_code: bool,
 ) -> R<u32> {
     let mut seen_coding = false;
     let mut seen_text = false;
@@ -1106,16 +1097,14 @@ fn parse_cc<M: Mem>(
 
     let cid = cs.intern(mem, sb, cb)?;
 
-    if as_obs_code {
-        if let Some(fixed) = fixed_obs_display(sb, cb) {
-            if seen_text {
-                return Err(malformed("text forbidden on built-in Observation.code"));
-            }
-            if !seen_disp || disp_b.get(..dl) != Some(fixed) {
-                return Err(malformed("built-in Observation.code missing or wrong fixed display"));
-            }
-            return Ok(cid);
+    if let Some(official) = builtin_display(sb, cb) {
+        if seen_text {
+            return Err(malformed("built-in concept must not carry text"));
         }
+        if seen_disp && disp_b.get(..dl) != Some(official.as_bytes()) {
+            return Err(malformed("built-in concept carries wrong display"));
+        }
+        return Ok(cid);
     }
 
     if cs.is_builtin_display(cid) {
@@ -1654,8 +1643,11 @@ fn parse_condition<M: Mem>(
                         }
                         let mut gsys = false;
                         let mut gcode = false;
+                        let mut gdisp = false;
                         let mut cb = [0u8; 64];
                         let mut cl = 0usize;
+                        let mut db = [0u8; 64];
+                        let mut dl = 0usize;
                         read_obj_keys(ra, |rc, ck| match ck {
                             b"system" => {
                                 if gsys {
@@ -1676,6 +1668,14 @@ fn parse_condition<M: Mem>(
                                 cl = parse_str_stack(rc, &mut cb)?;
                                 Ok(())
                             }
+                            b"display" => {
+                                if gdisp {
+                                    return Err(malformed("duplicate clinicalStatus.display"));
+                                }
+                                gdisp = true;
+                                dl = parse_str_stack(rc, &mut db)?;
+                                Ok(())
+                            }
                             _ => Err(malformed("disallowed field in Condition.clinicalStatus.coding")),
                         })?;
                         if !(gsys && gcode) {
@@ -1683,6 +1683,9 @@ fn parse_condition<M: Mem>(
                         }
                         let idx = find_str(&COND_STATUS_NAMES, cb.get(..cl).unwrap_or(&[]))
                             .ok_or(malformed("unsupported Condition.clinicalStatus code"))?;
+                        if gdisp && db.get(..dl) != Some(at(&COND_STATUS_DISPLAYS, idx).as_bytes()) {
+                            return Err(malformed("Condition.clinicalStatus carries wrong display"));
+                        }
                         co.status = (idx + 1) as u8;
                         count += 1;
                         Ok(())
@@ -3419,11 +3422,63 @@ mod tests {
             br#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","id":"0"}},{"fullUrl":"resource:1","resource":{"resourceType":"Observation","status":"final","code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/cycle-log","code":"menstrual-bleeding","display":"Menstrual bleeding"}]},"subject":{"reference":"resource:99"},"effectiveDateTime":"2026-01-16","valueBoolean":true}}]}}"#,
             // unknown extension
             br#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","id":"0","extension":[{"url":"http://example.org/ext","valueString":"x"}]}}]}}"#,
+            // bogus display on built-in flow concept
+            br#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","id":"0"}},{"fullUrl":"resource:1","resource":{"resourceType":"Observation","status":"final","code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/cycle-log","code":"menstrual-bleeding","display":"Menstrual bleeding"}]},"subject":{"reference":"resource:0"},"effectiveDateTime":"2026-01-16","valueBoolean":true}},{"fullUrl":"resource:2","resource":{"resourceType":"Observation","status":"final","code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/cycle-log","code":"menstrual-flow","display":"Patient-reported menstrual flow category"}]},"subject":{"reference":"resource:0"},"effectiveDateTime":"2026-01-16","valueCodeableConcept":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/cycle-log","code":"flow-moderate","display":"Bogus Flow"}]}}}]}}"#,
+            // bogus display on Condition.clinicalStatus
+            br#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","id":"0"}},{"fullUrl":"resource:1","resource":{"resourceType":"Condition","clinicalStatus":{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/condition-clinical","code":"active","display":"Bogus Status"}]},"code":{"coding":[{"system":"http://snomed.info/sct","code":"237055002"}]},"subject":{"reference":"resource:0"},"asserter":{"reference":"resource:0"}}}]}}"#,
         ];
         for (i, case) in bad_cases.iter().enumerate() {
             let mut m = TestMem::new();
             let res = encode(&mut m, case);
             assert_ne!(res.status, 0, "bad case {} unexpectedly accepted", i);
         }
+    }
+
+    #[test]
+    fn all_builtins_have_valid_official_displays_and_fold_canonically() {
+        let mut mem = TestMem::new();
+        let cs = Concepts::new(&mut mem).unwrap();
+        for cid in 0..cs.n_builtins {
+            let sys = cs.sys_bytes(cid as u32);
+            let code = cs.code_bytes(cid as u32);
+            let disp = builtin_display(sys, code).unwrap_or_else(|| {
+                panic!(
+                    "missing builtin_display for {}|{}",
+                    core::str::from_utf8(sys).unwrap(),
+                    core::str::from_utf8(code).unwrap()
+                )
+            });
+            assert!(
+                is_valid_text(disp.as_bytes(), 128),
+                "invalid builtin_display '{}' ({} chars)",
+                disp,
+                disp.chars().count()
+            );
+        }
+        assert_eq!(
+            builtin_display(SYS_OBS_CAT.as_bytes(), b"vital-signs"),
+            Some("Vital Signs")
+        );
+        for &c in &COND_STATUS_NAMES {
+            let d = cond_status_display(c.as_bytes()).unwrap();
+            assert!(is_valid_text(d.as_bytes(), 128));
+        }
+
+        // Omitted display on built-ins + clinicalStatus produces identical wire bytes as official display
+        let omitted = br#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","id":"0"}},{"fullUrl":"resource:1","resource":{"resourceType":"Condition","clinicalStatus":{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/condition-clinical","code":"active"}]},"code":{"coding":[{"system":"http://snomed.info/sct","code":"237055002"}]},"subject":{"reference":"resource:0"},"asserter":{"reference":"resource:0"}}},{"fullUrl":"resource:2","resource":{"resourceType":"Observation","status":"final","code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/cycle-log","code":"menstrual-bleeding"}]},"subject":{"reference":"resource:0"},"effectiveDateTime":"2026-01-16","valueBoolean":true}}]}}"#;
+        let mut m1 = TestMem::new();
+        let e1 = encode(&mut m1, omitted);
+        assert_eq!(e1.status, 0, "omitted display encode failed");
+        let mut m2 = TestMem::new();
+        let d1 = decode(&mut m2, e1.data);
+        assert_eq!(d1.status, 0, "decode failed");
+        let decoded_str = core::str::from_utf8(d1.data).unwrap();
+        assert!(decoded_str.contains("\"display\":\"Active\""));
+        assert!(decoded_str.contains("\"display\":\"Polycystic ovary syndrome\""));
+        assert!(decoded_str.contains("\"display\":\"Menstrual bleeding\""));
+        let mut m3 = TestMem::new();
+        let e2 = encode(&mut m3, d1.data);
+        assert_eq!(e2.status, 0, "re-encode with official displays failed");
+        assert_eq!(e1.data, e2.data, "canonical folding wire bytes must match");
     }
 }

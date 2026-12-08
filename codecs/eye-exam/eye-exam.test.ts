@@ -114,6 +114,14 @@ describe("eye-exam WASM static audit & CODEC-ABI v0.2 compliance", () => {
       bundleType: "collection",
       canonical: false,
       preserveOriginalIds: true,
+      profileHints: [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle",
+        "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-iop",
+        "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-base",
+        "http://hl7.org/fhir/uv/eyecare/StructureDefinition/condition-base",
+        "http://hl7.org/fhir/uv/eyecare/StructureDefinition/body-structure-eye",
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription",
+      ],
       hasEncode: true,
       maxMemoryPages: 1024,
     });

@@ -1222,7 +1222,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1230,7 +1231,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
-                "code": "confirmed"
+                "code": "confirmed",
+                "display": "Confirmed"
               }
             ]
           },
@@ -1283,7 +1285,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1291,7 +1294,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
-                "code": "confirmed"
+                "code": "confirmed",
+                "display": "Confirmed"
               }
             ]
           },
@@ -1344,7 +1348,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1352,7 +1357,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
-                "code": "confirmed"
+                "code": "confirmed",
+                "display": "Confirmed"
               }
             ]
           },
@@ -1405,7 +1411,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "resolved"
+                "code": "resolved",
+                "display": "Resolved"
               }
             ]
           },
@@ -1413,7 +1420,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
-                "code": "confirmed"
+                "code": "confirmed",
+                "display": "Confirmed"
               }
             ]
           },
@@ -1466,7 +1474,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "resolved"
+                "code": "resolved",
+                "display": "Resolved"
               }
             ]
           },
@@ -1474,7 +1483,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
-                "code": "confirmed"
+                "code": "confirmed",
+                "display": "Confirmed"
               }
             ]
           },
@@ -1528,7 +1538,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "resolved"
+                "code": "resolved",
+                "display": "Resolved"
               }
             ]
           },
@@ -1536,7 +1547,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
-                "code": "confirmed"
+                "code": "confirmed",
+                "display": "Confirmed"
               }
             ]
           },
@@ -1589,7 +1601,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "resolved"
+                "code": "resolved",
+                "display": "Resolved"
               }
             ]
           },
@@ -1597,7 +1610,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
-                "code": "confirmed"
+                "code": "confirmed",
+                "display": "Confirmed"
               }
             ]
           },
@@ -1650,7 +1664,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "resolved"
+                "code": "resolved",
+                "display": "Resolved"
               }
             ]
           },
@@ -1658,7 +1673,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
-                "code": "confirmed"
+                "code": "confirmed",
+                "display": "Confirmed"
               }
             ]
           },
@@ -1711,7 +1727,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "active"
+                "code": "active",
+                "display": "Active"
               }
             ]
           },
@@ -1719,7 +1736,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
-                "code": "confirmed"
+                "code": "confirmed",
+                "display": "Confirmed"
               }
             ]
           },
@@ -1772,7 +1790,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
-                "code": "remission"
+                "code": "remission",
+                "display": "Remission"
               }
             ]
           },
@@ -1780,7 +1799,8 @@
             "coding": [
               {
                 "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
-                "code": "confirmed"
+                "code": "confirmed",
+                "display": "Confirmed"
               }
             ]
           },

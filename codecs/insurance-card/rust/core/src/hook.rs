@@ -214,7 +214,7 @@ fn c4dic_coding_for_benefit(slug: &str, net: &str) -> Option<(&'static str, &'st
         "specialty-rx" => Some((CS_USDF_TIER, "specialty", Some("Specialty"))),
         "deductible-ind" => match net {
             "in-network" => Some((CS_C4DIC_COPAY, "IndInDed", Some("Individual In Network Deductible"))),
-            "out-of-network" => Some((CS_C4DIC_COPAY, "IndOutDed", None)),
+            "out-of-network" => Some((CS_C4DIC_COPAY, "IndOutDed", Some("Invidual Out of Network Deductible"))),
             _ => Some((CS_COPAY_TYPE, "deductible", Some("Deductible"))),
         },
         "deductible-fam" => match net {

@@ -276,19 +276,20 @@ const LL1971_STATUS_DISPLAY: Record<string, string> = {
 const BUILTIN_METASTATIC_SITES: ReadonlyArray<{
   slug: string;
   icd10: string;
+  icd10Display: string;
   bodySnomed: string;
   bodyDisplay: string;
   keywords: readonly string[];
 }> = [
-  { slug: "bone", icd10: "C79.51", bodySnomed: "272673000", bodyDisplay: "Bone structure", keywords: ["bone", "osseous", "skeletal", "vertebra", "spine"] },
-  { slug: "liver", icd10: "C78.7", bodySnomed: "10200004", bodyDisplay: "Liver structure", keywords: ["liver", "hepatic"] },
-  { slug: "brain", icd10: "C79.31", bodySnomed: "12738006", bodyDisplay: "Brain structure", keywords: ["brain", "cerebral", "intracranial", "cns"] },
-  { slug: "lung", icd10: "C78.00", bodySnomed: "39607008", bodyDisplay: "Lung structure", keywords: ["lung", "pulmonary"] },
-  { slug: "adrenal", icd10: "C79.70", bodySnomed: "23451007", bodyDisplay: "Adrenal structure", keywords: ["adrenal"] },
-  { slug: "lymph-node", icd10: "C77.9", bodySnomed: "59441001", bodyDisplay: "Structure of lymph node", keywords: ["lymph node", "lymph-node", "nodal"] },
-  { slug: "pleura", icd10: "C78.2", bodySnomed: "3120008", bodyDisplay: "Pleural structure", keywords: ["pleura", "pleural"] },
-  { slug: "peritoneum", icd10: "C78.6", bodySnomed: "15425007", bodyDisplay: "Structure of serous membrane of peritoneum", keywords: ["peritoneum", "peritoneal"] },
-  { slug: "skin", icd10: "C79.2", bodySnomed: "39937001", bodyDisplay: "Skin structure", keywords: ["skin", "cutaneous"] },
+  { slug: "bone", icd10: "C79.51", icd10Display: "Secondary malignant neoplasm of bone", bodySnomed: "272673000", bodyDisplay: "Bone structure", keywords: ["bone", "osseous", "skeletal", "vertebra", "spine"] },
+  { slug: "liver", icd10: "C78.7", icd10Display: "Secondary malignant neoplasm of liver and intrahepatic bile duct", bodySnomed: "10200004", bodyDisplay: "Liver structure", keywords: ["liver", "hepatic"] },
+  { slug: "brain", icd10: "C79.31", icd10Display: "Secondary malignant neoplasm of brain", bodySnomed: "12738006", bodyDisplay: "Brain structure", keywords: ["brain", "cerebral", "intracranial", "cns"] },
+  { slug: "lung", icd10: "C78.00", icd10Display: "Secondary malignant neoplasm of unspecified lung", bodySnomed: "39607008", bodyDisplay: "Lung structure", keywords: ["lung", "pulmonary"] },
+  { slug: "adrenal", icd10: "C79.70", icd10Display: "Secondary malignant neoplasm of unspecified adrenal gland", bodySnomed: "23451007", bodyDisplay: "Adrenal structure", keywords: ["adrenal"] },
+  { slug: "lymph-node", icd10: "C77.9", icd10Display: "Secondary and unspecified malignant neoplasm of lymph node, unspecified", bodySnomed: "59441001", bodyDisplay: "Structure of lymph node", keywords: ["lymph node", "lymph-node", "nodal"] },
+  { slug: "pleura", icd10: "C78.2", icd10Display: "Secondary malignant neoplasm of pleura", bodySnomed: "3120008", bodyDisplay: "Pleural structure", keywords: ["pleura", "pleural"] },
+  { slug: "peritoneum", icd10: "C78.6", icd10Display: "Secondary malignant neoplasm of retroperitoneum and peritoneum", bodySnomed: "15425007", bodyDisplay: "Structure of serous membrane of peritoneum", keywords: ["peritoneum", "peritoneal"] },
+  { slug: "skin", icd10: "C79.2", icd10Display: "Secondary malignant neoplasm of skin", bodySnomed: "39937001", bodyDisplay: "Skin structure", keywords: ["skin", "cutaneous"] },
 ];
 
 const KNOWN_CANCER_SNOMED = new Set([
@@ -1044,6 +1045,7 @@ function extractMetastaticSite(res: FhirResource): {
   bodySnomed?: string;
   bodyDisplay?: string;
   icd10?: string;
+  icd10Display?: string;
 } {
   const candidates: string[] = [];
   if (Array.isArray(res.bodySite) && isRecord(res.bodySite[0])) {
@@ -1063,7 +1065,13 @@ function extractMetastaticSite(res: FhirResource): {
     const lower = cand.toLowerCase();
     for (const spec of BUILTIN_METASTATIC_SITES) {
       if (lower === spec.slug) {
-        return { slug: spec.slug, bodySnomed: spec.bodySnomed, bodyDisplay: spec.bodyDisplay, icd10: spec.icd10 };
+        return {
+          slug: spec.slug,
+          bodySnomed: spec.bodySnomed,
+          bodyDisplay: spec.bodyDisplay,
+          icd10: spec.icd10,
+          icd10Display: spec.icd10Display,
+        };
       }
     }
   }
@@ -1072,7 +1080,13 @@ function extractMetastaticSite(res: FhirResource): {
     const lower = cand.toLowerCase();
     for (const spec of BUILTIN_METASTATIC_SITES) {
       if (spec.keywords.some((kw) => lower.includes(kw))) {
-        return { slug: spec.slug, bodySnomed: spec.bodySnomed, bodyDisplay: spec.bodyDisplay, icd10: spec.icd10 };
+        return {
+          slug: spec.slug,
+          bodySnomed: spec.bodySnomed,
+          bodyDisplay: spec.bodyDisplay,
+          icd10: spec.icd10,
+          icd10Display: spec.icd10Display,
+        };
       }
     }
   }
@@ -2259,6 +2273,7 @@ export function fromBundle(
     bodySnomed?: string;
     bodyDisplay?: string;
     icd10?: string;
+    icd10Display?: string;
     clinicalStatus: string;
   }> = [];
   const seenSecondaryKeys = new Set<string>();
@@ -4090,7 +4105,13 @@ export function fromBundle(
     const codings: Shc2OncologyMcodeCoding[] = [
       { system: SNOMED, code: "128462008", display: "Metastatic malignant neoplasm" },
     ];
-    if (ms.icd10) codings.push({ system: ICD10, code: ms.icd10 });
+    if (ms.icd10) {
+      codings.push({
+        system: ICD10,
+        code: ms.icd10,
+        ...(ms.icd10Display ? { display: ms.icd10Display } : {}),
+      });
+    }
     const closedSec: Shc2OncologyMcodeSecondaryCancerCondition = {
       resourceType: "Condition",
       id: String(nextIdx),

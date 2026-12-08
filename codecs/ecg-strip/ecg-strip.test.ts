@@ -77,6 +77,11 @@ describe("ecg-strip WASM static audit (CODEC-ABI v0.2)", () => {
       bundleType: "collection",
       canonical: false,
       preserveOriginalIds: true,
+      profileHints: [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle",
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation",
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation",
+      ],
       hasEncode: true,
     });
   });

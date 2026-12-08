@@ -35,6 +35,7 @@ import {
   CONDITION_KEY_BY_KIND,
   CONDITION_KIND_BY_KEY,
   CONDITION_STATUS,
+  CONDITION_STATUS_DISPLAY,
   CYCLE_LOG_CS,
   EXCLUDE_REASON_BY_KEY,
   EXCLUDE_REASON_COMP,
@@ -63,6 +64,7 @@ import {
   VOLUME_MAX_ML,
   answerKey,
   answerNames,
+  builtinDisplay,
   calendarDateProblem,
   canonInstant,
   ccToKey,
@@ -143,11 +145,6 @@ export class FromBundleStrictError extends Error {
 }
 
 const keyOf = (c: Code): ConceptKey => conceptKey(c.system, c.code);
-const OBS_CODE_DISPLAY = new Map<ConceptKey, string>(
-  Object.values(OBS)
-    .filter((c: Code) => c.display)
-    .map((c: Code) => [keyOf(c), c.display!]),
-);
 const BUILTIN_OBS_BY_KEY = new Map<ConceptKey, string>(
   Object.entries(OBS).map(([name, c]) => [keyOf(c), name]),
 );
@@ -1100,12 +1097,12 @@ export function fromBundle(
 
     const ck = conceptKey(system, code);
     const rawDisplay = typeof chosen.display === "string" ? sanitizeText(chosen.display, { stripControlChars: true }) : undefined;
-    const fixedDisp = asObservationCode ? OBS_CODE_DISPLAY.get(ck) : undefined;
+    const official = builtinDisplay(ck);
 
-    if (fixedDisp !== undefined) {
+    if (official !== undefined) {
       if (strict) {
-        if (chosen.display !== fixedDisp) {
-          return { ok: false, reason: `${ck} must carry exact display "${fixedDisp}"` };
+        if (chosen.display !== undefined && chosen.display !== official) {
+          return { ok: false, reason: `Built-in concept ${ck} carries wrong display "${String(chosen.display)}" (expected "${official}")` };
         }
         if (raw.text !== undefined) {
           return { ok: false, reason: `Built-in concept ${ck} cannot carry text in closed cycle-log profile` };
@@ -1259,10 +1256,12 @@ export function fromBundle(
           Array.isArray(cs.coding) &&
           cs.coding.length === 1 &&
           isRecord(c0) &&
-          Object.keys(c0).every((k) => k === "system" || k === "code") &&
+          Object.keys(c0).every((k) => k === "system" || k === "code" || k === "display") &&
           c0.system === SYS.conditionClinical &&
           codeStr !== undefined &&
-          (CONDITION_STATUS as readonly string[]).includes(codeStr);
+          (CONDITION_STATUS as readonly string[]).includes(codeStr) &&
+          (c0.display === undefined ||
+            c0.display === CONDITION_STATUS_DISPLAY[codeStr as (typeof CONDITION_STATUS)[number]]);
         if (strict && !strictStatusOk) {
           skippedEntries.add(e.entryIndex);
           clinicalUnmapped.push({

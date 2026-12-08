@@ -216,6 +216,12 @@ function declaresClosedDentalProfile(bundle: FhirResource): boolean {
   return bundle.meta.profile.some((p) => p === SHC2_DENTAL_CHART_BUNDLE_PROFILE);
 }
 
+function adaUniversalDisplay(tm: (typeof TEETH)[number]): string {
+  if (tm.universal === 19) return "Permanent mandibular left second molar tooth";
+  if (tm.universal === 21) return "Permanent mandibular lower left first premolar tooth";
+  return `Permanent ${tm.arch} ${tm.side} ${tm.kind} tooth`;
+}
+
 function makeCanonicalToothBodySite(toothIdx: number): Shc2DentalChartToothBodySite {
   const tm = TEETH[toothIdx]!;
   return {
@@ -233,6 +239,7 @@ function makeCanonicalToothBodySite(toothIdx: number): Shc2DentalChartToothBodyS
       {
         system: SYS_ADA_UNIV,
         code: String(tm.universal),
+        display: adaUniversalDisplay(tm),
       },
     ],
     text: `Tooth #${tm.universal} (FDI ${tm.fdi})`,
@@ -278,8 +285,12 @@ function resolveToothIndex(
           }
         } else if (sys === SYS_ADA_UNIV) {
           const n = Number(code);
-          if (Number.isInteger(n) && n >= 1 && n <= 32) idx = n - 1;
-          else if (strict) return { error: `Invalid ADA Universal tooth code "${code}"` };
+          if (Number.isInteger(n) && n >= 1 && n <= 32) {
+            idx = n - 1;
+            if (strict && typeof c.display === "string" && c.display !== adaUniversalDisplay(TEETH[idx]!)) {
+              return { error: `Non-canonical ADA Universal tooth display "${c.display}"` };
+            }
+          } else if (strict) return { error: `Invalid ADA Universal tooth code "${code}"` };
         } else if (!strict && sys === SYS_SNODENT) {
           idx = LEGACY_SNODENT_TO_TOOTH_IDX[code];
         } else if (strict) {

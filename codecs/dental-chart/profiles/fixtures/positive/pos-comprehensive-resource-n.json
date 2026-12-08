@@ -310,7 +310,8 @@
             },
             {
               "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
-              "code": "1"
+              "code": "1",
+              "display": "Permanent maxillary right third molar tooth"
             }
           ],
           "text": "Tooth #1 (FDI 18)"
@@ -382,7 +383,8 @@
             },
             {
               "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
-              "code": "3"
+              "code": "3",
+              "display": "Permanent maxillary right first molar tooth"
             }
           ],
           "text": "Tooth #3 (FDI 16)"
@@ -454,7 +456,8 @@
             },
             {
               "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
-              "code": "3"
+              "code": "3",
+              "display": "Permanent maxillary right first molar tooth"
             }
           ],
           "text": "Tooth #3 (FDI 16)"
@@ -818,7 +821,8 @@
             },
             {
               "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
-              "code": "3"
+              "code": "3",
+              "display": "Permanent maxillary right first molar tooth"
             }
           ],
           "text": "Tooth #3 (FDI 16)"
@@ -895,7 +899,8 @@
             },
             {
               "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
-              "code": "3"
+              "code": "3",
+              "display": "Permanent maxillary right first molar tooth"
             }
           ],
           "text": "Tooth #3 (FDI 16)"
@@ -972,7 +977,8 @@
             },
             {
               "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
-              "code": "8"
+              "code": "8",
+              "display": "Permanent maxillary right central incisor tooth"
             }
           ],
           "text": "Tooth #8 (FDI 11)"
@@ -1044,7 +1050,8 @@
             },
             {
               "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
-              "code": "8"
+              "code": "8",
+              "display": "Permanent maxillary right central incisor tooth"
             }
           ],
           "text": "Tooth #8 (FDI 11)"
@@ -1121,7 +1128,8 @@
             },
             {
               "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
-              "code": "8"
+              "code": "8",
+              "display": "Permanent maxillary right central incisor tooth"
             }
           ],
           "text": "Tooth #8 (FDI 11)"
@@ -1191,7 +1199,8 @@
             },
             {
               "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
-              "code": "8"
+              "code": "8",
+              "display": "Permanent maxillary right central incisor tooth"
             }
           ],
           "text": "Tooth #8 (FDI 11)"
@@ -1263,7 +1272,8 @@
             },
             {
               "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
-              "code": "14"
+              "code": "14",
+              "display": "Permanent maxillary left first molar tooth"
             }
           ],
           "text": "Tooth #14 (FDI 26)"
@@ -1335,7 +1345,8 @@
             },
             {
               "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
-              "code": "14"
+              "code": "14",
+              "display": "Permanent maxillary left first molar tooth"
             }
           ],
           "text": "Tooth #14 (FDI 26)"
@@ -1573,7 +1584,8 @@
             },
             {
               "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
-              "code": "14"
+              "code": "14",
+              "display": "Permanent maxillary left first molar tooth"
             }
           ],
           "text": "Tooth #14 (FDI 26)"
@@ -1645,7 +1657,8 @@
             },
             {
               "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
-              "code": "19"
+              "code": "19",
+              "display": "Permanent mandibular left second molar tooth"
             }
           ],
           "text": "Tooth #19 (FDI 36)"
@@ -1717,7 +1730,8 @@
             },
             {
               "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
-              "code": "19"
+              "code": "19",
+              "display": "Permanent mandibular left second molar tooth"
             }
           ],
           "text": "Tooth #19 (FDI 36)"
@@ -1789,7 +1803,8 @@
             },
             {
               "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
-              "code": "32"
+              "code": "32",
+              "display": "Permanent mandibular right third molar tooth"
             }
           ],
           "text": "Tooth #32 (FDI 48)"

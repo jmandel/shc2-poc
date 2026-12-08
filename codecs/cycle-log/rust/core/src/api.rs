@@ -458,8 +458,8 @@ pub fn cost<M: Mem>(mem: &mut M, input: &[u8], is_model: bool) -> Out {
     let used = Mem::used(mem) as u64;
     let est = 5_000_000u64
         .saturating_add(work.saturating_mul(9_500))
-        .saturating_add((bdl.len() as u64).saturating_mul(8))
-        .saturating_add(facts.saturating_mul(12_000));
+        .saturating_add((bdl.len() as u64).saturating_mul(10))
+        .saturating_add(facts.saturating_mul(13_500));
     let mut b = match Buf::new(mem, 256) {
         Ok(b) => b,
         Err(e) => return fail(mem, e),

@@ -16,7 +16,7 @@ use shc2_codec_kit::{Mem, Out, Pod, St};
 
 const PAGE: usize = 65_536;
 
-const INFO_JSON: &[u8] = br#"{"abi":"0.2","name":"insurance-card","version":"3.0.0","fhirVersion":"4.0.1","bundleType":"collection","canonical":false,"preserveOriginalIds":true,"hasEncode":true,"maxMemoryPages":1024}"#;
+const INFO_JSON: &[u8] = br#"{"abi":"0.2","name":"insurance-card","version":"3.0.0","fhirVersion":"4.0.1","bundleType":"collection","canonical":false,"preserveOriginalIds":true,"profileHints":["https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle","http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage","http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient","http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization"],"hasEncode":true,"maxMemoryPages":1024}"#;
 static mut INFO_REC: [u32; 3] = [0; 3];
 
 struct SingleThreadCell<T>(UnsafeCell<T>);
