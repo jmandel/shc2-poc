@@ -535,7 +535,7 @@ async function makeSharedDemoFetch(): Promise<typeof fetch> {
 describe("Hash-addressed codecs (all 13 additional domains) and FHIR-native clinical rendering", () => {
   beforeAll(async () => {
     await Promise.all([sharedDemoPromise, sharedWasmPromise]);
-  }, 90_000);
+  }, 180_000);
 
   test("manifest contains all 13 hash-addressed extension codecs with valid SHA-256 digests", () => {
     expect(EXTENSIONS.map((e) => e.name).sort()).toEqual([

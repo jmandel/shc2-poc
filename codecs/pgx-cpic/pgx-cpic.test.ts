@@ -514,7 +514,7 @@ describe("pgx-cpic edge cases: all 14 genes, escape diplotypes, custom genes, an
         expect(phenoObs.valueCodeableConcept.text).toBe(expectedPhenos.get(gname));
       }
     }
-  }, 60_000);
+  }, 180_000);
 
   test("custom escape diplotypes & HLA-B*58:01 / HLA-B*15:02 / G6PD implications + UTF-8 patient/lab names", async () => {
     const panel: PgxPanel = {

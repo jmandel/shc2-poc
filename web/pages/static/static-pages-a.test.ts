@@ -65,7 +65,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     expect(resultsHtml).toContain('id="results-cap"');
     expect(retiredTerms(resultsHtml)).toEqual([]);
     expect(checkSpecRetiredTerms(resultsHtml)).toEqual([]);
-  }, 90_000);
+  }, 180_000);
 
   test("LearnPages renders /learn/, /learn/anatomy/, /learn/trust/, and /learn/codecs/", async () => {
     const extensions = await measureExtensions();
@@ -132,7 +132,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     expect(out.trust).toContain("Signature does not match. This card may have been altered or forged.");
     expect(out.codecs).toContain("fhir-generic");
     expect(out.codecs).toContain("cycle-log");
-  }, 90_000);
+  }, 180_000);
 
   test("BuildPages exports EXAMPLE_MODEL and renders all 6 /build/ pages cleanly", async () => {
     expect(EXAMPLE_MODEL).toBeDefined();

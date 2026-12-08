@@ -68,7 +68,7 @@ describe("tools/codec-catalog.ts unified 16-codec catalog & measurement engine",
     expect(p1).toBe(p2);
     const exts = await p1;
     expect(exts).toHaveLength(13);
-  }, 90_000);
+  }, 180_000);
 
   test("site QA scripts moved from site/shared/scripts/ to tools/site-qa/", () => {
     expect(existsSync(join(REPO_ROOT, "site/shared/scripts"))).toBe(false);

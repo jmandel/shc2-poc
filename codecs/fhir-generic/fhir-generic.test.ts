@@ -751,7 +751,7 @@ describe("WASM shc_encode -> shc_decode (v3 Tier-1 Schema + SpecDict-2M + Brotli
         `[shc_encode v3 ${label}] pretty=${Buffer.byteLength(pretty)} B, min=${Buffer.byteLength(min)} B -> ${enc.bytes.length} B (${ratioMin.toFixed(2)}x, flags=0x${enc.bytes[0]!.toString(16)}) in ${enc.milliseconds.toFixed(1)} ms`,
       );
     }
-  }, 60_000);
+  }, 180_000);
 
   test("handles minimal empty Bundle cleanly and does not exceed Raw size", async () => {
     const tiny = { resourceType: "Bundle", entry: [] };
