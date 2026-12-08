@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 1,
+  "description": "Pinned provenance, input closure, and SHA-256 manifest for all generated binary assets and Rust tables embedded in SHC2 WASM codecs.",
+  "toolchain": {
+    "rustcChannel": "1.99.1",
+    "rustcCommit": "58cf8f9c35b355199727627d07ae34a4e2846d67",
+    "target": "wasm32-unknown-unknown",
+    "wasmOptVersion": "133"
+  },
+  "externalPackages": {
+    "hl7.fhir.r4.core#4.0.1": {
+      "registry": "https://packages.fhir.org/hl7.fhir.r4.core/4.0.1",
+      "packageJsonSha256": "7614377a54db343e48a9b3b862114f9f63ad1d5f746f6f0f7af68e55ac81c6f7"
+    },
+    "hl7.terminology#7.5.0": {
+      "registry": "https://packages.fhir.org/hl7.terminology/7.5.0",
+      "packageJsonSha256": "537b4f66c20026997cc136de543354fd4beb0514d5ae96d66eb9e04a34912524"
+    },
+    "hl7.fhir.xver-extensions#0.1.0": {
+      "registry": "https://packages.fhir.org/hl7.fhir.xver-extensions/0.1.0",
+      "packageJsonSha256": "2ce40df2dedad091a02b59570ed7fc481fad328561098e969baa7ba64f955ed2"
+    }
+  },
+  "assets": [
+    {
+      "path": "crates/shc2-fhir-engine/assets/fhir-schema.bin",
+      "bytes": 321447,
+      "sha256": "9bbb6e27148274a980b00fff536e99b7821ac18d6e283150396b2cca51a2661d",
+      "generator": "tools/gen-fhir-schema.ts",
+      "closure": "pinned-hl7-spec",
+      "inputs": [
+        "hl7.fhir.r4.core#4.0.1",
+        "hl7.fhir.xver-extensions#0.1.0"
+      ]
+    },
+    {
+      "path": "crates/shc2-fhir-engine/assets/fhir-schema.bin.br",
+      "bytes": 63598,
+      "sha256": "4d146e1212ebbcc7d1cae665bf96e9773d63beb97aa56c4ee48d52b00cbbc1ea",
+      "generator": "tools/gen-fhir-schema.ts",
+      "closure": "pinned-hl7-spec",
+      "inputs": [
+        "hl7.fhir.r4.core#4.0.1",
+        "hl7.fhir.xver-extensions#0.1.0"
+      ]
+    },
+    {
+      "path": "crates/shc2-fhir-engine/assets/tho-7.5.0.tpk.br",
+      "bytes": 581013,
+      "sha256": "5c2fbac3c3cec7bc9148df38623f761c92fbfe7f62978a04baedcf6b9451048e",
+      "generator": "tools/gen-tho-pack.ts",
+      "closure": "pinned-hl7-spec",
+      "inputs": [
+        "hl7.fhir.r4.core#4.0.1",
+        "hl7.terminology#7.5.0"
+      ]
+    },
+    {
+      "path": "crates/shc2-fhir-engine/assets/spec-dict-2m.br",
+      "bytes": 449189,
+      "sha256": "f2e212472828f2bd671c51031ec038209a8956c7404debe0cdd4d5aa99d28ee3",
+      "generator": "tools/gen-spec-dict.ts",
+      "closure": "pinned-hl7-spec",
+      "inputs": [
+        "hl7.fhir.r4.core#4.0.1",
+        "hl7.terminology#7.5.0"
+      ]
+    },
+    {
+      "path": "crates/shc2-fhir-engine/assets/spec-dict-112k.br",
+      "bytes": 28380,
+      "sha256": "7e68fc1cbf02043e72670b0107e2e094637ee56632ffbb834dd6d834fffe775f",
+      "generator": "tools/gen-spec-dict.ts",
+      "closure": "pinned-hl7-spec",
+      "inputs": [
+        "hl7.fhir.r4.core#4.0.1",
+        "hl7.terminology#7.5.0"
+      ]
+    },
+    {
+      "path": "crates/shc2-fhir-engine/assets/packs/pack-open-clinical.tpk.br",
+      "bytes": 1388035,
+      "sha256": "b5c6a47aa03f4024e70504b7cbd1c1e911eb6d4258ad93cb5bc7313dbe01554d",
+      "generator": "tools/gen-std-packs.ts",
+      "closure": "pinned-hl7-spec",
+      "inputs": [
+        "codecs/ips-full/rust/core/src/termpack.tpk",
+        "hl7.fhir.r4.core#4.0.1",
+        "hl7.terminology#7.5.0"
+      ]
+    },
+    {
+      "path": "crates/shc2-fhir-engine/assets/packs/pack-drug-standards.tpk.br",
+      "bytes": 914924,
+      "sha256": "8c842cb0fc5857718d7e99e651b3ded7cf3f302663b895ee8a8adf9810c66221",
+      "generator": "tools/gen-std-packs.ts",
+      "closure": "pinned-hl7-spec",
+      "inputs": [
+        "codecs/ips-full/rust/core/src/termpack.tpk",
+        "hl7.fhir.r4.core#4.0.1",
+        "hl7.terminology#7.5.0"
+      ]
+    },
+    {
+      "path": "crates/shc2-fhir-engine/assets/packs/pack-snomed-full.tpk.br",
+      "bytes": 3288933,
+      "sha256": "92325e911560e1ce13ba3c1b2fd64b9cbdebb914ab01054a6034274f735b7dba",
+      "generator": "tools/gen-std-packs.ts",
+      "closure": "pinned-hl7-spec",
+      "inputs": [
+        "codecs/ips-full/rust/core/src/termpack.tpk",
+        "hl7.fhir.r4.core#4.0.1",
+        "hl7.terminology#7.5.0"
+      ]
+    },
+    {
+      "path": "codecs/adi-polst/rust/core/assets/pacio-adi.tpk.br",
+      "bytes": 1334,
+      "sha256": "443ba095aeee6a1fe837794ef859c848d9c545179b789811e906df24a47b7f16",
+      "generator": "codecs/adi-polst/rust/gen-domain-pack.ts",
+      "closure": "closed-in-repo",
+      "inputs": [
+        "codecs/adi-polst/rust/gen-domain-pack.ts",
+        "tools/gen-tho-pack.ts"
+      ]
+    },
+    {
+      "path": "codecs/insurance-card/rust/core/assets/c4dic.tpk.br",
+      "bytes": 1660,
+      "sha256": "1664d24f6da1bc4faf6ea2e466850285eb2ce1211538e293eaeb423a287550f3",
+      "generator": "codecs/insurance-card/rust/gen-domain-pack.ts",
+      "closure": "closed-in-repo",
+      "inputs": [
+        "codecs/insurance-card/rust/gen-domain-pack.ts",
+        "tools/gen-tho-pack.ts"
+      ]
+    },
+    {
+      "path": "codecs/oncology-mcode/rust/core/assets/oncology-mcode.tpk.br",
+      "bytes": 2353,
+      "sha256": "44fe2fec192405d80dbb2919d98c9ec4f6812e9b1679840d40daad3d2f4abe59",
+      "generator": "codecs/oncology-mcode/rust/gen-domain-pack.ts",
+      "closure": "closed-in-repo",
+      "inputs": [
+        "codecs/oncology-mcode/rust/gen-domain-pack.ts",
+        "tools/gen-tho-pack.ts"
+      ]
+    },
+    {
+      "path": "codecs/pgx-cpic/rust/core/assets/pgx-cpic.tpk.br",
+      "bytes": 1862,
+      "sha256": "f2d53ebdc55d3296bfe5de8884dab1386d65b020dc95c6826049fcf52801b7c5",
+      "generator": "codecs/pgx-cpic/rust/gen-domain-pack.ts",
+      "closure": "closed-in-repo",
+      "inputs": [
+        "codecs/pgx-cpic/rust/gen-domain-pack.ts",
+        "codecs/pgx-cpic/test-helpers.ts",
+        "tools/gen-tho-pack.ts"
+      ]
+    },
+    {
+      "path": "codecs/ips-full/rust/core/src/termpack.tpk",
+      "bytes": 6845857,
+      "sha256": "374f837b3b20f9d1f5f3eaa6067acef612edd3637c2e99c510406e231bf98c04",
+      "generator": "tools/build-termpack.ts",
+      "closure": "external-terminology-db",
+      "inputs": [
+        "sct-us-20260901.db",
+        "loinc-2.83.db",
+        "rxnorm-03022026.db",
+        "fhir.tx.support#1.0.4",
+        "hl7.terminology#7.5.0",
+        "hl7.fhir.r4.core#4.0.1"
+      ],
+      "notes": "Compiled from licensed/external SNOMED CT US, LOINC, RxNorm SQLite DBs and fhir.tx.support; committed as pinned Tier-2 source artifact."
+    },
+    {
+      "path": "codecs/fhir-generic/fhir112k.dict",
+      "bytes": 114688,
+      "sha256": "568e77bbc0fd1f6178e01cd67433af40cac6be0ebcbcc313cfb323b49f2db449",
+      "generator": "tools/train-fhir-dict.ts",
+      "closure": "external-terminology-db",
+      "inputs": [
+        "hl7.fhir.r4.examples#4.0.1",
+        "hl7.fhir.us.core#8.0.1",
+        "hl7.fhir.au.core#1.0.0",
+        "hl7.fhir.us.carin-bb#2.1.0",
+        "hl7.fhir.r5.core#5.0.0"
+      ],
+      "notes": "Legacy v2 Zstd dictionary retained for measurement/reference; v3 fhir-generic.wasm embeds Pure-Spec spec-dict-2m.br instead."
+    },
+    {
+      "path": "crates/shc2-codec-kit/src/strpool_tables.rs",
+      "bytes": 112092,
+      "sha256": "8d2767c2131ed2cd21c1820249cfb06e1389f858ebcd1b61ebab4ff59d95c552",
+      "generator": "tools/build-strpool-tables.ts",
+      "closure": "external-terminology-db",
+      "inputs": [
+        "hl7.fhir.r4.examples#4.0.1",
+        "hl7.fhir.us.core#8.0.1",
+        "hl7.fhir.us.core#6.1.0",
+        "hl7.fhir.au.core#1.0.0",
+        "hl7.fhir.au.base#5.0.0",
+        "hl7.fhir.us.carin-bb#2.1.0",
+        "hl7.fhir.us.davinci-drug-formulary#2.1.0",
+        "hl7.fhir.us.davinci-cdex#2.1.0",
+        "hl7.fhir.us.davinci-pdex#2.1.0"
+      ],
+      "notes": "Generated Huffman + DEFLATE preset dictionary tables for shc2-codec-kit::strpool; committed as pinned source."
+    }
+  ]
+}

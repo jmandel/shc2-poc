@@ -310,23 +310,21 @@ export function resolveFhirCacheDir(cliCache?: string): string {
   return path.join(os.homedir(), ".fhir", "packages");
 }
 
-function findXverOtherDir(fhirCache: string): string | null {
+export const PINNED_R4_CORE_PKG = "hl7.fhir.r4.core#4.0.1";
+export const PINNED_XVER_PKG = "hl7.fhir.xver-extensions#0.1.0";
+
+function findXverOtherDir(fhirCache: string, xverPkg = PINNED_XVER_PKG): string | null {
   if (!fs.existsSync(fhirCache)) return null;
-  const candidates = fs
-    .readdirSync(fhirCache)
-    .filter((d) => d.startsWith("hl7.fhir.xver-extensions"))
-    .sort(cmpAscii)
-    .reverse();
-  for (const dir of candidates) {
-    const otherDir = path.join(fhirCache, dir, "package", "other");
-    if (
-      fs.existsSync(path.join(otherDir, "xver-paths-4.0.json")) &&
-      fs.existsSync(path.join(otherDir, "xver-paths-5.0.json"))
-    ) {
-      return otherDir;
-    }
+  const pinnedDir = path.join(fhirCache, xverPkg, "package", "other");
+  if (
+    fs.existsSync(path.join(pinnedDir, "xver-paths-4.0.json")) &&
+    fs.existsSync(path.join(pinnedDir, "xver-paths-5.0.json"))
+  ) {
+    return pinnedDir;
   }
-  return null;
+  throw new Error(
+    `Missing pinned HL7 cross-version package ${xverPkg} at: ${pinnedDir} (install ${xverPkg} or pass --xver-pkg explicitly)`,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -590,8 +588,8 @@ interface XverPathEntry {
   elements?: string[];
 }
 
-function extractR4ToR5Delta(fhirCache: string): CompiledSchemaDelta | null {
-  const otherDir = findXverOtherDir(fhirCache);
+function extractR4ToR5Delta(fhirCache: string, xverPkg = PINNED_XVER_PKG): CompiledSchemaDelta | null {
+  const otherDir = findXverOtherDir(fhirCache, xverPkg);
   if (!otherDir) return null;
 
   const p4 = JSON.parse(fs.readFileSync(path.join(otherDir, "xver-paths-4.0.json"), "utf8")) as Record<
@@ -1158,6 +1156,7 @@ export function parseFhirSchemaBin(bytes: Uint8Array): ParsedFhirSchema {
 export function generateFhirSchemaAssets(options?: {
   fhirCache?: string;
   outBinPath?: string;
+  xverPkg?: string;
 }): GenFhirSchemaResult {
   const repoRoot = path.resolve(import.meta.dir, "..");
   const fhirCache = resolveFhirCacheDir(options?.fhirCache);
@@ -1167,7 +1166,7 @@ export function generateFhirSchemaAssets(options?: {
   const brPath = `${binPath}.br`;
 
   const r4 = extractR4BaseSchema(fhirCache);
-  const r5Delta = extractR4ToR5Delta(fhirCache);
+  const r5Delta = extractR4ToR5Delta(fhirCache, options?.xverPkg ?? PINNED_XVER_PKG);
   const binBuf = encodeFhirSchemaBin(r4, r5Delta, null);
   const brBuf = zlib.brotliCompressSync(binBuf, {
     params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 },
@@ -1204,25 +1203,30 @@ export function generateFhirSchemaAssets(options?: {
 // CLI Entry Point
 // ---------------------------------------------------------------------------
 
-function parseCliArgs(argv: string[]): { fhirCache?: string; outBinPath?: string } {
+function parseCliArgs(argv: string[]): { fhirCache?: string; outBinPath?: string; xverPkg?: string } {
   let fhirCache: string | undefined;
   let outBinPath: string | undefined;
+  let xverPkg: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === "-h" || a === "--help") {
-      console.log(`Usage: bun tools/gen-fhir-schema.ts [--fhir-cache <dir>] [--out <path>]`);
+      console.log(`Usage: bun tools/gen-fhir-schema.ts [--fhir-cache <dir>] [--xver-pkg <pkg>] [--out <path>]`);
       process.exit(0);
     } else if (a === "--fhir-cache") {
       fhirCache = argv[++i];
     } else if (a.startsWith("--fhir-cache=")) {
       fhirCache = a.slice("--fhir-cache=".length);
+    } else if (a === "--xver-pkg") {
+      xverPkg = argv[++i];
+    } else if (a.startsWith("--xver-pkg=")) {
+      xverPkg = a.slice("--xver-pkg=".length);
     } else if (a === "--out") {
       outBinPath = argv[++i];
     } else if (a.startsWith("--out=")) {
       outBinPath = a.slice("--out=".length);
     }
   }
-  return { fhirCache, outBinPath };
+  return { fhirCache, outBinPath, xverPkg };
 }
 
 if (import.meta.main) {

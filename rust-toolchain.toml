@@ -1,0 +1,7 @@
+# Pin exact Rust toolchain for deterministic CODEC-ABI v0.2 / VERIFY-ABI v0.1 WASM builds.
+# Matches the toolchain that compiled all shipped codecs/*/*.wasm and verify/*.wasm binaries:
+#   rustc 1.99.1 (58cf8f9c3 2026-10-13)
+[toolchain]
+channel = "1.99.1"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

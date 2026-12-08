@@ -13,7 +13,11 @@ import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 import { encodeTpk2, Tpk2Reader, type Tpk2SystemInput } from "../../../tools/gen-tho-pack.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const OUT_BR = join(HERE, "core", "assets", "c4dic.tpk.br");
+const outFlagIdx = process.argv.indexOf("--out");
+const OUT_BR =
+  outFlagIdx >= 0 && process.argv[outFlagIdx + 1]
+    ? process.argv[outFlagIdx + 1]!
+    : join(HERE, "core", "assets", "c4dic.tpk.br");
 
 const CS_COPAY_TYPE = "http://terminology.hl7.org/CodeSystem/coverage-copay-type";
 const CS_C4DIC_COPAY = "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS";

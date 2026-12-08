@@ -30,6 +30,11 @@ const REPO_ROOT = resolve(HERE, "..");
 
 const DEFAULT_OUT = join(REPO_ROOT, "codecs", "fhir-generic", "fhir112k.dict");
 const DEFAULT_MAXDICT = 114_688; // 112 KiB
+const PINNED_ZSTD_DICT_ID = "1397244722"; // 0x53484332 ("SHC2") — avoids random dictID
+
+function cmpAscii(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
 
 const CLINICAL_RESOURCE_TYPES = new Set([
   "Patient",
@@ -209,7 +214,7 @@ function loadClinicalFromDir(
   const bundles: any[] = [];
   if (!existsSync(dirPath)) return { singles, bundles };
 
-  const files = readdirSync(dirPath).filter((f) => f.endsWith(".json")).sort();
+  const files = readdirSync(dirPath).filter((f) => f.endsWith(".json")).sort(cmpAscii);
   for (const f of files) {
     if (f === "package.json" || f === ".index.json") continue;
     // Leakage safety: skip any file mentioning ips in filename
@@ -661,11 +666,20 @@ function main() {
 
     mkdirSync(dirname(args.outPath), { recursive: true });
     const sampleFiles = readdirSync(workDir)
-      .sort()
+      .sort(cmpAscii)
       .map((f) => join(workDir, f));
 
     const proc = Bun.spawnSync(
-      ["zstd", "--train", `--maxdict=${args.maxDict}`, "-o", args.outPath, ...sampleFiles],
+      [
+        "zstd",
+        "--train",
+        "-T1",
+        `--dictID=${PINNED_ZSTD_DICT_ID}`,
+        `--maxdict=${args.maxDict}`,
+        "-o",
+        args.outPath,
+        ...sampleFiles,
+      ],
       { stdout: "pipe", stderr: "pipe" },
     );
     if (proc.exitCode !== 0) {
