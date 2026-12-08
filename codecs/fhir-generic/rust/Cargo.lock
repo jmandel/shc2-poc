@@ -29,20 +29,29 @@ dependencies = [
 
 [[package]]
 name = "fhir_generic_core"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
- "brotli",
  "shc2-codec-kit",
+ "shc2-fhir-engine",
 ]
 
 [[package]]
 name = "fhir_generic_wasm"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "fhir_generic_core",
  "shc2-codec-kit",
+ "shc2-fhir-engine",
 ]
 
 [[package]]
 name = "shc2-codec-kit"
 version = "0.2.0"
+
+[[package]]
+name = "shc2-fhir-engine"
+version = "3.0.0"
+dependencies = [
+ "brotli",
+ "shc2-codec-kit",
+]

@@ -1,0 +1,10 @@
+[package]
+name = "shc2-fhir-engine"
+version = "3.0.0"
+edition = "2021"
+description = "Clean-slate, zero-overfit, composable FHIR R4/R5/R6 compression engine for SHC2 (Tier-1 Pure-Spec Core + 3-Hook Pocket Card API)"
+license = "Apache-2.0"
+
+[dependencies]
+brotli = { version = "8.0.4", default-features = false, features = ["disallow_large_window_size"] }
+shc2-codec-kit = { path = "../shc2-codec-kit" }

@@ -7,8 +7,8 @@
       "module": "codecs/fhir-generic/fhir-generic.wasm",
       "format": "codecs/fhir-generic/FORMAT.md",
       "canonical": false,
-      "summary": "Universal codec for any FHIR R4, R4B, R5, or R6 Bundle. Packs bundles using pure-Rust Brotli-11 with a trained FHIR dictionary and automatic schema-agnostic ColFHIR-v2 predictive columnar coding, shortens internal references, and supports embedded SMART Health Links.",
-      "sha256": "9052b3145dfa019c56f15940327dfb2c86db30b27eec7f7cd52ca3e0d73fc734"
+      "summary": "Universal Tier-1 codec for any FHIR R4, R4B, R5, or R6 Bundle. Powered by shc2-fhir-engine v3 (official HL7 R4/R5 schema + THO 7.5.0 TPK2 + pure-spec SpecDict-2M + Hybrid-B templates + nested BackboneElement columnarization + Act6F-Rng + Brotli-11 / LZMA1(lc=0)), shortens internal references, and supports embedded SMART Health Links.",
+      "sha256": "801ceb4943088e83f6ec57df997b869ef4395dc476381f7f6d8b83f8bb305527"
     }
   ]
 }

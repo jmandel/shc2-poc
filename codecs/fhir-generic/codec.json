@@ -3,9 +3,9 @@
   "addressing": "registered",
   "id": 1,
   "module": "codecs/fhir-generic/fhir-generic.wasm",
-  "sha256": "9052b3145dfa019c56f15940327dfb2c86db30b27eec7f7cd52ca3e0d73fc734",
-  "wasmBytes": 1106751,
-  "brotliBytes": 518498,
+  "sha256": "801ceb4943088e83f6ec57df997b869ef4395dc476381f7f6d8b83f8bb305527",
+  "wasmBytes": 2290101,
+  "brotliBytes": 1687668,
   "exports": [
     "memory",
     "shc_alloc",
@@ -22,7 +22,7 @@
   "shcInfo": {
     "abi": "0.2",
     "name": "fhir-generic",
-    "version": "2.0.0",
+    "version": "3.0.0",
     "fhirVersion": "any",
     "bundleType": "any",
     "canonical": false,

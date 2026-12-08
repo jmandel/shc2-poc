@@ -1,21 +1,23 @@
-# `fhir-generic` Wire Format (v2)
+# `fhir-generic` Wire Format (v3)
 
 > Standing: Normative · Wire format
 
-This document specifies the exact binary wire format encoded and decoded by `fhir-generic` v2 (registered codec id `0x01`, pure-Rust WASM source in [`rust/`](rust/), invoked via `shc_encode` / `shc_decode` in [`src/host.ts`](../../src/host.ts) with optional reference rewriting and generated-narrative stripping in [`prepare.ts`](prepare.ts)).
+This document specifies the exact binary wire format encoded and decoded by `fhir-generic` v3 (registered codec id `0x01`, pure-Rust WASM powered by [`crates/shc2-fhir-engine/`](../../crates/shc2-fhir-engine/) and thin wrapper [`rust/`](rust/), invoked via `shc_encode` / `shc_decode` in [`src/host.ts`](../../src/host.ts) with optional reference rewriting and generated-narrative stripping in [`prepare.ts`](prepare.ts)).
 
-`fhir-generic` is declared **non-canonical** (`canonical: false`): multiple valid encodings (Flat JSON vs. `ColFHIR-v2`, different Brotli compression levels, or uncompressed JSON) MAY decode to the same FHIR Bundle. Decoders MUST still enforce every structural, bounds, UTF-8, padding, and JSON-syntax rule below.
+`fhir-generic` v3 is strictly **Tier 1 (Pure-Spec, Zero-Overfit)**: it embeds ONLY official HL7 FHIR R4/R5 StructureDefinitions (`fhir-schema.bin.br`), HL7 Terminology THO 7.5.0 (`tho-7.5.0.tpk.br`), and a pure-spec 2 MiB preset dictionary (`spec-dict-2m.br`). Zero IG scraping, zero example-trained dictionaries, zero third-party licensing friction.
+
+`fhir-generic` is declared **non-canonical** (`canonical: false`): multiple valid encodings (Schemaless Raw UTF-8, Flat JSON + Brotli-11, or Schema-typed R4/R5 with optional templates / nested columnarization / `Act6F-Rng` under Brotli-11 or `LZMA1(lc=0)`) MAY decode to the same FHIR Bundle. Decoders MUST still enforce every structural, bounds, UTF-8, padding, and JSON-syntax rule below.
 
 ## 1. Top-Level Framing
 
-A `fhir-generic` codec input payload consists of three parts in order:
+A `fhir-generic` v3 codec payload consists of three parts in order:
 
 ```text
-+-------------------+------------------------------+------------------------------+
-| byte 0: flags     | [optional] bit-packed shlink | [optional] bundle payload    |
-| (1 byte)          | (present if has_shlink == 1, | (present if has_bundle == 1, |
-|                   |  zero-padded to byte end)    |  all remaining bytes)        |
-+-------------------+------------------------------+------------------------------+
++-------------------+------------------------------+-----------------------------------+
+| byte 0: flags     | [optional] bit-packed shlink | [optional] bundle payload         |
+| (1 byte)          | (present if has_shlink == 1, | (present unless flags == 0x80 and |
+|                   |  zero-padded to byte end)    |  0 bytes follow shlink)           |
++-------------------+------------------------------+-----------------------------------+
 ```
 
 An empty input (0 bytes) MUST return `MALFORMED`.
@@ -26,30 +28,20 @@ Byte `0` is an 8-bit bitfield:
 
 | Bit(s) | Mask | Name | Semantics |
 |---|---|---|---|
-| Bit 0 | `0x01` | `has_bundle` | `1` if a FHIR Bundle payload follows; `0` otherwise. |
-| Bit 1 | `0x02` | `has_shlink` | `1` if a bit-packed embedded SMART Health Link precedes the Bundle; `0` otherwise. |
-| Bit 2 | `0x04` | `raw_uncompressed` | `0` = Bundle payload is Brotli-compressed with `fhir112k.dict`; `1` = Bundle payload is raw UTF-8 JSON. |
-| Bit 3 | `0x08` | `colfhir_v2` | `0` = Flat UTF-8 JSON; `1` = `ColFHIR-v2` columnar+DAG+predictive container inside Brotli + `fhir112k.dict`. |
-| Bits 4–7 | `0xF0` | `reserved` | MUST be `0`. |
+| Bits 0–1 | `0x03` | `schema_ver` | `0` = Schemaless JSON; `1` = FHIR R4 schema; `2` = FHIR R5 schema (R4 base + R5 delta); `3` = FHIR R6 slot (`UNSUPPORTED` in v3.0.0). |
+| Bits 2–3 | `0x0C` | `entropy_mode` | `0` = Raw (uncompressed); `1` = Brotli (RFC 7932) + `SpecDict-2M`; `2` = Raw `LZMA1(lc=0, lp=0, pb=0)` + `SpecDict-2M`; `3` = Reserved (`UNSUPPORTED`). |
+| Bit 4 | `0x10` | `has_templates` | `1` if `Hybrid-B` top-level `Bundle.entry[]` template clustering is enabled (requires `schema_ver >= 1`). |
+| Bit 5 | `0x20` | `has_nested_col` | `1` if nested `0..*` BackboneElement array columnarization (`minLen >= 8`, excluding `Extension[]`) is enabled (requires `schema_ver >= 1`). |
+| Bit 6 | `0x40` | `has_act6f` | `1` if a trailing `Act6F-Rng` (`sSignal`) stream is framed outside the main entropy stream as `[uvar(main_len)][main][signal]` (requires `schema_ver >= 1`). |
+| Bit 7 | `0x80` | `has_shlink` | `1` if a bit-packed embedded SMART Health Link precedes the Bundle payload; `flags == 0x80` with `0` bytes after the SHLink denotes a link-only card. |
 
 ### Header Validation Rules
 
-1. If `(flags & 0xF0) != 0`, return `UNSUPPORTED`.
-2. If `(flags & 0x03) == 0` (neither `has_bundle` nor `has_shlink` is set), return `MALFORMED`.
-3. If `(raw_uncompressed == 1 || colfhir_v2 == 1)` and `has_bundle == 0`, return `MALFORMED`.
-4. If `raw_uncompressed == 1` and `colfhir_v2 == 1`, return `MALFORMED`.
-
-Valid `flags` byte values are therefore:
-
-| `flags` | Meaning |
-|---|---|
-| `0x01` | Flat JSON + Brotli + `fhir112k.dict` FHIR Bundle only |
-| `0x02` | Embedded SMART Health Link only (link-only card) |
-| `0x03` | Embedded SMART Health Link + Flat JSON + Brotli + `fhir112k.dict` FHIR Bundle |
-| `0x05` | Raw uncompressed UTF-8 FHIR Bundle only |
-| `0x07` | Embedded SMART Health Link + raw uncompressed UTF-8 FHIR Bundle |
-| `0x09` | `ColFHIR-v2` + Brotli + `fhir112k.dict` FHIR Bundle only |
-| `0x0B` | Embedded SMART Health Link + `ColFHIR-v2` + Brotli + `fhir112k.dict` FHIR Bundle |
+1. If `(flags & 0x0C) == 0x0C` (`entropy_mode == 3`), return `UNSUPPORTED`.
+2. If `(flags & 0x03) == 0x03` (`schema_ver == 3`, R6), return `UNSUPPORTED`.
+3. If `(flags & 0x03) == 0x00` (`Schemaless`) and `(flags & 0x70) != 0` (`has_templates`, `has_nested_col`, or `has_act6f`), return `MALFORMED`.
+4. If `flags == 0x80` and 0 bytes remain after the byte-aligned embedded SHLink, return `{"shlink":...}` (link-only card).
+5. Otherwise, a non-empty Bundle payload MUST follow; 0 remaining bytes MUST return `MALFORMED`.
 
 ## 3. Embedded Link Section (`has_shlink == 1`)
 
@@ -68,74 +60,64 @@ When `has_shlink == 1`, bytes starting at offset `1` are read MSB-first (bit 7 o
 | 9 | `label` | If `has_label == 1`: `small_len` + raw UTF-8 bytes | MUST be non-empty and `<= 128` UTF-8 bytes. |
 | 10 | `pad` | `0..7` bits to next byte boundary | Every padding bit MUST be `0`, else `MALFORMED`. |
 
-`small_len` encodes a non-negative length as:
-- `5` bits `len` if `len < 31`, or
-- `5` bits `31` (`0b11111`) followed by canonical ULEB128 `(len - 31)` (each byte written as 8 bits into the bitstream).
-
 All strings MUST be valid UTF-8.
 
-If `has_bundle == 0`, there MUST be zero trailing bytes after the byte-aligned embedded link section, else return `MALFORMED`.
+## 4. Bundle Payload & Entropy Layer
 
-## 4. Bundle Section (`has_bundle == 1`)
+If `has_act6f == 1`, the Bundle payload is framed as `[main_len: uvar][comp_main: main_len bytes][sSignal: remaining bytes]` where `sSignal` MUST be non-empty (`MALFORMED` otherwise) and carries 6-bucket Activity-Context Adaptive Carry-Range (`Act6F-Rng`) coded signal columns. Otherwise `comp_main` is the entire Bundle payload.
 
-When `has_bundle == 1`, all bytes after the header (and after the byte-aligned embedded link section, if present) form the Bundle section. An empty Bundle section MUST return `MALFORMED`.
+`comp_main` is decompressed according to `entropy_mode`:
 
-### 4.1 Raw Uncompressed Mode (`raw_uncompressed == 1`)
+- **`0` (Raw):** `comp_main` is used directly (bounded to `MAX_OUTPUT_BYTES = 16 MiB`).
+- **`1` (Brotli + `SpecDict-2M`):** Standard RFC 7932 Brotli (`disallow_large_window_size`) using the embedded 2 MiB pure-spec `SpecDict-2M` as a custom raw LZ77 prefix dictionary. Truncated streams, invalid streams, or trailing bytes return `MALFORMED`; outputs `> 16 MiB` return `LIMIT`.
+- **`2` (`LZMA1(lc=0, lp=0, pb=0)` + `SpecDict-2M`):** Raw LZMA1 stream prefixed with canonical ULEB128 `uncompressed_len`, initialized with the full 2 MiB `SpecDict-2M` preset dictionary and `(lc=0, lp=0, pb=0)`. Truncated streams, non-zero trailing range state, or trailing bytes return `MALFORMED`; `uncompressed_len > 16 MiB` returns `LIMIT`.
 
-- The remaining bytes are the UTF-8 FHIR Bundle JSON directly.
-- If the byte length exceeds `MAX_OUTPUT_BYTES` (`16 MiB` = `16,777,216` bytes), return `LIMIT`.
+### 4.1 Schemaless Mode (`schema_ver == 0`)
 
-### 4.2 Flat JSON + Brotli + Embedded Dictionary Mode (`raw_uncompressed == 0`, `colfhir_v2 == 0`)
+The decompressed `main` bytes are UTF-8 FHIR Bundle JSON, validated per §4.3.
 
-- The remaining bytes MUST be a single valid **RFC 7932 Brotli** stream compressed with the embedded 112 KiB (`114,688`-byte) trained multi-version FHIR dictionary [`fhir112k.dict`](fhir112k.dict) applied as a custom raw LZ77 prefix dictionary.
-- **Strict decompression bounds:**
-  - Standard RFC 7932 window only (`disallow_large_window_size`).
-  - `MAX_OUTPUT_BYTES = 16 MiB` (`16,777,216` bytes) — streams producing more than `16 MiB` return `LIMIT`.
-  - Any corrupt stream, truncated stream, or trailing byte after `ResultSuccess` returns `MALFORMED`.
+### 4.2 Schema-Typed Mode (`schema_ver ∈ {1=R4, 2=R5}`)
 
-### 4.3 `ColFHIR-v2` Predictive Columnar Mode (`raw_uncompressed == 0`, `colfhir_v2 == 1`)
+The decompressed `main` stream begins with a 1-byte stream header `hdr` (`bit 0 = split_streams`, `bits 1..4 = nested_col_min_len`, `bits 5..7 = 0` else `UNSUPPORTED`), followed by length-prefixed split substreams (`sStruct`, `sEnums`, `sDates`, `sNums`, `sCols`, `sBinary`, and `sText` last):
 
-- The remaining bytes decompress via Brotli + `fhir112k.dict` (same strict bounds as §4.2) into a single-stream `ColFHIR-v2` container:
-  `[struct_len: uvar][struct_bytes][text_len: uvar][text_bytes]` (zero trailing bytes).
-- `struct_bytes` begins with magic `0x43` (`'C'`), version `0x04`, `num_subtrees: uvar`, followed by:
-  1. **Key table** (`0` -> literal text in `text_bytes`; `1..=230` -> static FHIR key dictionary).
-  2. **Array-element context parent map** (`M` parent context IDs).
-  3. **Frequency-sorted object shape table** (key-ID lists preserving exact JSON key order).
-  4. **Global UTF-8 string pool** (in `text_bytes`).
-  5. **Typed columns** (`mask` over 7 JSON kinds: `null`, `bool`, `num`, `str`, `obj`, `arr`, `subtree`):
-     - **Numbers:** `0` = uniform, `1` = exact scaled integer (`scale` `0..=6`) + predictive `IntSeries`, `2` = integer `IntSeries` + raw JSON exceptions (e.g. mixed integer/decimal timeseries), `3` = raw validated JSON number strings.
-     - **Strings:** `0` = uniform, `1` = local slot dictionary + RLE/uvar indices, `2` = exact ISO-8601 date/time templates + predictive `IntSeries` epochs, `3` = prefix + optional zero-pad width (`0..=13`) + predictive `IntSeries` counter (e.g. `resource:N`, `obs-0001`), `4` = space-separated numeric-series strings (e.g. `SampledData.data`) as scaled predictive `IntSeries`, `5` = general (literal / global-ref / bitmask), `6` = exact lossless Base64 binary.
-     - **Predictive `IntSeries`:** 1-byte predictor tag (`0` = raw, `1` = delta-1, `2` = delta-2 `2*p1 - p2`, `3` = damped linear `p1 + ((p1 - p2) >> 1)`, `4` = stride-2 delta `x[i] - x[i-2]`, `5` = stride-3 delta `x[i] - x[i-3]`) followed by ZigZag ULEB128 residuals.
-- **Strict decoder caps:** `MAX_COLFHIR_COLS = 65,536`, `MAX_COLFHIR_SHAPES = 65,536`, `MAX_COLFHIR_SUBTREES = 131,072`, `MAX_COLFHIR_ITEMS = 2,000,000`, `MAX_JSON_DEPTH = 128`, `MAX_OUTPUT_BYTES = 16 MiB` (enforced across DAG subtree expansion to prevent exponential bombs), and exact consumption of all stream bytes and column cursors.
-- `fhir-generic.wasm` (`shc_encode`) automatically selects the strictly smallest payload among `Raw`, `Flat + Brotli-11D`, and `ColFHIR-v2 + Brotli-11D`.
+- **Schema Core (`FSHM` v1):** Canonical boilerplate-last presence bitmasks, 1-element array elision, required/extensible ValueSet enum indices, and a lossless literal unknown-field escape hatch (preserving any R4/R5/R6/custom extension field verbatim).
+- **Typed FHIR Leaves (`L2..L5` + `TPK2`):**
+  - Compact internal `Reference` indices and implicit `fullUrl = "resource:" + i`.
+  - `L2`: Unified deduplicated 16-byte binary UUIDs (`urn:uuid:` / raw UUIDs).
+  - `L3`: `Reference.display` back-reference resolution against target `Patient`/`Practitioner`/`Organization`/`Location`/`Device` resources.
+  - `L4`: Rich `CodeableConcept.text` matching against `coding[0].display` (exact, lowercase, trimmed, title-case).
+  - `L5`: Schema-typed `_<field>` primitive extensions (`id` + typed `Extension[]`).
+  - 33 universal FHIR/HL7 URL roots and prefixes (zero IG-scraped URIs).
+  - `TPK2` v2 `Coding` lookup against HL7 THO 7.5.0 (62,508 concepts / 1,254 CodeSystems) with dual `PT + HL7-FSN` hydration and 1-byte reversible case/SNOMED-tag display transforms.
+  - Exact binary delta ISO-8601 dates/dateTimes/instants, exact fixed-point decimals, and raw decoded `base64Binary`.
+- **`Hybrid-B` Templates (`has_templates == 1`):** Clusters homogeneous `Bundle.entry[]` resources (`minGroupSize >= 4`, choice-separated Jaccard `>= 0.65`) into columnar schema trees with constant folding (`NK_CONST`) and per-column predictors (`raw`, `d1`, `d2`, `damped-d2`, `stride-RLE`, `step-anchor`, `prefix+counter`, `SampledData.data`).
+- **Nested Backbone Columnarization (`has_nested_col == 1`):** Columnarizes homogeneous `0..*` BackboneElement arrays with length `>= nested_col_min_len` (`8` by default, strictly excluding `Extension[]`).
+- **Signal Entropy (`has_act6f == 1`):** Per-column auto-selection of 6-bucket Activity-Context Adaptive Carry-Range (`Act6F-Rng`) into `sSignal` whenever it beats LZ77/Brotli on residual columns.
 
-### 4.4 UTF-8 and JSON Validation
+`shc_encode` deterministically evaluates `Raw`, `Flat + Brotli-11`, and `Schema[has_templates ∈ {0,1}, has_nested_col ∈ {0,1}, has_act6f ∈ {0,1}] × {Brotli-11 + SpecDict-2M, LZMA1(lc=0) + SpecDict-2M}` and emits the strictly smallest payload.
 
-Every decoded Bundle (Raw, Flat Brotli, or `ColFHIR-v2`) MUST pass strict validation before emission:
+### 4.3 UTF-8 and JSON Validation
+
+Every decoded Bundle MUST pass strict validation before emission:
 
 1. Valid UTF-8 (`core::str::from_utf8`).
-2. Leading and trailing ASCII JSON whitespace (`0x20`, `0x09`, `0x0D`, `0x0A`) is trimmed.
-3. Strict RFC 8259 JSON syntax (no unescaped control characters `< 0x20`, valid escape sequences and `\uXXXX` hex digits, valid JSON numbers, no trailing tokens after the root value).
-4. Nesting depth MUST NOT exceed `MAX_JSON_DEPTH = 128`, else return `LIMIT`.
-5. The root value MUST be a JSON object containing:
-   - `"resourceType": "Bundle"` (exact unescaped string key and value), and
-   - `"entry": [...]` (exact unescaped string key whose value is a JSON array).
-6. Final emitted output (the `{"bundle":...}` or `{"bundle":...,"shlink":...}` card-contents envelope) MUST NOT exceed `MAX_OUTPUT_BYTES` (`16 MiB`), else return `LIMIT`.
+2. Strict RFC 8259 JSON syntax (no unescaped control characters `< 0x20`, valid escape sequences, valid JSON numbers, no trailing tokens).
+3. Nesting depth MUST NOT exceed `MAX_JSON_DEPTH = 128`, else return `LIMIT`.
+4. The root value MUST be a JSON object containing `"resourceType": "Bundle"` and `"entry": [...]`.
+5. Final emitted output (`{"bundle":...}` / `{"shlink":...}` / `{"bundle":...,"shlink":...}`) MUST NOT exceed `MAX_OUTPUT_BYTES` (`16 MiB`), else return `LIMIT`.
 
 ## 5. Encoder Pre-Processing (`prepareBundle`)
 
-Before serializing and compressing a FHIR `Bundle`, the reference encoder ([`prepare.ts`](prepare.ts)) runs `prepareBundle(bundle, { preserveIds, stripGeneratedNarratives })`:
+Before encoding a FHIR `Bundle`, the reference encoder ([`prepare.ts`](prepare.ts)) runs `prepareBundle(bundle, { preserveIds, stripGeneratedNarratives })`:
 
 - **Default (`preserveIds: false`):** Deep-clones the Bundle, assigns `"fullUrl": "resource:" + i` to every entry with a `resource`, removes top-level `entry[i].resource.id` (never mutating `contained[].id`), and recursively rewrites every internal `Reference.reference` string to `"resource:" + targetIndex`. See [`MAPPING.md`](MAPPING.md) for exact resolution rules.
 - **Opt-out (`preserveIds: true`):** Deep-clones the Bundle with no mutations to `fullUrl`, `id`, or `reference`.
-- **Auto-narrative stripping (`stripGeneratedNarratives: true`):** Strips auto-generated FHIR `Narrative` objects (`status: "generated"` or `"extensions"`, per `http://hl7.org/fhir/narrative-status`) while strictly preserving `"additional"` and `"empty"` narratives.
-
-Note that `prepareBundle` is an encoder-side transform; the WASM decoder returns the exact validated Bundle JSON that was encoded.
+- **Auto-narrative stripping (`stripGeneratedNarratives: true`):** Strips auto-generated FHIR `Narrative` objects (`status: "generated"` or `"extensions"`) while strictly preserving `"additional"` and `"empty"` narratives.
 
 ## 6. Test Vectors
 
 Checked wire-format test vectors live in [`vectors/`](vectors/) and are verified against `fhir-generic.wasm` by `bun run docs:check`:
 
-- [`vectors/minimal-bundle-uncompressed.json`](vectors/minimal-bundle-uncompressed.json) — uncompressed FHIR R4 Bundle (`flags = 0x05`) with `resource:N` rewriting.
-- [`vectors/shlink-only.json`](vectors/shlink-only.json) — link-only card (`flags = 0x02`).
-- [`vectors/brotli-colfhir-and-errors.json`](vectors/brotli-colfhir-and-errors.json) — Flat Brotli-11+dict FHIR R5 Bundle (`flags = 0x01`), `preserveIds: true` opt-out (`flags = 0x01`), summary with link (`flags = 0x03`), `ColFHIR-v2` 42-dose immunization Bundle (`flags = 0x09`), and negative status-code vectors (`MALFORMED` and `UNSUPPORTED`).
+- [`vectors/minimal-bundle-uncompressed.json`](vectors/minimal-bundle-uncompressed.json) — uncompressed FHIR R4 Bundle (`flags = 0x00`) with `resource:N` rewriting.
+- [`vectors/shlink-only.json`](vectors/shlink-only.json) — link-only card (`flags = 0x80`).
+- [`vectors/brotli-colfhir-and-errors.json`](vectors/brotli-colfhir-and-errors.json) — v3 Schema + `LZMA1(lc=0)` FHIR R5 Bundle, `preserveIds: true` opt-out, hybrid `{ bundle, shlink }`, v3 Schema + Brotli-11 42-dose childhood immunization Bundle, and negative status-code vectors (`MALFORMED` and `UNSUPPORTED`).
