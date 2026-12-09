@@ -14,19 +14,22 @@ import {
   resolveAndVerifyShlink,
   UnknownLink,
   type LoadedRecord,
+  type LoadOptions,
+  type LoadProgress,
   type Source,
 } from "../core/viewer/load.ts";
 import type { ResolvedShlinkResult } from "../core/viewer/shl-resolve.ts";
 import type { ActiveRecordState, ViewerErrorState } from "../core/viewer/state.ts";
 
 export interface ViewerRuntimeDeps {
-  loadRecordImpl?: (source: Source) => Promise<LoadedRecord>;
+  loadRecordImpl?: (source: Source, opts?: LoadOptions) => Promise<LoadedRecord>;
   resolveShlinkImpl?: typeof resolveAndVerifyShlink;
   onCompactHash?: (compactHash: string) => void;
 }
 
 export interface ViewerStoreState {
   status: "landing" | "loading" | "ready" | "error";
+  progress: LoadProgress | null;
   active: ActiveRecordState | null;
   error: ViewerErrorState | null;
   passcode: string;
@@ -53,6 +56,7 @@ export function createViewerStore(deps: ViewerRuntimeDeps = {}) {
 
   return createStore<ViewerStoreState>((set, get) => ({
     status: "landing",
+    progress: null,
     active: null,
     error: null,
     passcode: "",
@@ -63,6 +67,7 @@ export function createViewerStore(deps: ViewerRuntimeDeps = {}) {
       loadSeq++;
       set({
         status: "landing",
+        progress: null,
         active: null,
         error: null,
         passcode: "",
@@ -75,6 +80,7 @@ export function createViewerStore(deps: ViewerRuntimeDeps = {}) {
       if (source.kind === "none") {
         set({
           status: "landing",
+          progress: null,
           active: null,
           error: null,
           passcode: "",
@@ -84,16 +90,32 @@ export function createViewerStore(deps: ViewerRuntimeDeps = {}) {
         return;
       }
 
-      set({ status: "loading", error: null, qrDialogOpen: false });
+      set({
+        status: "loading",
+        progress: {
+          stage: "parsing",
+          label: "Opening record locally",
+          detail: "Preparing card envelope…",
+          percent: 3,
+        },
+        error: null,
+        qrDialogOpen: false,
+      });
 
       let rec: LoadedRecord;
       try {
-        rec = await loadFn(source);
+        rec = await loadFn(source, {
+          onProgress: (progress) => {
+            if (seq !== loadSeq) return;
+            set({ progress });
+          },
+        });
       } catch (e) {
         if (seq !== loadSeq) return;
         if (e instanceof NoSource) {
           set({
             status: "landing",
+            progress: null,
             active: null,
             error: null,
             focusNonce: focusResult ? get().focusNonce + 1 : get().focusNonce,
@@ -101,6 +123,7 @@ export function createViewerStore(deps: ViewerRuntimeDeps = {}) {
         } else if (e instanceof UnknownLink) {
           set({
             status: "error",
+            progress: null,
             active: null,
             error: {
               heading: "This link wasn't recognized.",
@@ -111,6 +134,7 @@ export function createViewerStore(deps: ViewerRuntimeDeps = {}) {
         } else if (e instanceof CardError) {
           set({
             status: "error",
+            progress: null,
             active: null,
             error: {
               heading: e.auth?.loud ? e.auth.label : CARD_HEADING,
@@ -122,6 +146,7 @@ export function createViewerStore(deps: ViewerRuntimeDeps = {}) {
         } else if (source.kind === "shc2" || source.kind === "alias" || source.kind === "sample") {
           set({
             status: "error",
+            progress: null,
             active: null,
             error: {
               heading: CARD_HEADING,
@@ -132,6 +157,7 @@ export function createViewerStore(deps: ViewerRuntimeDeps = {}) {
         } else {
           set({
             status: "error",
+            progress: null,
             active: null,
             error: {
               heading: "This Bundle could not be read.",
@@ -156,6 +182,7 @@ export function createViewerStore(deps: ViewerRuntimeDeps = {}) {
 
       set({
         status: "ready",
+        progress: null,
         error: null,
         passcode: "",
         qrDialogOpen: false,

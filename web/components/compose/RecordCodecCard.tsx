@@ -4,7 +4,6 @@ import { detectFromBundleMatch, isV3OpenWorldPocketCard } from "../../core/compo
 import { DOMAIN_PRESET_GROUPS, GENERIC_PRESETS } from "../../core/compose/presets.ts";
 import {
   CUSTOM_ID,
-  DOMAIN_CODEC_COUNT,
   effectiveLinkMode,
   findDomainPreset,
   findGenericPreset,
@@ -41,40 +40,42 @@ export function RecordCodecCard() {
 
   const compressionTag = (() => {
     if (linkMode === "link-only") {
-      return <span className="tag tag-zstd">fhir-generic · Link-only</span>;
+      return <span className="mono-chip is-emerald">fhir-generic · link-only</span>;
     }
     if (dom) {
-      const liveBit =
-        out?.compressionLabel === "domain-wasm"
-          ? ` · WASM${out.wasmEncodeMs != null ? ` (${out.wasmEncodeMs} ms)` : ""}`
+      const msBit =
+        out?.compressionLabel === "domain-wasm" && out.wasmEncodeMs != null
+          ? ` · ${out.wasmEncodeMs} ms`
           : "";
-      return <span className="tag tag-domain">{dom.codecName + liveBit}</span>;
+      return <span className="mono-chip is-emerald">{`${dom.codecName} · wasm${msBit}`}</span>;
     }
     const msBit =
       out?.compressionLabel === "zstd-wasm" && out.wasmEncodeMs != null
-        ? ` (${out.wasmEncodeMs} ms)`
+        ? ` · ${out.wasmEncodeMs} ms`
         : "";
-    return <span className="tag tag-zstd">fhir-generic · v3{msBit}</span>;
+    return <span className="mono-chip is-emerald">{`fhir-generic · v3${msBit}`}</span>;
   })();
 
   const presetDesc = (() => {
     if (dom) {
       return state.jsonDirty || linkMode === "summary-with-link"
-        ? `Encoding live in your browser with ${dom.codecName} (${fmtBytes(out?.origFhirBytes ?? dom.fhirBytes)} FHIR Bundle).`
-        : `${dom.subtitle} (${fmtBytes(dom.fhirBytes)} FHIR Bundle · ${countFmt.format(dom.entries)} entries).`;
+        ? `Live WebAssembly encoding with ${dom.codecName} · ${fmtBytes(out?.origFhirBytes ?? dom.fhirBytes)} FHIR Bundle`
+        : `${dom.subtitle} · ${fmtBytes(dom.fhirBytes)} FHIR Bundle (${countFmt.format(dom.entries)} entries)`;
     }
     if (gen) return gen.subtitle;
-    return "Paste or edit any FHIR R4, R4B, R5, or R6 Bundle JSON below. Internal reference shortening and compression run locally in your browser.";
+    return "Paste or edit any FHIR R4–R6 Bundle JSON below. Reference shortening and compression run locally.";
   })();
 
   const pr = state.projectionResult;
   const showReceipt = Boolean(pr && dom && dom.codecName === pr.codecName);
 
+  const showPresetSummaryWell = Boolean(dom || isShlOnlyPreset || (!gen && !dom));
+
   return (
     <section className="control-card" aria-labelledby="step1-h">
       <div className="control-card-head">
         <h2 id="step1-h">
-          <span className="step-num">1</span>Record &amp; Codec
+          <span className="step-kicker">1 ·</span> Source Record &amp; Codec
         </h2>
         <span id="compression-tag">{compressionTag}</span>
       </div>
@@ -105,7 +106,7 @@ export function RecordCodecCard() {
         <optgroup label="Universal baseline (fhir-generic · R4–R6)">
           {GENERIC_PRESETS.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.name} — {p.title}
+              {p.title} ({p.name})
             </option>
           ))}
           <option value={CUSTOM_ID}>Custom FHIR Bundle (paste R4–R6 JSON)</option>
@@ -114,32 +115,31 @@ export function RecordCodecCard() {
           <optgroup key={group.id} label={group.label}>
             {group.presets.map((d) => (
               <option key={d.id} value={d.id}>
-                {d.codecName}/{d.sampleName} — {d.title}
+                {d.title} — {d.codecName}/{d.sampleName}
               </option>
             ))}
           </optgroup>
         ))}
       </select>
 
-      <p className="preset-desc" id="preset-desc">
+      <p
+        className={showPresetSummaryWell ? "tonal-well preset-desc" : "preset-desc is-sr-only"}
+        id="preset-desc"
+      >
         {presetDesc}
-      </p>
-      <p className="preset-help-note">
-        Includes universal <code>fhir-generic</code> plus {DOMAIN_CODEC_COUNT} specialty clinical
-        codecs — all encode locally and support linked records.
       </p>
 
       {detection?.kind === "match" && (
         <div id="from-bundle-suggest" className="from-bundle-suggest">
           <div className="from-bundle-suggest-copy">
             <p className="from-bundle-suggest-title">
-              Detected <strong>{detection.processor.igLabel}</strong> — switch to the{" "}
-              <code>{detection.processor.codecName}</code> codec?
+              Detected <strong>{detection.processor.igLabel}</strong> — switch to{" "}
+              <code>{detection.processor.codecName}</code>?
             </p>
             <p className="from-bundle-suggest-desc">
               {isV3OpenWorldPocketCard(detection.processor.codecName)
-                ? "Supports zero-coercion open-world lossless encoding when it fits your QR budget, or explicit closed-profile projection with risk-ordered trimming and a bound linked record."
-                : "Converts this FHIR Bundle into a much smaller card locally and flags any clinical items that couldn't be mapped."}
+                ? "Supports lossless open-world encoding when it fits your QR budget, or explicit closed-profile projection with risk-ordered trimming."
+                : "Projects this FHIR Bundle into a compact specialty card locally and flags any unmapped clinical items."}
             </p>
           </div>
           <button
@@ -192,9 +192,9 @@ export function RecordCodecCard() {
           </div>
           <div className="from-bundle-receipt-badges">
             {pr.clinicalUnmapped.length === 0 ? (
-              <span className="tag tag-zstd">✓ 0 clinical items unmapped</span>
+              <span className="mono-chip is-emerald">✓ 0 clinical items unmapped</span>
             ) : (
-              <span className="tag tag-raw">
+              <span className="mono-chip is-amber">
                 ! {countFmt.format(pr.clinicalUnmapped.length)} clinical{" "}
                 {pr.clinicalUnmapped.length === 1 ? "item" : "items"} unmapped
               </span>
@@ -220,11 +220,10 @@ export function RecordCodecCard() {
             </ul>
           )}
           {pr.structuralIgnored.length > 0 && (
-            <details className="from-bundle-ignored">
+            <details className="from-bundle-ignored quiet-disclosure">
               <summary>
                 {countFmt.format(pr.structuralIgnored.length)} structural FHIR{" "}
-                {pr.structuralIgnored.length === 1 ? "item" : "items"} skipped (generated
-                narratives, server metadata, derived summaries)
+                {pr.structuralIgnored.length === 1 ? "item" : "items"} skipped
               </summary>
               <ul>
                 {pr.structuralIgnored.slice(0, 15).map((ig, idx) => (
@@ -248,54 +247,63 @@ export function RecordCodecCard() {
       )}
 
       {!dom && !isShlOnlyPreset && (
-        <div id="generic-only-controls">
-          <label className="check-row" id="rewrite-toggle-wrap">
+        <div id="generic-only-controls" className="tonal-well toggle-well">
+          <label className="toggle-row" id="rewrite-toggle-wrap">
             <input
               type="checkbox"
               id="rewrite-toggle"
+              className="toggle-switch"
               checked={!state.preserveIds}
               onChange={(e) => state.setPreserveIds(!e.target.checked)}
             />
-            <span className="check-row-text">
-              <strong>
-                Shorten internal URLs and IDs (<code>resource:#</code>)
+            <span className="toggle-copy">
+              <strong className="toggle-title">
+                Shorten internal URLs &amp; IDs (<code>resource:#</code>)
               </strong>
-              <small>
-                Shrinks Bundle size without changing clinical data. Uncheck to keep original{" "}
-                <code>fullUrl</code>, <code>resource.id</code>, and references.
-              </small>
-            </span>
-          </label>
-          {out && !state.jsonError && (
-            <div className="metrics-pills" id="prepare-metrics">
-              {out.preparedJsonBytes > 0 && (
-                <span className="metric-pill">
-                  Prepared JSON <strong>{countFmt.format(out.preparedJsonBytes)} B</strong>
+              {out && !state.jsonError ? (
+                <span className="toggle-telemetry" id="prepare-metrics">
+                  {out.prepareStats.savedBytes > 0 ? (
+                    <>
+                      <span>
+                        {fmtBytes(
+                          out.origFhirBytes > 0
+                            ? out.origFhirBytes
+                            : out.preparedJsonBytes + out.prepareStats.savedBytes,
+                        )}{" "}
+                        → {fmtBytes(out.preparedJsonBytes)}
+                      </span>
+                      <span className="telemetry-sep" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="telemetry-saved">
+                        saved {countFmt.format(out.prepareStats.savedBytes)} B
+                      </span>{" "}
+                      <span>
+                        across{" "}
+                        {out.prepareStats.rewrittenRefs > 0
+                          ? `${countFmt.format(out.prepareStats.rewrittenRefs)} ${out.prepareStats.rewrittenRefs === 1 ? "ref" : "refs"}`
+                          : `${countFmt.format(out.prepareStats.strippedIds)} ${out.prepareStats.strippedIds === 1 ? "ID" : "IDs"}`}
+                      </span>
+                    </>
+                  ) : (
+                    <span>
+                      {fmtBytes(out.preparedJsonBytes)} JSON · original <code>fullUrl</code> &amp;{" "}
+                      <code>resource.id</code> preserved
+                    </span>
+                  )}
+                </span>
+              ) : (
+                <span className="toggle-telemetry is-muted" id="prepare-metrics">
+                  Losslessly rewrites internal Bundle references without changing clinical data
                 </span>
               )}
-              <span className="metric-pill">
-                Rewritten refs <strong>{countFmt.format(out.prepareStats.rewrittenRefs)}</strong>
-              </span>
-              <span className="metric-pill">
-                Stripped IDs <strong>{countFmt.format(out.prepareStats.strippedIds)}</strong>
-              </span>
-              <span
-                className={`metric-pill${out.prepareStats.savedBytes > 0 ? " is-saved" : ""}`}
-              >
-                Rewrite saved{" "}
-                <strong>
-                  {out.prepareStats.savedBytes > 0
-                    ? `${countFmt.format(out.prepareStats.savedBytes)} B`
-                    : "0 B"}
-                </strong>
-              </span>
-            </div>
-          )}
+            </span>
+          </label>
         </div>
       )}
 
       {!isShlOnlyPreset && (
-        <div id="editor-controls">
+        <div id="editor-controls" className="editor-controls">
           {state.codecBusy && (
             <div className="codec-busy-note" id="codec-busy-note" role="status">
               {state.codecBusy}
@@ -308,8 +316,8 @@ export function RecordCodecCard() {
                 {dom ? (
                   state.loadedExternalSample ? (
                     <>
-                      Loaded <code>{state.loadedExternalSample.sample}</code> from Viewer —
-                      encoding live with <code>{dom.codecName}</code>.
+                      Loaded <code>{state.loadedExternalSample.sample}</code> from Viewer — encoding
+                      live with <code>{dom.codecName}</code>.
                     </>
                   ) : (
                     <>
@@ -336,15 +344,15 @@ export function RecordCodecCard() {
           )}
 
           <details
-            className="json-details"
+            className="quiet-disclosure json-details"
             id="json-details"
             open={state.jsonOpen}
             onToggle={(e) => state.setJsonOpen(e.currentTarget.open)}
           >
             <summary id="json-summary">
-              {dom ? `Inspect or edit ${dom.codecName} JSON` : "Inspect or edit FHIR Bundle JSON"}
+              {dom ? `Edit raw ${dom.codecName} JSON` : "Edit raw FHIR Bundle JSON"}
             </summary>
-            <div>
+            <div className="disclosure-body">
               <textarea
                 id="json-editor"
                 className="json-editor"

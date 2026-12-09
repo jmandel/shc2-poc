@@ -7,12 +7,14 @@ export interface RegisteredCodecPin {
   name: string;
   sha256: string;
   url: string;
+  wasmBytes?: number;
 }
 
 export interface HashCodecPin {
   name: string;
   sha256: string;
   url: string;
+  wasmBytes?: number;
 }
 
 export interface CycleLogSampleMeta {

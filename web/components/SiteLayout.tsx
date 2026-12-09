@@ -64,8 +64,61 @@ export function SmartMark() {
   );
 }
 
+function ComposeSlidersIcon() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+      <line x1="2.5" y1="4.5" x2="13.5" y2="4.5" />
+      <circle cx="6" cy="4.5" r="1.6" fill="var(--surface)" />
+      <line x1="2.5" y1="8.5" x2="13.5" y2="8.5" />
+      <circle cx="10.5" cy="8.5" r="1.6" fill="var(--surface)" />
+      <line x1="2.5" y1="12.5" x2="13.5" y2="12.5" />
+      <circle cx="5.5" cy="12.5" r="1.6" fill="var(--surface)" />
+    </svg>
+  );
+}
+
+function ViewerScanIcon() {
+  return (
+    <svg
+      className="nav-view-ico"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2.5 5.2V3.3a.8.8 0 0 1 .8-.8h1.9" />
+      <path d="M10.8 2.5h1.9a.8.8 0 0 1 .8.8v1.9" />
+      <path d="M13.5 10.8v1.9a.8.8 0 0 1-.8.8h-1.9" />
+      <path d="M5.2 13.5H3.3a.8.8 0 0 1-.8-.8v-1.9" />
+      <rect x="5.5" y="5.5" width="5" height="5" rx="0.8" />
+    </svg>
+  );
+}
+
+function MenuBarsIcon() {
+  return (
+    <svg
+      className="menu-bars-ico"
+      viewBox="0 0 14 14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <line x1="2" y1="4.5" x2="12" y2="4.5" />
+      <line x1="2" y1="9.5" x2="12" y2="9.5" />
+    </svg>
+  );
+}
+
 export function SiteHeader({ currentPage, root = "" }: { currentPage: NavPage; root?: string }) {
   const current = normalizePage(currentPage);
+  const editorialLinks = SITE_LINKS.filter((l) => l.page !== "compose");
+  const composeLink = SITE_LINKS.find((l) => l.page === "compose");
   return (
     <>
       <a className="skip" href="#main">
@@ -86,7 +139,7 @@ export function SiteHeader({ currentPage, root = "" }: { currentPage: NavPage; r
           </a>
           <nav className="sections" aria-label="Sections">
             <ul>
-              {SITE_LINKS.map((l) => (
+              {editorialLinks.map((l) => (
                 <li key={l.page}>
                   <a
                     href={resolveHref(root, l.href)}
@@ -96,6 +149,18 @@ export function SiteHeader({ currentPage, root = "" }: { currentPage: NavPage; r
                   </a>
                 </li>
               ))}
+              {composeLink && (
+                <li key={composeLink.page} className="nav-workbench-item">
+                  <a
+                    className="nav-compose-btn"
+                    href={resolveHref(root, composeLink.href)}
+                    aria-current={composeLink.page === current ? "page" : undefined}
+                  >
+                    <ComposeSlidersIcon />
+                    {composeLink.label}
+                  </a>
+                </li>
+              )}
             </ul>
           </nav>
           <a
@@ -103,13 +168,16 @@ export function SiteHeader({ currentPage, root = "" }: { currentPage: NavPage; r
             href={resolveHref(root, "view/")}
             aria-current={current === "viewer" ? "page" : undefined}
           >
-            View
+            <ViewerScanIcon />
+            <span className="view-lbl-desk">Open Viewer</span>
+            <span className="view-lbl-mobile">Viewer</span>
           </a>
           <details className="menu">
             <summary>
+              <MenuBarsIcon />
               <span className="menu-lbl-mobile">Menu</span>
               <span className="menu-lbl-desk">More</span>{" "}
-              <svg viewBox="0 0 10 10" aria-hidden="true">
+              <svg className="menu-caret" viewBox="0 0 10 10" aria-hidden="true">
                 <path
                   d="M2 4l3 3 3-3"
                   stroke="currentColor"

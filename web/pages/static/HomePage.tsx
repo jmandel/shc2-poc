@@ -139,7 +139,7 @@ const listJoin = (xs: string[]) =>
   xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
 const qrText = (v: number | null) => (v ? `Version ${v}` : "none");
 
-function fmtSize(n: number): string {
+export function fmtSize(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
   if (n >= 10_000) return `${Math.round(n / 1000)} KB`;
   if (n >= 1_000) return `${(n / 1000).toFixed(1)} KB`;
@@ -487,7 +487,7 @@ async function buildShowcaseTiles(opts: {
         domain: meta.domain,
         detail: meta.detail(s.entries),
         addressing: "sha256",
-        addressBadge: "domain · sha256",
+        addressBadge: "sha256 · domain",
         cardBytes: s.cardBytes,
         fhirBytes: s.bundleBytes,
         deflateBytes: s.deflateBytes,
@@ -505,7 +505,7 @@ async function buildShowcaseTiles(opts: {
       domain: meta.domain,
       detail: meta.detail(s.entries),
       addressing: "sha256",
-      addressBadge: "domain · sha256",
+      addressBadge: "sha256 · domain",
       cardBytes: s.cardBytes,
       fhirBytes: s.fhirBytes,
       deflateBytes: "deflateBytes" in s ? s.deflateBytes : s.rawDeflateBytes,
@@ -521,7 +521,7 @@ async function buildShowcaseTiles(opts: {
     domain: "1-Year Cycle & Health Log",
     detail: `${num.format(hero.entries)} resources · bleeding, BBT, mucus`,
     addressing: "sha256",
-    addressBadge: "domain · sha256",
+    addressBadge: "sha256 · domain",
     cardBytes: hero.cardBytes,
     fhirBytes: hero.bundleBytes,
     deflateBytes: hero.deflateBytes,
@@ -538,7 +538,7 @@ async function buildShowcaseTiles(opts: {
   return ordered.filter((x): x is ShowcaseTile => x !== null);
 }
 
-interface SharedScale {
+export interface SharedScale {
   screenCap: number;
   denseCap: number;
   qrMaxCap: number;
@@ -550,11 +550,11 @@ interface SharedScale {
 const SCALE_LO = 2.0; // log10(100 B)
 const SCALE_HI = Math.log10(3_000_000); // ~6.477 (3 MB)
 
-function sharedScalePct(bytes: number): number {
+export function sharedScalePct(bytes: number): number {
   return Math.max(0, Math.min(100, ((Math.log10(Math.max(bytes, 100)) - SCALE_LO) / (SCALE_HI - SCALE_LO)) * 100));
 }
 
-function makeSharedScale(): SharedScale {
+export function makeSharedScale(): SharedScale {
   const screenCap = capacity(25, "viewer");
   const denseCap = capacity(33, "viewer");
   const qrMaxCap = capacity(40, "viewer");
@@ -568,11 +568,50 @@ function makeSharedScale(): SharedScale {
   };
 }
 
-function qrZoneFor(cardBytes: number, scale: SharedScale): { label: string; cls: string } {
+export function qrZoneFor(cardBytes: number, scale: SharedScale): { label: string; cls: string } {
   if (cardBytes <= scale.screenCap) return { label: "Screen", cls: "zone-screen" };
-  if (cardBytes <= scale.denseCap) return { label: "Dense phone", cls: "zone-paper" };
-  if (cardBytes <= scale.qrMaxCap) return { label: "QR max", cls: "zone-qrmax" };
+  if (cardBytes <= scale.denseCap) return { label: "Dense Phone", cls: "zone-paper" };
+  if (cardBytes <= scale.qrMaxCap) return { label: "QR Max", cls: "zone-qrmax" };
   return { label: "File / URL", cls: "zone-link" };
+}
+
+export function ScaleLegendBar({ scale }: { scale: SharedScale }) {
+  return (
+    <div
+      className="scale-legend"
+      aria-label="Shared logarithmic byte scale legend: Screen (Version 25-L), Dense Phone (~Version 33-L), and QR Max (Version 40-L)"
+    >
+      <div className="scale-legend-row">
+        <span className="scale-legend-title">
+          Log<sub>10</sub> Byte Scale (100 B → 3 MB)
+        </span>
+      </div>
+      <div className="scale-legend-row">
+        <span className="sl-item">
+          <i className="sl-dot-card" />
+          Compressed Card
+        </span>
+        <span className="sl-item">
+          <i className="sl-tick-deflate" />
+          Raw DEFLATE
+        </span>
+        <span className="sl-item">
+          <i className="sl-dot-fhir" />
+          FHIR JSON
+        </span>
+      </div>
+      <div className="scale-legend-row">
+        <span className="zone-chip zone-screen">Screen ≤{fmtSize(scale.screenCap)}</span>
+        <span
+          className="zone-chip zone-paper"
+          title="Practical upper guideline for contemporary phone displays and cameras (~Version 33-L)"
+        >
+          Dense Phone ≤{fmtSize(scale.denseCap)}
+        </span>
+        <span className="zone-chip zone-qrmax">QR Max {fmtSize(scale.qrMaxCap)}</span>
+      </div>
+    </div>
+  );
 }
 
 function ShowcaseTileCard({ tile: t, scale }: { tile: ShowcaseTile; scale: SharedScale }) {
@@ -583,8 +622,7 @@ function ShowcaseTileCard({ tile: t, scale }: { tile: ShowcaseTile; scale: Share
   const spanWidth = Math.max(0.5, Math.abs(fhirPct - cardPct));
   const zone = qrZoneFor(t.cardBytes, scale);
 
-  const qrLabel = t.qrL != null ? qrVersionText(t.qrL, "L") : ".shc2 / URL";
-  const deflateNote = t.deflateQr != null ? `DEFLATE: ${qrVersionText(t.deflateQr, "L")}` : "DEFLATE: won’t fit QR";
+  const chipText = t.qrL != null ? `${zone.label} · ${qrVersionText(t.qrL, "L")}` : ".shc2 / URL";
 
   return (
     <article className={`qr-tile${t.addressing === "universal" ? " is-universal" : ""}`}>
@@ -598,12 +636,14 @@ function ShowcaseTileCard({ tile: t, scale }: { tile: ShowcaseTile; scale: Share
         <code>{t.codec}</code> · {t.detail}
       </p>
       <div className="qr-tile-metrics">
-        <span className="mono metric-flow">
-          {fmtSize(t.fhirBytes)} → <b>{num.format(t.cardBytes)} B</b>
+        <span className="metric-ratio">
+          <b>{num.format(t.ratio)}×</b> smaller
         </span>
         <span className="qr-ver-group">
-          <span className={`zone-chip ${zone.cls}`}>{zone.label}</span>
-          <span className="qr-ver mono">{qrLabel}</span>
+          <span className="mono metric-flow">
+            {fmtSize(t.fhirBytes)} → <b>{num.format(t.cardBytes)} B</b>
+          </span>
+          <span className={`zone-chip ${zone.cls}`}>{chipText}</span>
         </span>
       </div>
       <div className="comp-meter" aria-hidden="true">
@@ -667,19 +707,13 @@ function ShowcaseTileCard({ tile: t, scale }: { tile: ShowcaseTile; scale: Share
           </span>
           <span className="ax-hi">3 MB</span>
         </div>
-        <div className="comp-labels">
-          <span>
-            <b>{num.format(t.ratio)}×</b> smaller
-          </span>
-          <span>{deflateNote}</span>
-        </div>
       </div>
       <div className="qr-tile-foot">
         <a className="tile-open" href={t.viewHref}>
           Open in Viewer →
         </a>
         <a className="tile-hub" href={`codecs/${t.codec}/`}>
-          Codec details
+          Spec
         </a>
       </div>
     </article>
@@ -722,105 +756,101 @@ function PipelineDiagram({
             markerHeight="7"
             orient="auto-start-reverse"
           >
-            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0E6FB8" />
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0B63CE" />
           </marker>
         </defs>
 
         {/* Step 1 */}
-        <rect x="4" y="10" width="214" height="188" rx="10" fill="#FFFFFF" stroke="#CBD2D9" strokeWidth="1.5" />
-        <rect x="4" y="10" width="214" height="6" rx="3" fill="#0E6FB8" />
-        <text x="18" y="38" fill="#0E6FB8" fontFamily="Inter, system-ui, sans-serif" fontSize="11" fontWeight="700" letterSpacing="0.06em">
+        <rect x="4" y="10" width="214" height="188" rx="12" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1.5" />
+        <text x="18" y="38" fill="#64748B" fontFamily="Inter, system-ui, sans-serif" fontSize="11" fontWeight="700" letterSpacing="0.06em">
           STEP 1 · SCAN OR OPEN
         </text>
-        <text x="18" y="62" fill="#1F2933" fontFamily="Inter, system-ui, sans-serif" fontSize="15.5" fontWeight="700">
+        <text x="18" y="62" fill="#0F172A" fontFamily="Inter, system-ui, sans-serif" fontSize="15.5" fontWeight="700">
           Scan QR or Open File
         </text>
-        <text x="18" y="88" fill="#4B5563" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
+        <text x="18" y="88" fill="#334155" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
           shc2:/ numeric QR
         </text>
-        <text x="18" y="108" fill="#4B5563" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
+        <text x="18" y="108" fill="#334155" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
           .shc2 file or #shc2:/b/
         </text>
-        <line x1="18" y1="126" x2="204" y2="126" stroke="#EEF1F4" strokeWidth="1" />
-        <text x="18" y="148" fill="#5B6675" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
+        <line x1="18" y1="126" x2="204" y2="126" stroke="#F1F5F9" strokeWidth="1" />
+        <text x="18" y="148" fill="#64748B" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
           Compact numeric QR mode
         </text>
-        <text x="18" y="168" fill="#5B6675" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
+        <text x="18" y="168" fill="#64748B" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
           + 2-byte integrity check
         </text>
 
-        <line x1="218" y1="104" x2="246" y2="104" stroke="#0E6FB8" strokeWidth="2" markerEnd="url(#pipe-arrow)" />
+        <line x1="218" y1="104" x2="246" y2="104" stroke="#0B63CE" strokeWidth="1.75" markerEnd="url(#pipe-arrow)" />
 
         {/* Step 2 */}
-        <rect x="250" y="10" width="214" height="188" rx="10" fill="#F6FAFE" stroke="#0E6FB8" strokeWidth="1.75" />
-        <rect x="250" y="10" width="214" height="6" rx="3" fill="#094D80" />
-        <text x="262" y="38" fill="#094D80" fontFamily="Inter, system-ui, sans-serif" fontSize="11" fontWeight="700" letterSpacing="0.06em">
+        <rect x="250" y="10" width="214" height="188" rx="12" fill="#EFF6FF" stroke="#BFDBFE" strokeWidth="1.5" />
+        <text x="262" y="38" fill="#084B9E" fontFamily="Inter, system-ui, sans-serif" fontSize="11" fontWeight="700" letterSpacing="0.06em">
           STEP 2 · TRUST FIRST
         </text>
-        <text x="262" y="62" fill="#1F2933" fontFamily="Inter, system-ui, sans-serif" fontSize="15.5" fontWeight="700">
+        <text x="262" y="62" fill="#0F172A" fontFamily="Inter, system-ui, sans-serif" fontSize="15.5" fontWeight="700">
           Check Trust First
         </text>
-        <text x="262" y="88" fill="#374151" fontFamily="Inter, system-ui, sans-serif" fontSize="10.8" fontWeight="600">
+        <text x="262" y="88" fill="#334155" fontFamily="Inter, system-ui, sans-serif" fontSize="10.8" fontWeight="600">
           QR: +{hashOverhead} B hash or +{es384Overhead} B ES384
         </text>
-        <text x="262" y="108" fill="#374151" fontFamily="Inter, system-ui, sans-serif" fontSize="10.8" fontWeight="600">
+        <text x="262" y="108" fill="#334155" fontFamily="Inter, system-ui, sans-serif" fontSize="10.8" fontWeight="600">
           File / URL: +{num.format(inlineOverhead)} B ML-DSA-65
         </text>
-        <line x1="262" y1="126" x2="452" y2="126" stroke="#D6EAF7" strokeWidth="1" />
-        <text x="262" y="148" fill="#1F2933" fontFamily="Inter, system-ui, sans-serif" fontSize="12" fontWeight="600">
+        <line x1="262" y1="126" x2="452" y2="126" stroke="#BFDBFE" strokeWidth="1" />
+        <text x="262" y="148" fill="#0F172A" fontFamily="Inter, system-ui, sans-serif" fontSize="12" fontWeight="600">
           Verified before decode
         </text>
-        <text x="262" y="168" fill="#5B6675" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
+        <text x="262" y="168" fill="#64748B" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
           Clear alert if tampered
         </text>
 
-        <line x1="464" y1="104" x2="492" y2="104" stroke="#0E6FB8" strokeWidth="2" markerEnd="url(#pipe-arrow)" />
+        <line x1="464" y1="104" x2="492" y2="104" stroke="#0B63CE" strokeWidth="1.75" markerEnd="url(#pipe-arrow)" />
 
         {/* Step 3 */}
-        <rect x="496" y="10" width="214" height="188" rx="10" fill="#FFFFFF" stroke="#CBD2D9" strokeWidth="1.5" />
-        <rect x="496" y="10" width="214" height="6" rx="3" fill="#0E6FB8" />
-        <text x="508" y="38" fill="#0E6FB8" fontFamily="Inter, system-ui, sans-serif" fontSize="11" fontWeight="700" letterSpacing="0.06em">
+        <rect x="496" y="10" width="214" height="188" rx="12" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1.5" />
+        <text x="508" y="38" fill="#64748B" fontFamily="Inter, system-ui, sans-serif" fontSize="11" fontWeight="700" letterSpacing="0.06em">
           STEP 3 · CODEC
         </text>
-        <text x="508" y="62" fill="#1F2933" fontFamily="Inter, system-ui, sans-serif" fontSize="15.5" fontWeight="700">
+        <text x="508" y="62" fill="#0F172A" fontFamily="Inter, system-ui, sans-serif" fontSize="15.5" fontWeight="700">
           Run Sandboxed Codec
         </text>
-        <text x="508" y="88" fill="#4B5563" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
+        <text x="508" y="88" fill="#334155" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
           fhir-generic (id {fhirGenericId})
         </text>
-        <text x="508" y="108" fill="#4B5563" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
+        <text x="508" y="108" fill="#334155" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
           or domain WASM by hash
         </text>
-        <line x1="508" y1="126" x2="698" y2="126" stroke="#EEF1F4" strokeWidth="1" />
-        <text x="508" y="148" fill="#5B6675" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
+        <line x1="508" y1="126" x2="698" y2="126" stroke="#F1F5F9" strokeWidth="1" />
+        <text x="508" y="148" fill="#64748B" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
           No network or file access
         </text>
-        <text x="508" y="168" fill="#5B6675" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
+        <text x="508" y="168" fill="#64748B" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
           Isolated Web Worker
         </text>
 
-        <line x1="710" y1="104" x2="738" y2="104" stroke="#0E6FB8" strokeWidth="2" markerEnd="url(#pipe-arrow)" />
+        <line x1="710" y1="104" x2="738" y2="104" stroke="#0B63CE" strokeWidth="1.75" markerEnd="url(#pipe-arrow)" />
 
         {/* Step 4 */}
-        <rect x="742" y="10" width="214" height="188" rx="10" fill="#FFFFFF" stroke="#CBD2D9" strokeWidth="1.5" />
-        <rect x="742" y="10" width="214" height="6" rx="3" fill="#1FA88E" />
-        <text x="754" y="38" fill="#0A6150" fontFamily="Inter, system-ui, sans-serif" fontSize="11" fontWeight="700" letterSpacing="0.06em">
+        <rect x="742" y="10" width="214" height="188" rx="12" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1.5" />
+        <text x="754" y="38" fill="#065F46" fontFamily="Inter, system-ui, sans-serif" fontSize="11" fontWeight="700" letterSpacing="0.06em">
           STEP 4 · OUTPUT
         </text>
-        <text x="754" y="62" fill="#1F2933" fontFamily="Inter, system-ui, sans-serif" fontSize="15.5" fontWeight="700">
+        <text x="754" y="62" fill="#0F172A" fontFamily="Inter, system-ui, sans-serif" fontSize="15.5" fontWeight="700">
           Standard FHIR Output
         </text>
-        <text x="754" y="88" fill="#4B5563" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
+        <text x="754" y="88" fill="#334155" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
           FHIR R4–R6 Bundle
         </text>
-        <text x="754" y="108" fill="#4B5563" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
+        <text x="754" y="108" fill="#334155" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
           + optional linked chart
         </text>
-        <line x1="754" y1="126" x2="944" y2="126" stroke="#EEF1F4" strokeWidth="1" />
-        <text x="754" y="148" fill="#5B6675" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
+        <line x1="754" y1="126" x2="944" y2="126" stroke="#F1F5F9" strokeWidth="1" />
+        <text x="754" y="148" fill="#64748B" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
           Standard JSON offline
         </text>
-        <text x="754" y="168" fill="#5B6675" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
+        <text x="754" y="168" fill="#64748B" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
           SMART Health Link fetch
         </text>
       </svg>
@@ -970,6 +1000,9 @@ export async function homePage(opts?: {
     : elenaMeas?.shlJweBytes ?? 16593;
   const elenaViewHref = elenaCard ? `view/${elenaCard.viewerHash}` : "learn/trust/";
 
+  const heroMeas = measurements?.codecs["cycle-log"]?.samples.find((s) => s.name === HERO);
+  const heroMsLabel = heroMeas?.decodeMs ? ` (${Math.max(1, Math.round(heroMeas.decodeMs))} ms)` : "";
+
   const html = renderStaticPageHtml({
     title: "SMART Health Cards Lab: portable WebAssembly codecs for clinical QR cards",
     description:
@@ -983,65 +1016,92 @@ export async function homePage(opts?: {
       <>
         <div className="hero">
           <div className="hero-text">
-            <p className="eyebrow">SMART Health Cards Lab · lab.smarthealth.cards</p>
-            <h1>Rich clinical records in one QR code</h1>
+            <p className="eyebrow">Client-Side Clinical Records · Zero Server Storage</p>
+            <h1>Rich clinical records in one scannable QR code</h1>
             <p className="lede">
-              Scan a single QR code to get a complete, standard FHIR Bundle offline — 10× to{" "}
-              {num.format(maxRatioAcrossCodecs)}× smaller than minified FHIR JSON. Each card points to a self-contained,
-              sandboxed WebAssembly decoder that runs right on your device, with optional issuer signatures and links to
-              the full EHR chart — without locking readers into one clinical schema.
+              Scan a single QR code to decode a complete, standard HL7 FHIR Bundle offline — 10× to{" "}
+              {num.format(maxRatioAcrossCodecs)}× smaller than JSON via sandboxed WebAssembly codecs, with optional
+              post-quantum signatures and encrypted SMART Health Links.
             </p>
             <p className="actions">
               <a className="button primary" href={viewLink}>
-                Inspect this sample card
+                Inspect Live Sample Card →
               </a>{" "}
               <a className="cta-secondary" href="compose/">
-                Compose &amp; sign a card
+                Compose &amp; Sign a Card
+              </a>{" "}
+              <a className="hero-arch-link" href="#how-it-works">
+                Read 4-step architecture ↓
               </a>
             </p>
             <p className="hero-disclaimer">
-              Experimental R&amp;D workbench · Synthetic data only · Not a published SMART specification
+              Experimental R&amp;D workbench · Synthetic clinical data only · Not a published SMART specification
             </p>
           </div>
           <div className="hero-panel">
             <div className="hero-panel-head">
-              <span>Live sample · 1-year cycle log</span>
-              <span className="tag mono">{qrVersionText(qr.version, qr.ecLevel)}</span>
+              <span>Live Scannable Card · 1-Year Menstrual Cycle Log</span>
+              <span className="ready-pill">
+                <i className="ready-dot" aria-hidden="true" />
+                Phone-Screen Ready · {qrVersionText(qr.version, qr.ecLevel)}
+              </span>
             </div>
-            <figure className="hero-qr">
-              <div className="qr">
+            <figure className="hero-qr qr-pedestal">
+              <div className="qr qr-pedestal-card">
                 <a className="qr-link" href={viewLink} aria-label={`Open this sample card in Viewer — ${heroAlt}`}>
                   <QrSvg qr={qr} border={4} ariaHidden />
                 </a>
               </div>
             </figure>
-            <ol className="stages">
+            <ol className="hero-xform" aria-label="Card transformation stages">
               <li>
-                <span className="k">QR code</span>
-                <span className="v">{qrVersionText(qr.version, qr.ecLevel)}</span>
-                <span className="d">
-                  {qr.size}×{qr.size} grid · scans on any phone
+                <span>
+                  <b>{num.format(hero.cardBytes)} B</b> QR Card
                 </span>
               </li>
               <li>
-                <span className="k">Card bytes</span>
-                <span className="v">{num.format(hero.cardBytes)} B</span>
-                <span className="d">Sandboxed WASM · won’t fit with DEFLATE</span>
+                <span className="xf-arr" aria-hidden="true">
+                  →
+                </span>
+                <span>Sandboxed WASM{heroMsLabel}</span>
               </li>
               <li>
-                <span className="k">FHIR R4 output</span>
-                <span className="v">{fmtSize(hero.bundleBytes)}</span>
-                <span className="d">
-                  {num.format(hero.entries)} resources · {num.format(ratio)}× smaller
+                <span className="xf-arr" aria-hidden="true">
+                  →
+                </span>
+                <span>
+                  <b>{fmtSize(hero.bundleBytes)}</b> FHIR R4 · {num.format(hero.entries)} resources ·{" "}
+                  <b>{num.format(ratio)}×</b>
                 </span>
               </li>
             </ol>
-            <p className="hero-scan-note">
-              <a href={viewLink}>Click the QR to inspect it in the Viewer</a>, or scan it with your phone. All data
-              stays in the URL fragment (<code>#</code>) and never touches a server.
-            </p>
           </div>
         </div>
+
+        <section id="idea-codecs">
+          <h2>What fits in one QR code</h2>
+          <p className="prose">
+            Standard DEFLATE compression hits a wall on rich clinical records — an emergency IPS summary, advance
+            directive, full year of daily health logs, 14-day CGM glucose trace, or 10-second ECG strip simply will not
+            fit in a QR code. Start with universal <code>fhir-generic</code> (registry ID {fhirGenericId}, 2–3× smaller
+            than DEFLATE on any FHIR R4–R6 Bundle), or choose from {domainCodecs} specialized domain codecs addressed by
+            SHA-256 digest (try the <a href="scan-test/">scan test</a> on your own phone).
+          </p>
+          <ScaleLegendBar scale={sharedScale} />
+          <div className="qr-grid">
+            {tiles.map((t) => (
+              <ShowcaseTileCard key={t.codec} tile={t} scale={sharedScale} />
+            ))}
+          </div>
+          <p className="actions">
+            <a className="button primary" href="codecs/">
+              Explore all codecs
+            </a>{" "}
+            <a className="button" href="evidence/">
+              Benchmarks &amp; DEFLATE comparison
+            </a>
+          </p>
+        </section>
 
         <section id="four-ideas">
           <h2>At a glance</h2>
@@ -1112,81 +1172,6 @@ export async function homePage(opts?: {
           <p className="note">
             Trace real bytes end to end in <a href="learn/anatomy/">Card anatomy</a> or read the{" "}
             <a href="spec/overview/">Specification overview</a>.
-          </p>
-        </section>
-
-        <section id="idea-codecs">
-          <p className="eyebrow">Portable WebAssembly Codecs</p>
-          <h2>What fits in one QR code</h2>
-          <p className="prose">
-            Standard DEFLATE compression hits a wall on rich clinical records — a polypharmacy emergency IPS summary,
-            advance directive, full year of daily health logs, 14-day CGM glucose trace, or 10-second ECG strip simply
-            will not fit in a QR code. Instead of hard-coding every clinical schema into reader apps, each card names a
-            self-contained, sandboxed WebAssembly decoder. Start with <code>fhir-generic</code> (registry ID{" "}
-            {fhirGenericId}, 2–3× smaller than DEFLATE on any FHIR R4–R6 Bundle), or choose from {domainCodecs}{" "}
-            specialized domain codecs — ordered below from patient summaries and directives to longitudinal waveforms and
-            specialty clinical passports — identified by SHA-256 hash so anyone can publish a new clinical format without
-            central gatekeeping.
-          </p>
-          <div
-            className="scale-legend"
-            aria-label="Shared logarithmic byte scale legend: Screen (Version 25-L), Dense phone (~Version 33-L), and QR max (Version 40-L)"
-          >
-            <div className="scale-legend-row">
-              <span className="scale-legend-title">
-                Shared log<sub>10</sub> scale (100 B → 3 MB):
-              </span>
-              <span className="sl-item">
-                <i className="sl-zone sl-z-screen" />
-                Screen ≤ {fmtSize(sharedScale.screenCap)} (Version 25-L)
-              </span>
-              <span className="sl-item" title="Practical upper guideline for contemporary phone displays and cameras (~Version 33-L)">
-                <i className="sl-zone sl-z-paper" />
-                Dense phone ≤ ~{fmtSize(sharedScale.denseCap)} (~Version 33-L)
-              </span>
-              <span className="sl-item">
-                <i className="sl-zone sl-z-qrmax" />
-                QR max ≤ {fmtSize(sharedScale.qrMaxCap)} (Version 40-L)
-              </span>
-            </div>
-            <div className="scale-legend-row">
-              <span className="sl-item">
-                <i className="sl-dot-card" />
-                Compressed card
-              </span>
-              <span className="sl-item">
-                <i className="sl-tick-deflate" />
-                Raw DEFLATE
-              </span>
-              <span className="sl-item">
-                <i className="sl-dot-fhir" />
-                FHIR JSON
-              </span>
-              <span className="sl-item">
-                <i className="sl-span" />
-                Compression span (card → FHIR)
-              </span>
-            </div>
-            <div className="scale-legend-row">
-              <span>
-                Modern phone displays and cameras scan well past Version 25-L; practical reliability tapers off around{" "}
-                <strong>~Version 33-L</strong> rather than hitting a hard wall (try the{" "}
-                <a href="scan-test/">scan test</a> on your own phone).
-              </span>
-            </div>
-          </div>
-          <div className="qr-grid">
-            {tiles.map((t) => (
-              <ShowcaseTileCard key={t.codec} tile={t} scale={sharedScale} />
-            ))}
-          </div>
-          <p className="actions">
-            <a className="button primary" href="codecs/">
-              Explore all codecs
-            </a>{" "}
-            <a className="button" href="evidence/">
-              Benchmarks &amp; DEFLATE comparison
-            </a>
           </p>
         </section>
 

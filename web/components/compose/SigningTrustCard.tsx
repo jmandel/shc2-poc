@@ -10,7 +10,6 @@ export function SigningTrustCard() {
   const { hashListBytes, signedEs384Bytes, signedBytes } = computeWrapperOverheads();
   const out = state.output;
   const bucket = out?.bucket ?? null;
-  const counts = state.demoStorageCounts;
 
   const siteRoot =
     typeof location !== "undefined"
@@ -20,35 +19,47 @@ export function SigningTrustCard() {
 
   const authOptions: {
     value: CardAuthType;
-    title: string;
+    label: string;
     cost: string;
+    chipText: string;
+    chipClass: string;
     desc: string;
   }[] = [
     {
       value: "unsigned",
-      title: "Unsigned card",
-      cost: "+0 B · fits in QR",
-      desc: "No issuer signature. Keeps the QR code as small as possible with a 2-byte integrity check.",
+      label: "Unsigned",
+      cost: "+0 B",
+      chipText: "Patient-held · CRC-16",
+      chipClass: "crypto-chip is-neutral",
+      desc: "Smallest possible QR payload with a 2-byte integrity check (no issuer signature).",
     },
     {
       value: "hash-listed",
-      title: "Hash-listed card (post-quantum)",
-      cost: `+${countFmt.format(hashListBytes)} B · fits in QR`,
-      desc: "Fits in a QR code and supports instant revocation. Verifies online against the issuer's post-quantum signed hash list.",
+      label: "Hash-Listed ML-DSA-65",
+      cost: `+${countFmt.format(hashListBytes)} B`,
+      chipText: "ML-DSA-65 · Post-Quantum",
+      chipClass: "crypto-chip is-pq",
+      desc: "Fits easily in a QR code with instant revocation — verifies against the issuer's post-quantum signed hash list.",
     },
     {
       value: "signed-es384",
-      title: "Signed QR card (ES384)",
-      cost: `+${countFmt.format(signedEs384Bytes)} B · fits in QR`,
-      desc: "Verifies completely offline from a scanned QR code using a 96-byte classical (not quantum-safe) signature.",
+      label: "Inline Classical",
+      cost: `+${countFmt.format(signedEs384Bytes)} B`,
+      chipText: "ES384 · Transitional",
+      chipClass: "crypto-chip is-transitional",
+      desc: "Verifies 100% offline from a single QR scan using a compact 96-byte P-384 ECDSA classical signature.",
     },
     {
       value: "signed",
-      title: "Signed card (ML-DSA-65)",
-      cost: `+${countFmt.format(signedBytes)} B · link / NFC only`,
-      desc: "Verifies completely offline with a 3,309-byte post-quantum signature. Too large for a QR code — share as a link or via NFC.",
+      label: "Inline ML-DSA-65 File",
+      cost: `+${countFmt.format(signedBytes)} B`,
+      chipText: "ML-DSA-65 · Post-Quantum",
+      chipClass: "crypto-chip is-pq",
+      desc: "Verifies 100% offline with an inline 3,309-byte FIPS 204 signature — exceeds QR limit, share via #shc2 link, .shc2 file, or NFC.",
     },
   ];
+
+  const activeOpt = authOptions.find((o) => o.value === state.authType) ?? authOptions[0]!;
 
   const downloadBucket = () => {
     if (!bucket) return;
@@ -66,50 +77,39 @@ export function SigningTrustCard() {
   const fmtBudget = (totalBytes: number): string => {
     const v = qrVersionForBytes(totalBytes, { prefix: qrPrefix, ecLevel: "L" });
     return v !== null
-      ? `${countFmt.format(totalBytes)} B · Version ${v}-L`
-      : `${countFmt.format(totalBytes)} B · Link / NFC only`;
+      ? `${countFmt.format(totalBytes)} B · V${v}-L`
+      : `${countFmt.format(totalBytes)} B · Link / .shc2`;
   };
 
-  const storageDetail =
-    counts.total === 0
-      ? "No local demo data stored in this browser (clears after 2 hours)."
-      : `Saved in this browser for Viewer testing: ${counts.total} ${counts.total === 1 ? "entry" : "entries"} (${counts.buckets} hash ${counts.buckets === 1 ? "list" : "lists"}, ${counts.shls} linked ${counts.shls === 1 ? "record" : "records"} · 2 h expiry).`;
-
   return (
-    <section className="control-card" aria-labelledby="step3-h">
-      <div className="control-card-head">
-        <h2 id="step3-h">
-          <span className="step-num">3</span>Signing &amp; Trust
-        </h2>
-        <span className="tag">Signed locally in browser</span>
-      </div>
-
-      <div className="auth-radios" role="radiogroup" aria-label="Signing option">
+    <div className="step3-signing">
+      <div className="seg-track auth-seg-track" role="radiogroup" aria-label="Signing option">
         {authOptions.map((opt) => {
           const selected = state.authType === opt.value;
           return (
             <label
               key={opt.value}
-              className={`auth-card${selected ? " is-selected" : ""}`}
+              className={`seg-pill auth-seg-pill${selected ? " is-active" : ""}`}
               data-auth-card={opt.value}
             >
               <input
                 type="radio"
+                className="sr-radio"
                 name="auth-type"
                 value={opt.value}
                 checked={selected}
                 onChange={() => state.setAuthType(opt.value)}
               />
-              <span className="auth-card-body">
-                <span className="auth-card-top">
-                  <span className="auth-card-title">{opt.title}</span>
-                  <span className="auth-card-cost">{opt.cost}</span>
-                </span>
-                <p className="auth-card-desc">{opt.desc}</p>
-              </span>
+              <span className="auth-seg-label">{opt.label}</span>
+              <span className="auth-seg-cost">{opt.cost}</span>
             </label>
           );
         })}
+      </div>
+
+      <div className="auth-active-meta">
+        <span className={activeOpt.chipClass}>{activeOpt.chipText}</span>
+        <span className="auth-active-desc">{activeOpt.desc}</span>
       </div>
 
       {state.signingError && (
@@ -120,24 +120,28 @@ export function SigningTrustCard() {
 
       {state.authType === "hash-listed" && (
         <div className="hash-list-box" id="hash-list-box">
-          <label
-            className={`check-row revoke-row${state.hashListRevoked ? " is-revoked" : ""}`}
-            id="revoke-row"
+          <div
+            className={`tonal-well toggle-well revoke-well${state.hashListRevoked ? " is-revoked" : ""}`}
           >
-            <input
-              type="checkbox"
-              id="revoke-toggle"
-              checked={state.hashListRevoked}
-              onChange={(e) => state.setHashListRevoked(e.target.checked)}
-            />
-            <span className="check-row-text">
-              <strong>Revoke this card on the issuer&apos;s hash list</strong>
-              <small>
-                Marks the card revoked and re-signs the list{" "}
-                <strong>without changing the QR code</strong>.
-              </small>
-            </span>
-          </label>
+            <label className="toggle-row" id="revoke-row">
+              <input
+                type="checkbox"
+                id="revoke-toggle"
+                className="toggle-switch is-danger"
+                checked={state.hashListRevoked}
+                onChange={(e) => state.setHashListRevoked(e.target.checked)}
+              />
+              <span className="toggle-copy">
+                <strong className="toggle-title">
+                  Revoke this card on the issuer&apos;s hash list
+                </strong>
+                <span className="toggle-telemetry is-muted">
+                  Re-signs the bucket with <code>ML-DSA-65</code>{" "}
+                  <strong>without changing the QR code</strong>
+                </span>
+              </span>
+            </label>
+          </div>
 
           {bucket && (
             <>
@@ -147,35 +151,37 @@ export function SigningTrustCard() {
                 >
                   {state.hashListRevoked
                     ? bucket.publishedLocal
-                      ? "Revoked · saved in this browser for Viewer testing"
-                      : "Revoked hash list signed (browser storage unavailable)"
+                      ? "Revoked · cached locally for Viewer test"
+                      : "Revoked hash list signed"
                     : bucket.publishedLocal
-                      ? "Signed hash list · saved in this browser for Viewer testing"
+                      ? "✓ Signed hash list cached for Viewer"
                       : `Signed hash list ready (${bucket.prefix}.json)`}
                 </span>
-                <button
-                  type="button"
-                  className="small"
-                  id="download-bucket-btn"
-                  onClick={downloadBucket}
-                >
-                  Download {bucket.prefix}.json
-                </button>
-                <button
-                  type="button"
-                  className="small"
-                  id="new-salt-btn"
-                  onClick={() => state.rotateHashListSalt()}
-                >
-                  Rotate salt
-                </button>
+                <div className="bucket-btn-group">
+                  <button
+                    type="button"
+                    className="small"
+                    id="download-bucket-btn"
+                    onClick={downloadBucket}
+                  >
+                    Download {bucket.prefix}.json
+                  </button>
+                  <button
+                    type="button"
+                    className="small"
+                    id="new-salt-btn"
+                    onClick={() => state.rotateHashListSalt()}
+                  >
+                    Rotate salt
+                  </button>
+                </div>
               </div>
-              <details id="bucket-details">
+              <details className="quiet-disclosure" id="bucket-details">
                 <summary id="bucket-summary">
-                  Inspect signed hash-list file: {bucket.prefix}.json (
+                  Inspect signed hash-list bucket ({bucket.prefix}.json ·{" "}
                   {countFmt.format(bucket.bucketJson.length)} B)
                 </summary>
-                <div id="bucket-content">
+                <div className="disclosure-body" id="bucket-content">
                   <p className="note" style={{ margin: "0 0 0.4rem" }}>
                     Hash-list payload (<code>{bucket.payload.hashes.length}</code> active
                     {bucket.payload.revoked?.length ? (
@@ -203,26 +209,27 @@ export function SigningTrustCard() {
       )}
 
       {out && (
-        <div className="pq-budget" id="pq-budget">
-          <p className="pq-budget-title">
-            Size by signing option ({countFmt.format(out.innerBody.length)} B card body)
-          </p>
+        <details className="quiet-disclosure pq-budget-disclosure" id="pq-budget">
+          <summary>
+            Compare total size across all 4 signing modes ({countFmt.format(out.innerBody.length)} B
+            card body)
+          </summary>
           <div className="pq-budget-grid">
             {[
-              { key: "unsigned", name: "Unsigned card", val: fmtBudget(out.innerBody.length + 2) },
+              { key: "unsigned", name: "Unsigned (+0 B)", val: fmtBudget(out.innerBody.length + 2) },
               {
                 key: "hash-listed",
-                name: `Hash-listed (+${hashListBytes} B)`,
+                name: `Hash-Listed ML-DSA-65 (+${hashListBytes} B)`,
                 val: fmtBudget(out.innerBody.length + hashListBytes + 2),
               },
               {
                 key: "signed-es384",
-                name: `Signed QR · ES384 (+${signedEs384Bytes} B)`,
+                name: `Inline Classical ES384 (+${signedEs384Bytes} B)`,
                 val: fmtBudget(out.innerBody.length + signedEs384Bytes + 2),
               },
               {
                 key: "signed",
-                name: `Signed · ML-DSA-65 (+${countFmt.format(signedBytes)} B)`,
+                name: `Inline ML-DSA-65 File (+${countFmt.format(signedBytes)} B)`,
                 val: fmtBudget(out.innerBody.length + signedBytes + 2),
               },
             ].map((r) => (
@@ -235,24 +242,8 @@ export function SigningTrustCard() {
               </div>
             ))}
           </div>
-        </div>
+        </details>
       )}
-
-      <div className="demo-storage-bar" id="demo-storage-bar">
-        <span className="demo-storage-meta">
-          {storageDetail}
-          {state.clearMessage ? ` ${state.clearMessage}` : ""}
-        </span>
-        <button
-          type="button"
-          className="small"
-          id="clear-demo-storage-btn"
-          disabled={counts.total === 0}
-          onClick={() => state.clearLocalDemoStorage()}
-        >
-          Clear demo data ({counts.total})
-        </button>
-      </div>
-    </section>
+    </div>
   );
 }

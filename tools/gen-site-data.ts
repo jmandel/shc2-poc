@@ -470,6 +470,7 @@ export async function generateSiteData(): Promise<SiteDataResult> {
         name: c.name,
         sha256: hex(await sha256(wasm)),
         url: `../codecs/${c.id}.wasm`,
+        wasmBytes: wasm.length,
       };
     }),
   );
@@ -479,6 +480,7 @@ export async function generateSiteData(): Promise<SiteDataResult> {
       name: "cycle-log",
       sha256: cycleLogSha256Hex,
       url: `../codecs/sha256/${cycleLogSha256Hex}.wasm`,
+      wasmBytes: cycleLogWasm.length,
     },
   ];
 

@@ -73,12 +73,10 @@ const ARCH_CSS = `
 .anatomy-hero{align-items:start}
 @media (min-width:56rem){.hero.anatomy-hero{grid-template-columns:18rem minmax(0,1fr);align-items:start}}
 @media (max-width:48rem){.anatomy-hero ol.stages{grid-template-columns:minmax(0,1fr)}}
-.arch-glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:.75rem;margin:1.25rem 0 1.75rem}
-.arch-term{background:var(--surface,#fff);border:1px solid var(--border,#cbd5e1);border-radius:10px;padding:.85rem 1rem;border-top:3px solid #2563eb}
-.arch-term.teal{border-top-color:#0d9488}.arch-term.amber{border-top-color:#d97706}
-.arch-term.purple{border-top-color:#7c3aed}.arch-term.green{border-top-color:#16a34a}.arch-term.rose{border-top-color:#e11d48}
-.arch-term h3{margin:0 0 .3rem;font-size:.95rem}.arch-term p{margin:0;font-size:.86rem;color:var(--muted,#475569);line-height:1.45}
-.arch-panel{background:var(--surface,#fff);border:1px solid var(--border,#cbd5e1);border-radius:12px;padding:1rem;margin:.75rem 0 1.75rem;overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+.arch-glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:.85rem;margin:1.25rem 0 1.75rem}
+.arch-term{background:var(--surface,#fff);border:1px solid var(--border,#e2e8f0);border-radius:12px;padding:1rem 1.1rem;box-shadow:var(--shadow-card)}
+.arch-term h3{margin:0 0 .35rem;font-size:.95rem}.arch-term p{margin:0;font-size:.86rem;color:var(--fg-2,#334155);line-height:1.5}
+.arch-panel{background:var(--surface,#fff);border:1px solid var(--border,#e2e8f0);border-radius:12px;padding:1rem;margin:.75rem 0 1.75rem;overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;box-shadow:var(--shadow-card)}
 .arch-panel.svg-scroll svg,.arch-panel svg{display:block;margin:0 auto;width:100%;min-width:44rem;max-width:none;height:auto}
 `;
 
@@ -1019,6 +1017,11 @@ export async function learnPages(opts: {
   const unlistedHashCard = await buildUnlistedHashCard(unlistedExt);
   const truncatedDigitsHash = `#${SCHEME}${hero.digits.slice(0, -3)}`;
 
+  const qrMaxBytes = capacity(40, "viewer");
+  const matrixScaleMax = 3_600;
+  const qrCeilPct = ((qrMaxBytes / matrixScaleMax) * 100).toFixed(2);
+  const overheadPct = (b: number) => Math.min(100, (b / matrixScaleMax) * 100).toFixed(2);
+
   const trust = renderStaticPageHtml({
     title: "Trust & verification: SMART Health Cards Lab",
     description:
@@ -1036,118 +1039,240 @@ export async function learnPages(opts: {
             <li aria-current="page">Trust &amp; verification</li>
           </ol>
         </nav>
-        <div className="pagehead">
-          <p className="eyebrow">Walkthrough</p>
-          <h1>Trust, signatures &amp; post-quantum verification</h1>
-          <p className="lede">
-            Cards are unsigned by default for patient-shared records, and issuers can add post-quantum{" "}
-            <code>ML-DSA-65</code> or classical <code>ES384</code> signatures whenever clinical provenance matters.
-            Readers always check signatures before running any codec, surface any failure in a loud alert, and refuse
-            damaged or unsafe cards outright.
-          </p>
-        </div>
 
-        <section id="auth-patterns">
-          <h2>Authentication patterns</h2>
-          <p className="prose">
-            A FIPS 204 <code>ML-DSA-65</code> signature is 3,309 bytes — larger than the 2,879-byte maximum of a single
-            Version 40-L QR code. Rather than forcing one trade-off on every transport, the signed-card envelope (
-            <code>0x80 0x00 0x02</code>) carries a <code>1-byte alg_id</code> and <code>sig_len</code>:
-          </p>
-          <div className="tablewrap stacks" tabIndex={0} role="region" aria-label="Trust and signature algorithm patterns">
-            <table>
-              <thead>
-                <tr>
-                  <th>Pattern</th>
-                  <th>
-                    Wrapper / <code>alg_id</code>
-                  </th>
-                  <th>Overhead</th>
-                  <th>Quantum status</th>
-                  <th>Transport &amp; revocation</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <th scope="row">Unsigned</th>
-                  <td data-label="Wrapper">
-                    None (<code>2 B</code> SHA-256 check)
-                  </td>
-                  <td data-label="Overhead">
-                    <code>+0 B</code>
-                  </td>
-                  <td data-label="Quantum status">No issuer signature</td>
-                  <td data-label="Transport">Any QR code, .shc2 file, or inline URL; patient-held default.</td>
-                </tr>
-                <tr>
-                  <th scope="row">
-                    Hash-listed (<code>ML-DSA-65</code>)
-                  </th>
-                  <td data-label="Wrapper">
-                    <code>0x80 0x00 0x01</code>
-                  </td>
-                  <td data-label="Overhead">
-                    <code>~+41 B</code>
-                  </td>
-                  <td data-label="Quantum status">
-                    <span className="treat treat-pos">Post-quantum</span>
-                  </td>
-                  <td data-label="Transport">
-                    Fits in QR (+1 version); k-anonymous 4-hex bucket lookup + instant revocation.
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">
-                    Inline signed QR (<code>ES384</code>)
-                  </th>
-                  <td data-label="Wrapper">
-                    <code>0x80 0x00 0x02</code>, <code>alg_id = 4</code>
-                  </td>
-                  <td data-label="Overhead">
-                    <code>~+134 B</code> (96 B <code>r || s</code>)
-                  </td>
-                  <td data-label="Quantum status">
-                    <span className="treat treat-caut">Classical (not quantum-safe)</span>
-                  </td>
-                  <td data-label="Transport">
-                    Fits inline in QR today; air-gapped offline verify via native WebCrypto; not revocable.
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">
-                    Inline signed file / URL (<code>ML-DSA-65</code>)
-                  </th>
-                  <td data-label="Wrapper">
-                    <code>0x80 0x00 0x02</code>, <code>alg_id = 1</code>
-                  </td>
-                  <td data-label="Overhead">
-                    <code>~+3,347 B</code> (3,309 B sig)
-                  </td>
-                  <td data-label="Quantum status">
-                    <span className="treat treat-pos">Post-quantum</span>
-                  </td>
-                  <td data-label="Transport">
-                    Air-gapped offline PQ verify for <code>.shc2</code> files, <code>#shc2:/b/</code> inline URLs, and
-                    linked records.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <aside className="notice" aria-label="Why ES384 is labeled classical (not quantum-safe)">
-            <p>
-              <b>
-                Why <code>ES384</code> is labeled classical (not quantum-safe):
-              </b>{" "}
-              ECDSA P-384 (<code>alg_id = 4</code>) gives issuers offline QR signatures today using built-in browser
-              WebCrypto with no extra WASM verifier. It also proves algorithm agility in practice until compact
-              post-quantum signatures can slot into the same QR envelope. Because <code>ES384</code> is not
-              quantum-resistant, readers flag it clearly — and post-quantum-only readers can restrict{" "}
-              <code>allowedAlgs</code> so classical signatures fall into caution state #7 (
-              <em>&quot;Signed, but the signature could not be checked.&quot;</em>).
-            </p>
-          </aside>
-        </section>
+        <div className="doc has-toc" style={{ paddingTop: "var(--space-4)" }}>
+          <nav className="toc" aria-label="On this page">
+            <details open>
+              <summary>On this page</summary>
+              <ol>
+                <li>
+                  <a className="is-active" href="#auth-patterns">
+                    Authentication patterns
+                  </a>
+                </li>
+                <li>
+                  <a href="#nist-pq-guidance">NIST post-quantum guidance</a>
+                </li>
+                <li>
+                  <a href="#live-demos">Interactive tamper testbench</a>
+                </li>
+                <li>
+                  <a href="#trust-states">Reader trust states (11)</a>
+                </li>
+                <li>
+                  <a href="#check-order">Revocation &amp; check order</a>
+                </li>
+              </ol>
+            </details>
+          </nav>
+
+          <div className="doc-body" style={{ maxWidth: "56rem" }}>
+            <div className="doc-head" style={{ paddingTop: 0 }}>
+              <p className="eyebrow">Security Architecture</p>
+              <h1>Trust, signatures &amp; post-quantum verification</h1>
+              <p className="lede">
+                Patient-shared cards stay unsigned by default. When issuer provenance is required, readers verify
+                cryptographic wrappers before executing any WebAssembly codec — reconciling 3,309-byte FIPS 204{" "}
+                <code>ML-DSA-65</code> signatures with the {num.format(qrMaxBytes)}-byte QR ceiling.
+              </p>
+            </div>
+
+            <section id="auth-patterns" style={{ borderTop: 0, paddingTop: 0 }}>
+              <div className="trust-matrix-card">
+                <div className="trust-matrix-head">
+                  <h2>Authentication Patterns &amp; QR Capacity Matrix</h2>
+                  <span className="addr-badge addr-hash">
+                    Version 40-L ceiling · {num.format(qrMaxBytes)} B
+                  </span>
+                </div>
+                <div
+                  className="tablewrap stacks"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Trust and signature algorithm patterns"
+                >
+                  <table className="trust-matrix-table stacks">
+                    <thead>
+                      <tr>
+                        <th>Pattern</th>
+                        <th>Wrapper</th>
+                        <th>Byte overhead vs {num.format(qrMaxBytes)} B QR max</th>
+                        <th>Quantum &amp; migration status</th>
+                        <th>Live test</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">
+                          <span className="trust-pattern-name">Unsigned</span>
+                          <span className="trust-pattern-sub">(Default)</span>
+                        </th>
+                        <td data-label="Wrapper">None</td>
+                        <td data-label="Byte overhead">
+                          <div className="overhead-meter">
+                            <div className="overhead-top">
+                              <span>+0 B · 2 B check</span>
+                              <span className="overhead-ceil-lbl">2.9 KB QR Max</span>
+                            </div>
+                            <div className="overhead-track" aria-hidden="true">
+                              <span className="overhead-fill is-zero" />
+                              <i className="overhead-ceil" style={{ left: `${qrCeilPct}%` }} />
+                            </div>
+                          </div>
+                        </td>
+                        <td data-label="Quantum status">
+                          <span className="treat treat-neu">Patient-held</span>
+                        </td>
+                        <td data-label="Live test">
+                          <div className="matrix-actions">
+                            <a className="matrix-action" href={`../../view/${heroLink}`}>
+                              Open card →
+                            </a>
+                          </div>
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">
+                          <span className="trust-pattern-name">Hash-Listed QR</span>
+                          <span className="trust-pattern-sub">(ML-DSA-65 · k-anonymous)</span>
+                        </th>
+                        <td data-label="Wrapper">
+                          <code>0x80 0x00 0x01</code>
+                        </td>
+                        <td data-label="Byte overhead">
+                          <div className="overhead-meter">
+                            <div className="overhead-top">
+                              <span>+41 B</span>
+                              <span className="overhead-ceil-lbl">Instant revocation</span>
+                            </div>
+                            <div className="overhead-track" aria-hidden="true">
+                              <span className="overhead-fill" style={{ width: `${overheadPct(41)}%` }} />
+                              <i className="overhead-ceil" style={{ left: `${qrCeilPct}%` }} />
+                            </div>
+                          </div>
+                        </td>
+                        <td data-label="Quantum status">
+                          <span className="treat treat-pq">Post-Quantum · FIPS 204</span>
+                        </td>
+                        <td data-label="Live test">
+                          <div className="matrix-actions">
+                            <a
+                              className="matrix-action"
+                              href={hashListedCard ? `../../view/${hashListedCard.viewerHash}` : "#live-demos"}
+                            >
+                              Verify live →
+                            </a>
+                          </div>
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">
+                          <span className="trust-pattern-name">Inline Signed QR</span>
+                          <span className="trust-pattern-sub">(Classical ECDSA · ES384)</span>
+                        </th>
+                        <td data-label="Wrapper">
+                          <code>alg_id = 4</code>
+                        </td>
+                        <td data-label="Byte overhead">
+                          <div className="overhead-meter">
+                            <div className="overhead-top">
+                              <span>+134 B</span>
+                              <span className="overhead-ceil-lbl">Offline WebCrypto</span>
+                            </div>
+                            <div className="overhead-track" aria-hidden="true">
+                              <span className="overhead-fill" style={{ width: `${overheadPct(134)}%` }} />
+                              <i className="overhead-ceil" style={{ left: `${qrCeilPct}%` }} />
+                            </div>
+                          </div>
+                        </td>
+                        <td data-label="Quantum status">
+                          <span className="treat treat-caut">Classical · Transitional</span>
+                        </td>
+                        <td data-label="Live test">
+                          <div className="matrix-actions">
+                            <a
+                              className="matrix-action"
+                              href={es384QrCard ? `../../view/${es384QrCard.viewerHash}` : "#live-demos"}
+                            >
+                              Verify live →
+                            </a>
+                          </div>
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">
+                          <span className="trust-pattern-name">Inline Signed File / SHL</span>
+                          <span className="trust-pattern-sub">(ML-DSA-65 · air-gapped)</span>
+                        </th>
+                        <td data-label="Wrapper">
+                          <code>alg_id = 1</code>
+                        </td>
+                        <td data-label="Byte overhead">
+                          <div className="overhead-meter">
+                            <div className="overhead-top">
+                              <span>+3,347 B</span>
+                              <span className="overhead-transport-chip">.shc2 / URL / SHL</span>
+                            </div>
+                            <div className="overhead-track" aria-hidden="true">
+                              <span className="overhead-fill" style={{ width: `${overheadPct(3347)}%` }} />
+                              <i className="overhead-ceil" style={{ left: `${qrCeilPct}%` }} />
+                            </div>
+                          </div>
+                        </td>
+                        <td data-label="Quantum status">
+                          <span className="treat treat-pq">Post-Quantum · FIPS 204</span>
+                        </td>
+                        <td data-label="Live test">
+                          <div className="matrix-actions">
+                            <a
+                              className="matrix-action"
+                              href={signedCard ? `../../view/${signedCard.viewerHash}` : "#live-demos"}
+                            >
+                              Verify live →
+                            </a>
+                            {tamperedSignedHash && (
+                              <a className="matrix-action is-tamper" href={`../../view/${tamperedSignedHash}`}>
+                                Test tamper →
+                              </a>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <aside
+                id="nist-pq-guidance"
+                className="nist-callout"
+                aria-label="NIST post-quantum guidance and algorithm agility"
+              >
+                <svg
+                  className="nist-callout-ico"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 18 18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  aria-hidden="true"
+                >
+                  <circle cx="9" cy="9" r="7.2" />
+                  <line x1="9" y1="8" x2="9" y2="12.5" strokeLinecap="round" />
+                  <circle cx="9" cy="5.5" r="0.8" fill="currentColor" stroke="none" />
+                </svg>
+                <p>
+                  <b>NIST Post-Quantum Guidance &amp; Algorithm Agility</b> — Aligning with NIST’s accelerated
+                  post-quantum transition timeline, ECDSA P-384 (<code>ES384</code>, <code>alg_id = 4</code>) is clearly
+                  labeled <b>Classical · Transitional</b> (not quantum-safe) for offline QR signatures via built-in
+                  WebCrypto today, while the 1-byte <code>alg_id</code> envelope (<code>0x80 0x00 0x02</code>) reserves
+                  space for future compact <code>FN-DSA</code> / <code>FALCON-512</code> inline QR signatures and lets
+                  post-quantum-only readers restrict <code>allowedAlgs</code> (falling into caution state #7:{" "}
+                  <em>&quot;Signed, but the signature could not be checked.&quot;</em>).
+                </p>
+              </aside>
+            </section>
 
         <section id="live-demos">
           <h2>Try live trust states in the Viewer</h2>
@@ -1408,6 +1533,8 @@ export async function learnPages(opts: {
             · <a href="../security/">Security &amp; privacy model</a> · <a href="../../build/issue/">Issuer guide</a>.
           </p>
         </section>
+          </div>
+        </div>
       </>
     ),
   });

@@ -27,10 +27,13 @@ function stripPostureSuffix(label: string, algName?: string): string {
 
 function AlgPostureBadge({ algName, postQuantum }: { algName: string; postQuantum: boolean }) {
   return postQuantum ? (
-    <span className="crypto-badge crypto-badge-pq">{algName} · post-quantum</span>
+    <span className="crypto-badge crypto-badge-pq" title={`${algName} · post-quantum signature`}>
+      {algName}{"\u00a0·\u00a0"}<span className="pill-long">Post-Quantum</span>
+      <span className="pill-short">PQ</span>
+    </span>
   ) : (
-    <span className="crypto-badge crypto-badge-transitional">
-      {algName} · classical (not quantum-safe)
+    <span className="crypto-badge crypto-badge-transitional" title="Classical signature: not quantum-safe">
+      {algName}{"\u00a0·\u00a0"}Classical<span className="pill-long">{"\u00a0·\u00a0"}not quantum-safe</span>
     </span>
   );
 }
@@ -70,7 +73,9 @@ function SignedCardInspect({ auth }: { auth: SignedAuthStatus }) {
 
   return (
     <details className="crypto-inspect">
-      <summary>Technical verification details</summary>
+      <summary>
+        Crypto<span className="pill-long"> details</span>
+      </summary>
       <div className="crypto-inspect-body">
         <dl className="crypto-dl">
           <div>
@@ -316,7 +321,9 @@ function HashListInspect({
 }) {
   return (
     <details className="crypto-inspect">
-      <summary>Technical verification details</summary>
+      <summary>
+        Crypto<span className="pill-long"> details</span>
+      </summary>
       <div className="crypto-inspect-body">
         <HashListInspectBody auth={auth} suppressPositive={suppressPositive} />
       </div>
@@ -457,7 +464,9 @@ function LinkedFileInspect({
 
   return (
     <details className="crypto-inspect">
-      <summary>Technical verification &amp; link details</summary>
+      <summary>
+        Crypto<span className="pill-long"> &amp; link details</span>
+      </summary>
       <div className="crypto-inspect-body">
         {file.shc2RawBytes && (
           <div className="crypto-actions">
@@ -599,6 +608,112 @@ function LinkedFileInspect({
   );
 }
 
+/* ---------- Provenance row (row 1 of the unified provenance & linked-chart bar) ---------- */
+
+type TrustTone = "verified" | "warn" | "failed";
+
+const PILL_CLASS: Record<TrustTone, string> = {
+  verified: "prov-pill prov-pill-ok",
+  warn: "prov-pill prov-pill-warn",
+  failed: "prov-pill prov-pill-fail",
+};
+const PILL_GLYPH: Record<TrustTone, string> = { verified: "✓", warn: "!", failed: "✕" };
+
+/**
+ * One compact provenance row: status pill, issuer, algorithm chip and engine on one line, the
+ * `Crypto details` disclosure and lab actions at the right, an optional note below. Failures keep
+ * `role="alert"` and the loud classes; everything else is a calm `role="status"`.
+ */
+function TrustRow({
+  tone,
+  pill,
+  pillShort,
+  title,
+  srTitle,
+  issuer,
+  chip,
+  meta,
+  note,
+  actions,
+  inspect,
+}: {
+  tone: TrustTone;
+  pill: string;
+  /** Shorter pill wording for a phone (e.g. "Verified" for "Verified issuer"). */
+  pillShort?: string;
+  /** Visible plain-language headline (failures and cautions). */
+  title?: React.ReactNode;
+  /** The full status sentence for assistive tech when the row shows only the compact form. */
+  srTitle?: string;
+  issuer?: string;
+  chip?: React.ReactNode;
+  meta?: React.ReactNode;
+  note?: React.ReactNode;
+  actions?: React.ReactNode;
+  inspect?: React.ReactNode;
+}) {
+  const loud = tone === "failed";
+  return (
+    <div
+      className={`trust-banner trust-${tone}${loud ? " trust-loud" : ""}`}
+      role={loud ? "alert" : "status"}
+      id="trust-banner"
+    >
+      <div className="trust-main">
+        <span className={PILL_CLASS[tone]}>
+          <span aria-hidden="true">{PILL_GLYPH[tone]}</span>{" "}
+          {pillShort ? (
+            <>
+              <span className="pill-long">{pill}</span>
+              <span className="pill-short">{pillShort}</span>
+            </>
+          ) : (
+            pill
+          )}
+        </span>
+        {srTitle && <span className="sr">{srTitle}</span>}
+        {title && <span className="trust-title">{title}</span>}
+        {issuer && <span className="prov-issuer">{issuer}</span>}
+        {chip}
+        {meta && <span className="trust-meta">{meta}</span>}
+      </div>
+      {inspect}
+      {actions && <div className="trust-actions">{actions}</div>}
+      {note && <p className="trust-note">{note}</p>}
+    </div>
+  );
+}
+
+function TamperButton({ onTamper }: { onTamper?: () => void }) {
+  if (!onTamper) return null;
+  return (
+    <button
+      type="button"
+      className="small tamper-btn"
+      onClick={onTamper}
+      title="Flip one bit of this card and re-open it, to watch verification fail"
+    >
+      Tamper 1 bit
+    </button>
+  );
+}
+
+function ResetTamperButton() {
+  return (
+    <button
+      type="button"
+      className="small reset-tamper-btn"
+      title="Go back to the previous card"
+      aria-label="Reset tamper: go back to the previous card"
+      onClick={() => history.back()}
+    >
+      ↺ Reset tamper
+    </button>
+  );
+}
+
+const NOT_RELIABLE = "Do not rely on this record. Its contents are shown below for inspection only.";
+
 export function CardAuthBanner({
   auth,
   shlink,
@@ -613,158 +728,121 @@ export function CardAuthBanner({
   onTamper?: () => void;
 }) {
   if (auth.kind === "signed-ok") {
-    const cleanTitle = stripPostureSuffix(auth.label, auth.algName);
     return (
-      <div className="trust-banner trust-verified" role="status" id="trust-banner">
-        <div className="trust-main">
-          <span className="trust-icon" aria-hidden="true">
-            ✓
-          </span>
-          <div className="trust-text">
-            <p className="trust-title">
-              {cleanTitle} <AlgPostureBadge algName={auth.algName} postQuantum={auth.postQuantum} />
-            </p>
-            <p className="trust-meta">
-              Verified locally via <strong>{auth.engine}</strong> · Checked before decoding
-            </p>
-            {auth.detail && <p className="trust-note">{auth.detail}</p>}
-          </div>
-          {onTamper && (
-            <div className="trust-actions">
-              <button type="button" className="small tamper-btn" onClick={onTamper}>
-                Tamper 1 bit
-              </button>
-            </div>
-          )}
-        </div>
-        <SignedCardInspect auth={auth} />
-      </div>
+      <TrustRow
+        tone="verified"
+        pill="Verified issuer"
+        pillShort="Verified"
+        srTitle={stripPostureSuffix(auth.label, auth.algName)}
+        issuer={displayIssuer(auth.issuer)}
+        chip={<AlgPostureBadge algName={auth.algName} postQuantum={auth.postQuantum} />}
+        meta={<>Signed inline · {auth.engine}</>}
+        note={auth.detail}
+        inspect={<SignedCardInspect auth={auth} />}
+        actions={<TamperButton onTamper={onTamper} />}
+      />
     );
   }
 
   if (auth.kind === "signed-invalid") {
     return (
-      <div className="trust-banner trust-failed trust-loud" role="alert" id="trust-banner">
-        <div className="trust-main">
-          <span className="trust-icon" aria-hidden="true">
-            ✕
-          </span>
-          <div className="trust-text">
-            <p className="trust-title">{auth.label}</p>
-            <p className="trust-meta">
-              Claimed issuer: <code>{displayIssuer(auth.issuer)}</code> · {auth.reason}
-            </p>
-            <p className="trust-note">
-              Do not rely on this record. Its contents are shown below for inspection only.
-            </p>
-          </div>
-          <div className="trust-actions">
-            <button type="button" className="small" onClick={() => history.back()}>
-              ← Back to previous card
-            </button>
-          </div>
-        </div>
-        <SignedCardInspect auth={auth} />
-      </div>
+      <TrustRow
+        tone="failed"
+        pill="Verification failed"
+        title={auth.label}
+        chip={<AlgPostureBadge algName={auth.algName} postQuantum={auth.postQuantum} />}
+        meta={
+          <>
+            Claimed issuer: <code>{displayIssuer(auth.issuer)}</code> · {auth.reason}
+          </>
+        }
+        note={NOT_RELIABLE}
+        inspect={<SignedCardInspect auth={auth} />}
+        actions={<ResetTamperButton />}
+      />
     );
   }
 
   if (auth.kind === "signed-unchecked") {
     return (
-      <div className="trust-banner trust-warn" role="status" id="trust-banner">
-        <div className="trust-main">
-          <span className="trust-icon" aria-hidden="true">
-            !
-          </span>
-          <div className="trust-text">
-            <p className="trust-title">{auth.label}</p>
-            <p className="trust-meta">
-              Claimed issuer: <code>{displayIssuer(auth.issuer)}</code> · {auth.reason}
-            </p>
-          </div>
-        </div>
-        <SignedCardInspect auth={auth} />
-      </div>
+      <TrustRow
+        tone="warn"
+        pill="Not verified"
+        title={auth.label}
+        meta={
+          <>
+            Claimed issuer: <code>{displayIssuer(auth.issuer)}</code> · {auth.reason}
+          </>
+        }
+        inspect={<SignedCardInspect auth={auth} />}
+      />
     );
   }
 
   if (auth.kind === "hash-listed-ok") {
     const isLinkOnly = Boolean(shlink && !offlineBundle);
     return (
-      <div className="trust-banner trust-verified" role="status" id="trust-banner">
-        <div className="trust-main">
-          <span className="trust-icon" aria-hidden="true">
-            ✓
-          </span>
-          <div className="trust-text">
-            <p className="trust-title">
-              {auth.label} <AlgPostureBadge algName={auth.algName} postQuantum={auth.postQuantum} />
-            </p>
-            <p className="trust-meta">
-              Verified via <strong>{auth.engine}</strong>
-              {auth.localDemoBucket ? " · local browser demo list" : ""}
-            </p>
-            {isLinkOnly && (
-              <p className="trust-note">
-                The embedded link address and decryption key were verified on the issuer&apos;s
-                signed list before fetching.
-              </p>
-            )}
-          </div>
-          {onTamper && (
-            <div className="trust-actions">
-              <button type="button" className="small tamper-btn" onClick={onTamper}>
-                Tamper 1 bit
-              </button>
-            </div>
-          )}
-        </div>
-        <HashListInspect auth={auth} />
-      </div>
+      <TrustRow
+        tone="verified"
+        pill="Verified issuer"
+        pillShort="Verified"
+        srTitle={auth.label}
+        issuer={displayIssuer(auth.issuer)}
+        chip={<AlgPostureBadge algName={auth.algName} postQuantum={auth.postQuantum} />}
+        meta={
+          <>
+            Hash-listed · {auth.engine}
+            {auth.localDemoBucket ? " · local browser demo list" : ""}
+          </>
+        }
+        note={
+          isLinkOnly
+            ? "The embedded link address and decryption key were verified on the issuer's signed list before fetching."
+            : undefined
+        }
+        inspect={<HashListInspect auth={auth} />}
+        actions={<TamperButton onTamper={onTamper} />}
+      />
     );
   }
 
   if (auth.kind === "hash-listed-offline" || auth.kind === "hash-listed-unchecked") {
     return (
-      <div className="trust-banner trust-warn" role="status" id="trust-banner">
-        <div className="trust-main">
-          <span className="trust-icon" aria-hidden="true">
-            !
-          </span>
-          <div className="trust-text">
-            <p className="trust-title">{auth.label}</p>
-            <p className="trust-meta">
-              Issuer: <code>{displayIssuer(auth.issuer)}</code> · {auth.reason}
-            </p>
-          </div>
-        </div>
-        <HashListInspect auth={auth} />
-      </div>
+      <TrustRow
+        tone="warn"
+        pill={auth.kind === "hash-listed-offline" ? "Issuer unreachable" : "Not verified"}
+        title={auth.label}
+        meta={
+          <>
+            Issuer: <code>{displayIssuer(auth.issuer)}</code> · {auth.reason}
+          </>
+        }
+        inspect={<HashListInspect auth={auth} />}
+      />
     );
   }
 
   if (auth.kind === "hash-listed-revoked" || auth.kind === "hash-listed-failed") {
-    const note =
-      auth.kind === "hash-listed-revoked"
-        ? "This card has been revoked by its issuer. Do not rely on this record. Its contents are shown below for inspection only."
-        : "The issuer does not vouch for this card. Do not rely on this record. Its contents are shown below for inspection only.";
+    const revoked = auth.kind === "hash-listed-revoked";
     return (
-      <div className="trust-banner trust-failed trust-loud" role="alert" id="trust-banner">
-        <div className="trust-main">
-          <span className="trust-icon" aria-hidden="true">
-            ✕
-          </span>
-          <div className="trust-text">
-            <p className="trust-title">{auth.label}</p>
-            <p className="trust-meta">
-              Issuer: <code>{displayIssuer(auth.issuer)}</code> · {auth.reason}
-              {auth.localDemoBucket ? " · local browser demo list" : ""}
-            </p>
-            <p className="trust-note">{note}</p>
-          </div>
-        </div>
-        <HashListInspect auth={auth} suppressPositive />
-      </div>
+      <TrustRow
+        tone="failed"
+        pill={revoked ? "Revoked by issuer" : "Verification failed"}
+        title={auth.label}
+        meta={
+          <>
+            Issuer: <code>{displayIssuer(auth.issuer)}</code> · {auth.reason}
+            {auth.localDemoBucket ? " · local browser demo list" : ""}
+          </>
+        }
+        note={
+          revoked
+            ? `This card has been revoked by its issuer. ${NOT_RELIABLE}`
+            : `The issuer does not vouch for this card. ${NOT_RELIABLE}`
+        }
+        inspect={<HashListInspect auth={auth} suppressPositive />}
+        actions={revoked ? undefined : <ResetTamperButton />}
+      />
     );
   }
 
@@ -828,20 +906,10 @@ export function TrustBanner({
 
   const metaBits = (
     <>
-      {issuer && (
-        <>
-          Issuer: <code>{displayIssuer(issuer)}</code>
-        </>
-      )}
-      {file.engine && (
-        <>
-          {issuer ? " · " : ""}Verified via <strong>{file.engine}</strong>
-        </>
-      )}
+      {file.engine && <>Verified via {file.engine}</>}
       {file.remoteCodecName && (
         <>
-          {" "}
-          · Codec: <code>{file.remoteCodecName}</code>
+          {file.engine ? " · " : ""}Codec <code>{file.remoteCodecName}</code>
         </>
       )}
       {resolvedShlink.localDemoShl && " · local browser demo link"}
@@ -860,97 +928,78 @@ export function TrustBanner({
     />
   );
 
+  const chip =
+    file.trust.algName !== undefined && file.trust.postQuantum !== undefined ? (
+      <AlgPostureBadge algName={file.trust.algName} postQuantum={file.trust.postQuantum} />
+    ) : undefined;
+
   if (auth.loud && !file.trust.loud) {
     return (
-      <div className="trust-banner trust-failed trust-loud" role="alert" id="trust-banner">
-        <div className="trust-main">
-          <span className="trust-icon" aria-hidden="true">
-            ✕
-          </span>
-          <div className="trust-text">
-            <p className="trust-title">{auth.label}</p>
-            <p className="trust-meta">
-              The scanned QR card that carried this link failed verification. Linked record:{" "}
-              {file.trust.label} · {metaBits}
-            </p>
-            <p className="trust-note">
-              Do not rely on this record. Its contents are shown below for inspection only.
-            </p>
-          </div>
-        </div>
-        {inspect}
-      </div>
+      <TrustRow
+        tone="failed"
+        pill="Scanned card failed"
+        title={auth.label}
+        meta={
+          <>
+            The QR card that carried this link failed verification. Linked record: {file.trust.label}
+            {issuer ? (
+              <>
+                {" "}
+                · Issuer <code>{displayIssuer(issuer)}</code>
+              </>
+            ) : null}
+          </>
+        }
+        note={NOT_RELIABLE}
+        inspect={inspect}
+      />
     );
   }
 
   if (file.trust.loud) {
     return (
-      <div className="trust-banner trust-failed trust-loud" role="alert" id="trust-banner">
-        <div className="trust-main">
-          <span className="trust-icon" aria-hidden="true">
-            ✕
-          </span>
-          <div className="trust-text">
-            <p className="trust-title">{file.trust.label}</p>
-            <p className="trust-meta">{metaBits}</p>
-            <p className="trust-note">
-              Do not rely on this record. Its contents are shown below for inspection only.
-            </p>
-          </div>
-        </div>
-        {inspect}
-      </div>
+      <TrustRow
+        tone="failed"
+        pill="Linked record failed"
+        title={file.trust.label}
+        issuer={issuer ? displayIssuer(issuer) : undefined}
+        meta={metaBits}
+        note={NOT_RELIABLE}
+        inspect={inspect}
+      />
     );
   }
 
   if (file.trust.trustLevel === "positive") {
-    const cleanTitle = stripPostureSuffix(file.trust.label, file.trust.algName);
     return (
-      <div className="trust-banner trust-verified" role="status" id="trust-banner">
-        <div className="trust-main">
-          <span className="trust-icon" aria-hidden="true">
-            ✓
-          </span>
-          <div className="trust-text">
-            <p className="trust-title">
-              {cleanTitle}
-              {file.trust.algName !== undefined && file.trust.postQuantum !== undefined && (
-                <>
-                  {" "}
-                  <AlgPostureBadge
-                    algName={file.trust.algName}
-                    postQuantum={file.trust.postQuantum}
-                  />
-                </>
-              )}
-            </p>
-            <p className="trust-meta">{metaBits}</p>
-            {file.trust.kind === "linked-signed-bound" && (
-              <p className="trust-note">
-                The linked record&apos;s signature cryptographically ties it to this exact QR card,
-                confirming both came from the same issuer.
-                {file.trust.detail && file.trust.postQuantum === false ? ` ${file.trust.detail}` : ""}
-              </p>
-            )}
-          </div>
-        </div>
-        {inspect}
-      </div>
+      <TrustRow
+        tone="verified"
+        pill="Verified linked record"
+        pillShort="Verified"
+        srTitle={stripPostureSuffix(file.trust.label, file.trust.algName)}
+        issuer={issuer ? displayIssuer(issuer) : undefined}
+        chip={chip}
+        meta={metaBits}
+        note={
+          file.trust.kind === "linked-signed-bound"
+            ? `Its signature ties it to this exact QR card, so both came from the same issuer.${
+                file.trust.detail && file.trust.postQuantum === false ? ` ${file.trust.detail}` : ""
+              }`
+            : undefined
+        }
+        inspect={inspect}
+      />
     );
   }
 
   return (
-    <div className="trust-banner trust-warn" role="status" id="trust-banner">
-      <div className="trust-main">
-        <span className="trust-icon" aria-hidden="true">
-          !
-        </span>
-        <div className="trust-text">
-          <p className="trust-title">{file.trust.label}</p>
-          <p className="trust-meta">{metaBits}</p>
-        </div>
-      </div>
-      {inspect}
-    </div>
+    <TrustRow
+      tone="warn"
+      pill="Linked record not verified"
+      title={file.trust.label}
+      issuer={issuer ? displayIssuer(issuer) : undefined}
+      meta={metaBits}
+      inspect={inspect}
+    />
   );
 }

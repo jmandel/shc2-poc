@@ -25,6 +25,8 @@ import {
 export interface IsolatedCodecOptions extends RunCodecOptions {
   /** Hard execution time budget in milliseconds (default: LIMITS.timeoutMs = 2000). */
   timeoutMs?: number;
+  /** Optional stage callback reporting WebAssembly compile vs decode phases. */
+  onStage?: (stage: "compiling" | "decoding") => void;
 }
 
 export type WorkerCodecOptions = IsolatedCodecOptions;
@@ -72,6 +74,7 @@ self.onmessage = async (ev) => {
     }
 
     const started = performance.now();
+    self.postMessage({ progress: "decoding" });
     let ptr;
     let record;
     try {
@@ -196,9 +199,11 @@ export async function runCodecIsolated(
   if (hasStartSection(wasm)) refuse("codec has a start function");
 
   if (!canUseBlobWorker()) {
+    opts?.onStage?.("decoding");
     return runCodec(wasm, input, opts);
   }
 
+  opts?.onStage?.("compiling");
   const blobUrl = URL.createObjectURL(new Blob([WORKER_SCRIPT], { type: "text/javascript" }));
   const worker = new Worker(blobUrl, { type: "module" });
 
@@ -218,8 +223,16 @@ export async function runCodecIsolated(
     }, timeoutMs);
 
     worker.onmessage = (ev: MessageEvent) => {
+      const msg = ev.data as
+        | { progress: "decoding" }
+        | { ok: true; text: string; outputBytes: number; memoryBytes: number; milliseconds: number; infoText: string | null }
+        | { ok: false; status: Exclude<Status, "OK"> | "HOST"; message: string };
+      if (msg && "progress" in msg && msg.progress === "decoding") {
+        opts?.onStage?.("decoding");
+        return;
+      }
       cleanup();
-      const data = ev.data as
+      const data = msg as
         | { ok: true; text: string; outputBytes: number; memoryBytes: number; milliseconds: number; infoText: string | null }
         | { ok: false; status: Exclude<Status, "OK"> | "HOST"; message: string };
       if (!data || !data.ok) {

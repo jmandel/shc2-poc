@@ -71,6 +71,47 @@ function MobileOutputBar() {
   );
 }
 
+function DemoStorageFooter() {
+  const counts = useComposeStore((s) => s.demoStorageCounts);
+  const clearMessage = useComposeStore((s) => s.clearMessage);
+  const clearLocalDemoStorage = useComposeStore((s) => s.clearLocalDemoStorage);
+
+  const storageDetail =
+    counts.total === 0
+      ? "Zero server storage · local demo cache empty (2 h auto-expiry)"
+      : `Local browser demo cache: ${counts.total} ${counts.total === 1 ? "item" : "items"} (${counts.buckets} hash ${counts.buckets === 1 ? "list" : "lists"}, ${counts.shls} linked ${counts.shls === 1 ? "record" : "records"} · 2 h expiry)`;
+
+  return (
+    <div className="demo-storage-bar" id="demo-storage-bar">
+      <span className="demo-storage-meta">
+        {storageDetail}
+        {clearMessage ? ` · ${clearMessage}` : ""}
+      </span>
+      {counts.total > 0 ? (
+        <button
+          type="button"
+          className="small quiet-btn"
+          id="clear-demo-storage-btn"
+          onClick={() => clearLocalDemoStorage()}
+        >
+          Clear ({counts.total})
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="small quiet-btn"
+          id="clear-demo-storage-btn"
+          disabled
+          hidden
+          onClick={() => clearLocalDemoStorage()}
+        >
+          Clear (0)
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function ComposeApp() {
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -87,22 +128,34 @@ export function ComposeApp() {
   return (
     <SiteLayout current="compose" root="../">
       <div id="app" className="compose-app">
-        <div className="pagehead">
-          <h1 tabIndex={-1}>Card Composer</h1>
-          <p className="lede">
-            Build, trim, link, and sign a SMART Health Card right in your browser — nothing leaves
-            your device. Start with a sample record or paste any FHIR R4–R6 Bundle, fit it to a
-            target QR size, optionally link a full online record, and sign with{" "}
-            <code>ML-DSA-65</code> or <code>ES384</code>.
-          </p>
-        </div>
+        <header className="compose-head">
+          <div className="compose-head-copy">
+            <h1 tabIndex={-1}>Card Composer</h1>
+            <p className="compose-subtitle">
+              Encode, trim, link, and sign a SMART Health Card locally in your browser — zero server
+              uploads.
+            </p>
+          </div>
+          <span className="compose-trust-pill">
+            <span className="emerald-dot" aria-hidden="true" />
+            100% Client-Side WebAssembly &amp; WebCrypto
+          </span>
+        </header>
 
         <div className="compose-grid">
           <div className="compose-controls">
             <RecordCodecCard />
             <BudgetCard />
-            <LinkedRecordCard />
-            <SigningTrustCard />
+            <section className="control-card step3-card" aria-labelledby="step3-h">
+              <div className="control-card-head">
+                <h2 id="step3-h">
+                  <span className="step-kicker">3 ·</span> Linked Record &amp; Post-Quantum Signature
+                </h2>
+              </div>
+              <SigningTrustCard />
+              <LinkedRecordCard />
+              <DemoStorageFooter />
+            </section>
           </div>
           <PreviewPanel />
         </div>

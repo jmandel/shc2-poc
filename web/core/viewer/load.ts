@@ -41,7 +41,11 @@ import {
 } from "../../../src/host.ts";
 import { runCodecInWorker } from "../../../src/worker-host.ts";
 import type { Jwks } from "../../../src/auth.ts";
-import { WasmModuleCache, type VerifiedWasmSource } from "../../../src/wasm-loader.ts";
+import {
+  WasmModuleCache,
+  type VerifiedWasmSource,
+  type WasmProgressCallback,
+} from "../../../src/wasm-loader.ts";
 import {
   BIND_NONE,
   BIND_TO_CARD,
@@ -178,6 +182,30 @@ export interface LoadedRecord {
   innerRawBody: Uint8Array | null;
 }
 
+export type LoadStage =
+  | "parsing"
+  | "verifying-auth"
+  | "downloading-codec"
+  | "verifying-codec"
+  | "compiling-codec"
+  | "decoding";
+
+export interface LoadProgress {
+  stage: LoadStage;
+  label: string;
+  detail?: string;
+  codecName?: string;
+  cardBytes?: number;
+  loadedBytes?: number;
+  totalBytes?: number | null;
+  /** 0–100 determinate progress percentage, or null when transfer length is unknown. */
+  percent: number | null;
+  hasAuth?: boolean;
+  fromCache?: boolean;
+}
+
+export type LoadProgressCallback = (progress: LoadProgress) => void;
+
 export interface LoadOptions {
   fetchFn?: typeof fetch;
   jwks?: Jwks;
@@ -188,6 +216,14 @@ export interface LoadOptions {
   wasmBytes?: Uint8Array;
   forceWasm?: boolean;
   useWorker?: boolean;
+  onProgress?: LoadProgressCallback;
+}
+
+export function formatTransferBytes(bytes: number): string {
+  if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(2)} MB`;
+  if (bytes >= 10_000) return `${Math.round(bytes / 1_000)} KB`;
+  if (bytes >= 1_000) return `${(bytes / 1_000).toFixed(1)} KB`;
+  return `${bytes} B`;
 }
 
 export const SAMPLE_CARDS = new Map(
@@ -250,6 +286,7 @@ interface CodecWasmSpec {
   sha256: string;
   url: string;
   localName?: string;
+  expectedBytes?: number;
 }
 
 function formatCodecLoadError(spec: CodecWasmSpec, err: unknown): CardError {
@@ -270,6 +307,7 @@ async function loadCodecWasm(
   spec: CodecWasmSpec,
   fetchFn: typeof fetch,
   hasCustomFetch: boolean,
+  onWasmProgress?: WasmProgressCallback,
 ): Promise<Uint8Array> {
   const label = spec.name ? `The ${spec.name} codec` : "The hash-addressed codec";
   const localPath = spec.localName ? `codecs/${spec.localName}/${spec.localName}.wasm` : undefined;
@@ -279,10 +317,11 @@ async function loadCodecWasm(
       url: spec.url,
       sha256: spec.sha256,
       label,
+      expectedBytes: spec.expectedBytes,
       auditMode: "codec",
     };
     try {
-      return await codecWasmCache.getBytes(src, fetchFn);
+      return await codecWasmCache.getBytes(src, fetchFn, onWasmProgress);
     } catch (e) {
       throw formatCodecLoadError(spec, e);
     }
@@ -294,10 +333,11 @@ async function loadCodecWasm(
       url: `${DEMO_ISSUER_URL}/${rel}`,
       sha256: spec.sha256,
       label,
+      expectedBytes: spec.expectedBytes,
       auditMode: "codec",
     };
     try {
-      return await codecWasmCache.getBytes(remoteSrc, fetchFn);
+      return await codecWasmCache.getBytes(remoteSrc, fetchFn, onWasmProgress);
     } catch (e) {
       const msg = (e as Error).message || String(e);
       if (/failed SHA-256 verification|failed static WASM audit/.test(msg)) {
@@ -316,10 +356,11 @@ async function loadCodecWasm(
       sha256: spec.sha256,
       label,
       localPath,
+      expectedBytes: spec.expectedBytes,
       auditMode: "codec",
     };
     try {
-      return await codecWasmCache.getBytes(localSrc);
+      return await codecWasmCache.getBytes(localSrc, undefined, onWasmProgress);
     } catch (e) {
       throw formatCodecLoadError(spec, e);
     }
@@ -401,14 +442,35 @@ function codecFailure(name: string, e: unknown): string {
  */
 export async function decodeInnerCard(
   card: Card,
-  opts: { fetchFn: typeof fetch; hasCustomFetch: boolean; useWorker?: boolean; maxInputBytes?: number; forceWasm?: boolean },
+  opts: {
+    fetchFn: typeof fetch;
+    hasCustomFetch: boolean;
+    useWorker?: boolean;
+    maxInputBytes?: number;
+    forceWasm?: boolean;
+    cardBytes?: number;
+    hasAuth?: boolean;
+    onProgress?: LoadProgressCallback;
+  },
 ): Promise<DecodedInnerCard> {
   const maxInputBytes = opts.maxInputBytes ?? LIMITS.inputBytes;
+  const cardBytes = opts.cardBytes;
+  const hasAuth = opts.hasAuth;
 
   // Built-in zero-WASM pass-through for registered codec id: 1 (`raw`, arbitrary bytes).
   if (!opts.forceWasm && canDecodeWithoutWasm(card.codec)) {
     const codec = CODECS.find((c) => "id" in card.codec && c.id === card.codec.id);
     const fallbackName = codec?.name ?? "raw";
+    opts.onProgress?.({
+      stage: "decoding",
+      label: `Decoding ${fallbackName} card`,
+      detail: "Built-in pass-through (zero WebAssembly download)",
+      codecName: fallbackName,
+      cardBytes,
+      hasAuth,
+      percent: 90,
+      fromCache: true,
+    });
     try {
       const run = decodeRawBytes(card.input, { maxInputBytes });
       return {
@@ -426,7 +488,7 @@ export async function decodeInnerCard(
   let codecId: number | null;
   let fallbackCodecName: string;
   let codecSha256: string;
-  let wasm: Uint8Array;
+  let spec: CodecWasmSpec;
 
   if ("id" in card.codec) {
     const id = card.codec.id;
@@ -441,11 +503,13 @@ export async function decodeInnerCard(
     codecId = codec.id;
     fallbackCodecName = codec.name;
     codecSha256 = codec.sha256;
-    wasm = await loadCodecWasm(
-      { name: codec.name, sha256: codec.sha256, url: codec.url, localName: codec.name },
-      opts.fetchFn,
-      opts.hasCustomFetch,
-    );
+    spec = {
+      name: codec.name,
+      sha256: codec.sha256,
+      url: codec.url,
+      localName: codec.name,
+      expectedBytes: codec.wasmBytes,
+    };
   } else {
     const digest = hex(card.codec.sha256);
     const codec = CODECS.find((c) => c.sha256 === digest);
@@ -453,50 +517,133 @@ export async function decodeInnerCard(
       codecId = codec.id;
       fallbackCodecName = codec.name;
       codecSha256 = codec.sha256;
-      wasm = await loadCodecWasm(
-        { name: codec.name, sha256: codec.sha256, url: codec.url, localName: codec.name },
-        opts.fetchFn,
-        opts.hasCustomFetch,
-      );
+      spec = {
+        name: codec.name,
+        sha256: codec.sha256,
+        url: codec.url,
+        localName: codec.name,
+        expectedBytes: codec.wasmBytes,
+      };
     } else {
       const pinned = CODEC_PINS.find((c) => c.sha256 === digest);
       if (pinned) {
         codecId = null;
         fallbackCodecName = pinned.name;
         codecSha256 = pinned.sha256;
-        wasm = await loadCodecWasm(
-          { name: pinned.name, sha256: pinned.sha256, url: pinned.url, localName: pinned.name },
-          opts.fetchFn,
-          opts.hasCustomFetch,
-        );
+        spec = {
+          name: pinned.name,
+          sha256: pinned.sha256,
+          url: pinned.url,
+          localName: pinned.name,
+          expectedBytes: pinned.wasmBytes,
+        };
       } else {
         const ext = EXTENSIONS.find((e) => e.sha256 === digest);
         codecId = null;
         fallbackCodecName = ext?.name ?? `sha256:${digest.slice(0, 12)}`;
         codecSha256 = digest;
-        wasm = await loadCodecWasm(
-          {
-            name: ext?.name,
-            sha256: digest,
-            url: `../codecs/sha256/${digest}.wasm`,
-            localName: ext?.name,
-          },
-          opts.fetchFn,
-          opts.hasCustomFetch,
-        );
+        spec = {
+          name: ext?.name,
+          sha256: digest,
+          url: `../codecs/sha256/${digest}.wasm`,
+          localName: ext?.name,
+          expectedBytes: ext?.wasmBytes,
+        };
       }
     }
   }
 
+  let codecFromCache = false;
+  const onWasmProgress: WasmProgressCallback | undefined = opts.onProgress
+    ? (wp) => {
+        codecFromCache = wp.fromCache;
+        if (wp.phase === "downloading") {
+          const total = wp.totalBytes;
+          const frac = total && total > 0 ? Math.min(1, wp.loadedBytes / total) : null;
+          const detail =
+            total && total > 0
+              ? `${formatTransferBytes(wp.loadedBytes)} of ${formatTransferBytes(total)}`
+              : wp.loadedBytes > 0
+                ? `${formatTransferBytes(wp.loadedBytes)} downloaded`
+                : "Connecting to fetch sandboxed WebAssembly decoder…";
+          opts.onProgress?.({
+            stage: "downloading-codec",
+            label: `Downloading ${fallbackCodecName} codec`,
+            detail,
+            codecName: fallbackCodecName,
+            cardBytes,
+            loadedBytes: wp.loadedBytes,
+            totalBytes: total,
+            percent: frac !== null ? Math.round(12 + frac * 68) : null,
+            hasAuth,
+            fromCache: false,
+          });
+        } else {
+          opts.onProgress?.({
+            stage: "verifying-codec",
+            label: wp.fromCache
+              ? `Using cached ${fallbackCodecName} codec`
+              : `Verifying ${fallbackCodecName} codec`,
+            detail: wp.fromCache
+              ? `${formatTransferBytes(wp.loadedBytes)} · SHA-256 verified`
+              : `${formatTransferBytes(wp.loadedBytes)} · Checking SHA-256 digest & static sandbox audit`,
+            codecName: fallbackCodecName,
+            cardBytes,
+            loadedBytes: wp.loadedBytes,
+            totalBytes: wp.totalBytes,
+            percent: 85,
+            hasAuth,
+            fromCache: wp.fromCache,
+          });
+        }
+      }
+    : undefined;
+
+  const wasm = await loadCodecWasm(spec, opts.fetchFn, opts.hasCustomFetch, onWasmProgress);
+
   const useWorker = opts.useWorker ?? typeof Worker !== "undefined";
+  const emitDecodeStage = (workerStage: "compiling" | "decoding") => {
+    if (!opts.onProgress) return;
+    if (workerStage === "compiling") {
+      opts.onProgress({
+        stage: "compiling-codec",
+        label: `Compiling ${fallbackCodecName} WebAssembly`,
+        detail: `${formatTransferBytes(wasm.length)} · Preparing isolated zero-network Worker`,
+        codecName: fallbackCodecName,
+        cardBytes,
+        loadedBytes: wasm.length,
+        totalBytes: wasm.length,
+        percent: 92,
+        hasAuth,
+        fromCache: codecFromCache,
+      });
+    } else {
+      opts.onProgress({
+        stage: "decoding",
+        label: `Decoding clinical record`,
+        detail: cardBytes
+          ? `Expanding ${cardBytes.toLocaleString("en-US")} B card into FHIR JSON via ${fallbackCodecName}`
+          : `Running ${fallbackCodecName} decoder locally`,
+        codecName: fallbackCodecName,
+        cardBytes,
+        loadedBytes: wasm.length,
+        totalBytes: wasm.length,
+        percent: 97,
+        hasAuth,
+        fromCache: codecFromCache,
+      });
+    }
+  };
+
   let run: CodecRun;
   try {
     run = useWorker
       ? await runCodecInWorker(wasm, card.input, {
           maxInputBytes,
           timeoutMs: LIMITS.timeoutMs,
+          onStage: emitDecodeStage,
         })
-      : await runCodec(wasm, card.input, { maxInputBytes });
+      : (emitDecodeStage("decoding"), await runCodec(wasm, card.input, { maxInputBytes }));
   } catch (e) {
     const isRefusal = e instanceof CodecError && (e.status === "HOST" || e.status === "LIMIT");
     throw new CardError(codecFailure(fallbackCodecName, e), undefined, isRefusal);
@@ -518,12 +665,29 @@ export async function loadFromBytes(
   bytes: Uint8Array,
   opts: LoadOptions & { digitsLength?: number } = {},
 ): Promise<LoadedRecord> {
+  opts.onProgress?.({
+    stage: "parsing",
+    label: "Parsing card envelope",
+    detail: `Checking ${bytes.length.toLocaleString("en-US")} B card header & integrity`,
+    cardBytes: bytes.length,
+    percent: 5,
+  });
+
   const envelope = parseEnvelopeChecked(bytes);
   const fetchFn = opts.fetchFn ?? demoFetch;
+  const hasAuth = envelope.auth.kind !== "none";
   let authStatus: AuthStatus = UNSIGNED_AUTH;
 
   // Step 2 (D1): Run signature / hash-list checks BEFORE running any codec WASM!
   if (envelope.auth.kind === "inline-sig") {
+    opts.onProgress?.({
+      stage: "verifying-auth",
+      label: "Verifying issuer signature",
+      detail: "Checking cryptographic signature before running codec",
+      cardBytes: bytes.length,
+      hasAuth: true,
+      percent: 10,
+    });
     authStatus = await checkInlineSignedEnvelope(envelope, {
       fetchFn,
       jwks: opts.jwks,
@@ -534,6 +698,14 @@ export async function loadFromBytes(
       forceWasm: opts.forceWasm,
     });
   } else if (envelope.auth.kind === "hash-bucket") {
+    opts.onProgress?.({
+      stage: "verifying-auth",
+      label: "Verifying issuer hash-list",
+      detail: `Checking ${displayIssuer(envelope.auth.iss)} k-anonymous status bucket`,
+      cardBytes: bytes.length,
+      hasAuth: true,
+      percent: 10,
+    });
     authStatus = await checkHashListedEnvelope(envelope, {
       fetchFn,
       jwks: opts.jwks,
@@ -552,6 +724,9 @@ export async function loadFromBytes(
       hasCustomFetch: Boolean(opts.fetchFn),
       useWorker: opts.useWorker,
       maxInputBytes: LIMITS.inputBytes,
+      cardBytes: bytes.length,
+      hasAuth,
+      onProgress: opts.onProgress,
     });
   } catch (e) {
     if (e instanceof CardError) {

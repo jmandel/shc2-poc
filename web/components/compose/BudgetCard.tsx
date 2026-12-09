@@ -2,10 +2,26 @@ import {
   BUDGET_TARGETS,
   classifyStepLossBadge,
   getBudgetStepsForCodec,
+  type BudgetTarget,
 } from "../../core/compose/budget.ts";
 import { countFmt, fmtQrVer } from "../../core/compose/format.ts";
 import { activeCodecName, effectiveLinkMode } from "../../core/compose/state.ts";
 import { useComposeStore } from "../../stores/compose-store.ts";
+
+const TARGET_META: Record<
+  Exclude<BudgetTarget, "off">,
+  { short: string; activeCap: string; capBytes: number; name: string }
+> = {
+  22: { short: "Classic · V22-L", activeCap: "(≤952 B)", capBytes: 952, name: "Classic V22-L" },
+  25: { short: "Screen · V25-L", activeCap: "(≤1.2 KB)", capBytes: 1200, name: "Screen V25-L" },
+  33: { short: "Dense · V33-L", activeCap: "(≤2.0 KB)", capBytes: 2000, name: "Dense V33-L" },
+};
+
+function formatSegmentLabel(value: BudgetTarget, isActive: boolean): string {
+  if (value === "off") return "Full Record";
+  const meta = TARGET_META[value];
+  return isActive ? `${meta.short} ${meta.activeCap}` : meta.short;
+}
 
 export function BudgetCard() {
   const state = useComposeStore((s) => s);
@@ -16,13 +32,17 @@ export function BudgetCard() {
 
   if (linkMode === "link-only") {
     return (
-      <section className="control-card budget-panel is-compact" id="budget-panel" aria-labelledby="budget-h">
+      <section
+        className="control-card budget-panel is-compact"
+        id="budget-panel"
+        aria-labelledby="budget-h"
+      >
         <div className="budget-note-only">
           <h2 id="budget-h" className="budget-inline-h">
-            <span className="step-num">1b</span>QR Size Budget
+            <span className="step-kicker">2 ·</span> QR Scan Budget &amp; Clinical Trimming
           </h2>
           <p className="budget-note-text">
-            Link-only cards carry no inline health data — no trimming needed.
+            Link-only cards carry no inline health data — no clinical trimming needed.
           </p>
         </div>
       </section>
@@ -30,21 +50,29 @@ export function BudgetCard() {
   }
 
   if (!steps || steps.length === 0) {
-    const qrBit =
-      out?.qrL != null
-        ? ` (currently ${countFmt.format(out.cardBytes.length)} B · Version ${out.qrL}-L)`
-        : "";
+    const headroomNote =
+      out?.qrL != null && out.cardBytes.length <= 1200
+        ? `${countFmt.format(out.cardBytes.length)} B fits Screen V25-L (${fmtQrVer(out.qrL)}) with ${countFmt.format(1200 - out.cardBytes.length)} B headroom — fixed compact schema, 0 trim steps needed.`
+        : out?.qrL != null
+          ? `${countFmt.format(out.cardBytes.length)} B (${fmtQrVer(out.qrL)}) — fixed compact schema with no optional trim steps.`
+          : `Fixed compact schema — no optional trim steps.`;
     return (
-      <section className="control-card budget-panel is-compact" id="budget-panel" aria-labelledby="budget-h">
-        <div className="budget-note-only">
-          <h2 id="budget-h" className="budget-inline-h">
-            <span className="step-num">1b</span>QR Size Budget
+      <section
+        className="control-card budget-panel is-compact"
+        id="budget-panel"
+        aria-labelledby="budget-h"
+      >
+        <div className="control-card-head is-borderless">
+          <h2 id="budget-h">
+            <span className="step-kicker">2 ·</span> QR Scan Budget &amp; Clinical Trimming
           </h2>
-          <p className="budget-note-text">
-            <code>{codecName}</code> already fits in a compact QR code{qrBit} and has no trimming
-            steps.
-          </p>
+          {out?.qrL != null && (
+            <span className="mono-chip is-emerald">V{out.qrL}-L · Fits</span>
+          )}
         </div>
+        <p className="budget-note-text">
+          <code>{codecName}</code>: {headroomNote}
+        </p>
       </section>
     );
   }
@@ -54,48 +82,35 @@ export function BudgetCard() {
   const displayActiveQr = hasRealShlink && out ? out.qrL : analysis?.active.qrVersion ?? null;
 
   const headerTag = (() => {
-    if (state.budgetBusy) return <span className="tag tag-raw">Checking…</span>;
+    if (state.budgetBusy) return <span className="mono-chip is-amber">Checking…</span>;
     if (analysis) {
       if (analysis.appliedSteps.length > 0 && analysis.active.fits) {
-        return <span className="tag tag-zstd">Trimmed → {fmtQrVer(displayActiveQr)}</span>;
+        return <span className="mono-chip is-emerald">Trimmed → {fmtQrVer(displayActiveQr)}</span>;
       }
       if (analysis.appliedSteps.length > 0 && !analysis.active.fits) {
-        return <span className="tag tag-raw">Best {fmtQrVer(displayActiveQr)}</span>;
-      }
-      if (analysis.targetQrVersion !== null && analysis.active.fits) {
-        return <span className="tag tag-zstd">Fits Version {analysis.targetQrVersion}-L</span>;
+        return <span className="mono-chip is-amber">Best {fmtQrVer(displayActiveQr)}</span>;
       }
       if (analysis.targetQrVersion !== null && !analysis.active.fits) {
-        return <span className="tag tag-raw">Exceeds Version {analysis.targetQrVersion}-L</span>;
+        return (
+          <span className="mono-chip is-amber">Exceeds V{analysis.targetQrVersion}-L</span>
+        );
       }
     } else if (out?.qrL != null && out.qrL > 25) {
-      return <span className="tag tag-raw">Full {fmtQrVer(out.qrL)}</span>;
+      return <span className="mono-chip is-amber">Full · V{out.qrL}-L</span>;
     }
-    return (
-      <span className="tag">
-        {steps.length} {steps.length === 1 ? "step" : "steps"}
-      </span>
-    );
+    return null;
   })();
 
   const shlinkReserveNote =
     analysis && analysis.reserveShlinkBytes > 0 && !hasRealShlink
-      ? ` · +${countFmt.format(analysis.reserveShlinkBytes)} B reserved for linked record`
+      ? ` · +${countFmt.format(analysis.reserveShlinkBytes)} B reserved for link`
       : "";
 
+  const isExceeds = Boolean(analysis && analysis.targetQrVersion !== null && !analysis.active.fits);
   let summaryClass = "budget-summary";
   if (state.budgetBusy) summaryClass += " is-busy";
-  else if (analysis) {
-    if (analysis.appliedSteps.length === 0 && analysis.targetQrVersion !== null && analysis.active.fits) {
-      summaryClass += " is-fits";
-    } else if (analysis.appliedSteps.length > 0 && (analysis.targetQrVersion === null || analysis.active.fits)) {
-      summaryClass += " is-thinned";
-    } else if (analysis.targetQrVersion !== null && !analysis.active.fits) {
-      summaryClass += " is-exceeds";
-    }
-  } else if (out && (out.qrL === null || out.qrL > 25)) {
-    summaryClass += " is-hint";
-  }
+  else if (isExceeds) summaryClass += " is-exceeds";
+  else if (analysis && analysis.appliedSteps.length > 0) summaryClass += " is-thinned";
 
   const origLabel = analysis
     ? hasRealShlink
@@ -119,12 +134,12 @@ export function BudgetCard() {
     <section className="control-card budget-panel" id="budget-panel" aria-labelledby="budget-h">
       <div className="control-card-head">
         <h2 id="budget-h">
-          <span className="step-num">1b</span>QR Size Budget
+          <span className="step-kicker">2 ·</span> QR Scan Budget &amp; Clinical Trimming
         </h2>
         {headerTag}
       </div>
 
-      <div className="budget-targets" role="radiogroup" aria-label="Target QR size">
+      <div className="seg-track budget-targets" role="radiogroup" aria-label="Target QR size">
         {BUDGET_TARGETS.map((opt) => {
           const isActive =
             opt.value === "off"
@@ -134,13 +149,13 @@ export function BudgetCard() {
             <button
               key={String(opt.value)}
               type="button"
-              className={`seg-btn budget-target-btn${isActive ? " is-active" : ""}`}
+              role="radio"
+              className={`seg-pill budget-target-btn${isActive ? " is-active" : ""}`}
               data-budget-target={String(opt.value)}
               aria-checked={isActive}
               onClick={() => state.setBudgetTarget(opt.value)}
             >
-              <span className="budget-target-main">{opt.label}</span>
-              <span className="budget-target-sub">{opt.sublabel}</span>
+              {formatSegmentLabel(opt.value, isActive)}
             </button>
           );
         })}
@@ -155,22 +170,40 @@ export function BudgetCard() {
       <div className={summaryClass}>
         {state.budgetBusy ? (
           <p className="budget-summary-line">
-            Calculating trim steps for <code>{codecName}</code>…
+            Evaluating clinical trim steps for <code>{codecName}</code>…
           </p>
         ) : analysis ? (
           <>
-            {analysis.appliedSteps.length === 0 && analysis.targetQrVersion !== null && analysis.active.fits ? (
+            {analysis.appliedSteps.length === 0 &&
+            analysis.targetQrVersion !== null &&
+            analysis.active.fits ? (
+              (() => {
+                const tMeta = TARGET_META[analysis.targetQrVersion as 22 | 25 | 33];
+                const curBytes = out ? out.cardBytes.length : analysis.active.cardBytes;
+                const headroom = tMeta ? Math.max(0, tMeta.capBytes - curBytes) : 0;
+                return (
+                  <p className="budget-summary-line">
+                    <strong className="mono">{countFmt.format(curBytes)} B</strong> fits{" "}
+                    {tMeta ? tMeta.name : `Version ${analysis.targetQrVersion}-L`}
+                    {headroom > 0 && (
+                      <>
+                        {" "}
+                        with <strong className="mono">{countFmt.format(headroom)} B</strong> headroom
+                      </>
+                    )}
+                    {shlinkReserveNote} — 0 trim steps needed
+                  </p>
+                );
+              })()
+            ) : analysis.appliedSteps.length > 0 &&
+              (analysis.targetQrVersion === null || analysis.active.fits) ? (
               <p className="budget-summary-line">
-                Already fits <strong>Version {analysis.targetQrVersion}-L</strong> ({activeLabel}
-                {shlinkReserveNote}) — no trimming needed.
-              </p>
-            ) : analysis.appliedSteps.length > 0 && (analysis.targetQrVersion === null || analysis.active.fits) ? (
-              <p className="budget-summary-line">
-                Trimmed <strong>{origLabel}</strong> → <strong>{activeLabel}</strong>
+                Trimmed <strong className="mono">{origLabel}</strong> →{" "}
+                <strong className="mono">{activeLabel}</strong>
                 {analysis.savedBytes > 0 && (
                   <>
                     {" "}
-                    · Saved <strong>{countFmt.format(analysis.savedBytes)} B</strong>
+                    · <span className="telemetry-saved">saved {countFmt.format(analysis.savedBytes)} B</span>
                   </>
                 )}{" "}
                 ({stepCountLabel + modeNote + shlinkReserveNote})
@@ -179,22 +212,22 @@ export function BudgetCard() {
               <p className="budget-summary-line">
                 {analysis.appliedSteps.length > 0 ? (
                   <>
-                    Best size <strong>{activeLabel}</strong> after {stepCountLabel} (down from{" "}
-                    {origLabel}
+                    Best size <strong className="mono">{activeLabel}</strong> after {stepCountLabel}{" "}
+                    (down from {origLabel}
                     {shlinkReserveNote}) — still exceeds{" "}
                     <strong>Version {analysis.targetQrVersion}-L</strong>.
                   </>
                 ) : (
                   <>
-                    Still exceeds <strong>Version {analysis.targetQrVersion}-L</strong> ({origLabel}
+                    Exceeds <strong>Version {analysis.targetQrVersion}-L</strong> ({origLabel}
                     {shlinkReserveNote}) — no trim step reduced this record further.
                   </>
                 )}
               </p>
             ) : (
               <p className="budget-summary-line">
-                Full record: <strong>{origLabel}</strong> — pick a QR size above or toggle
-                individual trim steps below.
+                Full record: <strong className="mono">{origLabel}</strong> — pick a QR target above
+                or toggle individual trim steps below.
               </p>
             )}
 
@@ -210,7 +243,7 @@ export function BudgetCard() {
                 {showResetBtn && (
                   <button
                     type="button"
-                    className="small"
+                    className="small quiet-btn"
                     id="budget-reset-btn"
                     onClick={() => state.resetBudget()}
                   >
@@ -223,8 +256,7 @@ export function BudgetCard() {
             {analysis.targetQrVersion !== null && !analysis.active.fits && (
               <div className="budget-exceeds-advice">
                 <span>
-                  Pair with a <strong>Linked Record</strong> (<em>Summary with link</em> or{" "}
-                  <em>Link-only card</em>), or choose a larger QR size.
+                  Pair with a <strong>SMART Health Link</strong> below, or select a larger QR budget.
                 </span>
                 <button
                   type="button"
@@ -238,27 +270,34 @@ export function BudgetCard() {
             )}
           </>
         ) : out ? (
-          out.qrL === null || out.qrL > 25 ? (
+          out.qrL !== null && out.cardBytes.length <= 1200 ? (
+            <p className="budget-summary-line">
+              <strong className="mono">{countFmt.format(out.cardBytes.length)} B</strong> fits Screen
+              V25-L with{" "}
+              <strong className="mono">{countFmt.format(1200 - out.cardBytes.length)} B</strong>{" "}
+              headroom — 0 trim steps needed
+            </p>
+          ) : out.qrL === null || out.qrL > 25 ? (
             <p className="budget-summary-line">
               Full record:{" "}
-              <strong>
+              <strong className="mono">
                 {countFmt.format(out.cardBytes.length)} B · {fmtQrVer(out.qrL)}
               </strong>{" "}
-              (exceeds Version 25-L phone-screen target) — pick <strong>Version 25-L</strong> above
-              to trim automatically, or toggle individual steps below.
+              (exceeds 1.2 KB Screen target) — select <strong>Screen · V25-L</strong> above to trim
+              automatically
             </p>
           ) : (
             <p className="budget-summary-line">
               Full record:{" "}
-              <strong>
+              <strong className="mono">
                 {countFmt.format(out.cardBytes.length)} B · {fmtQrVer(out.qrL)}
               </strong>{" "}
-              — pick a QR size above or toggle individual trim steps below.
+              — select a QR budget above or preview optional trim steps
             </p>
           )
         ) : (
           <p className="budget-summary-line">
-            Pick a QR size above or toggle individual trim steps below to test trimming live.
+            Select a QR scan budget above or preview individual clinical trim steps below.
           </p>
         )}
       </div>
@@ -266,8 +305,8 @@ export function BudgetCard() {
       {analysis?.shlinkRecommended && linkMode === "off" && (
         <div className="budget-shlink-cta" role="region" aria-label="Recommended linked record">
           <p className="budget-shlink-cta-text">
-            This card was trimmed to fit the QR code (marked <code>SUBSETTED</code>). Attach the
-            full record as a linked record so recipients can open everything in one tap.
+            Marked <code>SUBSETTED</code> after trimming — attach the full encrypted record via SMART
+            Health Link so clinicians can fetch everything in one tap.
           </p>
           <button
             type="button"
@@ -281,18 +320,15 @@ export function BudgetCard() {
       )}
 
       <details
-        className="budget-steps-details"
+        className="quiet-disclosure budget-steps-details"
         id="budget-steps-details"
         open={state.budgetStepsOpen}
         onToggle={(e) => state.setBudgetStepsOpen(e.currentTarget.open)}
       >
         <summary>
-          Trim steps for <code>{codecName}</code> ({steps.length}{" "}
-          {steps.length === 1 ? "step" : "steps"}
           {analysis && analysis.appliedSteps.length > 0
-            ? ` · ${analysis.appliedSteps.length} applied`
-            : ""}
-          )
+            ? `Review ${steps.length} clinical trim ${steps.length === 1 ? "step" : "steps"} (${analysis.appliedSteps.length} applied)`
+            : `Preview ${steps.length} optional trim ${steps.length === 1 ? "step" : "steps"}`}
         </summary>
         <div className="budget-steps">
           {steps.map((step, idx) => {
@@ -323,7 +359,9 @@ export function BudgetCard() {
                     {!row ? (
                       <span className="budget-step-metric is-idle">Click to test</span>
                     ) : row.changed ? (
-                      <span className={`budget-step-metric${row.savedBytes > 0 ? " is-saved" : ""}`}>
+                      <span
+                        className={`budget-step-metric${row.savedBytes > 0 ? " is-saved" : ""}`}
+                      >
                         {countFmt.format(row.cardBytes)} B · {fmtQrVer(row.qrVersion)}
                         {row.savedBytes > 0 ? ` (−${countFmt.format(row.savedBytes)} B)` : ""}
                       </span>

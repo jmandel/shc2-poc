@@ -1,80 +1,108 @@
 /**
  * web/components/cards/IpsSummaryCard.tsx — Declarative React 19 card for
  * HL7 FHIR R4 International Patient Summary (IPS) Bundles.
+ *
+ * Point-of-care order: identity and demographics in the header, then (after the viewer's
+ * provenance bar) a two-up safety strip (allergies · consent restrictions), the section pill rail,
+ * and elevated clinical section cards with Swiss editorial tables.
  */
 import { Fragment } from "react";
-import { capFirst, fmtInt } from "../../core/viewer/fhir-helpers.ts";
+import { capFirst } from "../../core/viewer/fhir-helpers.ts";
 import {
   extractIpsSummaryViewModel,
   scoreIps,
   type CodedLabel,
   type IpsSummaryViewModel,
 } from "../../core/viewer/view-models/ips-summary.ts";
-import { QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
+import { JumpNav, QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
 export const IPS_SUMMARY_CSS = `
-.ips-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--bg-alt); margin: var(--space-3) 0; }
-.ips-photo { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 2px solid var(--border-strong); flex: 0 0 auto; }
-.ips-deny-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border: 1px solid #dc2626; border-left: 5px solid #991b1b; border-radius: var(--radius-md); background: #fef2f2; color: #7f1d1d; font-size: var(--fs-sm); margin: var(--space-2) 0; }
-.ips-deny-pill { display: inline-block; padding: 1px 8px; border-radius: var(--radius-pill); background: #991b1b; color: #fff; font-size: var(--fs-xs); font-weight: 800; }
-.ips-chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 4px; }
-.ips-mini-chip { display: inline-block; padding: 1px 6px; border-radius: 4px; background: var(--bg-alt); border: 1px solid var(--border-strong); font-size: 0.72rem; color: var(--fg-1); }
-.ips-banner-id { flex: 1 1 20rem; min-width: 0; }
-.ips-id-grid { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--fs-sm); color: var(--fg-2); align-items: baseline; }
-.ips-id-grid strong { color: var(--fg-1); }
-.ips-lbl { font-size: var(--fs-xs); font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-3); margin-right: 4px; }
-.ips-id { font-size: var(--fs-xs); font-weight: 700; color: var(--fg-1); }
-.ips-blood { display: flex; flex-direction: column; justify-content: center; padding: var(--space-2) var(--space-3); border: 2px solid #991b1b; border-radius: var(--radius-md); background: #fef2f2; min-width: 11rem; }
-.ips-blood-k { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.06em; color: #991b1b; }
-.ips-blood-v { font-size: var(--fs-sm); font-weight: 700; color: #7f1d1d; margin-top: 2px; }
-.ips-allergy-alert { border: 1.5px solid #d97706; border-left: 5px solid #d97706; border-radius: var(--radius-md); background: #fffbeb; padding: var(--space-3) var(--space-4); margin: var(--space-3) 0; }
-.ips-allergy-high { border-color: #dc2626; border-left: 6px double #b91c1c; background: #fef2f2; }
-.ips-al-head { margin-bottom: var(--space-2); }
-.ips-al-badge { display: inline-block; padding: 2px 10px; border-radius: var(--radius-sm); font-size: var(--fs-xs); font-weight: 800; letter-spacing: 0.04em; background: #b45309; color: #ffffff; }
-.ips-allergy-high .ips-al-badge { background: #991b1b; }
-.ips-al-list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--fs-sm); color: var(--fg-1); }
+/* identity line under the patient's name */
+.ips-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin: 0 0 6px; font-size: var(--fs-sm); color: var(--fg-2); }
+.ips-banner strong { color: var(--fg-1); font-weight: 600; }
+.ips-photo { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 1px solid var(--border-strong, #CBD5E1); flex: 0 0 auto; }
+.ips-lbl { font-size: 0.6875rem; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg-3, #64748B); margin-right: 4px; }
+.ips-id { font-size: 0.78rem; font-weight: 600; color: var(--fg-1); }
+.ips-blood { display: inline-flex; align-items: center; gap: 6px; padding: 1px 9px; border: 1px solid #FECACA; border-radius: 9999px; background: #FEF2F2; color: #991B1B; font-size: var(--fs-xs); font-weight: 700; }
+.ips-blood-k { font-size: 0.65rem; letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* two-up safety strip: allergies beside consent restrictions, stacked on a phone */
+.ips-safety { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 10px; margin: 0 0 12px; }
+.ips-safety > * { min-width: 0; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 9px 14px; border-radius: 10px; font-size: var(--fs-sm); line-height: 1.4; }
+.ips-allergy-alert { border: 1px solid #FDE68A; background: #FFFBEB; color: #78350F; }
+.ips-allergy-high { border: 1.5px solid #DC2626; background: #FEF2F2; color: #7F1D1D; }
+.ips-al-badge, .ips-unknown-pill, .ips-clear-pill, .ips-deny-pill { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 1px 9px; border-radius: 6px; font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; }
+.ips-al-badge { background: #FEF3C7; color: #92400E; }
+.ips-allergy-high .ips-al-badge { background: #991B1B; color: #FFFFFF; }
+.ips-al-list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 2px 0; min-width: 0; color: var(--fg-1); }
 .ips-al-list li { margin: 0; }
-.ips-crit-hi { display: inline-block; padding: 0 6px; border-radius: 3px; background: #991b1b; color: #fff; font-size: 0.68rem; font-weight: 800; vertical-align: middle; }
-.ips-allergy-clear { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border: 1.5px solid #0f766e; border-left: 5px solid #0f766e; border-radius: var(--radius-md); background: #f0fdfa; color: #115e59; font-size: var(--fs-sm); margin: var(--space-3) 0; }
-.ips-clear-pill { display: inline-block; padding: 1px 8px; border-radius: var(--radius-pill); background: #115e59; color: #fff; font-size: var(--fs-xs); font-weight: 700; }
-.ips-allergy-unknown { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border: 1.5px solid #b45309; border-left: 5px solid #b45309; border-radius: var(--radius-md); background: #fffbeb; color: #78350f; font-size: var(--fs-sm); margin: var(--space-3) 0; }
-.ips-unknown-pill { display: inline-block; padding: 1px 8px; border-radius: var(--radius-pill); background: #b45309; color: #fff; font-size: var(--fs-xs); font-weight: 700; }
+.ips-al-list li:not(:last-child)::after { content: "·"; margin: 0 7px; color: var(--fg-3, #64748B); }
+.ips-al-list .ips-al-rx { color: var(--fg-2); }
+.ips-crit-hi { display: inline-block; padding: 0 6px; border-radius: 4px; background: #991B1B; color: #fff; font-size: 0.66rem; font-weight: 800; vertical-align: 1px; }
+.ips-allergy-clear { border: 1px solid #A7F3D0; background: #ECFDF5; color: #065F46; }
+.ips-clear-pill { background: #D1FAE5; color: #065F46; }
+.ips-allergy-unknown { border: 1px solid #FDE68A; background: #FFFBEB; color: #78350F; }
+.ips-unknown-pill { background: #FEF3C7; color: #92400E; }
+.ips-deny-strip { border: 1px solid #FECACA; background: #FEF2F2; color: #7F1D1D; }
+.ips-deny-pill { background: #FEE2E2; color: #991B1B; }
+.ips-deny-strip a { color: #991B1B; }
+
+/* elevated Swiss clinical section cards */
+#app .rec > section.ips-sec { margin: 0 0 14px; padding: 0; border: 1px solid var(--border, #E2E8F0); border-radius: 12px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 3px 10px rgba(15, 23, 42, 0.025); overflow: hidden; scroll-margin-top: 64px; }
+.ips-sec > h2 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 18px 10px; font-size: 1.1875rem; font-weight: 650; letter-spacing: -0.015em; }
+.ips-count { display: inline-flex; align-items: center; padding: 0 7px; min-height: 1.35rem; border-radius: 6px; background: #F1F5F9; color: #475569; font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600; }
+.ips-sec-sub { margin: -6px 18px 10px; font-size: var(--fs-xs); color: var(--fg-3, #64748B); }
+.ips-sec > .notice { margin: 0 18px 14px; }
+.ips-sec > .tablewrap { --table-bg: #FFFFFF; margin: 0; }
+.ips-sec table { width: 100%; }
+.ips-sec thead th { padding: 8px 16px; background: #F8FAFC; border-top: 1px solid #E2E8F0; border-bottom: 1px solid #E2E8F0; font-size: 0.6875rem; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: #64748B; }
+.ips-sec tbody th, .ips-sec tbody td { padding: 11px 16px; border-bottom: 1px solid #F1F5F9; vertical-align: baseline; }
+.ips-sec tbody tr:last-child > * { border-bottom: 0; }
+.ips-sec th:first-child, .ips-sec td:first-child { padding-left: 18px; }
+.ips-sec th:last-child, .ips-sec td:last-child { padding-right: 18px; }
+.ips-sec .ips-report-list { padding: 0 18px 16px; }
+@media (max-width: 40rem) {
+  .ips-sec .tablewrap.stacks tr { padding: 10px 16px 6px; border-bottom: 1px solid #F1F5F9; }
+  .ips-sec .tablewrap.stacks tr:last-child { border-bottom: 0; }
+  .ips-sec .tablewrap.stacks th, .ips-sec .tablewrap.stacks td { padding: 0 0 6px !important; border: 0; }
+  .ips-sec .tablewrap.stacks td[data-label] { display: inline-block; margin-right: 14px; vertical-align: top; }
+  .ips-sec > h2 { padding: 12px 16px 8px; font-size: 1.0625rem; }
+}
+
+.ips-term { font-weight: 600; color: var(--fg-1); }
+.ips-code { display: inline-block; font-size: 0.72rem; color: var(--fg-3, #64748B); margin-top: 2px; }
 .ips-ref-range { font-size: 0.72rem; color: var(--fg-3); margin-top: 2px; }
 .ips-sub-date { font-size: 0.72rem; color: var(--fg-2); }
-.ips-jump { margin: var(--space-3) 0 var(--space-2); }
-.ips-jump ul { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.ips-jump li { margin: 0; }
-.ips-jump a { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); background: var(--surface); color: var(--fg-1); font-size: var(--fs-xs); font-weight: 600; text-decoration: none; }
-.ips-jump a:hover { border-color: var(--brand); color: var(--brand-ink); background: var(--brand-wash); }
-.ips-jump-n { display: inline-block; padding: 0 6px; border-radius: var(--radius-pill); background: var(--bg-alt); color: var(--fg-2); font-family: var(--font-mono); font-size: 0.72rem; }
-.ips-term { font-weight: 650; color: var(--fg-1); }
-.ips-code { display: inline-block; font-size: 0.72rem; color: var(--fg-3); margin-top: 2px; }
-.ips-sev-tag { display: inline-block; padding: 0 6px; border-radius: 3px; font-size: 0.72rem; font-weight: 700; margin-left: 4px; }
-.ips-sev-severe { background: #991b1b; color: #fff; }
-.ips-sev-moderate { background: #fef3c7; color: #78350f; border: 1px solid #d97706; }
-.ips-sev-mild { background: var(--bg-alt); color: var(--fg-2); border: 1px solid var(--border-strong); }
-.ips-med-note { margin-top: 4px; font-size: var(--fs-xs); color: var(--fg-2); padding-left: 8px; border-left: 2px solid var(--brand); }
-.ips-cat { display: inline-block; padding: 0 6px; border-radius: 3px; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; margin-right: 4px; vertical-align: middle; }
-.ips-cat-vital { background: #ede9fe; color: #5b21b6; border: 1px solid #c4b5fd; }
-.ips-cat-lab { background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; }
-.ips-cat-rep { background: #ecfeff; color: #155e75; border: 1px solid #a5f3fc; margin-left: 6px; }
-.ips-cat-plan { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
-.ips-report-list { display: flex; flex-direction: column; gap: var(--space-3); }
-.ips-report-card, .ips-careplan-card { border: 1px solid var(--border-strong); border-left: 4px solid var(--brand); border-radius: var(--radius-md); background: var(--surface); padding: var(--space-3) var(--space-4); }
-.ips-careplan-card { border-left-color: #0f766e; background: var(--bg-alt); }
-.ips-report-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-2); }
-.ips-report-title { margin: 0; font-size: var(--fs-md); font-weight: 700; color: var(--fg-1); }
+.ips-sev-tag { display: inline-block; padding: 0 7px; border-radius: 9999px; font-size: 0.72rem; font-weight: 600; margin-left: 4px; }
+.ips-sev-severe { background: #FEF2F2; color: #991B1B; border: 1px solid #FECACA; }
+.ips-sev-moderate { background: #FFFBEB; color: #92400E; border: 1px solid #FDE68A; }
+.ips-sev-mild { background: #F1F5F9; color: #475569; border: 1px solid #E2E8F0; }
+.ips-med-note { margin-top: 4px; font-size: var(--fs-xs); color: var(--fg-2); padding-left: 8px; border-left: 2px solid #CBD5E1; }
+.ips-cat { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; margin-right: 4px; vertical-align: middle; }
+.ips-cat-vital { background: #F5F3FF; color: #5B21B6; }
+.ips-cat-lab { background: #EFF6FF; color: #084B9E; }
+.ips-cat-rep { background: #ECFEFF; color: #155E75; margin-left: 6px; }
+.ips-cat-plan { background: #F1F5F9; color: #334155; }
+.ips-chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 4px; }
+.ips-mini-chip { display: inline-block; padding: 1px 6px; border-radius: 6px; background: #F1F5F9; font-size: 0.72rem; color: var(--fg-1); }
+.ips-report-list { display: flex; flex-direction: column; gap: 10px; }
+.ips-report-card, .ips-careplan-card { border: 0; border-radius: 8px; background: #F8FAFC; padding: 12px 14px; }
+.ips-report-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 16px; margin-bottom: 6px; }
+.ips-report-title { margin: 0; font-size: var(--fs-base); font-weight: 650; color: var(--fg-1); }
 .ips-report-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
 .ips-report-perf { font-size: var(--fs-xs); color: var(--fg-2); }
-.ips-report-right { display: flex; align-items: center; gap: var(--space-2); }
+.ips-report-right { display: flex; align-items: center; gap: 8px; }
 .ips-report-date { font-size: var(--fs-xs); color: var(--fg-2); font-weight: 600; }
-.ips-report-conclusion { margin: var(--space-2) 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--fg-1); }
-.ips-careplan-desc { margin: var(--space-1) 0 var(--space-2); font-size: var(--fs-sm); color: var(--fg-2); }
+.ips-report-conclusion { margin: 6px 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--fg-1); }
+.ips-careplan-desc { margin: 4px 0 8px; font-size: var(--fs-sm); color: var(--fg-2); }
 .ips-careplan-list { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); color: var(--fg-1); }
 .ips-careplan-list li { line-height: 1.45; }
 .ips-val { color: var(--fg-1); font-size: var(--fs-sm); }
 .ips-nowrap { white-space: nowrap; }
+.ips-transport { display: flex; justify-content: flex-end; margin: 4px 0 0; }
+.ips-transport .kpi-tile { padding: 6px 12px; }
+.ips-transport .kpi-tile .k, .ips-transport .kpi-tile .v, .ips-transport .kpi-tile .d { display: inline; margin: 0 6px 0 0; font-size: var(--fs-xs); }
 #ips-allergies td.mono, #ips-problems td.mono, #ips-meds td.mono, #ips-procs td.mono, #ips-devices td.mono, #ips-directives td.mono, #ips-alerts td.mono { white-space: nowrap; }
 `;
 
@@ -84,70 +112,71 @@ function CodeChip({ cl }: { cl: CodedLabel }) {
   return <span className="ips-code mono">{`${prefix}${cl.code}`}</span>;
 }
 
+/** DOB · Sex · ID · Summary date · Author, directly under the patient's name. */
+function IdentityLine({ m }: { m: IpsSummaryViewModel }) {
+  return (
+    <p className="ips-banner">
+      {m.patient.photoDataUri && (
+        <img
+          className="ips-photo"
+          src={m.patient.photoDataUri}
+          alt={m.patient.name ? `Portrait of ${m.patient.name}` : "Patient photo"}
+        />
+      )}
+      {m.patient.birthDate && (
+        <span>
+          <span className="ips-lbl">DOB</span> <strong>{m.patient.birthDate}</strong>
+        </span>
+      )}
+      {m.patient.gender && (
+        <span>
+          <span className="ips-lbl">Sex</span> <strong>{capFirst(m.patient.gender)}</strong>
+        </span>
+      )}
+      {m.patient.identifier && (
+        <span>
+          <span className="ips-lbl">ID</span> <code className="ips-id">{m.patient.identifier}</code>
+        </span>
+      )}
+      {m.date && (
+        <span>
+          <span className="ips-lbl">Summary date</span> <strong>{m.date}</strong>
+        </span>
+      )}
+      {m.author && (
+        <span>
+          <span className="ips-lbl">Author</span> <strong>{m.author}</strong>
+        </span>
+      )}
+      {m.custodian && m.custodian !== m.author && (
+        <span>
+          <span className="ips-lbl">Custodian</span> {m.custodian}
+        </span>
+      )}
+      {m.bloodGroup && (
+        <span className="ips-blood" role="note" aria-label="Blood group">
+          <span className="ips-blood-k">Blood group</span>
+          <strong className="ips-blood-v">{m.bloodGroup}</strong>
+        </span>
+      )}
+    </p>
+  );
+}
+
+/** Allergies beside consent restrictions in one compact row (stacked on a phone). */
 function SafetyStrip({ m }: { m: IpsSummaryViewModel }) {
   return (
-    <>
-      <div className="ips-banner">
-        {m.patient.photoDataUri && (
-          <img
-            className="ips-photo"
-            src={m.patient.photoDataUri}
-            alt={m.patient.name ? `Portrait of ${m.patient.name}` : "Patient photo"}
-          />
-        )}
-        <div className="ips-banner-id">
-          <div className="ips-id-grid">
-            {m.patient.birthDate && (
-              <span>
-                <span className="ips-lbl">DOB</span> <strong>{m.patient.birthDate}</strong>
-              </span>
-            )}
-            {m.patient.gender && (
-              <span>
-                <span className="ips-lbl">Sex</span> <strong>{capFirst(m.patient.gender)}</strong>
-              </span>
-            )}
-            {m.patient.identifier && (
-              <span>
-                <span className="ips-lbl">ID</span>{" "}
-                <code className="ips-id">{m.patient.identifier}</code>
-              </span>
-            )}
-            {m.date && (
-              <span>
-                <span className="ips-lbl">Summary date</span> <strong>{m.date}</strong>
-              </span>
-            )}
-            {m.author && (
-              <span>
-                <span className="ips-lbl">Author</span> <strong>{m.author}</strong>
-              </span>
-            )}
-            {m.custodian && m.custodian !== m.author && (
-              <span>
-                <span className="ips-lbl">Custodian</span> {m.custodian}
-              </span>
-            )}
-          </div>
-        </div>
-        {m.bloodGroup && (
-          <div className="ips-blood" role="note" aria-label="Blood group">
-            <span className="ips-blood-k">BLOOD GROUP</span>
-            <strong className="ips-blood-v">{m.bloodGroup}</strong>
-          </div>
-        )}
-      </div>
-
+    <div className="ips-safety" id="summary">
       {m.allergyBannerMode === "unknown" && (
         <div className="ips-allergy-unknown" role="status">
-          <span className="ips-unknown-pill">? ALLERGIES</span>
+          <span className="ips-unknown-pill">? Allergies</span>
           <strong>{m.allergyBannerReasonText}</strong>
         </div>
       )}
 
       {m.allergyBannerMode === "clear" && (
         <div className="ips-allergy-clear" role="status">
-          <span className="ips-clear-pill">✓ ALLERGIES</span>
+          <span className="ips-clear-pill">✓ Allergies</span>
           <strong>{m.allergyBannerReasonText}</strong>
         </div>
       )}
@@ -157,14 +186,10 @@ function SafetyStrip({ m }: { m: IpsSummaryViewModel }) {
           className={`ips-allergy-alert${m.hasHighCriticalityAllergy ? " ips-allergy-high" : ""}`}
           role="alert"
         >
-          <div className="ips-al-head">
-            <span className="ips-al-badge">
-              {m.hasHighCriticalityAllergy
-                ? "⚠ HIGH-CRITICALITY ALLERGIES"
-                : "⚠ RECORDED ALLERGIES"}{" "}
-              ({m.activeBannerAllergies.length})
-            </span>
-          </div>
+          <span className="ips-al-badge">
+            ⚠ {m.activeBannerAllergies.length}{" "}
+            {m.hasHighCriticalityAllergy ? "High-criticality allergies" : "Recorded allergies"}
+          </span>
           <ul className="ips-al-list">
             {m.activeBannerAllergies.map((a, idx) => {
               const rxText = a.reactions
@@ -183,7 +208,7 @@ function SafetyStrip({ m }: { m: IpsSummaryViewModel }) {
                   )}
                   <strong>{a.substance.display}</strong>
                   {unconfTag}
-                  {rxText ? ` — ${rxText}` : ""}
+                  {rxText && <span className="ips-al-rx"> — {rxText}</span>}
                 </li>
               );
             })}
@@ -193,9 +218,7 @@ function SafetyStrip({ m }: { m: IpsSummaryViewModel }) {
 
       {m.denyConsents.length > 0 && (
         <div className="ips-deny-strip" role="note">
-          <span className="ips-deny-pill">
-            ⊘ RESTRICTIONS / DENY ({m.denyConsents.length})
-          </span>
+          <span className="ips-deny-pill">⊘ {m.denyConsents.length} Consent restrictions (deny)</span>
           <span>
             {m.denyConsents
               .map((c) => (c.purposes.length ? c.purposes.join(", ") : c.category.display))
@@ -204,78 +227,29 @@ function SafetyStrip({ m }: { m: IpsSummaryViewModel }) {
           </span>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
 function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
   const m = extractIpsSummaryViewModel(ctx.bundle);
-  const tags = [
-    ...(ctx.codecName ? [`Codec · ${ctx.codecName}`] : []),
-    "HL7 FHIR R4 IPS",
-  ];
-
-  const handleJump = (id: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {
-    const target = document.getElementById(id);
-    if (target) {
-      e.preventDefault();
-      target.scrollIntoView({ block: "start" });
-      const h = target.querySelector<HTMLElement>("h2") ?? target;
-      h.setAttribute("tabindex", "-1");
-      h.focus({ preventScroll: true });
-    }
-  };
 
   return (
     <>
-      <RecordHeader tags={tags} title={m.heading} meta={ctx.label} recActions={recActions} />
+      <RecordHeader
+        tags={[]}
+        title={m.heading}
+        subtitle={<IdentityLine m={m} />}
+        meta={ctx.label}
+        recActions={recActions}
+      />
       {afterHeader}
       <SafetyStrip m={m} />
-
-      <div className="kpi-strip" id="summary">
-        <div className="kpi-tile">
-          <span className="k">Problems</span>
-          <span className="v">{fmtInt(m.problems.length)}</span>
-          <span className="d">{m.kpis.problemsDetail}</span>
-        </div>
-        <div className={`kpi-tile${m.kpis.highAllergies > 0 ? " kpi-alert" : ""}`}>
-          <span className="k">Allergies</span>
-          <span className="v">{fmtInt(m.allergies.length)}</span>
-          <span className="d">{m.kpis.allergiesDetail}</span>
-        </div>
-        <div className="kpi-tile">
-          <span className="k">Medications</span>
-          <span className="v">{fmtInt(m.medications.length)}</span>
-          <span className="d">{m.kpis.medicationsDetail}</span>
-        </div>
-        <div className="kpi-tile">
-          <span className="k">Clinical history</span>
-          <span className="v">{fmtInt(m.kpis.historyTotal)}</span>
-          <span className="d">{m.kpis.historySummary}</span>
-        </div>
-        <QrCardKpiTile
-          cardBytes={ctx.cardBytes}
-          bundleBytes={ctx.bundleBytes}
-          qrVersion={ctx.qrVersion}
-          linkedKpi={ctx.linkedKpi}
-        />
-      </div>
-
-      <nav className="ips-jump" aria-label="IPS clinical sections">
-        <ul>
-          {m.jumpItems.map((it) => (
-            <li key={it.id}>
-              <a href={`#${it.id}`} data-jump={it.id} onClick={handleJump(it.id)}>
-                {it.label} <span className="ips-jump-n">{it.count}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <JumpNav items={m.jumpItems} className="ips-jump" label="IPS clinical sections" />
 
       {m.alerts.length > 0 && (
-        <section id="ips-alerts">
-          <h2>Clinical Alerts ({m.alerts.length})</h2>
+        <section id="ips-alerts" className="ips-sec">
+          <h2>Clinical Alerts <span className="ips-count">{m.alerts.length}</span></h2>
           <div className="tablewrap stacks">
             <table>
               <thead>
@@ -307,8 +281,8 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
         </section>
       )}
 
-      <section id="ips-allergies">
-        <h2>Allergies &amp; Intolerances ({m.allergies.length})</h2>
+      <section id="ips-allergies" className="ips-sec">
+        <h2>Allergies &amp; Intolerances <span className="ips-count">{m.allergies.length}</span></h2>
         {!m.allergies.length ? (
           <div className="notice">
             <p>
@@ -408,8 +382,11 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
         )}
       </section>
 
-      <section id="ips-problems">
-        <h2>Active &amp; Past Problems ({m.problems.length})</h2>
+      <section id="ips-problems" className="ips-sec">
+        <h2>Active &amp; Past Problems <span className="ips-count">{m.problems.length}</span></h2>
+        {m.problems.length > 0 && m.kpis.problemsDetail && (
+          <p className="ips-sec-sub">{m.kpis.problemsDetail}</p>
+        )}
         {!m.problems.length ? (
           <div className="notice">
             <p>
@@ -492,8 +469,11 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
         )}
       </section>
 
-      <section id="ips-meds">
-        <h2>Medication Summary ({m.medications.length})</h2>
+      <section id="ips-meds" className="ips-sec">
+        <h2>Medication Summary <span className="ips-count">{m.medications.length}</span></h2>
+        {m.medications.length > 0 && m.kpis.medicationsDetail && (
+          <p className="ips-sec-sub">{m.kpis.medicationsDetail}</p>
+        )}
         {!m.medications.length ? (
           <div className="notice">
             <p>
@@ -561,8 +541,8 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
       </section>
 
       {m.reports.length > 0 && (
-        <section id="ips-reports">
-          <h2>Imaging &amp; Diagnostic Reports ({m.reports.length})</h2>
+        <section id="ips-reports" className="ips-sec">
+          <h2>Imaging &amp; Diagnostic Reports <span className="ips-count">{m.reports.length}</span></h2>
           <div className="ips-report-list">
             {m.reports.map((rep, idx) => {
               const st = rep.status.toLowerCase();
@@ -607,8 +587,8 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
       )}
 
       {m.results.length > 0 && (
-        <section id="ips-results">
-          <h2>Recent Results &amp; Vitals ({m.results.length})</h2>
+        <section id="ips-results" className="ips-sec">
+          <h2>Recent Results &amp; Vitals <span className="ips-count">{m.results.length}</span></h2>
           <div className="tablewrap stacks">
             <table>
               <thead>
@@ -698,8 +678,8 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
       )}
 
       {m.immunizations.length > 0 && (
-        <section id="ips-imms">
-          <h2>Immunizations ({m.immunizations.length})</h2>
+        <section id="ips-imms" className="ips-sec">
+          <h2>Immunizations <span className="ips-count">{m.immunizations.length}</span></h2>
           <div className="tablewrap stacks">
             <table>
               <thead>
@@ -741,8 +721,8 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
       )}
 
       {m.procedures.length > 0 && (
-        <section id="ips-procs">
-          <h2>History of Procedures ({m.procedures.length})</h2>
+        <section id="ips-procs" className="ips-sec">
+          <h2>History of Procedures <span className="ips-count">{m.procedures.length}</span></h2>
           <div className="tablewrap stacks">
             <table>
               <thead>
@@ -780,8 +760,8 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
       )}
 
       {m.carePlans.length > 0 && (
-        <section id="ips-careplan">
-          <h2>Active Care Plan ({m.carePlans.length})</h2>
+        <section id="ips-careplan" className="ips-sec">
+          <h2>Active Care Plan <span className="ips-count">{m.carePlans.length}</span></h2>
           <div className="ips-report-list">
             {m.carePlans.map((cp, idx) => {
               const st = cp.status.toLowerCase();
@@ -835,8 +815,8 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
       )}
 
       {m.devices.length > 0 && (
-        <section id="ips-devices">
-          <h2>Medical Devices ({m.devices.length})</h2>
+        <section id="ips-devices" className="ips-sec">
+          <h2>Medical Devices <span className="ips-count">{m.devices.length}</span></h2>
           <div className="tablewrap stacks">
             <table>
               <thead>
@@ -874,8 +854,8 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
       )}
 
       {m.consents.length > 0 && (
-        <section id="ips-directives">
-          <h2>Advance Directives &amp; Consents ({m.consents.length})</h2>
+        <section id="ips-directives" className="ips-sec">
+          <h2>Advance Directives &amp; Consents <span className="ips-count">{m.consents.length}</span></h2>
           <div className="tablewrap stacks">
             <table>
               <thead>
@@ -970,6 +950,18 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
             </table>
           </div>
         </section>
+      )}
+
+      {/* Transport telemetry stays below the clinical content, quiet and out of the way. */}
+      {(ctx.cardBytes != null || ctx.linkedKpi) && (
+        <div className="ips-transport" aria-label="Card transport">
+          <QrCardKpiTile
+            cardBytes={ctx.cardBytes}
+            bundleBytes={ctx.bundleBytes}
+            qrVersion={ctx.qrVersion}
+            linkedKpi={ctx.linkedKpi}
+          />
+        </div>
       )}
     </>
   );

@@ -1590,7 +1590,29 @@ export function CycleLogCard({ ctx, recActions, afterHeader }: ReactCardProps) {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [vm, a, pinnedDay, handleCloseDay, handleSelectDay]);
 
-  const shownDay = pinnedDay ?? previewDay;
+  /* On a wide screen, where the Day Inspector is docked beside the record, open it on a
+     high-signal anchor day (the latest procedure in the window, else the latest period start)
+     instead of an empty panel. On narrow screens the panel is a bottom sheet and stays closed. */
+  const anchorIndex = useMemo(() => {
+    const n = vm.days.length;
+    if (!n) return null;
+    const procs = vm.procedures.map((p) => vm.index(p.date)).filter((i) => i >= 0 && i < n);
+    if (procs.length) return procs[procs.length - 1]!;
+    const lastPeriod = a.periods.at(-1);
+    return lastPeriod && lastPeriod.s >= 0 && lastPeriod.s < n ? lastPeriod.s : null;
+  }, [vm, a]);
+  const [anchorDay, setAnchorDay] = useState<number | null>(null);
+  useEffect(() => {
+    if (typeof matchMedia === "undefined") return;
+    const mq = matchMedia("(min-width: 68rem)");
+    const apply = () => setAnchorDay(mq.matches ? anchorIndex : null);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, [anchorIndex]);
+
+  const shownDay = pinnedDay ?? previewDay ?? anchorDay;
+  const showingAnchor = pinnedDay == null && previewDay == null && anchorDay != null;
   const dayPanelData = useMemo(
     () => (shownDay != null && vm.days[shownDay] ? extractDayPanelView(vm, a, rowDefs, shownDay) : null),
     [vm, a, rowDefs, shownDay],
@@ -2019,46 +2041,45 @@ export function CycleLogCard({ ctx, recActions, afterHeader }: ReactCardProps) {
     <div className="vw">
       <div className="cycle-main" ref={mainRef}>
         <header className="top">
-          <h1 tabIndex={-1}>Menstrual cycle record</h1>
-          <p className="who">
-            {pat.name || pat.birthDate ? (
-              <>
-                {pat.name ? <b>{pat.name}</b> : "Name not given"}
-                {", "}
-                {pat.birthDate
-                  ? `born ${fmtBirth(pat.birthDate)}${birthAge != null ? ` (age ${birthAge} at the end of the record)` : ""}`
-                  : "birth date not given"}
-                {`. ${asGiven}; confirm identity before importing.`}
-              </>
-            ) : (
-              "No name or birth date in this record. Confirm identity before importing."
-            )}
-          </p>
+          <div className="rec-head-main">
+            <h1 tabIndex={-1}>
+              {pat.name ? `${pat.name} — Menstrual cycle record` : "Menstrual cycle record"}
+            </h1>
+            <p className="who">
+              {pat.name || pat.birthDate ? (
+                <>
+                  {pat.name ? "" : "Name not given · "}
+                  {pat.birthDate
+                    ? `Born ${fmtBirth(pat.birthDate)}${birthAge != null ? ` (age ${birthAge} at the end of the record)` : ""}`
+                    : "Birth date not given"}
+                  {`. ${asGiven}; confirm identity before importing.`}
+                </>
+              ) : (
+                "No name or birth date in this record. Confirm identity before importing."
+              )}
+            </p>
+            <p className="meta">
+              {spanText}
+              {exportedText} · patient-reported
+            </p>
+            <p className="meta meta-source">
+              Source: {ctx.label}
+              {vm.source
+                ? `. Source app: ${vm.source.name}${vm.source.version ? ` ${vm.source.version}` : ""}`
+                : ""}
+            </p>
+          </div>
+          {recActions && <div className="rec-actions">{recActions}</div>}
           {vm.reduced && (
             <p className="reduced-note" id="reduced-note">
               <b>This record was reduced to fit:</b> some series, entries, times of day or labels
               may have been omitted; everything present is verbatim as recorded.
             </p>
           )}
-          <p className="meta">
-            {spanText}
-            {exportedText} · patient-reported
-          </p>
-          <p className="meta">
-            Source: {ctx.label}
-            {vm.source
-              ? `. Source app: ${vm.source.name}${vm.source.version ? ` ${vm.source.version}` : ""}`
-              : ""}
-          </p>
 
-          {/* Quantitative overview snapshot */}
+          {/* Clinical snapshot well: three clinical KPI cards and the data mix */}
           <div className="snap" aria-label="Record quantitative overview">
             <div className="kpi-grid">
-              <div className="kpi">
-                <span className="kpi-label">FHIR resources</span>
-                <strong className="kpi-val">{fmtCount(snapshot.entryCount)}</strong>
-                <span className="kpi-sub">{snapshot.rcDetail}</span>
-              </div>
               <div className="kpi">
                 <span className="kpi-label">Logged days</span>
                 <strong className="kpi-val">
@@ -2087,26 +2108,16 @@ export function CycleLogCard({ ctx, recActions, afterHeader }: ReactCardProps) {
                   </span>
                 </div>
               )}
-              {ctx.linkedKpi ? (
-                <div className="kpi kpi-accent">
-                  <span className="kpi-label">Linked record</span>
-                  <strong className="kpi-val">{ctx.linkedKpi.sizeLabel}</strong>
-                  <span className="kpi-sub">{ctx.linkedKpi.detail}</span>
-                </div>
-              ) : (
-                ctx.cardBytes != null &&
-                ctx.bundleBytes > 0 && (
-                  <div className="kpi kpi-accent">
-                    <span className="kpi-label">QR card size</span>
-                    <strong className="kpi-val">{fmtCount(ctx.cardBytes)} B</strong>
-                    <span className="kpi-sub">
-                      {ctx.qrVersion ? `Version ${ctx.qrVersion} · ` : ""}
-                      {fmtCount(Math.max(1, Math.round(ctx.bundleBytes / ctx.cardBytes)))}× smaller
-                      than {fmtCycleBytesShort(ctx.bundleBytes)} FHIR
-                    </span>
-                  </div>
-                )
-              )}
+              <div className="kpi">
+                <span className="kpi-label">FHIR R4 bundle</span>
+                <strong className="kpi-val">
+                  {fmtCount(snapshot.entryCount)} <span className="kpi-of">resources</span>
+                </strong>
+                <span className="kpi-sub">
+                  {snapshot.rcDetail}
+                  {ctx.bundleBytes > 0 ? ` · ${fmtCycleBytesShort(ctx.bundleBytes)}` : ""}
+                </span>
+              </div>
             </div>
 
             {snapshot.totalDataEntries > 0 && (
@@ -2144,8 +2155,6 @@ export function CycleLogCard({ ctx, recActions, afterHeader }: ReactCardProps) {
               </div>
             )}
           </div>
-
-          {recActions && <div className="rec-actions">{recActions}</div>}
         </header>
 
         {afterHeader}
@@ -3274,6 +3283,9 @@ export function CycleLogCard({ ctx, recActions, afterHeader }: ReactCardProps) {
           {dayPanelData ? (
             <>
               <div className="dp-top">
+                <p className="dp-kicker">
+                  Day Inspector{showingAnchor ? " · highlighted day" : ""}
+                </p>
                 <div className="dp-day">
                   <button
                     type="button"
@@ -3333,9 +3345,11 @@ export function CycleLogCard({ ctx, recActions, afterHeader }: ReactCardProps) {
                   ) : (
                     <span />
                   )}
-                  <button type="button" className="small" data-dp="close" onClick={handleCloseDay}>
-                    Close
-                  </button>
+                  {!showingAnchor && (
+                    <button type="button" className="small" data-dp="close" onClick={handleCloseDay}>
+                      Close
+                    </button>
+                  )}
                 </div>
               </div>
               <dl className="dp-rows">
@@ -3390,6 +3404,7 @@ export function CycleLogCard({ ctx, recActions, afterHeader }: ReactCardProps) {
             <>
               <p className="dp-bar">Tap a day to see its entries.</p>
               <div className="dp-top">
+                <p className="dp-kicker">Day Inspector</p>
                 <h2 id="dp-title">One day</h2>
               </div>
               <div className="dp-idle-full">

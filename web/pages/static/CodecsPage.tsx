@@ -17,7 +17,15 @@ import { CHECK_BYTES } from "../../../src/card.ts";
 import { toLinkText } from "../../../src/transport.ts";
 import type { BudgetStep } from "../../../src/budget.ts";
 import { slugify, type Doc } from "../../site/docs.ts";
-import type { PersonaRow } from "./HomePage.tsx";
+import {
+  fmtSize,
+  makeSharedScale,
+  qrZoneFor,
+  ScaleLegendBar,
+  sharedScalePct,
+  type PersonaRow,
+  type SharedScale,
+} from "./HomePage.tsx";
 import type { SignedSampleCard } from "../../site/demo-issuer.ts";
 import {
   getMeasuredSamples,
@@ -336,68 +344,201 @@ interface UnifiedCodecItem {
   idAttr: string;
   name: string;
   title: string;
-  addressBadge: ReactNode;
+  isUniversal?: boolean;
+  addressBadgeText: string;
   addressCell: ReactNode;
   paradigm: string;
   fhirVersion: string;
   summary: string;
+  tier1Desc?: string;
   wasmBytes: number;
   sampleCount: number;
   minCard: number | null;
   maxCard: number | null;
   qrRange: string;
+  minRatio: number | null;
   maxRatio: number | null;
+  featuredCardBytes: number | null;
+  featuredFhirBytes: number | null;
+  featuredDeflateBytes: number | null;
+  featuredQrL: number | null;
+  featuredRatio: number | null;
+  featuredDetail: string;
   sha256: string;
   wasmHref: string;
   viewerHref: string;
 }
 
-function CodecTile({ item }: { item: UnifiedCodecItem }) {
+function Tier1BaselineCard({ item }: { item: UnifiedCodecItem }) {
+  const isFg = item.name === "fhir-generic";
+  const wasmLabel = item.wasmBytes === 0 ? "0 B (built-in)" : formatWasmSize(item.wasmBytes);
+  const qrBytesLabel =
+    item.minCard != null && item.maxCard != null
+      ? item.minCard === item.maxCard
+        ? `${num.format(item.minCard)} B`
+        : `${num.format(item.minCard)}–${num.format(item.maxCard)} B`
+      : "Verbatim";
+  const ratioLabel = !isFg
+    ? "1× pass-through"
+    : item.minRatio != null && item.maxRatio != null && item.minRatio !== item.maxRatio
+      ? `${num.format(item.minRatio)}×–${num.format(item.maxRatio)}×`
+      : item.maxRatio != null
+        ? `up to ${num.format(item.maxRatio)}×`
+        : "10×–27×";
+
   return (
-    <article className="card-tile" id={item.idAttr}>
-      <h3>
-        <a href={`${item.name}/`}>{item.title}</a> {item.addressBadge}
-      </h3>
-      <p className="note">
-        <code>{item.name}</code> · {item.paradigm} · {item.fhirVersion}
-      </p>
-      <p>{item.summary}</p>
-      <div className="tile-meta">
-        <span title={`${num.format(item.wasmBytes)} B`}>
-          <b>WASM:</b> {item.wasmBytes === 0 ? "built-in (0 B)" : formatWasmSize(item.wasmBytes)}
-        </span>
-        <span>
-          <b>Card:</b>{" "}
-          {item.minCard != null && item.maxCard != null
-            ? `${num.format(item.minCard)}–${num.format(item.maxCard)} B`
-            : "—"}
-        </span>
-        <span>
-          <b>Compression:</b> {item.maxRatio != null ? `up to ${num.format(item.maxRatio)}×` : "—"}
-        </span>
-        <span>
-          <b>SHA-256:</b> {item.sha256 ? <code>{item.sha256.slice(0, 12)}…</code> : "built-in"}
+    <article className={`tier1-card${isFg ? " is-universal" : ""}`} id={item.idAttr}>
+      <div className="tier1-card-top">
+        <h3>
+          <a href={`${item.name}/`}>{item.title}</a>
+        </h3>
+        <span className={`addr-badge ${isFg ? "addr-uni" : "addr-hash"}`}>
+          {item.addressBadgeText}
         </span>
       </div>
-      <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-        <a className="button small primary" href={item.viewerHref}>
-          Try in Viewer
-        </a>{" "}
-        <a className="button small" href={`${item.name}/`}>
-          Overview
-        </a>{" "}
-        <a className="button small" href={`${item.name}/format/`}>
-          Format
-        </a>
-        {item.wasmHref && (
-          <>
-            {" "}
-            <a className="button small" href={item.wasmHref} download={`${item.name}.wasm`}>
-              Download WASM
-            </a>
-          </>
+      <p className="tier1-desc">{item.tier1Desc ?? item.summary}</p>
+      <div className="tier1-specs">
+        <div className="tier1-spec" title={`${num.format(item.wasmBytes)} B`}>
+          <span className="tier1-spec-k">WASM:</span>
+          <span className="tier1-spec-v">{wasmLabel}</span>
+        </div>
+        <div className="tier1-spec">
+          <span className="tier1-spec-k">Typical QR:</span>
+          <span className="tier1-spec-v">{qrBytesLabel}</span>
+        </div>
+        <div className="tier1-spec">
+          <span className="tier1-spec-k">Ratio:</span>
+          <span className="tier1-spec-v">{ratioLabel}</span>
+        </div>
+      </div>
+      <div className="tier1-foot">
+        {isFg ? (
+          <a className="button small primary" href={item.viewerHref}>
+            Try in Viewer →
+          </a>
+        ) : (
+          <a className="tile-open" href={item.viewerHref}>
+            Try in Viewer →
+          </a>
         )}
+        <span className="tile-links">
+          <a className="tile-hub" href={`${item.name}/`}>
+            Overview
+          </a>
+          {" · "}
+          <a className="tile-hub" href={`${item.name}/format/`}>
+            Format
+          </a>
+          {item.wasmHref && (
+            <>
+              {" · "}
+              <a className="tile-hub" href={item.wasmHref} download={`${item.name}.wasm`}>
+                WASM
+              </a>
+            </>
+          )}
+        </span>
+      </div>
+    </article>
+  );
+}
+
+function DomainDensityTile({ item, scale }: { item: UnifiedCodecItem; scale: SharedScale }) {
+  const cardBytes = item.featuredCardBytes ?? item.minCard ?? 420;
+  const fhirBytes = item.featuredFhirBytes ?? cardBytes * (item.maxRatio ?? 25);
+  const deflateBytes = item.featuredDeflateBytes ?? Math.round(fhirBytes * 0.14);
+  const ratio = item.featuredRatio ?? item.maxRatio ?? Math.max(1, Math.round(fhirBytes / cardBytes));
+  const cardPct = sharedScalePct(cardBytes);
+  const deflatePct = sharedScalePct(deflateBytes);
+  const fhirPct = sharedScalePct(fhirBytes);
+  const spanLeft = Math.min(cardPct, fhirPct);
+  const spanWidth = Math.max(0.5, Math.abs(fhirPct - cardPct));
+  const zone = qrZoneFor(cardBytes, scale);
+  const chipText =
+    item.featuredQrL != null ? `${zone.label} · ${qrVersionText(item.featuredQrL, "L")}` : zone.label;
+
+  return (
+    <article className="qr-tile" id={item.idAttr}>
+      <div className="qr-tile-top">
+        <h3>
+          <a href={`${item.name}/`}>{item.title}</a>
+        </h3>
+        <span className="addr-badge addr-hash">{item.addressBadgeText}</span>
+      </div>
+      <p className="qr-tile-sub">
+        <code>{item.name}</code> · {item.featuredDetail}
       </p>
+      <div className="qr-tile-metrics">
+        <span className="metric-ratio">
+          <b>{num.format(ratio)}×</b> smaller
+        </span>
+        <span className="qr-ver-group">
+          <span className="mono metric-flow">
+            {fmtSize(fhirBytes)} → <b>{num.format(cardBytes)} B</b>
+          </span>
+          <span className={`zone-chip ${zone.cls}`}>{chipText}</span>
+        </span>
+      </div>
+      <div className="comp-meter" aria-hidden="true">
+        <div className="comp-track">
+          <div className="comp-zones">
+            <span className="comp-zone z-screen" style={{ left: 0, width: `${scale.screenPct.toFixed(2)}%` }} />
+            <span
+              className="comp-zone z-paper"
+              style={{
+                left: `${scale.screenPct.toFixed(2)}%`,
+                width: `${(scale.densePct - scale.screenPct).toFixed(2)}%`,
+              }}
+            />
+            <span
+              className="comp-zone z-qrmax"
+              style={{
+                left: `${scale.densePct.toFixed(2)}%`,
+                width: `${(scale.qrMaxPct - scale.densePct).toFixed(2)}%`,
+              }}
+            />
+          </div>
+          <i className="comp-ref ref-screen" style={{ left: `${scale.screenPct.toFixed(2)}%` }} />
+          <i className="comp-ref ref-paper" style={{ left: `${scale.densePct.toFixed(2)}%` }} />
+          <i className="comp-ref ref-qrmax" style={{ left: `${scale.qrMaxPct.toFixed(2)}%` }} />
+          <span
+            className="comp-span"
+            style={{ left: `${spanLeft.toFixed(2)}%`, width: `${spanWidth.toFixed(2)}%` }}
+          />
+          <i className="comp-fhir" style={{ left: `${fhirPct.toFixed(2)}%` }} />
+          <i className="comp-deflate" style={{ left: `${deflatePct.toFixed(2)}%` }} />
+          <i className="comp-card-dot" style={{ left: `${cardPct.toFixed(2)}%` }} />
+        </div>
+        <div className="comp-axis">
+          <span className="ax-lo">100 B</span>
+          <span className="ax-qr" style={{ left: `${scale.qrMaxPct.toFixed(2)}%` }}>
+            QR max
+          </span>
+          <span className="ax-hi">3 MB</span>
+        </div>
+      </div>
+      <div className="qr-tile-foot">
+        <a className="tile-open" href={item.viewerHref}>
+          Open in Viewer →
+        </a>
+        <span className="tile-links">
+          <a className="tile-hub" href={`${item.name}/`}>
+            Overview
+          </a>
+          {" · "}
+          <a className="tile-hub" href={`${item.name}/format/`}>
+            Format
+          </a>
+          {item.wasmHref && (
+            <>
+              {" · "}
+              <a className="tile-hub" href={item.wasmHref} download={`${item.name}.wasm`}>
+                WASM
+              </a>
+            </>
+          )}
+        </span>
+      </div>
     </article>
   );
 }
@@ -455,6 +596,14 @@ function CodecComparisonRow({ item }: { item: UnifiedCodecItem }) {
   );
 }
 
+const CODECS_FILTER_SCRIPT = `(function(){var bar=document.querySelector("[data-codec-filter-bar]");if(!bar)return;var btns=bar.querySelectorAll("[data-cat-filter]");var groups=document.querySelectorAll("[data-codec-group]");btns.forEach(function(btn){btn.addEventListener("click",function(e){var cat=btn.getAttribute("data-cat-filter");if(!cat||!groups.length)return;e.preventDefault();btns.forEach(function(b){var on=b===btn;b.classList.toggle("is-active",on);b.setAttribute("aria-pressed",on?"true":"false");});groups.forEach(function(g){g.hidden=cat!=="all"&&g.getAttribute("data-codec-group")!==cat;});});});})();`;
+
+const SHORT_GROUP_PILL: Record<string, string> = {
+  "summaries-directives": "Patient Summaries & Directives",
+  "logs-waveforms": "Longitudinal Logs & Waveforms",
+  "specialty-genomics": "Specialty & Genomics",
+};
+
 /** The platform Codec Directory & Registry (/codecs/). */
 export function codecsDirectoryPage(opts: {
   note: string;
@@ -476,6 +625,7 @@ export function codecsDirectoryPage(opts: {
   } = opts;
   void note;
   const measurements = loadMeasurements();
+  const sharedScale = makeSharedScale();
 
   const baselineOrder = (name: string): number =>
     name === "fhir-generic" ? 0 : name === "raw" ? 1 : 2;
@@ -497,9 +647,9 @@ export function codecsDirectoryPage(opts: {
       : undefined;
     const minCard = ms.length ? Math.min(...ms.map((s) => s.cardBytes)) : null;
     const maxCard = ms.length ? Math.max(...ms.map((s) => s.cardBytes)) : null;
-    const maxRatio = ms.length
-      ? Math.max(...ms.map((s) => Math.round(s.fhirBytes / s.cardBytes)))
-      : null;
+    const ratios = ms.map((s) => Math.round(s.fhirBytes / s.cardBytes));
+    const minRatio = ratios.length ? Math.min(...ratios) : null;
+    const maxRatio = ratios.length ? Math.max(...ratios) : null;
     return {
       idAttr: `codec-${c.id}`,
       name: c.name,
@@ -509,11 +659,8 @@ export function codecsDirectoryPage(opts: {
           : c.name === "fhir-generic"
             ? "Universal FHIR Bundle"
             : c.name,
-      addressBadge: (
-        <span className="tag">
-          Registry ID {c.id} · <code>{idHex}</code>{c.builtin ? " · built-in" : ""}
-        </span>
-      ),
+      isUniversal: c.name === "fhir-generic",
+      addressBadgeText: `${c.name} · Registry ID ${c.id}`,
       addressCell: (
         <>
           ID {c.id} (<code>{idHex}</code>){c.builtin ? " · built-in" : ""}
@@ -527,12 +674,26 @@ export function codecsDirectoryPage(opts: {
             : "Registered baseline",
       fhirVersion: manifest?.fhirVersion ?? "4.0.1",
       summary: c.summary,
+      tier1Desc:
+        c.name === "fhir-generic"
+          ? "Any FHIR R4–R6 Bundle with zero custom schema work — schema-driven columnarization and Pure-Spec dictionary compression."
+          : c.name === "raw"
+            ? "Carries arbitrary binary payloads or verbatim UTF-8 FHIR JSON directly under the SHC2 card envelope with zero WebAssembly download."
+            : c.summary,
       wasmBytes: c.bytes,
       sampleCount: ms.length,
       minCard,
       maxCard,
       qrRange: qrRangeText(ms),
+      minRatio,
       maxRatio,
+      featuredCardBytes: fgFeatured?.zstdDefaultCardBytes ?? minCard,
+      featuredFhirBytes: fgFeatured?.origJsonBytes ?? null,
+      featuredDeflateBytes: fgFeatured?.deflateOrigBytes ?? null,
+      featuredQrL: fgFeatured?.qrL ?? null,
+      featuredRatio: maxRatio,
+      featuredDetail:
+        c.name === "fhir-generic" ? "Any FHIR R4–R6 Bundle" : "0 B WASM · 1× verbatim pass-through",
       sha256: c.sha256,
       wasmHref: c.module ? `../${c.module}` : "",
       viewerHref: fgFeaturedSigned
@@ -546,9 +707,9 @@ export function codecsDirectoryPage(opts: {
   const clManifest = loadCodecManifest("cycle-log");
   const clMinCard = cycleLogRows.length ? Math.min(...cycleLogRows.map((r) => r.cardBytes)) : null;
   const clMaxCard = cycleLogRows.length ? Math.max(...cycleLogRows.map((r) => r.cardBytes)) : null;
-  const clMaxRatio = cycleLogRows.length
-    ? Math.max(...cycleLogRows.map((r) => Math.round(r.bundleBytes / r.cardBytes)))
-    : null;
+  const clRatios = cycleLogRows.map((r) => Math.round(r.bundleBytes / r.cardBytes));
+  const clMinRatio = clRatios.length ? Math.min(...clRatios) : null;
+  const clMaxRatio = clRatios.length ? Math.max(...clRatios) : null;
   const clFeatured = cycleLogRows.find((r) => r.name === "copper-iud") ?? cycleLogRows[0];
   const clFeaturedSigned = clFeatured ? signedSamples?.[`cycle-log/${clFeatured.name}`] : undefined;
 
@@ -557,11 +718,7 @@ export function codecsDirectoryPage(opts: {
       idAttr: "ext-cycle-log",
       name: "cycle-log",
       title: cycleLog.title,
-      addressBadge: (
-        <span className="tag">
-          Hash-addressed · <code>0x00</code>
-        </span>
-      ),
+      addressBadgeText: "sha256 · domain",
       addressCell: (
         <>
           <code>0x00</code> · sha256
@@ -575,7 +732,16 @@ export function codecsDirectoryPage(opts: {
       minCard: clMinCard,
       maxCard: clMaxCard,
       qrRange: qrRangeText(cycleLogRows),
+      minRatio: clMinRatio,
       maxRatio: clMaxRatio,
+      featuredCardBytes: clFeatured?.cardBytes ?? clMinCard,
+      featuredFhirBytes: clFeatured?.bundleBytes ?? null,
+      featuredDeflateBytes: clFeatured?.deflateBytes ?? null,
+      featuredQrL: clFeatured?.qrL ?? null,
+      featuredRatio: clFeatured ? Math.round(clFeatured.bundleBytes / clFeatured.cardBytes) : clMaxRatio,
+      featuredDetail: clFeatured
+        ? `${num.format(clFeatured.entries)} resources · bleeding, BBT, mucus`
+        : cycleLog.paradigm,
       sha256: cycleLog.sha256,
       wasmHref: `../${cycleLog.moduleBySha256}`,
       viewerHref: clFeatured
@@ -588,16 +754,14 @@ export function codecsDirectoryPage(opts: {
       const featuredSigned = signedSamples?.[`${ext.name}/${featured.name}`];
       const minCard = Math.min(...ext.samples.map((s) => s.cardBytes));
       const maxCard = Math.max(...ext.samples.map((s) => s.cardBytes));
-      const maxRatio = Math.max(...ext.samples.map((s) => Math.round(s.bundleBytes / s.cardBytes)));
+      const ratios = ext.samples.map((s) => Math.round(s.bundleBytes / s.cardBytes));
+      const minRatio = Math.min(...ratios);
+      const maxRatio = Math.max(...ratios);
       return {
         idAttr: `ext-${ext.name}`,
         name: ext.name,
         title: ext.title,
-        addressBadge: (
-          <span className="tag">
-            Hash-addressed · <code>0x00</code>
-          </span>
-        ),
+        addressBadgeText: "sha256 · domain",
         addressCell: (
           <>
             <code>0x00</code> · sha256
@@ -611,7 +775,14 @@ export function codecsDirectoryPage(opts: {
         minCard,
         maxCard,
         qrRange: qrRangeText(ext.samples),
+        minRatio,
         maxRatio,
+        featuredCardBytes: featured.cardBytes,
+        featuredFhirBytes: featured.bundleBytes,
+        featuredDeflateBytes: featured.deflateBytes,
+        featuredQrL: featured.qrL,
+        featuredRatio: Math.round(featured.bundleBytes / featured.cardBytes),
+        featuredDetail: `${num.format(featured.entries)} resources · ${ext.paradigm}`,
         sha256: ext.sha256,
         wasmHref: `../${ext.moduleBySha256}`,
         viewerHref: `../view/${toLinkText(featuredSigned?.cardRaw ?? featured.cardRaw, "#")}`,
@@ -633,49 +804,72 @@ export function codecsDirectoryPage(opts: {
     current: "codecs",
     root: "../",
     mainClass: "docpage",
+    bodyEndScript: CODECS_FILTER_SCRIPT,
     children: (
       <>
         <div className="pagehead">
-          <p className="eyebrow">SMART Health Cards Lab · Codec Directory</p>
+          <p className="eyebrow">Portable WebAssembly Decoders · Codec Directory</p>
           <h1>{PAGE_NAMES.codecs}</h1>
           <p className="lede">
-            Sandboxed WebAssembly codecs pack clinical records into scannable QR cards and decode
-            them back into standard FHIR Bundles. Start with universal <code>fhir-generic</code>{" "}
-            (registry ID 2) for any FHIR R4–R6 Bundle or built-in <code>raw</code> (registry ID 1)
-            for verbatim byte pass-through, or choose one of the {domainCount} clinical domain
-            codecs below when a record needs maximum QR density.
-          </p>
-          <p className="prose">
-            Registered baseline codecs are pinned in{" "}
+            Every card names either a 1-byte registered baseline codec pinned in{" "}
             <a href="../registry.json">
               <code>registry.json</code>
             </a>{" "}
-            (<a href="../spec/registry/">registry specification</a>), while domain codecs are
-            addressed directly by their 32-byte WebAssembly SHA-256 digest (
-            <code>0x00 || sha256</code>).
+            (<a href="../spec/registry/">registry spec</a>) or a 32-byte WebAssembly SHA-256 digest (
+            <code>0x00 || sha256</code>) that runs in an isolated, zero-network sandbox.
           </p>
         </div>
         {"\n"}
         <section id="directory">
-          <h2>Registered baseline codecs ({published.length})</h2>
-          <div className="card-grid">
+          <div className="tier-head">
+            <div className="tier-head-left">
+              <h2>Choose Your Codec Tier</h2>
+              <span className="tier-kicker">
+                Tier 1: Registered Baseline Codecs ({published.length})
+              </span>
+            </div>
+          </div>
+          <div className="card-grid card-grid-2">
             {registeredItems.map((item) => (
-              <CodecTile key={item.name} item={item} />
+              <Tier1BaselineCard key={item.name} item={item} />
             ))}
           </div>
         </section>
         {"\n"}
         <section id="hash-addressed">
-          <h2>Hash-addressed domain codecs ({domainCount})</h2>
-          <div className="prose">
-            <p>
-              All {domainCount} domain codecs — spanning patient summaries, longitudinal logs,
-              physiological waveforms, and specialty clinical passports — deploy without central
-              registry approval. Readers verify each module against the SHA-256 digest embedded in
-              the card (<code>0x00 || sha256</code>) before executing it inside an isolated,
-              zero-import WebAssembly sandbox.
-            </p>
+          <div className="tier-head">
+            <div className="tier-head-left">
+              <h2>Hash-addressed clinical domain codecs ({domainCount})</h2>
+              <span className="tier-kicker">Tier 2 · SHA-256 Sandbox</span>
+            </div>
+            <div
+              className="cat-pills"
+              data-codec-filter-bar
+              role="group"
+              aria-label="Filter clinical domain codecs by category"
+            >
+              <a
+                className="cat-pill is-active"
+                href="#hash-addressed"
+                data-cat-filter="all"
+                aria-pressed="true"
+              >
+                All {domainCount}
+              </a>
+              {CLINICAL_CODEC_GROUPS.map((g) => (
+                <a
+                  key={g.id}
+                  className="cat-pill"
+                  href={`#group-${g.id}`}
+                  data-cat-filter={g.id}
+                  aria-pressed="false"
+                >
+                  {SHORT_GROUP_PILL[g.id] ?? g.label}
+                </a>
+              ))}
+            </div>
           </div>
+          <ScaleLegendBar scale={sharedScale} />
           {CLINICAL_CODEC_GROUPS.map((group) => {
             const items = group.codecs
               .map((name) => domainByName.get(name))
@@ -685,25 +879,28 @@ export function codecsDirectoryPage(opts: {
               <div
                 key={group.id}
                 id={`group-${group.id}`}
+                data-codec-group={group.id}
                 className="codec-group"
                 style={{ marginTop: "var(--space-5)" }}
               >
-                <h3>
-                  {group.label} ({items.length})
-                </h3>
-                <p className="note">{group.description}</p>
-                <div className="card-grid">
+                <div className="codec-group-head">
+                  <h3>
+                    {group.label} ({items.length})
+                  </h3>
+                  <p className="note">{group.description}</p>
+                </div>
+                <div className="qr-grid">
                   {items.map((item) => (
-                    <CodecTile key={item.name} item={item} />
+                    <DomainDensityTile key={item.name} item={item} scale={sharedScale} />
                   ))}
                 </div>
               </div>
             );
           })}
           {ungroupedDomainItems.length > 0 && (
-            <div className="card-grid" style={{ marginTop: "var(--space-4)" }}>
+            <div className="qr-grid" style={{ marginTop: "var(--space-4)" }}>
               {ungroupedDomainItems.map((item) => (
-                <CodecTile key={item.name} item={item} />
+                <DomainDensityTile key={item.name} item={item} scale={sharedScale} />
               ))}
             </div>
           )}

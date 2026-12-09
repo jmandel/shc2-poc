@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { createViewerStore, normalizePasteToSource } from "./viewer-store.ts";
 import { UNSIGNED_AUTH } from "../core/viewer/auth-check.ts";
 import { resolveCardAlias } from "../core/viewer/aliases.ts";
-import { CardError, UnknownLink, type LoadedRecord } from "../core/viewer/load.ts";
+import { CardError, UnknownLink, type LoadedRecord, type LoadProgress } from "../core/viewer/load.ts";
+import { fetchVerifiedWasm, WasmModuleCache, type WasmLoadProgress } from "../../src/wasm-loader.ts";
+import { hex, sha256 } from "../../src/host.ts";
 import { buildComposeHandoff, extractBundleSafetyAlerts, isSubsettedBundle } from "../core/viewer/state.ts";
 
 const sampleBundle = {
@@ -163,5 +165,132 @@ describe("web/stores/viewer-store.ts (headless Zustand store)", () => {
 
     const cycleHandoff = buildComposeHandoff(store.getState().active!);
     expect(cycleHandoff.targetUrl).toBe("../compose/?from=view&codec=cycle-log&sample=copper-iud");
+  });
+
+  test("tracks live LoadProgress updates through loadSource and clears cleanly on ready or superseded loads", async () => {
+    const fakeRec: LoadedRecord = {
+      bundle: sampleBundle,
+      text: JSON.stringify(sampleBundle),
+      card: null,
+      envelope: null,
+      innerRawBody: null,
+      auth: UNSIGNED_AUTH,
+    };
+    const seen: (LoadProgress | null)[] = [];
+    let releaseFirst!: () => void;
+    let firstOnProgress: ((p: LoadProgress) => void) | undefined;
+
+    const store = createViewerStore({
+      loadRecordImpl: async (src, opts) => {
+        if (src.kind === "alias" && src.name === "slow") {
+          firstOnProgress = opts?.onProgress;
+          opts?.onProgress?.({
+            stage: "downloading-codec",
+            label: "Downloading ips-full codec",
+            detail: "3.86 MB of 7.72 MB (50%)",
+            codecName: "ips-full",
+            loadedBytes: 3_860_000,
+            totalBytes: 7_720_000,
+            percent: 46,
+          });
+          await new Promise<void>((r) => {
+            releaseFirst = r;
+          });
+          return fakeRec;
+        }
+        opts?.onProgress?.({
+          stage: "decoding",
+          label: "Decoding clinical record",
+          codecName: "cycle-log",
+          percent: 97,
+        });
+        return fakeRec;
+      },
+    });
+
+    const unsub = store.subscribe((s) => seen.push(s.progress));
+    const slowPromise = store.getState().loadSource({ kind: "alias", name: "slow" });
+    expect(store.getState().status).toBe("loading");
+    expect(store.getState().progress?.stage).toBe("downloading-codec");
+    expect(store.getState().progress?.percent).toBe(46);
+
+    // Supersede with a faster load; late progress from the stale first load must be ignored.
+    const fastPromise = store.getState().loadSource({ kind: "alias", name: "fast" });
+    await fastPromise;
+    expect(store.getState().status).toBe("ready");
+    expect(store.getState().progress).toBeNull();
+
+    firstOnProgress?.({
+      stage: "compiling-codec",
+      label: "Stale compile",
+      percent: 92,
+    });
+    expect(store.getState().progress).toBeNull();
+
+    releaseFirst();
+    await slowPromise;
+    unsub();
+    expect(seen.some((p) => p?.stage === "downloading-codec" && p.percent === 46)).toBe(true);
+    expect(seen.some((p) => p?.stage === "decoding" && p.percent === 97)).toBe(true);
+  });
+
+  test("fetchVerifiedWasm and WasmModuleCache emit real chunked byte progress and respect gzip expectedBytes", async () => {
+    const part1 = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+    const part2 = new Uint8Array(64).fill(0x00);
+    const full = new Uint8Array(part1.length + part2.length);
+    full.set(part1, 0);
+    full.set(part2, part1.length);
+    const digest = hex(await sha256(full));
+
+    const makeChunkedFetch = (headers: Record<string, string>) =>
+      (async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(part1);
+              controller.enqueue(part2);
+              controller.close();
+            },
+          }),
+          { status: 200, headers },
+        )) as unknown as typeof fetch;
+
+    const events: WasmLoadProgress[] = [];
+    const bytes = await fetchVerifiedWasm(
+      {
+        url: "https://example.org/codec.wasm",
+        sha256: digest,
+        expectedBytes: full.length,
+        auditMode: false,
+      },
+      makeChunkedFetch({ "content-encoding": "gzip", "content-length": "20" }),
+      (p) => events.push(p),
+    );
+    expect(bytes.length).toBe(full.length);
+    const downloads = events.filter((e) => e.phase === "downloading");
+    expect(downloads.some((e) => e.loadedBytes === part1.length && e.totalBytes === full.length)).toBe(true);
+    expect(downloads.some((e) => e.loadedBytes === full.length && e.totalBytes === full.length)).toBe(true);
+    expect(events[events.length - 1]).toEqual({
+      phase: "verifying",
+      loadedBytes: full.length,
+      totalBytes: full.length,
+      fromCache: false,
+    });
+
+    // Cache hit reports fromCache: true without pretending to download.
+    const cache = new WasmModuleCache();
+    await cache.getBytes(
+      { url: "https://example.org/codec.wasm", sha256: digest, auditMode: false },
+      makeChunkedFetch({ "content-length": String(full.length) }),
+    );
+    const cachedEvents: WasmLoadProgress[] = [];
+    await cache.getBytes(
+      { url: "https://example.org/codec.wasm", sha256: digest, auditMode: false },
+      makeChunkedFetch({ "content-length": String(full.length) }),
+      (p) => cachedEvents.push(p),
+    );
+    expect(cachedEvents).toEqual([
+      { phase: "verifying", loadedBytes: full.length, totalBytes: full.length, fromCache: true },
+    ]);
   });
 });
