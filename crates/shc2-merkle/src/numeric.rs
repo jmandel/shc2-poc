@@ -8,11 +8,14 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
-pub enum SeriesPredMode { Const = 0, Delta1 = 1, DampedD2 = 2, Ar2Lms = 3, ModalStride = 4, McolLinear = 5 }
+pub enum SeriesPredMode { Const = 0, Delta1 = 1, DampedD2 = 2, Ar2Lms = 3, ModalStride = 4, McolLinear = 5, EmaQ8 = 6 }
 
 impl SeriesPredMode {
     fn from_u32(v: u32) -> Self {
-        match v { 0 => Self::Const, 1 => Self::Delta1, 2 => Self::DampedD2, 3 => Self::Ar2Lms, 4 => Self::ModalStride, _ => Self::McolLinear }
+        match v {
+            0 => Self::Const, 1 => Self::Delta1, 2 => Self::DampedD2, 3 => Self::Ar2Lms,
+            4 => Self::ModalStride, 5 => Self::McolLinear, _ => Self::EmaQ8,
+        }
     }
 }
 
@@ -43,7 +46,7 @@ fn transform_series(
 ) -> Vec<i64> {
     let n = input.len();
     let mut out = Vec::with_capacity(n);
-    let (mut w0, mut w1) = (1024i64, 0i64);
+    let (mut w0, mut w1, mut ema_q8) = (1024i64, 0i64, 0i64);
     for i in 0..n {
         let vals = if encode { input } else { &out };
         let pred = match mode {
@@ -65,6 +68,7 @@ fn transform_series(
             },
             SeriesPredMode::ModalStride => if i == 0 { 0 } else { vals[i - 1] + stride },
             SeriesPredMode::McolLinear => mcol.map_or(0, |(sp, sb)| eval_mcol(sp, sb, i)),
+            SeriesPredMode::EmaQ8 => if i == 0 { 0 } else { (ema_q8 + 128) >> 8 },
         };
         let (val, err) = if encode { (input[i], input[i] - pred) } else { (pred + input[i], input[i]) };
         if mode == SeriesPredMode::Ar2Lms && i >= 2 {
@@ -73,6 +77,9 @@ fn transform_series(
             let step = err.clamp(-64, 64);
             w0 = (w0 + ((step * d1.signum()) >> 2)).clamp(-2048, 2048);
             w1 = (w1 + ((step * d2.signum()) >> 2)).clamp(-2048, 2048);
+        }
+        if mode == SeriesPredMode::EmaQ8 {
+            if i == 0 { ema_q8 = val << 8; } else { ema_q8 += ((val << 8) - ema_q8) >> 2; }
         }
         out.push(if encode { err } else { val });
     }
@@ -83,8 +90,8 @@ fn res_cost(res: &[i64]) -> u64 {
     res.iter().map(|&r| if r == 0 { 1 } else { 4 + (64 - (r.unsigned_abs() - 1).leading_zeros() as u64) }).sum()
 }
 
-/// Symmetric encode/decode of a 1D integer series selecting best of 6 unified predictors,
-/// using a dedicated small-int AdaptiveModel (`-15..=15`) when residuals are small, else a dedicated `IntModel`.
+/// Symmetric encode/decode of a 1D integer series selecting best of 7 unified predictors (incl. Q8 EMA),
+/// using tight `[lo..=hi]` `AdaptiveModel`, dry-run gated `[-15..=15]+escape`, or local `IntModel`.
 pub fn code_int_series(
     w: &mut Wire<'_, '_>,
     _im: &mut IntModel,
@@ -101,7 +108,7 @@ pub fn code_int_series(
         stride = counts.into_iter().max_by_key(|&(_, c)| c).map_or(0, |(d, _)| d);
         res = transform_series(vals, mode, 0, None, true);
         let mut best_cost = res_cost(&res);
-        for cand in [SeriesPredMode::Const, SeriesPredMode::DampedD2, SeriesPredMode::Ar2Lms, SeriesPredMode::ModalStride] {
+        for cand in [SeriesPredMode::Const, SeriesPredMode::DampedD2, SeriesPredMode::Ar2Lms, SeriesPredMode::ModalStride, SeriesPredMode::EmaQ8] {
             let r = transform_series(vals, cand, stride, None, true);
             let c = res_cost(&r) + if cand == SeriesPredMode::ModalStride { 16 } else { 0 };
             if c < best_cost { best_cost = c; mode = cand; res = r; }
@@ -115,12 +122,11 @@ pub fn code_int_series(
         }
     }
     let mut local_im = IntModel::new();
-    mode = SeriesPredMode::from_u32(w.uniform(mode as u32, 6));
+    mode = SeriesPredMode::from_u32(w.uniform(mode as u32, 7));
     if mode == SeriesPredMode::ModalStride { stride = w.int(&mut local_im, stride, 0); }
     if mode == SeriesPredMode::McolLinear { mcol_idx = w.uniform(mcol_idx as u32, mcol_specs.len().max(1) as u32) as usize; }
 
     let mut coded_res = Vec::with_capacity(len);
-    // Code v[0] via local_im, then check if all subsequent residuals fit in [-15..=15]
     let r0 = w.int(&mut local_im, if w.is_enc() { res[0] } else { 0 }, 0);
     coded_res.push(r0);
     if len > 1 {
@@ -141,8 +147,28 @@ pub fn code_int_series(
                 }
             }
         } else {
-            let small_cnt = if w.is_enc() { res[1..].iter().filter(|&&r| (-15..=15).contains(&r)).count() } else { 0 };
-            if w.bit(small_cnt * 2 >= (len - 1), 24000) {
+            // Exact dry-run comparison between [-15..=15]+escape AdaptiveModel(32) vs local IntModel
+            let use_esc_in = if w.is_enc() {
+                let mut e_esc = RangeEncoder::new();
+                {
+                    let mut sm = AdaptiveModel::uniform(32, 8);
+                    let mut lim = local_im.clone();
+                    let mut we = Wire::Enc(&mut e_esc);
+                    for &r in &res[1..] {
+                        if (-15..=15).contains(&r) { we.sym(&mut sm, (r + 15) as usize); }
+                        else { we.sym(&mut sm, 31); we.int(&mut lim, r, 1); }
+                    }
+                }
+                let mut e_im = RangeEncoder::new();
+                {
+                    let mut lim = local_im.clone();
+                    let mut wi = Wire::Enc(&mut e_im);
+                    let mut pnz = 0usize;
+                    for &r in &res[1..] { wi.int(&mut lim, r, pnz.min(3)); pnz = if r == 0 { 0 } else { (pnz + 1).min(3) }; }
+                }
+                e_esc.finish().len() < e_im.finish().len()
+            } else { false };
+            if w.bit(use_esc_in, 24000) {
                 let mut sm = AdaptiveModel::uniform(32, 8);
                 for i in 1..len {
                     let in_rng = w.is_enc() && (-15..=15).contains(&res[i]);
@@ -394,7 +420,7 @@ fn wrap_delta_1440(m: i32, r: i32) -> i32 {
     d
 }
 
-/// Shared cross-cohort calendar state (day-level time-of-day refs + sticky DST TZ).
+/// Shared cross-cohort calendar state (day-level time-of-day refs + sticky DST TZ + MTF TZ cache).
 #[derive(Clone, Debug, Default)]
 pub struct CalSharedState {
     pub base_day: Option<i32>,
@@ -404,12 +430,18 @@ pub struct CalSharedState {
     /// Already-decoded minute-of-day per `day_ord` for cross-cohort time-of-day prediction.
     pub day_refs: BTreeMap<i32, Vec<i32>>,
     pub last_tz: String,
+    pub seen_tz: Vec<String>,
     pub tz_m: BitModel,
+    pub tz_seen_m: BitModel,
 }
 
 impl CalSharedState {
     pub fn new() -> Self {
-        Self { tz_m: BitModel::from_p0(4000, 32), ..Default::default() }
+        Self {
+            tz_m: BitModel::from_p0(4000, 32),
+            tz_seen_m: BitModel::from_p0(16000, 32),
+            ..Default::default()
+        }
     }
 }
 
@@ -458,7 +490,6 @@ fn code_cal_days_bitmap(
             if k.len() == 2 {
                 let idx = (usize::from(k.as_bytes()[0] == b'1') << 1) | usize::from(k.as_bytes()[1] == b'1');
                 kt[idx] = BitModel::from_counts(c0, c1);
-                // When conditioned on another cohort, start cond=true contexts neutral so they adapt quickly
                 kt[idx + 4] = if cond_cohort.is_some() { BitModel::from_counts(2, 2) } else { kt[idx] };
             }
         }
@@ -583,6 +614,7 @@ pub fn code_calendar_grid(
         let mut slot_ema: BTreeMap<usize, i32> = BTreeMap::new();
         let mut tod_im = IntModel::new();
         let mut ref_hit_m = BitModel::from_p0(24000, 32);
+        let mut near_ref_m = BitModel::from_p0(48000, 32);
         let mut sec_zero_m = BitModel::from_p0(8000, 32);
         let (mut cur_day, mut slot_idx) = (i32::MIN, 0usize);
         for p in dates.iter_mut() {
@@ -590,8 +622,9 @@ pub fn code_calendar_grid(
             p.has_time = if all_time { true } else { w.bit(p.has_time, 32768) };
             if !p.has_time { continue; }
 
-            // Cross-cohort `day_refs[d]` prediction first (1 bit when another cohort logged the exact same time on day d!)
+            // Cross-cohort `day_refs[d]` exact-minute hit OR near-ref residual prediction
             let mut coded_via_ref = false;
+            let mut near_pred: Option<i32> = None;
             if let Some(refs) = cal.day_refs.get(&p.day_ord) {
                 if !refs.is_empty() {
                     let exact_pos = if w.is_enc() { refs.iter().position(|&m| m == p.minute_of_day as i32) } else { None };
@@ -599,17 +632,34 @@ pub fn code_calendar_grid(
                         let idx = w.uniform(exact_pos.unwrap_or(0) as u32, refs.len() as u32) as usize;
                         p.minute_of_day = refs[idx] as u16;
                         coded_via_ref = true;
+                    } else {
+                        let slot_pred = slot_ema.get(&slot_idx).copied().unwrap_or(480);
+                        let best_ref = if w.is_enc() {
+                            refs.iter().enumerate()
+                                .min_by_key(|&(_, &rm)| wrap_delta_1440(p.minute_of_day as i32, rm).abs())
+                                .filter(|&(_, &rm)| {
+                                    let dr = wrap_delta_1440(p.minute_of_day as i32, rm).abs();
+                                    let ds = wrap_delta_1440(p.minute_of_day as i32, slot_pred).abs();
+                                    dr <= 30 && dr * 2 < ds
+                                }).map(|(i, _)| i)
+                        } else { None };
+                        if w.bm(&mut near_ref_m, best_ref.is_some()) {
+                            let idx = w.uniform(best_ref.unwrap_or(0) as u32, refs.len() as u32) as usize;
+                            near_pred = Some(refs[idx]);
+                        }
                     }
                 }
             }
             if !coded_via_ref {
-                let pred_m = slot_ema.get(&slot_idx).copied().unwrap_or(480);
+                let pred_m = near_pred.unwrap_or_else(|| slot_ema.get(&slot_idx).copied().unwrap_or(480));
                 let delta = w.int(&mut tod_im, wrap_delta_1440(p.minute_of_day as i32, pred_m) as i64, slot_idx.min(3)) as i32;
                 p.minute_of_day = (pred_m + delta).rem_euclid(1440) as u16;
-                if !slot_ema.contains_key(&slot_idx) {
-                    slot_ema.insert(slot_idx, p.minute_of_day as i32);
-                } else if delta.abs() <= 180 {
-                    slot_ema.insert(slot_idx, (pred_m + delta / 4).rem_euclid(1440));
+                if near_pred.is_none() {
+                    if !slot_ema.contains_key(&slot_idx) {
+                        slot_ema.insert(slot_idx, p.minute_of_day as i32);
+                    } else if delta.abs() <= 180 {
+                        slot_ema.insert(slot_idx, (pred_m + delta / 4).rem_euclid(1440));
+                    }
                 }
                 let refs = cal.day_refs.entry(p.day_ord).or_default();
                 if !refs.contains(&(p.minute_of_day as i32)) && refs.len() < 8 { refs.push(p.minute_of_day as i32); }
@@ -626,8 +676,22 @@ pub fn code_calendar_grid(
                 }
             }
             if any_frac && w.bit(!p.frac.is_empty(), 32768) { code_str(w, &mut p.frac); }
-            if w.bm(&mut cal.tz_m, p.tz == cal.last_tz) { p.tz = cal.last_tz.clone(); }
-            else { code_str(w, &mut p.tz); cal.last_tz = p.tz.clone(); }
+            if w.bm(&mut cal.tz_m, p.tz == cal.last_tz) {
+                p.tz = cal.last_tz.clone();
+            } else {
+                let spos = if w.is_enc() { cal.seen_tz.iter().position(|z| z == &p.tz) } else { None };
+                if !cal.seen_tz.is_empty() && w.bm(&mut cal.tz_seen_m, spos.is_some()) {
+                    let idx = w.uniform(spos.unwrap_or(0) as u32, cal.seen_tz.len() as u32) as usize;
+                    let tz = cal.seen_tz.remove(idx);
+                    cal.seen_tz.insert(0, tz.clone());
+                    p.tz = tz;
+                } else {
+                    code_str(w, &mut p.tz);
+                    if cal.seen_tz.len() >= 16 { cal.seen_tz.pop(); }
+                    cal.seen_tz.insert(0, p.tz.clone());
+                }
+                cal.last_tz = p.tz.clone();
+            }
         }
     }
     (d_min, active)
@@ -652,8 +716,10 @@ pub fn code_daily_set_row_fixed_k(w: &mut Wire<'_, '_>, row: &mut Vec<bool>, n: 
             if !w.is_enc() { for s in &mut row[i..] { *s = true; } }
             break;
         }
-        let base_p1 = (rem_need as u64 * 65536) / (rem_slots as u64);
-        let p1 = ((base_p1 * 3 + (65536 - slot_models[i].p0() as u64)) / 4).clamp(1, 65535);
+        let w_i = (65536u64 - slot_models[i].p0() as u64).clamp(1, 65535);
+        let num = (rem_need as u64) * w_i;
+        let den = num + ((rem_slots - rem_need) as u64) * (65536 - w_i);
+        let p1 = ((num * 65536) / den.max(1)).clamp(1, 65535);
         let bit = w.bit(row[i], (65536 - p1).clamp(1, 65535) as u16);
         slot_models[i].update(bit);
         row[i] = bit;

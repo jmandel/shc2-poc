@@ -1147,8 +1147,7 @@ impl<'a> State<'a> {
             if let Some(sids) = elide_sub_ids { sids.clear(); sids.push(0); }
             return self.code_typed_obj(w, &mut objs[0], tidx);
         }
-        let has_code = self.resolved.schema.obj.types[tidx].elements.iter()
-            .any(|e| e.name == "code" && e.types.first().map(String::as_str) == Some("CodeableConcept"));
+        let has_code = primary_cc_elem(&self.resolved.schema, tidx).is_some();
         let sub_in = has_code && should_subgroup(&self.resolved.schema, tidx, objs);
         if has_code && m >= 4 && w.bit(sub_in, 32768) {
             let mut korder = Vec::new();
@@ -1259,7 +1258,7 @@ impl<'a> State<'a> {
                     let jn = elem_jname(elem, ctis[0]);
                     for &i in &pres_is { objs[i].insert(jn.clone(), vals[0].clone()); }
                 }
-                if elem.name == "code" && !w.is_enc() { owned_ckey = objs.first().map(primary_code_key); }
+                if matches!(elem.name.as_str(), "code" | "medication" | "vaccineCode") && !w.is_enc() { owned_ckey = objs.first().map(primary_code_key); }
                 continue;
             }
 
@@ -1466,7 +1465,7 @@ impl<'a> State<'a> {
             }
             if !w.is_enc() {
                 for ((&i, v), &ti) in pres_is.iter().zip(vals).zip(&ctis) { objs[i].insert(elem_jname(elem, ti), v); }
-                if elem.name == "code" { owned_ckey = objs.first().map(primary_code_key); }
+                if matches!(elem.name.as_str(), "code" | "medication" | "vaccineCode") { owned_ckey = objs.first().map(primary_code_key); }
             }
         }
 
@@ -2083,18 +2082,25 @@ fn elem_jname(elem: &FhirElemDef, ti: usize) -> String {
     else { elem.name.clone() }
 }
 
+fn primary_cc_elem(schema: &CompiledSchema, tidx: usize) -> Option<&FhirElemDef> {
+    schema.obj.types[tidx].elements.iter().find(|e| {
+        matches!(e.name.as_str(), "code" | "medication" | "vaccineCode")
+            && e.types.iter().any(|t| t == "CodeableConcept")
+    })
+}
+
 fn primary_code_key(obj: &Map<String, Value>) -> String {
-    obj.get("code").and_then(|c| c.get("coding")).and_then(Value::as_array).and_then(|a| a.first())
+    let cc = obj.get("code")
+        .or_else(|| obj.get("medicationCodeableConcept"))
+        .or_else(|| obj.get("vaccineCode"));
+    cc.and_then(|c| c.get("coding")).and_then(Value::as_array).and_then(|a| a.first())
         .map(|c0| format!("{}|{}", c0.get("system").and_then(Value::as_str).unwrap_or(""), c0.get("code").and_then(Value::as_str).unwrap_or("")))
         .unwrap_or_default()
 }
 
 fn should_subgroup(schema: &CompiledSchema, tidx: usize, objs: &[Map<String, Value>]) -> bool {
     let m = objs.len();
-    if m < 4 { return false; }
-    let has_code = schema.obj.types[tidx].elements.iter()
-        .any(|e| e.name == "code" && e.types.first().map(String::as_str) == Some("CodeableConcept"));
-    if !has_code { return false; }
+    if m < 4 || primary_cc_elem(schema, tidx).is_none() { return false; }
     let ks: BTreeSet<String> = objs.iter().map(primary_code_key).collect();
     ks.len() >= 2 && ks.len() * 2 <= m
 }

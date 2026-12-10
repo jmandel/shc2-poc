@@ -255,20 +255,21 @@ Decoder tests `code.wrapping_sub(low) < mid` -> bit `0`, else bit `1`.
 ## 6. Unified Numeric, Calendar-Grid & Spatial Predictors (`numeric.rs`)
 
 All numeric sequences emit residuals into `range.rs` (`IntModel` or tight bounded-range `AdaptiveModel` when residuals span `<= 30`):
-1. **1D Numeric Series Predictors** (mode chosen per series, coded as uniform `0..6`):
+1. **1D Numeric Series Predictors** (mode chosen per series, coded as uniform `0..7`):
    - `0 = Const`: `pred = v[0]`
    - `1 = Delta1`: `pred = v[i-1]`
    - `2 = DampedD2`: `pred = v[i-1] + ((v[i-1] - v[i-2]) * 3) / 4` (trunc-zero)
    - `3 = Ar2Lms`: integer 2-tap LMS predictor (`w0, w1` scaled by 1024, shifted update)
    - `4 = ModalStride`: `pred = v[i-1] + modal_delta`
    - `5 = McolLinear`: linear combination of previously encoded sibling columns defined by `prior.series_predictors`
-   - Residuals after `v[0]` use a tight `[lo..=hi]` `AdaptiveModel(span)` when `hi - lo <= 30`, else an escape-enabled `AdaptiveModel(32)` (`-15..=15` + escape to local `IntModel`) when `>= 50%` fit in `[-15..=15]`, else local `IntModel`.
+   - `6 = EmaQ8`: mean-reverting Q8 exponential moving average (`pred = (ema_q8 + 128) >> 8`, `ema_q8 += ((val << 8) - ema_q8) >> 2`)
+   - Residuals after `v[0]` use a tight `[lo..=hi]` `AdaptiveModel(span)` when `hi - lo <= 30`, else a dry-run exact byte-cost gate between escape-enabled `AdaptiveModel(32)` (`-15..=15` + escape to local `IntModel`) vs local `IntModel`.
 2. **Calendar-Grid Sparse-Date Bitmaps**:
    - Dry-run exact byte-cost gate selects between KT active-day bitmap vs monotonic day-delta coding (`code_cal_days_deltas`) relative to shared `CalSharedState.base_day`.
-   - Active-day bitmap supports a generic disjoint-cohort skip (referencing any earlier disjoint cohort in `CalSharedState.active_history`) and 2-level KT context `(prev_day, periodic_lag_window_hit, cond_cohort_hit)` seeded from `prior.calendar_grid` (starting `cond_hit = true` contexts neutral `[2, 2]` when conditioned).
+   - Active-day bitmap supports a generic disjoint-cohort skip (referencing any earlier disjoint cohort in `CalSharedState.active_history`) and 8-context KT `(cond_hit, lag_hit, prev_day)` seeded from `prior.calendar_grid` (starting `cond_hit = true` contexts neutral `[2, 2]` when conditioned).
    - Multi-entry days code `extra_count` via 1-bit `all_same_extra`, compact `AdaptiveModel(max_ex + 1)` (`max_ex <= 15`), or `IntModel`.
-   - Time-of-day predicts from cross-cohort `CalSharedState.day_refs[day_ord]` exact-minute hits first, then per-slot circular-EMA (`wrap_delta_1440`, guarded against `|delta| > 180` outliers) into a dedicated `tod_im: IntModel`, with `all_sec_zero` / `all_has_sec` / `sec_zero_m` fast-paths and sticky cross-cohort DST timezone (`CalSharedState.last_tz`).
-   - Daily Set Matrix (`daily_set_mode`) reorders date-like elements first when keyed by `tname`, topologically orders `uniq[0..K]` (`2 <= K <= 32`) via Kahn's algorithm so each active day's entries are strictly increasing, dry-run gates against column-dict cost, and codes each active day's known-cardinality subset via `code_daily_set_row_fixed_k` (`rem_need, rem_slots` Bayes blend).
+   - Time-of-day predicts from cross-cohort `CalSharedState.day_refs[day_ord]` exact-minute hits or near-reference (`<= 30 min`) residual first, then per-slot circular-EMA (`wrap_delta_1440`, guarded against `|delta| > 180` outliers) into a dedicated `tod_im: IntModel`, with `all_sec_zero` / `all_has_sec` / `sec_zero_m` fast-paths and sticky cross-cohort DST timezone + 16-entry `CalSharedState.seen_tz` MTF cache.
+   - Daily Set Matrix (`daily_set_mode`) reorders date-like elements first when keyed by `tname`, topologically orders `uniq[0..K]` (`2 <= K <= 32`) via Kahn's algorithm so each active day's entries are strictly increasing, dry-run gates against column-dict cost, and codes each active day's known-cardinality subset via `code_daily_set_row_fixed_k` using exact Bayes odds conditioning `p1 = (rem_need * w_i) / (rem_need * w_i + (rem_slots - rem_need) * (1 - w_i))`.
 3. **Spatial Neighbor-Predictor Walk** (for `keySpace` matrices):
    - Integer matrices (`code_spatial_int_matrix`) check a 1-bit `all_const` fast-path, then walk cells in `order_perm` with resets at `reset_indices`, predicting each cell from already-decoded `neighbors` (or previous cell) into a tight `[lo..=hi]` `AdaptiveModel(span)` (`span <= 31`) or local `IntModel`.
    - Boolean matrices (`code_spatial_bool_matrix`) check a 1-bit `all_false` fast-path, then code each cell with KT context conditioned on `(prev_bit, paired_int_matrix[cell] >= threshold)`.
