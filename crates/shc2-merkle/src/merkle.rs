@@ -1,13 +1,20 @@
 //! Content-addressed SHA-256 Merkle Object Store (`MKV1`), flat `ManifestObj`, `PriorObj`, `TableObj`,
 //! single-hop resolution, and unified pure-Rust Brotli helpers.
 
-use crate::cbor::{cbor_to_json, decode_canonical, decode_cbor, encode_canonical, json_to_cbor, to_cbor_bytes, CborVal};
+use crate::cbor::{cbor_to_json, decode_canonical, decode_cbor, CborVal};
+#[cfg(feature = "encode")]
+use crate::cbor::{encode_canonical, json_to_cbor, to_cbor_bytes};
 use crate::schema::{CompiledSchema, SchemaObj};
 use crate::view::{ViewObj, ViewProfile};
-use crate::vocab::{decode_ordinal_list, encode_ordinal_list, CompiledVocab, VocabObj};
+#[cfg(feature = "encode")]
+use crate::vocab::encode_ordinal_list;
+use crate::vocab::{decode_ordinal_list, CompiledVocab, VocabObj};
 use crate::{Error, Result};
+#[cfg(feature = "encode")]
 use brotli::enc::{BrotliAlloc, BrotliCompressCustomIoCustomDict, BrotliEncoderParams};
-use brotli::{Allocator, BrotliDecompressStream, BrotliResult, BrotliState, CustomRead, CustomWrite, SliceWrapper, SliceWrapperMut};
+#[cfg(feature = "encode")]
+use brotli::{CustomRead, CustomWrite};
+use brotli_decompressor::{Allocator, BrotliDecompressStream, BrotliResult, BrotliState, SliceWrapper, SliceWrapperMut};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -116,6 +123,7 @@ pub struct PriorObj {
 }
 
 impl PriorObj {
+    #[cfg(feature = "encode")]
     pub fn to_canonical_cbor(&self) -> Result<Vec<u8>> {
         let mut clone_no_ho = self.clone();
         clone_no_ho.hot_ordinals.clear();
@@ -270,12 +278,19 @@ impl MerkleStore {
     }
 
     pub fn object_size(&mut self, hash: &Sha256Hash) -> Result<usize> { Ok(self.get_raw(hash)?.len()) }
+    #[cfg(feature = "encode")]
     pub fn put_manifest(&mut self, obj: &ManifestObj) -> Result<Sha256Hash> { self.put_env(ObjectKind::Manifest, &encode_canonical(obj)?) }
+    #[cfg(feature = "encode")]
     pub fn put_schema(&mut self, obj: &SchemaObj) -> Result<Sha256Hash> { self.put_env(ObjectKind::Schema, &encode_canonical(obj)?) }
+    #[cfg(feature = "encode")]
     pub fn put_vocab(&mut self, obj: &VocabObj) -> Result<Sha256Hash> { self.put_env(ObjectKind::Vocab, &obj.to_canonical_cbor()?) }
+    #[cfg(feature = "encode")]
     pub fn put_prior(&mut self, obj: &PriorObj) -> Result<Sha256Hash> { self.put_env(ObjectKind::Prior, &obj.to_canonical_cbor()?) }
+    #[cfg(feature = "encode")]
     pub fn put_table(&mut self, obj: &TableObj) -> Result<Sha256Hash> { self.put_env(ObjectKind::Table, &encode_canonical(obj)?) }
+    #[cfg(feature = "encode")]
     pub fn put_view(&mut self, obj: &ViewObj) -> Result<Sha256Hash> { self.put_env(ObjectKind::View, &encode_canonical(obj)?) }
+    #[cfg(feature = "encode")]
     pub fn put_dict(&mut self, bytes: &[u8]) -> Result<Sha256Hash> { self.put_env(ObjectKind::Dict, bytes) }
 
     pub fn get_manifest(&mut self, h: &Sha256Hash) -> Result<ManifestObj> { decode_canonical(&self.get_env(h, ObjectKind::Manifest)?) }
@@ -286,6 +301,7 @@ impl MerkleStore {
     pub fn get_view(&mut self, h: &Sha256Hash) -> Result<ViewObj> { decode_canonical(&self.get_env(h, ObjectKind::View)?) }
     pub fn get_dict(&mut self, h: &Sha256Hash) -> Result<Vec<u8>> { self.get_env(h, ObjectKind::Dict) }
 
+    #[cfg(feature = "encode")]
     fn put_env(&mut self, kind: ObjectKind, payload: &[u8]) -> Result<Sha256Hash> {
         let comp = brotli_compress(payload, &[], if payload.len() <= 256 * 1024 { 9 } else { 5 })?;
         let (flag, body) = if comp.len() < payload.len() { (ENCODING_BROTLI, comp) } else { (ENCODING_RAW, payload.to_vec()) };
@@ -399,8 +415,11 @@ impl<T: Default + Clone> Allocator<T> for VecAlloc {
     fn alloc_cell(&mut self, len: usize) -> VecMem<T> { VecMem(vec![T::default(); len]) }
     fn free_cell(&mut self, mut d: VecMem<T>) { d.0.clear(); }
 }
+#[cfg(feature = "encode")]
 impl BrotliAlloc for VecAlloc {}
+#[cfg(feature = "encode")]
 struct SliceR<'a>(&'a [u8], usize);
+#[cfg(feature = "encode")]
 impl<'a> CustomRead<Error> for SliceR<'a> {
     fn read(&mut self, buf: &mut [u8]) -> std::result::Result<usize, Error> {
         let n = (self.0.len() - self.1).min(buf.len());
@@ -409,7 +428,9 @@ impl<'a> CustomRead<Error> for SliceR<'a> {
         Ok(n)
     }
 }
+#[cfg(feature = "encode")]
 struct VecW(Vec<u8>);
+#[cfg(feature = "encode")]
 impl CustomWrite<Error> for VecW {
     fn write(&mut self, buf: &[u8]) -> std::result::Result<usize, Error> { self.0.extend_from_slice(buf); Ok(buf.len()) }
     fn flush(&mut self) -> std::result::Result<(), Error> { Ok(()) }
@@ -420,6 +441,7 @@ fn cap_dict(dict: &[u8]) -> &[u8] {
     if dict.len() > lim { &dict[dict.len() - lim..] } else { dict }
 }
 
+#[cfg(feature = "encode")]
 pub fn brotli_compress(raw: &[u8], dict: &[u8], quality: i32) -> Result<Vec<u8>> {
     let mut params = BrotliEncoderParams::default();
     params.quality = quality.clamp(1, 11);

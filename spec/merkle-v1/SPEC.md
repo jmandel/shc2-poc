@@ -9,11 +9,12 @@
 
 1. **One Fixed Domain-Agnostic Engine**: A single small, deterministic codec (`shc2-merkle`) decodes any FHIR bundle using only content-addressed pure-data objects resolved from a SHA-256 manifest digest. The engine contains **zero domain-specific branches, clinical constants, or IG URLs**.
 2. **100% Lossless Round-Trip by Construction**: Every projection, dictionary lookup, table rule, numeric predictor, or declarative view is backed by a lossless residual or `structural_diff` / `apply_patch` fallback. Unknown resource types, unknown elements, arbitrary JSON types, and non-conforming extensions round-trip identically.
-3. **One Range Coder + One Byte Compressor**:
+3. **One Range Coder + One Byte Compressor (Asymmetric Decoder-Only Profile)**:
    - **Entropy coder**: One 32-bit carryless range coder (`RangeEncoder` / `RangeDecoder`) with hierarchical Krichevsky-Trofimov (`HierKt`), seeded adaptive categorical models (`AdaptiveModel`), and unified integer residual models (`IntModel`).
    - **Byte compressor**: Pure-Rust Brotli (RFC 7932) with optional preset dictionary (`DictObj`) and optional Pass-2 dynamic dictionary constructed from already-decoded fields.
+   - **Asymmetric Decoder Profile**: The wire format and decoder semantics are normative; encoder search heuristics (`view_strip`, `structural_diff`, predictor dry-run gates, Brotli encoder tables) are informative and optional (`encode` feature). A decoder-only build requires only `brotli-decompressor` + `RangeDecoder` + `view_reconstruct` + `apply_patch`.
 4. **Canonical Content Addressing**: Every external knowledge object (schema, manifest, terminology vocab, statistical prior, relational table, declarative view, preset dict) is encoded in a deterministic binary envelope and addressed by `SHA-256(raw_object_bytes)`.
-5. **Non-Turing-Complete Views**: Declarative `view` objects use a fixed, bounded, forward-only `O(N)` pure-integer expression DAG with no loops, no recursion, and no floating-point nondeterminism.
+5. **Pure Static Declarative Views (ZERO Expression Language in v1)**: Declarative `view` objects contain **no expression language, no DAG interpreter, no loops, and no Turing-complete constructs** — only finite static lookup tables, typed indexed column projections (`indexedTables`), template substitution, and `structural_diff` / `apply_patch`.
 
 ---
 
@@ -146,26 +147,28 @@ Removing, altering, or ignoring a `prior` object **NEVER** changes decoded JSON 
 - `tables`: map `table_name -> { key_str -> JSON value (row object or scalar) }`.
 - `table_rules`: list of bijective substitution rules (`id`, `target_type` e.g. `"CodeableConcept"` / `"Coding"`, `table`, `key_order`, `template` with `{{field}}` interpolation). When active (`A3`/`A4`), matching FHIR objects encode as a 1-bit hit + table row index in `sArith`.
 
-### 3.6 `view` (`kind = 6`, Bounded Non-Turing-Complete `O(N)` Projection)
+### 3.6 `view` (`kind = 6`, Pure Static Declarative Projection — Zero Expression Language)
 
-A `ViewObj` contains `profiles: Vec<ViewProfile>`. At encode time, the engine selects the first matching profile (or none), emits its 1-based index (or `0` for none) in `sArith`, runs `view_strip`, and at decode time runs the exact inverse `view_reconstruct`.
+A `ViewObj` contains `profiles: Vec<ViewProfile>`. At encode time (informative), the encoder selects the first matching profile (or none), emits its 1-based index (or `0` for none) in `sArith`, and runs `view_strip`. At decode time (normative), the decoder reads the profile index and runs the deterministic inverse `view_reconstruct`.
 
-Each `ViewProfile` supports:
+Each `ViewProfile` supports only pure static declarative primitives (zero expression language or DAG evaluator):
 - `id`: profile identifier.
 - `match_rule`: match by `bundle_profile`, `any_entry_profile`, `any_entry_code`, or `always`.
 - `roles`: named resource roles (`patient`, `composition`, `device`, etc.) with `resource_type` and `default_ref`.
 - `entry_sort`: canonical deterministic entry sorting (`rt_buckets`, `date_paths`, `rank_table`, `date_prefix_len`, `code_tie_table`, `numeric_code_systems`, `time_before_code_types`). Small bundles (`<= 32` entries) may store an explicit `entry_perm`; larger bundles use lossless Canonical Order Elision (`order_mode` 1..6) verified via `canon_eq` in `engine.rs`. When `view_strip` strips entries from a `resource:0..N-1` bundle with empty `entry_perm`, it sets `renumbered_full_urls = true`, renumbers remaining entries to `resource:0..M-1` for compact coding, and restores `resource:0..N-1` on `view_reconstruct`.
-- `key_spaces`: dense indexed vector/matrix projections (`dense_enum`, `dense_matrix`, `sparse_mask`) over a finite key table (`keys`, `shared_fields`, `cohorts`) feeding directly into `numeric.rs` neighbor predictors + deduplicated typed-FHIR / `structural_diff` patches. In `dense_matrix`, optional `col_present` bits are coded only for present keys (with an `all_true` fast-path) and `scalars` are coded directly in `sArith`.
-- `derived_views`: bounded `O(N)` pure-integer expression DAG predicting derived resources or fields + typed-FHIR / `structural_diff` patch.
+- `indexedTables` (`IndexedTableDef`): ONE unified indexed table/matrix projection over a finite ordered key list (`table`, `keys`, `sharedFields`, `layers: Vec<IndexedLayerDef>`). Each `IndexedLayerDef` specifies `selector`, `keyExtract`, `sparse: bool` (false = dense key-presence bitmap over `keys`, true = sparse `(key_idx, col values)` rows), `sites: usize` (number of sites per key for matrix columns), `template`, and `columns: Vec<TableColDef>`, where each column has one of 5 uniform kinds:
+  - `"enum"`: finite categorical value per row (from `values` or `table` keys, optional `defaultValue`), binding `{{name}}`, `{{name}_code}`, and `{{name}_row}`.
+  - `"int_matrix"`: `keys.len() × sites` integer matrix (`siteCodes`, `componentCode`, `scale`, `optional`) coded via `code_spatial_int_matrix` (using optional `neighbor_predictor`), binding `sites[s][name]` and `{{name}_{s}}`.
+  - `"bool_matrix"`: `keys.len() × sites` boolean matrix (`siteCodes`, `componentCode`, `optional`) coded via `code_spatial_bool_matrix` (optionally conditioned on a paired `int_matrix` via `cond_col_ge`), binding `sites[s][name]` and `{{name}_{s}}`.
+  - `"int_scalar"`: one integer scalar per present key (`path`, `scale`) coded via `IntModel` in `sArith`, binding `scalars[name]`.
+  - `"bit_mask"`: bitmask of `bits <= 64` flags per present key (`path`, `table`, `values`, optional `defaultValue`), binding `{{name}}`, `{{name}_rows}`, and `{{name}_text}`.
+  Every reconstructed entry is backed by a deduplicated typed-FHIR or `structural_diff` patch.
 - `companion_views`: per-entry table-driven derived companion resources joined by a path (`mode = 0` all `ti = si + 1`, `mode = 1` all `ti = si - 1`, `mode = 2` explicit delta-coded pairs).
 - `section_templates`: deterministic Composition section scaffolding & narrative generation (coded as compact 4-bit `section_flags` in `sArith`).
 - `bundle_defaults` & `resource_rules`: declarative default `meta.profile`, `id` patterns, role/relative references, copied sibling/role fields, table lookups, and array slice defaults. Per-entry `rule_field_masks` are applied when `entries.len() <= 64` or rules strip `meta`/`id` (otherwise cohort `all_equal` elides constant fields in 1 bit). Plain-object `bundle_default_diffs` and indexed patches without `$set`/`$d`/`$arr` sentinels are coded via schema `code_typed_obj` in `sArith` (keeping `sRaw` empty in the common case).
 
-**Bounded DAG Operations** (18 pure-integer / table / template ops — zero loops, zero recursion, zero floats):
-`const`, `ref`, `extract`, `filter`, `agg` (`count`/`count_where`/`count_distinct`/`sum`/`sum_sq`/`min`/`max`/`first`/`last`), `arith` (`add`/`sub`/`mul`/`div_floor`/`div_round`/`div_half_up`/`div_trunc`/`mod`/`abs`/`neg`/`clamp`/`isqrt`), `stddev_scaled`, `percentile`, `diffs`, `vec_arith`, `mode_in_range`, `date_span`, `zip_linear_div`, `lookup`, `classify`, `cond`, `join`, `format`, `map`, `concat`, `group_by`.
-
 **Lossless `structural_diff` / `apply_patch`**:
-Sentinel keys (`$set`, `$d`, `$arr`) represent arbitrary JSON edits between `predicted` and `actual`. If `actual == predicted` (canonically, preserving int vs float distinction), diff is `null` (0 bytes). Otherwise `apply_patch(predicted, structural_diff(actual, predicted)) == actual` holds unconditionally for all JSON values.
+Sentinel keys (`$set`, `$d`, `$arr`) represent arbitrary JSON edits between `predicted` and `actual`. If `actual == predicted` (canonically, preserving int vs float distinction), diff is `null` (0 bytes). Otherwise `apply_patch(predicted, structural_diff(actual, predicted)) == actual` holds unconditionally for all JSON values. Only `apply_patch` is required in decoder-only builds.
 
 ---
 
@@ -270,9 +273,14 @@ All numeric sequences emit residuals into `range.rs` (`IntModel` or tight bounde
    - Multi-entry days code `extra_count` via 1-bit `all_same_extra`, compact `AdaptiveModel(max_ex + 1)` (`max_ex <= 15`), or `IntModel`.
    - Time-of-day predicts from cross-cohort `CalSharedState.day_refs[day_ord]` exact-minute hits or near-reference (`<= 30 min`) residual first, then per-slot circular-EMA (`wrap_delta_1440`, guarded against `|delta| > 180` outliers) into a dedicated `tod_im: IntModel`, with `all_sec_zero` / `all_has_sec` / `sec_zero_m` fast-paths and sticky cross-cohort DST timezone + 16-entry `CalSharedState.seen_tz` MTF cache.
    - Daily Set Matrix (`daily_set_mode`) reorders date-like elements first when keyed by `tname`, topologically orders `uniq[0..K]` (`2 <= K <= 32`) via Kahn's algorithm so each active day's entries are strictly increasing, dry-run gates against column-dict cost, and codes each active day's known-cardinality subset via `code_daily_set_row_fixed_k` using exact Bayes odds conditioning `p1 = (rem_need * w_i) / (rem_need * w_i + (rem_slots - rem_need) * (1 - w_i))`.
-3. **Spatial Neighbor-Predictor Walk** (for `keySpace` matrices):
+3. **Spatial Neighbor-Predictor Walk** (for `indexedTables` matrices):
    - Integer matrices (`code_spatial_int_matrix`) check a 1-bit `all_const` fast-path, then walk cells in `order_perm` with resets at `reset_indices`, predicting each cell from already-decoded `neighbors` (or previous cell) into a tight `[lo..=hi]` `AdaptiveModel(span)` (`span <= 31`) or local `IntModel`.
    - Boolean matrices (`code_spatial_bool_matrix`) check a 1-bit `all_false` fast-path, then code each cell with KT context conditioned on `(prev_bit, paired_int_matrix[cell] >= threshold)`.
+
+### 6.1 Normative Decoder vs. Informative Encoder Heuristics
+
+- **Normative (required for bit-exact decoding)**: `MKV1` envelope & SHA-256 verification, canonical CBOR decoding, flat `resolve_manifest`, `RangeDecoder`, `BitModel` / `HierKt` / `AdaptiveModel` / `IntModel`, `brotli-decompressor`, `view_reconstruct` + `apply_patch`, and the exact wire sequence of `sArith` / `sText` / `sRaw`.
+- **Informative (encoder-side choices, gated behind `#[cfg(feature = "encode")]`)**: Brotli encoder quality/dictionary trial (`compress_sides`), 1D predictor mode search (`code_int_series`), calendar bitmap vs. delta dry-run, Daily Set vs. column-dict dry-run, 1st-order Markov dry-run, Canonical Order Elision candidate search, `view_strip`, and `structural_diff`. Any conformant encoder may pick simpler or smarter heuristics so long as it emits a valid wire stream.
 
 ---
 
@@ -298,12 +306,12 @@ A publisher creates only the minimal delta objects needed for their domain, stor
 
 Clients that already hold `ips-full-v1` deduplicate every shared child SHA-256 automatically and download **only the 2–5 KiB regional delta objects** in a single hop.
 
-Concrete domain plug-ins (all zero-engine-change):
-- **`ecg-strip`**: Inherits base `tho` manifest; adds `prior.series_predictors` (Einthoven lead III = II − I, Goldberger augmented leads aVR/aVL/aVF) + `view` derived waveform & measurement summary.
-- **`cgm-agp`**: Inherits base `tho` manifest; adds `prior.numeric_hints` + `view` bounded DAG computing AGP time-in-range, GMI, mean, CV, and percentiles deterministically from 5-minute glucose series.
-- **`pgx-cpic`**: Inherits base `tho` manifest; adds `vocab` (CPIC/PharmVar alleles, HGNC genes) + `table` (diplotype -> phenotype -> clinical recommendation lookup) + `view` companion recommendations.
-- **`bp-smbp`**: Inherits base `cycle-log` or `tho` manifest; adds `prior.calendar_grid` (twice-daily AM/PM slot priors) + `view` 7-day average summary.
-- **Regional Drug Formularies (e.g., NHS dm+d, French CIP13, German PZN)**: Publish a single append-only `vocab` object + 1-line `manifest` inheriting `ips-full-v1`.
+Concrete domain plug-ins (all zero-engine-change, zero expression language):
+- **`ecg-strip`**: Reuses base `tho` objects in a flat manifest; adds `prior.series_predictors` (Einthoven lead III = II − I, Goldberger augmented leads aVR/aVL/aVF) + `view.resource_rules` for shared device/patient/lead scaffolding.
+- **`cgm-agp`**: Reuses base `tho` objects; adds `prior.calendar_grid` / `prior.numeric_hints` (5-minute glucose series) + `view.resource_rules` for shared sensor metadata.
+- **`pgx-cpic`**: Reuses base `tho` objects; adds `vocab` (CPIC/PharmVar alleles, HGNC genes) + `table` (diplotype -> phenotype -> clinical recommendation lookup) + `view.companion_views` for companion recommendations.
+- **`bp-smbp`**: Reuses base `cycle-log` or `tho` objects; adds `prior.calendar_grid` (twice-daily AM/PM slot priors) + `view.resource_rules`.
+- **Regional Drug Formularies (e.g., NHS dm+d, French CIP13, German PZN)**: Publish a single append-only `vocab` object + 1-line flat `manifest` appending that hash after the shared `ips-full-v1` object hashes.
 
 ### 7.2 Decentralized Resolution & Caching
 

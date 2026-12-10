@@ -7,11 +7,14 @@ use std::collections::BTreeMap;
 const TOP: u32 = 1 << 24;
 const BOT: u32 = 1 << 16;
 
+#[cfg(feature = "encode")]
 #[derive(Clone, Debug)]
 pub struct RangeEncoder { low: u32, range: u32, out: Vec<u8> }
 
+#[cfg(feature = "encode")]
 impl Default for RangeEncoder { fn default() -> Self { Self::new() } }
 
+#[cfg(feature = "encode")]
 impl RangeEncoder {
     pub fn new() -> Self { Self { low: 0, range: u32::MAX, out: Vec::with_capacity(512) } }
 
@@ -124,19 +127,35 @@ impl<'a> RangeDecoder<'a> {
 }
 
 /// Symmetric range coder handle eliminating encode/decode duplication & desync bugs.
+/// In decoder-only builds (`not(feature = "encode")`), `is_enc()` is compile-time `false`,
+/// allowing LLVM to dead-code-eliminate all encoder search / dry-run branches automatically.
 pub enum Wire<'a, 'b> {
+    #[cfg(feature = "encode")]
     Enc(&'a mut RangeEncoder),
     Dec(&'a mut RangeDecoder<'b>),
 }
 
 impl<'a, 'b> Wire<'a, 'b> {
-    #[inline] pub fn is_enc(&self) -> bool { matches!(self, Wire::Enc(_)) }
-    #[inline] pub fn enc_bytes(&self) -> usize { match self { Wire::Enc(e) => e.byte_len(), Wire::Dec(_) => 0 } }
+    #[inline(always)]
+    pub fn is_enc(&self) -> bool {
+        #[cfg(feature = "encode")]
+        { matches!(self, Wire::Enc(_)) }
+        #[cfg(not(feature = "encode"))]
+        { false }
+    }
     #[inline] pub fn bit(&mut self, val: bool, p0: u16) -> bool {
-        match self { Wire::Enc(e) => { e.enc_bit(val, p0); val } Wire::Dec(d) => d.dec_bit(p0) }
+        match self {
+            #[cfg(feature = "encode")]
+            Wire::Enc(e) => { e.enc_bit(val, p0); val }
+            Wire::Dec(d) => { let _ = val; d.dec_bit(p0) }
+        }
     }
     #[inline] pub fn uniform(&mut self, val: u32, lim: u32) -> u32 {
-        match self { Wire::Enc(e) => { e.enc_uniform(val, lim); val } Wire::Dec(d) => d.dec_uniform(lim) }
+        match self {
+            #[cfg(feature = "encode")]
+            Wire::Enc(e) => { e.enc_uniform(val, lim); val }
+            Wire::Dec(d) => { let _ = val; d.dec_uniform(lim) }
+        }
     }
     #[inline] pub fn bm(&mut self, m: &mut BitModel, val: bool) -> bool {
         let b = self.bit(val, m.p0());
@@ -149,10 +168,18 @@ impl<'a, 'b> Wire<'a, 'b> {
         b
     }
     #[inline] pub fn sym(&mut self, am: &mut AdaptiveModel, val: usize) -> usize {
-        match self { Wire::Enc(e) => { am.enc(e, val); val } Wire::Dec(d) => am.dec(d) }
+        match self {
+            #[cfg(feature = "encode")]
+            Wire::Enc(e) => { am.enc(e, val); val }
+            Wire::Dec(d) => { let _ = val; am.dec(d) }
+        }
     }
     #[inline] pub fn int(&mut self, im: &mut IntModel, val: i64, ctx: usize) -> i64 {
-        match self { Wire::Enc(e) => { im.enc(e, val, ctx); val } Wire::Dec(d) => im.dec(d, ctx) }
+        match self {
+            #[cfg(feature = "encode")]
+            Wire::Enc(e) => { im.enc(e, val, ctx); val }
+            Wire::Dec(d) => { let _ = val; im.dec(d, ctx) }
+        }
     }
     #[inline] pub fn u64(&mut self, im: &mut IntModel, val: u64, ctx: usize) -> u64 {
         self.int(im, val as i64, ctx).max(0) as u64
@@ -179,6 +206,7 @@ impl BitModel {
             self.c1 = ((self.c1 + 1) >> 1).max(1);
         }
     }
+    #[cfg(feature = "encode")]
     #[inline] pub fn enc(&mut self, enc: &mut RangeEncoder, bit: bool) { enc.enc_bit(bit, self.p0()); self.update(bit); }
     #[inline] pub fn dec(&mut self, dec: &mut RangeDecoder<'_>) -> bool { let b = dec.dec_bit(self.p0()); self.update(b); b }
 }
@@ -198,6 +226,7 @@ impl HierKt {
         self.global.update(bit);
         self.locals.entry(ctx).or_default().update(bit);
     }
+    #[cfg(feature = "encode")]
     #[inline] pub fn enc(&mut self, enc: &mut RangeEncoder, ctx: u64, bit: bool) { enc.enc_bit(bit, self.blended_p0(ctx)); self.update(ctx, bit); }
     #[inline] pub fn dec(&mut self, dec: &mut RangeDecoder<'_>, ctx: u64) -> bool { let b = dec.dec_bit(self.blended_p0(ctx)); self.update(ctx, b); b }
 }
@@ -228,6 +257,7 @@ impl AdaptiveModel {
             if self.total >= 65000 { self.rescale(); }
         }
     }
+    #[cfg(feature = "encode")]
     pub fn enc(&mut self, enc: &mut RangeEncoder, sym: usize) {
         if self.freqs.len() <= 1 { return; }
         let cum: u32 = self.freqs[..sym].iter().map(|&f| f as u32).sum();
@@ -257,6 +287,7 @@ impl IntModel {
     pub fn new() -> Self {
         Self { nz: [BitModel::default(); 4], sign: [BitModel::default(); 4], bitlen: AdaptiveModel::uniform(65, 8), m1: [BitModel::default(); 64], m2: [BitModel::default(); 128] }
     }
+    #[cfg(feature = "encode")]
     pub fn enc(&mut self, enc: &mut RangeEncoder, val: i64, ctx: usize) {
         let c = ctx & 3;
         if val == 0 { self.nz[c].enc(enc, false); return; }
@@ -305,7 +336,7 @@ pub fn ctx_hash(s: &str) -> u64 {
     h
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "encode"))]
 mod tests {
     use super::*;
     #[test]

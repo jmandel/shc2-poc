@@ -9,12 +9,14 @@ license = "Apache-2.0"
 crate-type = ["rlib", "cdylib"]
 
 [features]
-default = ["fs"]
+default = ["encode", "fs"]
+encode = ["dep:brotli"]
 fs = []
-pack-builder = ["fs", "dep:shc2-fhir-engine"]
+pack-builder = ["encode", "fs", "dep:shc2-fhir-engine"]
 
 [dependencies]
-brotli = { version = "8.0.4", default-features = false, features = ["disallow_large_window_size"] }
+brotli-decompressor = { version = "5.0.3", default-features = false }
+brotli = { version = "8.0.4", default-features = false, features = ["disallow_large_window_size"], optional = true }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.10.9"
@@ -28,7 +30,7 @@ required-features = ["pack-builder"]
 [[bin]]
 name = "bench_merkle"
 path = "src/bin/bench_merkle.rs"
-required-features = ["fs"]
+required-features = ["encode", "fs"]
 
 [profile.release]
 opt-level = "z"

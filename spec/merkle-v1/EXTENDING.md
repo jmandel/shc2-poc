@@ -27,7 +27,9 @@ To publish a new domain or regional overlay:
 | `vocab[]` | **Append-only** | Stack atomic CodeSystems and append-only version deltas (`[base, delta]`) so base ordinals `0..N0-1` **never shift**! |
 | `prior[]` | Last-wins per key; lists append | Add `presence_p0`, `enum_weights`, `calendar_grid`, `series_predictors`, `neighbor_predictors`, and compact delta-varint `hot_ordinals`. Removing a `prior` **never** changes decoded JSON. |
 | `table[]` | Last-wins per table / rule `id` | Add static relational lookups (`CodeableConcept` templates, drug/gene/lead tables). |
-| `view[]` | Last-wins per profile `id` | Add bounded `O(N)` pure-integer DAGs, `keySpaces`, `companionViews`, or profile defaults — always backed by lossless `structural_diff`. |
+| `view[]` | Last-wins per profile `id` | Pure static data views (**zero expression language**): unified `indexedTables` (`enum`, `int_matrix`, `bool_matrix`, `int_scalar`, `bit_mask`), `companionViews`, `sectionTemplates`, `entrySort`, and profile defaults — always backed by lossless `structural_diff`. |
+
+> **Asymmetric Decoder Footprint**: Verifiers and mobile wallets compile `shc2-merkle` with `--no-default-features` (decoder-only, pure `brotli-decompressor`, zero Brotli encoder, zero expression interpreter): **~235 KB `.wasm.br`**! Pack publishers and issuers enable `--features encode` (or `--features pack-builder`).
 
 ### Versioned Atomic `VocabSystem` & Append-Only Delta Stacking
 
@@ -107,43 +109,11 @@ All four examples below plug straight into the stock `shc2-merkle` engine using 
    - The 21 normative HL7 CGM IG 1.0.0 LOINC codes (`99504-3` interstitial glucose, `107931-8` summary panel, `97507-8` mean glucose, `106793-3` TIR panel, 5-band TIR `104642-4`..`104639-0`, `97506-0` GMI, `104638-2` CV, `104636-6` days of wear, `104637-4` sensor active %) + UCUM `mg/dL`, `mmol/L`, `%`, `d`.
 2. **`prior` (`cgm-agp-prior-v1`)**:
    - `numeric_hints`: `Quantity.value` range `[20, 600]`, grid `1` (`mg/dL`).
-   - Regular 5-minute / 15-minute timestamps automatically select `ModalStride` in `numeric.rs`, while continuous interstitial glucose values select `DampedD2` / `Ar2Lms`.
-3. **`view` (`cgm-agp-view-v1`) — Pure-Integer ATTD AGP Summary DAG**:
-   Declares a bounded `O(N)` `derivedViews` DAG (zero floating-point math, zero loops) predicting all 7 `codec-derived` ATTD AGP summary Observations from the raw `LOINC#99504-3` readings:
-
-   ```json
-   {
-     "id": "cgm_agp_summaries",
-     "sourceSelector": { "resourceType": "Observation", "system": "http://loinc.org", "code": "99504-3" },
-     "targetSelector": {
-       "resourceType": "Observation",
-       "system": "http://loinc.org",
-       "codeIn": ["107931-8", "97507-8", "106793-3", "97506-0", "104638-2", "104636-6", "104637-4"]
-     },
-     "dag": [
-       { "id": "vals", "op": "extract", "source": { "$ref": "records" }, "path": "valueQuantity.value", "scale": 1 },
-       { "id": "n", "op": "count", "source": { "$ref": "vals" } },
-       { "id": "s", "op": "sum", "source": { "$ref": "vals" } },
-       { "id": "s2", "op": "sum_sq", "source": { "$ref": "vals" } },
-       { "id": "mean_num", "op": "arith", "fn": "mul", "args": [{ "$ref": "s" }, 10] },
-       { "id": "mean_x10", "op": "div_round", "num": { "$ref": "mean_num" }, "den": { "$ref": "n" }, "mode": "half_up" },
-       { "id": "gmi_a", "op": "arith", "fn": "mul", "args": [331000, { "$ref": "n" }] },
-       { "id": "gmi_b", "op": "arith", "fn": "mul", "args": [2392, { "$ref": "s" }] },
-       { "id": "gmi_num", "op": "arith", "fn": "add", "args": [{ "$ref": "gmi_a" }, { "$ref": "gmi_b" }] },
-       { "id": "gmi_den", "op": "arith", "fn": "mul", "args": [10000, { "$ref": "n" }] },
-       { "id": "gmi_x10", "op": "div_round", "num": { "$ref": "gmi_num" }, "den": { "$ref": "gmi_den" }, "mode": "half_up" },
-       { "id": "n_s2", "op": "arith", "fn": "mul", "args": [{ "$ref": "n" }, { "$ref": "s2" }] },
-       { "id": "s_sq", "op": "arith", "fn": "mul", "args": [{ "$ref": "s" }, { "$ref": "s" }] },
-       { "id": "var_raw", "op": "arith", "fn": "sub", "args": [{ "$ref": "n_s2" }, { "$ref": "s_sq" }] },
-       { "id": "var_scaled", "op": "arith", "fn": "mul", "args": [4000000, { "$ref": "var_raw" }] },
-       { "id": "sd_term", "op": "arith", "fn": "isqrt", "args": [{ "$ref": "var_scaled" }] },
-       { "id": "cv_num", "op": "arith", "fn": "add", "args": [{ "$ref": "sd_term" }, { "$ref": "s" }] },
-       { "id": "cv_den", "op": "arith", "fn": "mul", "args": [2, { "$ref": "s" }] },
-       { "id": "cv_x10", "op": "arith", "fn": "div_floor", "args": [{ "$ref": "cv_num" }, { "$ref": "cv_den" }] }
-     ],
-     "outputNode": "predicted_summaries"
-   }
-   ```
+   - Regular 5-minute / 15-minute timestamps automatically select `ModalStride` in `numeric.rs`, while continuous interstitial glucose values select `DampedD2` / `Ar2Lms` / `Q8Ema`.
+3. **`table` + `view` (`cgm-agp-{tables,view}-v1`) — Zero Expression Language**:
+   - `table_rules`: static `CodeableConcept` lookup table for all 13 CGM summary/component LOINC codes and `laboratory` category (~1 bit/coding).
+   - `resourceRules`: defaults `status = final`, `category = laboratory`, `subject = $ref:patient`, `device = $ref:device`, and per-profile `meta.profile`, compressing all 7 ATTD AGP summary Observations down to just their ~10 numeric values (~30 bytes total) with **zero expression/DAG execution**!
+   - Open-world capillary (`41653-7`) or molar (`mmol/L`) readings round-trip 100% losslessly with zero coercion.
 
 ---
 
@@ -225,7 +195,9 @@ All four examples below plug straight into the stock `shc2-merkle` engine using 
    ```
 
 3. **`view` (`bp-smbp-view-v1`)**:
-   - `derivedViews`: computes overall / 7-day / AM / PM mean systolic & diastolic (`div_round` `half_up`) and ACC/AHA 2017 BP category deterministically from raw `85354-9` readings.
+   - `resourceRules`: defaults `status = final`, `category = vital-signs`, `subject = $ref:patient`, `device = $ref:device`, and fixed `96607-7` average-BP scaffolding; columnar component transposition in `engine.rs` automatically packs all systolic/diastolic/HR arrays via `Q8Ema`/`Delta1`.
+
+> **Fixed-Key Multi-Layer Charts (`indexedTables`)**: Domains indexed by a finite anatomical or categorical axis (e.g., 32 adult teeth in `dental-chart`, 12-lead ECG channels, or 16-segment echocardiogram maps) declare a single `IndexedTableDef` in `ViewProfile.indexed_tables` with typed columns (`enum`, `int_matrix`, `bool_matrix`, `int_scalar`, `bit_mask`) and optional spatial `order_perm` + `cond_col_ge` priors in `PriorObj.neighbor_predictors`.
 
 ---
 
@@ -357,4 +329,4 @@ Before publishing any `vocab`, `prior`, `table`, or `view` object, verify:
 - [ ] **Specification-Only Provenance**: Every URI, concept, table row, and profile rule comes strictly from official HL7 FHIR `StructureDefinition` / `CodeSystem` / `ValueSet` artifacts, public terminologies (THO, LOINC, SNOMED CT, RxNorm, ATC, EDQM, UCUM, CVX, regional drug catalogs), or universal physical/physiological/anatomical laws.
 - [ ] **Zero Patient / Corpus Leakage**: Never train `hot_weights`, `hot_ordinals`, `presence_p0`, `enum_weights`, or `text_dict_chunks` on patient records or evaluation bundles.
 - [ ] **Open-World Losslessness**: Verify round-trip bit-for-bit JSON equality (`canon_eq`) across both closed-profile bundles AND unrelated open-world FHIR bundles loaded from a **cold-disk** `MerkleStore`.
-- [ ] **Bounded Non-Turing-Complete Views**: Confirm every `derivedViews` DAG executes forward-only in `O(N)` pure integer arithmetic with zero floating-point operations.
+- [ ] **Pure Static Data Views**: Confirm every `view` object uses only pure static data primitives (`indexedTables`, `companionViews`, `sectionTemplates`, `bundleDefaults`, `resourceRules`, `entrySort`) with zero executable logic.

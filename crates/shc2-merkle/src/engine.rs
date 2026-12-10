@@ -2,25 +2,31 @@
 //!
 //! Uses symmetric `Wire` (`range.rs`) so encoder & decoder execute identical state transitions.
 
-use crate::cbor::{cbor_to_json, decode_cbor, json_to_cbor, to_cbor_bytes, CborVal};
+use crate::cbor::{cbor_to_json, decode_cbor, CborVal};
+#[cfg(feature = "encode")]
+use crate::cbor::{json_to_cbor, to_cbor_bytes};
+#[cfg(feature = "encode")]
+use crate::merkle::{brotli_compress, hex_encode};
 use crate::merkle::{
-    brotli_compress, brotli_decompress, hex_encode, MerkleStore, NeighborPredictor,
-    ResolvedManifest, Sha256Hash, TableRule,
+    brotli_decompress, MerkleStore, NeighborPredictor, ResolvedManifest, Sha256Hash, TableRule,
 };
 use crate::numeric::{
     code_calendar_grid, code_daily_set_row_fixed_k, code_int_series, code_spatial_bool_matrix,
     code_spatial_int_matrix, format_iso_date, parse_iso_date, CalSharedState, ParsedIsoDate,
 };
-use crate::range::{ctx_hash, AdaptiveModel, BitModel, HierKt, IntModel, RangeDecoder, RangeEncoder, Wire};
+#[cfg(feature = "encode")]
+use crate::range::RangeEncoder;
+use crate::range::{ctx_hash, AdaptiveModel, BitModel, HierKt, IntModel, RangeDecoder, Wire};
 use crate::schema::{CompiledSchema, FhirElemDef, PrimKind};
+#[cfg(feature = "encode")]
+use crate::view::view_strip;
 use crate::view::{
-    canon_eq, render_template, view_reconstruct, view_strip, CohortData,
-    CompanionRecord, DerivedRecord, KeySpaceData, ViewProfile, ViewStripResult,
+    canon_eq, col_enum_domain, render_template, view_reconstruct, ColData, CompanionRecord,
+    IndexedLayerData, IndexedTableData, ViewProfile, ViewStripResult,
 };
-use crate::vocab::{
-    classify_display, read_uvarint, reconstruct_display, write_uvarint, CompiledVocab,
-    DisplayTransform, SNOMED_TAGS,
-};
+#[cfg(feature = "encode")]
+use crate::vocab::{classify_display, write_uvarint};
+use crate::vocab::{read_uvarint, reconstruct_display, CompiledVocab, DisplayTransform, SNOMED_TAGS};
 use crate::{Error, Result};
 use serde_json::{Map, Number, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -55,6 +61,7 @@ impl AblationConfig {
     pub fn a4_full() -> Self { Self::a4_with_mode(HashMode::Full32) }
     pub fn a4_with_mode(hash_mode: HashMode) -> Self { Self { use_vocab_zipf: true, use_prior: true, use_table: true, use_view: true, hash_mode } }
 
+    #[cfg(feature = "encode")]
     fn to_flags(&self, codec: u8) -> u8 {
         ((self.hash_mode as u8) & 3) | ((codec & 3) << 2)
             | (u8::from(self.use_view) << 4) | (u8::from(self.use_table) << 5)
@@ -141,6 +148,7 @@ impl MerkleEngine {
         Ok(cm)
     }
 
+    #[cfg(feature = "encode")]
     pub fn encode_card(&mut self, doc: &Value, manifest_hash: Option<Sha256Hash>, cfg: &AblationConfig) -> Result<Vec<u8>> {
         let cached = self.resolve_cached(manifest_hash)?;
         let empty_tidx = TableIndex::default();
@@ -499,37 +507,6 @@ impl<'a> State<'a> {
             }
         }
 
-        // Typed DerivedRecords in sArith (only non-null patches hit sRaw)
-        if !prof.derived_views.is_empty() && w.bit(!strip.derived_records.is_empty(), 32768) {
-            let n = w.u64(&mut self.im, strip.derived_records.len() as u64, 0) as usize;
-            if !w.is_enc() { strip.derived_records.resize(n, DerivedRecord::default()); }
-            for rec in &mut strip.derived_records {
-                rec.dv_idx = w.uniform(rec.dv_idx as u32, prof.derived_views.len() as u32) as usize;
-                let pn = w.u64(&mut self.im, rec.positions.len() as u64, 0) as usize;
-                if !w.is_enc() { rec.positions.resize(pn, 0); }
-                let mut prev = -1i64;
-                for pos in &mut rec.positions {
-                    let d = w.int(&mut self.im, *pos as i64 - prev - 1, 0);
-                    prev = prev + 1 + d;
-                    *pos = prev as usize;
-                }
-                if w.bit(!rec.nondefault_fu.is_empty(), 60000) {
-                    let fn_cnt = w.u64(&mut self.im, rec.nondefault_fu.len() as u64, 0) as usize;
-                    if !w.is_enc() { rec.nondefault_fu.resize(fn_cnt, (0, None)); }
-                    for (k, fu) in &mut rec.nondefault_fu {
-                        *k = w.uniform(*k as u32, pn.max(1) as u32) as usize;
-                        if w.bit(fu.is_some(), 32768) {
-                            let mut s = fu.clone().unwrap_or_default();
-                            self.code_uri(w, &mut s);
-                            if !w.is_enc() { *fu = Some(s); }
-                        } else if !w.is_enc() { *fu = None; }
-                    }
-                }
-                let target_rt = prof.derived_views.get(rec.dv_idx).and_then(|dv| dv.target_selector.resource_type.as_deref());
-                self.code_idx_patches(w, &mut rec.patches, pn.max(1), target_rt)?;
-            }
-        }
-
         // Typed CompanionRecords in sArith (2-bit fast-path for all_d1 / all_dm1 -> 0 sRaw bytes!)
         if !prof.companion_views.is_empty() && w.bit(!strip.companion_records.is_empty(), 32768) {
             let n = w.u64(&mut self.im, strip.companion_records.len() as u64, 0) as usize;
@@ -567,84 +544,105 @@ impl<'a> State<'a> {
             if !w.is_enc() { strip.entry_perm.resize(n, 0); }
             for i in 0..n { strip.entry_perm[i] = w.uniform(strip.entry_perm[i] as u32, n.max(1) as u32) as usize; }
         }
-        for ks_def in &prof.key_spaces {
-            let klen = ks_def.keys.len();
-            let ks_pos = strip.keyspace_data.iter().position(|k| k.id == ks_def.id);
-            if !w.bit(ks_pos.is_some(), 32768) { continue; }
-            let mut ks_data = if let Some(p) = ks_pos { strip.keyspace_data[p].clone() } else { KeySpaceData { id: ks_def.id.clone(), ..Default::default() } };
-            for sf in &ks_def.shared_fields {
-                let has = w.bit(ks_data.shared.contains_key(&sf.name), 16000);
-                if has {
-                    let mut v = ks_data.shared.get(&sf.name).cloned().unwrap_or(Value::Null);
+
+        // Unified IndexedTable coding (ONE loop over typed ColData columns!)
+        for it_def in &prof.indexed_tables {
+            let klen = it_def.keys.len();
+            let it_pos = strip.table_data.iter().position(|t| t.id == it_def.id);
+            if !w.bit(it_pos.is_some(), 32768) { continue; }
+            let mut td = if let Some(p) = it_pos { strip.table_data[p].clone() } else { IndexedTableData { id: it_def.id.clone(), ..Default::default() } };
+            for sf in &it_def.shared_fields {
+                if w.bit(td.shared.contains_key(&sf.name), 16000) {
+                    let mut v = td.shared.get(&sf.name).cloned().unwrap_or(Value::Null);
                     self.code_compact_val(w, &mut v);
-                    if !w.is_enc() { ks_data.shared.insert(sf.name.clone(), v); }
+                    if !w.is_enc() { td.shared.insert(sf.name.clone(), v); }
                 }
             }
-            for coh_def in &ks_def.cohorts {
-                let cpos = ks_data.cohorts.iter().position(|c| match c {
-                    CohortData::DenseEnum { id, .. } | CohortData::DenseMatrix { id, .. } | CohortData::SparseMask { id, .. } => id == &coh_def.id,
-                });
-                if !w.bit(cpos.is_some(), 32768) { continue; }
-                let mut cd = if let Some(p) = cpos { ks_data.cohorts[p].clone() } else {
-                    match coh_def.kind.as_str() {
-                        "dense_enum" => CohortData::DenseEnum { id: coh_def.id.clone(), present: vec![false; klen], values: vec![0; klen], patches: Vec::new() },
-                        "dense_matrix" => {
-                            let tot = klen * coh_def.sites.max(1);
-                            CohortData::DenseMatrix {
-                                id: coh_def.id.clone(), present: vec![false; klen],
-                                int_cols: coh_def.columns.iter().filter(|c| c.col_type != "bool").map(|c| (c.name.clone(), vec![0; tot])).collect(),
-                                bool_cols: coh_def.columns.iter().filter(|c| c.col_type == "bool").map(|c| (c.name.clone(), vec![false; tot])).collect(),
-                                col_present: coh_def.columns.iter().filter(|c| c.optional).map(|c| (c.name.clone(), vec![false; klen])).collect(),
-                                scalars: coh_def.scalar_columns.iter().map(|s| (s.name.clone(), Vec::new())).collect(),
-                                patches: Vec::new(),
+            for ldef in &it_def.layers {
+                let lpos = td.layers.iter().position(|l| l.id == ldef.id);
+                if !w.bit(lpos.is_some(), 32768) { continue; }
+                let sites = ldef.sites.max(1);
+                let mut ld = if let Some(p) = lpos { td.layers[p].clone() } else {
+                    IndexedLayerData { id: ldef.id.clone(), ..Default::default() }
+                };
+                let n_rows = if !ldef.sparse {
+                    code_bool_vec(w, &mut ld.present, klen);
+                    klen
+                } else {
+                    let n = w.u64(&mut self.im, ld.row_keys.len() as u64, 0) as usize;
+                    if !w.is_enc() { ld.row_keys.resize(n, 0); }
+                    for rk in &mut ld.row_keys { *rk = w.uniform(*rk as u32, klen.max(1) as u32) as usize; }
+                    n
+                };
+                if !w.is_enc() {
+                    ld.cols = ldef.columns.iter().map(|c| {
+                        let d = match c.kind.as_str() {
+                            "enum" => ColData::Enum(vec![0; n_rows]),
+                            "int_matrix" => ColData::IntMatrix { vals: vec![0; n_rows * sites], col_present: if c.optional { Some(vec![false; n_rows]) } else { None } },
+                            "bool_matrix" => ColData::BoolMatrix { vals: vec![false; n_rows * sites], col_present: if c.optional { Some(vec![false; n_rows]) } else { None } },
+                            "int_scalar" => ColData::IntScalar(Vec::new()),
+                            _ => ColData::BitMask(vec![0; n_rows]),
+                        };
+                        (c.name.clone(), d)
+                    }).collect();
+                }
+                let mut imap: BTreeMap<String, Vec<i64>> = BTreeMap::new();
+                for (ci, cdef) in ldef.columns.iter().enumerate() {
+                    let Some((_, cdata)) = ld.cols.get_mut(ci) else { continue; };
+                    match cdata {
+                        ColData::Enum(vals) => {
+                            let dom_len = col_enum_domain(cdef, &self.resolved.tables).len().max(1);
+                            let mut am = AdaptiveModel::uniform(dom_len, 8);
+                            for i in 0..n_rows {
+                                if ldef.sparse || ld.present[i] { vals[i] = w.sym(&mut am, vals[i] as usize) as u16; }
                             }
                         }
-                        _ => CohortData::SparseMask { id: coh_def.id.clone(), rows: Vec::new(), patches: Vec::new() },
-                    }
-                };
-                let coh_rt = coh_def.selector.resource_type.as_deref();
-                match &mut cd {
-                    CohortData::DenseEnum { present, values, patches, .. } => {
-                        code_bool_vec(w, present, klen);
-                        let mut am = AdaptiveModel::uniform(coh_def.enum_values.len().max(1), 8);
-                        for i in 0..klen { if present[i] { values[i] = w.sym(&mut am, values[i] as usize) as u16; } }
-                        self.code_idx_patches(w, patches, klen, coh_rt)?;
-                    }
-                    CohortData::DenseMatrix { present, int_cols, bool_cols, col_present, scalars, patches, .. } => {
-                        let sites = coh_def.sites.max(1);
-                        let tot = klen * sites;
-                        code_bool_vec(w, present, klen);
-                        for (_, cp) in col_present.iter_mut() {
-                            if !w.is_enc() { cp.resize(klen, false); }
-                            let all_t_in = (0..klen).all(|i| !present[i] || cp[i]);
-                            if w.bit(all_t_in, 24000) {
-                                for i in 0..klen { cp[i] = present[i]; }
-                            } else {
-                                let mut bm = BitModel::default();
-                                for i in 0..klen {
-                                    if present[i] { cp[i] = w.bm(&mut bm, cp[i]); } else if !w.is_enc() { cp[i] = false; }
+                        ColData::IntMatrix { vals, col_present } => {
+                            if let Some(cp) = col_present.as_mut() {
+                                if !w.is_enc() { cp.resize(n_rows, false); }
+                                let all_t = (0..n_rows).all(|i| (!ldef.sparse && !ld.present[i]) || cp[i]);
+                                if w.bit(all_t, 24000) {
+                                    for i in 0..n_rows { cp[i] = ldef.sparse || ld.present[i]; }
+                                } else {
+                                    let mut bm = BitModel::default();
+                                    for i in 0..n_rows {
+                                        if ldef.sparse || ld.present[i] { cp[i] = w.bm(&mut bm, cp[i]); } else if !w.is_enc() { cp[i] = false; }
+                                    }
                                 }
                             }
+                            let tot = n_rows * sites;
+                            let np = self.find_np(&cdef.name, tot);
+                            let pres_opt = if !ldef.sparse { Some((ld.present.as_slice(), sites)) } else { None };
+                            code_spatial_int_matrix(w, &mut self.im, vals, tot, np.as_ref(), pres_opt);
+                            imap.insert(cdef.name.clone(), vals.clone());
                         }
-                        let mut imap: BTreeMap<String, Vec<i64>> = BTreeMap::new();
-                        for (name, vec) in int_cols.iter_mut() {
-                            let np = self.find_np(name, tot);
-                            code_spatial_int_matrix(w, &mut self.im, vec, tot, np.as_ref(), Some((present.as_slice(), sites)));
-                            imap.insert(name.clone(), vec.clone());
-                        }
-                        for (name, vec) in bool_cols.iter_mut() {
-                            let np = self.find_np(name, tot);
+                        ColData::BoolMatrix { vals, col_present } => {
+                            if let Some(cp) = col_present.as_mut() {
+                                if !w.is_enc() { cp.resize(n_rows, false); }
+                                let all_t = (0..n_rows).all(|i| (!ldef.sparse && !ld.present[i]) || cp[i]);
+                                if w.bit(all_t, 24000) {
+                                    for i in 0..n_rows { cp[i] = ldef.sparse || ld.present[i]; }
+                                } else {
+                                    let mut bm = BitModel::default();
+                                    for i in 0..n_rows {
+                                        if ldef.sparse || ld.present[i] { cp[i] = w.bm(&mut bm, cp[i]); } else if !w.is_enc() { cp[i] = false; }
+                                    }
+                                }
+                            }
+                            let tot = n_rows * sites;
+                            let np = self.find_np(&cdef.name, tot);
                             let paired = np.as_ref().and_then(|p| p.cond_col_ge.as_ref()).and_then(|c| imap.get(&c.matrix).map(|v| (v.as_slice(), c.threshold)));
-                            code_spatial_bool_matrix(w, vec, tot, np.as_ref(), paired, Some((present.as_slice(), sites)));
+                            let pres_opt = if !ldef.sparse { Some((ld.present.as_slice(), sites)) } else { None };
+                            code_spatial_bool_matrix(w, vals, tot, np.as_ref(), paired, pres_opt);
                         }
-                        for (_, sc_list) in scalars.iter_mut() {
+                        ColData::IntScalar(sc_list) => {
                             if w.bit(!sc_list.is_empty(), 56000) {
                                 let n = w.u64(&mut self.im, sc_list.len() as u64, 0) as usize;
                                 if !w.is_enc() { sc_list.resize(n, (0, Value::Null)); }
                                 let all_int = w.bit(sc_list.iter().all(|(_, v)| v.as_i64().is_some()), 8000);
                                 let mut sim = IntModel::new();
                                 for i in 0..n {
-                                    sc_list[i].0 = w.uniform(sc_list[i].0 as u32, klen.max(1) as u32) as usize;
+                                    sc_list[i].0 = w.uniform(sc_list[i].0 as u32, n_rows.max(1) as u32) as usize;
                                     if all_int || w.bit(sc_list[i].1.as_i64().is_some(), 8000) {
                                         let iv = w.int(&mut sim, sc_list[i].1.as_i64().unwrap_or(0), 0);
                                         if !w.is_enc() { sc_list[i].1 = Value::Number(iv.into()); }
@@ -654,25 +652,24 @@ impl<'a> State<'a> {
                                 }
                             }
                         }
-                        self.code_idx_patches(w, patches, klen, coh_rt)?;
-                    }
-                    CohortData::SparseMask { rows, patches, .. } => {
-                        let n = w.u64(&mut self.im, rows.len() as u64, 0) as usize;
-                        if !w.is_enc() { rows.resize(n, (0, 0, 0)); }
-                        let mut bm = [BitModel::default(); 8];
-                        for i in 0..n {
-                            rows[i].0 = w.uniform(rows[i].0 as u32, klen.max(1) as u32) as usize;
-                            rows[i].1 = w.u64(&mut self.im, rows[i].1 as u64, 1) as u16;
-                            let mut m = 0u32;
-                            for b in 0..8 { if w.bm(&mut bm[b], ((rows[i].2 >> b) & 1) != 0) { m |= 1 << b; } }
-                            rows[i].2 = m;
+                        ColData::BitMask(masks) => {
+                            let nbits = usize::from(if cdef.bits == 0 { 8 } else { cdef.bits }).min(32);
+                            let mut bm = vec![BitModel::default(); nbits];
+                            for i in 0..n_rows {
+                                if ldef.sparse || ld.present[i] {
+                                    let mut m = 0u32;
+                                    for b in 0..nbits { if w.bm(&mut bm[b], ((masks[i] >> b) & 1) != 0) { m |= 1 << b; } }
+                                    masks[i] = m;
+                                }
+                            }
                         }
-                        self.code_idx_patches(w, patches, n.max(1), coh_rt)?;
                     }
                 }
-                if !w.is_enc() { ks_data.cohorts.push(cd); }
+                let lrt = ldef.selector.resource_type.as_deref();
+                self.code_idx_patches(w, &mut ld.patches, n_rows.max(1), lrt)?;
+                if !w.is_enc() { td.layers.push(ld); }
             }
-            if !w.is_enc() { strip.keyspace_data.push(ks_data); }
+            if !w.is_enc() { strip.table_data.push(td); }
         }
         // Compact run-length stripped_positions (contiguous cohort blocks cost ~2 bytes total!)
         if w.bit(!strip.stripped_positions.is_empty(), 32768) {
@@ -1322,49 +1319,55 @@ impl<'a> State<'a> {
                 if let Some(days) = cal_days.as_ref() {
                     let day_groups = group_consecutive_days(days);
                     let mut uniq: Vec<Value> = Vec::new();
+                    #[cfg(feature = "encode")]
                     let mut idxs: Vec<usize> = Vec::new();
-                    let mut use_ds_in = false;
-                    if w.is_enc() {
-                        let mut ok_u = true;
-                        for v in &vals {
-                            if let Some(p) = uniq.iter().position(|u| canon_eq(u, v)) { idxs.push(p); }
-                            else {
-                                uniq.push(v.clone());
-                                idxs.push(uniq.len() - 1);
-                                if uniq.len() > 32 { ok_u = false; break; }
+                    #[cfg(not(feature = "encode"))]
+                    let idxs: Vec<usize> = Vec::new();
+                    #[cfg(feature = "encode")]
+                    let use_ds_in = {
+                        let mut ok_ds = false;
+                        if w.is_enc() {
+                            let mut ok_u = true;
+                            for v in &vals {
+                                if let Some(p) = uniq.iter().position(|u| canon_eq(u, v)) { idxs.push(p); }
+                                else {
+                                    uniq.push(v.clone());
+                                    idxs.push(uniq.len() - 1);
+                                    if uniq.len() > 32 { ok_u = false; break; }
+                                }
                             }
-                        }
-                        if ok_u && uniq.len() >= 2 && uniq.len() * 2 <= np {
-                            if let Some(perm) = topo_order_daily_set(&day_groups, &idxs, uniq.len()) {
-                                // Remap uniq & idxs into topological order
-                                let mut inv = vec![0usize; perm.len()];
-                                for (new_i, &old_i) in perm.iter().enumerate() { inv[old_i] = new_i; }
-                                uniq = perm.iter().map(|&old_i| uniq[old_i].clone()).collect();
-                                for x in &mut idxs { *x = inv[*x]; }
-                                // Dry-run compare bit cost vs AdaptiveModel column dict
-                                let k = uniq.len();
-                                let mut e_ds = RangeEncoder::new();
-                                {
-                                    let mut sm = vec![BitModel::default(); k];
-                                    let mut w_ds = Wire::Enc(&mut e_ds);
-                                    for &(st, en) in &day_groups {
-                                        let mut row = vec![false; k];
-                                        for &ix in &idxs[st..en] { row[ix] = true; }
-                                        code_daily_set_row_fixed_k(&mut w_ds, &mut row, k, en - st, &mut sm);
+                            if ok_u && uniq.len() >= 2 && uniq.len() * 2 <= np {
+                                if let Some(perm) = topo_order_daily_set(&day_groups, &idxs, uniq.len()) {
+                                    let mut inv = vec![0usize; perm.len()];
+                                    for (new_i, &old_i) in perm.iter().enumerate() { inv[old_i] = new_i; }
+                                    uniq = perm.iter().map(|&old_i| uniq[old_i].clone()).collect();
+                                    for x in &mut idxs { *x = inv[*x]; }
+                                    let k = uniq.len();
+                                    let mut e_ds = RangeEncoder::new();
+                                    {
+                                        let mut sm = vec![BitModel::default(); k];
+                                        let mut w_ds = Wire::Enc(&mut e_ds);
+                                        for &(st, en) in &day_groups {
+                                            let mut row = vec![false; k];
+                                            for &ix in &idxs[st..en] { row[ix] = true; }
+                                            code_daily_set_row_fixed_k(&mut w_ds, &mut row, k, en - st, &mut sm);
+                                        }
                                     }
+                                    let c_ds = e_ds.finish().len();
+                                    let mut e_am = RangeEncoder::new();
+                                    {
+                                        let mut am = AdaptiveModel::uniform(k, 8);
+                                        let mut w_am = Wire::Enc(&mut e_am);
+                                        for &ix in &idxs { w_am.sym(&mut am, ix); }
+                                    }
+                                    ok_ds = c_ds <= e_am.finish().len();
                                 }
-                                let c_ds = e_ds.finish().len();
-                                let mut e_am = RangeEncoder::new();
-                                {
-                                    let mut am = AdaptiveModel::uniform(k, 8);
-                                    let mut w_am = Wire::Enc(&mut e_am);
-                                    for &ix in &idxs { w_am.sym(&mut am, ix); }
-                                }
-                                let c_am = e_am.finish().len();
-                                use_ds_in = c_ds <= c_am;
                             }
                         }
-                    }
+                        ok_ds
+                    };
+                    #[cfg(not(feature = "encode"))]
+                    let use_ds_in = false;
                     if w.bit(use_ds_in, 32768) {
                         let k = w.uniform(uniq.len().saturating_sub(2) as u32, 31) as usize + 2;
                         if !w.is_enc() { uniq.resize(k, Value::Null); }
@@ -1409,7 +1412,7 @@ impl<'a> State<'a> {
                     if !w.is_enc() { uniq.resize(k, Value::Null); idxs.resize(np, 0); }
                     let tn = utype.unwrap();
                     for u in &mut uniq { self.code_elem_val(w, u, elem, tn, &path)?; }
-                    // Dry-run 1st-order Markov vs 0th-order AdaptiveModel when k <= 8 && np >= 16
+                    #[cfg(feature = "encode")]
                     let use_mk_in = if w.is_enc() && k <= 8 && np >= 16 {
                         let mut e0 = RangeEncoder::new();
                         { let mut am = AdaptiveModel::uniform(k, 8); let mut w0 = Wire::Enc(&mut e0); for &ix in &idxs { w0.sym(&mut am, ix); } }
@@ -1424,6 +1427,8 @@ impl<'a> State<'a> {
                         }
                         e1.finish().len() < e0.finish().len()
                     } else { false };
+                    #[cfg(not(feature = "encode"))]
+                    let use_mk_in = false;
                     if k <= 8 && np >= 16 && w.bit(use_mk_in, 32768) {
                         let mut mks = vec![AdaptiveModel::uniform(k, 8); k];
                         let mut prev = 0usize;
@@ -1947,7 +1952,10 @@ impl<'a> State<'a> {
         }
 
         let concept = csys.get(seg_i, ord).unwrap().clone();
+        #[cfg(feature = "encode")]
         let tf_in = if w.is_enc() { classify_display(obj.get("display").and_then(Value::as_str), &concept.pt, concept.fsn.as_deref()) } else { DisplayTransform::Absent };
+        #[cfg(not(feature = "encode"))]
+        let tf_in = DisplayTransform::Absent;
         let mode_in = match &tf_in {
             DisplayTransform::Absent => 0, DisplayTransform::ExactPt => 1, DisplayTransform::LowerPt => 2,
             DisplayTransform::CapFirstPt => 3, DisplayTransform::LowerFirstPt => 4, DisplayTransform::ExactFsn => 5,
@@ -2172,6 +2180,7 @@ fn group_consecutive_days(days: &[i32]) -> Vec<(usize, usize)> {
 
 /// Find a topological ordering `perm` of `0..k` so that within every day group `(st, en)`,
 /// indices are strictly distinct and strictly increasing after remapping.
+#[cfg(feature = "encode")]
 fn topo_order_daily_set(day_groups: &[(usize, usize)], idxs: &[usize], k: usize) -> Option<Vec<usize>> {
     let mut adj = vec![vec![false; k]; k];
     let mut indeg = vec![0usize; k];
@@ -2220,6 +2229,7 @@ fn fmt_num(mant: i64, scale: u8, is_f: bool) -> Value {
     Number::from_f64(mant as f64 / 10f64.powi(scale as i32)).map(Value::Number).unwrap_or_else(|| Value::Number(0.into()))
 }
 
+#[cfg(feature = "encode")]
 fn pack_text(pool: &[String]) -> Vec<u8> {
     let mut out = Vec::with_capacity(pool.len() * 16);
     for s in pool { write_uvarint(s.len() as u64, &mut out); out.extend_from_slice(s.as_bytes()); }
@@ -2243,6 +2253,7 @@ fn build_dict(resolved: &ResolvedManifest, use_prior: bool) -> Vec<u8> {
     d
 }
 
+#[cfg(feature = "encode")]
 fn compress_sides(t: &[u8], r: &[u8], dict: &[u8]) -> Result<(u8, Vec<u8>, Vec<u8>)> {
     if t.is_empty() && r.is_empty() { return Ok((0, Vec::new(), Vec::new())); }
     let (qt, qr) = (if t.len() <= 512 * 1024 { 11 } else { 4 }, if r.len() <= 512 * 1024 { 11 } else { 4 });
@@ -2348,7 +2359,7 @@ fn decomp_side(data: &[u8], codec: u8, dict: &[u8]) -> Result<Vec<u8>> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "encode"))]
 mod tests {
     use super::*;
     use crate::cbor::{decode_cbor, encode_canonical};
@@ -2362,8 +2373,8 @@ mod tests {
         TYPE_KIND_COMPLEX, TYPE_KIND_RESOURCE,
     };
     use crate::view::{
-        KeyExtractDef, KeySpaceCohortDef, KeySpaceDef, MatchRule, MatrixColumnDef, Selector,
-        SharedFieldDef, ViewObj, ViewProfile,
+        IndexedLayerDef, IndexedTableDef, KeyExtractDef, MatchRule, Selector, SharedFieldDef,
+        TableColDef, ViewObj, ViewProfile,
     };
     use crate::vocab::{VocabConcept, VocabObj, VocabSystem};
 
@@ -2555,20 +2566,24 @@ mod tests {
             profiles: vec![ViewProfile {
                 id: "test-prof".into(),
                 match_rule: MatchRule { always: true, ..Default::default() },
-                key_spaces: vec![KeySpaceDef {
+                indexed_tables: vec![IndexedTableDef {
                     id: "ks".into(), table: "slots".into(), keys: vec!["1".into(), "2".into()],
                     shared_fields: vec![SharedFieldDef { name: "subject".into(), path: "subject".into() }],
-                    cohorts: vec![KeySpaceCohortDef {
+                    layers: vec![IndexedLayerDef {
                         id: "c1".into(),
                         selector: Selector { resource_type: Some("Observation".into()), code: Some("8867-4".into()), ..Default::default() },
                         key_extract: KeyExtractDef { path: "id".into(), system: None },
-                        kind: "dense_enum".into(),
-                        value_path: Some("valueString".into()),
-                        enum_values: vec!["ok".into(), "high".into()],
-                        default_enum: Some("ok".into()),
-                        columns: vec![MatrixColumnDef::default()],
+                        sparse: false,
+                        sites: 0,
+                        columns: vec![TableColDef {
+                            name: "value".into(),
+                            kind: "enum".into(),
+                            path: Some("valueString".into()),
+                            values: vec!["ok".into(), "high".into()],
+                            default_value: Some(Value::String("ok".into())),
+                            ..Default::default()
+                        }],
                         template: serde_json::json!({"resourceType": "Observation", "id": "{{key}}", "status": "final", "subject": {"$copyVar": "subject"}, "code": {"coding": [{"system": "http://loinc.org", "code": "8867-4", "display": "Heart rate"}]}, "valueString": "{{value}}"}),
-                        ..Default::default()
                     }],
                 }],
                 ..Default::default()

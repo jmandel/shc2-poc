@@ -794,14 +794,20 @@ fn audit_zero_leakage_in_pack_builder() {
 }
 
 #[test]
-fn audit_view_dag_bounded_non_turing_complete() {
+fn audit_view_pure_static_zero_expression_language() {
     let view_path = crate_src_dir().join("view.rs");
     let content = std::fs::read_to_string(&view_path).unwrap();
-    // Ensure view.rs contains no unbounded `loop {` or `while ` in DAG evaluation and no `unsafe`
+    // Ensure view.rs contains zero expression language / DAG interpreter and zero unsafe code
     assert!(
         !content.contains("unsafe "),
         "view.rs must not contain unsafe code"
     );
+    for forbidden_expr in ["fn eval_dag", "struct DagNode", "struct DerivedViewDef", "fn eval_node"] {
+        assert!(
+            !content.contains(forbidden_expr),
+            "view.rs must contain zero expression language (`{forbidden_expr}` found)"
+        );
+    }
     let mut unbounded_loops = Vec::new();
     for (idx, line) in content.lines().enumerate() {
         let trimmed = line.trim();

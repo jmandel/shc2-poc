@@ -30,7 +30,7 @@ Encodes 6 raw bits (at varying `p0`), 12 KT `BitModel` bits, and 5 `enc_uniform`
 
 ## 3. Self-Contained Content-Addressed `MKV1` Store (`SPEC.md` §2.1 & §3)
 
-Nine immutable `MKV1` objects (`schema`, `dict`, atomic versioned `loinc` & `snomed` `vocab`s [front-coded sorted concepts + `release_version`/`edition` + SNOMED tag `fsn_mode=2`], `prior` with compact binary delta-varint `hot_ordinals`, `table`, `view`, flat `conformance-base-v1` manifest, and flat `conformance-domain-v1` manifest — zero runtime `inherits`):
+Nine immutable `MKV1` objects (`schema`, `dict`, atomic versioned `loinc` & `snomed` `vocab`s [front-coded sorted concepts + `release_version`/`edition` + SNOMED tag `fsn_mode=2`], `prior` with compact binary delta-varint `hot_ordinals`, `table`, pure static `view` [zero expression language], flat `conformance-base-v1` manifest, and flat `conformance-domain-v1` manifest — zero runtime `inherits`):
 
 | SHA-256 Digest | Bytes | Role |
 |---|---:|---|
@@ -61,7 +61,7 @@ Input FHIR R4 SHC2 Bundle (`Patient` + LOINC `8310-5` Body temperature `Observat
 
 - `a0_baseline` (`shc2-base-tho-v1`): `1914f96aa53add7fda93b724c0bb5894109f8273376942315917d5b0a30fe00e`
 - `ips` (`ips-full-v1`): `cf29f304c7fa90d8993103662e0bfb5395b95a95fa6bd58eb4cd8c087dcb98b5`
-- `dental-chart` (`dental-chart-v1`): `5b744171e176e9e15b3d1d1cc275433e0f6a5e0786da2d67062303432f5b5446`
+- `dental-chart` (`dental-chart-v1`): `d1ab240cf98173758cd5af7fb2a019011a0f00b5248303620fc1040e2477f0e2`
 - `cycle-log` (`cycle-log-v1`): `f394dd8597b49a6d919fec8f101c51c6a3273bbcaf07bb07d0ea95ea32c07636`
 - Production `wire.bin` (`A0`, 58 B): `53483200001db4c8dff3e42221a07584171b1b54ff32ac560d81163246769642fa80001510426f64792074656d70657261747572650343656c00`
 - Production `wire.bin` (`ips` A4 32B, 70 B): `534832f3cf29f304c7fa90d8993103662e0bfb5395b95a95fa6bd58eb4cd8c087dcb98b51b664e12e999896b217fa583549bd1c7c960a837866a37409a524a71040343656c00`
@@ -128,7 +128,7 @@ Parsed directly by `python3 spec/merkle-v1/check_vectors.py`:
   "production_reference": {
     "a0_manifest": "1914f96aa53add7fda93b724c0bb5894109f8273376942315917d5b0a30fe00e",
     "cycle_manifest": "f394dd8597b49a6d919fec8f101c51c6a3273bbcaf07bb07d0ea95ea32c07636",
-    "dental_manifest": "5b744171e176e9e15b3d1d1cc275433e0f6a5e0786da2d67062303432f5b5446",
+    "dental_manifest": "d1ab240cf98173758cd5af7fb2a019011a0f00b5248303620fc1040e2477f0e2",
     "ips_manifest": "cf29f304c7fa90d8993103662e0bfb5395b95a95fa6bd58eb4cd8c087dcb98b5",
     "prod_wire_a0_hex": "53483200001db4c8dff3e42221a07584171b1b54ff32ac560d81163246769642fa80001510426f64792074656d70657261747572650343656c00",
     "prod_wire_ips_32_hex": "534832f3cf29f304c7fa90d8993103662e0bfb5395b95a95fa6bd58eb4cd8c087dcb98b51b664e12e999896b217fa583549bd1c7c960a837866a37409a524a71040343656c00"

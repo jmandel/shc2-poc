@@ -38,14 +38,17 @@ impl std::error::Error for Error {}
 pub type Result<T> = std::result::Result<T, Error>;
 
 pub use engine::{AblationConfig, HashMode, MerkleEngine};
+#[cfg(feature = "encode")]
+pub use merkle::brotli_compress;
 pub use merkle::{
-    brotli_compress, brotli_decompress, hex_decode_hash, hex_encode, sha256_bytes,
-    CalendarGridPrior, CohortCalendarPrior, CondColGe, ManifestObj, MerkleStore,
-    NeighborPredictor, NumericHint, ObjectKind, PriorObj, ResolvedManifest, SeriesPredictorSpec,
-    Sha256Hash, TableObj, TableRule,
+    brotli_decompress, hex_decode_hash, hex_encode, sha256_bytes, CalendarGridPrior,
+    CohortCalendarPrior, CondColGe, ManifestObj, MerkleStore, NeighborPredictor, NumericHint,
+    ObjectKind, PriorObj, ResolvedManifest, SeriesPredictorSpec, Sha256Hash, TableObj, TableRule,
 };
 pub use schema::{CompiledSchema, FhirElemDef, FhirTypeDef, PrimKind, SchemaObj, ValueSetDef};
-pub use view::{apply_patch, canon_eq, structural_diff, ViewObj, ViewProfile};
+#[cfg(feature = "encode")]
+pub use view::structural_diff;
+pub use view::{apply_patch, canon_eq, IndexedLayerDef, IndexedTableDef, TableColDef, ViewObj, ViewProfile};
 pub use vocab::{CompiledVocab, DisplayTransform, VocabConcept, VocabObj, VocabSystem};
 
 #[cfg(target_arch = "wasm32")]
@@ -74,6 +77,7 @@ mod wasm_exports {
         WASM_STORE.with(|s| if s.borrow_mut().put_raw(slice.to_vec()).is_ok() { 0 } else { -1 })
     }
 
+    #[cfg(feature = "encode")]
     #[no_mangle]
     pub extern "C" fn shc2_merkle_encode(json_ptr: *const u8, json_len: usize, manifest_ptr: *const u8, out_ptr: *mut u8, out_cap: usize) -> i32 {
         let Ok(doc) = serde_json::from_slice::<serde_json::Value>(unsafe { std::slice::from_raw_parts(json_ptr, json_len) }) else { return -2 };

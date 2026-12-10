@@ -22,9 +22,9 @@ use crate::schema::{
     TYPE_KIND_RESOURCE,
 };
 use crate::view::{
-    CompanionViewDef, DagNode, DerivedViewDef, EntryCodeMatch, EntrySortDef, KeyExtractDef,
-    KeySpaceCohortDef, KeySpaceDef, MatchRule, MatrixColumnDef, ResourceRule, RoleDef, Selector,
-    SharedFieldDef, ViewObj, ViewProfile,
+    CompanionViewDef, EntryCodeMatch, EntrySortDef, IndexedLayerDef, IndexedTableDef,
+    KeyExtractDef, MatchRule, ResourceRule, RoleDef, Selector, SharedFieldDef, TableColDef,
+    ViewObj, ViewProfile,
 };
 use crate::vocab::{read_uvarint, CompiledVocab, VocabConcept, VocabObj, VocabSystem};
 use crate::{Error, Result};
@@ -1729,8 +1729,8 @@ fn build_dental_view() -> ViewObj {
         }
     }]);
 
-    let keyspace = KeySpaceDef {
-        id: "dental_32_keyspace".into(),
+    let indexed_table = IndexedTableDef {
+        id: "dental_32_table".into(),
         table: "permanent_teeth_32".into(),
         keys: (1..=32).map(|u| u.to_string()).collect(),
         shared_fields: vec![
@@ -1738,8 +1738,9 @@ fn build_dental_view() -> ViewObj {
             SharedFieldDef { name: "performer".into(), path: "performer".into() },
             SharedFieldDef { name: "subject".into(), path: "subject".into() },
         ],
-        cohorts: vec![
-            KeySpaceCohortDef {
+        layers: vec![
+            // Layer 1: Dense per-tooth status (`enum`)
+            IndexedLayerDef {
                 id: "tooth_status".into(),
                 selector: Selector {
                     resource_type: Some("Observation".into()),
@@ -1751,11 +1752,17 @@ fn build_dental_view() -> ViewObj {
                     path: "bodySite.coding".into(),
                     system: Some(CS_ADA_UNIV.into()),
                 },
-                kind: "dense_enum".into(),
-                value_path: Some("valueCodeableConcept.coding.0.code".into()),
-                enum_values: STATUS_SPEC.iter().map(|&(c, _)| c.into()).collect(),
-                default_enum: Some("present".into()),
-                value_table: Some("dental_statuses".into()),
+                sparse: false,
+                sites: 0,
+                columns: vec![TableColDef {
+                    name: "value".into(),
+                    kind: "enum".into(),
+                    path: Some("valueCodeableConcept.coding.0.code".into()),
+                    table: Some("dental_statuses".into()),
+                    values: STATUS_SPEC.iter().map(|&(c, _)| c.into()).collect(),
+                    default_value: Some(json!("present")),
+                    ..Default::default()
+                }],
                 template: json!({
                     "resourceType": "Observation",
                     "meta": { "profile": [PROF_DENTAL_STATUS] },
@@ -1771,9 +1778,9 @@ fn build_dental_view() -> ViewObj {
                         "text": "{{value_row.display}}"
                     }
                 }),
-                ..Default::default()
             },
-            KeySpaceCohortDef {
+            // Layer 2: Dense 32x6 periodontal exam (`int_matrix` + `bool_matrix` + `int_scalar`)
+            IndexedLayerDef {
                 id: "perio_sites".into(),
                 selector: Selector {
                     resource_type: Some("Observation".into()),
@@ -1785,54 +1792,52 @@ fn build_dental_view() -> ViewObj {
                     path: "bodySite.coding".into(),
                     system: Some(CS_ADA_UNIV.into()),
                 },
-                kind: "dense_matrix".into(),
+                sparse: false,
                 sites: 6,
                 columns: vec![
-                    MatrixColumnDef {
+                    TableColDef {
                         name: "probing_depth".into(),
-                        col_type: "int".into(),
+                        kind: "int_matrix".into(),
+                        path: Some("valueQuantity.value".into()),
                         site_codes: SITE_CODES.iter().map(|s| format!("probing-{s}")).collect(),
                         optional: true,
-                        value_path: "valueQuantity.value".into(),
                         scale: 1,
-                        default: json!(2),
+                        default_value: Some(json!(2)),
                         ..Default::default()
                     },
-                    MatrixColumnDef {
+                    TableColDef {
                         name: "gingival_margin".into(),
-                        col_type: "int".into(),
+                        kind: "int_matrix".into(),
+                        path: Some("valueQuantity.value".into()),
                         site_codes: SITE_CODES.iter().map(|s| format!("margin-{s}")).collect(),
                         optional: true,
-                        value_path: "valueQuantity.value".into(),
                         scale: 1,
-                        default: json!(0),
+                        default_value: Some(json!(0)),
                         ..Default::default()
                     },
-                    MatrixColumnDef {
+                    TableColDef {
                         name: "bop".into(),
-                        col_type: "bool".into(),
+                        kind: "bool_matrix".into(),
+                        path: Some("valueBoolean".into()),
                         site_codes: SITE_CODES.iter().map(|s| format!("bop-{s}")).collect(),
                         optional: true,
-                        value_path: "valueBoolean".into(),
                         scale: 1,
-                        default: json!(false),
+                        default_value: Some(json!(false)),
                         ..Default::default()
                     },
-                ],
-                scalar_columns: vec![
-                    MatrixColumnDef {
+                    TableColDef {
                         name: "mobility".into(),
-                        col_type: "int".into(),
+                        kind: "int_scalar".into(),
+                        path: Some("valueInteger".into()),
                         component_code: Some("mobility".into()),
-                        value_path: "valueInteger".into(),
                         scale: 1,
                         ..Default::default()
                     },
-                    MatrixColumnDef {
+                    TableColDef {
                         name: "furcation".into(),
-                        col_type: "int".into(),
+                        kind: "int_scalar".into(),
+                        path: Some("valueInteger".into()),
                         component_code: Some("furcation".into()),
-                        value_path: "valueInteger".into(),
                         scale: 1,
                         ..Default::default()
                     },
@@ -1849,9 +1854,9 @@ fn build_dental_view() -> ViewObj {
                     "bodySite": tooth_bodysite_template(),
                     "component": perio_comps
                 }),
-                ..Default::default()
             },
-            KeySpaceCohortDef {
+            // Layer 3: Sparse active caries (`bit_mask`)
+            IndexedLayerDef {
                 id: "caries".into(),
                 selector: Selector {
                     resource_type: Some("Observation".into()),
@@ -1863,9 +1868,16 @@ fn build_dental_view() -> ViewObj {
                     path: "bodySite.coding".into(),
                     system: Some(CS_ADA_UNIV.into()),
                 },
-                kind: "sparse_mask".into(),
-                mask_table: Some("dental_surfaces_8".into()),
-                mask_path: Some("valueCodeableConcept.coding".into()),
+                sparse: true,
+                sites: 0,
+                columns: vec![TableColDef {
+                    name: "mask".into(),
+                    kind: "bit_mask".into(),
+                    path: Some("valueCodeableConcept.coding".into()),
+                    table: Some("dental_surfaces_8".into()),
+                    bits: 8,
+                    ..Default::default()
+                }],
                 template: json!({
                     "resourceType": "Observation",
                     "meta": { "profile": [PROF_DENTAL_CARIES] },
@@ -1881,9 +1893,9 @@ fn build_dental_view() -> ViewObj {
                         "text": "{{mask_text}}"
                     }
                 }),
-                ..Default::default()
             },
-            KeySpaceCohortDef {
+            // Layer 4: Sparse restorations (`enum` + `bit_mask`)
+            IndexedLayerDef {
                 id: "restoration".into(),
                 selector: Selector {
                     resource_type: Some("Observation".into()),
@@ -1894,11 +1906,25 @@ fn build_dental_view() -> ViewObj {
                     path: "bodySite.coding".into(),
                     system: Some(CS_ADA_UNIV.into()),
                 },
-                kind: "sparse_kind_mask".into(),
-                kind_table: Some("dental_restorations_7".into()),
-                kind_path: Some("code.coding.0.code".into()),
-                mask_table: Some("dental_surfaces_8".into()),
-                mask_path: Some("valueCodeableConcept.coding".into()),
+                sparse: true,
+                sites: 0,
+                columns: vec![
+                    TableColDef {
+                        name: "kind".into(),
+                        kind: "enum".into(),
+                        path: Some("code.coding.0.code".into()),
+                        table: Some("dental_restorations_7".into()),
+                        ..Default::default()
+                    },
+                    TableColDef {
+                        name: "mask".into(),
+                        kind: "bit_mask".into(),
+                        path: Some("valueCodeableConcept.coding".into()),
+                        table: Some("dental_surfaces_8".into()),
+                        bits: 8,
+                        ..Default::default()
+                    },
+                ],
                 template: json!({
                     "resourceType": "Observation",
                     "meta": { "profile": [PROF_DENTAL_REST] },
@@ -1929,87 +1955,9 @@ fn build_dental_view() -> ViewObj {
                         "text": "{{mask_text}}"
                     }
                 }),
-                ..Default::default()
             },
         ],
     };
-
-    let dag_node = |id: &str, op: &str, params: Value| -> DagNode {
-        let map = params
-            .as_object()
-            .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
-            .unwrap_or_default();
-        DagNode {
-            id: id.into(),
-            op: op.into(),
-            params: map,
-        }
-    };
-
-    let mk_comp = |code: &str, disp: &str, val_expr: &str, unit: &str| {
-        json!({
-            "code": { "coding": [{ "system": CS_DENTAL, "code": code, "display": disp }] },
-            "valueQuantity": { "value": val_expr, "unit": unit, "system": SYS_UCUM, "code": unit }
-        })
-    };
-
-    let probing_codes: Vec<String> = SITE_CODES.iter().map(|s| format!("probing-{s}")).collect();
-    let bop_codes: Vec<String> = SITE_CODES.iter().map(|s| format!("bop-{s}")).collect();
-
-    let summary_dag = vec![
-        dag_node("status_obs", "filter", json!({ "source": { "$ref": "records" }, "pred": { "path": "code.coding.0.code", "eq": "tooth-status" } })),
-        dag_node("perio_obs", "filter", json!({ "source": { "$ref": "records" }, "pred": { "path": "code.coding.0.code", "eq": "286546002" } })),
-        dag_node("caries_obs", "filter", json!({ "source": { "$ref": "records" }, "pred": { "path": "code.coding.0.code", "eq": "80967001" } })),
-        dag_node("teeth_present", "count_where", json!({ "source": { "$ref": "status_obs" }, "pred": { "path": "valueCodeableConcept.coding.0.code", "eq": "present" } })),
-        dag_node("teeth_missing", "count_where", json!({ "source": { "$ref": "status_obs" }, "pred": { "path": "valueCodeableConcept.coding.0.code", "eq": "missing" } })),
-        dag_node("teeth_implants", "count_where", json!({ "source": { "$ref": "status_obs" }, "pred": { "path": "valueCodeableConcept.coding.0.code", "eq": "implant" } })),
-        dag_node("perio_comp_lists", "extract", json!({ "source": { "$ref": "perio_obs" }, "path": "component" })),
-        dag_node("all_comps", "flatten", json!({ "source": { "$ref": "perio_comp_lists" } })),
-        dag_node("probing_comps", "filter", json!({ "source": { "$ref": "all_comps" }, "pred": { "path": "code.coding.0.code", "in": probing_codes } })),
-        dag_node("probing_vals", "extract", json!({ "source": { "$ref": "probing_comps" }, "path": "valueQuantity.value", "scale": 1 })),
-        dag_node("sites_probed", "count", json!({ "source": { "$ref": "probing_vals" } })),
-        dag_node("sites_ge4", "count_where", json!({ "source": { "$ref": "probing_vals" }, "pred": { "gte": 4 } })),
-        dag_node("sites_ge6", "count_where", json!({ "source": { "$ref": "probing_vals" }, "pred": { "gte": 6 } })),
-        dag_node("max_depth", "max", json!({ "source": { "$ref": "probing_vals" }, "default": 0 })),
-        dag_node("bop_comps", "filter", json!({ "source": { "$ref": "all_comps" }, "pred": { "path": "code.coding.0.code", "in": bop_codes } })),
-        dag_node("bop_vals", "extract", json!({ "source": { "$ref": "bop_comps" }, "path": "valueBoolean" })),
-        dag_node("bop_eval", "count", json!({ "source": { "$ref": "bop_vals" } })),
-        dag_node("bop_sites", "count_where", json!({ "source": { "$ref": "bop_vals" }, "pred": { "eq": true } })),
-        dag_node("bop_num", "arith", json!({ "fn": "mul", "args": [{ "$ref": "bop_sites" }, 1000] })),
-        dag_node("bop_tenths", "div_round", json!({ "num": { "$ref": "bop_num" }, "den": { "$ref": "bop_eval" }, "mode": "half_up" })),
-        dag_node("active_caries_teeth", "count", json!({ "source": { "$ref": "caries_obs" } })),
-        dag_node("exam_dates", "extract", json!({ "source": { "$ref": "records" }, "path": "effectiveDateTime" })),
-        dag_node("exam_date", "first", json!({ "source": { "$ref": "exam_dates" }, "default": "" })),
-        dag_node("prac_ref", "ref", json!({ "node": "$roles.practitioner" })),
-        dag_node("perf_single", "format", json!({ "template": [{ "$ref_role": "practitioner" }] })),
-        dag_node("perf_arr", "cond", json!({ "test": { "$ref": "prac_ref" }, "then": { "$ref": "perf_single" }, "else": null })),
-        dag_node("predicted_summary", "format", json!({
-            "template": [{
-                "resourceType": "Observation",
-                "meta": {
-                    "profile": [PROF_DENTAL_SUMMARY],
-                    "tag": [{ "system": CS_PROVENANCE, "code": "codec-derived", "display": DISP_DENTAL_DERIVED }]
-                },
-                "status": "final",
-                "category": dental_exam_category(),
-                "code": { "coding": [{ "system": CS_DENTAL, "code": "perio-summary", "display": "Periodontal examination summary" }], "text": "Periodontal examination summary" },
-                "subject": { "$ref_role": "patient" },
-                "performer": { "$copyVar": "perf_arr" },
-                "effectiveDateTime": "{{exam_date}}",
-                "component": [
-                    mk_comp("teeth-present", "Teeth present", "{{teeth_present}}", "{teeth}"),
-                    mk_comp("teeth-missing", "Teeth missing", "{{teeth_missing}}", "{teeth}"),
-                    mk_comp("teeth-implants", "Dental implants", "{{teeth_implants}}", "{teeth}"),
-                    mk_comp("sites-probed", "Periodontal sites probed", "{{sites_probed}}", "{sites}"),
-                    mk_comp("bop-percent", "Bleeding on probing percentage", "{{bop_tenths:num1}}", "%"),
-                    mk_comp("sites-ge-4mm", "Probing sites >= 4 mm", "{{sites_ge4}}", "{sites}"),
-                    mk_comp("sites-ge-6mm", "Probing sites >= 6 mm", "{{sites_ge6}}", "{sites}"),
-                    mk_comp("max-probing-depth", "Maximum probing depth", "{{max_depth}}", "mm"),
-                    mk_comp("active-caries-teeth", "Teeth with active caries", "{{active_caries_teeth}}", "{teeth}"),
-                ]
-            }]
-        })),
-    ];
 
     ViewObj {
         id: "dental-chart-view-v1".into(),
@@ -2021,23 +1969,7 @@ fn build_dental_view() -> ViewObj {
             },
             roles,
             bundle_defaults,
-            key_spaces: vec![keyspace],
-            derived_views: vec![DerivedViewDef {
-                id: "dental_perio_summary".into(),
-                source_selector: Selector {
-                    resource_type: Some("Observation".into()),
-                    code_in: s_vec(&["tooth-status", "286546002", "80967001"]),
-                    ..Default::default()
-                },
-                target_selector: Selector {
-                    resource_type: Some("Observation".into()),
-                    system: Some(CS_DENTAL.into()),
-                    code: Some("perio-summary".into()),
-                    ..Default::default()
-                },
-                dag: summary_dag,
-                output_node: "predicted_summary".into(),
-            }],
+            indexed_tables: vec![indexed_table],
             resource_rules: vec![
                 rt_rule("Patient", BTreeMap::new(), Some(PROF_DENTAL_PATIENT.into()), vec![]),
                 rt_rule("Practitioner", BTreeMap::new(), Some(PROF_DENTAL_PRAC.into()), vec![]),

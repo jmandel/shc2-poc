@@ -3,7 +3,9 @@
 //! Uses symmetric `Wire` from `range.rs` so encoder and decoder share identical state transitions.
 
 use crate::merkle::{CohortCalendarPrior, NeighborPredictor, SeriesPredictorSpec};
-use crate::range::{AdaptiveModel, BitModel, IntModel, RangeEncoder, Wire};
+#[cfg(feature = "encode")]
+use crate::range::RangeEncoder;
+use crate::range::{AdaptiveModel, BitModel, IntModel, Wire};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +88,7 @@ fn transform_series(
     out
 }
 
+#[cfg(feature = "encode")]
 fn res_cost(res: &[i64]) -> u64 {
     res.iter().map(|&r| if r == 0 { 1 } else { 4 + (64 - (r.unsigned_abs() - 1).leading_zeros() as u64) }).sum()
 }
@@ -101,7 +104,11 @@ pub fn code_int_series(
     siblings: &[&[i64]],
 ) {
     if len == 0 { return; }
+    #[cfg(feature = "encode")]
     let (mut mode, mut stride, mut mcol_idx, mut res) = (SeriesPredMode::Delta1, 0i64, 0usize, Vec::new());
+    #[cfg(not(feature = "encode"))]
+    let (mut mode, mut stride, mut mcol_idx, res): (SeriesPredMode, i64, usize, Vec<i64>) = (SeriesPredMode::Delta1, 0, 0, Vec::new());
+    #[cfg(feature = "encode")]
     if w.is_enc() {
         let mut counts = BTreeMap::new();
         for win in vals.windows(2) { *counts.entry(win[1] - win[0]).or_insert(0usize) += 1; }
@@ -148,6 +155,7 @@ pub fn code_int_series(
             }
         } else {
             // Exact dry-run comparison between [-15..=15]+escape AdaptiveModel(32) vs local IntModel
+            #[cfg(feature = "encode")]
             let use_esc_in = if w.is_enc() {
                 let mut e_esc = RangeEncoder::new();
                 {
@@ -168,6 +176,8 @@ pub fn code_int_series(
                 }
                 e_esc.finish().len() < e_im.finish().len()
             } else { false };
+            #[cfg(not(feature = "encode"))]
+            let use_esc_in = false;
             if w.bit(use_esc_in, 24000) {
                 let mut sm = AdaptiveModel::uniform(32, 8);
                 for i in 1..len {
@@ -576,6 +586,7 @@ pub fn code_calendar_grid(
     mut code_str: impl FnMut(&mut Wire<'_, '_>, &mut String),
 ) -> (i32, Vec<bool>) {
     // Dry-run exact bit-cost gate between KT bitmap vs day-delta coding
+    #[cfg(feature = "encode")]
     let use_bitmap_in = if w.is_enc() {
         let mut e_bmp = RangeEncoder::new();
         let mut im_b = im.clone();
@@ -590,6 +601,8 @@ pub fn code_calendar_grid(
         let c_del = e_del.finish().len();
         c_bmp <= c_del
     } else { false };
+    #[cfg(not(feature = "encode"))]
+    let use_bitmap_in = false;
 
     let (d_min, active) = if w.bit(use_bitmap_in, 16000) {
         code_cal_days_bitmap(w, im, dates, prior, cond_cohort, &cal.active_history, cal.base_day)

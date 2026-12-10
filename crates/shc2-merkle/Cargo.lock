@@ -188,6 +188,7 @@ name = "shc2-merkle"
 version = "0.1.0"
 dependencies = [
  "brotli",
+ "brotli-decompressor",
  "serde",
  "serde_json",
  "sha2",
