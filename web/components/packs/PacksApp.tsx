@@ -57,7 +57,7 @@ function VerifyButton({
   onVerify: (sha256: string) => void;
 }) {
   if (state?.status === "verifying") {
-    return <span className="packs-verify-pill">Verifying SHA-256…</span>;
+    return <span className="packs-verify-pill">Verifying…</span>;
   }
   if (state?.status === "verified") {
     return (
@@ -65,7 +65,7 @@ function VerifyButton({
         className="packs-verify-pill is-ok"
         title={`Verified ${state.computedSha256} (${state.fetchedBytes} B in ${state.elapsedMs} ms)`}
       >
-        ✓ SHA-256 verified ({state.elapsedMs} ms)
+        ✓ Verified ({state.elapsedMs} ms)
       </span>
     );
   }
@@ -78,7 +78,7 @@ function VerifyButton({
   }
   return (
     <button type="button" className="small" onClick={() => onVerify(sha256)}>
-      Verify SHA-256
+      Verify integrity
     </button>
   );
 }
@@ -175,7 +175,7 @@ function ChildObjectCard({
           )}
         </div>
         <span className="packs-obj-size">
-          <strong>{fmtBytes(child.wireBytes)}</strong> wire
+          <strong>{fmtBytes(child.wireBytes)}</strong> compressed
           {obj && rawBytes !== child.wireBytes ? ` (${fmtBytes(rawBytes)} raw · ${encodingLabel})` : ` (${encodingLabel})`}
         </span>
       </div>
@@ -194,7 +194,12 @@ function ChildObjectCard({
       )}
 
       <div className="packs-obj-hash-row">
-        <code className="packs-obj-hash">{child.sha256}</code>
+        <details style={{ fontSize: "0.8rem", color: "var(--fg-3)" }}>
+          <summary style={{ cursor: "pointer" }}>Technical hashes</summary>
+          <code className="packs-obj-hash" style={{ display: "block", marginTop: "0.25rem" }}>
+            {child.sha256}
+          </code>
+        </details>
         <div className="packs-obj-actions">
           <VerifyButton sha256={child.sha256} state={verifyState} onVerify={onVerify} />
           <a
@@ -485,16 +490,19 @@ export function PacksApp() {
                       </div>
                     </div>
 
-                    <div className="packs-hash-bar">
-                      <strong>Manifest SHA-256:</strong>
-                      <code className="packs-hash-code">{selectedManifest.sha256}</code>
-                      <a
-                        className="packs-meta-pill"
-                        href={`../.well-known/shc2-packs/${selectedManifest.sha256}.bin`}
-                      >
-                        /.well-known/shc2-packs/…
-                      </a>
-                    </div>
+                    <details style={{ margin: "0.5rem 0 0.75rem", fontSize: "0.82rem", color: "var(--fg-3)" }}>
+                      <summary style={{ cursor: "pointer", fontWeight: 500 }}>Technical hashes</summary>
+                      <div className="packs-hash-bar" style={{ marginTop: "0.45rem" }}>
+                        <strong>Manifest SHA-256:</strong>
+                        <code className="packs-hash-code">{selectedManifest.sha256}</code>
+                        <a
+                          className="packs-meta-pill"
+                          href={`../.well-known/shc2-packs/${selectedManifest.sha256}.bin`}
+                        >
+                          /.well-known/shc2-packs/…
+                        </a>
+                      </div>
+                    </details>
 
                     <div className="packs-stat-row">
                       <div className="packs-stat-box">
@@ -611,9 +619,8 @@ export function PacksApp() {
                       <th>Kind</th>
                       <th>Object ID</th>
                       <th>Reuse</th>
-                      <th className="num">Wire Size</th>
+                      <th className="num">Compressed Size</th>
                       <th className="num">Dedup Saved</th>
-                      <th>SHA-256 Prefix</th>
                       <th>Verify</th>
                     </tr>
                   </thead>
@@ -627,7 +634,7 @@ export function PacksApp() {
                             <span className={`packs-kind-badge kind-${obj.kind}`}>{obj.kind}</span>
                           </td>
                           <td>
-                            <strong>
+                            <strong title={obj.sha256}>
                               <code>{obj.id}</code>
                             </strong>
                             {obj.details?.systems?.[0] && (
@@ -649,9 +656,6 @@ export function PacksApp() {
                           </td>
                           <td className="num">{fmtBytes(obj.wireBytes)}</td>
                           <td className="num">{saved > 0 ? fmtBytesDecimal(saved) : "—"}</td>
-                          <td>
-                            <code style={{ fontSize: "0.76rem" }}>{obj.sha256.slice(0, 16)}…</code>
-                          </td>
                           <td>
                             <VerifyButton
                               sha256={obj.sha256}

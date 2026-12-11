@@ -4,6 +4,7 @@ import type { QrCode } from "../../../src/qr.ts";
 import { bytesToDigits, toLinkText } from "../../../src/transport.ts";
 import {
   formatTransferBytes,
+  formatTransferRatio,
   sourceFromLocation,
   type LegacyUpgradeInfo,
   type LoadProgress,
@@ -190,6 +191,7 @@ const STAGE_ORDER: Record<LoadStage, number> = {
   "downloading-codec": 2,
   "verifying-codec": 2,
   "compiling-codec": 3,
+  "hydrating-packs": 3,
   decoding: 3,
 };
 
@@ -200,37 +202,67 @@ function LoadingProgressCard({ progress }: { progress: LoadProgress | null }) {
     detail: "Preparing card envelope…",
     percent: null,
   };
-  const activeRank = STAGE_ORDER[p.stage];
+  const activeRank = p.isMerkle && p.stage === "decoding" ? 4 : STAGE_ORDER[p.stage];
   const pct = p.percent !== null ? Math.max(0, Math.min(100, Math.round(p.percent))) : null;
+
+  const transferLabel =
+    p.loadedBytes !== undefined && (p.loadedBytes > 0 || (p.totalBytes !== undefined && p.totalBytes !== null && p.totalBytes > 0))
+      ? formatTransferRatio(p.loadedBytes, p.totalBytes ?? null)
+      : p.totalBytes && p.totalBytes > 0
+        ? formatTransferBytes(p.totalBytes)
+        : undefined;
 
   const badgeParts: string[] = [];
   if (p.codecName) badgeParts.push(p.codecName);
-  if (p.totalBytes && p.totalBytes > 0) {
-    badgeParts.push(formatTransferBytes(p.totalBytes));
+  if (transferLabel) {
+    badgeParts.push(transferLabel);
   } else if (p.cardBytes) {
     badgeParts.push(`${count.format(p.cardBytes)} B card`);
   }
 
-  const steps: { rank: number; label: string; sub?: string }[] = [
-    { rank: 0, label: "Parse envelope" },
-    ...(p.hasAuth ? [{ rank: 1, label: "Verify signature" }] : []),
-    {
-      rank: 2,
-      label: p.fromCache ? "Codec cached & verified" : "Fetch & verify codec",
-      sub:
-        p.stage === "downloading-codec" && p.loadedBytes !== undefined
-          ? p.totalBytes
-            ? `${formatTransferBytes(p.loadedBytes)} / ${formatTransferBytes(p.totalBytes)}`
-            : formatTransferBytes(p.loadedBytes)
-          : p.stage === "verifying-codec"
-            ? "SHA-256 + audit"
-            : undefined,
-    },
-    {
-      rank: 3,
-      label: p.stage === "compiling-codec" ? "Compile WebAssembly" : "Decode locally in Worker",
-    },
-  ];
+  const steps: { rank: number; label: string; sub?: string }[] = p.isMerkle
+    ? [
+        { rank: 0, label: "Parse envelope" },
+        ...(p.hasAuth ? [{ rank: 1, label: "Verify signature" }] : []),
+        {
+          rank: 2,
+          label: p.fromCache && p.stage === "downloading-codec" ? "MKV1 packs cached & verified" : "Fetch & verify MKV1 packs",
+          sub:
+            p.stage === "downloading-codec"
+              ? transferLabel ?? p.stepSub
+              : undefined,
+        },
+        {
+          rank: 3,
+          label: p.stage === "compiling-codec" ? "Initialize decoder Worker" : "Load packs in Worker",
+          sub:
+            p.stage === "hydrating-packs" || p.stage === "compiling-codec"
+              ? p.stepSub
+              : undefined,
+        },
+        {
+          rank: 4,
+          label: "Decode card in Worker",
+        },
+      ]
+    : [
+        { rank: 0, label: "Parse envelope" },
+        ...(p.hasAuth ? [{ rank: 1, label: "Verify signature" }] : []),
+        {
+          rank: 2,
+          label: p.fromCache ? "Codec cached & verified" : "Fetch & verify codec",
+          sub:
+            p.stage === "downloading-codec" && transferLabel
+              ? transferLabel
+              : p.stage === "verifying-codec"
+                ? "SHA-256 + audit"
+                : undefined,
+        },
+        {
+          rank: 3,
+          label: p.stage === "compiling-codec" ? "Compile WebAssembly" : "Decode locally in Worker",
+        },
+      ];
 
   return (
     <section className="load-card" role="status" aria-live="polite" aria-busy="true">
@@ -306,28 +338,40 @@ function MerkleTelemetryBar({ telemetry }: { telemetry: MerkleDecodeTelemetry })
   const hashHref = telemetry.manifestHash
     ? `../packs/#${telemetry.manifestHash}`
     : "../packs/";
-  const shortHash = telemetry.manifestHash ? `${telemetry.manifestHash.slice(0, 14)}…` : "A0 baseline";
+  const packLabel = telemetry.manifestId ?? "A0 baseline";
+  const decodeMs = Math.max(0.1, Number(telemetry.milliseconds.toFixed(1)));
   return (
     <section className="merkle-tele-bar" aria-label="Merkle-v1 pack verification telemetry">
       <div className="merkle-tele-badges">
-        <span className="merkle-verified-badge">✓ SHA-256 Verified · Single Decoder WASM</span>
-        <a className="merkle-manifest-link" href={hashHref} title={telemetry.manifestHash ?? "A0 baseline"}>
-          Manifest <code>{telemetry.manifestId ?? shortHash}</code> (<code>{shortHash}</code>) →
+        <span className="merkle-verified-badge">✓ Verified</span>
+        <a className="merkle-manifest-link" href={hashHref}>
+          Pack <strong>{packLabel}</strong> →
         </a>
       </div>
       <div className="merkle-tele-stats">
         <span>
-          <strong>{telemetry.networkFetches}</strong> fetched · <strong>{telemetry.cacheHits}</strong> cached (
-          {telemetry.objectCount} {telemetry.objectCount === 1 ? "object" : "objects"})
+          {telemetry.bytesFetched > 0
+            ? `${formatTransferBytes(telemetry.bytesFetched)} transferred`
+            : "Cached locally (0 B network)"}
         </span>
         <span aria-hidden="true">·</span>
         <span>
-          {telemetry.bytesFetched > 0
-            ? `${formatTransferBytes(telemetry.bytesFetched)} wire`
-            : "0 B network (100% cache hit)"}
+          <strong>{telemetry.objectCount}</strong> {telemetry.objectCount === 1 ? "pack" : "packs"} (
+          {telemetry.cacheHits} cached)
         </span>
         <span aria-hidden="true">·</span>
-        <span>{Math.max(0.1, Number(telemetry.milliseconds.toFixed(1)))} ms decode</span>
+        <span>{decodeMs} ms decode</span>
+        {telemetry.manifestHash && (
+          <>
+            <span aria-hidden="true">·</span>
+            <details style={{ display: "inline" }}>
+              <summary style={{ cursor: "pointer", display: "inline" }}>Technical hashes</summary>
+              <span style={{ display: "block", marginTop: "0.3rem", wordBreak: "break-all" }}>
+                Manifest SHA-256: <code>{telemetry.manifestHash}</code>
+              </span>
+            </details>
+          </>
+        )}
       </div>
     </section>
   );

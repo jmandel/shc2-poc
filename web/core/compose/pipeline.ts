@@ -14,13 +14,17 @@ import {
 } from "./presets.ts";
 import { type PrepareStats } from "../../../codecs/fhir-generic/prepare.ts";
 import {
-  prepareBundle as prepareMerkleBundle,
   VERBATIM_PREPARE_POLICY,
   type PreparePolicy,
   type ThinningReport,
 } from "../../../src/prepare.ts";
 import { MerkleObjectFetcher } from "../../../src/merkle-store.ts";
-import { encodeMerkleCard } from "../../../src/merkle-wasm.ts";
+import {
+  encodeMerkleCardInWorker,
+  prepareBundleInWorker,
+  type MerkleWorkerInitOptions,
+  type MerkleWorkerProgress,
+} from "../../../src/merkle-worker.ts";
 import { IPS_FROM_BUNDLE } from "../../../codecs/ips-full/from-bundle.ts";
 import { BP_SMBP_FROM_BUNDLE } from "../../../codecs/bp-smbp/from-bundle.ts";
 import { CGM_AGP_FROM_BUNDLE } from "../../../codecs/cgm-agp/from-bundle.ts";
@@ -214,15 +218,12 @@ export async function composeZeroCoercionBundle(
     const manifestPin = MERKLE_COMPOSE_CONFIG.manifests.find((m) => m.domain === codecName);
     const manifestHash = manifestPin?.sha256 ?? null;
     const fetcher = getComposeMerkleFetcher(baseHref);
-    const encodeWasmUrl = resolveRelativeAssetUrl(
-      MERKLE_COMPOSE_CONFIG.encodeWasmUrl || "../wasm/shc2-merkle-encode.wasm",
-      baseHref,
-    );
+    const encoderOpts = resolveComposeEncoderOpts(baseHref);
     const codecRef: CodecRef = { id: MERKLE_CODEC_ID };
     encodeCardPayload = async (payload: unknown) => {
-      const enc = await encodeMerkleCard(payload, manifestHash, fetcher, {
+      const enc = await encodeMerkleCardInWorker(payload, manifestHash, fetcher, {
         a0BaselineHash: MERKLE_COMPOSE_CONFIG.a0BaselineHash || undefined,
-        encoderOpts: { url: encodeWasmUrl },
+        encoderOpts,
       });
       return pack({ codec: codecRef, input: enc.bytes });
     };
@@ -618,68 +619,85 @@ export async function applyBudgetFit(params: ApplyBudgetFitParams): Promise<Budg
   const targetDomain = dom ? dom.codecName : state.merkleManifestDomain;
   const manifestPin = MERKLE_COMPOSE_CONFIG.manifests.find((m) => m.domain === targetDomain);
   const manifestHash = !manifestPin || manifestPin.domain === "a0-baseline" ? null : manifestPin.sha256;
-  const encodeWasmUrl = resolveRelativeAssetUrl(
-    MERKLE_COMPOSE_CONFIG.encodeWasmUrl || "../wasm/shc2-merkle-encode.wasm",
-    baseHref,
-  );
+  const packLabel = dom ? dom.codecName : (manifestPin?.domain ?? "a0-baseline");
+  const encoderOpts = resolveComposeEncoderOpts(baseHref);
+  const totalTrials = steps.length + 1;
+  let completedTrials = 0;
 
-  onCodecBusy?.(
-    dom
-      ? `Loading shc2-merkle-encode.wasm & ${dom.codecName} MKV1 pack…`
-      : "Loading shc2-merkle-encode.wasm…",
-  );
-  let encodeCardBytes: (m: unknown) => Uint8Array | Promise<Uint8Array>;
-  try {
-    if (dom) {
-      const origCompact = JSON.stringify(baseModel);
-      const fastOrigCardBytes = !computeJsonDirty(state.presetId, state.originalJsonText)
-        ? pack({ codec: codecRef, input: b64ToBytes(dom.inputB64) })
-        : null;
-
-      encodeCardBytes = async (m: unknown) => {
-        const serialized = JSON.stringify(m);
-        if (fastOrigCardBytes && serialized === origCompact) {
-          return fastOrigCardBytes;
-        }
-        const enc = await encodeMerkleCard(m, manifestHash, fetcher, {
-          a0BaselineHash: MERKLE_COMPOSE_CONFIG.a0BaselineHash || undefined,
-          encoderOpts: { url: encodeWasmUrl },
-        });
-        return pack({ codec: codecRef, input: enc.bytes });
-      };
-    } else {
-      encodeCardBytes = async (m: unknown) => {
-        const env = m as { bundle?: any; shlink?: any };
-        const policy = buildPreparePolicy(state);
-        const prepared = env.bundle ? prepareMerkleBundle(env.bundle, policy).bundle : undefined;
-        const payload = prepared ? { ...env, bundle: prepared } : env;
-        const enc = await encodeMerkleCard(payload, manifestHash, fetcher, {
-          a0BaselineHash: MERKLE_COMPOSE_CONFIG.a0BaselineHash || undefined,
-          encoderOpts: { url: encodeWasmUrl },
-        });
-        return pack({ codec: codecRef, input: enc.bytes });
-      };
+  const emitBusy = (msg: string | null) => {
+    if (!isStale?.()) onCodecBusy?.(msg);
+  };
+  const onWorkerProgress = (ev: MerkleWorkerProgress) => {
+    if (isStale?.()) return;
+    if (ev.stage === "encoding" && completedTrials > 0) {
+      const stepNum = Math.min(totalTrials, completedTrials + 1);
+      emitBusy(`Testing QR budget in Worker (${stepNum}/${totalTrials})…`);
+      return;
     }
-  } finally {
-    if (!isStale?.()) onCodecBusy?.(null);
+    emitBusy(formatComposeWorkerProgress(packLabel, ev));
+  };
+
+  emitBusy(`Preparing ${packLabel} budget check in Worker…`);
+
+  let encodeCardBytes: (m: unknown) => Uint8Array | Promise<Uint8Array>;
+  if (dom) {
+    const origCompact = JSON.stringify(baseModel);
+    const fastOrigCardBytes = !computeJsonDirty(state.presetId, state.originalJsonText)
+      ? pack({ codec: codecRef, input: b64ToBytes(dom.inputB64) })
+      : null;
+
+    encodeCardBytes = async (m: unknown) => {
+      const serialized = JSON.stringify(m);
+      if (fastOrigCardBytes && serialized === origCompact) {
+        completedTrials++;
+        return fastOrigCardBytes;
+      }
+      const enc = await encodeMerkleCardInWorker(m, manifestHash, fetcher, {
+        a0BaselineHash: MERKLE_COMPOSE_CONFIG.a0BaselineHash || undefined,
+        encoderOpts,
+        onWorkerProgress,
+      });
+      completedTrials++;
+      return pack({ codec: codecRef, input: enc.bytes });
+    };
+  } else {
+    encodeCardBytes = async (m: unknown) => {
+      const env = m as { bundle?: any; shlink?: any };
+      const policy = buildPreparePolicy(state);
+      const prepared = env.bundle
+        ? (await prepareBundleInWorker(env.bundle, policy, { encoderOpts, onWorkerProgress })).bundle
+        : undefined;
+      const payload = prepared ? { ...env, bundle: prepared } : env;
+      const enc = await encodeMerkleCardInWorker(payload, manifestHash, fetcher, {
+        a0BaselineHash: MERKLE_COMPOSE_CONFIG.a0BaselineHash || undefined,
+        encoderOpts,
+        onWorkerProgress,
+      });
+      completedTrials++;
+      return pack({ codec: codecRef, input: enc.bytes });
+    };
   }
-  if (isStale?.()) return null;
 
   const reserveShlinkBytes = estimateShlinkReserveBytes(state);
   const targetQrVersion = state.budgetTarget === "off" ? null : state.budgetTarget;
 
-  const analysis = await computeBudgetAnalysis({
-    codecName,
-    originalModel: baseModel,
-    steps,
-    encodeCardBytes,
-    mode: state.budgetMode,
-    targetQrVersion,
-    manualStepIds: state.budgetManualStepIds,
-    reserveShlinkBytes,
-    reserveOnOriginal: linkMode === "summary-with-link",
-    viewerPrefix: qrPrefix,
-  });
+  let analysis: BudgetUiAnalysis;
+  try {
+    analysis = await computeBudgetAnalysis({
+      codecName,
+      originalModel: baseModel,
+      steps,
+      encodeCardBytes,
+      mode: state.budgetMode,
+      targetQrVersion,
+      manualStepIds: state.budgetManualStepIds,
+      reserveShlinkBytes,
+      reserveOnOriginal: linkMode === "summary-with-link",
+      viewerPrefix: qrPrefix,
+    });
+  } finally {
+    emitBusy(null);
+  }
 
   if (isStale?.()) return null;
   return analysis;
@@ -721,6 +739,71 @@ export function buildPreparePolicy(state: Pick<
 }
 
 let composeMerkleFetcher: MerkleObjectFetcher | null = null;
+
+function formatComposeBytes(bytes: number): string {
+  if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(2)} MB`;
+  if (bytes >= 10_000) return `${Math.round(bytes / 1_000)} KB`;
+  if (bytes >= 1_000) return `${(bytes / 1_000).toFixed(1)} KB`;
+  return `${bytes} B`;
+}
+
+function formatComposeRatio(loadedBytes: number, totalBytes: number | null): string {
+  if (totalBytes !== null && totalBytes > 0) {
+    if (totalBytes >= 1_000_000) {
+      return `${(loadedBytes / 1_000_000).toFixed(2)} / ${(totalBytes / 1_000_000).toFixed(2)} MB`;
+    }
+    if (totalBytes >= 10_000) {
+      return `${Math.round(loadedBytes / 1_000)} / ${Math.round(totalBytes / 1_000)} KB`;
+    }
+    return `${formatComposeBytes(loadedBytes)} / ${formatComposeBytes(totalBytes)}`;
+  }
+  return formatComposeBytes(loadedBytes);
+}
+
+function resolveComposeEncoderOpts(baseHref?: string): MerkleWorkerInitOptions {
+  const isHttp = typeof location !== "undefined" && /^https?:/.test(location.href);
+  const url = resolveRelativeAssetUrl(
+    MERKLE_COMPOSE_CONFIG.encodeWasmUrl || "../wasm/shc2-merkle-encode.wasm",
+    baseHref,
+  );
+  return isHttp
+    ? { url }
+    : { url, localPath: "web/generated/wasm/shc2-merkle-encode.wasm" };
+}
+
+function formatComposeWorkerProgress(label: string, ev: MerkleWorkerProgress): string {
+  if (ev.stage === "wasm-download") {
+    const ratio =
+      ev.loadedBytes > 0 || (ev.totalBytes !== null && ev.totalBytes > 0)
+        ? ` (${formatComposeRatio(ev.loadedBytes, ev.totalBytes)})`
+        : "";
+    return `Downloading shc2-merkle-encode.wasm${ratio}…`;
+  }
+  if (ev.stage === "wasm-compile") {
+    return ev.fromCache
+      ? `Encoder Worker ready (${label})…`
+      : "Compiling shc2-merkle-encode.wasm in Worker…";
+  }
+  if (ev.stage === "fetch") {
+    const f = ev.fetch;
+    const hasBytes = f.loadedBytes > 0 || (f.totalBytes !== null && f.totalBytes > 0);
+    const bytesBit = hasBytes ? `${formatComposeRatio(f.loadedBytes, f.totalBytes)} · ` : "";
+    const cacheBit = f.cacheHits > 0 ? ` · ${f.cacheHits} cached` : "";
+    return `Fetching ${label} packs (${bytesBit}${f.completedObjects}/${f.totalObjects}${cacheBit})…`;
+  }
+  if (ev.stage === "hydrating") {
+    return ev.skipped
+      ? `Packs warm in Worker (${ev.hydratedCount}/${ev.totalCount})…`
+      : `Loading ${label} packs in Worker (${ev.hydratedCount}/${ev.totalCount})…`;
+  }
+  if (ev.stage === "preparing") {
+    return `Preparing FHIR bundle in Worker…`;
+  }
+  if (ev.stage === "encoding") {
+    return `Encoding ${label} in Worker…`;
+  }
+  return `Working in Worker (${label})…`;
+}
 
 function getComposeMerkleFetcher(baseHref?: string): MerkleObjectFetcher {
   if (!composeMerkleFetcher) {
@@ -888,20 +971,20 @@ async function buildInnerPayload(
     );
     const fetcher = getComposeMerkleFetcher(baseHref);
     fetcher.resetTelemetry();
-    onCodecBusy?.("Encoding link-only card with shc2-merkle-encode.wasm…");
+    const encoderOpts = resolveComposeEncoderOpts(baseHref);
+    const reportBusy = (msg: string | null) => {
+      if (!isStale?.()) onCodecBusy?.(msg);
+    };
+    reportBusy("Encoding link-only card in Worker…");
     let encRes;
     try {
-      encRes = await encodeMerkleCard({ shlink: activeShlink! }, null, fetcher, {
+      encRes = await encodeMerkleCardInWorker({ shlink: activeShlink! }, null, fetcher, {
         a0BaselineHash: MERKLE_COMPOSE_CONFIG.a0BaselineHash || undefined,
-        encoderOpts: {
-          url: resolveRelativeAssetUrl(
-            MERKLE_COMPOSE_CONFIG.encodeWasmUrl || "../wasm/shc2-merkle-encode.wasm",
-            baseHref,
-          ),
-        },
+        encoderOpts,
+        onWorkerProgress: (ev) => reportBusy(formatComposeWorkerProgress("link-only", ev)),
       });
     } finally {
-      if (!isStale?.()) onCodecBusy?.(null);
+      reportBusy(null);
     }
     const codecRef: CodecRef = { id: MERKLE_CODEC_ID };
     const innerBody = packInnerBody({ codec: codecRef, input: encRes.bytes });
@@ -988,23 +1071,23 @@ async function buildInnerPayload(
 
     const fetcher = getComposeMerkleFetcher(baseHref);
     fetcher.resetTelemetry();
-    onCodecBusy?.(`Fetching ${dom.codecName} MKV1 pack & encoding via shc2-merkle-encode.wasm…`);
+    const encoderOpts = resolveComposeEncoderOpts(baseHref);
+    const reportBusy = (msg: string | null) => {
+      if (!isStale?.()) onCodecBusy?.(msg);
+    };
+    reportBusy(`Loading ${dom.codecName} pack & encoding in Worker…`);
 
     const baseEncodeInput = isBareBundle ? { bundle: cleanModel } : cleanModel;
     const encodeInputObj = activeShlink ? { ...baseEncodeInput, shlink: activeShlink } : baseEncodeInput;
     let encRes;
     try {
-      encRes = await encodeMerkleCard(encodeInputObj, manifestHash, fetcher, {
+      encRes = await encodeMerkleCardInWorker(encodeInputObj, manifestHash, fetcher, {
         a0BaselineHash: MERKLE_COMPOSE_CONFIG.a0BaselineHash || undefined,
-        encoderOpts: {
-          url: resolveRelativeAssetUrl(
-            MERKLE_COMPOSE_CONFIG.encodeWasmUrl || "../wasm/shc2-merkle-encode.wasm",
-            baseHref,
-          ),
-        },
+        encoderOpts,
+        onWorkerProgress: (ev) => reportBusy(formatComposeWorkerProgress(dom.codecName, ev)),
       });
     } finally {
-      if (!isStale?.()) onCodecBusy?.(null);
+      reportBusy(null);
     }
 
     const shlinkBytes = activeShlink ? estimateShlinkWireBytes(activeShlink) : 0;
@@ -1067,27 +1150,6 @@ async function buildInnerPayload(
   const origFhirBytes = contentSeedBytes.length;
   const entries = parsedBundle.entry.length;
   const preparePolicy = buildPreparePolicy(state);
-  const preparedRes = prepareMerkleBundle(parsedBundle, preparePolicy);
-  const thinningReport = mergeBudgetIntoThinningReport(preparedRes.thinningReport, state.budgetResult);
-  const preparedJsonBytes = thinningReport.preparedBytes;
-  const prepareStats: PrepareStats = {
-    rewrittenEntries: thinningReport.rewrittenEntries,
-    rewrittenRefs: thinningReport.rewrittenRefs,
-    strippedIds: thinningReport.strippedIds,
-    savedBytes: thinningReport.savedBytes,
-  };
-
-  const { activeShlink, boundShlRequest, staticShlInfo } = await resolveActiveShlink(
-    state,
-    contentSeedBytes,
-    target,
-    linkMode,
-    label,
-  );
-
-  const encodeInputObj = activeShlink
-    ? { bundle: preparedRes.bundle, shlink: activeShlink }
-    : { bundle: preparedRes.bundle };
 
   // Unified Merkle-v1 encoder path (`shc2-merkle-encode.wasm` + content-addressed MKV1 manifest packs)
   const manifestPin = MERKLE_COMPOSE_CONFIG.manifests.find(
@@ -1095,28 +1157,66 @@ async function buildInnerPayload(
   );
   const isA0 = !manifestPin || manifestPin.domain === "a0-baseline";
   const manifestHash = isA0 ? null : manifestPin.sha256;
-  const fetcher = getComposeMerkleFetcher(baseHref);
-  fetcher.resetTelemetry();
-
-  onCodecBusy?.(
-    isA0
-      ? "Encoding with shc2-merkle-encode.wasm (A0 baseline)…"
-      : `Fetching ${manifestPin.domain} MKV1 pack & encoding via shc2-merkle-encode.wasm…`,
-  );
+  const packLabel = isA0 ? "a0-baseline" : manifestPin.domain;
+  const encoderOpts = resolveComposeEncoderOpts(baseHref);
+  const reportBusy = (msg: string | null) => {
+    if (!isStale?.()) onCodecBusy?.(msg);
+  };
+  const onWorkerProgress = (ev: MerkleWorkerProgress) => reportBusy(formatComposeWorkerProgress(packLabel, ev));
 
   let encRes;
+  let preparedRes;
+  let thinningReport: ThinningReport;
+  let preparedJsonBytes: number;
+  let prepareStats: PrepareStats;
+  let activeShlink: EmbeddedLink | undefined;
+  let boundShlRequest: BoundShlRequest | null;
+  let staticShlInfo: LinkedRecordInfo | null;
+
+  reportBusy(
+    isA0
+      ? "Preparing & encoding card in Worker (A0 baseline)…"
+      : `Loading ${packLabel} pack & encoding in Worker…`,
+  );
   try {
-    encRes = await encodeMerkleCard(encodeInputObj, manifestHash, fetcher, {
+    preparedRes = await prepareBundleInWorker(parsedBundle, preparePolicy, {
+      encoderOpts,
+      onWorkerProgress,
+    });
+    thinningReport = mergeBudgetIntoThinningReport(preparedRes.thinningReport, state.budgetResult);
+    preparedJsonBytes = thinningReport.preparedBytes;
+    prepareStats = {
+      rewrittenEntries: thinningReport.rewrittenEntries,
+      rewrittenRefs: thinningReport.rewrittenRefs,
+      strippedIds: thinningReport.strippedIds,
+      savedBytes: thinningReport.savedBytes,
+    };
+
+    const resolvedShl = await resolveActiveShlink(
+      state,
+      contentSeedBytes,
+      target,
+      linkMode,
+      label,
+    );
+    activeShlink = resolvedShl.activeShlink;
+    boundShlRequest = resolvedShl.boundShlRequest;
+    staticShlInfo = resolvedShl.staticShlInfo;
+
+    const encodeInputObj = activeShlink
+      ? { bundle: preparedRes.bundle, shlink: activeShlink }
+      : { bundle: preparedRes.bundle };
+
+    const fetcher = getComposeMerkleFetcher(baseHref);
+    fetcher.resetTelemetry();
+
+    encRes = await encodeMerkleCardInWorker(encodeInputObj, manifestHash, fetcher, {
       a0BaselineHash: MERKLE_COMPOSE_CONFIG.a0BaselineHash || undefined,
-      encoderOpts: {
-        url: resolveRelativeAssetUrl(
-          MERKLE_COMPOSE_CONFIG.encodeWasmUrl || "../wasm/shc2-merkle-encode.wasm",
-          baseHref,
-        ),
-      },
+      encoderOpts,
+      onWorkerProgress,
     });
   } finally {
-    if (!isStale?.()) onCodecBusy?.(null);
+    reportBusy(null);
   }
 
   const codecRef: CodecRef = { id: MERKLE_CODEC_ID };

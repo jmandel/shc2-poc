@@ -10,7 +10,7 @@
 // Every fetched or cached blob is strictly verified against its expected SHA-256
 // using WebCrypto (`crypto.subtle.digest("SHA-256", ...)`) before trusting a single byte.
 
-import { asBufferSource, hex, type FetchLike } from "./encoding.ts";
+import { asBufferSource, concatBytes, hex, type FetchLike } from "./encoding.ts";
 import { sha256Sync } from "./sha256.ts";
 
 export const MKV1_MAGIC = new Uint8Array([0x4d, 0x4b, 0x56, 0x31]); // "MKV1"
@@ -107,6 +107,41 @@ export interface MerkleFetchTelemetry {
   bytesFetched: number;
   totalBytesResolved: number;
   resolvedObjects: ResolvedMerkleObject[];
+}
+
+export interface MerkleFetchProgress {
+  phase: "manifest" | "objects";
+  completedObjects: number;
+  totalObjects: number;
+  loadedBytes: number;
+  totalBytes: number | null;
+  /** Number of objects whose exact or header-reported byte size is known so far. */
+  knownSizeObjects?: number;
+  currentLabel?: string;
+  cacheHits: number;
+  networkFetches: number;
+}
+
+export type MerkleFetchProgressCallback = (ev: MerkleFetchProgress) => void;
+
+export interface FetchObjectOptions {
+  issuer?: string;
+  kindHint?: MerkleObjectKind;
+  idHint?: string;
+  onProgress?: MerkleFetchProgressCallback;
+  /** Minimum interval (ms) between intermediate chunk progress callbacks (default: 60). */
+  progressThrottleMs?: number;
+}
+
+export interface FetchManifestOptions {
+  issuer?: string;
+  inspectManifest?: ManifestInspectorFn;
+  brotliDecompress?: BrotliDecompressFn;
+  onProgress?: MerkleFetchProgressCallback;
+  /** Optional hook invoked immediately as each verified MKV1 object (manifest or child) completes. */
+  onObjectReady?: (obj: FetchedMerkleObject, completed: number, total: number) => void | Promise<void>;
+  /** Minimum interval (ms) between intermediate chunk progress callbacks (default: 60). */
+  progressThrottleMs?: number;
 }
 
 export interface FetchedMerkleObject {
@@ -649,6 +684,59 @@ function buildMirrorObjectUrl(mirror: string, sha256: string): string {
   return `${clean}/${sha256}.bin`;
 }
 
+type RawChunkCallback = (loadedBytes: number, totalBytes: number | null) => void;
+
+const DEFAULT_PROGRESS_THROTTLE_MS = 60;
+
+function isNetworkSource(source: MerkleObjectSource): boolean {
+  return source === "issuer" || source === "mirror";
+}
+
+async function readResponseBytesWithProgress(
+  res: Response,
+  onChunk?: RawChunkCallback,
+): Promise<Uint8Array> {
+  const contentLengthRaw = res.headers?.get("content-length");
+  const contentLength = contentLengthRaw ? Number(contentLengthRaw) : NaN;
+  const initialTotal = Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null;
+
+  if (!res.body || typeof res.body.getReader !== "function") {
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    onChunk?.(bytes.length, bytes.length);
+    return bytes;
+  }
+
+  onChunk?.(0, initialTotal);
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let loadedBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+        chunks.push(chunk);
+        loadedBytes += chunk.byteLength;
+        const reportedTotal =
+          initialTotal !== null && loadedBytes > initialTotal ? loadedBytes : initialTotal;
+        onChunk?.(loadedBytes, reportedTotal);
+      }
+    }
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const full = chunks.length === 1 ? chunks[0]! : concatBytes(...chunks);
+  onChunk?.(full.length, full.length);
+  return full;
+}
+
 /* ---------- MerkleObjectFetcher ---------- */
 
 /**
@@ -659,11 +747,12 @@ function buildMirrorObjectUrl(mirror: string, sha256: string): string {
  * - Any 1-bit tamper immediately throws `MerkleIntegrityError`.
  * - Concurrent fetches for the same SHA-256 are deduplicated in-flight.
  * - `fetchManifestWithChildren` resolves flat `ManifestObj` children in parallel via `Promise.all`
- *   and records per-object telemetry (`cacheHits`, `networkFetches`, `bytesFetched`, `resolvedObjects`).
+ *   with live `ReadableStream` byte-level progress and per-object telemetry.
  */
 export class MerkleObjectFetcher {
   private readonly memoryCache = new Map<string, Uint8Array>();
   private readonly inFlight = new Map<string, Promise<FetchedMerkleObject>>();
+  private readonly inFlightChunkListeners = new Map<string, Set<RawChunkCallback>>();
   private readonly resolvedMap = new Map<string, ResolvedMerkleObject>();
   private readonly persistentCache: PersistentBlobCache | null;
 
@@ -755,10 +844,61 @@ export class MerkleObjectFetcher {
    */
   async fetchObject(
     hashHex: string,
-    opts?: { issuer?: string; kindHint?: MerkleObjectKind; idHint?: string },
+    opts?: FetchObjectOptions,
   ): Promise<FetchedMerkleObject> {
     const hash = normalizeSha256Hex(hashHex);
+    const phase: "manifest" | "objects" = opts?.kindHint === "manifest" ? "manifest" : "objects";
+    const label = opts?.idHint ?? opts?.kindHint ?? hash.slice(0, 12);
+    const onProgress = opts?.onProgress;
+    const throttleMs = opts?.progressThrottleMs ?? DEFAULT_PROGRESS_THROTTLE_MS;
+    let lastChunkEmitMs = 0;
 
+    const onChunk: RawChunkCallback | undefined = onProgress
+      ? (loadedBytes, totalBytes) => {
+          const now = performance.now();
+          if (loadedBytes > 0 && lastChunkEmitMs !== 0 && now - lastChunkEmitMs < throttleMs) {
+            return;
+          }
+          if (loadedBytes > 0) {
+            lastChunkEmitMs = now;
+          }
+          onProgress({
+            phase,
+            completedObjects: 0,
+            totalObjects: 1,
+            loadedBytes,
+            totalBytes,
+            knownSizeObjects: totalBytes !== null ? 1 : 0,
+            currentLabel: label,
+            cacheHits: 0,
+            networkFetches: 0,
+          });
+        }
+      : undefined;
+
+    const fetched = await this.fetchObjectInternal(hash, opts, onChunk);
+    if (onProgress) {
+      const net = isNetworkSource(fetched.source) ? 1 : 0;
+      onProgress({
+        phase,
+        completedObjects: 1,
+        totalObjects: 1,
+        loadedBytes: fetched.bytes.length,
+        totalBytes: fetched.bytes.length,
+        knownSizeObjects: 1,
+        currentLabel: label,
+        cacheHits: net ? 0 : 1,
+        networkFetches: net,
+      });
+    }
+    return fetched;
+  }
+
+  private async fetchObjectInternal(
+    hash: string,
+    opts?: { issuer?: string; kindHint?: MerkleObjectKind; idHint?: string },
+    onChunk?: RawChunkCallback,
+  ): Promise<FetchedMerkleObject> {
     // 1. In-memory cache hit
     const mem = this.memoryCache.get(hash);
     if (mem) {
@@ -775,19 +915,52 @@ export class MerkleObjectFetcher {
       return { sha256: hash, bytes: mem, envelope, source: "memory", verified: true };
     }
 
-    // Deduplicate concurrent fetches for the same hash
+    // Deduplicate concurrent fetches for the same hash while still streaming chunk progress
     const existing = this.inFlight.get(hash);
     if (existing) {
-      const res = await existing;
-      if (opts?.idHint) {
-        this.annotateObjectId(hash, opts.idHint);
+      let listeners = this.inFlightChunkListeners.get(hash);
+      if (onChunk) {
+        if (!listeners) {
+          listeners = new Set();
+          this.inFlightChunkListeners.set(hash, listeners);
+        }
+        listeners.add(onChunk);
       }
-      return res;
+      try {
+        const res = await existing;
+        if (opts?.idHint) {
+          this.annotateObjectId(hash, opts.idHint);
+        }
+        return res;
+      } finally {
+        if (onChunk && listeners) {
+          listeners.delete(onChunk);
+        }
+      }
     }
 
-    const promise = this.resolveMiss(hash, opts?.issuer ?? this.defaultIssuer, opts?.idHint).finally(() => {
-      this.inFlight.delete(hash);
-    });
+    const listeners = new Set<RawChunkCallback>();
+    if (onChunk) listeners.add(onChunk);
+    this.inFlightChunkListeners.set(hash, listeners);
+
+    const dispatchChunk: RawChunkCallback = (loadedBytes, totalBytes) => {
+      const active = this.inFlightChunkListeners.get(hash);
+      if (!active || active.size === 0) return;
+      for (const fn of active) {
+        try {
+          fn(loadedBytes, totalBytes);
+        } catch {
+          /* ignore listener errors */
+        }
+      }
+    };
+
+    const promise = this.resolveMiss(hash, opts?.issuer ?? this.defaultIssuer, opts?.idHint, dispatchChunk).finally(
+      () => {
+        this.inFlight.delete(hash);
+        this.inFlightChunkListeners.delete(hash);
+      },
+    );
     this.inFlight.set(hash, promise);
     return promise;
   }
@@ -796,6 +969,7 @@ export class MerkleObjectFetcher {
     hash: string,
     issuer?: string,
     idHint?: string,
+    onChunk?: RawChunkCallback,
   ): Promise<FetchedMerkleObject> {
     // 2. Local directory (Bun runtime, optional)
     if (this.localDir) {
@@ -887,7 +1061,14 @@ export class MerkleObjectFetcher {
         continue;
       }
 
-      const bytes = new Uint8Array(await res.arrayBuffer());
+      let bytes: Uint8Array;
+      try {
+        bytes = await readResponseBytesWithProgress(res, onChunk);
+      } catch (e) {
+        lastErr = e instanceof Error ? e.message : String(e);
+        onChunk?.(0, null);
+        continue;
+      }
       // STRICT SHA-256 verification — reject 1-bit tamper immediately!
       await verifyObjectSha256(bytes, hash, cand.source, cand.url);
       const envelope = parseMkv1Envelope(bytes);
@@ -946,41 +1127,132 @@ export class MerkleObjectFetcher {
 
   /**
    * Fetches a flat `MKV1` `ManifestObj` by SHA-256, parses its child hashes, and resolves ALL
-   * missing child objects in parallel via `Promise.all`.
+   * missing child objects in parallel via `Promise.all` with streaming byte-level progress.
    */
   async fetchManifestWithChildren(
     manifestHashHex: string,
-    opts?: {
-      issuer?: string;
-      inspectManifest?: ManifestInspectorFn;
-      brotliDecompress?: BrotliDecompressFn;
-    },
+    opts?: FetchManifestOptions,
   ): Promise<ResolvedManifestBundle> {
     const manifestHash = normalizeSha256Hex(manifestHashHex, "manifest SHA-256");
-    const manifestObj = await this.fetchObject(manifestHash, {
-      issuer: opts?.issuer,
-      kindHint: "manifest",
-    });
+    const onProgress = opts?.onProgress;
+    const throttleMs = opts?.progressThrottleMs ?? DEFAULT_PROGRESS_THROTTLE_MS;
+    let opCacheHits = 0;
+    let opNetworkFetches = 0;
+    let lastChunkEmitMs = 0;
+
+    interface TrackedObjectProgress {
+      loaded: number;
+      total: number | null;
+      label: string;
+    }
+    const tracked = new Map<string, TrackedObjectProgress>();
+    const manifestProgress: TrackedObjectProgress = { loaded: 0, total: null, label: "manifest" };
+    tracked.set(manifestHash, manifestProgress);
+
+    const emitProgress = (
+      phase: "manifest" | "objects",
+      completedObjects: number,
+      totalObjects: number,
+      currentLabel: string | undefined,
+      force: boolean,
+    ) => {
+      if (!onProgress) return;
+      if (!force) {
+        const now = performance.now();
+        if (lastChunkEmitMs !== 0 && now - lastChunkEmitMs < throttleMs) return;
+        lastChunkEmitMs = now;
+      }
+      let loadedBytes = 0;
+      let knownSizeObjects = 0;
+      let totalSum = 0;
+      for (const item of tracked.values()) {
+        loadedBytes += item.loaded;
+        if (item.total !== null) {
+          knownSizeObjects++;
+          totalSum += Math.max(item.total, item.loaded);
+        } else {
+          totalSum += item.loaded;
+        }
+      }
+      onProgress({
+        phase,
+        completedObjects,
+        totalObjects,
+        loadedBytes,
+        totalBytes: knownSizeObjects > 0 ? totalSum : null,
+        knownSizeObjects,
+        ...(currentLabel ? { currentLabel } : {}),
+        cacheHits: opCacheHits,
+        networkFetches: opNetworkFetches,
+      });
+    };
+
+    const manifestObj = await this.fetchObjectInternal(
+      manifestHash,
+      { issuer: opts?.issuer, kindHint: "manifest" },
+      (loaded, total) => {
+        manifestProgress.loaded = loaded;
+        if (total !== null) manifestProgress.total = total;
+        emitProgress("manifest", 0, 1, "manifest", loaded === 0);
+      },
+    );
+
+    manifestProgress.loaded = manifestObj.bytes.length;
+    manifestProgress.total = manifestObj.bytes.length;
+    if (isNetworkSource(manifestObj.source)) opNetworkFetches++;
+    else opCacheHits++;
+    emitProgress("manifest", 1, 1, "manifest", true);
 
     const manifest = await parseManifestObject(manifestObj.bytes, {
       inspectManifest: opts?.inspectManifest ?? this.inspectManifestHook,
       brotliDecompress: opts?.brotliDecompress ?? this.brotliDecompressHook,
     });
 
+    manifestProgress.label = manifest.id;
     this.annotateObjectId(manifestHash, manifest.id);
 
     const childRefs = collectManifestChildRefs(manifest);
+    const totalObjects = 1 + childRefs.length;
+    await opts?.onObjectReady?.(manifestObj, 1, totalObjects);
+
+    for (const ref of childRefs) {
+      tracked.set(ref.sha256, {
+        loaded: 0,
+        total: null,
+        label: `${ref.kind} (${ref.sha256.slice(0, 8)}…)`,
+      });
+    }
+
+    let completedObjects = 1;
+    let readyObjects = 1;
+    lastChunkEmitMs = 0;
+    emitProgress("objects", completedObjects, totalObjects, manifest.id, true);
+
     const childResults = await Promise.all(
       childRefs.map(async (ref) => {
-        const fetched = await this.fetchObject(ref.sha256, {
-          issuer: opts?.issuer,
-          kindHint: ref.kind,
-        });
+        const item = tracked.get(ref.sha256)!;
+        const fetched = await this.fetchObjectInternal(
+          ref.sha256,
+          { issuer: opts?.issuer, kindHint: ref.kind },
+          (loaded, total) => {
+            item.loaded = loaded;
+            if (total !== null) item.total = total;
+            emitProgress("objects", completedObjects, totalObjects, item.label, false);
+          },
+        );
         if (fetched.envelope.kind !== ref.kind) {
           throw new Error(
             `MKV1 kind mismatch for child ${ref.sha256}: manifest declared "${ref.kind}", object header has "${fetched.envelope.kind}"`,
           );
         }
+        item.loaded = fetched.bytes.length;
+        item.total = fetched.bytes.length;
+        if (isNetworkSource(fetched.source)) opNetworkFetches++;
+        else opCacheHits++;
+        completedObjects++;
+        emitProgress("objects", completedObjects, totalObjects, item.label, true);
+        readyObjects++;
+        await opts?.onObjectReady?.(fetched, readyObjects, totalObjects);
         return fetched;
       }),
     );
@@ -998,6 +1270,14 @@ export class MerkleObjectFetcher {
       objects,
       telemetry: this.getTelemetry(),
     };
+  }
+
+  /** Alias for `fetchManifestWithChildren`. */
+  fetchManifestGraph(
+    manifestHashHex: string,
+    opts?: FetchManifestOptions,
+  ): Promise<ResolvedManifestBundle> {
+    return this.fetchManifestWithChildren(manifestHashHex, opts);
   }
 
   private recordResolved(entry: ResolvedMerkleObject): void {

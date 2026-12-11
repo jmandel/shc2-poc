@@ -1055,6 +1055,31 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
         canonical: "Lossless",
         sha256: regJson.merkle?.decoderSha256 ?? "",
       });
+      const encRel = regJson.merkle?.encoderModule ?? "web/generated/wasm/shc2-merkle-encode.wasm";
+      const encAbs = join(REPO_ROOT, encRel);
+      if (existsSync(encAbs)) {
+        const encWasm = new Uint8Array(readFileSync(encAbs));
+        const encCompiled = await WebAssembly.compile(encWasm);
+        const encImports = WebAssembly.Module.imports(encCompiled).length;
+        const encAudit = auditWasm(encWasm, { mode: "merkle" });
+        const encBrPath = `${encAbs}.br`;
+        const encBrotli = existsSync(encBrPath)
+          ? readFileSync(encBrPath).length
+          : zlib.brotliCompressSync(encWasm, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
+        sandboxRows.push({
+          moduleLabel: "shc2-merkle-encode.wasm",
+          href: "../wasm/shc2-merkle-encode.wasm",
+          addressing: "Authoring (Compose)",
+          wasmBytes: encWasm.length,
+          brotliBytes: encBrotli,
+          maxMemoryPages: encAudit.memoryMaxPages ?? 0,
+          imports: encImports,
+          violations: encAudit.violations.length,
+          abi: "MERKLE-V1 (encoder)",
+          canonical: "Lossless",
+          sha256: regJson.merkle?.encoderSha256 ?? "",
+        });
+      }
       continue;
     }
 
@@ -2072,8 +2097,8 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                 <tr>
                   <th>Module</th>
                   <th>Addressing</th>
-                  <th className="n">WASM</th>
-                  <th className="n">Brotli</th>
+                  <th className="n">Transfer (Brotli)</th>
+                  <th className="n">Raw WASM</th>
                   <th className="n">Max Memory</th>
                   <th className="n">Imports</th>
                   <th className="n">Audit</th>
@@ -2095,11 +2120,11 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                       <td data-label="Addressing">
                         <code>{r.addressing}</code>
                       </td>
-                      <td className="n" data-label="WASM">
-                        {formatWasmSize(r.wasmBytes)}
+                      <td className="n" data-label="Transfer (Brotli)">
+                        <strong>{formatWasmSize(r.brotliBytes)}</strong>
                       </td>
-                      <td className="n" data-label="Brotli">
-                        {formatWasmSize(r.brotliBytes)}
+                      <td className="n" data-label="Raw WASM">
+                        {formatWasmSize(r.wasmBytes)}
                       </td>
                       <td className="n" data-label="Max Memory">
                         {Math.round((r.maxMemoryPages * 64) / 1024)} MiB{" "}
@@ -2129,9 +2154,8 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
             <a href="../verify/ml-dsa-65-demo-signer.wasm">
               <code>verify/ml-dsa-65-demo-signer.wasm</code>
             </a>{" "}
-            ({formatWasmSize(mlDsaDemoSigner.bytes)} raw, {formatWasmSize(signerBrotli)} Brotli,{" "}
-            {signerImports} imports, SHA-256 <code>{mlDsaDemoSigner.sha256.slice(0, 12)}…</code>)
-            powers browser signing in <a href="../compose/">Compose</a>.
+            ({formatWasmSize(signerBrotli)} Brotli, {formatWasmSize(mlDsaDemoSigner.bytes)} raw,{" "}
+            {signerImports} imports) powers browser signing in <a href="../compose/">Compose</a>.
           </p>
         </section>
         {"\n"}

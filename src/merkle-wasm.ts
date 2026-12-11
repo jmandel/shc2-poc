@@ -11,6 +11,7 @@ import {
   normalizeManifestObject,
   normalizeSha256Hex,
   parseManifestObject,
+  type MerkleFetchProgressCallback,
   type MerkleFetchTelemetry,
   type MerkleManifest,
 } from "./merkle-store.ts";
@@ -105,6 +106,8 @@ export interface DecodeMerkleCardOptions {
   knownManifestHashes?: readonly string[];
   /** Optional A0 baseline manifest hash for `hashMode=0` cards. */
   a0BaselineHash?: string;
+  /** Optional streaming pack fetch progress callback. */
+  onProgress?: MerkleFetchProgressCallback;
 }
 
 export interface DecodedMerkleCardResult {
@@ -131,6 +134,8 @@ export interface EncodeMerkleCardOptions extends MerkleEncodeOptions {
   a0BaselineHash?: string;
   /** Optional issuer-side preparation/thinning policy applied before encoding. */
   prepare?: PreparePolicy;
+  /** Optional streaming pack fetch progress callback. */
+  onProgress?: MerkleFetchProgressCallback;
 }
 
 export interface EncodedMerkleCardResult {
@@ -732,6 +737,7 @@ export async function decodeMerkleCard(
     const resolved = await fetcher.fetchManifestWithChildren(targetManifestHash, {
       issuer: opts.issuer,
       inspectManifest: (raw) => decoder.inspectManifest(raw),
+      onProgress: opts.onProgress,
     });
     manifest = resolved.manifest;
     decoder.loadObjects(resolved.objects);
@@ -787,6 +793,7 @@ export async function encodeMerkleCard(
     const resolved = await fetcher.fetchManifestWithChildren(packHashToLoad, {
       issuer: opts.issuer,
       inspectManifest: (raw) => encoder.inspectManifest(raw),
+      onProgress: opts.onProgress,
     });
     manifest = resolved.manifest;
     encoder.loadObjects(resolved.objects);

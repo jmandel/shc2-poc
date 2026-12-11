@@ -14,8 +14,17 @@ import {
   parseManifestObject,
   parseMkv1Envelope,
   verifyObjectSha256,
+  type MerkleFetchProgress,
   type MerkleManifest,
 } from "./merkle-store.ts";
+import {
+  MerkleWorkerClient,
+  canUseMerkleWorker,
+  decodeMerkleCardInWorker,
+  encodeMerkleCardInWorker,
+  prepareBundleInWorker,
+  type MerkleWorkerProgress,
+} from "./merkle-worker.ts";
 import {
   MerkleWasmDecoder,
   MerkleWasmEncoder,
@@ -876,6 +885,213 @@ describe("End-to-End Real shc2-merkle WASM Round-Trip (decode + encode + HTTP Me
         ).rejects.toBeInstanceOf(MerkleIntegrityError);
       } finally {
         server.stop(true);
+      }
+    },
+  );
+});
+
+describe("MerkleObjectFetcher streaming ReadableStream progress", () => {
+  test("streams intermediate chunk bytes and exact Content-Length totals on fetchObject and fetchManifestWithChildren", async () => {
+    const fx = await buildSyntheticManifestFixture();
+    // Pre-seed two children in memory to verify mixed cacheHits + networkFetches reporting
+    const preseeded = new Map<string, Uint8Array>([
+      [fx.schemaHash, fx.allObjects.get(fx.schemaHash)!],
+      [fx.vocab1Hash, fx.allObjects.get(fx.vocab1Hash)!],
+    ]);
+
+    const chunkedFetch: typeof fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const match = url.match(/([0-9a-f]{64})\.bin$/);
+      const blob = match ? fx.allObjects.get(match[1]!) : undefined;
+      if (!blob) return new Response("Not Found", { status: 404 });
+      const mid = Math.max(1, Math.floor(blob.length / 2));
+      const p1 = blob.slice(0, mid);
+      const p2 = blob.slice(mid);
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(p1);
+            controller.enqueue(p2);
+            controller.close();
+          },
+        }),
+        {
+          status: 200,
+          headers: {
+            "content-type": "application/octet-stream",
+            "content-length": String(blob.length),
+          },
+        },
+      );
+    }) as unknown as typeof fetch;
+
+    // 1. Standalone fetchObject streaming progress
+    const singleFetcher = new MerkleObjectFetcher({
+      mirrors: ["https://packs.example.test/packs"],
+      fetchFn: chunkedFetch,
+      enableBrowserCache: false,
+    });
+    const singleEvents: MerkleFetchProgress[] = [];
+    const singleObj = await singleFetcher.fetchObject(fx.manifestHash, {
+      kindHint: "manifest",
+      progressThrottleMs: 0,
+      onProgress: (ev) => singleEvents.push({ ...ev }),
+    });
+    expect(singleObj.bytes).toEqual(fx.manifestBytes);
+    expect(singleEvents.some((e) => e.phase === "manifest" && e.loadedBytes > 0 && e.loadedBytes < fx.manifestBytes.length && e.totalBytes === fx.manifestBytes.length)).toBe(true);
+    const singleLast = singleEvents[singleEvents.length - 1]!;
+    expect(singleLast.completedObjects).toBe(1);
+    expect(singleLast.totalObjects).toBe(1);
+    expect(singleLast.loadedBytes).toBe(fx.manifestBytes.length);
+    expect(singleLast.totalBytes).toBe(fx.manifestBytes.length);
+    expect(singleLast.networkFetches).toBe(1);
+    expect(singleLast.cacheHits).toBe(0);
+
+    // 2. Parallel fetchManifestGraph with mixed cache hits + chunked network fetches + onObjectReady
+    const graphFetcher = new MerkleObjectFetcher({
+      mirrors: ["https://packs.example.test/packs"],
+      fetchFn: chunkedFetch,
+      enableBrowserCache: false,
+      initialObjects: preseeded,
+    });
+    const graphEvents: MerkleFetchProgress[] = [];
+    const readyHashes: string[] = [];
+    const resolved = await graphFetcher.fetchManifestGraph(fx.manifestHash, {
+      progressThrottleMs: 0,
+      onProgress: (ev) => graphEvents.push({ ...ev }),
+      onObjectReady: (obj) => {
+        readyHashes.push(obj.sha256);
+      },
+    });
+
+    const totalExpectedObjects = fx.allObjects.size;
+    let totalExpectedBytes = 0;
+    for (const b of fx.allObjects.values()) totalExpectedBytes += b.length;
+
+    expect(resolved.objects.size).toBe(totalExpectedObjects);
+    expect(readyHashes.length).toBe(totalExpectedObjects);
+    expect(graphEvents.some((e) => e.phase === "manifest")).toBe(true);
+    expect(graphEvents.some((e) => e.phase === "objects" && e.loadedBytes > 0 && e.loadedBytes < totalExpectedBytes)).toBe(true);
+
+    const lastGraph = graphEvents[graphEvents.length - 1]!;
+    expect(lastGraph.phase).toBe("objects");
+    expect(lastGraph.completedObjects).toBe(totalExpectedObjects);
+    expect(lastGraph.totalObjects).toBe(totalExpectedObjects);
+    expect(lastGraph.loadedBytes).toBe(totalExpectedBytes);
+    expect(lastGraph.totalBytes).toBe(totalExpectedBytes);
+    expect(lastGraph.cacheHits).toBe(2);
+    expect(lastGraph.networkFetches).toBe(totalExpectedObjects - 2);
+
+    // 3. Second call is 100% cache hits with 0 network fetches
+    const cachedEvents: MerkleFetchProgress[] = [];
+    await graphFetcher.fetchManifestWithChildren(fx.manifestHash, {
+      onProgress: (ev) => cachedEvents.push({ ...ev }),
+    });
+    const lastCached = cachedEvents[cachedEvents.length - 1]!;
+    expect(lastCached.completedObjects).toBe(totalExpectedObjects);
+    expect(lastCached.cacheHits).toBe(totalExpectedObjects);
+    expect(lastCached.networkFetches).toBe(0);
+    expect(lastCached.loadedBytes).toBe(totalExpectedBytes);
+  });
+});
+
+describe("Persistent MerkleWorkerClient (off-main-thread decode + encode + prepare & fallback)", () => {
+  const hasRealAssets =
+    existsSync(join(process.cwd(), MERKLE_DECODE_WASM_LOCAL_PATH)) &&
+    existsSync(join(process.cwd(), MERKLE_ENCODE_WASM_LOCAL_PATH)) &&
+    existsSync(join(process.cwd(), "web/generated/packs/catalog.json"));
+
+  test.skipIf(!hasRealAssets)(
+    "runs decode, prepare, and encode inside persistent Web Worker with live hydration progress and caches warm objects",
+    async () => {
+      const catalog = JSON.parse(
+        readFileSync(join(process.cwd(), "web/generated/packs/catalog.json"), "utf8"),
+      ) as { manifests: { domain: string; sha256: string }[] };
+      const ipsHash = catalog.manifests.find((m) => m.domain === "ips-full")!.sha256;
+      const a0Hash = catalog.manifests.find((m) => m.domain === "a0-baseline")!.sha256;
+      const objectsDir = join(process.cwd(), "web/generated/packs/objects");
+
+      const client = new MerkleWorkerClient();
+      try {
+        const encFetcher = new MerkleObjectFetcher({ localDir: objectsDir, enableBrowserCache: false });
+        const decFetcher = new MerkleObjectFetcher({ localDir: objectsDir, enableBrowserCache: false });
+        const original = makeRichSampleBundle();
+
+        // 1. Prepare + Encode in Worker (`shc2-merkle-encode.wasm`)
+        const encEvents: MerkleWorkerProgress[] = [];
+        const prepared = await prepareBundleInWorker(original, COMPACT_PREPARE_POLICY, {
+          useWorker: canUseMerkleWorker(),
+          workerClient: client,
+          encoderOpts: { localPath: MERKLE_ENCODE_WASM_LOCAL_PATH },
+          onWorkerProgress: (ev) => encEvents.push(ev),
+        });
+        expect(prepared.thinningReport.changed).toBe(true);
+        if (canUseMerkleWorker()) {
+          expect(prepared.thinningReport.engine).toBe("wasm");
+          expect(encEvents.some((e) => e.stage === "preparing")).toBe(true);
+        }
+
+        const encoded = await encodeMerkleCardInWorker(prepared.bundle, ipsHash, encFetcher, {
+          useWorker: canUseMerkleWorker(),
+          workerClient: client,
+          a0BaselineHash: a0Hash,
+          encoderOpts: { localPath: MERKLE_ENCODE_WASM_LOCAL_PATH },
+          onWorkerProgress: (ev) => encEvents.push(ev),
+        });
+        expect(isMerkleCardBytes(encoded.bytes)).toBe(true);
+        expect(encEvents.some((e) => e.stage === "fetch")).toBe(true);
+        if (canUseMerkleWorker()) {
+          expect(encEvents.some((e) => e.stage === "hydrating")).toBe(true);
+          expect(encEvents.some((e) => e.stage === "encoding")).toBe(true);
+          expect(client.isEngineReady("encode")).toBe(true);
+        }
+
+        // 2. Decode in Worker (`shc2-merkle-decode.wasm`) — cold hydration
+        const decEventsCold: MerkleWorkerProgress[] = [];
+        const decodedCold = await decodeMerkleCardInWorker(encoded.bytes, decFetcher, {
+          useWorker: canUseMerkleWorker(),
+          workerClient: client,
+          a0BaselineHash: a0Hash,
+          decoderOpts: { localPath: MERKLE_DECODE_WASM_LOCAL_PATH },
+          onWorkerProgress: (ev) => decEventsCold.push(ev),
+        });
+        expect(decodedCold.bundle).toEqual(prepared.bundle);
+        expect(decEventsCold.some((e) => e.stage === "fetch")).toBe(true);
+        if (canUseMerkleWorker()) {
+          expect(decEventsCold.some((e) => e.stage === "hydrating")).toBe(true);
+          expect(decEventsCold.some((e) => e.stage === "decoding")).toBe(true);
+          expect(client.isEngineReady("decode")).toBe(true);
+          expect(client.hasLoadedObject("decode", ipsHash)).toBe(true);
+        }
+
+        // 3. Second decode reuses warm Worker WASM + hydrated objects (`skipped: true`, zero re-decompression!)
+        const decEventsWarm: MerkleWorkerProgress[] = [];
+        const decodedWarm = await decodeMerkleCardInWorker(encoded.bytes, decFetcher, {
+          useWorker: canUseMerkleWorker(),
+          workerClient: client,
+          a0BaselineHash: a0Hash,
+          decoderOpts: { localPath: MERKLE_DECODE_WASM_LOCAL_PATH },
+          onWorkerProgress: (ev) => decEventsWarm.push(ev),
+        });
+        expect(decodedWarm.bundle).toEqual(prepared.bundle);
+        if (canUseMerkleWorker()) {
+          const hydrateEvents = decEventsWarm.filter((e) => e.stage === "hydrating");
+          expect(hydrateEvents.length).toBeGreaterThan(0);
+          expect(hydrateEvents.every((e) => e.stage === "hydrating" && e.skipped)).toBe(true);
+        }
+
+        // 4. Explicit fallback (`useWorker: false`) works cleanly and still reports fetch progress
+        const fallbackEvents: MerkleWorkerProgress[] = [];
+        const decodedFallback = await decodeMerkleCardInWorker(encoded.bytes, decFetcher, {
+          useWorker: false,
+          a0BaselineHash: a0Hash,
+          decoderOpts: { localPath: MERKLE_DECODE_WASM_LOCAL_PATH },
+          onWorkerProgress: (ev) => fallbackEvents.push(ev),
+        });
+        expect(decodedFallback.bundle).toEqual(prepared.bundle);
+        expect(fallbackEvents.some((e) => e.stage === "fetch")).toBe(true);
+      } finally {
+        client.dispose();
       }
     },
   );

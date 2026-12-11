@@ -50,12 +50,18 @@ import {
 } from "../../../src/host.ts";
 import { MerkleObjectFetcher } from "../../../src/merkle-store.ts";
 import {
-  decodeMerkleCard,
   getMerkleDecoder,
   parseMerkleCardHeader,
   type MerkleWasmDecoder,
   type MerkleWasmLoadOptions,
 } from "../../../src/merkle-wasm.ts";
+import {
+  canUseMerkleWorker,
+  decodeMerkleCardInWorker,
+  getMerkleWorkerClient,
+  type MerkleWorkerClient,
+  type MerkleWorkerProgress,
+} from "../../../src/merkle-worker.ts";
 import { runCodecInWorker } from "../../../src/worker-host.ts";
 import type { Jwks } from "../../../src/auth.ts";
 import {
@@ -227,6 +233,7 @@ export type LoadStage =
   | "downloading-codec"
   | "verifying-codec"
   | "compiling-codec"
+  | "hydrating-packs"
   | "decoding";
 
 export interface LoadProgress {
@@ -241,6 +248,10 @@ export interface LoadProgress {
   percent: number | null;
   hasAuth?: boolean;
   fromCache?: boolean;
+  /** True when loading via the unified Merkle v1 Worker + MKV1 packs pipeline. */
+  isMerkle?: boolean;
+  /** Compact live sub-label shown alongside the active checklist step (e.g. "11/14 packs"). */
+  stepSub?: string;
 }
 
 export type LoadProgressCallback = (progress: LoadProgress) => void;
@@ -263,6 +274,19 @@ export function formatTransferBytes(bytes: number): string {
   if (bytes >= 10_000) return `${Math.round(bytes / 1_000)} KB`;
   if (bytes >= 1_000) return `${(bytes / 1_000).toFixed(1)} KB`;
   return `${bytes} B`;
+}
+
+export function formatTransferRatio(loadedBytes: number, totalBytes: number | null): string {
+  if (totalBytes !== null && totalBytes > 0) {
+    if (totalBytes >= 1_000_000) {
+      return `${(loadedBytes / 1_000_000).toFixed(2)} / ${(totalBytes / 1_000_000).toFixed(2)} MB`;
+    }
+    if (totalBytes >= 10_000) {
+      return `${Math.round(loadedBytes / 1_000)} / ${Math.round(totalBytes / 1_000)} KB`;
+    }
+    return `${formatTransferBytes(loadedBytes)} / ${formatTransferBytes(totalBytes)}`;
+  }
+  return formatTransferBytes(loadedBytes);
 }
 
 export const SAMPLE_CARDS = new Map(
@@ -351,8 +375,21 @@ export function resetViewerMerkleFetcher(): void {
   sharedMerkleFetcher = null;
 }
 
-/** Preloads the single fixed `shc2-merkle-decode.wasm` once (zero per-card arbitrary WASM loading). */
-export async function preloadMerkleDecoder(opts?: MerkleWasmLoadOptions): Promise<MerkleWasmDecoder> {
+/** Preloads the single fixed `shc2-merkle-decode.wasm` once inside the persistent Worker (zero main-thread WASM compile). */
+export async function preloadMerkleDecoder(
+  opts?: MerkleWasmLoadOptions & { useWorker?: boolean },
+): Promise<MerkleWasmDecoder | MerkleWorkerClient> {
+  const useWorker = (opts?.useWorker ?? true) && canUseMerkleWorker();
+  if (useWorker) {
+    const client = getMerkleWorkerClient();
+    await client.init("decode", {
+      ...(isBrowserHttp()
+        ? { url: resolveMerkleDecoderUrl() }
+        : { localPath: "web/generated/wasm/shc2-merkle-decode.wasm" }),
+      ...opts,
+    });
+    return client;
+  }
   return getMerkleDecoder({
     ...(isBrowserHttp()
       ? { url: resolveMerkleDecoderUrl(), fetchFn: demoFetch }
@@ -580,41 +617,172 @@ export async function decodeInnerCard(
           ? `${header.manifestPrefix16.slice(0, 12)}…`
           : "A0 baseline";
 
-    opts.onProgress?.({
-      stage: "downloading-codec",
-      label: "Fetching & verifying MKV1 packs",
-      detail: `Resolving manifest ${shortHash} + missing child objects in parallel (WebCrypto SHA-256)`,
-      codecName: "shc2-merkle",
-      cardBytes,
-      hasAuth,
-      percent: 42,
-    });
-
     const fetcher = getViewerMerkleFetcher(opts.hasCustomFetch ? opts.fetchFn : undefined);
     fetcher.resetTelemetry();
 
     const aliasMap = buildMerkleAliasMap();
     const knownManifestHashes = MERKLE_CONFIG.manifests.map((m) => m.sha256);
+    const matchedManifest = MERKLE_CONFIG.manifests.find(
+      (m) =>
+        (header.manifestHash && m.sha256 === header.manifestHash) ||
+        (header.manifestAlias !== null && m.alias === header.manifestAlias) ||
+        (header.manifestPrefix16 && m.sha256.startsWith(header.manifestPrefix16)),
+    );
+    const displayCodecName = matchedManifest?.domain ?? "shc2-merkle";
+
+    let maxPercent = hasAuth ? 10 : 5;
+    const monotonicPct = (raw: number): number => {
+      maxPercent = Math.max(maxPercent, Math.min(100, Math.round(raw)));
+      return maxPercent;
+    };
+
+    const onWorkerProgress = opts.onProgress
+      ? (ev: MerkleWorkerProgress) => {
+          if (ev.stage === "wasm-download") {
+            const frac = ev.totalBytes && ev.totalBytes > 0 ? Math.min(1, ev.loadedBytes / ev.totalBytes) : 0.35;
+            const pct = monotonicPct(5 + frac * 7);
+            opts.onProgress?.({
+              stage: "downloading-codec",
+              label: "Loading shc2-merkle-decode.wasm",
+              detail:
+                ev.loadedBytes > 0 || (ev.totalBytes && ev.totalBytes > 0)
+                  ? `${formatTransferRatio(ev.loadedBytes, ev.totalBytes)} · Initializing decoder in Worker`
+                  : "Downloading shc2-merkle-decode.wasm in Worker…",
+              codecName: displayCodecName,
+              cardBytes,
+              loadedBytes: ev.loadedBytes,
+              totalBytes: ev.totalBytes,
+              percent: pct,
+              hasAuth,
+              fromCache: ev.fromCache,
+              isMerkle: true,
+              stepSub: ev.totalBytes ? formatTransferRatio(ev.loadedBytes, ev.totalBytes) : undefined,
+            });
+            return;
+          }
+          if (ev.stage === "wasm-compile") {
+            const pct = monotonicPct(ev.fromCache ? 15 : 14);
+            opts.onProgress?.({
+              stage: "compiling-codec",
+              label: ev.fromCache ? "Decoder Worker ready" : "Compiling decoder in Worker",
+              detail: ev.fromCache
+                ? `Resolving manifest ${shortHash}…`
+                : "Compiling shc2-merkle-decode.wasm off the main thread…",
+              codecName: displayCodecName,
+              cardBytes,
+              percent: pct,
+              hasAuth,
+              fromCache: ev.fromCache,
+              isMerkle: true,
+              stepSub: ev.fromCache ? "WASM cached" : "Compiling WASM",
+            });
+            return;
+          }
+          if (ev.stage === "fetch") {
+            const f = ev.fetch;
+            let frac: number;
+            if (f.phase === "manifest") {
+              frac =
+                f.completedObjects >= 1
+                  ? 0.04
+                  : f.totalBytes && f.totalBytes > 0
+                    ? 0.04 * Math.min(1, f.loadedBytes / f.totalBytes)
+                    : 0.01;
+            } else if (f.completedObjects >= f.totalObjects) {
+              frac = 1;
+            } else if (f.totalBytes && f.totalBytes > 0) {
+              const knownRatio =
+                f.knownSizeObjects && f.totalObjects > 0
+                  ? Math.min(1, f.knownSizeObjects / f.totalObjects)
+                  : 1;
+              const byteFrac = Math.min(1, f.loadedBytes / f.totalBytes);
+              frac = 0.04 + 0.96 * byteFrac * knownRatio;
+            } else {
+              frac = 0.04 + 0.96 * (f.completedObjects / Math.max(1, f.totalObjects));
+            }
+            const pct = monotonicPct(15 + frac * 55);
+            const hasBytes = f.loadedBytes > 0 || (f.totalBytes !== null && f.totalBytes > 0);
+            const bytesPart = hasBytes ? formatTransferRatio(f.loadedBytes, f.totalBytes) : `Manifest ${shortHash}`;
+            const objPart = `${f.completedObjects}/${f.totalObjects} ${f.totalObjects === 1 ? "object" : "objects"}`;
+            const cachePart = f.cacheHits > 0 ? ` · ${f.cacheHits} cached` : "";
+            opts.onProgress?.({
+              stage: "downloading-codec",
+              label: "Fetching & verifying MKV1 packs",
+              detail: `${bytesPart} · ${objPart}${cachePart}`,
+              codecName: displayCodecName,
+              cardBytes,
+              loadedBytes: f.loadedBytes,
+              totalBytes: f.totalBytes,
+              percent: pct,
+              hasAuth,
+              fromCache: f.completedObjects > 0 && f.networkFetches === 0,
+              isMerkle: true,
+              stepSub: hasBytes ? formatTransferRatio(f.loadedBytes, f.totalBytes) : objPart,
+            });
+            return;
+          }
+          if (ev.stage === "hydrating") {
+            const frac = ev.totalCount > 0 ? Math.min(1, ev.hydratedCount / ev.totalCount) : 1;
+            const pct = monotonicPct(70 + frac * 25);
+            opts.onProgress?.({
+              stage: "hydrating-packs",
+              label: "Loading packs in Worker",
+              detail: ev.skipped
+                ? `Packs already warm in Worker (${ev.hydratedCount}/${ev.totalCount})`
+                : `Hydrating packs in Worker (${ev.hydratedCount}/${ev.totalCount})…`,
+              codecName: displayCodecName,
+              cardBytes,
+              percent: pct,
+              hasAuth,
+              fromCache: ev.skipped,
+              isMerkle: true,
+              stepSub: `${ev.hydratedCount}/${ev.totalCount} packs`,
+            });
+            return;
+          }
+          if (ev.stage === "decoding") {
+            const pct = monotonicPct(96);
+            opts.onProgress?.({
+              stage: "decoding",
+              label: "Decoding card in Worker",
+              detail: cardBytes
+                ? `Expanding ${cardBytes.toLocaleString("en-US")} B card via shc2-merkle-decode.wasm`
+                : "Running shc2_decode off the main thread…",
+              codecName: displayCodecName,
+              cardBytes,
+              percent: pct,
+              hasAuth,
+              isMerkle: true,
+            });
+          }
+        }
+      : undefined;
 
     try {
-      const res = await decodeMerkleCard(card.input, fetcher, {
+      const res = await decodeMerkleCardInWorker(card.input, fetcher, {
+        useWorker: opts.useWorker,
         aliasMap,
         knownManifestHashes,
         a0BaselineHash: MERKLE_CONFIG.a0BaselineHash || undefined,
         decoderOpts: isBrowserHttp()
-          ? { url: resolveMerkleDecoderUrl(), fetchFn: opts.fetchFn }
+          ? {
+              url: resolveMerkleDecoderUrl(),
+              ...(opts.hasCustomFetch ? { fetchFn: opts.fetchFn } : {}),
+            }
           : { localPath: "web/generated/wasm/shc2-merkle-decode.wasm" },
+        onWorkerProgress,
       });
 
       opts.onProgress?.({
         stage: "decoding",
         label: "Decoded via shc2-merkle-decode.wasm",
         detail: `${res.telemetry.networkFetches} fetched · ${res.telemetry.cacheHits} cached · SHA-256 verified`,
-        codecName: res.manifest?.id ?? "shc2-merkle",
+        codecName: res.manifest?.id ?? displayCodecName,
         cardBytes,
         hasAuth,
-        percent: 98,
+        percent: 100,
         fromCache: res.telemetry.networkFetches === 0,
+        isMerkle: true,
       });
 
       const manifestDomain = MERKLE_CONFIG.manifests.find(

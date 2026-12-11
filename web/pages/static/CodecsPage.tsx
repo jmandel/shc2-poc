@@ -4,7 +4,7 @@
  * and all other hash-addressed domain codecs).
  */
 import { createElement, Fragment, type ReactNode } from "react";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -310,6 +310,67 @@ export function formatWasmSize(bytes: number): string {
   return `${num.format(bytes)} B`;
 }
 
+/** Compressed transfer-first KiB/MiB label (e.g. "226 KiB", "275 KiB", "6.4 KiB"). */
+export function formatTransferKiB(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+  if (bytes >= 100 * 1024) return `${Math.round(bytes / 1024)} KiB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${num.format(bytes)} B`;
+}
+
+interface MerkleRuntimeSizes {
+  decodeBrotliBytes: number;
+  decodeRawBytes: number;
+  encodeBrotliBytes: number;
+  encodeRawBytes: number;
+  decodeSha256: string;
+  manifestsByDomain: Map<string, { sha256: string; overlayBytes: number; id?: string }>;
+}
+
+let cachedMerkleSizes: MerkleRuntimeSizes | null = null;
+
+function getMerkleRuntimeSizes(): MerkleRuntimeSizes {
+  if (cachedMerkleSizes) return cachedMerkleSizes;
+  const safeSize = (rel: string, fallback: number) => {
+    const p = join(REPO_ROOT, rel);
+    return existsSync(p) ? statSync(p).size : fallback;
+  };
+  const decodeRawBytes = safeSize("web/generated/wasm/shc2-merkle-decode.wasm", 767_512);
+  const decodeBrotliBytes = safeSize("web/generated/wasm/shc2-merkle-decode.wasm.br", 231_302);
+  const encodeRawBytes = safeSize("web/generated/wasm/shc2-merkle-encode.wasm", 940_423);
+  const encodeBrotliBytes = safeSize("web/generated/wasm/shc2-merkle-encode.wasm.br", 281_620);
+
+  const manifestsByDomain = new Map<string, { sha256: string; overlayBytes: number; id?: string }>();
+  let decodeSha256 = "";
+  try {
+    const reg = JSON.parse(readFileSync(join(REPO_ROOT, "registry.json"), "utf8")) as {
+      merkle?: {
+        decoderSha256?: string;
+        manifests?: { domain: string; id?: string; sha256: string; overlayBytes?: number }[];
+      };
+    };
+    decodeSha256 = reg.merkle?.decoderSha256 ?? "";
+    for (const m of reg.merkle?.manifests ?? []) {
+      manifestsByDomain.set(m.domain, {
+        sha256: m.sha256,
+        overlayBytes: m.overlayBytes ?? 0,
+        ...(m.id ? { id: m.id } : {}),
+      });
+    }
+  } catch {
+    // ignore
+  }
+  cachedMerkleSizes = {
+    decodeBrotliBytes,
+    decodeRawBytes,
+    encodeBrotliBytes,
+    encodeRawBytes,
+    decodeSha256,
+    manifestsByDomain,
+  };
+  return cachedMerkleSizes;
+}
+
 function qrRangeText(samples: { qrL: number | null }[]): string {
   const qs = samples.map((s) => s.qrL).filter((v): v is number => v != null);
   if (!qs.length) return "—";
@@ -557,8 +618,8 @@ function CodecComparisonRow({ item }: { item: UnifiedCodecItem }) {
       </th>
       <td data-label="Addressing">{item.addressCell}</td>
       <td data-label="FHIR">{item.fhirVersion}</td>
-      <td className="n" data-label="WASM size" title={`${num.format(item.wasmBytes)} B`}>
-        {item.wasmBytes === 0 ? "built-in (0 B)" : formatWasmSize(item.wasmBytes)}
+      <td className="n" data-label="Transfer size" title={`${num.format(item.wasmBytes)} B compressed`}>
+        {item.wasmBytes === 0 ? "built-in (0 B)" : formatTransferKiB(item.wasmBytes)}
       </td>
       <td className="n" data-label="Samples">
         {item.sampleCount}
@@ -583,10 +644,10 @@ function CodecComparisonRow({ item }: { item: UnifiedCodecItem }) {
           </>
         )}
       </td>
-      <td data-label="SHA-256">
+      <td data-label="Pack">
         {item.sha256 ? (
-          <a href={item.wasmHref} download={`${item.name}.wasm`}>
-            <code>{item.sha256.slice(0, 16)}…</code>
+          <a href={item.isUniversal ? "../packs/" : `../packs/#${item.name}`}>
+            Verified pack →
           </a>
         ) : (
           "—"
@@ -688,7 +749,7 @@ export function codecsDirectoryPage(opts: {
             : c.name === "raw"
               ? "Carries arbitrary binary payloads or verbatim UTF-8 FHIR JSON directly under the SHC2 card envelope with zero WebAssembly download."
               : c.summary,
-      wasmBytes: c.bytes,
+      wasmBytes: isUniversal ? getMerkleRuntimeSizes().decodeBrotliBytes : c.bytes,
       sampleCount: ms.length,
       minCard,
       maxCard,
@@ -928,13 +989,13 @@ export function codecsDirectoryPage(opts: {
                   <th>Codec</th>
                   <th>Addressing</th>
                   <th>FHIR</th>
-                  <th className="n">WASM size</th>
+                  <th className="n">Transfer size</th>
                   <th className="n">Samples</th>
                   <th className="n">Card bytes</th>
                   <th className="n">QR L range</th>
                   <th className="n">Compression</th>
                   <th>Docs</th>
-                  <th>SHA-256</th>
+                  <th>Pack</th>
                 </tr>
               </thead>
               <tbody>
@@ -1181,7 +1242,13 @@ export async function extensionCodecHubPage(opts: {
   const memPages = manifest?.declaredMaxMemoryPages;
   const memLabel =
     memPages != null ? `${memPages} pages (${Math.round((memPages * 64) / 1024)} MiB)` : "bounded";
-  const wasmHref = `../sha256/${ext.sha256}.wasm`;
+  const merkleSizes = getMerkleRuntimeSizes();
+  const merkleEntry = merkleSizes.manifestsByDomain.get(ext.name);
+  const overlayBytes = merkleEntry?.overlayBytes || ext.wasmBytes;
+  const packSha256 = merkleEntry?.sha256 || ext.sha256;
+  const packHref = `../../packs/${packSha256}.bin`;
+  const decoderBrotliLabel = formatTransferKiB(merkleSizes.decodeBrotliBytes);
+  const encoderBrotliLabel = formatTransferKiB(merkleSizes.encodeBrotliBytes);
 
   return renderStaticPageHtml({
     title: `${ext.name} (${ext.title}): SMART Health Cards Lab`,
@@ -1203,28 +1270,24 @@ export async function extensionCodecHubPage(opts: {
 
         <div className="pagehead">
           <div className="codec-head-tags">
-            <span className="tag">
-              Hash-addressed · <code>0x00</code>
-            </span>
+            <span className="tag">Verified MKV1 pack</span>
             <span className="tag">{manifest?.canonical ? "Canonical" : "Non-canonical"}</span>
             <span className="tag">
               FHIR {manifest?.fhirVersion ?? "4.0.1"} · {manifest?.bundleType ?? "collection"}
             </span>
-            <span className="tag">{ext.imports} WASM imports · 0 floats</span>
+            <span className="tag">Shared {decoderBrotliLabel} decoder · 0 per-domain WASM</span>
           </div>
           <h1>{ext.title}</h1>
           <p className="lede">{ext.summary}</p>
           <div className="kpi-strip">
             <div className="kpi-tile">
-              <span className="k">WASM module</span>
-              <span className="v" title={`${num.format(ext.wasmBytes)} bytes`}>
-                {formatWasmSize(ext.wasmBytes)}
+              <span className="k">Domain pack overlay</span>
+              <span className="v" title={`${num.format(overlayBytes)} bytes compressed MKV1`}>
+                {formatTransferKiB(overlayBytes)}
               </span>
               <span className="d">
-                {manifest ? `${formatWasmSize(manifest.brotliBytes)} brotli · ` : ""}
-                <a href={wasmHref} download={`${ext.name}.wasm`}>
-                  {ext.name}.wasm
-                </a>
+                compressed MKV1 · shared {decoderBrotliLabel} brotli{" "}
+                <a href={`../../packs/#${ext.name}`}>decoder</a>
               </span>
             </div>
             <div className="kpi-tile">
@@ -1284,34 +1347,38 @@ export async function extensionCodecHubPage(opts: {
           </p>
           <dl className="facts">
             <div>
-              <dt>Card reference</dt>
+              <dt>Domain pack overlay</dt>
               <dd>
-                Hash-addressed (<code>0x00</code> + 32-byte module SHA-256; 35 B total framing
-                including 2-byte integrity check)
+                <strong>{formatTransferKiB(overlayBytes)}</strong> compressed <code>MKV1</code>{" "}
+                overlay ({num.format(overlayBytes)} B) ·{" "}
+                <a href={`../../packs/#${ext.name}`}>Inspect pack in Explorer →</a>
               </dd>
             </div>
             <div>
-              <dt>SHA-256</dt>
+              <dt>Shared runtime</dt>
               <dd>
-                <code>{ext.sha256}</code> (
-                <a href={wasmHref} download={`${ext.name}.wasm`}>
-                  download by hash
-                </a>
-                )
+                Runs on the single shared <strong>{decoderBrotliLabel}</strong> brotli{" "}
+                <a href="../../wasm/shc2-merkle-decode.wasm" download="shc2-merkle-decode.wasm">
+                  <code>shc2-merkle-decode.wasm</code>
+                </a>{" "}
+                (zero per-domain WASM; Compose uses <strong>{encoderBrotliLabel}</strong> brotli{" "}
+                <code>shc2-merkle-encode.wasm</code>)
               </dd>
             </div>
             <div>
-              <dt>WASM size &amp; memory</dt>
+              <dt>Integrity</dt>
               <dd>
-                {formatWasmSize(ext.wasmBytes)} ({num.format(ext.wasmBytes)} bytes
-                {manifest ? `, ${formatWasmSize(manifest.brotliBytes)} brotli` : ""}) · max memory{" "}
-                {memLabel}
-              </dd>
-            </div>
-            <div>
-              <dt>WASM exports</dt>
-              <dd>
-                <ExportsCodeList exportsList={ext.exports} /> ({ext.imports} host imports)
+                Verified immutable <code>MKV1</code> manifest ·{" "}
+                <details style={{ display: "inline" }}>
+                  <summary style={{ cursor: "pointer", display: "inline" }}>Technical hashes</summary>
+                  <div style={{ marginTop: "0.35rem" }}>
+                    <code>{packSha256}</code> (
+                    <a href={packHref} download={`${ext.name}.mkv1.bin`}>
+                      download manifest .bin
+                    </a>
+                    ) · max memory {memLabel}
+                  </div>
+                </details>
               </dd>
             </div>
             <div>
@@ -1333,8 +1400,8 @@ export async function extensionCodecHubPage(opts: {
                   <code>MAPPING.md</code>
                 </a>{" "}
                 ·{" "}
-                <a href={wasmHref} download={`${ext.name}.wasm`}>
-                  <code>{ext.name}.wasm</code>
+                <a href={packHref} download={`${ext.name}.mkv1.bin`}>
+                  <code>{ext.name}.mkv1.bin</code>
                 </a>{" "}
                 · <a href={`${REPO}/tree/main/codecs/${ext.name}`}>Source on GitHub</a>
               </dd>
@@ -1634,7 +1701,11 @@ export async function fhirGenericHubPage(opts: {
     const signed = signedFor(s.name);
     return signed ? toLinkText(signed.cardRaw, "#") : s.linkHash;
   };
-  const actualBrotli = manifest?.brotliBytes ?? brotliBytes;
+  const merkleSizes = getMerkleRuntimeSizes();
+  const decoderBrotliLabel = formatTransferKiB(merkleSizes.decodeBrotliBytes);
+  const encoderBrotliLabel = formatTransferKiB(merkleSizes.encodeBrotliBytes);
+  const actualBrotli = merkleSizes.decodeBrotliBytes;
+  const decodeSha = merkleSizes.decodeSha256 || codec.sha256;
   const minCard = samples.length ? Math.min(...samples.map((s) => s.zstdDefaultCardBytes)) : 0;
   const maxCard = samples.length ? Math.max(...samples.map((s) => s.zstdDefaultCardBytes)) : 0;
   const ratioFor = (s: FhirGenericSampleRow): number => {
@@ -1682,14 +1753,14 @@ export async function fhirGenericHubPage(opts: {
           <p className="lede">{codec.summary}</p>
           <div className="kpi-strip">
             <div className="kpi-tile">
-              <span className="k">WASM module</span>
-              <span className="v" title={`${num.format(codec.bytes)} bytes`}>
-                {formatWasmSize(codec.bytes)}
+              <span className="k">Shared decoder WASM</span>
+              <span className="v" title={`${num.format(actualBrotli)} bytes brotli (${num.format(merkleSizes.decodeRawBytes)} B raw)`}>
+                {decoderBrotliLabel}
               </span>
               <span className="d">
-                {formatWasmSize(actualBrotli)} brotli ·{" "}
-                <a href={`../${codec.id}.wasm`} download="fhir-generic.wasm">
-                  codecs/{codec.id}.wasm
+                brotli transfer ({formatTransferKiB(merkleSizes.decodeRawBytes)} raw) ·{" "}
+                <a href="../../wasm/shc2-merkle-decode.wasm" download="shc2-merkle-decode.wasm">
+                  shc2-merkle-decode.wasm
                 </a>
               </span>
             </div>
@@ -1763,13 +1834,27 @@ export async function fhirGenericHubPage(opts: {
               </dd>
             </div>
             <div>
-              <dt>SHA-256</dt>
+              <dt>Shared runtime</dt>
               <dd>
-                <code>{codec.sha256}</code> (
-                <a href={`../sha256/${codec.sha256}.wasm`} download="fhir-generic.wasm">
-                  download by hash
-                </a>
-                )
+                <strong>{decoderBrotliLabel}</strong> brotli decoder (<code>shc2-merkle-decode.wasm</code>) ·{" "}
+                <strong>{encoderBrotliLabel}</strong> brotli encoder (<code>shc2-merkle-encode.wasm</code>) ·{" "}
+                <a href="../../packs/">Inspect MKV1 packs →</a>
+              </dd>
+            </div>
+            <div>
+              <dt>Integrity</dt>
+              <dd>
+                Verified single decoder WASM ·{" "}
+                <details style={{ display: "inline" }}>
+                  <summary style={{ cursor: "pointer", display: "inline" }}>Technical hashes</summary>
+                  <div style={{ marginTop: "0.35rem" }}>
+                    <code>{decodeSha}</code> (
+                    <a href="../../wasm/shc2-merkle-decode.wasm" download="shc2-merkle-decode.wasm">
+                      download decoder WASM
+                    </a>
+                    )
+                  </div>
+                </details>
               </dd>
             </div>
             <div>
@@ -2239,7 +2324,13 @@ export async function cycleLogHubPage(opts: {
     ...cycleDocs.map((d) => ({ href: relDoc(d.out), label: d.label, line: d.line })),
   ];
 
-  const wasmHref = `../sha256/${codec.sha256}.wasm`;
+  const merkleSizes = getMerkleRuntimeSizes();
+  const merkleEntry = merkleSizes.manifestsByDomain.get("cycle-log");
+  const overlayBytes = merkleEntry?.overlayBytes || codec.bytes;
+  const packSha256 = merkleEntry?.sha256 || codec.sha256;
+  const packHref = `../../packs/${packSha256}.bin`;
+  const decoderBrotliLabel = formatTransferKiB(merkleSizes.decodeBrotliBytes);
+  const encoderBrotliLabel = formatTransferKiB(merkleSizes.encodeBrotliBytes);
   const exportsList = manifest?.exports ?? [
     "memory",
     "shc_alloc",
@@ -2270,28 +2361,24 @@ export async function cycleLogHubPage(opts: {
 
         <div className="pagehead">
           <div className="codec-head-tags">
-            <span className="tag">
-              Hash-addressed · <code>0x00 || sha256</code>
-            </span>
+            <span className="tag">Verified MKV1 pack</span>
             <span className="tag">{codec.canonical ? "Canonical" : "Non-canonical"}</span>
             <span className="tag">
               FHIR {manifest?.fhirVersion ?? "4.0.1"} · {manifest?.bundleType ?? "collection"}
             </span>
-            <span className="tag">0 WASM imports · 0 floats</span>
+            <span className="tag">Shared {decoderBrotliLabel} decoder · 0 per-domain WASM</span>
           </div>
           <h1>Menstrual Cycle &amp; Health Log (cycle-log)</h1>
           <p className="lede">{codec.summary}</p>
           <div className="kpi-strip">
             <div className="kpi-tile">
-              <span className="k">WASM module</span>
-              <span className="v" title={`${num.format(codec.bytes)} bytes`}>
-                {formatWasmSize(codec.bytes)}
+              <span className="k">Domain pack overlay</span>
+              <span className="v" title={`${num.format(overlayBytes)} bytes compressed MKV1`}>
+                {formatTransferKiB(overlayBytes)}
               </span>
               <span className="d">
-                {manifest ? `${formatWasmSize(manifest.brotliBytes)} brotli · ` : ""}
-                <a href={wasmHref} download="cycle-log.wasm">
-                  cycle-log.wasm
-                </a>
+                compressed MKV1 · shared {decoderBrotliLabel} brotli{" "}
+                <a href="../../packs/#cycle-log">decoder</a>
               </span>
             </div>
             <div className="kpi-tile">
@@ -2359,29 +2446,38 @@ export async function cycleLogHubPage(opts: {
           </p>
           <dl className="facts">
             <div>
-              <dt>Card reference</dt>
+              <dt>Domain pack overlay</dt>
               <dd>
-                Hash-addressed (<code>0x00</code> + 32-byte module SHA-256; 35 B total framing
-                including 2-byte integrity check)
+                <strong>{formatTransferKiB(overlayBytes)}</strong> compressed <code>MKV1</code>{" "}
+                overlay ({num.format(overlayBytes)} B) ·{" "}
+                <a href="../../packs/#cycle-log">Inspect pack in Explorer →</a>
               </dd>
             </div>
             <div>
-              <dt>SHA-256</dt>
+              <dt>Shared runtime</dt>
               <dd>
-                <code>{codec.sha256}</code> (
-                <a href={wasmHref} download="cycle-log.wasm">
-                  download by hash
-                </a>
-                )
+                Runs on the single shared <strong>{decoderBrotliLabel}</strong> brotli{" "}
+                <a href="../../wasm/shc2-merkle-decode.wasm" download="shc2-merkle-decode.wasm">
+                  <code>shc2-merkle-decode.wasm</code>
+                </a>{" "}
+                (zero per-domain WASM; Compose uses <strong>{encoderBrotliLabel}</strong> brotli{" "}
+                <code>shc2-merkle-encode.wasm</code>)
               </dd>
             </div>
             <div>
-              <dt>WASM exports</dt>
+              <dt>Integrity</dt>
               <dd>
-                <ExportsCodeList exportsList={exportsList} />
-                {manifest?.declaredMaxMemoryPages
-                  ? ` · max ${manifest.declaredMaxMemoryPages} pages`
-                  : ""}
+                Verified immutable <code>MKV1</code> manifest ·{" "}
+                <details style={{ display: "inline" }}>
+                  <summary style={{ cursor: "pointer", display: "inline" }}>Technical hashes</summary>
+                  <div style={{ marginTop: "0.35rem" }}>
+                    <code>{packSha256}</code> (
+                    <a href={packHref} download="cycle-log.mkv1.bin">
+                      download manifest .bin
+                    </a>
+                    )
+                  </div>
+                </details>
               </dd>
             </div>
             <div>
@@ -2411,8 +2507,8 @@ export async function cycleLogHubPage(opts: {
                   <code>minimal-teaching.card.json</code>
                 </a>{" "}
                 ·{" "}
-                <a href={wasmHref} download="cycle-log.wasm">
-                  <code>cycle-log.wasm</code>
+                <a href={packHref} download="cycle-log.mkv1.bin">
+                  <code>cycle-log.mkv1.bin</code>
                 </a>
               </dd>
             </div>
