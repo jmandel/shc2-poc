@@ -51,6 +51,14 @@ export interface ShlTargetPreset {
   targetFhirBytes: number;
 }
 
+export interface MerkleManifestRef {
+  domain: string;
+  id: string;
+  sha256: string;
+  alias: number | null;
+  overlayBytes: number;
+}
+
 export interface ComposeData {
   fhirGenericCodecId: number;
   fhirGenericWasmSha256: string;
@@ -64,4 +72,10 @@ export interface ComposeData {
   demoIssuerEs384Kid: string;
   demoEs384KidPrefix8Hex: string;
   demoEs384PrivateJwk: JsonWebKey & { kid?: string };
+  merkle?: {
+    a0BaselineHash: string;
+    decodeWasmUrl: string;
+    encodeWasmUrl: string;
+    manifests: MerkleManifestRef[];
+  };
 }

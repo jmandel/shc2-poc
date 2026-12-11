@@ -5,8 +5,15 @@
 import { auditWasm } from "./wasm-audit.ts";
 import { asBufferSource, hex, hexToBytes } from "./encoding.ts";
 import { sha256Sync } from "./sha256.ts";
+import { MERKLE_CODEC_ID, type CodecRef } from "./card.ts";
+import type { MerkleFetchTelemetry, MerkleManifest, MerkleObjectFetcher } from "./merkle-store.ts";
+import {
+  decodeMerkleCard,
+  type DecodeMerkleCardOptions,
+  type MerkleCardHeader,
+} from "./merkle-wasm.ts";
 
-export { hex, hexToBytes };
+export { hex, hexToBytes, MERKLE_CODEC_ID };
 
 // Default untrusted QR reader host safety policy (configurable per call via RunCodecOptions / WorkerCodecOptions).
 // These are host runtime policy defaults for untrusted QR decoding — NOT protocol limits
@@ -42,6 +49,18 @@ export const RAW_CODEC_INFO: CodecInfo = {
   name: "raw",
   version: "1.0.0",
   fhirVersion: "any",
+  bundleType: "any",
+  canonical: false,
+  preserveOriginalIds: true,
+  hasEncode: true,
+};
+
+/** Static metadata for the unified Merkle v1 codec (`id: 3`, `shc2-merkle`). */
+export const MERKLE_CODEC_INFO: CodecInfo = {
+  abi: "0.2",
+  name: "shc2-merkle",
+  version: "1.0.0",
+  fhirVersion: "R4/R5",
   bundleType: "any",
   canonical: false,
   preserveOriginalIds: true,
@@ -725,4 +744,70 @@ export function encodeRawBytes(
     memoryBytes: 0,
     milliseconds: performance.now() - started,
   };
+}
+
+/** Returns `true` when `codec` references the unified Merkle v1 codec (`id: 3`). */
+export function isMerkleCodecRef(codec: CodecRef): boolean {
+  return "id" in codec && codec.id === MERKLE_CODEC_ID;
+}
+
+/** Alias for `isMerkleCodecRef` — indicates decoding via the single preloaded `shc2-merkle-decode.wasm`. */
+export const usesUnifiedMerkleWasm = isMerkleCodecRef;
+
+export interface DecodeMerkleHostOptions extends DecodeMerkleCardOptions {
+  /** Content-addressed `MKV1` pack fetcher & SHA-256 verifier. */
+  fetcher: MerkleObjectFetcher;
+  /** Optional host policy limits (`maxInputBytes`, `maxOutputBytes`). */
+  maxInputBytes?: number;
+  maxOutputBytes?: number;
+  /** Include `MERKLE_CODEC_INFO` on the returned `CodecRun` (default: true). */
+  readInfo?: boolean;
+}
+
+export interface MerkleCodecRun extends CodecRun {
+  header: MerkleCardHeader;
+  manifest: MerkleManifest | null;
+  telemetry: MerkleFetchTelemetry;
+}
+
+/**
+ * Decodes a Merkle v1 (`SH2`) card payload through the unified `shc2-merkle-decode.wasm`
+ * and `MerkleObjectFetcher`, returning the standard `CodecRun` shape enriched with
+ * `header`, `manifest`, and `telemetry`.
+ */
+export async function decodeMerkleHost(
+  input: Uint8Array,
+  opts: DecodeMerkleHostOptions,
+): Promise<MerkleCodecRun> {
+  const limits = resolveHostLimits(opts);
+  if (input.length > limits.maxInputBytes) {
+    throw new CodecError(
+      "HOST",
+      `input is larger than the host input limit (${input.length} > ${limits.maxInputBytes} bytes)`,
+    );
+  }
+  const decoded = await decodeMerkleCard(input, opts.fetcher, opts);
+  const outputBytes = new TextEncoder().encode(decoded.text).length;
+  if (outputBytes > limits.maxOutputBytes) {
+    throw new CodecError(
+      "HOST",
+      `output is larger than the host output limit (${outputBytes} > ${limits.maxOutputBytes} bytes)`,
+    );
+  }
+  const memoryBytes = opts.decoder ? opts.decoder.memoryBytes : 0;
+  const result: MerkleCodecRun = {
+    bundle: decoded.bundle,
+    shlink: decoded.shlink,
+    text: decoded.text,
+    outputBytes,
+    memoryBytes,
+    milliseconds: decoded.milliseconds,
+    header: decoded.header,
+    manifest: decoded.manifest,
+    telemetry: decoded.telemetry,
+  };
+  if (opts.readInfo !== false) {
+    result.info = MERKLE_CODEC_INFO;
+  }
+  return result;
 }

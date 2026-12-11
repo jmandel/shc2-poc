@@ -11,6 +11,7 @@ import {
   demoFetch,
   loadRecord,
   NoSource,
+  preloadMerkleDecoder as defaultPreloadMerkleDecoder,
   resolveAndVerifyShlink,
   UnknownLink,
   type LoadedRecord,
@@ -24,11 +25,15 @@ import type { ActiveRecordState, ViewerErrorState } from "../core/viewer/state.t
 export interface ViewerRuntimeDeps {
   loadRecordImpl?: (source: Source, opts?: LoadOptions) => Promise<LoadedRecord>;
   resolveShlinkImpl?: typeof resolveAndVerifyShlink;
+  preloadMerkleDecoderImpl?: () => Promise<unknown>;
   onCompactHash?: (compactHash: string) => void;
 }
 
+export type MerkleDecoderPreloadStatus = "idle" | "loading" | "ready" | "unavailable";
+
 export interface ViewerStoreState {
   status: "landing" | "loading" | "ready" | "error";
+  merkleDecoderStatus: MerkleDecoderPreloadStatus;
   progress: LoadProgress | null;
   active: ActiveRecordState | null;
   error: ViewerErrorState | null;
@@ -36,6 +41,7 @@ export interface ViewerStoreState {
   qrDialogOpen: boolean;
   focusNonce: number;
 
+  preloadMerkleDecoder: () => Promise<void>;
   loadSource: (source: Source, focusResult?: boolean) => Promise<void>;
   fetchShlink: () => Promise<void>;
   setViewMode: (mode: "offline" | "remote") => void;
@@ -52,16 +58,30 @@ const CARD_ADVICE = "Ask the person to show the code again, or to send the link 
 export function createViewerStore(deps: ViewerRuntimeDeps = {}) {
   const loadFn = deps.loadRecordImpl ?? loadRecord;
   const resolveShlFn = deps.resolveShlinkImpl ?? resolveAndVerifyShlink;
+  const preloadMerkleFn = deps.preloadMerkleDecoderImpl ?? (() => defaultPreloadMerkleDecoder());
   let loadSeq = 0;
 
   return createStore<ViewerStoreState>((set, get) => ({
     status: "landing",
+    merkleDecoderStatus: "idle",
     progress: null,
     active: null,
     error: null,
     passcode: "",
     qrDialogOpen: false,
     focusNonce: 0,
+
+    preloadMerkleDecoder: async () => {
+      const cur = get().merkleDecoderStatus;
+      if (cur === "loading" || cur === "ready") return;
+      set({ merkleDecoderStatus: "loading" });
+      try {
+        await preloadMerkleFn();
+        set({ merkleDecoderStatus: "ready" });
+      } catch {
+        set({ merkleDecoderStatus: "unavailable" });
+      }
+    },
 
     resetToLanding: () => {
       loadSeq++;

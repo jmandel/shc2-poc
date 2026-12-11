@@ -17,6 +17,7 @@ export type SitePage =
   | "build"
   | "spec"
   | "codecs"
+  | "packs"
   | "tools"
   | "evidence"
   | "viewer"
@@ -40,6 +41,7 @@ export const SITE_LINKS: { page: SitePage; label: string; href: string }[] = [
   { page: "build", label: "Build", href: "build/" },
   { page: "spec", label: "Spec", href: "spec/" },
   { page: "codecs", label: PAGE_NAMES.codecs, href: "codecs/" },
+  { page: "packs", label: PAGE_NAMES.packs, href: "packs/" },
   { page: "evidence", label: "Evidence", href: "evidence/" },
   { page: "compose", label: "Compose", href: "compose/" },
 ];
@@ -78,12 +80,14 @@ export const MENU_SPEC_LINKS: { label: string; href: string }[] = [
 export const MENU_TOOL_LINKS: { page: SitePage; label: string; href: string }[] = [
   { page: "viewer", label: PAGE_NAMES.viewer, href: "view/" },
   { page: "compose", label: "Compose", href: "compose/" },
+  { page: "packs", label: "Manifest & Pack Explorer", href: "packs/" },
   { page: "scan", label: PAGE_NAMES.scan, href: "scan-test/" },
 ];
 
 export const MENU_AGENT_LINKS: { label: string; href: string }[] = [
   { label: "llms.txt", href: "llms.txt" },
   { label: "llms-full.txt", href: "llms-full.txt" },
+  { label: "packs/catalog.json", href: "packs/catalog.json" },
   { label: "registry.json", href: "registry.json" },
   { label: "Source on GitHub", href: REPO },
 ];

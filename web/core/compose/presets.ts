@@ -1,8 +1,8 @@
 import rawData from "../../generated/compose-data.json";
 import { CLINICAL_CODEC_GROUPS, domainCodecRank } from "../../site/shared/codec-groups.ts";
-import type { ComposeData, DomainPreset, GenericPreset, ShlTargetPreset } from "./types.ts";
+import type { ComposeData, DomainPreset, GenericPreset, MerkleManifestRef, ShlTargetPreset } from "./types.ts";
 
-export type { ComposeData, DomainPreset, GenericPreset, ShlTargetPreset };
+export type { ComposeData, DomainPreset, GenericPreset, MerkleManifestRef, ShlTargetPreset };
 
 export interface DomainPresetGroup {
   readonly id: string;
@@ -43,3 +43,9 @@ export const DEMO_ISSUER_KID: string = data.demoIssuerKid;
 export const DEMO_ISSUER_ES384_KID: string = data.demoIssuerEs384Kid;
 export const DEMO_ES384_KID_PREFIX8_HEX: string = data.demoEs384KidPrefix8Hex;
 export const DEMO_ES384_PRIVATE_JWK: JsonWebKey & { kid?: string } = data.demoEs384PrivateJwk;
+export const MERKLE_COMPOSE_CONFIG = data.merkle ?? {
+  a0BaselineHash: "",
+  decodeWasmUrl: "../wasm/shc2-merkle-decode.wasm",
+  encodeWasmUrl: "../wasm/shc2-merkle-encode.wasm",
+  manifests: [] as MerkleManifestRef[],
+};

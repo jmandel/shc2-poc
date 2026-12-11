@@ -7,6 +7,13 @@
 
 import { type QrEcLevel } from "./qr.ts";
 import { qrVersionForBytes } from "./transport.ts";
+import {
+  prepareBundle,
+  type MerklePrepareCapable,
+  type PreparePolicy,
+  type ThinningChangeItem,
+  type ThinningReport,
+} from "./prepare.ts";
 
 /** Semantic classification of how a budget step reduces card size. */
 export type BudgetLossKind =
@@ -420,4 +427,116 @@ export async function applyBudgetSteps<M>(
 
   const encoded = await encodeCardBytes(currentModel);
   return makeMeasurement(currentModel, encoded, appliedStepIds, receipts, subsetted, resolved);
+}
+
+/**
+ * Creates a pure, idempotent, zero-clinical-risk `BudgetStep` wrapping `prepareBundle()`
+ * (`lossKind: "lossless-semantic"`, `clinicalRisk: "none"`, `setsSubsetted: false`).
+ * Runs before any domain omission/coarsening steps to reclaim bytes from verbose UUID refs,
+ * top-level resource IDs, empty `meta: {}`, and auto-generated FHIR narratives.
+ */
+export function createPrepareBudgetStep<M = any>(
+  policy?: PreparePolicy,
+  opts?: {
+    id?: string;
+    label?: string;
+    description?: string;
+    wasmEncoder?: MerklePrepareCapable;
+  },
+): BudgetStep<M> {
+  return {
+    id: opts?.id ?? "prepare-compact",
+    label: opts?.label ?? "Compact internal references & generated scaffolding",
+    description:
+      opts?.description ??
+      "Rewrites internal entry references to resource:0..N-1, strips redundant top-level IDs, empty meta objects, and auto-generated FHIR narratives while preserving all clinical data.",
+    lossKind: "lossless-semantic",
+    clinicalRisk: "none",
+    setsSubsetted: false,
+    apply(model: M): BudgetStepResult<M> {
+      const { bundle, thinningReport } = prepareBundle(model, policy, {
+        wasmEncoder: opts?.wasmEncoder,
+      });
+      return {
+        model: bundle,
+        changed: thinningReport.changed,
+        receipt:
+          thinningReport.receipts.length > 0
+            ? thinningReport.receipts.join("; ")
+            : "No redundant references, IDs, empty meta, or generated narratives found",
+      };
+    },
+  };
+}
+
+export interface FitBundleWithPreparationOptions<M = any> {
+  /** Optional issuer-side preparation policy run before `shc2-merkle` encode (default: verbatim if omitted). */
+  preparePolicy?: PreparePolicy;
+  /** Optional `shc2-merkle-encode.wasm` instance for WASM-backed `shc2_prepare`. */
+  wasmEncoder?: MerklePrepareCapable;
+  /** Optional ordered domain thinning `BudgetStep`s evaluated if prepared bundle still exceeds target QR budget. */
+  domainSteps?: readonly BudgetStep<M>[];
+  /** Encodes a bundle/model into final packed card bytes (e.g. `shc2-merkle` encode). */
+  encodeCardBytes: EncodeCardBytes<M>;
+  /** Target QR version, SHLink reserve bytes, loss/risk ceilings. */
+  budgetOptions?: FitToBudgetOptions;
+}
+
+export interface FitBundleWithPreparationResult<M = any> {
+  bundle: M;
+  thinningReport: ThinningReport;
+  measurement: BudgetMeasurement<M>;
+}
+
+/**
+ * Unified sender-side pipeline that runs optional `prepareBundle()` preparation and (when needed)
+ * domain `BudgetStep` thinning BEFORE `shc2-merkle` encode, returning `{ bundle, thinningReport, measurement }`
+ * so Compose/Lab UI can transparently display every thinned vs. preserved element.
+ */
+export async function fitBundleWithPreparation<M = any>(
+  bundle: M,
+  opts: FitBundleWithPreparationOptions<M>,
+): Promise<FitBundleWithPreparationResult<M>> {
+  const effectivePolicy: PreparePolicy = opts.preparePolicy ?? { mode: "verbatim" };
+  const prepared = prepareBundle(bundle, effectivePolicy, { wasmEncoder: opts.wasmEncoder });
+
+  const steps = opts.domainSteps ?? [];
+  const measurement = await fitToBudget(
+    prepared.bundle,
+    steps,
+    opts.encodeCardBytes,
+    opts.budgetOptions,
+  );
+
+  const extraChanges: ThinningChangeItem[] = [];
+  for (let i = 0; i < measurement.appliedStepIds.length; i++) {
+    const stepId = measurement.appliedStepIds[i]!;
+    const receipt = measurement.receipts[i] ?? stepId;
+    extraChanges.push({
+      category: "budget-step",
+      action: stepId,
+      count: 1,
+      reason: receipt,
+    });
+  }
+
+  const finalBytes = new TextEncoder().encode(JSON.stringify(measurement.model)).length;
+  const thinningReport: ThinningReport = {
+    ...prepared.thinningReport,
+    mode:
+      measurement.appliedStepIds.length > 0
+        ? "thinned"
+        : prepared.thinningReport.mode,
+    changed: prepared.thinningReport.changed || measurement.appliedStepIds.length > 0,
+    preparedBytes: finalBytes,
+    savedBytes: prepared.thinningReport.originalBytes - finalBytes,
+    changes: [...prepared.thinningReport.changes, ...extraChanges],
+    receipts: [...prepared.thinningReport.receipts, ...measurement.receipts],
+  };
+
+  return {
+    bundle: measurement.model,
+    thinningReport,
+    measurement,
+  };
 }

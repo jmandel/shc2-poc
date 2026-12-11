@@ -12,6 +12,7 @@ crate-type = ["rlib", "cdylib"]
 default = ["encode", "fs"]
 encode = ["dep:brotli"]
 fs = []
+wasm = []
 pack-builder = ["encode", "fs", "dep:shc2-fhir-engine"]
 
 [dependencies]

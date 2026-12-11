@@ -34,6 +34,8 @@ import type { PersonaRow } from "./HomePage.tsx";
 import { capacity, modulesFor, versionFor } from "../../site/shared/qrfit.ts";
 import { CLINICAL_CODEC_GROUPS, domainCodecRank } from "../../site/shared/codec-groups.ts";
 import { qrVersionText, sampleTitle } from "../../site/shared/terms.ts";
+import type { MerkleV1SiteData, PackCatalog } from "../../core/packs/types.ts";
+import { loadMerkleV1Benchmarks } from "../../site/merkle-packs.ts";
 
 const num = new Intl.NumberFormat("en-US");
 
@@ -54,6 +56,8 @@ export interface EvidencePageOptions {
   profileSuiteCount?: number;
   fontFiles: number;
   fontBytes: number;
+  merkleBenchmarks?: MerkleV1SiteData;
+  packCatalog?: PackCatalog;
 }
 
 interface FlagshipSpec {
@@ -930,6 +934,18 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
     fontBytes,
   } = opts;
 
+  const merkleData = opts.merkleBenchmarks ?? loadMerkleV1Benchmarks();
+  const merkleDecoderBrotliLabel = merkleData.totals.decoderWasmBrotliBytes
+    ? `${Math.round(merkleData.totals.decoderWasmBrotliBytes / 1024)} KiB`
+    : "~190 KiB";
+  const merkleSharedMb = (merkleData.totals.sharedAtomicBytes / 1_000_000).toFixed(2);
+  const merkleOverlayKb = (merkleData.totals.combinedOverlayBytes / 1024).toFixed(1);
+  const legacyWasmRangeLabel =
+    merkleData.totals.legacyMinWasmBytes > 0
+      ? `${(merkleData.totals.legacyMinWasmBytes / 1_000_000).toFixed(1)}–${(merkleData.totals.legacyMaxWasmBytes / 1_000_000).toFixed(1)} MB`
+      : "1.4–7.7 MB";
+  const legacyWasmTotalMb = (merkleData.totals.legacyTotalWasmBytes / 1_000_000).toFixed(1);
+
   const measurements = loadMeasurements();
   const baselineOrder = (name: string): number =>
     name === "fhir-generic" ? 0 : name === "raw" ? 1 : 2;
@@ -1553,6 +1569,93 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                 logs inside a single QR code.
               </li>
             </ul>
+          </div>
+        </section>
+
+        <section id="merkle-v1">
+          <h2>Merkle-v1: one fixed decoder vs. 14 per-domain WASMs</h2>
+          <p className="prose">
+            <code>shc2-merkle</code> replaces 14 separate per-domain WebAssembly modules ({legacyWasmRangeLabel}{" "}
+            each; <strong>{legacyWasmTotalMb} MB</strong> combined) with{" "}
+            <strong>one fixed domain-agnostic decoder ({merkleDecoderBrotliLabel} Brotli)</strong> plus
+            immutable, SHA-256 content-addressed <code>MKV1</code> data packs. Across all{" "}
+            {merkleData.domains.length} clinical domains ({merkleData.bundlesVerified} verified corpus bundles,{" "}
+            {merkleData.crossDomainChecks} cross-domain checks), shared atomic CodeSystems total{" "}
+            <strong>{merkleSharedMb} MB</strong> once, while all domain overlays combined add only{" "}
+            <strong>{merkleOverlayKb} KiB</strong>.{" "}
+            <a href="../packs/">Inspect every manifest &amp; atomic pack →</a>
+          </p>
+
+          <div
+            className="tablewrap stacks"
+            tabIndex={0}
+            role="region"
+            aria-label="14-domain Merkle v1 vs Legacy Bespoke WASM vs Generic v3 comparison"
+          >
+            <table>
+              <thead>
+                <tr>
+                  <th>Domain</th>
+                  <th className="n">Overlay</th>
+                  <th className="n">Legacy WASM</th>
+                  <th className="n">
+                    <code>fhir-generic</code> v3
+                  </th>
+                  <th className="n">Legacy Bespoke</th>
+                  <th className="n">Merkle v1 (32B hash)</th>
+                  <th className="n">vs. Generic v3</th>
+                  <th className="n">Enc / Dec</th>
+                  <th className="n">Pack</th>
+                </tr>
+              </thead>
+              <tbody>
+                {merkleData.domains.map((d) => (
+                  <tr key={d.domain}>
+                    <th scope="row">
+                      <a href={`../packs/#${d.domain}`}>
+                        <code>{d.domain}</code>
+                      </a>
+                      <span className="note" style={{ display: "block" }}>
+                        n={d.sampleCount} · alias {d.alias}
+                      </span>
+                    </th>
+                    <td className="n" data-label="Overlay">
+                      {d.overlayKb.toFixed(1)} KB
+                    </td>
+                    <td className="n" data-label="Legacy WASM">
+                      {d.legacyWasmBytes ? `${(d.legacyWasmBytes / 1_000_000).toFixed(2)} MB` : "—"}
+                    </td>
+                    <td className="n" data-label="Generic v3">
+                      {num.format(d.medianFgV3Bytes)} B
+                      <span className="note" style={{ display: "block" }}>
+                        {d.qrVersionFgV3 ? qrVersionText(d.qrVersionFgV3, "L") : "over Version 40-L"}
+                      </span>
+                    </td>
+                    <td className="n" data-label="Legacy Bespoke">
+                      {num.format(d.medianBespokeCardBytes)} B
+                      <span className="note" style={{ display: "block" }}>
+                        {d.qrVersionBespoke ? qrVersionText(d.qrVersionBespoke, "L") : "over Version 40-L"}
+                      </span>
+                    </td>
+                    <td className="n" data-label="Merkle v1 (32B hash)">
+                      <strong>{num.format(d.medianA4_32Bytes)} B</strong>
+                      <span className="note" style={{ display: "block" }}>
+                        {d.qrVersionA4_32 ? qrVersionText(d.qrVersionA4_32, "L") : "over Version 40-L"}
+                      </span>
+                    </td>
+                    <td className="n" data-label="vs. Generic v3">
+                      <strong>{d.ratioA4_32VsFgV3.toFixed(2)}×</strong>
+                    </td>
+                    <td className="n" data-label="Enc / Dec">
+                      {d.encMsMedian.toFixed(1)} / {d.decMsMedian.toFixed(2)} ms
+                    </td>
+                    <td className="n" data-label="Pack">
+                      <a href={`../packs/#${d.domain}`}>DAG →</a>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
 

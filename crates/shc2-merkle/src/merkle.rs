@@ -226,6 +226,7 @@ impl MerkleStore {
     }
     pub fn resolve_alias(&self, alias: u8) -> Option<Sha256Hash> { self.aliases.get(&alias).copied() }
     pub fn alias_for(&self, hash: &Sha256Hash) -> Option<u8> { self.rev_aliases.get(hash).copied() }
+    pub fn contains(&self, hash: &Sha256Hash) -> bool { self.objects.contains_key(hash) }
 
     pub fn resolve_prefix16(&mut self, prefix: &[u8; 16]) -> Result<Sha256Hash> {
         for &h in self.objects.keys() { if &h[..16] == prefix { return Ok(h); } }
@@ -385,6 +386,23 @@ fn merge_prior(dst: &mut PriorObj, src: PriorObj) {
 }
 
 pub fn sha256_bytes(data: &[u8]) -> Sha256Hash { Sha256::digest(data).into() }
+
+/// Parse a raw `MKV1` manifest object (`kind = 1`), decompressing Brotli if `encoding = 1`
+/// and decoding canonical CBOR into a `ManifestObj`.
+pub fn inspect_manifest_bytes(raw: &[u8]) -> Result<ManifestObj> {
+    if raw.len() < MKV1_HEADER_LEN || &raw[..4] != MKV1_MAGIC || raw[4] != MKV1_VERSION {
+        return Err(Error::Format("invalid MKV1 header".into()));
+    }
+    if ObjectKind::from_u8(raw[5])? != ObjectKind::Manifest {
+        return Err(Error::Format("expected MKV1 manifest object (kind=1)".into()));
+    }
+    let payload = match raw[6] {
+        ENCODING_RAW => raw[MKV1_HEADER_LEN..].to_vec(),
+        ENCODING_BROTLI => brotli_decompress(&raw[MKV1_HEADER_LEN..], &[])?,
+        other => return Err(Error::Format(format!("unknown MKV1 encoding {other}"))),
+    };
+    decode_canonical(&payload)
+}
 
 pub fn hex_encode(bytes: &[u8]) -> String {
     const H: &[u8; 16] = b"0123456789abcdef";

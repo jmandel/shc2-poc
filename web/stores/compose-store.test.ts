@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { createComposeStore } from "./compose-store.ts";
 import { CUSTOM_ID, activeCodecName, effectiveLinkMode } from "../core/compose/state.ts";
 import { DOMAIN_PRESETS, GENERIC_PRESETS } from "../core/compose/presets.ts";
-import { composeCard } from "../core/compose/pipeline.ts";
+import { composeCard, buildPreparePolicy } from "../core/compose/pipeline.ts";
+import { loadFromBytes } from "../core/viewer/load.ts";
 
 describe("web/stores/compose-store.ts (headless Zustand store)", () => {
   test("initializes to first generic preset and switches cleanly across generic, domain, and custom presets", () => {
@@ -97,5 +98,63 @@ describe("web/stores/compose-store.ts (headless Zustand store)", () => {
     expect(out!.linkText.startsWith("https://lab.smarthealth.cards/#shc2:/b/")).toBe(true);
     expect(out!.linkText).not.toContain("/view/#");
     expect(out!.viewerHref.startsWith("../view/#shc2:/b/")).toBe(true);
+  });
+
+  test("toggles Verbatim vs Prepared policy and Merkle-v1 manifest engine cleanly", () => {
+    const store = createComposeStore({ autoRecompute: false });
+    expect(store.getState().prepareMode).toBe("prepared");
+    expect(buildPreparePolicy(store.getState())).toEqual({
+      mode: "compact",
+      refs: "resourceIndex",
+      stripIds: true,
+      stripEmptyMeta: true,
+      stripGeneratedNarratives: true,
+    });
+
+    store.getState().setPrepareMode("verbatim");
+    expect(store.getState().prepareMode).toBe("verbatim");
+    expect(store.getState().preserveIds).toBe(true);
+    expect(buildPreparePolicy(store.getState())).toEqual({
+      mode: "verbatim",
+      refs: "preserve",
+      stripIds: false,
+      keepIdsFor: [],
+      stripEmptyMeta: false,
+      stripGeneratedNarratives: false,
+    });
+
+    store.getState().setPrepareMode("prepared");
+    store.getState().setStripGeneratedNarratives(false);
+    expect(buildPreparePolicy(store.getState()).stripGeneratedNarratives).toBe(false);
+
+    store.getState().setMerkleManifestDomain("ips-full");
+    expect(store.getState().encodingEngine).toBe("merkle");
+    expect(store.getState().merkleManifestDomain).toBe("ips-full");
+  });
+
+  test("end-to-end Merkle-v1 Compose (prepared) -> Viewer decode with single WASM and telemetry", async () => {
+    const store = createComposeStore({ autoRecompute: false });
+    store.getState().selectPreset(CUSTOM_ID);
+    store.getState().setPrepareMode("prepared");
+    store.getState().setMerkleManifestDomain("ips-full");
+
+    const composed = await composeCard({
+      state: store.getState(),
+      siteRootUrl: "https://lab.smarthealth.cards/",
+    });
+    expect(composed).not.toBeNull();
+    expect(composed!.compressionLabel).toBe("merkle-wasm");
+    expect(composed!.thinningReport).toBeDefined();
+    expect(composed!.thinningReport!.rewrittenRefs).toBeGreaterThanOrEqual(1);
+    expect(composed!.thinningReport!.savedBytes).toBeGreaterThan(0);
+    expect(composed!.merkle?.manifestDomain).toBe("ips-full");
+
+    const loaded = await loadFromBytes(composed!.cardBytes, { useWorker: false });
+    expect(loaded.bundle?.resourceType).toBe("Bundle");
+    expect(loaded.bundle.entry.length).toBe(2);
+    expect(loaded.card?.codecId).toBe(3);
+    expect(loaded.card?.merkle?.verified).toBe(true);
+    expect(loaded.card?.merkle?.manifestId).toBe("ips-full-v1");
+    expect(loaded.card?.merkle?.objectCount).toBeGreaterThan(5);
   });
 });

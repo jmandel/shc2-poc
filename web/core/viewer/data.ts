@@ -8,6 +8,7 @@ import type {
   ExtensionSampleEntry,
   GenericCardEntry,
   HashCodecPin,
+  MerkleManifestPin,
   RegisteredCodecPin,
   SampleAuthMode,
   ViewerData,
@@ -23,6 +24,7 @@ export type {
   ExtensionSampleEntry,
   GenericCardEntry,
   HashCodecPin,
+  MerkleManifestPin,
   RegisteredCodecPin,
   SampleAuthMode,
   ViewerData,
@@ -43,3 +45,9 @@ export const DEMO_ISSUER_ES384_KID: string = data.demoIssuerEs384Kid;
 export const DEMO_JWKS: Jwks = data.demoJwks;
 export const DEMO_SHL_PATHS: string[] = data.demoShlPaths;
 export const DEMO_CARDS: DemoCardItem[] = data.demoCards;
+export const MERKLE_CONFIG = data.merkle ?? {
+  a0BaselineHash: "",
+  decodeWasmUrl: "../wasm/shc2-merkle-decode.wasm",
+  catalogUrl: "../packs/catalog.json",
+  manifests: [] as MerkleManifestPin[],
+};

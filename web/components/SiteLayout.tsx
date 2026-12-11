@@ -267,6 +267,7 @@ const FOOTER_EXPLORE = [
   { label: "Card anatomy", href: "learn/anatomy/" },
   { label: "Trust & verification", href: "learn/trust/" },
   { label: PAGE_NAMES.codecs, href: "codecs/" },
+  { label: "Manifest & Pack Explorer", href: "packs/" },
   { label: "Evidence & benchmarks", href: "evidence/" },
 ];
 

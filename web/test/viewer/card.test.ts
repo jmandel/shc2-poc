@@ -228,10 +228,11 @@ describe("cards that do not open say why", () => {
   test("truncated mid-block: an impossible number of digits", async () => {
     expect(await failure(digits.slice(0, digits.length - 1))).toBe(CHECK_FAILED);
   });
-  test("a card naming an unregistered codec id (e.g. 99 or 3)", async () => {
+  test("a card naming an unregistered codec id (e.g. 99 or 4) or malformed Merkle card (id 3)", async () => {
     expect(CODECS.map((c) => c.name)).toEqual(["raw", "fhir-generic"]);
     expect(await failure(bytesToDigits(pack({ codec: { id: 99 }, input })))).toBe(`This card needs codec number 99, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
-    expect(await failure(bytesToDigits(pack({ codec: { id: 3 }, input })))).toBe(`This card needs codec number 3, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
+    expect(await failure(bytesToDigits(pack({ codec: { id: 4 }, input })))).toBe(`This card needs codec number 4, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
+    expect(await failure(bytesToDigits(pack({ codec: { id: 3 }, input })))).toMatch(/Merkle-v1 card header is malformed/i);
   });
   test("a card naming a bundled or registered codec by its SHA-256 hash opens offline", async () => {
     const cycleRec = await openRecord(bytesToDigits(pack({ codec: { sha256: CYCLE_LOG_SHA256 }, input })));

@@ -12,6 +12,7 @@ export const PAGE_NAMES = {
   home: "Home",
   viewer: "Viewer",
   codecs: "Codecs",
+  packs: "Packs",
   import: "Import a calendar",
   lab: "Squeeze lab",
   explain: "How a card is packed",

@@ -1348,6 +1348,9 @@ export async function homePage(opts?: {
                 <a className="button small" href="compose/">
                   Compose
                 </a>{" "}
+                <a className="button small" href="packs/">
+                  Pack Explorer
+                </a>{" "}
                 <a className="button small" href="scan-test/">
                   Scan test
                 </a>

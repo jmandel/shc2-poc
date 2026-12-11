@@ -93,8 +93,49 @@ fn res_cost(res: &[i64]) -> u64 {
     res.iter().map(|&r| if r == 0 { 1 } else { 4 + (64 - (r.unsigned_abs() - 1).leading_zeros() as u64) }).sum()
 }
 
+#[cfg(feature = "encode")]
+fn exact_series_cost(res: &[i64], len: usize) -> usize {
+    if len <= 1 { return 0; }
+    let min_r = res[1..].iter().copied().min().unwrap_or(0);
+    let max_r = res[1..].iter().copied().max().unwrap_or(0);
+    let tight_ok = max_r.saturating_sub(min_r) <= 30 && (-64..=64).contains(&min_r);
+    if tight_ok {
+        let span = (max_r - min_r) as usize + 1;
+        if span == 1 { return 1; }
+        let mut e = RangeEncoder::new();
+        let mut sm = AdaptiveModel::uniform(span, 8);
+        let mut w = Wire::Enc(&mut e);
+        for &r in &res[1..] { w.sym(&mut sm, (r - min_r) as usize); }
+        return e.finish().len();
+    }
+    let c_esc = {
+        let mut e = RangeEncoder::new();
+        let n_ctx = if len >= 64 { 3 } else { 1 };
+        let mut sms = vec![AdaptiveModel::uniform(32, 8); n_ctx];
+        let mut lim = IntModel::new();
+        let mut w = Wire::Enc(&mut e);
+        let mut prev_abs = 0u64;
+        for &r in &res[1..] {
+            let ctx = if n_ctx == 1 { 0 } else if prev_abs == 0 { 0 } else if prev_abs <= 3 { 1 } else { 2 };
+            if (-15..=15).contains(&r) { w.sym(&mut sms[ctx], (r + 15) as usize); }
+            else { w.sym(&mut sms[ctx], 31); w.int(&mut lim, r, 1); }
+            prev_abs = r.unsigned_abs();
+        }
+        e.finish().len()
+    };
+    let c_im = {
+        let mut e = RangeEncoder::new();
+        let mut lim = IntModel::new();
+        let mut w = Wire::Enc(&mut e);
+        let mut pnz = 0usize;
+        for &r in &res[1..] { w.int(&mut lim, r, pnz.min(3)); pnz = if r == 0 { 0 } else { (pnz + 1).min(3) }; }
+        e.finish().len()
+    };
+    c_esc.min(c_im)
+}
+
 /// Symmetric encode/decode of a 1D integer series selecting best of 7 unified predictors (incl. Q8 EMA),
-/// using tight `[lo..=hi]` `AdaptiveModel`, dry-run gated `[-15..=15]+escape`, or local `IntModel`.
+/// using tight `[lo..=hi]` `AdaptiveModel`, dry-run gated volatility-context `[-15..=15]+escape`, or local `IntModel`.
 pub fn code_int_series(
     w: &mut Wire<'_, '_>,
     _im: &mut IntModel,
@@ -113,19 +154,34 @@ pub fn code_int_series(
         let mut counts = BTreeMap::new();
         for win in vals.windows(2) { *counts.entry(win[1] - win[0]).or_insert(0usize) += 1; }
         stride = counts.into_iter().max_by_key(|&(_, c)| c).map_or(0, |(d, _)| d);
-        res = transform_series(vals, mode, 0, None, true);
-        let mut best_cost = res_cost(&res);
-        for cand in [SeriesPredMode::Const, SeriesPredMode::DampedD2, SeriesPredMode::Ar2Lms, SeriesPredMode::ModalStride, SeriesPredMode::EmaQ8] {
+        let mut cands: Vec<(u64, SeriesPredMode, usize, Vec<i64>)> = Vec::with_capacity(6 + mcol_specs.len());
+        for cand in [SeriesPredMode::Delta1, SeriesPredMode::Const, SeriesPredMode::DampedD2, SeriesPredMode::Ar2Lms, SeriesPredMode::ModalStride, SeriesPredMode::EmaQ8] {
             let r = transform_series(vals, cand, stride, None, true);
             let c = res_cost(&r) + if cand == SeriesPredMode::ModalStride { 16 } else { 0 };
-            if c < best_cost { best_cost = c; mode = cand; res = r; }
+            cands.push((c, cand, 0, r));
         }
         if !siblings.is_empty() {
             for (mi, sp) in mcol_specs.iter().enumerate() {
                 let r = transform_series(vals, SeriesPredMode::McolLinear, 0, Some((sp, siblings)), true);
                 let c = res_cost(&r) + 8;
-                if c < best_cost { best_cost = c; mode = SeriesPredMode::McolLinear; mcol_idx = mi; res = r; }
+                cands.push((c, SeriesPredMode::McolLinear, mi, r));
             }
+        }
+        cands.sort_by_key(|x| x.0);
+        if len >= 32 {
+            let top = cands.len().min(3);
+            let mut best_i = 0usize;
+            let mut best_bytes = usize::MAX;
+            for i in 0..top {
+                let extra = if cands[i].1 == SeriesPredMode::ModalStride { 2 } else { 0 };
+                let b = exact_series_cost(&cands[i].3, len) + extra;
+                if b < best_bytes { best_bytes = b; best_i = i; }
+            }
+            let (_, m, mi, r) = cands.swap_remove(best_i);
+            mode = m; mcol_idx = mi; res = r;
+        } else {
+            let (_, m, mi, r) = cands.swap_remove(0);
+            mode = m; mcol_idx = mi; res = r;
         }
     }
     let mut local_im = IntModel::new();
@@ -154,17 +210,21 @@ pub fn code_int_series(
                 }
             }
         } else {
-            // Exact dry-run comparison between [-15..=15]+escape AdaptiveModel(32) vs local IntModel
+            // Exact dry-run comparison between volatility-context [-15..=15]+escape AdaptiveModel(32) vs local IntModel
+            let n_ctx = if len >= 64 { 3 } else { 1 };
             #[cfg(feature = "encode")]
             let use_esc_in = if w.is_enc() {
                 let mut e_esc = RangeEncoder::new();
                 {
-                    let mut sm = AdaptiveModel::uniform(32, 8);
+                    let mut sms = vec![AdaptiveModel::uniform(32, 8); n_ctx];
                     let mut lim = local_im.clone();
                     let mut we = Wire::Enc(&mut e_esc);
+                    let mut prev_abs = 0u64;
                     for &r in &res[1..] {
-                        if (-15..=15).contains(&r) { we.sym(&mut sm, (r + 15) as usize); }
-                        else { we.sym(&mut sm, 31); we.int(&mut lim, r, 1); }
+                        let ctx = if n_ctx == 1 { 0 } else if prev_abs == 0 { 0 } else if prev_abs <= 3 { 1 } else { 2 };
+                        if (-15..=15).contains(&r) { we.sym(&mut sms[ctx], (r + 15) as usize); }
+                        else { we.sym(&mut sms[ctx], 31); we.int(&mut lim, r, 1); }
+                        prev_abs = r.unsigned_abs();
                     }
                 }
                 let mut e_im = RangeEncoder::new();
@@ -179,12 +239,15 @@ pub fn code_int_series(
             #[cfg(not(feature = "encode"))]
             let use_esc_in = false;
             if w.bit(use_esc_in, 24000) {
-                let mut sm = AdaptiveModel::uniform(32, 8);
+                let mut sms = vec![AdaptiveModel::uniform(32, 8); n_ctx];
+                let mut prev_abs = 0u64;
                 for i in 1..len {
+                    let ctx = if n_ctx == 1 { 0 } else if prev_abs == 0 { 0 } else if prev_abs <= 3 { 1 } else { 2 };
                     let in_rng = w.is_enc() && (-15..=15).contains(&res[i]);
-                    let sym = w.sym(&mut sm, if in_rng { (res[i] + 15) as usize } else { 31 });
+                    let sym = w.sym(&mut sms[ctx], if in_rng { (res[i] + 15) as usize } else { 31 });
                     let r = if sym < 31 { sym as i64 - 15 } else { w.int(&mut local_im, if w.is_enc() { res[i] } else { 0 }, 1) };
                     coded_res.push(r);
+                    prev_abs = r.unsigned_abs();
                 }
             } else {
                 let mut prev_nz = 0usize;
@@ -689,23 +752,89 @@ pub fn code_calendar_grid(
                 }
             }
             if any_frac && w.bit(!p.frac.is_empty(), 32768) { code_str(w, &mut p.frac); }
-            if w.bm(&mut cal.tz_m, p.tz == cal.last_tz) {
-                p.tz = cal.last_tz.clone();
-            } else {
-                let spos = if w.is_enc() { cal.seen_tz.iter().position(|z| z == &p.tz) } else { None };
-                if !cal.seen_tz.is_empty() && w.bm(&mut cal.tz_seen_m, spos.is_some()) {
-                    let idx = w.uniform(spos.unwrap_or(0) as u32, cal.seen_tz.len() as u32) as usize;
-                    let tz = cal.seen_tz.remove(idx);
-                    cal.seen_tz.insert(0, tz.clone());
-                    p.tz = tz;
-                } else {
-                    code_str(w, &mut p.tz);
-                    if cal.seen_tz.len() >= 16 { cal.seen_tz.pop(); }
-                    cal.seen_tz.insert(0, p.tz.clone());
-                }
-                cal.last_tz = p.tz.clone();
-            }
+            code_tz(w, &mut p.tz, cal, &mut code_str);
         }
+    }
+    (d_min, active)
+}
+
+fn code_tz(
+    w: &mut Wire<'_, '_>,
+    tz: &mut String,
+    cal: &mut CalSharedState,
+    code_str: &mut impl FnMut(&mut Wire<'_, '_>, &mut String),
+) {
+    if w.bm(&mut cal.tz_m, *tz == cal.last_tz) {
+        *tz = cal.last_tz.clone();
+    } else {
+        let spos = if w.is_enc() { cal.seen_tz.iter().position(|z| z == tz) } else { None };
+        if !cal.seen_tz.is_empty() && w.bm(&mut cal.tz_seen_m, spos.is_some()) {
+            let idx = w.uniform(spos.unwrap_or(0) as u32, cal.seen_tz.len() as u32) as usize;
+            let z = cal.seen_tz.remove(idx);
+            cal.seen_tz.insert(0, z.clone());
+            *tz = z;
+        } else {
+            code_str(w, tz);
+            if cal.seen_tz.len() >= 16 { cal.seen_tz.pop(); }
+            cal.seen_tz.insert(0, tz.clone());
+        }
+        cal.last_tz = tz.clone();
+    }
+}
+
+/// Constant-stride / regular timestamp series coder (`SPEC.md` §6): packs uniform-precision
+/// `ParsedIsoDate` timestamps (without fractional seconds) into minute or second epoch counts,
+/// codes via `code_int_series` (`ModalStride` / `Delta1` / `DampedD2`), and folds constant TZ.
+pub fn code_timestamp_series(
+    w: &mut Wire<'_, '_>,
+    im: &mut IntModel,
+    dates: &mut Vec<ParsedIsoDate>,
+    len: usize,
+    cal: &mut CalSharedState,
+    mut code_str: impl FnMut(&mut Wire<'_, '_>, &mut String),
+) -> (i32, Vec<bool>) {
+    let has_sec = w.bit(w.is_enc() && dates.first().is_some_and(|p| p.has_sec), 16000);
+    let all_sec_zero = if has_sec {
+        w.bit(w.is_enc() && dates.iter().all(|p| p.sec == 0), 8000)
+    } else { false };
+    let use_min = !has_sec || all_sec_zero;
+    let mut ts_vals: Vec<i64> = if w.is_enc() {
+        dates.iter().map(|p| {
+            if use_min {
+                p.day_ord as i64 * 1440 + p.minute_of_day as i64
+            } else {
+                p.day_ord as i64 * 86400 + p.minute_of_day as i64 * 60 + p.sec as i64
+            }
+        }).collect()
+    } else { Vec::new() };
+    code_int_series(w, im, &mut ts_vals, len, &[], &[]);
+    let all_same_tz = w.bit(w.is_enc() && dates.first().is_some_and(|f| dates.iter().all(|p| p.tz == f.tz)), 8000);
+    if !w.is_enc() {
+        dates.clear();
+        dates.reserve(len);
+        for &ts in &ts_vals {
+            let (day_ord, minute_of_day, sec) = if use_min {
+                (ts.div_euclid(1440) as i32, ts.rem_euclid(1440) as u16, 0u8)
+            } else {
+                let rem = ts.rem_euclid(86400) as u32;
+                (ts.div_euclid(86400) as i32, (rem / 60) as u16, (rem % 60) as u8)
+            };
+            dates.push(ParsedIsoDate { day_ord, has_time: true, minute_of_day, has_sec, sec, frac: String::new(), tz: String::new() });
+        }
+    }
+    if all_same_tz {
+        let mut tz0 = if w.is_enc() { dates.first().map(|p| p.tz.clone()).unwrap_or_default() } else { String::new() };
+        code_tz(w, &mut tz0, cal, &mut code_str);
+        if !w.is_enc() { for p in dates.iter_mut() { p.tz = tz0.clone(); } }
+    } else {
+        for p in dates.iter_mut() { code_tz(w, &mut p.tz, cal, &mut code_str); }
+    }
+    let d_min = dates.iter().map(|p| p.day_ord).min().unwrap_or(0);
+    let d_max = dates.iter().map(|p| p.day_ord).max().unwrap_or(d_min);
+    let span = (d_max - d_min + 1).max(1) as usize;
+    let mut active = if span <= 10001 { vec![false; span] } else { Vec::new() };
+    if span <= 10001 {
+        for p in dates.iter() { active[(p.day_ord - d_min) as usize] = true; }
     }
     (d_min, active)
 }

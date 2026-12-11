@@ -10,6 +10,7 @@ import {
 import { computePreviewBinding, type Jwks } from "../../../src/auth.ts";
 import type { Card } from "../../../src/card.ts";
 import { hex, LIMITS, type CodecRun, type EmbeddedLink } from "../../../src/host.ts";
+import type { ResolvedMerkleObject } from "../../../src/merkle-store.ts";
 import { resolveShl, type ShlResolution } from "../../../src/shl.ts";
 import { DEMO_ISSUER_URL, DEMO_JWKS, DEMO_SHL_PATHS } from "./data.ts";
 import {
@@ -85,11 +86,26 @@ export function isSyntheticPlaceholderShlink(urlStr: string): boolean {
 
 /* ---------- Linked Record Resolution & Verification (D1–D3) ---------- */
 
+export interface MerkleDecodeTelemetry {
+  manifestHash: string | null;
+  manifestId: string | null;
+  hashModeName: string;
+  cacheHits: number;
+  networkFetches: number;
+  bytesFetched: number;
+  totalBytesResolved: number;
+  objectCount: number;
+  verified: true;
+  milliseconds: number;
+  resolvedObjects: ResolvedMerkleObject[];
+}
+
 export interface DecodedInnerCard {
   run: CodecRun;
   codecId: number | null;
   codecName: string;
   codecSha256: string;
+  merkle?: MerkleDecodeTelemetry;
 }
 
 export type InnerCardDecoder = (

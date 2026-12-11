@@ -3,6 +3,25 @@
 // 100% browser-safe TypeScript: zero `node:*` imports, zero filesystem access, zero side effects,
 // and never mutates input Bundle objects.
 
+import {
+  prepareBundle,
+  type MerklePrepareCapable,
+  type PrepareBundleOptions,
+  type PrepareBundleResult,
+  type PreparePolicy,
+  type ThinningChangeItem,
+  type ThinningReport,
+} from "./prepare.ts";
+
+export {
+  prepareBundle as prepareBundleForMerkle,
+  type PreparePolicy,
+  type PrepareBundleOptions,
+  type PrepareBundleResult,
+  type ThinningReport,
+  type ThinningChangeItem,
+};
+
 /** Clinical content present in the source Bundle that the target compact model cannot represent. */
 export interface FromBundleUnmappedItem {
   entryIndex?: number;
@@ -1830,5 +1849,74 @@ export function verifyDerivedSummary(
     consistent: discrepancies.length === 0,
     checkedMetrics,
     discrepancies,
+  };
+}
+
+export interface ThinBundleForEncodeOptions {
+  /** Optional issuer-side preparation policy (`verbatim` vs `compact` / custom fields). */
+  policy?: PreparePolicy;
+  /** Optional `shc2-merkle-encode.wasm` instance for WASM-backed `shc2_prepare`. */
+  wasmEncoder?: MerklePrepareCapable;
+  /** Optional domain projection metadata to surface transparently in `thinningReport`. */
+  projection?: Pick<FromBundleResult<unknown>, "codecName" | "igLabel" | "clinicalUnmapped" | "structuralIgnored" | "sourceEntries" | "mappedEntries">;
+}
+
+/**
+ * Runs optional issuer-side preparation & domain thinning metadata aggregation BEFORE `shc2-merkle`
+ * encoding, returning `{ bundle, thinningReport }` with transparent counts/reasons of what was
+ * thinned vs. preserved for Compose/Lab UI display.
+ */
+export function thinBundleForEncode<T = any>(
+  bundle: T,
+  opts?: ThinBundleForEncodeOptions,
+): PrepareBundleResult<T> {
+  const prepared = prepareBundle(bundle, opts?.policy, { wasmEncoder: opts?.wasmEncoder });
+  const proj = opts?.projection;
+  if (!proj) {
+    return prepared;
+  }
+
+  const extraChanges: ThinningChangeItem[] = [];
+  const extraReceipts: string[] = [];
+
+  if (proj.structuralIgnored.length > 0) {
+    extraChanges.push({
+      category: "projection",
+      action: `${proj.codecName}:structural-ignored`,
+      count: proj.structuralIgnored.length,
+      preservedCount: proj.mappedEntries,
+      reason: `Omitted ${proj.structuralIgnored.length} non-clinical structural item(s) during ${proj.igLabel} projection`,
+    });
+    extraReceipts.push(
+      `Omitted ${proj.structuralIgnored.length} structural item(s) in ${proj.igLabel} (${proj.mappedEntries}/${proj.sourceEntries} entries mapped)`,
+    );
+  }
+
+  if (proj.clinicalUnmapped.length > 0) {
+    extraChanges.push({
+      category: "projection",
+      action: `${proj.codecName}:clinical-unmapped`,
+      count: proj.clinicalUnmapped.length,
+      preservedCount: proj.mappedEntries,
+      reason: `${proj.clinicalUnmapped.length} clinical item(s) outside ${proj.igLabel} compact projection (recommend SHLink or verbatim Merkle encode)`,
+    });
+    extraReceipts.push(
+      `${proj.clinicalUnmapped.length} clinical item(s) unmapped in ${proj.igLabel}`,
+    );
+  }
+
+  if (extraChanges.length === 0) {
+    return prepared;
+  }
+
+  return {
+    bundle: prepared.bundle,
+    thinningReport: {
+      ...prepared.thinningReport,
+      mode: "thinned",
+      changed: true,
+      changes: [...prepared.thinningReport.changes, ...extraChanges],
+      receipts: [...prepared.thinningReport.receipts, ...extraReceipts],
+    },
   };
 }

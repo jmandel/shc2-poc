@@ -293,4 +293,26 @@ describe("web/stores/viewer-store.ts (headless Zustand store)", () => {
       { phase: "verifying", loadedBytes: full.length, totalBytes: full.length, fromCache: true },
     ]);
   });
+
+  test("preloads unified Merkle decoder once and tracks merkleDecoderStatus transitions", async () => {
+    let calls = 0;
+    const store = createViewerStore({
+      preloadMerkleDecoderImpl: async () => {
+        calls++;
+      },
+    });
+    expect(store.getState().merkleDecoderStatus).toBe("idle");
+    await store.getState().preloadMerkleDecoder();
+    expect(store.getState().merkleDecoderStatus).toBe("ready");
+    await store.getState().preloadMerkleDecoder();
+    expect(calls).toBe(1);
+
+    const failStore = createViewerStore({
+      preloadMerkleDecoderImpl: async () => {
+        throw new Error("offline");
+      },
+    });
+    await failStore.getState().preloadMerkleDecoder();
+    expect(failStore.getState().merkleDecoderStatus).toBe("unavailable");
+  });
 });

@@ -23,22 +23,37 @@ import {
   DEMO_ISSUER_KID,
   DEMO_ISSUER_URL,
   DEMO_JWKS,
+  MERKLE_CONFIG,
   type DemoCardItem,
   type DemoCardKind,
 } from "./data.ts";
 import { cardBytesFromText, digitsToBytes, SCHEME } from "../../../src/transport.ts";
-import type { Card, ParsedEnvelope } from "../../../src/card.ts";
+import {
+  isMerkleCard,
+  MERKLE_CODEC_ID,
+  type Card,
+  type ParsedEnvelope,
+} from "../../../src/card.ts";
 import {
   canDecodeWithoutWasm,
   CodecError,
   decodeRawBytes,
   hex,
   LIMITS,
+  MERKLE_CODEC_INFO,
   runCodec,
   type CodecInfo,
   type CodecRun,
   type EmbeddedLink,
 } from "../../../src/host.ts";
+import { MerkleObjectFetcher } from "../../../src/merkle-store.ts";
+import {
+  decodeMerkleCard,
+  getMerkleDecoder,
+  parseMerkleCardHeader,
+  type MerkleWasmDecoder,
+  type MerkleWasmLoadOptions,
+} from "../../../src/merkle-wasm.ts";
 import { runCodecInWorker } from "../../../src/worker-host.ts";
 import type { Jwks } from "../../../src/auth.ts";
 import {
@@ -93,6 +108,7 @@ import {
   resolveAndVerifyShlink,
   resolveEmbeddedShlink,
   type DecodedInnerCard,
+  type MerkleDecodeTelemetry,
   type ResolveAndVerifyShlinkOptions,
   type ResolvedLinkedFile,
   type ResolvedShlinkResult,
@@ -155,6 +171,7 @@ export {
   type ResolvedLinkedFile,
   type ResolvedShlinkResult,
   type ResolveAndVerifyShlinkOptions,
+  type MerkleDecodeTelemetry,
 };
 
 /** Metadata describing a decoded SHC2 card. */
@@ -169,6 +186,7 @@ export interface CardInfo {
   bundleBytes: number;
   milliseconds: number;
   shlinkOnly: boolean;
+  merkle?: MerkleDecodeTelemetry;
 }
 
 /** Complete, self-contained return value for every viewer load operation. */
@@ -267,6 +285,70 @@ export function sourceFromLocation(loc: { hash: string; search: string } = locat
 export class NoSource extends Error {}
 /** A fragment the viewer does not recognise. */
 export class UnknownLink extends Error {}
+
+/* ---------- Unified Merkle-v1 Single Decoder WASM + Content-Addressed Object Fetcher ---------- */
+
+let sharedMerkleFetcher: MerkleObjectFetcher | null = null;
+
+function resolveMerkleDecoderUrl(): string {
+  if (typeof location !== "undefined" && /^https?:/.test(location.href)) {
+    return new URL(MERKLE_CONFIG.decodeWasmUrl || "../wasm/shc2-merkle-decode.wasm", location.href).href;
+  }
+  return MERKLE_CONFIG.decodeWasmUrl || "../wasm/shc2-merkle-decode.wasm";
+}
+
+function resolveMerkleMirrorUrls(): string[] {
+  if (typeof location !== "undefined" && /^https?:/.test(location.href)) {
+    const packsBase = new URL("../packs", location.href).href.replace(/\/+$/, "");
+    const wellKnownBase = new URL("../.well-known/shc2-packs", location.href).href.replace(/\/+$/, "");
+    return [wellKnownBase, packsBase];
+  }
+  return [`${DEMO_ISSUER_URL}/.well-known/shc2-packs`, `${DEMO_ISSUER_URL}/packs`];
+}
+
+export function getViewerMerkleFetcher(fetchFn?: typeof fetch): MerkleObjectFetcher {
+  if (fetchFn && fetchFn !== demoFetch) {
+    return new MerkleObjectFetcher({
+      mirrors: resolveMerkleMirrorUrls(),
+      fetchFn,
+      enableBrowserCache: isBrowserHttp(),
+      localDir: isBrowserHttp() ? undefined : "web/generated/packs/objects",
+    });
+  }
+  if (!sharedMerkleFetcher) {
+    sharedMerkleFetcher = new MerkleObjectFetcher({
+      mirrors: resolveMerkleMirrorUrls(),
+      fetchFn: demoFetch,
+      enableBrowserCache: isBrowserHttp(),
+      localDir: isBrowserHttp() ? undefined : "web/generated/packs/objects",
+    });
+  }
+  return sharedMerkleFetcher;
+}
+
+export function resetViewerMerkleFetcher(): void {
+  sharedMerkleFetcher = null;
+}
+
+/** Preloads the single fixed `shc2-merkle-decode.wasm` once (zero per-card arbitrary WASM loading). */
+export async function preloadMerkleDecoder(opts?: MerkleWasmLoadOptions): Promise<MerkleWasmDecoder> {
+  return getMerkleDecoder({
+    ...(isBrowserHttp()
+      ? { url: resolveMerkleDecoderUrl(), fetchFn: demoFetch }
+      : { localPath: "web/generated/wasm/shc2-merkle-decode.wasm" }),
+    ...opts,
+  });
+}
+
+function buildMerkleAliasMap(): Map<number, string> {
+  const map = new Map<number, string>();
+  for (const m of MERKLE_CONFIG.manifests) {
+    if (m.alias !== null && m.sha256) {
+      map.set(m.alias, m.sha256);
+    }
+  }
+  return map;
+}
 
 /* ---------- Unified On-Demand Codec WASM Loader (WasmModuleCache) ---------- */
 
@@ -456,6 +538,114 @@ export async function decodeInnerCard(
   const maxInputBytes = opts.maxInputBytes ?? LIMITS.inputBytes;
   const cardBytes = opts.cardBytes;
   const hasAuth = opts.hasAuth;
+
+  // Unified Merkle v1 card (`codec.id === 3` or `"SH2"` magic): single fixed decoder WASM + MKV1 packs!
+  if (isMerkleCard(card)) {
+    let header;
+    try {
+      header = parseMerkleCardHeader(card.input);
+    } catch (e) {
+      throw new CardError(
+        `Merkle-v1 card header is malformed: ${(e as Error).message}`,
+        undefined,
+        false,
+      );
+    }
+    const shortHash = header.manifestHash
+      ? `${header.manifestHash.slice(0, 12)}…`
+      : header.manifestAlias !== null
+        ? `alias ${header.manifestAlias}`
+        : header.manifestPrefix16
+          ? `${header.manifestPrefix16.slice(0, 12)}…`
+          : "A0 baseline";
+
+    opts.onProgress?.({
+      stage: "downloading-codec",
+      label: "Fetching & verifying MKV1 packs",
+      detail: `Resolving manifest ${shortHash} + missing child objects in parallel (WebCrypto SHA-256)`,
+      codecName: "shc2-merkle",
+      cardBytes,
+      hasAuth,
+      percent: 42,
+    });
+
+    const fetcher = getViewerMerkleFetcher(opts.hasCustomFetch ? opts.fetchFn : undefined);
+    fetcher.resetTelemetry();
+
+    const aliasMap = buildMerkleAliasMap();
+    const knownManifestHashes = MERKLE_CONFIG.manifests.map((m) => m.sha256);
+
+    try {
+      const res = await decodeMerkleCard(card.input, fetcher, {
+        aliasMap,
+        knownManifestHashes,
+        a0BaselineHash: MERKLE_CONFIG.a0BaselineHash || undefined,
+        decoderOpts:
+          isBrowserHttp() || opts.hasCustomFetch
+            ? { url: resolveMerkleDecoderUrl(), fetchFn: opts.fetchFn }
+            : { localPath: "web/generated/wasm/shc2-merkle-decode.wasm" },
+      });
+
+      opts.onProgress?.({
+        stage: "decoding",
+        label: "Decoded via shc2-merkle-decode.wasm",
+        detail: `${res.telemetry.networkFetches} fetched · ${res.telemetry.cacheHits} cached · SHA-256 verified`,
+        codecName: res.manifest?.id ?? "shc2-merkle",
+        cardBytes,
+        hasAuth,
+        percent: 98,
+        fromCache: res.telemetry.networkFetches === 0,
+      });
+
+      const manifestDomain = MERKLE_CONFIG.manifests.find(
+        (m) =>
+          (res.header.manifestHash && m.sha256 === res.header.manifestHash) ||
+          (res.manifest?.id && m.id === res.manifest.id),
+      )?.domain;
+
+      const outputBytes = new TextEncoder().encode(res.text).length;
+      const run: CodecRun = {
+        bundle: res.bundle ?? null,
+        ...(res.shlink ? { shlink: res.shlink } : {}),
+        text: res.text,
+        info: MERKLE_CODEC_INFO,
+        outputBytes,
+        memoryBytes: res.telemetry.totalBytesResolved,
+        milliseconds: res.milliseconds,
+      };
+
+      const aliasHash =
+        res.header.manifestAlias !== null ? (aliasMap.get(res.header.manifestAlias) ?? null) : null;
+      const resolvedManifestHash: string | null =
+        res.header.manifestHash ?? aliasHash ?? (MERKLE_CONFIG.a0BaselineHash || null);
+
+      return {
+        run,
+        codecId: MERKLE_CODEC_ID,
+        codecName: manifestDomain ?? res.manifest?.id ?? "shc2-merkle",
+        codecSha256: resolvedManifestHash ?? "",
+        merkle: {
+          manifestHash: resolvedManifestHash,
+          manifestId: res.manifest?.id ?? null,
+          hashModeName: res.header.hashModeName,
+          cacheHits: res.telemetry.cacheHits,
+          networkFetches: res.telemetry.networkFetches,
+          bytesFetched: res.telemetry.bytesFetched,
+          totalBytesResolved: res.telemetry.totalBytesResolved,
+          objectCount: res.telemetry.resolvedObjects.length,
+          verified: true,
+          milliseconds: res.milliseconds,
+          resolvedObjects: res.telemetry.resolvedObjects,
+        },
+      };
+    } catch (e) {
+      throw new CardError(
+        `Merkle-v1 decode failed (${shortHash}): ${(e as Error).message}`,
+        undefined,
+        false,
+      );
+    }
+  }
 
   // Built-in zero-WASM pass-through for registered codec id: 1 (`raw`, arbitrary bytes).
   if (!opts.forceWasm && canDecodeWithoutWasm(card.codec)) {
@@ -736,7 +926,7 @@ export async function loadFromBytes(
     throw new CardError((e as Error).message, authStatus);
   }
 
-  const { run, codecId, codecName, codecSha256 } = decoded;
+  const { run, codecId, codecName, codecSha256, merkle } = decoded;
   const cardInfo: CardInfo = {
     bytes,
     cardBytes: bytes.length,
@@ -748,6 +938,7 @@ export async function loadFromBytes(
     bundleBytes: run.outputBytes,
     milliseconds: run.milliseconds,
     shlinkOnly: !run.bundle && Boolean(run.shlink),
+    ...(merkle ? { merkle } : {}),
   };
 
   return {

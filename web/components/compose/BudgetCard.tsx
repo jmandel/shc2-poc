@@ -302,6 +302,28 @@ export function BudgetCard() {
         )}
       </div>
 
+      {analysis && analysis.appliedSteps.length > 0 && (
+        <div className="thinning-report-card" role="region" aria-label="Transparent thinning report">
+          <div className="thinning-report-head">
+            <span className="thinning-report-title">Thinning Report</span>
+            <span className="mono-chip is-amber">
+              {analysis.appliedSteps.length} {analysis.appliedSteps.length === 1 ? "trim" : "trims"} · −
+              {countFmt.format(analysis.savedBytes)} B
+            </span>
+          </div>
+          <ul className="thinning-report-list">
+            {analysis.appliedSteps.map((step) => {
+              const row = analysis.rows.find((r) => r.step.id === step.id);
+              return (
+                <li key={step.id}>
+                  <strong>{step.label}</strong> — {row?.receipt || step.description}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
       {analysis?.shlinkRecommended && linkMode === "off" && (
         <div className="budget-shlink-cta" role="region" aria-label="Recommended linked record">
           <p className="budget-shlink-cta-text">

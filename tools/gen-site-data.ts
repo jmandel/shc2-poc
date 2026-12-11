@@ -28,6 +28,12 @@ import {
 } from "./codec-catalog.ts";
 import type { ComposeData } from "../web/core/compose/types.ts";
 import type { ViewerData } from "../web/core/viewer/types.ts";
+import type { MerkleV1SiteData, PackCatalog } from "../web/core/packs/types.ts";
+import {
+  buildPackCatalog,
+  ensureMerklePackStore,
+  loadMerkleV1Benchmarks,
+} from "../web/site/merkle-packs.ts";
 
 const GENERATED_DIR = join(REPO_ROOT, "web/generated");
 const CYCLE_LOG_WASM_PATH = join(REPO_ROOT, CYCLE_LOG_META.module);
@@ -206,10 +212,31 @@ export interface SiteDataResult {
   composeData: ComposeData;
   viewerData: ViewerData;
   cycleLogData: CycleLogGeneratedData;
+  merkleBenchmarks: MerkleV1SiteData;
+  packCatalog: PackCatalog;
+  packsDir: string;
 }
 
 export async function generateSiteData(): Promise<SiteDataResult> {
   mkdirSync(GENERATED_DIR, { recursive: true });
+
+  // Build / ensure MKV1 atomic pack store + 14-domain Merkle v1 benchmarks + catalog.json
+  const packStore = ensureMerklePackStore({
+    outDir: join(GENERATED_DIR, "packs"),
+    allowStale: process.env.SHC2_ALLOW_STALE_PACKS === "1",
+  });
+  const merkleBenchmarks = loadMerkleV1Benchmarks();
+  const packCatalog = buildPackCatalog({
+    packsDir: packStore.packsDir,
+    benchmarks: merkleBenchmarks,
+  });
+  const merkleManifestList = packCatalog.manifests.map((m) => ({
+    domain: m.domain,
+    id: m.id,
+    sha256: m.sha256,
+    alias: m.alias,
+    overlayBytes: m.overlayBytes,
+  }));
 
   const registry = JSON.parse(readFileSync(join(REPO_ROOT, "registry.json"), "utf8")) as {
     note: string;
@@ -445,6 +472,12 @@ export async function generateSiteData(): Promise<SiteDataResult> {
     demoIssuerEs384Kid: demoIssuer.es384Kid,
     demoEs384KidPrefix8Hex: es384KidPrefix8Hex,
     demoEs384PrivateJwk: es384KeyFile.privateJwk,
+    merkle: {
+      a0BaselineHash: packCatalog.a0BaselineHash,
+      decodeWasmUrl: "../wasm/shc2-merkle-decode.wasm",
+      encodeWasmUrl: "../wasm/shc2-merkle-encode.wasm",
+      manifests: merkleManifestList,
+    },
   };
 
   // --- Viewer data ---
@@ -554,6 +587,12 @@ export async function generateSiteData(): Promise<SiteDataResult> {
     demoJwks: JSON.parse(demoIssuer.jwksJson),
     demoShlPaths,
     demoCards: demoIssuer.cards,
+    merkle: {
+      a0BaselineHash: packCatalog.a0BaselineHash,
+      decodeWasmUrl: "../wasm/shc2-merkle-decode.wasm",
+      catalogUrl: "../packs/catalog.json",
+      manifests: merkleManifestList,
+    },
   };
 
   const cycleLogToolsWasm = new Uint8Array(readFileSync(CYCLE_LOG_TOOLS_WASM_PATH));
@@ -571,6 +610,7 @@ export async function generateSiteData(): Promise<SiteDataResult> {
   writeFileSync(join(GENERATED_DIR, "compose-data.json"), JSON.stringify(composeData, null, 1) + "\n");
   writeFileSync(join(GENERATED_DIR, "viewer-data.json"), JSON.stringify(viewerData, null, 1) + "\n");
   writeFileSync(join(GENERATED_DIR, "cycle-log-data.json"), JSON.stringify(cycleLogData, null, 1) + "\n");
+  writeFileSync(join(GENERATED_DIR, "merkle-v1-data.json"), JSON.stringify(merkleBenchmarks, null, 2) + "\n");
 
   return {
     extensions,
@@ -582,12 +622,15 @@ export async function generateSiteData(): Promise<SiteDataResult> {
     composeData,
     viewerData,
     cycleLogData,
+    merkleBenchmarks,
+    packCatalog,
+    packsDir: packStore.packsDir,
   };
 }
 
 if (import.meta.main) {
   const res = await generateSiteData();
   console.log(
-    `web/generated/: compose-data.json (${res.composeData.genericPresets.length} generic + ${res.composeData.domainPresets.length} domain + ${res.composeData.shlTargets.length} shl), viewer-data.json (${res.viewerData.demoCards.length} demo cards, ${res.viewerData.extensions.length} extensions)`,
+    `web/generated/: compose-data.json (${res.composeData.genericPresets.length} generic + ${res.composeData.domainPresets.length} domain + ${res.composeData.shlTargets.length} shl), viewer-data.json (${res.viewerData.demoCards.length} demo cards, ${res.viewerData.extensions.length} extensions), merkle-v1-data.json (${res.merkleBenchmarks.domains.length} domains), packs/catalog.json (${res.packCatalog.summary.domainManifestCount} manifests, ${res.packCatalog.summary.uniqueObjectCount} unique MKV1 objects)`,
   );
 }

@@ -1561,3 +1561,51 @@ pre.crypto-pre code {
 .explore-bar p.note {
   margin: 0;
 }
+
+/* Merkle-v1 single-decoder & MKV1 pack verification telemetry bar */
+.merkle-tele-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.45rem 0.9rem;
+  background: var(--status-ok-bg);
+  border: 1px solid var(--status-ok-border);
+  border-radius: 10px;
+  padding: 0.6rem 0.85rem;
+  margin: 0.65rem 0 0.85rem;
+  font-size: 0.82rem;
+  color: var(--status-ok-fg);
+}
+
+.merkle-tele-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.merkle-verified-badge {
+  font-weight: 700;
+  font-size: 0.78rem;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid var(--status-ok-border);
+  color: var(--status-ok-fg);
+}
+
+.merkle-manifest-link {
+  color: var(--status-ok-fg);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.merkle-tele-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}

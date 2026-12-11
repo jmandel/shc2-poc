@@ -25,6 +25,12 @@
 # - Normalizes output permissions with `chmod 644`.
 #
 # Usage:
+#   # Default / unified Merkle v1 WASMs (decoder-only + full encode+decode, + .wasm.br):
+#   tools/build-wasm.sh [merkle|--merkle|--merkle-decode-only|--merkle-encode-only] \
+#     [--out-dir DIR] [--opt-level -Oz|-Os|none] [--target-dir DIR] [--no-brotli] \
+#     [--strict-toolchain] [--allow-no-wasm-opt]
+#
+#   # Legacy per-crate CODEC-ABI / VERIFY-ABI builds:
 #   tools/build-wasm.sh [--opt-level -Oz|-Os|none] [--target-dir DIR] \
 #     [--strict-toolchain] [--allow-no-wasm-opt] \
 #     [-p PKG ...] --out <artifact_basename:output_path> [--out ...]
@@ -35,14 +41,37 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT_REAL="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 
 OPT_LEVEL="-Oz"
-TARGET_DIR="${CARGO_TARGET_DIR:-$(pwd)/target}"
+TARGET_DIR="${CARGO_TARGET_DIR:-/tmp/shc2-cargo-target}"
 STRICT_TOOLCHAIN=0
 ALLOW_NO_WASM_OPT=0
+MERKLE_MODE=""
+MERKLE_OUT_DIR="$REPO_ROOT/web/generated/wasm"
+EMIT_BROTLI=1
 PACKAGES=()
 OUTPUTS=()
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    merkle|--merkle)
+      MERKLE_MODE="both"
+      shift
+      ;;
+    merkle-decode|--merkle-decode-only)
+      MERKLE_MODE="decode"
+      shift
+      ;;
+    merkle-encode|--merkle-encode-only)
+      MERKLE_MODE="encode"
+      shift
+      ;;
+    --out-dir)
+      MERKLE_OUT_DIR="$2"
+      shift 2
+      ;;
+    --no-brotli)
+      EMIT_BROTLI=0
+      shift
+      ;;
     --opt-level)
       OPT_LEVEL="$2"
       shift 2
@@ -74,9 +103,13 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-if [ "${#OUTPUTS[@]}" -eq 0 ]; then
-  echo "error: at least one --out <artifact.wasm:dest.wasm> argument is required" >&2
-  exit 2
+# Default target when invoked with no --out arguments is unified Merkle v1 WASMs.
+if [ -z "$MERKLE_MODE" ] && [ "${#OUTPUTS[@]}" -eq 0 ]; then
+  if [ "${#PACKAGES[@]}" -gt 0 ]; then
+    echo "error: at least one --out <artifact.wasm:dest.wasm> argument is required" >&2
+    exit 2
+  fi
+  MERKLE_MODE="both"
 fi
 
 # Read pinned Rust channel from repo root rust-toolchain.toml (if present).
@@ -240,16 +273,16 @@ fi
 
 REMAP_ARRAY="$(IFS=,; echo "[${REMAP_ENTRIES[*]}]")"
 
-cargo build --locked --release --target wasm32-unknown-unknown -j 2 \
-  "${PACKAGES[@]}" \
-  --config "target.wasm32-unknown-unknown.rustflags=${REMAP_ARRAY}"
-
-OUT_FILES=()
-for spec in "${OUTPUTS[@]}"; do
-  artifact="${spec%%:*}"
-  dest="${spec#*:}"
-  raw="$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/$artifact"
+optimize_wasm() {
+  local raw="$1"
+  local dest="$2"
+  local enable_nontrap="${3:-0}"
+  mkdir -p "$(dirname "$dest")"
   if [ "$OPT_LEVEL" != "none" ] && command -v wasm-opt >/dev/null 2>&1; then
+    local extra_flags=(--disable-nontrapping-float-to-int)
+    if [ "$enable_nontrap" -eq 1 ]; then
+      extra_flags=(--enable-nontrapping-float-to-int)
+    fi
     wasm-opt "$OPT_LEVEL" \
       --enable-mutable-globals \
       --enable-sign-ext \
@@ -258,7 +291,7 @@ for spec in "${OUTPUTS[@]}"; do
       --disable-simd \
       --disable-threads \
       --disable-reference-types \
-      --disable-nontrapping-float-to-int \
+      "${extra_flags[@]}" \
       --disable-tail-call \
       --disable-extended-const \
       --strip-debug \
@@ -268,8 +301,70 @@ for spec in "${OUTPUTS[@]}"; do
     cp "$raw" "$dest"
   fi
   chmod 644 "$dest"
-  OUT_FILES+=("$dest")
-done
+}
+
+emit_brotli() {
+  local src="$1"
+  local dst="${src}.br"
+  if [ "$EMIT_BROTLI" -ne 1 ]; then
+    return 0
+  fi
+  if command -v brotli >/dev/null 2>&1; then
+    brotli -q 11 -f -k -n -o "$dst" "$src"
+    chmod 644 "$dst"
+    OUT_FILES+=("$dst")
+  else
+    echo "warning: brotli CLI not found on PATH; skipping ${dst}" >&2
+  fi
+}
+
+OUT_FILES=()
+
+if [ -n "$MERKLE_MODE" ]; then
+  MERKLE_MANIFEST="$REPO_ROOT/crates/shc2-merkle/Cargo.toml"
+  LOCK_ARGS=()
+  if [ -f "$REPO_ROOT/crates/shc2-merkle/Cargo.lock" ]; then
+    LOCK_ARGS=(--locked)
+  fi
+  mkdir -p "$MERKLE_OUT_DIR"
+
+  build_merkle_variant() {
+    local variant="$1"
+    local features="$2"
+    local out_name="$3"
+    local variant_target_dir="$TARGET_DIR/merkle-$variant"
+    echo "==> Building $out_name (features: $features)" >&2
+    CARGO_TARGET_DIR="$variant_target_dir" cargo build "${LOCK_ARGS[@]}" --release \
+      --manifest-path "$MERKLE_MANIFEST" \
+      --target wasm32-unknown-unknown -j 2 \
+      --no-default-features --features "$features" \
+      --config "target.wasm32-unknown-unknown.rustflags=${REMAP_ARRAY}"
+    local raw="$variant_target_dir/wasm32-unknown-unknown/release/shc2_merkle.wasm"
+    local dest="$MERKLE_OUT_DIR/$out_name"
+    optimize_wasm "$raw" "$dest" 1
+    OUT_FILES+=("$dest")
+    emit_brotli "$dest"
+  }
+
+  if [ "$MERKLE_MODE" = "both" ] || [ "$MERKLE_MODE" = "decode" ]; then
+    build_merkle_variant "decode" "wasm" "shc2-merkle-decode.wasm"
+  fi
+  if [ "$MERKLE_MODE" = "both" ] || [ "$MERKLE_MODE" = "encode" ]; then
+    build_merkle_variant "encode" "wasm,encode" "shc2-merkle-encode.wasm"
+  fi
+else
+  cargo build --locked --release --target wasm32-unknown-unknown -j 2 \
+    "${PACKAGES[@]}" \
+    --config "target.wasm32-unknown-unknown.rustflags=${REMAP_ARRAY}"
+
+  for spec in "${OUTPUTS[@]}"; do
+    artifact="${spec%%:*}"
+    dest="${spec#*:}"
+    raw="$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/$artifact"
+    optimize_wasm "$raw" "$dest" 0
+    OUT_FILES+=("$dest")
+  done
+fi
 
 ls -l "${OUT_FILES[@]}"
 sha256sum "${OUT_FILES[@]}"

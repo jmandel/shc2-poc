@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { countFmt, fmtBytes } from "../../core/compose/format.ts";
 import { detectFromBundleMatch, isV3OpenWorldPocketCard } from "../../core/compose/pipeline.ts";
-import { DOMAIN_PRESET_GROUPS, GENERIC_PRESETS } from "../../core/compose/presets.ts";
+import { DOMAIN_PRESET_GROUPS, GENERIC_PRESETS, MERKLE_COMPOSE_CONFIG } from "../../core/compose/presets.ts";
 import {
   CUSTOM_ID,
   effectiveLinkMode,
@@ -48,6 +48,17 @@ export function RecordCodecCard() {
           ? ` · ${out.wasmEncodeMs} ms`
           : "";
       return <span className="mono-chip is-emerald">{`${dom.codecName} · wasm${msBit}`}</span>;
+    }
+    if (state.encodingEngine === "merkle") {
+      const msBit =
+        out?.compressionLabel === "merkle-wasm" && out.wasmEncodeMs != null
+          ? ` · ${out.wasmEncodeMs} ms`
+          : "";
+      return (
+        <span className="mono-chip is-emerald">
+          {`merkle-v1 · ${state.merkleManifestDomain}${msBit}`}
+        </span>
+      );
     }
     const msBit =
       out?.compressionLabel === "zstd-wasm" && out.wasmEncodeMs != null
@@ -247,58 +258,182 @@ export function RecordCodecCard() {
       )}
 
       {!dom && !isShlOnlyPreset && (
-        <div id="generic-only-controls" className="tonal-well toggle-well">
-          <label className="toggle-row" id="rewrite-toggle-wrap">
-            <input
-              type="checkbox"
-              id="rewrite-toggle"
-              className="toggle-switch"
-              checked={!state.preserveIds}
-              onChange={(e) => state.setPreserveIds(!e.target.checked)}
-            />
-            <span className="toggle-copy">
-              <strong className="toggle-title">
-                Shorten internal URLs &amp; IDs (<code>resource:#</code>)
-              </strong>
-              {out && !state.jsonError ? (
-                <span className="toggle-telemetry" id="prepare-metrics">
-                  {out.prepareStats.savedBytes > 0 ? (
-                    <>
-                      <span>
-                        {fmtBytes(
-                          out.origFhirBytes > 0
-                            ? out.origFhirBytes
-                            : out.preparedJsonBytes + out.prepareStats.savedBytes,
-                        )}{" "}
-                        → {fmtBytes(out.preparedJsonBytes)}
-                      </span>
-                      <span className="telemetry-sep" aria-hidden="true">
-                        ·
-                      </span>
-                      <span className="telemetry-saved">
-                        saved {countFmt.format(out.prepareStats.savedBytes)} B
-                      </span>{" "}
-                      <span>
-                        across{" "}
-                        {out.prepareStats.rewrittenRefs > 0
-                          ? `${countFmt.format(out.prepareStats.rewrittenRefs)} ${out.prepareStats.rewrittenRefs === 1 ? "ref" : "refs"}`
-                          : `${countFmt.format(out.prepareStats.strippedIds)} ${out.prepareStats.strippedIds === 1 ? "ID" : "IDs"}`}
-                      </span>
-                    </>
-                  ) : (
-                    <span>
-                      {fmtBytes(out.preparedJsonBytes)} JSON · original <code>fullUrl</code> &amp;{" "}
-                      <code>resource.id</code> preserved
-                    </span>
-                  )}
-                </span>
-              ) : (
-                <span className="toggle-telemetry is-muted" id="prepare-metrics">
-                  Losslessly rewrites internal Bundle references without changing clinical data
-                </span>
-              )}
+        <div id="generic-only-controls" className="tonal-well toggle-well compose-merkle-controls">
+          <div className="compose-control-row">
+            <span className="field-label" style={{ margin: 0 }}>
+              Encoder engine
             </span>
-          </label>
+            <div className="seg-track" role="radiogroup" aria-label="Encoder engine">
+              <button
+                type="button"
+                role="radio"
+                className={`seg-pill${state.encodingEngine === "legacy" ? " is-active" : ""}`}
+                aria-checked={state.encodingEngine === "legacy"}
+                onClick={() => state.setEncodingEngine("legacy")}
+              >
+                Generic v3 (fhir-generic)
+              </button>
+              <button
+                type="button"
+                role="radio"
+                className={`seg-pill${state.encodingEngine === "merkle" ? " is-active" : ""}`}
+                aria-checked={state.encodingEngine === "merkle"}
+                onClick={() => state.setEncodingEngine("merkle")}
+              >
+                Merkle-v1 (shc2-merkle-encode.wasm)
+              </button>
+            </div>
+          </div>
+
+          {state.encodingEngine === "merkle" && MERKLE_COMPOSE_CONFIG.manifests.length > 0 && (
+            <div className="compose-manifest-picker">
+              <label className="field-label" htmlFor="merkle-manifest-select">
+                Merkle-v1 domain manifest pack
+              </label>
+              <div className="compose-manifest-row">
+                <select
+                  id="merkle-manifest-select"
+                  value={state.merkleManifestDomain}
+                  onChange={(e) => state.setMerkleManifestDomain(e.target.value)}
+                >
+                  {MERKLE_COMPOSE_CONFIG.manifests.map((m) => (
+                    <option key={m.domain} value={m.domain}>
+                      {m.domain} ({m.id} · {fmtBytes(m.overlayBytes)} overlay)
+                    </option>
+                  ))}
+                </select>
+                <a
+                  className="button small"
+                  href={`../packs/#${encodeURIComponent(state.merkleManifestDomain)}`}
+                >
+                  Inspect pack →
+                </a>
+              </div>
+              {out?.merkle && (
+                <p className="toggle-telemetry" style={{ marginTop: "0.35rem" }}>
+                  Manifest <code>{out.merkle.manifestId ?? out.merkle.manifestDomain}</code> ·{" "}
+                  {out.merkle.networkFetches} fetched / {out.merkle.cacheHits} cached (
+                  {out.merkle.objectCount} MKV1 objects)
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="compose-control-row" style={{ marginTop: "0.65rem" }}>
+            <span className="field-label" style={{ margin: 0 }}>
+              Bundle preparation (<code>prepare()</code>)
+            </span>
+            <div className="seg-track" role="radiogroup" aria-label="Bundle preparation mode">
+              <button
+                type="button"
+                role="radio"
+                className={`seg-pill${state.prepareMode === "verbatim" ? " is-active" : ""}`}
+                aria-checked={state.prepareMode === "verbatim"}
+                onClick={() => state.setPrepareMode("verbatim")}
+              >
+                Verbatim (byte-exact)
+              </button>
+              <button
+                type="button"
+                role="radio"
+                className={`seg-pill${state.prepareMode === "prepared" ? " is-active" : ""}`}
+                aria-checked={state.prepareMode === "prepared"}
+                onClick={() => state.setPrepareMode("prepared")}
+              >
+                Prepared (compact refs)
+              </button>
+            </div>
+          </div>
+
+          {state.prepareMode === "prepared" && (
+            <div className="compose-prepare-checks">
+              <label className="toggle-row" id="rewrite-toggle-wrap">
+                <input
+                  type="checkbox"
+                  id="rewrite-toggle"
+                  className="toggle-switch"
+                  checked={!state.preserveIds}
+                  onChange={(e) => state.setPreserveIds(!e.target.checked)}
+                />
+                <span className="toggle-copy">
+                  <strong className="toggle-title">
+                    Compact internal references (<code>resource:#</code>) &amp; strip top-level IDs
+                  </strong>
+                </span>
+              </label>
+
+              <label className="toggle-row">
+                <input
+                  type="checkbox"
+                  id="strip-empty-meta-toggle"
+                  className="toggle-switch"
+                  checked={state.stripEmptyMeta}
+                  onChange={(e) => state.setStripEmptyMeta(e.target.checked)}
+                />
+                <span className="toggle-copy">
+                  <strong className="toggle-title">
+                    Strip empty <code>meta: {"{}"}</code> objects
+                  </strong>
+                </span>
+              </label>
+
+              <label className="toggle-row">
+                <input
+                  type="checkbox"
+                  id="strip-narratives-toggle"
+                  className="toggle-switch"
+                  checked={state.stripGeneratedNarratives}
+                  onChange={(e) => state.setStripGeneratedNarratives(e.target.checked)}
+                />
+                <span className="toggle-copy">
+                  <strong className="toggle-title">
+                    Strip auto-generated narratives (<code>status: "generated"</code>)
+                  </strong>
+                </span>
+              </label>
+            </div>
+          )}
+
+          {out?.thinningReport && !state.jsonError && (
+            <div className="thinning-report-card" id="prepare-metrics" role="region" aria-label="Preparation and thinning report">
+              <div className="thinning-report-head">
+                <span className="thinning-report-title">
+                  {out.thinningReport.mode === "verbatim"
+                    ? "Verbatim passthrough"
+                    : out.thinningReport.mode === "thinned"
+                      ? "Prepared & thinned report"
+                      : "Preparation report"}
+                </span>
+                {out.thinningReport.savedBytes > 0 ? (
+                  <span className="mono-chip is-emerald">
+                    {fmtBytes(out.thinningReport.originalBytes)} → {fmtBytes(out.thinningReport.preparedBytes)} (−
+                    {countFmt.format(out.thinningReport.savedBytes)} B)
+                  </span>
+                ) : (
+                  <span className="mono-chip">
+                    {fmtBytes(out.thinningReport.preparedBytes)} · 0 mutations
+                  </span>
+                )}
+              </div>
+
+              {out.thinningReport.changes.length > 0 ? (
+                <ul className="thinning-report-list">
+                  {out.thinningReport.changes.map((c, idx) => (
+                    <li key={`${c.category}-${idx}`}>
+                      <strong>{c.action}</strong> ({countFmt.format(c.count)}) — {c.reason}
+                      {c.preservedCount ? (
+                        <span className="note"> · {countFmt.format(c.preservedCount)} preserved</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="toggle-telemetry" style={{ margin: "0.25rem 0 0" }}>
+                  Original <code>fullUrl</code>, <code>resource.id</code>, <code>meta</code>, and narratives preserved verbatim.
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
 

@@ -7,6 +7,7 @@ import {
   sourceFromLocation,
   type LoadProgress,
   type LoadStage,
+  type MerkleDecodeTelemetry,
 } from "../../core/viewer/load.ts";
 import type { LinkedRecordKpi, RenderContext } from "../../core/viewer/renderers.ts";
 import {
@@ -281,6 +282,37 @@ function LoadingProgressCard({ progress }: { progress: LoadProgress | null }) {
   );
 }
 
+function MerkleTelemetryBar({ telemetry }: { telemetry: MerkleDecodeTelemetry }) {
+  const hashHref = telemetry.manifestHash
+    ? `../packs/#${telemetry.manifestHash}`
+    : "../packs/";
+  const shortHash = telemetry.manifestHash ? `${telemetry.manifestHash.slice(0, 14)}…` : "A0 baseline";
+  return (
+    <section className="merkle-tele-bar" aria-label="Merkle-v1 pack verification telemetry">
+      <div className="merkle-tele-badges">
+        <span className="merkle-verified-badge">✓ SHA-256 Verified · Single Decoder WASM</span>
+        <a className="merkle-manifest-link" href={hashHref} title={telemetry.manifestHash ?? "A0 baseline"}>
+          Manifest <code>{telemetry.manifestId ?? shortHash}</code> (<code>{shortHash}</code>) →
+        </a>
+      </div>
+      <div className="merkle-tele-stats">
+        <span>
+          <strong>{telemetry.networkFetches}</strong> fetched · <strong>{telemetry.cacheHits}</strong> cached (
+          {telemetry.objectCount} {telemetry.objectCount === 1 ? "object" : "objects"})
+        </span>
+        <span aria-hidden="true">·</span>
+        <span>
+          {telemetry.bytesFetched > 0
+            ? `${formatTransferBytes(telemetry.bytesFetched)} wire`
+            : "0 B network (100% cache hit)"}
+        </span>
+        <span aria-hidden="true">·</span>
+        <span>{Math.max(0.1, Number(telemetry.milliseconds.toFixed(1)))} ms decode</span>
+      </div>
+    </section>
+  );
+}
+
 export function ViewerApp() {
   const status = useViewerStore((s) => s.status);
   const progress = useViewerStore((s) => s.progress);
@@ -299,6 +331,8 @@ export function ViewerApp() {
   const appRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // Preload the single fixed shc2-merkle-decode.wasm once (zero per-card arbitrary WASM loading)
+    void viewerStore.getState().preloadMerkleDecoder();
     const boot = () => void viewerStore.getState().loadSource(sourceFromLocation(location));
     boot();
     window.addEventListener("hashchange", boot);
@@ -771,6 +805,9 @@ export function ViewerApp() {
                 bundle={viewModel.activeBundle}
                 skipSubsetted={viewModel.resolution.hasReducedNote}
               />
+              {!viewModel.isRemote && viewModel.card?.merkle && (
+                <MerkleTelemetryBar telemetry={viewModel.card.merkle} />
+              )}
               <BundleSafetyBanners
                 bundle={viewModel.activeBundle}
                 skipFlags={viewModel.resolution.handlesFlags}

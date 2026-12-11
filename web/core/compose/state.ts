@@ -12,6 +12,7 @@ import {
   type ShlTargetPreset,
 } from "./presets.ts";
 import type { PrepareStats } from "../../../codecs/fhir-generic/prepare.ts";
+import type { ThinningReport } from "../../../src/prepare.ts";
 import type { HashBucketPayload } from "../../../src/auth.ts";
 import type { FromBundleResult } from "../../../src/from-bundle.ts";
 import type { QrCode } from "../../../src/qr.ts";
@@ -64,6 +65,19 @@ export const CUSTOM_STARTER_JSON = JSON.stringify(
 
 export type LinkMode = "off" | "summary-with-link" | "link-only";
 export type CardAuthType = "unsigned" | "hash-listed" | "signed-es384" | "signed";
+export type EncodingEngine = "merkle" | "legacy";
+export type PrepareMode = "verbatim" | "prepared";
+
+export interface MerkleComposeMeta {
+  manifestDomain: string;
+  manifestId: string | null;
+  manifestHash: string | null;
+  hashModeName: string;
+  cacheHits: number;
+  networkFetches: number;
+  bytesFetched: number;
+  objectCount: number;
+}
 
 export interface HashListBucketInfo {
   prefix: string;
@@ -97,7 +111,9 @@ export interface ComposedOutput {
   offlineSummary: string;
   preparedJsonBytes: number;
   prepareStats: PrepareStats;
-  compressionLabel: "zstd-wasm" | "domain" | "domain-wasm" | "link-only";
+  thinningReport?: ThinningReport;
+  merkle?: MerkleComposeMeta;
+  compressionLabel: "zstd-wasm" | "merkle-wasm" | "domain" | "domain-wasm" | "link-only";
   wasmEncodeMs: number | null;
   qr: QrCode | null;
   qrL: number | null;
@@ -119,7 +135,12 @@ export interface ExternalSampleRef {
 
 export interface ComposerState {
   presetId: string;
+  encodingEngine: EncodingEngine;
+  merkleManifestDomain: string;
+  prepareMode: PrepareMode;
   preserveIds: boolean;
+  stripEmptyMeta: boolean;
+  stripGeneratedNarratives: boolean;
   originalJsonText: string;
   jsonText: string;
   jsonDirty: boolean;
@@ -180,7 +201,12 @@ export function createInitialState(): ComposerState {
   const target = initialShlTarget();
   return {
     presetId: gen.id,
+    encodingEngine: "legacy",
+    merkleManifestDomain: "a0-baseline",
+    prepareMode: "prepared",
     preserveIds: false,
+    stripEmptyMeta: true,
+    stripGeneratedNarratives: true,
     originalJsonText: gen.rawJson,
     jsonText: gen.rawJson,
     jsonDirty: false,

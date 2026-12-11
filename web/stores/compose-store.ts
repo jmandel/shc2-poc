@@ -38,7 +38,9 @@ import {
   revertProjectionToFhir,
   type CardAuthType,
   type ComposerState,
+  type EncodingEngine,
   type LinkMode,
+  type PrepareMode,
 } from "../core/compose/state.ts";
 
 export interface ComposeRuntimeEnv {
@@ -69,7 +71,12 @@ export interface ComposeStoreState extends ComposerState {
     handoff?: ComposeHandoffPayload | null;
   }) => Promise<void>;
   selectPreset: (presetId: string) => void;
+  setEncodingEngine: (engine: EncodingEngine) => void;
+  setMerkleManifestDomain: (domain: string) => void;
+  setPrepareMode: (mode: PrepareMode) => void;
   setPreserveIds: (preserveIds: boolean) => void;
+  setStripEmptyMeta: (strip: boolean) => void;
+  setStripGeneratedNarratives: (strip: boolean) => void;
   setJsonText: (jsonText: string, immediate?: boolean) => void;
   setJsonOpen: (open: boolean) => void;
   resetPreset: () => void;
@@ -111,7 +118,12 @@ const defaultEnv: ComposeRuntimeEnv = {
 function cloneComposerFields(s: ComposerState): ComposerState {
   return {
     presetId: s.presetId,
+    encodingEngine: s.encodingEngine,
+    merkleManifestDomain: s.merkleManifestDomain,
+    prepareMode: s.prepareMode,
     preserveIds: s.preserveIds,
+    stripEmptyMeta: s.stripEmptyMeta,
+    stripGeneratedNarratives: s.stripGeneratedNarratives,
     originalJsonText: s.originalJsonText,
     jsonText: s.jsonText,
     jsonDirty: s.jsonDirty,
@@ -241,8 +253,58 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
         scheduleRecompute(() => get().recompute(), 0);
       },
 
+      setEncodingEngine: (encodingEngine) => {
+        set({ encodingEngine });
+        triggerRecompute(0);
+      },
+
+      setMerkleManifestDomain: (merkleManifestDomain) => {
+        set({ merkleManifestDomain, encodingEngine: "merkle" });
+        triggerRecompute(0);
+      },
+
+      setPrepareMode: (prepareMode) => {
+        set({
+          prepareMode,
+          preserveIds: prepareMode === "verbatim",
+          stripEmptyMeta: prepareMode === "prepared",
+          stripGeneratedNarratives: prepareMode === "prepared",
+        });
+        triggerRecompute(0);
+      },
+
       setPreserveIds: (preserveIds) => {
-        set({ preserveIds });
+        set((s) => ({
+          preserveIds,
+          prepareMode:
+            preserveIds && !s.stripEmptyMeta && !s.stripGeneratedNarratives
+              ? "verbatim"
+              : !preserveIds
+                ? "prepared"
+                : s.prepareMode,
+        }));
+        triggerRecompute(0);
+      },
+
+      setStripEmptyMeta: (stripEmptyMeta) => {
+        set((s) => ({
+          stripEmptyMeta,
+          prepareMode:
+            !stripEmptyMeta && s.preserveIds && !s.stripGeneratedNarratives
+              ? "verbatim"
+              : "prepared",
+        }));
+        triggerRecompute(0);
+      },
+
+      setStripGeneratedNarratives: (stripGeneratedNarratives) => {
+        set((s) => ({
+          stripGeneratedNarratives,
+          prepareMode:
+            !stripGeneratedNarratives && s.preserveIds && !s.stripEmptyMeta
+              ? "verbatim"
+              : "prepared",
+        }));
         triggerRecompute(0);
       },
 

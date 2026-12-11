@@ -831,3 +831,105 @@ fn audit_view_pure_static_zero_expression_language() {
         unbounded_loops.join("\n")
     );
 }
+
+#[test]
+fn signal_fast_paths_and_header_manifest_inspection() {
+    use shc2_merkle::{inspect_card_header, inspect_manifest_bytes, SeriesPredictorSpec};
+
+    let mut schema = mini_schema();
+    // Extend mini_schema with SampledData + Observation.id/valueSampledData
+    schema.types.push(FhirTypeDef {
+        name: "SampledData".into(),
+        kind: TYPE_KIND_COMPLEX,
+        elements: vec![
+            FhirElemDef { name: "period".into(), flags: 0, types: vec!["decimal".into()], vs_idx: None },
+            FhirElemDef { name: "dimensions".into(), flags: 0, types: vec!["integer".into()], vs_idx: None },
+            FhirElemDef { name: "data".into(), flags: 0, types: vec!["string".into()], vs_idx: None },
+        ],
+    });
+    if let Some(obs) = schema.types.iter_mut().find(|t| t.name == "Observation") {
+        obs.elements.push(FhirElemDef { name: "id".into(), flags: 0, types: vec!["id".into()], vs_idx: None });
+        if let Some(ve) = obs.elements.iter_mut().find(|e| e.name == "value") {
+            ve.types.push("SampledData".into());
+        }
+    }
+
+    let mut store = MerkleStore::new_memory();
+    let schema_h = store.put_schema(&schema).unwrap();
+    let prior_h = store.put_prior(&PriorObj {
+        id: "sig-test-prior".into(),
+        series_predictors: vec![SeriesPredictorSpec {
+            name: "diff_1_0".into(),
+            terms: vec![(1, 1), (0, -1)],
+            divisor: 1,
+            rounding: "trunc_zero".into(),
+        }],
+        ..Default::default()
+    }).unwrap();
+    let manifest_obj = ManifestObj {
+        id: "sig-test-manifest".into(),
+        schema: Some(hex_encode(&schema_h)),
+        prior: vec![hex_encode(&prior_h)],
+        ..Default::default()
+    };
+    let manifest_h = store.put_manifest(&manifest_obj).unwrap();
+    store.register_alias(9, manifest_h).unwrap();
+
+    // Verify inspect_manifest_bytes directly on raw MKV1 bytes
+    let raw_manifest = store.get_raw(&manifest_h).unwrap();
+    let inspected_m = inspect_manifest_bytes(&raw_manifest).unwrap();
+    assert_eq!(inspected_m, manifest_obj);
+
+    // Build synthetic multi-channel SampledData (integer, fixed-dp, minimal-dp, E/L/U, non-canonical)
+    let ch0: Vec<i64> = (0..120).map(|i| ((i * 7) % 50) - 25).collect();
+    let ch1: Vec<i64> = (0..120).map(|i| ((i * 11) % 60) - 30).collect();
+    let ch2: Vec<i64> = ch0.iter().zip(&ch1).map(|(a, b)| b - a).collect(); // exact McolLinear!
+    let join_i = |v: &[i64]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(" ");
+    let mut entries = vec![
+        json!({ "resource": { "resourceType": "Observation", "id": "s-0", "status": "final", "valueSampledData": { "period": 4, "dimensions": 1, "data": join_i(&ch0) } } }),
+        json!({ "resource": { "resourceType": "Observation", "id": "s-1", "status": "final", "valueSampledData": { "period": 4, "dimensions": 1, "data": join_i(&ch1) } } }),
+        json!({ "resource": { "resourceType": "Observation", "id": "s-2", "status": "final", "valueSampledData": { "period": 4, "dimensions": 1, "data": join_i(&ch2) } } }),
+        json!({ "resource": { "resourceType": "Observation", "id": "s-3", "status": "final", "valueSampledData": { "period": 4, "dimensions": 1, "data": "0.10 E 0.15 L -0.05 U 0.00 0.25" } } }),
+        json!({ "resource": { "resourceType": "Observation", "id": "s-4", "status": "final", "valueSampledData": { "period": 4, "dimensions": 1, "data": "0 0.5 1.25 -0.5 2 2.5" } } }),
+        // Non-canonical whitespace/tokens must still round-trip 100% losslessly via fallback
+        json!({ "resource": { "resourceType": "Observation", "id": "s-5", "status": "final", "valueSampledData": { "period": 4, "dimensions": 1, "data": " 1  2 -0 +3 1e2 " } } }),
+    ];
+    // Add 32 regular 5-minute timestamp + sequential-ID + Quantity observations
+    for i in 0..32 {
+        let tot_min = i * 5;
+        let hh = tot_min / 60;
+        let mm = tot_min % 60;
+        entries.push(json!({
+            "resource": {
+                "resourceType": "Observation",
+                "id": format!("obs-{i:03}"),
+                "status": "final",
+                "effectiveDateTime": format!("2025-05-01T{hh:02}:{mm:02}:00Z"),
+                "valueQuantity": { "value": 100 + (i % 7) as i64, "unit": "mg/dL", "system": "http://unitsofmeasure.org", "code": "mg/dL" }
+            }
+        }));
+    }
+    let doc = json!({ "resourceType": "Bundle", "type": "collection", "entry": entries });
+
+    let mut engine = MerkleEngine::new(store);
+    for (hm, expect_name) in [
+        (HashMode::Full32, "full32"),
+        (HashMode::Prefix16, "prefix16"),
+        (HashMode::Alias1, "alias1"),
+    ] {
+        let cfg = AblationConfig::a4_with_mode(hm);
+        let card = engine.encode_card(&doc, Some(manifest_h), &cfg).unwrap();
+        let hdr = inspect_card_header(&card).unwrap();
+        assert_eq!(hdr.magic, "SH2");
+        assert_eq!(hdr.version, 1);
+        assert_eq!(hdr.hash_mode_name, expect_name);
+        match hm {
+            HashMode::Full32 => assert_eq!(hdr.manifest_hash.as_deref(), Some(hex_encode(&manifest_h).as_str())),
+            HashMode::Prefix16 => assert_eq!(hdr.manifest_prefix16.as_deref(), Some(&hex_encode(&manifest_h)[..32])),
+            HashMode::Alias1 => assert_eq!(hdr.manifest_alias, Some(9)),
+            HashMode::None0 => {}
+        }
+        let dec = engine.decode_card(&card).unwrap();
+        assert!(canon_eq(&dec, &doc), "round-trip mismatch for {expect_name}");
+    }
+}

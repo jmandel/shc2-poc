@@ -29,7 +29,7 @@ To publish a new domain or regional overlay:
 | `table[]` | Last-wins per table / rule `id` | Add static relational lookups (`CodeableConcept` templates, drug/gene/lead tables). |
 | `view[]` | Last-wins per profile `id` | Pure static data views (**zero expression language**): unified `indexedTables` (`enum`, `int_matrix`, `bool_matrix`, `int_scalar`, `bit_mask`), `companionViews`, `sectionTemplates`, `entrySort`, and profile defaults — always backed by lossless `structural_diff`. |
 
-> **Asymmetric Decoder Footprint**: Verifiers and mobile wallets compile `shc2-merkle` with `--no-default-features` (decoder-only, pure `brotli-decompressor`, zero Brotli encoder, zero expression interpreter): **~235 KB `.wasm.br`**! Pack publishers and issuers enable `--features encode` (or `--features pack-builder`).
+> **Asymmetric Decoder Footprint**: Verifiers and mobile wallets compile `shc2-merkle` with `--no-default-features --features wasm` (decoder-only, pure `brotli-decompressor`, zero Brotli encoder, zero expression interpreter, zero `prepare()` code): **~212 KiB `.wasm.br`** (single unified decoder for ALL domains!). Pack publishers and issuers enable `--no-default-features --features wasm,encode` (~568 KiB `.wasm.br`) or native `--features pack-builder`.
 
 ### Versioned Atomic `VocabSystem` & Append-Only Delta Stacking
 
@@ -330,3 +330,21 @@ Before publishing any `vocab`, `prior`, `table`, or `view` object, verify:
 - [ ] **Zero Patient / Corpus Leakage**: Never train `hot_weights`, `hot_ordinals`, `presence_p0`, `enum_weights`, or `text_dict_chunks` on patient records or evaluation bundles.
 - [ ] **Open-World Losslessness**: Verify round-trip bit-for-bit JSON equality (`canon_eq`) across both closed-profile bundles AND unrelated open-world FHIR bundles loaded from a **cold-disk** `MerkleStore`.
 - [ ] **Pure Static Data Views**: Confirm every `view` object uses only pure static data primitives (`indexedTables`, `companionViews`, `sectionTemplates`, `bundleDefaults`, `resourceRules`, `entrySort`) with zero executable logic.
+
+---
+
+## 5. Optional Issuer-Side Preparation (`prepare()`) & Thinning Architecture
+
+`shc2-merkle` is **strictly verbatim-lossless** — every input FHIR Bundle decodes identically without silent field stripping or coercion. When an issuer explicitly chooses to compact or thin a bundle to hit a tighter QR budget, transformations run **before** `encode_card`:
+
+1. **Structural Preparation (`shc2_merkle::prepare(doc, &PreparePolicy)` / WASM `shc2_prepare`)**:
+   - Strictly gated behind `#[cfg(feature = "encode")]` (`0 B` in `shc2-merkle-decode.wasm`).
+   - Supports bare FHIR `Bundle`s and SHC2 `{"bundle": ..., "shlink"?: ...}` envelopes.
+   - Policy knobs (camelCase JSON):
+     - `refs`: `"preserve"` | `"resourceIndex"` (rewrites internal `urn:uuid:*`, `http(s)://.../Type/id`, and `Type/id` references to `resource:0`..`resource:N-1` and drops rewritten `entry.fullUrl`; preserves external and `#contained` references).
+     - `stripIds`: `bool` (strips `resource.id` except types in `keepIdsFor`, and when `refs == "preserve"`, protects IDs still referenced via `Type/id`).
+     - `keepIdsFor`: `string[]` (e.g. `["Patient"]`).
+     - `stripEmptyMeta`: `bool` (removes empty `meta: {}`).
+     - `stripGeneratedNarratives`: `bool` (removes `resource.text` strictly when `text.status == "generated"`).
+   - **Idempotent & reference-safe**: `prepare(prepare(b, p), p) == prepare(b, p)` with exact internal reference integrity.
+2. **Transparent Issuer Thinning**: Application hosts layer optional clinical/budget thinning steps ahead of `prepare()` + `encode_card`, presenting an auditable `thinningReport` to the issuer while verifiers decode the resulting card identically using the single stock decoder WASM.

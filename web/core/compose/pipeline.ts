@@ -9,9 +9,18 @@ import {
   DEMO_ISSUER_KID,
   DEMO_ISSUER_URL,
   FHIR_GENERIC_WASM_SHA256,
+  MERKLE_COMPOSE_CONFIG,
   type ShlTargetPreset,
 } from "./presets.ts";
-import { prepareBundle, type PrepareStats } from "../../../codecs/fhir-generic/prepare.ts";
+import { type PrepareStats } from "../../../codecs/fhir-generic/prepare.ts";
+import {
+  prepareBundle as prepareMerkleBundle,
+  VERBATIM_PREPARE_POLICY,
+  type PreparePolicy,
+  type ThinningReport,
+} from "../../../src/prepare.ts";
+import { MerkleObjectFetcher } from "../../../src/merkle-store.ts";
+import { encodeMerkleCard } from "../../../src/merkle-wasm.ts";
 import { IPS_FROM_BUNDLE } from "../../../codecs/ips-full/from-bundle.ts";
 import { BP_SMBP_FROM_BUNDLE } from "../../../codecs/bp-smbp/from-bundle.ts";
 import { CGM_AGP_FROM_BUNDLE } from "../../../codecs/cgm-agp/from-bundle.ts";
@@ -29,6 +38,7 @@ import { CYCLE_LOG_FROM_BUNDLE } from "../../../codecs/cycle-log/from-bundle.ts"
 import {
   AUTH_ALG,
   ES384_SIG_BYTES,
+  MERKLE_CODEC_ID,
   pack,
   packAuthHashCheck,
   packInnerBody,
@@ -92,6 +102,7 @@ import {
   type HashListBucketInfo,
   type LinkedRecordInfo,
   type LinkMode,
+  type MerkleComposeMeta,
 } from "./state.ts";
 
 const utf8 = new TextEncoder();
@@ -630,7 +641,8 @@ export async function applyBudgetFit(params: ApplyBudgetFitParams): Promise<Budg
 
     encodeCardBytes = async (m: unknown) => {
       const env = m as { bundle?: any; shlink?: any };
-      const prepared = env.bundle ? prepareBundle(env.bundle, { preserveIds: state.preserveIds }).bundle : undefined;
+      const policy = buildPreparePolicy(state);
+      const prepared = env.bundle ? prepareMerkleBundle(env.bundle, policy).bundle : undefined;
       const payload = prepared ? { ...env, bundle: prepared } : env;
       const enc = await encodeCodec(mod, payload);
       return pack({ codec: codecRef, input: enc.bytes });
@@ -675,6 +687,67 @@ interface BoundShlRequest {
   target: ShlTargetPreset;
 }
 
+/** Converts Compose UI prepare toggles into a canonical `PreparePolicy` for `src/prepare.ts`. */
+export function buildPreparePolicy(state: Pick<
+  ComposerState,
+  "prepareMode" | "preserveIds" | "stripEmptyMeta" | "stripGeneratedNarratives"
+>): PreparePolicy {
+  if (state.prepareMode === "verbatim") {
+    return { ...VERBATIM_PREPARE_POLICY, mode: "verbatim" };
+  }
+  return {
+    mode: "compact",
+    refs: state.preserveIds ? "preserve" : "resourceIndex",
+    stripIds: !state.preserveIds,
+    stripEmptyMeta: state.stripEmptyMeta,
+    stripGeneratedNarratives: state.stripGeneratedNarratives,
+  };
+}
+
+let composeMerkleFetcher: MerkleObjectFetcher | null = null;
+
+function getComposeMerkleFetcher(baseHref?: string): MerkleObjectFetcher {
+  if (!composeMerkleFetcher) {
+    const isHttp = typeof location !== "undefined" && /^https?:/.test(location.href);
+    const mirrors = isHttp || baseHref
+      ? [
+          resolveRelativeAssetUrl("../.well-known/shc2-packs", baseHref).replace(/\/+$/, ""),
+          resolveRelativeAssetUrl("../packs", baseHref).replace(/\/+$/, ""),
+        ]
+      : [`${DEMO_ISSUER_URL}/.well-known/shc2-packs`, `${DEMO_ISSUER_URL}/packs`];
+    composeMerkleFetcher = new MerkleObjectFetcher({
+      mirrors,
+      enableBrowserCache: isHttp,
+      localDir: isHttp ? undefined : "web/generated/packs/objects",
+    });
+  }
+  return composeMerkleFetcher;
+}
+
+function mergeBudgetIntoThinningReport(
+  report: ThinningReport,
+  budgetResult: ComposerState["budgetResult"],
+): ThinningReport {
+  if (!budgetResult || budgetResult.appliedSteps.length === 0) return report;
+  const rowById = new Map(budgetResult.rows.map((r) => [r.step.id, r]));
+  const budgetChanges = budgetResult.appliedSteps.map((s) => ({
+    category: "budget-step" as const,
+    action: s.label,
+    count: 1,
+    reason: rowById.get(s.id)?.receipt || s.description,
+  }));
+  const budgetReceipts = budgetResult.appliedSteps
+    .map((s) => rowById.get(s.id)?.receipt || s.label)
+    .filter((x) => x.length > 0);
+  return {
+    ...report,
+    mode: "thinned",
+    changed: true,
+    changes: [...report.changes, ...budgetChanges],
+    receipts: [...report.receipts, ...budgetReceipts],
+  };
+}
+
 interface BuiltInner {
   codecRef: CodecRef;
   innerBody: Uint8Array;
@@ -685,7 +758,9 @@ interface BuiltInner {
   offlineSummary: string;
   preparedJsonBytes: number;
   prepareStats: PrepareStats;
-  compressionLabel: "zstd-wasm" | "domain" | "domain-wasm" | "link-only";
+  thinningReport?: ThinningReport;
+  merkle?: MerkleComposeMeta;
+  compressionLabel: "zstd-wasm" | "merkle-wasm" | "domain" | "domain-wasm" | "link-only";
   wasmEncodeMs: number | null;
   boundShlRequest: BoundShlRequest | null;
   staticShlInfo: LinkedRecordInfo | null;
@@ -943,7 +1018,7 @@ async function buildInnerPayload(
     };
   }
 
-  // Baseline codec (fhir-generic) preset or Custom FHIR R4-R6 JSON — unified live WASM shc_encode
+  // Baseline / Custom FHIR R4-R6 JSON — supports Verbatim vs Prepared (`prepare()`) + Merkle-v1 or Generic v3
   let parsedInput: unknown;
   try {
     parsedInput = JSON.parse(state.jsonText);
@@ -958,8 +1033,16 @@ async function buildInnerPayload(
   const contentSeedBytes = utf8.encode(JSON.stringify(parsedBundle));
   const origFhirBytes = contentSeedBytes.length;
   const entries = parsedBundle.entry.length;
-  const prepared = prepareBundle(parsedBundle, { preserveIds: state.preserveIds });
-  const preparedJsonBytes = utf8.encode(JSON.stringify(prepared.bundle)).length;
+  const preparePolicy = buildPreparePolicy(state);
+  const preparedRes = prepareMerkleBundle(parsedBundle, preparePolicy);
+  const thinningReport = mergeBudgetIntoThinningReport(preparedRes.thinningReport, state.budgetResult);
+  const preparedJsonBytes = thinningReport.preparedBytes;
+  const prepareStats: PrepareStats = {
+    rewrittenEntries: thinningReport.rewrittenEntries,
+    rewrittenRefs: thinningReport.rewrittenRefs,
+    strippedIds: thinningReport.strippedIds,
+    savedBytes: thinningReport.savedBytes,
+  };
 
   const { activeShlink, boundShlRequest, staticShlInfo } = await resolveActiveShlink(
     state,
@@ -968,6 +1051,79 @@ async function buildInnerPayload(
     linkMode,
     label,
   );
+
+  const encodeInputObj = activeShlink
+    ? { bundle: preparedRes.bundle, shlink: activeShlink }
+    : { bundle: preparedRes.bundle };
+
+  // Merkle-v1 encoder path (`shc2-merkle-encode.wasm` + content-addressed MKV1 manifest packs)
+  if (state.encodingEngine === "merkle") {
+    const manifestPin = MERKLE_COMPOSE_CONFIG.manifests.find(
+      (m) => m.domain === state.merkleManifestDomain,
+    );
+    const isA0 = !manifestPin || manifestPin.domain === "a0-baseline";
+    const manifestHash = isA0 ? null : manifestPin.sha256;
+    const fetcher = getComposeMerkleFetcher(baseHref);
+    fetcher.resetTelemetry();
+
+    onCodecBusy?.(
+      isA0
+        ? "Encoding with shc2-merkle-encode.wasm (A0 baseline)…"
+        : `Fetching ${manifestPin.domain} MKV1 pack & encoding via shc2-merkle-encode.wasm…`,
+    );
+
+    let encRes;
+    try {
+      encRes = await encodeMerkleCard(encodeInputObj, manifestHash, fetcher, {
+        a0BaselineHash: MERKLE_COMPOSE_CONFIG.a0BaselineHash || undefined,
+        encoderOpts: {
+          url: resolveRelativeAssetUrl(
+            MERKLE_COMPOSE_CONFIG.encodeWasmUrl || "../wasm/shc2-merkle-encode.wasm",
+            baseHref,
+          ),
+        },
+      });
+    } finally {
+      if (!isStale?.()) onCodecBusy?.(null);
+    }
+
+    const codecRef: CodecRef = { id: MERKLE_CODEC_ID };
+    const innerBody = packInnerBody({ codec: codecRef, input: encRes.bytes });
+    const shlinkBytes = activeShlink ? estimateShlinkWireBytes(activeShlink) : 0;
+
+    return {
+      codecRef,
+      innerBody,
+      codecRefBytes: 1,
+      shlinkBytes,
+      origFhirBytes,
+      entries,
+      offlineSummary: gen
+        ? state.jsonDirty
+          ? `Edited ${gen.offlineSummary} (${countFmt.format(entries)} entries)`
+          : gen.offlineSummary
+        : `Custom FHIR Bundle (${countFmt.format(entries)} ${entries === 1 ? "entry" : "entries"})`,
+      preparedJsonBytes,
+      prepareStats,
+      thinningReport,
+      merkle: {
+        manifestDomain: isA0 ? "a0-baseline" : manifestPin.domain,
+        manifestId: encRes.manifest?.id ?? (isA0 ? "shc2-a0-baseline-v1" : manifestPin.id),
+        manifestHash:
+          encRes.header.manifestHash ??
+          (isA0 ? MERKLE_COMPOSE_CONFIG.a0BaselineHash || null : manifestPin.sha256),
+        hashModeName: encRes.header.hashModeName,
+        cacheHits: encRes.telemetry.cacheHits,
+        networkFetches: encRes.telemetry.networkFetches,
+        bytesFetched: encRes.telemetry.bytesFetched,
+        objectCount: encRes.telemetry.resolvedObjects.length,
+      },
+      compressionLabel: "merkle-wasm",
+      wasmEncodeMs: Math.max(1, Math.round(encRes.milliseconds)),
+      boundShlRequest,
+      staticShlInfo,
+    };
+  }
 
   if (!wasmCache.has(FHIR_GENERIC_WASM_SHA256)) {
     onCodecBusy?.("Loading fhir-generic codec…");
@@ -979,9 +1135,6 @@ async function buildInnerPayload(
     if (!isStale?.()) onCodecBusy?.(null);
   }
 
-  const encodeInputObj = activeShlink
-    ? { bundle: prepared.bundle, shlink: activeShlink }
-    : { bundle: prepared.bundle };
   const enc = await encodeCodec(mod, encodeInputObj);
   const shlinkBytes = activeShlink
     ? Math.max(0, (await encodeCodec(mod, { shlink: activeShlink })).bytes.length - 1)
@@ -1001,7 +1154,8 @@ async function buildInnerPayload(
         : gen.offlineSummary
       : `Custom FHIR Bundle (${countFmt.format(entries)} ${entries === 1 ? "entry" : "entries"})`,
     preparedJsonBytes,
-    prepareStats: prepared.stats,
+    prepareStats,
+    thinningReport,
     compressionLabel: "zstd-wasm",
     wasmEncodeMs: Math.max(1, Math.round(enc.milliseconds)),
     boundShlRequest,
@@ -1195,6 +1349,8 @@ export async function composeCard(params: ComposeCardParams): Promise<ComposedOu
     offlineSummary: built.offlineSummary,
     preparedJsonBytes: built.preparedJsonBytes,
     prepareStats: built.prepareStats,
+    ...(built.thinningReport ? { thinningReport: built.thinningReport } : {}),
+    ...(built.merkle ? { merkle: built.merkle } : {}),
     compressionLabel: built.compressionLabel,
     wasmEncodeMs: built.wasmEncodeMs,
     qr,

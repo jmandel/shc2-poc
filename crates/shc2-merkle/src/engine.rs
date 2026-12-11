@@ -6,13 +6,15 @@ use crate::cbor::{cbor_to_json, decode_cbor, CborVal};
 #[cfg(feature = "encode")]
 use crate::cbor::{json_to_cbor, to_cbor_bytes};
 #[cfg(feature = "encode")]
-use crate::merkle::{brotli_compress, hex_encode};
+use crate::merkle::brotli_compress;
 use crate::merkle::{
-    brotli_decompress, MerkleStore, NeighborPredictor, ResolvedManifest, Sha256Hash, TableRule,
+    brotli_decompress, hex_encode, MerkleStore, NeighborPredictor, ResolvedManifest, Sha256Hash,
+    TableRule,
 };
 use crate::numeric::{
     code_calendar_grid, code_daily_set_row_fixed_k, code_int_series, code_spatial_bool_matrix,
-    code_spatial_int_matrix, format_iso_date, parse_iso_date, CalSharedState, ParsedIsoDate,
+    code_spatial_int_matrix, code_timestamp_series, format_iso_date, parse_iso_date,
+    CalSharedState, ParsedIsoDate,
 };
 #[cfg(feature = "encode")]
 use crate::range::RangeEncoder;
@@ -67,13 +69,142 @@ impl AblationConfig {
             | (u8::from(self.use_view) << 4) | (u8::from(self.use_table) << 5)
             | (u8::from(self.use_prior) << 6) | (u8::from(self.use_vocab_zipf) << 7)
     }
-    fn from_flags(f: u8) -> (Self, u8) {
+    pub fn from_flags(f: u8) -> (Self, u8) {
         (Self {
             hash_mode: HashMode::from_bits(f & 3),
             use_view: (f & 16) != 0, use_table: (f & 32) != 0,
             use_prior: (f & 64) != 0, use_vocab_zipf: (f & 128) != 0,
         }, (f >> 2) & 3)
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(not(target_arch = "wasm32"), derive(serde::Serialize))]
+#[cfg_attr(not(target_arch = "wasm32"), serde(rename_all = "camelCase"))]
+pub struct CardHeaderFlags {
+    pub use_view: bool,
+    pub use_table: bool,
+    pub use_prior: bool,
+    pub use_vocab_zipf: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(not(target_arch = "wasm32"), derive(serde::Serialize))]
+#[cfg_attr(not(target_arch = "wasm32"), serde(rename_all = "camelCase"))]
+pub struct CardHeaderInfo {
+    pub magic: String,
+    pub version: u8,
+    pub frame_flags: u8,
+    pub hash_mode: u8,
+    pub hash_mode_name: &'static str,
+    pub payload_codec: u8,
+    pub flags: CardHeaderFlags,
+    pub manifest_hash: Option<String>,
+    pub manifest_prefix16: Option<String>,
+    pub manifest_alias: Option<u8>,
+    pub header_bytes: usize,
+    pub arith_len: usize,
+    pub text_len: usize,
+    pub raw_len: usize,
+}
+
+impl CardHeaderInfo {
+    pub fn to_json_value(&self) -> Value {
+        let mut fl = Map::new();
+        fl.insert("useView".into(), Value::Bool(self.flags.use_view));
+        fl.insert("useTable".into(), Value::Bool(self.flags.use_table));
+        fl.insert("usePrior".into(), Value::Bool(self.flags.use_prior));
+        fl.insert("useVocabZipf".into(), Value::Bool(self.flags.use_vocab_zipf));
+        let mut m = Map::new();
+        m.insert("magic".into(), Value::String(self.magic.clone()));
+        m.insert("version".into(), Value::Number(self.version.into()));
+        m.insert("frameFlags".into(), Value::Number(self.frame_flags.into()));
+        m.insert("hashMode".into(), Value::Number(self.hash_mode.into()));
+        m.insert("hashModeName".into(), Value::String(self.hash_mode_name.into()));
+        m.insert("payloadCodec".into(), Value::Number(self.payload_codec.into()));
+        m.insert("flags".into(), Value::Object(fl));
+        m.insert("manifestHash".into(), self.manifest_hash.as_ref().map_or(Value::Null, |s| Value::String(s.clone())));
+        m.insert("manifestPrefix16".into(), self.manifest_prefix16.as_ref().map_or(Value::Null, |s| Value::String(s.clone())));
+        m.insert("manifestAlias".into(), self.manifest_alias.map_or(Value::Null, |a| Value::Number(a.into())));
+        m.insert("headerBytes".into(), Value::Number(self.header_bytes.into()));
+        m.insert("arithLen".into(), Value::Number(self.arith_len.into()));
+        m.insert("textLen".into(), Value::Number(self.text_len.into()));
+        m.insert("rawLen".into(), Value::Number(self.raw_len.into()));
+        Value::Object(m)
+    }
+}
+
+/// Inspect the `SH2` card framing header and substream lengths without requiring any packs in the store.
+pub fn inspect_card_header(card: &[u8]) -> Result<CardHeaderInfo> {
+    if card.len() < 6 || &card[..3] != CARD_MAGIC {
+        return Err(Error::Format("bad SH2 magic".into()));
+    }
+    let frame_flags = card[3];
+    let (cfg, payload_codec) = AblationConfig::from_flags(frame_flags);
+    let mut pos = 4usize;
+    let (hash_mode_name, manifest_hash, manifest_prefix16, manifest_alias) = match cfg.hash_mode {
+        HashMode::None0 => {
+            if card.get(pos) != Some(&0) {
+                return Err(Error::Format("bad None0 byte".into()));
+            }
+            pos += 1;
+            ("none0", None, None, None)
+        }
+        HashMode::Alias1 => {
+            let a = *card.get(pos).ok_or_else(|| Error::Format("EOF alias".into()))?;
+            pos += 1;
+            ("alias1", None, None, Some(a))
+        }
+        HashMode::Prefix16 => {
+            if pos + 16 > card.len() {
+                return Err(Error::Format("EOF prefix16".into()));
+            }
+            let h = hex_encode(&card[pos..pos + 16]);
+            pos += 16;
+            ("prefix16", None, Some(h), None)
+        }
+        HashMode::Full32 => {
+            if pos + 32 > card.len() {
+                return Err(Error::Format("EOF hash32".into()));
+            }
+            let h = hex_encode(&card[pos..pos + 32]);
+            pos += 32;
+            ("full32", Some(h), None, None)
+        }
+    };
+    let header_bytes = pos;
+    let read_len = |p: &mut usize| -> Result<usize> {
+        let l = read_uvarint(card, p)? as usize;
+        if *p + l > card.len() {
+            return Err(Error::Format("truncated substream".into()));
+        }
+        *p += l;
+        Ok(l)
+    };
+    let arith_len = read_len(&mut pos)?;
+    let text_len = read_len(&mut pos)?;
+    let raw_len = read_len(&mut pos)?;
+    Ok(CardHeaderInfo {
+        magic: "SH2".into(),
+        version: 1,
+        frame_flags,
+        hash_mode: cfg.hash_mode as u8,
+        hash_mode_name,
+        payload_codec,
+        flags: CardHeaderFlags {
+            use_view: cfg.use_view,
+            use_table: cfg.use_table,
+            use_prior: cfg.use_prior,
+            use_vocab_zipf: cfg.use_vocab_zipf,
+        },
+        manifest_hash,
+        manifest_prefix16,
+        manifest_alias,
+        header_bytes,
+        arith_len,
+        text_len,
+        raw_len,
+    })
 }
 
 #[derive(Clone, Debug, Default)]
@@ -334,6 +465,7 @@ struct State<'a> {
     last_day: i32,
     cal: CalSharedState,
     mcol_hist: Vec<Vec<i64>>,
+    sampled_hist: Vec<(u8, Vec<i64>)>,
     arr_len1_m: BTreeMap<u64, BitModel>,
     boilerplate_m: BTreeMap<u64, BitModel>,
     recent_sys: Vec<usize>,
@@ -360,6 +492,7 @@ impl<'a> State<'a> {
             seen_texts: Vec::new(), text_repeat_hit: BitModel::from_p0(48000, 32),
             raw_items, raw_pos: 0, bundle_refs: Vec::new(),
             last_ref: None, last_day: 19723, cal: CalSharedState::new(), mcol_hist: Vec::new(),
+            sampled_hist: Vec::new(),
             arr_len1_m: BTreeMap::new(), boilerplate_m: BTreeMap::new(),
             recent_sys: Vec::new(), recent_sys_hit: BitModel::from_p0(8000, 32),
             recent_codes: BTreeMap::new(), recent_code_hit: BitModel::from_p0(24000, 32),
@@ -1447,6 +1580,15 @@ impl<'a> State<'a> {
                     handled = true;
                 }
             }
+            // Sequential prefix+int+suffix string/id/uri column fast-path (e.g. "g-0".."g-4018", "obs-001".."obs-500")
+            if !handled && !elem.is_array() && np >= 4 {
+                if let Some(tn) = utype {
+                    let pk = self.resolved.schema.prim_kind(tn);
+                    if matches!(pk, PrimKind::Id | PrimKind::String | PrimKind::Uri) && path != "SampledData.data" {
+                        handled = self.try_code_seq_str_col(w, &mut vals);
+                    }
+                }
+            }
             // General non-array complex column recursion (skip Coding & TableRule types!)
             if !handled && !elem.is_array() && np >= 4 {
                 if let Some((tn, sub_tidx)) = col_complex_target {
@@ -1523,29 +1665,159 @@ impl<'a> State<'a> {
     fn try_code_cal_col(&mut self, w: &mut Wire<'_, '_>, vals: &mut [Value], tname: &str, ckey: Option<&str>) -> Option<Vec<i32>> {
         let cg = self.resolved.prior.calendar_grid.as_ref();
         let mut parsed: Vec<ParsedIsoDate> = Vec::new();
-        let ok_in = if w.is_enc() && self.cfg.use_prior && cg.is_some_and(|c| c.enabled) {
-            let max_s = cg.map_or(3650, |c| c.max_span_days as i32);
-            if let Some(ps) = vals.iter().map(|v| v.as_str().and_then(parse_iso_date)).collect::<Option<Vec<_>>>() {
-                let ok = ps.windows(2).all(|x| x[1].day_ord >= x[0].day_ord) && (ps.last().unwrap().day_ord - ps[0].day_ord) <= max_s;
-                if ok { parsed = ps; true } else { false }
-            } else { false }
-        } else { false };
-        if !w.bit(ok_in, 32768) { return None; }
         let cprior = ckey.and_then(|k| cg.and_then(|c| c.cohort_priors.get(k)))
             .or_else(|| cg.and_then(|c| c.cohort_priors.get(tname)))
             .cloned();
         let cond = cprior.as_ref().and_then(|p| p.cond_on_cohort.as_ref())
             .and_then(|k| self.cal.active_by_key.get(k)).cloned();
+        // mode_in: 0 = fallback, 1 = calendar_grid, 2 = timestamp_series
+        #[cfg(feature = "encode")]
+        let mode_in: u8 = if w.is_enc() {
+            if let Some(ps) = vals.iter().map(|v| v.as_str().and_then(parse_iso_date)).collect::<Option<Vec<_>>>() {
+                let max_s = cg.map_or(3650, |c| c.max_span_days as i32);
+                let can_grid = self.cfg.use_prior && cg.is_some_and(|c| c.enabled)
+                    && ps.windows(2).all(|x| x[1].day_ord >= x[0].day_ord)
+                    && (ps.last().unwrap().day_ord - ps[0].day_ord) <= max_s;
+                let can_ts = ps.iter().all(|p| p.has_time && p.has_sec == ps[0].has_sec && p.frac.is_empty());
+                let m = match (can_grid, can_ts) {
+                    (true, true) => {
+                        let mut e_ts = RangeEncoder::new();
+                        let mut im_ts = self.im.clone();
+                        let mut cal_ts = self.cal.clone();
+                        let mut p_ts = ps.clone();
+                        let mut t_ts = 0usize;
+                        code_timestamp_series(&mut Wire::Enc(&mut e_ts), &mut im_ts, &mut p_ts, vals.len(), &mut cal_ts, |_, s| t_ts += s.len() + 1);
+                        let c_ts = e_ts.finish().len() + t_ts;
+
+                        let mut e_cg = RangeEncoder::new();
+                        let mut im_cg = self.im.clone();
+                        let mut cal_cg = self.cal.clone();
+                        let mut p_cg = ps.clone();
+                        let mut t_cg = 0usize;
+                        code_calendar_grid(&mut Wire::Enc(&mut e_cg), &mut im_cg, &mut p_cg, vals.len(), cprior.as_ref(), cond.as_ref(), &mut cal_cg, |_, s| t_cg += s.len() + 1);
+                        let c_cg = e_cg.finish().len() + t_cg;
+                        if c_ts < c_cg { 2 } else { 1 }
+                    }
+                    (true, false) => 1,
+                    (false, true) => 2,
+                    (false, false) => 0,
+                };
+                if m != 0 { parsed = ps; }
+                m
+            } else { 0 }
+        } else { 0 };
+        #[cfg(not(feature = "encode"))]
+        let mode_in: u8 = 0;
+
+        if !w.bit(mode_in != 0, 32768) { return None; }
+        let use_ts = w.bit(mode_in == 2, 48000);
         let (text_pool, text_pos) = (&mut self.text_pool, &mut self.text_pos);
-        let (d_min, active) = code_calendar_grid(w, &mut self.im, &mut parsed, vals.len(), cprior.as_ref(), cond.as_ref(), &mut self.cal, |w, s| {
-            if w.is_enc() { text_pool.push(s.clone()); } else { *s = text_pool.get(*text_pos).cloned().unwrap_or_default(); *text_pos += 1; }
-        });
+        let (d_min, active) = if use_ts {
+            code_timestamp_series(w, &mut self.im, &mut parsed, vals.len(), &mut self.cal, |w, s| {
+                if w.is_enc() { text_pool.push(s.clone()); } else { *s = text_pool.get(*text_pos).cloned().unwrap_or_default(); *text_pos += 1; }
+            })
+        } else {
+            code_calendar_grid(w, &mut self.im, &mut parsed, vals.len(), cprior.as_ref(), cond.as_ref(), &mut self.cal, |w, s| {
+                if w.is_enc() { text_pool.push(s.clone()); } else { *s = text_pool.get(*text_pos).cloned().unwrap_or_default(); *text_pos += 1; }
+            })
+        };
         if self.cal.base_day.is_none() && vals.len() >= 4 { self.cal.base_day = Some(d_min); }
         let store_key = ckey.filter(|k| !k.is_empty()).unwrap_or(tname);
-        self.cal.active_by_key.insert(store_key.to_owned(), (d_min, active));
+        if !active.is_empty() {
+            self.cal.active_by_key.insert(store_key.to_owned(), (d_min, active));
+        }
         let day_ords: Vec<i32> = parsed.iter().map(|p| p.day_ord).collect();
         if !w.is_enc() { for (slot, d) in vals.iter_mut().zip(&parsed) { *slot = Value::String(format_iso_date(d)); } }
         Some(day_ords)
+    }
+
+    fn try_code_seq_str_col(&mut self, w: &mut Wire<'_, '_>, vals: &mut [Value]) -> bool {
+        let mut pfx = String::new();
+        let mut sfx = String::new();
+        let mut pad = 0usize;
+        let mut nums: Vec<i64> = Vec::new();
+        #[cfg(feature = "encode")]
+        let ok_in = if w.is_enc() {
+            parse_seq_str_col(vals).map(|(p, s, pd, ns)| {
+                pfx = p; sfx = s; pad = pd; nums = ns;
+                true
+            }).unwrap_or(false)
+        } else { false };
+        #[cfg(not(feature = "encode"))]
+        let ok_in = false;
+        if !w.bit(ok_in, 48000) { return false; }
+        self.code_text(w, &mut pfx);
+        self.code_text(w, &mut sfx);
+        pad = w.uniform(pad as u32, 19) as usize;
+        let np = vals.len();
+        code_int_series(w, &mut self.im, &mut nums, np, &[], &[]);
+        if !w.is_enc() {
+            for (slot, &num) in vals.iter_mut().zip(&nums) {
+                let s = if pad == 0 {
+                    format!("{pfx}{num}{sfx}")
+                } else {
+                    format!("{pfx}{num:0pad$}{sfx}")
+                };
+                *slot = Value::String(s);
+            }
+        }
+        true
+    }
+
+    fn try_code_sampled_data(&mut self, w: &mut Wire<'_, '_>, s: &mut String) -> bool {
+        let mut n = 0usize;
+        let mut fmt_mode = 0u32;
+        let mut max_sc = 0u8;
+        let mut specials: Vec<(usize, u8)> = Vec::new();
+        let mut svec: Vec<i64> = Vec::new();
+        #[cfg(feature = "encode")]
+        let ok_in = if w.is_enc() {
+            parse_sampled_data(s).map(|(cnt, fm, ms, sp, sv)| {
+                n = cnt; fmt_mode = fm; max_sc = ms; specials = sp; svec = sv;
+                true
+            }).unwrap_or(false)
+        } else { false };
+        #[cfg(not(feature = "encode"))]
+        let ok_in = false;
+        if !w.bit(ok_in, 16000) { return false; }
+        n = w.u64(&mut self.im, n as u64, 0) as usize;
+        fmt_mode = w.uniform(fmt_mode, 3);
+        max_sc = if fmt_mode > 0 { w.uniform(max_sc.saturating_sub(1) as u32, 4) as u8 + 1 } else { 0 };
+        let has_spec = w.bit(!specials.is_empty(), 62000);
+        if has_spec {
+            let ns = w.u64(&mut self.im, specials.len() as u64, 0) as usize;
+            if !w.is_enc() { specials.clear(); specials.reserve(ns); }
+            let mut prev_pos = 0usize;
+            for i in 0..ns {
+                let delta = w.u64(&mut self.im, if w.is_enc() { (specials[i].0 - prev_pos) as u64 } else { 0 }, 0) as usize;
+                let pos = prev_pos + delta;
+                let kind = w.uniform(if w.is_enc() { specials[i].1 as u32 } else { 0 }, 3) as u8;
+                if !w.is_enc() { specials.push((pos, kind)); }
+                prev_pos = pos + 1;
+            }
+        }
+        let num_len = n.saturating_sub(specials.len());
+        let scaled_sibs: Vec<Vec<i64>> = self.sampled_hist.iter()
+            .filter(|(sc, v)| v.len() == num_len && *sc <= max_sc)
+            .map(|(sc, v)| {
+                if *sc == max_sc {
+                    v.clone()
+                } else {
+                    let mul = 10i64.pow((max_sc - *sc) as u32);
+                    v.iter().map(|&x| x.saturating_mul(mul)).collect()
+                }
+            })
+            .collect();
+        let sibs: Vec<&[i64]> = scaled_sibs.iter().map(Vec::as_slice).collect();
+        let specs = if self.cfg.use_prior { self.resolved.prior.series_predictors.as_slice() } else { &[] };
+        code_int_series(w, &mut self.im, &mut svec, num_len, specs, &sibs);
+        if !w.is_enc() {
+            *s = format_sampled_data(n, fmt_mode, max_sc, &specials, &svec);
+        }
+        if self.sampled_hist.len() < 32 {
+            self.sampled_hist.push((max_sc, svec));
+        }
+        true
     }
 
     fn try_code_qty_col(&mut self, w: &mut Wire<'_, '_>, vals: &mut [Value]) -> Result<bool> {
@@ -1840,6 +2112,10 @@ impl<'a> State<'a> {
                             if !w.is_enc() { *val = Value::String(self.bundle_refs.get(idx).cloned().unwrap_or_default()); }
                             return Ok(());
                         }
+                    }
+                    if path == "SampledData.data" && self.try_code_sampled_data(w, &mut s) {
+                        if !w.is_enc() { *val = Value::String(s); }
+                        return Ok(());
                     }
                     self.code_text(w, &mut s);
                     if !w.is_enc() { *val = Value::String(s); }
@@ -2227,6 +2503,148 @@ fn parse_num(v: &Value) -> Option<(i64, u8, bool)> {
 fn fmt_num(mant: i64, scale: u8, is_f: bool) -> Value {
     if !is_f && scale == 0 { return Value::Number(mant.into()); }
     Number::from_f64(mant as f64 / 10f64.powi(scale as i32)).map(Value::Number).unwrap_or_else(|| Value::Number(0.into()))
+}
+
+#[cfg(feature = "encode")]
+fn parse_seq_str_col(vals: &[Value]) -> Option<(String, String, usize, Vec<i64>)> {
+    let strs: Vec<&str> = vals.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?;
+    if strs.len() < 4 { return None; }
+    let b0 = strs[0].as_bytes();
+    let mut pfx_len = b0.len();
+    for s in &strs[1..] {
+        let sb = s.as_bytes();
+        let lim = pfx_len.min(sb.len());
+        let mut i = 0;
+        while i < lim && b0[i] == sb[i] { i += 1; }
+        pfx_len = i;
+    }
+    while pfx_len > 0 && b0[pfx_len - 1].is_ascii_digit() { pfx_len -= 1; }
+    while pfx_len > 0 && !strs[0].is_char_boundary(pfx_len) { pfx_len -= 1; }
+
+    let min_rem = strs.iter().map(|s| s.len() - pfx_len).min().unwrap_or(0);
+    let mut sfx_len = min_rem;
+    for s in &strs[1..] {
+        let sb = s.as_bytes();
+        let lim = sfx_len.min(sb.len() - pfx_len);
+        let mut i = 0;
+        while i < lim && b0[b0.len() - 1 - i] == sb[sb.len() - 1 - i] { i += 1; }
+        sfx_len = i;
+    }
+    while sfx_len > 0 && b0[b0.len() - sfx_len].is_ascii_digit() { sfx_len -= 1; }
+    while sfx_len > 0 && !strs[0].is_char_boundary(strs[0].len() - sfx_len) { sfx_len -= 1; }
+
+    let pfx = &strs[0][..pfx_len];
+    let sfx = &strs[0][strs[0].len() - sfx_len..];
+    let mut nums = Vec::with_capacity(strs.len());
+    let mut any_leading_zero = false;
+    let first_mid_len = strs[0].len().checked_sub(pfx_len + sfx_len)?;
+    let mut all_same_len = true;
+    for s in &strs {
+        let end = s.len().checked_sub(sfx_len)?;
+        if end <= pfx_len { return None; }
+        let mid = &s[pfx_len..end];
+        if mid.len() > 18 || !mid.bytes().all(|c| c.is_ascii_digit()) { return None; }
+        if mid.len() != first_mid_len { all_same_len = false; }
+        if mid.len() > 1 && mid.starts_with('0') { any_leading_zero = true; }
+        let n: i64 = mid.parse().ok()?;
+        nums.push(n);
+    }
+    let pad = if any_leading_zero {
+        if all_same_len && (1..=18).contains(&first_mid_len) { first_mid_len } else { return None }
+    } else { 0 };
+    // Verify 100% lossless reconstruction
+    for (s, &num) in strs.iter().zip(&nums) {
+        let rebuilt = if pad == 0 { format!("{pfx}{num}{sfx}") } else { format!("{pfx}{num:0pad$}{sfx}") };
+        if rebuilt != *s { return None; }
+    }
+    Some((pfx.to_owned(), sfx.to_owned(), pad, nums))
+}
+
+#[cfg(feature = "encode")]
+fn parse_sd_token(tok: &str) -> Option<(i64, u8)> {
+    if tok.is_empty() || tok.starts_with('+') { return None; }
+    if let Some((w, f)) = tok.split_once('.') {
+        if w.is_empty() || f.is_empty() || f.len() > 4 || !f.bytes().all(|c| c.is_ascii_digit()) { return None; }
+        let (neg, wdigits) = if let Some(rest) = w.strip_prefix('-') { (true, rest) } else { (false, w) };
+        if wdigits.is_empty() || !wdigits.bytes().all(|c| c.is_ascii_digit()) { return None; }
+        let wp: i64 = wdigits.parse().ok()?;
+        let fp: i64 = f.parse().ok()?;
+        let p10 = 10i64.pow(f.len() as u32);
+        let mag = wp.checked_mul(p10)?.checked_add(fp)?;
+        let val = if neg { mag.checked_neg()? } else { mag };
+        Some((val, f.len() as u8))
+    } else {
+        let (neg, digits) = if let Some(rest) = tok.strip_prefix('-') { (true, rest) } else { (false, tok) };
+        if digits.is_empty() || !digits.bytes().all(|c| c.is_ascii_digit()) { return None; }
+        let mag: i64 = digits.parse().ok()?;
+        let val = if neg { mag.checked_neg()? } else { mag };
+        Some((val, 0))
+    }
+}
+
+#[cfg(feature = "encode")]
+fn parse_sampled_data(s: &str) -> Option<(usize, u32, u8, Vec<(usize, u8)>, Vec<i64>)> {
+    if s.len() < 8 { return None; }
+    let toks: Vec<&str> = s.split(' ').collect();
+    if toks.len() < 4 { return None; }
+    let mut specials = Vec::new();
+    let mut raw_nums: Vec<(i64, u8)> = Vec::with_capacity(toks.len());
+    let mut max_sc = 0u8;
+    for (i, &tok) in toks.iter().enumerate() {
+        match tok {
+            "E" => specials.push((i, 0u8)),
+            "L" => specials.push((i, 1u8)),
+            "U" => specials.push((i, 2u8)),
+            _ => {
+                let (m, sc) = parse_sd_token(tok)?;
+                max_sc = max_sc.max(sc);
+                raw_nums.push((m, sc));
+            }
+        }
+    }
+    if raw_nums.len() < 4 { return None; }
+    let mut svec = Vec::with_capacity(raw_nums.len());
+    for &(m, sc) in &raw_nums {
+        let mul = 10i64.pow((max_sc - sc) as u32);
+        svec.push(m.checked_mul(mul)?);
+    }
+    let cand_modes: &[u32] = if max_sc == 0 { &[0] } else { &[1, 2] };
+    for &fm in cand_modes {
+        if format_sampled_data(toks.len(), fm, max_sc, &specials, &svec) == s {
+            return Some((toks.len(), fm, max_sc, specials, svec));
+        }
+    }
+    None
+}
+
+fn format_sampled_data(n: usize, fmt_mode: u32, max_sc: u8, specials: &[(usize, u8)], svec: &[i64]) -> String {
+    use std::fmt::Write;
+    let mut out = String::with_capacity(n * 4);
+    let mut si = 0usize;
+    let mut ni = 0usize;
+    let p10 = 10u64.pow(max_sc as u32);
+    for i in 0..n {
+        if i > 0 { out.push(' '); }
+        if si < specials.len() && specials[si].0 == i {
+            out.push(match specials[si].1 { 0 => 'E', 1 => 'L', _ => 'U' });
+            si += 1;
+        } else {
+            let sv = svec.get(ni).copied().unwrap_or(0);
+            ni += 1;
+            if fmt_mode == 0 || max_sc == 0 {
+                let _ = write!(&mut out, "{sv}");
+            } else {
+                let abs = sv.unsigned_abs();
+                if sv < 0 { out.push('-'); }
+                let _ = write!(&mut out, "{}.{:0w$}", abs / p10, abs % p10, w = max_sc as usize);
+                if fmt_mode == 2 {
+                    while out.ends_with('0') { out.pop(); }
+                    if out.ends_with('.') { out.pop(); }
+                }
+            }
+        }
+    }
+    out
 }
 
 #[cfg(feature = "encode")]

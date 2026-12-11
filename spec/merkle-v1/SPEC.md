@@ -205,8 +205,24 @@ Note: `sText` and `sRaw` are compressed using Brotli (window `lgwin <= 21`, qual
 Note: Within `sArith`, columnar FHIR encoding applies purely schema-driven, domain-agnostic fast-paths:
 - **Canonical Order Elision (`order_mode` 1..6)**: When `n >= 4`, `url_mode <= 1`, no entry extras exist, and all resources have known schema `resourceType`s, the encoder tests 6 deterministic cohort/date sort orders (1=contiguous cohorts, 2=profile cohort-major, 3=profile date-major, 4=profile timestamp-major, 5=generic date-major, 6=generic timestamp-major) with topological same-day subgroup ordering and emits `order_mode` iff exact `canon_eq` holds across all entries, eliding per-entry `rt_m[0..N]` and `assign[0..M]`.
 - **Boilerplate Elision & Primitive Extensions**: Types containing `ELEM_FLAG_IS_BOILERPLATE` elements emit a single adaptive `has_boilerplate` bit; FHIR primitive extensions (`_<elem>` objects) are coded via schema `Extension` in `sArith` rather than `sRaw`.
-- **String & Reference Folding**: `code_text` encodes `urn:uuid:` strings as 16 raw bytes and maintains a 128-entry MTF deduplication cache seeded with decoded `Coding.display` strings (`<= 64 B`); `Reference[]` arrays (`n >= 2`) use a contiguous-run / delta-index fast-path, and `Reference.reference` folds index `0`, `last_ref`, and `last_ref + 1`.
+- **String & Reference Folding**: `code_text` encodes `urn:uuid:` strings as 16 raw bytes and maintains a 128-entry MTF deduplication cache seeded with decoded `Coding.display` strings (`<= 64 B`); `Reference[]` arrays (`n >= 2`) use a contiguous-run / delta-index fast-path, and `Reference.reference` folds index `0`, `last_ref`, and `last_ref + 1`. Non-array `id`/`string`/`uri` columns (`np >= 4`) sharing a common prefix and suffix around ASCII integers (e.g. `"g-0".."g-4018"` or zero-padded `"obs-0001".."obs-0500"`) encode prefix, suffix, pad width, and integer sequence via `code_int_series` after verifying exact lossless string reconstruction.
 - **Column Dictionary & 1st-Order Markov**: Repeated-value columns (`2..=32` distinct values across `np >= 4`) use a dry-run-gated 1st-order Markov `AdaptiveModel[k]` (when `k <= 8, np >= 16`) or 0th-order `AdaptiveModel(k)`. Quantity columns (`try_code_qty_col`) emit a 2-bit `fmt_mode` (`all_same`, `canonical_minimal`, `canonical_float`, `per_row`).
+- **`SampledData.data` Numeric Series**: Space-delimited `SampledData.data` strings (`>= 4` numeric tokens, optional FHIR `"E"`/`"L"`/`"U"` special tokens, integer or up to 4-decimal-place fixed/minimal formatting, verified 100% lossless string equality on encode) encode token count, formatting mode, optional delta-coded special token positions, and scaled numeric values via `code_int_series` with `prior.series_predictors` (`McolLinear` cross-channel prediction over previously coded equal-length `SampledData.data` series).
+
+### 4.1 Dual-Build WASM Export ABI
+
+`shc2-merkle` compiles to two `wasm32-unknown-unknown` artifacts sharing one result-buffer convention (`rc >= 0` writes `rc` output bytes readable at `(shc2_result_ptr(), shc2_result_len())`; `rc < 0` writes a UTF-8 error diagnostic):
+
+- **Decoder-Only (`--no-default-features --features wasm`, `shc2-merkle-decode.wasm`)**:
+  - `alloc(len) -> *mut u8`, `dealloc(ptr, len)`, `shc2_result_ptr() -> *const u8`, `shc2_result_len() -> usize`
+  - `shc2_put_object(ptr, len) -> i32`: validates `MKV1` envelope, computes `SHA-256`, stores in persistent in-WASM `MerkleEngine.store`, returns 64-byte lowercase hex SHA-256.
+  - `shc2_has_object(hash_hex_ptr, hash_hex_len) -> i32`: `1` if cached, `0` if absent.
+  - `shc2_register_alias(alias, hash_hex_ptr, hash_hex_len) -> i32`, `shc2_set_a0_baseline(hash_hex_ptr, hash_hex_len) -> i32`.
+  - `shc2_inspect_header(card_ptr, card_len) -> i32`: parses the `SH2` header without needing packs, returning JSON (`magic`, `version`, `frameFlags`, `hashMode`, `hashModeName`, `payloadCodec`, `flags`, `manifestHash`, `manifestPrefix16`, `manifestAlias`, `headerBytes`, `arithLen`, `textLen`, `rawLen`).
+  - `shc2_inspect_manifest(ptr, len) -> i32`: validates `MKV1` (`kind=1`), decompresses Brotli if `encoding=1`, decodes canonical CBOR `ManifestObj`, returning JSON (`id`, `schema`, `dict`, `vocab`, `prior`, `table`, `view`).
+  - `shc2_decode(card_ptr, card_len) -> i32`: decodes `SH2` card bytes via cached resolved manifest, returning UTF-8 JSON.
+- **Full Encode+Decode (`--no-default-features --features wasm,encode`, `shc2-merkle-encode.wasm`)**:
+  - All decoder-only exports PLUS `shc2_encode(json_ptr, json_len, manifest_hex_ptr, manifest_hex_len, flags) -> i32` and `shc2_prepare(json_ptr, json_len, policy_ptr, policy_len) -> i32`.
 
 ---
 
@@ -266,9 +282,11 @@ All numeric sequences emit residuals into `range.rs` (`IntModel` or tight bounde
    - `4 = ModalStride`: `pred = v[i-1] + modal_delta`
    - `5 = McolLinear`: linear combination of previously encoded sibling columns defined by `prior.series_predictors`
    - `6 = EmaQ8`: mean-reverting Q8 exponential moving average (`pred = (ema_q8 + 128) >> 8`, `ema_q8 += ((val << 8) - ema_q8) >> 2`)
-   - Residuals after `v[0]` use a tight `[lo..=hi]` `AdaptiveModel(span)` when `hi - lo <= 30`, else a dry-run exact byte-cost gate between escape-enabled `AdaptiveModel(32)` (`-15..=15` + escape to local `IntModel`) vs local `IntModel`.
-2. **Calendar-Grid Sparse-Date Bitmaps**:
-   - Dry-run exact byte-cost gate selects between KT active-day bitmap vs monotonic day-delta coding (`code_cal_days_deltas`) relative to shared `CalSharedState.base_day`.
+   - Residuals after `v[0]` use a tight `[lo..=hi]` `AdaptiveModel(span)` when `hi - lo <= 30`, else a dry-run exact byte-cost gate between escape-enabled `AdaptiveModel(32)` (`-15..=15` + escape to local `IntModel`, using 3 deterministic volatility contexts `|prev_r| == 0`, `1..=3`, `>= 4` when `len >= 64` and 1 context when `len < 64`) vs local `IntModel`. For `len >= 32`, the encoder ranks candidate predictors by heuristic cost and selects the exact-byte minimum among the top 3.
+2. **Timestamp Series & Calendar-Grid Sparse-Date Bitmaps**:
+   - Date/time columns (`np >= 4`) select via a 1-bit `use_ts` flag between **Regular Timestamp Series (`code_timestamp_series`)** and **Calendar-Grid (`code_calendar_grid`)** (dry-run exact byte-cost gated when both apply).
+   - **Regular Timestamp Series (`code_timestamp_series`)**: For uniform-precision timestamps (`all(has_time)`, uniform `has_sec`, no fractional seconds), packs timestamps into minute (`day_ord * 1440 + minute_of_day`, when `!has_sec || all_sec_zero`) or second (`day_ord * 86400 + minute_of_day * 60 + sec`) epoch counts, codes via `code_int_series` (`ModalStride` collapses regular 1-min / 5-min / 15-min series to near-zero bits/sample), and folds timezone with a 1-bit `all_same_tz` flag (falling back to sticky `CalSharedState` DST/MTF TZ).
+   - **Calendar-Grid (`code_calendar_grid`)**: Dry-run exact byte-cost gate selects between KT active-day bitmap vs monotonic day-delta coding (`code_cal_days_deltas`) relative to shared `CalSharedState.base_day`.
    - Active-day bitmap supports a generic disjoint-cohort skip (referencing any earlier disjoint cohort in `CalSharedState.active_history`) and 8-context KT `(cond_hit, lag_hit, prev_day)` seeded from `prior.calendar_grid` (starting `cond_hit = true` contexts neutral `[2, 2]` when conditioned).
    - Multi-entry days code `extra_count` via 1-bit `all_same_extra`, compact `AdaptiveModel(max_ex + 1)` (`max_ex <= 15`), or `IntModel`.
    - Time-of-day predicts from cross-cohort `CalSharedState.day_refs[day_ord]` exact-minute hits or near-reference (`<= 30 min`) residual first, then per-slot circular-EMA (`wrap_delta_1440`, guarded against `|delta| > 180` outliers) into a dedicated `tod_im: IntModel`, with `all_sec_zero` / `all_has_sec` / `sec_zero_m` fast-paths and sticky cross-cohort DST timezone + 16-entry `CalSharedState.seen_tz` MTF cache.
@@ -320,3 +338,20 @@ Concrete domain plug-ins (all zero-engine-change, zero expression language):
    Responses are immutable (`Cache-Control: public, max-age=31536000, immutable`) and verified locally via `SHA-256(bytes) == <sha256>`.
 2. **Federated & Central Best-Effort Mirrors**: Because every object is self-verifying by SHA-256, wallets and verifiers can fetch from any mirror, CDN, IPFS gateway, or local peer cache without trusting the transport host.
 3. **Append-Only Vocab Upgrades**: When a terminology releases a new version (e.g. SNOMED 2027), publishers emit a small **delta `vocab` object** containing only newly added concepts and a new `manifest` appending that delta hash to `vocab`. Old cards keep referencing the old manifest SHA-256 and decode identically forever; new cards inherit all base segments plus the small delta with zero re-download of unchanged megabyte packs.
+
+---
+
+## 8. Optional Issuer-Side Preparation (`prepare()`) & Thinning Architecture
+
+The `shc2-merkle` wire format and decoder are **strictly verbatim-lossless**: every byte of an encoded FHIR Bundle round-trips identically with zero silent coercion. When an issuer wants to further reduce card bytes (or fit a strict QR version budget), **optional, explicit issuer-side preparation and thinning** happen *before* `encode_card`:
+
+1. **Deterministic Structural Preparation (`prepare(bundle, PreparePolicy)`, gated behind `encode`)**:
+   - Decoder-only builds (`--no-default-features --features wasm`) exclude `prepare.rs` completely (`0 B` decoder overhead).
+   - Operates on either a bare FHIR `Bundle` or an SHC2 `{"bundle": ..., "shlink"?: ...}` envelope, with policy fields:
+     - `refs`: `"preserve"` (no-op) | `"resourceIndex"` (rewrites internal `urn:uuid:*`, `http(s)://.../Type/id`, and `Type/id` `Reference.reference` values to `resource:0`..`resource:N-1` and drops rewritten `entry.fullUrl` fields; external and `#contained` references are untouched).
+     - `stripIds: bool` (strips `resource.id` on entries unless `resourceType` is listed in `keepIdsFor`; when `refs == "preserve"`, IDs still referenced via `Type/id` are automatically preserved to guarantee reference integrity).
+     - `keepIdsFor: string[]` (explicit `resourceType` allowlist whose `resource.id` is retained).
+     - `stripEmptyMeta: bool` (removes empty `meta: {}` objects).
+     - `stripGeneratedNarratives: bool` (removes `resource.text` strictly when `text.status == "generated"`, preserving `"additional"` and `"extensions"` narratives).
+   - **Invariants**: `prepare()` is strictly **idempotent** (`prepare(prepare(b, p), p) == prepare(b, p)`) and **reference-integrity preserving**.
+2. **Use-Case Budget Thinning**: Higher-level issuer hosts (e.g., `src/budget.ts` / `src/from-bundle.ts`) may run `prepare()` and optional domain-aware thinning steps before calling `encode_card`, returning a transparent thinning report to the issuer showing exactly what was rewritten or omitted while `shc2-merkle` encodes the resulting bundle 100% losslessly.

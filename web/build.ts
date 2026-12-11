@@ -22,6 +22,7 @@ import { encodeCodec, hex, sha256 } from "../src/host.ts";
 import { bytesToDigits } from "../src/transport.ts";
 import { CYCLE_LOG_META, loadCodecManifest, REPO_ROOT } from "../tools/codec-catalog.ts";
 import { generateSiteData } from "../tools/gen-site-data.ts";
+import { locateMerkleWasms } from "./site/merkle-packs.ts";
 import { buildPages } from "./pages/static/BuildPages.tsx";
 import {
   codecsDirectoryPage,
@@ -61,18 +62,28 @@ const publishOptionalCodecFiles = (name: string) => {
 
 /* ---- 1. Shared pure data generation (runs once) ---- */
 const siteData = await generateSiteData();
-const { extensions, demoIssuer: demo, fhirGenericMeasured, cycleLogWasm, cycleLogSha256Bytes, cycleLogSha256Hex } =
-  siteData;
+const {
+  extensions,
+  demoIssuer: demo,
+  fhirGenericMeasured,
+  cycleLogWasm,
+  cycleLogSha256Bytes,
+  cycleLogSha256Hex,
+  merkleBenchmarks,
+  packCatalog,
+  packsDir,
+} = siteData;
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, ".nojekyll"), "");
 writeFileSync(join(OUT, "CNAME"), "lab.smarthealth.cards\n");
 
-/* ---- 2. Idiomatic Bun HTML entrypoint builds for all 5 React + Zustand interactive apps ---- */
+/* ---- 2. Idiomatic Bun HTML entrypoint builds for all 6 React + Zustand interactive apps ---- */
 const INTERACTIVE_APPS: readonly { entry: string; outSubdir: string }[] = [
   { entry: "web/pages/compose/index.html", outSubdir: "compose" },
   { entry: "web/pages/view/index.html", outSubdir: "view" },
+  { entry: "web/pages/packs/index.html", outSubdir: "packs" },
   { entry: "web/pages/explain/index.html", outSubdir: "codecs/cycle-log/explain" },
   { entry: "web/pages/lab/index.html", outSubdir: "codecs/cycle-log/lab" },
   { entry: "web/pages/import/index.html", outSubdir: "codecs/cycle-log/import" },
@@ -88,6 +99,40 @@ for (const app of INTERACTIVE_APPS) {
   });
   if (!built.success) {
     throw new AggregateError(built.logs, `${app.entry} build failed`);
+  }
+}
+
+/* ---- 2b. Static Merkle-v1 MKV1 pack publication (/packs/ & /.well-known/shc2-packs/) + unified WASMs ---- */
+const packObjectsDir = join(packsDir, "objects");
+const packObjectFiles = readdirSync(packObjectsDir)
+  .filter((f) => f.endsWith(".bin"))
+  .sort();
+for (const file of packObjectFiles) {
+  const blob = new Uint8Array(readFileSync(join(packObjectsDir, file)));
+  write(`packs/${file}`, blob);
+  write(`.well-known/shc2-packs/${file}`, blob);
+}
+const catalogJsonText = readFileSync(join(packsDir, "catalog.json"), "utf8");
+write("packs/catalog.json", catalogJsonText);
+write(".well-known/shc2-packs/catalog.json", catalogJsonText);
+
+const merkleWasms = locateMerkleWasms();
+let publishedMerkleWasms = 0;
+for (const [name, srcPath] of [
+  ["shc2-merkle-decode.wasm", merkleWasms.decodeWasmPath],
+  ["shc2-merkle-encode.wasm", merkleWasms.encodeWasmPath],
+] as const) {
+  if (srcPath && existsSync(srcPath)) {
+    const bytes = new Uint8Array(readFileSync(srcPath));
+    write(`wasm/${name}`, bytes);
+    write(`packs/${name}`, bytes);
+    publishedMerkleWasms++;
+    const brPath = `${srcPath}.br`;
+    if (existsSync(brPath)) {
+      const brBytes = new Uint8Array(readFileSync(brPath));
+      write(`wasm/${name}.br`, brBytes);
+      write(`packs/${name}.br`, brBytes);
+    }
   }
 }
 
@@ -421,6 +466,8 @@ write(
       profileSuiteCount: fshProfileCodecs.length,
       fontFiles: fontFileList.length,
       fontBytes,
+      merkleBenchmarks,
+      packCatalog,
     }),
   );
 }
@@ -432,5 +479,5 @@ for (const f of ["index.html", "learn/index.html", "build/index.html", "spec/ind
 }
 
 console.log(
-  `web/build.ts -> web/dist: 5 React+Zustand Bun HTML apps (compose, view, explain, lab, import), home, learn/, build/, spec/, profiles/ (${fshProfileCodecs.length}), evidence/, codecs/ (${published.length + 1 + extensions.length}), ${rendered.length} markdown docs, demo issuer (${demo.cards.length} cards)`,
+  `web/build.ts -> web/dist: 6 React+Zustand Bun HTML apps (compose, view, packs, explain, lab, import), ${packObjectFiles.length} MKV1 blobs (at /packs/ & /.well-known/shc2-packs/), ${publishedMerkleWasms} Merkle WASMs, home, learn/, build/, spec/, profiles/ (${fshProfileCodecs.length}), evidence/, codecs/ (${published.length + 1 + extensions.length}), ${rendered.length} markdown docs, demo issuer (${demo.cards.length} cards)`,
 );

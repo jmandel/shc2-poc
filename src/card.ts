@@ -25,6 +25,27 @@ import { sha256Sync } from "./sha256.ts";
 /** Bytes a card adds at the end as a truncation/corruption check. */
 export const CHECK_BYTES = 2;
 
+/** Registered codec ID for the unified Merkle v1 (`SH2`) codec. */
+export const MERKLE_CODEC_ID = 3;
+
+/** 3-byte ASCII magic (`"SH2"`) introducing a Merkle v1 card payload (`SPEC.md` §4). */
+export const MERKLE_MAGIC = Uint8Array.of(0x53, 0x48, 0x32);
+
+/** Returns `true` when `bytes` begins with the 3-byte `"SH2"` Merkle v1 card magic. */
+export function isMerklePayload(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 5 &&
+    bytes[0] === MERKLE_MAGIC[0] &&
+    bytes[1] === MERKLE_MAGIC[1] &&
+    bytes[2] === MERKLE_MAGIC[2]
+  );
+}
+
+/** Returns `true` when a parsed SHC2 `Card` carries a Merkle v1 (`SH2`) payload. */
+export function isMerkleCard(card: Card): boolean {
+  return ("id" in card.codec && card.codec.id === MERKLE_CODEC_ID) || isMerklePayload(card.input);
+}
+
 /** Reserved codec IDs for future hash-addressed algorithms (SHA-3-256, BLAKE3-256, etc.). */
 export const RESERVED_HASH_CODEC_ID_MIN = 120;
 export const RESERVED_HASH_CODEC_ID_MAX = 127;
@@ -291,6 +312,14 @@ function verifyAndStripCheck(card: Uint8Array): Uint8Array {
 /** Packs an unsigned v0.1 card (`codec_ref || input || check(2 B)`). */
 export function pack(card: Card): Uint8Array {
   return appendCheck(packInnerBody(card));
+}
+
+/** Packs an unsigned SHC2 card carrying a Merkle v1 (`SH2`) payload under codec ID `MERKLE_CODEC_ID` (`3`). */
+export function packMerkleCard(sh2Bytes: Uint8Array): Uint8Array {
+  if (!isMerklePayload(sh2Bytes)) {
+    throw new Error("packMerkleCard requires valid SH2 Merkle card bytes (missing 'SH2' magic)");
+  }
+  return pack({ codec: { id: MERKLE_CODEC_ID }, input: sh2Bytes });
 }
 
 /** Parses an unsigned v0.1 card (`codec_ref || input || check(2 B)`). */

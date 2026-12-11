@@ -86,6 +86,14 @@ export interface DemoCardItem {
   shlPath?: string;
 }
 
+export interface MerkleManifestPin {
+  domain: string;
+  id: string;
+  sha256: string;
+  alias: number | null;
+  overlayBytes: number;
+}
+
 export interface ViewerData {
   samples: CycleLogSampleMeta[];
   codecs: RegisteredCodecPin[];
@@ -100,4 +108,10 @@ export interface ViewerData {
   demoJwks: Jwks;
   demoShlPaths: string[];
   demoCards: DemoCardItem[];
+  merkle?: {
+    a0BaselineHash: string;
+    decodeWasmUrl: string;
+    catalogUrl: string;
+    manifests: MerkleManifestPin[];
+  };
 }
