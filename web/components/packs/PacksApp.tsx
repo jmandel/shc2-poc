@@ -1,9 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import type {
-  ManifestChildRef,
-  PackManifestEntry,
-  PackObjectEntry,
-} from "../../core/packs/types.ts";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import type { ManifestChildRef, PackCatalog, PackManifestEntry, PackObjectEntry } from "../../core/packs/types.ts";
 import { CLINICAL_CODEC_GROUPS } from "../../site/shared/codec-groups.ts";
 import { PAGE_NAMES, qrVersionText } from "../../site/shared/terms.ts";
 import { PIECE_KINDS, pieceKindName } from "../../site/shared/pack-pieces.ts";
@@ -12,7 +8,6 @@ import {
   getSharedObjectsRanked,
   packsStore,
   usePacksStore,
-  type KindFilter,
   type ObjectVerifyState,
 } from "../../stores/packs-store.ts";
 import { SiteLayout } from "../SiteLayout.tsx";
@@ -20,18 +15,15 @@ import { SiteLayout } from "../SiteLayout.tsx";
 const countFmt = new Intl.NumberFormat("en-US");
 
 function fmtBytes(n: number): string {
-  if (n >= 1_048_576) return `${(n / 1_048_576).toFixed(2)} MiB`;
-  if (n >= 10_240) return `${(n / 1024).toFixed(1)} KiB`;
-  if (n >= 1_024) return `${(n / 1024).toFixed(2)} KiB`;
+  if (n >= 1_048_576) return `${(n / 1_048_576).toFixed(1)} MB`;
+  if (n >= 1_024) return `${(n / 1024).toFixed(1)} KiB`;
   return `${countFmt.format(n)} B`;
 }
 
-function fmtBytesDecimal(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
-  if (n >= 10_000) return `${(n / 1_000).toFixed(1)} KB`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(2)} KB`;
-  return `${countFmt.format(n)} B`;
-}
+const BASE = "a0-baseline";
+
+/** The Pack page for a domain; ips-eu is documented on the ips-full page. */
+const packPageHref = (domain: string) => `../../codecs/${domain === "ips-eu" ? "ips-full" : domain}/`;
 
 function CopyHashButton({ sha256 }: { sha256: string }) {
   const [copied, setCopied] = useState(false);
@@ -43,185 +35,183 @@ function CopyHashButton({ sha256 }: { sha256: string }) {
   };
   return (
     <button type="button" className="small" onClick={handleCopy}>
-      {copied ? "✓ Copied" : "Copy SHA-256"}
+      {copied ? "Copied" : "Copy SHA-256"}
     </button>
   );
 }
 
-function VerifyButton({
+/** Fetches a piece and compares its SHA-256 with the one the manifest names. */
+function CheckButton({
   sha256,
   state,
   onVerify,
+  label = "Check",
 }: {
   sha256: string;
   state?: ObjectVerifyState;
   onVerify: (sha256: string) => void;
+  label?: string;
 }) {
-  if (state?.status === "verifying") {
-    return <span className="packs-verify-pill">Verifying…</span>;
-  }
+  if (state?.status === "verifying") return <span className="pi-check">Checking…</span>;
   if (state?.status === "verified") {
     return (
-      <span
-        className="packs-verify-pill is-ok"
-        title={`Verified ${state.computedSha256} (${state.fetchedBytes} B in ${state.elapsedMs} ms)`}
-      >
-        ✓ Verified ({state.elapsedMs} ms)
+      <span className="pi-check is-ok" title={`SHA-256 ${state.computedSha256} · ${state.fetchedBytes} B`}>
+        ✓ matches
       </span>
     );
   }
   if (state?.status === "error") {
     return (
-      <span className="packs-verify-pill is-err" title={state.error}>
-        ✕ {state.error ?? "Verify failed"}
+      <span className="pi-check is-err" title={state.error}>
+        ✕ {state.error ?? "check failed"}
       </span>
     );
   }
   return (
-    <button type="button" className="small" onClick={() => onVerify(sha256)}>
-      Verify integrity
+    <button type="button" className="small" onClick={() => onVerify(sha256)} title="Fetch it and compare its SHA-256">
+      {label}
     </button>
   );
 }
 
-function ObjectDetailsPills({ obj }: { obj: PackObjectEntry }) {
-  const d = obj.details;
-  if (!d) return null;
-  const pills: string[] = [];
-
+/** What is inside a piece, as short phrases. */
+function pieceDetails(obj: PackObjectEntry | undefined): string[] {
+  const d = obj?.details;
+  if (!obj || !d) return [];
+  const out: string[] = [];
+  const n = (x: number) => countFmt.format(x);
   if (obj.kind === "schema") {
-    if (d.fhirVersion) pills.push(`FHIR ${d.fhirVersion}`);
-    if (d.typeCount) pills.push(`${countFmt.format(d.typeCount)} types`);
-    if (d.valueSetCount) pills.push(`${countFmt.format(d.valueSetCount)} ValueSets`);
+    if (d.fhirVersion) out.push(`FHIR ${d.fhirVersion}`);
+    if (d.typeCount) out.push(`${n(d.typeCount)} types`);
+    if (d.valueSetCount) out.push(`${n(d.valueSetCount)} value sets`);
   } else if (obj.kind === "vocab") {
-    if (d.systems && d.systems.length > 0) {
-      for (const sys of d.systems.slice(0, 4)) {
-        const shortUri = sys.uri.replace(/^https?:\/\//, "");
-        const ver = sys.releaseVersion ? ` v${sys.releaseVersion}` : "";
-        const ed = sys.edition ? ` [${sys.edition}]` : "";
-        pills.push(`${shortUri}${ver}${ed} (${countFmt.format(sys.count)} concepts)`);
-      }
-      if (d.systems.length > 4) pills.push(`+${d.systems.length - 4} more CodeSystems`);
+    const systems = d.systems ?? [];
+    if (systems.length > 3) {
+      out.push(`${n(systems.length)} code systems`);
+    } else {
+      for (const sys of systems) out.push(`${sys.uri.replace(/^https?:\/\//, "")} (${n(sys.count)} codes)`);
     }
-    if (d.exactUriCount) pills.push(`${countFmt.format(d.exactUriCount)} exact URIs`);
-    if (d.hotWeightSystems) pills.push(`${d.hotWeightSystems} Zipf hot-weight maps`);
+    if (d.exactUriCount) out.push(`${n(d.exactUriCount)} URIs`);
   } else if (obj.kind === "prior") {
-    if (d.presencePriorCount) pills.push(`${countFmt.format(d.presencePriorCount)} presence priors`);
-    if (d.enumWeightCount) pills.push(`${countFmt.format(d.enumWeightCount)} enum priors`);
-    if (d.numericHintCount) pills.push(`${countFmt.format(d.numericHintCount)} numeric hints`);
-    if (d.seriesPredictorCount) pills.push(`${d.seriesPredictorCount} linear predictors`);
-    if (d.neighborPredictorCount) pills.push(`${d.neighborPredictorCount} spatial predictors`);
-    if (d.hasCalendarGrid) pills.push("CalendarGridPrior");
-    if (d.hotOrdinalSystems) pills.push(`${d.hotOrdinalSystems} hot-ordinal maps`);
-    if (d.textDictChunkCount) pills.push(`${d.textDictChunkCount} dict chunks`);
+    if (d.presencePriorCount) out.push(`${n(d.presencePriorCount)} presence priors`);
+    if (d.enumWeightCount) out.push(`${n(d.enumWeightCount)} enum priors`);
+    if (d.numericHintCount) out.push(`${n(d.numericHintCount)} numeric hints`);
+    if (d.seriesPredictorCount) out.push(`${d.seriesPredictorCount} series predictors`);
+    if (d.neighborPredictorCount) out.push(`${d.neighborPredictorCount} spatial predictors`);
+    if (d.hasCalendarGrid) out.push("calendar grid");
   } else if (obj.kind === "table") {
-    if (d.tableNames?.length) pills.push(`tables: ${d.tableNames.slice(0, 4).join(", ")}${d.tableNames.length > 4 ? "…" : ""}`);
-    if (d.tableRowCount) pills.push(`${countFmt.format(d.tableRowCount)} rows`);
-    if (d.tableRuleCount) pills.push(`${d.tableRuleCount} table rules`);
+    if (d.tableNames?.length) out.push(`${d.tableNames.length} tables`);
+    if (d.tableRowCount) out.push(`${n(d.tableRowCount)} rows`);
+    if (d.tableRuleCount) out.push(`${d.tableRuleCount} rules`);
   } else if (obj.kind === "view") {
-    if (d.profileIds?.length) pills.push(`profiles: ${d.profileIds.join(", ")}`);
-    if (d.indexedTableCount) pills.push(`${d.indexedTableCount} indexed tables`);
-    if (d.resourceRuleCount) pills.push(`${d.resourceRuleCount} resource rules`);
+    if (d.profileIds?.length) out.push(`${d.profileIds.length} ${d.profileIds.length === 1 ? "profile" : "profiles"}`);
+    if (d.resourceRuleCount) out.push(`${d.resourceRuleCount} resource rules`);
+    if (d.indexedTableCount) out.push(`${d.indexedTableCount} indexed tables`);
   } else if (obj.kind === "text_model") {
-    if (d.o1Pairs) pills.push(`${countFmt.format(d.o1Pairs)} O1 transitions`);
-    if (d.o2Contexts) pills.push(`${countFmt.format(d.o2Contexts)} O2 contexts`);
-    if (d.o3Contexts) pills.push(`${countFmt.format(d.o3Contexts)} O3 contexts`);
-    pills.push("public-lexicon PPMD prior");
+    if (d.o3Contexts) out.push(`${n(d.o3Contexts)} three-letter contexts`);
   }
-
-  if (pills.length === 0) return null;
-  return (
-    <div className="packs-meta-pills">
-      {pills.map((p, i) => (
-        <span key={i} className="packs-meta-pill">
-          {p}
-        </span>
-      ))}
-    </div>
-  );
+  return out;
 }
 
-function ChildObjectCard({
+function UsedBy({
   child,
   obj,
-  domainManifestCount,
-  verifyState,
-  onVerify,
-  onSelectManifest,
+  self,
+  packCount,
+  onSelect,
 }: {
   child: ManifestChildRef;
   obj?: PackObjectEntry;
-  domainManifestCount: number;
-  verifyState?: ObjectVerifyState;
-  onVerify: (sha256: string) => void;
-  onSelectManifest: (domain: string) => void;
+  self: string;
+  packCount: number;
+  onSelect: (domain: string) => void;
 }) {
-  const isShared = child.isSharedBase || (obj?.sharedCount ?? child.sharedCount) > 1;
-  const sharedCount = obj?.sharedCount ?? child.sharedCount;
-  const encodingLabel = obj ? (obj.encoding === "brotli" ? "Brotli" : "Raw") : "MKV1";
-  const rawBytes = obj?.rawBytes ?? child.wireBytes;
-
+  const count = obj?.sharedCount ?? child.sharedCount;
+  if (count >= packCount) return <>all {packCount} Packs</>;
+  const others = (obj?.sharedBy ?? []).filter((d) => d !== self);
+  if (others.length === 0) return null;
+  if (others.length > 3) return <>{count} Packs</>;
   return (
-    <article className={`packs-obj-card ${isShared ? "is-shared" : "is-overlay"}`}>
-      <div className="packs-obj-top">
-        <div className="packs-obj-title-wrap">
-          <span className={`packs-kind-badge kind-${child.kind}`} title={PIECE_KINDS.find((k) => k.kind === child.kind)?.does}>
-            {pieceKindName(child.kind)}
-          </span>
-          <span className="packs-obj-id">{child.id}</span>
-          {sharedCount > 1 ? (
-            <span className="packs-share-badge">
-              Shared across {sharedCount}/{domainManifestCount} manifests
-            </span>
-          ) : (
-            <span className="packs-overlay-badge">This Pack only</span>
-          )}
-        </div>
-        <span className="packs-obj-size">
-          <strong>{fmtBytes(child.wireBytes)}</strong> compressed
-          {obj && rawBytes !== child.wireBytes ? ` (${fmtBytes(rawBytes)} raw · ${encodingLabel})` : ` (${encodingLabel})`}
-        </span>
-      </div>
-
-      {obj && <ObjectDetailsPills obj={obj} />}
-
-      {obj && obj.sharedBy.length > 1 && (
-        <div className="packs-shared-by">
-          Used by:{" "}
-          {obj.sharedBy.map((dom) => (
-            <button key={dom} type="button" onClick={() => onSelectManifest(dom)}>
-              {dom}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="packs-obj-hash-row">
-        <details style={{ fontSize: "0.8rem", color: "var(--fg-3)" }}>
-          <summary style={{ cursor: "pointer" }}>Technical hashes</summary>
-          <code className="packs-obj-hash" style={{ display: "block", marginTop: "0.25rem" }}>
-            {child.sha256}
-          </code>
-        </details>
-        <div className="packs-obj-actions">
-          <VerifyButton sha256={child.sha256} state={verifyState} onVerify={onVerify} />
-          <a
-            className="button small"
-            href={`../${child.sha256}.bin`}
-            download={`${child.id}-${child.sha256.slice(0, 8)}.mkv1.bin`}
-          >
-            .bin
-          </a>
-        </div>
-      </div>
-    </article>
+    <>
+      {others.map((d, i) => (
+        <Fragment key={d}>
+          {i > 0 && ", "}
+          <button type="button" className="pi-link" onClick={() => onSelect(d)}>
+            {d}
+          </button>
+        </Fragment>
+      ))}
+    </>
   );
 }
 
-const KIND_FILTERS: { id: KindFilter; label: string }[] = [
-  { id: "all", label: "All kinds" },
-  ...PIECE_KINDS.map((k) => ({ id: k.kind, label: k.name })),
-];
+function PieceRows({
+  title,
+  rows,
+  catalog,
+  self,
+  verifications,
+  onVerify,
+  onSelect,
+}: {
+  title: string;
+  rows: ManifestChildRef[];
+  catalog: PackCatalog;
+  self: string;
+  verifications: Record<string, ObjectVerifyState>;
+  onVerify: (sha256: string) => void;
+  onSelect: (domain: string) => void;
+}) {
+  if (rows.length === 0) return null;
+  const total = rows.reduce((a, c) => a + c.wireBytes, 0);
+  return (
+    <tbody>
+      <tr className="pi-group">
+        <th colSpan={5} scope="rowgroup">
+          {title} <span className="pi-muted">· {rows.length} · {fmtBytes(total)}</span>
+        </th>
+      </tr>
+      {rows.map((c) => {
+        const obj = catalog.objects[c.sha256];
+        const details = pieceDetails(obj);
+        return (
+          <tr key={`${c.role}-${c.order}-${c.sha256}`}>
+            <th scope="row">
+              <code className="pi-id">{c.id}</code>
+              <span className="pi-sub">
+                <span title={c.sha256}>{c.sha256.slice(0, 12)}…</span>
+                {details.length > 0 && ` · ${details.join(" · ")}`}
+              </span>
+            </th>
+            <td title={PIECE_KINDS.find((k) => k.kind === c.kind)?.does}>{pieceKindName(c.kind)}</td>
+            <td className="num">{fmtBytes(c.wireBytes)}</td>
+            <td className="pi-usedby">
+              <UsedBy
+                child={c}
+                obj={obj}
+                self={self}
+                packCount={catalog.summary.domainManifestCount}
+                onSelect={onSelect}
+              />
+            </td>
+            <td className="pi-actions">
+              <CheckButton sha256={c.sha256} state={verifications[c.sha256]} onVerify={onVerify} />
+              <a className="button small" href={`../${c.sha256}.bin`} download={`${c.id}-${c.sha256.slice(0, 8)}.mkv1.bin`}>
+                .bin
+              </a>
+            </td>
+          </tr>
+        );
+      })}
+    </tbody>
+  );
+}
+
+const SHORT_GROUP: Record<string, string> = {
+  "summaries-directives": "Summaries, directives & coverage",
+  "logs-waveforms": "Logs & waveforms",
+  "specialty-genomics": "Specialty & genomics",
+};
 
 export function PacksApp() {
   const status = usePacksStore((s) => s.status);
@@ -229,16 +219,10 @@ export function PacksApp() {
   const catalog = usePacksStore((s) => s.catalog);
   const activeTab = usePacksStore((s) => s.activeTab);
   const selectedDomain = usePacksStore((s) => s.selectedDomain);
-  const kindFilter = usePacksStore((s) => s.kindFilter);
-  const scopeFilter = usePacksStore((s) => s.scopeFilter);
-  const searchQuery = usePacksStore((s) => s.searchQuery);
   const verifications = usePacksStore((s) => s.verifications);
 
   const setActiveTab = usePacksStore((s) => s.setActiveTab);
   const selectManifest = usePacksStore((s) => s.selectManifest);
-  const setKindFilter = usePacksStore((s) => s.setKindFilter);
-  const setScopeFilter = usePacksStore((s) => s.setScopeFilter);
-  const setSearchQuery = usePacksStore((s) => s.setSearchQuery);
   const verifyObjectInBrowser = usePacksStore((s) => s.verifyObjectInBrowser);
 
   useEffect(() => {
@@ -253,66 +237,39 @@ export function PacksApp() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  const selectedManifest: PackManifestEntry | null = useMemo(
+  const selected: PackManifestEntry | null = useMemo(
     () => getSelectedManifest({ catalog, selectedDomain }),
     [catalog, selectedDomain],
   );
 
   const sharedRanked = useMemo(() => getSharedObjectsRanked(catalog), [catalog]);
 
-  const groupedManifests = useMemo(() => {
+  const groups = useMemo(() => {
     if (!catalog) return [];
-    const groups: { id: string; label: string; items: PackManifestEntry[] }[] = [
+    return [
       ...CLINICAL_CODEC_GROUPS.map((g) => ({
         id: g.id,
-        label: g.label,
+        label: SHORT_GROUP[g.id] ?? g.label,
         items: catalog.manifests.filter((m) => m.groupId === g.id),
       })),
-      {
-        id: "baseline",
-        label: "Universal Open-World Baseline",
-        items: catalog.manifests.filter((m) => m.groupId === "baseline"),
-      },
-    ];
-    return groups.filter((g) => g.items.length > 0);
+      { id: "baseline", label: "For any FHIR record", items: catalog.manifests.filter((m) => m.domain === BASE) },
+    ].filter((g) => g.items.length > 0);
   }, [catalog]);
-
-  const filteredChildren = useMemo(() => {
-    if (!selectedManifest || !catalog) return [];
-    const q = searchQuery.trim().toLowerCase();
-    return selectedManifest.children.filter((ch) => {
-      if (kindFilter !== "all" && ch.kind !== kindFilter) return false;
-      const obj = catalog.objects[ch.sha256];
-      const isShared = ch.isSharedBase || (obj?.sharedCount ?? ch.sharedCount) > 1;
-      if (scopeFilter === "shared" && !isShared) return false;
-      if (scopeFilter === "overlay" && isShared) return false;
-      if (q) {
-        const hay = [
-          ch.id,
-          ch.label,
-          ch.kind,
-          ch.sha256,
-          ...(obj?.details?.systems?.map((s) => s.uri) ?? []),
-          ...(obj?.details?.tableNames ?? []),
-          ...(obj?.details?.profileIds ?? []),
-        ]
-          .join(" ")
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [selectedManifest, catalog, kindFilter, scopeFilter, searchQuery]);
 
   const benchmarkManifests = useMemo(
     () => (catalog ? catalog.manifests.filter((m) => Boolean(m.benchmark)) : []),
     [catalog],
   );
 
+  const isShared = (c: ManifestChildRef) => c.isSharedBase;
+  const ownRows = selected ? selected.children.filter((c) => !isShared(c)) : [];
+  const sharedRows = selected ? selected.children.filter(isShared) : [];
+  const sum = (rows: ManifestChildRef[]) => rows.reduce((a, c) => a + c.wireBytes, 0);
+
   return (
     <SiteLayout current="packs" root="../../">
       <div className="packs-app" id="app">
-        <nav className="crumbs" aria-label="Breadcrumb" style={{ marginBottom: "0.75rem" }}>
+        <nav className="crumbs" aria-label="Breadcrumb">
           <ol>
             <li>
               <a href="../">Packs</a>
@@ -320,497 +277,252 @@ export function PacksApp() {
             <li aria-current="page">{PAGE_NAMES.inspector}</li>
           </ol>
         </nav>
-        <header className="packs-hero">
-          <div className="packs-hero-copy">
-            <h1>{PAGE_NAMES.inspector}</h1>
-            <p className="packs-subtitle">
-              Every piece of every Pack, with its SHA-256. Pick a Pack to see the pieces its manifest lists, then
-              fetch and check any of them in your browser. What the pieces do is explained on the{" "}
-              <a href="../#anatomy">Packs page</a>.
-            </p>
-          </div>
-          <div className="packs-hero-actions">
-            <a className="button small" href="../">
-              ← All Packs
-            </a>
-            <a className="button small" href="../catalog.json">
-              catalog.json
-            </a>
-            <a className="button small primary" href="../../view/">
-              Open Viewer
-            </a>
-          </div>
-        </header>
+        <h1 className="pi-title">{PAGE_NAMES.inspector}</h1>
+        <p className="pi-lede">
+          Every piece of every Pack, by SHA-256. Choose a Pack to see the pieces its manifest lists; <b>Check</b>{" "}
+          fetches a piece and confirms its bytes match the hash. What each kind of piece does is on the{" "}
+          <a href="../#anatomy">Packs page</a>.
+        </p>
 
-        {status === "loading" && (
-          <div className="packs-manifest-card" role="status">
-            Loading <code>/packs/catalog.json</code>…
-          </div>
-        )}
+        {status === "loading" && <p role="status">Loading the pack catalog…</p>}
 
         {status === "error" && (
           <div className="error" role="alert">
-            <strong>Could not load pack catalog.</strong> {error}
+            <strong>Could not load the pack catalog.</strong> {error}
           </div>
         )}
 
         {status === "ready" && catalog && (
           <>
-            <section className="packs-kpi-grid" aria-label="Pack store overview">
-              <div className="packs-kpi is-highlight">
-                <p className="packs-kpi-label">Shared FHIR Codec</p>
-                <div className="packs-kpi-value">
-                  {catalog.summary.decoderWasmBrotliBytes
-                    ? fmtBytes(catalog.summary.decoderWasmBrotliBytes)
-                    : "~226 KiB"}
-                </div>
-                <div className="packs-kpi-sub">
-                  One compressed decoder shared by every Pack (zero custom code per card)
-                </div>
-              </div>
-              <div className="packs-kpi">
-                <p className="packs-kpi-label">Packs</p>
-                <div className="packs-kpi-value">
-                  Base + {catalog.summary.domainManifestCount}
-                </div>
-                <div className="packs-kpi-sub">
-                  {catalog.summary.uniqueObjectCount} unique immutable pieces
-                </div>
-              </div>
-              <div className="packs-kpi">
-                <p className="packs-kpi-label">Shared Base Pieces</p>
-                <div className="packs-kpi-value">{fmtBytesDecimal(catalog.summary.sharedBaseBytes)}</div>
-                <div className="packs-kpi-sub">
-                  FHIR schema, medical vocabularies &amp; text model — fetched on demand and reused (<strong>{catalog.summary.dedupFactor}×</strong> dedup)
-                </div>
-              </div>
-              <div className="packs-kpi is-highlight">
-                <p className="packs-kpi-label">Pack-specific pieces</p>
-                <div className="packs-kpi-value">{fmtBytes(catalog.summary.combinedOverlayBytes)}</div>
-                <div className="packs-kpi-sub">
-                  Incremental rules &amp; priors across {catalog.summary.domainManifestCount} Packs (~{(catalog.summary.combinedOverlayBytes / catalog.summary.domainManifestCount / 1024).toFixed(1)} KiB avg, paired with shared pieces)
-                </div>
-              </div>
-            </section>
-
-            <nav className="packs-tabs" role="tablist" aria-label="Explorer views">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "dag"}
-                className={`packs-tab-btn${activeTab === "dag" ? " is-active" : ""}`}
-                onClick={() => setActiveTab("dag")}
-              >
-                Packs ({catalog.manifests.length})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "sharing"}
-                className={`packs-tab-btn${activeTab === "sharing" ? " is-active" : ""}`}
-                onClick={() => setActiveTab("sharing")}
-              >
-                Shared Pieces ({sharedRanked.length})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "benchmarks"}
-                className={`packs-tab-btn${activeTab === "benchmarks" ? " is-active" : ""}`}
-                onClick={() => setActiveTab("benchmarks")}
-              >
-                Benchmarks
-              </button>
+            <nav className="pi-tabs" role="tablist" aria-label="Inspector views">
+              {(
+                [
+                  ["dag", "By Pack"],
+                  ["sharing", `Shared pieces (${sharedRanked.length})`],
+                  ["benchmarks", "Card sizes"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === id}
+                  className={`pi-tab${activeTab === id ? " is-active" : ""}`}
+                  onClick={() => setActiveTab(id)}
+                >
+                  {label}
+                </button>
+              ))}
             </nav>
 
-            {activeTab === "dag" && selectedManifest && (
-              <div className="packs-explorer-grid">
-                <aside className="packs-sidebar" aria-label="Packs">
-                  <div className="packs-sidebar-head">
-                    <h2>Packs</h2>
-                    <span className="packs-alias-pill">{catalog.manifests.length} total</span>
-                  </div>
-                  {groupedManifests.map((group) => (
-                    <div key={group.id}>
-                      <div className="packs-group-label">{group.label}</div>
-                      <ul className="packs-manifest-list">
-                        {group.items.map((m) => {
-                          const isActive = m.domain === selectedManifest.domain;
+            {activeTab === "dag" && selected && (
+              <>
+                <div className="pi-picker" role="group" aria-label="Choose a Pack">
+                  {groups.map((g) => (
+                    <div className="pi-picker-row" key={g.id}>
+                      <span className="pi-picker-label">{g.label}</span>
+                      <span className="pi-picker-items">
+                        {g.items.map((m) => {
+                          const on = m.domain === selected.domain;
                           return (
-                            <li key={m.domain}>
-                              <button
-                                type="button"
-                                className={`packs-manifest-btn${isActive ? " is-active" : ""}`}
-                                aria-current={isActive ? "true" : undefined}
-                                onClick={() => selectManifest(m.domain)}
-                              >
-                                <span className="packs-manifest-btn-top">
-                                  <span className="packs-manifest-slug">
-                                    {m.domain === "a0-baseline" ? "base" : m.domain}
-                                  </span>
-                                  {m.alias !== null ? (
-                                    <span className="packs-alias-pill">#{m.alias}</span>
-                                  ) : (
-                                    <span className="packs-alias-pill">Base</span>
-                                  )}
-                                </span>
-                                <span className="packs-manifest-meta">
-                                  <span>{fmtBytes(m.overlayBytes)}</span>
-                                  <span aria-hidden="true"> · </span>
-                                  <span>{m.children.length} pieces</span>
-                                </span>
-                              </button>
-                            </li>
+                            <button
+                              key={m.domain}
+                              type="button"
+                              className={`pi-chip${on ? " is-active" : ""}`}
+                              aria-pressed={on}
+                              onClick={() => selectManifest(m.domain)}
+                            >
+                              {m.domain === BASE ? "Base Pack" : m.domain}
+                            </button>
                           );
                         })}
-                      </ul>
+                      </span>
                     </div>
                   ))}
-                </aside>
+                </div>
 
-                <section className="packs-detail" aria-label={`Pack ${selectedManifest.domain}`}>
-                  <div className="packs-manifest-card">
-                    <div className="packs-manifest-header">
-                      <div>
-                        <h2>
-                          {selectedManifest.title}{" "}
-                          <code style={{ fontSize: "0.85em", fontWeight: 500 }}>
-                            ({selectedManifest.id})
-                          </code>
-                        </h2>
-                        <p className="packs-manifest-desc">{selectedManifest.description}</p>
-                      </div>
-                      <div className="packs-obj-actions">
-                        {selectedManifest.domain !== "a0-baseline" ? (
-                          <>
-                            <a
-                              className="button small primary"
-                              href={`../../codecs/${selectedManifest.domain === "ips-eu" ? "ips-full" : selectedManifest.domain}/`}
-                            >
-                              Open Pack Page
-                            </a>
-                            <a
-                              className="button small"
-                              href={`../../codecs/${selectedManifest.domain === "ips-eu" ? "ips-full" : selectedManifest.domain}/profiles/`}
-                            >
-                              FHIR Profiles
-                            </a>
-                          </>
-                        ) : (
-                          <a className="button small primary" href="../../spec/fhir-codec/">
-                            FHIR Codec Spec
-                          </a>
-                        )}
-                        <VerifyButton
-                          sha256={selectedManifest.sha256}
-                          state={verifications[selectedManifest.sha256]}
-                          onVerify={verifyObjectInBrowser}
-                        />
-                        <CopyHashButton sha256={selectedManifest.sha256} />
-                        <a
-                          className="button small"
-                          href={`../${selectedManifest.sha256}.bin`}
-                          download={`${selectedManifest.id}.mkv1.bin`}
-                        >
-                          Download .bin
-                        </a>
-                      </div>
-                    </div>
-
-                    <details style={{ margin: "0.5rem 0 0.75rem", fontSize: "0.82rem", color: "var(--fg-3)" }}>
-                      <summary style={{ cursor: "pointer", fontWeight: 500 }}>Technical hashes</summary>
-                      <div className="packs-hash-bar" style={{ marginTop: "0.45rem" }}>
-                        <strong>Pack SHA-256:</strong>
-                        <code className="packs-hash-code">{selectedManifest.sha256}</code>
-                        <a
-                          className="packs-meta-pill"
-                          href={`../../.well-known/shc2-packs/${selectedManifest.sha256}.bin`}
-                        >
-                          /.well-known/shc2-packs/…
-                        </a>
-                      </div>
-                    </details>
-
-                    <div className="packs-stat-row">
-                      <div className="packs-stat-box">
-                        <span>Pack-specific pieces</span>
-                        <strong>{fmtBytes(selectedManifest.overlayBytes)}</strong>
-                      </div>
-                      <div className="packs-stat-box">
-                        <span>Referenced Shared Pieces</span>
-                        <strong>{fmtBytesDecimal(selectedManifest.sharedReferencedBytes)}</strong>
-                      </div>
-                      <div className="packs-stat-box">
-                        <span>Pieces</span>
-                        <strong>
-                          {selectedManifest.children.length} ({selectedManifest.counts.vocab} vocab)
-                        </strong>
-                      </div>
-                      {selectedManifest.benchmark ? (
-                        <>
-                          <div className="packs-stat-box">
-                            <span>Median Card</span>
-                            <strong>
-                              {countFmt.format(selectedManifest.benchmark.medianA4_32Bytes)} B
-                              {selectedManifest.benchmark.qrVersionA4_32
-                                ? ` · ${qrVersionText(selectedManifest.benchmark.qrVersionA4_32, "L")}`
-                                : ""}
-                            </strong>
-                          </div>
-                          <div className="packs-stat-box">
-                            <span>vs. Raw DEFLATE</span>
-                            <strong>
-                              {(
-                                selectedManifest.benchmark.medianDeflateBytes /
-                                Math.max(1, selectedManifest.benchmark.medianA4_32Bytes)
-                              ).toFixed(1)}
-                              × smaller
-                            </strong>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="packs-stat-box">
-                          <span>Manifest Size</span>
-                          <strong>{fmtBytes(selectedManifest.manifestWireBytes)}</strong>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="packs-toolbar" role="region" aria-label="Filter child objects">
-                    <div className="packs-filter-pills">
-                      {KIND_FILTERS.map((f) => (
-                        <button
-                          key={f.id}
-                          type="button"
-                          className={`packs-pill${kindFilter === f.id ? " is-active" : ""}`}
-                          onClick={() => setKindFilter(f.id)}
-                        >
-                          {f.label}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="packs-filter-pills">
-                      {(["all", "shared", "overlay"] as const).map((sc) => (
-                        <button
-                          key={sc}
-                          type="button"
-                          className={`packs-pill${scopeFilter === sc ? " is-active" : ""}`}
-                          onClick={() => setScopeFilter(sc)}
-                        >
-                          {sc === "all" ? "All scopes" : sc === "shared" ? "Shared" : "Pack-specific"}
-                        </button>
-                      ))}
-                      <input
-                        type="search"
-                        className="packs-search-input"
-                        placeholder="Filter by id, URI, or hash…"
-                        aria-label="Filter child objects"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="packs-dag-list">
-                    {filteredChildren.length === 0 ? (
-                      <div className="packs-manifest-card">
-                        No child objects match the current filter.
-                      </div>
+                <section className="pi-pack" aria-label={`Pack ${selected.domain}`}>
+                  <h2>
+                    {selected.domain === BASE ? "Base Pack" : selected.title}{" "}
+                    <code className="pi-pack-id">{selected.id}</code>
+                  </h2>
+                  {selected.description && <p className="pi-pack-desc">{selected.description}</p>}
+                  <p className="pi-pack-facts">
+                    {selected.domain === BASE ? (
+                      <>Cards name it with the single byte <code>0x00</code>. </>
                     ) : (
-                      filteredChildren.map((ch) => (
-                        <ChildObjectCard
-                          key={`${ch.role}-${ch.order}-${ch.sha256}`}
-                          child={ch}
-                          obj={catalog.objects[ch.sha256]}
-                          domainManifestCount={catalog.summary.domainManifestCount}
-                          verifyState={verifications[ch.sha256]}
-                          onVerify={verifyObjectInBrowser}
-                          onSelectManifest={selectManifest}
-                        />
-                      ))
+                      <>
+                        Cards name it by its manifest&apos;s SHA-256 <code title={selected.sha256}>{selected.sha256.slice(0, 12)}…</code>
+                        {selected.alias != null && <> (or the 1-byte alias {selected.alias})</>}.{" "}
+                      </>
                     )}
+                    The {fmtBytes(selected.manifestWireBytes)} manifest lists {selected.children.length} pieces:{" "}
+                    {ownRows.length > 0 && (
+                      <>
+                        {ownRows.length} Pack-specific ({fmtBytes(sum(ownRows))}) and{" "}
+                      </>
+                    )}
+                    {sharedRows.length} shared ({fmtBytes(sum(sharedRows))}).
+                  </p>
+                  <p className="pi-pack-actions">
+                    {selected.domain !== BASE ? (
+                      <a className="button small" href={packPageHref(selected.domain)}>
+                        Pack page
+                      </a>
+                    ) : (
+                      <a className="button small" href="../../spec/fhir-codec/">
+                        FHIR Codec spec
+                      </a>
+                    )}
+                    <CheckButton
+                      sha256={selected.sha256}
+                      state={verifications[selected.sha256]}
+                      onVerify={verifyObjectInBrowser}
+                      label="Check manifest"
+                    />
+                    <CopyHashButton sha256={selected.sha256} />
+                    <a className="button small" href={`../${selected.sha256}.bin`} download={`${selected.id}.mkv1.bin`}>
+                      Download manifest
+                    </a>
+                  </p>
+
+                  <div className="pi-tablewrap" tabIndex={0} role="region" aria-label={`Pieces of ${selected.id}`}>
+                    <table className="pi-table">
+                      <thead>
+                        <tr>
+                          <th>Piece</th>
+                          <th>Kind</th>
+                          <th className="num">Size</th>
+                          <th>Also used by</th>
+                          <th>
+                            <span className="sr-only">Actions</span>
+                          </th>
+                        </tr>
+                      </thead>
+                      {(
+                        [
+                          ["Pack-specific", ownRows],
+                          ["Shared", sharedRows],
+                        ] as const
+                      ).map(([title, rows]) => (
+                        <PieceRows
+                          key={title}
+                          title={title}
+                          rows={rows}
+                          catalog={catalog}
+                          self={selected.domain}
+                          verifications={verifications}
+                          onVerify={verifyObjectInBrowser}
+                          onSelect={selectManifest}
+                        />
+                      ))}
+                    </table>
                   </div>
                 </section>
-              </div>
+              </>
             )}
 
             {activeTab === "sharing" && (
-              <section className="packs-table-wrap" aria-label="Cross-domain atomic object sharing">
-                <h2>Atomic Object Deduplication Across All {catalog.summary.domainManifestCount} Manifests</h2>
-                <p>
-                  Without content addressing, shipping all {catalog.summary.domainManifestCount} Packs
-                  would require <strong>{fmtBytesDecimal(catalog.summary.unsharedNaiveBytes)}</strong>.
-                  With flat <code>MKV1</code> manifests pointing to shared atomic CodeSystems, the entire store
-                  deduplicates to <strong>{fmtBytesDecimal(catalog.summary.totalUniqueBytes)}</strong> — saving{" "}
-                  <strong>{fmtBytesDecimal(catalog.summary.dedupSavedBytes)}</strong> (
-                  <strong>{catalog.summary.dedupFactor}×</strong> reduction).
+              <section aria-label="Shared pieces">
+                <p className="pi-pack-desc">
+                  {catalog.summary.uniqueObjectCount} distinct pieces, {fmtBytes(catalog.summary.totalUniqueBytes)} in
+                  all. If every Pack carried its own copy of each piece it lists, the {catalog.summary.domainManifestCount}{" "}
+                  Packs would take {fmtBytes(catalog.summary.unsharedNaiveBytes)}.
                 </p>
-                <table className="packs-table">
-                  <thead>
-                    <tr>
-                      <th>Kind</th>
-                      <th>Object ID</th>
-                      <th>Reuse</th>
-                      <th className="num">Compressed Size</th>
-                      <th className="num">Dedup Saved</th>
-                      <th>Verify</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sharedRanked.map((obj) => {
-                      const pct = Math.round((obj.sharedCount / catalog.summary.domainManifestCount) * 100);
-                      const saved = Math.max(0, (obj.sharedCount - 1) * obj.wireBytes);
-                      return (
+                <div className="pi-tablewrap" tabIndex={0} role="region" aria-label="Shared pieces">
+                  <table className="pi-table">
+                    <thead>
+                      <tr>
+                        <th>Piece</th>
+                        <th>Kind</th>
+                        <th className="num">Size</th>
+                        <th>Used by</th>
+                        <th>
+                          <span className="sr-only">Actions</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sharedRanked.map((obj) => (
                         <tr key={obj.sha256}>
-                          <td>
-                            <span className={`packs-kind-badge kind-${obj.kind}`}>{pieceKindName(obj.kind)}</span>
-                          </td>
-                          <td>
-                            <strong title={obj.sha256}>
-                              <code>{obj.id}</code>
-                            </strong>
-                            {obj.details?.systems?.[0] && (
-                              <div style={{ fontSize: "0.76rem", color: "var(--fg-3)" }}>
-                                {obj.details.systems[0].uri}
-                                {obj.details.systems[0].releaseVersion
-                                  ? ` · v${obj.details.systems[0].releaseVersion}`
-                                  : ""}
-                              </div>
-                            )}
-                          </td>
-                          <td>
-                            <span className="packs-bar-track" aria-hidden="true">
-                              <span className="packs-bar-fill" style={{ width: `${pct}%` }} />
+                          <th scope="row">
+                            <code className="pi-id">{obj.id}</code>
+                            <span className="pi-sub">
+                              <span title={obj.sha256}>{obj.sha256.slice(0, 12)}…</span>
+                              {pieceDetails(obj).length > 0 && ` · ${pieceDetails(obj).join(" · ")}`}
                             </span>
-                            <span className="mono" style={{ fontSize: "0.8rem" }}>
-                              {obj.sharedCount}/{catalog.summary.domainManifestCount}
-                            </span>
-                          </td>
+                          </th>
+                          <td>{pieceKindName(obj.kind)}</td>
                           <td className="num">{fmtBytes(obj.wireBytes)}</td>
-                          <td className="num">{saved > 0 ? fmtBytesDecimal(saved) : "—"}</td>
-                          <td>
-                            <VerifyButton
-                              sha256={obj.sha256}
-                              state={verifications[obj.sha256]}
-                              onVerify={verifyObjectInBrowser}
-                            />
+                          <td className="num">
+                            {obj.sharedCount} of {catalog.summary.domainManifestCount}
+                          </td>
+                          <td className="pi-actions">
+                            <CheckButton sha256={obj.sha256} state={verifications[obj.sha256]} onVerify={verifyObjectInBrowser} />
                           </td>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </section>
             )}
 
             {activeTab === "benchmarks" && (
-              <section className="packs-table-wrap" aria-label="14-domain FHIR Codec benchmark matrix">
-                <h2>14-Domain Compression &amp; Latency Benchmarks</h2>
-                <p>
-                  Median lossless card bytes across all 14 clinical domains using the single{" "}
-                  {catalog.summary.decoderWasmBrotliBytes
-                    ? fmtBytes(catalog.summary.decoderWasmBrotliBytes)
-                    : "~226 KiB"}{" "}
-                  Brotli FHIR Codec decoder and read-only Packs, compared against standard FHIR JSON and
-                  raw DEFLATE.
+              <section aria-label="Card sizes by Pack">
+                <p className="pi-pack-desc">
+                  Median sample card per Pack, with the card naming its Pack by full 32-byte SHA-256, next to the same
+                  record as FHIR JSON and as DEFLATE-compressed JSON.
                 </p>
-                <table className="packs-table">
-                  <thead>
-                    <tr>
-                      <th>Domain</th>
-                      <th className="num">Overlay</th>
-                      <th className="num">FHIR JSON</th>
-                      <th className="num">Raw DEFLATE</th>
-                      <th className="num">SHC2 Card (32B)</th>
-                      <th className="num">QR Version</th>
-                      <th className="num">vs. DEFLATE</th>
-                      <th className="num">Enc / Dec ms</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {benchmarkManifests.map((m) => {
-                      const b = m.benchmark!;
-                      const vsDeflate =
-                        b.medianA4_32Bytes > 0 ? b.medianDeflateBytes / b.medianA4_32Bytes : 1;
-                      return (
-                        <tr key={m.domain}>
-                          <td>
-                            <button
-                              type="button"
-                              style={{
-                                background: "none",
-                                border: "none",
-                                padding: 0,
-                                color: "var(--brand)",
-                                fontFamily: "var(--font-mono)",
-                                fontWeight: 600,
-                                cursor: "pointer",
-                                textDecoration: "underline",
-                              }}
-                              onClick={() => {
-                                selectManifest(m.domain);
-                                setActiveTab("dag");
-                              }}
-                            >
-                              {m.domain}
-                            </button>
-                            <div style={{ fontSize: "0.74rem", color: "var(--fg-3)" }}>
-                              n={b.sampleCount} · alias {b.alias}
-                            </div>
-                          </td>
-                          <td className="num">{b.overlayKb.toFixed(1)} KB</td>
-                          <td className="num">{fmtBytesDecimal(b.medianFhirBytes)}</td>
-                          <td className="num">{countFmt.format(b.medianDeflateBytes)} B</td>
-                          <td className="num">
-                            <strong>{countFmt.format(b.medianA4_32Bytes)} B</strong>
-                          </td>
-                          <td className="num">
-                            {b.qrVersionA4_32 ? qrVersionText(b.qrVersionA4_32, "L") : "Link"}
-                          </td>
-                          <td className="num">
-                            <span className="packs-win-chip">{vsDeflate.toFixed(1)}× smaller</span>
-                          </td>
-                          <td className="num">
-                            {b.encMsMedian.toFixed(1)} / {b.decMsMedian.toFixed(2)} ms
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                <div className="pi-tablewrap" tabIndex={0} role="region" aria-label="Card sizes by Pack">
+                  <table className="pi-table">
+                    <thead>
+                      <tr>
+                        <th>Pack</th>
+                        <th className="num">Pack-specific</th>
+                        <th className="num">FHIR JSON</th>
+                        <th className="num">DEFLATE</th>
+                        <th className="num">Card</th>
+                        <th className="num">QR</th>
+                        <th className="num">Encode / decode</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {benchmarkManifests.map((m) => {
+                        const b = m.benchmark!;
+                        return (
+                          <tr key={m.domain}>
+                            <th scope="row">
+                              <button
+                                type="button"
+                                className="pi-link"
+                                onClick={() => {
+                                  selectManifest(m.domain);
+                                  setActiveTab("dag");
+                                }}
+                              >
+                                {m.domain}
+                              </button>
+                              <span className="pi-sub">{b.sampleCount} samples</span>
+                            </th>
+                            <td className="num">{fmtBytes(m.overlayBytes)}</td>
+                            <td className="num">{fmtBytes(b.medianFhirBytes)}</td>
+                            <td className="num">{countFmt.format(b.medianDeflateBytes)} B</td>
+                            <td className="num">
+                              <b>{countFmt.format(b.medianA4_32Bytes)} B</b>
+                            </td>
+                            <td className="num">{b.qrVersionA4_32 ? qrVersionText(b.qrVersionA4_32, "L") : "link"}</td>
+                            <td className="num">
+                              {b.encMsMedian.toFixed(1)} / {b.decMsMedian.toFixed(1)} ms
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </section>
             )}
-
-            <section
-              style={{
-                marginTop: "1.75rem",
-                padding: "0.95rem 1.15rem",
-                border: "1px solid var(--line)",
-                borderRadius: "10px",
-                background: "var(--surface)",
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "0.75rem",
-                fontSize: "0.9rem",
-              }}
-              aria-label="Raw bytes codec note"
-            >
-              <div>
-                <strong>Need uncompressed pass-through without a Pack?</strong> Use the built-in{" "}
-                <code>raw</code> codec (ID 1) for plain files or verbatim UTF-8 FHIR JSON with zero WebAssembly.
-              </div>
-              <div style={{ display: "flex", gap: "0.5rem" }}>
-                <a className="button small" href="../../codecs/raw/">
-                  Raw Bytes (id 1) →
-                </a>
-                <a className="button small" href="../../spec/fhir-codec/extending/">
-                  Author a Pack →
-                </a>
-              </div>
-            </section>
           </>
         )}
       </div>

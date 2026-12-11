@@ -370,8 +370,10 @@ function MerkleTelemetryBar({ telemetry }: { telemetry: MerkleDecodeTelemetry })
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
         >
-          {open ? "Hide details" : "Details"}
-          <span className="merkle-tele-caret" aria-hidden="true">{open ? "▴" : "▾"}</span>
+          Details
+          <svg className="merkle-tele-caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+            <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </button>
       </div>
       {open && (
@@ -381,8 +383,8 @@ function MerkleTelemetryBar({ telemetry }: { telemetry: MerkleDecodeTelemetry })
               <>This card names the Base Pack with a single <code>0x00</code> byte in its header.</>
             ) : (
               <>
-                This card names its Pack in its header by the SHA-256 of the Pack manifest,{" "}
-                <code>{telemetry.manifestHash}</code>.
+                This card names its Pack in its header by the SHA-256 of the Pack manifest:{" "}
+                <code className="merkle-tele-hash">{telemetry.manifestHash}</code>
               </>
             )}
           </span>

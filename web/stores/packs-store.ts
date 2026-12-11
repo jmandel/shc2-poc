@@ -6,15 +6,12 @@
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 import type {
-  Mkv1ObjectKind,
   PackCatalog,
   PackManifestEntry,
   PackObjectEntry,
 } from "../core/packs/types.ts";
 
 export type PacksExplorerTab = "dag" | "sharing" | "benchmarks";
-export type KindFilter = "all" | Exclude<Mkv1ObjectKind, "manifest">;
-export type ScopeFilter = "all" | "shared" | "overlay";
 
 export interface ObjectVerifyState {
   status: "verifying" | "verified" | "error";
@@ -37,9 +34,6 @@ export interface PacksStoreState {
   catalog: PackCatalog | null;
   activeTab: PacksExplorerTab;
   selectedDomain: string;
-  kindFilter: KindFilter;
-  scopeFilter: ScopeFilter;
-  searchQuery: string;
   selectedObjectSha256: string | null;
   verifications: Record<string, ObjectVerifyState>;
 
@@ -47,9 +41,6 @@ export interface PacksStoreState {
   setCatalogDirect: (catalog: PackCatalog, initialHash?: string) => void;
   setActiveTab: (tab: PacksExplorerTab) => void;
   selectManifest: (domainOrHash: string) => void;
-  setKindFilter: (kind: KindFilter) => void;
-  setScopeFilter: (scope: ScopeFilter) => void;
-  setSearchQuery: (q: string) => void;
   selectObject: (sha256: string | null) => void;
   verifyObjectInBrowser: (sha256: string) => Promise<void>;
 }
@@ -105,9 +96,6 @@ export function createPacksStore(deps: PacksRuntimeDeps = {}) {
     catalog: null,
     activeTab: "dag",
     selectedDomain: "ips-full",
-    kindFilter: "all",
-    scopeFilter: "all",
-    searchQuery: "",
     selectedObjectSha256: null,
     verifications: {},
 
@@ -155,9 +143,6 @@ export function createPacksStore(deps: PacksRuntimeDeps = {}) {
       deps.onHashChange?.(`#${domain}`);
     },
 
-    setKindFilter: (kindFilter) => set({ kindFilter }),
-    setScopeFilter: (scopeFilter) => set({ scopeFilter }),
-    setSearchQuery: (searchQuery) => set({ searchQuery }),
     selectObject: (sha256) => set({ selectedObjectSha256: sha256 }),
 
     verifyObjectInBrowser: async (sha256) => {
