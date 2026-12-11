@@ -20,31 +20,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Install dev dependencies
         run: bun install --frozen-lockfile
-      - name: Check docs, manifests, vectors, and schemas
-        run: bun run docs:check
-      - name: Check WASM determinism metadata, lockfiles, and asset manifest
-        run: bun run determinism:check --skip-rebuild
-      - name: Build static site
-        run: bun run build
-      - name: Typecheck repository
-        run: bun run typecheck
-      - name: Run unit and integration tests
-        run: >-
-          bun test --parallel=4 --timeout 180000
-          src/ verify/ tools/ web/
-          codecs/raw/ codecs/adi-polst/ codecs/bp-smbp/ codecs/cgm-agp/ codecs/cied-implant/
-          codecs/cycle-log/import-ics.test.ts codecs/cycle-log/model-schema.test.ts codecs/cycle-log/profiles/
-          codecs/dental-chart/ codecs/ecg-strip/ codecs/eye-exam/ codecs/fhir-generic/
-          codecs/genetic-pedigree/ codecs/growth-chart/ codecs/insurance-card/ codecs/ips-full/
-          codecs/oncology-mcode/ codecs/pgx-cpic/
-
-  wasm-determinism:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - name: Install dev dependencies
-        run: bun install --frozen-lockfile
+      - name: Install brotli CLI
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends brotli
       - name: Install pinned Rust toolchain from rust-toolchain.toml
         run: |
           rustup show active-toolchain
@@ -55,5 +32,43 @@ jobs:
             | tar -xz -C /tmp
           sudo install -m 755 /tmp/binaryen-version_133/bin/wasm-opt /usr/local/bin/wasm-opt
           wasm-opt --version
-      - name: Verify cross-directory bit-for-bit WASM build determinism
+      - name: Build unified Merkle v1 WASMs (decode + encode)
+        run: bash tools/build-wasm.sh
+      - name: Run Rust Merkle v1 tests and zero-leakage audits
+        run: cargo test --manifest-path crates/shc2-merkle/Cargo.toml --features pack-builder
+      - name: Build content-addressed MKV1 packs
+        run: cargo run --manifest-path crates/shc2-merkle/Cargo.toml --release --features pack-builder --bin build_packs -- web/generated/packs .
+      - name: Verify normative Merkle v1 test vectors
+        run: python3 -B spec/merkle-v1/check_vectors.py
+      - name: Typecheck repository
+        run: bun run typecheck
+      - name: Run unit and integration tests
+        run: bun test --parallel=4 --timeout 180000
+      - name: Build static site (with /packs/, /.well-known/shc2-packs/, and /wasm/)
+        run: bun run build
+      - name: Check docs, registry pins, vectors, and schemas
+        run: bun run docs:check
+      - name: Check WASM determinism metadata, lockfiles, and asset manifest
+        run: bun run determinism:check --skip-rebuild
+
+  wasm-determinism:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Install dev dependencies
+        run: bun install --frozen-lockfile
+      - name: Install brotli CLI
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends brotli
+      - name: Install pinned Rust toolchain from rust-toolchain.toml
+        run: |
+          rustup show active-toolchain
+          rustc --version --verbose
+      - name: Install pinned Binaryen wasm-opt (version_133)
+        run: |
+          curl -fsSL https://github.com/WebAssembly/binaryen/releases/download/version_133/binaryen-version_133-x86_64-linux.tar.gz \
+            | tar -xz -C /tmp
+          sudo install -m 755 /tmp/binaryen-version_133/bin/wasm-opt /usr/local/bin/wasm-opt
+          wasm-opt --version
+      - name: Verify cross-directory bit-for-bit Merkle WASM build determinism
         run: bun run determinism:check

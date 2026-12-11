@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FromBundleSafetyError } from "../../src/from-bundle.ts";
-import { callCodecExport, encodeCodec, runCodec } from "../../src/host.ts";
+import { makeMerkleTestCodec } from "../../src/merkle-local.ts";
 import {
   canProject,
   fromBundle,
@@ -15,8 +15,7 @@ const CODEC_DIR = new URL(".", import.meta.url).pathname;
 const POS_DIR = join(CODEC_DIR, "profiles", "fixtures", "positive");
 const NEG_DIR = join(CODEC_DIR, "profiles", "fixtures", "negative");
 const EX_DIR = join(CODEC_DIR, "examples");
-const WASM_BYTES = new Uint8Array(await Bun.file(new URL("./genetic-pedigree.wasm", import.meta.url)).arrayBuffer());
-const WASM_MOD = await WebAssembly.compile(WASM_BYTES);
+const { wasmMod: WASM_MOD, callCodecExport, encodeCodec, runCodec } = makeMerkleTestCodec("genetic-pedigree");
 
 function loadJson(path: string): Record<string, unknown> {
   return JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;

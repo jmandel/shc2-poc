@@ -29,12 +29,12 @@ Every card body begins with a codec reference ([`spec/card.md`](card.md#3-card-b
       "sha256": "<64 lowercase hex characters>"
     },
     {
-      "id": 2,
-      "name": "fhir-generic",
-      "module": "codecs/fhir-generic/fhir-generic.wasm",
-      "format": "codecs/fhir-generic/FORMAT.md",
+      "id": 3,
+      "name": "shc2-merkle",
+      "module": "web/generated/wasm/shc2-merkle-decode.wasm",
+      "format": "spec/merkle-v1/SPEC.md",
       "canonical": false,
-      "summary": "...",
+      "summary": "Unified domain-agnostic Merkle v1 lossless FHIR codec (SH2 / MKV1).",
       "sha256": "<64 lowercase hex characters>",
       "digests": {
         "sha384": "<96 lowercase hex characters>",
@@ -93,11 +93,11 @@ When a card body starts with a hash-addressed codec reference (`0x00 || sha256(3
   2. **Hash-addressed codecs (0 extra tag bytes):** Assign one of the 7 reserved 1-byte codepoints in `120..126` (`0x78..0x7E`, [`spec/card.md`](card.md#3-card-body-codec_ref--codec_input)) for the replacement hash algorithm (`<codepoint> || <fixed_len_digest>`), or use the extensible escape `0x7F || hash_alg_id(1 B) || <fixed_len_digest>` if more than 7 dedicated slots are ever exhausted.
   3. **Dual-published mirrors and keyed caches:** Mirrors publish the identical `.wasm` module bytes at both `codecs/sha256/<64-hex>.wasm` and `codecs/<new-alg>/<hex>.wasm`. Because clients key caches by `<hash-alg>:<lowercase-hex>`, existing `0x00` cards and migrated cards resolve cleanly side by side until SHA-256 issuance is retired.
 
-## 6. Current registry & shipped codecs
+## 6. Current registry & Merkle v1 manifests
 
-`raw` (registry id `1`, built-in zero-WASM raw-bytes identity supporting arbitrary binary artifacts or conventional UTF-8 FHIR JSON) and `fhir-generic` (registry id `2`, universal Tier-1 Pure-Spec baseline) are the two registered baseline codecs in [`registry.json`](../registry.json). All 14 specialty domain codecs (16 shipped codecs total) are hash-addressed directly by `0x00 || sha256(wasm)` without requiring central registry assignment.
+`raw` (registry id `1`, built-in zero-WASM raw-bytes identity supporting arbitrary binary artifacts or conventional UTF-8 FHIR JSON) and `shc2-merkle` (registry id `3`, unified `~212 KiB` Brotli open-spec lossless decoder WASM parameterized by permissionless SHA-256-addressed pure-data `MKV1` knowledge packs) are the two active registered codecs in [`registry.json`](../registry.json). Legacy per-domain WASM binaries (including retired `fhir-generic` id `2`) are superseded by pure-data `MKV1` manifests published statically at `<iss>/.well-known/shc2-packs/<sha256>.bin` and `/packs/<sha256>.bin`.
 
-The tables below are generated directly from [`registry.json`](../registry.json) and each codec's `codec.json` manifest by `bun run docs:gen`.
+The tables below are generated directly from [`registry.json`](../registry.json) and [`measurements/merkle-v1.json`](../measurements/merkle-v1.json) by `bun run docs:gen`.
 
 ### 6.1 Registered baseline codecs
 
@@ -105,28 +105,27 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 | ID | Name | Canonical | Module | Size (B) | Brotli (B) | Max memory | SHA-256 |
 |---:|---|---|---|---|---:|---|---|
 | `1` | `raw` | `false` | built-in (no WASM) | 0 | 0 | 0 B (built-in) | — |
-| `2` | `fhir-generic` | `false` | `codecs/fhir-generic/fhir-generic.wasm` | 2,296,993 | 1,691,114 | unbounded | `61c602146bd721e3101d8922d3c10d5293d590dde09c35e2e31926512888069e` |
+| `3` | `shc2-merkle` | `false` | `web/generated/wasm/shc2-merkle-decode.wasm` | 726,060 | 216,757 | unbounded | `7f78b503b5e923c4480bc60e9be1a2eff08d1355e70093734b048778db24e1c8` |
 <!-- /gen -->
 
-### 6.2 All shipped codecs (registered and hash-addressed)
+### 6.2 Shipped Merkle v1 domain manifests (`MKV1` pure-data overlays)
 
 <!-- gen:all-codecs -->
-| Name | Addressing | Canonical | FHIR | Bundle type | Size (B) | Brotli (B) | Max memory | Samples |
-|---|---|---|---|---|---:|---:|---|---:|
-| `raw` | registered (id `1`) | `false` | `any` | `any` | 0 | 0 | unbounded | 1 |
-| `fhir-generic` | registered (id `2`) | `false` | `any` | `any` | 2,296,993 | 1,691,114 | unbounded | 6 |
-| `cycle-log` | hash-addressed | `true` | `4.0.1` | `collection` | 2,955,832 | 1,819,941 | unbounded | 20 |
-| `ips-full` | hash-addressed | `false` | `4.0.1` | `document` | 7,985,962 | 7,283,433 | unbounded | 7 |
-| `ecg-strip` | hash-addressed | `false` | `4.0.1` | `collection` | 2,347,321 | 1,709,599 | unbounded | 9 |
-| `cgm-agp` | hash-addressed | `false` | `4.0.1` | `collection` | 2,360,182 | 1,713,266 | unbounded | 5 |
-| `dental-chart` | hash-addressed | `false` | `4.0.1` | `collection` | 2,375,769 | 1,720,529 | unbounded | 4 |
-| `pgx-cpic` | hash-addressed | `false` | `4.0.1` | `collection` | 2,378,952 | 1,719,224 | unbounded | 5 |
-| `bp-smbp` | hash-addressed | `false` | `4.0.1` | `collection` | 2,414,522 | 1,729,172 | unbounded | 4 |
-| `cied-implant` | hash-addressed | `false` | `4.0.1` | `collection` | 2,401,726 | 1,727,263 | unbounded | 4 |
-| `adi-polst` | hash-addressed | `false` | `4.0.1` | `document` | 2,372,357 | 1,718,142 | unbounded | 5 |
-| `insurance-card` | hash-addressed | `false` | `4.0.1` | `collection` | 2,371,412 | 1,718,148 | unbounded | 5 |
-| `eye-exam` | hash-addressed | `false` | `4.0.1` | `collection` | 2,429,321 | 1,736,562 | unbounded | 6 |
-| `oncology-mcode` | hash-addressed | `false` | `4.0.1` | `collection` | 2,431,989 | 1,736,686 | unbounded | 5 |
-| `growth-chart` | hash-addressed | `false` | `4.0.1` | `collection` | 2,376,187 | 1,717,379 | unbounded | 4 |
-| `genetic-pedigree` | hash-addressed | `false` | `4.0.1` | `collection` | 2,407,088 | 1,728,566 | unbounded | 4 |
+| Alias | Domain | Manifest Key | Overlay `.br` (KB) | Median `A4(32B)` | `A4(32)/fg-v3` | Manifest SHA-256 |
+|---:|---|---|---:|---:|---:|---|
+| `1` | `ips-full` | `ips` | 25.42 | 765.5 B | 0.46× | `cf29f304c7fa90d8993103662e0bfb5395b95a95fa6bd58eb4cd8c087dcb98b5` |
+| `2` | `ips-eu` | `ips_eu` | 2.86 | 1,480 B (EU) | -5 B vs `ips` | `0b3a4732b11b25bad7b42eb4d8baaf23dc408ede8e35c1547162accb0f433180` |
+| `3` | `dental-chart` | `dental-chart` | 8.04 | 429.5 B | 0.28× | `d1ab240cf98173758cd5af7fb2a019011a0f00b5248303620fc1040e2477f0e2` |
+| `4` | `cycle-log` | `cycle-log` | 9.20 | 876 B | 0.46× | `f394dd8597b49a6d919fec8f101c51c6a3273bbcaf07bb07d0ea95ea32c07636` |
+| `5` | `ecg-strip` | `ecg-strip` | 3.91 | 1,868 B | 0.92× | `ac5c41cdb2da122b0ef57b27d04d6dff21ad4426d20e53d159a837a606ac593e` |
+| `6` | `cgm-agp` | `cgm-agp` | 3.62 | 1,692 B | 0.84× | `cab215b3d5d8a4fa50365f0b2e7c89e3996722a4228666252a6c1a9ec0e27d2e` |
+| `7` | `pgx-cpic` | `pgx-cpic` | 20.78 | 261 B | 0.14× | `86cdb131ecdf120af67e4fb7d4caf1b8d0818fbd5667c319641bea3ef56a84c4` |
+| `8` | `bp-smbp` | `bp-smbp` | 5.47 | 718 B | 0.58× | `8645e726ed925e61367be4583219efa02be9fd5a31314d5e222c1cd87daba2e9` |
+| `9` | `cied-implant` | `cied-implant` | 6.61 | 737 B | 0.51× | `7f80ed5cc926b59e0ad5993868f604883bcba67885ed79e19f6f8150fb19da8f` |
+| `10` | `adi-polst` | `adi-polst` | 6.38 | 690 B | 0.66× | `2d07e5406d82fe0730f494dcfb1b5ffec4d604b5f2b59cffa81820aab6ba33c8` |
+| `11` | `insurance-card` | `insurance-card` | 6.59 | 589 B | 0.61× | `c49a1f72817b6a4ea6bf119fe95580f71012b1fc13418bb3ed1f84a2aeb19d93` |
+| `12` | `eye-exam` | `eye-exam` | 7.52 | 527 B | 0.58× | `bbab9bbaaf89f7869de66c6c9251453b0ad8d38b643bfd1600aaa58f539e66c3` |
+| `13` | `oncology-mcode` | `oncology-mcode` | 9.03 | 782 B | 0.56× | `d2ac2557434ec5a21dbe4130952ebf48d12ce001573565bc918b7d7609442bd7` |
+| `14` | `growth-chart` | `growth-chart` | 4.11 | 435 B | 0.60× | `7451978d680151de8f31481e94f5dcf52f8eee7733149b885966c885b0a29a0c` |
+| `15` | `genetic-pedigree` | `genetic-pedigree` | 7.36 | 1,152.5 B | 0.89× | `c1b1bca8828aa39ce8530dba72bb291882e9364ea6e07731b6fe72b082a1a6c7` |
 <!-- /gen -->

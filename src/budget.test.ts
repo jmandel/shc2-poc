@@ -72,36 +72,17 @@ import type { FhirBundle, FhirGenericInput } from "../codecs/fhir-generic/model.
 
 const ROOT = join(import.meta.dir, "..");
 
-interface LoadedWasmCodec {
-  wasm: Uint8Array;
-  sha256: Uint8Array;
-  module: WebAssembly.Module;
-}
-
-const wasmCache = new Map<string, LoadedWasmCodec>();
-
-function loadWasmCodec(name: string): LoadedWasmCodec {
-  const cached = wasmCache.get(name);
-  if (cached) return cached;
-  const wasm = new Uint8Array(readFileSync(join(ROOT, "codecs", name, `${name}.wasm`)));
-  const sha256 = sha256Sync(wasm);
-  const module = new WebAssembly.Module(wasm);
-  const loaded = { wasm, sha256, module };
-  wasmCache.set(name, loaded);
-  return loaded;
-}
+import { decodeLocalMerkle, encodeLocalMerkle } from "./merkle-local.ts";
 
 function makeHashCardEncoder(codecName: string): (model: unknown) => Promise<Uint8Array> {
-  const codec = loadWasmCodec(codecName);
   const memo = new Map<string, Uint8Array>();
   return async (model: unknown) => {
     const key = JSON.stringify(model);
     const hit = memo.get(key);
     if (hit) return hit;
-    const { bytes } = await encodeCodec(codec.module, model);
-    const card = pack({ codec: { sha256: codec.sha256 }, input: bytes });
-    memo.set(key, card);
-    return card;
+    const enc = await encodeLocalMerkle(model, codecName);
+    memo.set(key, enc.cardRaw);
+    return enc.cardRaw;
   };
 }
 
@@ -109,12 +90,14 @@ async function encodeGenericPayloadWasm(model: FhirGenericInput): Promise<Uint8A
   const prepared: FhirGenericInput = model.bundle
     ? { ...model, bundle: prepareBundle(model.bundle).bundle }
     : model;
-  return (await encodeCodec(loadWasmCodec("fhir-generic").module, prepared)).bytes;
+  return (await encodeLocalMerkle(prepared, null)).bytes;
 }
 
 async function encodeGenericCardBytes(model: FhirGenericInput): Promise<Uint8Array> {
-  const wire = await encodeGenericPayloadWasm(model);
-  return pack({ codec: { id: FHIR_GENERIC_CODEC_ID }, input: wire });
+  const prepared: FhirGenericInput = model.bundle
+    ? { ...model, bundle: prepareBundle(model.bundle).bundle }
+    : model;
+  return (await encodeLocalMerkle(prepared, null)).cardRaw;
 }
 
 function loadExample<T>(codecName: string, filename: string): T {
@@ -1387,8 +1370,6 @@ describe("codecs/oncology-mcode/budget.ts", () => {
 });
 
 describe("codecs/fhir-generic/budget.ts", () => {
-  const genericWasm = loadWasmCodec("fhir-generic").wasm;
-
   test("universal invariants on real fhir-generic examples", async () => {
     const imm = loadExample<FhirGenericInput>("fhir-generic", "immunization-4doses.json");
     const ips = loadExample<FhirGenericInput>("fhir-generic", "ips-with-urls.json");
@@ -1499,9 +1480,9 @@ describe("codecs/fhir-generic/budget.ts", () => {
     expect(pat.meta).toEqual({ profile: ["http://hl7.org/fhir/uv/ips/StructureDefinition/Patient-uv-ips"] });
     expect(pat.contained[0].meta).toBeUndefined();
 
-    // Real fhir-generic.wasm decode succeeds on encoded narrowed bundle
+    // Real shc2-merkle-decode.wasm decode succeeds on encoded narrowed bundle
     const wire = await encodeGenericPayloadWasm(finalInput);
-    const decoded = await runCodec(genericWasm, wire);
+    const decoded = await decodeLocalMerkle(wire);
     expect(decoded.bundle?.resourceType).toBe("Bundle");
   }, 180_000);
 });

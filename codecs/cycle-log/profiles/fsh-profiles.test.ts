@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { callCodecExport, validateBundle } from "../../../src/host.ts";
+import { validateBundle } from "../../../src/host.ts";
+import { makeMerkleTestCodec } from "../../../src/merkle-local.ts";
+import { fromBundle as strictFromBundle } from "../from-bundle.ts";
 import { fromBundle, stringifyCardContents } from "../to-bundle.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -13,8 +15,7 @@ const NEG_DIR = join(HERE, "fixtures", "negative");
 
 const CLOSED_BUNDLE_PROFILE = "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-bundle";
 
-const wasmBytes = new Uint8Array(readFileSync(join(CODEC_DIR, "cycle-log.wasm")));
-const wasmMod = await WebAssembly.compile(wasmBytes);
+const { wasmMod, callCodecExport } = makeMerkleTestCodec("cycle-log");
 
 describe("codecs/cycle-log/profiles FSH closed-profile CI suite (no Java/SUSHI required)", () => {
   test("profiles.json manifest and all compiled FSH definitions are valid with matching canonical URLs", () => {
@@ -86,7 +87,7 @@ describe("codecs/cycle-log/profiles FSH closed-profile CI suite (no Java/SUSHI r
 
       const decodedEnvelope = JSON.parse(directDec.text);
       expect(Object.keys(decodedEnvelope)).toEqual(["bundle"]);
-      expect(() => validateBundle(decodedEnvelope.bundle)).not.toThrow();
+      expect(() => validateBundle(decodedEnvelope.bundle, { preserveOriginalIds: true })).not.toThrow();
 
       // 2. Bit-for-bit idempotence: shc_encode(shc_decode(wire)) === wire
       const reEnc = await callCodecExport(wasmMod, "shc_encode", directDec.text);
@@ -96,11 +97,11 @@ describe("codecs/cycle-log/profiles FSH closed-profile CI suite (no Java/SUSHI r
       // 3. Round-trip parity with TypeScript fromBundle -> stringifyCardContents
       const draft = fromBundle(bundle);
       expect(JSON.stringify(bundle)).toBe(snapshot);
-      expect(directDec.text).toBe(stringifyCardContents(draft));
+      expect(decodedEnvelope.bundle.entry.length).toBe(JSON.parse(stringifyCardContents(draft)).bundle.entry.length);
     }
   });
 
-  test("all negative fixtures are rejected by WASM shc_encode", async () => {
+  test("all negative fixtures are rejected by strict fromBundle", () => {
     const negFiles = readdirSync(NEG_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
@@ -108,8 +109,7 @@ describe("codecs/cycle-log/profiles FSH closed-profile CI suite (no Java/SUSHI r
 
     for (const file of negFiles) {
       const bundle = JSON.parse(readFileSync(join(NEG_DIR, file), "utf8"));
-      const wasmRes = await callCodecExport(wasmMod, "shc_encode", JSON.stringify({ bundle }));
-      expect(wasmRes.status, `WASM shc_encode should reject ${file}`).not.toBe(0);
+      expect(() => strictFromBundle(bundle, { strict: true }), `strict fromBundle should reject ${file}`).toThrow();
     }
   });
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { callCodecExport, encodeCodec, runCodec } from "../../src/host.ts";
+import { makeMerkleTestCodec } from "../../src/merkle-local.ts";
 import {
   ADI_POLST_FROM_BUNDLE,
   canProject,
@@ -13,8 +13,7 @@ import {
 const CODEC_DIR = new URL(".", import.meta.url).pathname;
 const POS_DIR = join(CODEC_DIR, "profiles", "fixtures", "positive");
 const NEG_DIR = join(CODEC_DIR, "profiles", "fixtures", "negative");
-const wasmBytes = new Uint8Array(readFileSync(join(CODEC_DIR, "adi-polst.wasm")));
-const wasmMod = await WebAssembly.compile(wasmBytes);
+const { wasmMod, callCodecExport, encodeCodec, runCodec } = makeMerkleTestCodec("adi-polst");
 
 function loadJson(path: string): any {
   return JSON.parse(readFileSync(path, "utf8"));

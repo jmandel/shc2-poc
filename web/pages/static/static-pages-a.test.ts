@@ -36,7 +36,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     const measured = await measure();
     expect(measured.rows.length).toBeGreaterThan(0);
     expect(measured.cycleLogSha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(measured.fhirGenericId).toBe(2);
+    expect(measured.fhirGenericId).toBe(3);
 
     const { html, rows, summary } = await homePage({ extensions, demo });
     expect(rows.length).toBe(measured.rows.length);
@@ -127,16 +127,16 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
       });
     }
 
-    const cycleLogWasm = new Uint8Array(readFileSync(join(REPO_ROOT, CYCLE_LOG_META.module)));
-    const cycleLogSha256 = hex(await sha256(cycleLogWasm));
+    const clManifest = registry.merkle?.manifests?.find((m: { domain: string }) => m.domain === "cycle-log");
+    const cycleLogSha256 = clManifest?.sha256 ?? "";
     const cycleLog: HashAddressedCodecEntry = {
       name: CYCLE_LOG_META.name,
       title: CYCLE_LOG_META.title,
       paradigm: CYCLE_LOG_META.paradigm,
       sha256: cycleLogSha256,
-      bytes: cycleLogWasm.length,
+      bytes: clManifest?.overlayBytes ?? 0,
       summary: CYCLE_LOG_META.summary,
-      moduleBySha256: `codecs/sha256/${cycleLogSha256}.wasm`,
+      moduleBySha256: `packs/${cycleLogSha256}.bin`,
       documents: CYCLE_LOG_META.documents,
       canonical: CYCLE_LOG_META.canonical,
     };
@@ -182,7 +182,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     expect(ipsRowSlice).not.toContain("Universal baseline");
 
     let lastCodecIdx = -1;
-    for (const c of ["raw", "fhir-generic", ...DOMAIN_CODECS_ORDERED]) {
+    for (const c of ["raw", "shc2-merkle", ...DOMAIN_CODECS_ORDERED]) {
       const idx = allCodecsSection.indexOf(`<code>${c}</code>`);
       expect(idx, `/learn/codecs/ #all-codecs includes ${c} in canonical order`).toBeGreaterThan(lastCodecIdx);
       lastCodecIdx = idx;
@@ -323,7 +323,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
 
     const extensions = await measureExtensions();
     const registry = JSON.parse(readFileSync(join(REPO_ROOT, "registry.json"), "utf8"));
-    const fgEntry = registry.codecs.find((c: { name: string }) => c.name === "fhir-generic");
+    const fgEntry = registry.codecs.find((c: { name: string }) => c.name === "shc2-merkle" || c.name === "fhir-generic");
     const fgWasm = new Uint8Array(readFileSync(join(REPO_ROOT, fgEntry.module)));
     const { llms } = buildLlms({
       published: [

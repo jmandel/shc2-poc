@@ -10,8 +10,15 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as zlib from "node:zlib";
-import { pack } from "../src/card.ts";
-import { encodeCodec, FHIR_GENERIC_CODEC_ID, hex, LIMITS, runCodec, sha256, type CodecInfo } from "../src/host.ts";
+import { MERKLE_CODEC_ID, pack } from "../src/card.ts";
+import { encodeCodec, hex, hexToBytes, runCodec, type CodecInfo } from "../src/host.ts";
+import {
+  decodeLocalMerkle,
+  domainToManifestKey,
+  encodeLocalMerkle,
+  getLocalMerkleRuntime,
+  type LocalMerkleManifestsIndex,
+} from "../src/merkle-local.ts";
 import { sha256Sync } from "../src/sha256.ts";
 import { bytesToDigits, qrVersionForBytes, toLinkText } from "../src/transport.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
@@ -21,7 +28,7 @@ import { versionFor } from "../web/site/shared/qrfit.ts";
 export const REPO_ROOT = join(import.meta.dir, "..");
 
 const utf8 = new TextEncoder();
-const MEASURE_CACHE_DIR = join(tmpdir(), "shc2-measure-cache-v1");
+const MEASURE_CACHE_DIR = join(tmpdir(), "shc2-measure-cache-v2");
 
 function measureCacheEnabled(): boolean {
   return process.env.SHC2_NO_MEASURE_CACHE !== "1";
@@ -63,39 +70,84 @@ export async function cachedEncodeCodec(
   return { bytes: enc.bytes };
 }
 
-async function cachedCodecRoundTrip(
-  wasmDigestHex: string,
-  compiled: WebAssembly.Module,
-  inputJson: string,
-  maxInputBytes?: number,
-): Promise<{ encBytes: Uint8Array; decText: string; bundle: any; shlink: any }> {
+export async function cachedMerkleEncode(
+  domainName: string | null,
+  input: string | object,
+): Promise<{ bytes: Uint8Array; manifestHash: string | null }> {
+  const rt = await getLocalMerkleRuntime();
+  const manifestHash = rt.manifestHashForDomain(domainName);
+  const inputJson = typeof input === "string" ? input : JSON.stringify(input);
   const inputHash = hex(sha256Sync(utf8.encode(inputJson)));
-  const cachePath = join(MEASURE_CACHE_DIR, `rt-${wasmDigestHex.slice(0, 16)}-${inputHash.slice(0, 16)}.json`);
+  const mKey = (manifestHash ?? rt.a0BaselineHash).slice(0, 16);
+  const cachePath = join(
+    MEASURE_CACHE_DIR,
+    `mk-enc-${rt.encodeWasmSha256.slice(0, 12)}-${mKey}-${inputHash.slice(0, 16)}.json`,
+  );
+  if (measureCacheEnabled() && existsSync(cachePath)) {
+    try {
+      const hit = JSON.parse(readFileSync(cachePath, "utf8")) as { encB64: string };
+      if (typeof hit.encB64 === "string") {
+        return { bytes: new Uint8Array(Buffer.from(hit.encB64, "base64")), manifestHash };
+      }
+    } catch {
+      // Fall through to live WASM execution
+    }
+  }
+  const parsed = typeof input === "string" ? JSON.parse(input) : input;
+  const enc = await encodeLocalMerkle(parsed, domainName);
+  if (measureCacheEnabled()) {
+    atomicWriteJson(cachePath, { encB64: Buffer.from(enc.bytes).toString("base64") });
+  }
+  return { bytes: enc.bytes, manifestHash };
+}
+
+export async function cachedMerkleRoundTrip(
+  domainName: string | null,
+  inputJson: string,
+): Promise<{ encBytes: Uint8Array; decText: string; bundle: any; shlink: any; manifestHash: string | null }> {
+  const rt = await getLocalMerkleRuntime();
+  const manifestHash = rt.manifestHashForDomain(domainName);
+  const inputHash = hex(sha256Sync(utf8.encode(inputJson)));
+  const mKey = (manifestHash ?? rt.a0BaselineHash).slice(0, 16);
+  const cachePath = join(
+    MEASURE_CACHE_DIR,
+    `mk-rt-${rt.encodeWasmSha256.slice(0, 12)}-${mKey}-${inputHash.slice(0, 16)}.json`,
+  );
   if (measureCacheEnabled() && existsSync(cachePath)) {
     try {
       const hit = JSON.parse(readFileSync(cachePath, "utf8")) as { encB64: string; decText: string };
       if (typeof hit.encB64 === "string" && typeof hit.decText === "string") {
         const parsed = JSON.parse(hit.decText);
+        const bundle = parsed?.resourceType === "Bundle" ? parsed : parsed?.bundle;
+        const shlink = parsed?.shlink;
         return {
           encBytes: new Uint8Array(Buffer.from(hit.encB64, "base64")),
           decText: hit.decText,
-          bundle: parsed.bundle,
-          shlink: parsed.shlink,
+          bundle,
+          shlink,
+          manifestHash,
         };
       }
     } catch {
-      // Fall through to live WASM execution on corrupt cache entry.
+      // Fall through
     }
   }
-  const enc = await encodeCodec(compiled, inputJson);
-  const dec = await runCodec(compiled, enc.bytes, maxInputBytes ? { maxInputBytes } : undefined);
+  const parsedIn = JSON.parse(inputJson);
+  const enc = await encodeLocalMerkle(parsedIn, domainName);
+  const dec = await decodeLocalMerkle(enc.bytes);
   if (measureCacheEnabled()) {
     atomicWriteJson(cachePath, {
       encB64: Buffer.from(enc.bytes).toString("base64"),
       decText: dec.text,
     });
   }
-  return { encBytes: enc.bytes, decText: dec.text, bundle: dec.bundle, shlink: dec.shlink };
+  return {
+    encBytes: enc.bytes,
+    decText: dec.text,
+    bundle: dec.bundle,
+    shlink: dec.shlink,
+    manifestHash,
+  };
 }
 
 function cachedBrotli11Length(wasmDigestHex: string, wasmBytes: Uint8Array): number {
@@ -436,17 +488,15 @@ const cachedFhirGenericPromises = new Map<number, Promise<MeasuredFhirGenericRes
 
 /**
  * Memoized measurement of all 6 `fhir-generic` showcase examples in both default (`resource:#`)
- * and `preserveIds` modes through the real `fhir-generic.wasm` module.
+ * and `preserveIds` modes through the unified `shc2-merkle` WASM engine (A0 baseline).
  */
-export function measureFhirGenericSamples(codecId = FHIR_GENERIC_CODEC_ID): Promise<MeasuredFhirGenericResult> {
+export function measureFhirGenericSamples(codecId = MERKLE_CODEC_ID): Promise<MeasuredFhirGenericResult> {
   let pending = cachedFhirGenericPromises.get(codecId);
   if (!pending) {
     pending = (async () => {
-      const wasmBytes = new Uint8Array(readFileSync(join(REPO_ROOT, "codecs/fhir-generic/fhir-generic.wasm")));
-      const wasmDigestHex = hex(sha256Sync(wasmBytes));
-      const wasmMod = await WebAssembly.compile(wasmBytes);
+      const rt = await getLocalMerkleRuntime();
       const dictBytes = statSync(join(REPO_ROOT, "codecs/fhir-generic/fhir112k.dict")).size;
-      const brotliBytes = cachedBrotli11Length(wasmDigestHex, wasmBytes);
+      const brotliBytes = cachedBrotli11Length(rt.decodeWasmSha256, rt.decodeWasmBytes);
 
       const samples: FhirGenericSampleRow[] = [];
       for (const spec of FHIR_GENERIC_EXAMPLES) {
@@ -466,8 +516,8 @@ export function measureFhirGenericSamples(codecId = FHIR_GENERIC_CODEC_ID): Prom
           preparedJsonBytes = utf8.encode(JSON.stringify(prep.bundle)).length;
         }
 
-        const rtDefault = await cachedCodecRoundTrip(wasmDigestHex, wasmMod, JSON.stringify(defaultInput));
-        const encPreserve = await cachedEncodeCodec(wasmDigestHex, wasmMod, input);
+        const rtDefault = await cachedMerkleRoundTrip(null, JSON.stringify(defaultInput));
+        const encPreserve = await cachedMerkleEncode(null, input);
 
         const cardDefault = pack({ codec: { id: codecId }, input: rtDefault.encBytes });
         const cardPreserve = pack({ codec: { id: codecId }, input: encPreserve.bytes });
@@ -815,34 +865,40 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
 
 let cachedExtensionsPromise: Promise<MeasuredExtensionCodec[]> | null = null;
 
-/** Measure the 13 additional hash-addressed domain codecs and every showcase sample through its real WASM module. */
+/** Measure the 13 additional clinical domains and every showcase sample through the unified Merkle v1 WASM + MKV1 domain packs. */
 export function measureExtensions(): Promise<MeasuredExtensionCodec[]> {
   return (cachedExtensionsPromise ??= (async () => {
+    const rt = await getLocalMerkleRuntime();
+    const index = JSON.parse(
+      readFileSync(join(rt.packsDir, "manifests.json"), "utf8"),
+    ) as LocalMerkleManifestsIndex;
+    const decodeExports = WebAssembly.Module.exports(rt.decoder.module).map((e) => e.name);
+    const decodeImports = WebAssembly.Module.imports(rt.decoder.module).length;
+    if (decodeImports !== 0) throw new Error(`shc2-merkle-decode.wasm: expected 0 WASM imports, got ${decodeImports}`);
+
     const results: MeasuredExtensionCodec[] = [];
     for (const spec of EXTENSION_SPECS) {
-      const wasmRaw = new Uint8Array(readFileSync(join(REPO_ROOT, spec.module)));
-      const sha256Bytes = await sha256(wasmRaw);
-      const digest = hex(sha256Bytes);
-      const compiled = await WebAssembly.compile(wasmRaw);
-      const exports = WebAssembly.Module.exports(compiled).map((e) => e.name);
-      const imports = WebAssembly.Module.imports(compiled).length;
-      if (imports !== 0) throw new Error(`${spec.name}: expected 0 WASM imports, got ${imports}`);
+      const manifestHash = rt.manifestHashForDomain(spec.name)!;
+      const manifestKey = domainToManifestKey(spec.name)!;
+      const manifestRaw = new Uint8Array(readFileSync(join(rt.objectsDir, `${manifestHash}.bin`)));
+      const overlayBytes = index.overlays?.[manifestKey]?.bytes ?? manifestRaw.length;
+      const sha256Bytes = hexToBytes(manifestHash);
 
       const samples: MeasuredExtensionSample[] = [];
       for (const s of spec.samples) {
         const modelText = readFileSync(join(REPO_ROOT, s.file), "utf8");
         const modelBytes = utf8.encode(modelText).length;
-        const rt = await cachedCodecRoundTrip(digest, compiled, modelText, LIMITS.linkedInputBytes);
-        const bundleText = rt.decText;
+        const roundTrip = await cachedMerkleRoundTrip(spec.name, modelText);
+        const bundleText = roundTrip.decText;
         const bundleRaw = utf8.encode(bundleText);
-        const bundleObj = rt.bundle ?? null;
-        const hasShlink = Boolean(rt.shlink);
+        const bundleObj = roundTrip.bundle ?? null;
+        const hasShlink = Boolean(roundTrip.shlink);
         if (!bundleObj && !hasShlink) {
           throw new Error(
             `${spec.name}/${s.name}: decoded output is not a valid { bundle?, shlink? } card contents object`,
           );
         }
-        const cardRaw = pack({ codec: { sha256: sha256Bytes }, input: rt.encBytes });
+        const cardRaw = pack({ codec: { id: MERKLE_CODEC_ID }, input: roundTrip.encBytes });
         const digits = bytesToDigits(cardRaw);
         const deflateBytes = Bun.deflateSync(bundleRaw, { level: 9 }).length;
         samples.push({
@@ -870,15 +926,15 @@ export function measureExtensions(): Promise<MeasuredExtensionCodec[]> {
         paradigm: spec.paradigm,
         summary: spec.summary,
         featuredSample: spec.featuredSample,
-        sha256: digest,
+        sha256: manifestHash,
         sha256Bytes,
-        wasmBytes: wasmRaw.length,
-        wasmRaw,
-        moduleBySha256: `codecs/sha256/${digest}.wasm`,
+        wasmBytes: overlayBytes,
+        wasmRaw: manifestRaw,
+        moduleBySha256: `packs/${manifestHash}.bin`,
         readmePath: spec.readme,
         modelDtsPath: spec.modelDts,
-        exports,
-        imports,
+        exports: decodeExports,
+        imports: decodeImports,
         samples,
       });
     }

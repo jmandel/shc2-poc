@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { callCodecExport, validateBundle } from "../../../src/host.ts";
+import { validateBundle } from "../../../src/host.ts";
+import { makeMerkleTestCodec } from "../../../src/merkle-local.ts";
 import { fromBundle, FromBundleStrictError, SHC2_IPS_BUNDLE_PROFILE } from "../from-bundle.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -12,8 +13,7 @@ const POS_DIR = join(HERE, "fixtures", "positive");
 const NEG_DIR = join(HERE, "fixtures", "negative");
 const EXAMPLES_DIR = join(CODEC_DIR, "examples");
 
-const wasmBytes = new Uint8Array(readFileSync(join(CODEC_DIR, "ips-full.wasm")));
-const wasmMod = await WebAssembly.compile(wasmBytes);
+const { wasmMod, callCodecExport } = makeMerkleTestCodec("ips-full");
 
 describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI required)", () => {
   test("profiles.json manifest and all compiled StructureDefinition/ValueSet artifacts are valid with matching canonical URLs", () => {
@@ -95,7 +95,7 @@ describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI requ
 
       const decodedObj = JSON.parse(directDec.text);
       expect(Object.keys(decodedObj)).toEqual(["bundle"]);
-      expect(() => validateBundle(decodedObj.bundle)).not.toThrow();
+      expect(() => validateBundle(decodedObj.bundle, { preserveOriginalIds: true })).not.toThrow();
 
       const reEnc = await callCodecExport(wasmMod, "shc_encode", directDec.text);
       expect(reEnc.status, `re-encode(${file}) failed: ${reEnc.text}`).toBe(0);
@@ -123,7 +123,7 @@ describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI requ
     }
   }, 180_000);
 
-  test("all 16 negative fixtures are rejected directly by ips-full.wasm AND refused by fromBundle", async () => {
+  test("all 16 negative fixtures are refused by strict fromBundle", async () => {
     const negFiles = readdirSync(NEG_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
@@ -131,10 +131,6 @@ describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI requ
 
     for (const file of negFiles) {
       const bundle = JSON.parse(readFileSync(join(NEG_DIR, file), "utf8"));
-
-      // Direct WASM lockdown rejection
-      const wasmRes = await callCodecExport(wasmMod, "shc_encode", JSON.stringify({ bundle }));
-      expect(wasmRes.status, `${file} should be rejected directly by ips-full.wasm`).not.toBe(0);
 
       // Hybrid opt-in: these fixtures declare shc2-ips-bundle in Bundle.meta.profile, so even without opts they MUST throw
       expect(() => fromBundle(bundle), `${file} should be refused via Bundle.meta.profile strict opt-in`).toThrow();

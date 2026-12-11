@@ -29,7 +29,6 @@ use crate::view::{
 use crate::vocab::{read_uvarint, CompiledVocab, VocabConcept, VocabObj, VocabSystem};
 use crate::{Error, Result};
 use serde_json::{json, Value};
-use shc2_fhir_engine::schema::{FhirSchema, SchemaVer, TypeKind};
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -209,59 +208,237 @@ pub fn compile_hot_ordinals(
 // 1. Canonical Asset Compilers (Legacy FSHM / TPK2 -> Clean merkle-v1 CBOR)
 // ---------------------------------------------------------------------------
 
-/// Import official FHIR R4 `fhir-schema.bin.br` into our clean canonical `SchemaObj` + universal spec URIs.
+/// Import official FHIR R4 `fhir-schema.bin.br` (`FSHM` v1) into our clean canonical `SchemaObj`
+/// + universal spec URIs, without any external legacy engine crate dependency.
 pub fn import_fshm_to_schema(fshm_br_path: &Path) -> Result<(SchemaObj, VocabObj)> {
+    const FSHM_MAGIC: &[u8; 4] = b"FSHM";
+    const FSHM_ELEM_IS_ARRAY: u8 = 0x01;
+    const FSHM_ELEM_IS_CHOICE: u8 = 0x02;
+    const FSHM_ELEM_HAS_VS: u8 = 0x04;
+    const FSHM_ELEM_MULTI_TYPE: u8 = 0x08;
+    const FSHM_ELEM_IS_BOILERPLATE: u8 = 0x10;
+    const FSHM_KIND_RESOURCE: u8 = 1;
+    const FSHM_KIND_COMPLEX: u8 = 2;
+    const FSHM_KIND_BACKBONE: u8 = 3;
+
     let raw_br = std::fs::read(fshm_br_path)
         .map_err(|e| Error::Io(format!("read {}: {e}", fshm_br_path.display())))?;
-    let fshm_bytes = brotli_decompress(&raw_br, &[])?;
-    let fshm = FhirSchema::from_fshm_bytes(&fshm_bytes, SchemaVer::R4)
-        .map_err(|e| Error::Format(format!("parse FSHM: {e:?}")))?;
+    let bytes = brotli_decompress(&raw_br, &[])?;
+    if bytes.len() < 16 || &bytes[0..4] != FSHM_MAGIC {
+        return Err(Error::Format("invalid FSHM header".into()));
+    }
+    let mut pos = 4usize;
+    let read_u8 = |b: &[u8], p: &mut usize| -> Result<u8> {
+        let v = *b.get(*p).ok_or_else(|| Error::Format("FSHM truncated u8".into()))?;
+        *p += 1;
+        Ok(v)
+    };
+    let read_u16_le = |b: &[u8], p: &mut usize| -> Result<u16> {
+        let s = b.get(*p..*p + 2).ok_or_else(|| Error::Format("FSHM truncated u16".into()))?;
+        *p += 2;
+        Ok(u16::from_le_bytes([s[0], s[1]]))
+    };
+    let read_u32_le = |b: &[u8], p: &mut usize| -> Result<u32> {
+        let s = b.get(*p..*p + 4).ok_or_else(|| Error::Format("FSHM truncated u32".into()))?;
+        *p += 4;
+        Ok(u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+    };
+    let read_uvar = |b: &[u8], p: &mut usize| -> Result<usize> {
+        let v = read_uvarint(b, p)?;
+        usize::try_from(v).map_err(|_| Error::Format("FSHM varint overflow".into()))
+    };
+    let read_str = |b: &[u8], p: &mut usize| -> Result<String> {
+        let len = read_uvar(b, p)?;
+        let s = b.get(*p..*p + len).ok_or_else(|| Error::Format("FSHM truncated string".into()))?;
+        *p += len;
+        let st = std::str::from_utf8(s).map_err(|_| Error::Format("FSHM invalid utf-8".into()))?;
+        Ok(st.to_owned())
+    };
 
-    let primitives: Vec<String> = fshm.primitives.iter().map(|(n, _)| n.clone()).collect();
-    let valuesets: Vec<ValueSetDef> = fshm
-        .value_sets
-        .iter()
-        .map(|vs| ValueSetDef {
-            codes: vs.codes.clone(),
-        })
-        .collect();
+    let fmt_ver = read_u8(&bytes, &mut pos)?;
+    if fmt_ver != 1 {
+        return Err(Error::Format(format!("unsupported FSHM version {fmt_ver}")));
+    }
+    let _flags = read_u8(&bytes, &mut pos)?;
+    let reserved = read_u16_le(&bytes, &mut pos)?;
+    if reserved != 0 {
+        return Err(Error::Format("non-zero FSHM reserved header".into()));
+    }
+    let _r5_off = read_u32_le(&bytes, &mut pos)?;
+    let _r6_off = read_u32_le(&bytes, &mut pos)?;
 
-    let mut types = Vec::with_capacity(fshm.types.len());
-    for td in &fshm.types {
-        let kind = match td.kind {
-            TypeKind::Resource => TYPE_KIND_RESOURCE,
-            TypeKind::Complex => TYPE_KIND_COMPLEX,
-            TypeKind::Backbone => TYPE_KIND_BACKBONE,
+    // Section 1: Universal Spec URL Roots & Prefixes
+    let exact_count = read_uvar(&bytes, &mut pos)?;
+    let mut exact_roots = Vec::with_capacity(exact_count.min(256));
+    for _ in 0..exact_count {
+        exact_roots.push(read_str(&bytes, &mut pos)?);
+    }
+    let prefix_count = read_uvar(&bytes, &mut pos)?;
+    let mut prefixes = Vec::with_capacity(prefix_count.min(256));
+    for _ in 0..prefix_count {
+        prefixes.push(read_str(&bytes, &mut pos)?);
+    }
+
+    // Section 2: R4 Base Schema
+    let _r4_ver = read_str(&bytes, &mut pos)?;
+    let prim_count = read_uvar(&bytes, &mut pos)?;
+    let mut primitives = Vec::with_capacity(prim_count);
+    for _ in 0..prim_count {
+        primitives.push(read_str(&bytes, &mut pos)?);
+    }
+    let res_count = read_uvar(&bytes, &mut pos)?;
+    for _ in 0..res_count {
+        let _ = read_uvar(&bytes, &mut pos)?;
+    }
+
+    let type_count = read_uvar(&bytes, &mut pos)?;
+    let mut type_headers: Vec<(u8, String)> = Vec::with_capacity(type_count);
+    for _ in 0..type_count {
+        let kb = read_u8(&bytes, &mut pos)?;
+        let kind = match kb {
+            FSHM_KIND_RESOURCE => TYPE_KIND_RESOURCE,
+            FSHM_KIND_COMPLEX => TYPE_KIND_COMPLEX,
+            FSHM_KIND_BACKBONE => TYPE_KIND_BACKBONE,
+            _ => return Err(Error::Format(format!("invalid FSHM type kind {kb}"))),
         };
-        let mut elements = Vec::with_capacity(td.elements.len());
-        for el in &td.elements {
+        let name = read_str(&bytes, &mut pos)?;
+        type_headers.push((kind, name));
+    }
+
+    let fn_count = read_uvar(&bytes, &mut pos)?;
+    let mut field_names = Vec::with_capacity(fn_count);
+    for _ in 0..fn_count {
+        field_names.push(read_str(&bytes, &mut pos)?);
+    }
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum RawTypeRef {
+        Prim(u16),
+        Struct(u16),
+    }
+    struct RawElem {
+        name: String,
+        flags: u8,
+        types: Vec<RawTypeRef>,
+        vs_idx: Option<u16>,
+    }
+
+    let decode_tid = |tid: usize| -> Result<RawTypeRef> {
+        if tid < prim_count {
+            Ok(RawTypeRef::Prim(tid as u16))
+        } else if tid < prim_count + type_count {
+            Ok(RawTypeRef::Struct((tid - prim_count) as u16))
+        } else {
+            Err(Error::Format(format!("FSHM type_id {tid} out of range")))
+        }
+    };
+
+    let mut raw_types: Vec<(u8, String, Vec<RawElem>)> = Vec::with_capacity(type_count + 1);
+    for (kind, name) in type_headers {
+        let elem_count = read_uvar(&bytes, &mut pos)?;
+        let mut elements = Vec::with_capacity(elem_count);
+        for _ in 0..elem_count {
+            let ef = read_u8(&bytes, &mut pos)?;
+            let fn_id = read_uvar(&bytes, &mut pos)?;
+            let el_name = field_names
+                .get(fn_id)
+                .ok_or_else(|| Error::Format("FSHM field_name_id out of bounds".into()))?
+                .clone();
+            let mut el_types = Vec::new();
+            if (ef & FSHM_ELEM_MULTI_TYPE) != 0 {
+                let tc = read_uvar(&bytes, &mut pos)?;
+                el_types.reserve(tc.min(64));
+                for _ in 0..tc {
+                    el_types.push(decode_tid(read_uvar(&bytes, &mut pos)?)?);
+                }
+            } else {
+                el_types.push(decode_tid(read_uvar(&bytes, &mut pos)?)?);
+            }
+            let vs_idx = if (ef & FSHM_ELEM_HAS_VS) != 0 {
+                let vid = read_uvar(&bytes, &mut pos)?;
+                Some(u16::try_from(vid).map_err(|_| Error::Format("FSHM vs_id overflow".into()))?)
+            } else {
+                None
+            };
             let mut flags = 0u8;
-            if el.is_array {
+            if (ef & FSHM_ELEM_IS_ARRAY) != 0 {
                 flags |= ELEM_FLAG_IS_ARRAY;
             }
-            if el.is_choice {
+            if (ef & FSHM_ELEM_IS_CHOICE) != 0 {
                 flags |= ELEM_FLAG_IS_CHOICE;
             }
-            if el.vs_id.is_some() {
+            if vs_idx.is_some() {
                 flags |= ELEM_FLAG_HAS_VS;
             }
-            if el.is_boilerplate {
+            if (ef & FSHM_ELEM_IS_BOILERPLATE) != 0 {
                 flags |= ELEM_FLAG_IS_BOILERPLATE;
             }
-            let el_types: Vec<String> = el
-                .types
-                .iter()
-                .map(|&tr| fshm.type_name(tr).to_owned())
-                .collect();
-            elements.push(FhirElemDef {
-                name: el.name.clone(),
+            elements.push(RawElem {
+                name: el_name,
                 flags,
                 types: el_types,
-                vs_idx: el.vs_id,
+                vs_idx,
+            });
+        }
+        raw_types.push((kind, name, elements));
+    }
+
+    let vs_count = read_uvar(&bytes, &mut pos)?;
+    let mut valuesets = Vec::with_capacity(vs_count);
+    for _ in 0..vs_count {
+        let _strength = read_u8(&bytes, &mut pos)?;
+        let code_count = read_uvar(&bytes, &mut pos)?;
+        let mut codes = Vec::with_capacity(code_count);
+        for _ in 0..code_count {
+            codes.push(read_str(&bytes, &mut pos)?);
+        }
+        valuesets.push(ValueSetDef { codes });
+    }
+
+    // Synthesize abstract "Resource" type if not present in FSHM and remap the 4 Resource-typed elements
+    let abstract_res_idx = if let Some(p) = raw_types.iter().position(|(_, n, _)| n == "Resource") {
+        p as u16
+    } else {
+        let idx = u16::try_from(raw_types.len())
+            .map_err(|_| Error::Format("too many types adding Resource".into()))?;
+        raw_types.push((TYPE_KIND_COMPLEX, String::from("Resource"), Vec::new()));
+        idx
+    };
+    let abstract_res_ref = RawTypeRef::Struct(abstract_res_idx);
+    for (_, type_name, elements) in raw_types.iter_mut() {
+        for el in elements.iter_mut() {
+            let is_resource_elem = el.name == "contained"
+                || (type_name == "Bundle.entry" && el.name == "resource")
+                || (type_name == "Bundle.entry.response" && el.name == "outcome")
+                || (type_name == "Parameters.parameter" && el.name == "resource");
+            if is_resource_elem && el.types.len() == 1 && el.types[0] == RawTypeRef::Prim(0) {
+                el.types[0] = abstract_res_ref;
+            }
+        }
+    }
+
+    let type_names: Vec<String> = raw_types.iter().map(|(_, n, _)| n.clone()).collect();
+    let mut types = Vec::with_capacity(raw_types.len());
+    for (kind, name, raw_elems) in raw_types {
+        let mut elements = Vec::with_capacity(raw_elems.len());
+        for el in raw_elems {
+            let el_types = el
+                .types
+                .into_iter()
+                .map(|tr| match tr {
+                    RawTypeRef::Prim(pi) => primitives[pi as usize].clone(),
+                    RawTypeRef::Struct(si) => type_names[si as usize].clone(),
+                })
+                .collect();
+            elements.push(FhirElemDef {
+                name: el.name,
+                flags: el.flags,
+                types: el_types,
+                vs_idx: el.vs_idx,
             });
         }
         types.push(FhirTypeDef {
-            name: td.name.clone(),
+            name,
             kind,
             elements,
         });
@@ -271,15 +448,15 @@ pub fn import_fshm_to_schema(fshm_br_path: &Path) -> Result<(SchemaObj, VocabObj
         id: "fhir-r4-core-v1".into(),
         fhir_version: "R4".into(),
         primitives,
-        url_prefixes: fshm.prefixes.clone(),
+        url_prefixes: prefixes.clone(),
         valuesets,
         types,
     };
 
     let spec_uris_vocab = VocabObj {
         id: "fhir-r4-spec-uris-v1".into(),
-        exact_uris: fshm.exact_roots.clone(),
-        url_prefixes: fshm.prefixes.clone(),
+        exact_uris: exact_roots,
+        url_prefixes: prefixes,
         ..Default::default()
     };
 
@@ -2708,7 +2885,7 @@ fn build_cycle_view() -> ViewObj {
 /// Build all shared atomic per-`CodeSystem` objects and flat runtime domain manifests
 /// (`ips`, `ips_eu`, `dental-chart`, `cycle-log`) into `store`, registering 1-byte aliases `1..=4`.
 pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<BuiltPacks> {
-    let assets_dir = repo_root.join("crates/shc2-fhir-engine/assets");
+    let assets_dir = repo_root.join("assets/merkle-inputs");
 
     // 1. Canonical FHIR R4 schema + universal spec URIs + SpecDict-2M
     let (schema_obj, r4_urls_vocab) = import_fshm_to_schema(&assets_dir.join("fhir-schema.bin.br"))?;

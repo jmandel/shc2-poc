@@ -365,7 +365,7 @@ export function generateStdPackAssets(options?: {
   );
   const fhirCache = resolveFhirCacheDir(options?.fhirCache);
   const outDir = path.resolve(
-    options?.outDir ?? path.join(repoRoot, "crates", "shc2-fhir-engine", "assets", "packs"),
+    options?.outDir ?? path.join(repoRoot, "assets", "merkle-inputs", "packs"),
   );
   const blockSize = options?.blockSize ?? TPK2_DEFAULT_BLOCK_SIZE;
 

@@ -21,7 +21,7 @@ export interface WasmSource {
   localPath?: string;
   /** Optional uncompressed WASM size in bytes (used as exact denominator when Content-Encoding hides uncompressed length). */
   expectedBytes?: number;
-  auditMode?: "codec" | "verifier" | "signer" | false;
+  auditMode?: "codec" | "merkle" | "verifier" | "signer" | false;
   maxMemoryPages?: number;
 }
 

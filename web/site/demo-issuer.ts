@@ -24,14 +24,14 @@ import {
   signCardInline,
   signHashBucket,
 } from "../../src/auth.ts";
-import { AUTH_ALG, packAuthHashCheck, packInnerBody, parse } from "../../src/card.ts";
-import { FHIR_GENERIC_CODEC_ID, hex, sha256 } from "../../src/host.ts";
+import { AUTH_ALG, MERKLE_CODEC_ID, packAuthHashCheck, packInnerBody, parse } from "../../src/card.ts";
+import { hex, sha256 } from "../../src/host.ts";
 import { b64uEncode, encryptShlJwe } from "../../src/shl.ts";
 import { bytesToDigits, digitsToBytes, qrVersionForBytes, toLinkText } from "../../src/transport.ts";
 import { prepareBundle } from "../../codecs/fhir-generic/prepare.ts";
 import { buildFullLongitudinalIpsBundle } from "./demo-ips-full-bundle.ts";
 import { measureExtensions, type MeasuredExtensionCodec } from "./extensions.ts";
-import { cachedEncodeCodec, measureFhirGenericSamples } from "../../tools/codec-catalog.ts";
+import { cachedMerkleEncode, measureFhirGenericSamples } from "../../tools/codec-catalog.ts";
 
 export const DEMO_ISSUER = "lab.smarthealth.cards";
 export const DEMO_ISSUER_URL = `https://${DEMO_ISSUER}`;
@@ -50,7 +50,7 @@ export interface SignedSampleCard {
 }
 
 /** Threshold (raw unsigned card bytes) separating inline ES384 QR signing from post-quantum hash-list signing. */
-const COMPACT_ES384_MAX_BYTES = 700;
+const COMPACT_ES384_MAX_BYTES = 800;
 
 export interface DemoShlTarget {
   id: string;
@@ -244,8 +244,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     //      - Dense (> 700 B raw) or hybrid/link (embedded shlink) -> ML-DSA-65 hash-listed (+41 B)
     //      - Compact clinical (<= 700 B raw, no shlink) -> inline ES384 offline QR (+133 B)
     // -------------------------------------------------------------------------
-    const registry = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")).codecs as { id: number; name: string }[];
-    const fhirGenericId = registry.find((c) => c.name === "fhir-generic")?.id ?? FHIR_GENERIC_CODEC_ID;
+    const fhirGenericId = MERKLE_CODEC_ID;
     const fhirGenericMeasured = await measureFhirGenericSamples(fhirGenericId);
     const rawInnerByKey = new Map<string, Uint8Array>();
 
@@ -295,9 +294,6 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     const ipsFull = byName("ips-full");
     const cgmAgp = byName("cgm-agp");
     const pgxCpic = byName("pgx-cpic");
-    const fhirGenericWasm = new Uint8Array(readFileSync(join(repo, "codecs/fhir-generic/fhir-generic.wasm")));
-    const fhirGenericDigest = hex(await sha256(fhirGenericWasm));
-    const fhirGenericMod = await WebAssembly.compile(fhirGenericWasm);
 
     // -------------------------------------------------------------------------
     // 2. Host all 9 encrypted ML-DSA-65-signed linked records (`demo-shl/*.jwe`),
@@ -319,11 +315,11 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       elenaFullKb = Math.round(utf8.encode(fullIpsJson).length / 1024);
 
       const encRemote = (
-        await cachedEncodeCodec(fhirGenericDigest, fhirGenericMod, {
+        await cachedMerkleEncode(null, {
           bundle: prepareBundle(fullIpsBundle, { preserveIds: false }).bundle,
         })
       ).bytes;
-      const remoteInner = packInnerBody({ codec: { id: fhirGenericId }, input: encRemote });
+      const remoteInner = packInnerBody({ codec: { id: MERKLE_CODEC_ID }, input: encRemote });
       const signedRemote = await signCardInline({
         card: remoteInner,
         keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
@@ -357,8 +353,8 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       mikkoResources = Array.isArray(mikkoRawBundle.entry) ? mikkoRawBundle.entry.length : 0;
       mikkoKb = Math.round(utf8.encode(mikkoRawText).length / 1024);
 
-      const encRemote = (await cachedEncodeCodec(fhirGenericDigest, fhirGenericMod, { bundle: mikkoRawBundle })).bytes;
-      const remoteInner = packInnerBody({ codec: { id: fhirGenericId }, input: encRemote });
+      const encRemote = (await cachedMerkleEncode("ips-eu", { bundle: mikkoRawBundle })).bytes;
+      const remoteInner = packInnerBody({ codec: { id: MERKLE_CODEC_ID }, input: encRemote });
       const signedRemote = await signCardInline({
         card: remoteInner,
         keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
@@ -488,8 +484,8 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       const c4dicResources = Array.isArray(c4dicRawBundle.entry) ? c4dicRawBundle.entry.length : 0;
       const c4dicKb = Math.round(utf8.encode(c4dicRawText).length / 1024);
 
-      const encRemote = (await cachedEncodeCodec(fhirGenericDigest, fhirGenericMod, { bundle: c4dicRawBundle })).bytes;
-      const remoteInner = packInnerBody({ codec: { id: fhirGenericId }, input: encRemote });
+      const encRemote = (await cachedMerkleEncode("insurance-card", { bundle: c4dicRawBundle })).bytes;
+      const remoteInner = packInnerBody({ codec: { id: MERKLE_CODEC_ID }, input: encRemote });
       const signedRemote = await signCardInline({
         card: remoteInner,
         keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
@@ -553,8 +549,8 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       const resources = Array.isArray(rawBundle.entry) ? rawBundle.entry.length : 0;
       const kb = Math.round(utf8.encode(rawText).length / 1024);
 
-      const encRemote = (await cachedEncodeCodec(fhirGenericDigest, fhirGenericMod, { bundle: rawBundle })).bytes;
-      const remoteInner = packInnerBody({ codec: { id: fhirGenericId }, input: encRemote });
+      const encRemote = (await cachedMerkleEncode(null, { bundle: rawBundle })).bytes;
+      const remoteInner = packInnerBody({ codec: { id: MERKLE_CODEC_ID }, input: encRemote });
       const signedRemote = await signCardInline({
         card: remoteInner,
         keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },

@@ -17,10 +17,10 @@ import { docList, renderDocs } from "./site/docs.ts";
 import { buildLlms } from "./site/llms.ts";
 import { fillChrome, REPO } from "./site/nav.ts";
 import { PAGE_NAMES } from "./site/shared/terms.ts";
-import { pack } from "../src/card.ts";
-import { encodeCodec, hex, sha256 } from "../src/host.ts";
+import { MERKLE_CODEC_ID, pack } from "../src/card.ts";
+import { hex, sha256 } from "../src/host.ts";
 import { bytesToDigits } from "../src/transport.ts";
-import { CYCLE_LOG_META, loadCodecManifest, REPO_ROOT } from "../tools/codec-catalog.ts";
+import { cachedMerkleEncode, CYCLE_LOG_META, loadCodecManifest, REPO_ROOT } from "../tools/codec-catalog.ts";
 import { generateSiteData } from "../tools/gen-site-data.ts";
 import { locateMerkleWasms } from "./site/merkle-packs.ts";
 import { buildPages } from "./pages/static/BuildPages.tsx";
@@ -189,19 +189,23 @@ for (const codec of registry.codecs) {
   });
 }
 const rawPublished = published.find((c) => c.name === "raw")!;
-const fhirGenericPublished = published.find((c) => c.name === "fhir-generic")!;
-write("registry.json", JSON.stringify({ note: registry.note, codecs: published }, null, 2) + "\n");
+const merklePublished = published.find((c) => c.name === "shc2-merkle") ?? published.find((c) => c.name === "fhir-generic")!;
+const fhirGenericPublished = {
+  ...merklePublished,
+  name: "fhir-generic",
+  documents: "codecs/fhir-generic/",
+};
+write("registry.json", JSON.stringify({ note: registry.note, codecs: published, merkle: registry.merkle }, null, 2) + "\n");
 
-write(`codecs/sha256/${cycleLogSha256Hex}.wasm`, cycleLogWasm);
-write(CYCLE_LOG_META.toolsModule, new Uint8Array(readFileSync(join(REPO_ROOT, CYCLE_LOG_META.toolsModule))));
+const cycleLogManifestEntry = packCatalog.manifests.find((m) => m.domain === "cycle-log");
 const cycleLogPublished: HashAddressedCodecEntry = {
   name: CYCLE_LOG_META.name,
   title: CYCLE_LOG_META.title,
   paradigm: CYCLE_LOG_META.paradigm,
   sha256: cycleLogSha256Hex,
-  bytes: cycleLogWasm.length,
+  bytes: cycleLogManifestEntry?.overlayBytes ?? cycleLogWasm.length,
   summary: CYCLE_LOG_META.summary,
-  moduleBySha256: `codecs/sha256/${cycleLogSha256Hex}.wasm`,
+  moduleBySha256: `packs/${cycleLogSha256Hex}.bin`,
   documents: CYCLE_LOG_META.documents,
   canonical: CYCLE_LOG_META.canonical,
 };
@@ -315,9 +319,8 @@ write("scan-test/app.js", await scanTest.outputs[0]!.text());
 write("scan-test/index.html", fillChrome(readFileSync(join(REPO_ROOT, "scan-test/index.html"), "utf8"), "scan", "../"));
 cpSync(join(REPO_ROOT, "scan-test/style.css"), join(OUT, "scan-test/style.css"));
 
-/* ---- 8. Hash-addressed domain codecs + Demo Issuer ---- */
+/* ---- 8. Clinical domain hubs + Demo Issuer ---- */
 for (const ext of extensions) {
-  write(ext.moduleBySha256, ext.wasmRaw);
   const modelDts = readFileSync(join(REPO_ROOT, ext.modelDtsPath), "utf8");
   write(`codecs/${ext.name}/model.d.ts`, modelDts);
   write(`codecs/${ext.name}/model.d.ts.txt`, modelDts);
@@ -349,12 +352,11 @@ write("index.html", home.html);
 cpSync(join(REPO_ROOT, "web/styles/home.css"), join(OUT, "home.css"));
 
 {
-  const codec = await WebAssembly.compile(cycleLogWasm);
   for (const r of home.rows) {
     const rawExample = JSON.parse(readFileSync(join(cycleLogExamplesDir, `${r.name}.model.json`), "utf8"));
     const encodeText = rawExample.bundle || rawExample.shlink ? JSON.stringify(rawExample) : stringifyCardContents(rawExample);
-    const e = await encodeCodec(codec, encodeText);
-    const card = bytesToDigits(pack({ codec: { sha256: cycleLogSha256Bytes }, input: e.bytes }));
+    const e = await cachedMerkleEncode("cycle-log", JSON.parse(encodeText));
+    const card = bytesToDigits(pack({ codec: { id: MERKLE_CODEC_ID }, input: e.bytes }));
     if (card !== r.digits) throw new Error(`examples/${r.name}.model.json does not encode to ${r.name} card`);
     write(`codecs/cycle-log/examples/${r.name}.card.json`, JSON.stringify({ bundle: JSON.parse(r.bundleText) }, null, 2) + "\n");
     write(`codecs/cycle-log/examples/${r.name}.card.txt`, `shc2:/${r.digits}\n`);

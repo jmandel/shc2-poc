@@ -1161,7 +1161,7 @@ export function generateFhirSchemaAssets(options?: {
   const repoRoot = path.resolve(import.meta.dir, "..");
   const fhirCache = resolveFhirCacheDir(options?.fhirCache);
   const binPath = path.resolve(
-    options?.outBinPath ?? path.join(repoRoot, "crates", "shc2-fhir-engine", "assets", "fhir-schema.bin"),
+    options?.outBinPath ?? path.join(repoRoot, "assets", "merkle-inputs", "fhir-schema.bin"),
   );
   const brPath = `${binPath}.br`;
 

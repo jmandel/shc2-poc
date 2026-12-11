@@ -9,7 +9,7 @@ import { CALENDAR_YEAR_ICS } from "../../codecs/cycle-log/calendar-sample.ts";
 import { importIcs, type ImportReport } from "../../codecs/cycle-log/import-ics.ts";
 import { datedSpan, dayDiff, MAX_DAYS, type CycleLog } from "../../codecs/cycle-log/model-lib.ts";
 import { CODEC_SHA256, encodeCard } from "../site/shared/runtime.ts";
-import { pack } from "../../src/card.ts";
+import { MERKLE_CODEC_ID, pack } from "../../src/card.ts";
 import { encodeQr, type QrCode } from "../../src/qr.ts";
 import { bytesToDigits, SCHEME } from "../../src/transport.ts";
 import {
@@ -228,7 +228,7 @@ export function createImportStore() {
           }));
           return;
         }
-        const card = pack({ codec: { sha256: CODEC_SHA256 }, input: enc.bytes });
+        const card = pack({ codec: { id: MERKLE_CODEC_ID }, input: enc.bytes });
         const digits = bytesToDigits(card);
         let qr: QrCode | null = null;
         try {

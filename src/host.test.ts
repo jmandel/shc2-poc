@@ -528,9 +528,15 @@ describe("CODEC-ABI v0.2 host & audit hardening", () => {
     expect(workerLarge.bundle?.resourceType).toBe("Bundle");
   });
 
-  test("all existing real codecs in codecs/ still pass auditWasm", () => {
-    const cycleLogWasm = new Uint8Array(readFileSync(new URL("../codecs/cycle-log/cycle-log.wasm", import.meta.url)));
-    expect(auditWasm(cycleLogWasm, { mode: "codec" }).violations).toEqual([]);
+  test("unified Merkle v1 WASM binaries pass auditWasm (mode: merkle) with 0 imports and 0 violations", () => {
+    const decWasm = new Uint8Array(
+      readFileSync(new URL("../web/generated/wasm/shc2-merkle-decode.wasm", import.meta.url)),
+    );
+    const encWasm = new Uint8Array(
+      readFileSync(new URL("../web/generated/wasm/shc2-merkle-encode.wasm", import.meta.url)),
+    );
+    expect(auditWasm(decWasm, { mode: "merkle" }).violations).toEqual([]);
+    expect(auditWasm(encWasm, { mode: "merkle" }).violations).toEqual([]);
   });
 });
 
@@ -650,43 +656,30 @@ describe("Finding #9: registry.ts mandatory sha256 pins", () => {
     }
     expect(qrVersionForBytes(5000, { form: "viewer" })).toBeNull();
 
-    // encodeCodec + runCodec round-trip on fhir-generic.wasm (both Uint8Array and pre-compiled WebAssembly.Module)
-    const repoRoot = join(import.meta.dir, "..");
-    const wasmBytes = new Uint8Array(readFileSync(join(repoRoot, "codecs/fhir-generic/fhir-generic.wasm")));
-    const compiled = await WebAssembly.compile(wasmBytes);
+    // encodeCodec + runCodec + callCodecExport + callAbiExport work end-to-end on CODEC-ABI v0.2 WASM
     const bundle = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", name: [{ family: "HostTest" }] } }],
     };
-    const enc1 = await encodeCodec(wasmBytes, { bundle });
-    const enc2 = await encodeCodec(compiled, JSON.stringify({ bundle }));
-    expect(enc1.bytes).toEqual(enc2.bytes);
-    const dec = await runCodec(compiled, enc1.bytes);
+    const roundTripJson = JSON.stringify({ bundle });
+    const syntheticWasm = buildTestCodecWasm({
+      decodeOutput: roundTripJson,
+      infoJson: JSON.stringify({ abi: "0.2", name: "synthetic-demo", version: "1.0.0", fhirVersion: "4.0.1" }),
+    });
+    const compiled = await WebAssembly.compile(syntheticWasm);
+    const dec = await runCodec(compiled, new Uint8Array([1, 2, 3]));
     expect(dec.bundle.entry[0].resource.name[0].family).toBe("HostTest");
-    expect(dec.text).toBe(JSON.stringify({ bundle }));
+    expect(dec.text).toBe(roundTripJson);
+    const rawAbi = await callAbiExport(compiled, "shc_decode", new Uint8Array([1, 2, 3]));
+    expect(rawAbi.status).toBe(0);
+    expect(rawAbi.text).toBe(roundTripJson);
 
-    // Bare Bundle is rejected by fhir-generic shc_encode
-    await expect(encodeCodec(compiled, bundle)).rejects.toThrow(CodecError);
-
-    // callCodecExport returns raw non-zero status without throwing
-    const bad = await callCodecExport(compiled, "shc_encode", "not-json");
-    expect(bad.status).toBe(1);
-    expect(bad.text.length).toBeGreaterThan(0);
-    await expect(encodeCodec(compiled, "not-json")).rejects.toThrow(CodecError);
-
-    // Generalized callCodecExport / callAbiExport works on custom ABI exports (e.g., cy_trace)
-    const toolsWasm = new Uint8Array(readFileSync(join(repoRoot, "codecs/cycle-log/cycle-log-tools.wasm")));
-    const toolsMod = await WebAssembly.compile(toolsWasm);
-    const cycleWasm = new Uint8Array(readFileSync(join(repoRoot, "codecs/cycle-log/cycle-log.wasm")));
-    const cycleMod = await WebAssembly.compile(cycleWasm);
-    const minimalCycle = readFileSync(join(repoRoot, "codecs/cycle-log/examples/minimal.model.json"), "utf8");
-    const { stringifyCardContents } = await import("../codecs/cycle-log/to-bundle.ts");
-    const encodedCycle = await callCodecExport(cycleMod, "shc_encode", stringifyCardContents(JSON.parse(minimalCycle)));
-    expect(encodedCycle.status).toBe(0);
-    const traced = await callAbiExport(toolsMod, "cy_trace", encodedCycle.bytes);
-    expect(traced.status).toBe(0);
-    expect(JSON.parse(traced.text)).toHaveProperty("symbols");
+    // Unified Merkle v1 round-trip through real shc2-merkle-encode.wasm + shc2-merkle-decode.wasm
+    const { roundTripLocalMerkle } = await import("./merkle-local.ts");
+    const mk = await roundTripLocalMerkle({ bundle }, null);
+    expect(mk.bundle.entry[0].resource.name[0].family).toBe("HostTest");
+    expect(JSON.parse(mk.decText)).toEqual({ bundle });
   });
 
   test("src/encoding.ts and src/registry-core.ts primitives work browser-safely", async () => {

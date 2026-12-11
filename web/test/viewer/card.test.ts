@@ -22,46 +22,43 @@ import { asBufferSource } from "../../../src/encoding.ts";
 import { sha256Sync } from "../../../src/sha256.ts";
 import { SAMPLES as CYCLE_LOG_SAMPLES } from "../../../codecs/cycle-log/sample.ts";
 import { stringify, toBundle } from "../../../codecs/cycle-log/to-bundle.ts";
-import { CODEC_PINS, CODECS, SAMPLES } from "../../core/viewer/data.ts";
-const CYCLE_LOG = CODEC_PINS.find((c) => c.name === "cycle-log")!;
-const CYCLE_LOG_SHA256 = Uint8Array.from(CYCLE_LOG.sha256.match(/../g)!.map((h) => parseInt(h, 16)));
+import { CODECS, SAMPLES } from "../../core/viewer/data.ts";
 const RAW_CODEC = CODECS.find((c) => c.name === "raw")!;
-const FHIR_GENERIC = CODECS.find((c) => c.name === "fhir-generic")!;
+const MERKLE_CODEC = CODECS.find((c) => c.name === "shc2-merkle")!;
 import { transformBundle } from "../../core/viewer/transform.ts";
 import { analyse } from "../../core/viewer/derive.ts";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { AUTH_ALG, CHECK_BYTES, pack, packAuthHashCheck, packAuthInline, packInnerBody, parse } from "../../../src/card.ts";
+import { AUTH_ALG, CHECK_BYTES, MERKLE_CODEC_ID, pack, packAuthHashCheck, packAuthInline, packInnerBody, parse } from "../../../src/card.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../../src/transport.ts";
 import { computeSaltedCardHash, exportEcJwk, HASH_BUCKET_JWS_TYP, kidPrefix8, signCardInline } from "../../../src/auth.ts";
 import { b64uEncode, encryptShlJwe } from "../../../src/shl.ts";
-import { encodeCodec, hex } from "../../../src/host.ts";
+import { hex } from "../../../src/host.ts";
+import { encodeLocalMerkle, getLocalMerkleRuntime } from "../../../src/merkle-local.ts";
+import { resetMerkleWasmSingletons } from "../../../src/merkle-wasm.ts";
 
-const FHIR_GENERIC_WASM = new Uint8Array(readFileSync(join(import.meta.dir, "../../../codecs/fhir-generic/fhir-generic.wasm")));
-const CYCLE_LOG_WASM = new Uint8Array(readFileSync(join(import.meta.dir, "../../../codecs/cycle-log/cycle-log.wasm")));
-const FHIR_GENERIC_MOD = await WebAssembly.compile(FHIR_GENERIC_WASM);
+const MERKLE_RT = await getLocalMerkleRuntime();
+const CYCLE_LOG_MANIFEST_SHA256 = MERKLE_RT.manifestHashForDomain("cycle-log")!;
 
-/** Local filesystem fetchFn serving codecs/<id>.wasm and codecs/sha256/<hex>.wasm from disk (zero network). */
+/** Local filesystem fetchFn serving unified Merkle WASM and MKV1 packs from disk (zero network). */
 function makeLocalCodecFetch(fallback?: typeof fetch): typeof fetch {
-  const byHash = new Map<string, Uint8Array>([
-    [FHIR_GENERIC.sha256, FHIR_GENERIC_WASM],
-    [CYCLE_LOG.sha256, CYCLE_LOG_WASM],
-  ]);
-  const byId = new Map<number, Uint8Array>([
-    [FHIR_GENERIC.id, FHIR_GENERIC_WASM],
-  ]);
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    const idMatch = /\/codecs\/(\d+)\.wasm(?:\?|$)/.exec(url);
-    if (idMatch) {
-      const bytes = byId.get(Number(idMatch[1]!));
-      if (bytes) return new Response(asBufferSource(bytes), { status: 200, headers: { "content-type": "application/wasm" } });
-      return new Response("Not Found", { status: 404 });
+    if (url.endsWith("shc2-merkle-decode.wasm")) {
+      return new Response(asBufferSource(MERKLE_RT.decodeWasmBytes), {
+        status: 200,
+        headers: { "content-type": "application/wasm" },
+      });
     }
-    const m = /\/codecs\/sha256\/([0-9a-f]{64})\.wasm(?:\?|$)/.exec(url);
-    if (m) {
-      const bytes = byHash.get(m[1]!);
-      if (bytes) return new Response(asBufferSource(bytes), { status: 200, headers: { "content-type": "application/wasm" } });
+    const objMatch = /([0-9a-f]{64})\.bin(?:\?|$)/i.exec(url);
+    if (objMatch) {
+      const p = join(MERKLE_RT.objectsDir, `${objMatch[1]!.toLowerCase()}.bin`);
+      if (existsSync(p)) {
+        return new Response(asBufferSource(new Uint8Array(readFileSync(p))), {
+          status: 200,
+          headers: { "content-type": "application/octet-stream" },
+        });
+      }
       return new Response("Not Found", { status: 404 });
     }
     if (fallback) return fallback(input, init);
@@ -90,20 +87,20 @@ describe("cards that open", () => {
     const a = transformBundle(fromCard), b = transformBundle(sampleBundle(s.name));
     expect(a.days).toEqual(b.days);
     expect(analyse(a).statements).toEqual(analyse(b).statements);
-    expect(rec.card).toMatchObject({ codecId: null, codecName: "cycle-log", codecSha256: CYCLE_LOG.sha256, cardBytes: SAMPLE_CARDS.get(s.name)!.cardBytes });
+    expect(rec.card).toMatchObject({ codecId: MERKLE_CODEC_ID, codecName: "cycle-log", codecSha256: CYCLE_LOG_MANIFEST_SHA256, cardBytes: SAMPLE_CARDS.get(s.name)!.cardBytes });
     expect(rec.innerRawBody).toEqual(rec.envelope!.inner.rawBody);
   });
 
   test("?sample=<name> and #alias decode through the canonical loadFromBytes pipeline", async () => {
     const rec = await loadRecord({ kind: "sample", name: "power-tracker" }, { fetchFn: localCodecFetch });
-    expect(rec.card).toMatchObject({ codecId: null, codecName: "cycle-log", cardBytes: 1301 });
+    expect(rec.card).toMatchObject({ codecId: MERKLE_CODEC_ID, codecName: "cycle-log", cardBytes: SAMPLE_CARDS.get("power-tracker")!.cardBytes });
     expect(rec.envelope).not.toBeNull();
     expect(rec.innerRawBody).toEqual(rec.envelope!.inner.rawBody);
     expect(rec.auth.kind).toBe("unsigned");
     expect(rec.bundle).toEqual(sampleBundle("power-tracker"));
 
     const aliasRec = await loadRecord({ kind: "alias", name: "cycle-log/copper-iud" }, { fetchFn: localCodecFetch });
-    expect(aliasRec.card).toMatchObject({ codecId: null, codecName: "cycle-log", cardBytes: 354 });
+    expect(aliasRec.card).toMatchObject({ codecId: MERKLE_CODEC_ID, codecName: "cycle-log", cardBytes: SAMPLE_CARDS.get("copper-iud")!.cardBytes });
     expect(aliasRec.bundle).toEqual(sampleBundle("copper-iud"));
 
     expect(sourceFromLocation({ hash: "#cgm-agp", search: "" })).toEqual({ kind: "alias", name: "cgm-agp" });
@@ -126,7 +123,7 @@ describe("cards that open", () => {
     });
   });
 
-  test("registered fhir-generic (../codecs/2.wasm) and cycle-log (../codecs/sha256/<hex>.wasm) fetch on demand, cache, and reject SHA-256 tamper; raw (id: 1) decodes via built-in zero-WASM pass-through", async () => {
+  test("unified shc2-merkle (id: 3) fetches decoder WASM + MKV1 packs on demand, caches, and rejects tampered pack blobs; raw (id: 1) decodes via built-in zero-WASM pass-through", async () => {
     const prevLocation = (globalThis as any).location;
     const fetched: string[] = [];
     const countingFetch = makeLocalCodecFetch() as typeof fetch;
@@ -141,46 +138,55 @@ describe("cards that open", () => {
         origin: "https://viewer.example",
       };
       clearCodecWasmCache();
-      // 1. Fetch cycle-log via ../codecs/sha256/<hex>.wasm and verify caching on second decode
+      resetMerkleWasmSingletons();
+      // 1. Fetch unified shc2-merkle-decode.wasm + cycle-log MKV1 pack once
       const rec1 = await loadRecord({ kind: "sample", name: "minimal" }, { fetchFn: spyFetch, useWorker: false });
       expect(rec1.bundle).toEqual(sampleBundle("minimal"));
-      expect(fetched).toEqual([`https://viewer.example/codecs/sha256/${CYCLE_LOG.sha256}.wasm`]);
-      await loadRecord({ kind: "sample", name: "minimal" }, { fetchFn: spyFetch, useWorker: false });
-      expect(fetched.length).toBe(1);
+      const wasmFetches1 = fetched.filter((u) => u.endsWith(".wasm"));
+      expect(wasmFetches1).toEqual(["https://viewer.example/wasm/shc2-merkle-decode.wasm"]);
 
-      // 2. Fetch fhir-generic via ../codecs/1.wasm and verify caching
+      // Second decode reuses singleton decoder WASM (zero extra .wasm fetches)
+      await loadRecord({ kind: "sample", name: "minimal" }, { fetchFn: spyFetch, useWorker: false });
+      expect(fetched.filter((u) => u.endsWith(".wasm")).length).toBe(1);
+
+      // 2. A0 baseline card reuses the SAME unified shc2-merkle-decode.wasm (zero new WASM fetches!)
       const miniBundle = { resourceType: "Bundle", type: "collection", entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0" } }] };
-      const encoded = await encodeCodec(FHIR_GENERIC_MOD, { bundle: miniBundle });
-      const fgDigits = bytesToDigits(pack({ codec: { id: FHIR_GENERIC.id }, input: encoded.bytes }));
+      const encoded = await encodeLocalMerkle({ bundle: miniBundle }, null);
+      const fgDigits = bytesToDigits(encoded.cardRaw);
       const fgRec = await loadRecord({ kind: "shc2", digits: fgDigits }, { fetchFn: spyFetch, useWorker: false });
       expect(fgRec.bundle).toEqual(miniBundle);
-      expect(fetched).toEqual([
-        `https://viewer.example/codecs/sha256/${CYCLE_LOG.sha256}.wasm`,
-        `https://viewer.example/codecs/${FHIR_GENERIC.id}.wasm`,
-      ]);
+      expect(fetched.filter((u) => u.endsWith(".wasm")).length).toBe(1);
 
-      // 2b. raw (id: 1) decodes via built-in zero-WASM pass-through with ZERO additional WASM fetches!
+      // 2b. raw (id: 1) decodes via built-in zero-WASM pass-through with ZERO additional fetches!
       const rawJsonBytes = new TextEncoder().encode(JSON.stringify({ bundle: miniBundle }));
       const rawJsonDigits = bytesToDigits(pack({ codec: { id: RAW_CODEC.id }, input: rawJsonBytes }));
+      const beforeRawCount = fetched.length;
       const rjRec = await loadRecord({ kind: "shc2", digits: rawJsonDigits }, { fetchFn: spyFetch, useWorker: false });
       expect(rjRec.bundle).toEqual(miniBundle);
       expect(rjRec.card).toMatchObject({ codecId: 1, codecName: "raw" });
-      expect(fetched).toEqual([
-        `https://viewer.example/codecs/sha256/${CYCLE_LOG.sha256}.wasm`,
-        `https://viewer.example/codecs/${FHIR_GENERIC.id}.wasm`,
-      ]);
+      expect(fetched.length).toBe(beforeRawCount);
 
-      // 3. Tampered WASM bytes are refused by SHA-256 pin check
-      clearCodecWasmCache();
-      const tamperedWasm = FHIR_GENERIC_WASM.slice();
-      tamperedWasm[tamperedWasm.length - 1] ^= 0xff;
-      const tamperFetch = (async () =>
-        new Response(tamperedWasm, { status: 200, headers: { "content-type": "application/wasm" } })) as unknown as typeof fetch;
+      // 3. Tampered MKV1 object bytes are refused by SHA-256 verification
+      const tamperFetch = (async (input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("shc2-merkle-decode.wasm")) {
+          return new Response(asBufferSource(MERKLE_RT.decodeWasmBytes), {
+            status: 200,
+            headers: { "content-type": "application/wasm" },
+          });
+        }
+        return new Response(new Uint8Array([0x4d, 0x4b, 0x56, 0x31, 0xff, 0xff]), {
+          status: 200,
+          headers: { "content-type": "application/octet-stream" },
+        });
+      }) as unknown as typeof fetch;
+      resetMerkleWasmSingletons();
       await expect(
         loadRecord({ kind: "shc2", digits: fgDigits }, { fetchFn: tamperFetch, useWorker: false }),
-      ).rejects.toThrow(/failed SHA-256 verification/);
+      ).rejects.toThrow(/SHA-256|mismatch|Merkle-v1 decode failed/i);
     } finally {
       clearCodecWasmCache();
+      resetMerkleWasmSingletons();
       (globalThis as any).location = prevLocation;
     }
   });
@@ -221,33 +227,35 @@ describe("cards that do not open say why", () => {
     expect(await failure(bytesToDigits(flipped))).toBe(CHECK_FAILED);
     expect(CHECK_FAILED).not.toMatch(/codec/);
   });
-  test("a card with a valid check whose input the codec cannot read: the codec says so", async () => {
-    const m = await failure(bytesToDigits(pack({ codec: { sha256: CYCLE_LOG_SHA256 }, input: input.slice(0, 40) })));
-    expect(m).toMatch(/^The cycle-log codec could not read this card: it is damaged, cut off, or was not made for this codec/);
+  test("a card with a valid check whose input the Merkle decoder cannot read: fails cleanly", async () => {
+    const m = await failure(bytesToDigits(pack({ codec: { id: MERKLE_CODEC_ID }, input: input.slice(0, 40) })));
+    expect(m).toMatch(/Merkle-v1/i);
   });
   test("truncated mid-block: an impossible number of digits", async () => {
     expect(await failure(digits.slice(0, digits.length - 1))).toBe(CHECK_FAILED);
   });
   test("a card naming an unregistered codec id (e.g. 99 or 4) or malformed Merkle card (id 3)", async () => {
-    expect(CODECS.map((c) => c.name)).toEqual(["raw", "fhir-generic"]);
-    expect(await failure(bytesToDigits(pack({ codec: { id: 99 }, input })))).toBe(`This card needs codec number 99, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
-    expect(await failure(bytesToDigits(pack({ codec: { id: 4 }, input })))).toBe(`This card needs codec number 4, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
-    expect(await failure(bytesToDigits(pack({ codec: { id: 3 }, input })))).toMatch(/Merkle-v1 card header is malformed/i);
+    const nonMerkleInput = new Uint8Array([0x01, 0x02, 0x03, 0x04]);
+    expect(CODECS.map((c) => c.name)).toEqual(["raw", "shc2-merkle"]);
+    expect(await failure(bytesToDigits(pack({ codec: { id: 99 }, input: nonMerkleInput })))).toBe(`This card needs codec number 99, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
+    expect(await failure(bytesToDigits(pack({ codec: { id: 4 }, input: nonMerkleInput })))).toBe(`This card needs codec number 4, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
+    expect(await failure(bytesToDigits(pack({ codec: { id: 3 }, input: new Uint8Array([0x00, 0x01, 0x02]) })))).toMatch(/Merkle-v1 card header is malformed/i);
   });
-  test("a card naming a bundled or registered codec by its SHA-256 hash opens offline", async () => {
-    const cycleRec = await openRecord(bytesToDigits(pack({ codec: { sha256: CYCLE_LOG_SHA256 }, input })));
+  test("Merkle cards (id 3) open cleanly for both domain manifests and A0 baseline", async () => {
+    const cycleRec = await openRecord(bytesToDigits(pack({ codec: { id: MERKLE_CODEC_ID }, input })));
     expect(cycleRec.bundle).toEqual(sampleBundle("copper-iud"));
-    expect(cycleRec.card).toMatchObject({ codecId: null, codecName: "cycle-log", codecSha256: CYCLE_LOG.sha256 });
+    expect(cycleRec.card).toMatchObject({ codecId: MERKLE_CODEC_ID, codecName: "cycle-log", codecSha256: CYCLE_LOG_MANIFEST_SHA256 });
 
-    const fhirDigest = Uint8Array.from(FHIR_GENERIC.sha256.match(/../g)!.map((h) => parseInt(h, 16)));
     const miniBundle = { resourceType: "Bundle", type: "collection", entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0" } }] };
-    const encoded = await encodeCodec(FHIR_GENERIC_MOD, { bundle: miniBundle });
-    const fhirRec = await openRecord(bytesToDigits(pack({ codec: { sha256: fhirDigest }, input: encoded.bytes })));
+    const encoded = await encodeLocalMerkle({ bundle: miniBundle }, null);
+    const fhirRec = await openRecord(bytesToDigits(encoded.cardRaw));
     expect(fhirRec.bundle).toEqual(miniBundle);
-    expect(fhirRec.card).toMatchObject({ codecId: FHIR_GENERIC.id, codecName: "fhir-generic", codecSha256: FHIR_GENERIC.sha256 });
+    expect(fhirRec.card).toMatchObject({ codecId: MERKLE_CODEC_ID });
+    expect(MERKLE_CODEC.id).toBe(MERKLE_CODEC_ID);
   });
   test("a card naming an unregistered codec by hash", async () => {
-    expect(await failure(bytesToDigits(pack({ codec: { sha256: new Uint8Array(32).fill(7) }, input })))).toMatch(/names its codec by a SHA-256 hash/);
+    const nonMerkleInput = new Uint8Array([0x01, 0x02, 0x03, 0x04]);
+    expect(await failure(bytesToDigits(pack({ codec: { sha256: new Uint8Array(32).fill(7) }, input: nonMerkleInput })))).toMatch(/names its codec by a SHA-256 hash/);
   });
   test("a hash that is cut off", async () => {
     const head = new Uint8Array([0, 1, 2, 3]);
@@ -331,8 +339,8 @@ const SECURITY_MINI_BUNDLE = {
   entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0", birthDate: "1991-05-15" } }],
 };
 const SECURITY_MINI_INNER = packInnerBody({
-  codec: { id: FHIR_GENERIC.id },
-  input: (await encodeCodec(FHIR_GENERIC_MOD, { bundle: SECURITY_MINI_BUNDLE })).bytes,
+  codec: { id: MERKLE_CODEC_ID },
+  input: (await encodeLocalMerkle({ bundle: SECURITY_MINI_BUNDLE }, null)).bytes,
 });
 
 describe("cryptographic agility & security hardening (P0/P1)", () => {

@@ -837,7 +837,7 @@ export function generateThoPackAsset(options?: {
   const repoRoot = path.resolve(import.meta.dir, "..");
   const fhirCache = resolveFhirCacheDir(options?.fhirCache);
   const brPath = path.resolve(
-    options?.outBrPath ?? path.join(repoRoot, "crates", "shc2-fhir-engine", "assets", "tho-7.5.0.tpk.br"),
+    options?.outBrPath ?? path.join(repoRoot, "assets", "merkle-inputs", "tho-7.5.0.tpk.br"),
   );
 
   // Strictly official R4 Core + THO 7.5.0 (ZERO IG packages, ZERO examples!)

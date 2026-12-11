@@ -266,14 +266,20 @@ export function buildLlms(opts: {
     .join("\n");
   const profileSuiteNamesMd = fshProfileCodecs.map((c) => `\`${c.codec}\``).join(", ");
   const totalProfileSuites = fshProfileCodecs.length;
-  const fhirGeneric = opts.published.find((c) => c.name === "fhir-generic") ?? opts.published[0]!;
+  const fhirGeneric =
+    opts.published.find((c) => c.name === "shc2-merkle") ??
+    opts.published.find((c) => c.name === "fhir-generic") ??
+    opts.published[0]!;
   const fgId = fhirGeneric.id;
   const fgHex = `0x${fgId.toString(16).padStart(2, "0")}`;
 
-  const clWasmRaw = opts.cycleLog ? null : readFileSync(join(root, "codecs/cycle-log/cycle-log.wasm"));
-  const clSha256 = opts.cycleLog?.sha256 ?? createHash("sha256").update(clWasmRaw!).digest("hex");
-  const clBytes = opts.cycleLog?.bytes ?? clWasmRaw!.length;
-  const clModuleBySha256 = opts.cycleLog?.moduleBySha256 ?? `codecs/sha256/${clSha256}.wasm`;
+  const regJson = JSON.parse(readFileSync(join(root, "registry.json"), "utf8")) as {
+    merkle?: { manifests?: { domain: string; sha256: string; overlayBytes?: number }[] };
+  };
+  const clReg = regJson.merkle?.manifests?.find((m) => m.domain === "cycle-log");
+  const clSha256 = opts.cycleLog?.sha256 ?? clReg?.sha256 ?? "";
+  const clBytes = opts.cycleLog?.bytes ?? clReg?.overlayBytes ?? 0;
+  const clModuleBySha256 = opts.cycleLog?.moduleBySha256 ?? `packs/${clSha256}.bin`;
 
   const measurements = loadMeasurements();
   const cycleSamples = measurements.codecs["cycle-log"]?.samples ?? [];
@@ -617,6 +623,18 @@ if (import.meta.main) {
   const registry = JSON.parse(readFileSync(join(root, "registry.json"), "utf8"));
   const published: PublishedCodec[] = [];
   for (const c of registry.codecs) {
+    if (c.builtin || !c.module) {
+      published.push({
+        id: c.id,
+        name: c.name,
+        sha256: "",
+        bytes: 0,
+        summary: c.summary,
+        module: "",
+        moduleBySha256: "",
+      });
+      continue;
+    }
     const wasm = new Uint8Array(readFileSync(join(root, c.module)));
     const digest = hex(await sha256(wasm));
     published.push({
@@ -625,7 +643,7 @@ if (import.meta.main) {
       sha256: digest,
       bytes: wasm.length,
       summary: c.summary,
-      module: `codecs/${c.id}.wasm`,
+      module: c.name === "shc2-merkle" ? "wasm/shc2-merkle-decode.wasm" : `codecs/${c.id}.wasm`,
       moduleBySha256: `codecs/sha256/${digest}.wasm`,
     });
   }

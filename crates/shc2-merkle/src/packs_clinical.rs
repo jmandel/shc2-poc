@@ -742,7 +742,7 @@ const SYS_PROV_PART: &str = "http://terminology.hl7.org/CodeSystem/provenance-pa
 const SYS_ASTM_SIG: &str = "urn:iso-astm:E1762-95:2013";
 
 fn build_adi_vocab(repo_root: &Path) -> Result<VocabObj> {
-    let tpk_path = repo_root.join("codecs/adi-polst/rust/core/assets/pacio-adi.tpk.br");
+    let tpk_path = repo_root.join("assets/merkle-inputs/domains/pacio-adi.tpk.br");
     let mut vocab = import_tpk2_to_vocab(&tpk_path, "adi-polst-vocab-v1")?;
 
     vocab.exact_uris = s_vec(&[
@@ -1177,7 +1177,7 @@ const SYS_INS_COST_KIND: &str = "https://lab.smarthealth.cards/CodeSystem/shc2-i
 const SYS_INS_CONTACT: &str = "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-contact-purpose";
 
 fn build_insurance_vocab(repo_root: &Path) -> Result<VocabObj> {
-    let tpk_path = repo_root.join("codecs/insurance-card/rust/core/assets/c4dic.tpk.br");
+    let tpk_path = repo_root.join("assets/merkle-inputs/domains/c4dic.tpk.br");
     let mut vocab = import_tpk2_to_vocab(&tpk_path, "insurance-card-vocab-v1")?;
 
     vocab.exact_uris = s_vec(&[
@@ -2249,7 +2249,7 @@ const AJCC_METHOD_DISP: &str =
     "American Joint Committee on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system";
 
 fn build_mcode_vocab(repo_root: &Path) -> Result<VocabObj> {
-    let tpk_path = repo_root.join("codecs/oncology-mcode/rust/core/assets/oncology-mcode.tpk.br");
+    let tpk_path = repo_root.join("assets/merkle-inputs/domains/oncology-mcode.tpk.br");
     let mut vocab = import_tpk2_to_vocab(&tpk_path, "oncology-mcode-vocab-v1")?;
 
     vocab.exact_uris = s_vec(&[

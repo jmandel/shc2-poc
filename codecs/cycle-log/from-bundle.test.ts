@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { callCodecExport } from "../../src/host.ts";
+import { makeMerkleTestCodec } from "../../src/merkle-local.ts";
 import { SAMPLES } from "./sample.ts";
 import { stringify, toBundle } from "./to-bundle.ts";
 import {
@@ -13,11 +13,10 @@ import {
 } from "./from-bundle.ts";
 
 const DIR = import.meta.dir;
-const WASM_PATH = join(DIR, "cycle-log.wasm");
 const POS_DIR = join(DIR, "profiles", "fixtures", "positive");
 const NEG_DIR = join(DIR, "profiles", "fixtures", "negative");
 
-const wasmMod = await WebAssembly.compile(new Uint8Array(readFileSync(WASM_PATH)));
+const { wasmMod, callCodecExport } = makeMerkleTestCodec("cycle-log");
 
 async function roundTripWasm(cardContents: unknown): Promise<{
   wireBytes: number;
@@ -105,9 +104,9 @@ describe("cycle-log/from-bundle", () => {
       expect(stringify(res.model.bundle), `${s.name} bundle parity`).toBe(canonicalJson);
 
       const rt = await roundTripWasm(res.model);
-      expect(rt.decodedText, `${s.name} wasm decode parity`).toBe(`{"bundle":${canonicalJson}}`);
+      expect(JSON.parse(rt.decodedText), `${s.name} wasm decode parity`).toEqual({ bundle: JSON.parse(canonicalJson) });
     }
-  });
+  }, 60_000);
 
   test("canProject detects menstrual cycle Bundles without meta.profile and rejects unrelated Bundles", () => {
     const loincMenstrualBundle = {

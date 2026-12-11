@@ -2,7 +2,16 @@
 
 Standing: Reference (History)
 
-All notable changes to the card protocol, `CODEC-ABI`, `VERIFY-ABI`, codec registry, input models, and reference reader are recorded here. Normative specifications under [`spec/`](spec/) describe only the current state.
+All notable changes to the card protocol, unified Merkle v1 engine (`SH2` / `MKV1`), `CODEC-ABI`, `VERIFY-ABI`, codec registry, input models, and reference reader are recorded here. Normative specifications under [`spec/`](spec/) describe only the current state.
+
+## 2026-12-11 — Unified Merkle v1 Architecture (`SH2` / `MKV1`) and Legacy Per-Codec WASM Retirement
+
+- **One fixed `~212 KiB` (Brotli) lossless decoder WASM + pure-data `MKV1` packs:** Replaced the 15 legacy per-domain Rust/WASM codec binaries (`codecs/*/*.wasm` and `codecs/*/rust/`) with the unified domain-agnostic Merkle v1 engine (`crates/shc2-merkle/`, registered `id: 3`, `SH2` magic): `shc2-merkle-decode.wasm` (`726,060 B` raw / `216,757 B` Brotli-11) for readers and optional `shc2-merkle-encode.wasm` (`1,654,278 B` raw / `582,348 B` Brotli-11) for issuers. Readers execute zero arbitrary per-card WASM.
+- **Content-addressed pure-data `MKV1` object store:** Published 90 immutable SHA-256-addressed `MKV1` objects (`manifest`, `schema`, versioned atomic per-CodeSystem `vocab`s, `prior`, `table`, `view`, `dict`) statically at `<iss>/.well-known/shc2-packs/<sha256>.bin` and `/packs/<sha256>.bin` alongside `/packs/catalog.json` (`8,219.0 KiB` shared atomic CodeSystems + `126.9 KiB` combined overlays across all 15 manifests: 14 clinical domains + `ips_eu` regional overlay).
+- **Verified 14-domain / 91-bundle benchmark (`measurements/merkle-v1.json`):** Achieved **14/14 domains** beating legacy `fhir-generic` v3 (`0.14×–0.92×` of `fg-v3`) with **683/683 cold-disk SHA-256 lossless round-trips** (91 corpus bundles + 70 cross-domain checks), `19.70 ms` median encode, and `1.94 ms` median decode (native release).
+- **Normative Merkle v1 spec & standalone verifier:** Added [`spec/merkle-v1/SPEC.md`](spec/merkle-v1/SPEC.md), [`spec/merkle-v1/EXTENDING.md`](spec/merkle-v1/EXTENDING.md), [`spec/merkle-v1/VECTORS.md`](spec/merkle-v1/VECTORS.md), and zero-dependency [`spec/merkle-v1/check_vectors.py`](spec/merkle-v1/check_vectors.py).
+- **Issuer-side `prepare()` & domain thinning decoupled upstream:** Moved reference rewriting (`resource:N`), metadata cleanup, and budget-driven clinical thinning (`src/prepare.ts`, `src/budget.ts`) cleanly upstream of lossless Merkle encoding.
+- **Web apps, Pack Explorer, and CI/Pages cutover:** Added interactive `/packs/` Manifest & Pack Explorer, migrated Viewer/Compose/Explain/Lab to the unified Merkle WASM + pack store (`src/merkle-wasm.ts`, `src/merkle-store.ts`), updated `registry.json` and `docs:check`, and switched `.github/workflows/{ci.yml,pages.yml}` from the legacy 16-WASM pipeline to `tools/build-wasm.sh` + `build_packs` + `check_vectors.py`.
 
 ## 2026-12-05 — Cryptographic Agility Locks and Security Hardening
 

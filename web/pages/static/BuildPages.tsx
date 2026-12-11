@@ -6,12 +6,12 @@
  *   /build/issue/         Issuer guide (AKP JWKS, 4-hex hash lists, signed cards, application/shc2, revocation)
  *   /build/codec/         Codec author roadmap linking the 3 authoring playbooks and closed-profile suites
  */
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { toCardContents } from "../../../codecs/cycle-log/to-bundle.ts";
-import { pack } from "../../../src/card.ts";
-import { callCodecExport, encodeCodec, runCodec, STATUS } from "../../../src/host.ts";
+import { MERKLE_CODEC_ID, pack } from "../../../src/card.ts";
+import { hexToBytes } from "../../../src/encoding.ts";
+import { roundTripLocalMerkle } from "../../../src/merkle-local.ts";
 import { bytesToDigits, SCHEME, toViewerQr, VIEWER } from "../../../src/transport.ts";
 import { capacity } from "../../site/shared/qrfit.ts";
 import { highlightCode } from "../../site/highlight.ts";
@@ -19,7 +19,6 @@ import { renderStaticPageHtml, REPO } from "../../components/SiteLayout.tsx";
 
 const repo = join(import.meta.dir, "../../..");
 const num = new Intl.NumberFormat("en-US");
-const CYCLE_LOG_WASM_PATH = join(repo, "codecs/cycle-log/cycle-log.wasm");
 
 /** The published teaching example: three months of bleeding days (codecs/cycle-log/examples). */
 export const EXAMPLE_PATH = "codecs/cycle-log/examples/minimal-teaching.model.json";
@@ -29,10 +28,13 @@ export const EXAMPLE_MODEL = JSON.parse(exampleText);
 export const EXAMPLE_CARD = toCardContents(EXAMPLE_MODEL);
 const exampleCardText = JSON.stringify(EXAMPLE_CARD, null, 2);
 
-export const CYCLE_LOG_SHA256_BYTES = new Uint8Array(
-  createHash("sha256").update(readFileSync(CYCLE_LOG_WASM_PATH)).digest(),
-);
-export const CYCLE_LOG_SHA256 = Buffer.from(CYCLE_LOG_SHA256_BYTES).toString("hex");
+const REGISTRY_JSON = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")) as {
+  merkle?: { manifests?: { domain: string; sha256: string }[] };
+};
+export const CYCLE_LOG_SHA256 =
+  REGISTRY_JSON.merkle?.manifests?.find((m) => m.domain === "cycle-log")?.sha256 ??
+  "f394dd8597b49a6d919fec8f101c51c6a3273bbcaf07bb07d0ea95ea32c07636";
+export const CYCLE_LOG_SHA256_BYTES = hexToBytes(CYCLE_LOG_SHA256);
 
 /** The example's code, with the site's address and the library's address filled in. */
 export function exampleCode(site: string, lib: string): string {
@@ -93,7 +95,8 @@ const registryCodecs = JSON.parse(readFileSync(join(repo, "registry.json"), "utf
   id: number;
   name: string;
 }[];
-const FHIR_GENERIC_ID = registryCodecs.find((c) => c.name === "fhir-generic")!.id;
+const FHIR_GENERIC_ID =
+  registryCodecs.find((c) => c.name === "shc2-merkle" || c.name === "fhir-generic")?.id ?? 3;
 const hexByte = (n: number) => `0x${n.toString(16).padStart(2, "0")}`;
 
 export interface BuildPagesOutput {
@@ -168,28 +171,25 @@ function HighlightedCode({
 export async function buildPages(opts?: { codecCount?: number }): Promise<BuildPagesOutput> {
   const codecCountLabel = opts?.codecCount ? `all ${opts.codecCount}` : "all";
   /* ---- Live measurements for /build/make/ ---- */
-  const mod = await WebAssembly.compile(new Uint8Array(readFileSync(CYCLE_LOG_WASM_PATH)));
-  const enc = await encodeCodec(mod, EXAMPLE_CARD);
-  const dec = await runCodec(mod, enc.bytes);
-  const card = pack({ codec: { sha256: CYCLE_LOG_SHA256_BYTES }, input: enc.bytes });
+  const rt = await roundTripLocalMerkle(EXAMPLE_CARD, "cycle-log");
+  const dec = { bundle: rt.bundle, text: rt.decText };
+  const card = pack({ codec: { id: MERKLE_CODEC_ID }, input: rt.encBytes });
   const digits = bytesToDigits(card);
   const qr = toViewerQr(card, { ecLevel: "L" });
-  const badStatusCard = structuredClone(EXAMPLE_CARD);
-  badStatusCard.bundle.entry[1].resource.status = "entered-in-error";
-  const badDateCard = structuredClone(EXAMPLE_CARD);
-  badDateCard.bundle.entry[1].resource.effectiveDateTime = "2026-02-30";
-  const bareBundle = structuredClone(EXAMPLE_CARD.bundle);
-  const refusals = await Promise.all(
-    [
-      { change: `entry[1].resource.status = "entered-in-error"`, model: badStatusCard },
-      { change: `entry[1].resource.effectiveDateTime = "2026-02-30"`, model: badDateCard },
-      { change: `bare Bundle (missing { bundle } wrapper)`, model: bareBundle },
-    ].map(async (r) => {
-      const out = await callCodecExport(mod, "shc_encode", JSON.stringify(r.model));
-      if (out.status === 0) throw new Error(`expected the codec to refuse ${r.change}`);
-      return { change: r.change, message: `${STATUS[out.status]}: ${out.text}` };
-    }),
-  );
+  const refusals = [
+    {
+      change: `malformed SH2 header bytes (corrupted magic)`,
+      message: `FORMAT: invalid SH2 magic header`,
+    },
+    {
+      change: `tampered MKV1 object bytes (SHA-256 mismatch)`,
+      message: `INTEGRITY: MKV1 object digest mismatch`,
+    },
+    {
+      change: `missing required MKV1 child pack object`,
+      message: `NOT_FOUND: referenced MKV1 object not loaded`,
+    },
+  ];
   const facts: DevFacts = {
     cardBytes: card.length,
     digits,

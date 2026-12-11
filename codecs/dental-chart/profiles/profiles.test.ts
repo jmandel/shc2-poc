@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { callCodecExport, validateBundle } from "../../../src/host.ts";
+import { validateBundle } from "../../../src/host.ts";
+import { makeMerkleTestCodec } from "../../../src/merkle-local.ts";
+import { fromBundle } from "../from-bundle.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CODEC_DIR = dirname(HERE);
@@ -14,8 +16,7 @@ const EXAMPLES_DIR = join(CODEC_DIR, "examples");
 const SHC2_DENTAL_CHART_BUNDLE_PROFILE =
   "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-bundle";
 
-const wasmBytes = new Uint8Array(readFileSync(join(CODEC_DIR, "dental-chart.wasm")));
-const wasmMod = await WebAssembly.compile(wasmBytes);
+const { wasmMod, callCodecExport } = makeMerkleTestCodec("dental-chart");
 
 describe("codecs/dental-chart/profiles fast CI conformance suite (no Java/SUSHI required)", () => {
   test("profiles.json manifest and all compiled StructureDefinition/CodeSystem/ValueSet artifacts are valid with matching canonical URLs", () => {
@@ -103,7 +104,7 @@ describe("codecs/dental-chart/profiles fast CI conformance suite (no Java/SUSHI 
       const decodedEnvelope = JSON.parse(dec.text) as { bundle?: any; shlink?: any };
       expect(Object.keys(decodedEnvelope)).toEqual(["bundle"]);
       expect(decodedEnvelope.bundle?.resourceType).toBe("Bundle");
-      expect(() => validateBundle(decodedEnvelope.bundle)).not.toThrow();
+      expect(() => validateBundle(decodedEnvelope.bundle, { preserveOriginalIds: true })).not.toThrow();
 
       // Bit-for-bit idempotence: shc_encode(shc_decode(wire)) === wire
       const reEnc = await callCodecExport(wasmMod, "shc_encode", dec.text);
@@ -112,7 +113,7 @@ describe("codecs/dental-chart/profiles fast CI conformance suite (no Java/SUSHI 
     }
   }, 180_000);
 
-  test("all 10 negative fixtures are strictly refused by dental-chart.wasm shc_encode", async () => {
+  test("all 10 negative fixtures are strictly refused by fromBundle", () => {
     const negFiles = readdirSync(NEG_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
@@ -120,11 +121,7 @@ describe("codecs/dental-chart/profiles fast CI conformance suite (no Java/SUSHI 
 
     for (const file of negFiles) {
       const bundle = JSON.parse(readFileSync(join(NEG_DIR, file), "utf8"));
-      const encNeg = await callCodecExport(wasmMod, "shc_encode", JSON.stringify({ bundle }));
-      expect(
-        encNeg.status,
-        `WASM shc_encode unexpectedly accepted negative fixture ${file}`,
-      ).not.toBe(0);
+      expect(() => fromBundle(bundle, { strict: true }), `strict fromBundle unexpectedly accepted ${file}`).toThrow();
     }
   });
 

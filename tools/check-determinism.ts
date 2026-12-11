@@ -183,14 +183,10 @@ function cmpAscii(a: string, b: string): number {
 
 function listShippedWasmFiles(repoRoot: string): string[] {
   const out: string[] = [];
-  const codecsDir = path.join(repoRoot, "codecs");
-  if (fs.existsSync(codecsDir)) {
-    for (const codec of fs.readdirSync(codecsDir).sort(cmpAscii)) {
-      const cdir = path.join(codecsDir, codec);
-      if (!fs.statSync(cdir).isDirectory()) continue;
-      for (const f of fs.readdirSync(cdir).sort(cmpAscii)) {
-        if (f.endsWith(".wasm")) out.push(path.join("codecs", codec, f));
-      }
+  const merkleWasmDir = path.join(repoRoot, "web", "generated", "wasm");
+  if (fs.existsSync(merkleWasmDir)) {
+    for (const f of fs.readdirSync(merkleWasmDir).sort(cmpAscii)) {
+      if (f.endsWith(".wasm")) out.push(path.join("web", "generated", "wasm", f));
     }
   }
   const verifyDir = path.join(repoRoot, "verify");
@@ -252,47 +248,60 @@ export interface CrossDirRebuildResult {
 
 export function verifyCrossDirectoryRebuild(
   repoRoot: string,
-  codec: string,
+  target: string,
 ): CrossDirRebuildResult {
   const baseA = fs.mkdtempSync(path.join(os.tmpdir(), `shc2-det-a-`));
   const baseB = fs.mkdtempSync(path.join(os.tmpdir(), `shc2-det-b-longer-checkout-`));
   const dirA = path.join(baseA, "alpha");
   const dirB = path.join(baseB, "nested", "beta_repo_copy");
 
+  const isDecode = target === "shc2-merkle-decode" || target === "decode";
+  const isEncode = target === "shc2-merkle-encode" || target === "encode";
+  if (!isDecode && !isEncode) {
+    throw new Error(`Unsupported rebuild target '${target}' (expected shc2-merkle-decode or shc2-merkle-encode)`);
+  }
+  const modeFlag = isDecode ? "--merkle-decode-only" : "--merkle-encode-only";
+  const outName = isDecode ? "shc2-merkle-decode.wasm" : "shc2-merkle-encode.wasm";
+
   try {
     for (const dst of [dirA, dirB]) {
       fs.mkdirSync(path.join(dst, "tools"), { recursive: true });
-      fs.mkdirSync(path.join(dst, "codecs", codec), { recursive: true });
       fs.copyFileSync(path.join(repoRoot, "rust-toolchain.toml"), path.join(dst, "rust-toolchain.toml"));
       fs.copyFileSync(path.join(repoRoot, "tools", "build-wasm.sh"), path.join(dst, "tools", "build-wasm.sh"));
       fs.copyFileSync(
         path.join(repoRoot, "tools", "rustc-det-wrapper.sh"),
         path.join(dst, "tools", "rustc-det-wrapper.sh"),
       );
+      fs.copyFileSync(
+        path.join(repoRoot, "tools", "assets-manifest.json"),
+        path.join(dst, "tools", "assets-manifest.json"),
+      );
       fs.chmodSync(path.join(dst, "tools", "build-wasm.sh"), 0o755);
       fs.chmodSync(path.join(dst, "tools", "rustc-det-wrapper.sh"), 0o755);
-      copyRecursive(path.join(repoRoot, "crates"), path.join(dst, "crates"));
-      copyRecursive(path.join(repoRoot, "codecs", codec, "rust"), path.join(dst, "codecs", codec, "rust"));
+      copyRecursive(path.join(repoRoot, "crates", "shc2-merkle"), path.join(dst, "crates", "shc2-merkle"));
     }
 
     const buildIn = (root: string, targetTag: string): Uint8Array => {
       const targetDir = path.join(root, targetTag);
-      const proc = Bun.spawnSync(["bash", "./build.sh"], {
-        cwd: path.join(root, "codecs", codec, "rust"),
-        env: {
-          ...process.env,
-          CARGO_TARGET_DIR: targetDir,
+      const outDir = path.join(root, "out-wasm");
+      const proc = Bun.spawnSync(
+        ["bash", path.join(root, "tools", "build-wasm.sh"), modeFlag, "--no-brotli", "--out-dir", outDir, "--target-dir", targetDir],
+        {
+          cwd: root,
+          env: {
+            ...process.env,
+            CARGO_TARGET_DIR: targetDir,
+          },
+          stdout: "pipe",
+          stderr: "pipe",
         },
-        stdout: "pipe",
-        stderr: "pipe",
-      });
+      );
       if (proc.exitCode !== 0) {
         throw new Error(
-          `Build of ${codec} failed in ${root} (exit ${proc.exitCode}):\n${proc.stderr.toString()}`,
+          `Build of ${outName} failed in ${root} (exit ${proc.exitCode}):\n${proc.stderr.toString()}`,
         );
       }
-      const outPath = path.join(root, "codecs", codec, `${codec}.wasm`);
-      return new Uint8Array(fs.readFileSync(outPath));
+      return new Uint8Array(fs.readFileSync(path.join(outDir, outName)));
     };
 
     const wasmA = buildIn(dirA, "target-a");
@@ -304,10 +313,10 @@ export function verifyCrossDirectoryRebuild(
     const leakReport = scanWasmDeterminism(wasmA, {
       extraForbiddenStrings: [baseA, baseB, dirA, dirB, os.homedir()],
     });
-    const audit = auditWasm(wasmA, { mode: "codec" });
+    const audit = auditWasm(wasmA, { mode: "merkle" });
 
     return {
-      codec,
+      codec: outName.replace(/\.wasm$/, ""),
       dirA,
       dirB,
       shaA,
@@ -336,7 +345,7 @@ interface CliOptions {
 function parseCliArgs(argv: string[]): CliOptions {
   let skipRebuild = false;
   let strictShipped = false;
-  let codecs = ["fhir-generic", "bp-smbp"];
+  let codecs = ["shc2-merkle-decode", "shc2-merkle-encode"];
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
@@ -469,10 +478,6 @@ async function main(): Promise<void> {
     "tools/build-termpack.ts",
     "tools/train-fhir-dict.ts",
     "tools/build-strpool-tables.ts",
-    "codecs/adi-polst/rust/gen-domain-pack.ts",
-    "codecs/insurance-card/rust/gen-domain-pack.ts",
-    "codecs/oncology-mcode/rust/gen-domain-pack.ts",
-    "codecs/pgx-cpic/rust/gen-domain-pack.ts",
   ];
   for (const rel of scriptsToAudit) {
     const txt = fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");

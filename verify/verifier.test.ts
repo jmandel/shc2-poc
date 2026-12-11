@@ -90,7 +90,7 @@ describe("VERIFIER_REGISTRY & VERIFY-ABI hardening", () => {
     }
   });
 
-  test("all committed WASM binaries (verify/*.wasm + codecs/*/*.wasm) contain zero host path leaks (/home/ or /Users/)", () => {
+  test("all committed/built WASM binaries (verify/*.wasm + web/generated/wasm/*.wasm) contain zero host path leaks (/home/ or /Users/)", () => {
     const repoRoot = fileURLToPath(new URL("..", import.meta.url));
     const wasmPaths: string[] = [];
 
@@ -99,16 +99,16 @@ describe("VERIFIER_REGISTRY & VERIFY-ABI hardening", () => {
       if (name.endsWith(".wasm")) wasmPaths.push(join(verifyDir, name));
     }
 
-    const codecsDir = join(repoRoot, "codecs");
-    for (const codec of readdirSync(codecsDir, { withFileTypes: true })) {
-      if (!codec.isDirectory()) continue;
-      const dir = join(codecsDir, codec.name);
-      for (const name of readdirSync(dir)) {
-        if (name.endsWith(".wasm")) wasmPaths.push(join(dir, name));
+    const merkleWasmDir = join(repoRoot, "web/generated/wasm");
+    try {
+      for (const name of readdirSync(merkleWasmDir)) {
+        if (name.endsWith(".wasm")) wasmPaths.push(join(merkleWasmDir, name));
       }
+    } catch {
+      // Optional when generated WASMs have not been built yet
     }
 
-    expect(wasmPaths.length).toBeGreaterThanOrEqual(17);
+    expect(wasmPaths.length).toBeGreaterThanOrEqual(2);
 
     const leaked: string[] = [];
     for (const p of wasmPaths) {

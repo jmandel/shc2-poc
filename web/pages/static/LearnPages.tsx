@@ -757,7 +757,8 @@ export async function learnPages(opts: {
   demo: DemoIssuerBundle;
 }): Promise<LearnPagesOutput> {
   const { published, cycleLog, rows, extensions, demo } = opts;
-  const fhirGeneric = published.find((c) => c.name === "fhir-generic")!;
+  const fhirGeneric =
+    published.find((c) => c.name === "shc2-merkle" || c.name === "fhir-generic") ?? published[0]!;
   const measurements = loadMeasurements();
   const peakRatio = Math.max(
     ...Object.values(measurements.codecs).flatMap((c) =>

@@ -12,11 +12,11 @@ The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHALL NOT**, **
 
 | Role | Responsibility |
 |---|---|
-| **Issuer** | Creates and authenticates cards for a subject (by publishing signed hash-list buckets, signing cards directly, or hosting encrypted linked records) and publishes its public keys at `/.well-known/jwks.json`. |
-| **Sending app** | Packs clinical or personal health data into a card (using a codec encoder), encodes the card as QR text or link text, and presents or shares it. |
-| **Reader** | Accepts QR text or link text, validates integrity and authentication before running any codec, executes the codec in a sandbox under host policy limits, resolves any linked records, and displays the decoded FHIR Bundle with accurate trust labels. |
-| **Codec author** | Publishes a zero-import WebAssembly codec conforming to [CODEC-ABI v0.2](codec-abi.md) speaking `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card contents, along with its wire format, FHIR mapping, and (for canonical codecs) its closed FHIR R4 profiles (mirrored in `model.d.ts` and `model.schema.json`), bit-for-bit idempotent round-trip tests, and refuse-rather-than-approximate encoder. |
-| **Registry** | Maintains [`registry.json`](../registry.json), mapping immutable positive integer codec identifiers to SHA-256-pinned WebAssembly module bytes. |
+| **Issuer** | Prepares clinical data (optionally applying `prepare()` and domain thinning upstream of lossless encode), creates and authenticates cards for a subject (by publishing signed hash-list buckets, signing cards directly, or hosting encrypted linked records), publishes its public keys at `/.well-known/jwks.json`, and MAY host content-addressed `MKV1` knowledge packs at `<iss>/.well-known/shc2-packs/<sha256>.bin`. |
+| **Sending app** | Packs clinical or personal health data into a card (using the unified `shc2-merkle` encoder with a domain manifest, or built-in `raw`), encodes the card as QR text or link text, and presents or shares it. |
+| **Reader** | Accepts QR text or link text, validates integrity and authentication before decoding, resolves any referenced `MKV1` pure-data pack objects by verified SHA-256, runs the fixed lossless `shc2-merkle` decoder (`id: 3`, `~212 KiB` Brotli, zero per-card executable code) or built-in `raw` (`id: 1`) under host policy limits, resolves any linked records, and displays the decoded FHIR Bundle with accurate trust labels. |
+| **Pack author** | Publishes permissionless, content-addressed pure-data `MKV1` knowledge objects (`manifest`, `schema`, versioned atomic per-CodeSystem `vocab`s, `prior`, `table`, `view`, `dict`) conforming to [`spec/merkle-v1/SPEC.md`](merkle-v1/SPEC.md) and [`spec/merkle-v1/EXTENDING.md`](merkle-v1/EXTENDING.md) without writing or distributing any executable WebAssembly code. |
+| **Registry** | Maintains [`registry.json`](../registry.json), mapping immutable positive integer codec identifiers (`1` = built-in `raw`, `3` = unified `shc2-merkle`) to SHA-256-pinned runtime definitions and documenting published Merkle v1 domain manifests. |
 
 ## 3. Canonical structure names
 
@@ -30,9 +30,11 @@ Card
   ├─ optional Authentication wrapper (0x80 0x00 || tag …)    (spec/card.md, spec/auth.md)
   ├─ Card body: Codec reference || Codec input               (spec/card.md)
   └─ Check: 2-byte SHA-256 prefix                            (spec/card.md)
-  │  resolve codec by registry id or SHA-256; run in sandbox (spec/registry.md, spec/codec-abi.md)
+  │  id=3 (shc2-merkle): resolve SHA-256 MKV1 pack objects   (spec/merkle-v1/SPEC.md)
+  │  and run fixed lossless shc2-merkle-decode.wasm;
+  │  id=1 (raw): pass bytes verbatim with zero WASM          (spec/registry.md)
   ▼
-Card contents: FHIR Bundle and/or Embedded link              (spec/codec-abi.md)
+Card contents: FHIR Bundle and/or Embedded link              (spec/codec-abi.md, spec/merkle-v1/SPEC.md)
   │  optional link resolution (direct GET or manifest POST)  (spec/linked-records.md)
   ▼
 Linked record (bound signed card, hash-listed card, or FHIR) (spec/linked-records.md, spec/reader.md)
@@ -42,11 +44,12 @@ Linked record (bound signed card, hash-listed card, or FHIR) (spec/linked-record
 - **Link text**: `[<viewer-url>]shc2:/b/<base64url>`, for copying, pasting, or messaging (not for QR symbols).
 - **Card**: The raw byte sequence transported by QR text, link text, or an `application/shc2` file. Every card ends with a 2-byte **check**.
 - **Card body**: `codec_ref || codec_input` (without the trailing 2-byte check and without any outer authentication wrapper). Signatures, hash-list digests, and linked-record bindings all operate on the exact card body.
-- **Codec reference**: Either a canonical unsigned LEB128 registered codec identifier (`id >= 1`) or `0x00` followed by the 32-byte SHA-256 digest of a hash-addressed codec module.
+- **Codec reference**: A canonical unsigned LEB128 registered codec identifier (`id = 1` built-in `raw`, `id = 3` unified `shc2-merkle`), or `0x00` followed by a 32-byte SHA-256 digest for legacy/custom hash-addressed WASM codecs.
 - **Check**: The first 2 bytes of `SHA-256` over all preceding bytes of the card, guarding against truncation or accidental corruption.
 - **Authentication wrapper**: Optional outer framing introduced by the non-canonical LEB128 sentinel `0x80 0x00` followed by a 1-byte wrapper kind tag (`0x01` hash-listed card, `0x02` signed card).
-- **Codec**: A zero-import, statically audited WebAssembly module implementing [CODEC-ABI v0.2](codec-abi.md) that turns `codec_input` bytes into card contents.
-- **Card contents**: The UTF-8 JSON envelope `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` containing at least one of `"bundle"` or `"shlink"`, spoken unconditionally on both `shc_encode` and `shc_decode` by every codec.
+- **Merkle v1 decoder (`shc2-merkle`)**: The single fixed, domain-agnostic, zero-import lossless WebAssembly decoder (`shc2-merkle-decode.wasm`, `~212 KiB` Brotli, registered `id: 3`) that decodes any `SH2` card payload using only SHA-256-verified pure-data `MKV1` objects.
+- **Knowledge pack (`MKV1`)**: Immutable, content-addressed pure-data binary objects (`manifest`, `schema`, `vocab`, `prior`, `table`, `view`, `dict`) addressed by `SHA-256(bytes)` and served statically at `<iss>/.well-known/shc2-packs/<sha256>.bin` or `/packs/<sha256>.bin`.
+- **Card contents**: The UTF-8 JSON envelope `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` containing at least one of `"bundle"` or `"shlink"`, spoken on both encode and decode.
 - **Embedded link**: A SMART Health Link object (`{ url, key, exp?, flag?, label?, v? }`) carried inside card contents under the JSON key `"shlink"`.
 - **Linked record**: A remote record decrypted from an embedded link (an `application/shc2` card or a plain `application/fhir+json` Bundle). When it is a signed card whose binding commits to the scanned card's body, it is a **bound linked record**.
 
@@ -58,19 +61,20 @@ Authentication and linking compose orthogonally over any card body:
 |---|---|---|---|
 | **Unsigned card** | None (starts with `codec_ref`) | Bundle, link, or both | No issuer assertion; suits patient-reported or self-shared records. |
 | **Hash-listed card** | `0x80 0x00 0x01` | Any card body | Issuer publishes signed static hash buckets; reader checks membership and revocation online. |
-| **Signed card** | `0x80 0x00 0x02` | Any card body | Carries an inline signature (`ML-DSA-65` by default) and optional card binding (`bind_kind`). |
+| **Signed card** | `0x80 0x00 0x02` | Any card body | Carries an inline signature (`ML-DSA-65` by default, or `ES384` for compact inline QR) and optional card binding (`bind_kind`). |
 | **Summary with link** | Any | `{ bundle, shlink }` | Offline clinical summary immediately readable with no network, plus an embedded link to a fuller record. |
 | **Link-only card** | Any | `{ shlink }` | Carries no inline health data, only an embedded link (commonly wrapped as a hash-listed card to authenticate the URL and decryption key before fetching). |
 | **Bound linked record** | `0x80 0x00 0x02` (`bind_kind = 0x01`) | Remote card body | A signed `application/shc2` card fetched through an embedded link whose signature commits to `SHA-256` of the scanned card's body. |
 
 ## 5. Versioning
 
-Three independent interface identifiers govern interoperability:
+Four independent interface identifiers govern interoperability:
 
 | Surface | Identifier | Scope |
 |---|---|---|
 | Card & framing protocol | `shc2` | Unsigned cards begin directly with `codec_ref`; optional outer authentication wrappers use the non-colliding `0x80 0x00` sentinel. |
-| Codec interface (`CODEC-ABI`) | `"abi": "0.2"` | Zero-import, statically audited WebAssembly codec interface exporting `memory`, `shc_alloc`, `shc_decode`, `shc_info`, and optional `shc_encode`, speaking `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card contents. |
+| Merkle compression & pack format | `merkle-v1` (`SH2` / `MKV1`) | Fixed lossless decoder (`id: 3`, `shc2-merkle-decode.wasm`) + content-addressed pure-data `MKV1` objects (`manifest`, `schema`, `vocab`, `prior`, `table`, `view`, `dict`) ([`spec/merkle-v1/SPEC.md`](merkle-v1/SPEC.md)). |
+| Codec interface (`CODEC-ABI`) | `"abi": "0.2"` | Zero-import, statically audited WebAssembly codec interface (`memory`, `shc_alloc`, `shc_decode`, `shc_info`, optional `shc_encode`), speaking `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card contents. |
 | Signature verifier interface (`VERIFY-ABI`) | `0.1` | Policy-pinned zero-import WebAssembly verifier fallback (`memory`, `shc_alloc`, `shc_verify`). |
 
 ## 6. Glossary
@@ -78,23 +82,25 @@ Three independent interface identifiers govern interoperability:
 | Term | Definition |
 |---|---|
 | **Binding** | A cryptographic commitment (`bind_kind = 0x01`, `binds_sha256`) inside a signed card equal to `SHA-256(bound_card_body)`. |
-| **Canonical codec** | A codec with `canonical: true` governed by closed FHIR R4 profiles (mirrored in `model.d.ts` and `model.schema.json`), speaking `{ "bundle"?, "shlink"? }` card contents, whose wire format guarantees bit-for-bit idempotent round-trip (`shc_encode(shc_decode(wire)) === wire`), and whose encoder refuses rather than approximates. |
-| **Hash-addressed codec** | A codec referenced by `0x00 || sha256(wasm)` rather than by a registry integer id. |
-| **Host** | The runtime component of a reader that audits, instantiates, bounds, and invokes a codec or verifier WebAssembly module. |
+| **Host** | The runtime component of a reader that fetches/verifies `MKV1` packs, audits, instantiates, bounds, and invokes the `shc2-merkle` decoder or verifier WebAssembly module. |
+| **Knowledge pack (`MKV1`)** | A set of SHA-256-addressed pure-data binary objects (`manifest`, `schema`, `vocab`, `prior`, `table`, `view`, `dict`) that parameterizes the fixed `shc2-merkle` engine for a clinical domain or region without executable code. |
 | **Loud treatment** | Mandatory reader presentation for failed cryptographic or revocation checks: non-dismissible failure banner, untrusted record styling, no positive trust wording anywhere on the page, and no automatic fetch of embedded links. |
-| **Registered codec** | A codec listed in `registry.json` under a positive integer id with a mandatory pinned `sha256`. |
-| **String pool** | The byte-aligned `\0`-delimited UTF-8 text compression section shared by domain codecs ([`spec/codec-kit.md`](codec-kit.md)). |
+| **Manifest** | A flat, self-contained `MKV1` object (`kind = 1`) listing the exact SHA-256 hashes of one `schema`, optional `dict`, and ordered `vocab`, `prior`, `table`, and `view` objects needed to decode a card. |
+| **Prepare / thinning** | Optional issuer-side preprocessing (`src/prepare.ts`, `src/budget.ts`) that shortens internal references (`resource:N`) or prunes low-priority fields to meet a QR byte budget *before* lossless `shc2-merkle` encoding. |
+| **Registered codec** | A codec listed in `registry.json` under a positive integer id (`1` = built-in `raw`, `3` = unified `shc2-merkle`) with a mandatory pinned `sha256` for WASM entries. |
 
 ## 7. Specification map
 
 | Topic | Document |
 |---|---|
+| Unified Merkle v1 wire format, `MKV1` object schemas, range coder & lossless decoder | [`spec/merkle-v1/SPEC.md`](merkle-v1/SPEC.md) |
+| Authoring & publishing pure-data domain and regional `MKV1` packs | [`spec/merkle-v1/EXTENDING.md`](merkle-v1/EXTENDING.md) |
+| Normative Merkle v1 test vectors & standalone verifier | [`spec/merkle-v1/VECTORS.md`](merkle-v1/VECTORS.md) |
 | Bytes ↔ QR text and link text | [`spec/transport.md`](transport.md) |
 | Card framing, codec reference, check, reserved tags | [`spec/card.md`](card.md) |
-| Sandboxed codec ABI, card contents contract, host limits, static audit | [`spec/codec-abi.md`](codec-abi.md) |
-| Codec registry, SHA-256 pins, hash addressing | [`spec/registry.md`](registry.md) |
-| Shared codec kit (`strpool`, `shlink`, `fhir_bundle`, `wasm_abi`, `TPK1`) | [`spec/codec-kit.md`](codec-kit.md) |
 | Hash-listed cards, signed cards, JWKS/AKP, `VERIFY-ABI v0.1` | [`spec/auth.md`](auth.md) |
 | Embedded links, `application/shc2`, binding, direct & manifest resolution | [`spec/linked-records.md`](linked-records.md) |
 | Reader check order, trust states, labels, refusals, derived data | [`spec/reader.md`](reader.md) |
-| Executable test vectors | [`spec/vectors/`](vectors/) |
+| Codec registry, SHA-256 pins, hash addressing | [`spec/registry.md`](registry.md) |
+| Sandboxed codec ABI, card contents contract, host limits, static audit | [`spec/codec-abi.md`](codec-abi.md) |
+| Executable protocol test vectors | [`spec/vectors/`](vectors/) |

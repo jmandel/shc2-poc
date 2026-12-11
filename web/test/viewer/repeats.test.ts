@@ -8,19 +8,16 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { addDays, datedSpan, normalize } from "../../../codecs/cycle-log/model-lib.ts";
 import { stringifyCardContents } from "../../../codecs/cycle-log/to-bundle.ts";
-import { encodeCodec, runCodec } from "../../../src/host.ts";
+import { roundTripLocalMerkle } from "../../../src/merkle-local.ts";
 import { REPEAT_DAYS, REPEAT_START, repeatsModel } from "../../site/shared/repeats-record.ts";
 import { transformBundle } from "../../core/viewer/transform.ts";
 import { analyse } from "../../core/viewer/derive.ts";
 import { buildDayPanelRows, extractDayPanelView } from "../../core/viewer/view-models/cycle-log.ts";
 import { cycleLogCard, renderReactCardToView } from "../../components/cards/index.ts";
 
-const codec = await WebAssembly.compile(
-  new Uint8Array(readFileSync(join(import.meta.dir, "../../../codecs/cycle-log/cycle-log.wasm"))),
-);
 const model = normalize(repeatsModel());
-const enc = await encodeCodec(codec, stringifyCardContents(model));
-const bundle = (await runCodec(codec, enc.bytes)).bundle;
+const rt = await roundTripLocalMerkle(JSON.parse(stringifyCardContents(model)), "cycle-log");
+const bundle = rt.bundle;
 const vm = transformBundle(bundle);
 const a = analyse(vm);
 const rows = buildDayPanelRows(vm, a);

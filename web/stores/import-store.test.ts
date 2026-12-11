@@ -106,9 +106,9 @@ describe("web/stores/import-store.ts (headless Zustand store)", () => {
     expect(store.getState().win).toEqual({ start: "2026-02-01", days: 28 });
   });
 
-  test("encodes a parsed calendar into a packed card + QR using real cycle-log.wasm", async () => {
+  test("encodes a parsed calendar into a packed card + QR using real shc2-merkle-encode.wasm", async () => {
     const wasmBytes = new Uint8Array(
-      readFileSync(join(import.meta.dir, "../../codecs/cycle-log/cycle-log.wasm")),
+      readFileSync(join(import.meta.dir, "../../web/generated/wasm/shc2-merkle-encode.wasm")),
     );
     const codec = await WebAssembly.compile(wasmBytes);
 

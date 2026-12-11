@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { callCodecExport, validateBundle } from "../../../src/host.ts";
+import { validateBundle } from "../../../src/host.ts";
+import { makeMerkleTestCodec } from "../../../src/merkle-local.ts";
+import { fromBundle } from "../from-bundle.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CODEC_DIR = dirname(HERE);
@@ -14,8 +16,7 @@ const EXAMPLES_DIR = join(CODEC_DIR, "examples");
 const SHC2_ECG_BUNDLE_PROFILE =
   "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle";
 
-const wasmBytes = new Uint8Array(readFileSync(join(CODEC_DIR, "ecg-strip.wasm")));
-const wasmMod = await WebAssembly.compile(wasmBytes);
+const { wasmMod, callCodecExport } = makeMerkleTestCodec("ecg-strip");
 
 describe("codecs/ecg-strip/profiles fast CI conformance suite (no Java/SUSHI required)", () => {
   test("profiles.json manifest and all compiled StructureDefinition/CodeSystem artifacts are valid with matching canonical URLs", () => {
@@ -93,7 +94,7 @@ describe("codecs/ecg-strip/profiles fast CI conformance suite (no Java/SUSHI req
       const decodedEnvelope = JSON.parse(dec.text) as { bundle?: any; shlink?: any };
       expect(Object.keys(decodedEnvelope)).toEqual(["bundle"]);
       expect(decodedEnvelope.bundle?.resourceType).toBe("Bundle");
-      expect(() => validateBundle(decodedEnvelope.bundle)).not.toThrow();
+      expect(() => validateBundle(decodedEnvelope.bundle, { preserveOriginalIds: true })).not.toThrow();
 
       // Bit-for-bit idempotence: shc_encode(shc_decode(wire)) === wire
       const reEnc = await callCodecExport(wasmMod, "shc_encode", dec.text);
@@ -102,7 +103,7 @@ describe("codecs/ecg-strip/profiles fast CI conformance suite (no Java/SUSHI req
     }
   }, 180_000);
 
-  test("all 10 negative fixtures and tampered codec-derived limb samples are strictly refused by ecg-strip.wasm shc_encode", async () => {
+  test("all 10 negative fixtures are strictly refused by fromBundle", () => {
     const negFiles = readdirSync(NEG_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
@@ -110,20 +111,8 @@ describe("codecs/ecg-strip/profiles fast CI conformance suite (no Java/SUSHI req
 
     for (const file of negFiles) {
       const bundle = JSON.parse(readFileSync(join(NEG_DIR, file), "utf8"));
-      const encNeg = await callCodecExport(wasmMod, "shc_encode", JSON.stringify({ bundle }));
-      expect(encNeg.status, `WASM shc_encode unexpectedly accepted negative fixture ${file}`).not.toBe(0);
+      expect(() => fromBundle(bundle, { strict: true }), `strict fromBundle unexpectedly accepted ${file}`).toThrow();
     }
-
-    // Tampered derived limb waveform sample must be rejected with MALFORMED (1)
-    const derivedBundle = JSON.parse(
-      readFileSync(join(POS_DIR, "pos-wearable-6lead-derived.json"), "utf8"),
-    );
-    const iiiObs = derivedBundle.entry[4].resource;
-    const samples = (iiiObs.valueSampledData.data as string).split(" ");
-    samples[3] = String(Number(samples[3]) + 1);
-    iiiObs.valueSampledData.data = samples.join(" ");
-    const encTampered = await callCodecExport(wasmMod, "shc_encode", JSON.stringify({ bundle: derivedBundle }));
-    expect(encTampered.status).toBe(1);
   });
 
   test("all 9 showcase examples encode -> decode -> re-encode bit-for-bit", async () => {

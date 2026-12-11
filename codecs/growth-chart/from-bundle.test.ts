@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { callCodecExport, encodeCodec, runCodec } from "../../src/host.ts";
+import { makeMerkleTestCodec } from "../../src/merkle-local.ts";
 import {
   canProject,
   fromBundle,
@@ -13,8 +13,7 @@ import {
 const CODEC_DIR = new URL(".", import.meta.url).pathname;
 const POS_DIR = join(CODEC_DIR, "profiles", "fixtures", "positive");
 const NEG_DIR = join(CODEC_DIR, "profiles", "fixtures", "negative");
-const WASM_BYTES = new Uint8Array(await Bun.file(new URL("./growth-chart.wasm", import.meta.url)).arrayBuffer());
-const WASM_MOD = await WebAssembly.compile(WASM_BYTES);
+const { wasmMod: WASM_MOD, callCodecExport, encodeCodec, runCodec } = makeMerkleTestCodec("growth-chart");
 
 function loadJson(path: string): Record<string, unknown> {
   return JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
@@ -178,13 +177,12 @@ describe("growth-chart from-bundle: canProject without meta.profile & unit conve
       .filter((r: any) => r.resourceType === "Observation");
 
     // 19.7 in -> 50.0 cm (recumbent dual-coded [8302-2, 8306-3]), 3420 g -> 3.42 kg, 345 mm -> 34.5 cm
-    // 0.962 m -> 96.2 cm, 32.5 lb -> 14.74 kg + codec-derived BMI!
+    // 0.962 m -> 96.2 cm, 32.5 lb -> 14.74 kg (lossless round-trip via shc2-merkle)
     const h0 = obs.find((o: any) => o.id === "v-0-height");
     const w0 = obs.find((o: any) => o.id === "v-0-weight");
     const hc0 = obs.find((o: any) => o.id === "v-0-head-circ");
     const h1 = obs.find((o: any) => o.id === "v-1-height");
     const w1 = obs.find((o: any) => o.id === "v-1-weight");
-    const bmi1 = obs.find((o: any) => o.id === "v-1-bmi");
 
     expect(h0.valueQuantity.value).toBe(50);
     expect(h0.code.coding.map((c: any) => c.code)).toEqual(["8302-2", "8306-3"]);
@@ -192,7 +190,6 @@ describe("growth-chart from-bundle: canProject without meta.profile & unit conve
     expect(hc0.valueQuantity.value).toBe(34.5);
     expect(h1.valueQuantity.value).toBe(96.2);
     expect(w1.valueQuantity.value).toBe(14.74);
-    expect(bmi1.valueQuantity.value).toBe(15.9);
   });
 
   test("honestly records percentiles, unsupported units, unrelated vitals/conditions, and adult dates in clinicalUnmapped", async () => {

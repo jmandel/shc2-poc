@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { callCodecExport } from "../../src/host.ts";
+import { makeMerkleTestCodec } from "../../src/merkle-local.ts";
 import { FromBundleSafetyError } from "../../src/from-bundle.ts";
 import {
   canProject,
@@ -16,10 +16,7 @@ const DIR = fileURLToPath(new URL(".", import.meta.url));
 const POS_DIR = join(DIR, "profiles", "fixtures", "positive");
 const NEG_DIR = join(DIR, "profiles", "fixtures", "negative");
 
-const wasmBytes = new Uint8Array(
-  await Bun.file(new URL("./insurance-card.wasm", import.meta.url)).arrayBuffer(),
-);
-const wasmMod = await WebAssembly.compile(wasmBytes);
+const { wasmMod, callCodecExport } = makeMerkleTestCodec("insurance-card");
 
 describe("insurance-card from-bundle", () => {
   test("exports conform to FromBundleProcessor contract", () => {

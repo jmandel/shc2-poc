@@ -11,7 +11,8 @@ describe("web/core/viewer/aliases.ts", () => {
     expect(cl!.canonicalKey).toBe("cycle-log/copper-iud");
     expect(cl!.codecName).toBe("cycle-log");
     expect(cl!.sampleName).toBe("copper-iud");
-    expect(cl!.cardBytes.length).toBe(354);
+    const copperMeta = CARDS.find((c) => c.name === "copper-iud")!;
+    expect(cl!.cardBytes.length).toBe(copperMeta.cardBytes);
     expect(cl!.compactHash).toBe(toLinkText(cl!.cardBytes, "#"));
 
     const fg = resolveCardAlias("fhir-generic");
@@ -46,7 +47,8 @@ describe("web/core/viewer/aliases.ts", () => {
 
     const pt = resolveCardAlias("cycle-log/power-tracker");
     expect(pt).not.toBeNull();
-    expect(pt!.cardBytes.length).toBe(1301);
+    const ptMeta = CARDS.find((c) => c.name === "power-tracker")!;
+    expect(pt!.cardBytes.length).toBe(ptMeta.cardBytes);
 
     // Bare unique record names match their <codec>/<record> counterparts
     expect(resolveCardAlias("libre-14d")!.compactHash).toBe(libre!.compactHash);

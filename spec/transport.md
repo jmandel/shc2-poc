@@ -111,8 +111,9 @@ Practical guidance for sending apps:
 
 - Error correction **Level L** is RECOMMENDED for phone-to-phone scanning: at equal byte payload, Level M requires a higher QR version and smaller physical modules, and simulation evidence ([`research/scan-density.md`](../research/scan-density.md)) shows Level M does not reduce required camera pixels.
 - Up to **Version 22-L** (952 B viewer-prefixed) is comfortably scannable across standard cameras; **Version 25-L** (1,219 B) is a typical working target; **Version 30-L** (1,673 B) requires sharp focus and higher resolution; **Version 40-L** (2,910 B bare / 2,879 B viewer-prefixed) is the hard physical ceiling of a single QR symbol under this transport.
+- Unified Merkle v1 (`codec_id = 3`, `SH2`) payloads and built-in `raw` (`codec_id = 1`) payloads ride identically over this transport. When a full FHIR Bundle exceeds a target QR version band, sending apps MAY apply optional issuer-side `prepare()` and domain thinning upstream of lossless Merkle v1 encoding (`src/prepare.ts`, `src/budget.ts`), or offload the full record behind an embedded SMART Health Link (`{ bundle, shlink }`).
 - Payloads larger than single-symbol QR capacity (including cards carrying an inline 3,309-byte `ML-DSA-65` signature) MUST use link text (`shc2:/b/`) or be delivered as a linked record ([`spec/linked-records.md`](linked-records.md)).
 
 ## 6. Test vectors
 
-Executable test vectors covering bare QR text, viewer-prefixed QR text, link text, tail-block lengths, and malformed inputs live in [`spec/vectors/transport.json`](vectors/transport.json).
+Executable test vectors covering bare QR text, viewer-prefixed QR text, link text, tail-block lengths, and malformed inputs live in [`spec/vectors/transport.json`](vectors/transport.json). End-to-end Merkle v1 (`SH2` / `MKV1`) wire vectors live in [`spec/merkle-v1/VECTORS.md`](merkle-v1/VECTORS.md).

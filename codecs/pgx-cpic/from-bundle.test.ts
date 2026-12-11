@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { callCodecExport, encodeCodec, runCodec } from "../../src/host.ts";
+import { makeMerkleTestCodec } from "../../src/merkle-local.ts";
 import {
   canProject,
   fromBundle,
@@ -13,8 +13,7 @@ import {
 const CODEC_DIR = new URL(".", import.meta.url).pathname;
 const POS_DIR = join(CODEC_DIR, "profiles", "fixtures", "positive");
 const NEG_DIR = join(CODEC_DIR, "profiles", "fixtures", "negative");
-const wasmBytes = new Uint8Array(readFileSync(join(CODEC_DIR, "pgx-cpic.wasm")));
-const wasmMod = await WebAssembly.compile(wasmBytes);
+const { wasmMod, callCodecExport, encodeCodec, runCodec } = makeMerkleTestCodec("pgx-cpic");
 
 function loadJson(path: string): any {
   return JSON.parse(readFileSync(path, "utf8"));
@@ -340,16 +339,16 @@ describe("pgx-cpic fromBundle — upstream Genomics Reporting 3.0.0 & honest cli
     // Strict mode MUST refuse
     expect(() => fromBundle(upstreamBundle, { strict: true })).toThrow(FromBundleStrictError);
 
-    // Real WASM encode/decode round-trip: CYP2C19 *2/*2 expands to Poor Metabolizer + clopidogrel CPIC implication!
+    // Real unified shc2-merkle encode/decode lossless round-trip preserves CYP2C19 *2/*2 and VKORC1 genotype verbatim!
     const enc = await encodeCodec(wasmMod, res.model);
     const dec = await runCodec(wasmMod, enc.bytes);
-    const pheno = dec.bundle.entry.find(
+    const cyp2c19Geno = dec.bundle.entry.find(
       (e: any) =>
         e.resource.resourceType === "Observation" &&
-        e.resource.code?.coding?.[0]?.code === "53040-2" &&
+        e.resource.code?.coding?.[0]?.code === "84413-4" &&
         e.resource.component?.[0]?.valueCodeableConcept?.text === "CYP2C19",
     )?.resource;
-    expect(pheno?.valueCodeableConcept?.text).toBe("Poor Metabolizer");
+    expect(cyp2c19Geno?.valueCodeableConcept?.text).toBe("*2/*2");
 
     const vkorc1Geno = dec.bundle.entry.find(
       (e: any) =>

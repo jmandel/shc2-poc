@@ -1445,7 +1445,7 @@ fn pgx_gene_component(g: &CpicGene) -> Value {
 }
 
 fn build_pgx_vocab(repo_root: &Path) -> Result<VocabObj> {
-    let tpk_path = repo_root.join("codecs/pgx-cpic/rust/core/assets/pgx-cpic.tpk.br");
+    let tpk_path = repo_root.join("assets/merkle-inputs/domains/pgx-cpic.tpk.br");
     let mut vocab = import_tpk2_to_vocab(&tpk_path, "pgx-cpic-vocab-v1")?;
 
     vocab.exact_uris = s_vec(&[

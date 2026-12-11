@@ -948,7 +948,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
 
   const measurements = loadMeasurements();
   const baselineOrder = (name: string): number =>
-    name === "fhir-generic" ? 0 : name === "raw" ? 1 : 2;
+    name === "shc2-merkle" || name === "fhir-generic" ? 0 : name === "raw" ? 1 : 2;
   const orderedPublishedNames = [...published]
     .sort((a, b) => baselineOrder(a.name) - baselineOrder(b.name) || a.id - b.id)
     .map((c) => c.name);
@@ -1015,9 +1015,51 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   }
 
   const sandboxRows: SandboxRow[] = [];
+  const regJson = JSON.parse(readFileSync(join(REPO_ROOT, "registry.json"), "utf8")) as {
+    merkle?: {
+      decoderModule?: string;
+      decoderSha256?: string;
+      encoderModule?: string;
+      encoderSha256?: string;
+      manifests?: { domain: string; sha256: string; overlayBytes?: number }[];
+    };
+  };
+  const merkleManifestByDomain = new Map(
+    (regJson.merkle?.manifests ?? []).map((m) => [m.domain, m]),
+  );
+
   for (const name of allCodecNames) {
+    if (name === "shc2-merkle") {
+      const decRel = regJson.merkle?.decoderModule ?? "web/generated/wasm/shc2-merkle-decode.wasm";
+      const decAbs = join(REPO_ROOT, decRel);
+      const decWasm = existsSync(decAbs) ? new Uint8Array(readFileSync(decAbs)) : new Uint8Array(0);
+      const decCompiled = decWasm.length > 0 ? await WebAssembly.compile(decWasm) : null;
+      const decImports = decCompiled ? WebAssembly.Module.imports(decCompiled).length : 0;
+      const decAudit = decWasm.length > 0 ? auditWasm(decWasm, { mode: "merkle" }) : { violations: [], memoryMaxPages: 0 };
+      const decBrPath = `${decAbs}.br`;
+      const decBrotli = existsSync(decBrPath)
+        ? readFileSync(decBrPath).length
+        : decWasm.length > 0
+          ? zlib.brotliCompressSync(decWasm, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }).length
+          : 0;
+      sandboxRows.push({
+        moduleLabel: "shc2-merkle-decode.wasm",
+        href: "../wasm/shc2-merkle-decode.wasm",
+        addressing: "Registry ID 3 (fixed)",
+        wasmBytes: decWasm.length,
+        brotliBytes: decBrotli,
+        maxMemoryPages: decAudit.memoryMaxPages ?? 0,
+        imports: decImports,
+        violations: decAudit.violations.length,
+        abi: "MERKLE-V1 (decoder)",
+        canonical: "Lossless",
+        sha256: regJson.merkle?.decoderSha256 ?? "",
+      });
+      continue;
+    }
+
     const manifest = loadCodecManifest(name);
-    if (!manifest) throw new Error(`Missing codecs/${name}/codec.json`);
+    if (!manifest) continue;
     if (manifest.builtin || !manifest.module) {
       sandboxRows.push({
         moduleLabel: name,
@@ -1034,28 +1076,20 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
       });
       continue;
     }
-    const wasm = new Uint8Array(readFileSync(join(REPO_ROOT, manifest.module)));
-    const compiled = await WebAssembly.compile(wasm);
-    const imports = WebAssembly.Module.imports(compiled).length;
-    const audit = auditWasm(wasm, { mode: "codec" });
-    const abi = typeof manifest.shcInfo?.abi === "string" ? manifest.shcInfo.abi : "0.2";
+
+    const mk = merkleManifestByDomain.get(name);
     sandboxRows.push({
       moduleLabel: name,
       href: `../codecs/${name}/`,
-      addressing:
-        manifest.addressing === "registered" ? `Registry ID ${manifest.id}` : "0x00 || sha256",
-      wasmBytes: wasm.length,
-      brotliBytes: manifest.brotliBytes,
-      maxMemoryPages: audit.memoryMaxPages ?? manifest.declaredMaxMemoryPages ?? 0,
-      imports,
-      violations: audit.violations.length,
-      abi: `CODEC-ABI ${abi}`,
-      canonical: manifest.canonical
-        ? "Canonical"
-        : manifest.addressing === "registered"
-          ? "Universal"
-          : "Dual-mode",
-      sha256: manifest.sha256,
+      addressing: mk ? "MKV1 pack (SHA-256)" : "MKV1 baseline",
+      wasmBytes: mk?.overlayBytes ?? 0,
+      brotliBytes: mk?.overlayBytes ?? 0,
+      maxMemoryPages: 0,
+      imports: 0,
+      violations: 0,
+      abi: "Pure-data MKV1 (0 B WASM)",
+      canonical: "Lossless",
+      sha256: mk?.sha256 ?? manifest.sha256,
     });
   }
 
@@ -2168,7 +2202,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
 
           <h3 id="all-samples">Individual samples by codec</h3>
           {codecSummaries.map((cs, idx) => {
-            const isGeneric = cs.name === "fhir-generic";
+            const isGeneric = cs.name === "shc2-merkle" || cs.name === "fhir-generic";
             const groupLabel =
               cs.manifest?.addressing === "registered"
                 ? "Registered baseline codecs"

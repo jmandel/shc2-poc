@@ -1,8 +1,0 @@
-[package]
-name = "insurance_card_core"
-version = "3.0.0"
-edition = "2021"
-
-[dependencies]
-shc2-codec-kit = { path = "../../../../crates/shc2-codec-kit" }
-shc2-fhir-engine = { path = "../../../../crates/shc2-fhir-engine" }

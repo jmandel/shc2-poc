@@ -36,8 +36,8 @@ export interface AuditResult {
 }
 
 export interface AuditOptions {
-  /** Which ABI export set to allow: "codec", "verifier", "signer", or "any" (default: "any"). */
-  mode?: "codec" | "verifier" | "signer" | "any";
+  /** Which ABI export set to allow: "codec", "merkle", "verifier", "signer", or "any" (default: "any"). */
+  mode?: "codec" | "merkle" | "verifier" | "signer" | "any";
   /** Host policy: maximum allowed module size in bytes (default: Infinity — no protocol ceiling; pass a finite value to enforce host policy). */
   maxModuleBytes?: number;
   /** Host policy: maximum allowed initial/declared memory pages (default: Infinity — no protocol ceiling; pass a finite value to enforce host policy). */
@@ -56,6 +56,23 @@ const CODEC_EXPORTS = new Map<string, number>([
   ["shc_info", 0],
 ]);
 
+const MERKLE_EXPORTS = new Map<string, number>([
+  ["memory", 2],
+  ["alloc", 0],
+  ["dealloc", 0],
+  ["shc2_decode", 0],
+  ["shc2_encode", 0],
+  ["shc2_has_object", 0],
+  ["shc2_inspect_header", 0],
+  ["shc2_inspect_manifest", 0],
+  ["shc2_prepare", 0],
+  ["shc2_put_object", 0],
+  ["shc2_register_alias", 0],
+  ["shc2_result_len", 0],
+  ["shc2_result_ptr", 0],
+  ["shc2_set_a0_baseline", 0],
+]);
+
 const VERIFIER_EXPORTS = new Map<string, number>([
   ["memory", 2],
   ["shc_alloc", 0],
@@ -70,6 +87,7 @@ const SIGNER_EXPORTS = new Map<string, number>([
 
 const ANY_EXPORTS = new Map<string, number>([
   ...CODEC_EXPORTS,
+  ...MERKLE_EXPORTS,
   ...VERIFIER_EXPORTS,
   ...SIGNER_EXPORTS,
 ]);
@@ -82,11 +100,13 @@ export function auditWasm(buf: Uint8Array, opts?: AuditOptions): AuditResult {
   const allowedExports =
     mode === "codec"
       ? CODEC_EXPORTS
-      : mode === "verifier"
-        ? VERIFIER_EXPORTS
-        : mode === "signer"
-          ? SIGNER_EXPORTS
-          : ANY_EXPORTS;
+      : mode === "merkle"
+        ? MERKLE_EXPORTS
+        : mode === "verifier"
+          ? VERIFIER_EXPORTS
+          : mode === "signer"
+            ? SIGNER_EXPORTS
+            : ANY_EXPORTS;
 
   const v: string[] = [];
   const res: AuditResult = { violations: v, sections: [], functionCount: 0, instructionCount: 0, opcodesSeen: new Set() };

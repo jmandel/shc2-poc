@@ -1,5 +1,5 @@
 {
-  "note": "Experimental codec registry. raw (ID 1) is the built-in zero-dependency raw-bytes identity codec (no WASM required) supporting arbitrary binary artifacts or conventional UTF-8 FHIR JSON; fhir-generic (ID 2) is the universal Tier-1 Pure-Spec baseline codec for any FHIR Bundle. All 14 specialty domain codecs are hash-addressed by their module SHA-256; IDs are experimental and may still change.",
+  "note": "Experimental SHC2 codec registry. raw (ID 1) is the built-in zero-WASM raw-bytes identity codec supporting arbitrary binary artifacts or conventional UTF-8 FHIR JSON; shc2-merkle (ID 3) is the unified domain-agnostic Merkle v1 lossless FHIR codec (~212 KiB Brotli decoder WASM) parameterized by permissionless content-addressed pure-data MKV1 knowledge packs (15 shipped domain/regional manifests + a0_baseline). ID 2 (legacy fhir-generic) is retired; IDs 120..127 remain reserved for hash-addressed algorithms.",
   "codecs": [
     {
       "id": 1,
@@ -10,13 +10,133 @@
       "summary": "Built-in zero-dependency raw-bytes identity codec (0 B WASM, 0 B framing). Carries arbitrary binary bytes verbatim under the SHC2 authentication envelope (PDFs, DICOM, C-CDA XML, WASM, or opaque binary) and, by convention in clinical flows, UTF-8 FHIR { bundle?, shlink? } JSON."
     },
     {
-      "id": 2,
-      "name": "fhir-generic",
-      "module": "codecs/fhir-generic/fhir-generic.wasm",
-      "format": "codecs/fhir-generic/FORMAT.md",
+      "id": 3,
+      "name": "shc2-merkle",
+      "module": "web/generated/wasm/shc2-merkle-decode.wasm",
+      "format": "spec/merkle-v1/SPEC.md",
       "canonical": false,
-      "summary": "Universal Tier-1 codec for any FHIR R4, R4B, R5, or R6 Bundle. Powered by shc2-fhir-engine v3 (official HL7 R4/R5 schema + THO 7.5.0 TPK2 + pure-spec SpecDict-2M + Hybrid-B templates + nested BackboneElement columnarization + Act6F-Rng + Brotli-11 / LZMA1(lc=0)), shortens internal references, and supports embedded SMART Health Links.",
-      "sha256": "61c602146bd721e3101d8922d3c10d5293d590dde09c35e2e31926512888069e"
+      "summary": "Unified domain-agnostic Merkle v1 lossless FHIR codec (SH2 / MKV1). One fixed ~212 KiB (Brotli) open-spec decoder WASM parameterized by permissionless SHA-256-addressed pure-data MKV1 knowledge packs (manifest, schema, versioned atomic per-CodeSystem vocabs, prior, table, view, dict) with zero arbitrary per-card WASM execution.",
+      "sha256": "7f78b503b5e923c4480bc60e9be1a2eff08d1355e70093734b048778db24e1c8"
     }
-  ]
+  ],
+  "merkle": {
+    "spec": "spec/merkle-v1/SPEC.md",
+    "decoderModule": "web/generated/wasm/shc2-merkle-decode.wasm",
+    "decoderSha256": "7f78b503b5e923c4480bc60e9be1a2eff08d1355e70093734b048778db24e1c8",
+    "encoderModule": "web/generated/wasm/shc2-merkle-encode.wasm",
+    "encoderSha256": "bcc06866560e4308b7740e62a1d7ab6a1484efefda6dee43e8d570c545891209",
+    "packEndpoints": [
+      "/.well-known/shc2-packs/<sha256>.bin",
+      "/packs/<sha256>.bin"
+    ],
+    "catalogPath": "/packs/catalog.json",
+    "a0Baseline": "1914f96aa53add7fda93b724c0bb5894109f8273376942315917d5b0a30fe00e",
+    "manifests": [
+      {
+        "alias": 1,
+        "key": "ips",
+        "domain": "ips-full",
+        "sha256": "cf29f304c7fa90d8993103662e0bfb5395b95a95fa6bd58eb4cd8c087dcb98b5",
+        "overlayBytes": 26029
+      },
+      {
+        "alias": 2,
+        "key": "ips_eu",
+        "domain": "ips-eu",
+        "sha256": "0b3a4732b11b25bad7b42eb4d8baaf23dc408ede8e35c1547162accb0f433180",
+        "overlayBytes": 2931
+      },
+      {
+        "alias": 3,
+        "key": "dental-chart",
+        "domain": "dental-chart",
+        "sha256": "d1ab240cf98173758cd5af7fb2a019011a0f00b5248303620fc1040e2477f0e2",
+        "overlayBytes": 8232
+      },
+      {
+        "alias": 4,
+        "key": "cycle-log",
+        "domain": "cycle-log",
+        "sha256": "f394dd8597b49a6d919fec8f101c51c6a3273bbcaf07bb07d0ea95ea32c07636",
+        "overlayBytes": 9416
+      },
+      {
+        "alias": 5,
+        "key": "ecg-strip",
+        "domain": "ecg-strip",
+        "sha256": "ac5c41cdb2da122b0ef57b27d04d6dff21ad4426d20e53d159a837a606ac593e",
+        "overlayBytes": 4004
+      },
+      {
+        "alias": 6,
+        "key": "cgm-agp",
+        "domain": "cgm-agp",
+        "sha256": "cab215b3d5d8a4fa50365f0b2e7c89e3996722a4228666252a6c1a9ec0e27d2e",
+        "overlayBytes": 3705
+      },
+      {
+        "alias": 7,
+        "key": "pgx-cpic",
+        "domain": "pgx-cpic",
+        "sha256": "86cdb131ecdf120af67e4fb7d4caf1b8d0818fbd5667c319641bea3ef56a84c4",
+        "overlayBytes": 21281
+      },
+      {
+        "alias": 8,
+        "key": "bp-smbp",
+        "domain": "bp-smbp",
+        "sha256": "8645e726ed925e61367be4583219efa02be9fd5a31314d5e222c1cd87daba2e9",
+        "overlayBytes": 5604
+      },
+      {
+        "alias": 9,
+        "key": "cied-implant",
+        "domain": "cied-implant",
+        "sha256": "7f80ed5cc926b59e0ad5993868f604883bcba67885ed79e19f6f8150fb19da8f",
+        "overlayBytes": 6766
+      },
+      {
+        "alias": 10,
+        "key": "adi-polst",
+        "domain": "adi-polst",
+        "sha256": "2d07e5406d82fe0730f494dcfb1b5ffec4d604b5f2b59cffa81820aab6ba33c8",
+        "overlayBytes": 6538
+      },
+      {
+        "alias": 11,
+        "key": "insurance-card",
+        "domain": "insurance-card",
+        "sha256": "c49a1f72817b6a4ea6bf119fe95580f71012b1fc13418bb3ed1f84a2aeb19d93",
+        "overlayBytes": 6747
+      },
+      {
+        "alias": 12,
+        "key": "eye-exam",
+        "domain": "eye-exam",
+        "sha256": "bbab9bbaaf89f7869de66c6c9251453b0ad8d38b643bfd1600aaa58f539e66c3",
+        "overlayBytes": 7705
+      },
+      {
+        "alias": 13,
+        "key": "oncology-mcode",
+        "domain": "oncology-mcode",
+        "sha256": "d2ac2557434ec5a21dbe4130952ebf48d12ce001573565bc918b7d7609442bd7",
+        "overlayBytes": 9250
+      },
+      {
+        "alias": 14,
+        "key": "growth-chart",
+        "domain": "growth-chart",
+        "sha256": "7451978d680151de8f31481e94f5dcf52f8eee7733149b885966c885b0a29a0c",
+        "overlayBytes": 4205
+      },
+      {
+        "alias": 15,
+        "key": "genetic-pedigree",
+        "domain": "genetic-pedigree",
+        "sha256": "c1b1bca8828aa39ce8530dba72bb291882e9364ea6e07731b6fe72b082a1a6c7",
+        "overlayBytes": 7539
+      }
+    ]
+  }
 }

@@ -15,11 +15,13 @@ import { buildFullLongitudinalIpsBundle } from "../web/site/demo-ips-full-bundle
 import { buildDemoIssuer, DEMO_ISSUER, DEMO_ISSUER_URL, type DemoIssuerBundle } from "../web/site/demo-issuer.ts";
 import { sampleTitle } from "../web/site/shared/terms.ts";
 import { kidPrefix8 } from "../src/auth.ts";
-import { pack, packInnerBody, parse } from "../src/card.ts";
-import { encodeCodec, FHIR_GENERIC_CODEC_ID, hex, RAW_CODEC_ID, runCodec, sha256 } from "../src/host.ts";
+import { MERKLE_CODEC_ID, pack, packInnerBody, parse } from "../src/card.ts";
+import { hex, hexToBytes, RAW_CODEC_ID, sha256 } from "../src/host.ts";
+import { getLocalMerkleRuntime } from "../src/merkle-local.ts";
 import { bytesToDigits } from "../src/transport.ts";
 import {
-  CYCLE_LOG_META,
+  cachedMerkleEncode,
+  cachedMerkleRoundTrip,
   FHIR_GENERIC_EXAMPLES,
   measureExtensions,
   measureFhirGenericSamples,
@@ -36,8 +38,6 @@ import {
 } from "../web/site/merkle-packs.ts";
 
 const GENERATED_DIR = join(REPO_ROOT, "web/generated");
-const CYCLE_LOG_WASM_PATH = join(REPO_ROOT, CYCLE_LOG_META.module);
-const CYCLE_LOG_TOOLS_WASM_PATH = join(REPO_ROOT, CYCLE_LOG_META.toolsModule);
 
 /** Personas whose data lie mostly outside the built-in vocabularies (MODEL.md 7.2 h, i, s). */
 export const OUT_OF_VOCABULARY = ["own-vocabulary", "wellness-diary", "text-tags"];
@@ -45,6 +45,7 @@ export const OUT_OF_VOCABULARY = ["own-vocabulary", "wellness-diary", "text-tags
 export interface CycleLogGeneratedData {
   codecSha256Hex: string;
   toolsSha256Hex: string;
+  manifestHash: string;
   personas: { name: string; title: string; outOfVocabulary: boolean }[];
 }
 
@@ -243,20 +244,18 @@ export async function generateSiteData(): Promise<SiteDataResult> {
     codecs: { id: number; name: string; builtin?: boolean; module?: string; summary: string; canonical?: boolean }[];
   };
   const rawId = registry.codecs.find((c) => c.name === "raw")?.id ?? RAW_CODEC_ID;
-  const fhirGenericId = registry.codecs.find((c) => c.name === "fhir-generic")?.id ?? FHIR_GENERIC_CODEC_ID;
+  const merkleId = registry.codecs.find((c) => c.name === "shc2-merkle")?.id ?? MERKLE_CODEC_ID;
 
-  const fhirGenericWasm = new Uint8Array(readFileSync(join(REPO_ROOT, "codecs/fhir-generic/fhir-generic.wasm")));
-  const fhirGenericMod = await WebAssembly.compile(fhirGenericWasm);
-  const fhirGenericWasmSha256Hex = hex(await sha256(fhirGenericWasm));
-
-  const cycleLogWasm = new Uint8Array(readFileSync(CYCLE_LOG_WASM_PATH));
-  const cycleLogSha256Bytes = await sha256(cycleLogWasm);
-  const cycleLogSha256Hex = hex(cycleLogSha256Bytes);
-  const cycleLogMod = await WebAssembly.compile(cycleLogWasm);
+  const merkleRt = await getLocalMerkleRuntime();
+  const cycleLogManifestHash = merkleRt.manifestHashForDomain("cycle-log")!;
+  const cycleLogWasm = merkleRt.decodeWasmBytes;
+  const cycleLogSha256Hex = cycleLogManifestHash;
+  const cycleLogSha256Bytes = hexToBytes(cycleLogSha256Hex);
+  const merkleDecodeSha256Hex = merkleRt.decodeWasmSha256;
 
   const extensions = await measureExtensions();
   const demoIssuer = await buildDemoIssuer(extensions);
-  const fhirGenericMeasured = await measureFhirGenericSamples(fhirGenericId);
+  const fhirGenericMeasured = await measureFhirGenericSamples(merkleId);
 
   // --- Compose data ---
   const genericPresets = FHIR_GENERIC_EXAMPLES.map((spec) => {
@@ -303,8 +302,8 @@ export async function generateSiteData(): Promise<SiteDataResult> {
 
   const copperIud = SAMPLES.find((s) => s.name === "copper-iud")!;
   const copperModelJson = stringifyCardContents(copperIud.model);
-  const copperEncoded = await encodeCodec(cycleLogMod, copperModelJson);
-  const copperCardBytes = pack({ codec: { sha256: cycleLogSha256Bytes }, input: copperEncoded.bytes }).length;
+  const copperEncoded = await cachedMerkleEncode("cycle-log", JSON.parse(copperModelJson));
+  const copperCardBytes = pack({ codec: { id: merkleId }, input: copperEncoded.bytes }).length;
   const copperBundle = toBundle(copperIud.model);
   const copperFhirBytes = Buffer.byteLength(stringify(copperBundle), "utf8");
   const copperEntries = Array.isArray(copperBundle.entry) ? copperBundle.entry.length : 0;
@@ -314,12 +313,12 @@ export async function generateSiteData(): Promise<SiteDataResult> {
       id: "domain:cycle-log/copper-iud",
       group: "hash-addressed" as const,
       codecName: "cycle-log",
-      codecLabel: "Hash-addressed · cycle-log",
+      codecLabel: "Merkle v1 · cycle-log",
       sampleName: "copper-iud",
       title: "Cycle & Symptom Log — Copper IUD (18 months)",
       subtitle: `18-month menstrual cycle and symptom log compressed to ${copperCardBytes} B.`,
       offlineSummary: "18-month cycle & symptom log",
-      codecRef: { sha256Hex: cycleLogSha256Hex } as { id: number } | { sha256Hex: string },
+      codecRef: { id: merkleId } as { id: number } | { sha256Hex: string },
       wasmSha256: cycleLogSha256Hex,
       modelJson: copperModelJson,
       inputB64: Buffer.from(copperEncoded.bytes).toString("base64"),
@@ -328,7 +327,7 @@ export async function generateSiteData(): Promise<SiteDataResult> {
     },
     ...DOMAIN_EXT_PICKS.map((pick) => {
       const ext = extensions.find((e) => e.name === pick.codecName);
-      if (!ext) throw new Error(`Missing hash-addressed codec: ${pick.codecName}`);
+      if (!ext) throw new Error(`Missing domain pack: ${pick.codecName}`);
       const sample = ext.samples.find((s) => s.name === pick.sampleName);
       if (!sample) throw new Error(`Missing sample ${pick.codecName}/${pick.sampleName}`);
       const parsedCard = parse(sample.cardRaw);
@@ -336,13 +335,13 @@ export async function generateSiteData(): Promise<SiteDataResult> {
         id: `domain:${pick.codecName}/${pick.sampleName}`,
         group: "hash-addressed" as const,
         codecName: pick.codecName,
-        codecLabel: `Hash-addressed · ${pick.codecName}`,
+        codecLabel: `Merkle v1 · ${pick.codecName}`,
         sampleName: pick.sampleName,
         title: pick.title,
         subtitle: pick.subtitle,
         offlineSummary: pick.offlineSummary,
         ...(pick.defaultShlTargetId ? { defaultShlTargetId: pick.defaultShlTargetId } : {}),
-        codecRef: { sha256Hex: ext.sha256 } as { id: number } | { sha256Hex: string },
+        codecRef: { id: merkleId } as { id: number } | { sha256Hex: string },
         wasmSha256: ext.sha256,
         modelJson: stripShlinkField(sample.modelText),
         inputB64: Buffer.from(parsedCard.input).toString("base64"),
@@ -368,11 +367,11 @@ export async function generateSiteData(): Promise<SiteDataResult> {
       const fullBundle = buildFullLongitudinalIpsBundle(offlineBundle);
       const fullJsonBytes = Buffer.byteLength(JSON.stringify(fullBundle), "utf8");
       const fullEntries = Array.isArray(fullBundle.entry) ? fullBundle.entry.length : 0;
-      const encRemote = (await encodeCodec(fhirGenericMod, { bundle: prepareBundle(fullBundle).bundle })).bytes;
-      const remoteInner = packInnerBody({ codec: { id: fhirGenericId }, input: encRemote });
+      const encRemote = (await cachedMerkleEncode(null, { bundle: prepareBundle(fullBundle).bundle })).bytes;
+      const remoteInner = packInnerBody({ codec: { id: merkleId }, input: encRemote });
       return {
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
-        remoteCodecName: "fhir-generic",
+        remoteCodecName: "shc2-merkle",
         targetEntries: fullEntries,
         targetFhirBytes: fullJsonBytes,
       };
@@ -380,11 +379,11 @@ export async function generateSiteData(): Promise<SiteDataResult> {
     if (id === "ips-mikko-eu-full") {
       const rawText = readFileSync(join(REPO_ROOT, "web/site/demo-ips-mikko-bundle.json"), "utf8");
       const bundle = JSON.parse(rawText);
-      const encRemote = (await encodeCodec(fhirGenericMod, { bundle })).bytes;
-      const remoteInner = packInnerBody({ codec: { id: fhirGenericId }, input: encRemote });
+      const encRemote = (await cachedMerkleEncode("ips-eu", { bundle })).bytes;
+      const remoteInner = packInnerBody({ codec: { id: merkleId }, input: encRemote });
       return {
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
-        remoteCodecName: "fhir-generic",
+        remoteCodecName: "shc2-merkle",
         targetEntries: Array.isArray(bundle.entry) ? bundle.entry.length : 0,
         targetFhirBytes: Buffer.byteLength(rawText, "utf8"),
       };
@@ -426,11 +425,11 @@ export async function generateSiteData(): Promise<SiteDataResult> {
     if (rel) {
       const rawText = readFileSync(join(REPO_ROOT, rel), "utf8");
       const bundle = JSON.parse(rawText);
-      const encRemote = (await encodeCodec(fhirGenericMod, { bundle })).bytes;
-      const remoteInner = packInnerBody({ codec: { id: fhirGenericId }, input: encRemote });
+      const encRemote = (await cachedMerkleEncode(null, { bundle })).bytes;
+      const remoteInner = packInnerBody({ codec: { id: merkleId }, input: encRemote });
       return {
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
-        remoteCodecName: "fhir-generic",
+        remoteCodecName: "shc2-merkle",
         targetEntries: Array.isArray(bundle.entry) ? bundle.entry.length : 0,
         targetFhirBytes: Buffer.byteLength(rawText, "utf8"),
       };
@@ -460,8 +459,8 @@ export async function generateSiteData(): Promise<SiteDataResult> {
   );
 
   const composeData: ComposeData = {
-    fhirGenericCodecId: fhirGenericId,
-    fhirGenericWasmSha256: fhirGenericWasmSha256Hex,
+    fhirGenericCodecId: merkleId,
+    fhirGenericWasmSha256: merkleDecodeSha256Hex,
     rawCodecId: rawId,
     genericPresets,
     domainPresets,
@@ -498,33 +497,26 @@ export async function generateSiteData(): Promise<SiteDataResult> {
         };
       }
       const wasm = new Uint8Array(readFileSync(join(REPO_ROOT, c.module)));
+      const url = c.name === "shc2-merkle" ? "../wasm/shc2-merkle-decode.wasm" : `../codecs/${c.id}.wasm`;
       return {
         id: c.id,
         name: c.name,
         sha256: hex(await sha256(wasm)),
-        url: `../codecs/${c.id}.wasm`,
+        url,
         wasmBytes: wasm.length,
       };
     }),
   );
 
-  const codecPins = [
-    {
-      name: "cycle-log",
-      sha256: cycleLogSha256Hex,
-      url: `../codecs/sha256/${cycleLogSha256Hex}.wasm`,
-      wasmBytes: cycleLogWasm.length,
-    },
-  ];
+  const codecPins: { name: string; sha256: string; url: string; wasmBytes: number }[] = [];
 
   const cards = await Promise.all(
     SAMPLES.map(async (s, k) => {
-      const encoded = await encodeCodec(cycleLogMod, stringifyCardContents(s.model));
-      const decoded = await runCodec(cycleLogMod, encoded.bytes);
-      if (stringify(decoded.bundle) !== bundles[k]!.json) {
+      const rt = await cachedMerkleRoundTrip("cycle-log", stringifyCardContents(s.model));
+      if (stringify(rt.bundle) !== bundles[k]!.json) {
         throw new Error(`${s.name}: the card does not decode to the sample Bundle`);
       }
-      const packed = pack({ codec: { sha256: cycleLogSha256Bytes }, input: encoded.bytes });
+      const packed = pack({ codec: { id: merkleId }, input: rt.encBytes });
       return { name: s.name, card: bytesToDigits(packed), cardBytes: packed.length };
     }),
   );
@@ -595,11 +587,10 @@ export async function generateSiteData(): Promise<SiteDataResult> {
     },
   };
 
-  const cycleLogToolsWasm = new Uint8Array(readFileSync(CYCLE_LOG_TOOLS_WASM_PATH));
-  const cycleLogToolsSha256Hex = hex(await sha256(cycleLogToolsWasm));
   const cycleLogData: CycleLogGeneratedData = {
-    codecSha256Hex: cycleLogSha256Hex,
-    toolsSha256Hex: cycleLogToolsSha256Hex,
+    codecSha256Hex: merkleRt.encodeWasmSha256,
+    toolsSha256Hex: merkleRt.decodeWasmSha256,
+    manifestHash: cycleLogManifestHash,
     personas: SAMPLES.map((s) => ({
       name: s.name,
       title: sampleTitle(s.title),

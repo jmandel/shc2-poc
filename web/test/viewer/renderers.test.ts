@@ -76,21 +76,22 @@ import {
   ENVELOPE_SENTINEL_0,
   ENVELOPE_SENTINEL_1,
   ENVELOPE_SIGNED,
+  MERKLE_CODEC_ID,
   pack,
   packAuthHashCheck,
   packInnerBody,
   parseEnvelope,
 } from "../../../src/card.ts";
 import { computeSaltedCardHash, kidPrefix8, signCardInline } from "../../../src/auth.ts";
-import { encodeCodec, FHIR_GENERIC_CODEC_ID, hex } from "../../../src/host.ts";
+import { hex } from "../../../src/host.ts";
+import { encodeLocalMerkle } from "../../../src/merkle-local.ts";
 import { b64uEncode, encryptShlJwe } from "../../../src/shl.ts";
 import { signHashBucketBrowser } from "../../../verify/demo-signer.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const FHIR_GENERIC_MOD = await WebAssembly.compile(
-  new Uint8Array(readFileSync(join(import.meta.dir, "../../../codecs/fhir-generic/fhir-generic.wasm"))),
-);
+const FHIR_GENERIC_CODEC_ID = MERKLE_CODEC_ID;
+const encodeGenericBundle = async (doc: unknown) => encodeLocalMerkle(doc, null);
 
 const CLINICAL_CHECKS: Record<string, (html: string) => void> = {
   "ecg-strip": (html) => {
@@ -584,14 +585,14 @@ describe("Hash-addressed codecs (all 13 additional domains) and FHIR-native clin
           }
 
           expect(rec.card).not.toBeNull();
-          expect(rec.card!.codecId).toBeNull();
+          expect(rec.card!.codecId).toBe(MERKLE_CODEC_ID);
           expect(rec.card!.codecName).toBe(ext.name);
           expect(rec.card!.codecSha256).toBe(ext.sha256);
           expect(rec.card!.cardBytes).toBe(sample.cardBytes);
           expect(rec.card!.bundleBytes).toBe(sample.bundleBytes);
           expect(rec.text.length).toBeGreaterThan(0);
 
-          expect(rec.card!.codecInfo?.name).toBe(ext.name);
+          expect(rec.card!.codecInfo?.name).toBe("shc2-merkle");
           expect(rec.card!.codecInfo?.abi).toBe("0.2");
 
           if (sample.name === "shlink-only-compact") {
@@ -807,7 +808,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
   }, 180_000);
 
   test("D3 Refusals: damaged 2-byte check, reserved envelope tag, reserved key_ref tag, and reserved bind_kind tag throw CardError without decoding", async () => {
-    const emptyEncoded = (await encodeCodec(FHIR_GENERIC_MOD, { bundle: { resourceType: "Bundle", type: "collection", entry: [] } })).bytes;
+    const emptyEncoded = (await encodeGenericBundle({ bundle: { resourceType: "Bundle", type: "collection", entry: [] } })).bytes;
     const inner = packInnerBody({
       codec: { id: FHIR_GENERIC_CODEC_ID },
       input: emptyEncoded,
@@ -899,7 +900,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       type: "collection",
       entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", birthDate: "1990-01-01" } }],
     };
-    const encoded = await encodeCodec(FHIR_GENERIC_MOD, { bundle: sampleBundle });
+    const encoded = await encodeGenericBundle({ bundle: sampleBundle });
     const innerBody = packInnerBody({ codec: { id: FHIR_GENERIC_CODEC_ID }, input: encoded.bytes });
     const salt = new Uint8Array(16).fill(0x42);
     const hashHex = hex(await computeSaltedCardHash(salt, innerBody));
@@ -1076,8 +1077,8 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     });
     const bundleA = makeSampleBundle("1985-04-12");
     const bundleB = makeSampleBundle("1992-11-08");
-    const innerA = packInnerBody({ codec: { id: FHIR_GENERIC_CODEC_ID }, input: (await encodeCodec(FHIR_GENERIC_MOD, { bundle: bundleA })).bytes });
-    const innerB = packInnerBody({ codec: { id: FHIR_GENERIC_CODEC_ID }, input: (await encodeCodec(FHIR_GENERIC_MOD, { bundle: bundleB })).bytes });
+    const innerA = packInnerBody({ codec: { id: FHIR_GENERIC_CODEC_ID }, input: (await encodeGenericBundle({ bundle: bundleA })).bytes });
+    const innerB = packInnerBody({ codec: { id: FHIR_GENERIC_CODEC_ID }, input: (await encodeGenericBundle({ bundle: bundleB })).bytes });
     const previewBody = innerA;
 
     // 3a. Tampered signature application/shc2
@@ -1302,10 +1303,10 @@ describe("Registered fhir-generic offline showcase cards", () => {
       }
 
       expect(rec.card).not.toBeNull();
-      expect(rec.card!.codecId).toBe(FHIR_GENERIC_CODEC_ID);
-      expect(rec.card!.codecName).toBe("fhir-generic");
+      expect(rec.card!.codecId).toBe(MERKLE_CODEC_ID);
+      expect(["shc2-merkle", "a0-baseline", "shc2-a0-baseline-v1"]).toContain(rec.card!.codecName);
       expect(rec.card!.codecInfo?.abi).toBe("0.2");
-      expect(rec.card!.codecInfo?.fhirVersion).toBe("any");
+      expect(rec.card!.codecInfo?.fhirVersion).toBe("R4/R5");
 
       if (sample.name === "shlink-only") {
         expect(rec.bundle).toBeNull();

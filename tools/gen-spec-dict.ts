@@ -465,7 +465,7 @@ export function generateSpecDictAssets(options?: {
   const repoRoot = path.resolve(import.meta.dir, "..");
   const fhirCache = resolveFhirCacheDir(options?.fhirCache);
   const outDir = path.resolve(
-    options?.outDir ?? path.join(repoRoot, "crates", "shc2-fhir-engine", "assets"),
+    options?.outDir ?? path.join(repoRoot, "assets", "merkle-inputs"),
   );
   fs.mkdirSync(outDir, { recursive: true });
 

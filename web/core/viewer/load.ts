@@ -580,10 +580,9 @@ export async function decodeInnerCard(
         aliasMap,
         knownManifestHashes,
         a0BaselineHash: MERKLE_CONFIG.a0BaselineHash || undefined,
-        decoderOpts:
-          isBrowserHttp() || opts.hasCustomFetch
-            ? { url: resolveMerkleDecoderUrl(), fetchFn: opts.fetchFn }
-            : { localPath: "web/generated/wasm/shc2-merkle-decode.wasm" },
+        decoderOpts: isBrowserHttp()
+          ? { url: resolveMerkleDecoderUrl(), fetchFn: opts.fetchFn }
+          : { localPath: "web/generated/wasm/shc2-merkle-decode.wasm" },
       });
 
       opts.onProgress?.({

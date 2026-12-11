@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FromBundleSafetyError } from "../../src/from-bundle.ts";
-import { callCodecExport } from "../../src/host.ts";
+import { makeMerkleTestCodec } from "../../src/merkle-local.ts";
 import {
   EYE_EXAM_FROM_BUNDLE,
   FromBundleStrictError,
@@ -12,11 +12,10 @@ import {
 } from "./from-bundle.ts";
 
 const DIR = import.meta.dir;
-const WASM_PATH = join(DIR, "eye-exam.wasm");
 const POS_DIR = join(DIR, "profiles", "fixtures", "positive");
 const NEG_DIR = join(DIR, "profiles", "fixtures", "negative");
 
-const wasmMod = await WebAssembly.compile(new Uint8Array(readFileSync(WASM_PATH)));
+const { wasmMod, callCodecExport } = makeMerkleTestCodec("eye-exam");
 
 async function roundTripWasm(cardContents: unknown): Promise<{
   wireBytes: number;

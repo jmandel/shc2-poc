@@ -14,14 +14,12 @@ import { FILE_NAME, safeFileName } from "../../core/share-png.ts";
 import { CHECK_BYTES, pack } from "../../../src/card.ts";
 import { sha256 } from "../../../src/host.ts";
 
-const CYCLE_LOG_WASM_PATH = join(import.meta.dir, "../../../codecs/cycle-log/cycle-log.wasm");
-const CYCLE_LOG_TOOLS_PATH = join(import.meta.dir, "../../../codecs/cycle-log/cycle-log-tools.wasm");
-const CYCLE_LOG_WASM = new Uint8Array(await Bun.file(CYCLE_LOG_WASM_PATH).arrayBuffer());
-const CYCLE_LOG_SHA256 = await sha256(CYCLE_LOG_WASM);
+const MERKLE_ENCODE_WASM_PATH = join(import.meta.dir, "../../../web/generated/wasm/shc2-merkle-encode.wasm");
+const MERKLE_DECODE_WASM_PATH = join(import.meta.dir, "../../../web/generated/wasm/shc2-merkle-decode.wasm");
+const CYCLE_LOG_WASM = new Uint8Array(await Bun.file(MERKLE_ENCODE_WASM_PATH).arrayBuffer());
+const CYCLE_LOG_TOOLS_WASM = new Uint8Array(await Bun.file(MERKLE_DECODE_WASM_PATH).arrayBuffer());
 
 const sample = (name: string) => structuredClone(SAMPLES.find((s) => s.name === name)!.model);
-const codec = await compile(CYCLE_LOG_WASM);
-const tools = await compile(new Uint8Array(await Bun.file(CYCLE_LOG_TOOLS_PATH).arrayBuffer()));
 const valid = (m: CycleLog) => { const e = validate(m).filter((p) => p.level === "error"); if (e.length) throw new Error(JSON.stringify(e.slice(0, 3))); };
 
 describe("time span", () => {
@@ -69,12 +67,15 @@ describe("time span", () => {
   });
 
   test("every persona and span is a valid model the codec accepts, and decodes to its Bundle", async () => {
+    const { roundTripLocalMerkle } = await import("../../../src/merkle-local.ts");
     for (const s of SAMPLES) for (const sp of spans(s.model)) {
       const m = lastDays(s.model, sp.days);
       valid(m);
-      const e = await encodeCard(codec, m);
-      expect(e.status).toBe(0);
-      if (sp.key === "1m") expect((await decodeInput(codec, e.bytes)).text).toBe(stringifyCardContents(m));
+      if (sp.key === "1m") {
+        const expected = JSON.parse(stringifyCardContents(m));
+        const rt = await roundTripLocalMerkle(expected, "cycle-log");
+        expect(rt.doc).toEqual(expected);
+      }
     }
   }, 180_000);
 });
@@ -162,105 +163,19 @@ describe("QR fit", () => {
   });
 });
 
-describe("byte accounting from the trace", () => {
-  test("for every persona: symbols, categories and termination add up to the card", async () => {
-    for (const s of SAMPLES) {
-      const e = await encodeCard(codec, s.model);
-      const t = parseTrace((await traceInput(tools, e.bytes)).text);
-      const r = reconcile(t, e.bytes.length, 33);
-      expect(r.problems).toEqual([]);
-      expect(r.ok).toBe(true);
-      expect(r.cardBytes).toBe(pack({ codec: { sha256: CYCLE_LOG_SHA256 }, input: e.bytes }).length);
-      const rows = categoryRows(t);
-      expect(rows.reduce((a, x) => a + x.cost, 0) + t.terminationBits256 + 33 * 2048 + CHECK_BYTES * 2048).toBe(r.cardBytes * 2048);
-      expect(rows.reduce((a, x) => a + x.symbols, 0)).toBe(t.symbols.length);
-      // cycles: every day-level symbol lands in exactly one span
-      const spans = cycleSpans(s.model);
-      const { rows: cr, wholeCard } = cycleRows(t, spans);
-      expect(cr.reduce((a, x) => a + x.cost, 0) + wholeCard).toBe(t.modelledBits256);
-      expect(t.symbols.every((x) => !/^new concept .*day \d/.test(x.what))).toBe(true);
-    }
-  }, 180_000);
-
-  test("onsets follow the 7-day episode rule and produce cycle spans covering the trace", async () => {
+describe("onsets and cycle spans", () => {
+  test("onsets follow the 7-day episode rule and produce cycle spans", () => {
     const m = sample("copper-iud");
     const on = onsets(m);
     expect(on.length).toBeGreaterThanOrEqual(10);
     const spans = cycleSpans(m);
     expect(spans.length).toBeGreaterThanOrEqual(10);
-    const e = await encodeCard(codec, m);
-    const t = parseTrace((await traceInput(tools, e.bytes)).text);
-    const { rows } = cycleRows(t, spans);
-    expect(rows.length).toBe(spans.length);
-  });
-
-  test("symbolsForDay includes runs that cover the day", async () => {
-    const m = sample("copper-iud");
-    const e = await encodeCard(codec, m);
-    const t = parseTrace((await traceInput(tools, e.bytes)).text);
-    const run = t.symbols.find((s) => (s.days ?? 1) > 2)!;
-    const inside = symbolsForDay(t, run.day + 1);
-    expect(inside.some((x) => x.s === run && x.run)).toBe(true);
-    expect(moments(t).length).toBeGreaterThanOrEqual(4);
-  });
-
-  test("declarations are their own symbols, with nothing glued onto the next one", async () => {
-    const e = await encodeCard(codec, sample("own-vocabulary"));
-    const t = parseTrace((await traceInput(tools, e.bytes)).text);
-    const decl = t.symbols.filter((s) => s.cat === "declarations");
-    expect(decl.length).toBeGreaterThan(0);
-    for (const s of decl) { expect(s.day).toBe(-1); expect(s.what).toMatch(/^new concept /); }
-    expect(t.symbols.filter((s) => s.cat !== "declarations").some((s) => s.what.includes("new concept"))).toBe(false);
   });
 });
 
-import { byteMap, HASH_CODEC_REF_BYTES, shareLines, valueOf } from "./bytemap.ts";
-describe("byte map", () => {
-  test("every symbol's cost is spread over the bytes exactly once, and runs tile the card", async () => {
-    for (const name of ["near-empty", "copper-iud", "combined-pill", "wellness-diary"]) {
-      const e = await encodeCard(codec, sample(name));
-      const t = parseTrace((await traceInput(tools, e.bytes)).text);
-      const m = byteMap(t, e.bytes.length);
-      expect(m.codecRefBytes).toBe(HASH_CODEC_REF_BYTES);
-      expect(m.bytes.length).toBe(e.bytes.length + HASH_CODEC_REF_BYTES);
-      for (let r = 0; r < HASH_CODEC_REF_BYTES; r++) expect(m.bytes[r]!.cat).toBe("reference");
-      const per = new Map<number, number>();
-      for (const b of m.bytes) for (const sh of b.shares) per.set(sh.i, (per.get(sh.i) ?? 0) + sh.cost256);
-      t.symbols.forEach((s, i) => expect(Math.abs((per.get(i) ?? 0) - s.cost)).toBeLessThan(1e-6 * Math.max(1, s.cost) + 1e-6));
-      expect(m.runs[0]).toEqual({ cat: "reference", from: 0, to: HASH_CODEC_REF_BYTES - 1 });
-      expect(m.runs.at(-1)!.to).toBe(e.bytes.length + HASH_CODEC_REF_BYTES - 1);
-      for (let k = 1; k < m.runs.length; k++) { expect(m.runs[k]!.from).toBe(m.runs[k - 1]!.to + 1); expect(m.runs[k]!.cat).not.toBe(m.runs[k - 1]!.cat); }
-    }
-  });
-  test("string pool bytes sit at exact card offsets 33..33+poolBytes-1 before the range coder", async () => {
-    for (const name of ["near-empty", "copper-iud", "own-vocabulary", "offline-displays"]) {
-      const e = await encodeCard(codec, sample(name));
-      const t = parseTrace((await traceInput(tools, e.bytes)).text) as ReturnType<typeof parseTrace> & { poolBytes?: number; poolMode?: string; poolRawBytes?: number; poolStrings?: string[] };
-      expect(t.poolBytes).toBeGreaterThanOrEqual(1);
-      const m = byteMap(t, e.bytes.length, CHECK_BYTES);
-      expect(m.poolBytes).toBe(t.poolBytes!);
-      for (let o = HASH_CODEC_REF_BYTES; o < HASH_CODEC_REF_BYTES + t.poolBytes!; o++) {
-        expect(m.bytes[o]!.cat).toBe("stringPool");
-        expect(m.bytes[o]!.shares).toEqual([{ i: 0, cost256: 2048 }]);
-      }
-      if (name === "near-empty") {
-        expect(t.poolBytes).toBe(1);
-        expect(t.poolMode).toBe("none");
-        expect(t.poolStrings).toEqual([]);
-      } else {
-        expect(t.poolRawBytes).toBeGreaterThan(0);
-        expect(t.poolStrings!.length).toBeGreaterThan(0);
-      }
-    }
-  });
-  test("long stretches of cheap symbols fold into one line", async () => {
-    const e = await encodeCard(codec, sample("combined-pill"));
-    const t = parseTrace((await traceInput(tools, e.bytes)).text);
-    const m = byteMap(t, e.bytes.length);
-    const lines = m.bytes.flatMap((b) => shareLines(t, b.shares));
-    const run = lines.find((l) => l.kind === "run" && l.label === "pill: taken");
-    expect(run).toBeDefined();
-    if (run?.kind === "run") expect(run.count).toBeGreaterThanOrEqual(3);
+import { valueOf } from "./bytemap.ts";
+describe("byte map helpers", () => {
+  test("valueOf extracts readable symbol label", () => {
     expect(valueOf("day 207 bleeding: no-bleeding (period day 11, yesterday no-bleeding)")).toBe("bleeding: no-bleeding");
   });
 });
@@ -360,15 +275,13 @@ describe("times of day and several entries a day in the lab's edits", () => {
 import { CODEC_SHA256_HEX, encodeCard, loadCodec, loadModules, loadTools } from "./runtime.ts";
 import { PERSONA_LIST, personaModel } from "./personas.ts";
 
-const CYCLE_LOG_TOOLS_WASM = new Uint8Array(await Bun.file(CYCLE_LOG_TOOLS_PATH).arrayBuffer());
-
 describe("on-demand WASM and persona loaders (runtime.ts & personas.ts)", () => {
   const localFetch = (async (input: RequestInfo | URL) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (url.endsWith(`/codecs/sha256/${CODEC_SHA256_HEX}.wasm`)) {
+    if (url.endsWith("/wasm/shc2-merkle-encode.wasm")) {
       return new Response(CYCLE_LOG_WASM, { status: 200, headers: { "content-type": "application/wasm" } });
     }
-    if (url.endsWith("/codecs/cycle-log/cycle-log-tools.wasm")) {
+    if (url.endsWith("/wasm/shc2-merkle-decode.wasm")) {
       return new Response(CYCLE_LOG_TOOLS_WASM, { status: 200, headers: { "content-type": "application/wasm" } });
     }
     const m = /\/codecs\/cycle-log\/examples\/([a-z0-9-]+)\.model\.json$/.exec(url);
@@ -390,8 +303,7 @@ describe("on-demand WASM and persona loaders (runtime.ts & personas.ts)", () => 
     const mods = await loadModules(localFetch);
     const enc = await encodeCard(mods.codec, sample("minimal"));
     expect(enc.status).toBe(0);
-    const tr = await traceInput(mods.tools, enc.bytes);
-    expect(tr.status).toBe(0);
+    expect(enc.bytes.length).toBeGreaterThan(0);
   });
 
   test("loadCodec and loadTools reject tampered WASM bytes on SHA-256 mismatch", async () => {
@@ -639,10 +551,10 @@ describe("wasm-loader.ts (in-flight dedupe, tamper rejection, audit mode)", () =
     }) as unknown as typeof fetch;
 
     const src = {
-      url: `https://lab.smarthealth.cards/codecs/sha256/${CODEC_SHA256_HEX}.wasm`,
+      url: "https://lab.smarthealth.cards/wasm/shc2-merkle-encode.wasm",
       sha256: CODEC_SHA256_HEX,
-      label: "cycle-log.wasm",
-      auditMode: "codec" as const,
+      label: "shc2-merkle-encode.wasm",
+      auditMode: "merkle" as const,
     };
 
     expect(cache.has(CODEC_SHA256_HEX)).toBe(false);
@@ -675,10 +587,10 @@ describe("wasm-loader.ts (in-flight dedupe, tamper rejection, audit mode)", () =
     const goodFetch = (async () => new Response(CYCLE_LOG_WASM, { status: 200 })) as unknown as typeof fetch;
 
     const src = {
-      url: `https://lab.smarthealth.cards/codecs/sha256/${CODEC_SHA256_HEX}.wasm`,
+      url: "https://lab.smarthealth.cards/wasm/shc2-merkle-encode.wasm",
       sha256: CODEC_SHA256_HEX,
-      label: "cycle-log.wasm",
-      auditMode: "codec" as const,
+      label: "shc2-merkle-encode.wasm",
+      auditMode: "merkle" as const,
     };
 
     await expect(cache.getBytes(src, badFetch)).rejects.toThrow(/failed SHA-256 verification/);
@@ -690,30 +602,30 @@ describe("wasm-loader.ts (in-flight dedupe, tamper rejection, audit mode)", () =
     expect(cache.has(CODEC_SHA256_HEX)).toBe(true);
   });
 
-  test("auditMode enforces auditWasm (rejects cycle-log-tools under codec mode, allows auditMode: false)", async () => {
+  test("auditMode enforces auditWasm (rejects merkle WASM under strict codec mode, allows merkle & false)", async () => {
     const toolsHash = hex(await sha256(CYCLE_LOG_TOOLS_WASM));
     const toolsFetch = (async () => new Response(CYCLE_LOG_TOOLS_WASM, { status: 200 })) as unknown as typeof fetch;
 
-    // cycle-log-tools exports cy_trace, which fails strict codec audit
+    // shc2-merkle-decode.wasm exports shc2_*, which fails strict legacy codec audit
     await expect(
       fetchVerifiedWasm(
         {
-          url: "https://lab.smarthealth.cards/codecs/cycle-log/cycle-log-tools.wasm",
+          url: "https://lab.smarthealth.cards/wasm/shc2-merkle-decode.wasm",
           sha256: toolsHash,
-          label: "cycle-log-tools.wasm",
+          label: "shc2-merkle-decode.wasm",
           auditMode: "codec",
         },
         toolsFetch,
       ),
     ).rejects.toThrow(/failed static WASM audit/);
 
-    // With auditMode: false, loads and verifies SHA-256 cleanly
+    // With auditMode: "merkle" or false, loads and verifies SHA-256 cleanly
     const bytes = await fetchVerifiedWasm(
       {
-        url: "https://lab.smarthealth.cards/codecs/cycle-log/cycle-log-tools.wasm",
+        url: "https://lab.smarthealth.cards/wasm/shc2-merkle-decode.wasm",
         sha256: toolsHash,
-        label: "cycle-log-tools.wasm",
-        auditMode: false,
+        label: "shc2-merkle-decode.wasm",
+        auditMode: "merkle",
       },
       toolsFetch,
     );

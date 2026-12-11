@@ -627,23 +627,25 @@ export function codecsDirectoryPage(opts: {
   const measurements = loadMeasurements();
   const sharedScale = makeSharedScale();
 
+  const isUniversalCodec = (name: string): boolean => name === "shc2-merkle" || name === "fhir-generic";
   const baselineOrder = (name: string): number =>
-    name === "fhir-generic" ? 0 : name === "raw" ? 1 : 2;
+    isUniversalCodec(name) ? 0 : name === "raw" ? 1 : 2;
   const orderedPublished = [...published].sort(
     (a, b) => baselineOrder(a.name) - baselineOrder(b.name) || a.id - b.id,
   );
 
   const registeredItems: UnifiedCodecItem[] = orderedPublished.map((c) => {
     const idHex = `0x${c.id.toString(16).padStart(2, "0")}`;
-    const manifest = loadCodecManifest(c.name);
-    const ms = getMeasuredSamples(measurements, c.name);
+    const isUniversal = isUniversalCodec(c.name);
+    const manifest = loadCodecManifest(isUniversal ? "fhir-generic" : c.name);
+    const ms = getMeasuredSamples(measurements, isUniversal ? "fhir-generic" : c.name);
     const fgFeatured =
-      c.name === "fhir-generic"
+      isUniversal
         ? (fhirGenericSamples.find((s) => s.name === "childhood-immunizations-2020") ??
           fhirGenericSamples[0])
         : undefined;
     const fgFeaturedSigned = fgFeatured
-      ? signedSamples?.[`${c.name}/${fgFeatured.name}`]
+      ? signedSamples?.[`fhir-generic/${fgFeatured.name}`]
       : undefined;
     const minCard = ms.length ? Math.min(...ms.map((s) => s.cardBytes)) : null;
     const maxCard = ms.length ? Math.max(...ms.map((s) => s.cardBytes)) : null;
@@ -656,10 +658,12 @@ export function codecsDirectoryPage(opts: {
       title:
         c.name === "raw"
           ? "Raw Bytes Identity"
-          : c.name === "fhir-generic"
-            ? "Universal FHIR Bundle"
-            : c.name,
-      isUniversal: c.name === "fhir-generic",
+          : c.name === "shc2-merkle"
+            ? "Unified Merkle v1 (SH2 / MKV1)"
+            : c.name === "fhir-generic"
+              ? "Universal FHIR Bundle"
+              : c.name,
+      isUniversal,
       addressBadgeText: `${c.name} · Registry ID ${c.id}`,
       addressCell: (
         <>
@@ -669,17 +673,21 @@ export function codecsDirectoryPage(opts: {
       paradigm:
         c.name === "raw"
           ? "Arbitrary raw bytes (0 B WASM)"
-          : c.name === "fhir-generic"
-            ? "Pure-Spec v3 engine (SpecDict-2M + Brotli-11 / LZMA1)"
-            : "Registered baseline",
+          : c.name === "shc2-merkle"
+            ? "Single fixed decoder WASM + content-addressed MKV1 pure-data packs"
+            : c.name === "fhir-generic"
+              ? "Pure-Spec v3 engine (SpecDict-2M + Brotli-11 / LZMA1)"
+              : "Registered baseline",
       fhirVersion: manifest?.fhirVersion ?? "4.0.1",
       summary: c.summary,
       tier1Desc:
-        c.name === "fhir-generic"
-          ? "Any FHIR R4–R6 Bundle with zero custom schema work — schema-driven columnarization and Pure-Spec dictionary compression."
-          : c.name === "raw"
-            ? "Carries arbitrary binary payloads or verbatim UTF-8 FHIR JSON directly under the SHC2 card envelope with zero WebAssembly download."
-            : c.summary,
+        c.name === "shc2-merkle"
+          ? "One fixed ~212 KiB (Brotli) lossless FHIR decoder parameterized by permissionless content-addressed MKV1 knowledge packs — zero per-card arbitrary WASM."
+          : c.name === "fhir-generic"
+            ? "Any FHIR R4–R6 Bundle with zero custom schema work — schema-driven columnarization and Pure-Spec dictionary compression."
+            : c.name === "raw"
+              ? "Carries arbitrary binary payloads or verbatim UTF-8 FHIR JSON directly under the SHC2 card envelope with zero WebAssembly download."
+              : c.summary,
       wasmBytes: c.bytes,
       sampleCount: ms.length,
       minCard,
@@ -693,14 +701,14 @@ export function codecsDirectoryPage(opts: {
       featuredQrL: fgFeatured?.qrL ?? null,
       featuredRatio: maxRatio,
       featuredDetail:
-        c.name === "fhir-generic" ? "Any FHIR R4–R6 Bundle" : "0 B WASM · 1× verbatim pass-through",
+        isUniversal ? "Any FHIR R4–R6 Bundle + 15 MKV1 domain packs" : "0 B WASM · 1× verbatim pass-through",
       sha256: c.sha256,
       wasmHref: c.module ? `../${c.module}` : "",
       viewerHref: fgFeaturedSigned
         ? `../view/${toLinkText(fgFeaturedSigned.cardRaw, "#")}`
         : fgFeatured
           ? `../view/${fgFeatured.linkHash}`
-          : `${c.name}/`,
+          : `${c.name === "shc2-merkle" ? "../packs/" : `${c.name}/`}`,
     };
   });
 

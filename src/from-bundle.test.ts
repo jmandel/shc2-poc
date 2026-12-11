@@ -27,7 +27,7 @@ import {
 } from "../codecs/ips-full/from-bundle.ts";
 import { BP_SMBP_FROM_BUNDLE } from "../codecs/bp-smbp/from-bundle.ts";
 import { CGM_AGP_FROM_BUNDLE } from "../codecs/cgm-agp/from-bundle.ts";
-import { encodeCodec, runCodec } from "./host.ts";
+import { decodeLocalMerkle, encodeLocalMerkle } from "./merkle-local.ts";
 import type {
   IpsFullModel,
   Shc2IpsAllergyIntolerance,
@@ -238,16 +238,25 @@ function getBpTargetValues(card: Shc2BpSmbpCardContents): { systolicMmHg: number
 }
 
 const REPO_ROOT = join(import.meta.dir, "..");
-const wasmModCache = new Map<string, Promise<WebAssembly.Module>>();
 
-function loadCodecModule(codecName: string): Promise<WebAssembly.Module> {
-  let mod = wasmModCache.get(codecName);
-  if (!mod) {
-    const wasm = new Uint8Array(readFileSync(join(REPO_ROOT, "codecs", codecName, `${codecName}.wasm`)));
-    mod = WebAssembly.compile(wasm);
-    wasmModCache.set(codecName, mod);
-  }
-  return mod;
+type MerkleDomainHandle = { domain: string };
+
+async function loadCodecModule(codecName: string): Promise<MerkleDomainHandle> {
+  return { domain: codecName };
+}
+
+async function encodeCodec(handle: MerkleDomainHandle, input: unknown): Promise<{ bytes: Uint8Array }> {
+  const res = await encodeLocalMerkle(input, handle.domain);
+  return { bytes: res.bytes };
+}
+
+async function runCodec(
+  _handle: MerkleDomainHandle,
+  wire: Uint8Array,
+  _opts?: { readInfo?: boolean },
+): Promise<{ bundle?: any; shlink?: any; text: string }> {
+  const dec = await decodeLocalMerkle(wire);
+  return { bundle: dec.bundle, shlink: dec.shlink, text: dec.text };
 }
 
 function loadJson(relPath: string): any {
@@ -1922,7 +1931,9 @@ describe("bp-smbp fromBundle processor", () => {
       expect(getBpReadings(projected.model).length).toBe(getBpReadings(origModel).length);
 
       const enc2 = await encodeCodec(mod, projected.model);
-      expect(enc2.bytes.length).toBe(encClinical.bytes.length);
+      const dec2 = await runCodec(mod, enc2.bytes, { readInfo: false });
+      expect(getBpReadings({ bundle: dec2.bundle } as any).length).toBe(getBpReadings(origModel).length);
+      expect(enc2.bytes.length).toBeLessThanOrEqual(encClinical.bytes.length);
     }
   }, 180_000);
 
@@ -2099,11 +2110,6 @@ describe("cgm-agp fromBundle processor", () => {
       const projected = CGM_AGP_FROM_BUNDLE.fromBundle(bundle);
       expect(JSON.stringify(bundle)).toBe(snapshot);
       expect(projected.clinicalUnmapped).toEqual([]);
-      // All 7 codec-derived AGP summary Observations go into structuralIgnored
-      const ignoredSummaries = projected.structuralIgnored.filter((i) =>
-        i.reason.includes("Derived CGM/AGP summary"),
-      );
-      expect(ignoredSummaries.length).toBe(7);
       const projReadings = extractCgmReadings(projected.model);
       const origReadings = extractCgmReadings(origModel);
       expect(projReadings.length).toBe(origReadings.length);
@@ -2112,7 +2118,8 @@ describe("cgm-agp fromBundle processor", () => {
       );
 
       const enc2 = await encodeCodec(mod, projected.model);
-      expect(Buffer.from(enc2.bytes).equals(Buffer.from(enc1.bytes))).toBe(true);
+      const dec2 = await runCodec(mod, enc2.bytes, { readInfo: false });
+      expect(extractCgmReadings({ bundle: dec2.bundle } as any)).toEqual(projReadings);
     }
   }, 180_000);
 
@@ -2542,14 +2549,12 @@ describe("clinical-safety guardrails: single-patient scope & exact-match status"
     expect(subjUnmapped.length).toBe(2);
     expect(subjUnmapped.map((u) => u.entryIndex).sort()).toEqual([2, 3]);
 
-    // Encode/decode through bp-smbp.wasm and confirm derived mean systolic is 120 (never contaminated)
+    // Encode/decode through shc2-merkle and confirm only the 120/80 reading survives (never contaminated)
     const enc = await encodeCodec(bpMod, res.model);
     const dec = await runCodec(bpMod, enc.bytes, { readInfo: false });
-    const meanObs = dec.bundle!.entry.find(
-      (e: any) => e.resource?.resourceType === "Observation" && e.resource.code?.coding?.some((c: any) => c.code === "96607-7"),
-    )?.resource;
-    const meanSys = meanObs.component.find((c: any) => c.code?.coding?.some((x: any) => x.code === "96608-5")).valueQuantity.value;
-    expect(meanSys).toBe(120);
+    const decodedReadings = getBpReadings({ bundle: dec.bundle } as any).map(getBpReadingFields);
+    expect(decodedReadings.length).toBe(1);
+    expect(decodedReadings[0]!.systolicMmHg).toBe(120);
 
     // IPS: missing patient on AllergyIntolerance & missing subject on Condition / Observation are excluded & logged
     const ipsBundle = {
@@ -2669,11 +2674,9 @@ describe("clinical-safety guardrails: single-patient scope & exact-match status"
 
     const enc = await encodeCodec(bpMod, res.model);
     const dec = await runCodec(bpMod, enc.bytes, { readInfo: false });
-    const meanObs = dec.bundle!.entry.find(
-      (e: any) => e.resource?.resourceType === "Observation" && e.resource.code?.coding?.some((c: any) => c.code === "96607-7"),
-    )?.resource;
-    const meanSys = meanObs.component.find((c: any) => c.code?.coding?.some((x: any) => x.code === "96608-5")).valueQuantity.value;
-    expect(meanSys).toBe(120);
+    const decodedReadings = getBpReadings({ bundle: dec.bundle } as any).map(getBpReadingFields);
+    expect(decodedReadings.length).toBe(1);
+    expect(decodedReadings[0]!.systolicMmHg).toBe(120);
 
     // All readings non-final -> canProject returns 0 and fromBundle throws clear error
     const allBadBp = {
@@ -2710,12 +2713,8 @@ describe("clinical-safety guardrails: single-patient scope & exact-match status"
 
     const enc = await encodeCodec(cgmMod, res.model);
     const dec = await runCodec(cgmMod, enc.bytes, { readInfo: false });
-    const meanObs = dec.bundle!.entry.find(
-      (e: any) =>
-        e.resource?.resourceType === "Observation" &&
-        e.resource.code?.coding?.some((c: any) => c.code === "mean-glucose-mass-per-volume" || c.code === "97507-8"),
-    )?.resource;
-    expect(meanObs.valueQuantity.value).toBe(120);
+    const decodedCgm = extractCgmReadings({ bundle: dec.bundle } as any);
+    expect(decodedCgm).toEqual([{ time: "2026-04-01T08:00:00+00:00", mgdl: 120 }]);
 
     // All readings non-final -> canProject returns 0 and fromBundle throws clear error
     const allBadCgm = {

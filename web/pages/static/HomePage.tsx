@@ -9,8 +9,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
 import { normalize } from "../../../codecs/cycle-log/model-lib.ts";
 import { stringify, stringifyCardContents, toBundle } from "../../../codecs/cycle-log/to-bundle.ts";
-import { CHECK_BYTES, ES384_SIG_BYTES, pack } from "../../../src/card.ts";
-import { encodeCodec, hex, runCodec, sha256 } from "../../../src/host.ts";
+import { CHECK_BYTES, ES384_SIG_BYTES, MERKLE_CODEC_ID, pack } from "../../../src/card.ts";
+import { hexToBytes } from "../../../src/host.ts";
+import { getLocalMerkleRuntime } from "../../../src/merkle-local.ts";
 import { bytesToDigits, qrVersionForBytes, SCHEME, toLinkText, toViewerQr } from "../../../src/transport.ts";
 import { ML_DSA_65_SIG_BYTES } from "../../../verify/verifier.ts";
 import { capacity, versionFor } from "../../site/shared/qrfit.ts";
@@ -19,6 +20,7 @@ import { DOMAIN_CODECS_ORDERED } from "../../site/shared/codec-groups.ts";
 import { PAGE_NAMES, qrVersionText, sampleTitle, TERMS } from "../../site/shared/terms.ts";
 import type { DemoIssuerBundle } from "../../site/demo-issuer.ts";
 import {
+  cachedMerkleRoundTrip,
   EXTENSION_SPECS,
   FHIR_GENERIC_EXAMPLES,
   getMeasuredSamples,
@@ -56,8 +58,6 @@ export interface PersonaRow {
   bundleText: string;
 }
 
-const CYCLE_LOG_WASM_PATH = join(repo, "codecs/cycle-log/cycle-log.wasm");
-
 export async function measure(): Promise<{
   rows: PersonaRow[];
   cycleLogSha256: string;
@@ -68,32 +68,24 @@ export async function measure(): Promise<{
   exports: string[];
   imports: number;
 }> {
-  const registry = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")).codecs as {
-    id: number;
-    name: string;
-    module: string;
-  }[];
-  const fhirGenericEntry = registry.find((c) => c.name === "fhir-generic")!;
-  const fhirGenericId = fhirGenericEntry.id;
-  const fhirGenericBytes = readFileSync(join(repo, fhirGenericEntry.module)).length;
-  const wasm = new Uint8Array(readFileSync(CYCLE_LOG_WASM_PATH));
-  const cycleLogSha256Bytes = await sha256(wasm);
-  const cycleLogSha256 = hex(cycleLogSha256Bytes);
-  const compiled = await WebAssembly.compile(wasm);
+  const merkleRt = await getLocalMerkleRuntime();
+  const cycleLogSha256 = merkleRt.manifestHashForDomain("cycle-log")!;
+  const cycleLogSha256Bytes = hexToBytes(cycleLogSha256);
+  const fhirGenericId = MERKLE_CODEC_ID;
+  const fhirGenericBytes = merkleRt.decodeWasmBytes.length;
   const rows: PersonaRow[] = await Promise.all(
     SAMPLES.map(async (s) => {
       const model = JSON.stringify(normalize(s.model));
-      const enc = await encodeCodec(compiled, stringifyCardContents(s.model));
-      const dec = await runCodec(compiled, enc.bytes);
-      const bundleText = stringify(dec.bundle);
+      const rt = await cachedMerkleRoundTrip("cycle-log", stringifyCardContents(s.model));
+      const bundleText = stringify(rt.bundle);
       if (bundleText !== stringify(toBundle(s.model))) {
         throw new Error(`${s.name}: the decoded card differs from the Bundle built by to-bundle.ts`);
       }
-      const card = pack({ codec: { sha256: cycleLogSha256Bytes }, input: enc.bytes });
+      const card = pack({ codec: { id: MERKLE_CODEC_ID }, input: rt.encBytes });
       const bundle = utf8.encode(bundleText);
       const deflateBytes = Bun.deflateSync(bundle, { level: 9 }).length;
       const deflateDefaultBytes = Bun.deflateSync(bundle).length;
-      const entries = dec.bundle.entry as { resource: { resourceType: string } }[];
+      const entries = rt.bundle.entry as { resource: { resourceType: string } }[];
       const types = new Map<string, number>();
       for (const e of entries) types.set(e.resource.resourceType, (types.get(e.resource.resourceType) ?? 0) + 1);
       return {
@@ -122,9 +114,9 @@ export async function measure(): Promise<{
     cycleLogSha256Bytes,
     fhirGenericId,
     fhirGenericBytes,
-    moduleBytes: wasm.length,
-    exports: WebAssembly.Module.exports(compiled).map((e) => e.name),
-    imports: WebAssembly.Module.imports(compiled).length,
+    moduleBytes: merkleRt.decodeWasmBytes.length,
+    exports: WebAssembly.Module.exports(merkleRt.decoder.module).map((e) => e.name),
+    imports: WebAssembly.Module.imports(merkleRt.decoder.module).length,
   };
 }
 

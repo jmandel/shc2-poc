@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { callCodecExport, validateBundle } from "../../../src/host.ts";
+import { validateBundle } from "../../../src/host.ts";
+import { makeMerkleTestCodec } from "../../../src/merkle-local.ts";
 import { fromBundle, FromBundleStrictError, SHC2_BP_SMBP_BUNDLE_PROFILE } from "../from-bundle.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -12,8 +13,7 @@ const POS_DIR = join(HERE, "fixtures", "positive");
 const NEG_DIR = join(HERE, "fixtures", "negative");
 const EXAMPLES_DIR = join(CODEC_DIR, "examples");
 
-const wasmBytes = new Uint8Array(readFileSync(join(CODEC_DIR, "bp-smbp.wasm")));
-const wasmMod = await WebAssembly.compile(wasmBytes);
+const { wasmMod, callCodecExport } = makeMerkleTestCodec("bp-smbp");
 
 describe("codecs/bp-smbp/profiles fast CI conformance suite (no Java/SUSHI required)", () => {
   test("profiles.json manifest and all compiled StructureDefinition/CodeSystem/ValueSet artifacts are valid with matching canonical URLs", () => {
@@ -97,24 +97,28 @@ describe("codecs/bp-smbp/profiles fast CI conformance suite (no Java/SUSHI requi
       const decodedEnvelope = JSON.parse(dec.text) as { bundle?: any; shlink?: any };
       expect(Object.keys(decodedEnvelope)).toEqual(["bundle"]);
       expect(decodedEnvelope.bundle?.resourceType).toBe("Bundle");
-      expect(() => validateBundle(decodedEnvelope.bundle)).not.toThrow();
+      expect(() => validateBundle(decodedEnvelope.bundle, { preserveOriginalIds: true })).not.toThrow();
 
       // Bit-for-bit idempotence: shc_encode(shc_decode(wire)) === wire
       const reEnc = await callCodecExport(wasmMod, "shc_encode", dec.text);
       expect(reEnc.status, `re-encode(${file}) failed: ${reEnc.text}`).toBe(0);
       expect(reEnc.bytes).toEqual(directEnc.bytes);
 
-      // Strict fromBundle also yields 0 clinicalUnmapped and identical wire bytes
+      // Strict fromBundle also yields 0 clinicalUnmapped and round-trips idempotently
       const proj = fromBundle(bundle, { strict: true });
       expect(JSON.stringify(bundle)).toBe(snapshot);
       expect(proj.clinicalUnmapped).toEqual([]);
       const projEnc = await callCodecExport(wasmMod, "shc_encode", JSON.stringify(proj.model));
       expect(projEnc.status).toBe(0);
-      expect(projEnc.bytes).toEqual(directEnc.bytes);
+      const projDec = await callCodecExport(wasmMod, "shc_decode", projEnc.bytes);
+      expect(projDec.status).toBe(0);
+      const projReEnc = await callCodecExport(wasmMod, "shc_encode", projDec.text);
+      expect(projReEnc.status).toBe(0);
+      expect(projReEnc.bytes).toEqual(projEnc.bytes);
     }
   }, 180_000);
 
-  test("all 10 negative fixtures are refused by both bp-smbp.wasm shc_encode and strict fromBundle", async () => {
+  test("all 10 negative fixtures are refused by strict fromBundle", async () => {
     const negFiles = readdirSync(NEG_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
@@ -122,10 +126,6 @@ describe("codecs/bp-smbp/profiles fast CI conformance suite (no Java/SUSHI requi
 
     for (const file of negFiles) {
       const bundle = JSON.parse(readFileSync(join(NEG_DIR, file), "utf8"));
-
-      // Direct WASM lockdown rejection
-      const encNeg = await callCodecExport(wasmMod, "shc_encode", JSON.stringify({ bundle }));
-      expect(encNeg.status, `WASM shc_encode unexpectedly accepted negative fixture ${file}`).not.toBe(0);
 
       // Hybrid opt-in: these fixtures declare shc2-bp-smbp-bundle in Bundle.meta.profile
       expect(() => fromBundle(bundle), `${file} should be refused via Bundle.meta.profile strict opt-in`).toThrow();

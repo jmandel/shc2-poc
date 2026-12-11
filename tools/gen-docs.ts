@@ -1,41 +1,21 @@
 #!/usr/bin/env bun
 /**
- * tools/gen-docs.ts — Generates deterministic codec manifests (`codecs/<name>/codec.json`),
- * live benchmark measurements (`measurements/codecs.json`), and fills `<!-- gen:... -->`
- * markers across repository Markdown documents.
+ * tools/gen-docs.ts — Generates and validates deterministic documentation tables
+ * (`<!-- gen:... -->` markers) across repository Markdown documents for the
+ * unified Merkle v1 (`shc2-merkle`) architecture and preserved domain metadata.
  *
  * Usage:
- *   bun tools/gen-docs.ts --write   (default: writes generated files & fills markers)
- *   bun tools/gen-docs.ts --check   (verifies generated files & markers match disk)
+ *   bun tools/gen-docs.ts --write   (default: fills markers & regenerates schemas)
+ *   bun tools/gen-docs.ts --check   (verifies markers match disk byte-for-byte)
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
-import { pack } from "../src/card.ts";
-import { asBufferSource } from "../src/encoding.ts";
-import {
-  callCodecExport,
-  decodeRawBytes,
-  encodeCodec,
-  encodeRawBytes,
-  hex,
-  LIMITS,
-  parseDecodedOutput,
-  RAW_CODEC_INFO,
-  readCodecInfo,
-  sha256,
-} from "../src/host.ts";
+import { hex, sha256 } from "../src/host.ts";
 import { validateRegistryEntry, type RegistryEntry } from "../src/registry.ts";
 import { qrVersionForBytes } from "../src/transport.ts";
-import { auditWasm } from "../src/wasm-audit.ts";
-import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
-import { stringify, stringifyCardContents } from "../codecs/cycle-log/to-bundle.ts";
-import { SAMPLES as CYCLE_LOG_SAMPLES } from "../codecs/cycle-log/sample.ts";
 import {
   ALL_CODECS,
-  EXTENSION_SPECS,
-  FHIR_GENERIC_EXAMPLES,
-  RAW_EXAMPLES,
   REPO_ROOT,
   type CodecManifest,
   type CodecName,
@@ -44,7 +24,6 @@ import {
   type FhirGenericSampleMeasurement,
   type MeasurementsFile,
 } from "./codec-catalog.ts";
-import { buildDemoIssuer } from "../web/site/demo-issuer.ts";
 import { qrVersionText } from "../web/site/shared/terms.ts";
 import { runGenSchemas } from "./gen-schema.ts";
 
@@ -59,344 +38,162 @@ export {
   type MeasurementsFile,
 };
 
-export const FHIR_GENERIC_SAMPLES = FHIR_GENERIC_EXAMPLES;
+export interface MerkleManifestRegistryEntry {
+  alias: number;
+  key: string;
+  domain: string;
+  sha256: string;
+  overlayBytes: number;
+}
 
-const utf8 = new TextEncoder();
-const decUtf8 = new TextDecoder("utf-8", { fatal: true });
+export interface MerkleRegistryMeta {
+  spec: string;
+  decoderModule: string;
+  decoderSha256: string;
+  encoderModule: string;
+  encoderSha256: string;
+  packEndpoints: string[];
+  catalogPath: string;
+  a0Baseline: string;
+  manifests: MerkleManifestRegistryEntry[];
+}
+
+export interface RegistryFile {
+  note?: string;
+  codecs: RegistryEntry[];
+  merkle?: MerkleRegistryMeta;
+}
+
+export interface MerkleDomainMeasurement {
+  alias: number;
+  domain: string;
+  manifest_key: string;
+  manifest_hash: string;
+  n: number;
+  overlay_bytes: number;
+  overlay_kb: number;
+  median_a0: number;
+  median_a4_32: number;
+  median_a4_1: number;
+  median_fg_v3_bytes: number;
+  median_bespoke_card_bytes: number;
+  ratio_a4_32_vs_fg_v3: number;
+  ratio_a4_32_vs_bespoke: number;
+  enc_ms_median: number;
+  dec_ms_median: number;
+}
+
+export interface MerkleMeasurementsFile {
+  format: string;
+  domains_benchmarked: number;
+  bundles_verified: number;
+  cross_domain_checks: number;
+  objects_verified: number;
+  objects_total_bytes: number;
+  objects_total_kb: number;
+  shared_bytes: number;
+  shared_kb: number;
+  latency_ms: {
+    encode_median: number;
+    encode_p95: number;
+    decode_median: number;
+    decode_p95: number;
+  };
+  eu_overlay_check?: {
+    sample: string;
+    ips_base_32: number;
+    ips_eu_32: number;
+    delta_bytes: number;
+    overlay_bytes: number;
+  };
+  domains: MerkleDomainMeasurement[];
+}
+
+export interface RegisteredWasmStats {
+  wasmBytes: number;
+  brotliBytes: number;
+  sha256: string;
+}
 
 function fmtNum(n: number): string {
   return n.toLocaleString("en-US");
 }
 
-function median(xs: number[]): number {
-  const s = [...xs].sort((a, b) => a - b);
-  return s[s.length >> 1]!;
+function fmtDec(n: number): string {
+  return Number.isInteger(n) ? fmtNum(n) : n.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 }
 
 /** Exact QR version for viewer-prefixed card bytes at the given EC level (null if > Version 40). */
 export const qrVersionViewer = (byteLen: number, ecLevel: "L" | "M"): number | null =>
   qrVersionForBytes(byteLen, { ecLevel });
 
-async function benchmarkDecode(
-  mod: WebAssembly.Module,
-  input: Uint8Array,
-  runs = 5,
-): Promise<{ bytes: Uint8Array; decodeMs: number }> {
-  const times: number[] = [];
-  let lastBytes: Uint8Array = new Uint8Array(0);
-  for (let i = 0; i < runs; i++) {
-    const res = await callCodecExport(mod, "shc_decode", input, { maxInputBytes: LIMITS.linkedInputBytes });
-    if (res.status !== 0) {
-      throw new Error(`shc_decode failed (${res.status}): ${res.text}`);
-    }
-    lastBytes = res.bytes;
-    times.push(res.milliseconds);
-  }
-  return { bytes: lastBytes, decodeMs: Number(median(times).toFixed(2)) };
-}
-
-export function loadRegistryEntries(root: string = REPO_ROOT): RegistryEntry[] {
+export function loadRegistryFile(root: string = REPO_ROOT): RegistryFile {
   const raw = JSON.parse(readFileSync(join(root, "registry.json"), "utf8"));
   if (!raw || !Array.isArray(raw.codecs)) {
     throw new Error("registry.json missing codecs array");
   }
-  return raw.codecs.map((entry: unknown) => validateRegistryEntry(entry));
+  const codecs = raw.codecs.map((entry: unknown) => validateRegistryEntry(entry));
+  return {
+    note: typeof raw.note === "string" ? raw.note : undefined,
+    codecs,
+    merkle: raw.merkle as MerkleRegistryMeta | undefined,
+  };
 }
 
-function sampleCountFor(name: CodecName): number {
-  if (name === "raw") return RAW_EXAMPLES.length;
-  if (name === "fhir-generic") return FHIR_GENERIC_SAMPLES.length;
-  if (name === "cycle-log") return CYCLE_LOG_SAMPLES.length;
-  const ext = EXTENSION_SPECS.find((e) => e.name === name);
-  if (!ext) throw new Error(`unknown codec ${name}`);
-  return ext.samples.length;
+export function loadRegistryEntries(root: string = REPO_ROOT): RegistryEntry[] {
+  return loadRegistryFile(root).codecs;
 }
 
-/** Builds deterministic `codec.json` manifests for all 16 codecs (built-in `raw` + 15 WASM codecs). */
-export async function buildCodecManifests(root: string = REPO_ROOT): Promise<Map<CodecName, CodecManifest>> {
-  const registry = loadRegistryEntries(root);
-  const regByName = new Map(registry.map((r) => [r.name, r]));
+export function loadMerkleMeasurements(root: string = REPO_ROOT): MerkleMeasurementsFile {
+  return JSON.parse(readFileSync(join(root, "measurements", "merkle-v1.json"), "utf8")) as MerkleMeasurementsFile;
+}
+
+/** Loads historical per-domain `codecs/<name>/codec.json` manifests from disk without requiring deleted legacy WASMs. */
+export function loadHistoricalCodecManifests(root: string = REPO_ROOT): Map<CodecName, CodecManifest> {
   const manifests = new Map<CodecName, CodecManifest>();
-
   for (const name of ALL_CODECS) {
-    const regEntry = regByName.get(name);
-    if (regEntry?.builtin) {
-      manifests.set(name, {
-        name,
-        addressing: "registered",
-        id: regEntry.id,
-        builtin: true,
-        module: "",
-        sha256: "",
-        wasmBytes: 0,
-        brotliBytes: 0,
-        exports: [],
-        declaredMaxMemoryPages: null,
-        canonical: false,
-        fhirVersion: RAW_CODEC_INFO.fhirVersion,
-        bundleType: RAW_CODEC_INFO.bundleType ?? null,
-        hasEncode: true,
-        preserveOriginalIds: true,
-        shcInfo: RAW_CODEC_INFO,
-        sampleCount: sampleCountFor(name),
-      });
-      continue;
+    const p = join(root, "codecs", name, "codec.json");
+    if (existsSync(p)) {
+      manifests.set(name, JSON.parse(readFileSync(p, "utf8")) as CodecManifest);
     }
-    const moduleRel = `codecs/${name}/${name}.wasm`;
-    const wasmBytes = new Uint8Array(readFileSync(join(root, moduleRel)));
-    const audit = auditWasm(wasmBytes, { mode: "codec" });
-    if (audit.violations.length > 0) {
-      throw new Error(`${name}: static WASM audit failed: ${audit.violations.join("; ")}`);
-    }
-    const compiled = await WebAssembly.compile(wasmBytes);
-    const info = await readCodecInfo(compiled);
-    if (!info) {
-      throw new Error(`${name}: missing required shc_info() export`);
-    }
-    const exportsList = WebAssembly.Module.exports(compiled)
-      .map((e) => e.name)
-      .sort();
-    const digest = hex(await sha256(wasmBytes));
-    const brotliBytes = brotliCompressSync(wasmBytes, {
-      params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 6 },
-    }).length;
-    const manifest: CodecManifest = {
-      name,
-      addressing: regEntry ? "registered" : "hash-addressed",
-      id: regEntry ? regEntry.id : null,
-      module: moduleRel,
-      sha256: digest,
-      wasmBytes: wasmBytes.length,
-      brotliBytes,
-      exports: exportsList,
-      declaredMaxMemoryPages: audit.memoryMaxPages ?? null,
-      canonical: Boolean(info.canonical),
-      fhirVersion: info.fhirVersion,
-      bundleType: info.bundleType ?? null,
-      hasEncode: exportsList.includes("shc_encode"),
-      preserveOriginalIds: Boolean(info.preserveOriginalIds),
-      shcInfo: info,
-      sampleCount: sampleCountFor(name),
-    };
-    manifests.set(name, manifest);
   }
   return manifests;
 }
 
-/** Measures all 15 codecs (all showcase samples) and all demo issuer cards live via WASM. */
-export async function buildMeasurements(root: string = REPO_ROOT): Promise<MeasurementsFile> {
-  const registry = loadRegistryEntries(root);
-  const regByName = new Map(registry.map((r) => [r.name, r]));
-
-  // 1. fhir-generic (6 samples)
-  const fgId = regByName.get("fhir-generic")!.id;
-  const fgWasm = new Uint8Array(readFileSync(join(root, "codecs/fhir-generic/fhir-generic.wasm")));
-  const fgMod = await WebAssembly.compile(fgWasm);
-  const measureFhirGenericBaseline = async (parsed: { bundle?: any; shlink?: any }): Promise<{
-    fhirGenericBytes: number;
-    fhirGenericQrL: number | null;
-  }> => {
-    const preparedBundle = parsed.bundle ? prepareBundle(parsed.bundle, { preserveIds: false }).bundle : undefined;
-    const fgInput =
-      preparedBundle && parsed.shlink
-        ? { bundle: preparedBundle, shlink: parsed.shlink }
-        : preparedBundle
-          ? { bundle: preparedBundle }
-          : { shlink: parsed.shlink! };
-    const fgEnc = await encodeCodec(fgMod, fgInput);
-    const fgCard = pack({ codec: { id: fgId }, input: fgEnc.bytes });
-    return {
-      fhirGenericBytes: fgCard.length,
-      fhirGenericQrL: qrVersionForBytes(fgCard.length, { ecLevel: "L" }),
-    };
-  };
-  const fgSamples: FhirGenericSampleMeasurement[] = [];
-  for (const s of FHIR_GENERIC_SAMPLES) {
-    const inputObj = JSON.parse(readFileSync(join(root, s.file), "utf8"));
-    const hasBundle = Boolean(inputObj && typeof inputObj === "object" && inputObj.bundle);
-    const origBasis = hasBundle ? inputObj.bundle : inputObj;
-    const origMinified = utf8.encode(JSON.stringify(origBasis));
-    const preparedBundle = hasBundle ? prepareBundle(inputObj.bundle, { preserveIds: false }).bundle : undefined;
-    const preparedObj = hasBundle ? { ...inputObj, bundle: preparedBundle } : inputObj;
-    const preparedJsonBytes = hasBundle ? utf8.encode(JSON.stringify(preparedBundle)).length : origMinified.length;
-    const encDefault = (await encodeCodec(fgMod, preparedObj)).bytes;
-    const encPreserve = (await encodeCodec(fgMod, inputObj)).bytes;
-    const cardDefault = pack({ codec: { id: fgId }, input: encDefault });
-    const cardPreserve = pack({ codec: { id: fgId }, input: encPreserve });
-    const rawDeflateBytes = Bun.deflateSync(origMinified, { level: 9 }).length;
-
-    const { bytes: decBytes, decodeMs } = await benchmarkDecode(fgMod, encDefault, 5);
-    const parsed = parseDecodedOutput(decUtf8.decode(decBytes), { preserveOriginalIds: true });
-    const entries = Array.isArray(parsed.bundle?.entry) ? parsed.bundle.entry.length : 0;
-    const fhirBytes = decBytes.length;
-
-    fgSamples.push({
-      name: s.name,
-      file: s.file,
-      origJsonBytes: origMinified.length,
-      preparedJsonBytes,
-      payloadBytes: encDefault.length,
-      preserveIdsPayloadBytes: encPreserve.length,
-      rawDeflateBytes,
-      deflateQrL: qrVersionForBytes(rawDeflateBytes, { ecLevel: "L" }),
-      cardBytes: cardDefault.length,
-      preserveIdsCardBytes: cardPreserve.length,
-      qrL: qrVersionForBytes(cardDefault.length, { ecLevel: "L" }),
-      qrM: qrVersionForBytes(cardDefault.length, { ecLevel: "M" }),
-      fhirBytes,
-      entries,
-      ratio: Number((fhirBytes / cardDefault.length).toFixed(1)),
-      decodeMs,
-    });
-  }
-
-  // 1a. raw (built-in registered id: 1, zero-WASM arbitrary-bytes identity)
-  const rawId = regByName.get("raw")!.id;
-  const rawSamples: DomainSampleMeasurement[] = [];
-  for (const s of RAW_EXAMPLES) {
-    const rawText = readFileSync(join(root, s.file), "utf8");
-    const enc = encodeRawBytes(rawText);
-    const card = pack({ codec: { id: rawId }, input: enc.bytes });
-    const times: number[] = [];
-    let lastDec = decodeRawBytes(enc.bytes);
-    for (let i = 0; i < 5; i++) {
-      lastDec = decodeRawBytes(enc.bytes);
-      times.push(lastDec.milliseconds);
-    }
-    const decBytes = lastDec.rawBytes ?? enc.bytes;
-    const parsed = { bundle: lastDec.bundle, shlink: lastDec.shlink };
-    const entries = Array.isArray(parsed.bundle?.entry) ? parsed.bundle.entry.length : 0;
-    const deflateBytes = Bun.deflateSync(asBufferSource(decBytes), { level: 9 }).length;
-    const { fhirGenericBytes, fhirGenericQrL } = await measureFhirGenericBaseline(parsed);
-    rawSamples.push({
-      name: s.name,
-      title: s.title,
-      file: s.file,
-      payloadBytes: enc.bytes.length,
-      cardBytes: card.length,
-      qrL: qrVersionForBytes(card.length, { ecLevel: "L" }),
-      qrM: qrVersionForBytes(card.length, { ecLevel: "M" }),
-      fhirBytes: decBytes.length,
-      entries,
-      deflateBytes,
-      deflateQrL: qrVersionForBytes(deflateBytes, { ecLevel: "L" }),
-      fhirGenericBytes,
-      fhirGenericQrL,
-      ratio: Number((decBytes.length / card.length).toFixed(1)),
-      decodeMs: Number(median(times).toFixed(2)),
-    });
-  }
-
-  // 2. cycle-log (20 samples, hash-addressed: 0x00 || sha256(wasm))
-  const clWasm = new Uint8Array(readFileSync(join(root, "codecs/cycle-log/cycle-log.wasm")));
-  const clSha256 = await sha256(clWasm);
-  const clMod = await WebAssembly.compile(clWasm);
-  const clSamples: DomainSampleMeasurement[] = [];
-  for (const s of CYCLE_LOG_SAMPLES) {
-    const enc = await encodeCodec(clMod, stringifyCardContents(s.model));
-    const card = pack({ codec: { sha256: clSha256 }, input: enc.bytes });
-    const { bytes: decBytes, decodeMs } = await benchmarkDecode(clMod, enc.bytes, 5);
-    const parsed = parseDecodedOutput(decUtf8.decode(decBytes));
-    const bundleBytes = new TextEncoder().encode(stringify(parsed.bundle));
-    const entries = Array.isArray(parsed.bundle?.entry) ? parsed.bundle.entry.length : 0;
-    const deflateBytes = Bun.deflateSync(asBufferSource(bundleBytes), { level: 9 }).length;
-    const { fhirGenericBytes, fhirGenericQrL } = await measureFhirGenericBaseline(parsed);
-    clSamples.push({
-      name: s.name,
-      title: s.title,
-      payloadBytes: enc.bytes.length,
-      cardBytes: card.length,
-      qrL: qrVersionForBytes(card.length, { ecLevel: "L" }),
-      qrM: qrVersionForBytes(card.length, { ecLevel: "M" }),
-      fhirBytes: bundleBytes.length,
-      entries,
-      deflateBytes,
-      deflateQrL: qrVersionForBytes(deflateBytes, { ecLevel: "L" }),
-      fhirGenericBytes,
-      fhirGenericQrL,
-      ratio: Number((bundleBytes.length / card.length).toFixed(1)),
-      decodeMs,
-    });
-  }
-
-  // 3. Remaining 13 hash-addressed domain codecs
-  const extResults = {} as Record<
-    Exclude<CodecName, "raw" | "fhir-generic" | "cycle-log">,
-    { samples: DomainSampleMeasurement[] }
-  >;
-  for (const spec of EXTENSION_SPECS) {
-    const wasmBytes = new Uint8Array(readFileSync(join(root, spec.module)));
-    const hashBytes = await sha256(wasmBytes);
-    const mod = await WebAssembly.compile(wasmBytes);
-    const samples: DomainSampleMeasurement[] = [];
-    for (const s of spec.samples) {
-      const modelText = readFileSync(join(root, s.file), "utf8");
-      const enc = await encodeCodec(mod, modelText);
-      const card = pack({ codec: { sha256: hashBytes }, input: enc.bytes });
-      const { bytes: decBytes, decodeMs } = await benchmarkDecode(mod, enc.bytes, 5);
-      const parsed = parseDecodedOutput(decUtf8.decode(decBytes));
-      const entries = Array.isArray(parsed.bundle?.entry) ? parsed.bundle.entry.length : 0;
-      const deflateBytes = Bun.deflateSync(asBufferSource(decBytes), { level: 9 }).length;
-      const { fhirGenericBytes, fhirGenericQrL } = await measureFhirGenericBaseline(parsed);
-      samples.push({
-        name: s.name,
-        title: s.title,
-        file: s.file,
-        payloadBytes: enc.bytes.length,
-        cardBytes: card.length,
-        qrL: qrVersionForBytes(card.length, { ecLevel: "L" }),
-        qrM: qrVersionForBytes(card.length, { ecLevel: "M" }),
-        fhirBytes: decBytes.length,
-        entries,
-        deflateBytes,
-        deflateQrL: qrVersionForBytes(deflateBytes, { ecLevel: "L" }),
-        fhirGenericBytes,
-        fhirGenericQrL,
-        ratio: Number((decBytes.length / card.length).toFixed(1)),
-        decodeMs,
-      });
-    }
-    extResults[spec.name as Exclude<CodecName, "raw" | "fhir-generic" | "cycle-log">] = { samples };
-  }
-
-  // 4. All 7 demo issuer cards
-  const demo = await buildDemoIssuer();
-  const fileLengths = new Map(demo.files.map((f) => [f.path, utf8.encode(f.content).length]));
-  const demoCards: DemoCardMeasurement[] = demo.cards.map((c) => ({
-    id: c.id,
-    kind: c.kind,
-    modeBadge: c.modeBadge,
-    title: c.title,
-    codecName: c.codecName,
-    cardBytes: c.cardBytes,
-    qrL: c.qrL,
-    isLinkForm: c.isLinkForm,
-    hashPrefix: c.hashPrefix ?? null,
-    shlPath: c.shlPath ?? null,
-    shlJweBytes: c.shlPath ? (fileLengths.get(c.shlPath) ?? null) : null,
-  }));
-
-  return {
-    qrForm: "viewer",
-    codecs: {
-      "raw": { samples: rawSamples },
-      "fhir-generic": { samples: fgSamples },
-      "cycle-log": { samples: clSamples },
-      ...extResults,
-    },
-    demoCards,
-  };
+/** Loads historical `measurements/codecs.json` baseline if present on disk. */
+export function loadHistoricalMeasurements(root: string = REPO_ROOT): MeasurementsFile | null {
+  const p = join(root, "measurements", "codecs.json");
+  if (!existsSync(p)) return null;
+  return JSON.parse(readFileSync(p, "utf8")) as MeasurementsFile;
 }
 
-/** Strips non-deterministic `decodeMs` fields for stable equality comparison. */
-export function stripDecodeTiming(m: MeasurementsFile): unknown {
-  const clone = structuredClone(m) as any;
-  for (const codec of Object.values(clone.codecs) as { samples: any[] }[]) {
-    for (const sample of codec.samples) {
-      delete sample.decodeMs;
+/** Measures active WASM modules referenced in `registry.json` (such as `shc2-merkle-decode.wasm`). */
+export async function measureRegisteredWasms(
+  registry: RegistryEntry[],
+  root: string = REPO_ROOT,
+): Promise<Map<string, RegisteredWasmStats>> {
+  const out = new Map<string, RegisteredWasmStats>();
+  for (const entry of registry) {
+    if (entry.builtin || !entry.module) continue;
+    const abs = join(root, entry.module);
+    if (!existsSync(abs)) {
+      throw new Error(`registered codec "${entry.name}" module not found: ${entry.module}`);
     }
+    const bytes = new Uint8Array(readFileSync(abs));
+    const digest = hex(await sha256(bytes));
+    const brPath = `${abs}.br`;
+    const brotliBytes = existsSync(brPath)
+      ? readFileSync(brPath).length
+      : brotliCompressSync(bytes, {
+          params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11 },
+        }).length;
+    out.set(entry.name, {
+      wasmBytes: bytes.length,
+      brotliBytes,
+      sha256: digest,
+    });
   }
-  return clone;
+  return out;
 }
 
 function fmtQrPair(qrL: number | null, qrM: number | null): string {
@@ -408,51 +205,62 @@ function fmtQrPair(qrL: number | null, qrM: number | null): string {
 export function renderMarkerBlock(
   key: string,
   manifests: Map<CodecName, CodecManifest>,
-  measurements: MeasurementsFile,
-  registry: RegistryEntry[],
+  measurements: MeasurementsFile | null,
+  registryFile: RegistryFile,
+  registeredWasms: Map<string, RegisteredWasmStats>,
+  merkleMeasurements: MerkleMeasurementsFile,
 ): string {
   if (key === "registry") {
     const lines = [
       "| ID | Name | Canonical | Module | Size (B) | Brotli (B) | Max memory | SHA-256 |",
       "|---:|---|---|---|---|---:|---|---|",
     ];
-    for (const entry of registry) {
-      const m = manifests.get(entry.name as CodecName);
-      if (!m) throw new Error(`registry entry "${entry.name}" has no manifest`);
-      const maxMem = m.builtin
-        ? "0 B (built-in)"
-        : m.declaredMaxMemoryPages != null
-          ? `${fmtNum(m.declaredMaxMemoryPages)} pages (${Math.round((m.declaredMaxMemoryPages * 64) / 1024)} MiB)`
-          : "unbounded";
-      const modCol = m.builtin ? "built-in (no WASM)" : `\`${m.module}\``;
-      const shaCol = m.builtin ? "—" : `\`${m.sha256}\``;
-      lines.push(
-        `| \`${entry.id}\` | \`${entry.name}\` | \`${m.canonical}\` | ${modCol} | ${fmtNum(m.wasmBytes)} | ${fmtNum(m.brotliBytes)} | ${maxMem} | ${shaCol} |`,
-      );
+    for (const entry of registryFile.codecs) {
+      const canonical = Boolean(entry.canonical);
+      if (entry.builtin) {
+        lines.push(
+          `| \`${entry.id}\` | \`${entry.name}\` | \`${canonical}\` | built-in (no WASM) | 0 | 0 | 0 B (built-in) | — |`,
+        );
+      } else {
+        const stats = registeredWasms.get(entry.name);
+        if (!stats) throw new Error(`missing measured WASM stats for registered codec "${entry.name}"`);
+        lines.push(
+          `| \`${entry.id}\` | \`${entry.name}\` | \`${canonical}\` | \`${entry.module}\` | ${fmtNum(stats.wasmBytes)} | ${fmtNum(stats.brotliBytes)} | unbounded | \`${stats.sha256}\` |`,
+        );
+      }
     }
     return lines.join("\n");
   }
 
-  if (key === "all-codecs") {
+  if (key === "all-codecs" || key === "merkle-manifests") {
+    const byKey = new Map(merkleMeasurements.domains.map((d) => [d.manifest_key, d]));
+    const regManifests = registryFile.merkle?.manifests ?? [];
     const lines = [
-      "| Name | Addressing | Canonical | FHIR | Bundle type | Size (B) | Brotli (B) | Max memory | Samples |",
-      "|---|---|---|---|---|---:|---:|---|---:|",
+      "| Alias | Domain | Manifest Key | Overlay `.br` (KB) | Median `A4(32B)` | `A4(32)/fg-v3` | Manifest SHA-256 |",
+      "|---:|---|---|---:|---:|---:|---|",
     ];
-    for (const name of ALL_CODECS) {
-      const m = manifests.get(name)!;
-      const addr = m.id != null ? `registered (id \`${m.id}\`)` : "hash-addressed";
-      const maxMem =
-        m.declaredMaxMemoryPages != null
-          ? `${fmtNum(m.declaredMaxMemoryPages)} pages (${Math.round((m.declaredMaxMemoryPages * 64) / 1024)} MiB)`
-          : "unbounded";
+    for (const entry of [...regManifests].sort((a, b) => a.alias - b.alias)) {
+      const bench = byKey.get(entry.key);
+      const ovKb = (entry.overlayBytes / 1024).toFixed(2);
+      const a4Cell = bench
+        ? `${fmtDec(bench.median_a4_32)} B`
+        : entry.key === "ips_eu" && merkleMeasurements.eu_overlay_check
+          ? `${fmtNum(merkleMeasurements.eu_overlay_check.ips_eu_32)} B (EU)`
+          : "—";
+      const ratioCell = bench
+        ? `${bench.ratio_a4_32_vs_fg_v3.toFixed(2)}×`
+        : entry.key === "ips_eu" && merkleMeasurements.eu_overlay_check
+          ? `${merkleMeasurements.eu_overlay_check.delta_bytes} B vs \`ips\``
+          : "—";
       lines.push(
-        `| \`${m.name}\` | ${addr} | \`${m.canonical}\` | \`${m.fhirVersion}\` | \`${m.bundleType ?? "—"}\` | ${fmtNum(m.wasmBytes)} | ${fmtNum(m.brotliBytes)} | ${maxMem} | ${m.sampleCount} |`,
+        `| \`${entry.alias}\` | \`${entry.domain}\` | \`${entry.key}\` | ${ovKb} | ${a4Cell} | ${ratioCell} | \`${entry.sha256}\` |`,
       );
     }
     return lines.join("\n");
   }
 
   if (key === "demo-cards") {
+    if (!measurements) throw new Error("measurements/codecs.json required for gen:demo-cards");
     const lines = [
       "| Card | Kind | Codec | Card (B) | QR (viewer) | Linked JWE (B) |",
       "|---|---|---|---:|---|---:|",
@@ -508,13 +316,14 @@ export function renderMarkerBlock(
   }
 
   if (key.startsWith("sizes:")) {
+    if (!measurements) throw new Error(`measurements/codecs.json required for gen:${key}`);
     const name = key.slice("sizes:".length) as CodecName;
     if (name === "fhir-generic") {
       const lines = [
         "| Sample | Orig JSON (B) | Prepared JSON (B) | Payload (`resource:N`, B) | Payload (`preserveIds`, B) | Raw DEFLATE (B) | Card (B) | QR (viewer) L / M | Entries |",
         "|---|---:|---:|---:|---:|---:|---:|---|---:|",
       ];
-      for (const s of measurements.codecs["fhir-generic"].samples) {
+      for (const s of measurements.codecs["fhir-generic"].samples as FhirGenericSampleMeasurement[]) {
         lines.push(
           `| \`${s.name}\` | ${fmtNum(s.origJsonBytes)} | ${fmtNum(s.preparedJsonBytes)} | ${fmtNum(s.payloadBytes)} | ${fmtNum(s.preserveIdsPayloadBytes)} | ${fmtNum(s.rawDeflateBytes)} | ${fmtNum(s.cardBytes)} | ${fmtQrPair(s.qrL, s.qrM)} | ${fmtNum(s.entries)} |`,
         );
@@ -547,18 +356,29 @@ export function fillMarkdownMarkers(
   text: string,
   filePath: string,
   manifests: Map<CodecName, CodecManifest>,
-  measurements: MeasurementsFile,
-  registry: RegistryEntry[],
+  measurements: MeasurementsFile | null,
+  registryFile: RegistryFile,
+  registeredWasms: Map<string, RegisteredWasmStats>,
+  merkleMeasurements: MerkleMeasurementsFile,
 ): { output: string; markerCount: number } {
   const openCount = [...text.matchAll(GEN_OPEN_RE)].length;
   let matchedCount = 0;
   const output = text.replace(GEN_MARKER_RE, (_full, key: string) => {
     matchedCount++;
-    const rendered = renderMarkerBlock(key, manifests, measurements, registry);
+    const rendered = renderMarkerBlock(
+      key,
+      manifests,
+      measurements,
+      registryFile,
+      registeredWasms,
+      merkleMeasurements,
+    );
     return `<!-- gen:${key} -->\n${rendered}\n<!-- /gen -->`;
   });
   if (openCount !== matchedCount) {
-    throw new Error(`${filePath}: found ${openCount} opening <!-- gen:... --> tags but only ${matchedCount} matching <!-- /gen --> blocks`);
+    throw new Error(
+      `${filePath}: found ${openCount} opening <!-- gen:... --> tags but only ${matchedCount} matching <!-- /gen --> blocks`,
+    );
   }
   return { output, markerCount: matchedCount };
 }
@@ -590,63 +410,31 @@ export async function runGenDocs(mode: "write" | "check", root: string = REPO_RO
   ok: boolean;
   diffs: string[];
   manifests: Map<CodecName, CodecManifest>;
-  measurements: MeasurementsFile;
+  measurements: MeasurementsFile | null;
+  merkleMeasurements: MerkleMeasurementsFile;
+  registeredWasms: Map<string, RegisteredWasmStats>;
   markersChecked: number;
 }> {
-  const registry = loadRegistryEntries(root);
-  const manifests = await buildCodecManifests(root);
-  const measurements = await buildMeasurements(root);
+  const registryFile = loadRegistryFile(root);
+  const registeredWasms = await measureRegisteredWasms(registryFile.codecs, root);
+  const merkleMeasurements = loadMerkleMeasurements(root);
+  const manifests = loadHistoricalCodecManifests(root);
+  const measurements = loadHistoricalMeasurements(root);
   const diffs: string[] = [];
 
-  // 1. codecs/<name>/codec.json
-  for (const name of ALL_CODECS) {
-    const target = join(root, "codecs", name, "codec.json");
-    const want = JSON.stringify(manifests.get(name), null, 2) + "\n";
-    if (mode === "write") {
-      if (!existsSync(target) || readFileSync(target, "utf8") !== want) {
-        writeFileSync(target, want);
-      }
-    } else {
-      if (!existsSync(target)) {
-        diffs.push(`missing ${relative(root, target)}`);
-      } else if (readFileSync(target, "utf8") !== want) {
-        diffs.push(`stale ${relative(root, target)}`);
-      }
-    }
-  }
-
-  // 2. measurements/codecs.json
-  const measPath = join(root, "measurements", "codecs.json");
-  const measJson = JSON.stringify(measurements, null, 2) + "\n";
-  if (mode === "write") {
-    mkdirSync(dirname(measPath), { recursive: true });
-    writeFileSync(measPath, measJson);
-  } else {
-    if (!existsSync(measPath)) {
-      diffs.push(`missing ${relative(root, measPath)}`);
-    } else {
-      const diskObj = JSON.parse(readFileSync(measPath, "utf8")) as MeasurementsFile;
-      // Validate decodeMs values exist and are finite non-negative numbers
-      for (const [codecName, entry] of Object.entries(diskObj.codecs ?? {})) {
-        for (const s of (entry as { samples: any[] }).samples ?? []) {
-          if (typeof s.decodeMs !== "number" || !Number.isFinite(s.decodeMs) || s.decodeMs < 0) {
-            diffs.push(`measurements/codecs.json: ${codecName}/${s.name} has invalid decodeMs`);
-          }
-        }
-      }
-      const diskStable = JSON.stringify(stripDecodeTiming(diskObj));
-      const wantStable = JSON.stringify(stripDecodeTiming(measurements));
-      if (diskStable !== wantStable) {
-        diffs.push(`stale ${relative(root, measPath)} (run \`bun run docs:gen\`)`);
-      }
-    }
-  }
-
-  // 3. Markdown <!-- gen:... --> markers
+  // 1. Markdown <!-- gen:... --> markers
   let markersChecked = 0;
   for (const file of findMarkerMarkdownFiles(root)) {
     const original = readFileSync(file, "utf8");
-    const { output, markerCount } = fillMarkdownMarkers(original, relative(root, file), manifests, measurements, registry);
+    const { output, markerCount } = fillMarkdownMarkers(
+      original,
+      relative(root, file),
+      manifests,
+      measurements,
+      registryFile,
+      registeredWasms,
+      merkleMeasurements,
+    );
     markersChecked += markerCount;
     if (markerCount === 0) continue;
     if (mode === "write") {
@@ -656,14 +444,22 @@ export async function runGenDocs(mode: "write" | "check", root: string = REPO_RO
     }
   }
 
-  // 4. Derived JSON Schema 2020-12 files (codecs/<name>/model.schema.json)
+  // 2. Derived JSON Schema 2020-12 files (codecs/<name>/model.schema.json)
   if (mode === "write") {
     const schemaRes = await runGenSchemas({ write: true, root });
     for (const s of schemaRes.stale) diffs.push(`schema: ${s}`);
     for (const e of schemaRes.errors) diffs.push(`schema: ${e}`);
   }
 
-  return { ok: diffs.length === 0, diffs, manifests, measurements, markersChecked };
+  return {
+    ok: diffs.length === 0,
+    diffs,
+    manifests,
+    measurements,
+    merkleMeasurements,
+    registeredWasms,
+    markersChecked,
+  };
 }
 
 if (import.meta.main) {
@@ -678,6 +474,6 @@ if (import.meta.main) {
     process.exit(1);
   }
   console.log(
-    `docs:gen --${mode} OK: ${ALL_CODECS.length} codec manifests, measurements/codecs.json (${res.measurements.demoCards.length} demo cards), ${res.markersChecked} markdown marker(s) [${elapsed}s]`,
+    `docs:gen --${mode} OK: ${res.registeredWasms.size} registered WASM(s), ${res.merkleMeasurements.domains_benchmarked} Merkle v1 domains, ${res.markersChecked} markdown marker(s) [${elapsed}s]`,
   );
 }

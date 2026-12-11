@@ -26,7 +26,7 @@ import {
 } from "./gen-spec-dict.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dir, "..");
-const ASSETS_DIR = path.join(REPO_ROOT, "crates", "shc2-fhir-engine", "assets");
+const ASSETS_DIR = path.join(REPO_ROOT, "assets", "merkle-inputs");
 const PACKS_DIR = path.join(ASSETS_DIR, "packs");
 const FHIR_CACHE = process.env.FHIR_CACHE || path.join(os.homedir(), ".fhir", "packages");
 const HAS_LOCAL_FHIR_CACHE =

@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { callCodecExport, validateBundle } from "../../../src/host.ts";
+import { validateBundle } from "../../../src/host.ts";
+import { makeMerkleTestCodec } from "../../../src/merkle-local.ts";
+import { fromBundle } from "../from-bundle.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CODEC_DIR = dirname(HERE);
@@ -14,8 +16,7 @@ const EXAMPLES_DIR = join(CODEC_DIR, "examples");
 const SHC2_ONCOLOGY_MCODE_BUNDLE_PROFILE =
   "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle";
 
-const wasmBytes = new Uint8Array(readFileSync(join(CODEC_DIR, "oncology-mcode.wasm")));
-const wasmMod = await WebAssembly.compile(wasmBytes);
+const { wasmMod, callCodecExport } = makeMerkleTestCodec("oncology-mcode");
 
 describe("codecs/oncology-mcode/profiles fast CI conformance suite (no Java/SUSHI required)", () => {
   test("profiles.json manifest and all 33 compiled StructureDefinition/CodeSystem/ValueSet artifacts are valid with matching canonical URLs", () => {
@@ -98,7 +99,7 @@ describe("codecs/oncology-mcode/profiles fast CI conformance suite (no Java/SUSH
       expect(Object.keys(decodedEnvelope)).toEqual(["bundle"]);
       expect(decodedEnvelope.bundle?.resourceType).toBe("Bundle");
       expect(decodedEnvelope.bundle?.meta?.profile).toEqual([SHC2_ONCOLOGY_MCODE_BUNDLE_PROFILE]);
-      expect(() => validateBundle(decodedEnvelope.bundle)).not.toThrow();
+      expect(() => validateBundle(decodedEnvelope.bundle, { preserveOriginalIds: true })).not.toThrow();
 
       // Bit-for-bit idempotence: shc_encode(shc_decode(wire)) === wire
       const reEnc = await callCodecExport(wasmMod, "shc_encode", dec.text);
@@ -107,7 +108,7 @@ describe("codecs/oncology-mcode/profiles fast CI conformance suite (no Java/SUSH
     }
   }, 180_000);
 
-  test("all 11 negative fixtures are refused by oncology-mcode.wasm shc_encode", async () => {
+  test("all 11 negative fixtures are strictly refused by fromBundle", () => {
     const negFiles = readdirSync(NEG_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
@@ -115,8 +116,10 @@ describe("codecs/oncology-mcode/profiles fast CI conformance suite (no Java/SUSH
 
     for (const file of negFiles) {
       const bundle = JSON.parse(readFileSync(join(NEG_DIR, file), "utf8"));
-      const encNeg = await callCodecExport(wasmMod, "shc_encode", JSON.stringify({ bundle }));
-      expect(encNeg.status, `WASM shc_encode unexpectedly accepted negative fixture ${file}`).not.toBe(0);
+      expect(
+        () => fromBundle(bundle, { strict: true }),
+        `strict fromBundle unexpectedly accepted negative fixture ${file}`,
+      ).toThrow();
     }
   });
 

@@ -48,18 +48,17 @@ import { LandingView, OpenRecordForm, SampleNav } from "../../components/viewer/
 import { CardQrSection, QrDialog } from "../../components/viewer/CardQrSection.tsx";
 import { fileBytesToOpenPayload } from "../../components/viewer/ViewerApp.tsx";
 import { QrCardKpiTile } from "../../components/cards/CardPrimitives.tsx";
-import { AUTH_ALG, pack, packInnerBody } from "../../../src/card.ts";
+import { AUTH_ALG, MERKLE_CODEC_ID, pack, packInnerBody } from "../../../src/card.ts";
 import { computePreviewBinding, exportEcJwk, kidPrefix8, signCardInline } from "../../../src/auth.ts";
-import { encodeCodec, hex } from "../../../src/host.ts";
+import { hex } from "../../../src/host.ts";
+import { encodeLocalMerkle, getLocalMerkleRuntime } from "../../../src/merkle-local.ts";
+import { resetMerkleWasmSingletons } from "../../../src/merkle-wasm.ts";
 import { bytesToDigits, digitsToBytes, toLinkText } from "../../../src/transport.ts";
 import { ML_DSA_65_WASM_SHA256 } from "../../../verify/verifier.ts";
 
 const VERIFIER_WASM = new Uint8Array(readFileSync(join(import.meta.dir, "../../../verify/ml-dsa-65.wasm")));
-const FHIR_GENERIC_WASM = new Uint8Array(readFileSync(join(import.meta.dir, "../../../codecs/fhir-generic/fhir-generic.wasm")));
-const CYCLE_LOG_WASM = new Uint8Array(readFileSync(join(import.meta.dir, "../../../codecs/cycle-log/cycle-log.wasm")));
-const FHIR_GENERIC_MOD = await WebAssembly.compile(FHIR_GENERIC_WASM);
-const FHIR_GENERIC = CODECS.find((c) => c.name === "fhir-generic")!;
-const CYCLE_LOG = CODEC_PINS.find((c) => c.name === "cycle-log")!;
+const MERKLE_RT = await getLocalMerkleRuntime();
+const CYCLE_LOG_MANIFEST_SHA256 = MERKLE_RT.manifestHashForDomain("cycle-log")!;
 
 describe("auth-check.ts", () => {
   test("loadVerifierWasm loads via WasmModuleCache with auditMode: verifier, deduplicates concurrent fetches, and rejects tampered bytes", async () => {
@@ -122,8 +121,8 @@ describe("auth-check.ts", () => {
       entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "p1" } }],
     };
     const inner = packInnerBody({
-      codec: { id: FHIR_GENERIC.id },
-      input: (await encodeCodec(FHIR_GENERIC_MOD, { bundle })).bytes,
+      codec: { id: MERKLE_CODEC_ID },
+      input: (await encodeLocalMerkle({ bundle }, null)).bytes,
     });
 
     // 1. Standalone signed card (BIND_NONE) checked against expected preview binding -> status: "unbound"
@@ -305,7 +304,7 @@ describe("load.ts stateless coordinator & WasmModuleCache deduplication", () => 
     expect(byBytes.bundle).toEqual(byCard.bundle);
     expect(byCard.bundle).toEqual(byText.bundle);
     expect(byBytes.card!.codecName).toBe("cycle-log");
-    expect(byBytes.card!.codecSha256).toBe(CYCLE_LOG.sha256);
+    expect(byBytes.card!.codecSha256).toBe(CYCLE_LOG_MANIFEST_SHA256);
     expect(byBytes.innerRawBody).toEqual(byBytes.envelope!.inner.rawBody);
     expect(byBytes.innerRawBody!.length).toBeGreaterThan(0);
 
@@ -320,13 +319,25 @@ describe("load.ts stateless coordinator & WasmModuleCache deduplication", () => 
     expect(signedRec.innerRawBody).toEqual(signedRec.envelope!.inner.rawBody);
   });
 
-  test("WasmModuleCache deduplicates concurrent in-flight codec WASM fetches", async () => {
+  test("Merkle decoder WASM singleton deduplicates concurrent in-flight fetches", async () => {
     const prevLocation = (globalThis as any).location;
-    let fetchCount = 0;
-    const delayedCodecFetch = (async () => {
-      fetchCount++;
-      await new Promise((r) => setTimeout(r, 15));
-      return new Response(CYCLE_LOG_WASM, { status: 200, headers: { "content-type": "application/wasm" } });
+    let wasmFetches = 0;
+    const delayedMerkleFetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("shc2-merkle-decode.wasm")) {
+        wasmFetches++;
+        await new Promise((r) => setTimeout(r, 15));
+        return new Response(new Uint8Array(MERKLE_RT.decodeWasmBytes), {
+          status: 200,
+          headers: { "content-type": "application/wasm" },
+        });
+      }
+      const m = /([0-9a-f]{64})\.bin(?:\?|$)/i.exec(url);
+      if (m) {
+        const bytes = new Uint8Array(readFileSync(join(MERKLE_RT.objectsDir, `${m[1]}.bin`)));
+        return new Response(bytes, { status: 200, headers: { "content-type": "application/octet-stream" } });
+      }
+      return new Response("Not Found", { status: 404 });
     }) as unknown as typeof fetch;
 
     try {
@@ -335,15 +346,17 @@ describe("load.ts stateless coordinator & WasmModuleCache deduplication", () => 
         origin: "https://viewer.example",
       };
       clearCodecWasmCache();
+      resetMerkleWasmSingletons();
       const digits = SAMPLE_CARDS.get("minimal")!.digits;
       const [r1, r2] = await Promise.all([
-        loadFromCard(digits, { fetchFn: delayedCodecFetch, useWorker: false }),
-        loadFromCard(digits, { fetchFn: delayedCodecFetch, useWorker: false }),
+        loadFromCard(digits, { fetchFn: delayedMerkleFetch, useWorker: false }),
+        loadFromCard(digits, { fetchFn: delayedMerkleFetch, useWorker: false }),
       ]);
-      expect(fetchCount).toBe(1);
+      expect(wasmFetches).toBe(1);
       expect(r1.bundle).toEqual(r2.bundle);
     } finally {
       clearCodecWasmCache();
+      resetMerkleWasmSingletons();
       if (prevLocation === undefined) delete (globalThis as any).location;
       else (globalThis as any).location = prevLocation;
     }

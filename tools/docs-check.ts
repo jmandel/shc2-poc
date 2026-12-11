@@ -1,61 +1,107 @@
 #!/usr/bin/env bun
-// tools/docs-check.ts — Documentation, manifest, measurement, retired-terms, and test-vector gate.
+// tools/docs-check.ts — Documentation, Merkle v1 registry/WASM/pack, retired-terms,
+// schema, and test-vector gate.
 //
 // Usage:
 //   bun run docs:check
 //   bun tools/docs-check.ts [--strict-docs] [--skip-legacy-docs]
 //
 // Enforces:
-//   1. registry.json pins: every entry has a valid 64-hex sha256 matching both the .wasm file
-//      on disk and codecs/<name>/codec.json.
-//   2. All 16 codecs have up-to-date codecs/<name>/codec.json, pass auditWasm with 0 violations,
-//      export valid shc_info(), and domain codecs with profiles/profiles.json declare non-empty
-//      shc_info().profileHints including their closedBundleProfile.
-//   3. measurements/codecs.json is up to date (ignoring non-deterministic decodeMs jitter).
-//   4. Every <!-- gen:... -->...<!-- /gen --> block in README.md, spec/*.md, docs/*.md, and
+//   1. registry.json pins: built-in `raw` (id: 1) + unified `shc2-merkle` (id: 3) whose
+//      decoder & encoder WASMs match their pinned SHA-256 digests and pass static WASM audit
+//      with 0 violations; 15 Merkle v1 domain manifests match measurements/merkle-v1.json and
+//      web/generated/packs/manifests.json (when present).
+//   2. Normative spec/merkle-v1/ files exist and are linked from README.md & spec/overview.md;
+//      measurements/merkle-v1.json passes structural & 14/14 benchmark invariants.
+//   3. Every <!-- gen:... -->...<!-- /gen --> block in README.md, spec/*.md, docs/*.md, and
 //      codecs/*/{README,FORMAT,MAPPING}.md matches disk byte-for-byte.
-//   5. Retired-terms check (checkSpecRetiredTerms) passes with 0 hits across src/, verify/,
-//      web/, registry.json, spec/ & docs/ (when present),
-//      and migrated/all codecs/*/{README,FORMAT,MAPPING}.md.
-//   6. Every *.json test vector in spec/vectors/ and codecs/*/vectors/ decodes and verifies
-//      against the real implementation and WASM codecs.
-//   7. Automated AST enum, escape-hatch & `shlink` lint gate (tools/enum-lint.ts) passes with
+//   4. Retired-terms check (checkSpecRetiredTerms) passes with 0 hits across src/, verify/,
+//      web/, registry.json, spec/, docs/, and codecs/*/{README,FORMAT,MAPPING,model.d.ts}.
+//   5. All spec/vectors/*.json transport, framing, auth, signature, and built-in raw vectors
+//      verify cleanly, AND python3 -B spec/merkle-v1/check_vectors.py passes.
+//   6. Automated AST enum, escape-hatch & `shlink` lint gate (tools/enum-lint.ts) passes with
 //      0 violations across all codecs' model.d.ts files.
-//   8. Live WASM `shlink` smoke check passes for every codec exporting `shc_encode`.
-//   9. Derived JSON Schema 2020-12 freshness gate (tools/gen-schema.ts): all 16 codecs'
+//   7. Live smoke check: built-in `raw` shlink round-trip + unified `shc2-merkle` encode/decode
+//      round-trip against the local content-addressed MKV1 pack store.
+//   8. Derived JSON Schema 2020-12 freshness gate (tools/gen-schema.ts): all 16 codecs'
 //      codecs/<name>/model.schema.json files match disk byte-for-byte with zero drift.
-//  10. Built-in Coding.display hydration gate: every domain codec's examples/*.json and live
-//      WASM decode output have 0 clinical Coding objects missing a non-empty `display`.
+//   9. Built-in Coding.display hydration gate: every domain codec's examples/*.json and
+//      vectors/*.json have 0 clinical Coding objects missing a non-empty `display`.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { verifyCardInline } from "../src/auth.ts";
 import { parseEnvelope } from "../src/card.ts";
+import { asBufferSource } from "../src/encoding.ts";
 import {
-  callCodecExport,
   canDecodeWithoutWasm,
   CodecError,
   decodeRawBytes,
   encodeRawBytes,
   hex,
   hexToBytes,
-  readCodecInfo,
-  runCodec,
 } from "../src/host.ts";
+import { getMerkleDecoder, getMerkleEncoder } from "../src/merkle-wasm.ts";
 import { verifyModuleSha256 } from "../src/registry.ts";
 import { cardBytesFromText } from "../src/transport.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../web/site/shared/terms.ts";
 import { lintCodecEnums } from "./enum-lint.ts";
 import { runGenSchemas } from "./gen-schema.ts";
-import {
-  ALL_CODECS,
-  REPO_ROOT,
-  type CodecManifest,
-  type CodecName,
-} from "./codec-catalog.ts";
-import { loadRegistryEntries, runGenDocs } from "./gen-docs.ts";
+import { ALL_CODECS, REPO_ROOT } from "./codec-catalog.ts";
+import { loadRegistryFile, runGenDocs } from "./gen-docs.ts";
 
-function walkFiles(rootPath: string, exts: RegExp, skipDirs = new Set(["node_modules", "dist", "target", "generated"])): string[] {
+const MERKLE_DECODE_EXPORTS = new Set([
+  "memory",
+  "alloc",
+  "dealloc",
+  "shc2_decode",
+  "shc2_has_object",
+  "shc2_inspect_header",
+  "shc2_inspect_manifest",
+  "shc2_put_object",
+  "shc2_register_alias",
+  "shc2_result_len",
+  "shc2_result_ptr",
+  "shc2_set_a0_baseline",
+]);
+
+const MERKLE_ENCODE_EXPORTS = new Set([
+  ...MERKLE_DECODE_EXPORTS,
+  "shc2_encode",
+  "shc2_prepare",
+]);
+
+/** Audits a unified Merkle v1 WASM binary for zero imports, safe opcodes, valid memory, and exact ABI exports. */
+function auditMerkleWasmBinary(bytes: Uint8Array, kind: "decode" | "encode"): string[] {
+  const allowed = kind === "encode" ? MERKLE_ENCODE_EXPORTS : MERKLE_DECODE_EXPORTS;
+  const audit = auditWasm(bytes, { mode: "any" });
+  const violations: string[] = [];
+  for (const v of audit.violations) {
+    const m = v.match(/^unexpected export (\S+) \(kind (\d+)\)$/);
+    if (m) {
+      const name = m[1]!;
+      const expKind = Number(m[2]);
+      if (allowed.has(name) && (name === "memory" ? expKind === 2 : expKind === 0)) {
+        continue;
+      }
+    }
+    violations.push(v);
+  }
+  const mod = new WebAssembly.Module(asBufferSource(bytes));
+  const actualExports = new Set(WebAssembly.Module.exports(mod).map((e) => e.name));
+  for (const req of allowed) {
+    if (!actualExports.has(req)) {
+      violations.push(`missing required Merkle ${kind} export: ${req}`);
+    }
+  }
+  return violations;
+}
+
+function walkFiles(
+  rootPath: string,
+  exts: RegExp,
+  skipDirs = new Set(["node_modules", "dist", "target", "generated"]),
+): string[] {
   if (!existsSync(rootPath)) return [];
   const st = statSync(rootPath);
   if (st.isFile()) return exts.test(rootPath) ? [rootPath] : [];
@@ -74,13 +120,7 @@ function fromBase64(b64: string): Uint8Array {
   return new Uint8Array(Buffer.from(b64, "base64"));
 }
 
-async function verifySingleVector(
-  vec: Record<string, any>,
-  label: string,
-  codecWasmByName: Map<string, Uint8Array>,
-  codecWasmById: Map<number, Uint8Array>,
-  codecWasmByHash: Map<string, Uint8Array>,
-): Promise<void> {
+async function verifySingleVector(vec: Record<string, any>, label: string): Promise<void> {
   const expectedError = typeof vec.expectedError === "string" ? vec.expectedError : null;
   const expectedStatus = typeof vec.expectedStatus === "string" ? vec.expectedStatus : null;
 
@@ -104,7 +144,7 @@ async function verifySingleVector(
     }
 
     let codecInput: Uint8Array | null = null;
-    let wasm: Uint8Array | undefined;
+    let isRawCodec = vec.codec === "raw";
 
     if (cardBytes) {
       const parsed = parseEnvelope(cardBytes);
@@ -119,7 +159,10 @@ async function verifySingleVector(
           throw new Error(`algId mismatch: got ${parsed.auth.algId}, want ${vec.expectedAlgId}`);
         }
       }
-      if (parsed.auth.kind === "inline-sig" && (vec.jwks !== undefined || typeof vec.expectedVerifyStatus === "string")) {
+      if (
+        parsed.auth.kind === "inline-sig" &&
+        (vec.jwks !== undefined || typeof vec.expectedVerifyStatus === "string")
+      ) {
         const wantVerifyStatus = typeof vec.expectedVerifyStatus === "string" ? vec.expectedVerifyStatus : "ok";
         const ver = await verifyCardInline(parsed, { jwks: vec.jwks });
         if (ver.status !== wantVerifyStatus) {
@@ -139,11 +182,7 @@ async function verifySingleVector(
       }
       codecInput = parsed.inner.input;
       if (canDecodeWithoutWasm(parsed.inner.codec)) {
-        // Built-in id: 1 (`raw`) decodes without WASM
-      } else if ("id" in parsed.inner.codec) {
-        wasm = codecWasmById.get(parsed.inner.codec.id);
-      } else {
-        wasm = codecWasmByHash.get(hex(parsed.inner.codec.sha256));
+        isRawCodec = true;
       }
     }
 
@@ -153,15 +192,6 @@ async function verifySingleVector(
       codecInput = fromBase64(vec.inputBase64);
     }
 
-    const isRawCodec =
-      vec.codec === "raw" ||
-      (cardBytes !== null && canDecodeWithoutWasm(parseEnvelope(cardBytes).inner.codec));
-
-    if (typeof vec.codec === "string" && vec.codec !== "raw") {
-      wasm = codecWasmByName.get(vec.codec);
-      if (!wasm) throw new Error(`unknown codec "${vec.codec}"`);
-    }
-
     const wantsDecode =
       vec.expectedBundle !== undefined ||
       vec.expectedShlink !== undefined ||
@@ -169,14 +199,10 @@ async function verifySingleVector(
       expectedStatus !== null ||
       vec.decode === true;
 
-    if (wantsDecode && codecInput !== null && !isRawCodec && wasm === undefined && !expectedError) {
-      throw new Error("cannot decode vector: no codec WASM matched card codec reference");
-    }
-
-    const shouldDecode = codecInput !== null && (isRawCodec || wasm !== undefined) && wantsDecode;
-
-    if (shouldDecode && codecInput && (isRawCodec || wasm)) {
-      const run = isRawCodec ? decodeRawBytes(codecInput) : await runCodec(wasm!, codecInput);
+    // Built-in raw (id: 1) decodes natively without WASM; legacy per-codec WASM vectors
+    // still verify framing, check, auth envelopes, inline signatures, and inner body bytes above.
+    if (wantsDecode && codecInput !== null && isRawCodec) {
+      const run = decodeRawBytes(codecInput);
       if (expectedStatus && expectedStatus !== "OK") {
         throw new Error(`expected CodecError(${expectedStatus}), but decode succeeded`);
       }
@@ -201,7 +227,7 @@ async function verifySingleVector(
     if (expectedError) {
       throw new Error(`expected error matching /${expectedError}/, but vector succeeded`);
     }
-    if (expectedStatus && expectedStatus !== "OK") {
+    if (expectedStatus && expectedStatus !== "OK" && isRawCodec) {
       throw new Error(`expected status ${expectedStatus}, but vector succeeded`);
     }
   } catch (e) {
@@ -215,31 +241,11 @@ async function verifySingleVector(
   }
 }
 
-async function checkVectors(
-  root: string,
-  manifests: Map<CodecName, CodecManifest>,
-): Promise<{ fileCount: number; vectorCount: number; errors: string[] }> {
+async function checkSpecVectors(root: string): Promise<{ fileCount: number; vectorCount: number; errors: string[] }> {
   const vectorFiles: string[] = [];
   const specVecDir = join(root, "spec", "vectors");
   if (existsSync(specVecDir)) {
     vectorFiles.push(...walkFiles(specVecDir, /\.json$/));
-  }
-  for (const name of ALL_CODECS) {
-    const codecVecDir = join(root, "codecs", name, "vectors");
-    if (existsSync(codecVecDir)) {
-      vectorFiles.push(...walkFiles(codecVecDir, /\.json$/));
-    }
-  }
-
-  const codecWasmByName = new Map<string, Uint8Array>();
-  const codecWasmById = new Map<number, Uint8Array>();
-  const codecWasmByHash = new Map<string, Uint8Array>();
-  for (const [name, m] of manifests) {
-    if (m.builtin || !m.module) continue;
-    const bytes = new Uint8Array(readFileSync(join(root, m.module)));
-    codecWasmByName.set(name, bytes);
-    codecWasmByHash.set(m.sha256, bytes);
-    if (m.id !== null) codecWasmById.set(m.id, bytes);
   }
 
   const errors: string[] = [];
@@ -264,14 +270,31 @@ async function checkVectors(
       const vec = items[i]!;
       const label = items.length === 1 ? rel : `${rel}[${vec.name ?? i}]`;
       try {
-        await verifySingleVector(vec, label, codecWasmByName, codecWasmById, codecWasmByHash);
+        await verifySingleVector(vec, label);
       } catch (e) {
         errors.push((e as Error).message);
       }
     }
   }
 
-  return { fileCount: vectorFiles.length, vectorCount, errors };
+  // Also execute the standalone normative Python Merkle v1 vector verifier
+  const pyScript = join(root, "spec", "merkle-v1", "check_vectors.py");
+  if (!existsSync(pyScript)) {
+    errors.push("missing spec/merkle-v1/check_vectors.py");
+  } else {
+    const proc = Bun.spawnSync(["python3", "-B", pyScript], {
+      cwd: root,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    if (proc.exitCode !== 0) {
+      errors.push(
+        `spec/merkle-v1/check_vectors.py failed (exit ${proc.exitCode}): ${proc.stderr.toString().trim() || proc.stdout.toString().trim()}`,
+      );
+    }
+  }
+
+  return { fileCount: vectorFiles.length + 1, vectorCount, errors };
 }
 
 const SMOKE_SHLINK = {
@@ -280,91 +303,99 @@ const SMOKE_SHLINK = {
   flag: "U",
 } as const;
 
-function loadFirstClinicalExample(root: string, codecName: string): Record<string, unknown> | null {
-  const exDir = join(root, "codecs", codecName, "examples");
-  if (!existsSync(exDir)) return null;
-  for (const file of readdirSync(exDir).filter((f: string) => f.endsWith(".json")).sort()) {
-    try {
-      const parsed = JSON.parse(readFileSync(join(exDir, file), "utf8"));
-      if (
-        parsed &&
-        typeof parsed === "object" &&
-        !Array.isArray(parsed) &&
-        parsed.resourceType !== "Bundle"
-      ) {
-        const keys = Object.keys(parsed);
-        if (keys.length === 1 && keys[0] === "shlink") continue;
-        return parsed as Record<string, unknown>;
-      }
-    } catch {
-      // ignore non-model JSON files
-    }
-  }
-  return null;
+function canonicalJson(val: unknown): string {
+  if (val === null || typeof val !== "object") return JSON.stringify(val);
+  if (Array.isArray(val)) return `[${val.map(canonicalJson).join(",")}]`;
+  const entries = Object.entries(val as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
 }
 
-async function checkShlinkSmoke(
+async function checkLiveSmoke(
   root: string,
-  manifests: Map<CodecName, CodecManifest>,
-): Promise<{ checkedCount: number; errors: string[] }> {
-  const shlinkOnlyJson = JSON.stringify({ shlink: SMOKE_SHLINK });
+  decoderPath: string,
+  encoderPath: string,
+  a0Baseline: string,
+): Promise<{ checked: string[]; errors: string[] }> {
+  const checked: string[] = [];
   const errors: string[] = [];
-  let checkedCount = 0;
 
-  for (const name of ALL_CODECS) {
-    const manifest = manifests.get(name);
-    if (!manifest || !manifest.hasEncode) continue;
-    if (manifest.builtin) {
-      checkedCount++;
-      const enc = encodeRawBytes(shlinkOnlyJson);
-      const decoded = decodeRawBytes(enc.bytes, { readInfo: false });
-      if (!decoded.shlink || decoded.shlink.url !== SMOKE_SHLINK.url) {
-        errors.push(`${name}: built-in raw shlink smoke check failed`);
-      }
-      continue;
+  // 1. Built-in raw (id: 1) shlink round-trip
+  try {
+    const enc = encodeRawBytes(JSON.stringify({ shlink: SMOKE_SHLINK }));
+    const decoded = decodeRawBytes(enc.bytes, { readInfo: false });
+    if (!decoded.shlink || decoded.shlink.url !== SMOKE_SHLINK.url) {
+      errors.push("raw: built-in raw shlink smoke check failed");
+    } else {
+      checked.push("raw(shlink)");
     }
-    const wasmPath = join(root, manifest.module);
-    if (!existsSync(wasmPath)) continue;
+  } catch (e) {
+    errors.push(`raw: smoke check threw: ${(e as Error).message}`);
+  }
 
-    checkedCount++;
-    const wasm = new Uint8Array(readFileSync(wasmPath));
-
+  // 2. Unified shc2-merkle live WASM encode -> decode lossless round-trip
+  if (existsSync(decoderPath) && existsSync(encoderPath)) {
     try {
-      const mod = await WebAssembly.compile(wasm);
-      // 1. Try shlink-only first (`{ shlink }`)
-      let enc = await callCodecExport(mod, "shc_encode", shlinkOnlyJson);
-      let mode = "shlink-only";
-
-      // 2. If clinical fields are required alongside shlink, test clinical example + `shlink`
-      if (enc.status !== 0) {
-        const sample = loadFirstClinicalExample(root, name);
-        if (!sample) {
-          errors.push(
-            `${name}: shlink smoke encode failed (${enc.status}: ${enc.text}) and no clinical example JSON found`,
-          );
-          continue;
+      const encoder = await getMerkleEncoder({
+        wasmBytes: new Uint8Array(readFileSync(encoderPath)),
+      });
+      const decoder = await getMerkleDecoder({
+        wasmBytes: new Uint8Array(readFileSync(decoderPath)),
+      });
+      const objectsDir = join(root, "web", "generated", "packs", "objects");
+      if (existsSync(objectsDir) && a0Baseline) {
+        const a0Path = join(objectsDir, `${a0Baseline}.bin`);
+        if (existsSync(a0Path)) {
+          const a0Bytes = new Uint8Array(readFileSync(a0Path));
+          encoder.putObject(a0Bytes);
+          decoder.putObject(a0Bytes);
+          encoder.setA0Baseline(a0Baseline);
+          decoder.setA0Baseline(a0Baseline);
+          const manifestInfo = await encoder.inspectManifest(a0Bytes);
+          for (const h of [
+            manifestInfo.schema,
+            manifestInfo.dict,
+            ...manifestInfo.vocab,
+            ...manifestInfo.prior,
+            ...manifestInfo.table,
+            ...manifestInfo.view,
+          ]) {
+            if (!h) continue;
+            const objPath = join(objectsDir, `${h}.bin`);
+            if (existsSync(objPath)) {
+              const b = new Uint8Array(readFileSync(objPath));
+              encoder.putObject(b);
+              decoder.putObject(b);
+            }
+          }
         }
-        mode = "clinical+shlink";
-        enc = await callCodecExport(mod, "shc_encode", JSON.stringify({ ...sample, shlink: SMOKE_SHLINK }));
       }
-
-      if (enc.status !== 0) {
-        errors.push(`${name}: shlink smoke encode (${mode}) failed (${enc.status}): ${enc.text}`);
-        continue;
-      }
-
-      const decoded = await runCodec(mod, enc.bytes, { skipAudit: true, readInfo: false });
-      if (!decoded.shlink || decoded.shlink.url !== SMOKE_SHLINK.url) {
-        errors.push(
-          `${name}: shlink smoke decode (${mode}) expected shlink.url === ${JSON.stringify(SMOKE_SHLINK.url)}, got ${JSON.stringify(decoded.shlink?.url)}`,
-        );
+      const sampleBundle = {
+        resourceType: "Bundle",
+        type: "collection",
+        entry: [
+          {
+            fullUrl: "resource:0",
+            resource: {
+              resourceType: "Patient",
+              name: [{ family: "Smoke", given: ["Test"] }],
+              birthDate: "1990-01-01",
+            },
+          },
+        ],
+      };
+      const encoded = encoder.encodeCard(sampleBundle, { hashMode: 0 });
+      const decoded = decoder.decodeCard(encoded.bytes);
+      if (canonicalJson(decoded.doc) !== canonicalJson(sampleBundle)) {
+        errors.push("shc2-merkle: live encode/decode round-trip mismatch");
+      } else {
+        checked.push("shc2-merkle(encode->decode)");
       }
     } catch (e) {
-      errors.push(`${name}: shlink smoke check threw: ${(e as Error).message}`);
+      errors.push(`shc2-merkle: live smoke check threw: ${(e as Error).message}`);
     }
   }
 
-  return { checkedCount, errors };
+  return { checked, errors };
 }
 
 interface MissingDisplayHit {
@@ -373,11 +404,7 @@ interface MissingDisplayHit {
   code: string;
 }
 
-function findMissingCodingDisplays(
-  node: unknown,
-  path: string,
-  out: MissingDisplayHit[],
-): void {
+function findMissingCodingDisplays(node: unknown, path: string, out: MissingDisplayHit[]): void {
   if (!node || typeof node !== "object") return;
   if (Array.isArray(node)) {
     for (let i = 0; i < node.length; i++) {
@@ -414,10 +441,11 @@ function findMissingCodingDisplays(
   }
 }
 
-async function checkDomainCodingDisplays(
-  root: string,
-  manifests: Map<CodecName, CodecManifest>,
-): Promise<{ checkedCodecs: number; checkedExamples: number; errors: string[] }> {
+function checkDomainCodingDisplays(root: string): {
+  checkedCodecs: number;
+  checkedExamples: number;
+  errors: string[];
+} {
   const errors: string[] = [];
   let checkedCodecs = 0;
   let checkedExamples = 0;
@@ -425,31 +453,22 @@ async function checkDomainCodingDisplays(
   for (const name of ALL_CODECS) {
     const profilesPath = join(root, "codecs", name, "profiles", "profiles.json");
     if (!existsSync(profilesPath)) continue;
-    const manifest = manifests.get(name);
-    if (!manifest || manifest.builtin || !manifest.module) continue;
 
     checkedCodecs++;
     const exDir = join(root, "codecs", name, "examples");
     const codecMisses: MissingDisplayHit[] = [];
 
-    let firstClinicalExample: Record<string, unknown> | null = null;
     if (existsSync(exDir)) {
       for (const file of readdirSync(exDir).filter((f: string) => f.endsWith(".json")).sort()) {
         const parsed = JSON.parse(readFileSync(join(exDir, file), "utf8"));
-        // Only scan FHIR Bundle examples (skip non-Bundle shorthand files like cycle-log's *.model.json,
-        // whose live decoded FHIR Bundles are checked below via vectors + live WASM round-trip).
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !parsed.bundle) {
           continue;
         }
         checkedExamples++;
         findMissingCodingDisplays(parsed.bundle, `${file}.bundle`, codecMisses);
-        if (!firstClinicalExample) {
-          firstClinicalExample = parsed as Record<string, unknown>;
-        }
       }
     }
 
-    // Also scan positive vector expectedBundles (covers codecs like cycle-log whose examples/ store *.model.json)
     const vecDir = join(root, "codecs", name, "vectors");
     if (existsSync(vecDir)) {
       for (const file of readdirSync(vecDir).filter((f: string) => f.endsWith(".json")).sort()) {
@@ -463,9 +482,6 @@ async function checkDomainCodingDisplays(
           if (vec && typeof vec === "object" && vec.expectedBundle) {
             checkedExamples++;
             findMissingCodingDisplays(vec.expectedBundle, `vectors/${file}.expectedBundle`, codecMisses);
-            if (!firstClinicalExample) {
-              firstClinicalExample = { bundle: vec.expectedBundle };
-            }
           }
         }
       }
@@ -477,35 +493,6 @@ async function checkDomainCodingDisplays(
         .map((m) => `${m.path} (${m.system}|${m.code})`)
         .join(", ");
       errors.push(`${name}: ${codecMisses.length} example Coding(s) missing display (e.g. ${sample})`);
-    }
-
-    // Live WASM round-trip check on first clinical example so decoder hydration cannot drift from examples
-    if (firstClinicalExample && manifest.hasEncode) {
-      const wasmPath = join(root, manifest.module);
-      if (existsSync(wasmPath)) {
-        try {
-          const mod = await WebAssembly.compile(new Uint8Array(readFileSync(wasmPath)));
-          const enc = await callCodecExport(mod, "shc_encode", JSON.stringify(firstClinicalExample));
-          if (enc.status !== 0) {
-            errors.push(`${name}: live display-hydration encode failed (${enc.status}): ${enc.text}`);
-          } else {
-            const decoded = await runCodec(mod, enc.bytes, { skipAudit: true, readInfo: false });
-            const decodedMisses: MissingDisplayHit[] = [];
-            findMissingCodingDisplays(decoded.bundle, "decoded.bundle", decodedMisses);
-            if (decodedMisses.length > 0) {
-              const sample = decodedMisses
-                .slice(0, 3)
-                .map((m) => `${m.path} (${m.system}|${m.code})`)
-                .join(", ");
-              errors.push(
-                `${name}: ${decodedMisses.length} live-decoded Coding(s) missing display (e.g. ${sample})`,
-              );
-            }
-          }
-        } catch (e) {
-          errors.push(`${name}: live display-hydration check threw: ${(e as Error).message}`);
-        }
-      }
     }
   }
 
@@ -520,124 +507,152 @@ async function main() {
   const failures: string[] = [];
 
   // -------------------------------------------------------------------------
-  // 1 & 2. Registry pins, static WASM audit, shc_info(), and codec.json parity
+  // 1. Registry pins, unified Merkle v1 WASMs, and 15 domain manifests
   // -------------------------------------------------------------------------
-  const registry = loadRegistryEntries(REPO_ROOT);
-  const regByName = new Map(registry.map((r) => [r.name, r]));
+  const registryFile = loadRegistryFile(REPO_ROOT);
+  const registry = registryFile.codecs;
 
   const hasRaw = registry.some((r) => r.name === "raw" && r.id === 1 && r.builtin === true);
-  const hasFhirGeneric = registry.some((r) => r.name === "fhir-generic" && r.id === 2);
-  if (registry.length !== 2 || !hasRaw || !hasFhirGeneric) {
+  const merkleEntry = registry.find((r) => r.name === "shc2-merkle" && r.id === 3 && !r.builtin);
+  if (registry.length !== 2 || !hasRaw || !merkleEntry) {
     failures.push(
-      `registry.json: expected 2 registered baseline codecs (raw:1 builtin, fhir-generic:2), found ${registry.length} (${registry.map((r) => `${r.name}:${r.id}`).join(", ")})`,
+      `registry.json: expected 2 registered codecs (raw:1 builtin, shc2-merkle:3), found ${registry.length} (${registry.map((r) => `${r.name}:${r.id}`).join(", ")})`,
     );
   }
 
-  let hashAddressedCount = 0;
+  const decoderRel = merkleEntry?.module ?? "web/generated/wasm/shc2-merkle-decode.wasm";
+  const decoderAbs = join(REPO_ROOT, decoderRel);
+  const encoderRel = registryFile.merkle?.encoderModule ?? "web/generated/wasm/shc2-merkle-encode.wasm";
+  const encoderAbs = join(REPO_ROOT, encoderRel);
 
-  for (const entry of registry) {
-    if (!entry.builtin) {
-      const wasmPath = join(REPO_ROOT, entry.module!);
-      if (!existsSync(wasmPath)) {
-        failures.push(`registry.json: codec ${entry.id} (${entry.name}) module not found: ${entry.module}`);
-        continue;
-      }
-      const wasm = new Uint8Array(readFileSync(wasmPath));
+  if (!existsSync(decoderAbs)) {
+    failures.push(`registry.json: missing Merkle decoder WASM ${decoderRel} (run \`bash tools/build-wasm.sh\`)`);
+  } else {
+    const decBytes = new Uint8Array(readFileSync(decoderAbs));
+    if (merkleEntry?.sha256) {
       try {
-        await verifyModuleSha256(wasm, entry.sha256!, `registry.json codec ${entry.id} (${entry.name})`);
+        await verifyModuleSha256(decBytes, merkleEntry.sha256, "registry.json codec 3 (shc2-merkle)");
       } catch (e) {
         failures.push((e as Error).message);
       }
     }
-    const manifestPath = join(REPO_ROOT, "codecs", entry.name, "codec.json");
-    if (!existsSync(manifestPath)) {
-      failures.push(`registry.json: missing codecs/${entry.name}/codec.json`);
-    } else {
-      const m = JSON.parse(readFileSync(manifestPath, "utf8")) as CodecManifest;
-      if (entry.builtin) {
-        if (!m.builtin || m.wasmBytes !== 0) {
-          failures.push(`registry.json vs codec.json builtin mismatch for ${entry.name}`);
-        }
-      } else if (m.sha256 !== entry.sha256) {
-        failures.push(`registry.json vs codec.json sha256 mismatch for ${entry.name}: ${entry.sha256} !== ${m.sha256}`);
-      }
-      if (m.id !== entry.id || m.addressing !== "registered") {
-        failures.push(`registry.json vs codec.json addressing/id mismatch for ${entry.name}`);
-      }
-      if (entry.canonical !== undefined && m.canonical !== entry.canonical) {
-        failures.push(`registry.json vs codec.json canonical mismatch for ${entry.name}: ${entry.canonical} !== ${m.canonical}`);
-      }
+    if (registryFile.merkle?.decoderSha256 && registryFile.merkle.decoderSha256 !== merkleEntry?.sha256) {
+      failures.push("registry.json: merkle.decoderSha256 does not match codecs[shc2-merkle].sha256");
+    }
+    for (const v of auditMerkleWasmBinary(decBytes, "decode")) {
+      failures.push(`shc2-merkle-decode.wasm: audit failed: ${v}`);
     }
   }
 
-  for (const name of ALL_CODECS) {
-    const regEntry = regByName.get(name);
-    if (regEntry?.builtin) continue;
-    const wasmPath = join(REPO_ROOT, "codecs", name, `${name}.wasm`);
-    if (!existsSync(wasmPath)) {
-      failures.push(`missing codec module ${relative(REPO_ROOT, wasmPath)}`);
-      continue;
-    }
-    const wasm = new Uint8Array(readFileSync(wasmPath));
-    const audit = auditWasm(wasm, { mode: "codec" });
-    if (audit.violations.length > 0) {
-      failures.push(`${name}: auditWasm failed: ${audit.violations.join("; ")}`);
-    }
-    const info = await readCodecInfo(wasm);
-    if (!info) {
-      failures.push(`${name}: shc_info() is not exported`);
-    } else {
-      const profilesPath = join(REPO_ROOT, "codecs", name, "profiles", "profiles.json");
-      if (existsSync(profilesPath)) {
-        const hints = info.profileHints;
-        if (!Array.isArray(hints) || hints.length === 0) {
-          failures.push(`${name}: shc_info().profileHints must be a non-empty array when profiles/profiles.json exists`);
-        } else {
-          for (const h of hints) {
-            if (typeof h !== "string" || !/^https?:\/\//.test(h)) {
-              failures.push(`${name}: shc_info().profileHints contains invalid URL ${JSON.stringify(h)}`);
-            }
-          }
-          try {
-            const profCfg = JSON.parse(readFileSync(profilesPath, "utf8")) as { closedBundleProfile?: string };
-            if (profCfg.closedBundleProfile && !hints.includes(profCfg.closedBundleProfile)) {
-              failures.push(
-                `${name}: shc_info().profileHints must include closedBundleProfile ${JSON.stringify(profCfg.closedBundleProfile)}`,
-              );
-            }
-          } catch (e) {
-            failures.push(`${name}: failed to parse profiles/profiles.json: ${(e as Error).message}`);
-          }
-        }
+  if (!existsSync(encoderAbs)) {
+    failures.push(`registry.json: missing Merkle encoder WASM ${encoderRel} (run \`bash tools/build-wasm.sh\`)`);
+  } else {
+    const encBytes = new Uint8Array(readFileSync(encoderAbs));
+    if (registryFile.merkle?.encoderSha256) {
+      try {
+        await verifyModuleSha256(encBytes, registryFile.merkle.encoderSha256, "registry.json merkle.encoderSha256");
+      } catch (e) {
+        failures.push((e as Error).message);
       }
     }
-    if (!regByName.has(name)) {
-      const manifestPath = join(REPO_ROOT, "codecs", name, "codec.json");
-      if (existsSync(manifestPath)) {
-        const m = JSON.parse(readFileSync(manifestPath, "utf8")) as CodecManifest;
-        if (m.addressing !== "hash-addressed" || m.id !== null) {
-          failures.push(`${name}: unregistered codec must have addressing="hash-addressed" and id=null`);
-        } else {
-          hashAddressedCount++;
-        }
-      }
+    for (const v of auditMerkleWasmBinary(encBytes, "encode")) {
+      failures.push(`shc2-merkle-encode.wasm: audit failed: ${v}`);
     }
   }
 
-  if (hashAddressedCount !== 14) {
-    failures.push(`expected 14 hash-addressed domain codecs (cycle-log + 13 others), verified ${hashAddressedCount}`);
+  const merkleManifests = registryFile.merkle?.manifests ?? [];
+  if (merkleManifests.length !== 15) {
+    failures.push(`registry.json: expected 15 Merkle v1 domain manifests (aliases 1..15), found ${merkleManifests.length}`);
+  }
+
+  // Cross-check generated packs/manifests.json when present on disk
+  const genManifestsPath = join(REPO_ROOT, "web", "generated", "packs", "manifests.json");
+  if (existsSync(genManifestsPath)) {
+    const genMan = JSON.parse(readFileSync(genManifestsPath, "utf8")) as {
+      aliases: Record<string, number>;
+      manifests: Record<string, string>;
+    };
+    if (
+      registryFile.merkle?.a0Baseline &&
+      genMan.manifests.a0_baseline &&
+      registryFile.merkle.a0Baseline !== genMan.manifests.a0_baseline
+    ) {
+      failures.push(
+        `registry.json: merkle.a0Baseline (${registryFile.merkle.a0Baseline}) != web/generated/packs/manifests.json (${genMan.manifests.a0_baseline})`,
+      );
+    }
+    for (const entry of merkleManifests) {
+      const expectedHash = genMan.manifests[entry.key];
+      if (!expectedHash) {
+        failures.push(`web/generated/packs/manifests.json missing key "${entry.key}"`);
+      } else if (expectedHash !== entry.sha256) {
+        failures.push(
+          `registry.json vs manifests.json hash mismatch for "${entry.key}": ${entry.sha256} !== ${expectedHash}`,
+        );
+      }
+    }
   }
 
   // -------------------------------------------------------------------------
-  // 2, 3, 4. Generated codec.json, measurements/codecs.json, and <!-- gen:... --> markers
+  // 2. Normative spec/merkle-v1/ files, links, and measurements/merkle-v1.json
+  // -------------------------------------------------------------------------
+  for (const rel of [
+    "spec/merkle-v1/SPEC.md",
+    "spec/merkle-v1/EXTENDING.md",
+    "spec/merkle-v1/VECTORS.md",
+    "spec/merkle-v1/check_vectors.py",
+    "measurements/merkle-v1.json",
+  ]) {
+    if (!existsSync(join(REPO_ROOT, rel))) {
+      failures.push(`missing required Merkle v1 artifact: ${rel}`);
+    }
+  }
+
+  for (const [docRel, requiredLinks] of [
+    ["README.md", ["spec/merkle-v1/SPEC.md", "spec/merkle-v1/EXTENDING.md", "spec/merkle-v1/VECTORS.md"]],
+    ["spec/overview.md", ["merkle-v1/SPEC.md", "merkle-v1/EXTENDING.md", "merkle-v1/VECTORS.md"]],
+  ] as const) {
+    const txt = readFileSync(join(REPO_ROOT, docRel), "utf8");
+    for (const link of requiredLinks) {
+      if (!txt.includes(link)) {
+        failures.push(`${docRel}: missing link to ${link}`);
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 3. Generated markdown markers & measurements/merkle-v1.json invariants
   // -------------------------------------------------------------------------
   const genCheck = await runGenDocs("check", REPO_ROOT);
   for (const diff of genCheck.diffs) {
     failures.push(`gen-docs: ${diff}`);
   }
 
+  const mm = genCheck.merkleMeasurements;
+  if (mm.domains_benchmarked !== 14 || mm.domains.length !== 14) {
+    failures.push(`measurements/merkle-v1.json: expected 14 benchmarked domains, found ${mm.domains_benchmarked}/${mm.domains.length}`);
+  }
+  if (mm.bundles_verified < 91) {
+    failures.push(`measurements/merkle-v1.json: expected >= 91 verified bundles, found ${mm.bundles_verified}`);
+  }
+  const beatsFg = mm.domains.filter((d) => d.median_a4_32 < d.median_fg_v3_bytes).length;
+  if (beatsFg !== 14) {
+    failures.push(`measurements/merkle-v1.json: expected 14/14 domains beating fg-v3, found ${beatsFg}/14`);
+  }
+  const regByKey = new Map(merkleManifests.map((m) => [m.key, m]));
+  for (const d of mm.domains) {
+    const rm = regByKey.get(d.manifest_key);
+    if (!rm) {
+      failures.push(`registry.json: missing merkle manifest entry for "${d.manifest_key}"`);
+    } else if (rm.sha256 !== d.manifest_hash) {
+      failures.push(
+        `registry.json vs measurements/merkle-v1.json hash mismatch for "${d.manifest_key}": ${rm.sha256} !== ${d.manifest_hash}`,
+      );
+    }
+  }
+
   // -------------------------------------------------------------------------
-  // 5. Retired-terms gate (checkSpecRetiredTerms)
+  // 4. Retired-terms gate (checkSpecRetiredTerms)
   // -------------------------------------------------------------------------
   const codeTargets: string[] = [
     ...walkFiles(join(REPO_ROOT, "src"), /\.ts$/),
@@ -651,7 +666,7 @@ async function main() {
 
   const hasSpecDir = existsSync(join(REPO_ROOT, "spec"));
   const hasDocsDir = existsSync(join(REPO_ROOT, "docs"));
-  const docTargets: string[] = [];
+  const docTargets: string[] = [join(REPO_ROOT, "README.md")];
   if (hasSpecDir) docTargets.push(...walkFiles(join(REPO_ROOT, "spec"), /\.md$/));
   if (hasDocsDir) docTargets.push(...walkFiles(join(REPO_ROOT, "docs"), /\.md$/));
 
@@ -683,15 +698,15 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // 6. Test vectors (spec/vectors/*.json & codecs/*/vectors/*.json)
+  // 5. Test vectors (spec/vectors/*.json + spec/merkle-v1/check_vectors.py)
   // -------------------------------------------------------------------------
-  const vecRes = await checkVectors(REPO_ROOT, genCheck.manifests);
+  const vecRes = await checkSpecVectors(REPO_ROOT);
   for (const err of vecRes.errors) {
     failures.push(`vector: ${err}`);
   }
 
   // -------------------------------------------------------------------------
-  // 7. Automated AST enum, escape-hatch & `shlink` lint gate
+  // 6. Automated AST enum, escape-hatch & `shlink` lint gate
   // -------------------------------------------------------------------------
   const enumLint = lintCodecEnums(REPO_ROOT);
   for (const v of enumLint.violations) {
@@ -699,15 +714,20 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // 8. Live WASM `shlink` smoke check (every codec with hasEncode)
+  // 7. Live smoke check (built-in raw + unified shc2-merkle WASM round-trip)
   // -------------------------------------------------------------------------
-  const shlinkSmoke = await checkShlinkSmoke(REPO_ROOT, genCheck.manifests);
-  for (const err of shlinkSmoke.errors) {
-    failures.push(`shlink-smoke: ${err}`);
+  const smoke = await checkLiveSmoke(
+    REPO_ROOT,
+    decoderAbs,
+    encoderAbs,
+    registryFile.merkle?.a0Baseline ?? "",
+  );
+  for (const err of smoke.errors) {
+    failures.push(`smoke: ${err}`);
   }
 
   // -------------------------------------------------------------------------
-  // 9. Derived JSON Schema 2020-12 freshness gate (all 16 codecs)
+  // 8. Derived JSON Schema 2020-12 freshness gate (all 16 codecs)
   // -------------------------------------------------------------------------
   const schemaCheck = await runGenSchemas({ write: false, root: REPO_ROOT });
   for (const s of schemaCheck.stale) {
@@ -718,9 +738,9 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // 10. Built-in Coding.display hydration gate (all domain codecs)
+  // 9. Built-in Coding.display hydration gate (all domain examples/vectors)
   // -------------------------------------------------------------------------
-  const displayCheck = await checkDomainCodingDisplays(REPO_ROOT, genCheck.manifests);
+  const displayCheck = checkDomainCodingDisplays(REPO_ROOT);
   for (const err of displayCheck.errors) {
     failures.push(`coding-display: ${err}`);
   }
@@ -734,23 +754,26 @@ async function main() {
 
   console.log(`docs:check OK [${elapsed}s]:`);
   console.log(
-    `  - registry.json: ${registry.length} pinned registered codecs (${registry.map((r) => `${r.name}:${r.id}`).join(", ")}) + ${hashAddressedCount} hash-addressed domain codecs verified against .wasm & codec.json`,
+    `  - registry.json: ${registry.length} pinned registered codecs (${registry.map((r) => `${r.name}:${r.id}`).join(", ")}) + ${merkleManifests.length} Merkle v1 domain manifests verified`,
   );
-  console.log(`  - codecs: ${ALL_CODECS.length}/${ALL_CODECS.length} manifests fresh, auditWasm 0 violations, shc_info() + profileHints valid`);
-  console.log(`  - measurements/codecs.json: fresh (${genCheck.measurements.demoCards.length} demo cards)`);
+  console.log(
+    `  - merkle-v1: ${mm.domains_benchmarked}/14 domains beat fg-v3, ${mm.bundles_verified} bundles, ${mm.objects_verified} MKV1 objects, decode+encode WASMs audited`,
+  );
   console.log(`  - markdown markers: ${genCheck.markersChecked} marker block(s) verified`);
   console.log(
     `  - retired terms: 0 hits across ${allTermFiles.length} file(s)` +
-      (skippedLegacyCodecDocs > 0 ? ` (${skippedLegacyCodecDocs} pre-Milestone-B codec doc(s) awaiting migration)` : ""),
+      (skippedLegacyCodecDocs > 0 ? ` (${skippedLegacyCodecDocs} skipped)` : ""),
   );
-  console.log(`  - test vectors: ${vecRes.vectorCount} vector(s) across ${vecRes.fileCount} file(s) verified`);
+  console.log(
+    `  - test vectors: ${vecRes.vectorCount} spec vector(s) across ${vecRes.fileCount - 1} JSON file(s) + spec/merkle-v1/check_vectors.py verified`,
+  );
   console.log(
     `  - enum-lint: 0 violations across ${enumLint.checkedCodecs} codec(s) (${enumLint.checkedEnums} enum(s))`,
   );
-  console.log(`  - shlink smoke: ${shlinkSmoke.checkedCount} encodable codec(s) verified live`);
+  console.log(`  - live smoke: ${smoke.checked.join(", ")} verified`);
   console.log(`  - schemas: ${schemaCheck.codecs.length}/${ALL_CODECS.length} model.schema.json files fresh (zero drift)`);
   console.log(
-    `  - coding displays: 0 missing across ${displayCheck.checkedCodecs} domain codec(s) (${displayCheck.checkedExamples} example(s) + live WASM decode)`,
+    `  - coding displays: 0 missing across ${displayCheck.checkedCodecs} domain codec(s) (${displayCheck.checkedExamples} example(s))`,
   );
 }
 
