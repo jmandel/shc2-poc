@@ -8,7 +8,17 @@ This document defines the roles, canonical structure names, conformance rules, v
 
 The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHALL NOT**, **SHOULD**, **SHOULD NOT**, **RECOMMENDED**, **MAY**, and **OPTIONAL** in all documents under `spec/` are to be interpreted as described in BCP 14 (RFC 2119 and RFC 8174) when, and only when, they appear in all capitals.
 
-## 2. Roles
+## 2. Mental model: Codec vs. Pack vs. Domain
+
+Three distinct layers govern how FHIR records are compressed and decoded:
+
+| Concept | What it is | Examples | Executable code? |
+|---|---|---|---|
+| **Codec** | The wire decoder identified by `codec_ref` in the card header (2 total in [`registry.json`](../registry.json)). | `raw` (`id: 1`, built-in), `shc2-merkle` (`id: 3`, fixed `~226 KiB` Brotli WASM) | Fixed engine only (zero per-card code) |
+| **Pack (`MKV1`)** | Content-addressed pure static data (`manifest`, `schema`, versioned atomic `vocab`s, `prior`, `table`, `view`, `text_model`) fetched by SHA-256 to tune `shc2-merkle`. | `ips-full-v1`, `cycle-log-v1`, `shc2-a0-baseline-v1` | **No** (100% pure static data) |
+| **Domain** | A clinical use case combining HL7 FHIR profiles, sample records, optional sender-side thinning (`budget.ts`), and an `MKV1` domain pack. | `ips-full`, `cgm-agp`, `ecg-strip`, `adi-polst`, `dental-chart` | Optional issuer-side prep only |
+
+## 3. Roles
 
 | Role | Responsibility |
 |---|---|
@@ -18,7 +28,7 @@ The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHALL NOT**, **
 | **Pack author** | Publishes permissionless, content-addressed pure-data `MKV1` knowledge objects (`manifest`, `schema`, versioned atomic per-CodeSystem `vocab`s, `prior`, `table`, `view`, `text_model`) conforming to [`spec/merkle-v1/SPEC.md`](merkle-v1/SPEC.md) and [`spec/merkle-v1/EXTENDING.md`](merkle-v1/EXTENDING.md) without writing or distributing any executable WebAssembly code. |
 | **Registry** | Maintains [`registry.json`](../registry.json), mapping immutable positive integer codec identifiers (`1` = built-in `raw`, `3` = unified `shc2-merkle`) to SHA-256-pinned runtime definitions and documenting published Merkle v1 domain manifests. |
 
-## 3. Canonical structure names
+## 4. Canonical structure names
 
 Specifications, implementations, and user interfaces use one name for each protocol artifact:
 
@@ -53,7 +63,7 @@ Linked record (bound signed card, hash-listed card, or FHIR) (spec/linked-record
 - **Embedded link**: A SMART Health Link object (`{ url, key, exp?, flag?, label?, v? }`) carried inside card contents under the JSON key `"shlink"`.
 - **Linked record**: A remote record decrypted from an embedded link (an `application/shc2` card or a plain `application/fhir+json` Bundle). When it is a signed card whose binding commits to the scanned card's body, it is a **bound linked record**.
 
-## 4. Card forms
+## 5. Card forms
 
 Authentication and linking compose orthogonally over any card body:
 
@@ -66,7 +76,7 @@ Authentication and linking compose orthogonally over any card body:
 | **Link-only card** | Any | `{ shlink }` | Carries no inline health data, only an embedded link (commonly wrapped as a hash-listed card to authenticate the URL and decryption key before fetching). |
 | **Bound linked record** | `0x80 0x00 0x02` (`bind_kind = 0x01`) | Remote card body | A signed `application/shc2` card fetched through an embedded link whose signature commits to `SHA-256` of the scanned card's body. |
 
-## 5. Versioning
+## 6. Versioning
 
 Four independent interface identifiers govern interoperability:
 
@@ -77,7 +87,7 @@ Four independent interface identifiers govern interoperability:
 | WASM Engine ABI | `shc2-merkle` ABI (plus legacy `CODEC-ABI` `"0.2"`) | Zero-import, statically audited WebAssembly engine interface (`shc2_put_object`, `shc2_decode`, `shc2_encode`, `shc2_prepare`), speaking `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card contents ([`spec/codec-abi.md`](codec-abi.md)). |
 | Signature verifier interface (`VERIFY-ABI`) | `0.1` | Policy-pinned zero-import WebAssembly verifier fallback (`memory`, `shc_alloc`, `shc_verify`). |
 
-## 6. Glossary
+## 7. Glossary
 
 | Term | Definition |
 |---|---|

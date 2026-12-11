@@ -877,25 +877,26 @@ export function codecsDirectoryPage(opts: {
     children: (
       <>
         <div className="pagehead">
-          <p className="eyebrow">Unified Merkle v1 Engine &amp; Pure-Data Domain Packs</p>
+          <p className="eyebrow">Clinical Use Cases · Powered by One Fixed Codec &amp; Pure-Data Packs</p>
           <h1>{PAGE_NAMES.codecs}</h1>
           <p className="lede">
-            Every clinical card decodes through one fixed 1-byte registered engine pinned in{" "}
+            SHC2 separates three distinct concepts: <b>Codecs</b> (2 fixed protocol decoders in{" "}
             <a href="../registry.json">
               <code>registry.json</code>
-            </a>{" "}
-            (<code>shc2-merkle</code> id <code>3</code>, ~226 KiB Brotli, zero per-card custom WASM)
-            parameterized by SHA-256-verified pure-data <a href="../packs/">MKV1 packs</a>, or built-in{" "}
-            <code>raw</code> (id <code>1</code>, 0 B WASM).
+            </a>
+            : <code>shc2-merkle</code> id <code>3</code> and built-in <code>raw</code> id <code>1</code>),{" "}
+            <b>Packs</b> (pure-data, SHA-256-addressed <a href="../packs/">MKV1</a> vocabularies, priors, and profile
+            defaults — zero executable code), and <b>Domains</b> (the {domainCount} clinical use cases below combining
+            FHIR profiles, sample records, sender-side thinning, and a domain pack).
           </p>
         </div>
         {"\n"}
         <section id="directory">
           <div className="tier-head">
             <div className="tier-head-left">
-              <h2>Choose Your Engine Tier</h2>
+              <h2>Protocol Codecs ({published.length})</h2>
               <span className="tier-kicker">
-                Tier 1: Registered Engines ({published.length})
+                Fixed decoders pinned in registry.json — zero custom WASM per domain
               </span>
             </div>
           </div>
@@ -909,8 +910,8 @@ export function codecsDirectoryPage(opts: {
         <section id="hash-addressed">
           <div className="tier-head">
             <div className="tier-head-left">
-              <h2>Clinical domain MKV1 packs ({domainCount})</h2>
-              <span className="tier-kicker">Tier 2 · SHA-256 Pure-Data Overlays</span>
+              <h2>Clinical Domains ({domainCount})</h2>
+              <span className="tier-kicker">FHIR profiles, samples, thinning &amp; MKV1 domain packs</span>
             </div>
             <div
               className="cat-pills"

@@ -50,7 +50,7 @@ export const MENU_LEARN_LINKS: { label: string; href: string }[] = [
   { label: "Learn overview", href: "learn/" },
   { label: "Card anatomy", href: "learn/anatomy/" },
   { label: "Trust & verification", href: "learn/trust/" },
-  { label: "Engine & data packs", href: "learn/codecs/" },
+  { label: "Codec vs. pack", href: "learn/codecs/" },
   { label: "Security & privacy", href: "learn/security/" },
   { label: "Design decisions", href: "learn/decisions/" },
 ];

@@ -1623,21 +1623,22 @@ export async function learnPages(opts: {
         </nav>
         <div className="pagehead">
           <p className="eyebrow">Walkthrough</p>
-          <h1>Engine &amp; data packs</h1>
+          <h1>Codec vs. Pack vs. Domain</h1>
           <p className="lede">
-            Instead of shipping a separate executable WebAssembly binary for every clinical specialty, SMART Health
-            Cards Lab uses <b>one fixed 226 KiB Brotli lossless engine</b> (<code>shc2-merkle</code>, id <code>3</code>,
-            Uniform Dremel + single-coder PPMD, zero Brotli on cards) parameterized by{" "}
-            <b>permissionless, SHA-256-addressed pure-data MKV1 packs</b>.
+            SMART Health Cards vNext separates the <b>codec</b> (the fixed wire decoder: built-in <code>raw</code> id{" "}
+            <code>1</code>, or the single <b>226 KiB Brotli</b> <code>shc2-merkle</code> engine id <code>3</code>),
+            from <b>MKV1 data packs</b> (content-addressed static vocabularies, priors, tables, and profile defaults —
+            zero executable code), from <b>clinical domains</b> (the 14 use cases combining FHIR profiles, sample
+            records, sender-side thinning, and a domain pack).
           </p>
         </div>
 
         <section id="two-classes">
-          <h2>Fixed registered engines vs. pure-data MKV1 domain packs</h2>
+          <h2>2 protocol codecs · 15 pure-data MKV1 packs · 14 clinical domains</h2>
           <div className="door-grid">
             <article className="door-card">
               <h3>
-                Fixed registered engines (<code>raw</code> id 1, <code>shc2-merkle</code> id 3)
+                Protocol codecs (<code>raw</code> id 1, <code>shc2-merkle</code> id 3)
               </h3>
               <p>
                 Two centrally registered engines cover all payload transport: <code>raw</code> (<code>0x01</code>,
