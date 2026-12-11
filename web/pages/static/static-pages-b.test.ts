@@ -351,7 +351,7 @@ describe("Stage M4-B static React 19 SSR pages", () => {
       readmeHtml: ipsReadme,
     });
     expect(extHtml).toContain('id="samples"');
-    expect(extHtml).toContain('id="overview"');
+    expect(extHtml).toContain('id="contents"');
     assertCleanHtml(extHtml, "extensionCodecHubPage");
   });
 

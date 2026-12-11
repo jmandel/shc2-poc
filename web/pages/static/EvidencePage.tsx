@@ -39,6 +39,9 @@ import { loadMerkleV1Benchmarks } from "../../site/merkle-packs.ts";
 
 const num = new Intl.NumberFormat("en-US");
 
+/** The shared FHIR Codec has no page under /codecs/; its spec is its page. */
+const codecPageHref = (name: string): string => (name === "fhir" ? "../spec/fhir-codec/" : `../codecs/${name}/`);
+
 export interface EvidencePageOptions {
   published: PublishedCodecEntry[];
   cycleLog: HashAddressedCodecEntry;
@@ -1548,7 +1551,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                   return (
                     <tr key={`${r.codec}/${r.sample}`}>
                       <th scope="row">
-                        <a href={`../codecs/${r.codec}/`}>
+                        <a href={codecPageHref(r.codec)}>
                           <code>{r.codec}</code>
                         </a>
                       </th>
@@ -1683,7 +1686,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                   return (
                     <tr key={d.domain}>
                       <th scope="row">
-                        <a href={`../packs/#${d.domain}`}>
+                        <a href={`../codecs/${d.domain === "ips-eu" ? "ips-full" : d.domain}/#contents`}>
                           <code>{d.domain}</code>
                         </a>
                         <span className="note" style={{ display: "block" }}>
@@ -1714,7 +1717,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                         {d.encMsMedian.toFixed(1)} / {d.decMsMedian.toFixed(2)} ms
                       </td>
                       <td className="n" data-label="Pack">
-                        <a href={`../packs/#${d.domain}`}>DAG →</a>
+                        <a href={`../packs/inspector/#${d.domain}`}>Pieces →</a>
                       </td>
                     </tr>
                   );
@@ -2199,7 +2202,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                 {codecSummaries.map((cs) => (
                   <tr key={cs.name}>
                     <th scope="row">
-                      <a href={`../codecs/${cs.name}/`}>
+                      <a href={codecPageHref(cs.name)}>
                         <code>{cs.name}</code>
                       </a>
                     </th>
@@ -2259,8 +2262,8 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                   </summary>
                 <p className="note" style={{ marginBottom: "var(--space-2)" }}>
                   Full wire format, FHIR mapping, and downloadable files:{" "}
-                  <a href={`../codecs/${cs.name}/`}>
-                    <code>/codecs/{cs.name}/</code>
+                  <a href={codecPageHref(cs.name)}>
+                    <code>{cs.name === "fhir" ? "/spec/fhir-codec/" : `/codecs/${cs.name}/`}</code>
                   </a>
                 </p>
                 <div

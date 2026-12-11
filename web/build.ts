@@ -83,7 +83,7 @@ writeFileSync(join(OUT, "CNAME"), "lab.smarthealth.cards\n");
 const INTERACTIVE_APPS: readonly { entry: string; outSubdir: string }[] = [
   { entry: "web/pages/compose/index.html", outSubdir: "compose" },
   { entry: "web/pages/view/index.html", outSubdir: "view" },
-  { entry: "web/pages/packs/index.html", outSubdir: "packs" },
+  { entry: "web/pages/packs/index.html", outSubdir: "packs/inspector" },
   { entry: "web/pages/explain/index.html", outSubdir: "codecs/cycle-log/explain" },
   { entry: "web/pages/lab/index.html", outSubdir: "codecs/cycle-log/lab" },
   { entry: "web/pages/import/index.html", outSubdir: "codecs/cycle-log/import" },
@@ -401,6 +401,18 @@ for (const r of rendered) write(`${r.doc.out}index.html`, renderDocPageHtml(r));
 }
 
 const codeSystem = JSON.parse(codeSystemText);
+write(
+  "packs/index.html",
+  codecsDirectoryPage({
+    note: registry.note,
+    published,
+    fhirGenericSamples: fhirGenericMeasured.samples,
+    cycleLog: cycleLogPublished,
+    cycleLogRows: home.rows,
+    extensions,
+    signedSamples: demo.signedSamples,
+  }),
+);
 write(
   "codecs/index.html",
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=../packs/"><link rel="canonical" href="../packs/"><title>Redirecting to Packs</title></head><body><p>Moved to <a href="../packs/">Packs</a>.</p></body></html>\n`,

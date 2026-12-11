@@ -5,7 +5,8 @@ import type {
   PackObjectEntry,
 } from "../../core/packs/types.ts";
 import { CLINICAL_CODEC_GROUPS } from "../../site/shared/codec-groups.ts";
-import { qrVersionText } from "../../site/shared/terms.ts";
+import { PAGE_NAMES, qrVersionText } from "../../site/shared/terms.ts";
+import { PIECE_KINDS, pieceKindName } from "../../site/shared/pack-pieces.ts";
 import {
   getSelectedManifest,
   getSharedObjectsRanked,
@@ -164,14 +165,16 @@ function ChildObjectCard({
     <article className={`packs-obj-card ${isShared ? "is-shared" : "is-overlay"}`}>
       <div className="packs-obj-top">
         <div className="packs-obj-title-wrap">
-          <span className={`packs-kind-badge kind-${child.kind}`}>{child.kind}</span>
+          <span className={`packs-kind-badge kind-${child.kind}`} title={PIECE_KINDS.find((k) => k.kind === child.kind)?.does}>
+            {pieceKindName(child.kind)}
+          </span>
           <span className="packs-obj-id">{child.id}</span>
           {sharedCount > 1 ? (
             <span className="packs-share-badge">
               Shared across {sharedCount}/{domainManifestCount} manifests
             </span>
           ) : (
-            <span className="packs-overlay-badge">Domain overlay</span>
+            <span className="packs-overlay-badge">This Pack only</span>
           )}
         </div>
         <span className="packs-obj-size">
@@ -204,7 +207,7 @@ function ChildObjectCard({
           <VerifyButton sha256={child.sha256} state={verifyState} onVerify={onVerify} />
           <a
             className="button small"
-            href={`../packs/${child.sha256}.bin`}
+            href={`../${child.sha256}.bin`}
             download={`${child.id}-${child.sha256.slice(0, 8)}.mkv1.bin`}
           >
             .bin
@@ -217,12 +220,7 @@ function ChildObjectCard({
 
 const KIND_FILTERS: { id: KindFilter; label: string }[] = [
   { id: "all", label: "All kinds" },
-  { id: "schema", label: "schema" },
-  { id: "text_model", label: "text_model" },
-  { id: "vocab", label: "vocab" },
-  { id: "prior", label: "prior" },
-  { id: "table", label: "table" },
-  { id: "view", label: "view" },
+  ...PIECE_KINDS.map((k) => ({ id: k.kind, label: k.name })),
 ];
 
 export function PacksApp() {
@@ -312,26 +310,33 @@ export function PacksApp() {
   );
 
   return (
-    <SiteLayout current="packs" root="../">
+    <SiteLayout current="packs" root="../../">
       <div className="packs-app" id="app">
+        <nav className="crumbs" aria-label="Breadcrumb" style={{ marginBottom: "0.75rem" }}>
+          <ol>
+            <li>
+              <a href="../">Packs</a>
+            </li>
+            <li aria-current="page">{PAGE_NAMES.inspector}</li>
+          </ol>
+        </nav>
         <header className="packs-hero">
           <div className="packs-hero-copy">
-            <p className="packs-eyebrow">FHIR Codec Packs</p>
-            <h1>Pack Explorer</h1>
+            <h1>{PAGE_NAMES.inspector}</h1>
             <p className="packs-subtitle">
-              One shared FHIR Codec decoder plus read-only, SHA-256-verified Packs. Inspect every Base and
-              clinical Pack, its shared Vocabularies, Priors, Tables, Profile rules, and digests live in your
-              browser.
+              Every piece of every Pack, with its SHA-256. Pick a Pack to see the pieces its manifest lists, then
+              fetch and check any of them in your browser. What the pieces do is explained on the{" "}
+              <a href="../#anatomy">Packs page</a>.
             </p>
           </div>
           <div className="packs-hero-actions">
-            <a className="button small" href="./catalog.json">
+            <a className="button small" href="../">
+              ← All Packs
+            </a>
+            <a className="button small" href="../catalog.json">
               catalog.json
             </a>
-            <a className="button small" href="../compose/">
-              Compose Card →
-            </a>
-            <a className="button small primary" href="../view/">
+            <a className="button small primary" href="../../view/">
               Open Viewer
             </a>
           </div>
@@ -380,7 +385,7 @@ export function PacksApp() {
                 </div>
               </div>
               <div className="packs-kpi is-highlight">
-                <p className="packs-kpi-label">Per-Specialty Additions</p>
+                <p className="packs-kpi-label">Pack-specific pieces</p>
                 <div className="packs-kpi-value">{fmtBytes(catalog.summary.combinedOverlayBytes)}</div>
                 <div className="packs-kpi-sub">
                   Incremental rules &amp; priors across {catalog.summary.domainManifestCount} Packs (~{(catalog.summary.combinedOverlayBytes / catalog.summary.domainManifestCount / 1024).toFixed(1)} KiB avg, paired with shared pieces)
@@ -451,6 +456,7 @@ export function PacksApp() {
                                 </span>
                                 <span className="packs-manifest-meta">
                                   <span>{fmtBytes(m.overlayBytes)}</span>
+                                  <span aria-hidden="true"> · </span>
                                   <span>{m.children.length} pieces</span>
                                 </span>
                               </button>
@@ -479,19 +485,19 @@ export function PacksApp() {
                           <>
                             <a
                               className="button small primary"
-                              href={`../codecs/${selectedManifest.domain === "ips-eu" ? "ips-full" : selectedManifest.domain}/`}
+                              href={`../../codecs/${selectedManifest.domain === "ips-eu" ? "ips-full" : selectedManifest.domain}/`}
                             >
-                              Examples &amp; Overview
+                              Open Pack Page
                             </a>
                             <a
                               className="button small"
-                              href={`../codecs/${selectedManifest.domain === "ips-eu" ? "ips-full" : selectedManifest.domain}/profiles/`}
+                              href={`../../codecs/${selectedManifest.domain === "ips-eu" ? "ips-full" : selectedManifest.domain}/profiles/`}
                             >
                               FHIR Profiles
                             </a>
                           </>
                         ) : (
-                          <a className="button small primary" href="../spec/fhir-codec/">
+                          <a className="button small primary" href="../../spec/fhir-codec/">
                             FHIR Codec Spec
                           </a>
                         )}
@@ -503,7 +509,7 @@ export function PacksApp() {
                         <CopyHashButton sha256={selectedManifest.sha256} />
                         <a
                           className="button small"
-                          href={`../packs/${selectedManifest.sha256}.bin`}
+                          href={`../${selectedManifest.sha256}.bin`}
                           download={`${selectedManifest.id}.mkv1.bin`}
                         >
                           Download .bin
@@ -518,7 +524,7 @@ export function PacksApp() {
                         <code className="packs-hash-code">{selectedManifest.sha256}</code>
                         <a
                           className="packs-meta-pill"
-                          href={`../.well-known/shc2-packs/${selectedManifest.sha256}.bin`}
+                          href={`../../.well-known/shc2-packs/${selectedManifest.sha256}.bin`}
                         >
                           /.well-known/shc2-packs/…
                         </a>
@@ -527,7 +533,7 @@ export function PacksApp() {
 
                     <div className="packs-stat-row">
                       <div className="packs-stat-box">
-                        <span>Specialty Pieces</span>
+                        <span>Pack-specific pieces</span>
                         <strong>{fmtBytes(selectedManifest.overlayBytes)}</strong>
                       </div>
                       <div className="packs-stat-box">
@@ -592,7 +598,7 @@ export function PacksApp() {
                           className={`packs-pill${scopeFilter === sc ? " is-active" : ""}`}
                           onClick={() => setScopeFilter(sc)}
                         >
-                          {sc === "all" ? "All scopes" : sc === "shared" ? "Shared base" : "Domain overlay"}
+                          {sc === "all" ? "All scopes" : sc === "shared" ? "Shared" : "Pack-specific"}
                         </button>
                       ))}
                       <input
@@ -658,7 +664,7 @@ export function PacksApp() {
                       return (
                         <tr key={obj.sha256}>
                           <td>
-                            <span className={`packs-kind-badge kind-${obj.kind}`}>{obj.kind}</span>
+                            <span className={`packs-kind-badge kind-${obj.kind}`}>{pieceKindName(obj.kind)}</span>
                           </td>
                           <td>
                             <strong title={obj.sha256}>
@@ -797,10 +803,10 @@ export function PacksApp() {
                 <code>raw</code> codec (ID 1) for plain files or verbatim UTF-8 FHIR JSON with zero WebAssembly.
               </div>
               <div style={{ display: "flex", gap: "0.5rem" }}>
-                <a className="button small" href="../codecs/raw/">
+                <a className="button small" href="../../codecs/raw/">
                   Raw Bytes (id 1) →
                 </a>
-                <a className="button small" href="../spec/fhir-codec/extending/">
+                <a className="button small" href="../../spec/fhir-codec/extending/">
                   Author a Pack →
                 </a>
               </div>

@@ -1,5 +1,5 @@
 /**
- * web/stores/packs-store.ts — Headless Zustand store for the Interactive Manifest & Atomic Pack Explorer.
+ * web/stores/packs-store.ts — Headless Zustand store for the Pack inspector (/packs/inspector/).
  *
  * Zero React mounting or DOM required for unit tests (`createPacksStore()`).
  */
@@ -96,8 +96,8 @@ export function getSharedObjectsRanked(catalog: PackCatalog | null): PackObjectE
 }
 
 export function createPacksStore(deps: PacksRuntimeDeps = {}) {
-  const catalogUrl = deps.catalogUrl ?? "./catalog.json";
-  const baseUrl = deps.baseUrl ?? "../";
+  const catalogUrl = deps.catalogUrl ?? "../catalog.json";
+  const baseUrl = deps.baseUrl ?? "../../";
 
   return createStore<PacksStoreState>((set, get) => ({
     status: "idle",
@@ -221,8 +221,9 @@ export function createPacksStore(deps: PacksRuntimeDeps = {}) {
 }
 
 export const packsStore = createPacksStore({
-  catalogUrl: "./catalog.json",
-  baseUrl: "../",
+  // The inspector is served at /packs/inspector/; the catalog and piece files sit in /packs/.
+  catalogUrl: "../catalog.json",
+  baseUrl: "../../",
   onHashChange: (hash) => {
     if (typeof history !== "undefined" && typeof location !== "undefined") {
       if (location.hash !== hash) {

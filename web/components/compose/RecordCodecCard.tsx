@@ -304,7 +304,7 @@ export function RecordCodecCard() {
                 </select>
                 <a
                   className="button small"
-                  href={`../packs/#${encodeURIComponent(state.merkleManifestDomain)}`}
+                  href={`../packs/inspector/#${encodeURIComponent(state.merkleManifestDomain)}`}
                 >
                   Inspect pack →
                 </a>

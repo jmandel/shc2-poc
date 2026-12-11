@@ -1373,7 +1373,7 @@ document.body.dataset.ready = "1";
               Read Authoring MKV1 packs
             </a>{" "}
             <a className="button" href="../../packs/">
-              Inspect live packs in Pack Explorer
+              Packs and their pieces
             </a>{" "}
             <a className="button" href="../../profiles/">
               Browse all 14 closed profile suites

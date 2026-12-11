@@ -13,6 +13,7 @@ export const PAGE_NAMES = {
   viewer: "Viewer",
   codecs: "Packs",
   packs: "Packs",
+  inspector: "Pack inspector",
   import: "Import a calendar",
   lab: "Squeeze lab",
   explain: "How a card is packed",
@@ -71,6 +72,7 @@ export const RETIRED: { pattern: RegExp; use: string }[] = [
   { pattern: /Fit a FHIR Bundle to a QR code/i, use: "(removed)" },
   { pattern: /Domain model/i, use: TERMS.modelDesign },
   { pattern: /Layer[- ]?0/i, use: "bleeding yes/no" },
+  { pattern: /Pack Explorer|Artifact Inspector/i, use: PAGE_NAMES.inspector },
   { pattern: /(?<!Version )\b(?:[1-9]|[1-3]\d|40)-[LMQH]\b/, use: "Version N-L" },
 ];
 

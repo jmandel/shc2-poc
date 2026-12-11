@@ -12,6 +12,7 @@ import { REPO, renderStaticPageHtml } from "../../components/SiteLayout.tsx";
 import { enhanceCodeBlocks } from "../../site/highlight.ts";
 import { PAGE_NAMES, qrVersionText, TERMS } from "../../site/shared/terms.ts";
 import { CLINICAL_CODEC_GROUPS, domainCodecRank } from "../../site/shared/codec-groups.ts";
+import { ownPieceBytes, PackAnatomy, PackContentsSection } from "./PackParts.tsx";
 import { capacity } from "../../site/shared/qrfit.ts";
 import { CHECK_BYTES } from "../../../src/card.ts";
 import { toLinkText } from "../../../src/transport.ts";
@@ -139,14 +140,10 @@ export function CodecTabs({
     tabs.push(
       { id: "tools", label: "Tools", href: `${base}#tools` },
       { id: "profiles", label: "Profiles", href: `${base}profiles/` },
-      { id: "pieces", label: "Pieces & Verify", href: `${base}../../packs/#${name}` },
       { id: "notes", label: "Notes", href: `${base}notes/` },
     );
   } else if (hasClosedProfiles) {
-    tabs.push(
-      { id: "profiles", label: "Profiles", href: `${base}profiles/` },
-      { id: "pieces", label: "Pieces & Verify", href: `${base}../../packs/#${name}` },
-    );
+    tabs.push({ id: "profiles", label: "Profiles", href: `${base}profiles/` });
   }
   return (
     <nav className="codec-tabs" aria-label={`${name} sections`}>
@@ -452,7 +449,7 @@ function Tier1BaselineCard({ item }: { item: UnifiedCodecItem }) {
     <article className={`tier1-card${isFg ? " is-universal" : ""}`} id={item.idAttr}>
       <div className="tier1-card-top">
         <h3>
-          <a href={item.isUniversal ? "../spec/fhir-codec/" : `${item.name}/`}>{item.title}</a>
+          <a href={isFg ? "../spec/fhir-codec/" : `../codecs/${item.name}/`}>{item.title}</a>
         </h3>
         <span className={`addr-badge ${isFg ? "addr-uni" : "addr-hash"}`}>
           {item.addressBadgeText}
@@ -484,18 +481,24 @@ function Tier1BaselineCard({ item }: { item: UnifiedCodecItem }) {
           </a>
         )}
         <span className="tile-links">
-          <a className="tile-hub" href={`${item.name}/`}>
-            Overview
-          </a>
-          {" · "}
-          <a className="tile-hub" href={`${item.name}/format/`}>
-            Format
-          </a>
-          {item.wasmHref && (
+          {isFg ? (
             <>
+              <a className="tile-hub" href="../spec/fhir-codec/">
+                Spec
+              </a>
               {" · "}
-              <a className="tile-hub" href={item.wasmHref} download={`${item.name}.wasm`}>
-                WASM
+              <a className="tile-hub" href="inspector/">
+                {PAGE_NAMES.inspector}
+              </a>
+            </>
+          ) : (
+            <>
+              <a className="tile-hub" href={`../codecs/${item.name}/`}>
+                Overview
+              </a>
+              {" · "}
+              <a className="tile-hub" href={`../codecs/${item.name}/format/`}>
+                Format
               </a>
             </>
           )}
@@ -516,16 +519,18 @@ function DomainDensityTile({ item, scale }: { item: UnifiedCodecItem; scale: Sha
   const spanLeft = Math.min(cardPct, fhirPct);
   const spanWidth = Math.max(0.5, Math.abs(fhirPct - cardPct));
   const zone = qrZoneFor(cardBytes, scale);
-  const chipText =
-    item.featuredQrL != null ? `${zone.label} · ${qrVersionText(item.featuredQrL, "L")}` : zone.label;
+  const chipText = item.featuredQrL != null ? `${zone.label} · V${item.featuredQrL}` : zone.label;
+  const packPageHref = `../codecs/${item.name}/`;
 
   return (
     <article className="qr-tile" id={item.idAttr}>
       <div className="qr-tile-top">
         <h3>
-          <a href={`${item.name}/`}>{item.title}</a>
+          <a href={packPageHref}>{item.title}</a>
         </h3>
-        <span className="addr-badge addr-hash">{item.addressBadgeText}</span>
+        <span className="addr-badge addr-hash" title="Pack-specific pieces, on top of the shared ones">
+          {ownPieceBytes(item.name) != null ? `${formatTransferKiB(ownPieceBytes(item.name)!)} own` : "Pack"}
+        </span>
       </div>
       <p className="qr-tile-sub">
         <code>{item.name}</code> · {item.featuredDetail}
@@ -535,8 +540,8 @@ function DomainDensityTile({ item, scale }: { item: UnifiedCodecItem; scale: Sha
           <b>{num.format(ratio)}×</b> smaller
         </span>
         <span className="qr-ver-group">
-          <span className="mono metric-flow">
-            {fmtSize(fhirBytes)} → <b>{num.format(cardBytes)} B</b>
+          <span className="mono metric-flow" title={`${num.format(cardBytes)} B compressed card`}>
+            {fmtSize(fhirBytes)} → <b>{item.featuredQrL != null ? `V${item.featuredQrL} QR` : fmtSize(cardBytes)}</b>
           </span>
           <span className={`zone-chip ${zone.cls}`}>{chipText}</span>
         </span>
@@ -584,21 +589,13 @@ function DomainDensityTile({ item, scale }: { item: UnifiedCodecItem; scale: Sha
           Open in Viewer →
         </a>
         <span className="tile-links">
-          <a className="tile-hub" href={`${item.name}/`}>
-            Overview
+          <a className="tile-hub" href={packPageHref}>
+            Pack page
           </a>
           {" · "}
-          <a className="tile-hub" href={`${item.name}/format/`}>
-            Format
+          <a className="tile-hub" href={`${packPageHref}profiles/`}>
+            Profiles
           </a>
-          {item.wasmHref && (
-            <>
-              {" · "}
-              <a className="tile-hub" href={item.wasmHref} download={`${item.name}.wasm`}>
-                WASM
-              </a>
-            </>
-          )}
         </span>
       </div>
     </article>
@@ -607,10 +604,11 @@ function DomainDensityTile({ item, scale }: { item: UnifiedCodecItem; scale: Sha
 
 function CodecComparisonRow({ item }: { item: UnifiedCodecItem }) {
   const showProfiles = item.name === "cycle-log" || hasFshProfiles(item.name);
+  const pageHref = item.isUniversal ? "../spec/fhir-codec/" : `../codecs/${item.name}/`;
   return (
     <tr>
       <th scope="row">
-        <a href={`${item.name}/`}>
+        <a href={pageHref}>
           <code>{item.name}</code>
         </a>
         <span className="note" style={{ display: "block", fontWeight: 400 }}>
@@ -637,18 +635,28 @@ function CodecComparisonRow({ item }: { item: UnifiedCodecItem }) {
         {item.maxRatio != null ? `${num.format(item.maxRatio)}×` : "—"}
       </td>
       <td data-label="Docs">
-        <a href={`${item.name}/format/`}>Format</a> · <a href={`${item.name}/mapping/`}>Mapping</a>
-        {showProfiles && (
+        {item.name === "raw" ? (
           <>
-            {" "}
-            · <a href={`${item.name}/profiles/`}>Profiles</a>
+            <a href="../codecs/raw/format/">Format</a> · <a href="../codecs/raw/mapping/">Mapping</a>
+          </>
+        ) : item.isUniversal ? (
+          <a href="../spec/fhir-codec/">SPEC.md</a>
+        ) : (
+          <>
+            <a href={`../codecs/${item.name}/mapping/`}>Mapping</a>
+            {showProfiles && (
+              <>
+                {" "}
+                · <a href={`../codecs/${item.name}/profiles/`}>Profiles</a>
+              </>
+            )}
           </>
         )}
       </td>
-      <td data-label="Pack">
+      <td data-label="Artifacts">
         {item.sha256 ? (
-          <a href={item.isUniversal ? "../packs/" : `../packs/#${item.name}`}>
-            Verified pack →
+          <a href={item.isUniversal ? "inspector/" : `inspector/#${item.name}`}>
+            Inspect pieces →
           </a>
         ) : (
           "—"
@@ -657,6 +665,9 @@ function CodecComparisonRow({ item }: { item: UnifiedCodecItem }) {
     </tr>
   );
 }
+
+/** Links from before the inspector moved went to packs/#<pack or hash>; send those on to the inspector. */
+const OLD_PACK_LINK_SCRIPT = `(function(){var h=location.hash.slice(1);if(h&&!document.getElementById(h)&&/^[a-z0-9-]+$/.test(h))location.replace("inspector/#"+h);})();`;
 
 const CODECS_FILTER_SCRIPT = `(function(){var bar=document.querySelector("[data-codec-filter-bar]");if(!bar)return;var btns=bar.querySelectorAll("[data-cat-filter]");var groups=document.querySelectorAll("[data-codec-group]");btns.forEach(function(btn){btn.addEventListener("click",function(e){var cat=btn.getAttribute("data-cat-filter");if(!cat||!groups.length)return;e.preventDefault();btns.forEach(function(b){var on=b===btn;b.classList.toggle("is-active",on);b.setAttribute("aria-pressed",on?"true":"false");});groups.forEach(function(g){g.hidden=cat!=="all"&&g.getAttribute("data-codec-group")!==cat;});});});})();`;
 
@@ -764,7 +775,7 @@ export function codecsDirectoryPage(opts: {
         ? `../view/${toLinkText(fgFeaturedSigned.cardRaw, "#")}`
         : fgFeatured
           ? `../view/${fgFeatured.linkHash}`
-          : `${isUniversal ? "../packs/" : `${c.name}/`}`,
+          : `${isUniversal ? "../codecs/fhir-generic/" : `../codecs/${c.name}/`}`,
     };
   });
 
@@ -862,47 +873,32 @@ export function codecsDirectoryPage(opts: {
   const domainCount = domainItems.length;
 
   return renderStaticPageHtml({
-    title: `${PAGE_NAMES.codecs}: SMART Health Cards Lab`,
+    title: "Packs: SMART Health Cards Lab",
     description:
-      "Directory of the unified Merkle v1 engine (fhir id 2), built-in raw (id 1), and 14 clinical domains backed by permissionless read-only Packs.",
-    current: "codecs",
+      "Clinical Packs for the shared FHIR Codec (fhir id 2): sample records, FHIR R4 profiles, benchmarks, and SHA-256 verification.",
+    current: "packs",
     root: "../",
     mainClass: "docpage",
-    bodyEndScript: CODECS_FILTER_SCRIPT,
+    bodyEndScript: OLD_PACK_LINK_SCRIPT + CODECS_FILTER_SCRIPT,
     children: (
       <>
         <div className="pagehead">
-          <p className="eyebrow">Clinical Domains</p>
-          <h1>{PAGE_NAMES.codecs}</h1>
+          <p className="eyebrow">SMART Health Cards Lab · Packs</p>
+          <h1>Packs</h1>
           <p className="lede">
-            Every clinical card on this site opens with <b>one shared FHIR Codec</b> — no separate program per medical
-            specialty. Each domain below combines FHIR profiles, sample records, and a small, read-only{" "}
-            <a href="../packs/">Pack</a> (shared vocabularies and profile rules) so rich clinical records fit into a
-            single scannable QR code.
+            A Pack is the reference data that lets one shared FHIR Codec squeeze a kind of clinical record into a
+            QR code: code lists, typical values, and the rules of its FHIR profiles. A card carries only the
+            record and the hash of its Pack; the reader supplies the rest.
           </p>
         </div>
         {"\n"}
-        <section id="directory">
-          <div className="tier-head">
-            <div className="tier-head-left">
-              <h2>Codecs ({published.length})</h2>
-              <span className="tier-kicker">
-                Raw Bytes (ID 1) and the shared FHIR Codec (ID 2) — zero custom code per domain
-              </span>
-            </div>
-          </div>
-          <div className="card-grid card-grid-2">
-            {registeredItems.map((item) => (
-              <Tier1BaselineCard key={item.name} item={item} />
-            ))}
-          </div>
-        </section>
+        <PackAnatomy />
         {"\n"}
         <section id="hash-addressed">
           <div className="tier-head">
             <div className="tier-head-left">
-              <h2>Clinical Domains ({domainCount})</h2>
-              <span className="tier-kicker">Sample records, FHIR profiles, QR-size trimming, and read-only Packs</span>
+              <h2>Clinical Packs ({domainCount})</h2>
+              <span className="tier-kicker">Each Pack page lists its pieces, sample cards, FHIR profiles and QR sizes</span>
             </div>
             <div
               className="cat-pills"
@@ -968,8 +964,24 @@ export function codecsDirectoryPage(opts: {
           )}
         </section>
         {"\n"}
+        <section id="directory">
+          <div className="tier-head">
+            <div className="tier-head-left">
+              <h2>Shared Codecs ({published.length})</h2>
+              <span className="tier-kicker">
+                Raw Bytes (ID 1) and the shared FHIR Codec (ID 2) — zero custom code per Pack
+              </span>
+            </div>
+          </div>
+          <div className="card-grid card-grid-2">
+            {registeredItems.map((item) => (
+              <Tier1BaselineCard key={item.name} item={item} />
+            ))}
+          </div>
+        </section>
+        {"\n"}
         <section id="compare">
-          <h2>All {allItems.length} codecs compared</h2>
+          <h2>All {allItems.length} codecs &amp; Packs compared</h2>
           <div
             className="tablewrap stacks"
             tabIndex={0}
@@ -1015,19 +1027,16 @@ export function codecsDirectoryPage(opts: {
             </p>
             <p className="actions">
               <a className="button primary" href="../build/codec/">
-                Publish a Pack
+                Author a Pack
               </a>{" "}
-              <a className="button" href="../packs/">
-                Pack Explorer
+              <a className="button" href="inspector/">
+                {PAGE_NAMES.inspector}
               </a>{" "}
               <a className="button" href="../profiles/">
-                Closed FHIR profiles
+                FHIR R4 Profiles
               </a>{" "}
-              <a className="button" href="../spec/codec-abi/">
-                Read WASM Engine ABI
-              </a>{" "}
-              <a className="button" href="../learn/codecs/">
-                Engine &amp; Packs
+              <a className="button" href="../spec/fhir-codec/">
+                FHIR Codec Spec
               </a>
             </p>
           </div>
@@ -1233,9 +1242,6 @@ export async function extensionCodecHubPage(opts: {
   const bestQrL = qrLs.length ? Math.min(...qrLs) : null;
   const worstQrL = qrLs.length ? Math.max(...qrLs) : null;
 
-  const memPages = manifest?.declaredMaxMemoryPages;
-  const memLabel =
-    memPages != null ? `${memPages} pages (${Math.round((memPages * 64) / 1024)} MiB)` : "bounded";
   const merkleSizes = getMerkleRuntimeSizes();
   const merkleEntry = merkleSizes.manifestsByDomain.get(ext.name);
   const overlayBytes = merkleEntry?.overlayBytes || ext.wasmBytes;
@@ -1275,13 +1281,12 @@ export async function extensionCodecHubPage(opts: {
           <p className="lede">{ext.summary}</p>
           <div className="kpi-strip">
             <div className="kpi-tile">
-              <span className="k">Pack overlay</span>
+              <span className="k">Own pieces</span>
               <span className="v" title={`${num.format(overlayBytes)} bytes compressed MKV1`}>
                 {formatTransferKiB(overlayBytes)}
               </span>
               <span className="d">
-                compressed MKV1 · shared {decoderBrotliLabel} brotli{" "}
-                <a href={`../../packs/#${ext.name}`}>decoder</a>
+                manifest and <a href="#contents">Pack-specific pieces</a>
               </span>
             </div>
             <div className="kpi-tile">
@@ -1315,8 +1320,8 @@ export async function extensionCodecHubPage(opts: {
             <a className="button" href={`../../compose/?codec=${ext.name}`}>
               Open in Compose
             </a>{" "}
-            <a className="button" href={`../../packs/#${ext.name}`}>
-              Inspect Pack Pieces
+            <a className="button" href="#contents">
+              What&apos;s in this Pack
             </a>{" "}
             <a className="button" href="mapping/">
               FHIR mapping
@@ -1341,14 +1346,6 @@ export async function extensionCodecHubPage(opts: {
           </p>
           <dl className="facts">
             <div>
-              <dt>Pack overlay</dt>
-              <dd>
-                <strong>{formatTransferKiB(overlayBytes)}</strong> compressed <code>MKV1</code>{" "}
-                overlay ({num.format(overlayBytes)} B) ·{" "}
-                <a href={`../../packs/#${ext.name}`}>Inspect pack in Explorer →</a>
-              </dd>
-            </div>
-            <div>
               <dt>Shared runtime</dt>
               <dd>
                 Runs on the single shared <strong>{decoderBrotliLabel}</strong> brotli{" "}
@@ -1357,22 +1354,6 @@ export async function extensionCodecHubPage(opts: {
                 </a>{" "}
                 (zero per-domain WASM; Compose uses <strong>{encoderBrotliLabel}</strong> brotli{" "}
                 <code>shc2-merkle-encode.wasm</code>)
-              </dd>
-            </div>
-            <div>
-              <dt>Integrity</dt>
-              <dd>
-                Verified immutable <code>MKV1</code> manifest ·{" "}
-                <details style={{ display: "inline" }}>
-                  <summary style={{ cursor: "pointer", display: "inline" }}>Technical hashes</summary>
-                  <div style={{ marginTop: "0.35rem" }}>
-                    <code>{packSha256}</code> (
-                    <a href={packHref} download={`${ext.name}.mkv1.bin`}>
-                      download manifest .bin
-                    </a>
-                    ) · max memory {memLabel}
-                  </div>
-                </details>
               </dd>
             </div>
             <div>
@@ -1405,6 +1386,8 @@ export async function extensionCodecHubPage(opts: {
           </dl>
           <CodecBudgetDetails name={ext.name} steps={budgetSteps} />
         </div>
+
+        <PackContentsSection name={ext.name} root="../../" />
 
         <section id="samples">
           <h2>Sample records &amp; benchmarks ({ext.samples.length})</h2>
@@ -1484,30 +1467,6 @@ export async function extensionCodecHubPage(opts: {
           </div>
         </section>
 
-        <section id="overview">
-          <h2>How this Pack works</h2>
-          <div className="prose">
-            <p>
-              <code>{ext.name}</code> does not ship its own WebAssembly binary or custom wire format. Cards use the
-              single shared <a href="../../spec/fhir-codec/">FHIR Codec</a> (<code>fhir</code>, ID 2) paired with this
-              Pack&apos;s SHA-256-verified read-only pieces (Vocabularies, Priors, Tables, and Profile rules).
-            </p>
-            <p className="actions">
-              <a className="button primary" href={`../../packs/#${ext.name}`}>
-                Inspect &amp; verify Pack pieces →
-              </a>{" "}
-              <a className="button" href="profiles/">
-                FHIR R4 Profiles
-              </a>{" "}
-              <a className="button" href="mapping/">
-                FHIR Mapping
-              </a>{" "}
-              <a className="button" href="../../spec/fhir-codec/">
-                FHIR Codec Wire Spec
-              </a>
-            </p>
-          </div>
-        </section>
       </>
     ),
   });
@@ -1795,8 +1754,8 @@ export async function fhirGenericHubPage(opts: {
             <a className="button" href="../../compose/?codec=fhir-generic">
               Open in Compose
             </a>{" "}
-            <a className="button" href="../../packs/#a0-baseline">
-              Inspect Base Pack
+            <a className="button" href="#contents">
+              What&apos;s in the Base Pack
             </a>{" "}
             <a className="button" href="../../spec/fhir-codec/">
               FHIR Codec Spec
@@ -1838,7 +1797,7 @@ export async function fhirGenericHubPage(opts: {
               <dd>
                 <strong>{decoderBrotliLabel}</strong> brotli decoder (<code>shc2-merkle-decode.wasm</code>) ·{" "}
                 <strong>{encoderBrotliLabel}</strong> brotli encoder (<code>shc2-merkle-encode.wasm</code>) ·{" "}
-                <a href="../../packs/">Inspect MKV1 packs →</a>
+                <a href="../../packs/">All Packs →</a>
               </dd>
             </div>
             <div>
@@ -1897,6 +1856,8 @@ export async function fhirGenericHubPage(opts: {
           </dl>
           <CodecBudgetDetails name="fhir-generic" steps={budgetSteps} />
         </div>
+
+        <PackContentsSection name="fhir-generic" root="../../" />
 
         <section id="benchmarks">
           <h2>Showcase benchmarks &amp; sample records ({samples.length})</h2>
@@ -2372,13 +2333,12 @@ export async function cycleLogHubPage(opts: {
           <p className="lede">{codec.summary}</p>
           <div className="kpi-strip">
             <div className="kpi-tile">
-              <span className="k">Pack overlay</span>
+              <span className="k">Own pieces</span>
               <span className="v" title={`${num.format(overlayBytes)} bytes compressed MKV1`}>
                 {formatTransferKiB(overlayBytes)}
               </span>
               <span className="d">
-                compressed MKV1 · shared {decoderBrotliLabel} brotli{" "}
-                <a href="../../packs/#cycle-log">decoder</a>
+                manifest and <a href="#contents">Pack-specific pieces</a>
               </span>
             </div>
             <div className="kpi-tile">
@@ -2417,8 +2377,8 @@ export async function cycleLogHubPage(opts: {
             <a className="button" href="import/">
               {PAGE_NAMES.import}
             </a>{" "}
-            <a className="button" href="../../packs/#cycle-log">
-              Inspect Pack Pieces
+            <a className="button" href="#contents">
+              What&apos;s in this Pack
             </a>{" "}
             <a className="button" href="mapping/">
               FHIR mapping
@@ -2446,14 +2406,6 @@ export async function cycleLogHubPage(opts: {
           </p>
           <dl className="facts">
             <div>
-              <dt>Pack overlay</dt>
-              <dd>
-                <strong>{formatTransferKiB(overlayBytes)}</strong> compressed <code>MKV1</code>{" "}
-                overlay ({num.format(overlayBytes)} B) ·{" "}
-                <a href="../../packs/#cycle-log">Inspect pack in Explorer →</a>
-              </dd>
-            </div>
-            <div>
               <dt>Shared runtime</dt>
               <dd>
                 Runs on the single shared <strong>{decoderBrotliLabel}</strong> brotli{" "}
@@ -2462,22 +2414,6 @@ export async function cycleLogHubPage(opts: {
                 </a>{" "}
                 (zero per-domain WASM; Compose uses <strong>{encoderBrotliLabel}</strong> brotli{" "}
                 <code>shc2-merkle-encode.wasm</code>)
-              </dd>
-            </div>
-            <div>
-              <dt>Integrity</dt>
-              <dd>
-                Verified immutable <code>MKV1</code> manifest ·{" "}
-                <details style={{ display: "inline" }}>
-                  <summary style={{ cursor: "pointer", display: "inline" }}>Technical hashes</summary>
-                  <div style={{ marginTop: "0.35rem" }}>
-                    <code>{packSha256}</code> (
-                    <a href={packHref} download="cycle-log.mkv1.bin">
-                      download manifest .bin
-                    </a>
-                    )
-                  </div>
-                </details>
               </dd>
             </div>
             <div>
@@ -2516,6 +2452,8 @@ export async function cycleLogHubPage(opts: {
           </dl>
           <CodecBudgetDetails name="cycle-log" steps={budgetSteps} />
         </div>
+
+        <PackContentsSection name="cycle-log" root="../../" />
 
         <section id="tools">
           <h2>Interactive tools</h2>

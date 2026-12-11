@@ -2073,3 +2073,35 @@ table.items td { overflow-wrap: break-word; }
   padding-left: 0.6rem;
   margin-left: -0.6rem;
 }
+
+/* Packs page: card → Pack manifest → pieces, left to right; stacked on narrow screens. */
+.pack-flow {
+  list-style: none;
+  margin: var(--space-4) 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.75rem;
+}
+.pack-flow > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.pack-flow > li + li::before {
+  content: "→";
+  position: absolute;
+  left: -1.4rem;
+  top: 1rem;
+  color: var(--fg-3);
+}
+.pack-flow-k { font-weight: 600; }
+.pack-flow-bytes { align-self: flex-start; }
+@media (max-width: 760px) {
+  .pack-flow { grid-template-columns: 1fr; gap: 1.5rem; }
+  .pack-flow > li + li::before { content: "↓"; left: 1.1rem; top: -1.45rem; }
+}

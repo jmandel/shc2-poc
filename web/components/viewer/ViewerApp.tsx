@@ -336,19 +336,23 @@ function LegacyUpgradeBanner({ upgrade }: { upgrade: LegacyUpgradeInfo }) {
 
 function MerkleTelemetryBar({ telemetry }: { telemetry: MerkleDecodeTelemetry }) {
   const [open, setOpen] = useState(false);
-  const hashHref = telemetry.manifestHash
-    ? `../packs/#${telemetry.manifestHash}`
-    : "../packs/";
   const rawLabel = telemetry.manifestId ?? "Base";
-  const packLabel = rawLabel.replace(/-v\d+$/i, "");
+  const packSlug = rawLabel.replace(/-v\d+$/i, "");
+  const isBase = !telemetry.manifestId || packSlug === "a0-baseline" || packSlug === "shc2-a0-baseline";
+  const packPageHref = isBase
+    ? "../packs/"
+    : `../codecs/${packSlug === "ips-eu" ? "ips-full" : packSlug}/`;
+  const inspectorHref = telemetry.manifestHash
+    ? `../packs/inspector/#${telemetry.manifestHash}`
+    : "../packs/inspector/";
   const decodeMs = Math.max(1, Math.round(telemetry.milliseconds));
   return (
     <section className="merkle-tele-bar" aria-label="FHIR Codec decode details">
       <div className="merkle-tele-main">
         <span>
           Decoded locally with{" "}
-          <a className="merkle-manifest-link" href={hashHref}>
-            {packLabel} Pack
+          <a className="merkle-manifest-link" href={packPageHref}>
+            {isBase ? "Base Pack" : `${packSlug} Pack`}
           </a>
         </span>
         <span className="merkle-tele-sep" aria-hidden="true">·</span>
@@ -373,14 +377,22 @@ function MerkleTelemetryBar({ telemetry }: { telemetry: MerkleDecodeTelemetry })
       {open && (
         <div className="merkle-tele-drawer">
           <span>
-            {telemetry.objectCount} {telemetry.objectCount === 1 ? "piece" : "pieces"} SHA-256 verified (
-            {telemetry.cacheHits} cached)
+            {isBase || !telemetry.manifestHash ? (
+              <>This card names the Base Pack with a single <code>0x00</code> byte in its header.</>
+            ) : (
+              <>
+                This card names its Pack in its header by the SHA-256 of the Pack manifest,{" "}
+                <code>{telemetry.manifestHash}</code>.
+              </>
+            )}
           </span>
-          {telemetry.manifestHash && (
-            <span>
-              Pack SHA-256: <code>{telemetry.manifestHash}</code>
-            </span>
-          )}
+          <span>
+            The manifest lists {telemetry.objectCount} {telemetry.objectCount === 1 ? "piece" : "pieces"}; each was
+            checked against its SHA-256 ({telemetry.cacheHits} already cached).{" "}
+            <a className="merkle-manifest-link" href={isBase ? inspectorHref : `${packPageHref}#contents`}>
+              What&apos;s in this Pack →
+            </a>
+          </span>
         </div>
       )}
     </section>

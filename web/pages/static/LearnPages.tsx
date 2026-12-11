@@ -1763,7 +1763,7 @@ export async function learnPages(opts: {
           </div>
           <p className="actions">
             <a className="button primary" href="../../packs/">
-              Open Pack Explorer
+              Packs and their pieces
             </a>{" "}
             <a className="button" href="../../codecs/">
               Clinical Domain Directory

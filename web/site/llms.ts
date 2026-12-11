@@ -346,7 +346,7 @@ export function buildLlms(opts: {
   - Size: **~275 KiB Brotli** (\`940,423 B\` raw, superset adding \`shc2_encode\` & \`shc2_prepare\`)
   - SHA-256: \`${merkleEncoderSha256}\`
 - **Content-Addressed \`MKV1\` Knowledge Packs:**
-  - Pack Explorer UI: ${SITE}packs/ · Machine-readable catalog: ${SITE}packs/catalog.json
+  - Packs directory: ${SITE}packs/ · Pack inspector: ${SITE}packs/inspector/ · Machine-readable catalog: ${SITE}packs/catalog.json
   - Immutable object endpoints: \`${SITE}.well-known/shc2-packs/<sha256>.bin\` and \`${SITE}packs/<sha256>.bin\`
   - Universal Base Pack manifest: \`${a0BaselineHash}\` (shared 8.1 MB atomic CodeSystem base + 345 KiB public-lexicon \`TextModelObj\`)
   - Interactive browser Compose tool: ${SITE}compose/
@@ -365,7 +365,7 @@ export function buildLlms(opts: {
   const llms = `# SMART Health Cards Lab (\`lab.smarthealth.cards\`)
 
 > Offline, server-free sharing of clinical FHIR records in a single phone-scannable QR code using **Merkle v1**: **one fixed \`~226 KiB\` Brotli lossless WASM decoder** (\`shc2-merkle\`, registry id \`${fgId}\`, Uniform Dremel + single-coder PPMD, zero Brotli on cards) parameterized by **permissionless SHA-256-addressed pure-data \`MKV1\` knowledge packs** — zero arbitrary per-card or per-domain WASM execution:
-> - **Registered engines (\`raw\` id \`1\`, \`shc2-merkle\` id \`${fgId}\` / \`${fgHex}\`):** Built-in \`raw\` (\`0x01\`, 0 B WASM raw-bytes pass-through) and \`shc2-merkle\` (\`${fgHex}\`, \`226 KiB\` Brotli decoder / \`275 KiB\` Brotli encoder), compressing *any* FHIR **R4 / R4B / R5 / R6** Bundle + optional embedded SMART Health Link losslessly out of the box via its A0 universal baseline (\`manifestHash: null\`) or with tiny domain \`MKV1\` overlays. Try it live in [Compose](${SITE}compose/) or inspect every pack in [Pack Explorer](${SITE}packs/).
+> - **Registered engines (\`raw\` id \`1\`, \`shc2-merkle\` id \`${fgId}\` / \`${fgHex}\`):** Built-in \`raw\` (\`0x01\`, 0 B WASM raw-bytes pass-through) and \`shc2-merkle\` (\`${fgHex}\`, \`226 KiB\` Brotli decoder / \`275 KiB\` Brotli encoder), compressing *any* FHIR **R4 / R4B / R5 / R6** Bundle + optional embedded SMART Health Link losslessly out of the box via its A0 universal baseline (\`manifestHash: null\`) or with tiny domain \`MKV1\` overlays. Try it live in [Compose](${SITE}compose/) or inspect every pack in the [Pack inspector](${SITE}packs/inspector/).
 > - **${domainCount} permissionless pure-data \`MKV1\` clinical Packs (\`${SITE}packs/<sha256>.bin\` & \`/.well-known/shc2-packs/<sha256>.bin\`):** ${allDomainNamesSentence} — sharing an \`8.1 MB\` deduplicated atomic CodeSystem base + \`345 KiB\` public-lexicon \`TextModelObj\` while adding only **~128 KiB of combined overlays** across all ${domainCount} domains (e.g., \`cycle-log\`, measured at ${clMinCard.toLocaleString("en-US")}–${clMaxCard.toLocaleString("en-US")} B cards expanding to ${fmtBytes(clMinFhir)}–${fmtBytes(clMaxFhir)} of FHIR R4 JSON across ${cycleSamples.length} sample records).
 
 **Full bundled specification & authoring guides (for large-context agents):** ${SITE}llms-full.txt
@@ -567,7 +567,7 @@ ${buildHashAddressedSection({
 - [Learn Hub](${SITE}learn/): Card anatomy (${SITE}learn/anatomy/), trust & verification (${SITE}learn/trust/), engine & Packs (${SITE}learn/codecs/).
 - [Build Hub](${SITE}build/): Read a card (${SITE}build/read/), make a card (${SITE}build/make/), issue signed cards (${SITE}build/issue/), publish a Pack (${SITE}build/codec/).
 - [Pack & Visualization Authoring Guides](${SITE}build/codec/): Authoring MKV1 packs (${SITE}spec/fhir-codec/extending/ · \`spec/fhir-codec/EXTENDING.md\`), Pack playbook (${SITE}build/codec/making-a-codec/ · \`docs/making-a-codec.md\`), TypeScript schema & \`model.d.ts\` guide (${SITE}build/codec/schema-guide/ · \`docs/model-dts-guide.md\`), FHIR-native visualization guide (${SITE}build/codec/visualization-guide/ · \`docs/visualization-guide.md\`).
-- [Tools](${SITE}view/): Universal Viewer (${SITE}view/), Card Composer (${SITE}compose/), Manifest & Pack Explorer (${SITE}packs/), QR Scan Test (${SITE}scan-test/).
+- [Tools](${SITE}view/): Universal Viewer (${SITE}view/), Card Composer (${SITE}compose/), Pack inspector (${SITE}packs/inspector/), QR Scan Test (${SITE}scan-test/).
 - [Domains Directory](${SITE}codecs/): Shared codecs (\`raw\` id 1, \`shc2-merkle\` id 2) and all ${domainCount} clinical domains with uniform Overview / Model / Format / FHIR Mapping / Examples hubs.
 - [Closed FHIR Profiles](${SITE}profiles/): Closed FHIR R4 profile suites for ${totalProfileSuites} clinical domains (${profileSuiteNamesMd}), plus canonical \`StructureDefinition/\` and \`ValueSet/\` JSON endpoints.
 - [Evidence & Benchmarks](${SITE}evidence/): Dated research notes, 14-domain Merkle v1 benchmarks vs. FHIR JSON and raw DEFLATE, WASM sandbox audit, and generated sitemap.

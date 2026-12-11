@@ -1,0 +1,273 @@
+/**
+ * PackParts.tsx — static sections that explain what a Pack is made of and how a card finds it.
+ *
+ * `PackAnatomy` sits on the Packs page; `PackContentsSection` sits on each Pack's page. Both read
+ * the build's pack catalog (web/generated/packs/catalog.json), so every size and count is live.
+ */
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { REPO_ROOT } from "../../../tools/codec-catalog.ts";
+import { PAGE_NAMES } from "../../site/shared/terms.ts";
+import { PIECE_KINDS, pieceKindName } from "../../site/shared/pack-pieces.ts";
+
+interface CatalogChild {
+  sha256: string;
+  kind: string;
+  wireBytes: number;
+  id: string;
+  isSharedBase: boolean;
+  sharedCount: number;
+}
+
+interface CatalogObject {
+  sharedBy: string[];
+}
+
+interface CatalogManifest {
+  domain: string;
+  id: string;
+  title: string;
+  sha256: string;
+  manifestWireBytes: number;
+  overlayBytes: number;
+  children: CatalogChild[];
+}
+
+interface Catalog {
+  a0BaselineHash: string;
+  summary: { domainManifestCount: number; sharedBaseBytes: number };
+  manifests: CatalogManifest[];
+  objects: Record<string, CatalogObject>;
+}
+
+let cached: Catalog | null = null;
+
+function packCatalog(): Catalog {
+  cached ??= JSON.parse(readFileSync(join(REPO_ROOT, "web/generated/packs/catalog.json"), "utf8")) as Catalog;
+  return cached;
+}
+
+/** The catalog domain a Pack page shows: fhir-generic cards decode with the Base Pack. */
+const catalogDomain = (name: string): string => (name === "fhir-generic" ? "a0-baseline" : name);
+
+export function packManifest(name: string): CatalogManifest | undefined {
+  return packCatalog().manifests.find((m) => m.domain === catalogDomain(name));
+}
+
+const num = new Intl.NumberFormat("en-US");
+
+function size(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${num.format(bytes)} B`;
+}
+
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+
+/** Pack-specific bytes of one Pack: its manifest plus the pieces no other Pack's base shares. */
+export function ownPieceBytes(name: string): number | null {
+  const m = packManifest(name);
+  return m ? m.overlayBytes : null;
+}
+
+/** Packs page: what a card carries, what a Pack is, and what each kind of piece does. */
+export function PackAnatomy() {
+  const cat = packCatalog();
+  const domains = cat.manifests.filter((m) => m.domain !== "a0-baseline");
+  const ips = domains.find((m) => m.domain === "ips-full") ?? domains[0]!;
+  const packCount = cat.summary.domainManifestCount;
+  const overlays = domains.map((m) => m.overlayBytes);
+  const manifestSizes = domains.map((m) => m.manifestWireBytes);
+
+  // Per kind: how many distinct pieces exist, how many are shared base pieces, total bytes.
+  const pieces = new Map<string, CatalogChild>();
+  for (const m of cat.manifests) for (const c of m.children) pieces.set(c.sha256, c);
+  const byKind = (kind: string) => [...pieces.values()].filter((c) => c.kind === kind);
+
+  return (
+    <section id="anatomy">
+      <h2>How a card uses a Pack</h2>
+      <ol className="pack-flow">
+        <li>
+          <span className="pack-flow-k">Card</span>
+          <code className="pack-flow-bytes">
+            SH2 · <b>{ips.sha256.slice(0, 8)}…</b> · compressed record
+          </code>
+          <span className="note">
+            The compressed record starts with a 36-byte header: 4 bytes of framing and the 32-byte SHA-256 of a
+            Pack manifest. Everything after it is the record.
+          </span>
+        </li>
+        <li>
+          <span className="pack-flow-k">Pack manifest</span>
+          <code className="pack-flow-bytes">
+            {ips.id} · {num.format(ips.manifestWireBytes)} B
+          </code>
+          <span className="note">
+            A short list of piece hashes (the Packs here have {num.format(Math.min(...manifestSizes))}–
+            {num.format(Math.max(...manifestSizes))} B manifests). The hash in the card pins exactly these pieces, so
+            the card decodes the same way forever.
+          </span>
+        </li>
+        <li>
+          <span className="pack-flow-k">Pieces</span>
+          <code className="pack-flow-bytes">
+            shared {size(cat.summary.sharedBaseBytes)} + own {size(Math.min(...overlays))}–{size(Math.max(...overlays))}
+          </code>
+          <span className="note">
+            Shared pieces (FHIR schema, text model, terminologies) are fetched once and reused by all {packCount}{" "}
+            Packs. Each Pack adds a few small pieces of its own.
+          </span>
+        </li>
+      </ol>
+      <p className="prose">
+        A reader fetches the manifest and any piece it does not already hold — from the issuer&apos;s{" "}
+        <code>/.well-known/shc2-packs/</code> or any mirror — checks each against its SHA-256, and decodes with
+        the one shared FHIR Codec. After that, every card made with that Pack decodes offline. Cards for records
+        that fit no Pack use the <a href="inspector/#a0-baseline">Base Pack</a> (FHIR schema, text model and two
+        small vocabularies), named by a single <code>0x00</code> byte instead of a hash.
+      </p>
+
+      <h3>What goes into a Pack</h3>
+      <div className="tablewrap stacks" tabIndex={0} role="region" aria-label="Kinds of Pack piece">
+        <table>
+          <thead>
+            <tr>
+              <th>Piece</th>
+              <th>What it does</th>
+              <th className="n">On this site</th>
+            </tr>
+          </thead>
+          <tbody>
+            {PIECE_KINDS.map((k) => {
+              const list = byKind(k.kind);
+              const shared = list.filter((c) => c.isSharedBase).length;
+              const own = list.length - shared;
+              return (
+                <tr key={k.kind}>
+                  <th scope="row">
+                    {k.name}
+                    <span className="note" style={{ display: "block", fontWeight: 400 }}>
+                      <code>{k.kind}</code>
+                    </span>
+                  </th>
+                  <td>{k.does}</td>
+                  <td className="n">
+                    {shared > 0 && `${shared} shared`}
+                    {shared > 0 && own > 0 && <br />}
+                    {own > 0 && `${own} Pack-specific`}
+                    <span className="note" style={{ display: "block" }}>
+                      {size(sum(list.map((c) => c.wireBytes)))}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="note">
+        Every clinical Pack here has the same shape: the shared schema, text model and the terminologies it needs,
+        plus one vocabulary, prior, table and set of profile rules of its own. The{" "}
+        <a href="inspector/">{PAGE_NAMES.inspector}</a> lists every piece with its hash and lets you check it.
+      </p>
+    </section>
+  );
+}
+
+/** Who else uses a piece: by name when it is a handful of Packs, by count when it is most of them. */
+function UsedBy({ piece, self, packCount }: { piece: CatalogChild; self: string; packCount: number }) {
+  if (piece.sharedCount >= packCount) return <>all {packCount} Packs</>;
+  const others = (packCatalog().objects[piece.sha256]?.sharedBy ?? []).filter((d) => d !== self);
+  if (others.length === 0) return <>this Pack only</>;
+  if (others.length > 3) return <>{piece.sharedCount} Packs</>;
+  return (
+    <>
+      this Pack and{" "}
+      {others.map((d, i) => (
+        <span key={d}>
+          {i > 0 && (i === others.length - 1 ? " and " : ", ")}
+          <code>{d}</code>
+        </span>
+      ))}
+    </>
+  );
+}
+
+/** One Pack's page: the pieces its manifest lists, own pieces first. `root` reaches the site root. */
+export function PackContentsSection({ name, root }: { name: string; root: string }) {
+  const m = packManifest(name);
+  if (!m) return null;
+  const isBase = m.domain === "a0-baseline";
+  const packCount = packCatalog().summary.domainManifestCount;
+  const own = m.children.filter((c) => !c.isSharedBase);
+  const shared = m.children.filter((c) => c.isSharedBase);
+  const ownBytes = sum(own.map((c) => c.wireBytes));
+  const sharedBytes = sum(shared.map((c) => c.wireBytes));
+  const rows = [...own, ...shared];
+  const inspectorHref = `${root}packs/inspector/#${m.domain}`;
+
+  return (
+    <section id="contents">
+      <h2>What&apos;s in this Pack</h2>
+      <p className="prose">
+        {isBase ? (
+          <>
+            Cards made with the Base Pack carry a single <code>0x00</code> byte where other cards carry a Pack
+            hash. Readers know the Base Pack&apos;s manifest (<code>{m.sha256.slice(0, 12)}…</code>,{" "}
+            {num.format(m.manifestWireBytes)} B) in advance; it lists {m.children.length} pieces, all of them shared
+            with the clinical Packs ({size(sharedBytes)}).
+          </>
+        ) : (
+          <>
+            Every sample card on this page names this Pack in its header by the SHA-256 of its manifest,{" "}
+            <code>{m.sha256.slice(0, 12)}…</code>. To decode one, a reader loads that{" "}
+            {num.format(m.manifestWireBytes)} B manifest and the {m.children.length} pieces it lists, checking each
+            by SHA-256. {own.length} {own.length === 1 ? "piece" : "pieces"} ({size(ownBytes)}) belong to this Pack;
+            the other {shared.length} ({size(sharedBytes)}) are shared with other Packs and download once.
+          </>
+        )}
+      </p>
+      <div className="tablewrap" tabIndex={0} role="region" aria-label={`Pieces of the ${m.id} Pack`}>
+        <table>
+          <thead>
+            <tr>
+              <th>Piece</th>
+              <th>Kind</th>
+              <th className="n">Size</th>
+              <th>Used by</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((c) => (
+              <tr key={c.sha256}>
+                <th scope="row">
+                  <a href={`${root}packs/${c.sha256}.bin`} download={`${c.id}-${c.sha256.slice(0, 8)}.mkv1.bin`}>
+                    <code>{c.id}</code>
+                  </a>
+                </th>
+                <td>{pieceKindName(c.kind)}</td>
+                <td className="n">{size(c.wireBytes)}</td>
+                <td>
+                  <UsedBy piece={c} self={m.domain} packCount={packCount} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="actions">
+        <a className="button" href={inspectorHref}>
+          Open in the {PAGE_NAMES.inspector}
+        </a>{" "}
+        <a className="button" href={`${root}packs/${m.sha256}.bin`} download={`${m.id}.mkv1.bin`}>
+          Download manifest
+        </a>{" "}
+        <a className="button" href={`${root}packs/#anatomy`}>
+          How Packs work
+        </a>
+      </p>
+    </section>
+  );
+}

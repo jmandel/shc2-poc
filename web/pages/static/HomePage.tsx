@@ -1495,7 +1495,7 @@ export async function homePage(opts?: {
                   Compose
                 </a>{" "}
                 <a className="button small" href="packs/">
-                  Pack Explorer
+                  Packs
                 </a>{" "}
                 <a className="button small" href="scan-test/">
                   Scan test
