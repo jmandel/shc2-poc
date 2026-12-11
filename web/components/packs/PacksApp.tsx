@@ -373,17 +373,17 @@ export function PacksApp() {
                 </div>
               </div>
               <div className="packs-kpi">
-                <p className="packs-kpi-label">Shared Vocabularies</p>
+                <p className="packs-kpi-label">Shared Base Pieces</p>
                 <div className="packs-kpi-value">{fmtBytesDecimal(catalog.summary.sharedBaseBytes)}</div>
                 <div className="packs-kpi-sub">
-                  Reused across all Packs (<strong>{catalog.summary.dedupFactor}×</strong> dedup)
+                  FHIR schema, medical vocabularies &amp; text model — fetched on demand and reused (<strong>{catalog.summary.dedupFactor}×</strong> dedup)
                 </div>
               </div>
               <div className="packs-kpi is-highlight">
-                <p className="packs-kpi-label">All {catalog.summary.domainManifestCount} Clinical Packs</p>
+                <p className="packs-kpi-label">Per-Specialty Additions</p>
                 <div className="packs-kpi-value">{fmtBytes(catalog.summary.combinedOverlayBytes)}</div>
                 <div className="packs-kpi-sub">
-                  Combined size (~{(catalog.summary.combinedOverlayBytes / catalog.summary.domainManifestCount / 1024).toFixed(1)} KiB avg per Pack)
+                  Incremental rules &amp; priors across {catalog.summary.domainManifestCount} Packs (~{(catalog.summary.combinedOverlayBytes / catalog.summary.domainManifestCount / 1024).toFixed(1)} KiB avg, paired with shared pieces)
                 </div>
               </div>
             </section>
@@ -527,11 +527,11 @@ export function PacksApp() {
 
                     <div className="packs-stat-row">
                       <div className="packs-stat-box">
-                        <span>Pack Delta</span>
+                        <span>Specialty Pieces</span>
                         <strong>{fmtBytes(selectedManifest.overlayBytes)}</strong>
                       </div>
                       <div className="packs-stat-box">
-                        <span>Shared Base Refs</span>
+                        <span>Referenced Shared Pieces</span>
                         <strong>{fmtBytesDecimal(selectedManifest.sharedReferencedBytes)}</strong>
                       </div>
                       <div className="packs-stat-box">

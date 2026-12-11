@@ -995,10 +995,91 @@ export async function homePage(opts?: {
   const heroMeas = measurements?.codecs["cycle-log"]?.samples.find((s) => s.name === HERO);
   const heroMsLabel = heroMeas?.decodeMs ? ` (${Math.max(1, Math.round(heroMeas.decodeMs))} ms)` : "";
 
+  interface HeroSlide {
+    id: string;
+    label: string;
+    cardBytes: number;
+    bundleBytes: number;
+    entries: number;
+    ratio: number;
+    msLabel: string;
+    viewHref: string;
+    qr: ReturnType<typeof toViewerQr>;
+  }
+
+  const extByName = new Map(extensions.map((e) => [e.name, e]));
+  const makeExtSlide = (codecName: string, sampleName: string, label: string): HeroSlide | null => {
+    const ext = extByName.get(codecName);
+    const s = ext?.samples.find((x) => x.name === sampleName) ?? ext?.samples[0];
+    if (!s) return null;
+    const slideQr = toViewerQr(s.cardRaw, { ecLevel: "L", maxVersion: 40 });
+    const m = measurements ? getMeasuredSamples(measurements, codecName).find((x) => x.name === s.name) : undefined;
+    const ms = m && "decodeMs" in m && m.decodeMs ? ` (${Math.max(1, Math.round(m.decodeMs))} ms)` : "";
+    return {
+      id: `${codecName}/${s.name}`,
+      label,
+      cardBytes: s.cardBytes,
+      bundleBytes: s.bundleBytes,
+      entries: s.entries,
+      ratio: Math.round(s.bundleBytes / s.cardBytes),
+      msLabel: ms,
+      viewHref: `view/${toLinkText(s.cardRaw, "#")}`,
+      qr: slideQr,
+    };
+  };
+
+  const cycleSlide: HeroSlide = {
+    id: `cycle-log/${hero.name}`,
+    label: "1-Year Menstrual Cycle Log",
+    cardBytes: hero.cardBytes,
+    bundleBytes: hero.bundleBytes,
+    entries: hero.entries,
+    ratio,
+    msLabel: heroMsLabel,
+    viewHref: viewLink,
+    qr,
+  };
+
+  const heroSlides: HeroSlide[] = [
+    makeExtSlide("ips-full", "us-polypharmacy-ips", "Emergency IPS Summary"),
+    cycleSlide,
+    makeExtSlide("ecg-strip", "afib", "10-Second ECG Rhythm Strip"),
+    makeExtSlide("cgm-agp", "libre-14d", "14-Day CGM Glucose Trace"),
+    makeExtSlide("dental-chart", "stage3-periodontitis", "32-Tooth Dental & Perio Chart"),
+    makeExtSlide("pgx-cpic", "high-risk-multi", "14-Gene PGx Panel (CPIC)"),
+  ].filter((x): x is HeroSlide => x !== null);
+  const firstSlide = heroSlides[0] ?? cycleSlide;
+
+  const heroCarouselScript = `(function(){
+    var root=document.querySelector('[data-hero-carousel]');if(!root)return;
+    var slides=Array.prototype.slice.call(root.querySelectorAll('[data-hero-slide]'));
+    var dots=Array.prototype.slice.call(root.querySelectorAll('[data-hero-dot]'));
+    var countEl=root.querySelector('[data-hero-count]');
+    var openEl=root.querySelector('[data-hero-open]');
+    var prev=root.querySelector('[data-hero-prev]');
+    var next=root.querySelector('[data-hero-next]');
+    if(slides.length<2)return;
+    var idx=0;
+    function show(n){
+      idx=(n+slides.length)%slides.length;
+      for(var i=0;i<slides.length;i++){slides[i].hidden=(i!==idx);}
+      for(var j=0;j<dots.length;j++){dots[j].setAttribute('aria-selected',j===idx?'true':'false');}
+      if(countEl)countEl.textContent=(idx+1)+' / '+slides.length;
+      if(openEl){var href=slides[idx].getAttribute('data-view-href');if(href)openEl.setAttribute('href',href);}
+    }
+    if(prev)prev.addEventListener('click',function(){show(idx-1);});
+    if(next)next.addEventListener('click',function(){show(idx+1);});
+    dots.forEach(function(d,i){d.addEventListener('click',function(){show(i);});});
+    root.addEventListener('keydown',function(e){
+      if(e.key==='ArrowLeft'){e.preventDefault();show(idx-1);}
+      else if(e.key==='ArrowRight'){e.preventDefault();show(idx+1);}
+    });
+  })();`;
+
   const html = renderStaticPageHtml({
     title: "SMART Health Cards Lab: portable WebAssembly codecs for clinical QR cards",
     description:
-      "SMART Health Cards Lab (lab.smarthealth.cards): scan a single QR code to get a complete, standard FHIR Bundle offline via sandboxed WebAssembly codecs, with optional issuer signatures and linked EHR records.",
+      "SMART Health Cards Lab (lab.smarthealth.cards): scan a single QR code to get a complete, standard FHIR Bundle offline via one shared FHIR Codec and read-only Packs, with optional issuer signatures and linked EHR records.",
     current: "home",
     root: "",
     headExtra: <script dangerouslySetInnerHTML={{ __html: rootRedirectScript }} />,
@@ -1012,11 +1093,11 @@ export async function homePage(opts?: {
             <h1>Rich clinical records in one scannable QR code</h1>
             <p className="lede">
               Scan a single QR code to decode a complete, standard HL7 FHIR Bundle offline — 10× to{" "}
-              {num.format(maxRatioAcrossCodecs)}× smaller than JSON via sandboxed WebAssembly codecs, with optional
-              post-quantum signatures and encrypted SMART Health Links.
+              {num.format(maxRatioAcrossCodecs)}× smaller than JSON via one shared FHIR Codec and read-only Packs, with
+              optional post-quantum signatures and encrypted SMART Health Links.
             </p>
             <p className="actions">
-              <a className="button primary" href={viewLink}>
+              <a className="button primary" href={firstSlide.viewHref}>
                 Inspect Live Sample Card →
               </a>{" "}
               <a className="cta-secondary" href="compose/">
@@ -1030,43 +1111,102 @@ export async function homePage(opts?: {
               Experimental R&amp;D workbench · Synthetic clinical data only · Not a published SMART specification
             </p>
           </div>
-          <div className="hero-panel">
-            <div className="hero-panel-head">
-              <span>Live Scannable Card · 1-Year Menstrual Cycle Log</span>
-              <span className="ready-pill">
-                <i className="ready-dot" aria-hidden="true" />
-                Phone-Screen Ready · {qrVersionText(qr.version, qr.ecLevel)}
-              </span>
-            </div>
-            <figure className="hero-qr qr-pedestal">
-              <div className="qr qr-pedestal-card">
-                <a className="qr-link" href={viewLink} aria-label={`Open this sample card in Viewer — ${heroAlt}`}>
-                  <QrSvg qr={qr} border={4} ariaHidden />
-                </a>
+          <div className="hero-panel" data-hero-carousel="" tabIndex={0} aria-label="Live scannable card showcase">
+            {heroSlides.map((slide, idx) => (
+              <div
+                key={slide.id}
+                className="hero-slide"
+                data-hero-slide=""
+                data-view-href={slide.viewHref}
+                hidden={idx !== 0}
+              >
+                <div className="hero-panel-head">
+                  <div className="hero-carousel-title">
+                    <span>Live Scannable Card · {slide.label}</span>
+                    <div className="hero-carousel-title-row">
+                      <span className="ready-pill">
+                        <i className="ready-dot" aria-hidden="true" />
+                        Phone-Screen Ready · {qrVersionText(slide.qr.version, slide.qr.ecLevel)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <figure className="hero-qr qr-pedestal">
+                  <div className="qr qr-pedestal-card">
+                    <a
+                      className="qr-link"
+                      href={slide.viewHref}
+                      aria-label={`Open ${slide.label} sample card in Viewer`}
+                    >
+                      <QrSvg qr={slide.qr} border={4} ariaHidden />
+                    </a>
+                  </div>
+                </figure>
+                <ol className="hero-xform" aria-label="Card transformation stages">
+                  <li>
+                    <span>
+                      <b>{num.format(slide.cardBytes)} B</b> QR Card
+                    </span>
+                  </li>
+                  <li>
+                    <span className="xf-arr" aria-hidden="true">
+                      →
+                    </span>
+                    <span>FHIR Codec{slide.msLabel}</span>
+                  </li>
+                  <li>
+                    <span className="xf-arr" aria-hidden="true">
+                      →
+                    </span>
+                    <span>
+                      <b>{fmtSize(slide.bundleBytes)}</b> FHIR R4 · {num.format(slide.entries)} resources ·{" "}
+                      <b>{num.format(slide.ratio)}×</b>
+                    </span>
+                  </li>
+                </ol>
               </div>
-            </figure>
-            <ol className="hero-xform" aria-label="Card transformation stages">
-              <li>
-                <span>
-                  <b>{num.format(hero.cardBytes)} B</b> QR Card
+            ))}
+            <div className="hero-carousel-foot">
+              <div className="hero-carousel-nav">
+                <button
+                  type="button"
+                  className="hero-carousel-btn"
+                  data-hero-prev=""
+                  aria-label="Previous sample card"
+                >
+                  ←
+                </button>
+                <span className="hero-carousel-count" data-hero-count="">
+                  1 / {heroSlides.length}
                 </span>
-              </li>
-              <li>
-                <span className="xf-arr" aria-hidden="true">
+                <button
+                  type="button"
+                  className="hero-carousel-btn"
+                  data-hero-next=""
+                  aria-label="Next sample card"
+                >
                   →
-                </span>
-                <span>Sandboxed WASM{heroMsLabel}</span>
-              </li>
-              <li>
-                <span className="xf-arr" aria-hidden="true">
-                  →
-                </span>
-                <span>
-                  <b>{fmtSize(hero.bundleBytes)}</b> FHIR R4 · {num.format(hero.entries)} resources ·{" "}
-                  <b>{num.format(ratio)}×</b>
-                </span>
-              </li>
-            </ol>
+                </button>
+              </div>
+              <div className="hero-carousel-dots" role="tablist" aria-label="Sample cards">
+                {heroSlides.map((slide, idx) => (
+                  <button
+                    key={slide.id}
+                    type="button"
+                    role="tab"
+                    className="hero-carousel-dot"
+                    data-hero-dot=""
+                    aria-selected={idx === 0 ? "true" : "false"}
+                    aria-label={slide.label}
+                    title={slide.label}
+                  />
+                ))}
+              </div>
+              <a className="hero-carousel-open" data-hero-open="" href={firstSlide.viewHref}>
+                Open in Viewer →
+              </a>
+            </div>
+            <script dangerouslySetInnerHTML={{ __html: heroCarouselScript }} />
           </div>
         </div>
 
@@ -1076,8 +1216,9 @@ export async function homePage(opts?: {
             Standard DEFLATE compression hits a wall on rich clinical records — an emergency IPS summary, advance
             directive, full year of daily health logs, 14-day CGM glucose trace, or 10-second ECG strip simply will not
             fit in a QR code. This lab pairs <b>one shared FHIR Codec</b> (226 KiB compressed, downloaded once) with
-            tiny, read-only <b>Packs</b> for {domainCodecs} clinical domains (128 KiB combined across all domains; try
-            the <a href="scan-test/">scan test</a> on your own phone).
+            read-only <b>Packs</b> for {domainCodecs} clinical specialties — small specialty additions (~8.5 KiB avg)
+            layered on shared medical vocabularies fetched on demand (try the{" "}
+            <a href="scan-test/">scan test</a> on your own phone).
           </p>
           <ScaleLegendBar scale={sharedScale} />
           <div className="qr-grid">
