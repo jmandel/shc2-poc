@@ -60,13 +60,13 @@ export const MENU_BUILD_LINKS: { label: string; href: string }[] = [
   { label: "Read a card", href: "build/read/" },
   { label: "Make a card", href: "build/make/" },
   { label: "Issue signed cards", href: "build/issue/" },
-  { label: "Publish a data pack", href: "build/codec/" },
+  { label: "Publish a pack", href: "build/codec/" },
 ];
 
 export const MENU_SPEC_LINKS: { label: string; href: string }[] = [
   { label: "All specifications", href: "spec/" },
-  { label: "Merkle v1 wire & MKV1", href: "spec/merkle-v1/" },
-  { label: "Authoring MKV1 packs", href: "spec/merkle-v1/extending/" },
+  { label: "FHIR Codec & Packs", href: "spec/fhir-codec/" },
+  { label: "Authoring Packs", href: "spec/fhir-codec/extending/" },
   { label: "Overview", href: "spec/overview/" },
   { label: "Transport", href: "spec/transport/" },
   { label: "Card framing", href: "spec/card/" },
@@ -82,7 +82,7 @@ export const MENU_SPEC_LINKS: { label: string; href: string }[] = [
 export const MENU_TOOL_LINKS: { page: SitePage; label: string; href: string }[] = [
   { page: "viewer", label: PAGE_NAMES.viewer, href: "view/" },
   { page: "compose", label: "Compose", href: "compose/" },
-  { page: "packs", label: "Manifest & Pack Explorer", href: "packs/" },
+  { page: "packs", label: "Pack Explorer", href: "packs/" },
   { page: "scan", label: PAGE_NAMES.scan, href: "scan-test/" },
 ];
 
@@ -96,8 +96,8 @@ export const MENU_AGENT_LINKS: { label: string; href: string }[] = [
 
 /** Platform-level specification links for footer and external references. */
 export const DOC_LINKS: { label: string; href: string }[] = [
-  { label: "Merkle v1 engine & MKV1 packs", href: "spec/merkle-v1/" },
-  { label: "Authoring MKV1 packs", href: "spec/merkle-v1/extending/" },
+  { label: "FHIR Codec & Packs", href: "spec/fhir-codec/" },
+  { label: "Authoring Packs", href: "spec/fhir-codec/extending/" },
   { label: "Specification overview", href: "spec/overview/" },
   { label: "Transport (QR & link text)", href: "spec/transport/" },
   { label: "Card framing & check", href: "spec/card/" },
@@ -186,7 +186,7 @@ ${col("Build & Tools", [
     { label: "Compose", href: "compose/" },
     { label: PAGE_NAMES.scan, href: "scan-test/" },
     { label: "Make a card", href: "build/make/" },
-    { label: "Publish a data pack", href: "build/codec/" },
+    { label: "Publish a pack", href: "build/codec/" },
   ])}
 ${col("Specification", [{ label: "All specifications", href: "spec/" }, ...DOC_LINKS])}
 ${col("Project", [
@@ -199,7 +199,7 @@ ${col("Project", [
     { label: "Fonts and licenses", href: "evidence/#fonts" },
   ])}
 </div>
-<div class="foot-fine"><p>SMART Health Cards Lab (<code>lab.smarthealth.cards</code>) — experimental R&amp;D workbench for unified Merkle v1 WebAssembly QR compression, content-addressed MKV1 data packs, linked records, and post-quantum signatures. Not a published SMART specification; all records are synthetic.</p><p>MIT</p></div>
+<div class="foot-fine"><p>SMART Health Cards Lab (<code>lab.smarthealth.cards</code>) — experimental R&amp;D workbench for FHIR Codec QR compression, content-addressed Packs, linked records, and post-quantum signatures. Not a published SMART specification; all records are synthetic.</p><p>MIT</p></div>
 </div>
 </footer>`;
 }

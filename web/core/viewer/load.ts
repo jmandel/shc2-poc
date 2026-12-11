@@ -597,14 +597,14 @@ export async function decodeInnerCard(
   const cardBytes = opts.cardBytes;
   const hasAuth = opts.hasAuth;
 
-  // Unified Merkle v1 card (`codec.id === 3` or `"SH2"` magic): single fixed decoder WASM + MKV1 packs!
+  // FHIR Codec card (`codec.id === 2` with `"SH2"` magic): single fixed decoder WASM + Packs!
   if (isMerkleCard(card)) {
     let header;
     try {
       header = parseMerkleCardHeader(card.input);
     } catch (e) {
       throw new CardError(
-        `Merkle-v1 card header is malformed: ${(e as Error).message}`,
+        `FHIR Codec card header is malformed: ${(e as Error).message}`,
         undefined,
         false,
       );
@@ -615,7 +615,7 @@ export async function decodeInnerCard(
         ? `alias ${header.manifestAlias}`
         : header.manifestPrefix16
           ? `${header.manifestPrefix16.slice(0, 12)}…`
-          : "A0 baseline";
+          : "Base Pack";
 
     const fetcher = getViewerMerkleFetcher(opts.hasCustomFetch ? opts.fetchFn : undefined);
     fetcher.resetTelemetry();
@@ -628,7 +628,7 @@ export async function decodeInnerCard(
         (header.manifestAlias !== null && m.alias === header.manifestAlias) ||
         (header.manifestPrefix16 && m.sha256.startsWith(header.manifestPrefix16)),
     );
-    const displayCodecName = matchedManifest?.domain ?? "shc2-merkle";
+    const displayCodecName = matchedManifest?.domain ?? "fhir";
 
     let maxPercent = hasAuth ? 10 : 5;
     const monotonicPct = (raw: number): number => {
@@ -810,7 +810,7 @@ export async function decodeInnerCard(
       return {
         run,
         codecId: MERKLE_CODEC_ID,
-        codecName: manifestDomain ?? res.manifest?.id ?? "shc2-merkle",
+        codecName: manifestDomain ?? res.manifest?.id ?? "fhir",
         codecSha256: resolvedManifestHash ?? "",
         merkle: {
           manifestHash: resolvedManifestHash,
@@ -828,7 +828,7 @@ export async function decodeInnerCard(
       };
     } catch (e) {
       throw new CardError(
-        `Merkle-v1 decode failed (${shortHash}): ${(e as Error).message}`,
+        `FHIR Codec decode failed (${shortHash}): ${(e as Error).message}`,
         undefined,
         false,
       );

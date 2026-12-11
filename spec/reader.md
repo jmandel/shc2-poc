@@ -2,7 +2,7 @@
 
 Standing: Normative
 
-This specification defines what a conformant reader MUST check, in what order, how it resolves unified `shc2-merkle` (`id: 2`) packs and legacy cards, what it MUST refuse outright, and how it MUST label and present decoded records and derived clinical data. Reference implementation: [`web/core/viewer/load.ts`](../web/core/viewer/load.ts), [`src/merkle-worker.ts`](../src/merkle-worker.ts), [`src/merkle-store.ts`](../src/merkle-store.ts), and [`web/components/viewer/ViewerApp.tsx`](../web/components/viewer/ViewerApp.tsx).
+This specification defines what a conformant reader MUST check, in what order, how it resolves unified `fhir` (`id: 2`) packs and legacy cards, what it MUST refuse outright, and how it MUST label and present decoded records and derived clinical data. Reference implementation: [`web/core/viewer/load.ts`](../web/core/viewer/load.ts), [`src/merkle-worker.ts`](../src/merkle-worker.ts), [`src/merkle-store.ts`](../src/merkle-store.ts), and [`web/components/viewer/ViewerApp.tsx`](../web/components/viewer/ViewerApp.tsx).
 
 ## 1. Fixed check order
 
@@ -16,11 +16,11 @@ For every card (scanned QR text, pasted link text, or decrypted `application/shc
    - **Unsigned card:** record neutral unsigned state.
    - **Hash-listed card (`0x80 0x00 0x01`):** compute salted digest, fetch issuer bucket and JWKS, enforce `allowedBucketAlgs` (yielding caution state `unsupported-alg` if unsupported or disallowed), and verify the post-quantum bucket signature, required claims, expiry, revocation, and membership ([`spec/auth.md`](auth.md#25-verification--revocation-rules)).
    - **Signed card (`0x80 0x00 0x02`):** resolve issuer key by strict `key_ref` kind, enforce `allowedAlgs` / `allowedLinkedAlgs`, verify inline signature over `sig_input`, and — for linked records — verify `bind_kind === 0x01` and `binds_sha256 === SHA-256(scanned_card_body)` ([`spec/auth.md`](auth.md#3-signed-cards-0x80-0x00-0x02), [`spec/linked-records.md`](linked-records.md#4-card-binding-binds_sha256)).
-4. **Decoder resolution & `MKV1` pure-data pack hydration:**
+4. **Decoder resolution & `MKV1` pure-Pack hydration:**
    - **Built-in `raw` (`id: 1`):** decode directly in host code with zero WASM.
-   - **Unified `shc2-merkle` (`id: 2`, primary architecture):**
+   - **Unified `fhir` (`id: 2`, primary architecture):**
      1. Preload/reuse the single fixed, SHA-256-pinned, statically audited `shc2-merkle-decode.wasm` (`~226 KiB` Brotli) inside a persistent isolated Web Worker ([`src/merkle-worker.ts`](../src/merkle-worker.ts), [`spec/codec-abi.md`](codec-abi.md)).
-     2. Parse the `SH2` card header (`parseMerkleCardHeader`) to determine the manifest SHA-256 (32-byte full hash, 16-byte prefix, 1-byte registered alias, or A0 baseline).
+     2. Parse the `SH2` card header (`parseMerkleCardHeader`) to determine the manifest SHA-256 (32-byte full hash, 16-byte prefix, 1-byte registered alias, or Base Pack).
      3. Resolve the flat `ManifestObj` and fetch only missing child `MKV1` objects in parallel via `MerkleObjectFetcher` ([`src/merkle-store.ts`](../src/merkle-store.ts)), querying `<iss>/.well-known/shc2-packs/<sha256>.bin` first (when the card carries an issuer) and falling back to configured mirrors (`/packs/<sha256>.bin`), streaming download/hydration progress to the UI.
      4. Verify `SHA-256(fetched_bytes) === expected_hash` in WebCrypto before loading each object into the Worker via `shc2_put_object` (which re-verifies SHA-256 inside WASM). Reject immediately on any digest mismatch or invalid `MKV1` header.
    - **Retired legacy v0 demo QRs (`0x00 || sha256` or retired `id: 2`):** The reference reader recognizes retired printed/archived legacy v0 demo QRs strictly via an exact `SHA-256(card_bytes)` lookup shim ([`web/core/viewer/aliases.ts`](../web/core/viewer/aliases.ts)) without downloading or executing arbitrary per-card legacy WASM. If a deployment explicitly enables custom hash-addressed `CODEC-ABI v0.2` modules, it MUST verify the 32-byte digest and run full static audit + isolated Worker execution ([`spec/registry.md`](registry.md), [`spec/codec-abi.md`](codec-abi.md#8-sandbox-execution--static-audit)).

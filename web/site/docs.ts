@@ -46,22 +46,22 @@ const ALL_CODEC_NAMES: readonly string[] = [
 
 export function docList(): Doc[] {
   const docs: Doc[] = [
-    /* ---- 11 Normative Specifications (spec/merkle-v1/*.md & spec/*.md -> spec/<slug>/) ---- */
+    /* ---- 11 Normative Specifications (spec/fhir-codec/*.md & spec/*.md -> spec/<slug>/) ---- */
     {
-      src: "spec/merkle-v1/SPEC.md",
-      out: "spec/merkle-v1/",
-      label: "Merkle v1 engine & MKV1 packs",
+      src: "spec/fhir-codec/SPEC.md",
+      out: "spec/fhir-codec/",
+      label: "FHIR Codec & Packs",
       group: "spec",
       standing: "Normative",
-      line: "Unified shc2-merkle (id 3) lossless FHIR engine, SH2 single-stream Dremel + PPMD wire format, canonical MKV1 object store, and declarative views.",
+      line: "Shared lossless FHIR codec (id 2), columnar + PPMD wire format, content-addressed Packs, and declarative profile rules.",
     },
     {
-      src: "spec/merkle-v1/EXTENDING.md",
-      out: "spec/merkle-v1/extending/",
-      label: "Authoring MKV1 packs",
+      src: "spec/fhir-codec/EXTENDING.md",
+      out: "spec/fhir-codec/extending/",
+      label: "Authoring Packs",
       group: "spec",
       standing: "Normative",
-      line: "Permissionless pure-data domain & regional MKV1 pack authoring: atomic per-CodeSystem vocabs, append-only version deltas, priors, tables, and declarative views.",
+      line: "Permissionless authoring of read-only Packs: shared Vocabularies, versioned deltas, Priors, Tables, and Profile rules.",
     },
     {
       src: "spec/overview.md",
@@ -93,7 +93,7 @@ export function docList(): Doc[] {
       label: "WASM Engine ABI",
       group: "spec",
       standing: "Normative",
-      line: "Merkle v1 WASM Engine ABI (shc2-merkle-decode.wasm / -encode.wasm exports, status codes, zero-import static audit) plus card contents contract and legacy CODEC-ABI appendix.",
+      line: "FHIR Codec WASM Engine ABI (shc2-merkle-decode.wasm / -encode.wasm exports, status codes, zero-import static audit) plus card contents contract.",
     },
     {
       src: "spec/registry.md",
@@ -101,7 +101,7 @@ export function docList(): Doc[] {
       label: "Registry & pack addressing",
       group: "spec",
       standing: "Normative",
-      line: "registry.json schema for built-in raw (id 1) and unified shc2-merkle (id 3) with mandatory SHA-256 pins, 15 shipped MKV1 domain manifests, and hash-addressed lookup.",
+      line: "registry.json schema for built-in raw (id 1) and FHIR Codec (fhir, id 2) with mandatory SHA-256 pins, 15 shipped Packs, and hash-addressed lookup.",
     },
     {
       src: "spec/codec-kit.md",
@@ -109,7 +109,7 @@ export function docList(): Doc[] {
       label: "Pack Authoring & Inputs",
       group: "spec",
       standing: "Normative",
-      line: "Shared shc2-merkle engine crate, assets/merkle-inputs/, atomic MKV1 pack objects (VocabObj, PriorObj, TableObj, ViewObj, TextModelObj), build_packs, prepare(), and budget thinning.",
+      line: "Shared FHIR Codec engine crate, assets/merkle-inputs/, content-addressed Pack pieces (Vocabularies, Priors, Tables, Profile rules, Text model), build_packs, prepare(), and budget thinning.",
     },
     {
       src: "spec/auth.md",
@@ -157,10 +157,10 @@ export function docList(): Doc[] {
     {
       src: "docs/making-a-codec.md",
       out: "build/codec/making-a-codec/",
-      label: "Authoring a new MKV1 domain pack",
+      label: "Authoring a new Pack",
       group: "build",
       standing: "Guide",
-      line: "End-to-end playbook for evaluating A0 baseline size, defining closed FHIR R4 profiles, building pure-data MKV1 pack overlays (zero WASM), and verifying against repository gates.",
+      line: "End-to-end playbook for evaluating Base Pack size, defining closed FHIR R4 profiles, building read-only Packs (zero custom WASM), and verifying against repository gates.",
     },
     {
       src: "docs/model-dts-guide.md",

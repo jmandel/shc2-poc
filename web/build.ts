@@ -189,7 +189,7 @@ for (const codec of registry.codecs) {
   });
 }
 const rawPublished = published.find((c) => c.name === "raw")!;
-const merklePublished = published.find((c) => c.name === "shc2-merkle") ?? published.find((c) => c.name === "fhir-generic")!;
+const merklePublished = published.find((c) => c.name === "fhir" || c.name === "shc2-merkle") ?? published.find((c) => c.name === "fhir-generic")!;
 const fhirGenericPublished = {
   ...merklePublished,
   name: "fhir-generic",
@@ -386,23 +386,23 @@ for (const r of rendered) write(`${r.doc.out}index.html`, renderDocPageHtml(r));
   const domainNames = [cycleLogPublished.name, ...extensions.map((e) => e.name)];
   const codecRows = [
     {
-      name: "shc2-merkle",
+      name: "raw",
+      addressing: `Registered (${rawPublished.id})`,
+    },
+    {
+      name: "fhir",
       addressing: `Registered (${MERKLE_CODEC_ID})`,
-      hubHref: "merkle-v1/",
-      formatHref: "merkle-v1/",
+      hubHref: "fhir-codec/",
+      formatHref: "fhir-codec/",
       formatLabel: "SPEC.md",
-      mappingHref: "merkle-v1/extending/",
+      mappingHref: "fhir-codec/extending/",
       mappingLabel: "EXTENDING.md",
       modelHref: "../packs/catalog.json",
       modelLabel: "catalog.json",
     },
     {
-      name: "raw",
-      addressing: `Registered (${rawPublished.id})`,
-    },
-    {
       name: "fhir-generic",
-      addressing: "Universal A0 baseline (MKV1)",
+      addressing: "Base Pack",
     },
     ...domainNames.map((name) => ({
       name,

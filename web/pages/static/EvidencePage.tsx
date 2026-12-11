@@ -943,7 +943,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
 
   const measurements = loadMeasurements();
   const baselineOrder = (name: string): number =>
-    name === "shc2-merkle" || name === "fhir-generic" ? 0 : name === "raw" ? 1 : 2;
+    name === "fhir" || name === "shc2-merkle" || name === "fhir-generic" ? 0 : name === "raw" ? 1 : 2;
   const orderedPublishedNames = [...published]
     .sort((a, b) => baselineOrder(a.name) - baselineOrder(b.name) || a.id - b.id)
     .map((c) => c.name);
@@ -1024,7 +1024,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   );
 
   for (const name of allCodecNames) {
-    if (name === "shc2-merkle") {
+    if (name === "fhir" || name === "shc2-merkle") {
       const decRel = regJson.merkle?.decoderModule ?? "web/generated/wasm/shc2-merkle-decode.wasm";
       const decAbs = join(REPO_ROOT, decRel);
       const decWasm = existsSync(decAbs) ? new Uint8Array(readFileSync(decAbs)) : new Uint8Array(0);
@@ -1645,16 +1645,16 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
         </section>
 
         <section id="merkle-v1">
-          <h2>Merkle v1: 14-domain compression &amp; latency</h2>
+          <h2>FHIR Codec: 14-domain compression &amp; latency</h2>
           <p className="prose">
-            <code>shc2-merkle</code> uses{" "}
-            <strong>one fixed domain-agnostic decoder ({merkleDecoderBrotliLabel} Brotli)</strong> plus
-            immutable, content-addressed <code>MKV1</code> data packs. Across all{" "}
-            {merkleData.domains.length} clinical domains ({merkleData.bundlesVerified} verified corpus bundles,{" "}
-            {merkleData.crossDomainChecks} cross-domain checks), shared atomic CodeSystems total{" "}
-            <strong>{merkleSharedMb} MB</strong> once, while all domain overlays combined add only{" "}
-            <strong>{merkleOverlayKb} KiB</strong>.{" "}
-            <a href="../packs/">Inspect every manifest &amp; atomic pack →</a>
+            The shared <code>fhir</code> codec uses{" "}
+            <strong>one fixed decoder ({merkleDecoderBrotliLabel} Brotli)</strong> plus immutable,
+            content-addressed <strong>Packs</strong>. Across all {merkleData.domains.length} clinical
+            domains ({merkleData.bundlesVerified} verified corpus bundles,{" "}
+            {merkleData.crossDomainChecks} cross-domain checks), shared Vocabularies and Text model
+            total <strong>{merkleSharedMb} MB</strong> once, while all 15 Pack overlays combined add
+            only <strong>{merkleOverlayKb} KiB</strong>.{" "}
+            <a href="../packs/">Explore every Pack →</a>
           </p>
 
           <div

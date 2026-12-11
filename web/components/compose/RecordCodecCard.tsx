@@ -56,7 +56,7 @@ export function RecordCodecCard() {
           : "";
       return (
         <span className="mono-chip is-emerald">
-          {`merkle-v1 · ${state.merkleManifestDomain}${msBit}`}
+          {`fhir · ${state.merkleManifestDomain}${msBit}`}
         </span>
       );
     }
@@ -280,7 +280,7 @@ export function RecordCodecCard() {
                 aria-checked={state.encodingEngine === "merkle"}
                 onClick={() => state.setEncodingEngine("merkle")}
               >
-                Merkle-v1 (shc2-merkle-encode.wasm)
+                FHIR Codec (fhir)
               </button>
             </div>
           </div>
@@ -288,7 +288,7 @@ export function RecordCodecCard() {
           {state.encodingEngine === "merkle" && MERKLE_COMPOSE_CONFIG.manifests.length > 0 && (
             <div className="compose-manifest-picker">
               <label className="field-label" htmlFor="merkle-manifest-select">
-                Merkle-v1 domain manifest pack
+                Pack
               </label>
               <div className="compose-manifest-row">
                 <select

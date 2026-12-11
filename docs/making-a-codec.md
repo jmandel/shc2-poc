@@ -2,11 +2,11 @@
 
 Standing: Guidance · Audience: Clinical/engineering authors & AI coding agents
 
-Before authoring a single custom data object, prove you actually need a domain-specific `MKV1` overlay. Unified `shc2-merkle` (`id: 2`, `~226 KiB` Brotli single-coder Dremel + PPMD lossless decoder) compresses arbitrary FHIR R4/R4B/R5/R6 Bundles out of the box with its universal A0 baseline (`manifestHash: null`) — often fitting realistic clinical records in a single phone-scannable QR code with zero domain engineering (while built-in `raw`, `id: 1`, provides a zero-WASM raw-bytes pass-through for arbitrary binary artifacts or verbatim FHIR JSON).
+Before authoring a single custom data object, prove you actually need a domain-specific `MKV1` overlay. Unified `fhir` (`id: 2`, `~226 KiB` Brotli single-coder Dremel + PPMD lossless decoder) compresses arbitrary FHIR R4/R4B/R5/R6 Bundles out of the box with its universal Base Pack (`manifestHash: null`) — often fitting realistic clinical records in a single phone-scannable QR code with zero domain engineering (while built-in `raw`, `id: 1`, provides a zero-WASM raw-bytes pass-through for arbitrary binary artifacts or verbatim FHIR JSON).
 
-Under Merkle v1, adding a new clinical domain, national Implementation Guide, or regional drug formulary requires **zero custom WebAssembly** and **zero central registration** — only immutable content-addressed pure-data `MKV1` objects (`VocabObj`, `PriorObj`, `TableObj`, `ViewObj`, and a flat `ManifestObj`; see [`spec/merkle-v1/EXTENDING.md`](../spec/merkle-v1/EXTENDING.md)).
+Under Merkle v1, adding a new clinical domain, national Implementation Guide, or regional drug formulary requires **zero custom WebAssembly** and **zero central registration** — only immutable content-addressed pure-data `MKV1` objects (`VocabObj`, `PriorObj`, `TableObj`, `ViewObj`, and a flat `ManifestObj`; see [`spec/fhir-codec/EXTENDING.md`](../spec/fhir-codec/EXTENDING.md)).
 
-This playbook walks through the exact six-step workflow used by every clinical domain in this repository, from clinical modeling and A0 baseline benchmarking through pure-data `MKV1` pack authoring, FHIR-native visualization, and repository verification.
+This playbook walks through the exact six-step workflow used by every clinical domain in this repository, from clinical modeling and Base Pack benchmarking through pure-data `MKV1` pack authoring, FHIR-native visualization, and repository verification.
 
 ---
 
@@ -43,9 +43,9 @@ Create four representative closed FHIR `Bundle` card-contents JSON files (`{ "bu
 
 ---
 
-### Step 3 — Benchmark Against the Universal A0 Baseline (`shc2-merkle`, `id: 2`) First
+### Step 3 — Benchmark Against the Universal A0 Baseline (`fhir`, `id: 2`) First
 
-Measure all four card-contents envelopes through `shc2-merkle` (`id: 2`) in universal A0 mode (`manifestHash: null`, with optional `prepareBundle()` `resource:N` reference compaction) before authoring any domain overlay:
+Measure all four card-contents envelopes through `fhir` (`id: 2`) in universal A0 mode (`manifestHash: null`, with optional `prepareBundle()` `resource:N` reference compaction) before authoring any domain overlay:
 
 ```ts
 // Run from repo root: bun benchmark-a0.ts sample1.json sample2.json ...
@@ -79,11 +79,11 @@ Evaluate your benchmark numbers against the viewer-prefixed QR capacity lines (`
 | **Dense phone guideline** (`~Version 33-L`) | `2,005 B` | `2,035 B` | Practical upper guideline for contemporary phone displays and cameras (tapers smoothly rather than hitting a hard boundary) |
 | **Hard QR ceiling** (`Version 40-L`) | `2,879 B` | `2,910 B` | Absolute single-QR limit (above this, use a linked record) |
 
-- **STOP HERE if universal A0 (`shc2-merkle`, `id: 2`) already fits your target QR budget** (for example, `<= Version 25-L` / `1,219 B` for screen scanning). Do not author a domain overlay just to shave a few dozen bytes — use A0 directly and jump straight to **Step 5** to ship a FHIR-native visualization plugin.
-- **AUTHOR a pure-data `MKV1` domain pack (`3–25 KiB` Brotli overlay) when:**
+- **STOP HERE if universal A0 (`fhir`, `id: 2`) already fits your target QR budget** (for example, `<= Version 25-L` / `1,219 B` for screen scanning). Do not author a domain overlay just to shave a few dozen bytes — use A0 directly and jump straight to **Step 5** to ship a FHIR-native visualization plugin.
+- **AUTHOR a pure-data `MKV1` Pack (`3–25 KiB` Brotli overlay) when:**
   1. Universal A0 exceeds your phone-screen target (`Version 25-L`) or dense-phone guideline (`~Version 33-L`) — common for high-frequency waveforms (`ecg-strip`), multi-week time-series logs (`cgm-agp`, `cycle-log`), large structured charts (`dental-chart`), or terminology-heavy summaries (`ips-full`); **or**
   2. You have domain-specific CodeSystems, repeating tabular structures (`ViewObj` `indexedTables`), or regional formularies (e.g., `ips-eu` adding a `2.87 KiB` overlay on top of shared atomic CodeSystems) that yield 2×–10× further byte savings without changing a single byte of the decoder WASM.
-- **Keep your A0 baseline:** Record the universal A0 card byte count and QR version alongside raw DEFLATE as your honest baseline. Every domain pack should prove its value against A0, not just raw uncompressed JSON.
+- **Keep your Base Pack:** Record the universal A0 card byte count and QR version alongside raw DEFLATE as your honest baseline. Every Pack should prove its value against A0, not just raw uncompressed JSON.
 
 ---
 
@@ -92,14 +92,14 @@ Evaluate your benchmark numbers against the viewer-prefixed QR capacity lines (`
 Before locking down your domain's `VocabObj` / `PriorObj` / `TableObj` tables, decide deliberately what belongs in a hot domain vocabulary versus shared atomic CodeSystems or adaptive single-coder PPMD text:
 
 #### 1. When does a term earn a hot domain vocabulary slot?
-A domain vocabulary is a **compression fast-path, never a clinical straitjacket** (because `shc2-merkle` is 100% lossless by construction). Promote a value set into a domain `VocabObj` or `PriorObj.hot_ordinals` when it satisfies **at least two** of these criteria:
+A domain vocabulary is a **compression fast-path, never a clinical straitjacket** (because `fhir` is 100% lossless by construction). Promote a value set into a domain `VocabObj` or `PriorObj.hot_ordinals` when it satisfies **at least two** of these criteria:
 1. **Bounded, stable FHIR axis (`N <= ~32–128`):** Closed structural or standard clinical axes whose meanings rarely change (e.g., 14 ECG leads, 5 BP cuff sizes, 14 CPIC pharmacogenes, 32 adult teeth, 23 `v3-RoleCode` family relations, 6 tonometry methods).
 2. **High repetition across rows or cards:** Terms that recur across many observations in a single card (daily symptoms, vital-sign units, dosing frequencies, tooth surfaces), where saving 10–40 bytes per occurrence compounds across dozens of rows.
 3. **Canonical, server-free FHIR hydration:** Well-established `LOINC`, `SNOMED CT`, `UCUM`, `MDC`, `CVX`, `RxNorm`, or `v3-RoleCode` triples `(system, code, display)` that `VocabObj` hydrates deterministically at zero card-byte cost.
 
 **When NOT to duplicate vocabularies:**
-- Do **not** duplicate multi-megabyte standard terminologies (SNOMED CT, LOINC, RxNorm, ICD-10-CM, WHO ATC, EDQM, CVX, UCUM, ISO 11073 MDC) into a domain overlay. Simply reference the existing shared atomic per-CodeSystem `VocabObj` SHA-256 hashes from your flat `ManifestObj`! Free-text strings and rare codes flow through `shc2-merkle`'s single-coder Pass-1-warmed PPMD + `345 KiB` public-lexicon `TextModelObj` automatically at zero maintenance cost.
-- **Never force lossy "closest match" mapping:** If a clinician or app records a concept outside your domain's hot list, keep it verbatim — `shc2-merkle` preserves unknown codes and extensions losslessly via `structural_diff`.
+- Do **not** duplicate multi-megabyte standard terminologies (SNOMED CT, LOINC, RxNorm, ICD-10-CM, WHO ATC, EDQM, CVX, UCUM, ISO 11073 MDC) into a domain overlay. Simply reference the existing shared atomic per-CodeSystem `VocabObj` SHA-256 hashes from your flat `ManifestObj`! Free-text strings and rare codes flow through `fhir`'s single-coder Pass-1-warmed PPMD + `345 KiB` public-lexicon `TextModelObj` automatically at zero maintenance cost.
+- **Never force lossy "closest match" mapping:** If a clinician or app records a concept outside your domain's hot list, keep it verbatim — `fhir` preserves unknown codes and extensions losslessly via `structural_diff`.
 
 #### 2. Normative FHIR Binding-Strength Law, Escape Hatches & Display Hydration
 
@@ -203,9 +203,9 @@ Keep a strict architectural boundary between the **codec WASM binary** and **ups
 
 ## Step 4 — Author Pure-Data `MKV1` Overlays in `crates/shc2-merkle/` (Zero Custom WASM)
 
-Under Merkle v1, you do **not** write or distribute a new WebAssembly binary. Instead, author pure-data `MKV1` overlay builders inside [`crates/shc2-merkle/`](../crates/shc2-merkle/) (or compile deterministic `MKV1` CBOR objects directly per [`spec/merkle-v1/SPEC.md`](../spec/merkle-v1/SPEC.md) & [`spec/merkle-v1/EXTENDING.md`](../spec/merkle-v1/EXTENDING.md)):
+Under Merkle v1, you do **not** write or distribute a new WebAssembly binary. Instead, author pure-data `MKV1` overlay builders inside [`crates/shc2-merkle/`](../crates/shc2-merkle/) (or compile deterministic `MKV1` CBOR objects directly per [`spec/fhir-codec/SPEC.md`](../spec/fhir-codec/SPEC.md) & [`spec/fhir-codec/EXTENDING.md`](../spec/fhir-codec/EXTENDING.md)):
 
-### Reuse the Shared `shc2-merkle` Engine & Atomic Base Packs
+### Reuse the Shared `fhir` Engine & Atomic Base Packs
 
 Do not reimplement FHIR parsing, range coding, text modeling, or standard terminology tables. Compose your flat `ManifestObj` on top of the shared engine ([`spec/codec-kit.md`](../spec/codec-kit.md)):
 
@@ -228,7 +228,7 @@ bun run docs:gen && bun run docs:check
 
 ### Hard Merkle v1 Pack & Safety Invariants
 
-Every domain pack MUST satisfy [`spec/merkle-v1/SPEC.md`](../spec/merkle-v1/SPEC.md) and [`spec/codec-abi.md`](../spec/codec-abi.md):
+Every Pack MUST satisfy [`spec/fhir-codec/SPEC.md`](../spec/fhir-codec/SPEC.md) and [`spec/codec-abi.md`](../spec/codec-abi.md):
 
 - **100% lossless round-trip by construction:** Every sample Bundle — including open-world extensions, unknown codes, and extra resources — MUST decode back byte-for-byte identically via `shc2-merkle-decode.wasm` (`226 KiB` Brotli, zero imports, zero per-domain WASM).
 - **Deterministic canonical `MKV1` CBOR:** Every `MKV1` object uses RFC 8949 Core Deterministic CBOR (keys sorted bytewise, empty defaults omitted) so rebuilding produces the exact same SHA-256 hashes.
@@ -279,7 +279,7 @@ Each JSON file in `codecs/<name>/vectors/` is verified live by `bun run docs:che
 
 ## Step 5 — Build a FHIR-Native Visualization Card
 
-Every new clinical domain should render cleanly in the viewer—whether the Bundle came from a domain `MKV1` pack, `shc2-merkle` (`id: 2`) A0 universal mode, `raw` (`id: 1`), a resolved linked record, or raw pasted FHIR JSON—while also remaining 100% readable in the **Universal FHIR Inspector** (`web/core/viewer/fhir-inspect/`).
+Every new clinical domain should render cleanly in the viewer—whether the Bundle came from a domain `MKV1` pack, `fhir` (`id: 2`) A0 universal mode, `raw` (`id: 1`), a resolved linked record, or raw pasted FHIR JSON—while also remaining 100% readable in the **Universal FHIR Inspector** (`web/core/viewer/fhir-inspect/`).
 
 Follow [`docs/visualization-guide.md`](visualization-guide.md) to author:
 1. A pure headless view-model under `web/core/viewer/view-models/` (decoupled from React and DOM),
@@ -312,12 +312,12 @@ cargo run --manifest-path crates/shc2-merkle/Cargo.toml --release --features pac
 
 ## Definition of Done Checklist
 
-A new clinical domain pack is ready to merge when all verifiable gates pass:
+A new clinical Pack is ready to merge when all verifiable gates pass:
 
-1. **A0 baseline documented:** Universal `shc2-merkle` (`id: 2`, `manifestHash: null`) card size and viewer QR version were measured on all 4 sample FHIR Bundles, demonstrating why a domain `MKV1` overlay is warranted.
+1. **Base Pack documented:** Universal `fhir` (`id: 2`, `manifestHash: null`) card size and viewer QR version were measured on all 4 sample FHIR Bundles, demonstrating why a domain `MKV1` overlay is warranted.
 2. **Closed FSH profiles & validation clean:** `codecs/<name>/profiles/` passes `bun tools/check-profiles.ts <name> --compile --tx online` with HL7 FHIR Validator.
 3. **`model.d.ts` & enum lint compliant:** Mirrors the closed FSH `StructureDefinition`s 1:1 inside `{ "bundle"?: ClosedFhirBundle, "shlink"?: ShlInput }`, follows [`docs/model-dts-guide.md`](model-dts-guide.md), and passes `tools/enum-lint.ts` with 0 violations.
-4. **100% lossless round-trip & vector checks clean:** Every sample Bundle round-trips byte-for-byte identically through `shc2-merkle-encode.wasm` -> `shc2-merkle-decode.wasm`, and `python3 -B spec/merkle-v1/check_vectors.py` passes.
+4. **100% lossless round-trip & vector checks clean:** Every sample Bundle round-trips byte-for-byte identically through `shc2-merkle-encode.wasm` -> `shc2-merkle-decode.wasm`, and `python3 -B spec/fhir-codec/check_vectors.py` passes.
 5. **Built-in `Coding.display` hydration complete:** All `examples/*.json` and decoded outputs have **0 clinical `Coding`s lacking a non-empty `display`** (enforced by `bun run docs:check`).
 6. **Docs & markers checked:** `README.md`, `FORMAT.md`, `MAPPING.md`, and `model.schema.json` pass `bun run docs:gen && bun run docs:check` with **0 retired terms** (`checkSpecRetiredTerms`).
 7. **FHIR-native visualization decoupled:** Card component (`web/components/cards/`) and pure view-model (`web/core/viewer/view-models/`) score and render standard FHIR Bundles via `canRender(bundle)` with zero pack/codec coupling.

@@ -187,17 +187,17 @@ function ArchitectureDiagramSections({
             <h3>Universal card-contents envelope</h3>
             <p>
               Every card exchanges one JSON envelope — <code>{"{ bundle?, shlink? }"}</code> — carrying any open FHIR
-              R4–R6 Bundle (zero domain pack needed via universal A0 / <code>fhir-generic</code> baseline) or a closed
+              R4–R6 Bundle (zero Pack needed via universal A0 / <code>fhir-generic</code> baseline) or a closed
               FHIR R4 Bundle defined 1:1 by <a href="../../profiles/">FSH profiles</a> and <code>model.d.ts</code> with
-              a pure-data domain pack.
+              a pure-data Pack.
             </p>
           </div>
           <div className="arch-term purple">
             <h3>Fixed Merkle v1 WASM engine + MKV1 packs</h3>
             <p>
               One fixed, zero-import lossless WebAssembly decoder —{" "}
-              <a href="../../spec/merkle-v1/">
-                <code>shc2-merkle</code>
+              <a href="../../spec/fhir-codec/">
+                <code>fhir</code>
               </a>{" "}
               (1-byte ID <code>0x0{fhirGenericId}</code>, ~226 KiB Brotli, Uniform Dremel + single-coder PPMD, zero
               Brotli on cards) — decodes every clinical domain using SHA-256-verified pure-data{" "}
@@ -230,8 +230,8 @@ function ArchitectureDiagramSections({
         <p className="prose">
           A sending app or EHR packages a FHIR <code>Bundle</code> (and optional <code>shlink</code>) into{" "}
           <code>{"{ bundle?, shlink? }"}</code>, optionally compacts internal references with <code>prepare()</code>,
-          and passes it to <code>shc2_encode()</code> in unified <code>shc2-merkle</code> (<code>1-byte</code>{" "}
-          registered ID <code>0x0{fhirGenericId}</code>) referencing either the universal A0 baseline (any open FHIR
+          and passes it to <code>shc2_encode()</code> in unified <code>fhir</code> (<code>1-byte</code>{" "}
+          registered ID <code>0x0{fhirGenericId}</code>) referencing either the universal Base Pack (any open FHIR
           R4–R6 Bundle) or a content-addressed domain <code>MKV1</code> manifest hash (only 128 KiB of combined overlays
           across all 14 clinical domains). On the receiving phone, the reader verifies any signature wrapper first,
           fetches only missing SHA-256 pure-data <code>MKV1</code> objects, and runs the fixed 226 KiB decoder inside a
@@ -303,7 +303,7 @@ function ArchitectureDiagramSections({
               Optional prepare() thinning
             </text>
             <text x="303" y="151" textAnchor="middle" fontSize="10.5" fill="#334155">
-              A0 baseline or 14 MKV1 packs
+              Base Pack or 14 MKV1 packs
             </text>
             <text x="303" y="167" textAnchor="middle" fontSize="10.5" fill="#334155">
               100% lossless round-trip
@@ -316,7 +316,7 @@ function ArchitectureDiagramSections({
 
             <rect x="434" y="88" width="150" height="84" rx="10" fill="#f5f3ff" stroke="#7c3aed" strokeWidth="2" />
             <text x="509" y="113" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#6d28d9">
-              SHC2-MERKLE
+              FHIR CODEC
             </text>
             <text x="509" y="130" textAnchor="middle" fontSize="11" fontWeight="600" fill="#5b21b6">
               shc2_encode()
@@ -415,7 +415,7 @@ function ArchitectureDiagramSections({
         <h2>Lossless schema coding, declarative views &amp; sender-side preparation</h2>
         <p className="prose">
           Every card — whether open-world FHIR R4–R6 (universal A0 / <code>fhir-generic</code> baseline) or one of the
-          14 clinical domains — runs through the exact same lossless <code>shc2-merkle</code> engine. Domain packs add
+          14 clinical domains — runs through the exact same lossless <code>fhir</code> engine. Packs add
           pure-data <code>VocabObj</code>, <code>PriorObj</code>, <code>TableObj</code>, and declarative{" "}
           <code>ViewObj</code> objects backed by lossless <code>structural_diff</code>, so unexpected extensions or
           open-world fields never cause an error.
@@ -504,7 +504,7 @@ function ArchitectureDiagramSections({
         <p className="prose">
           Each domain supplies a tiny content-addressed{" "}
           <code>MKV1</code> overlay (only 128 KiB combined across all 14 domains!) that parameterizes the single fixed{" "}
-          <code>shc2-merkle</code> engine ({fgWasmLabel} raw / ~226 KiB Brotli) — atomic CodeSystems in{" "}
+          <code>fhir</code> engine ({fgWasmLabel} raw / ~226 KiB Brotli) — atomic CodeSystems in{" "}
           <code>ips-full</code>, linear-predictive series priors in <code>ecg-strip</code>, or indexed tooth tables in{" "}
           <code>dental-chart</code>. In the <code>copper-iud</code> card traced above, the <code>cycle-log</code> data
           pack ({cycleWasmLabel} overlay) pairs declarative calendar-grid priors with the unified range coder so one
@@ -594,7 +594,7 @@ function ArchitectureDiagramSections({
       <section id="sizes">
         <h2>Measured card sizes across clinical domains</h2>
         <p className="prose">
-          Live build-time Merkle v1 card bytes (<code>0x02</code> registered engine ID + <code>SH2</code> manifest
+          Live build-time FHIR Codec card bytes (<code>0x02</code> registered codec ID + <code>SH2</code> Pack
           header + single-stream range payload + 2-byte SHA-256 check) across {chartBars.length} representative
           clinical records. Vertical dashed lines mark viewer-link QR capacity at comfortable phone scanning (Version
           22-L, {num.format(cap22)} B) and stretch scanning (Version 30-L, {num.format(cap30)} B; hard Version 40-L
@@ -610,11 +610,11 @@ function ArchitectureDiagramSections({
           >
             <rect x={plotX0} y="8" width="14" height="12" rx="2" fill="#2563eb" />
             <text x={plotX0 + 20} y="18" fontSize="11.5" fill="#334155">
-              Universal A0 baseline (shc2-merkle, 0 domain pack)
+              Base Pack (fhir)
             </text>
             <rect x={plotX0 + 315} y="8" width="14" height="12" rx="2" fill="#0d9488" />
             <text x={plotX0 + 335} y="18" fontSize="11.5" fill="#334155">
-              Domain MKV1 pure-data packs (shc2-merkle + SHA-256 manifest)
+              Domain Packs (fhir + Pack)
             </text>
 
             {gridTicks.map((t) => {
@@ -769,7 +769,7 @@ export async function learnPages(opts: {
 }): Promise<LearnPagesOutput> {
   const { published, cycleLog, rows, extensions, demo } = opts;
   const fhirGeneric =
-    published.find((c) => c.name === "shc2-merkle" || c.name === "fhir-generic") ?? published[0]!;
+    published.find((c) => c.name === "fhir" || c.name === "shc2-merkle" || c.name === "fhir-generic") ?? published[0]!;
   const measurements = loadMeasurements();
   const peakRatio = Math.max(
     ...Object.values(measurements.codecs).flatMap((c) =>
@@ -840,10 +840,10 @@ export async function learnPages(opts: {
             </article>
             <article className="card-tile">
               <h3>
-                <a href="codecs/">Engine &amp; data packs</a>
+                <a href="codecs/">Engine &amp; Packs</a>
               </h3>
               <p>
-                How one fixed 226 KiB Brotli <code>shc2-merkle</code> engine (<code>id 2</code>) plus permissionless
+                How one fixed 226 KiB Brotli <code>fhir</code> engine (<code>id 2</code>) plus permissionless
                 pure-data <code>MKV1</code> packs compress clinical FHIR Bundles up to{" "}
                 {num.format(peakRatio)}×.
               </p>
@@ -970,7 +970,7 @@ export async function learnPages(opts: {
                   </span>
                   <span className="v">{num.format(hero.cardBytes)} bytes</span>
                   <span className="d">
-                    1-byte registered ref <code>03</code> (<code>shc2-merkle</code>) + <code>SH2</code> payload with{" "}
+                    1-byte registered ref <code>02</code> (<code>fhir</code>) + <code>SH2</code> payload with{" "}
                     <code>cycle-log</code> manifest <code>{cycleLog.sha256.slice(0, 8)}…</code> + 2-byte SHA-256 check{" "}
                     <code>{checkHex}</code>
                   </span>
@@ -982,7 +982,7 @@ export async function learnPages(opts: {
                   <span className="v">{num.format(hero.bundleBytes)} bytes FHIR</span>
                   <span className="d">
                     {num.format(hero.entries)} entries ({num.format(ratio)}× expansion), single 226 KiB (.br) decoder +
-                    pure-data MKV1 pack, zero host imports
+                    read-only Pack, zero host imports
                   </span>
                 </li>
               </ol>
@@ -1002,7 +1002,7 @@ export async function learnPages(opts: {
             the card sits after the URL fragment <code>#</code> so the browser never sends patient data to a server.
           </p>
           <p className="prose">
-            Normative specifications: <a href="../../spec/merkle-v1/">Merkle v1 wire &amp; MKV1</a> ·{" "}
+            Normative specifications: <a href="../../spec/fhir-codec/">Merkle v1 wire &amp; MKV1</a> ·{" "}
             <a href="../../spec/transport/">Transport</a> · <a href="../../spec/card/">Card framing</a> ·{" "}
             <a href="../../spec/codec-abi/">WASM Engine ABI</a>.
           </p>
@@ -1568,7 +1568,7 @@ export async function learnPages(opts: {
   const totalCodecs = allCodecNames.length;
   const domainCount = domainCodecNames.length;
   const compareRows = allCodecNames.map((name) => {
-    const isMerkle = name === "shc2-merkle";
+    const isMerkle = (name === "fhir" || name === "shc2-merkle");
     const m = isMerkle ? undefined : loadCodecManifest(name);
     const ms =
       (isMerkle ? measurements.codecs["fhir-generic"]?.samples : measurements.codecs[name as CodecName]?.samples) ??
@@ -1583,7 +1583,7 @@ export async function learnPages(opts: {
         : isMerkle
           ? "Registered (2)"
           : "MKV1 pack (SHA-256)";
-    const href = isMerkle ? "../../spec/merkle-v1/" : `../../codecs/${name}/`;
+    const href = isMerkle ? "../../spec/fhir-codec/" : `../../codecs/${name}/`;
     const sizeLabel =
       name === "raw"
         ? "0 B (built-in)"
@@ -1605,9 +1605,9 @@ export async function learnPages(opts: {
   });
 
   const codecs = renderStaticPageHtml({
-    title: "Engine & data packs: SMART Health Cards Lab",
+    title: "FHIR Codec & Packs: SMART Health Cards Lab",
     description:
-      "One fixed 226 KiB Brotli shc2-merkle engine (id 3, Dremel + single-coder PPMD) plus permissionless content-addressed pure-data MKV1 packs across 14 clinical domains.",
+      "One shared 226 KiB Brotli FHIR Codec (id 2, columnar + PPMD) plus permissionless content-addressed read-only Packs across 14 clinical domains.",
     current: "learn",
     root: "../../",
     mainClass: "docpage",
@@ -1618,38 +1618,37 @@ export async function learnPages(opts: {
             <li>
               <a href="../">Learn</a>
             </li>
-            <li aria-current="page">Engine &amp; data packs</li>
+            <li aria-current="page">Engine &amp; Packs</li>
           </ol>
         </nav>
         <div className="pagehead">
           <p className="eyebrow">How it works</p>
-          <h1>One reader, many data packs</h1>
+          <h1>One FHIR Codec, many Packs</h1>
           <p className="lede">
             A <b>codec</b> is the shared reader software that unpacks a QR card into standard FHIR — there is just one
-            compressed reader for every medical specialty. A <b>data pack</b> is a small, read-only bundle of medical
+            compressed reader for every medical specialty. A <b>Pack</b> is a small, read-only bundle of medical
             codes and templates that teaches that reader how to shrink a specific kind of record (an ECG, glucose log,
             or patient summary) without shipping any new executable code.
           </p>
         </div>
 
         <section id="two-classes">
-          <h2>How the shared reader and data packs fit together</h2>
+          <h2>How the FHIR Codec and Packs fit together</h2>
           <div className="door-grid">
             <article className="door-card">
               <h3>The shared reader (and raw mode)</h3>
               <p>
-                Two centrally registered engines cover all payload transport: <code>raw</code> (<code>0x01</code>,
-                built-in zero-WASM raw-bytes pass-through for arbitrary binary artifacts or verbatim UTF-8 FHIR JSON)
-                and <code>shc2-merkle</code> (<code>0x02</code>, unified ~226 KiB Brotli decoder + ~275 KiB encoder
-                handling <em>any</em> FHIR R4–R6 Bundle losslessly — matching or beating legacy{" "}
-                <code>fhir-generic</code> out of the box with its A0 universal baseline and 0 domain pack).
+                Two registered codecs cover all payload transport: <code>raw</code> (<code>0x01</code>,
+                built-in zero-WASM raw-bytes pass-through for arbitrary files or verbatim UTF-8 FHIR JSON)
+                and <code>fhir</code> (<code>0x02</code>, a shared ~226 KiB Brotli decoder + ~275 KiB encoder
+                that handles <em>any</em> FHIR R4–R6 Bundle losslessly out of the box with its Base Pack).
               </p>
               <p className="actions">
-                <a className="button small" href="../../spec/merkle-v1/">
-                  Merkle v1 spec
+                <a className="button small" href="../../spec/fhir-codec/">
+                  FHIR Codec spec
                 </a>{" "}
-                <a className="button small" href="../../codecs/fhir-generic/">
-                  A0 / fhir-generic baseline
+                <a className="button small" href="../../packs/">
+                  Explore Packs
                 </a>{" "}
                 <a className="button small" href="../../codecs/raw/">
                   Explore raw
@@ -1657,7 +1656,7 @@ export async function learnPages(opts: {
               </p>
             </article>
             <article className="door-card">
-              <h3>Permissionless pure-data MKV1 packs ({domainCount} domains)</h3>
+              <h3>Permissionless read-only Packs ({domainCount} domains)</h3>
               <p>
                 All {domainCount} clinical domains — spanning patient summaries and directives, longitudinal logs and
                 physiological waveforms, and specialty passports — publish tiny SHA-256-addressed pure-data{" "}
@@ -1670,7 +1669,7 @@ export async function learnPages(opts: {
                   Explore MKV1 packs
                 </a>{" "}
                 <a className="button small" href="../../build/codec/">
-                  Publish a data pack
+                  Publish a Pack
                 </a>
               </p>
             </article>
@@ -1678,7 +1677,7 @@ export async function learnPages(opts: {
         </section>
 
         <section id="why-closed-profiles">
-          <h2>Why pure-data MKV1 packs match bespoke codecs — without executable code</h2>
+          <h2>Why read-only Packs match bespoke codecs — without executable code</h2>
           <div className="prose">
             <p>
               Standard FHIR JSON repeats resource scaffolding, system URIs, reference boilerplate, and code displays on
@@ -1688,8 +1687,8 @@ export async function learnPages(opts: {
               <code>dental-chart</code>).
             </p>
             <p>
-              Merkle v1 captures those domain gains inside <b>immutable pure-data objects</b> interpreted by one fixed
-              lossless engine, following one rule:{" "}
+              The FHIR Codec captures those domain gains inside <b>immutable read-only Packs</b> interpreted by one
+              shared lossless engine, following one rule:{" "}
               <b>make expected clinical content cheap, and keep everything else 100% lossless.</b>
             </p>
             <ul className="dense">
@@ -1771,7 +1770,7 @@ export async function learnPages(opts: {
             <a className="button" href="../../codecs/">
               Clinical Domain Directory
             </a>{" "}
-            <a className="button" href="../../spec/merkle-v1/extending/">
+            <a className="button" href="../../spec/fhir-codec/extending/">
               Authoring MKV1 packs
             </a>{" "}
             <a className="button" href="../../spec/codec-abi/">

@@ -231,8 +231,8 @@ export function formatRetiredLegacyCodecError(codec: CodecRef, info: RetiredLega
       : `${info.name} — ${info.title} · sha256 ${info.sha256.slice(0, 12)}…`;
   return (
     `Retired legacy v0 WASM codec (${refDetail}). ` +
-    `This viewer no longer ships per-domain v0 WebAssembly codecs — it uses the unified shc2-merkle v1 decoder. ` +
-    `Re-issue this record in Card Composer to create a Merkle v1 card.`
+    `This viewer no longer ships per-domain v0 WebAssembly codecs — it uses the shared FHIR Codec decoder. ` +
+    `Re-issue this record in Card Composer to create a FHIR Codec card.`
   );
 }
 

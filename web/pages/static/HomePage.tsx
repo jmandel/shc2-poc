@@ -726,7 +726,7 @@ function PipelineDiagram({
   const alt =
     `Verification and decode pipeline: 1. Scan QR or Open File (shc2:/ numeric QR or .shc2 file / #shc2:/b/ inline URL with 2-byte integrity check), ` +
     `2. Check Trust First (QR: +${hashOverhead} B post-quantum hash list or +${es384Overhead} B classical ES384; file or URL: +${num.format(inlineOverhead)} B inline ML-DSA-65; verified before decode with a clear alert if tampered), ` +
-    `3. Run Fixed Merkle Engine (shc2-merkle id ${fhirGenericId}, one 226 KiB Brotli decoder + content-addressed pure-data MKV1 packs in an isolated Web Worker), ` +
+    `3. Run Shared FHIR Codec (fhir id ${fhirGenericId}, one 226 KiB Brotli decoder + read-only Packs in an isolated Web Worker), ` +
     `4. Standard FHIR Output (offline FHIR R4–R6 Bundle plus optional SMART Health Link chart fetch).`;
 
   return (
@@ -806,13 +806,13 @@ function PipelineDiagram({
           STEP 3 · DECODE
         </text>
         <text x="508" y="62" fill="#0F172A" fontFamily="Inter, system-ui, sans-serif" fontSize="15.5" fontWeight="700">
-          One Shared Reader
+          FHIR Codec
         </text>
         <text x="508" y="88" fill="#334155" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
-          Fixed reader (226 KiB)
+          fhir (id {fhirGenericId} · 226 KiB)
         </text>
         <text x="508" y="108" fill="#334155" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
-          + read-only data packs
+          + read-only Packs
         </text>
         <line x1="508" y1="126" x2="698" y2="126" stroke="#F1F5F9" strokeWidth="1" />
         <text x="508" y="148" fill="#64748B" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
@@ -866,11 +866,11 @@ function PipelineDiagram({
           </span>
         </li>
         <li>
-          <span className="pm-step">Step 3 · Merkle Engine</span>
-          <strong>One Fixed Decoder</strong>
+          <span className="pm-step">Step 3 · Decode</span>
+          <strong>FHIR Codec</strong>
           <span className="pm-detail">
-            <code>shc2-merkle</code> (<code>id {fhirGenericId}</code>, 226 KiB Brotli) + verified pure-data{" "}
-            <code>MKV1</code> packs · zero per-card custom WASM, isolated Web Worker
+            <code>fhir</code> (<code>id {fhirGenericId}</code>, 226 KiB Brotli) + read-only <b>Packs</b> · zero custom
+            code per card, isolated Web Worker
           </span>
         </li>
         <li>
@@ -1075,9 +1075,9 @@ export async function homePage(opts?: {
           <p className="prose">
             Standard DEFLATE compression hits a wall on rich clinical records — an emergency IPS summary, advance
             directive, full year of daily health logs, 14-day CGM glucose trace, or 10-second ECG strip simply will not
-            fit in a QR code. This lab pairs <b>one shared, lightweight decoder</b> (226 KiB compressed, downloaded
-            once) with tiny, read-only <b>data packs</b> for {domainCodecs} clinical domains (128 KiB combined across
-            all domains; try the <a href="scan-test/">scan test</a> on your own phone).
+            fit in a QR code. This lab pairs <b>one shared FHIR Codec</b> (226 KiB compressed, downloaded once) with
+            tiny, read-only <b>Packs</b> for {domainCodecs} clinical domains (128 KiB combined across all domains; try
+            the <a href="scan-test/">scan test</a> on your own phone).
           </p>
           <ScaleLegendBar scale={sharedScale} />
           <div className="qr-grid">
@@ -1087,7 +1087,7 @@ export async function homePage(opts?: {
           </div>
           <p className="actions">
             <a className="button primary" href="packs/">
-              Explore data packs
+              Explore Packs
             </a>{" "}
             <a className="button" href="codecs/">
               Browse clinical domains
@@ -1114,12 +1114,12 @@ export async function homePage(opts?: {
               </a>
             </article>
             <article className="idea-card">
-              <span className="idea-num">ONE READER + PACKS</span>
+              <span className="idea-num">ONE CODEC + PACKS</span>
               <h3>10×–{num.format(maxRatioAcrossCodecs)}× smaller</h3>
               <p>
                 Records shrink 10×–{num.format(maxRatioAcrossCodecs)}× compared to plain FHIR JSON — and 2–50× smaller
-                than DEFLATE. One shared decoder opens every clinical card; anyone can publish a new read-only data pack
-                for a specialty without writing code or waiting for central approval.
+                than DEFLATE. One shared <b>FHIR Codec</b> opens every clinical card; anyone can publish a read-only{" "}
+                <b>Pack</b> for a specialty without writing code or waiting for central approval.
               </p>
               <a className="idea-jump" href="#idea-codecs">
                 See what fits in one QR ↓

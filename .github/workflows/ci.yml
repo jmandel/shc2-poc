@@ -39,7 +39,7 @@ jobs:
       - name: Build content-addressed MKV1 packs
         run: cargo run --manifest-path crates/shc2-merkle/Cargo.toml --release --features pack-builder --bin build_packs -- web/generated/packs .
       - name: Verify normative Merkle v1 test vectors
-        run: python3 -B spec/merkle-v1/check_vectors.py
+        run: python3 -B spec/fhir-codec/check_vectors.py
       - name: Typecheck repository
         run: bun run typecheck
       - name: Run unit and integration tests

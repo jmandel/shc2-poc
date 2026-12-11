@@ -1,20 +1,20 @@
-# Extending `shc2-merkle` (`merkle-v1`): Permissionless Domain Packs & Overlays
+# Authoring Packs for the FHIR Codec (`fhir`)
 
 > **Standing**: Normative Developer Guide · Companion to [`SPEC.md`](./SPEC.md)
-> **Core Guarantee**: Adding a new clinical domain, national Implementation Guide (IG), or regional drug formulary requires **zero changes to the `shc2-merkle` engine binary**, **zero central registration**, and **never breaks any previously issued card**.
+> **Core Guarantee**: Adding a new clinical domain, national Implementation Guide (IG), or regional drug formulary requires **zero changes to the FHIR Codec binary**, **zero central registration**, and **never breaks any previously issued card**.
 
 ---
 
 ## 1. How Permissionless Extension Works
 
-Every card encoded by `shc2-merkle` carries a self-verifying **SHA-256 manifest digest** (32 bytes primary, or 16-byte prefix / 1-byte registered alias). Runtime `ManifestObj` objects are **flat, single-hop, self-contained** lists of content-addressed child SHA-256 hashes — composition happens at **pack build time**, eliminating runtime DAG recursion, diamond ambiguity, and cycle checks while preserving 100% cache deduplication on every shared child object!
+Every card encoded by the FHIR Codec (`fhir`, registered ID `2`) carries a self-verifying **SHA-256 Pack digest** (32 bytes primary, or 16-byte prefix / 1-byte registered alias). Runtime Pack manifests (`ManifestObj`) are **flat, single-hop, self-contained** lists of content-addressed piece SHA-256 hashes — composition happens at **pack build time**, eliminating runtime DAG recursion, diamond ambiguity, and cycle checks while preserving 100% cache deduplication on every shared piece!
 
-To publish a new domain or regional overlay:
+To publish a new clinical or regional Pack:
 
-1. **Pick only the atomic per-`CodeSystem` `VocabObj` hashes your domain actually needs** (e.g., `hl7-tho-7.5.0`, `cs-loinc`, `cs-ucum`, `cs-rxnorm`, `cs-snomed-ct-int`, `cs-who-atc`, `cs-edqm`, `cs-cvx`, `cs-icd-10-cm`, `cs-iso-11073-mdc`) plus shared `schema` (`fhir-r4-core-v1`) and `dict` (`spec-dict-2m`).
-2. **Publish only your delta objects** (`vocab`, `prior`, `table`, `view`) as `MKV1` content-addressed files (`objects/<sha256>.bin`), and emit ONE flat `ManifestObj` listing all child hashes in order.
+1. **Pick only the shared per-`CodeSystem` Vocabulary (`VocabObj`) hashes your domain actually needs** (e.g., `hl7-tho-7.5.0`, `cs-loinc`, `cs-ucum`, `cs-rxnorm`, `cs-snomed-ct-int`, `cs-who-atc`, `cs-edqm`, `cs-cvx`, `cs-icd-10-cm`, `cs-iso-11073-mdc`) plus the shared Schema (`fhir-r4-core-v1`) and Text model (`TextModelObj`).
+2. **Publish only your delta pieces** (Vocabularies, Priors, Tables, Profile rules) as `MKV1` content-addressed files (`objects/<sha256>.bin`), and emit ONE flat Pack manifest (`ManifestObj`) listing all piece hashes in order.
 3. **Host the immutable `MKV1` files** under `https://<iss>/.well-known/shc2-packs/<sha256>.bin` (and optionally push to any federated/CDN mirror).
-4. **Encode cards with your new manifest SHA-256.** Any verifier running the stock `shc2-merkle` engine fetches only missing child objects on demand (reusing cached shared CodeSystems, schemas, and dicts automatically), checks `SHA-256(bytes) == hash`, and decodes the card **100% losslessly** — even if the card carries open-world extensions, unknown codes, or extra resources.
+4. **Encode cards with your new Pack SHA-256.** Any verifier running the stock FHIR Codec fetches only missing pieces on demand (reusing cached shared Vocabularies, Schema, and Text model automatically), checks `SHA-256(bytes) == hash`, and decodes the card **100% losslessly** — even if the card carries open-world extensions, unknown codes, or extra resources.
 
 ### Flat Runtime Merge Semantics (`SPEC.md` §3.1)
 

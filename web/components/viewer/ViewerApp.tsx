@@ -326,7 +326,7 @@ function LegacyUpgradeBanner({ upgrade }: { upgrade: LegacyUpgradeInfo }) {
       <span className="legacy-upgrade-badge">Legacy v0 Demo QR</span>
       <span className="legacy-upgrade-text">
         Legacy v0 demo QR recognized (<code>{upgrade.legacyCodec}</code> / <code>{upgrade.sampleName}</code>) →
-        decoded via equivalent Merkle v1 card · old{" "}
+        decoded via equivalent FHIR Codec card · old{" "}
         <strong>{count.format(upgrade.legacyBytes)} B</strong> → new{" "}
         <strong>{count.format(upgrade.merkleBytes)} B</strong>
       </span>
@@ -338,10 +338,10 @@ function MerkleTelemetryBar({ telemetry }: { telemetry: MerkleDecodeTelemetry })
   const hashHref = telemetry.manifestHash
     ? `../packs/#${telemetry.manifestHash}`
     : "../packs/";
-  const packLabel = telemetry.manifestId ?? "A0 baseline";
+  const packLabel = telemetry.manifestId ?? "Base Pack";
   const decodeMs = Math.max(0.1, Number(telemetry.milliseconds.toFixed(1)));
   return (
-    <section className="merkle-tele-bar" aria-label="Merkle-v1 pack verification telemetry">
+    <section className="merkle-tele-bar" aria-label="FHIR Codec pack verification telemetry">
       <div className="merkle-tele-badges">
         <span className="merkle-verified-badge">✓ Verified</span>
         <a className="merkle-manifest-link" href={hashHref}>

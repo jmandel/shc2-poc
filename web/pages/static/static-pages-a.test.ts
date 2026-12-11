@@ -170,7 +170,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     expect(out.anatomy).toContain("fhir-generic");
     expect(out.trust).toContain("Signature does not match. This card may have been altered or forged.");
     expect(out.trust).toContain("<span>Inline signed QR (<code>ES384</code>)</span>");
-    expect(out.codecs).toContain("fhir-generic");
+    expect(out.codecs).toContain("<code>fhir</code>");
     expect(out.codecs).toContain("cycle-log");
     expect(out.codecs).not.toContain("plus 13 clinical specialties");
     // ips-full must be classified as Specialty domain, never Universal baseline, and #all-codecs must follow DOMAIN_CODECS_ORDERED
@@ -182,7 +182,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     expect(ipsRowSlice).not.toContain("Universal baseline");
 
     let lastCodecIdx = -1;
-    for (const c of ["raw", "shc2-merkle", ...DOMAIN_CODECS_ORDERED]) {
+    for (const c of ["raw", "fhir", ...DOMAIN_CODECS_ORDERED]) {
       const idx = allCodecsSection.indexOf(`<code>${c}</code>`);
       expect(idx, `/learn/codecs/ #all-codecs includes ${c} in canonical order`).toBeGreaterThan(lastCodecIdx);
       lastCodecIdx = idx;
@@ -249,8 +249,8 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
   test("Nav, SpecIndexPage, DocPage, ProfilesPage, llms.ts, and docs satisfy UX & retired-term invariants", async () => {
     // 1. Global nav includes all 11 normative specs (led by Merkle v1) + profiles/ in More menu and footer
     const expectedSpecHrefs = [
-      "spec/merkle-v1/",
-      "spec/merkle-v1/extending/",
+      "spec/fhir-codec/",
+      "spec/fhir-codec/extending/",
       "spec/overview/",
       "spec/transport/",
       "spec/card/",
@@ -271,8 +271,8 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     const docs = docList();
     const sampleDocs = docs.filter(
       (d) =>
-        d.src === "spec/merkle-v1/SPEC.md" ||
-        d.src === "spec/merkle-v1/EXTENDING.md" ||
+        d.src === "spec/fhir-codec/SPEC.md" ||
+        d.src === "spec/fhir-codec/EXTENDING.md" ||
         d.src === "spec/overview.md" ||
         d.src === "docs/decisions.md" ||
         d.src === "docs/making-a-codec.md" ||
@@ -327,7 +327,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
 
     const extensions = await measureExtensions();
     const registry = JSON.parse(readFileSync(join(REPO_ROOT, "registry.json"), "utf8"));
-    const fgEntry = registry.codecs.find((c: { name: string }) => c.name === "shc2-merkle" || c.name === "fhir-generic");
+    const fgEntry = registry.codecs.find((c: { name: string }) => c.name === "fhir" || c.name === "shc2-merkle" || c.name === "fhir-generic");
     const fgWasm = new Uint8Array(readFileSync(join(REPO_ROOT, fgEntry.module)));
     const { llms } = buildLlms({
       published: [

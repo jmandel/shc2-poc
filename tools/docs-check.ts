@@ -277,10 +277,10 @@ async function checkSpecVectors(root: string): Promise<{ fileCount: number; vect
     }
   }
 
-  // Also execute the standalone normative Python Merkle v1 vector verifier
-  const pyScript = join(root, "spec", "merkle-v1", "check_vectors.py");
+  // Also execute the standalone normative Python FHIR Codec vector verifier
+  const pyScript = join(root, "spec", "fhir-codec", "check_vectors.py");
   if (!existsSync(pyScript)) {
-    errors.push("missing spec/merkle-v1/check_vectors.py");
+    errors.push("missing spec/fhir-codec/check_vectors.py");
   } else {
     const proc = Bun.spawnSync(["python3", "-B", pyScript], {
       cwd: root,
@@ -289,7 +289,7 @@ async function checkSpecVectors(root: string): Promise<{ fileCount: number; vect
     });
     if (proc.exitCode !== 0) {
       errors.push(
-        `spec/merkle-v1/check_vectors.py failed (exit ${proc.exitCode}): ${proc.stderr.toString().trim() || proc.stdout.toString().trim()}`,
+        `spec/fhir-codec/check_vectors.py failed (exit ${proc.exitCode}): ${proc.stderr.toString().trim() || proc.stdout.toString().trim()}`,
       );
     }
   }
@@ -514,10 +514,10 @@ async function main() {
   const registry = registryFile.codecs;
 
   const hasRaw = registry.some((r) => r.name === "raw" && r.id === 1 && r.builtin === true);
-  const merkleEntry = registry.find((r) => r.name === "shc2-merkle" && r.id === 2 && !r.builtin);
+  const merkleEntry = registry.find((r) => (r.name === "fhir" || r.name === "shc2-merkle") && r.id === 2 && !r.builtin);
   if (registry.length !== 2 || !hasRaw || !merkleEntry) {
     failures.push(
-      `registry.json: expected 2 registered codecs (raw:1 builtin, shc2-merkle:2), found ${registry.length} (${registry.map((r) => `${r.name}:${r.id}`).join(", ")})`,
+      `registry.json: expected 2 registered codecs (raw:1 builtin, fhir:2), found ${registry.length} (${registry.map((r) => `${r.name}:${r.id}`).join(", ")})`,
     );
   }
 
@@ -595,23 +595,23 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // 2. Normative spec/merkle-v1/ files, links, and measurements/merkle-v1.json
+  // 2. Normative spec/fhir-codec/ files, links, and measurements/merkle-v1.json
   // -------------------------------------------------------------------------
   for (const rel of [
-    "spec/merkle-v1/SPEC.md",
-    "spec/merkle-v1/EXTENDING.md",
-    "spec/merkle-v1/VECTORS.md",
-    "spec/merkle-v1/check_vectors.py",
+    "spec/fhir-codec/SPEC.md",
+    "spec/fhir-codec/EXTENDING.md",
+    "spec/fhir-codec/VECTORS.md",
+    "spec/fhir-codec/check_vectors.py",
     "measurements/merkle-v1.json",
   ]) {
     if (!existsSync(join(REPO_ROOT, rel))) {
-      failures.push(`missing required Merkle v1 artifact: ${rel}`);
+      failures.push(`missing required FHIR Codec artifact: ${rel}`);
     }
   }
 
   for (const [docRel, requiredLinks] of [
-    ["README.md", ["spec/merkle-v1/SPEC.md", "spec/merkle-v1/EXTENDING.md", "spec/merkle-v1/VECTORS.md"]],
-    ["spec/overview.md", ["merkle-v1/SPEC.md", "merkle-v1/EXTENDING.md", "merkle-v1/VECTORS.md"]],
+    ["README.md", ["spec/fhir-codec/SPEC.md", "spec/fhir-codec/EXTENDING.md", "spec/fhir-codec/VECTORS.md"]],
+    ["spec/overview.md", ["fhir-codec/SPEC.md", "fhir-codec/EXTENDING.md", "fhir-codec/VECTORS.md"]],
   ] as const) {
     const txt = readFileSync(join(REPO_ROOT, docRel), "utf8");
     for (const link of requiredLinks) {

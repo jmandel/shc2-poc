@@ -11,7 +11,7 @@
     "wasm:build": "bash tools/build-wasm.sh",
     "packs:build": "cargo run --manifest-path crates/shc2-merkle/Cargo.toml --release --features pack-builder --bin build_packs -- web/generated/packs .",
     "merkle:test": "cargo test --manifest-path crates/shc2-merkle/Cargo.toml --features pack-builder",
-    "merkle:vectors": "python3 -B spec/merkle-v1/check_vectors.py",
+    "merkle:vectors": "python3 -B spec/fhir-codec/check_vectors.py",
     "docs:gen": "bun tools/gen-docs.ts --write",
     "docs:check": "bun tools/docs-check.ts",
     "schemas:gen": "bun tools/gen-schema.ts --write",

@@ -55,10 +55,10 @@ export const RAW_CODEC_INFO: CodecInfo = {
   hasEncode: true,
 };
 
-/** Static metadata for the unified Merkle v1 codec (`id: 2`, `shc2-merkle`). */
+/** Static metadata for the shared FHIR codec (`id: 2`, `fhir`). */
 export const MERKLE_CODEC_INFO: CodecInfo = {
   abi: "0.2",
-  name: "shc2-merkle",
+  name: "fhir",
   version: "1.0.0",
   fhirVersion: "R4/R5",
   bundleType: "any",

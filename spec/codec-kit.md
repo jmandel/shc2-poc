@@ -1,10 +1,10 @@
-# Shared Engine & `MKV1` Pack Authoring Kit (`shc2-merkle`)
+# Shared Engine & `MKV1` Pack Authoring Kit (`fhir`)
 
 Standing: Normative
 
 This specification documents the shared compression engine, reproducible public input corpus, atomic `MKV1` pack object types, pack compiler (`build_packs`), and sender-side preparation/budget-thinning kit that power all clinical domains under Merkle v1 — replacing legacy per-domain Rust codec crates with one fixed engine plus pure-data knowledge packs.
 
-For the full bit-level wire format and CBOR object schemas, see [`spec/merkle-v1/SPEC.md`](merkle-v1/SPEC.md). For step-by-step blueprints for creating new domain or regional packs, see [`spec/merkle-v1/EXTENDING.md`](merkle-v1/EXTENDING.md).
+For the full bit-level wire format and CBOR object schemas, see [`spec/fhir-codec/SPEC.md`](fhir-codec/SPEC.md). For step-by-step blueprints for creating new domain or regional Packs, see [`spec/fhir-codec/EXTENDING.md`](fhir-codec/EXTENDING.md).
 
 ## 1. Unified engine crate (`crates/shc2-merkle/`)
 
@@ -77,7 +77,7 @@ Every `MKV1` object file is named `<lowercase-hex-sha256>.bin` and served static
 
 ## 5. Sender-side `prepare()` & budget thinning (`src/prepare.ts`, `src/budget.ts`)
 
-Because `shc2-merkle` is strictly 100% lossless on the wire, any intentional size reduction to fit a single phone-scannable QR symbol (default target: Version 25-L) happens transparently on the **sender side** before encoding:
+Because `fhir` is strictly 100% lossless on the wire, any intentional size reduction to fit a single phone-scannable QR symbol (default target: Version 25-L) happens transparently on the **sender side** before encoding:
 
 1. **Structural compaction (`prepareBundle()` in [`src/prepare.ts`](../src/prepare.ts) / `shc2_prepare` in WASM):**
    - Rewrites verbose internal `urn:uuid:*` or `ResourceType/id` references into compact `resource:N` `fullUrl`s (`refRewrite: "resource-index"`), strips redundant resource `id`s and `text.div` narratives when requested, and returns a machine-readable `ThinningReport`.

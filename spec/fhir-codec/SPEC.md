@@ -1,13 +1,13 @@
-# SHC2 Merkle-Object Compression Specification (`merkle-v1`)
+# FHIR Codec & Packs Specification (`fhir` · `SH2` / `MKV1`)
 
 **Status**: Draft v1.0 (Normative)
-**Scope**: Content-addressed Merkle knowledge store, canonical object formats, deterministic range coder, unified columnar FHIR R4/R5 codec, and permissionless extensibility model.
+**Scope**: Content-addressed Pack store (`MKV1`), canonical object formats, deterministic range coder, unified columnar FHIR R4/R5/R6 codec (`fhir`, registered ID `2`), and permissionless extensibility model.
 
 ---
 
 ## 1. Design Principles
 
-1. **One Fixed Domain-Agnostic Engine**: A single small, deterministic codec (`shc2-merkle`) decodes any FHIR bundle using only content-addressed pure-data objects resolved from a SHA-256 manifest digest. The engine contains **zero domain-specific branches, clinical constants, or IG URLs**.
+1. **One Fixed Domain-Agnostic Engine**: A single small, deterministic codec (`fhir`, registered ID `2`) decodes any FHIR bundle using only content-addressed read-only Pack objects resolved from a SHA-256 manifest digest. The engine contains **zero domain-specific branches, clinical constants, or IG URLs**.
 2. **100% Lossless Round-Trip by Construction**: Every projection, dictionary lookup, table rule, numeric predictor, or declarative view is backed by a lossless residual or `structural_diff` / `apply_patch` fallback. Unknown resource types, unknown elements, arbitrary JSON types, and non-conforming extensions round-trip identically.
 3. **Single-Coder Architecture (Zero Brotli on Cards, Asymmetric Decoder-Only Profile)**:
    - **One unified entropy coder**: A single 32-bit carryless range coder (`RangeEncoder` / `RangeDecoder`) encodes **every byte of a card**: Dremel columnar structure (`HierKt`, `AdaptiveModel`, `BitModel`), numeric/calendar/spatial residuals (`IntModel`), AND Pass-1-warmed Order-0..5 adaptive PPMD text (`TextPpm`) optionally blended with an immutable public-lexicon static prior (`TextModelObj`, `kind = 8`).

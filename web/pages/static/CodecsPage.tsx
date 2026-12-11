@@ -433,7 +433,7 @@ interface UnifiedCodecItem {
 function Tier1BaselineCard({ item }: { item: UnifiedCodecItem }) {
   const isFg = Boolean(item.isUniversal);
   const wasmLabel = item.wasmBytes === 0 ? "0 B (built-in)" : `${formatWasmSize(item.wasmBytes)} compressed`;
-  const midSpecLabel = isFg ? "Data packs:" : "Framing:";
+  const midSpecLabel = isFg ? "Packs:" : "Framing:";
   const midSpecValue = isFg ? "15 domains (128 KiB total)" : "+3 B overhead";
   const ratioLabel = !isFg
     ? "None (verbatim)"
@@ -447,7 +447,7 @@ function Tier1BaselineCard({ item }: { item: UnifiedCodecItem }) {
     <article className={`tier1-card${isFg ? " is-universal" : ""}`} id={item.idAttr}>
       <div className="tier1-card-top">
         <h3>
-          <a href={item.name === "shc2-merkle" ? "../spec/merkle-v1/" : `${item.name}/`}>{item.title}</a>
+          <a href={item.isUniversal ? "../spec/fhir-codec/" : `${item.name}/`}>{item.title}</a>
         </h3>
         <span className={`addr-badge ${isFg ? "addr-uni" : "addr-hash"}`}>
           {item.addressBadgeText}
@@ -684,7 +684,7 @@ export function codecsDirectoryPage(opts: {
   const measurements = loadMeasurements();
   const sharedScale = makeSharedScale();
 
-  const isUniversalCodec = (name: string): boolean => name === "shc2-merkle" || name === "fhir-generic";
+  const isUniversalCodec = (name: string): boolean => name === "fhir" || (name === "fhir" || name === "shc2-merkle") || name === "fhir-generic";
   const baselineOrder = (name: string): number =>
     name === "raw" ? 0 : isUniversalCodec(name) ? 1 : 2;
   const orderedPublished = [...published].sort(
@@ -714,12 +714,10 @@ export function codecsDirectoryPage(opts: {
       name: c.name,
       title:
         c.name === "raw"
-          ? "Raw Bytes Identity"
-          : c.name === "shc2-merkle"
-            ? "Unified Merkle v1 (SH2 / MKV1)"
-            : c.name === "fhir-generic"
-              ? "Universal FHIR Bundle"
-              : c.name,
+          ? "Raw Bytes"
+          : isUniversal
+            ? "FHIR Codec"
+            : c.name,
       isUniversal,
       addressBadgeText: `${c.name} · Registry ID ${c.id}`,
       addressCell: (
@@ -729,22 +727,18 @@ export function codecsDirectoryPage(opts: {
       ),
       paradigm:
         c.name === "raw"
-          ? "Arbitrary raw bytes (0 B WASM)"
-          : c.name === "shc2-merkle"
-            ? "Single fixed decoder WASM + content-addressed MKV1 pure-data packs"
-            : c.name === "fhir-generic"
-              ? "Pure-Spec v3 engine (SpecDict-2M + Brotli-11 / LZMA1)"
-              : "Registered baseline",
+          ? "Plain pass-through (0 B WASM)"
+          : isUniversal
+            ? "Shared lossless FHIR codec + read-only Packs"
+            : "Registered baseline",
       fhirVersion: manifest?.fhirVersion ?? "4.0.1",
       summary: c.summary,
       tier1Desc:
-        c.name === "shc2-merkle"
-          ? "One shared, lightweight reader (~226 KiB compressed, downloaded once) that decodes every clinical card using read-only data packs — no custom code per card."
-          : c.name === "fhir-generic"
-            ? "Any FHIR R4–R6 Bundle with zero custom schema work — universal baseline mode."
-            : c.name === "raw"
-              ? "Carries plain files or verbatim FHIR JSON directly with zero WebAssembly download."
-              : c.summary,
+        isUniversal
+          ? "One shared, lightweight reader (~226 KiB compressed, downloaded once) that decodes every clinical card using read-only Packs — no custom code per card."
+          : c.name === "raw"
+            ? "Carries plain files or verbatim FHIR JSON directly with zero WebAssembly download."
+            : c.summary,
       wasmBytes: isUniversal ? getMerkleRuntimeSizes().decodeBrotliBytes : c.bytes,
       sampleCount: ms.length,
       minCard,
@@ -758,14 +752,14 @@ export function codecsDirectoryPage(opts: {
       featuredQrL: fgFeatured?.qrL ?? null,
       featuredRatio: maxRatio,
       featuredDetail:
-        isUniversal ? "Any FHIR R4–R6 Bundle + 15 MKV1 domain packs" : "0 B WASM · 1× verbatim pass-through",
+        isUniversal ? "Any FHIR Bundle + 15 clinical Packs" : "0 B WASM · verbatim pass-through",
       sha256: c.sha256,
       wasmHref: c.module ? `../${c.module}` : "",
       viewerHref: fgFeaturedSigned
         ? `../view/${toLinkText(fgFeaturedSigned.cardRaw, "#")}`
         : fgFeatured
           ? `../view/${fgFeatured.linkHash}`
-          : `${c.name === "shc2-merkle" ? "../packs/" : `${c.name}/`}`,
+          : `${isUniversal ? "../packs/" : `${c.name}/`}`,
     };
   });
 
@@ -865,7 +859,7 @@ export function codecsDirectoryPage(opts: {
   return renderStaticPageHtml({
     title: `${PAGE_NAMES.codecs}: SMART Health Cards Lab`,
     description:
-      "Directory of the unified Merkle v1 engine (shc2-merkle id 2), built-in raw (id 1), and 14 clinical domains backed by permissionless pure-data MKV1 packs.",
+      "Directory of the unified Merkle v1 engine (fhir id 2), built-in raw (id 1), and 14 clinical domains backed by permissionless read-only Packs.",
     current: "codecs",
     root: "../",
     mainClass: "docpage",
@@ -876,19 +870,19 @@ export function codecsDirectoryPage(opts: {
           <p className="eyebrow">Clinical Domains</p>
           <h1>{PAGE_NAMES.codecs}</h1>
           <p className="lede">
-            Every clinical card on this site opens with <b>one shared reader</b> — no separate program per medical
+            Every clinical card on this site opens with <b>one shared FHIR Codec</b> — no separate program per medical
             specialty. Each domain below combines FHIR profiles, sample records, and a small, read-only{" "}
-            <a href="../packs/">data pack</a> (medical vocabularies and common defaults) so rich clinical records fit
-            into a single scannable QR code.
+            <a href="../packs/">Pack</a> (shared vocabularies and profile rules) so rich clinical records fit into a
+            single scannable QR code.
           </p>
         </div>
         {"\n"}
         <section id="directory">
           <div className="tier-head">
             <div className="tier-head-left">
-              <h2>Shared Reader &amp; Raw Mode ({published.length})</h2>
+              <h2>Codecs ({published.length})</h2>
               <span className="tier-kicker">
-                One universal compressed reader for every clinical domain, plus a plain pass-through for raw files
+                Raw Bytes (ID 1) and the shared FHIR Codec (ID 2) — zero custom code per domain
               </span>
             </div>
           </div>
@@ -903,7 +897,7 @@ export function codecsDirectoryPage(opts: {
           <div className="tier-head">
             <div className="tier-head-left">
               <h2>Clinical Domains ({domainCount})</h2>
-              <span className="tier-kicker">Sample records, FHIR profiles, QR-size trimming, and read-only data packs</span>
+              <span className="tier-kicker">Sample records, FHIR profiles, QR-size trimming, and read-only Packs</span>
             </div>
             <div
               className="cat-pills"
@@ -1002,22 +996,21 @@ export function codecsDirectoryPage(opts: {
         </section>
         {"\n"}
         <section id="authoring">
-          <h2>Publishing a new domain data pack</h2>
+          <h2>Publishing a new Pack</h2>
           <div className="prose">
             <p>
               Adding a clinical domain, national Implementation Guide, or regional formulary requires{" "}
-              <strong>zero custom WebAssembly</strong> — publish tiny SHA-256-addressed pure-data{" "}
-              <code>MKV1</code> overlays (typically 3–25 KiB Brotli) paired with closed FHIR R4
-              profiles, TypeScript types (<code>model.d.ts</code>), and a FHIR-native viewer plugin.
-              Benchmark your records against the A0 universal baseline first, then follow{" "}
-              <a href="../spec/merkle-v1/extending/">Authoring MKV1 packs</a>, the{" "}
-              <a href="../build/codec/making-a-codec/">domain pack playbook</a>,{" "}
+              <strong>zero custom WebAssembly</strong> — publish a small, SHA-256-addressed read-only Pack
+              (typically 3–25 KiB Brotli) paired with closed FHIR R4 profiles, TypeScript types (<code>model.d.ts</code>),
+              and a FHIR-native viewer plugin. Benchmark your records against the Base Pack first, then follow{" "}
+              <a href="../spec/fhir-codec/extending/">Authoring Packs</a>, the{" "}
+              <a href="../build/codec/making-a-codec/">Pack playbook</a>,{" "}
               <a href="../build/codec/schema-guide/">schema guide</a>, and{" "}
               <a href="../build/codec/visualization-guide/">visualization guide</a>.
             </p>
             <p className="actions">
               <a className="button primary" href="../build/codec/">
-                Publish a data pack
+                Publish a Pack
               </a>{" "}
               <a className="button" href="../packs/">
                 Pack Explorer
@@ -1029,7 +1022,7 @@ export function codecsDirectoryPage(opts: {
                 Read WASM Engine ABI
               </a>{" "}
               <a className="button" href="../learn/codecs/">
-                Engine &amp; data packs
+                Engine &amp; Packs
               </a>
             </p>
           </div>
@@ -1277,7 +1270,7 @@ export async function extensionCodecHubPage(opts: {
           <p className="lede">{ext.summary}</p>
           <div className="kpi-strip">
             <div className="kpi-tile">
-              <span className="k">Domain pack overlay</span>
+              <span className="k">Pack overlay</span>
               <span className="v" title={`${num.format(overlayBytes)} bytes compressed MKV1`}>
                 {formatTransferKiB(overlayBytes)}
               </span>
@@ -1343,7 +1336,7 @@ export async function extensionCodecHubPage(opts: {
           </p>
           <dl className="facts">
             <div>
-              <dt>Domain pack overlay</dt>
+              <dt>Pack overlay</dt>
               <dd>
                 <strong>{formatTransferKiB(overlayBytes)}</strong> compressed <code>MKV1</code>{" "}
                 overlay ({num.format(overlayBytes)} B) ·{" "}
@@ -1719,7 +1712,7 @@ export async function fhirGenericHubPage(opts: {
 
   return renderStaticPageHtml({
     title: "fhir-generic universal baseline: SMART Health Cards Lab",
-    description: `Hub for the universal multi-FHIR-version (R4/R4B/R5/R6) baseline powered by unified shc2-merkle (id ${codec.id}) A0 mode (superseding legacy SpecDict-2M + Brotli-11 / LZMA1 baseline) with optional prepare() resource:N reference rewriting and native embedded link support.`,
+    description: `Hub for the universal multi-FHIR-version (R4/R4B/R5/R6) baseline powered by unified fhir (id ${codec.id}) A0 mode (superseding legacy SpecDict-2M + Brotli-11 / LZMA1 baseline) with optional prepare() resource:N reference rewriting and native embedded link support.`,
     current: "codecs",
     root: "../../",
     mainClass: "docpage",
@@ -1741,8 +1734,7 @@ export async function fhirGenericHubPage(opts: {
               Registry ID {codec.id} · <code>{idHex}</code>
             </span>
             <span className="tag">Multi-FHIR-version (R4/R4B/R5/R6)</span>
-            <span className="tag">Unified shc2-merkle A0 universal baseline</span>
-            <span className="tag">Historical baseline: SpecDict-2M + Brotli-11 / LZMA1</span>
+            <span className="tag">FHIR Codec · Base Pack</span>
             <span className="tag">Native embedded link</span>
           </div>
           <h1>Universal FHIR Bundle (fhir-generic)</h1>
@@ -1823,7 +1815,7 @@ export async function fhirGenericHubPage(opts: {
             <div>
               <dt>Universal engine</dt>
               <dd>
-                Unified <code>shc2-merkle</code> (A0 baseline: Uniform Dremel + single-coder PPMD +
+                Unified <code>fhir</code> (Base Pack: Uniform Dremel + single-coder PPMD +
                 official HL7 FHIR R4/R5 Core Schema + THO 7.5.0 + 345 KiB public-lexicon{" "}
                 <code>TextModelObj</code>, zero Brotli on cards; supersedes the legacy{" "}
                 <code>SpecDict-2M + Brotli-11 / LZMA1</code> baseline)
@@ -1897,8 +1889,8 @@ export async function fhirGenericHubPage(opts: {
         <section id="benchmarks">
           <h2>Showcase benchmarks &amp; sample records ({samples.length})</h2>
           <p className="prose">
-            Each {TERMS.sample} below was encoded at build time with unified <code>shc2-merkle</code>{" "}
-            (A0 universal baseline — Uniform Dremel + single-coder PPMD, zero domain pack required)
+            Each {TERMS.sample} below was encoded at build time with unified <code>fhir</code>{" "}
+            (A0 universal baseline — Uniform Dremel + single-coder PPMD, zero Pack required)
             in both modes — shortening internal references to <code>resource:N</code> via{" "}
             <code>prepare()</code> (default) and keeping original IDs verbatim (
             <code>preserveIds: true</code>) — and compared against raw DEFLATE. Compression ratios
@@ -2368,7 +2360,7 @@ export async function cycleLogHubPage(opts: {
           <p className="lede">{codec.summary}</p>
           <div className="kpi-strip">
             <div className="kpi-tile">
-              <span className="k">Domain pack overlay</span>
+              <span className="k">Pack overlay</span>
               <span className="v" title={`${num.format(overlayBytes)} bytes compressed MKV1`}>
                 {formatTransferKiB(overlayBytes)}
               </span>
@@ -2442,7 +2434,7 @@ export async function cycleLogHubPage(opts: {
           </p>
           <dl className="facts">
             <div>
-              <dt>Domain pack overlay</dt>
+              <dt>Pack overlay</dt>
               <dd>
                 <strong>{formatTransferKiB(overlayBytes)}</strong> compressed <code>MKV1</code>{" "}
                 overlay ({num.format(overlayBytes)} B) ·{" "}

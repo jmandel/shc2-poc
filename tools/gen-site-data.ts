@@ -244,7 +244,7 @@ export async function generateSiteData(): Promise<SiteDataResult> {
     codecs: { id: number; name: string; builtin?: boolean; module?: string; summary: string; canonical?: boolean }[];
   };
   const rawId = registry.codecs.find((c) => c.name === "raw")?.id ?? RAW_CODEC_ID;
-  const merkleId = registry.codecs.find((c) => c.name === "shc2-merkle")?.id ?? MERKLE_CODEC_ID;
+  const merkleId = registry.codecs.find((c) => c.name === "fhir" || c.name === "shc2-merkle")?.id ?? MERKLE_CODEC_ID;
 
   const merkleRt = await getLocalMerkleRuntime();
   const cycleLogManifestHash = merkleRt.manifestHashForDomain("cycle-log")!;

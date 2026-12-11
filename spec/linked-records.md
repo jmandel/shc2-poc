@@ -45,7 +45,7 @@ Readers classify decrypted files by the lowercase base media type (stripping any
 
 | Base media type | Classification | Handling |
 |---|---|---|
-| `application/shc2` | SHC2 card bytes | Parsed via `parseEnvelope()`, checked for auth & card binding BEFORE decode, then decoded via the registered codec (`shc2-merkle` id `2` or built-in `raw` id `1`; [`spec/codec-abi.md`](codec-abi.md)). |
+| `application/shc2` | SHC2 card bytes | Parsed via `parseEnvelope()`, checked for auth & card binding BEFORE decode, then decoded via the registered codec (`fhir` id `2` or built-in `raw` id `1`; [`spec/codec-abi.md`](codec-abi.md)). |
 | `application/fhir+json` | Plain FHIR Bundle | Parsed as JSON (`resourceType === "Bundle"`); legacy SMART Health Links v1.0 sibling fallback. Always labelled `"Unsigned linked record"`. |
 | `application/smart-health-card` | Legacy SHC v1.x JWS payload | Classified as legacy SHC JWS string(s) in `resolveShl()`. |
 | Any other media type | Raw bytes | Preserved in `rawFiles` / `files` without decoding. |

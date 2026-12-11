@@ -47,7 +47,7 @@ Requires **Bun 1.4+** (`python3` for normative Merkle v1 vector checks; Rust `wa
 ```sh
 bash tools/build-wasm.sh                                                       # build shc2-merkle-{decode,encode}.wasm + .br
 cargo test --manifest-path crates/shc2-merkle/Cargo.toml --features pack-builder  # run Rust engine, pack-builder & zero-leakage audits
-python3 -B spec/merkle-v1/check_vectors.py                                     # verify normative Merkle v1 test vectors from SPEC.md
+python3 -B spec/fhir-codec/check_vectors.py                                     # verify normative Merkle v1 test vectors from SPEC.md
 bun test                                                                       # run TypeScript unit & integration test suite
 bun run typecheck                                                              # verify TypeScript types across src/, tools/, web/
 bun run docs:check                                                             # verify registry pins, manifests, measurements, markers, terms & vectors
@@ -57,8 +57,8 @@ bun run dev                                                                    #
 
 ## Documentation map
 
-- **Merkle v1 specification ([`spec/merkle-v1/`](spec/merkle-v1/SPEC.md)):**
-  [`SPEC.md`](spec/merkle-v1/SPEC.md) · [`EXTENDING.md`](spec/merkle-v1/EXTENDING.md) · [`VECTORS.md`](spec/merkle-v1/VECTORS.md) · [`check_vectors.py`](spec/merkle-v1/check_vectors.py)
+- **Merkle v1 specification ([`spec/fhir-codec/`](spec/fhir-codec/SPEC.md)):**
+  [`SPEC.md`](spec/fhir-codec/SPEC.md) · [`EXTENDING.md`](spec/fhir-codec/EXTENDING.md) · [`VECTORS.md`](spec/fhir-codec/VECTORS.md) · [`check_vectors.py`](spec/fhir-codec/check_vectors.py)
 - **Core protocol specifications ([`spec/`](spec/overview.md)):**
   [`overview`](spec/overview.md) · [`transport`](spec/transport.md) · [`card`](spec/card.md) · [`auth`](spec/auth.md) · [`linked-records`](spec/linked-records.md) · [`reader`](spec/reader.md) · [`registry`](spec/registry.md) · [`codec-abi`](spec/codec-abi.md) · [`vectors/`](spec/vectors/)
 - **Explanations & authoring guides ([`docs/`](docs/)):**
@@ -69,11 +69,11 @@ bun run dev                                                                    #
 
 | Path | Purpose |
 |---|---|
-| `spec/merkle-v1/` | Normative Merkle v1 wire/object specification (`SPEC.md`), pack authoring guide (`EXTENDING.md`), test vectors (`VECTORS.md`), and standalone Python verifier (`check_vectors.py`) |
+| `spec/fhir-codec/` | Normative Merkle v1 wire/object specification (`SPEC.md`), pack authoring guide (`EXTENDING.md`), test vectors (`VECTORS.md`), and standalone Python verifier (`check_vectors.py`) |
 | `spec/`, `docs/` | Core SHC2 transport, card framing, auth, linked-records, reader, registry specifications, security model, and architecture decisions |
 | `crates/shc2-merkle/` | Unified Rust Merkle v1 engine (`shc2-merkle-decode.wasm` & `shc2-merkle-encode.wasm`), `MKV1` pack compiler (`build_packs`), benchmark harness (`bench_merkle`), and zero-leakage / zero-domain-branch audits |
 | `src/` | Reference TypeScript library: transport, card framing, auth, SHL resolver, Merkle WASM host (`merkle-wasm.ts`), content-addressed pack store (`merkle-store.ts`), issuer-side `prepare.ts` & `budget.ts`, static WASM audit, registry |
-| `codecs/`, `registry.json` | Domain schemas (`model.d.ts`, `model.schema.json`), closed FHIR R4 profiles (`profiles/`), sample bundles (`examples/`), format/mapping docs, and `registry.json` pinning built-in `raw` (`id: 1`) and unified `shc2-merkle` (`id: 2`) |
+| `codecs/`, `registry.json` | Domain schemas (`model.d.ts`, `model.schema.json`), closed FHIR R4 profiles (`profiles/`), sample bundles (`examples/`), format/mapping docs, and `registry.json` pinning built-in `raw` (`id: 1`) and unified `fhir` (`id: 2`) |
 | `verify/` | Policy-pinned FIPS 204 `ML-DSA-65` WASM verifier (`VERIFY-ABI v0.1`) and browser demo signer |
 | `web/` | Unified React 19 + Zustand + Bun web app (`web/core/`, `web/stores/`, `web/components/`, `web/pages/{compose,view,explain,lab,import,static}/`, `web/site/`, built to `web/dist/` with `/packs/`, `/.well-known/shc2-packs/`, and `/wasm/`) |
 | `scan-test/` | QR scan-density test harness |

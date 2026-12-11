@@ -57,14 +57,14 @@ const CYCLE_LOG_MANIFEST = "${CYCLE_LOG_SHA256}";
 // 1. Card contents: a FHIR R4 Bundle wrapped in { bundle?, shlink? }.
 const cardContents = await (await fetch(SITE + "${EXAMPLE_CARD_PATH}")).json();
 
-// 2. Fetch SHA-256-verified pure-data MKV1 packs and encode with unified shc2-merkle (id 2).
+// 2. Fetch SHA-256-verified read-only Packs and encode with unified fhir (id 2).
 const fetcher = new MerkleObjectFetcher({ baseUrls: [SITE + "packs/"] });
 const { bytes: payload } = await encodeMerkleCard(cardContents, fetcher, {
   manifestHash: CYCLE_LOG_MANIFEST,
   encoderOpts: { url: SITE + "wasm/shc2-merkle-encode.wasm" },
 });
 
-// 3. The card: 1-byte registered codec ID (0x03 = shc2-merkle), the SH2 payload, and a
+// 3. The card: 1-byte registered codec ID (0x02 = fhir), the SH2 payload, and a
 //    2-byte check (first 2 bytes of SHA-256 of the rest), which pack() appends.
 const card = pack({ codec: { id: MERKLE_CODEC_ID }, input: payload });
 
@@ -75,7 +75,7 @@ const qr = encodeQr([{ mode: "byte", data: prefix }, { mode: "numeric", data: di
 const svg = qrToSvg(qr); // an <svg> string: dark modules on white, with the quiet zone
 
 // Receiving: digits -> card -> fixed 226 KiB (.br) decoder + MKV1 packs -> identical FHIR Bundle.
-const received = parse(digitsToBytes(digits)); // verifies 2-byte check, returns { codec: { id: 3 }, input }
+const received = parse(digitsToBytes(digits)); // verifies 2-byte check, returns { codec: { id: 2 }, input }
 const { bundle } = await decodeMerkleCard(received.input, fetcher, {
   decoderOpts: { url: SITE + "wasm/shc2-merkle-decode.wasm" },
 });
@@ -98,7 +98,7 @@ const registryCodecs = JSON.parse(readFileSync(join(repo, "registry.json"), "utf
   name: string;
 }[];
 const FHIR_GENERIC_ID =
-  registryCodecs.find((c) => c.name === "shc2-merkle" || c.name === "fhir-generic")?.id ?? 2;
+  registryCodecs.find((c) => c.name === "fhir" || c.name === "shc2-merkle" || c.name === "fhir-generic")?.id ?? 2;
 const hexByte = (n: number) => `0x${n.toString(16).padStart(2, "0")}`;
 
 export interface BuildPagesOutput {
@@ -206,7 +206,7 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
   /* ---- /build/ (hub) ---- */
   const index = renderStaticPageHtml({
     title: "Build: SMART Health Cards Lab",
-    description: "Task-shaped implementation guides for readers, app developers, issuers, and MKV1 data pack authors.",
+    description: "Task-shaped implementation guides for readers, app developers, issuers, and MKV1 Pack authors.",
     current: "build",
     root: "../",
     mainClass: "docpage",
@@ -245,7 +245,7 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
                 <a href="make/">Make a card</a> <span className="tag">App developer</span>
               </h3>
               <p>
-                Pack any FHIR R4–R6 Bundle with unified <code>shc2-merkle</code> (<code>id 2</code>) — using the A0
+                Pack any FHIR R4–R6 Bundle with unified <code>fhir</code> (<code>id 2</code>) — using the A0
                 universal baseline or a pure-data domain manifest — optionally compact with <code>prepare()</code> and{" "}
                 <code>fitToBudget()</code>, and run the live browser example.
               </p>
@@ -278,7 +278,7 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
             </article>
             <article className="card-tile">
               <h3>
-                <a href="codec/">Publish a data pack</a> <span className="tag">Pack author</span>
+                <a href="codec/">Publish a Pack</a> <span className="tag">Pack author</span>
               </h3>
               <p>
                 Benchmark the A0 universal baseline first, then author a tiny permissionless pure-data{" "}
@@ -286,7 +286,7 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
                 <code>ViewObj</code>) with zero custom WASM and a FHIR-native viewer plugin.
               </p>
               <p className="note" style={{ margin: "0 0 var(--space-2)" }}>
-                <b>Authoring guides:</b> <a href="../spec/merkle-v1/extending/">Authoring MKV1 packs</a> ·{" "}
+                <b>Authoring guides:</b> <a href="../spec/fhir-codec/extending/">Authoring MKV1 packs</a> ·{" "}
                 <a href="codec/making-a-codec/">Domain playbook</a> ·{" "}
                 <a href="codec/schema-guide/">
                   Schema guide (<code>model.d.ts</code>)
@@ -410,14 +410,14 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
               </ul>
             </li>
             <li>
-              <b>Fixed engine pin &amp; pure-data pack hydration:</b> preload the single SHA-256-pinned{" "}
+              <b>Fixed engine pin &amp; pure-Pack hydration:</b> preload the single SHA-256-pinned{" "}
               <code>shc2-merkle-decode.wasm</code> (<code>id: 3</code>, 226 KiB Brotli, verified by{" "}
               <code>auditWasm</code>), inspect the <code>SH2</code> header, and fetch only missing child{" "}
               <code>MKV1</code> objects in parallel via <code>MerkleObjectFetcher</code> (trying{" "}
               <code>&lt;iss&gt;/.well-known/shc2-packs/&lt;sha256&gt;.bin</code> first, then{" "}
               <code>/packs/&lt;sha256&gt;.bin</code>) with strict WebCrypto SHA-256 verification (
-              <a href="../../spec/merkle-v1/">
-                <code>spec/merkle-v1/SPEC.md</code>
+              <a href="../../spec/fhir-codec/">
+                <code>spec/fhir-codec/SPEC.md</code>
               </a>
               ,{" "}
               <a href="../../spec/codec-abi/">
@@ -549,7 +549,7 @@ export async function readUnsignedCard(scannedText) {
   const make = renderStaticPageHtml({
     title: "Make a card: SMART Health Cards Lab",
     description:
-      "App developer guide: encode any FHIR R4–R6 Bundle with shc2-merkle (id 2), apply optional prepare() and fitToBudget(), draw the QR code, and run the live browser example.",
+      "App developer guide: encode any FHIR R4–R6 Bundle with fhir (id 2), apply optional prepare() and fitToBudget(), draw the QR code, and run the live browser example.",
     current: "build",
     root: "../../",
     mainClass: "docpage",
@@ -567,18 +567,18 @@ export async function readUnsignedCard(scannedText) {
           <p className="eyebrow">Guide · App developer</p>
           <h1>Make a card</h1>
           <p className="lede">
-            Pack clinical data into a scannable QR card using unified <code>shc2-merkle</code> (<code>id 2</code>) —
-            starting with the universal A0 baseline for any FHIR Bundle or selecting a pure-data <code>MKV1</code>{" "}
+            Pack clinical data into a scannable QR card using unified <code>fhir</code> (<code>id 2</code>) —
+            starting with the universal Base Pack for any FHIR Bundle or selecting a pure-data <code>MKV1</code>{" "}
             domain manifest for tighter compression — and test your output live in the browser.
           </p>
           <aside className="notice" aria-label="Universal FHIR Bundle baseline">
             <p>
               <b>Have any FHIR R4–R6 Bundle or need a link-only card?</b> Pass <code>manifestHash: null</code> to{" "}
-              <a href="../../spec/merkle-v1/">
-                <code>shc2-merkle</code>
+              <a href="../../spec/fhir-codec/">
+                <code>fhir</code>
               </a>{" "}
               (registry ID {FHIR_GENERIC_ID}, <code>{hexByte(FHIR_GENERIC_ID)}</code>) — its A0 universal baseline
-              compresses any FHIR R4–R6 Bundle losslessly with zero domain pack required, and supports embedded SMART
+              compresses any FHIR R4–R6 Bundle losslessly with zero Pack required, and supports embedded SMART
               Health Links out of the box. <a href="../../compose/">Try it in Compose →</a>
             </p>
           </aside>
@@ -589,7 +589,7 @@ export async function readUnsignedCard(scannedText) {
           <div className="prose">
             <p>
               Every clinical card speaks one exact JSON card-contents contract on both encode and decode:{" "}
-              <code>{'{ "bundle"?: FhirBundle, "shlink"?: EmbeddedLink }'}</code>. Because <code>shc2-merkle</code>{" "}
+              <code>{'{ "bundle"?: FhirBundle, "shlink"?: EmbeddedLink }'}</code>. Because <code>fhir</code>{" "}
               (<code>id: 3</code>) is 100% lossless by construction, open-world extensions and unexpected codes always
               round-trip verbatim, while matching a domain&apos;s <a href="../../profiles/">closed FHIR R4 profiles</a>{" "}
               maximizes compression under its pure-data <code>MKV1</code> pack.
@@ -617,7 +617,7 @@ export async function readUnsignedCard(scannedText) {
               <ul className="dense">
                 <li>
                   <b>Build a conformant FHIR R4 Bundle directly</b> from <code>model.d.ts</code> and the domain&apos;s
-                  FSH profiles, or pass any existing EHR Bundle straight to <code>shc2-merkle</code> — extra fields and
+                  FSH profiles, or pass any existing EHR Bundle straight to <code>fhir</code> — extra fields and
                   extensions never fail because every declarative <code>ViewObj</code> falls back to lossless{" "}
                   <code>structural_diff</code>.
                 </li>
@@ -649,7 +649,7 @@ export async function readUnsignedCard(scannedText) {
             filename="minimal-teaching.card.json (excerpt)"
           />
           <p className="prose">
-            Encoded by <code>shc2-merkle</code> with the <code>cycle-log</code> manifest, this becomes a card of{" "}
+            Encoded by <code>fhir</code> with the <code>cycle-log</code> manifest, this becomes a card of{" "}
             <b>{num.format(facts.cardBytes)} bytes</b> ({num.format(digits.length)} digits, QR Version{" "}
             {facts.qrVersion}-L with viewer URL prefix) that expands to a FHIR Bundle of {num.format(facts.entries)}{" "}
             entries ({num.format(facts.bundleBytes)} bytes). See all sample records on the{" "}
@@ -666,7 +666,7 @@ export async function readUnsignedCard(scannedText) {
           </h2>
           <div className="prose">
             <p>
-              <code>shc2-merkle</code> is strictly lossless on the wire; when a longitudinal record (such as a 14-day
+              <code>fhir</code> is strictly lossless on the wire; when a longitudinal record (such as a 14-day
               CGM trace or 10-second ECG strip) exceeds your QR scan target (e.g., Version 25-L for phone screens),
               apply <code>prepareBundle</code> and <code>fitToBudget</code> from{" "}
               <a href="../../lib/shc2.js">
@@ -755,7 +755,7 @@ node example.mjs      # or: bun example.mjs`}
           <h2>4. Handle engine errors &amp; QR limits</h2>
           <div className="prose">
             <p>
-              <code>shc2-merkle</code> never silently drops clinical fields; malformed inputs, corrupted packs, or
+              <code>fhir</code> never silently drops clinical fields; malformed inputs, corrupted packs, or
               missing child objects return structured <code>MerkleWasmError</code> codes (<code>FORMAT</code>,{" "}
               <code>NOT_FOUND</code>, <code>INTEGRITY</code>, <code>INTERNAL</code>) with a diagnostic message:
             </p>
@@ -766,7 +766,7 @@ node example.mjs      # or: bun example.mjs`}
                 <tr>
                   <th>Condition</th>
                   <th>
-                    What <code>shc2-merkle</code> returns
+                    What <code>fhir</code> returns
                   </th>
                 </tr>
               </thead>
@@ -808,7 +808,7 @@ node example.mjs      # or: bun example.mjs`}
             <a className="button" href="../issue/">
               Add issuer signing
             </a>{" "}
-            <a className="button" href="../../spec/merkle-v1/">
+            <a className="button" href="../../spec/fhir-codec/">
               Merkle v1 spec
             </a>
           </p>
@@ -842,7 +842,7 @@ document.getElementById("qr-caption").textContent = \`Version \${qr.version}-L �
 document.getElementById("kpi-qr").textContent = \`Version \${qr.version}-L\`;
 document.getElementById("kpi-qr-sub").textContent = \`\${qr.size}×\${qr.size} modules · fits any screen\`;
 document.getElementById("kpi-bytes").textContent = \`\${fmt.format(card.length)} B\`;
-document.getElementById("kpi-bytes-sub").textContent = \`\${fmt.format(digits.length)} digits · shc2-merkle (id 2)\`;
+document.getElementById("kpi-bytes-sub").textContent = \`\${fmt.format(digits.length)} digits · fhir (id 2)\`;
 document.getElementById("kpi-fhir").textContent = bundleBytes >= 1024 ? \`\${(bundleBytes / 1024).toFixed(1)} KB\` : \`\${fmt.format(bundleBytes)} B\`;
 document.getElementById("kpi-fhir-sub").textContent = \`\${fmt.format(bundle.entry.length)} entries · \${fmt.format(ratio)}× smaller\`;
 
@@ -882,7 +882,7 @@ document.body.dataset.ready = "1";
   const makeExample = renderStaticPageHtml({
     title: "Live app developer example: SMART Health Cards Lab",
     description:
-      "The app developer guide's example running live against this site's unified shc2-merkle WASM engine, MKV1 data packs, and browser library.",
+      "The app developer guide's example running live against this site's unified shc2-merkle WASM engine, Packs, and browser library.",
     current: "build",
     root: "../../../",
     children: (
@@ -903,7 +903,7 @@ document.body.dataset.ready = "1";
           <h1>The app developer example, running</h1>
           <p className="prose">
             This page executes the exact script from <a href="../">Make a card</a> directly in your browser against this
-            site&apos;s fixed <code>shc2-merkle</code> WASM engines, verified <code>cycle-log</code> <code>MKV1</code>{" "}
+            site&apos;s fixed <code>fhir</code> WASM engines, verified <code>cycle-log</code> <code>MKV1</code>{" "}
             pack (<code>packs/{CYCLE_LOG_SHA256.slice(0, 12)}….bin</code>), and <code>lib/shc2.js</code>.
           </p>
         </div>
@@ -1239,7 +1239,7 @@ document.body.dataset.ready = "1";
 
   /* ---- /build/codec/ ---- */
   const codec = renderStaticPageHtml({
-    title: "Publish a data pack: SMART Health Cards Lab",
+    title: "Publish a Pack: SMART Health Cards Lab",
     description:
       "Pack author roadmap for authoring permissionless pure-data MKV1 domain overlays on unified shc2-merkle, defining FHIR R4 profiles, and building FHIR-native viewer plugins.",
     current: "build",
@@ -1252,12 +1252,12 @@ document.body.dataset.ready = "1";
             <li>
               <a href="../">Build</a>
             </li>
-            <li aria-current="page">Publish a data pack</li>
+            <li aria-current="page">Publish a Pack</li>
           </ol>
         </nav>
         <div className="pagehead">
           <p className="eyebrow">Guide · Pack author</p>
-          <h1>Publish a data pack</h1>
+          <h1>Publish a Pack</h1>
           <p className="lede">
             Add a new clinical domain, national Implementation Guide, or regional formulary with{" "}
             <b>zero custom WebAssembly</b> and <b>zero central registration</b> — publish tiny SHA-256-addressed
@@ -1273,15 +1273,15 @@ document.body.dataset.ready = "1";
           <div className="card-grid">
             <article className="card-tile">
               <h3>
-                <a href="../../spec/merkle-v1/extending/">Authoring MKV1 packs</a> <span className="tag">Normative</span>
+                <a href="../../spec/fhir-codec/extending/">Authoring MKV1 packs</a> <span className="tag">Normative</span>
               </h3>
               <p>
                 Concrete blueprints for stacking atomic per-CodeSystem <code>VocabObj</code> blobs, statistical{" "}
                 <code>PriorObj</code>s, static <code>TableObj</code>s, and declarative <code>ViewObj</code>s on the
-                stock <code>shc2-merkle</code> engine.
+                stock <code>fhir</code> engine.
               </p>
               <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                <a className="button small primary" href="../../spec/merkle-v1/extending/">
+                <a className="button small primary" href="../../spec/fhir-codec/extending/">
                   Read EXTENDING.md
                 </a>
               </p>
@@ -1339,9 +1339,9 @@ document.body.dataset.ready = "1";
           <ol className="dense prose">
             <li>
               <b>
-                Benchmark the A0 universal baseline (<code>shc2-merkle</code> id <code>2</code>) first:
+                Benchmark the A0 universal baseline (<code>fhir</code> id <code>2</code>) first:
               </b>{" "}
-              Encode representative FHIR Bundles with <code>manifestHash: null</code> (zero domain pack). If A0 already
+              Encode representative FHIR Bundles with <code>manifestHash: null</code> (zero Pack). If A0 already
               fits your QR target (e.g. Version 25-L on phone screens), stop there and ship a FHIR-native viewer plugin
               directly.
             </li>
@@ -1372,21 +1372,21 @@ document.body.dataset.ready = "1";
             <li>
               <b>Verify all gates:</b> Run <code>bun run docs:gen &amp;&amp; bun run docs:check</code> (14-domain
               round-trip verification, static <code>auditWasm</code>, enum lint, JSON Schema freshness,{" "}
-              <code>spec/merkle-v1/check_vectors.py</code>) and{" "}
+              <code>spec/fhir-codec/check_vectors.py</code>) and{" "}
               <code>bun tools/check-profiles.ts &lt;name&gt; --compile --tx online</code> (SUSHI + HL7 FHIR Validator).
             </li>
             <li>
               <b>Deploy permissionlessly by SHA-256:</b> Host your immutable <code>&lt;sha256&gt;.bin</code> files
               statically at <code>https://&lt;your-issuer&gt;/.well-known/shc2-packs/&lt;sha256&gt;.bin</code> (with
               long-lived immutable caching) — no central registry approval and zero executable code required (
-              <a href="../../spec/merkle-v1/extending/">
-                <code>spec/merkle-v1/EXTENDING.md</code>
+              <a href="../../spec/fhir-codec/extending/">
+                <code>spec/fhir-codec/EXTENDING.md</code>
               </a>
               ).
             </li>
           </ol>
           <p className="actions">
-            <a className="button primary" href="../../spec/merkle-v1/extending/">
+            <a className="button primary" href="../../spec/fhir-codec/extending/">
               Read Authoring MKV1 packs
             </a>{" "}
             <a className="button" href="../../packs/">

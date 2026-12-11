@@ -32,7 +32,7 @@ Every card body begins with a codec reference ([`spec/card.md`](card.md#3-card-b
       "id": 3,
       "name": "shc2-merkle",
       "module": "web/generated/wasm/shc2-merkle-decode.wasm",
-      "format": "spec/merkle-v1/SPEC.md",
+      "format": "spec/fhir-codec/SPEC.md",
       "canonical": false,
       "summary": "Unified domain-agnostic Merkle v1 lossless FHIR codec (SH2 / MKV1).",
       "sha256": "<64 lowercase hex characters>",
@@ -70,7 +70,7 @@ Any codec that satisfies the universal [CODEC-ABI v0.2](codec-abi.md#61-rules-fo
 
 - `canonical` is a declared registry and `shc_info()` attribute, not a gate that excludes general-purpose baseline codecs.
 - A codec admitted with `"canonical": true` MUST additionally satisfy the canonical rules in [`spec/codec-abi.md`](codec-abi.md#62-additional-rules-for-canonical-codecs-canonical-true) (closed FHIR R4 derivative profiles mirrored in `model.d.ts` and `model.schema.json`, bit-for-bit idempotent round-trip `shc_encode(shc_decode(wire)) === wire`, verified `codec-derived` summaries where used, and an encoder that refuses rather than approximates).
-- A codec admitted with `"canonical": false` (such as built-in `raw`, id `1`, and unified `shc2-merkle`, id `3`) MUST still satisfy all universal safety and determinism rules; lossless codecs that preserve original Bundle IDs do not require `resource:N` rewriting.
+- A codec admitted with `"canonical": false` (such as built-in `raw`, id `1`, and unified `fhir`, id `3`) MUST still satisfy all universal safety and determinism rules; lossless codecs that preserve original Bundle IDs do not require `resource:N` rewriting.
 
 ## 5. Resolving a hash-addressed codec
 
@@ -95,7 +95,7 @@ When a card body starts with a hash-addressed codec reference (`0x00 || sha256(3
 
 ## 6. Current registry & Merkle v1 manifests
 
-`raw` (registry id `1`, built-in zero-WASM raw-bytes identity supporting arbitrary binary artifacts or conventional UTF-8 FHIR JSON) and `shc2-merkle` (registry id `3`, unified `~226 KiB` Brotli single-coder Dremel + PPMD lossless decoder WASM parameterized by permissionless SHA-256-addressed pure-data `MKV1` knowledge packs) are the two active registered codecs in [`registry.json`](../registry.json). Legacy per-domain WASM binaries (including retired `fhir-generic` id `2`) are superseded by pure-data `MKV1` manifests published statically at `<iss>/.well-known/shc2-packs/<sha256>.bin` and `/packs/<sha256>.bin`.
+`raw` (registry id `1`, built-in zero-WASM raw-bytes identity supporting arbitrary binary artifacts or conventional UTF-8 FHIR JSON) and `fhir` (registry id `3`, unified `~226 KiB` Brotli single-coder Dremel + PPMD lossless decoder WASM parameterized by permissionless SHA-256-addressed pure-data `MKV1` knowledge packs) are the two active registered codecs in [`registry.json`](../registry.json). Legacy per-domain WASM binaries (including retired `fhir-generic` id `2`) are superseded by pure-data `MKV1` manifests published statically at `<iss>/.well-known/shc2-packs/<sha256>.bin` and `/packs/<sha256>.bin`.
 
 The tables below are generated directly from [`registry.json`](../registry.json) and [`measurements/merkle-v1.json`](../measurements/merkle-v1.json) by `bun run docs:gen`.
 
@@ -105,7 +105,7 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 | ID | Name | Canonical | Module | Size (B) | Brotli (B) | Max memory | SHA-256 |
 |---:|---|---|---|---|---:|---|---|
 | `1` | `raw` | `false` | built-in (no WASM) | 0 | 0 | 0 B (built-in) | — |
-| `2` | `shc2-merkle` | `false` | `web/generated/wasm/shc2-merkle-decode.wasm` | 767,512 | 231,302 | unbounded | `ac1375dce2da2c5b52291d76bbfbc6ce9ac08201ed3f5ee682e79e9e0f98572a` |
+| `2` | `fhir` | `false` | `web/generated/wasm/shc2-merkle-decode.wasm` | 767,512 | 231,302 | unbounded | `ac1375dce2da2c5b52291d76bbfbc6ce9ac08201ed3f5ee682e79e9e0f98572a` |
 <!-- /gen -->
 
 ### 6.2 Shipped Merkle v1 domain manifests (`MKV1` pure-data overlays)

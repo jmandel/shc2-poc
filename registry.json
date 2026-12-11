@@ -1,5 +1,5 @@
 {
-  "note": "Experimental SHC2 codec registry. raw (ID 1) is the built-in zero-WASM raw-bytes identity codec supporting plain files or verbatim UTF-8 FHIR JSON; shc2-merkle (ID 2) is the shared lossless FHIR codec (~226 KiB Brotli decoder WASM, zero Brotli on cards) parameterized by read-only content-addressed MKV1 data packs (15 shipped domain/regional manifests + a0_baseline). IDs 120..127 remain reserved for hash-addressed algorithms.",
+  "note": "Experimental SHC2 codec registry. raw (ID 1) is the built-in zero-WASM raw-bytes pass-through for plain files or verbatim FHIR JSON; fhir (ID 2) is the shared lossless FHIR codec (~226 KiB Brotli decoder WASM) tuned by read-only content-addressed Packs (15 shipped clinical Packs + Base Pack). IDs 120..127 remain reserved for hash-addressed algorithms.",
   "codecs": [
     {
       "id": 1,
@@ -7,20 +7,20 @@
       "builtin": true,
       "format": "codecs/raw/FORMAT.md",
       "canonical": false,
-      "summary": "Built-in zero-dependency raw-bytes identity codec (0 B WASM, 0 B framing). Carries arbitrary binary bytes verbatim under the SHC2 authentication envelope (PDFs, DICOM, C-CDA XML, WASM, or opaque binary) and, by convention in clinical flows, UTF-8 FHIR { bundle?, shlink? } JSON."
+      "summary": "Built-in zero-dependency raw-bytes identity codec (0 B WASM, +3 B framing). Carries plain files or verbatim UTF-8 FHIR JSON directly under the card envelope."
     },
     {
       "id": 2,
-      "name": "shc2-merkle",
+      "name": "fhir",
       "module": "web/generated/wasm/shc2-merkle-decode.wasm",
-      "format": "spec/merkle-v1/SPEC.md",
+      "format": "spec/fhir-codec/SPEC.md",
       "canonical": false,
-      "summary": "Unified domain-agnostic Merkle v1 lossless FHIR codec (SH2 / MKV1). One fixed ~226 KiB (Brotli) single-coder Dremel + PPMD decoder WASM (zero Brotli on cards) parameterized by permissionless SHA-256-addressed pure-data MKV1 knowledge packs (manifest, schema, versioned atomic per-CodeSystem vocabs, prior, table, view, text_model) with zero arbitrary per-card WASM execution.",
+      "summary": "Shared lossless FHIR codec (~226 KiB Brotli decoder WASM) tuned by read-only content-addressed Packs (Schema, Vocabularies, Text model, Priors, Tables, Profile rules) — zero custom code per card.",
       "sha256": "ac1375dce2da2c5b52291d76bbfbc6ce9ac08201ed3f5ee682e79e9e0f98572a"
     }
   ],
   "merkle": {
-    "spec": "spec/merkle-v1/SPEC.md",
+    "spec": "spec/fhir-codec/SPEC.md",
     "decoderModule": "web/generated/wasm/shc2-merkle-decode.wasm",
     "decoderSha256": "ac1375dce2da2c5b52291d76bbfbc6ce9ac08201ed3f5ee682e79e9e0f98572a",
     "encoderModule": "web/generated/wasm/shc2-merkle-encode.wasm",

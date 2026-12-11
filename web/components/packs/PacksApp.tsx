@@ -316,12 +316,12 @@ export function PacksApp() {
       <div className="packs-app" id="app">
         <header className="packs-hero">
           <div className="packs-hero-copy">
-            <p className="packs-eyebrow">Merkle-v1 Content-Addressed Architecture</p>
-            <h1>Manifest &amp; Atomic Pack Explorer</h1>
+            <p className="packs-eyebrow">FHIR Codec Packs</p>
+            <h1>Pack Explorer</h1>
             <p className="packs-subtitle">
-              One fixed domain-agnostic decoder WebAssembly plus immutable, SHA-256 content-addressed{" "}
-              <code>MKV1</code> data objects. Inspect every flat domain manifest, shared atomic CodeSystem,
-              and cryptographic digest live in your browser.
+              One shared FHIR Codec decoder plus read-only, SHA-256-verified Packs. Inspect every Base and
+              clinical Pack, its shared Vocabularies, Priors, Tables, Profile rules, and digests live in your
+              browser.
             </p>
           </div>
           <div className="packs-hero-actions">
@@ -329,7 +329,7 @@ export function PacksApp() {
               catalog.json
             </a>
             <a className="button small" href="../compose/">
-              Compose Merkle Card →
+              Compose Card →
             </a>
             <a className="button small primary" href="../view/">
               Open Viewer
@@ -414,7 +414,7 @@ export function PacksApp() {
                 className={`packs-tab-btn${activeTab === "benchmarks" ? " is-active" : ""}`}
                 onClick={() => setActiveTab("benchmarks")}
               >
-                14-Domain Merkle v1 Benchmarks
+                14-Domain Benchmarks
               </button>
             </nav>
 
@@ -605,7 +605,7 @@ export function PacksApp() {
               <section className="packs-table-wrap" aria-label="Cross-domain atomic object sharing">
                 <h2>Atomic Object Deduplication Across All {catalog.summary.domainManifestCount} Manifests</h2>
                 <p>
-                  Without content addressing, shipping all {catalog.summary.domainManifestCount} domain packs
+                  Without content addressing, shipping all {catalog.summary.domainManifestCount} Packs
                   would require <strong>{fmtBytesDecimal(catalog.summary.unsharedNaiveBytes)}</strong>.
                   With flat <code>MKV1</code> manifests pointing to shared atomic CodeSystems, the entire store
                   deduplicates to <strong>{fmtBytesDecimal(catalog.summary.totalUniqueBytes)}</strong> — saving{" "}
@@ -671,14 +671,14 @@ export function PacksApp() {
             )}
 
             {activeTab === "benchmarks" && (
-              <section className="packs-table-wrap" aria-label="14-domain Merkle v1 benchmark matrix">
+              <section className="packs-table-wrap" aria-label="14-domain FHIR Codec benchmark matrix">
                 <h2>14-Domain Compression &amp; Latency Benchmarks</h2>
                 <p>
                   Median lossless card bytes across all 14 clinical domains using the single{" "}
                   {catalog.summary.decoderWasmBrotliBytes
                     ? fmtBytes(catalog.summary.decoderWasmBrotliBytes)
                     : "~226 KiB"}{" "}
-                  Brotli decoder WASM and pure-data <code>MKV1</code> packs, compared against standard FHIR JSON and
+                  Brotli FHIR Codec decoder and read-only Packs, compared against standard FHIR JSON and
                   raw DEFLATE.
                 </p>
                 <table className="packs-table">

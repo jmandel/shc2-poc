@@ -18,6 +18,7 @@ function isBaselineCodec(c: CodecSpecRow): boolean {
   return (
     c.addressing.startsWith("Registered") ||
     c.name === "raw" ||
+    c.name === "fhir" ||
     c.name === "shc2-merkle" ||
     c.name === "fhir-generic"
   );
@@ -38,7 +39,7 @@ export function renderSpecIndexHtml({
   return renderStaticPageHtml({
     title: "Spec: SMART Health Cards Lab",
     description:
-      `All ${normativeSpecs.length} normative protocol specifications (including Merkle v1 wire & MKV1 packs), domain profiles, and executable test vectors.`,
+      `All ${normativeSpecs.length} normative protocol specifications (including FHIR Codec & Packs), domain profiles, and executable test vectors.`,
     current: "spec",
     root: "../",
     mainClass: "docpage",
@@ -48,16 +49,16 @@ export function renderSpecIndexHtml({
           <p className="eyebrow">SMART Health Cards Lab · Normative Specifications</p>
           <h1>Spec</h1>
           <p className="lede">
-            {normativeSpecs.length} normative protocol specifications — led by the unified Merkle v1
-            engine &amp; MKV1 pure-data pack specs — paired with closed FHIR R4 profiles, executable
-            test vectors, and domain schemas.
+            {normativeSpecs.length} normative protocol specifications — led by the shared FHIR Codec
+            &amp; Pack specs — paired with closed FHIR R4 profiles, executable test vectors, and
+            domain schemas.
           </p>
           <p className="actions">
-            <a className="button primary" href="merkle-v1/">
-              Merkle v1 engine &amp; MKV1
+            <a className="button primary" href="fhir-codec/">
+              FHIR Codec &amp; Packs
             </a>{" "}
-            <a className="button" href="merkle-v1/extending/">
-              Authoring MKV1 packs
+            <a className="button" href="fhir-codec/extending/">
+              Authoring Packs
             </a>{" "}
             <a className="button" href="overview/">
               Protocol overview
@@ -104,15 +105,14 @@ export function renderSpecIndexHtml({
         </section>
 
         <section id="codec-specs">
-          <h2>Engine &amp; clinical domain documents ({sortedCodecRows.length})</h2>
+          <h2>Codecs &amp; clinical domains ({sortedCodecRows.length})</h2>
           <p className="prose">
-            Registered engines appear first (<code>raw</code> id <code>1</code> and unified{" "}
-            <code>shc2-merkle</code> id <code>2</code>), followed by all clinical domain profiles
-            in alphabetical order. Each domain publishes its closed FHIR R4{" "}
-            <a href="../profiles/">FSH profiles</a>, TypeScript card-contents contract (
-            <code>model.d.ts</code>), and historical/reference <code>FORMAT.md</code> &amp;{" "}
-            <code>MAPPING.md</code> specifications; live cards encode through unified{" "}
-            <code>shc2-merkle</code> using pure-data <a href="../packs/">MKV1 packs</a>:
+            Registered codecs appear first (<code>raw</code> id <code>1</code> and{" "}
+            <code>fhir</code> id <code>2</code>), followed by all clinical domains in alphabetical
+            order. Each domain publishes its closed FHIR R4 <a href="../profiles/">FSH profiles</a>,
+            TypeScript card-contents contract (<code>model.d.ts</code>), and reference{" "}
+            <code>FORMAT.md</code> &amp; <code>MAPPING.md</code> specifications; cards encode through
+            the shared <code>fhir</code> codec using read-only <a href="../packs/">Packs</a>:
           </p>
           <div
             className="tablewrap stacks"
@@ -190,14 +190,14 @@ export function renderSpecIndexHtml({
           <dl className="facts">
             <div>
               <dt>
-                <a href={`${REPO}/tree/main/spec/merkle-v1/check_vectors.py`}>
-                  Merkle v1 vector verifier
+                <a href={`${REPO}/tree/main/spec/fhir-codec/check_vectors.py`}>
+                  FHIR Codec vector verifier
                 </a>
               </dt>
               <dd>
-                Standalone Python verifier in <code>spec/merkle-v1/check_vectors.py</code> checking{" "}
+                Standalone Python verifier in <code>spec/fhir-codec/check_vectors.py</code> checking{" "}
                 <code>SH2</code> wire framing, <code>MKV1</code> objects, and normative vectors from{" "}
-                <code>spec/merkle-v1/VECTORS.md</code>.
+                <code>spec/fhir-codec/VECTORS.md</code>.
               </dd>
             </div>
             <div>

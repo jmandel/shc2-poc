@@ -24,7 +24,7 @@ import { SAMPLES as CYCLE_LOG_SAMPLES } from "../../../codecs/cycle-log/sample.t
 import { stringify, toBundle } from "../../../codecs/cycle-log/to-bundle.ts";
 import { CODECS, SAMPLES } from "../../core/viewer/data.ts";
 const RAW_CODEC = CODECS.find((c) => c.name === "raw")!;
-const MERKLE_CODEC = CODECS.find((c) => c.name === "shc2-merkle")!;
+const MERKLE_CODEC = CODECS.find((c) => c.name === "fhir")!;
 import { transformBundle } from "../../core/viewer/transform.ts";
 import { analyse } from "../../core/viewer/derive.ts";
 import { existsSync, readFileSync } from "node:fs";
@@ -183,7 +183,7 @@ describe("cards that open", () => {
       resetMerkleWasmSingletons();
       await expect(
         loadRecord({ kind: "shc2", digits: fgDigits }, { fetchFn: tamperFetch, useWorker: false }),
-      ).rejects.toThrow(/SHA-256|mismatch|Merkle-v1 decode failed/i);
+      ).rejects.toThrow(/SHA-256|mismatch|FHIR Codec decode failed/i);
     } finally {
       clearCodecWasmCache();
       resetMerkleWasmSingletons();
@@ -227,21 +227,21 @@ describe("cards that do not open say why", () => {
     expect(await failure(bytesToDigits(flipped))).toBe(CHECK_FAILED);
     expect(CHECK_FAILED).not.toMatch(/codec/);
   });
-  test("a card with a valid check whose input the Merkle decoder cannot read: fails cleanly", async () => {
+  test("a card with a valid check whose input the FHIR Codec decoder cannot read: fails cleanly", async () => {
     const m = await failure(bytesToDigits(pack({ codec: { id: MERKLE_CODEC_ID }, input: input.slice(0, 40) })));
-    expect(m).toMatch(/Merkle-v1/i);
+    expect(m).toMatch(/FHIR Codec/i);
   });
   test("truncated mid-block: an impossible number of digits", async () => {
     expect(await failure(digits.slice(0, digits.length - 1))).toBe(CHECK_FAILED);
   });
-  test("a card naming an unregistered codec id (e.g. 99 or 4) or malformed Merkle card (id 3)", async () => {
+  test("a card naming an unregistered codec id (e.g. 99 or 4) or malformed FHIR Codec card (id 2)", async () => {
     const nonMerkleInput = new Uint8Array([0x01, 0x02, 0x03, 0x04]);
-    expect(CODECS.map((c) => c.name)).toEqual(["raw", "shc2-merkle"]);
+    expect(CODECS.map((c) => c.name)).toEqual(["raw", "fhir"]);
     expect(await failure(bytesToDigits(pack({ codec: { id: 99 }, input: nonMerkleInput })))).toBe(`This card needs codec number 99, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
     expect(await failure(bytesToDigits(pack({ codec: { id: 4 }, input: nonMerkleInput })))).toBe(`This card needs codec number 4, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
-    expect(await failure(bytesToDigits(pack({ codec: { id: 2 }, input: new Uint8Array([0x53, 0x48, 0x32, 0x00, 0x00]) })))).toMatch(/Merkle-v1 card header is malformed/i);
+    expect(await failure(bytesToDigits(pack({ codec: { id: 2 }, input: new Uint8Array([0x53, 0x48, 0x32, 0x00, 0x00]) })))).toMatch(/FHIR Codec card header is malformed/i);
   });
-  test("Merkle cards (id 3) open cleanly for both domain manifests and A0 baseline", async () => {
+  test("FHIR Codec cards (id 2) open cleanly for both domain Packs and Base Pack", async () => {
     const cycleRec = await openRecord(bytesToDigits(pack({ codec: { id: MERKLE_CODEC_ID }, input })));
     expect(cycleRec.bundle).toEqual(sampleBundle("copper-iud"));
     expect(cycleRec.card).toMatchObject({ codecId: MERKLE_CODEC_ID, codecName: "cycle-log", codecSha256: CYCLE_LOG_MANIFEST_SHA256 });

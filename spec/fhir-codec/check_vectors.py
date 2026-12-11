@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Independent verifier for SHC2 Merkle-v1 golden conformance vectors.
 
-Written strictly from `spec/merkle-v1/SPEC.md` (zero dependency on Rust code).
+Written strictly from `spec/fhir-codec/SPEC.md` (zero dependency on Rust code).
 Verifies:
   1. `MKV1` object envelopes + SHA-256 content addressing (§2.1).
   2. Strict Canonical RFC 8949 §4.2 CBOR determinism & map key ordering (§2.2).

@@ -116,4 +116,4 @@ Practical guidance for sending apps:
 
 ## 6. Test vectors
 
-Executable test vectors covering bare QR text, viewer-prefixed QR text, link text, tail-block lengths, and malformed inputs live in [`spec/vectors/transport.json`](vectors/transport.json). End-to-end Merkle v1 (`SH2` / `MKV1`) wire vectors live in [`spec/merkle-v1/VECTORS.md`](merkle-v1/VECTORS.md).
+Executable test vectors covering bare QR text, viewer-prefixed QR text, link text, tail-block lengths, and malformed inputs live in [`spec/vectors/transport.json`](vectors/transport.json). End-to-end FHIR Codec (`SH2` / `MKV1`) wire vectors live in [`spec/fhir-codec/VECTORS.md`](fhir-codec/VECTORS.md).

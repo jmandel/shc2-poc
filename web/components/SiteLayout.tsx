@@ -277,7 +277,7 @@ const FOOTER_BUILD = [
   { label: "Compose", href: "compose/" },
   { label: PAGE_NAMES.scan, href: "scan-test/" },
   { label: "Make a card", href: "build/make/" },
-  { label: "Publish a data pack", href: "build/codec/" },
+  { label: "Publish a pack", href: "build/codec/" },
 ];
 
 const FOOTER_PROJECT = [
@@ -331,8 +331,8 @@ export function SiteFooter({ root = "" }: { root?: string }) {
         <div className="foot-fine">
           <p>
             SMART Health Cards Lab (<code>lab.smarthealth.cards</code>) — experimental R&amp;D workbench for
-            unified Merkle v1 WebAssembly QR compression, content-addressed MKV1 data packs, linked records,
-            and post-quantum signatures. Not a published SMART specification; all records are synthetic.
+            FHIR Codec QR compression, content-addressed Packs, linked records, and post-quantum signatures.
+            Not a published SMART specification; all records are synthetic.
           </p>
           <p>MIT</p>
         </div>
