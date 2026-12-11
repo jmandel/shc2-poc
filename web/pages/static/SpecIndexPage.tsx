@@ -5,10 +5,22 @@ import { PAGE_NAMES } from "../../site/shared/terms.ts";
 export interface CodecSpecRow {
   name: string;
   addressing: string;
+  hubHref?: string;
+  formatHref?: string;
+  formatLabel?: string;
+  mappingHref?: string;
+  mappingLabel?: string;
+  modelHref?: string | null;
+  modelLabel?: string;
 }
 
 function isBaselineCodec(c: CodecSpecRow): boolean {
-  return c.addressing.startsWith("Registered") || c.name === "raw" || c.name === "fhir-generic";
+  return (
+    c.addressing.startsWith("Registered") ||
+    c.name === "raw" ||
+    c.name === "shc2-merkle" ||
+    c.name === "fhir-generic"
+  );
 }
 
 export function renderSpecIndexHtml({
@@ -26,7 +38,7 @@ export function renderSpecIndexHtml({
   return renderStaticPageHtml({
     title: "Spec: SMART Health Cards Lab",
     description:
-      "All nine normative protocol specifications, per-codec FORMAT and MAPPING specs, closed FHIR R4 profiles, and executable test vectors.",
+      `All ${normativeSpecs.length} normative protocol specifications (including Merkle v1 wire & MKV1 packs), domain profiles, and executable test vectors.`,
     current: "spec",
     root: "../",
     mainClass: "docpage",
@@ -36,12 +48,19 @@ export function renderSpecIndexHtml({
           <p className="eyebrow">SMART Health Cards Lab · Normative Specifications</p>
           <h1>Spec</h1>
           <p className="lede">
-            Nine normative protocol specifications — one authoritative home per protocol area —
-            paired with closed FHIR R4 profiles, executable test vectors, and per-codec wire formats.
+            {normativeSpecs.length} normative protocol specifications — led by the unified Merkle v1
+            engine &amp; MKV1 pure-data pack specs — paired with closed FHIR R4 profiles, executable
+            test vectors, and domain schemas.
           </p>
           <p className="actions">
-            <a className="button primary" href="overview/">
-              Start with Overview
+            <a className="button primary" href="merkle-v1/">
+              Merkle v1 engine &amp; MKV1
+            </a>{" "}
+            <a className="button" href="merkle-v1/extending/">
+              Authoring MKV1 packs
+            </a>{" "}
+            <a className="button" href="overview/">
+              Protocol overview
             </a>{" "}
             <a className="button" href="../profiles/">
               {PAGE_NAMES.profiles}
@@ -85,27 +104,29 @@ export function renderSpecIndexHtml({
         </section>
 
         <section id="codec-specs">
-          <h2>Per-codec normative documents ({sortedCodecRows.length} codecs)</h2>
+          <h2>Engine &amp; clinical domain documents ({sortedCodecRows.length})</h2>
           <p className="prose">
-            Registered baseline codecs appear first, followed by all specialty domain codecs in
-            alphabetical order. Every codec publishes its normative wire format (
-            <code>FORMAT.md</code>), FHIR mapping (<code>MAPPING.md</code>), and TypeScript
-            card-contents contract (<code>model.d.ts</code>), and every specialty domain codec
-            publishes closed FHIR R4 <a href="../profiles/">FSH profiles</a>:
+            Registered engines appear first (<code>raw</code> id <code>1</code> and unified{" "}
+            <code>shc2-merkle</code> id <code>3</code>), followed by all clinical domain profiles
+            in alphabetical order. Each domain publishes its closed FHIR R4{" "}
+            <a href="../profiles/">FSH profiles</a>, TypeScript card-contents contract (
+            <code>model.d.ts</code>), and historical/reference <code>FORMAT.md</code> &amp;{" "}
+            <code>MAPPING.md</code> specifications; live cards encode through unified{" "}
+            <code>shc2-merkle</code> using pure-data <a href="../packs/">MKV1 packs</a>:
           </p>
           <div
             className="tablewrap stacks"
             tabIndex={0}
             role="region"
-            aria-label="Per-codec normative documents"
+            aria-label="Engine and clinical domain normative documents"
           >
             <table>
               <thead>
                 <tr>
-                  <th>Codec</th>
+                  <th>Codec / Domain</th>
                   <th>Addressing</th>
                   <th>Wire format</th>
-                  <th>FHIR mapping</th>
+                  <th>Mapping / Guide</th>
                   <th>Model</th>
                   <th>{PAGE_NAMES.profiles}</th>
                 </tr>
@@ -113,28 +134,39 @@ export function renderSpecIndexHtml({
               <tbody>
                 {sortedCodecRows.map((c) => {
                   const baseline = isBaselineCodec(c);
+                  const hubHref = c.hubHref ?? `../codecs/${c.name}/`;
+                  const formatHref = c.formatHref ?? `../codecs/${c.name}/format/`;
+                  const formatLabel = c.formatLabel ?? "FORMAT.md";
+                  const mappingHref = c.mappingHref ?? `../codecs/${c.name}/mapping/`;
+                  const mappingLabel = c.mappingLabel ?? "MAPPING.md";
+                  const modelHref = c.modelHref === undefined ? `../codecs/${c.name}/model.d.ts.txt` : c.modelHref;
+                  const modelLabel = c.modelLabel ?? "model.d.ts";
                   return (
                     <tr key={c.name}>
                       <th scope="row">
-                        <a href={`../codecs/${c.name}/`}>
+                        <a href={hubHref}>
                           <code>{c.name}</code>
                         </a>
                       </th>
                       <td data-label="Addressing">{c.addressing}</td>
                       <td data-label="Wire format">
-                        <a href={`../codecs/${c.name}/format/`}>
-                          <code>FORMAT.md</code>
+                        <a href={formatHref}>
+                          <code>{formatLabel}</code>
                         </a>
                       </td>
-                      <td data-label="FHIR mapping">
-                        <a href={`../codecs/${c.name}/mapping/`}>
-                          <code>MAPPING.md</code>
+                      <td data-label="Mapping / Guide">
+                        <a href={mappingHref}>
+                          <code>{mappingLabel}</code>
                         </a>
                       </td>
                       <td data-label="Model">
-                        <a href={`../codecs/${c.name}/model.d.ts.txt`}>
-                          <code>model.d.ts</code>
-                        </a>
+                        {modelHref ? (
+                          <a href={modelHref}>
+                            <code>{modelLabel}</code>
+                          </a>
+                        ) : (
+                          <span className="note">—</span>
+                        )}
                       </td>
                       <td data-label={PAGE_NAMES.profiles}>
                         {baseline ? (
@@ -156,6 +188,18 @@ export function renderSpecIndexHtml({
         <section id="verification">
           <h2>Executable verification &amp; design notes</h2>
           <dl className="facts">
+            <div>
+              <dt>
+                <a href={`${REPO}/tree/main/spec/merkle-v1/check_vectors.py`}>
+                  Merkle v1 vector verifier
+                </a>
+              </dt>
+              <dd>
+                Standalone Python verifier in <code>spec/merkle-v1/check_vectors.py</code> checking{" "}
+                <code>SH2</code> wire framing, <code>MKV1</code> objects, and normative vectors from{" "}
+                <code>spec/merkle-v1/VECTORS.md</code>.
+              </dd>
+            </div>
             <div>
               <dt>
                 <a href={`${REPO}/tree/main/spec/vectors`}>Protocol test vectors</a>

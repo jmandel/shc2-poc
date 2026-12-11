@@ -4,7 +4,43 @@
 // loading/auditing, a QR encoder that draws SVG, and sender-side QR budget fitting helpers.
 export { bytesToDigits, cardBytesFromText, digitCountForBytes, digitsToBytes, qrVersionForBytes, SCHEME, toLinkText } from "../../src/transport.ts";
 export { b64uDecode, b64uEncode } from "../../src/encoding.ts";
-export { pack, parse, parseEnvelope, type Card, type CodecRef, type ParsedEnvelope } from "../../src/card.ts";
+export { pack, parse, parseEnvelope, MERKLE_CODEC_ID, type Card, type CodecRef, type ParsedEnvelope } from "../../src/card.ts";
+export {
+  MerkleObjectFetcher,
+  type MerkleFetchProgress,
+  type MerkleFetchTelemetry,
+  type MerkleManifest,
+} from "../../src/merkle-store.ts";
+export {
+  decodeMerkleCard,
+  encodeMerkleCard,
+  getMerkleDecoder,
+  getMerkleEncoder,
+  isMerkleCardBytes,
+  MerkleWasmError,
+  parseMerkleCardHeader,
+  type DecodedMerkleCardResult,
+  type DecodeMerkleCardOptions,
+  type EncodedMerkleCardResult,
+  type EncodeMerkleCardOptions,
+  type MerkleCardHeader,
+  type MerkleWasmDecoder,
+  type MerkleWasmEncoder,
+} from "../../src/merkle-wasm.ts";
+export {
+  canUseMerkleWorker,
+  decodeMerkleCardInWorker,
+  encodeMerkleCardInWorker,
+  getMerkleWorkerClient,
+  prepareBundleInWorker,
+  type MerkleWorkerProgress,
+} from "../../src/merkle-worker.ts";
+export {
+  prepareBundle,
+  prepareBundleSync,
+  type PreparePolicy,
+  type ThinningReport,
+} from "../../src/prepare.ts";
 export {
   canDecodeWithoutWasm,
   CodecError,

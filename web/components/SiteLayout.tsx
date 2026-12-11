@@ -277,12 +277,13 @@ const FOOTER_BUILD = [
   { label: "Compose", href: "compose/" },
   { label: PAGE_NAMES.scan, href: "scan-test/" },
   { label: "Make a card", href: "build/make/" },
-  { label: "Write a codec", href: "build/codec/" },
+  { label: "Publish a data pack", href: "build/codec/" },
 ];
 
 const FOOTER_PROJECT = [
   { label: "llms.txt", href: "llms.txt" },
   { label: "llms-full.txt", href: "llms-full.txt" },
+  { label: "packs/catalog.json", href: "packs/catalog.json" },
   { label: "registry.json", href: "registry.json" },
   { label: "Source on GitHub", href: REPO },
   { label: "MIT license", href: `${REPO}/blob/main/LICENSE` },
@@ -330,8 +331,8 @@ export function SiteFooter({ root = "" }: { root?: string }) {
         <div className="foot-fine">
           <p>
             SMART Health Cards Lab (<code>lab.smarthealth.cards</code>) — experimental R&amp;D workbench for
-            WebAssembly QR codecs, linked records, and post-quantum signatures. Not a published SMART
-            specification; all records are synthetic.
+            unified Merkle v1 WebAssembly QR compression, content-addressed MKV1 data packs, linked records,
+            and post-quantum signatures. Not a published SMART specification; all records are synthetic.
           </p>
           <p>MIT</p>
         </div>

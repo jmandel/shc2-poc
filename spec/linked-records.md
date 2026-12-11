@@ -45,7 +45,7 @@ Readers classify decrypted files by the lowercase base media type (stripping any
 
 | Base media type | Classification | Handling |
 |---|---|---|
-| `application/shc2` | SHC2 card bytes | Parsed via `parseEnvelope()`, checked for auth & card binding BEFORE codec decode, then decoded via `CODEC-ABI`. |
+| `application/shc2` | SHC2 card bytes | Parsed via `parseEnvelope()`, checked for auth & card binding BEFORE decode, then decoded via the registered codec (`shc2-merkle` id `3` or built-in `raw` id `1`; [`spec/codec-abi.md`](codec-abi.md)). |
 | `application/fhir+json` | Plain FHIR Bundle | Parsed as JSON (`resourceType === "Bundle"`); legacy SMART Health Links v1.0 sibling fallback. Always labelled `"Unsigned linked record"`. |
 | `application/smart-health-card` | Legacy SHC v1.x JWS payload | Classified as legacy SHC JWS string(s) in `resolveShl()`. |
 | Any other media type | Raw bytes | Preserved in `rawFiles` / `files` without decoding. |
@@ -76,7 +76,7 @@ Supports passcodes (`P`), long-term links (`L`), multi-file payloads, and legacy
    - Otherwise, resolve `location` (absolute `https://` URL or relative path resolved against `shlink.url`), enforce the HTTPS-only rule on the resolved URL, and fetch the compact JWE via `GET`.
    - Decrypt the JWE, determine its effective content type (Section 3.3), enforce the `zip: "DEF"` prohibition for `application/shc2`, and classify the file.
 
-> **Deployment note:** Manifest `POST` resolution is fully specified and implemented in the reader (`src/shl.ts` and `viewer/src/load.ts`), and is covered by automated tests. It is **not** demonstrated live on the static GitHub Pages site (`https://lab.smarthealth.cards/`), which can only serve static `GET` responses (Direct `U`-flag mode).
+> **Deployment note:** Manifest `POST` resolution is fully specified and implemented in the reader (`src/shl.ts` and `web/core/viewer/load.ts`), and is covered by automated tests. It is **not** demonstrated live on the static GitHub Pages site (`https://lab.smarthealth.cards/`), which can only serve static `GET` responses (Direct `U`-flag mode).
 
 ### 3.3 Manifest `contentType` precedence
 

@@ -50,7 +50,7 @@ export const MENU_LEARN_LINKS: { label: string; href: string }[] = [
   { label: "Learn overview", href: "learn/" },
   { label: "Card anatomy", href: "learn/anatomy/" },
   { label: "Trust & verification", href: "learn/trust/" },
-  { label: "How codecs work", href: "learn/codecs/" },
+  { label: "Engine & data packs", href: "learn/codecs/" },
   { label: "Security & privacy", href: "learn/security/" },
   { label: "Design decisions", href: "learn/decisions/" },
 ];
@@ -60,18 +60,20 @@ export const MENU_BUILD_LINKS: { label: string; href: string }[] = [
   { label: "Read a card", href: "build/read/" },
   { label: "Make a card", href: "build/make/" },
   { label: "Issue signed cards", href: "build/issue/" },
-  { label: "Write a codec", href: "build/codec/" },
+  { label: "Publish a data pack", href: "build/codec/" },
 ];
 
 export const MENU_SPEC_LINKS: { label: string; href: string }[] = [
   { label: "All specifications", href: "spec/" },
+  { label: "Merkle v1 wire & MKV1", href: "spec/merkle-v1/" },
+  { label: "Authoring MKV1 packs", href: "spec/merkle-v1/extending/" },
   { label: "Overview", href: "spec/overview/" },
   { label: "Transport", href: "spec/transport/" },
   { label: "Card framing", href: "spec/card/" },
   { label: "Issuer auth", href: "spec/auth/" },
-  { label: "Codec ABI", href: "spec/codec-abi/" },
+  { label: "WASM Engine ABI", href: "spec/codec-abi/" },
   { label: "Registry", href: "spec/registry/" },
-  { label: "Codec Kit", href: "spec/codec-kit/" },
+  { label: "Pack Authoring & Inputs", href: "spec/codec-kit/" },
   { label: "Linked records", href: "spec/linked-records/" },
   { label: "Reader behavior", href: "spec/reader/" },
   { label: PAGE_NAMES.profiles, href: "profiles/" },
@@ -94,13 +96,15 @@ export const MENU_AGENT_LINKS: { label: string; href: string }[] = [
 
 /** Platform-level specification links for footer and external references. */
 export const DOC_LINKS: { label: string; href: string }[] = [
+  { label: "Merkle v1 engine & MKV1 packs", href: "spec/merkle-v1/" },
+  { label: "Authoring MKV1 packs", href: "spec/merkle-v1/extending/" },
   { label: "Specification overview", href: "spec/overview/" },
   { label: "Transport (QR & link text)", href: "spec/transport/" },
   { label: "Card framing & check", href: "spec/card/" },
   { label: "Issuer auth & VERIFY-ABI", href: "spec/auth/" },
-  { label: "Codec ABI", href: "spec/codec-abi/" },
-  { label: "Registry & hash addressing", href: "spec/registry/" },
-  { label: "Shared codec kit", href: "spec/codec-kit/" },
+  { label: "WASM Engine ABI", href: "spec/codec-abi/" },
+  { label: "Registry & pack addressing", href: "spec/registry/" },
+  { label: "Pack Authoring & Inputs", href: "spec/codec-kit/" },
   { label: "Linked records", href: "spec/linked-records/" },
   { label: "Reader behavior", href: "spec/reader/" },
   { label: PAGE_NAMES.profiles, href: "profiles/" },
@@ -173,6 +177,7 @@ ${col("Explore", [
     { label: "Card anatomy", href: "learn/anatomy/" },
     { label: "Trust & verification", href: "learn/trust/" },
     { label: PAGE_NAMES.codecs, href: "codecs/" },
+    { label: "Manifest & Pack Explorer", href: "packs/" },
     { label: "Evidence & benchmarks", href: "evidence/" },
   ])}
 ${col("Build & Tools", [
@@ -181,19 +186,20 @@ ${col("Build & Tools", [
     { label: "Compose", href: "compose/" },
     { label: PAGE_NAMES.scan, href: "scan-test/" },
     { label: "Make a card", href: "build/make/" },
-    { label: "Write a codec", href: "build/codec/" },
+    { label: "Publish a data pack", href: "build/codec/" },
   ])}
 ${col("Specification", [{ label: "All specifications", href: "spec/" }, ...DOC_LINKS])}
 ${col("Project", [
     { label: "llms.txt", href: "llms.txt" },
     { label: "llms-full.txt", href: "llms-full.txt" },
+    { label: "packs/catalog.json", href: "packs/catalog.json" },
     { label: "registry.json", href: "registry.json" },
     { label: "Source on GitHub", href: REPO },
     { label: "MIT license", href: `${REPO}/blob/main/LICENSE` },
     { label: "Fonts and licenses", href: "evidence/#fonts" },
   ])}
 </div>
-<div class="foot-fine"><p>SMART Health Cards Lab (<code>lab.smarthealth.cards</code>) — experimental R&amp;D workbench for WebAssembly QR codecs, linked records, and post-quantum signatures. Not a published SMART specification; all records are synthetic.</p><p>MIT</p></div>
+<div class="foot-fine"><p>SMART Health Cards Lab (<code>lab.smarthealth.cards</code>) — experimental R&amp;D workbench for unified Merkle v1 WebAssembly QR compression, content-addressed MKV1 data packs, linked records, and post-quantum signatures. Not a published SMART specification; all records are synthetic.</p><p>MIT</p></div>
 </div>
 </footer>`;
 }

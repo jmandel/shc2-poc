@@ -743,9 +743,9 @@ export function codecsDirectoryPage(opts: {
       summary: c.summary,
       tier1Desc:
         c.name === "shc2-merkle"
-          ? "One fixed ~212 KiB (Brotli) lossless FHIR decoder parameterized by permissionless content-addressed MKV1 knowledge packs — zero per-card arbitrary WASM."
+          ? "One fixed ~226 KiB (Brotli) lossless FHIR decoder parameterized by permissionless content-addressed MKV1 knowledge packs — zero per-card arbitrary WASM."
           : c.name === "fhir-generic"
-            ? "Any FHIR R4–R6 Bundle with zero custom schema work — schema-driven columnarization and Pure-Spec dictionary compression."
+            ? "Any FHIR R4–R6 Bundle with zero custom schema work — universal A0 baseline under unified shc2-merkle (id 3)."
             : c.name === "raw"
               ? "Carries arbitrary binary payloads or verbatim UTF-8 FHIR JSON directly under the SHC2 card envelope with zero WebAssembly download."
               : c.summary,
@@ -787,10 +787,10 @@ export function codecsDirectoryPage(opts: {
       idAttr: "ext-cycle-log",
       name: "cycle-log",
       title: cycleLog.title,
-      addressBadgeText: "sha256 · domain",
+      addressBadgeText: "MKV1 pack · domain",
       addressCell: (
         <>
-          <code>0x00</code> · sha256
+          <code>MKV1</code> · sha256
         </>
       ),
       paradigm: cycleLog.paradigm,
@@ -830,10 +830,10 @@ export function codecsDirectoryPage(opts: {
         idAttr: `ext-${ext.name}`,
         name: ext.name,
         title: ext.title,
-        addressBadgeText: "sha256 · domain",
+        addressBadgeText: "MKV1 pack · domain",
         addressCell: (
           <>
-            <code>0x00</code> · sha256
+            <code>MKV1</code> · sha256
           </>
         ),
         paradigm: ext.paradigm,
@@ -869,7 +869,7 @@ export function codecsDirectoryPage(opts: {
   return renderStaticPageHtml({
     title: `${PAGE_NAMES.codecs}: SMART Health Cards Lab`,
     description:
-      "Directory and registry of portable WebAssembly codecs (registered and hash-addressed) for SMART Health Cards Lab QR codes.",
+      "Directory of the unified Merkle v1 engine (shc2-merkle id 3), built-in raw (id 1), and 14 clinical domains backed by permissionless pure-data MKV1 packs.",
     current: "codecs",
     root: "../",
     mainClass: "docpage",
@@ -877,24 +877,25 @@ export function codecsDirectoryPage(opts: {
     children: (
       <>
         <div className="pagehead">
-          <p className="eyebrow">Portable WebAssembly Decoders · Codec Directory</p>
+          <p className="eyebrow">Unified Merkle v1 Engine &amp; Pure-Data Domain Packs</p>
           <h1>{PAGE_NAMES.codecs}</h1>
           <p className="lede">
-            Every card names either a 1-byte registered baseline codec pinned in{" "}
+            Every clinical card decodes through one fixed 1-byte registered engine pinned in{" "}
             <a href="../registry.json">
               <code>registry.json</code>
             </a>{" "}
-            (<a href="../spec/registry/">registry spec</a>) or a 32-byte WebAssembly SHA-256 digest (
-            <code>0x00 || sha256</code>) that runs in an isolated, zero-network sandbox.
+            (<code>shc2-merkle</code> id <code>3</code>, ~226 KiB Brotli, zero per-card custom WASM)
+            parameterized by SHA-256-verified pure-data <a href="../packs/">MKV1 packs</a>, or built-in{" "}
+            <code>raw</code> (id <code>1</code>, 0 B WASM).
           </p>
         </div>
         {"\n"}
         <section id="directory">
           <div className="tier-head">
             <div className="tier-head-left">
-              <h2>Choose Your Codec Tier</h2>
+              <h2>Choose Your Engine Tier</h2>
               <span className="tier-kicker">
-                Tier 1: Registered Baseline Codecs ({published.length})
+                Tier 1: Registered Engines ({published.length})
               </span>
             </div>
           </div>
@@ -908,8 +909,8 @@ export function codecsDirectoryPage(opts: {
         <section id="hash-addressed">
           <div className="tier-head">
             <div className="tier-head-left">
-              <h2>Hash-addressed clinical domain codecs ({domainCount})</h2>
-              <span className="tier-kicker">Tier 2 · SHA-256 Sandbox</span>
+              <h2>Clinical domain MKV1 packs ({domainCount})</h2>
+              <span className="tier-kicker">Tier 2 · SHA-256 Pure-Data Overlays</span>
             </div>
             <div
               className="cat-pills"
@@ -1008,32 +1009,34 @@ export function codecsDirectoryPage(opts: {
         </section>
         {"\n"}
         <section id="authoring">
-          <h2>Writing or adding a codec</h2>
+          <h2>Publishing a new domain data pack</h2>
           <div className="prose">
             <p>
-              Every codec runs in a sandboxed, deterministic WebAssembly environment with zero host
-              imports and ships with closed FHIR R4 profiles, TypeScript types (
-              <code>model.d.ts</code>), wire documentation, and checked test vectors. Benchmark your
-              records against <code>fhir-generic</code> first, then follow the{" "}
-              <a href="../build/codec/making-a-codec/">Making a new codec playbook</a>,{" "}
+              Adding a clinical domain, national Implementation Guide, or regional formulary requires{" "}
+              <strong>zero custom WebAssembly</strong> — publish tiny SHA-256-addressed pure-data{" "}
+              <code>MKV1</code> overlays (typically 3–25 KiB Brotli) paired with closed FHIR R4
+              profiles, TypeScript types (<code>model.d.ts</code>), and a FHIR-native viewer plugin.
+              Benchmark your records against the A0 universal baseline first, then follow{" "}
+              <a href="../spec/merkle-v1/extending/">Authoring MKV1 packs</a>, the{" "}
+              <a href="../build/codec/making-a-codec/">domain pack playbook</a>,{" "}
               <a href="../build/codec/schema-guide/">schema guide</a>, and{" "}
               <a href="../build/codec/visualization-guide/">visualization guide</a>.
             </p>
             <p className="actions">
               <a className="button primary" href="../build/codec/">
-                Write a codec
+                Publish a data pack
+              </a>{" "}
+              <a className="button" href="../packs/">
+                Pack Explorer
               </a>{" "}
               <a className="button" href="../profiles/">
                 Closed FHIR profiles
               </a>{" "}
-              <a className="button" href="../build/codec/making-a-codec/">
-                Making a new codec
-              </a>{" "}
               <a className="button" href="../spec/codec-abi/">
-                Read Codec ABI
+                Read WASM Engine ABI
               </a>{" "}
               <a className="button" href="../learn/codecs/">
-                How codecs work
+                Engine &amp; data packs
               </a>
             </p>
           </div>
@@ -1722,8 +1725,8 @@ export async function fhirGenericHubPage(opts: {
     manifest?.exports ?? ["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"];
 
   return renderStaticPageHtml({
-    title: "fhir-generic codec: SMART Health Cards Lab",
-    description: `Hub for fhir-generic (registry id ${codec.id}): universal multi-FHIR-version (R4/R4B/R5/R6) Pure-Spec shc2-fhir-engine v3 baseline codec (SpecDict-2M + Brotli-11 / LZMA1, zero scraped IG examples) with deep resource:N reference rewriting and native embedded link support.`,
+    title: "fhir-generic universal baseline: SMART Health Cards Lab",
+    description: `Hub for the universal multi-FHIR-version (R4/R4B/R5/R6) baseline powered by unified shc2-merkle (id ${codec.id}) A0 mode (superseding legacy SpecDict-2M + Brotli-11 / LZMA1 baseline) with optional prepare() resource:N reference rewriting and native embedded link support.`,
     current: "codecs",
     root: "../../",
     mainClass: "docpage",
@@ -1745,8 +1748,8 @@ export async function fhirGenericHubPage(opts: {
               Registry ID {codec.id} · <code>{idHex}</code>
             </span>
             <span className="tag">Multi-FHIR-version (R4/R4B/R5/R6)</span>
-            <span className="tag">{codec.canonical ? "Canonical" : "Non-canonical baseline"}</span>
-            <span className="tag">Pure-Spec v3 · SpecDict-2M + Brotli-11 / LZMA1</span>
+            <span className="tag">Unified shc2-merkle A0 universal baseline</span>
+            <span className="tag">Historical baseline: SpecDict-2M + Brotli-11 / LZMA1</span>
             <span className="tag">Native embedded link</span>
           </div>
           <h1>Universal FHIR Bundle (fhir-generic)</h1>
@@ -1825,12 +1828,12 @@ export async function fhirGenericHubPage(opts: {
               </dd>
             </div>
             <div>
-              <dt>Pure-Spec engine</dt>
+              <dt>Universal engine</dt>
               <dd>
-                <code>shc2-fhir-engine</code> v3 — official HL7 FHIR R4/R5 Core Schema, HL7
-                Terminology (THO 7.5.0), and <code>SpecDict-2M</code> with deterministic{" "}
-                <code>Brotli-11</code> / <code>LZMA1</code> smallest-candidate selection (zero
-                scraped IG examples)
+                Unified <code>shc2-merkle</code> (A0 baseline: Uniform Dremel + single-coder PPMD +
+                official HL7 FHIR R4/R5 Core Schema + THO 7.5.0 + 345 KiB public-lexicon{" "}
+                <code>TextModelObj</code>, zero Brotli on cards; supersedes the legacy{" "}
+                <code>SpecDict-2M + Brotli-11 / LZMA1</code> baseline)
               </dd>
             </div>
             <div>
@@ -1901,13 +1904,13 @@ export async function fhirGenericHubPage(opts: {
         <section id="benchmarks">
           <h2>Showcase benchmarks &amp; sample records ({samples.length})</h2>
           <p className="prose">
-            Each {TERMS.sample} below was encoded at build time with <code>fhir-generic.wasm</code>{" "}
-            (<code>shc2-fhir-engine</code> v3: Pure-Spec HL7 schema + THO 7.5.0 +{" "}
-            <code>SpecDict-2M</code> + <code>Brotli-11</code> / <code>LZMA1</code>, zero scraped IG
-            examples) in both modes — shortening internal references to <code>resource:N</code>{" "}
-            (default) and keeping original IDs verbatim (<code>preserveIds: true</code>) — and
-            compared against raw DEFLATE. Compression ratios divide minified FHIR JSON by unsigned
-            card bytes; Viewer links and QR text downloads include a Demo Issuer signature.
+            Each {TERMS.sample} below was encoded at build time with unified <code>shc2-merkle</code>{" "}
+            (A0 universal baseline — Uniform Dremel + single-coder PPMD, zero domain pack required)
+            in both modes — shortening internal references to <code>resource:N</code> via{" "}
+            <code>prepare()</code> (default) and keeping original IDs verbatim (
+            <code>preserveIds: true</code>) — and compared against raw DEFLATE. Compression ratios
+            divide minified FHIR JSON by unsigned card bytes; Viewer links and QR text downloads
+            include a Demo Issuer signature.
           </p>
           <div
             className="tablewrap"

@@ -247,8 +247,10 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
   }, 180_000);
 
   test("Nav, SpecIndexPage, DocPage, ProfilesPage, llms.ts, and docs satisfy UX & retired-term invariants", async () => {
-    // 1. Global nav includes all 9 normative specs + profiles/ in More menu and footer
+    // 1. Global nav includes all 11 normative specs (led by Merkle v1) + profiles/ in More menu and footer
     const expectedSpecHrefs = [
+      "spec/merkle-v1/",
+      "spec/merkle-v1/extending/",
       "spec/overview/",
       "spec/transport/",
       "spec/card/",
@@ -269,6 +271,8 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     const docs = docList();
     const sampleDocs = docs.filter(
       (d) =>
+        d.src === "spec/merkle-v1/SPEC.md" ||
+        d.src === "spec/merkle-v1/EXTENDING.md" ||
         d.src === "spec/overview.md" ||
         d.src === "docs/decisions.md" ||
         d.src === "docs/making-a-codec.md" ||
@@ -285,7 +289,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
 
     // 3. SpecIndexPage lists baselines first, then 14 domain codecs in alphabetical order
     const normativeSpecs = docs.filter((d) => d.group === "spec");
-    expect(normativeSpecs).toHaveLength(9);
+    expect(normativeSpecs).toHaveLength(11);
     const rawNames = ["raw", "fhir-generic", "cycle-log", "ecg-strip", "ips-full", "adi-polst", "pgx-cpic"];
     const specHtml = renderSpecIndexHtml({
       normativeSpecs,

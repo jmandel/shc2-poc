@@ -46,14 +46,30 @@ const ALL_CODEC_NAMES: readonly string[] = [
 
 export function docList(): Doc[] {
   const docs: Doc[] = [
-    /* ---- 9 Normative Specifications (spec/*.md -> spec/<slug>/) ---- */
+    /* ---- 11 Normative Specifications (spec/merkle-v1/*.md & spec/*.md -> spec/<slug>/) ---- */
+    {
+      src: "spec/merkle-v1/SPEC.md",
+      out: "spec/merkle-v1/",
+      label: "Merkle v1 engine & MKV1 packs",
+      group: "spec",
+      standing: "Normative",
+      line: "Unified shc2-merkle (id 3) lossless FHIR engine, SH2 single-stream Dremel + PPMD wire format, canonical MKV1 object store, and declarative views.",
+    },
+    {
+      src: "spec/merkle-v1/EXTENDING.md",
+      out: "spec/merkle-v1/extending/",
+      label: "Authoring MKV1 packs",
+      group: "spec",
+      standing: "Normative",
+      line: "Permissionless pure-data domain & regional MKV1 pack authoring: atomic per-CodeSystem vocabs, append-only version deltas, priors, tables, and declarative views.",
+    },
     {
       src: "spec/overview.md",
       out: "spec/overview/",
       label: "Specification overview",
       group: "spec",
       standing: "Normative",
-      line: "Roles (issuer, sending app, reader, codec author, registry), canonical structure names, conformance rules, versioning, and glossary.",
+      line: "Roles (issuer, sending app, reader, pack author, registry), canonical structure names, conformance rules, versioning, and glossary.",
     },
     {
       src: "spec/transport.md",
@@ -74,26 +90,26 @@ export function docList(): Doc[] {
     {
       src: "spec/codec-abi.md",
       out: "spec/codec-abi/",
-      label: "Codec interface (ABI)",
+      label: "WASM Engine ABI",
       group: "spec",
       standing: "Normative",
-      line: "Required WebAssembly exports, status codes, card contents ({ bundle?, shlink? }), resource:N references, universal vs canonical rules, and static sandbox audit.",
+      line: "Merkle v1 WASM Engine ABI (shc2-merkle-decode.wasm / -encode.wasm exports, status codes, zero-import static audit) plus card contents contract and legacy CODEC-ABI appendix.",
     },
     {
       src: "spec/registry.md",
       out: "spec/registry/",
-      label: "Codec registry & hash addressing",
+      label: "Registry & pack addressing",
       group: "spec",
       standing: "Normative",
-      line: "registry.json schema with mandatory sha256 pins and canonical attribute, id rules, admission, and hash-addressed module lookup.",
+      line: "registry.json schema for built-in raw (id 1) and unified shc2-merkle (id 3) with mandatory SHA-256 pins, 15 shipped MKV1 domain manifests, and hash-addressed lookup.",
     },
     {
       src: "spec/codec-kit.md",
       out: "spec/codec-kit/",
-      label: "Shared codec kit wire sections",
+      label: "Pack Authoring & Inputs",
       group: "spec",
       standing: "Normative",
-      line: "Unified string pool (strpool), packed embedded link (shlink), canonical bit-stream primitives, and TPK1 terminology pack tables.",
+      line: "Shared shc2-merkle engine crate, assets/merkle-inputs/, atomic MKV1 pack objects (VocabObj, PriorObj, TableObj, ViewObj, TextModelObj), build_packs, prepare(), and budget thinning.",
     },
     {
       src: "spec/auth.md",
@@ -117,7 +133,7 @@ export function docList(): Doc[] {
       label: "Reader behavior, trust states & refusals",
       group: "spec",
       standing: "Normative",
-      line: "Fixed check-then-show order, all 11 reader trust states and loud untrusted rules, outright refusals, and derived clinical data labelling.",
+      line: "Fixed check-then-show order, persistent Worker shc2-merkle-decode.wasm, parallel SHA-256 MKV1 pack fetch, all reader trust states, loud untrusted rules, and outright refusals.",
     },
 
     /* ---- 2 Explanations (docs/*.md -> learn/<slug>/) ---- */
@@ -137,14 +153,14 @@ export function docList(): Doc[] {
       standing: "Explanation",
       line: "Goals, non-goals, settled architectural trade-offs across transport, sandboxing, closed FHIR profiles, and post-quantum auth, plus open questions.",
     },
-    /* ---- 3 Codec Authoring Guides (docs/*.md -> build/codec/<slug>/) ---- */
+    /* ---- 3 Pack & Domain Authoring Guides (docs/*.md -> build/codec/<slug>/) ---- */
     {
       src: "docs/making-a-codec.md",
       out: "build/codec/making-a-codec/",
-      label: "So you want to make a new codec",
+      label: "Authoring a new MKV1 domain pack",
       group: "build",
       standing: "Guide",
-      line: "End-to-end six-step playbook for proving a custom codec is needed, defining closed FHIR R4 profiles, building #![no_std] WASM, and verifying against repository gates.",
+      line: "End-to-end playbook for evaluating A0 baseline size, defining closed FHIR R4 profiles, building pure-data MKV1 pack overlays (zero WASM), and verifying against repository gates.",
     },
     {
       src: "docs/model-dts-guide.md",
@@ -324,7 +340,7 @@ function resolveFile(name: string, docDir: string): string | null {
   return null;
 }
 
-/** Resolve a repository directory referenced by a relative Markdown link (e.g. "../crates/shc2-codec-kit/" or "spec/"). */
+/** Resolve a repository directory referenced by a relative Markdown link (e.g. "../crates/shc2-merkle/" or "spec/"). */
 function resolveDir(name: string, docDir: string): string | null {
   const clean = name.replace(/^\.\//, "").replace(/\/+$/, "");
   if (!clean || clean.startsWith("/")) return null;

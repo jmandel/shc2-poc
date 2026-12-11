@@ -8,7 +8,7 @@ Every codec in this repository publishes a normative `codecs/<name>/model.d.ts` 
 { "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }
 ```
 
-Every domain codec's `model.d.ts` mirrors its closed FSH/SUSHI `StructureDefinition`s under `codecs/<name>/profiles/` **1:1**—sending apps pass pure closed FHIR R4 `Bundle`s inside `{ "bundle": ... }`, and decoding produces the identical closed FHIR R4 `Bundle` (`shc_encode(shc_decode(wire)) === wire` bit-for-bit idempotent, at zero extra QR wire bytes). Because sending apps, clinical reviewers, IDE tooltips, JSON Schema generators, and LLMs all read `model.d.ts` directly, each file MUST be self-contained, idiomatic, and strictly faithful to the codec's closed FSH profiles, `crates/shc2-codec-kit/src/fhir_bundle.rs`, and Rust encoder/decoder.
+Every clinical domain's `model.d.ts` mirrors its closed FSH/SUSHI `StructureDefinition`s under `codecs/<name>/profiles/` **1:1** — sending apps pass FHIR R4 `Bundle`s inside `{ "bundle": ... }`, and decoding through `shc2-merkle` (`id: 3`) produces the byte-for-byte identical FHIR R4 `Bundle`. Because sending apps, clinical reviewers, IDE tooltips, JSON Schema generators, and LLMs all read `model.d.ts` directly, each file MUST be self-contained, idiomatic, and strictly faithful to the domain's closed FSH profiles and `MKV1` pack definitions.
 
 [`codecs/bp-smbp/model.d.ts`](../codecs/bp-smbp/model.d.ts), [`codecs/ecg-strip/model.d.ts`](../codecs/ecg-strip/model.d.ts), and [`codecs/cycle-log/model.d.ts`](../codecs/cycle-log/model.d.ts) are reference exemplars for depth, closed-profile parity, and JSDoc precision. This guide distills their conventions into a concise standard for all codecs.
 
@@ -23,7 +23,7 @@ Every `model.d.ts` MUST begin with a single top-level JSDoc block (`/** ... */`)
    - **Addressing:** `registered` (with numeric id) or `hash-addressed` (`0x00 || sha256(wasm)`).
    - **FHIR target:** FHIR version (e.g., `FHIR R4 (4.0.1)` or `version-agnostic R4 / R4B / R5 / R6`), `Bundle.type` (`collection`, `document`, or `any`), closed Bundle profile URI (`https://lab.smarthealth.cards/StructureDefinition/shc2-<name>-bundle`), and pinned upstream HL7 IG package (`hl7.fhir.uv.ips#2.0.1`, `hl7.fhir.uv.cardx-htn-mng#1.0.0`, `hl7.fhir.uv.cgm#1.0.0`, `hl7.fhir.us.mcode#4.0.0`, `hl7.fhir.us.insurance-card#1.1.0`, `hl7.fhir.us.core#7.0.0`, `hl7.fhir.us.pacio-adi#1.0.0`, `hl7.fhir.uv.genomics-reporting#3.0.0`) or base FHIR R4 (`4.0.1`).
    - **Card-contents contract & canonicality:** State that `shc_encode` and `shc_decode` speak ONLY `{ "bundle"?: ClosedFhirBundle, "shlink"?: ShlInput }` (at least one present; bare top-level `Bundle` rejected), whether `canonical: true` (bit-for-bit idempotent `shc_encode(shc_decode(wire)) === wire`), and `preserveOriginalIds: true` if applicable (`fhir-generic` only).
-   - **Wire & precision summary:** Compression/quantization highlights (e.g., exact natural UCUM decimals parsed in integer arithmetic, embedded terminology pack, `shc2-codec-kit::strpool`, O(1)-per-entry streaming bounds).
+   - **Wire & precision summary:** Compression/quantization highlights (e.g., exact natural UCUM decimals, atomic `MKV1` `VocabObj` / `PriorObj` / `ViewObj` pack tables, single-coder PPMD text).
    - **Derived artifacts:** State whether the decoder synthesizes `codec-derived` summary resources tagged `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived` (optional on `shc_encode` input, mathematically verified inside WASM whenever supplied, tampered summaries rejected with `MALFORMED`).
    - **Entry type:** Name of the root card-contents type (`{ "bundle"?: ClosedFhirBundle, "shlink"?: ShlInput }`).
    - **Links:** Published URL (`https://lab.smarthealth.cards/codecs/<name>/model.d.ts`) and references to `FORMAT.md`, `MAPPING.md`, and `profiles/`.
@@ -49,7 +49,7 @@ Every `model.d.ts` MUST begin with a single top-level JSDoc block (`/** ... */`)
  * Published at https://lab.smarthealth.cards/codecs/<codec-name>/model.d.ts
  *
  * Codec metadata
- * - Addressing: hash-addressed (`0x00 || sha256(wasm)`) (or: registered, id 1 / id 2)
+ * - Addressing: MKV1 pure-data pack on shc2-merkle (id 3) (or: registered, id 1 / id 3)
  * - FHIR target: FHIR R4 (4.0.1), `Bundle.type = "<collection|document|any>"`
  *   (`https://lab.smarthealth.cards/StructureDefinition/shc2-<codec-name>-bundle`, derived from <IG or base R4>)
  * - Card-contents contract: `shc_encode` and `shc_decode` speak ONLY `{ "bundle"?: <BundleType>,
@@ -244,7 +244,7 @@ export type ProfileFixedConsentStatus =
 ## 5. Strict Accuracy & Terminology Rules
 
 1. **1:1 closed-FSH parity & zero type drift:**
-   Every resource interface, property name, `?` optionality marker, literal union member, numeric range, quantization step, UTF-8 byte cap, default value, and cross-field rule MUST match `codecs/<name>/profiles/input/fsh/*.fsh`, `crates/shc2-codec-kit/src/fhir_bundle.rs`, the codec's Rust parser/emitter, `FORMAT.md`, `MAPPING.md`, and `codec.json` verbatim. If `model.d.ts` and the encoder or FSH profiles disagree, check the Rust/FSH source and tests before documenting—never guess.
+   Every resource interface, property name, `?` optionality marker, literal union member, numeric range, quantization step, UTF-8 byte cap, default value, and cross-field rule MUST match `codecs/<name>/profiles/input/fsh/*.fsh`, the domain's `MKV1` pack definition in `crates/shc2-merkle/`, `FORMAT.md`, `MAPPING.md`, and `codec.json` verbatim. If `model.d.ts` and the FSH profiles or pack disagree, check the source and tests before documenting—never guess.
 2. **Use descriptive protocol terminology everywhere (zero retired terms):**
    Use the canonical descriptive names defined in [`spec/overview.md`](../spec/overview.md) and [`docs/decisions.md`](./decisions.md) (`unsigned card`, `hash-listed card`, `signed card`, `linked record`, `bound linked record`, `card contents`, `embedded link`, `registered codec`, `hash-addressed codec`, `recorded span`, `entry array`, and explicit codec names like `fhir-generic` or `cycle-log`). Every `model.d.ts` MUST produce **0 hits** under `checkSpecRetiredTerms()` in [`web/site/shared/terms.ts`](../web/site/shared/terms.ts).
 3. **Document optional verified `codec-derived` provenance honestly:**
@@ -284,7 +284,7 @@ export interface EcgStripBundleCard {
    */
   bundle: Shc2EcgStripBundle;
   /**
-   * Optional embedded SMART Health Link (`shc2-codec-kit::shlink`) pointing to supplemental
+   * Optional embedded SMART Health Link (`EmbeddedLink` / `shlink`) pointing to supplemental
    * high-resolution 12-lead ECG PDFs, full Holter recordings, or external clinical records.
    */
   shlink?: ShlInput;
@@ -295,7 +295,7 @@ export interface EcgStripBundleCard {
  * `shc_decode` emits `{"shlink": <ShlInput>}` without a FHIR `Bundle`.
  */
 export interface EcgStripShlinkOnlyCard {
-  /** Embedded SMART Health Link payload (`shc2-codec-kit::shlink`). */
+  /** Embedded SMART Health Link payload (`shlink`). */
   shlink: ShlInput;
 }
 
@@ -389,7 +389,7 @@ Before committing any `codecs/<name>/model.d.ts`:
 - [ ] Every FHIR R4 `required` ValueSet enum is 100% complete (annotated `@fhir-required` + `@code` URIs, or `@profile-fixed` with rationale in `profiles/` & `MAPPING.md`).
 - [ ] Every open / `CodeableConcept` clinical slot accepts lossless closed FHIR `CodeableConcept` escapes (no bare `"other"` without escape), and pure wire/unit selectors are annotated `@wire-only`.
 - [ ] Pure `.d.ts` syntax only (no runtime value initializers, no `any`).
-- [ ] Every bound, default, field name, and optionality marker was cross-checked verbatim against `profiles/input/fsh/*.fsh`, `crates/shc2-codec-kit/src/fhir_bundle.rs`, the codec's Rust/TS source, `FORMAT.md`, `MAPPING.md`, and `codec.json`.
+- [ ] Every bound, default, field name, and optionality marker was cross-checked verbatim against `profiles/input/fsh/*.fsh`, `crates/shc2-merkle/`, `FORMAT.md`, `MAPPING.md`, and `codec.json`.
 - [ ] Zero retired terms (`checkSpecRetiredTerms` returns 0 hits).
 - [ ] Derived JSON Schema is fresh and validates all real examples (`bun run schemas:gen && bun run schemas:check && bun test tools/gen-schema.test.ts`).
 - [ ] Enum lint gate, 5-stage HL7 FHIR Validator 7.0.5 profile check (`bun tools/check-profiles.ts <name> --compile --tx online`), codec tests, and documentation checks pass (`bun tools/enum-lint.ts`, `bun test`, and `bun run docs:check`).

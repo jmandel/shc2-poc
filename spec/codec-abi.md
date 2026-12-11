@@ -1,80 +1,88 @@
-# Codec Interface (`CODEC-ABI v0.2`)
+# Merkle v1 WASM Engine ABI (`shc2-merkle`)
 
 Standing: Normative
 
-A codec is a self-contained WebAssembly module that decodes `codec_input` bytes into `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card contents and optionally encodes that same `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` envelope back to `codec_input` bytes. Reference host implementation: [`src/host.ts`](../src/host.ts), [`src/worker-host.ts`](../src/worker-host.ts), and [`src/wasm-audit.ts`](../src/wasm-audit.ts).
+This specification defines the live WebAssembly Engine ABI implemented by the unified `shc2-merkle` codec (`id: 3`, [`crates/shc2-merkle/src/lib.rs`](../crates/shc2-merkle/src/lib.rs)), its typed TypeScript host ([`src/merkle-wasm.ts`](../src/merkle-wasm.ts)), its persistent browser Web Worker host ([`src/merkle-worker.ts`](../src/merkle-worker.ts)), and the static WASM sandbox audit ([`src/wasm-audit.ts`](../src/wasm-audit.ts)). Section 9 documents the legacy `CODEC-ABI v0.2` interface as an optional historical escape hatch for hash-addressed standalone WASMs.
 
-## 1. Module requirements & exports
+## 1. Binary builds, module requirements & exports
 
-A conformant codec MUST be a single WebAssembly binary version 1 module with:
+Under Merkle v1, readers never execute arbitrary per-card or per-domain WebAssembly. Instead, a single fixed, domain-agnostic engine compiles into two minimal zero-import binaries:
+
+| Artifact | Path | Raw size | Brotli size | Intended consumer |
+|---|---|---:|---:|---|
+| **Decoder WASM** (`id: 3`) | `web/generated/wasm/shc2-merkle-decode.wasm` | `~750 KiB` (`767,512 B`) | `~226 KiB` (`231,302 B`) | Readers, wallets, viewers (decode-only, zero Brotli compressor, zero `prepare()`/`encode()` code). |
+| **Encoder WASM** | `web/generated/wasm/shc2-merkle-encode.wasm` | `~918 KiB` (`940,423 B`) | `~275 KiB` (`281,620 B`) | Senders, issuers, Compose workbench (superset adding `shc2_encode` and `shc2_prepare`). |
+
+Every conformant `shc2-merkle` WebAssembly binary MUST be a single WebAssembly binary version 1 module with:
 
 - **Zero imports** (import section absent or containing 0 entries).
-- **No start section** (section id 8 MUST be absent).
-- **Exactly one linear memory**, unshared, 32-bit (not `memory64`). Declaring a static memory maximum is optional at the protocol level; memory ceilings are enforced as host runtime/audit policy (Section 7).
-- **No unexpected exports** outside the table below.
+- **No start section** (section id `8` MUST be absent).
+- **Exactly one linear memory**, unshared, 32-bit (not `memory64`).
+- **No unexpected exports** outside the exact tables below (enforced by `tools/docs-check.ts` and [`src/wasm-audit.ts`](../src/wasm-audit.ts)).
 
-| Export | Kind | Signature | Required | Meaning |
-|---|---|---|---|---|
-| `memory` | Memory (2) | linear memory | Yes | Single unshared 32-bit linear memory (declared maximum optional at the protocol level; enforced by host policy if configured). |
-| `shc_alloc` | Function (0) | `(len: i32) -> i32` | Yes | Allocates `len` writable bytes and returns their pointer, or `0` on failure. `shc_alloc(0)` MUST return a valid non-zero pointer. |
-| `shc_decode` | Function (0) | `(ptr: i32, len: i32) -> i32` | Yes | Decodes the `len` bytes at `ptr`. Returns a pointer to a 12-byte result record. |
-| `shc_info` | Function (0) | `() -> i32` | Yes | Returns a pointer to a 12-byte result record (`status = 0`, `out_len <= 4096`) containing codec metadata JSON. |
-| `shc_encode` | Function (0) | `(ptr: i32, len: i32) -> i32` | No | Encodes a UTF-8 `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card-contents JSON envelope at `ptr` into `codec_input` bytes, returning a 12-byte result record. |
+### 1.1 Decoder exports (`shc2-merkle-decode.wasm`, exact set of 12)
 
-## 2. Result record & status codes
-
-`shc_decode`, `shc_encode`, and `shc_info` each return a byte offset in `memory` pointing to a 12-byte little-endian result record:
-
-| Offset | Type | Field | Meaning |
-|---:|---|---|---|
-| `0` | `i32` | `status` | Result status code (`0..3`). |
-| `4` | `u32` | `out_ptr` | Byte offset of output in `memory`. |
-| `8` | `u32` | `out_len` | Byte length of output in `memory`. |
-
-| Status | Name | Meaning | Output bytes |
-|---:|---|---|---|
-| `0` | `OK` | Operation succeeded. | Valid UTF-8 JSON (for `shc_decode` / `shc_info`) or raw `codec_input` bytes (for `shc_encode`). |
-| `1` | `MALFORMED` | Input is not a valid encoding (or model) for this codec. | Short UTF-8 diagnostic message for logs. |
-| `2` | `UNSUPPORTED` | Input uses a wire version or feature this module does not implement. | Short UTF-8 diagnostic message. |
-| `3` | `LIMIT` | Input is valid, but exceeds the codec's internal bounds. | Short UTF-8 diagnostic message. |
-
-Hosts MUST act on `status`, never by parsing the diagnostic message. In addition, the host synthesizes:
-
-- `MALFORMED` when a codec traps (e.g., `WebAssembly.RuntimeError` during instantiation, `shc_alloc`, or `shc_decode`) in both direct and Worker execution.
-- `LIMIT` when `shc_alloc` returns `0` or when execution exceeds the host's wall-clock timeout.
-- `HOST` when the module fails static audit, violates ABI framing (bad pointer, out-of-bounds record or output range, invalid UTF-8, invalid JSON, output contract violation), exceeds host policy module/input/memory/output caps, or returns a status outside `0..3`.
-
-## 3. Metadata export: `shc_info()`
-
-Every codec MUST export `shc_info() -> i32`, invoked by the host on a fresh instance. It MUST return `status = 0` with `out_len <= 4096` UTF-8 JSON bytes representing a JSON object with the following fields:
-
-| Field | Type | Required | Meaning |
+| Export | Kind | Signature | Meaning |
 |---|---|---|---|
-| `abi` | `string` | Yes | ABI version string: `"0.2"`. Hosts MUST reject unsupported values. |
-| `name` | `string` | Yes | Non-empty codec identifier slug (e.g., `"cycle-log"`, `"fhir-generic"`). |
-| `version` | `string` | Yes | Non-empty codec version string (e.g., `"0.2.0"`). |
-| `fhirVersion` | `string` | Yes | FHIR version emitted by the codec (e.g., `"4.0.1"`, or `"any"` for multi-version codecs). |
-| `bundleType` | `string` | No | FHIR `Bundle.type` emitted by the codec (e.g., `"collection"`, `"document"`, or `"any"`). |
-| `canonical` | `boolean \| string` | No | Whether the codec conforms to the canonical codec rules (Section 6.2), or a canonical URI. |
-| `preserveOriginalIds` | `boolean` | No | When `true`, declares the baseline exception allowing preserved original Bundle `fullUrl`s and relative references (Section 5.1). |
-| `profileHints` | `string[]` | No | Canonical URLs of FHIR profiles the output conforms to. |
-| `maxMemoryPages` | `integer >= 1` | No | Advisory declared maximum memory in 64 KiB pages. |
-| `hasEncode` | `boolean` | No | Whether `shc_encode` is exported. |
+| `memory` | Memory (`2`) | linear memory | Single unshared 32-bit linear memory. |
+| `alloc` | Function (`0`) | `(len: i32) -> i32` | Allocates `len` writable bytes (minimum capacity 1) in linear memory and returns their byte offset. |
+| `dealloc` | Function (`0`) | `(ptr: i32, len: i32) -> ()` | Releases a buffer previously allocated by `alloc(len)`. |
+| `shc2_result_ptr` | Function (`0`) | `() -> i32` | Byte offset of the shared result buffer populated by the most recent `shc2_*` call. |
+| `shc2_result_len` | Function (`0`) | `() -> i32` | Byte length of the shared result buffer populated by the most recent `shc2_*` call. |
+| `shc2_put_object` | Function (`0`) | `(ptr: i32, len: i32) -> i32` | Validates an `MKV1` envelope header, verifies/computes `SHA-256(raw_bytes)`, stores the object in the engine's in-memory `MerkleStore`, and writes the 64-byte lowercase hex SHA-256 to the result buffer (returns `64` on success). |
+| `shc2_has_object` | Function (`0`) | `(hash_ptr: i32, hash_len: i32) -> i32` | Returns `1` if the 64-char hex SHA-256 object is loaded in the engine's `MerkleStore`, `0` if absent, or `< 0` on invalid hash hex. |
+| `shc2_register_alias` | Function (`0`) | `(alias: i32, hash_ptr: i32, hash_len: i32) -> i32` | Maps a 1-byte manifest alias (`1..=255`) to a 64-char hex manifest SHA-256 for `hashMode = 1` cards. Returns `0` on success. |
+| `shc2_set_a0_baseline` | Function (`0`) | `(hash_ptr: i32, hash_len: i32) -> i32` | Registers the A0 universal baseline manifest SHA-256 used by `hashMode = 0` (`none0`) cards. Returns `0` on success. |
+| `shc2_inspect_header` | Function (`0`) | `(card_ptr: i32, card_len: i32) -> i32` | Parses an `SH2` card header without requiring loaded packs and writes a JSON header summary (`magic`, `hashMode`, `manifestHash`, `manifestPrefix16`, `manifestAlias`, `flags`, byte lengths) to the result buffer. |
+| `shc2_inspect_manifest` | Function (`0`) | `(ptr: i32, len: i32) -> i32` | Parses a raw `MKV1` manifest object (`kind = 1`) and writes a JSON object (`{ id, schema, dict, text_model, vocab, prior, table, view }`) listing all referenced child SHA-256 hashes. |
+| `shc2_decode` | Function (`0`) | `(card_ptr: i32, card_len: i32) -> i32` | Decodes an `SH2` card payload using objects loaded in `MerkleStore` and writes minified UTF-8 JSON card contents to the result buffer. |
+
+### 1.2 Encoder-only exports (`shc2-merkle-encode.wasm`, superset of 14)
+
+`shc2-merkle-encode.wasm` exports all 12 decoder exports above plus:
+
+| Export | Kind | Signature | Meaning |
+|---|---|---|---|
+| `shc2_encode` | Function (`0`) | `(json_ptr: i32, json_len: i32, manifest_ptr: i32, manifest_len: i32, flags: i32) -> i32` | Encodes UTF-8 JSON card contents against the given 64-char hex manifest SHA-256 (or empty/null for A0 baseline) and `frame_flags` bitmask (`0` = automatic `A4` with manifest or `A0` without), writing raw `SH2` card payload bytes to the result buffer. |
+| `shc2_prepare` | Function (`0`) | `(json_ptr: i32, json_len: i32, policy_ptr: i32, policy_len: i32) -> i32` | Applies optional deterministic sender-side preparation/thinning (`PreparePolicy` JSON, or empty for `PreparePolicy::compact()`) upstream of lossless encoding and writes the prepared JSON document to the result buffer. |
+
+## 2. Result buffer & status codes
+
+Every `shc2_*` function returns a signed 32-bit integer `rc`:
+
+- **`rc >= 0` (success):** For `shc2_has_object`, `rc` is boolean `0` or `1`. For all other functions, `rc` is the byte length of the output placed in the engine's internal result buffer, read immediately via `shc2_result_ptr()` and `shc2_result_len()`.
+- **`rc < 0` (error):** The result buffer holds a short UTF-8 diagnostic message for host logs, and `rc` maps deterministically to a `MerkleWasmError` code:
+
+| `rc` | Error code | Rust `Error` variant | Meaning |
+|---:|---|---|---|
+| `-1` | `FORMAT` | `Error::Format` / `Error::Cbor` | Malformed `SH2` card, invalid `MKV1` envelope, invalid CBOR, bad UTF-8/JSON, or invalid hex/alias. |
+| `-2` | `NOT_FOUND` | `Error::NotFound` | Referenced manifest or child `MKV1` object is not loaded in `MerkleStore` (host fetches missing SHA-256 and retries via `shc2_put_object`). |
+| `-3` | `INTEGRITY` | `Error::Integrity` | Content hash mismatch or internal integrity verification failure. |
+| `-4` | `INTERNAL` | `Error::Io` / serialization / host | Internal serialization error or host-synthesized trap/allocation error. |
+
+Hosts MUST act on `rc` / error code, never by parsing the diagnostic message. Buffers passed into WASM via `alloc(len)` MUST be released in a `finally` block via `dealloc(ptr, len)`.
+
+## 3. Persistent engine lifecycle & object hydration
+
+Unlike legacy per-card WASMs that required re-instantiating an arbitrary binary per scan, the single fixed `shc2-merkle-decode.wasm` is designed to stay **warm inside one persistent Web Worker** ([`src/merkle-worker.ts`](../src/merkle-worker.ts)):
+
+1. **Pure data isolation:** Loaded `MKV1` objects are immutable, SHA-256-verified pure-data tables (schemas, CodeSystems, statistical priors, relational tables, declarative views, and static text models) — never executable code.
+2. **Idempotent hydration:** Before calling `shc2_decode`, the host inspects the `SH2` header (`parseMerkleCardHeader` in pure TypeScript or `shc2_inspect_header`), resolves the manifest SHA-256, calls `shc2_inspect_manifest` to list its child hashes, checks `shc2_has_object` (or its local hydrated-hash set), fetches only missing `MKV1` blobs in parallel via `MerkleObjectFetcher`, verifies `SHA-256(bytes) == hash` in WebCrypto, and loads each missing blob once via `shc2_put_object` (which also re-verifies SHA-256 inside WASM).
+3. **Zero per-card decode state leak:** Each `shc2_decode` call operates solely on the supplied `SH2` bytes and the immutable content-addressed objects named by that card's manifest digest.
 
 ## 4. Card contents contract
 
-Every codec unconditionally speaks the single universal card-contents JSON envelope on both `shc_encode` and `shc_decode`:
+Every SHC2 card carries the single universal card-contents JSON envelope on both encode and decode:
 
 ```json
 { "bundle"?: Bundle, "shlink"?: EmbeddedLink }
 ```
 
-On `status = 0`, `shc_decode` MUST emit minified UTF-8 JSON with a deterministic key order satisfying:
+On success, decoding emits deterministic UTF-8 JSON satisfying:
 
-- Root value is a JSON object containing at least one of `"bundle"` (a valid FHIR `Bundle`) or `"shlink"` (an embedded SMART Health Link object).
-- No other top-level keys are permitted; bare top-level `{ "resourceType": "Bundle", ... }` objects MUST be rejected by the host with `HOST` on decode and by `shc_encode` with `MALFORMED`.
+- Root value is a JSON object containing at least one of `"bundle"` (a valid FHIR `Bundle`) or `"shlink"` (an embedded SMART Health Link object). *(Note: `shc2-merkle` itself is a lossless general JSON/FHIR codec capable of encoding both `{ "bundle", "shlink" }` card-contents envelopes and standalone FHIR `Bundle` objects; SHC2 card hosts normalize decoded `Bundle` objects cleanly into `{ bundle }` when needed and require `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` for clinical card flows.)*
 - When both `"bundle"` and `"shlink"` are present, `"bundle"` appears before `"shlink"`.
-- The `Bundle.type` and FHIR version are defined by the codec and declared in `shc_info()`.
+- Because `shc2-merkle` is 100% lossless by construction (`SPEC.md` §1), arbitrary FHIR versions (R4, R4B, R5, R6), unknown elements, extensions, and narratives round-trip identically without silent dropping or coercion.
 
 ### 4.1 Embedded link object (`shlink`)
 
@@ -82,8 +90,8 @@ When `"shlink"` is present, it MUST be a JSON object with:
 
 | Field | Type | Required | Rule |
 |---|---|---|---|
-| `url` | `string` | Yes | Non-empty URL string. |
-| `key` | `string` | Yes | Non-empty base64url AES-256-GCM key string (43 unpadded chars for 32 raw bytes). |
+| `url` | `string` | Yes | Non-empty URL string (`https://` enforced by readers before fetching; see [`spec/linked-records.md`](linked-records.md)). |
+| `key` | `string` | Yes | Non-empty unpadded base64url AES-256-GCM key string (43 chars for 32 raw bytes). |
 | `exp` | `number` | No | Finite Unix timestamp in seconds. |
 | `flag` | `string` | No | SMART Health Links flag string (e.g., `"U"`, `"L"`, `"P"`, `"LP"`). |
 | `label` | `string` | No | Human-readable description of the linked record. |
@@ -91,98 +99,82 @@ When `"shlink"` is present, it MUST be a JSON object with:
 
 ## 5. Bundle references & subject rules
 
-Every decoded FHIR `Bundle` MUST satisfy:
+Every clinical FHIR `Bundle` carried in an SHC2 card satisfies:
 
 1. `resourceType === "Bundle"` and `Array.isArray(entry)`.
-2. **Absolute `resource:N` `fullUrl`s:** Every `entry[i].fullUrl` MUST match `^resource:\d+$` with no duplicate `fullUrl` values across entries.
-3. **Internal references:** Every internal `reference` string MUST use one of those `resource:N` values, and every `resource:N` reference MUST resolve to an existing `entry[].fullUrl`. Relative FHIR references matching `^[A-Z][A-Za-z]+\/[A-Za-z0-9\-.]+$` MUST NOT be emitted.
-4. **No positional rule:** This interface imposes no requirement on which entry appears at index `0` (for example, a `document` Bundle places its `Composition` first per FHIR). A reader locates the subject `Patient` by following references (`Composition.subject`, or the clinical resources' `subject` references).
-5. **Subject Patient replacement:** A codec whose profile carries no patient identity (or whose sender omitted identity fields) emits a minimal valid `Patient` resource conforming to its profile rather than omitting the subject. A host that already knows who the card belongs to MAY replace the subject `Patient` entry.
+2. **Optional `resource:N` reference compaction (`prepare()`):** Senders optimizing for QR density MAY run `shc2_prepare` / `prepareBundle()` (`src/prepare.ts`) upstream of lossless `shc2-merkle` encoding to rewrite internal `urn:uuid:*` or `ResourceType/id` references into compact `resource:N` `fullUrl`s and strip redundant resource `id`s while preserving all clinical facts.
+3. **Lossless original-ID preservation:** Because `shc2-merkle` is lossless (`canonical: false`, `preserveOriginalIds: true`), senders that need verbatim original `fullUrl`s, relative references, or resource IDs simply omit `prepare()` (or configure `refRewrite: "none"`); the engine preserves every byte of the input Bundle verbatim.
+4. **No positional rule:** Readers locate the subject `Patient` by following references (`Composition.subject`, or the clinical resources' `subject` references) rather than assuming index `0`.
 
-### 5.1 Declared baseline exception (`preserveOriginalIds`)
-
-A non-canonical baseline codec whose purpose is lossless transport of arbitrary FHIR Bundles (such as `fhir-generic` when encoded with `preserveIds: true`) MAY declare `"preserveOriginalIds": true` in `shc_info()`. When a codec declares `preserveOriginalIds: true`, the host relaxes rules 2 and 3 above (skipping strict `resource:N` `fullUrl` and relative-reference rejection) while still requiring a valid `{ "resourceType": "Bundle", "entry": [...] }`.
-
-Canonical codecs MUST NOT declare `preserveOriginalIds: true`.
-
-## 6. Codec conformance classes
-
-Any codec may be registered or hash-addressed ([`spec/registry.md`](registry.md)). Conformance rules split into universal rules required of every codec and additional rules required of codecs declared `canonical: true`.
+## 6. Conformance rules
 
 ### 6.1 Rules for every codec
 
-Every codec (canonical or non-canonical) MUST be:
+Every SHC2 codec (whether `shc2-merkle`, built-in `raw`, or a custom hash-addressed codec) MUST be:
 
-- **Total:** For every byte sequence — including empty, truncated, or random input — the codec returns a status code (`0..3`). It MUST NOT trap, read or write out of bounds, or loop without bound.
-- **Bounded:** Work, memory, and output size are bounded for every input. Worst-case bounds are documented.
-- **Deterministic:** Identical input bytes ALWAYS produce byte-for-byte identical output bytes across platforms and runtimes (no host imports, no randomness/clock/threads, and canonical IEEE-754 deterministic behavior where floating-point instructions are used).
-- **Bounded stack:** Recursion depth and linear-memory stack usage are bounded for every input so the WASM shadow stack never overflows silently.
-- **Sandbox-safe:** Passes the static audit (Section 8) with zero imports and no start function.
+- **Total:** For every byte sequence — including empty, truncated, or random input — the decoder returns a structured error status rather than reading/writing out of bounds or looping without bound.
+- **Bounded:** Work, memory, and output size remain bounded under host runtime limits.
+- **Deterministic:** Identical input bytes and `MKV1` object set ALWAYS produce byte-for-byte identical output across platforms and runtimes (zero host imports, no clock/randomness/threads).
+- **Sandbox-safe:** Passes the static WASM audit (Section 8) with zero imports and no start section.
 - **Output-conformant:** Satisfies Sections 4 and 5.
 
 ### 6.2 Additional rules for canonical codecs (`canonical: true`)
 
-A codec declared `canonical: true` MUST additionally satisfy:
+Where a domain or legacy custom codec declares `canonical: true` in `registry.json` (or `shc_info()` under legacy `CODEC-ABI v0.2`):
 
-- **Closed FHIR R4 derivative profiles:** Publishes closed FHIR R4 FSH `StructureDefinition` profiles mirrored 1:1 in `model.d.ts` and derived JSON Schema (`model.schema.json`), alongside wire-format (`FORMAT.md`) and FHIR mapping (`MAPPING.md`) specifications. Both `shc_encode` and `shc_decode` speak `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` strictly conforming to those closed profiles.
-- **Bit-for-bit idempotent round-trip:** Every representable dataset has exactly one valid wire encoding (`shc_encode(shc_decode(wire)) === wire`). If `shc_decode` accepts a byte sequence, re-encoding its decoded output produces the exact same bytes bit-for-bit; non-canonical byte sequences MUST be rejected with `MALFORMED`.
-- **Optional verified `codec-derived` summaries:** Where a codec deterministically computes derived clinical summaries (such as pharmacogenomic guidance or glucose statistics), every derived resource MUST be tagged with `https://lab.smarthealth.cards/CodeSystem/codec-provenance|codec-derived`. On `shc_encode`, the encoder MUST recompute any provided `codec-derived` resource from the source facts and verify exact mathematical equality, refusing stale or tampered derived summaries with `MALFORMED`.
-- **Refuse rather than approximate:** `shc_encode` MUST refuse with `MALFORMED` (and a diagnostic naming the problem) any input outside its closed profile — including unknown keys, unsupported primitive extensions, unrepresentable values, or precision loss — rather than silently dropping or approximating facts.
-- **External projectors for open EHR Bundles:** Projecting an arbitrary open-world EHR FHIR Bundle into a canonical codec's closed profile is performed outside the WebAssembly codec by an explicit caller-side projector (such as `from-bundle.ts`), keeping the codec itself strict and lossless.
+- **Closed FHIR R4 derivative profiles:** Publishes closed FHIR R4 FSH `StructureDefinition` profiles mirrored 1:1 in `model.d.ts` and `model.schema.json`.
+- **Bit-for-bit idempotent round-trip:** Every representable dataset has one canonical wire encoding; non-canonical inputs are rejected rather than approximated.
+- **Verified `codec-derived` summaries:** Derived clinical summaries carry `https://lab.smarthealth.cards/CodeSystem/codec-provenance|codec-derived`.
+
+Under Merkle v1, `shc2-merkle` (`id: 3`) is declared `canonical: false` because it is a lossless open-world FHIR codec; closed clinical domain profiles are enforced at authoring/validation time via FSH profiles and sender-side `prepare()` / `budget.ts` policies rather than by rejecting open-world extensions in the decoder.
 
 ## 7. Host-policy resource limits
 
-Resource limits (module size, card input size, linked-record input size, output size, linear memory, and execution timeout) are **host and implementer policy decisions**, not fixed protocol ceilings. Protocol wire widths (codec IDs, signature lengths, string/array counts) use unbounded canonical LEB128 so the wire format scales naturally to orders-of-magnitude larger records, while untrusted QR readers enforce bounded execution as host policy.
+Resource limits (WASM size, card input size, linked-record input size, `MKV1` pack size, linear memory, output size, and execution timeout) are **host and implementer policy decisions**, not fixed protocol ceilings.
 
-- A conformant untrusted-input reader host **MUST** enforce bounded execution across all six dimensions (module size, input size, declared/live memory, decoded output size, and wall-clock execution time) before and during codec execution.
-- A conformant host **SHOULD** allow callers or deployments to configure these limits to match their environment and threat profile so legitimate future codecs (such as large terminology packs or multi-megabyte linked records) and sender-side encoding (`encodeCodec`) are not artificially blocked.
-- In browser environments, a host **MUST** execute every untrusted codec run (both QR/link cards and linked records, whether registered or hash-addressed) inside an isolated Web Worker (or equivalent preemptible sandbox) so a runaway module can be forcibly terminated on timeout.
+- A conformant untrusted-input reader host **MUST** enforce bounded execution across input size, pack size, linear memory, decoded output size, and wall-clock execution time.
+- A conformant host **SHOULD** allow callers or deployments to configure these limits to match their environment so multi-megabyte linked records and large shared CodeSystem packs (such as `8.1 MB` atomic terminologies) are not artificially blocked.
+- In browser environments, a host **MUST** execute `shc2-merkle-decode.wasm` inside an isolated Web Worker (`src/merkle-worker.ts`) so decoding and Brotli pack unpacking never block the main UI thread and runaway operations can be terminated cleanly.
 
 ### 7.1 Recommended default profiles
 
 | Limit | Untrusted QR web viewer defaults *(reference host)* | Constrained / embedded reader *(illustrative)* | Server / EHR ingestion host *(illustrative)* |
 |---|---|---|---|
-| Module size (`maxModuleBytes`) | `16 MiB` (`16,777,216 B`) | `2 MiB` | `64 MiB` |
+| Engine WASM size (`maxModuleBytes`) | `16 MiB` (`shc2-merkle-decode.wasm` is `750 KiB` raw / `226 KiB` `.br`) | `2 MiB` | `64 MiB` |
 | QR / link input (`maxInputBytes`) | `4,096 B` | `4,096 B` | `4,096 B` |
 | Linked-record input (`linkedInputBytes`) | `16 MiB` (`16,777,216 B`) | `1 MiB` | `64 MiB` |
-| Linear memory (`maxMemoryPages` / `maxMemoryBytes`) | `1,024` pages (`64 MiB`) | `256` pages (`16 MiB`) | `4,096` pages (`256 MiB`) |
+| Linear memory (`maxMemoryPages` / `maxMemoryBytes`) | `1,024` pages (`64 MiB`, expandable for full atomic vocabs) | `256` pages (`16 MiB`) | `4,096` pages (`256 MiB`) |
 | Decoded output (`maxOutputBytes`) | `32 MiB` (`33,554,432 B`) | `4 MiB` | `128 MiB` |
-| Wall-clock timeout (`timeoutMs`) | `2,000 ms` | `1,000 ms` | `10,000 ms` |
-| `shc_info()` output (`INFO_MAX_BYTES`) | `4,096 B` | `4,096 B` | `4,096 B` |
-
-Module-size and memory ceilings are a **host runtime policy**, not a protocol invariant. Default static protocol auditing (`auditWasm`) imposes neither a hardcoded module-size ceiling (`maxModuleBytes: Infinity`) nor a hardcoded memory ceiling (`maxMemoryPages: Infinity`). Hosts that enforce finite policy limits check module size, initial/declared memory pages (with optional `requireDeclaredMemoryMax`), and live runtime linear memory (`memory.buffer.byteLength <= maxMemoryBytes`), while sender-side encoding (`encodeCodec`) does not apply the 64 MiB untrusted-reader cap unless the caller explicitly requests one.
+| Wall-clock timeout (`timeoutMs`) | `2,000 ms` per decode | `1,000 ms` | `10,000 ms` |
 
 ## 8. Sandbox execution & static audit
 
-### 8.1 Host execution sequence
+### 8.1 Host execution sequence (`shc2-merkle`)
 
-For each card, a host MUST:
-
-1. Check `wasm.length <= maxModuleBytes` and `input.length <= maxInputBytes`.
-2. Run the static WASM audit (Section 8.2) and verify `hasStartSection(wasm) === false`.
-3. Compile the module and verify `WebAssembly.Module.imports(module).length === 0`.
-4. Create a **fresh instance** with `{}` imports for every card so zero state carries over between cards.
-5. Verify required exports (`memory`, `shc_alloc`, `shc_decode`).
-6. Call `shc_alloc(input.length)` once, check non-zero pointer and bounds, copy `input` into `memory`, and call `shc_decode(ptr, input.length)` once (with hard timeout enforcement in an isolated Worker where supported).
-7. Check live `memory.buffer.byteLength <= maxMemoryBytes`, check the 12-byte result record is in bounds, check `out_len <= maxOutputBytes` and `out_ptr + out_len <= memoryBytes`, and decode UTF-8 fatally.
-8. On `status === 0`, read `shc_info()` on a fresh instance, validate the JSON output against Sections 4 and 5 (respecting `preserveOriginalIds`), and return the validated result.
+1. Verify `SHA-256(wasmBytes)` against the pinned `shc2-merkle` digest in `registry.json` (`ac1375dc…`) before compiling.
+2. Run static WASM audit (`auditWasm` in [`src/wasm-audit.ts`](../src/wasm-audit.ts)) verifying zero imports, no start section, no forbidden opcodes, and exact Merkle export allowlist (Section 1.1 / 1.2).
+3. Instantiate `shc2-merkle-decode.wasm` inside the persistent Web Worker with `{}` imports.
+4. For each card (after transport decode, 2-byte check, and pre-decode authentication per [`spec/reader.md`](reader.md#1-fixed-check-order)):
+   - Parse the `SH2` header (`parseMerkleCardHeader`) and resolve the manifest hash (full 32-byte hash, 16-byte prefix, 1-byte registered alias, or A0 baseline).
+   - Fetch the flat manifest and any missing child `MKV1` objects in parallel, verifying `SHA-256(bytes) == expected_hash` in WebCrypto before calling `shc2_put_object`.
+   - Call `shc2_decode(card_ptr, card_len)` under host timeout and output-size checks, copy the UTF-8 result from `[shc2_result_ptr(), shc2_result_len()]`, and validate the decoded JSON.
 
 ### 8.2 Static audit rules & allowed opcodes
 
-A host MUST reject any module failing any of these static checks ([`src/wasm-audit.ts`](../src/wasm-audit.ts)):
+A host MUST reject any WASM module failing any of these static checks ([`src/wasm-audit.ts`](../src/wasm-audit.ts)):
 
 - **Header & framing:** Valid WASM magic (`00 61 73 6D`), binary version `1`, every section well-formed and within bounds.
 - **Imports (section 2):** Absent or 0 entries.
 - **Start (section 8) & Tags / Exceptions (section 13):** Forbidden.
-- **Memory (section 5):** Exactly 1 memory; NOT shared (`flags & 2 == 0`); NOT memory64 (`flags & 4 == 0`). No static memory maximum or module-size ceiling is required by the protocol (`maxMemoryPages` and `maxModuleBytes` both default to `Infinity`); when a host configures a finite `maxMemoryPages` policy, initial pages (and declared maximum pages, if present) MUST be `<= maxMemoryPages`, and hosts may additionally set `requireDeclaredMemoryMax: true` to require `flags & 1 != 0`.
-- **Exports (section 7):** Every export name and kind MUST be in the allowed CODEC-ABI set (`memory` kind 2; `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` kind 0).
-- **Value types (sections 1, 6, 10, blocktypes):** WebAssembly 1.0 numeric types only: `i32` (`0x7F`), `i64` (`0x7E`), `f32` (`0x7D`), and `f64` (`0x7C`). No `v128` or reference types (`funcref`, `externref`).
-- **Allowed instructions** (all globals init expressions and every function body):
-  - Control: `unreachable` (`0x00`), `nop` (`0x01`), `block`/`loop`/`if` (`0x02..0x04`, void / numeric / multi-value type index), `else` (`0x05`), `end` (`0x0B`), `br`/`br_if`/`br_table` (`0x0C..0x0E`), `return` (`0x0F`), `call` (`0x10`), `call_indirect` (`0x11`, **table index `0` only**).
-  - Parametric & variable: `drop` (`0x1A`), `select` (`0x1B`), `local.*` / `global.*` (`0x20..0x24`, mutable globals allowed).
-  - Linear memory: WebAssembly 1.0 loads/stores (`0x28..0x3E`, including `f32`/`f64` loads/stores), `memory.size` (`0x3F`, memory index `0` only), `memory.grow` (`0x40`, memory index `0` only).
-  - Numeric constants, comparisons, arithmetic, conversions, sign-extension, and saturating truncations: `i32.const` (`0x41`), `i64.const` (`0x42`), `f32.const` (`0x43`), `f64.const` (`0x44`), numeric comparisons (`0x45..0x66`), numeric arithmetic (`0x67..0xA6`), numeric conversions and reinterprets (`0xA7..0xBF`), sign-extension ops (`0xC0..0xC4`), and non-trapping saturating float-to-int truncations (`0xFC 0..7`).
-  - Bulk-memory (**memory instructions only**): `0xFC 8` (`memory.init`, memory index `0` only), `0xFC 9` (`data.drop`), `0xFC 10` (`memory.copy`, dst/src memory index `0` only), `0xFC 11` (`memory.fill`, memory index `0` only).
-- **Explicitly forbidden instructions:**
-  - Table bulk-memory & reference-type instructions: `0xFC 12` (`table.init`), `0xFC 13` (`elem.drop`), `0xFC 14` (`table.copy`), `0xFC 15..17`, `0x1C` (typed `select`), `0x25`/`0x26` (`table.get`/`table.set`), `0xD0..0xD2`.
-  - SIMD (`0xFD`), threads/atomics (`0xFE`), tail calls, exception handling, and any unknown opcode.
+- **Memory (section 5):** Exactly 1 memory; NOT shared (`flags & 2 == 0`); NOT `memory64` (`flags & 4 == 0`).
+- **Exports (section 7):** Every export name and kind MUST match the exact allowlist for the binary kind (`shc2-merkle-decode`, `shc2-merkle-encode`, `VERIFY-ABI v0.1`, or legacy `CODEC-ABI v0.2`).
+- **Value types:** WebAssembly 1.0 numeric types only (`i32`, `i64`, `f32`, `f64`). No `v128` or reference types (`funcref`, `externref`).
+- **Allowed instructions:** Standard WebAssembly 1.0 control flow (`call_indirect` table `0` only), parametric/variable, linear memory (`memory.size`/`memory.grow` memory `0` only), numeric ops, sign-extension (`0xC0..0xC4`), non-trapping float-to-int truncations (`0xFC 0..7`), and memory-only bulk-memory (`0xFC 8..11`, memory `0` only).
+- **Explicitly forbidden instructions:** Table bulk-memory & reference-type ops (`0xFC 12..17`, `0x1C`, `0x25`/`0x26`, `0xD0..0xD2`), SIMD (`0xFD`), threads/atomics (`0xFE`), tail calls, exception handling, and unknown opcodes.
+
+## 9. Historical & optional escape-hatch appendix: Legacy `CODEC-ABI v0.2`
+
+Before Merkle v1 unified all clinical domains behind one fixed engine (`id: 3`) and pure-data `MKV1` packs, SHC2 supported per-domain standalone WebAssembly codecs via `CODEC-ABI v0.2` (`src/host.ts`, `src/worker-host.ts`, `src/wasm-audit.ts` `mode: "codec"`).
+
+- **Exports:** `memory`, `shc_alloc(len) -> ptr`, `shc_decode(ptr, len) -> record_ptr`, `shc_info() -> record_ptr`, and optional `shc_encode(ptr, len) -> record_ptr`, returning a 12-byte little-endian `{ status: i32 (0..3), out_ptr: u32, out_len: u32 }` record.
+- **Current status:** No legacy per-domain WASMs are shipped or executed by the live `lab.smarthealth.cards` reader (retired v0 demo QRs are recognized strictly by exact SHA-256 lookup without executing per-card WASM). `CODEC-ABI v0.2` remains supported in [`src/wasm-audit.ts`](../src/wasm-audit.ts) and [`src/host.ts`](../src/host.ts) solely as an optional escape hatch for experimental hash-addressed (`0x00 || sha256`) custom WASM codecs outside `shc2-merkle`. New domains SHOULD publish pure-data `MKV1` packs ([`spec/merkle-v1/EXTENDING.md`](merkle-v1/EXTENDING.md)) instead of custom WASM.

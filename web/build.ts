@@ -383,14 +383,32 @@ for (const r of rendered) write(`${r.doc.out}index.html`, renderDocPageHtml(r));
 
 {
   const normativeSpecs = docs.filter((d) => d.group === "spec");
-  const allCodecNames = [...published.map((c) => c.name), cycleLogPublished.name, ...extensions.map((e) => e.name)];
-  const codecRows = allCodecNames.map((name) => {
-    const m = loadCodecManifest(name);
-    return {
+  const domainNames = [cycleLogPublished.name, ...extensions.map((e) => e.name)];
+  const codecRows = [
+    {
+      name: "shc2-merkle",
+      addressing: `Registered (${MERKLE_CODEC_ID})`,
+      hubHref: "merkle-v1/",
+      formatHref: "merkle-v1/",
+      formatLabel: "SPEC.md",
+      mappingHref: "merkle-v1/extending/",
+      mappingLabel: "EXTENDING.md",
+      modelHref: "../packs/catalog.json",
+      modelLabel: "catalog.json",
+    },
+    {
+      name: "raw",
+      addressing: `Registered (${rawPublished.id})`,
+    },
+    {
+      name: "fhir-generic",
+      addressing: "Universal A0 baseline (MKV1)",
+    },
+    ...domainNames.map((name) => ({
       name,
-      addressing: m?.addressing === "registered" ? `Registered (${m.id})` : "Hash-addressed",
-    };
-  });
+      addressing: "MKV1 data pack (SHA-256)",
+    })),
+  ];
   write("spec/index.html", renderSpecIndexHtml({ normativeSpecs, codecRows }));
 }
 

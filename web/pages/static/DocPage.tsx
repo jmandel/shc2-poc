@@ -24,7 +24,7 @@ export function renderDocPageHtml(r: Rendered): string {
     crumbs = r.doc.out.startsWith("build/codec/")
       ? [
           { label: "Build", href: rel(r.doc.out, "build/") },
-          { label: "Write a codec", href: rel(r.doc.out, "build/codec/") },
+          { label: "Publish a data pack", href: rel(r.doc.out, "build/codec/") },
         ]
       : [{ label: "Build", href: rel(r.doc.out, "build/") }];
   } else if (r.doc.group === "learn") {

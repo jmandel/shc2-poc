@@ -257,7 +257,7 @@ function CompressionChartSvg({
       height={H}
       style={{ minWidth: "660px", width: "100%", height: "auto", display: "block" }}
       role="img"
-      aria-label={`Log-scale byte comparison across all ${codecCount} codecs showing SHC2 card bytes, fhir-generic (id: 2) baseline bytes, Raw DEFLATE bytes, and FHIR JSON bytes relative to QR Version 22-L and Version 40-L capacities`}
+      aria-label={`Log-scale byte comparison across all ${codecCount} clinical domains showing Merkle v1 card bytes, universal fhir-generic baseline bytes, Raw DEFLATE bytes, and FHIR JSON bytes relative to QR Version 22-L and Version 40-L capacities`}
     >
       <title>{`Compression benchmark across all ${codecCount} codecs (log10 byte scale)`}</title>
       <rect
@@ -1327,14 +1327,29 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
       note: `${c.name} WASM (${num.format(c.bytes)} B, SHA-256 ${c.sha256.slice(0, 12)}…)`,
     })),
     {
+      label: "packs/catalog.json",
+      href: "../packs/catalog.json",
+      note: "Merkle v1 MKV1 pack catalog (16 manifests, 90 unique content-addressed blobs)",
+    },
+    {
+      label: "wasm/shc2-merkle-decode.wasm",
+      href: "../wasm/shc2-merkle-decode.wasm",
+      note: "Unified shc2-merkle lossless decoder WASM (~226 KiB Brotli, zero imports)",
+    },
+    {
+      label: "wasm/shc2-merkle-encode.wasm",
+      href: "../wasm/shc2-merkle-encode.wasm",
+      note: "Unified shc2-merkle encoder WASM (~275 KiB Brotli, zero imports)",
+    },
+    {
       label: cycleLog.moduleBySha256,
       href: `../${cycleLog.moduleBySha256}`,
-      note: `${cycleLog.name} hash-addressed WASM (${num.format(cycleLog.bytes)} B)`,
+      note: `${cycleLog.name} MKV1 domain manifest (${num.format(cycleLog.bytes)} B overlay)`,
     },
     ...extensions.map((e) => ({
       label: e.moduleBySha256,
       href: `../${e.moduleBySha256}`,
-      note: `${e.name} hash-addressed WASM (${num.format(e.wasmBytes)} B)`,
+      note: `${e.name} MKV1 domain manifest (${num.format(e.wasmBytes)} B overlay)`,
     })),
     {
       label: "verify/ml-dsa-65.wasm",
@@ -1473,7 +1488,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                     strokeWidth={1.2}
                   />
                 </svg>
-                fhir-generic (id: 2)
+                fhir-generic (legacy v3 baseline)
               </span>
               <span className="ev-legend-item">
                 <i className="ev-diamond" />
@@ -1599,17 +1614,19 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
             </p>
             <ul>
               <li>
-                <code>fhir-generic</code> (registry <code>id: 2</code>, Tier-1 Pure-Spec engine +{" "}
-                <code>resource:N</code> rewriting) shrinks arbitrary FHIR R4–R6 Bundles{" "}
+                The universal baseline (<code>shc2-merkle</code> A0 mode, superseding legacy{" "}
+                <code>fhir-generic</code> v3 with <code>prepare()</code> <code>resource:N</code>{" "}
+                rewriting) shrinks arbitrary FHIR R4–R6 Bundles{" "}
                 <strong>
                   {fgMinVsDeflate}–{fgMaxVsDeflate}× smaller than raw DEFLATE
                 </strong>{" "}
-                with zero schema coupling —{" "}
-                <a href="../build/codec/making-a-codec/">benchmark here first</a> before writing a
-                custom codec.
+                with zero domain pack required —{" "}
+                <a href="../build/codec/making-a-codec/">benchmark A0 first</a> before authoring a
+                domain overlay.
               </li>
               <li>
-                Hash-addressed domain codecs (<code>0x00 || sha256</code>) go{" "}
+                Pure-data <code>MKV1</code> domain packs (<code>shc2-merkle</code> id <code>3</code>{" "}
+                + SHA-256 manifest) go{" "}
                 <strong>
                   {domMinVsDeflate}–{num.format(domMaxVsDeflate)}× smaller than raw DEFLATE
                 </strong>
@@ -1618,14 +1635,15 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                     {" "}
                     (and{" "}
                     <strong>
-                      {domMinVsFg}–{num.format(domMaxVsFg)}× smaller than <code>fhir-generic</code>
+                      {domMinVsFg}–{num.format(domMaxVsFg)}× smaller than legacy{" "}
+                      <code>fhir-generic</code> v3
                     </strong>
                     )
                   </>
                 )}
                 , fitting clinical ECG rhythm strips, 14-day CGM traces, full IPS charts, 90-day BP
                 logs, 30-visit growth charts, 4-generation pedigrees, and year-long daily health
-                logs inside a single QR code.
+                logs inside a single QR code with zero per-domain WASM.
               </li>
             </ul>
           </div>
@@ -1655,12 +1673,12 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
               <thead>
                 <tr>
                   <th>Domain</th>
-                  <th className="n">Overlay</th>
-                  <th className="n">Legacy WASM</th>
+                  <th className="n">MKV1 Overlay</th>
+                  <th className="n">Legacy bespoke WASM (historical baseline)</th>
                   <th className="n">
-                    <code>fhir-generic</code> v3
+                    Legacy <code>fhir-generic</code> v3 (historical)
                   </th>
-                  <th className="n">Legacy Bespoke</th>
+                  <th className="n">Legacy bespoke card (historical)</th>
                   <th className="n">Merkle v1 (32B hash)</th>
                   <th className="n">vs. Bespoke</th>
                   <th className="n">Enc / Dec</th>

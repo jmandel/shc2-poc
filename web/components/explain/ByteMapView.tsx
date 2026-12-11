@@ -406,7 +406,7 @@ export function ByteMapView({
             <p className="sp-desc">
               All distinct free-text values (names, source app, custom URIs, non-numeric codes,
               display labels and units) are packed once up front with{" "}
-              <code>shc2-codec-kit::strpool</code> before the range coder starts at byte{" "}
+              the legacy string pool (<code>strpool</code>) before the range coder starts at byte{" "}
               {num.format(poolStart + poolBytes)}.
             </p>
             <details className="sp-list-det">
@@ -773,7 +773,7 @@ export function ByteMapView({
                 <p>
                   <strong>{poolRangeLabel}: Empty string pool (1 B).</strong> No free-text names,
                   custom URIs, display labels or units appear on this card, so the{" "}
-                  <code>shc2-codec-kit::strpool</code> header is a single <code>0x00</code> byte.
+                  string pool (<code>strpool</code>) header is a single <code>0x00</code> byte.
                   The range coder starts immediately at byte {poolStart + 1}.
                 </p>
               ) : (
