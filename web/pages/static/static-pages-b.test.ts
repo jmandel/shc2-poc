@@ -251,12 +251,10 @@ describe("Stage M4-B static React 19 SSR pages", () => {
       extensions,
     });
     expect(dirHtml).toContain("<!doctype html>");
-    expect(dirHtml).toContain('id="directory"');
     expect(dirHtml).toContain('id="hash-addressed"');
-    expect(dirHtml).toContain('id="compare"');
+    expect(dirHtml).toContain('id="anatomy"');
+    expect(dirHtml).toContain('id="base"');
     expect(dirHtml).toContain('id="authoring"');
-    expect(dirHtml).toContain('id="codec-1"');
-    expect(dirHtml).toContain('id="codec-2"');
     expect(dirHtml).toContain('id="ext-cycle-log"');
     expect(dirHtml).toContain('id="ext-ips-full"');
     // Verify 3 clinical category subsections and canonical clinical sort order (ips-full before cycle-log before oncology-mcode)
@@ -265,7 +263,6 @@ describe("Stage M4-B static React 19 SSR pages", () => {
     }
     expect(dirHtml).not.toContain("including cycle-log");
     expect(dirHtml).not.toContain("13 clinical specialties");
-    expect(dirHtml.indexOf('id="codec-1"')).toBeLessThan(dirHtml.indexOf('id="codec-2"'));
     expect(dirHtml.indexOf('id="ext-ips-full"')).toBeLessThan(dirHtml.indexOf('id="ext-cycle-log"'));
     expect(dirHtml.indexOf('id="ext-cycle-log"')).toBeLessThan(
       dirHtml.indexOf('id="ext-oncology-mcode"'),

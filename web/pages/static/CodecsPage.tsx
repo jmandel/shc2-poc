@@ -18,15 +18,7 @@ import { CHECK_BYTES } from "../../../src/card.ts";
 import { toLinkText } from "../../../src/transport.ts";
 import type { BudgetStep } from "../../../src/budget.ts";
 import { slugify, type Doc } from "../../site/docs.ts";
-import {
-  fmtSize,
-  makeSharedScale,
-  qrZoneFor,
-  ScaleLegendBar,
-  sharedScalePct,
-  type PersonaRow,
-  type SharedScale,
-} from "./HomePage.tsx";
+import type { PersonaRow } from "./HomePage.tsx";
 import type { SignedSampleCard } from "../../site/demo-issuer.ts";
 import {
   getMeasuredSamples,
@@ -373,14 +365,6 @@ function getMerkleRuntimeSizes(): MerkleRuntimeSizes {
   return cachedMerkleSizes;
 }
 
-function qrRangeText(samples: { qrL: number | null }[]): string {
-  const qs = samples.map((s) => s.qrL).filter((v): v is number => v != null);
-  if (!qs.length) return "—";
-  const lo = Math.min(...qs);
-  const hi = Math.max(...qs);
-  return lo === hi ? qrVersionText(lo, "L") : `Version ${lo}–${hi} (L)`;
-}
-
 function medianMs(name: string): string {
   const samples = getMeasuredSamples(loadMeasurements(), name);
   if (!samples.length) return "—";
@@ -403,281 +387,80 @@ function SignedSampleBadge({ signed }: { signed?: SignedSampleCard }) {
   );
 }
 
-interface UnifiedCodecItem {
-  idAttr: string;
+/** One sample card under a Pack on the Packs page: its name opens it in the Viewer. */
+interface PackSampleLink {
   name: string;
   title: string;
-  isUniversal?: boolean;
-  addressBadgeText: string;
-  addressCell: ReactNode;
-  paradigm: string;
-  fhirVersion: string;
+  cardBytes: number;
+  qrL: number | null;
+  href: string;
+}
+
+interface PackListing {
+  name: string;
+  title: string;
   summary: string;
-  tier1Desc?: string;
-  wasmBytes: number;
-  sampleCount: number;
-  minCard: number | null;
-  maxCard: number | null;
-  qrRange: string;
-  minRatio: number | null;
-  maxRatio: number | null;
-  featuredCardBytes: number | null;
-  featuredFhirBytes: number | null;
-  featuredDeflateBytes: number | null;
-  featuredQrL: number | null;
-  featuredRatio: number | null;
-  featuredDetail: string;
-  sha256: string;
-  wasmHref: string;
-  viewerHref: string;
+  samples: PackSampleLink[];
 }
 
-function Tier1BaselineCard({ item }: { item: UnifiedCodecItem }) {
-  const isFg = Boolean(item.isUniversal);
-  const wasmLabel = item.wasmBytes === 0 ? "0 B (built-in)" : `${formatWasmSize(item.wasmBytes)} compressed`;
-  const midSpecLabel = isFg ? "Packs:" : "Framing:";
-  const midSpecValue = isFg ? "15 domains (128 KiB total)" : "+3 B overhead";
-  const ratioLabel = !isFg
-    ? "None (verbatim)"
-    : item.minRatio != null && item.maxRatio != null && item.minRatio !== item.maxRatio
-      ? `${num.format(item.minRatio)}×–${num.format(item.maxRatio)}×`
-      : item.maxRatio != null
-        ? `up to ${num.format(item.maxRatio)}×`
-        : "10×–1,000×";
+/** Sample cards shown under each Pack on the Packs page; the rest are on the Pack's own page. */
+const SAMPLES_SHOWN = 8;
 
+function PackSampleList({ samples, moreHref }: { samples: PackSampleLink[]; moreHref?: string }) {
+  const shown = moreHref ? samples.slice(0, SAMPLES_SHOWN) : samples;
+  const more = samples.length - shown.length;
   return (
-    <article className={`tier1-card${isFg ? " is-universal" : ""}`} id={item.idAttr}>
-      <div className="tier1-card-top">
-        <h3>
-          <a href={isFg ? "../spec/fhir-codec/" : `../codecs/${item.name}/`}>{item.title}</a>
-        </h3>
-        <span className={`addr-badge ${isFg ? "addr-uni" : "addr-hash"}`}>
-          {item.addressBadgeText}
-        </span>
-      </div>
-      <p className="tier1-desc">{item.tier1Desc ?? item.summary}</p>
-      <div className="tier1-specs">
-        <div className="tier1-spec" title={`${num.format(item.wasmBytes)} B`}>
-          <span className="tier1-spec-k">Download:</span>
-          <span className="tier1-spec-v">{wasmLabel}</span>
-        </div>
-        <div className="tier1-spec">
-          <span className="tier1-spec-k">{midSpecLabel}</span>
-          <span className="tier1-spec-v">{midSpecValue}</span>
-        </div>
-        <div className="tier1-spec">
-          <span className="tier1-spec-k">Compression:</span>
-          <span className="tier1-spec-v">{ratioLabel}</span>
-        </div>
-      </div>
-      <div className="tier1-foot">
-        {isFg ? (
-          <a className="button small primary" href={item.viewerHref}>
-            Try in Viewer →
+    <ul className="pack-samples">
+      {shown.map((s) => (
+        <li key={s.name}>
+          <a className="pack-sample-name" href={s.href}>
+            {s.name}
           </a>
-        ) : (
-          <a className="tile-open" href={item.viewerHref}>
-            Try in Viewer →
+          <span className="pack-sample-title">{s.title}</span>
+          <span className="pack-sample-size">
+            {num.format(s.cardBytes)} B{s.qrL != null && <> · {qrVersionText(s.qrL, "L")}</>}
+          </span>
+        </li>
+      ))}
+      {more > 0 && (
+        <li className="pack-samples-more">
+          <a href={moreHref}>
+            {more} more sample {more === 1 ? "card" : "cards"} on the Pack page
           </a>
-        )}
-        <span className="tile-links">
-          {isFg ? (
-            <>
-              <a className="tile-hub" href="../spec/fhir-codec/">
-                Spec
-              </a>
-              {" · "}
-              <a className="tile-hub" href="inspector/">
-                {PAGE_NAMES.inspector}
-              </a>
-            </>
-          ) : (
-            <>
-              <a className="tile-hub" href={`../codecs/${item.name}/`}>
-                Overview
-              </a>
-              {" · "}
-              <a className="tile-hub" href={`../codecs/${item.name}/format/`}>
-                Format
-              </a>
-            </>
-          )}
-        </span>
-      </div>
-    </article>
+        </li>
+      )}
+    </ul>
   );
 }
 
-function DomainDensityTile({ item, scale }: { item: UnifiedCodecItem; scale: SharedScale }) {
-  const cardBytes = item.featuredCardBytes ?? item.minCard ?? 420;
-  const fhirBytes = item.featuredFhirBytes ?? cardBytes * (item.maxRatio ?? 25);
-  const deflateBytes = item.featuredDeflateBytes ?? Math.round(fhirBytes * 0.14);
-  const ratio = item.featuredRatio ?? item.maxRatio ?? Math.max(1, Math.round(fhirBytes / cardBytes));
-  const cardPct = sharedScalePct(cardBytes);
-  const deflatePct = sharedScalePct(deflateBytes);
-  const fhirPct = sharedScalePct(fhirBytes);
-  const spanLeft = Math.min(cardPct, fhirPct);
-  const spanWidth = Math.max(0.5, Math.abs(fhirPct - cardPct));
-  const zone = qrZoneFor(cardBytes, scale);
-  const chipText = item.featuredQrL != null ? `${zone.label} · V${item.featuredQrL}` : zone.label;
-  const packPageHref = `../codecs/${item.name}/`;
-
+function PackEntry({ pack }: { pack: PackListing }) {
+  const own = ownPieceBytes(pack.name);
+  const page = `../codecs/${pack.name}/`;
   return (
-    <article className="qr-tile" id={item.idAttr}>
-      <div className="qr-tile-top">
-        <h3>
-          <a href={packPageHref}>{item.title}</a>
-        </h3>
-        <span className="addr-badge addr-hash" title="Pack-specific pieces, on top of the shared ones">
-          {ownPieceBytes(item.name) != null ? `${formatTransferKiB(ownPieceBytes(item.name)!)} own` : "Pack"}
-        </span>
-      </div>
-      <p className="qr-tile-sub">
-        <code>{item.name}</code> · {item.featuredDetail}
+    <article className="pack-entry" id={`ext-${pack.name}`}>
+      <h4>
+        <a href={page}>{pack.title}</a> <code>{pack.name}</code>
+      </h4>
+      <p className="pack-entry-sum">{pack.summary}</p>
+      <p className="pack-entry-meta">
+        {own != null && <>{formatTransferKiB(own)} of its own pieces · </>}
+        <a href={`${page}#contents`}>What&apos;s in it</a>
+        {hasFshProfiles(pack.name) && (
+          <>
+            {" "}
+            · <a href={`${page}profiles/`}>FHIR profiles</a>
+          </>
+        )}
       </p>
-      <div className="qr-tile-metrics">
-        <span className="metric-ratio">
-          <b>{num.format(ratio)}×</b> smaller
-        </span>
-        <span className="qr-ver-group">
-          <span className="mono metric-flow" title={`${num.format(cardBytes)} B compressed card`}>
-            {fmtSize(fhirBytes)} → <b>{item.featuredQrL != null ? `V${item.featuredQrL} QR` : fmtSize(cardBytes)}</b>
-          </span>
-          <span className={`zone-chip ${zone.cls}`}>{chipText}</span>
-        </span>
-      </div>
-      <div className="comp-meter" aria-hidden="true">
-        <div className="comp-track">
-          <div className="comp-zones">
-            <span className="comp-zone z-screen" style={{ left: 0, width: `${scale.screenPct.toFixed(2)}%` }} />
-            <span
-              className="comp-zone z-paper"
-              style={{
-                left: `${scale.screenPct.toFixed(2)}%`,
-                width: `${(scale.densePct - scale.screenPct).toFixed(2)}%`,
-              }}
-            />
-            <span
-              className="comp-zone z-qrmax"
-              style={{
-                left: `${scale.densePct.toFixed(2)}%`,
-                width: `${(scale.qrMaxPct - scale.densePct).toFixed(2)}%`,
-              }}
-            />
-          </div>
-          <i className="comp-ref ref-screen" style={{ left: `${scale.screenPct.toFixed(2)}%` }} />
-          <i className="comp-ref ref-paper" style={{ left: `${scale.densePct.toFixed(2)}%` }} />
-          <i className="comp-ref ref-qrmax" style={{ left: `${scale.qrMaxPct.toFixed(2)}%` }} />
-          <span
-            className="comp-span"
-            style={{ left: `${spanLeft.toFixed(2)}%`, width: `${spanWidth.toFixed(2)}%` }}
-          />
-          <i className="comp-fhir" style={{ left: `${fhirPct.toFixed(2)}%` }} />
-          <i className="comp-deflate" style={{ left: `${deflatePct.toFixed(2)}%` }} />
-          <i className="comp-card-dot" style={{ left: `${cardPct.toFixed(2)}%` }} />
-        </div>
-        <div className="comp-axis">
-          <span className="ax-lo">100 B</span>
-          <span className="ax-qr" style={{ left: `${scale.qrMaxPct.toFixed(2)}%` }}>
-            QR max
-          </span>
-          <span className="ax-hi">3 MB</span>
-        </div>
-      </div>
-      <div className="qr-tile-foot">
-        <a className="tile-open" href={item.viewerHref}>
-          Open in Viewer →
-        </a>
-        <span className="tile-links">
-          <a className="tile-hub" href={packPageHref}>
-            Pack page
-          </a>
-          {" · "}
-          <a className="tile-hub" href={`${packPageHref}profiles/`}>
-            Profiles
-          </a>
-        </span>
-      </div>
+      <PackSampleList samples={pack.samples} moreHref={`${page}${pack.name === "cycle-log" ? "#sample-files" : "#samples"}`} />
     </article>
-  );
-}
-
-function CodecComparisonRow({ item }: { item: UnifiedCodecItem }) {
-  const showProfiles = item.name === "cycle-log" || hasFshProfiles(item.name);
-  const pageHref = item.isUniversal ? "../spec/fhir-codec/" : `../codecs/${item.name}/`;
-  return (
-    <tr>
-      <th scope="row">
-        <a href={pageHref}>
-          <code>{item.name}</code>
-        </a>
-        <span className="note" style={{ display: "block", fontWeight: 400 }}>
-          {item.title}
-        </span>
-      </th>
-      <td data-label="Addressing">{item.addressCell}</td>
-      <td data-label="FHIR">{item.fhirVersion}</td>
-      <td className="n" data-label="Transfer size" title={`${num.format(item.wasmBytes)} B compressed`}>
-        {item.wasmBytes === 0 ? "built-in (0 B)" : formatTransferKiB(item.wasmBytes)}
-      </td>
-      <td className="n" data-label="Samples">
-        {item.sampleCount}
-      </td>
-      <td className="n" data-label="Card bytes">
-        {item.minCard != null && item.maxCard != null
-          ? `${num.format(item.minCard)}–${num.format(item.maxCard)} B`
-          : "—"}
-      </td>
-      <td className="n" data-label="QR L range">
-        {item.qrRange}
-      </td>
-      <td className="n" data-label="Compression">
-        {item.maxRatio != null ? `${num.format(item.maxRatio)}×` : "—"}
-      </td>
-      <td data-label="Docs">
-        {item.name === "raw" ? (
-          <>
-            <a href="../codecs/raw/format/">Format</a> · <a href="../codecs/raw/mapping/">Mapping</a>
-          </>
-        ) : item.isUniversal ? (
-          <a href="../spec/fhir-codec/">SPEC.md</a>
-        ) : (
-          <>
-            <a href={`../codecs/${item.name}/mapping/`}>Mapping</a>
-            {showProfiles && (
-              <>
-                {" "}
-                · <a href={`../codecs/${item.name}/profiles/`}>Profiles</a>
-              </>
-            )}
-          </>
-        )}
-      </td>
-      <td data-label="Artifacts">
-        {item.sha256 ? (
-          <a href={item.isUniversal ? "inspector/" : `inspector/#${item.name}`}>
-            Inspect pieces →
-          </a>
-        ) : (
-          "—"
-        )}
-      </td>
-    </tr>
   );
 }
 
 /** Links from before the inspector moved went to packs/#<pack or hash>; send those on to the inspector. */
 const OLD_PACK_LINK_SCRIPT = `(function(){var h=location.hash.slice(1);if(h&&!document.getElementById(h)&&/^[a-z0-9-]+$/.test(h))location.replace("inspector/#"+h);})();`;
 
-const CODECS_FILTER_SCRIPT = `(function(){var bar=document.querySelector("[data-codec-filter-bar]");if(!bar)return;var btns=bar.querySelectorAll("[data-cat-filter]");var groups=document.querySelectorAll("[data-codec-group]");btns.forEach(function(btn){btn.addEventListener("click",function(e){var cat=btn.getAttribute("data-cat-filter");if(!cat||!groups.length)return;e.preventDefault();btns.forEach(function(b){var on=b===btn;b.classList.toggle("is-active",on);b.setAttribute("aria-pressed",on?"true":"false");});groups.forEach(function(g){g.hidden=cat!=="all"&&g.getAttribute("data-codec-group")!==cat;});});});})();`;
-
-const SHORT_GROUP_PILL: Record<string, string> = {
-  "summaries-directives": "Patient Summaries & Directives",
-  "logs-waveforms": "Longitudinal Logs & Waveforms",
-  "specialty-genomics": "Specialty & Genomics",
-};
-
-/** The platform Codec Directory & Registry (/codecs/). */
+/** /packs/: what a Pack is, what goes into one, and every Pack with its sample cards. */
 export function codecsDirectoryPage(opts: {
   note: string;
   published: PublishedCodecEntry[];
@@ -687,203 +470,61 @@ export function codecsDirectoryPage(opts: {
   extensions?: MeasuredExtensionCodec[];
   signedSamples?: Record<string, SignedSampleCard>;
 }): string {
-  const {
-    note,
-    published,
-    fhirGenericSamples = [],
-    cycleLog,
-    cycleLogRows,
-    extensions = [],
-    signedSamples,
-  } = opts;
-  void note;
-  const measurements = loadMeasurements();
-  const sharedScale = makeSharedScale();
+  const { fhirGenericSamples = [], cycleLog, cycleLogRows, extensions = [], signedSamples } = opts;
+  const viewerHref = (codec: string, name: string, raw: Uint8Array) =>
+    `../view/${toLinkText(signedSamples?.[`${codec}/${name}`]?.cardRaw ?? raw, "#")}`;
 
-  const isUniversalCodec = (name: string): boolean => name === "fhir" || (name === "fhir" || name === "shc2-merkle") || name === "fhir-generic";
-  const baselineOrder = (name: string): number =>
-    name === "raw" ? 0 : isUniversalCodec(name) ? 1 : 2;
-  const orderedPublished = [...published].sort(
-    (a, b) => baselineOrder(a.name) - baselineOrder(b.name) || a.id - b.id,
-  );
-
-  const registeredItems: UnifiedCodecItem[] = orderedPublished.map((c) => {
-    const idHex = `0x${c.id.toString(16).padStart(2, "0")}`;
-    const isUniversal = isUniversalCodec(c.name);
-    const manifest = loadCodecManifest(isUniversal ? "fhir-generic" : c.name);
-    const ms = getMeasuredSamples(measurements, isUniversal ? "fhir-generic" : c.name);
-    const fgFeatured =
-      isUniversal
-        ? (fhirGenericSamples.find((s) => s.name === "childhood-immunizations-2020") ??
-          fhirGenericSamples[0])
-        : undefined;
-    const fgFeaturedSigned = fgFeatured
-      ? signedSamples?.[`fhir-generic/${fgFeatured.name}`]
-      : undefined;
-    const minCard = ms.length ? Math.min(...ms.map((s) => s.cardBytes)) : null;
-    const maxCard = ms.length ? Math.max(...ms.map((s) => s.cardBytes)) : null;
-    const ratios = ms.map((s) => Math.round(s.fhirBytes / s.cardBytes));
-    const minRatio = ratios.length ? Math.min(...ratios) : null;
-    const maxRatio = ratios.length ? Math.max(...ratios) : null;
-    return {
-      idAttr: `codec-${c.id}`,
-      name: c.name,
-      title:
-        c.name === "raw"
-          ? "Raw Bytes"
-          : isUniversal
-            ? "FHIR Codec"
-            : c.name,
-      isUniversal,
-      addressBadgeText: `${c.name} · Registry ID ${c.id}`,
-      addressCell: (
-        <>
-          ID {c.id} (<code>{idHex}</code>){c.builtin ? " · built-in" : ""}
-        </>
-      ),
-      paradigm:
-        c.name === "raw"
-          ? "Plain pass-through (0 B WASM)"
-          : isUniversal
-            ? "Shared lossless FHIR codec + read-only Packs"
-            : "Registered baseline",
-      fhirVersion: manifest?.fhirVersion ?? "4.0.1",
-      summary: c.summary,
-      tier1Desc:
-        isUniversal
-          ? "One shared, lightweight reader (~226 KiB compressed, downloaded once) that decodes every clinical card using read-only Packs — no custom code per card."
-          : c.name === "raw"
-            ? "Carries plain files or verbatim FHIR JSON directly with zero WebAssembly download."
-            : c.summary,
-      wasmBytes: isUniversal ? getMerkleRuntimeSizes().decodeBrotliBytes : c.bytes,
-      sampleCount: ms.length,
-      minCard,
-      maxCard,
-      qrRange: qrRangeText(ms),
-      minRatio,
-      maxRatio,
-      featuredCardBytes: fgFeatured?.zstdDefaultCardBytes ?? minCard,
-      featuredFhirBytes: fgFeatured?.origJsonBytes ?? null,
-      featuredDeflateBytes: fgFeatured?.deflateOrigBytes ?? null,
-      featuredQrL: fgFeatured?.qrL ?? null,
-      featuredRatio: maxRatio,
-      featuredDetail:
-        isUniversal ? "Any FHIR Bundle + 15 clinical Packs" : "0 B WASM · verbatim pass-through",
-      sha256: c.sha256,
-      wasmHref: c.module ? `../${c.module}` : "",
-      viewerHref: fgFeaturedSigned
-        ? `../view/${toLinkText(fgFeaturedSigned.cardRaw, "#")}`
-        : fgFeatured
-          ? `../view/${fgFeatured.linkHash}`
-          : `${isUniversal ? "../codecs/fhir-generic/" : `../codecs/${c.name}/`}`,
-    };
-  });
-
-  const clManifest = loadCodecManifest("cycle-log");
-  const clMinCard = cycleLogRows.length ? Math.min(...cycleLogRows.map((r) => r.cardBytes)) : null;
-  const clMaxCard = cycleLogRows.length ? Math.max(...cycleLogRows.map((r) => r.cardBytes)) : null;
-  const clRatios = cycleLogRows.map((r) => Math.round(r.bundleBytes / r.cardBytes));
-  const clMinRatio = clRatios.length ? Math.min(...clRatios) : null;
-  const clMaxRatio = clRatios.length ? Math.max(...clRatios) : null;
-  const clFeatured = cycleLogRows.find((r) => r.name === "copper-iud") ?? cycleLogRows[0];
-  const clFeaturedSigned = clFeatured ? signedSamples?.[`cycle-log/${clFeatured.name}`] : undefined;
-
-  const domainItems: UnifiedCodecItem[] = [
+  const packs: PackListing[] = [
     {
-      idAttr: "ext-cycle-log",
       name: "cycle-log",
       title: cycleLog.title,
-      addressBadgeText: "MKV1 pack · domain",
-      addressCell: (
-        <>
-          <code>MKV1</code> · sha256
-        </>
-      ),
-      paradigm: cycleLog.paradigm,
-      fhirVersion: clManifest?.fhirVersion ?? "4.0.1",
       summary: cycleLog.summary,
-      wasmBytes: cycleLog.bytes,
-      sampleCount: cycleLogRows.length,
-      minCard: clMinCard,
-      maxCard: clMaxCard,
-      qrRange: qrRangeText(cycleLogRows),
-      minRatio: clMinRatio,
-      maxRatio: clMaxRatio,
-      featuredCardBytes: clFeatured?.cardBytes ?? clMinCard,
-      featuredFhirBytes: clFeatured?.bundleBytes ?? null,
-      featuredDeflateBytes: clFeatured?.deflateBytes ?? null,
-      featuredQrL: clFeatured?.qrL ?? null,
-      featuredRatio: clFeatured ? Math.round(clFeatured.bundleBytes / clFeatured.cardBytes) : clMaxRatio,
-      featuredDetail: clFeatured
-        ? `${num.format(clFeatured.entries)} resources · bleeding, BBT, mucus`
-        : cycleLog.paradigm,
-      sha256: cycleLog.sha256,
-      wasmHref: `../${cycleLog.moduleBySha256}`,
-      viewerHref: clFeatured
-        ? `../view/${toLinkText(clFeaturedSigned?.cardRaw ?? clFeatured.firstBytes, "#")}`
-        : "../view/#cycle-log/copper-iud",
+      samples: cycleLogRows.map((r) => ({
+        name: r.name,
+        title: r.title,
+        cardBytes: r.cardBytes,
+        qrL: r.qrL,
+        href: viewerHref("cycle-log", r.name, r.firstBytes),
+      })),
     },
-    ...extensions.map((ext): UnifiedCodecItem => {
-      const manifest = loadCodecManifest(ext.name);
-      const featured = ext.samples.find((s) => s.name === ext.featuredSample) ?? ext.samples[0]!;
-      const featuredSigned = signedSamples?.[`${ext.name}/${featured.name}`];
-      const minCard = Math.min(...ext.samples.map((s) => s.cardBytes));
-      const maxCard = Math.max(...ext.samples.map((s) => s.cardBytes));
-      const ratios = ext.samples.map((s) => Math.round(s.bundleBytes / s.cardBytes));
-      const minRatio = Math.min(...ratios);
-      const maxRatio = Math.max(...ratios);
-      return {
-        idAttr: `ext-${ext.name}`,
-        name: ext.name,
-        title: ext.title,
-        addressBadgeText: "MKV1 pack · domain",
-        addressCell: (
-          <>
-            <code>MKV1</code> · sha256
-          </>
-        ),
-        paradigm: ext.paradigm,
-        fhirVersion: manifest?.fhirVersion ?? "4.0.1",
-        summary: ext.summary,
-        wasmBytes: ext.wasmBytes,
-        sampleCount: ext.samples.length,
-        minCard,
-        maxCard,
-        qrRange: qrRangeText(ext.samples),
-        minRatio,
-        maxRatio,
-        featuredCardBytes: featured.cardBytes,
-        featuredFhirBytes: featured.bundleBytes,
-        featuredDeflateBytes: featured.deflateBytes,
-        featuredQrL: featured.qrL,
-        featuredRatio: Math.round(featured.bundleBytes / featured.cardBytes),
-        featuredDetail: `${num.format(featured.entries)} resources · ${ext.paradigm}`,
-        sha256: ext.sha256,
-        wasmHref: `../${ext.moduleBySha256}`,
-        viewerHref: `../view/${toLinkText(featuredSigned?.cardRaw ?? featured.cardRaw, "#")}`,
-      };
-    }),
+    ...extensions.map((ext) => ({
+      name: ext.name,
+      title: ext.title,
+      summary: ext.summary,
+      samples: ext.samples.map((s) => ({
+        name: s.name,
+        title: s.title,
+        cardBytes: s.cardBytes,
+        qrL: s.qrL,
+        href: viewerHref(ext.name, s.name, s.cardRaw),
+      })),
+    })),
   ].sort((a, b) => domainCodecRank(a.name) - domainCodecRank(b.name) || a.name.localeCompare(b.name));
-
-  const domainByName = new Map(domainItems.map((item) => [item.name, item]));
-  const groupedCodecNames = new Set(CLINICAL_CODEC_GROUPS.flatMap((g) => g.codecs));
-  const ungroupedDomainItems = domainItems.filter((item) => !groupedCodecNames.has(item.name));
-
-  const allItems = [...registeredItems, ...domainItems];
-  const domainCount = domainItems.length;
+  const byName = new Map(packs.map((p) => [p.name, p]));
+  const grouped = new Set(CLINICAL_CODEC_GROUPS.flatMap((g) => g.codecs));
+  const ungrouped = packs.filter((p) => !grouped.has(p.name));
+  const baseSamples: PackSampleLink[] = fhirGenericSamples.map((s) => {
+    const signed = signedSamples?.[`fhir-generic/${s.name}`];
+    return {
+      name: s.name,
+      title: s.title,
+      cardBytes: s.zstdDefaultCardBytes,
+      qrL: s.qrL,
+      href: signed ? `../view/${toLinkText(signed.cardRaw, "#")}` : `../view/${s.linkHash}`,
+    };
+  });
 
   return renderStaticPageHtml({
     title: "Packs: SMART Health Cards Lab",
     description:
-      "Clinical Packs for the shared FHIR Codec (fhir id 2): sample records, FHIR R4 profiles, benchmarks, and SHA-256 verification.",
+      "What a Pack is, what goes into one, and every Pack with sample cards you can open in the Viewer.",
     current: "packs",
     root: "../",
     mainClass: "docpage",
-    bodyEndScript: OLD_PACK_LINK_SCRIPT + CODECS_FILTER_SCRIPT,
+    bodyEndScript: OLD_PACK_LINK_SCRIPT,
     children: (
       <>
         <div className="pagehead">
-          <p className="eyebrow">SMART Health Cards Lab · Packs</p>
           <h1>Packs</h1>
           <p className="lede">
             A Pack is the reference data that lets one shared FHIR Codec squeeze a kind of clinical record into a
@@ -895,156 +536,53 @@ export function codecsDirectoryPage(opts: {
         <PackAnatomy />
         {"\n"}
         <section id="hash-addressed">
-          <div className="tier-head">
-            <div className="tier-head-left">
-              <h2>Clinical Packs ({domainCount})</h2>
-              <span className="tier-kicker">Each Pack page lists its pieces, sample cards, FHIR profiles and QR sizes</span>
-            </div>
-            <div
-              className="cat-pills"
-              data-codec-filter-bar
-              role="group"
-              aria-label="Filter clinical domain codecs by category"
-            >
-              <a
-                className="cat-pill is-active"
-                href="#hash-addressed"
-                data-cat-filter="all"
-                aria-pressed="true"
-              >
-                All {domainCount}
-              </a>
-              {CLINICAL_CODEC_GROUPS.map((g) => (
-                <a
-                  key={g.id}
-                  className="cat-pill"
-                  href={`#group-${g.id}`}
-                  data-cat-filter={g.id}
-                  aria-pressed="false"
-                >
-                  {SHORT_GROUP_PILL[g.id] ?? g.label}
-                </a>
-              ))}
-            </div>
-          </div>
-          <ScaleLegendBar scale={sharedScale} />
+          <h2>The Packs ({packs.length})</h2>
+          <p className="prose">
+            Each Pack below lists its sample cards. Open one to see the record decoded on your device; the name
+            above it leads to the Pack&apos;s page, with its pieces, FHIR profiles and size measurements.
+          </p>
           {CLINICAL_CODEC_GROUPS.map((group) => {
-            const items = group.codecs
-              .map((name) => domainByName.get(name))
-              .filter((x): x is UnifiedCodecItem => x !== undefined);
+            const items = group.codecs.map((n) => byName.get(n)).filter((p): p is PackListing => p !== undefined);
             if (!items.length) return null;
             return (
-              <div
-                key={group.id}
-                id={`group-${group.id}`}
-                data-codec-group={group.id}
-                className="codec-group"
-                style={{ marginTop: "var(--space-5)" }}
-              >
-                <div className="codec-group-head">
-                  <h3>
-                    {group.label} ({items.length})
-                  </h3>
-                  <p className="note">{group.description}</p>
-                </div>
-                <div className="qr-grid">
-                  {items.map((item) => (
-                    <DomainDensityTile key={item.name} item={item} scale={sharedScale} />
-                  ))}
-                </div>
+              <div key={group.id} id={`group-${group.id}`} className="pack-group">
+                <h3>{group.label}</h3>
+                {items.map((p) => (
+                  <PackEntry key={p.name} pack={p} />
+                ))}
               </div>
             );
           })}
-          {ungroupedDomainItems.length > 0 && (
-            <div className="qr-grid" style={{ marginTop: "var(--space-4)" }}>
-              {ungroupedDomainItems.map((item) => (
-                <DomainDensityTile key={item.name} item={item} scale={sharedScale} />
-              ))}
-            </div>
-          )}
+          {ungrouped.map((p) => (
+            <PackEntry key={p.name} pack={p} />
+          ))}
         </section>
         {"\n"}
-        <section id="directory">
-          <div className="tier-head">
-            <div className="tier-head-left">
-              <h2>Shared Codecs ({published.length})</h2>
-              <span className="tier-kicker">
-                Raw Bytes (ID 1) and the shared FHIR Codec (ID 2) — zero custom code per Pack
-              </span>
-            </div>
-          </div>
-          <div className="card-grid card-grid-2">
-            {registeredItems.map((item) => (
-              <Tier1BaselineCard key={item.name} item={item} />
-            ))}
-          </div>
-        </section>
-        {"\n"}
-        <section id="compare">
-          <h2>All {allItems.length} codecs &amp; Packs compared</h2>
-          <div
-            className="tablewrap stacks"
-            tabIndex={0}
-            role="region"
-            aria-label="All codecs comparison table"
-          >
-            <table>
-              <thead>
-                <tr>
-                  <th>Codec</th>
-                  <th>Addressing</th>
-                  <th>FHIR</th>
-                  <th className="n">Transfer size</th>
-                  <th className="n">Samples</th>
-                  <th className="n">Card bytes</th>
-                  <th className="n">QR L range</th>
-                  <th className="n">Compression</th>
-                  <th>Docs</th>
-                  <th>Pack</th>
-                </tr>
-              </thead>
-              <tbody>
-                {allItems.map((item) => (
-                  <CodecComparisonRow key={item.name} item={item} />
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <section id="base">
+          <h2>Records that fit no Pack</h2>
+          <p className="prose">
+            Any other FHIR record still fits a card using the <b>Base Pack</b>: the shared FHIR schema, text model
+            and two small vocabularies, named in the card by a single <code>0x00</code> byte. Cards come out larger
+            than with a matching Pack, but nothing needs to be published first.
+          </p>
+          {baseSamples.length > 0 && <PackSampleList samples={baseSamples} />}
         </section>
         {"\n"}
         <section id="authoring">
-          <h2>Publishing a new Pack</h2>
-          <div className="prose">
-            <p>
-              Adding a clinical domain, national Implementation Guide, or regional formulary requires{" "}
-              <strong>zero custom WebAssembly</strong> — publish a small, SHA-256-addressed read-only Pack
-              (typically 3–25 KiB Brotli) paired with closed FHIR R4 profiles, TypeScript types (<code>model.d.ts</code>),
-              and a FHIR-native viewer plugin. Benchmark your records against the Base Pack first, then follow{" "}
-              <a href="../spec/fhir-codec/extending/">Authoring Packs</a>, the{" "}
-              <a href="../build/codec/making-a-codec/">Pack playbook</a>,{" "}
-              <a href="../build/codec/schema-guide/">schema guide</a>, and{" "}
-              <a href="../build/codec/visualization-guide/">visualization guide</a>.
-            </p>
-            <p className="actions">
-              <a className="button primary" href="../build/codec/">
-                Author a Pack
-              </a>{" "}
-              <a className="button" href="inspector/">
-                {PAGE_NAMES.inspector}
-              </a>{" "}
-              <a className="button" href="../profiles/">
-                FHIR R4 Profiles
-              </a>{" "}
-              <a className="button" href="../spec/fhir-codec/">
-                FHIR Codec Spec
-              </a>
-            </p>
-          </div>
+          <h2>Making a Pack</h2>
+          <p className="prose">
+            A new Pack needs no new code: closed FHIR profiles for the record, then a small set of pieces built
+            from them and from sample records, published under their SHA-256. Start with{" "}
+            <a href="../build/codec/">Author a Pack</a> and the <a href="../spec/fhir-codec/extending/">Pack spec</a>.
+            To see every piece of every Pack by hash and check it in your browser, use the{" "}
+            <a href="inspector/">{PAGE_NAMES.inspector}</a>.
+          </p>
         </section>
       </>
     ),
   });
 }
+
 
 function OptionalMachineLinks({ name }: { name: string }) {
   const hasBudget = existsSync(join(REPO_ROOT, "codecs", name, "budget.ts"));
