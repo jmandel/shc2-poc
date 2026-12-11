@@ -182,9 +182,9 @@ describe("byte map helpers", () => {
 
 describe("names (terms.ts)", () => {
   test("retired names are found with the name to use instead; the chosen names are not", () => {
-    const hits = retiredTerms("Bleeding and cycles, PdG tests, the persona, Fit a Bundle, V22 and 22-L, Recorded context, Exported from X");
-    expect(hits.map((h) => h.found)).toEqual(["Bleeding and cycles", "PdG tests", "Recorded context", "Exported from", "persona", "Fit a Bundle", "V22", "22-L"]);
-    const chosen = [...Object.values(TERMS), ...Object.values(PAGE_NAMES), "Version 22-L", "Version 22 at level L", "Lactational amenorrhea method", "sample records"].join("\n");
+    const hits = retiredTerms("Bleeding and cycles, PdG tests, the persona, Fit a Bundle, 22-L, Recorded context, Exported from X");
+    expect(hits.map((h) => h.found)).toEqual(["Bleeding and cycles", "PdG tests", "Recorded context", "Exported from", "persona", "Fit a Bundle", "22-L"]);
+    const chosen = [...Object.values(TERMS), ...Object.values(PAGE_NAMES), "V22", "Version 22-L", "Version 22 at level L", "Lactational amenorrhea method", "sample records"].join("\n");
     expect(retiredTerms(chosen)).toEqual([]);
   });
   test("every sample title is shown without its list letter and without retired names", () => {
