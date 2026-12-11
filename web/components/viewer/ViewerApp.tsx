@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { writeComposeHandoff } from "../../site/shared/demo-store.ts";
 import type { QrCode } from "../../../src/qr.ts";
 import { bytesToDigits, toLinkText } from "../../../src/transport.ts";
@@ -335,6 +335,7 @@ function LegacyUpgradeBanner({ upgrade }: { upgrade: LegacyUpgradeInfo }) {
 }
 
 function MerkleTelemetryBar({ telemetry }: { telemetry: MerkleDecodeTelemetry }) {
+  const [open, setOpen] = useState(false);
   const hashHref = telemetry.manifestHash
     ? `../packs/#${telemetry.manifestHash}`
     : "../packs/";
@@ -358,9 +359,18 @@ function MerkleTelemetryBar({ telemetry }: { telemetry: MerkleDecodeTelemetry })
         </span>
         <span className="merkle-tele-sep" aria-hidden="true">·</span>
         <span className="merkle-tele-ms">{decodeMs} ms</span>
+        <span className="merkle-tele-sep" aria-hidden="true">·</span>
+        <button
+          type="button"
+          className="merkle-tele-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open ? "Hide details" : "Details"}
+          <span className="merkle-tele-caret" aria-hidden="true">{open ? "▴" : "▾"}</span>
+        </button>
       </div>
-      <details className="merkle-tele-details">
-        <summary>Pack details</summary>
+      {open && (
         <div className="merkle-tele-drawer">
           <span>
             {telemetry.objectCount} {telemetry.objectCount === 1 ? "piece" : "pieces"} SHA-256 verified (
@@ -372,7 +382,7 @@ function MerkleTelemetryBar({ telemetry }: { telemetry: MerkleDecodeTelemetry })
             </span>
           )}
         </div>
-      </details>
+      )}
     </section>
   );
 }
