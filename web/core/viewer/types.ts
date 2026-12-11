@@ -94,6 +94,15 @@ export interface MerkleManifestPin {
   overlayBytes: number;
 }
 
+/** Metadata attached to `LoadedRecord` when an exact legacy v0 demo QR was decoded via its Merkle v1 equivalent. */
+export interface LegacyUpgradeInfo {
+  legacyCodec: string;
+  legacyBytes: number;
+  merkleBytes: number;
+  domain: string;
+  sampleName: string;
+}
+
 export interface ViewerData {
   samples: CycleLogSampleMeta[];
   codecs: RegisteredCodecPin[];

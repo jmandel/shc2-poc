@@ -1609,3 +1609,33 @@ pre.crypto-pre code {
   font-family: var(--font-mono);
   font-size: 0.78rem;
 }
+
+/* Legacy v0 demo QR compatibility upgrade notice banner */
+.legacy-upgrade-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.7rem;
+  background: var(--status-warn-bg);
+  border: 1px solid var(--status-warn-border);
+  border-radius: 10px;
+  padding: 0.55rem 0.85rem;
+  margin: 0.65rem 0 0.65rem;
+  font-size: 0.82rem;
+  color: var(--status-warn-fg);
+}
+
+.legacy-upgrade-badge {
+  font-weight: 700;
+  font-size: 0.76rem;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid var(--status-warn-border);
+  color: var(--status-warn-fg);
+  white-space: nowrap;
+}
+
+.legacy-upgrade-text {
+  line-height: 1.4;
+}

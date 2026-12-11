@@ -5,6 +5,7 @@ import { bytesToDigits, toLinkText } from "../../../src/transport.ts";
 import {
   formatTransferBytes,
   sourceFromLocation,
+  type LegacyUpgradeInfo,
   type LoadProgress,
   type LoadStage,
   type MerkleDecodeTelemetry,
@@ -278,6 +279,25 @@ function LoadingProgressCard({ progress }: { progress: LoadProgress | null }) {
       <p className="load-foot">
         100% local in your browser — sandboxed WebAssembly, zero server uploads.
       </p>
+    </section>
+  );
+}
+
+function LegacyUpgradeBanner({ upgrade }: { upgrade: LegacyUpgradeInfo }) {
+  return (
+    <section
+      className="legacy-upgrade-bar"
+      role="note"
+      aria-label="Legacy v0 demo QR compatibility notice"
+      data-legacy-upgrade=""
+    >
+      <span className="legacy-upgrade-badge">Legacy v0 Demo QR</span>
+      <span className="legacy-upgrade-text">
+        Legacy v0 demo QR recognized (<code>{upgrade.legacyCodec}</code> / <code>{upgrade.sampleName}</code>) →
+        decoded via equivalent Merkle v1 card · old{" "}
+        <strong>{count.format(upgrade.legacyBytes)} B</strong> → new{" "}
+        <strong>{count.format(upgrade.merkleBytes)} B</strong>
+      </span>
     </section>
   );
 }
@@ -682,6 +702,9 @@ export function ViewerApp() {
               </header>
 
               <ProvenanceBar state={active} onTamper={handleTamper} bundle={null} />
+              {!viewModel.isRemote && active.record.legacyUpgrade && (
+                <LegacyUpgradeBanner upgrade={active.record.legacyUpgrade} />
+              )}
 
               {viewModel.isRemote && viewModel.file?.decodeError && (
                 <div className="error" role="alert">
@@ -805,6 +828,9 @@ export function ViewerApp() {
                 bundle={viewModel.activeBundle}
                 skipSubsetted={viewModel.resolution.hasReducedNote}
               />
+              {!viewModel.isRemote && active.record.legacyUpgrade && (
+                <LegacyUpgradeBanner upgrade={active.record.legacyUpgrade} />
+              )}
               {!viewModel.isRemote && viewModel.card?.merkle && (
                 <MerkleTelemetryBar telemetry={viewModel.card.merkle} />
               )}

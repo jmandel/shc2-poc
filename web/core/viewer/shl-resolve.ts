@@ -13,6 +13,7 @@ import { hex, LIMITS, type CodecRun, type EmbeddedLink } from "../../../src/host
 import type { ResolvedMerkleObject } from "../../../src/merkle-store.ts";
 import { resolveShl, type ShlResolution } from "../../../src/shl.ts";
 import { DEMO_ISSUER_URL, DEMO_JWKS, DEMO_SHL_PATHS } from "./data.ts";
+import type { LegacyUpgradeInfo } from "./types.ts";
 import {
   CardError,
   checkHashListedEnvelope,
@@ -106,6 +107,7 @@ export interface DecodedInnerCard {
   codecName: string;
   codecSha256: string;
   merkle?: MerkleDecodeTelemetry;
+  legacyUpgrade?: LegacyUpgradeInfo;
 }
 
 export type InnerCardDecoder = (

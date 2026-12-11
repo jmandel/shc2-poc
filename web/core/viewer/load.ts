@@ -29,8 +29,10 @@ import {
 } from "./data.ts";
 import { cardBytesFromText, digitsToBytes, SCHEME } from "../../../src/transport.ts";
 import {
+  CHECK_BYTES,
   isMerkleCard,
   MERKLE_CODEC_ID,
+  packInnerBody,
   type Card,
   type ParsedEnvelope,
 } from "../../../src/card.ts";
@@ -113,6 +115,18 @@ import {
   type ResolvedLinkedFile,
   type ResolvedShlinkResult,
 } from "./shl-resolve.ts";
+import {
+  formatRetiredLegacyCodecError,
+  LEGACY_DEMO_CARD_MAP,
+  lookupLegacyDemoCard,
+  lookupRetiredLegacyCodec,
+  resolveEquivalentMerkleCard,
+  RETIRED_LEGACY_CODECS,
+  type LegacyDemoCardEntry,
+  type LegacyDemoTargetKind,
+  type RetiredLegacyCodecInfo,
+} from "./legacy-demo-shim.ts";
+import type { LegacyUpgradeInfo } from "./types.ts";
 
 export {
   GENERIC_CARDS,
@@ -172,6 +186,12 @@ export {
   type ResolvedShlinkResult,
   type ResolveAndVerifyShlinkOptions,
   type MerkleDecodeTelemetry,
+  LEGACY_DEMO_CARD_MAP,
+  RETIRED_LEGACY_CODECS,
+  type LegacyDemoCardEntry,
+  type LegacyDemoTargetKind,
+  type LegacyUpgradeInfo,
+  type RetiredLegacyCodecInfo,
 };
 
 /** Metadata describing a decoded SHC2 card. */
@@ -198,6 +218,7 @@ export interface LoadedRecord {
   envelope: ParsedEnvelope | null;
   auth: AuthStatus;
   innerRawBody: Uint8Array | null;
+  legacyUpgrade?: LegacyUpgradeInfo;
 }
 
 export type LoadStage =
@@ -674,6 +695,35 @@ export async function decodeInnerCard(
     }
   }
 
+  // Exact compatibility shim for published legacy v0 demo QRs + clear diagnostics for retired v0 WASM codecs.
+  if (!canDecodeWithoutWasm(card.codec)) {
+    const legacyMatch = lookupLegacyDemoCard(card);
+    if (legacyMatch) {
+      const equivalent = resolveEquivalentMerkleCard(legacyMatch);
+      if (equivalent) {
+        const scannedInnerBytes =
+          ("rawBody" in card && card.rawBody instanceof Uint8Array
+            ? card.rawBody.length
+            : packInnerBody(card).length) + CHECK_BYTES;
+        const merkleDecoded = await decodeInnerCard(equivalent.card, opts);
+        return {
+          ...merkleDecoded,
+          legacyUpgrade: {
+            legacyCodec: legacyMatch.legacyCodec,
+            legacyBytes: scannedInnerBytes,
+            merkleBytes: equivalent.merkleBytes,
+            domain: legacyMatch.domain,
+            sampleName: legacyMatch.sampleName,
+          },
+        };
+      }
+    }
+    const retired = lookupRetiredLegacyCodec(card.codec);
+    if (retired) {
+      throw new CardError(formatRetiredLegacyCodecError(card.codec, retired), undefined, true);
+    }
+  }
+
   let codecId: number | null;
   let fallbackCodecName: string;
   let codecSha256: string;
@@ -925,7 +975,7 @@ export async function loadFromBytes(
     throw new CardError((e as Error).message, authStatus);
   }
 
-  const { run, codecId, codecName, codecSha256, merkle } = decoded;
+  const { run, codecId, codecName, codecSha256, merkle, legacyUpgrade } = decoded;
   const cardInfo: CardInfo = {
     bytes,
     cardBytes: bytes.length,
@@ -948,6 +998,7 @@ export async function loadFromBytes(
     envelope,
     auth: authStatus,
     innerRawBody: envelope.inner.rawBody,
+    ...(legacyUpgrade ? { legacyUpgrade } : {}),
   };
 }
 
