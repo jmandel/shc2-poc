@@ -502,7 +502,7 @@ function ArchitectureDiagramSections({
           Case study: pure-data calendar priors &amp; views inside <code>cycle-log</code> ({cycleWasmLabel} overlay)
         </h2>
         <p className="prose">
-          Instead of shipping 14 separate multi-megabyte domain WASM binaries, each domain supplies a tiny content-addressed{" "}
+          Each domain supplies a tiny content-addressed{" "}
           <code>MKV1</code> overlay (only 128 KiB combined across all 14 domains!) that parameterizes the single fixed{" "}
           <code>shc2-merkle</code> engine ({fgWasmLabel} raw / ~226 KiB Brotli) — atomic CodeSystems in{" "}
           <code>ips-full</code>, linear-predictive series priors in <code>ecg-strip</code>, or indexed tooth tables in{" "}
@@ -844,7 +844,7 @@ export async function learnPages(opts: {
               </h3>
               <p>
                 How one fixed 226 KiB Brotli <code>shc2-merkle</code> engine (<code>id 3</code>) plus permissionless
-                pure-data <code>MKV1</code> packs replace per-domain WASMs while compressing clinical FHIR Bundles up to{" "}
+                pure-data <code>MKV1</code> packs compress clinical FHIR Bundles up to{" "}
                 {num.format(peakRatio)}×.
               </p>
               <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>

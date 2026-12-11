@@ -1075,8 +1075,8 @@ export async function homePage(opts?: {
           <p className="prose">
             Standard DEFLATE compression hits a wall on rich clinical records — an emergency IPS summary, advance
             directive, full year of daily health logs, 14-day CGM glucose trace, or 10-second ECG strip simply will not
-            fit in a QR code. <code>shc2-merkle</code> (registry ID {fhirGenericId}) replaces per-domain WASMs with{" "}
-            <b>one fixed 226 KiB Brotli decoder</b> plus {domainCodecs} permissionless, content-addressed{" "}
+            fit in a QR code. <code>shc2-merkle</code> (registry ID {fhirGenericId}) pairs{" "}
+            <b>one fixed 226 KiB Brotli decoder</b> with {domainCodecs} permissionless, content-addressed{" "}
             <code>MKV1</code> data packs (only 128 KiB of combined domain overlays; try the{" "}
             <a href="scan-test/">scan test</a> on your own phone).
           </p>

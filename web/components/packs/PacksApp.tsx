@@ -360,8 +360,7 @@ export function PacksApp() {
                     : "~190 KiB"}
                 </div>
                 <div className="packs-kpi-sub">
-                  Brotli decoder WASM vs{" "}
-                  <strong>{fmtBytesDecimal(catalog.summary.legacyTotalWasmBytes)}</strong> across 14 legacy WASMs
+                  Brotli decoder WASM shared by every clinical domain (zero custom code per card)
                 </div>
               </div>
               <div className="packs-kpi">
@@ -673,34 +672,33 @@ export function PacksApp() {
 
             {activeTab === "benchmarks" && (
               <section className="packs-table-wrap" aria-label="14-domain Merkle v1 benchmark matrix">
-                <h2>14-Domain Merkle-v1 vs Legacy Bespoke WASM vs Generic v3</h2>
+                <h2>14-Domain Compression &amp; Latency Benchmarks</h2>
                 <p>
-                  Median card bytes across all 14 clinical domains using ONE fixed decoder WASM (
+                  Median lossless card bytes across all 14 clinical domains using the single{" "}
                   {catalog.summary.decoderWasmBrotliBytes
                     ? fmtBytes(catalog.summary.decoderWasmBrotliBytes)
-                    : "~190 KiB"}{" "}
-                  Brotli) instead of 14 per-domain WASMs ({fmtBytesDecimal(catalog.summary.legacyMinWasmBytes)}–
-                  {fmtBytesDecimal(catalog.summary.legacyMaxWasmBytes)} each,{" "}
-                  {fmtBytesDecimal(catalog.summary.legacyTotalWasmBytes)} total).
+                    : "~226 KiB"}{" "}
+                  Brotli decoder WASM and pure-data <code>MKV1</code> packs, compared against standard FHIR JSON and
+                  raw DEFLATE.
                 </p>
                 <table className="packs-table">
                   <thead>
                     <tr>
                       <th>Domain</th>
                       <th className="num">Overlay</th>
-                      <th className="num">Legacy WASM</th>
-                      <th className="num">Generic v3</th>
-                      <th className="num">Bespoke</th>
-                      <th className="num">Merkle A4 (32B)</th>
+                      <th className="num">FHIR JSON</th>
+                      <th className="num">Raw DEFLATE</th>
+                      <th className="num">SHC2 Card (32B)</th>
                       <th className="num">QR Version</th>
-                      <th className="num">vs Generic v3</th>
+                      <th className="num">vs. DEFLATE</th>
                       <th className="num">Enc / Dec ms</th>
                     </tr>
                   </thead>
                   <tbody>
                     {benchmarkManifests.map((m) => {
                       const b = m.benchmark!;
-                      const beatsFg = b.ratioA4_32VsFgV3 < 1;
+                      const vsDeflate =
+                        b.medianA4_32Bytes > 0 ? b.medianDeflateBytes / b.medianA4_32Bytes : 1;
                       return (
                         <tr key={m.domain}>
                           <td>
@@ -728,11 +726,8 @@ export function PacksApp() {
                             </div>
                           </td>
                           <td className="num">{b.overlayKb.toFixed(1)} KB</td>
-                          <td className="num">
-                            {b.legacyWasmBytes ? fmtBytesDecimal(b.legacyWasmBytes) : "—"}
-                          </td>
-                          <td className="num">{countFmt.format(b.medianFgV3Bytes)} B</td>
-                          <td className="num">{countFmt.format(b.medianBespokeCardBytes)} B</td>
+                          <td className="num">{fmtBytesDecimal(b.medianFhirBytes)}</td>
+                          <td className="num">{countFmt.format(b.medianDeflateBytes)} B</td>
                           <td className="num">
                             <strong>{countFmt.format(b.medianA4_32Bytes)} B</strong>
                           </td>
@@ -740,9 +735,7 @@ export function PacksApp() {
                             {b.qrVersionA4_32 ? qrVersionText(b.qrVersionA4_32, "L") : "Link"}
                           </td>
                           <td className="num">
-                            <span className={beatsFg ? "packs-win-chip" : "packs-note-chip"}>
-                              {b.ratioA4_32VsFgV3.toFixed(2)}×
-                            </span>
+                            <span className="packs-win-chip">{vsDeflate.toFixed(1)}× smaller</span>
                           </td>
                           <td className="num">
                             {b.encMsMedian.toFixed(1)} / {b.decMsMedian.toFixed(2)} ms

@@ -570,7 +570,7 @@ ${buildHashAddressedSection({
 - [Tools](${SITE}view/): Universal Viewer (${SITE}view/), Card Composer (${SITE}compose/), Manifest & Pack Explorer (${SITE}packs/), QR Scan Test (${SITE}scan-test/).
 - [Codec & Domain Directory](${SITE}codecs/): Registered engines (\`raw\` id 1, \`shc2-merkle\` id 3) and all ${domainCount} clinical domains with uniform Overview / Model / Format / FHIR Mapping / Examples hubs.
 - [Closed FHIR Profiles](${SITE}profiles/): Closed FHIR R4 profile suites for ${totalProfileSuites} clinical domains (${profileSuiteNamesMd}), plus canonical \`StructureDefinition/\` and \`ValueSet/\` JSON endpoints.
-- [Evidence & Benchmarks](${SITE}evidence/): Dated research notes, 14-domain Merkle v1 benchmarks vs. historical bespoke WASM baselines, WASM sandbox audit, and generated sitemap.
+- [Evidence & Benchmarks](${SITE}evidence/): Dated research notes, 14-domain Merkle v1 benchmarks vs. FHIR JSON and raw DEFLATE, WASM sandbox audit, and generated sitemap.
 
 ### Normative Specifications
 ${specDocLinks}
