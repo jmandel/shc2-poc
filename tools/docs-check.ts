@@ -354,6 +354,7 @@ async function checkLiveSmoke(
           for (const h of [
             manifestInfo.schema,
             manifestInfo.dict,
+            manifestInfo.text_model,
             ...manifestInfo.vocab,
             ...manifestInfo.prior,
             ...manifestInfo.table,

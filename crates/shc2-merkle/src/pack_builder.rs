@@ -55,7 +55,7 @@ pub const DOMAIN_ALIASES: &[(&str, u8)] = &[
 #[derive(Clone, Debug)]
 pub struct BuiltPacks {
     pub schema_r4: Sha256Hash,
-    pub spec_dict: Sha256Hash,
+    pub text_model: Sha256Hash,
     pub a0_baseline: Sha256Hash,
     /// Domain name -> flat root manifest SHA-256.
     pub manifests: BTreeMap<String, Sha256Hash>,
@@ -70,7 +70,7 @@ pub struct BuiltPacks {
 #[derive(Clone, Debug)]
 pub struct SharedAssets {
     pub schema_r4: Sha256Hash,
-    pub spec_dict: Sha256Hash,
+    pub text_model: Sha256Hash,
     pub vocab_r4_urls: Sha256Hash,
     pub tho_hash: Sha256Hash,
     /// Atomic per-CodeSystem SHA-256 hashes keyed by slug:
@@ -88,8 +88,8 @@ impl SharedAssets {
         hex_encode(&self.schema_r4)
     }
 
-    pub fn dict_hex(&self) -> String {
-        hex_encode(&self.spec_dict)
+    pub fn text_model_hex(&self) -> String {
+        hex_encode(&self.text_model)
     }
 
     pub fn cs_hash(&self, slug: &str) -> Result<Sha256Hash> {
@@ -152,8 +152,8 @@ impl SharedAssets {
         compile_hot_ordinals(&vocabs, &self.schema_obj.url_prefixes, system_codes)
     }
 
-    /// Emit a flat `ManifestObj` into `store` with the standard R4 schema, SpecDict-2M,
-    /// `vocab_stack(cs_slugs, extra_vocabs)`, and the domain's prior/table/view hashes.
+    /// Emit a flat `ManifestObj` into `store` with the standard R4 schema, public-lexicon
+    /// `TextModelObj`, `vocab_stack(cs_slugs, extra_vocabs)`, and the domain's prior/table/view hashes.
     pub fn put_domain_manifest(
         &self,
         store: &mut MerkleStore,
@@ -167,7 +167,8 @@ impl SharedAssets {
         store.put_manifest(&ManifestObj {
             id: id.to_owned(),
             schema: Some(self.schema_hex()),
-            dict: Some(self.dict_hex()),
+            dict: None,
+            text_model: Some(self.text_model_hex()),
             vocab: self.vocab_stack(cs_slugs, extra_vocabs)?,
             prior: priors.iter().map(|h| hex_encode(h)).collect(),
             table: tables.iter().map(|h| hex_encode(h)).collect(),
@@ -2887,13 +2888,13 @@ fn build_cycle_view() -> ViewObj {
 pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<BuiltPacks> {
     let assets_dir = repo_root.join("assets/merkle-inputs");
 
-    // 1. Canonical FHIR R4 schema + universal spec URIs + SpecDict-2M
+    // 1. Canonical FHIR R4 schema + universal spec URIs + zero-leakage public-lexicon TextModelObj
     let (schema_obj, r4_urls_vocab) = import_fshm_to_schema(&assets_dir.join("fhir-schema.bin.br"))?;
     let schema_r4 = store.put_schema(&schema_obj)?;
     let vocab_r4_urls = store.put_vocab(&r4_urls_vocab)?;
 
-    let dict_bytes = load_spec_dict(&assets_dir.join("spec-dict-2m.br"))?;
-    let spec_dict = store.put_dict(&dict_bytes)?;
+    let (tm_obj, _tm_sources) = build_public_text_model(repo_root)?;
+    let text_model = store.put_text_model(&tm_obj)?;
 
     // 2. HL7 THO 7.5.0 + Atomic per-CodeSystem versioned standard terminologies
     let tho_raw_br = std::fs::read(assets_dir.join("tho-7.5.0.tpk.br"))
@@ -2929,20 +2930,21 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
             .ok_or_else(|| Error::NotFound(format!("missing atomic CodeSystem {slug}")))
     };
 
-    // Flat A0 baseline manifest (R4 schema + SpecDict-2M + universal spec URIs + HL7 THO 7.5.0)
+    // Flat A0 baseline manifest (R4 schema + public-lexicon TextModelObj + universal spec URIs + HL7 THO 7.5.0)
     let schema_hex = hex_encode(&schema_r4);
-    let dict_hex = hex_encode(&spec_dict);
+    let tm_hex = hex_encode(&text_model);
     let a0_baseline = store.put_manifest(&ManifestObj {
         id: "shc2-a0-baseline-v1".into(),
         schema: Some(schema_hex.clone()),
-        dict: Some(dict_hex.clone()),
+        dict: None,
+        text_model: Some(tm_hex.clone()),
         vocab: vec![hex_encode(&vocab_r4_urls), hex_encode(&vocab_tho)],
         ..Default::default()
     })?;
 
     let mut shared_objects: Vec<(String, Sha256Hash)> = vec![
         ("schema:fhir-r4-core-v1".into(), schema_r4),
-        ("dict:spec-dict-2m".into(), spec_dict),
+        ("text_model:public-lexicon-v1".into(), text_model),
         ("vocab:fhir-r4-spec-uris-v1".into(), vocab_r4_urls),
         ("vocab:hl7-tho-7.5.0".into(), vocab_tho),
     ];
@@ -2979,7 +2981,8 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
     let ips_manifest = store.put_manifest(&ManifestObj {
         id: "ips-full-v1".into(),
         schema: Some(schema_hex.clone()),
-        dict: Some(dict_hex.clone()),
+        dict: None,
+        text_model: Some(tm_hex.clone()),
         vocab: ips_vocab_hashes.clone(),
         prior: vec![hex_encode(&ips_prior)],
         table: vec![hex_encode(&ips_table)],
@@ -3007,7 +3010,8 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
     let eu_manifest = store.put_manifest(&ManifestObj {
         id: "ips-eu-nordic-v1".into(),
         schema: Some(schema_hex.clone()),
-        dict: Some(dict_hex.clone()),
+        dict: None,
+        text_model: Some(tm_hex.clone()),
         vocab: eu_vocab_hashes,
         prior: vec![hex_encode(&ips_prior), hex_encode(&eu_prior)],
         table: vec![hex_encode(&ips_table), hex_encode(&eu_table)],
@@ -3031,7 +3035,8 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
     let dental_manifest = store.put_manifest(&ManifestObj {
         id: "dental-chart-v1".into(),
         schema: Some(schema_hex.clone()),
-        dict: Some(dict_hex.clone()),
+        dict: None,
+        text_model: Some(tm_hex.clone()),
         vocab: vec![
             hex_encode(&vocab_r4_urls),
             hex_encode(&dental_vocab),
@@ -3068,7 +3073,8 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
     let cycle_manifest = store.put_manifest(&ManifestObj {
         id: "cycle-log-v1".into(),
         schema: Some(schema_hex),
-        dict: Some(dict_hex),
+        dict: None,
+        text_model: Some(tm_hex),
         vocab: cycle_vocab_hashes,
         prior: vec![hex_encode(&cycle_prior)],
         table: vec![hex_encode(&cycle_table)],
@@ -3087,7 +3093,7 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
     // 4. Modular domain packs (signal + clinical)
     let shared = SharedAssets {
         schema_r4,
-        spec_dict,
+        text_model,
         vocab_r4_urls,
         tho_hash: vocab_tho,
         atomic_cs: atomic_hashes,
@@ -3122,10 +3128,227 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
 
     Ok(BuiltPacks {
         schema_r4,
-        spec_dict,
+        text_model,
         a0_baseline,
         manifests,
         overlay_objects,
         shared_objects,
     })
+}
+
+/// Compile a strict zero-leakage public-lexicon `StaticTextModel` (`TextModelObj`) EXCLUSIVELY
+/// from official public assets in `assets/merkle-inputs/`:
+/// - `spec-dict-2m.br` (official FHIR R4 spec prose, XHTML narratives, URLs — weight 4x)
+/// - `fhir-schema.bin.br` (official FHIR R4 type/element/valueset names & URL prefixes — weight 2x)
+/// - `tho-7.5.0.tpk.br`, `packs/pack-open-clinical.tpk.br`, `packs/pack-drug-standards.tpk.br`,
+///   `packs/pack-snomed-full.tpk.br`, and `domains/*.tpk.br` (official SNOMED/LOINC/RxNorm/ICD-10-CM/THO/IG
+///   concept preferred terms — weight 1x).
+///
+/// ZERO sample corpus bundles are ever read!
+pub fn build_public_text_model(repo_root: &Path) -> Result<(crate::text_ppm::StaticTextModel, Vec<String>)> {
+    use crate::text_ppm::StaticTextModel;
+    use std::collections::HashMap;
+
+    let inputs = repo_root.join("assets/merkle-inputs");
+    let mut o0 = [0u64; 256];
+    let mut o1 = vec![0u32; 65536];
+    let mut o2: HashMap<u32, u32> = HashMap::with_capacity(262_144);
+    let mut o3: HashMap<u32, u32> = HashMap::with_capacity(1_048_576);
+    let mut sources: Vec<String> = Vec::new();
+
+    let mut feed_chunk = |data: &[u8], weight: u32| {
+        let mut p1: Option<u8> = None;
+        let mut p2: Option<u8> = None;
+        let mut p3: Option<u8> = None;
+        for &b in data {
+            if b == b'\n' || b == 0 {
+                p1 = None;
+                p2 = None;
+                p3 = None;
+                continue;
+            }
+            o0[b as usize] += weight as u64;
+            if let Some(b0) = p1 {
+                let idx1 = ((b0 as usize) << 8) | (b as usize);
+                o1[idx1] = o1[idx1].saturating_add(weight);
+                if let Some(b1) = p2 {
+                    let k2 = ((b1 as u32) << 16) | ((b0 as u32) << 8) | (b as u32);
+                    *o2.entry(k2).or_insert(0) += weight;
+                    if let Some(b2) = p3 {
+                        let k3 = ((b2 as u32) << 24) | ((b1 as u32) << 16) | ((b0 as u32) << 8) | (b as u32);
+                        *o3.entry(k3).or_insert(0) += weight;
+                    }
+                }
+            }
+            p3 = p2;
+            p2 = p1;
+            p1 = Some(b);
+        }
+    };
+
+    // 1. Official FHIR R4 SpecDict-2M (prose, XHTML narratives, URLs, examples from spec)
+    let spec_path = inputs.join("spec-dict-2m.br");
+    let spec_raw = brotli_decompress(
+        &std::fs::read(&spec_path).map_err(|e| Error::Io(format!("read {}: {e}", spec_path.display())))?,
+        &[],
+    )?;
+    feed_chunk(&spec_raw, 4);
+    sources.push(format!("spec-dict-2m.br ({} KiB raw, 4x)", spec_raw.len() / 1024));
+
+    // 2. Official FHIR R4 Schema (types, element names, valueset codes, URL prefixes)
+    let fshm_path = inputs.join("fhir-schema.bin.br");
+    let (schema_obj, spec_uris) = import_fshm_to_schema(&fshm_path)?;
+    let mut schema_buf = Vec::with_capacity(64 * 1024);
+    for u in &spec_uris.exact_uris { schema_buf.extend_from_slice(u.as_bytes()); schema_buf.push(b'\n'); }
+    for p in &schema_obj.url_prefixes { schema_buf.extend_from_slice(p.as_bytes()); schema_buf.push(b'\n'); }
+    for t in &schema_obj.types {
+        schema_buf.extend_from_slice(t.name.as_bytes()); schema_buf.push(b'\n');
+        for e in &t.elements { schema_buf.extend_from_slice(e.name.as_bytes()); schema_buf.push(b'\n'); }
+    }
+    for vs in &schema_obj.valuesets {
+        for c in &vs.codes { schema_buf.extend_from_slice(c.as_bytes()); schema_buf.push(b'\n'); }
+    }
+    feed_chunk(&schema_buf, 2);
+    sources.push(format!("fhir-schema.bin.br ({} KiB strings, 2x)", schema_buf.len() / 1024));
+
+    // 3. Official THO 7.5.0 + Big-4 + IG CodeSystem displays (strictly assets/merkle-inputs/)
+    let tpk_paths = [
+        "tho-7.5.0.tpk.br",
+        "packs/pack-open-clinical.tpk.br",
+        "packs/pack-drug-standards.tpk.br",
+        "packs/pack-snomed-full.tpk.br",
+        "domains/c4dic.tpk.br",
+        "domains/oncology-mcode.tpk.br",
+        "domains/pacio-adi.tpk.br",
+        "domains/pgx-cpic.tpk.br",
+    ];
+    for rel in tpk_paths {
+        let p = inputs.join(rel);
+        if !p.exists() { continue; }
+        let vocab = import_tpk2_to_vocab(&p, rel)?;
+        let mut n_concepts = 0usize;
+        for sys in &vocab.systems {
+            feed_chunk(sys.uri.as_bytes(), 2);
+            if let Ok(concepts) = sys.decode_concepts() {
+                n_concepts += concepts.len();
+                for c in &concepts {
+                    feed_chunk(c.pt.as_bytes(), 1);
+                }
+            }
+        }
+        sources.push(format!("{rel} ({n_concepts} official concepts, 1x)"));
+    }
+
+    // Quantize Order-0 into 1..=256 (sum ~2048)
+    let max_o0 = o0.iter().copied().max().unwrap_or(1).max(1);
+    let mut q_o0 = [0u16; 256];
+    for i in 0..256 {
+        if o0[i] > 0 {
+            q_o0[i] = ((o0[i] * 256) / max_o0).clamp(1, 256) as u16;
+        }
+    }
+
+    // Quantize Order-1: top-24 next bytes per prev byte, scaled to 1..=48
+    let mut o1_off = Vec::with_capacity(257);
+    let mut o1_pairs = Vec::with_capacity(4096);
+    o1_off.push(0u32);
+    for b0 in 0..256usize {
+        let mut row: Vec<(u8, u32)> = (0..256usize)
+            .filter_map(|nx| {
+                let c = o1[(b0 << 8) | nx];
+                if c >= 4 { Some((nx as u8, c)) } else { None }
+            })
+            .collect();
+        row.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        row.truncate(24);
+        let max_c = row.first().map_or(1, |x| x.1).max(1) as u64;
+        for (sym, c) in row {
+            let w = ((c as u64 * 48) / max_c).clamp(1, 48) as u8;
+            o1_pairs.push((sym, w));
+        }
+        o1_off.push(o1_pairs.len() as u32);
+    }
+
+    // Quantize Order-2: group by 16-bit ctx, keep top 16,000 contexts (top-14 next bytes, weight 1..=64)
+    let mut o2_by_ctx: HashMap<u16, Vec<(u8, u32)>> = HashMap::with_capacity(32_768);
+    for (k, c) in o2 {
+        if c >= 2 {
+            o2_by_ctx.entry((k >> 8) as u16).or_default().push(((k & 0xFF) as u8, c));
+        }
+    }
+    let mut o2_ctxs: Vec<(u16, u64, Vec<(u8, u32)>)> = o2_by_ctx
+        .into_iter()
+        .filter_map(|(ctx, mut row)| {
+            let tot: u64 = row.iter().map(|x| x.1 as u64).sum();
+            if tot < 8 { return None; }
+            row.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            row.truncate(14);
+            Some((ctx, tot, row))
+        })
+        .collect();
+    o2_ctxs.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    o2_ctxs.truncate(16_000);
+    o2_ctxs.sort_by_key(|x| x.0);
+    let mut o2_keys = Vec::with_capacity(o2_ctxs.len());
+    let mut o2_off = Vec::with_capacity(o2_ctxs.len() + 1);
+    let mut o2_pairs = Vec::with_capacity(o2_ctxs.len() * 8);
+    o2_off.push(0u32);
+    for (ctx, _, row) in o2_ctxs {
+        let max_c = row.first().map_or(1, |x| x.1).max(1) as u64;
+        o2_keys.push(ctx);
+        for (sym, c) in row {
+            let w = ((c as u64 * 64) / max_c).clamp(1, 64) as u8;
+            o2_pairs.push((sym, w));
+        }
+        o2_off.push(o2_pairs.len() as u32);
+    }
+
+    // Quantize Order-3: group by 24-bit ctx, keep top 64,000 contexts (top-10 next bytes, weight 1..=64)
+    let mut o3_by_ctx: HashMap<u32, Vec<(u8, u32)>> = HashMap::with_capacity(131_072);
+    for (k, c) in o3 {
+        if c >= 2 {
+            o3_by_ctx.entry(k >> 8).or_default().push(((k & 0xFF) as u8, c));
+        }
+    }
+    let mut o3_ctxs: Vec<(u32, u64, Vec<(u8, u32)>)> = o3_by_ctx
+        .into_iter()
+        .filter_map(|(ctx, mut row)| {
+            let tot: u64 = row.iter().map(|x| x.1 as u64).sum();
+            if tot < 6 { return None; }
+            row.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            row.truncate(10);
+            Some((ctx, tot, row))
+        })
+        .collect();
+    o3_ctxs.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    o3_ctxs.truncate(64_000);
+    o3_ctxs.sort_by_key(|x| x.0);
+    let mut o3_keys = Vec::with_capacity(o3_ctxs.len());
+    let mut o3_off = Vec::with_capacity(o3_ctxs.len() + 1);
+    let mut o3_pairs = Vec::with_capacity(o3_ctxs.len() * 6);
+    o3_off.push(0u32);
+    for (ctx, _, row) in o3_ctxs {
+        let max_c = row.first().map_or(1, |x| x.1).max(1) as u64;
+        o3_keys.push(ctx);
+        for (sym, c) in row {
+            let w = ((c as u64 * 64) / max_c).clamp(1, 64) as u8;
+            o3_pairs.push((sym, w));
+        }
+        o3_off.push(o3_pairs.len() as u32);
+    }
+
+    Ok((
+        StaticTextModel {
+            o0: q_o0,
+            o1_off,
+            o1_pairs,
+            o2_keys,
+            o2_off,
+            o2_pairs,
+            o3_keys,
+            o3_off,
+            o3_pairs,
+        },
+        sources,
+    ))
 }

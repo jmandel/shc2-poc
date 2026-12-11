@@ -11,7 +11,8 @@ export type Mkv1ObjectKind =
   | "prior"
   | "table"
   | "view"
-  | "dict";
+  | "dict"
+  | "text_model";
 
 export type Mkv1Encoding = "raw" | "brotli";
 
@@ -48,6 +49,10 @@ export interface PackObjectDetails {
   profileIds?: string[];
   indexedTableCount?: number;
   resourceRuleCount?: number;
+  /** TextModel metadata (kind === "text_model") */
+  o1Pairs?: number;
+  o2Contexts?: number;
+  o3Contexts?: number;
 }
 
 export interface PackObjectEntry {
@@ -79,7 +84,7 @@ export interface PackObjectEntry {
 export interface ManifestChildRef {
   sha256: string;
   kind: Exclude<Mkv1ObjectKind, "manifest">;
-  role: "schema" | "dict" | "vocab" | "prior" | "table" | "view";
+  role: "schema" | "dict" | "text_model" | "vocab" | "prior" | "table" | "view";
   order: number;
   wireBytes: number;
   id: string;
@@ -119,6 +124,7 @@ export interface PackManifestEntry {
   counts: {
     schema: number;
     dict: number;
+    text_model: number;
     vocab: number;
     prior: number;
     table: number;

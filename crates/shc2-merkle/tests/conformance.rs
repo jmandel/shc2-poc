@@ -514,7 +514,10 @@ fn engine_roundtrip_all_hash_modes_ablations_and_open_world() {
     let dir = temp_dir("engine_rt");
     let mut store = MerkleStore::open_dir(&dir).unwrap();
     let schema_h = store.put_schema(&mini_schema()).unwrap();
-    let dict_h = store.put_dict(b"BundleObservationPatienthttp://loinc.org").unwrap();
+    let mut tm = shc2_merkle::StaticTextModel::default();
+    tm.o0[b'e' as usize] = 32;
+    tm.o1_off = vec![0; 257];
+    let tm_h = store.put_text_model(&tm).unwrap();
 
     let vocab = VocabObj {
         id: "mini-vocab".into(),
@@ -572,7 +575,7 @@ fn engine_roundtrip_all_hash_modes_ablations_and_open_world() {
     let a0_manifest = ManifestObj {
         id: "a0-base".into(),
         schema: Some(hex_encode(&schema_h)),
-        dict: Some(hex_encode(&dict_h)),
+        text_model: Some(hex_encode(&tm_h)),
         ..Default::default()
     };
     let a0_h = store.put_manifest(&a0_manifest).unwrap();
@@ -580,7 +583,7 @@ fn engine_roundtrip_all_hash_modes_ablations_and_open_world() {
     let full_manifest = ManifestObj {
         id: "full-test".into(),
         schema: Some(hex_encode(&schema_h)),
-        dict: Some(hex_encode(&dict_h)),
+        text_model: Some(hex_encode(&tm_h)),
         vocab: vec![hex_encode(&vocab_h)],
         prior: vec![hex_encode(&prior_h)],
         table: vec![hex_encode(&table_h)],
@@ -691,7 +694,9 @@ fn audit_zero_domain_branches_in_core_engine() {
         "schema.rs",
         "vocab.rs",
         "numeric.rs",
+        "text_ppm.rs",
         "view.rs",
+        "dremel.rs",
         "engine.rs",
     ];
     // Forbidden domain-specific identifiers/URLs/clinical constants in non-comment code lines

@@ -1,6 +1,7 @@
 //! `shc2-merkle`: Clean, domain-agnostic Merkle-object FHIR compression engine (`merkle-v1`).
 
 pub mod cbor;
+pub mod dremel;
 pub mod engine;
 pub mod merkle;
 pub mod numeric;
@@ -8,6 +9,7 @@ pub mod numeric;
 pub mod prepare;
 pub mod range;
 pub mod schema;
+pub mod text_ppm;
 pub mod view;
 pub mod vocab;
 
@@ -44,9 +46,10 @@ impl std::error::Error for Error {}
 pub type Result<T> = std::result::Result<T, Error>;
 
 pub use engine::{
-    inspect_card_header, AblationConfig, CardHeaderFlags, CardHeaderInfo, HashMode, MerkleEngine,
+    inspect_card_header, AblationConfig, CardBreakdown, CardHeaderFlags, CardHeaderInfo, HashMode,
+    MerkleEngine,
 };
-#[cfg(feature = "encode")]
+#[cfg(feature = "brotli-enc")]
 pub use merkle::brotli_compress;
 pub use merkle::{
     brotli_decompress, hex_decode_hash, hex_encode, inspect_manifest_bytes, sha256_bytes,
@@ -57,6 +60,7 @@ pub use merkle::{
 #[cfg(feature = "encode")]
 pub use prepare::{prepare, prepare_with_stats, PreparePolicy, PrepareStats, RefRewriteMode};
 pub use schema::{CompiledSchema, FhirElemDef, FhirTypeDef, PrimKind, SchemaObj, ValueSetDef};
+pub use text_ppm::{StaticTextModel, TextPpm};
 #[cfg(feature = "encode")]
 pub use view::structural_diff;
 pub use view::{
@@ -218,6 +222,7 @@ mod wasm_exports {
                 obj.insert("id".into(), Value::String(m.id));
                 obj.insert("schema".into(), m.schema.map_or(Value::Null, Value::String));
                 obj.insert("dict".into(), m.dict.map_or(Value::Null, Value::String));
+                obj.insert("text_model".into(), m.text_model.map_or(Value::Null, Value::String));
                 obj.insert("vocab".into(), sv(m.vocab));
                 obj.insert("prior".into(), sv(m.prior));
                 obj.insert("table".into(), sv(m.table));

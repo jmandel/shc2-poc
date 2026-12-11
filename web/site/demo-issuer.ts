@@ -211,7 +211,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         };
       }
       const innerBody = packInnerBody(parse(rawCardBytes));
-      if (rawCardBytes.length > COMPACT_ES384_MAX_BYTES || hasShlink) {
+      if (rawCardBytes.length > COMPACT_ES384_MAX_BYTES || hasShlink || key === "ips-full/epatient-dave") {
         const hl = await registerHashListed(`salt:sample:${key}`, innerBody);
         return {
           authMode: "hash-listed",

@@ -444,7 +444,8 @@
 .packs-kind-badge.kind-prior  { background: #f5f3ff; border-color: #ddd6fe; color: #5b21b6; }
 .packs-kind-badge.kind-table  { background: #fffbeb; border-color: #fde68a; color: #92400e; }
 .packs-kind-badge.kind-view   { background: #fdf2f8; border-color: #fbcfe8; color: #9d174d; }
-.packs-kind-badge.kind-dict   { background: #f1f5f9; border-color: #cbd5e1; color: #334155; }
+.packs-kind-badge.kind-dict       { background: #f1f5f9; border-color: #cbd5e1; color: #334155; }
+.packs-kind-badge.kind-text_model { background: #ecfeff; border-color: #a5f3fc; color: #0e7490; }
 
 .packs-obj-id {
   font-family: var(--font-mono);

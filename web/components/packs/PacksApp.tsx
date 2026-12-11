@@ -121,6 +121,11 @@ function ObjectDetailsPills({ obj }: { obj: PackObjectEntry }) {
     if (d.profileIds?.length) pills.push(`profiles: ${d.profileIds.join(", ")}`);
     if (d.indexedTableCount) pills.push(`${d.indexedTableCount} indexed tables`);
     if (d.resourceRuleCount) pills.push(`${d.resourceRuleCount} resource rules`);
+  } else if (obj.kind === "text_model") {
+    if (d.o1Pairs) pills.push(`${countFmt.format(d.o1Pairs)} O1 transitions`);
+    if (d.o2Contexts) pills.push(`${countFmt.format(d.o2Contexts)} O2 contexts`);
+    if (d.o3Contexts) pills.push(`${countFmt.format(d.o3Contexts)} O3 contexts`);
+    pills.push("public-lexicon PPMD prior");
   }
 
   if (pills.length === 0) return null;
@@ -208,7 +213,7 @@ function ChildObjectCard({
 const KIND_FILTERS: { id: KindFilter; label: string }[] = [
   { id: "all", label: "All kinds" },
   { id: "schema", label: "schema" },
-  { id: "dict", label: "dict" },
+  { id: "text_model", label: "text_model" },
   { id: "vocab", label: "vocab" },
   { id: "prior", label: "prior" },
   { id: "table", label: "table" },

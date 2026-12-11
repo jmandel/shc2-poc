@@ -599,27 +599,35 @@ fn build_cied_view() -> ViewObj {
                 Some("{{entry_idx}}"),
                 vec![],
             ),
-            code_rule(
-                "Observation",
-                &["mri-safety-status"],
-                Some(format!("{CIED_PROF}mri-safety")),
-                Some("{{entry_idx}}"),
-                vec![
-                    ("status", json!("final")),
-                    ("subject", json!({ "$ref": "patient" })),
-                    ("device", json!({ "$ref": "generator" })),
-                ],
+            with_nested(
+                code_rule(
+                    "Observation",
+                    &["mri-safety-status"],
+                    Some(format!("{CIED_PROF}mri-safety")),
+                    Some("{{entry_idx}}"),
+                    vec![
+                        ("status", json!("final")),
+                        ("subject", json!({ "$ref": "patient" })),
+                        ("performer", json!([{ "$ref": "practitioner" }])),
+                        ("device", json!({ "$ref": "generator" })),
+                    ],
+                ),
+                vec![("component[].valueQuantity", json!({ "system": SYS_UCUM }))],
             ),
-            code_rule(
-                "Observation",
-                &["730752"],
-                Some(format!("{CIED_PROF}settings")),
-                Some("{{entry_idx}}"),
-                vec![
-                    ("status", json!("final")),
-                    ("subject", json!({ "$ref": "patient" })),
-                    ("device", json!({ "$ref": "generator" })),
-                ],
+            with_nested(
+                code_rule(
+                    "Observation",
+                    &["730752"],
+                    Some(format!("{CIED_PROF}settings")),
+                    Some("{{entry_idx}}"),
+                    vec![
+                        ("status", json!("final")),
+                        ("subject", json!({ "$ref": "patient" })),
+                        ("performer", json!([{ "$ref": "practitioner" }])),
+                        ("device", json!({ "$ref": "generator" })),
+                    ],
+                ),
+                vec![("component[].valueQuantity", json!({ "system": SYS_UCUM }))],
             ),
             code_rule(
                 "Observation",
@@ -630,30 +638,39 @@ fn build_cied_view() -> ViewObj {
                     ("status", json!("final")),
                     ("category", cat_json(SYS_OBS_CAT, "exam", "Exam")),
                     ("subject", json!({ "$ref": "patient" })),
+                    ("performer", json!([{ "$ref": "practitioner" }])),
                     ("device", json!({ "$ref": "generator" })),
                 ],
             ),
-            code_rule(
-                "Observation",
-                &["721280"],
-                Some(format!("{CIED_PROF}battery")),
-                Some("{{entry_idx}}"),
-                vec![
-                    ("status", json!("final")),
-                    ("subject", json!({ "$ref": "patient" })),
-                    ("device", json!({ "$ref": "generator" })),
-                ],
+            with_nested(
+                code_rule(
+                    "Observation",
+                    &["721280"],
+                    Some(format!("{CIED_PROF}battery")),
+                    Some("{{entry_idx}}"),
+                    vec![
+                        ("status", json!("final")),
+                        ("subject", json!({ "$ref": "patient" })),
+                        ("performer", json!([{ "$ref": "practitioner" }])),
+                        ("device", json!({ "$ref": "generator" })),
+                    ],
+                ),
+                vec![("component[].valueQuantity", json!({ "system": SYS_UCUM }))],
             ),
-            code_rule(
-                "Observation",
-                &["lead-channel-measurements"],
-                Some(format!("{CIED_PROF}lead-measurement")),
-                Some("{{entry_idx}}"),
-                vec![
-                    ("status", json!("final")),
-                    ("subject", json!({ "$ref": "patient" })),
-                    ("device", json!({ "$ref": "generator" })),
-                ],
+            with_nested(
+                code_rule(
+                    "Observation",
+                    &["lead-channel-measurements"],
+                    Some(format!("{CIED_PROF}lead-measurement")),
+                    Some("{{entry_idx}}"),
+                    vec![
+                        ("status", json!("final")),
+                        ("subject", json!({ "$ref": "patient" })),
+                        ("performer", json!([{ "$ref": "practitioner" }])),
+                        ("device", json!({ "$ref": "generator" })),
+                    ],
+                ),
+                vec![("component[].valueQuantity", json!({ "system": SYS_UCUM }))],
             ),
             rt_rule_id(
                 "Observation",
@@ -663,6 +680,7 @@ fn build_cied_view() -> ViewObj {
                 vec![
                     ("status", json!("final")),
                     ("subject", json!({ "$ref": "patient" })),
+                    ("performer", json!([{ "$ref": "practitioner" }])),
                     ("device", json!({ "$ref": "generator" })),
                 ],
             ),
@@ -959,6 +977,7 @@ fn build_adi_view() -> ViewObj {
     let mut roles = BTreeMap::new();
     roles.insert("composition".into(), role("Composition", Some("resource:0")));
     roles.insert("patient".into(), role("Patient", Some("resource:1")));
+    roles.insert("consent".into(), role("Consent", None));
     roles.insert("practitioner".into(), role("Practitioner", None));
 
     let mut section_templates = BTreeMap::new();
@@ -1011,18 +1030,21 @@ fn build_adi_view() -> ViewObj {
                     ("patient", json!({ "$ref": "patient" })),
                 ],
             ),
-            rt_rule_id(
-                "Consent",
-                BTreeMap::new(),
-                Some(format!("{ADI_PROF}consent")),
-                Some("{{entry_idx}}"),
-                vec![
-                    ("status", json!("active")),
-                    ("scope", cc_json(SYS_CONSENT_SCOPE, "adr", "Advanced Care Directive")),
-                    ("patient", json!({ "$ref": "patient" })),
-                    ("performer", json!([{ "reference": "resource:1" }])),
-                    ("policyRule", json!({ "text": "Unspecified jurisdiction" })),
-                ],
+            with_nested(
+                rt_rule_id(
+                    "Consent",
+                    BTreeMap::new(),
+                    Some(format!("{ADI_PROF}consent")),
+                    Some("{{entry_idx}}"),
+                    vec![
+                        ("status", json!("active")),
+                        ("scope", cc_json(SYS_CONSENT_SCOPE, "adr", "Advanced Care Directive")),
+                        ("patient", json!({ "$ref": "patient" })),
+                        ("performer", json!([{ "reference": "resource:1" }])),
+                        ("policyRule", json!({ "text": "Unspecified jurisdiction" })),
+                    ],
+                ),
+                vec![("provision", json!({ "type": "permit" }))],
             ),
             rt_rule_id(
                 "ServiceRequest",
@@ -1033,6 +1055,7 @@ fn build_adi_view() -> ViewObj {
                     ("status", json!("active")),
                     ("intent", json!("order")),
                     ("subject", json!({ "$ref": "patient" })),
+                    ("authoredOn", json!({ "$copyFromRole": { "role": "consent", "path": "dateTime" } })),
                     ("requester", json!({ "$ref": "practitioner" })),
                 ],
             ),
@@ -1445,14 +1468,19 @@ fn build_insurance_view() -> ViewObj {
         bundle_defaults,
         resource_rules: vec![
             with_slices(
-                rt_rule_id("Patient", BTreeMap::new(), None, Some("{{entry_idx}}"), vec![]),
-                vec![(
-                    "identifier.0",
-                    json!({
-                        "type": cc_json(SYS_V2_0203, "MB", "Member Number"),
-                        "system": "https://lab.smarthealth.cards/sid/member-id"
-                    }),
-                )],
+                rt_rule_id("Patient", BTreeMap::new(), None, Some("{{entry_idx}}"), vec![
+                    ("generalPractitioner", json!([{ "$ref": "pcp" }])),
+                ]),
+                vec![
+                    ("meta", json!({ "profile": [format!("{INS_PROF}patient"), "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"] })),
+                    (
+                        "identifier.0",
+                        json!({
+                            "type": cc_json(SYS_V2_0203, "MB", "Member Number"),
+                            "system": "https://lab.smarthealth.cards/sid/member-id"
+                        }),
+                    ),
+                ],
             ),
             with_slices(
                 rt_rule_id(
@@ -1465,31 +1493,49 @@ fn build_insurance_view() -> ViewObj {
                         ("type", cat_json(SYS_ORG_TYPE, "pay", "Payer")),
                     ],
                 ),
-                vec![(
-                    "identifier.0",
-                    json!({ "type": cc_json(SYS_C4DIC_ID, "payerid", "Payer ID") }),
-                )],
+                vec![
+                    ("meta", json!({
+                        "profile": [format!("{INS_PROF}organization"), "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization"],
+                        "lastUpdated": { "$copyFromRole": { "role": "patient", "path": "meta.lastUpdated" } }
+                    })),
+                    (
+                        "identifier.0",
+                        json!({ "type": cc_json(SYS_C4DIC_ID, "payerid", "Payer ID") }),
+                    ),
+                ],
             ),
-            with_slices(
-                rt_rule_id(
-                    "Coverage",
-                    BTreeMap::new(),
-                    None,
-                    Some("{{entry_idx}}"),
+            with_nested(
+                with_slices(
+                    rt_rule_id(
+                        "Coverage",
+                        BTreeMap::new(),
+                        None,
+                        Some("{{entry_idx}}"),
+                        vec![
+                            ("status", json!("active")),
+                            ("beneficiary", json!({ "$ref": "patient" })),
+                            ("subscriber", json!({ "$ref": "patient" })),
+                            ("payor", json!([{ "reference": "resource:1" }])),
+                            ("relationship", cc_json(SYS_SUB_REL, "self", "Self")),
+                        ],
+                    ),
                     vec![
-                        ("status", json!("active")),
-                        ("beneficiary", json!({ "$ref": "patient" })),
-                        ("subscriber", json!({ "$ref": "patient" })),
-                        ("payor", json!([{ "reference": "resource:1" }])),
-                        ("relationship", cc_json(SYS_SUB_REL, "self", "Self")),
+                        ("meta", json!({
+                            "profile": [format!("{INS_PROF}coverage"), "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"],
+                            "lastUpdated": { "$copyFromRole": { "role": "patient", "path": "meta.lastUpdated" } }
+                        })),
+                        ("identifier.0", json!({
+                            "type": cc_json(SYS_V2_0203, "MB", "Member Number"),
+                            "system": "https://lab.smarthealth.cards/sid/member-id",
+                            "assigner": { "$ref": "organization" }
+                        })),
+                        ("class.0", json!({ "type": cc_json(SYS_COV_CLASS, "group", "Group") })),
+                        ("class.1", json!({ "type": cc_json(SYS_COV_CLASS, "plan", "Plan") })),
+                        ("class.2", json!({ "type": cc_json(SYS_COV_CLASS, "rxbin", "RX BIN") })),
+                        ("class.3", json!({ "type": cc_json(SYS_COV_CLASS, "rxpcn", "RX PCN") })),
                     ],
                 ),
-                vec![
-                    ("class.0", json!({ "type": cc_json(SYS_COV_CLASS, "group", "Group") })),
-                    ("class.1", json!({ "type": cc_json(SYS_COV_CLASS, "plan", "Plan") })),
-                    ("class.2", json!({ "type": cc_json(SYS_COV_CLASS, "rxbin", "RX BIN") })),
-                    ("class.3", json!({ "type": cc_json(SYS_COV_CLASS, "rxpcn", "RX PCN") })),
-                ],
+                vec![("costToBeneficiary[].valueMoney", json!({ "currency": "USD" }))],
             ),
             rt_rule_id(
                 "RelatedPerson",
@@ -1505,15 +1551,23 @@ fn build_insurance_view() -> ViewObj {
                 Some("{{entry_idx}}"),
                 vec![],
             ),
-            rt_rule_id(
-                "InsurancePlan",
-                BTreeMap::new(),
-                Some(format!("{INS_PROF}plan")),
-                Some("{{entry_idx}}"),
+            with_nested(
+                rt_rule_id(
+                    "InsurancePlan",
+                    BTreeMap::new(),
+                    Some(format!("{INS_PROF}plan")),
+                    Some("{{entry_idx}}"),
+                    vec![
+                        ("status", json!("active")),
+                        ("ownedBy", json!({ "$ref": "organization" })),
+                        ("type", json!([{ "$copyFromRole": { "role": "coverage", "path": "type" } }])),
+                        ("name", json!({ "$copyFromRole": { "role": "coverage", "path": "class.1.value" } })),
+                        ("period", json!({ "$copyFromRole": { "role": "coverage", "path": "period" } })),
+                    ],
+                ),
                 vec![
-                    ("status", json!("active")),
-                    ("ownedBy", json!({ "$ref": "organization" })),
-                    ("period", json!({ "$copyFromRole": { "role": "coverage", "path": "period" } })),
+                    ("plan.0.generalCost[].cost", json!({ "currency": "USD" })),
+                    ("plan.0.specificCost[].benefit[].cost[].value", json!({ "system": SYS_UCUM })),
                 ],
             ),
         ],
@@ -2075,93 +2129,128 @@ fn build_eye_view() -> ViewObj {
                     ("prescriber", json!({ "$ref": "practitioner" })),
                 ],
             ),
-            code_rule(
-                "Observation",
-                &["79825-6", "79826-4"],
-                Some(format!("{EYE_PROF}pachymetry-obs")),
-                Some("{{entry_idx}}"),
-                vec![
-                    ("status", json!("final")),
-                    ("category", cat_exam.clone()),
-                    ("subject", json!({ "$ref": "patient" })),
-                ],
+            with_nested(
+                code_rule(
+                    "Observation",
+                    &["79825-6", "79826-4"],
+                    Some(format!("{EYE_PROF}pachymetry-obs")),
+                    Some("{{entry_idx}}"),
+                    vec![
+                        ("status", json!("final")),
+                        ("category", cat_exam.clone()),
+                        ("subject", json!({ "$ref": "patient" })),
+                        ("performer", json!([{ "$ref": "practitioner" }])),
+                    ],
+                ),
+                vec![("valueQuantity", json!({ "unit": "um", "system": SYS_UCUM, "code": "um" }))],
             ),
-            code_rule(
-                "Observation",
-                &["79892-6", "79893-4"],
-                Some(format!("{EYE_PROF}iop-obs")),
-                Some("{{entry_idx}}"),
-                vec![
-                    ("status", json!("final")),
-                    ("category", cat_exam.clone()),
-                    ("subject", json!({ "$ref": "patient" })),
-                ],
+            with_nested(
+                code_rule(
+                    "Observation",
+                    &["79892-6", "79893-4"],
+                    Some(format!("{EYE_PROF}iop-obs")),
+                    Some("{{entry_idx}}"),
+                    vec![
+                        ("status", json!("final")),
+                        ("category", cat_exam.clone()),
+                        ("subject", json!({ "$ref": "patient" })),
+                        ("performer", json!([{ "$ref": "practitioner" }])),
+                    ],
+                ),
+                vec![("valueQuantity", json!({ "unit": "mmHg", "system": SYS_UCUM, "code": "mm[Hg]" }))],
             ),
-            code_rule(
-                "Observation",
-                &["79882-7", "79883-5", "79880-1", "79881-9", "397536007"],
-                Some(format!("{EYE_PROF}va-obs")),
-                Some("{{entry_idx}}"),
-                vec![
-                    ("status", json!("final")),
-                    ("category", cat_exam.clone()),
-                    ("subject", json!({ "$ref": "patient" })),
-                    ("component", json!({ "$tableLookup": { "table": "logmar_snellen_comp", "keyPath": "valueQuantity.value" } })),
-                ],
+            with_nested(
+                code_rule(
+                    "Observation",
+                    &["79882-7", "79883-5", "79880-1", "79881-9", "397536007"],
+                    Some(format!("{EYE_PROF}va-obs")),
+                    Some("{{entry_idx}}"),
+                    vec![
+                        ("status", json!("final")),
+                        ("category", cat_exam.clone()),
+                        ("subject", json!({ "$ref": "patient" })),
+                        ("performer", json!([{ "$ref": "practitioner" }])),
+                        ("component", json!({ "$tableLookup": { "table": "logmar_snellen_comp", "keyPath": "valueQuantity.value" } })),
+                    ],
+                ),
+                vec![("valueQuantity", json!({ "unit": "LogMAR", "system": SYS_UCUM, "code": "{LogMAR}" }))],
             ),
-            code_rule(
-                "Observation",
-                &["71485-7", "71484-0"],
-                Some(format!("{EYE_PROF}cup-disc-obs")),
-                Some("{{entry_idx}}"),
-                vec![
-                    ("status", json!("final")),
-                    ("category", cat_exam.clone()),
-                    ("subject", json!({ "$ref": "patient" })),
-                ],
+            with_nested(
+                code_rule(
+                    "Observation",
+                    &["71485-7", "71484-0"],
+                    Some(format!("{EYE_PROF}cup-disc-obs")),
+                    Some("{{entry_idx}}"),
+                    vec![
+                        ("status", json!("final")),
+                        ("category", cat_exam.clone()),
+                        ("subject", json!({ "$ref": "patient" })),
+                        ("performer", json!([{ "$ref": "practitioner" }])),
+                    ],
+                ),
+                vec![("valueQuantity", json!({ "unit": "ratio", "system": SYS_UCUM, "code": "{ratio}" }))],
             ),
-            code_rule(
-                "Observation",
-                &["vf-mean-deviation", "vf-pattern-std-dev"],
-                Some(format!("{EYE_PROF}vf-obs")),
-                Some("{{entry_idx}}"),
-                vec![
-                    ("status", json!("final")),
-                    ("category", cat_exam.clone()),
-                    ("subject", json!({ "$ref": "patient" })),
-                ],
+            with_nested(
+                code_rule(
+                    "Observation",
+                    &["vf-mean-deviation", "vf-pattern-std-dev"],
+                    Some(format!("{EYE_PROF}vf-obs")),
+                    Some("{{entry_idx}}"),
+                    vec![
+                        ("status", json!("final")),
+                        ("category", cat_exam.clone()),
+                        ("subject", json!({ "$ref": "patient" })),
+                        ("performer", json!([{ "$ref": "practitioner" }])),
+                    ],
+                ),
+                vec![("valueQuantity", json!({ "unit": "dB", "system": SYS_UCUM, "code": "dB" }))],
             ),
-            code_rule(
-                "Observation",
-                &["oct-rnfl-avg-thickness"],
-                Some(format!("{EYE_PROF}rnfl-obs")),
-                Some("{{entry_idx}}"),
-                vec![
-                    ("status", json!("final")),
-                    ("category", cat_exam.clone()),
-                    ("subject", json!({ "$ref": "patient" })),
-                ],
+            with_nested(
+                code_rule(
+                    "Observation",
+                    &["oct-rnfl-avg-thickness"],
+                    Some(format!("{EYE_PROF}rnfl-obs")),
+                    Some("{{entry_idx}}"),
+                    vec![
+                        ("status", json!("final")),
+                        ("category", cat_exam.clone()),
+                        ("subject", json!({ "$ref": "patient" })),
+                        ("performer", json!([{ "$ref": "practitioner" }])),
+                    ],
+                ),
+                vec![("valueQuantity", json!({ "unit": "um", "system": SYS_UCUM, "code": "um" }))],
             ),
-            code_rule(
-                "Observation",
-                &["251794006"],
-                Some(format!("{EYE_PROF}refraction-obs")),
-                Some("{{entry_idx}}"),
-                vec![
-                    ("status", json!("final")),
-                    ("category", cat_exam.clone()),
-                    ("subject", json!({ "$ref": "patient" })),
-                ],
+            with_nested(
+                code_rule(
+                    "Observation",
+                    &["251794006"],
+                    Some(format!("{EYE_PROF}refraction-obs")),
+                    Some("{{entry_idx}}"),
+                    vec![
+                        ("status", json!("final")),
+                        ("category", cat_exam.clone()),
+                        ("subject", json!({ "$ref": "patient" })),
+                        ("performer", json!([{ "$ref": "practitioner" }])),
+                    ],
+                ),
+                vec![("component[].valueQuantity", json!({ "system": SYS_UCUM }))],
             ),
-            code_rule(
-                "Observation",
-                &["8639-7"],
-                Some(format!("{EYE_PROF}pd-obs")),
-                Some("{{entry_idx}}"),
+            with_nested(
+                code_rule(
+                    "Observation",
+                    &["8639-7"],
+                    Some(format!("{EYE_PROF}pd-obs")),
+                    Some("{{entry_idx}}"),
+                    vec![
+                        ("status", json!("final")),
+                        ("category", cat_exam.clone()),
+                        ("subject", json!({ "$ref": "patient" })),
+                        ("performer", json!([{ "$ref": "practitioner" }])),
+                    ],
+                ),
                 vec![
-                    ("status", json!("final")),
-                    ("category", cat_exam.clone()),
-                    ("subject", json!({ "$ref": "patient" })),
+                    ("valueQuantity", json!({ "unit": "mm", "system": SYS_UCUM, "code": "mm" })),
+                    ("component[].valueQuantity", json!({ "unit": "mm", "system": SYS_UCUM, "code": "mm" })),
                 ],
             ),
             rt_rule_id(
@@ -2173,6 +2262,7 @@ fn build_eye_view() -> ViewObj {
                     ("status", json!("final")),
                     ("category", cat_exam),
                     ("subject", json!({ "$ref": "patient" })),
+                    ("performer", json!([{ "$ref": "practitioner" }])),
                 ],
             ),
         ],
@@ -2567,6 +2657,7 @@ fn build_mcode_view() -> ViewObj {
                 vec![
                     ("status", json!("final")),
                     ("subject", json!({ "$ref": "patient" })),
+                    ("focus", json!([{ "$ref": "primary_cancer" }])),
                     ("method", ajcc8.clone()),
                 ],
             ),
@@ -2578,6 +2669,7 @@ fn build_mcode_view() -> ViewObj {
                 vec![
                     ("status", json!("final")),
                     ("subject", json!({ "$ref": "patient" })),
+                    ("focus", json!([{ "$ref": "primary_cancer" }])),
                     ("method", ajcc8.clone()),
                 ],
             ),
@@ -2589,6 +2681,7 @@ fn build_mcode_view() -> ViewObj {
                 vec![
                     ("status", json!("final")),
                     ("subject", json!({ "$ref": "patient" })),
+                    ("focus", json!([{ "$ref": "primary_cancer" }])),
                     ("method", ajcc8.clone()),
                 ],
             ),
@@ -2600,6 +2693,7 @@ fn build_mcode_view() -> ViewObj {
                 vec![
                     ("status", json!("final")),
                     ("subject", json!({ "$ref": "patient" })),
+                    ("focus", json!([{ "$ref": "primary_cancer" }])),
                     ("method", ajcc8),
                 ],
             ),
@@ -2611,6 +2705,7 @@ fn build_mcode_view() -> ViewObj {
                 vec![
                     ("status", json!("final")),
                     ("subject", json!({ "$ref": "patient" })),
+                    ("focus", json!([{ "$ref": "primary_cancer" }])),
                 ],
             ),
             code_rule(
@@ -2636,16 +2731,20 @@ fn build_mcode_view() -> ViewObj {
                     ("subject", json!({ "$ref": "patient" })),
                 ],
             ),
-            code_rule(
-                "Observation",
-                &["69548-6"],
-                Some(format!("{MCODE_PROF}genomic-variant")),
-                Some("{{entry_idx}}"),
-                vec![
-                    ("status", json!("final")),
-                    ("category", cat_lab.clone()),
-                    ("subject", json!({ "$ref": "patient" })),
-                ],
+            with_nested(
+                code_rule(
+                    "Observation",
+                    &["69548-6"],
+                    Some(format!("{MCODE_PROF}genomic-variant")),
+                    Some("{{entry_idx}}"),
+                    vec![
+                        ("status", json!("final")),
+                        ("category", cat_lab.clone()),
+                        ("subject", json!({ "$ref": "patient" })),
+                        ("focus", json!([{ "$ref": "primary_cancer" }])),
+                    ],
+                ),
+                vec![("component[].code", cc_json(SYS_LOINC, "48018-6", "Gene studied [ID]"))],
             ),
             code_rule(
                 "Observation",
@@ -2656,6 +2755,7 @@ fn build_mcode_view() -> ViewObj {
                     ("status", json!("final")),
                     ("category", cat_lab),
                     ("subject", json!({ "$ref": "patient" })),
+                    ("focus", json!([{ "$ref": "primary_cancer" }])),
                 ],
             ),
             rt_rule_id(
@@ -2666,6 +2766,7 @@ fn build_mcode_view() -> ViewObj {
                 vec![
                     ("status", json!("final")),
                     ("subject", json!({ "$ref": "patient" })),
+                    ("focus", json!([{ "$ref": "primary_cancer" }])),
                 ],
             ),
             rt_rule_id(
@@ -2676,6 +2777,7 @@ fn build_mcode_view() -> ViewObj {
                 vec![
                     ("status", json!("active")),
                     ("subject", json!({ "$ref": "patient" })),
+                    ("reasonReference", json!([{ "$ref": "primary_cancer" }])),
                 ],
             ),
             rt_rule_id(
@@ -2689,35 +2791,53 @@ fn build_mcode_view() -> ViewObj {
                     ("subject", json!({ "$ref": "patient" })),
                 ],
             ),
-            rt_rule_id(
-                "Flag",
-                BTreeMap::new(),
-                None,
-                Some("{{entry_idx}}"),
-                vec![
-                    ("status", json!("active")),
-                    ("category", cat_json(SYS_FLAG_CAT, "drug", "Drug")),
-                    ("subject", json!({ "$ref": "patient" })),
-                    ("author", json!({ "$ref": "practitioner" })),
-                ],
+            with_nested(
+                rt_rule_id(
+                    "Flag",
+                    BTreeMap::new(),
+                    None,
+                    Some("{{entry_idx}}"),
+                    vec![
+                        ("meta", json!({
+                            "profile": [format!("{MCODE_PROF}immunotherapy-flag")],
+                            "tag": [{
+                                "system": SYS_CODEC_PROV,
+                                "code": "codec-derived",
+                                "display": "Synthesized by deterministic WASM codec for immune checkpoint inhibitor safety"
+                            }]
+                        })),
+                        ("status", json!("active")),
+                        ("category", cat_json(SYS_FLAG_CAT, "drug", "Drug")),
+                        ("subject", json!({ "$ref": "patient" })),
+                        ("author", json!({ "$ref": "practitioner" })),
+                    ],
+                ),
+                vec![("code", json!({ "coding": [{ "system": SYS_SNOMED, "code": "76334006", "display": "Immunological therapy" }] }))],
             ),
-            rt_rule_id(
-                "BodyStructure",
-                BTreeMap::new(),
-                Some(format!("{MCODE_PROF}radiotherapy-volume")),
-                Some("{{entry_idx}}"),
-                vec![("patient", json!({ "$ref": "patient" }))],
+            with_nested(
+                rt_rule_id(
+                    "BodyStructure",
+                    BTreeMap::new(),
+                    Some(format!("{MCODE_PROF}radiotherapy-volume")),
+                    Some("{{entry_idx}}"),
+                    vec![("patient", json!({ "$ref": "patient" }))],
+                ),
+                vec![("location", json!({ "coding": [{ "system": SYS_SNOMED, "code": "123037004", "display": "Body structure" }] }))],
             ),
-            code_rule(
-                "Procedure",
-                &["1217123003"],
-                Some(format!("{MCODE_PROF}radiotherapy-course-summary")),
-                Some("{{entry_idx}}"),
-                vec![
-                    ("status", json!("completed")),
-                    ("category", cc_json(SYS_SNOMED, "108290001", "Radiation oncology AND/OR radiotherapy")),
-                    ("subject", json!({ "$ref": "patient" })),
-                ],
+            with_nested(
+                code_rule(
+                    "Procedure",
+                    &["1217123003"],
+                    Some(format!("{MCODE_PROF}radiotherapy-course-summary")),
+                    Some("{{entry_idx}}"),
+                    vec![
+                        ("status", json!("completed")),
+                        ("category", cc_json(SYS_SNOMED, "108290001", "Radiation oncology AND/OR radiotherapy")),
+                        ("subject", json!({ "$ref": "patient" })),
+                        ("reasonReference", json!([{ "$ref": "primary_cancer" }])),
+                    ],
+                ),
+                vec![("extension[].extension[].valueQuantity", json!({ "unit": "cGy", "system": SYS_UCUM, "code": "cGy" }))],
             ),
             rt_rule_id(
                 "Procedure",
@@ -2728,6 +2848,7 @@ fn build_mcode_view() -> ViewObj {
                     ("status", json!("completed")),
                     ("category", cc_json(SYS_SNOMED, "387713003", "Surgical procedure")),
                     ("subject", json!({ "$ref": "patient" })),
+                    ("reasonReference", json!([{ "$ref": "primary_cancer" }])),
                 ],
             ),
         ],
@@ -3697,15 +3818,18 @@ fn build_pedigree_view() -> ViewObj {
                     ("managingEntity", json!({ "$ref": "organization" })),
                 ],
             ),
-            rt_rule(
-                "Condition",
-                BTreeMap::new(),
-                Some(format!("{PED_PROF}condition")),
-                vec![
-                    ("clinicalStatus", cc_json(SYS_COND_CLIN, "active", "Active")),
-                    ("verificationStatus", cc_json(SYS_COND_VER, "confirmed", "Confirmed")),
-                    ("subject", json!({ "$ref": "patient" })),
-                ],
+            with_nested(
+                rt_rule(
+                    "Condition",
+                    BTreeMap::new(),
+                    Some(format!("{PED_PROF}condition")),
+                    vec![
+                        ("clinicalStatus", cc_json(SYS_COND_CLIN, "active", "Active")),
+                        ("verificationStatus", cc_json(SYS_COND_VER, "confirmed", "Confirmed")),
+                        ("subject", json!({ "$ref": "patient" })),
+                    ],
+                ),
+                vec![("onsetAge", json!({ "unit": "yr", "system": SYS_UCUM, "code": "a" }))],
             ),
             code_rule(
                 "Observation",
@@ -3719,6 +3843,7 @@ fn build_pedigree_view() -> ViewObj {
                         cc_json(SYS_V2_0074, "GE", "Genetics")
                     ])),
                     ("subject", json!({ "$ref": "patient" })),
+                    ("performer", json!([{ "$ref": "practitioner" }])),
                     ("valueCodeableConcept", cc_json(SYS_LOINC, "LA9633-4", "Present")),
                 ],
             ),

@@ -188,57 +188,11 @@ fn parse_args() -> Args {
     }
 }
 
-fn inspect_wire(label: &str, card: &[u8], dict: &[u8]) {
-    let flags = card[3];
-    let hm = flags & 3;
-    let pc = (flags >> 2) & 3;
-    let hlen = match hm { 0 | 1 => 1, 2 => 16, _ => 32 };
-    let mut pos = 4 + hlen;
-    let al = shc2_merkle::vocab::read_uvarint(card, &mut pos).unwrap() as usize;
-    pos += al;
-    let tl = shc2_merkle::vocab::read_uvarint(card, &mut pos).unwrap() as usize;
-    let comp_t = &card[pos..pos + tl];
-    pos += tl;
-    let rl = shc2_merkle::vocab::read_uvarint(card, &mut pos).unwrap() as usize;
-    let comp_r = &card[pos..pos + rl];
-    let decomp = |b: &[u8]| -> Vec<u8> {
-        if b.is_empty() { return Vec::new(); }
-        match pc {
-            0 => b.to_vec(),
-            1 => shc2_merkle::brotli_decompress(b, &[]).unwrap_or_default(),
-            _ => shc2_merkle::brotli_decompress(b, dict).unwrap_or_default(),
-        }
-    };
-    let raw_t = decomp(comp_t);
-    let raw_r = decomp(comp_r);
-    let mut tstrs = Vec::new();
-    if !raw_t.is_empty() {
-        let mut p = 0;
-        while p < raw_t.len() {
-            if let Ok(l) = shc2_merkle::vocab::read_uvarint(&raw_t, &mut p) {
-                let l = l as usize;
-                if p + l <= raw_t.len() {
-                    tstrs.push(String::from_utf8_lossy(&raw_t[p..p + l]).into_owned());
-                    p += l;
-                    continue;
-                }
-            }
-            break;
-        }
-    }
-    let mut rsample = String::new();
-    if !raw_r.is_empty() {
-        if let Ok(cv) = shc2_merkle::cbor::decode_cbor(&raw_r) {
-            if let Ok(jv) = shc2_merkle::cbor::cbor_to_json(&cv) {
-                let s = jv.to_string();
-                rsample = if s.len() > 260 { format!("{}...", &s[..260]) } else { s };
-            }
-        }
-    }
-    let t_preview: Vec<String> = tstrs.iter().take(8).map(|s| if s.len() > 40 { format!("{}..", &s[..40]) } else { s.clone() }).collect();
+fn inspect_wire(label: &str, card: &[u8], bd: shc2_merkle::CardBreakdown) {
+    let pc = (card[3] >> 2) & 3;
     eprintln!(
-        "    [DIAG {label}] total={} B (hdr={} B, sArith={} B, sText={} B [raw {} B, {} strs], sRaw={} B [raw {} B], codec={pc})\n      sText[..8]={:?}\n      sRaw={}",
-        card.len(), 4 + hlen, al, tl, raw_t.len(), tstrs.len(), rl, raw_r.len(), t_preview, rsample
+        "    [DIAG {label}] total={} B (hdr={} B, sArith={} B, sText(PPM)={} B, sRaw(PPM)={} B, codec={pc})",
+        bd.total_bytes, bd.header_bytes, bd.arith_bytes, bd.text_bytes, bd.raw_bytes
     );
 }
 
@@ -563,8 +517,8 @@ fn main() {
             ];
             let mut sizes = [0usize; 7];
             for (idx, (lbl, m_opt, cfg)) in cfgs.iter().enumerate() {
-                let card = engine
-                    .encode_card(&doc, *m_opt, cfg)
+                let (card, bd) = engine
+                    .encode_card_with_breakdown(&doc, *m_opt, cfg)
                     .unwrap_or_else(|e| panic!("encode failed {}/{} {lbl}: {e}", entry.codec, entry.name));
                 let decoded = cold_dec
                     .decode_card(&card)
@@ -578,16 +532,7 @@ fn main() {
                 total_cold_rts += 1;
                 sizes[idx] = card.len();
                 if args.diag && (lbl == &"A0" || lbl == &"A2" || lbl == &"A4-32") {
-                    let mut d = Vec::new();
-                    if let Ok(rm) = engine.store.resolve_manifest(m_opt.unwrap_or(a0_hash)) {
-                        d.extend_from_slice(&rm.base_dict);
-                        if cfg.use_prior {
-                            for ch in &rm.prior.text_dict_chunks {
-                                d.extend_from_slice(ch.as_bytes());
-                            }
-                        }
-                    }
-                    inspect_wire(&format!("{}/{}:{lbl}", entry.codec, entry.name), &card, &d);
+                    inspect_wire(&format!("{}/{}:{lbl}", entry.codec, entry.name), &card, bd);
                 }
             }
 
@@ -1055,7 +1000,21 @@ fn emit_golden_vectors(
         ],
     };
     let h_schema = mstore.put_schema(&mini_schema).unwrap();
-    let h_dict = mstore.put_dict(b"http://loinc.orghttp://unitsofmeasure.orgCelBody temperature").unwrap();
+    let mut mini_tm = shc2_merkle::StaticTextModel {
+        o0: [0u16; 256],
+        o1_off: vec![0u32; 257],
+        o1_pairs: Vec::new(),
+        o2_keys: vec![((b't' as u16) << 8) | b'h' as u16],
+        o2_off: vec![0, 1],
+        o2_pairs: vec![(b'e', 40)],
+        o3_keys: vec![((b't' as u32) << 16) | ((b'h' as u32) << 8) | b'e' as u32],
+        o3_off: vec![0, 1],
+        o3_pairs: vec![(b' ', 50)],
+    };
+    mini_tm.o0[b'e' as usize] = 32;
+    mini_tm.o0[b't' as usize] = 24;
+    mini_tm.o0[b' ' as usize] = 28;
+    let h_tm = mstore.put_text_model(&mini_tm).unwrap();
     let mini_vocab_base = VocabObj {
         id: "conformance-loinc-base".into(),
         exact_uris: vec!["http://loinc.org".into(), "http://unitsofmeasure.org".into()],
@@ -1110,13 +1069,14 @@ fn emit_golden_vectors(
     let h_base_m = mstore.put_manifest(&ManifestObj {
         id: "conformance-base-v1".into(),
         schema: Some(hex_encode(&h_schema)),
-        dict: Some(hex_encode(&h_dict)),
+        text_model: Some(hex_encode(&h_tm)),
         ..Default::default()
     }).unwrap();
     let h_child_m = mstore.put_manifest(&ManifestObj {
         id: "conformance-domain-v1".into(),
         schema: Some(hex_encode(&h_schema)),
-        dict: Some(hex_encode(&h_dict)),
+        dict: None,
+        text_model: Some(hex_encode(&h_tm)),
         vocab: vec![hex_encode(&h_vocab), hex_encode(&h_vocab_snomed)],
         prior: vec![hex_encode(&h_prior)],
         table: vec![hex_encode(&h_table)],
@@ -1124,7 +1084,7 @@ fn emit_golden_vectors(
     }).unwrap();
     mstore.register_alias(7, h_child_m).unwrap();
 
-    let all_obj_hashes = [h_schema, h_dict, h_vocab, h_vocab_snomed, h_prior, h_table, h_view, h_base_m, h_child_m];
+    let all_obj_hashes = [h_schema, h_tm, h_vocab, h_vocab_snomed, h_prior, h_table, h_view, h_base_m, h_child_m];
     let mut objs_hex = BTreeMap::new();
     for h in all_obj_hashes {
         objs_hex.insert(hex_encode(&h), hex_encode(&mstore.get_raw(&h).unwrap()));

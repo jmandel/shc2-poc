@@ -43,6 +43,7 @@ const KIND_BY_CODE: Record<number, Mkv1ObjectKind> = {
   5: "table",
   6: "view",
   7: "dict",
+  8: "text_model",
 };
 
 /** Normalize build_packs manifest keys ("ips", "ips_eu", "a0_baseline") to site display slugs. */
@@ -315,7 +316,7 @@ export function decodeMkv1Envelope(rawEnvelope: Uint8Array): DecodedMkv1Envelope
     payload,
   };
 
-  if (kind !== "dict") {
+  if (kind !== "dict" && kind !== "text_model") {
     const parsed = decodeCbor(payload);
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       decoded.cbor = parsed as Record<string, unknown>;
@@ -324,7 +325,48 @@ export function decodeMkv1Envelope(rawEnvelope: Uint8Array): DecodedMkv1Envelope
   return decoded;
 }
 
-function extractObjectDetails(kind: Mkv1ObjectKind, cbor?: Record<string, unknown>): PackObjectDetails | undefined {
+function readUvarint(buf: Uint8Array, ref: { pos: number }): number {
+  let v = 0;
+  let shift = 0;
+  while (ref.pos < buf.length) {
+    const b = buf[ref.pos++]!;
+    v += (b & 0x7f) * 2 ** shift;
+    if ((b & 0x80) === 0) return v;
+    shift += 7;
+  }
+  return v;
+}
+
+function parseTextModelDetails(payload: Uint8Array): PackObjectDetails | undefined {
+  if (
+    payload.length < 4 ||
+    payload[0] !== 0x54 ||
+    payload[1] !== 0x4d ||
+    payload[2] !== 0x30 ||
+    payload[3] !== 0x31
+  ) {
+    return undefined;
+  }
+  const ref = { pos: 4 };
+  for (let i = 0; i < 256; i++) readUvarint(payload, ref);
+  let o1Pairs = 0;
+  for (let i = 0; i < 256; i++) o1Pairs += readUvarint(payload, ref);
+  ref.pos += o1Pairs * 2;
+  const o2Contexts = readUvarint(payload, ref);
+  for (let i = 0; i < o2Contexts; i++) readUvarint(payload, ref);
+  let o2Pairs = 0;
+  for (let i = 0; i < o2Contexts; i++) o2Pairs += readUvarint(payload, ref);
+  ref.pos += o2Pairs * 2;
+  const o3Contexts = readUvarint(payload, ref);
+  return { o1Pairs, o2Contexts, o3Contexts };
+}
+
+function extractObjectDetails(
+  kind: Mkv1ObjectKind,
+  cbor?: Record<string, unknown>,
+  payload?: Uint8Array,
+): PackObjectDetails | undefined {
+  if (kind === "text_model" && payload) return parseTextModelDetails(payload);
   if (!cbor) return undefined;
   switch (kind) {
     case "schema": {
@@ -790,7 +832,12 @@ export function buildPackCatalog(opts: {
     const cborId = env.cbor && typeof env.cbor.id === "string" ? env.cbor.id : "";
     const label =
       overlayLabelByHash.get(sha256Hex) ??
-      (cborId || (env.kind === "dict" ? "spec-dict-base" : `${env.kind}-${sha256Hex.slice(0, 8)}`));
+      (cborId ||
+        (env.kind === "text_model"
+          ? "public-lexicon-v1"
+          : env.kind === "dict"
+            ? "spec-dict-base"
+            : `${env.kind}-${sha256Hex.slice(0, 8)}`));
 
     objectEntries[sha256Hex] = {
       sha256: sha256Hex,
@@ -806,7 +853,7 @@ export function buildPackCatalog(opts: {
       isSharedBase: false,
       url: `packs/${sha256Hex}.bin`,
       wellKnownUrl: `.well-known/shc2-packs/${sha256Hex}.bin`,
-      details: extractObjectDetails(env.kind, env.cbor),
+      details: extractObjectDetails(env.kind, env.cbor, env.payload),
     };
   }
 
@@ -847,6 +894,7 @@ export function buildPackCatalog(opts: {
     };
 
     pushHash(cbor.schema, "schema");
+    pushHash(cbor.text_model, "text_model");
     pushHash(cbor.dict, "dict");
     for (const role of ["vocab", "prior", "table", "view"] as const) {
       const arr = cbor[role];
@@ -880,7 +928,7 @@ export function buildPackCatalog(opts: {
       groupId: clinicalGroupForCodec(pm.domain)?.id ?? "specialty-genomics",
     };
 
-    const counts = { schema: 0, dict: 0, vocab: 0, prior: 0, table: 0, view: 0 };
+    const counts = { schema: 0, dict: 0, text_model: 0, vocab: 0, prior: 0, table: 0, view: 0 };
     let totalReferencedBytes = mObj.wireBytes;
     let sharedReferencedBytes = 0;
     const seenChildHashes = new Set<string>();

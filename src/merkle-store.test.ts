@@ -106,7 +106,7 @@ function makeRawMkv1(kindCode: number, payload: Uint8Array): Uint8Array {
 
 async function buildSyntheticManifestFixture() {
   const schemaBytes = makeRawMkv1(2, encodeCborValue({ id: "test-schema-v1", fhir_version: "R4" }));
-  const dictBytes = makeRawMkv1(7, utf8Enc.encode("FHIR Bundle Observation Patient Coding"));
+  const textModelBytes = makeRawMkv1(8, concatBytes(utf8Enc.encode("TM01"), new Uint8Array(64)));
   const vocab1Bytes = makeRawMkv1(3, encodeCborValue({ id: "test-vocab-loinc" }));
   const vocab2Bytes = makeRawMkv1(3, encodeCborValue({ id: "test-vocab-snomed" }));
   const priorBytes = makeRawMkv1(4, encodeCborValue({ id: "test-prior-v1" }));
@@ -114,7 +114,7 @@ async function buildSyntheticManifestFixture() {
   const viewBytes = makeRawMkv1(6, encodeCborValue({ id: "test-view-v1" }));
 
   const schemaHash = await computeSha256Hex(schemaBytes);
-  const dictHash = await computeSha256Hex(dictBytes);
+  const textModelHash = await computeSha256Hex(textModelBytes);
   const vocab1Hash = await computeSha256Hex(vocab1Bytes);
   const vocab2Hash = await computeSha256Hex(vocab2Bytes);
   const priorHash = await computeSha256Hex(priorBytes);
@@ -124,7 +124,7 @@ async function buildSyntheticManifestFixture() {
   const manifestObj: MerkleManifest = {
     id: "synthetic-test-domain-v1",
     schema: schemaHash,
-    dict: dictHash,
+    text_model: textModelHash,
     vocab: [vocab1Hash, vocab2Hash],
     prior: [priorHash],
     table: [tableHash],
@@ -137,7 +137,7 @@ async function buildSyntheticManifestFixture() {
   const allObjects = new Map<string, Uint8Array>([
     [manifestHash, manifestBytes],
     [schemaHash, schemaBytes],
-    [dictHash, dictBytes],
+    [textModelHash, textModelBytes],
     [vocab1Hash, vocab1Bytes],
     [vocab2Hash, vocab2Bytes],
     [priorHash, priorBytes],
@@ -238,7 +238,7 @@ describe("src/merkle-store.ts — MKV1 envelope & MerkleObjectFetcher", () => {
     expect(parsed).toEqual(fx.manifestObj);
 
     const refs = collectManifestChildRefs(parsed);
-    expect(refs.map((r) => r.kind)).toEqual(["schema", "dict", "vocab", "vocab", "prior", "table", "view"]);
+    expect(refs.map((r) => r.kind)).toEqual(["schema", "text_model", "vocab", "vocab", "prior", "table", "view"]);
 
     expect(() => parseMkv1Envelope(new Uint8Array([0x4d, 0x4b]))).toThrow(/truncated/i);
     expect(() => parseMkv1Envelope(new Uint8Array([0, 0, 0, 0, 1, 1, 0]))).toThrow(/magic/i);
@@ -667,15 +667,13 @@ describe("src/prepare.ts, src/budget.ts & src/from-bundle.ts — PreparePolicy &
 /* ---------- 3. Card & Host Framing Integration Tests ---------- */
 
 describe("src/card.ts, src/host.ts & src/merkle-wasm.ts — SH2 header & SHC2 framing", () => {
-  test("parseMerkleCardHeader parses SH2 full32 / alias1 / prefix16 / none0 headers", () => {
+  test("parseMerkleCardHeader parses SH2 single-stream full32 / alias1 / prefix16 / none0 headers", () => {
     const hash32 = new Uint8Array(32).fill(0xab);
-    // flags: hashMode=3 (0x03) | payloadCodec=2 (0x08) | useView|useTable|usePrior|useVocabZipf (0xf0) = 0xfb
+    // flags: hashMode=3 (0x03) | payloadCodec=1 (0x04, PPMD+TextModel) | useView|useTable|usePrior|useVocabZipf (0xf0) = 0xf7
     const sh2 = concatBytes(
-      Uint8Array.of(0x53, 0x48, 0x32, 0xfb),
+      Uint8Array.of(0x53, 0x48, 0x32, 0xf7),
       hash32,
-      Uint8Array.of(3, 1, 2, 3), // arithLen=3
-      Uint8Array.of(2, 9, 8),    // textLen=2
-      Uint8Array.of(0),          // rawLen=0
+      Uint8Array.of(1, 2, 3, 4, 5, 6), // unified range-coded stream (6 bytes)
     );
 
     expect(isMerkleCardBytes(sh2)).toBe(true);
@@ -686,12 +684,12 @@ describe("src/card.ts, src/host.ts & src/merkle-wasm.ts — SH2 header & SHC2 fr
     expect(hdr.version).toBe(1);
     expect(hdr.hashMode).toBe(3);
     expect(hdr.hashModeName).toBe("full32");
-    expect(hdr.payloadCodec).toBe(2);
+    expect(hdr.payloadCodec).toBe(1);
     expect(hdr.flags).toEqual({ useView: true, useTable: true, usePrior: true, useVocabZipf: true });
     expect(hdr.manifestHash).toBe("ab".repeat(32));
     expect(hdr.headerBytes).toBe(36);
-    expect(hdr.arithLen).toBe(3);
-    expect(hdr.textLen).toBe(2);
+    expect(hdr.arithLen).toBe(6);
+    expect(hdr.textLen).toBe(0);
     expect(hdr.rawLen).toBe(0);
 
     // SHC2 card wrapper round-trip (unsigned + hash-listed auth wrapper)

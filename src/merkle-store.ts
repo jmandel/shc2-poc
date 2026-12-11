@@ -28,7 +28,8 @@ export type MerkleObjectKind =
   | "prior"
   | "table"
   | "view"
-  | "dict";
+  | "dict"
+  | "text_model";
 
 export type MerklePayloadEncoding = "raw" | "brotli";
 
@@ -40,6 +41,7 @@ export const MKV1_KIND_BY_CODE: Readonly<Record<number, MerkleObjectKind>> = {
   5: "table",
   6: "view",
   7: "dict",
+  8: "text_model",
 };
 
 export const MKV1_CODE_BY_KIND: Readonly<Record<MerkleObjectKind, number>> = {
@@ -50,6 +52,7 @@ export const MKV1_CODE_BY_KIND: Readonly<Record<MerkleObjectKind, number>> = {
   table: 5,
   view: 6,
   dict: 7,
+  text_model: 8,
 };
 
 export interface Mkv1Envelope {
@@ -67,6 +70,7 @@ export interface MerkleManifest {
   id: string;
   schema?: string;
   dict?: string;
+  text_model?: string;
   vocab: string[];
   prior: string[];
   table: string[];
@@ -391,7 +395,7 @@ export function normalizeManifestObject(raw: unknown): MerkleManifest {
   if (typeof obj.id !== "string" || obj.id.length === 0) {
     throw new Error("Invalid MKV1 manifest: missing non-empty string field 'id'");
   }
-  const readOptionalHash = (field: "schema" | "dict"): string | undefined => {
+  const readOptionalHash = (field: "schema" | "dict" | "text_model"): string | undefined => {
     const val = obj[field];
     if (val === undefined || val === null) return undefined;
     if (typeof val !== "string") {
@@ -415,10 +419,12 @@ export function normalizeManifestObject(raw: unknown): MerkleManifest {
 
   const schema = readOptionalHash("schema");
   const dict = readOptionalHash("dict");
+  const text_model = readOptionalHash("text_model");
   return {
     id: obj.id,
     ...(schema ? { schema } : {}),
     ...(dict ? { dict } : {}),
+    ...(text_model ? { text_model } : {}),
     vocab: readHashArray("vocab"),
     prior: readHashArray("prior"),
     table: readHashArray("table"),
@@ -495,7 +501,7 @@ export async function parseManifestObject(
 
 /**
  * Extracts the ordered, deduplicated flat single-hop child object references from a `MerkleManifest`
- * (`schema`, `dict`, `vocab[]`, `prior[]`, `table[]`, `view[]`).
+ * (`schema`, `text_model`, `dict`, `vocab[]`, `prior[]`, `table[]`, `view[]`).
  */
 export function collectManifestChildRefs(manifest: MerkleManifest): ManifestChildRef[] {
   const seen = new Set<string>();
@@ -508,6 +514,7 @@ export function collectManifestChildRefs(manifest: MerkleManifest): ManifestChil
     refs.push({ kind, sha256: norm });
   };
   push("schema", manifest.schema);
+  push("text_model", manifest.text_model);
   push("dict", manifest.dict);
   for (const h of manifest.vocab) push("vocab", h);
   for (const h of manifest.prior) push("prior", h);

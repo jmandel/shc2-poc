@@ -9,11 +9,11 @@
 
 1. **One Fixed Domain-Agnostic Engine**: A single small, deterministic codec (`shc2-merkle`) decodes any FHIR bundle using only content-addressed pure-data objects resolved from a SHA-256 manifest digest. The engine contains **zero domain-specific branches, clinical constants, or IG URLs**.
 2. **100% Lossless Round-Trip by Construction**: Every projection, dictionary lookup, table rule, numeric predictor, or declarative view is backed by a lossless residual or `structural_diff` / `apply_patch` fallback. Unknown resource types, unknown elements, arbitrary JSON types, and non-conforming extensions round-trip identically.
-3. **One Range Coder + One Byte Compressor (Asymmetric Decoder-Only Profile)**:
-   - **Entropy coder**: One 32-bit carryless range coder (`RangeEncoder` / `RangeDecoder`) with hierarchical Krichevsky-Trofimov (`HierKt`), seeded adaptive categorical models (`AdaptiveModel`), and unified integer residual models (`IntModel`).
-   - **Byte compressor**: Pure-Rust Brotli (RFC 7932) with optional preset dictionary (`DictObj`) and optional Pass-2 dynamic dictionary constructed from already-decoded fields.
-   - **Asymmetric Decoder Profile**: The wire format and decoder semantics are normative; encoder search heuristics (`view_strip`, `structural_diff`, predictor dry-run gates, Brotli encoder tables) are informative and optional (`encode` feature). A decoder-only build requires only `brotli-decompressor` + `RangeDecoder` + `view_reconstruct` + `apply_patch`.
-4. **Canonical Content Addressing**: Every external knowledge object (schema, manifest, terminology vocab, statistical prior, relational table, declarative view, preset dict) is encoded in a deterministic binary envelope and addressed by `SHA-256(raw_object_bytes)`.
+3. **Single-Coder Architecture (Zero Brotli on Cards, Asymmetric Decoder-Only Profile)**:
+   - **One unified entropy coder**: A single 32-bit carryless range coder (`RangeEncoder` / `RangeDecoder`) encodes **every byte of a card**: Dremel columnar structure (`HierKt`, `AdaptiveModel`, `BitModel`), numeric/calendar/spatial residuals (`IntModel`), AND Pass-1-warmed Order-0..5 adaptive PPMD text (`TextPpm`) optionally blended with an immutable public-lexicon static prior (`TextModelObj`, `kind = 8`).
+   - **Zero Brotli on card payloads**: Card payloads contain zero Brotli framing or external dictionary dependencies. Brotli decompression (`brotli-decompressor`) is used solely for unpacking compressed `MKV1` pack objects (`encoding = 1`), and even `shc2-merkle-encode.wasm` needs zero Brotli compressor!
+   - **Asymmetric Decoder Profile**: The wire format and decoder semantics are normative; encoder search heuristics (`view_strip`, `structural_diff`, predictor dry-run gates) are informative and optional (`encode` feature).
+4. **Canonical Content Addressing**: Every external knowledge object (schema, manifest, terminology vocab, statistical prior, relational table, declarative view, public-lexicon text model) is encoded in a deterministic binary envelope and addressed by `SHA-256(raw_object_bytes)`.
 5. **Pure Static Declarative Views (ZERO Expression Language in v1)**: Declarative `view` objects contain **no expression language, no DAG interpreter, no loops, and no Turing-complete constructs** — only finite static lookup tables, typed indexed column projections (`indexedTables`), template substitution, and `structural_diff` / `apply_patch`.
 
 ---
@@ -28,7 +28,7 @@ Every content-addressed object is an immutable byte sequence stored under `objec
 Offset  Size  Field     Description
 0       4     magic     ASCII "MKV1" (0x4D 0x4B 0x56 0x31)
 4       1     version   0x01
-5       1     kind      ObjectKind u8 (1..=7)
+5       1     kind      ObjectKind u8 (1..=8)
 6       1     encoding  PayloadEncoding u8 (0 = raw payload, 1 = Brotli-compressed payload)
 7       N     payload   Encoded object body
 ```
@@ -43,7 +43,8 @@ Offset  Size  Field     Description
 | `4` | `prior` | Canonical RFC 8949 CBOR map (`PriorObj`) |
 | `5` | `table` | Canonical RFC 8949 CBOR map (`TableObj`) |
 | `6` | `view` | Canonical RFC 8949 CBOR map (`ViewObj`) |
-| `7` | `dict` | Raw dictionary bytes (`DictObj`, e.g., `SpecDict`) |
+| `7` | `dict` | Legacy raw dictionary bytes (reserved; superseded by `text_model`) |
+| `8` | `text_model` | Immutable public-lexicon Order-0..3 PPM prior (`TM01` binary format, `StaticTextModel`) |
 
 Decoders MUST verify `SHA-256(raw_bytes) == expected_hash` before trusting any object loaded from disk or network.
 
@@ -66,7 +67,7 @@ All CBOR object payloads (`kind` 1..=6) MUST conform to RFC 8949 Section 4.2 (Co
 {
   "id": "example-domain-v1",
   "schema": "<optional-64-char-hex-sha256>",
-  "dict": "<optional-64-char-hex-sha256>",
+  "text_model": "<optional-64-char-hex-sha256>",
   "vocab": ["<sha256>", "..."],
   "prior": ["<sha256>", "..."],
   "table": ["<sha256>", "..."],
@@ -77,7 +78,7 @@ All CBOR object payloads (`kind` 1..=6) MUST conform to RFC 8949 Section 4.2 (Co
 **Single-Hop Flat Resolution (`resolve_manifest`)**:
 Runtime `ManifestObj` objects contain **no `inherits` field** — build-time pack compilers compose layers into ONE flat, self-contained ordered manifest per domain/release. Runtime resolution performs a single hop over the explicit child hashes with automatic client-side hash-cache deduplication (zero DAG recursion, zero cycle/diamond complexity):
 - `schema`: optional SHA-256 of the `SchemaObj`.
-- `dict`: optional SHA-256 of the base `DictObj`.
+- `text_model`: optional SHA-256 of the shared public-lexicon `TextModelObj` (`kind = 8`, `TM01` Order-0..3 n-gram prior compiled strictly from official public spec/terminology assets).
 - `vocab`: **append-only** ordered list of `VocabObj` SHA-256 hashes (deduplicated preserving first-seen order). Atomic per-`CodeSystem` vocabs and append-only delta chunks stack cleanly in order.
 - `prior`: ordered list of `PriorObj` SHA-256 hashes merged left-to-right (**last-wins** per scalar/map key; **append-only** deduplicated for `text_dict_chunks`, `series_predictors`, `neighbor_predictors`, and `hot_ordinals`).
 - `table`: ordered list of `TableObj` SHA-256 hashes merged left-to-right (**last-wins** per table name and per rule `id`).
@@ -165,31 +166,28 @@ Each `ViewProfile` supports only pure static declarative primitives (zero expres
   Every reconstructed entry is backed by a deduplicated typed-FHIR or `structural_diff` patch.
 - `companion_views`: per-entry table-driven derived companion resources joined by a path (`mode = 0` all `ti = si + 1`, `mode = 1` all `ti = si - 1`, `mode = 2` explicit delta-coded pairs).
 - `section_templates`: deterministic Composition section scaffolding & narrative generation (coded as compact 4-bit `section_flags` in `sArith`).
-- `bundle_defaults` & `resource_rules`: declarative default `meta.profile`, `id` patterns, role/relative references, copied sibling/role fields, table lookups, and array slice defaults. Per-entry `rule_field_masks` are applied when `entries.len() <= 64` or rules strip `meta`/`id` (otherwise cohort `all_equal` elides constant fields in 1 bit). Plain-object `bundle_default_diffs` and indexed patches without `$set`/`$d`/`$arr` sentinels are coded via schema `code_typed_obj` in `sArith` (keeping `sRaw` empty in the common case).
+- `bundle_defaults` & `resource_rules`: declarative default `meta.profile`, `id` patterns, role/relative references (including array-wrapped `[{"$ref": ...}]`), copied sibling/role fields, table lookups, and pure-static `slice_defaults` & `nested_defaults` (matching dotted object paths and `arr[]` wildcards against leaf default objects using the same per-entry `u32` `rule_field_masks`). Per-entry `rule_field_masks` are applied when `entries.len() <= 64` or rules strip `meta`/`id` (otherwise cohort `all_equal` elides constant fields in 1 bit). Plain-object `bundle_default_diffs` and indexed patches without `$set`/`$d`/`$arr` sentinels are coded via schema `code_typed_obj` in `sArith` (keeping `sRaw` empty in the common case).
 
 **Lossless `structural_diff` / `apply_patch`**:
 Sentinel keys (`$set`, `$d`, `$arr`) represent arbitrary JSON edits between `predicted` and `actual`. If `actual == predicted` (canonically, preserving int vs float distinction), diff is `null` (0 bytes). Otherwise `apply_patch(predicted, structural_diff(actual, predicted)) == actual` holds unconditionally for all JSON values. Only `apply_patch` is required in decoder-only builds.
 
 ---
 
-## 4. Card Wire Format
+## 4. Card Wire Format (Single-Stream `SH2`, Zero Brotli)
 
-Every encoded card begins with a fixed framing header:
+Every encoded card begins with a fixed framing header followed immediately by ONE unified 32-bit carryless range-coded stream:
 
 ```text
 Offset  Size      Field        Description
 0       3         magic        ASCII "SH2" (0x53 0x48 0x32)
 3       1         frame_flags  bits 0..1: hash_mode (0=0B/A0, 1=1B alias, 2=16B prefix, 3=32B full SHA-256)
-                               bits 2..3: payload_codec (0=raw, 1=brotli, 2=brotli+dict, 3=brotli+dict+pass2)
+                               bits 2..3: payload_codec (0=online PPMD only, 1=PPMD + TextModelObj)
                                bits 4..7: flags (bit4=has_view, bit5=has_table, bit6=has_prior, bit7=has_vocab_zipf)
 4       H         manifest_ref H = 1 if hash_mode==0 (byte 0x00), 1 if hash_mode==1 (alias 1..255),
                                16 if hash_mode==2, 32 if hash_mode==3
-4+H     varint    arith_len    Unsigned LEB128 byte length of sArith
-...     arith_len sArith       32-bit carryless range-coded structure, enums, vocab ordinals, bitmaps, numeric residuals
-...     varint    text_len     Unsigned LEB128 byte length of compressed sText (0 if empty)
-...     text_len  sText        Brotli-compressed UTF-8 string pool (length-prefixed strings)
-...     varint    raw_len      Unsigned LEB128 byte length of compressed sRaw (0 if empty)
-...     raw_len   sRaw         Brotli-compressed residual/patch CBOR stream (only non-empty when view patches or fallbacks exist)
+4+H     N         stream       Single unified 32-bit range-coded stream:
+                                 Pass 1: Dremel columnar structure, enums, vocab ordinals, bitmaps, numeric residuals
+                                 Pass 2: Pass-1-warmed Order-0..5 PPMD literal strings + optional sRaw CBOR bytes
 ```
 
 Total framing overhead:
@@ -198,15 +196,18 @@ Total framing overhead:
 - `hash_mode = 1` (1 B registered alias): `3 + 1 + 1 = 5 B`.
 - `hash_mode = 0` (A0 baseline, no manifest): `3 + 1 + 1 = 5 B`.
 
-Note: The first bit of `sArith` indicates whether the encoded JSON is an SHC2 card envelope (`{"bundle": <FHIR Bundle>, "shlink"?: {...}}`, `1`) or a bare FHIR resource/Bundle (`0`). When `1`, optional `shlink` fields (`url`, 43-char base64url 32-byte `key`, `exp`, `flag`, `label`, plus lossless extra keys) are coded directly before unwrapping `bundle` into the view & columnar FHIR pipeline.
+Note: The first two bits of `stream` are `has_ctrl_1f` (indicates whether any literal string contains `0x1F`, enabling zero-alloc in-place deferred slot substitution on decode when `0`) and `is_env` (`1` for an SHC2 card envelope `{"bundle": <FHIR Bundle>, "shlink"?: {...}}`, `0` for a bare FHIR resource/Bundle). When `is_env == 1`, optional `shlink` fields (`url`, 43-char base64url 32-byte `key`, `exp`, `flag`, `label`, plus lossless extra keys) are coded directly before unwrapping `bundle` into the view & Dremel columnar pipeline.
 
-Note: `sText` and `sRaw` are compressed using Brotli (window `lgwin <= 21`, quality `11` for inputs `<= 512 KiB` without external dict, quality `8` with preset dict, quality `4` above `512 KiB`). When `payload_codec == 2`, the preset dictionary is `DictObj || prior.text_dict_chunks`. When `payload_codec == 3`, `sText` uses `DictObj || prior.text_dict_chunks` and `sRaw` uses `DictObj || prior.text_dict_chunks || tail64k(raw_sText)` (single-pass Pass-2 dictionary).
+Note: Immediately after Pass 1 finishes on the same `RangeEncoder` / `RangeDecoder`, Pass 2 initializes `TextPpm` from `schema.url_prefixes` + optional `prior.text_dict_chunks` (step `1`), warms it deterministically (step `2`) with all Pass-1 decoded vocab displays & canonical URIs, and codes each deferred literal string terminated by `EOS = 256` (followed by optional length-prefixed `sRaw` CBOR bytes if any residual fell back to `sRaw`). When `payload_codec == 1`, `TextPpm` blends the manifest's immutable `StaticTextModel` (`TextModelObj`) into cold Order-0..3 contexts (`dyn_sum < 8`).
 
-Note: Within `sArith`, columnar FHIR encoding applies purely schema-driven, domain-agnostic fast-paths:
+Note: Within Pass 1, **Uniform Dremel Recursive Columnar Shredding** (`dremel.rs`, `code_column_group`) unifies singletons (`m == 1`), cohorts (`m >= 2`), nested complex/`BackboneElement` arrays, and `extension[]`-by-URL shredding into ONE schema-driven recursive walker with purely domain-agnostic fast-paths:
 - **Canonical Order Elision (`order_mode` 1..6)**: When `n >= 4`, `url_mode <= 1`, no entry extras exist, and all resources have known schema `resourceType`s, the encoder tests 6 deterministic cohort/date sort orders (1=contiguous cohorts, 2=profile cohort-major, 3=profile date-major, 4=profile timestamp-major, 5=generic date-major, 6=generic timestamp-major) with topological same-day subgroup ordering and emits `order_mode` iff exact `canon_eq` holds across all entries, eliding per-entry `rt_m[0..N]` and `assign[0..M]`.
-- **Boilerplate Elision & Primitive Extensions**: Types containing `ELEM_FLAG_IS_BOILERPLATE` elements emit a single adaptive `has_boilerplate` bit; FHIR primitive extensions (`_<elem>` objects) are coded via schema `Extension` in `sArith` rather than `sRaw`.
-- **String & Reference Folding**: `code_text` encodes `urn:uuid:` strings as 16 raw bytes and maintains a 128-entry MTF deduplication cache seeded with decoded `Coding.display` strings (`<= 64 B`); `Reference[]` arrays (`n >= 2`) use a contiguous-run / delta-index fast-path, and `Reference.reference` folds index `0`, `last_ref`, and `last_ref + 1`. Non-array `id`/`string`/`uri` columns (`np >= 4`) sharing a common prefix and suffix around ASCII integers (e.g. `"g-0".."g-4018"` or zero-padded `"obs-0001".."obs-0500"`) encode prefix, suffix, pad width, and integer sequence via `code_int_series` after verifying exact lossless string reconstruction.
-- **Column Dictionary & 1st-Order Markov**: Repeated-value columns (`2..=32` distinct values across `np >= 4`) use a dry-run-gated 1st-order Markov `AdaptiveModel[k]` (when `k <= 8, np >= 16`) or 0th-order `AdaptiveModel(k)`. Quantity columns (`try_code_qty_col`) emit a 2-bit `fmt_mode` (`all_same`, `canonical_minimal`, `canonical_float`, `per_row`).
+- **Uniform `extension[]`-by-URL Shredding**: At any nesting depth, when a column of `np >= 2` typed objects carries `Extension[]` arrays with repeated URLs (`1..=64` distinct URLs, `total_items > distinct_urls`), distinct `extension.url`s are coded once (factoring any shared `>= 8 B` delimiter-aligned URL prefix when `>= 2` URLs are non-exact), per-URL row presence/counts are coded via `BitModel`/`IntModel`, each URL's `Extension` values (with `url` elided) recurse directly into `code_column_group`, and a 1-bit `all_canon` flag (with exact Lehmer permutation fallback) preserves original array order losslessly.
+- **Recursive `BackboneElement` & Complex Column Shredding**: Complex/BackboneElement array columns (`np >= 2`, `total_items >= 3`, excluding `Coding` and `TableRule` types) encode lengths via a 1-bit `const_len` fast-path or compact `AdaptiveModel`/`IntModel`, align constant-length slots (`<= 16`) or common prefix slots (`2 <= min_len <= 8`) across rows via recursive `code_column_group` (enabling cross-slot `McolLinear` prediction & constant-code/unit elision), and flatten any variable-length tail into `code_cohort`; single-resource complex arrays (`n >= 3`) and non-array complex columns (`np >= 4`) recurse through the exact same walker.
+- **Adaptive Choice (`[x]`) Models & Singleton Key-Mask MTF**: Schema choice elements (`elem.is_choice()`) code their active choice index through a per-path `AdaptiveModel` (step `16` when `n_ct > 8`, else `8`). Singleton objects (`m == 1`, `3 <= elems.len() <= 128`, `skip_elem == None`) maintain a 4-entry per-`type_id` MTF cache of recently seen `u128` element-presence bitmasks gated by a per-type `BitModel`, skipping `has_boilerplate` and per-element presence scans on cache hit.
+- **Boilerplate Elision & Primitive Extensions**: Types containing `ELEM_FLAG_IS_BOILERPLATE` elements emit a single adaptive `has_boilerplate` bit; FHIR primitive extensions (`_<elem>` objects) are coded via schema `Extension` in Pass 1 rather than `sRaw`.
+- **String, URI, `CodeableConcept.text`, & Reference Folding**: `code_text` encodes `urn:uuid:` strings as 16 raw bytes and maintains a 256-entry skewed-MTF deduplication cache plus a 128-entry `seen_vocab_displays` MTF cache; `code_uri` factors exact vocab URIs, `urn:uuid:`, dynamic seen URIs, dynamic URI prefixes, and `schema.url_prefixes`; `CodeableConcept.text` folds exact and case-variant matches against `coding[0].display` (`cc_text_mode_m`); `Reference[]` arrays (`n >= 2`) use a contiguous-run / delta-index fast-path, and `Reference.reference` folds index `0`, `last_ref`, and `last_ref + 1`. Non-array `id`/`string`/`uri` columns (`np >= 4`) sharing a common prefix and suffix around ASCII integers encode prefix, suffix, pad width, and integer sequence via `code_int_series` after verifying exact lossless string reconstruction.
+- **Column Dictionary, Integer & Quantity Series, 1st-Order Markov**: Repeated-value columns (`2..=32` distinct values across `np >= 4`) use a dry-run-gated 1st-order Markov `AdaptiveModel[k]` (when `k <= 8, np >= 16`) or 0th-order `AdaptiveModel(k)`. Integer primitive columns (`np >= 3`) route through `code_int_series`, and `Quantity`/`Age`/`Duration`/`Count`/`Distance`/`SimpleQuantity` columns (`try_code_qty_col`, `np >= 3`) emit shared metadata once, `code_int_series` values, and a 2-bit `fmt_mode` (`all_same`, `canonical_minimal`, `canonical_float`, `per_row`).
 - **`SampledData.data` Numeric Series**: Space-delimited `SampledData.data` strings (`>= 4` numeric tokens, optional FHIR `"E"`/`"L"`/`"U"` special tokens, integer or up to 4-decimal-place fixed/minimal formatting, verified 100% lossless string equality on encode) encode token count, formatting mode, optional delta-coded special token positions, and scaled numeric values via `code_int_series` with `prior.series_predictors` (`McolLinear` cross-channel prediction over previously coded equal-length `SampledData.data` series).
 
 ### 4.1 Dual-Build WASM Export ABI
@@ -219,10 +220,10 @@ Note: Within `sArith`, columnar FHIR encoding applies purely schema-driven, doma
   - `shc2_has_object(hash_hex_ptr, hash_hex_len) -> i32`: `1` if cached, `0` if absent.
   - `shc2_register_alias(alias, hash_hex_ptr, hash_hex_len) -> i32`, `shc2_set_a0_baseline(hash_hex_ptr, hash_hex_len) -> i32`.
   - `shc2_inspect_header(card_ptr, card_len) -> i32`: parses the `SH2` header without needing packs, returning JSON (`magic`, `version`, `frameFlags`, `hashMode`, `hashModeName`, `payloadCodec`, `flags`, `manifestHash`, `manifestPrefix16`, `manifestAlias`, `headerBytes`, `arithLen`, `textLen`, `rawLen`).
-  - `shc2_inspect_manifest(ptr, len) -> i32`: validates `MKV1` (`kind=1`), decompresses Brotli if `encoding=1`, decodes canonical CBOR `ManifestObj`, returning JSON (`id`, `schema`, `dict`, `vocab`, `prior`, `table`, `view`).
+  - `shc2_inspect_manifest(ptr, len) -> i32`: validates `MKV1` (`kind=1`), decompresses Brotli if `encoding=1`, decodes canonical CBOR `ManifestObj`, returning JSON (`id`, `schema`, `dict`, `text_model`, `vocab`, `prior`, `table`, `view`).
   - `shc2_decode(card_ptr, card_len) -> i32`: decodes `SH2` card bytes via cached resolved manifest, returning UTF-8 JSON.
 - **Full Encode+Decode (`--no-default-features --features wasm,encode`, `shc2-merkle-encode.wasm`)**:
-  - All decoder-only exports PLUS `shc2_encode(json_ptr, json_len, manifest_hex_ptr, manifest_hex_len, flags) -> i32` and `shc2_prepare(json_ptr, json_len, policy_ptr, policy_len) -> i32`.
+  - All decoder-only exports PLUS `shc2_encode(json_ptr, json_len, manifest_hex_ptr, manifest_hex_len, flags) -> i32` and `shc2_prepare(json_ptr, json_len, policy_ptr, policy_len) -> i32` (requires zero Brotli encoder!).
 
 ---
 
@@ -297,8 +298,8 @@ All numeric sequences emit residuals into `range.rs` (`IntModel` or tight bounde
 
 ### 6.1 Normative Decoder vs. Informative Encoder Heuristics
 
-- **Normative (required for bit-exact decoding)**: `MKV1` envelope & SHA-256 verification, canonical CBOR decoding, flat `resolve_manifest`, `RangeDecoder`, `BitModel` / `HierKt` / `AdaptiveModel` / `IntModel`, `brotli-decompressor`, `view_reconstruct` + `apply_patch`, and the exact wire sequence of `sArith` / `sText` / `sRaw`.
-- **Informative (encoder-side choices, gated behind `#[cfg(feature = "encode")]`)**: Brotli encoder quality/dictionary trial (`compress_sides`), 1D predictor mode search (`code_int_series`), calendar bitmap vs. delta dry-run, Daily Set vs. column-dict dry-run, 1st-order Markov dry-run, Canonical Order Elision candidate search, `view_strip`, and `structural_diff`. Any conformant encoder may pick simpler or smarter heuristics so long as it emits a valid wire stream.
+- **Normative (required for bit-exact decoding)**: `MKV1` envelope & SHA-256 verification, canonical CBOR decoding, flat `resolve_manifest`, `RangeDecoder`, `BitModel` / `HierKt` / `AdaptiveModel` / `IntModel`, Pass-1-warmed `TextPpm` + `StaticTextModel` (`TM01`), `brotli-decompressor` (for `MKV1` pack objects only), `view_reconstruct` + `apply_patch`, and the exact single-stream `SH2` wire sequence.
+- **Informative (encoder-side choices, gated behind `#[cfg(feature = "encode")]`)**: 1D predictor mode search (`code_int_series`), calendar bitmap vs. delta dry-run, Daily Set vs. column-dict dry-run, 1st-order Markov dry-run, Canonical Order Elision candidate search, `view_strip`, and `structural_diff`. Any conformant encoder may pick simpler or smarter heuristics so long as it emits a valid wire stream.
 
 ---
 
@@ -308,13 +309,13 @@ Anyone can extend `shc2-merkle` to a new clinical domain, national IG, or region
 
 ### 7.1 Permissionless Flat Manifest Composition
 
-A publisher creates only the minimal delta objects needed for their domain, stores them as `MKV1` files, and publishes a new **flat `manifest`** referencing the shared atomic `schema`, `dict`, atomic per-`CodeSystem` `vocab` hashes (plus their delta `vocab`), `prior`, `table`, and `view` hashes directly:
+A publisher creates only the minimal delta objects needed for their domain, stores them as `MKV1` files, and publishes a new **flat `manifest`** referencing the shared atomic `schema`, `text_model`, atomic per-`CodeSystem` `vocab` hashes (plus their delta `vocab`), `prior`, `table`, and `view` hashes directly:
 
 ```json
 {
   "id": "eu-nordic-ips-v1",
   "schema": "<sha256-of-fhir-r4-core-v1>",
-  "dict":   "<sha256-of-spec-dict-2m>",
+  "text_model": "<sha256-of-public-lexicon-text-model-v1>",
   "vocab":  ["<sha256-of-r4-uris>", "<sha256-of-loinc>", "<sha256-of-snomed>", "<sha256-of-tho>", "<sha256-of-ips-local>", "<sha256-of-edqm-and-nordic-atc>"],
   "prior":  ["<sha256-of-ips-prior>", "<sha256-of-eu-eps-prior>"],
   "table":  ["<sha256-of-ips-table>", "<sha256-of-eu-section-tables>"],

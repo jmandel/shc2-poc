@@ -900,16 +900,20 @@ fn build_cgm_view() -> ViewObj {
         },
     ];
 
-    let summary_specs: &[(&str, &str, &str)] = &[
-        ("107931-8", "cgm-summary", CGM_PROF_SUMMARY),
-        ("97507-8", "mean-glucose-mass-per-volume", CGM_PROF_MEAN),
-        ("106793-3", "times-in-ranges", CGM_PROF_TIR),
-        ("97506-0", "gmi", CGM_PROF_GMI),
-        ("104638-2", "cv", CGM_PROF_CV),
-        ("104636-6", "days-of-wear", CGM_PROF_DAYS),
-        ("104637-4", "sensor-active-percentage", CGM_PROF_ACTIVE),
+    let summary_specs: &[(&str, &str, &str, Option<(&str, &str, &str)>)] = &[
+        ("107931-8", "cgm-summary", CGM_PROF_SUMMARY, None),
+        ("97507-8", "mean-glucose-mass-per-volume", CGM_PROF_MEAN, Some(("valueQuantity", "mg/dl", "mg/dL"))),
+        ("106793-3", "times-in-ranges", CGM_PROF_TIR, Some(("component[].valueQuantity", "%", "%"))),
+        ("97506-0", "gmi", CGM_PROF_GMI, Some(("valueQuantity", "%", "%"))),
+        ("104638-2", "cv", CGM_PROF_CV, Some(("valueQuantity", "%", "%"))),
+        ("104636-6", "days-of-wear", CGM_PROF_DAYS, Some(("valueQuantity", "days", "d"))),
+        ("104637-4", "sensor-active-percentage", CGM_PROF_ACTIVE, Some(("valueQuantity", "%", "%"))),
     ];
-    for &(loinc_code, res_id, prof) in summary_specs {
+    for &(loinc_code, res_id, prof, qty_def) in summary_specs {
+        let mut nested_defaults = BTreeMap::new();
+        if let Some((qpath, qunit, qcode)) = qty_def {
+            nested_defaults.insert(qpath.into(), json!({ "unit": qunit, "system": SYS_UCUM, "code": qcode }));
+        }
         closed_rules.push(ResourceRule {
             selector: Selector {
                 resource_type: Some("Observation".into()),
@@ -928,6 +932,7 @@ fn build_cgm_view() -> ViewObj {
                 ("category".into(), lab_cat.clone()),
                 ("subject".into(), json!({ "$ref": "patient" })),
             ]),
+            nested_defaults,
             ..Default::default()
         });
     }
@@ -2433,10 +2438,38 @@ fn build_bp_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     .join("\n")
         + "\n";
 
+    let series_predictors = vec![
+        SeriesPredictorSpec {
+            name: "dia_from_sys_2_3".into(),
+            terms: vec![(-1, 2)],
+            divisor: 3,
+            rounding: "round".into(),
+        },
+        SeriesPredictorSpec {
+            name: "dia_from_sys_5_8".into(),
+            terms: vec![(-1, 5)],
+            divisor: 8,
+            rounding: "round".into(),
+        },
+        SeriesPredictorSpec {
+            name: "dia_from_sys_3_5".into(),
+            terms: vec![(-1, 3)],
+            divisor: 5,
+            rounding: "round".into(),
+        },
+        SeriesPredictorSpec {
+            name: "dia_from_sys_7_10".into(),
+            terms: vec![(-1, 7)],
+            divisor: 10,
+            rounding: "round".into(),
+        },
+    ];
+
     PriorObj {
         id: "bp-smbp-prior-v1".into(),
         enum_weights,
         numeric_hints,
+        series_predictors,
         // Enable calendar-grid timestamp coder for daily AM/PM home BP logs (`:00` seconds + sticky TZ)
         calendar_grid: Some(CalendarGridPrior {
             enabled: true,
@@ -2650,6 +2683,10 @@ fn build_bp_view() -> ViewObj {
                 ),
                 ("subject".into(), json!({ "$ref": "patient" })),
             ]),
+            nested_defaults: BTreeMap::from([(
+                "target[].detailQuantity".into(),
+                json!({ "comparator": "<", "unit": "mmHg", "system": SYS_UCUM, "code": "mm[Hg]" }),
+            )]),
             ..Default::default()
         },
         // ACC/AHA 2017 BP Category Observation

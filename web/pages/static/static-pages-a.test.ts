@@ -75,8 +75,8 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
       lastPos = pos;
     }
 
-    // Minified-JSON denominator for childhood-immunizations-2020 (27x, matching EvidencePage) & offline resilience copy
-    expect(ideaSection).toContain("<b>27×</b> smaller");
+    // Minified-JSON denominator for childhood-immunizations-2020 (21x under universal A0 Merkle) & offline resilience copy
+    expect(ideaSection).toContain("<b>21×</b> smaller");
     expect(html).not.toContain("trade offline speed for full clinical depth");
     expect(html).toContain("offline resilience");
 

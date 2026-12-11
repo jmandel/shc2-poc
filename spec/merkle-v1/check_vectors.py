@@ -169,7 +169,52 @@ def decode_canonical_cbor(buf: bytes) -> Any:
 # §2.1 MKV1 Envelope & §3.3 Front-Coded VocabSystem Validation
 # ---------------------------------------------------------------------------
 
-KIND_NAMES = {1: "manifest", 2: "schema", 3: "vocab", 4: "prior", 5: "table", 6: "view", 7: "dict"}
+KIND_NAMES = {
+    1: "manifest",
+    2: "schema",
+    3: "vocab",
+    4: "prior",
+    5: "table",
+    6: "view",
+    7: "dict",
+    8: "text_model",
+}
+
+
+def verify_text_model_bytes(buf: bytes) -> dict[str, int]:
+    if len(buf) < 4 or buf[:4] != b"TM01":
+        raise ValueError("invalid TextModelObj magic (expected TM01)")
+    pos = 4
+    for _ in range(256):
+        _, pos = read_uvarint(buf, pos)
+    o1_total = 0
+    for _ in range(256):
+        n, pos = read_uvarint(buf, pos)
+        o1_total += n
+    pos += o1_total * 2
+    if pos > len(buf):
+        raise ValueError("truncated TextModelObj o1_pairs")
+    n2, pos = read_uvarint(buf, pos)
+    for _ in range(n2):
+        _, pos = read_uvarint(buf, pos)
+    o2_total = 0
+    for _ in range(n2):
+        n, pos = read_uvarint(buf, pos)
+        o2_total += n
+    pos += o2_total * 2
+    if pos > len(buf):
+        raise ValueError("truncated TextModelObj o2_pairs")
+    n3, pos = read_uvarint(buf, pos)
+    for _ in range(n3):
+        _, pos = read_uvarint(buf, pos)
+    o3_total = 0
+    for _ in range(n3):
+        n, pos = read_uvarint(buf, pos)
+        o3_total += n
+    pos += o3_total * 2
+    if pos != len(buf):
+        raise ValueError(f"TextModelObj length mismatch: parsed {pos} != {len(buf)}")
+    return {"o1_pairs": o1_total, "o2_ctxs": n2, "o3_ctxs": n3}
 
 
 def verify_vocab_system_data(sys_obj: dict[str, Any]) -> int:
@@ -255,6 +300,8 @@ def verify_mkv1_object(expected_sha256: str, raw: bytes) -> tuple[str, Any]:
     kind_name = KIND_NAMES[kind]
     if kind == 7:
         return kind_name, payload
+    if kind == 8:
+        return kind_name, verify_text_model_bytes(payload)
     decoded = decode_canonical_cbor(payload)
     if kind == 1:
         if "inherits" in decoded:
@@ -285,11 +332,16 @@ def resolve_manifest(store: dict[str, tuple[str, Any]], root_hash: str) -> dict[
         "manifest_id": m["id"],
         "schema": m.get("schema"),
         "dict": m.get("dict"),
+        "text_model": m.get("text_model"),
         "vocab": [],
         "prior": [],
         "table": [],
         "view": [],
     }
+    for opt_field in ("schema", "dict", "text_model"):
+        h = resolved[opt_field]
+        if h is not None and h not in store:
+            raise ValueError(f"missing {opt_field} child object {h}")
     for field in ("vocab", "prior", "table", "view"):
         for h in m.get(field, []):
             if h not in store:
@@ -460,63 +512,28 @@ def verify_card_wire(
     if "expected_hash_mode" in expected and hash_mode != expected["expected_hash_mode"]:
         raise ValueError(f"hash_mode mismatch: {hash_mode} != {expected['expected_hash_mode']}")
 
-    arith_len, pos = read_uvarint(wire, pos)
-    s_arith = wire[pos : pos + arith_len]
-    pos += arith_len
-    text_len, pos = read_uvarint(wire, pos)
-    comp_text = wire[pos : pos + text_len]
-    pos += text_len
-    raw_len, pos = read_uvarint(wire, pos)
-    comp_raw = wire[pos : pos + raw_len]
-    pos += raw_len
-    if pos != len(wire):
-        raise ValueError(f"trailing bytes after SH2 substreams: {len(wire) - pos}")
+    if payload_codec not in (0, 1):
+        raise ValueError(f"unexpected single-stream SH2 payload_codec {payload_codec} (expected 0 or 1)")
 
-    # Resolve flat manifest + build preset dict (`DictObj || prior.text_dict_chunks`)
+    # Single unified range-coded stream immediately follows the SH2 header (ZERO Brotli on cards!)
+    stream = wire[pos:]
+    if len(stream) < 4:
+        raise ValueError("SH2 range-coded stream too short (< 4 flush bytes)")
+
+    # Resolve flat manifest (verifies schema, text_model, vocab, prior, table, view references)
     resolved = resolve_manifest(store, manifest_hash)
-    preset_dict = bytearray()
-    if resolved["dict"] is not None:
-        _, dict_bytes = store[resolved["dict"]]
-        preset_dict.extend(dict_bytes)
-    if has_prior:
-        for ph in resolved["prior"]:
-            _, pobj = store[ph]
-            for chunk in pobj.get("text_dict_chunks", []):
-                preset_dict.extend(chunk.encode("utf-8"))
+    if payload_codec == 1 and resolved["text_model"] is None:
+        raise ValueError("payload_codec=1 requires manifest.text_model (MKV1 kind=8)")
 
-    if payload_codec == 0:
-        raw_text, raw_cbor = comp_text, comp_raw
-    elif payload_codec == 1:
-        raw_text = brotli_decompress(comp_text)
-        raw_cbor = brotli_decompress(comp_raw)
-    elif payload_codec == 2:
-        raw_text = brotli_decompress(comp_text, bytes(preset_dict))
-        raw_cbor = brotli_decompress(comp_raw, bytes(preset_dict))
-    else:
-        raise ValueError(f"unexpected payload_codec {payload_codec} in golden vector")
-
-    text_pool = unpack_text_pool(raw_text)
-    raw_items = decode_canonical_cbor(raw_cbor) if raw_cbor else []
-    if raw_cbor and not isinstance(raw_items, list):
-        raise ValueError("sRaw root must be a CBOR array")
-
-    # Verify leading RangeDecoder bytes are well-formed (at least 4 flush bytes)
-    if len(s_arith) < 4:
-        raise ValueError("sArith too short (< 4 flush bytes)")
-    _dec = RangeDecoder(s_arith)
-
-    if "expected_text_pool_count" in expected:
-        assert len(text_pool) == expected["expected_text_pool_count"], (
-            f"sText count {len(text_pool)} != {expected['expected_text_pool_count']}"
-        )
-    if "expected_text_contains" in expected:
-        for needle in expected["expected_text_contains"]:
-            assert needle in text_pool, f"expected {needle!r} in sText pool {text_pool!r}"
+    # Verify leading RangeDecoder bytes are well-formed (and read leading has_ctrl + is_env bits)
+    dec = RangeDecoder(stream)
+    has_ctrl = dec.dec_bit(65000)
+    is_env = dec.dec_bit(16000)
 
     print(
         f"  [PASS] card `{expected['name']}`: {len(wire)} B "
         f"(hash_mode={hash_mode}, codec={payload_codec}, flags=v{int(has_view)}t{int(has_table)}p{int(has_prior)}z{int(has_vocab_zipf)}, "
-        f"sArith={arith_len} B, sText={text_len} B [{len(text_pool)} strs], sRaw={raw_len} B, "
+        f"hdr={pos} B, stream={len(stream)} B, has_ctrl={has_ctrl}, is_env={is_env}, "
         f"manifest={resolved['manifest_id']})"
     )
 

@@ -196,29 +196,10 @@ const utf8Enc = new TextEncoder();
 const utf8Dec = new TextDecoder("utf-8", { fatal: true });
 const utf8DecLoose = new TextDecoder("utf-8");
 
-function readUvarint(bytes: Uint8Array, offset: number): { value: number; next: number } {
-  let value = 0;
-  let shift = 0;
-  let pos = offset;
-  while (pos < bytes.length) {
-    const b = bytes[pos++]!;
-    value += (b & 0x7f) * 2 ** shift;
-    if ((b & 0x80) === 0) {
-      if (!Number.isSafeInteger(value)) {
-        throw new Error("SH2 varint exceeds safe integer range");
-      }
-      return { value, next: pos };
-    }
-    shift += 7;
-    if (shift >= 56) throw new Error("SH2 varint too large");
-  }
-  throw new Error("Truncated SH2 varint");
-}
-
 /** Returns `true` when `bytes` begins with the 3-byte `SH2` Merkle v1 card magic. */
 export function isMerkleCardBytes(bytes: Uint8Array): boolean {
   return (
-    bytes.length >= 5 &&
+    bytes.length >= 9 &&
     bytes[0] === SH2_CARD_MAGIC[0] &&
     bytes[1] === SH2_CARD_MAGIC[1] &&
     bytes[2] === SH2_CARD_MAGIC[2]
@@ -226,16 +207,19 @@ export function isMerkleCardBytes(bytes: Uint8Array): boolean {
 }
 
 /**
- * Pure-TS synchronous parser for the `SH2` Merkle v1 card framing header (`SPEC.md` §4).
+ * Pure-TS synchronous parser for the `SH2` Merkle v1 single-stream card header (`SPEC.md` §4).
  * Lets hosts inspect manifest hash / mode / flags immediately without waiting for WASM or packs.
  */
 export function parseMerkleCardHeader(cardBytes: Uint8Array): MerkleCardHeader {
   if (!isMerkleCardBytes(cardBytes)) {
-    throw new Error("Invalid SH2 Merkle card: missing 'SH2' magic");
+    throw new Error("Invalid SH2 Merkle card: missing 'SH2' magic or truncated card");
   }
   const frameFlags = cardBytes[3]!;
   const hashMode = (frameFlags & 0x03) as MerkleHashMode;
   const payloadCodec = (frameFlags >> 2) & 0x03;
+  if (payloadCodec > 1) {
+    throw new Error(`Unsupported SH2 payload_codec: ${payloadCodec}`);
+  }
   const flags: MerkleCardHeaderFlags = {
     useView: (frameFlags & 0x10) !== 0,
     useTable: (frameFlags & 0x20) !== 0,
@@ -251,7 +235,9 @@ export function parseMerkleCardHeader(cardBytes: Uint8Array): MerkleCardHeader {
 
   if (hashMode === 0) {
     hashModeName = "none0";
-    if (cardBytes.length < pos + 1) throw new Error("Truncated SH2 none0 header");
+    if (cardBytes.length < pos + 1 || cardBytes[pos] !== 0) {
+      throw new Error("Invalid or truncated SH2 none0 header");
+    }
     pos += 1;
   } else if (hashMode === 1) {
     hashModeName = "alias1";
@@ -270,27 +256,9 @@ export function parseMerkleCardHeader(cardBytes: Uint8Array): MerkleCardHeader {
   }
 
   const headerBytes = pos;
-  const a = readUvarint(cardBytes, pos);
-  const arithLen = a.value;
-  pos = a.next;
-  if (pos + arithLen > cardBytes.length) {
-    throw new Error("Truncated SH2 sArith section");
-  }
-  pos += arithLen;
-
-  const t = readUvarint(cardBytes, pos);
-  const textLen = t.value;
-  pos = t.next;
-  if (pos + textLen > cardBytes.length) {
-    throw new Error("Truncated SH2 sText section");
-  }
-  pos += textLen;
-
-  const r = readUvarint(cardBytes, pos);
-  const rawLen = r.value;
-  pos = r.next;
-  if (pos + rawLen > cardBytes.length) {
-    throw new Error("Truncated SH2 sRaw section");
+  const arithLen = cardBytes.length - headerBytes;
+  if (arithLen < 4) {
+    throw new Error("Truncated SH2 range-coded stream (< 4 flush bytes)");
   }
 
   return {
@@ -306,8 +274,8 @@ export function parseMerkleCardHeader(cardBytes: Uint8Array): MerkleCardHeader {
     manifestAlias,
     headerBytes,
     arithLen,
-    textLen,
-    rawLen,
+    textLen: 0,
+    rawLen: 0,
   };
 }
 

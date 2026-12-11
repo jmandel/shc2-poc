@@ -5,15 +5,17 @@ use crate::cbor::{cbor_to_json, decode_canonical, decode_cbor, CborVal};
 #[cfg(feature = "encode")]
 use crate::cbor::{encode_canonical, json_to_cbor, to_cbor_bytes};
 use crate::schema::{CompiledSchema, SchemaObj};
+use crate::text_ppm::StaticTextModel;
 use crate::view::{ViewObj, ViewProfile};
 #[cfg(feature = "encode")]
 use crate::vocab::encode_ordinal_list;
 use crate::vocab::{decode_ordinal_list, CompiledVocab, VocabObj};
 use crate::{Error, Result};
-#[cfg(feature = "encode")]
+#[cfg(feature = "brotli-enc")]
 use brotli::enc::{BrotliAlloc, BrotliCompressCustomIoCustomDict, BrotliEncoderParams};
-#[cfg(feature = "encode")]
+#[cfg(feature = "brotli-enc")]
 use brotli::{CustomRead, CustomWrite};
+#[cfg(feature = "brotli-dec")]
 use brotli_decompressor::{Allocator, BrotliDecompressStream, BrotliResult, BrotliState, SliceWrapper, SliceWrapperMut};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -31,13 +33,14 @@ pub type Sha256Hash = [u8; 32];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
-pub enum ObjectKind { Manifest = 1, Schema = 2, Vocab = 3, Prior = 4, Table = 5, View = 6, Dict = 7 }
+pub enum ObjectKind { Manifest = 1, Schema = 2, Vocab = 3, Prior = 4, Table = 5, View = 6, Dict = 7, TextModel = 8 }
 
 impl ObjectKind {
     pub fn from_u8(b: u8) -> Result<Self> {
         match b {
             1 => Ok(Self::Manifest), 2 => Ok(Self::Schema), 3 => Ok(Self::Vocab),
             4 => Ok(Self::Prior), 5 => Ok(Self::Table), 6 => Ok(Self::View), 7 => Ok(Self::Dict),
+            8 => Ok(Self::TextModel),
             _ => Err(Error::Format(format!("unknown MKV1 kind {b}"))),
         }
     }
@@ -52,6 +55,7 @@ pub struct ManifestObj {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub schema: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub dict: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub text_model: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub vocab: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub prior: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub table: Vec<String>,
@@ -196,7 +200,7 @@ pub struct ResolvedManifest {
     pub tables: BTreeMap<String, BTreeMap<String, Value>>,
     pub table_rules: Vec<TableRule>,
     pub view_profiles: Vec<ViewProfile>,
-    pub base_dict: Vec<u8>,
+    pub text_model: Option<std::sync::Arc<StaticTextModel>>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -293,6 +297,8 @@ impl MerkleStore {
     pub fn put_view(&mut self, obj: &ViewObj) -> Result<Sha256Hash> { self.put_env(ObjectKind::View, &encode_canonical(obj)?) }
     #[cfg(feature = "encode")]
     pub fn put_dict(&mut self, bytes: &[u8]) -> Result<Sha256Hash> { self.put_env(ObjectKind::Dict, bytes) }
+    #[cfg(feature = "encode")]
+    pub fn put_text_model(&mut self, tm: &StaticTextModel) -> Result<Sha256Hash> { self.put_env(ObjectKind::TextModel, &tm.to_bytes()) }
 
     pub fn get_manifest(&mut self, h: &Sha256Hash) -> Result<ManifestObj> { decode_canonical(&self.get_env(h, ObjectKind::Manifest)?) }
     pub fn get_schema(&mut self, h: &Sha256Hash) -> Result<SchemaObj> { decode_canonical(&self.get_env(h, ObjectKind::Schema)?) }
@@ -301,11 +307,17 @@ impl MerkleStore {
     pub fn get_table(&mut self, h: &Sha256Hash) -> Result<TableObj> { decode_canonical(&self.get_env(h, ObjectKind::Table)?) }
     pub fn get_view(&mut self, h: &Sha256Hash) -> Result<ViewObj> { decode_canonical(&self.get_env(h, ObjectKind::View)?) }
     pub fn get_dict(&mut self, h: &Sha256Hash) -> Result<Vec<u8>> { self.get_env(h, ObjectKind::Dict) }
+    pub fn get_text_model(&mut self, h: &Sha256Hash) -> Result<StaticTextModel> { StaticTextModel::from_bytes(&self.get_env(h, ObjectKind::TextModel)?) }
 
     #[cfg(feature = "encode")]
     fn put_env(&mut self, kind: ObjectKind, payload: &[u8]) -> Result<Sha256Hash> {
-        let comp = brotli_compress(payload, &[], if payload.len() <= 256 * 1024 { 9 } else { 5 })?;
-        let (flag, body) = if comp.len() < payload.len() { (ENCODING_BROTLI, comp) } else { (ENCODING_RAW, payload.to_vec()) };
+        #[cfg(feature = "brotli-enc")]
+        let (flag, body) = {
+            let comp = brotli_compress(payload, &[], if payload.len() <= 256 * 1024 { 9 } else { 5 })?;
+            if comp.len() < payload.len() { (ENCODING_BROTLI, comp) } else { (ENCODING_RAW, payload.to_vec()) }
+        };
+        #[cfg(not(feature = "brotli-enc"))]
+        let (flag, body) = (ENCODING_RAW, payload.to_vec());
         let mut raw = Vec::with_capacity(MKV1_HEADER_LEN + body.len());
         raw.extend_from_slice(MKV1_MAGIC);
         raw.extend_from_slice(&[MKV1_VERSION, kind as u8, flag]);
@@ -329,7 +341,7 @@ impl MerkleStore {
     pub fn resolve_manifest(&mut self, root_hash: Sha256Hash) -> Result<ResolvedManifest> {
         let m = self.get_manifest(&root_hash)?;
         let schema_h = match &m.schema { Some(s) => Some(hex_decode_hash(s)?), None => None };
-        let dict_h = match &m.dict { Some(d) => Some(hex_decode_hash(d)?), None => None };
+        let tm_h = match &m.text_model { Some(t) => Some(hex_decode_hash(t)?), None => None };
         let mut vocab_seen = BTreeSet::new();
         let mut vocab_h = Vec::with_capacity(m.vocab.len());
         for v in &m.vocab { let h = hex_decode_hash(v)?; if vocab_seen.insert(h) { vocab_h.push(h); } }
@@ -356,8 +368,8 @@ impl MerkleStore {
             }
         }
         let view_profiles = pord.into_iter().filter_map(|id| pmap.remove(&id)).collect();
-        let base_dict = match dict_h { Some(h) => self.get_dict(&h)?, None => Vec::new() };
-        Ok(ResolvedManifest { root_hash, manifest_id: m.id, schema, vocab, prior, tables, table_rules, view_profiles, base_dict })
+        let text_model = match tm_h { Some(h) => Some(std::sync::Arc::new(self.get_text_model(&h)?)), None => None };
+        Ok(ResolvedManifest { root_hash, manifest_id: m.id, schema, vocab, prior, tables, table_rules, view_profiles, text_model })
     }
 }
 
@@ -423,21 +435,27 @@ pub fn hex_decode_hash(s: &str) -> Result<Sha256Hash> {
     Ok(out)
 }
 
+#[cfg(feature = "brotli-dec")]
 #[derive(Clone, Default)] struct VecAlloc;
+#[cfg(feature = "brotli-dec")]
 struct VecMem<T>(Vec<T>);
+#[cfg(feature = "brotli-dec")]
 impl<T> Default for VecMem<T> { fn default() -> Self { Self(Vec::new()) } }
+#[cfg(feature = "brotli-dec")]
 impl<T> SliceWrapper<T> for VecMem<T> { fn slice(&self) -> &[T] { &self.0 } }
+#[cfg(feature = "brotli-dec")]
 impl<T> SliceWrapperMut<T> for VecMem<T> { fn slice_mut(&mut self) -> &mut [T] { &mut self.0 } }
+#[cfg(feature = "brotli-dec")]
 impl<T: Default + Clone> Allocator<T> for VecAlloc {
     type AllocatedMemory = VecMem<T>;
     fn alloc_cell(&mut self, len: usize) -> VecMem<T> { VecMem(vec![T::default(); len]) }
     fn free_cell(&mut self, mut d: VecMem<T>) { d.0.clear(); }
 }
-#[cfg(feature = "encode")]
+#[cfg(feature = "brotli-enc")]
 impl BrotliAlloc for VecAlloc {}
-#[cfg(feature = "encode")]
+#[cfg(feature = "brotli-enc")]
 struct SliceR<'a>(&'a [u8], usize);
-#[cfg(feature = "encode")]
+#[cfg(feature = "brotli-enc")]
 impl<'a> CustomRead<Error> for SliceR<'a> {
     fn read(&mut self, buf: &mut [u8]) -> std::result::Result<usize, Error> {
         let n = (self.0.len() - self.1).min(buf.len());
@@ -446,20 +464,21 @@ impl<'a> CustomRead<Error> for SliceR<'a> {
         Ok(n)
     }
 }
-#[cfg(feature = "encode")]
+#[cfg(feature = "brotli-enc")]
 struct VecW(Vec<u8>);
-#[cfg(feature = "encode")]
+#[cfg(feature = "brotli-enc")]
 impl CustomWrite<Error> for VecW {
     fn write(&mut self, buf: &[u8]) -> std::result::Result<usize, Error> { self.0.extend_from_slice(buf); Ok(buf.len()) }
     fn flush(&mut self) -> std::result::Result<(), Error> { Ok(()) }
 }
 
+#[cfg(feature = "brotli-dec")]
 fn cap_dict(dict: &[u8]) -> &[u8] {
     let lim = (1 << 21) - 16;
     if dict.len() > lim { &dict[dict.len() - lim..] } else { dict }
 }
 
-#[cfg(feature = "encode")]
+#[cfg(feature = "brotli-enc")]
 pub fn brotli_compress(raw: &[u8], dict: &[u8], quality: i32) -> Result<Vec<u8>> {
     let mut params = BrotliEncoderParams::default();
     params.quality = quality.clamp(1, 11);
@@ -470,6 +489,7 @@ pub fn brotli_compress(raw: &[u8], dict: &[u8], quality: i32) -> Result<Vec<u8>>
     Ok(w.0)
 }
 
+#[cfg(feature = "brotli-dec")]
 pub fn brotli_decompress(compressed: &[u8], dict: &[u8]) -> Result<Vec<u8>> {
     let mut state = BrotliState::new_with_custom_dictionary(VecAlloc, VecAlloc, VecAlloc, VecMem(cap_dict(dict).to_vec()));
     let (mut out, mut in_off, mut avail_in, mut tmp, mut total) = (Vec::new(), 0, compressed.len(), [0u8; 8192], 0);
@@ -483,4 +503,9 @@ pub fn brotli_decompress(compressed: &[u8], dict: &[u8]) -> Result<Vec<u8>> {
             _ => return Err(Error::Format("corrupt/truncated brotli stream".into())),
         }
     }
+}
+
+#[cfg(not(feature = "brotli-dec"))]
+pub fn brotli_decompress(_compressed: &[u8], _dict: &[u8]) -> Result<Vec<u8>> {
+    Err(Error::Format("brotli decoder disabled in this build".into()))
 }

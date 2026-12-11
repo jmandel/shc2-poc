@@ -624,7 +624,7 @@ pub fn view_strip(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<Strin
         res.bundle_default_diffs = strip_bundle_defaults(&mut working, &profile.bundle_defaults);
     }
 
-    // 6. Resource Rules (per-field exact-match bitmask)
+    // 6. Resource Rules (per-field exact-match bitmask, incl. pure-static slice_defaults & nested_defaults)
     let has_meta_or_id = profile.resource_rules.iter().any(|r| r.default_meta_profile.is_some() || r.default_id_pattern.is_some());
     let cur_len = working.get("entry").and_then(Value::as_array).map_or(0, Vec::len);
     if !profile.resource_rules.is_empty() && (cur_len <= 64 || has_meta_or_id) {
@@ -638,12 +638,30 @@ pub fn view_strip(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<Strin
                     for rule in &profile.resource_rules {
                         if matches_selector(r, &rule.selector) {
                             let pred = build_rule_defaults(rule, ei, &orig_entries, &role_refs, tables);
+                            let mut bit_idx = 0usize;
                             if let (Some(rm), Some(pm)) = (r.as_object_mut(), pred.as_object()) {
                                 for (fi, (k, pv)) in pm.iter().enumerate() {
                                     if fi < 32 && rm.get(k).is_some_and(|av| canon_eq(av, pv)) {
                                         rm.remove(k);
                                         mask |= 1u32 << fi;
                                     }
+                                }
+                                bit_idx = pm.len();
+                            }
+                            let orig_res = orig_entries.get(ei).and_then(|x| x.get("resource")).unwrap_or(&Value::Null);
+                            for (tpath, spec_val) in rule.slice_defaults.iter().chain(rule.nested_defaults.iter()) {
+                                let Some(spec_m) = spec_val.as_object() else { continue; };
+                                for (sub_k, sub_spec) in spec_m {
+                                    if bit_idx >= 32 { break; }
+                                    if let Some(pv) = resolve_default_spec(sub_spec, orig_res, ei, &orig_entries, &role_refs, tables) {
+                                        let mut targets = Vec::new();
+                                        collect_target_objs_mut(r, tpath, &mut targets);
+                                        if !targets.is_empty() && targets.iter().all(|tm| tm.get(sub_k).is_some_and(|av| canon_eq(av, &pv))) {
+                                            for tm in targets { tm.remove(sub_k); }
+                                            mask |= 1u32 << bit_idx;
+                                        }
+                                    }
+                                    bit_idx += 1;
                                 }
                             }
                             break;
@@ -677,9 +695,26 @@ pub fn view_reconstruct(strip: &ViewStripResult, profiles: &[ViewProfile], table
                     for rule in &profile.resource_rules {
                         if matches_selector(r, &rule.selector) {
                             let pred = build_rule_defaults(rule, ei, &snap, &role_refs, tables);
+                            let mut bit_idx = 0usize;
                             if let (Some(rm), Some(pm)) = (r.as_object_mut(), pred.as_object()) {
                                 for (fi, (k, pv)) in pm.iter().enumerate() {
                                     if fi < 32 && (mask & (1u32 << fi)) != 0 { rm.insert(k.clone(), pv.clone()); }
+                                }
+                                bit_idx = pm.len();
+                            }
+                            let snap_res = snap.get(ei).and_then(|x| x.get("resource")).unwrap_or(&Value::Null);
+                            for (tpath, spec_val) in rule.slice_defaults.iter().chain(rule.nested_defaults.iter()) {
+                                let Some(spec_m) = spec_val.as_object() else { continue; };
+                                for (sub_k, sub_spec) in spec_m {
+                                    if bit_idx >= 32 { break; }
+                                    if (mask & (1u32 << bit_idx)) != 0 {
+                                        if let Some(pv) = resolve_default_spec(sub_spec, snap_res, ei, &snap, &role_refs, tables) {
+                                            let mut targets = Vec::new();
+                                            collect_target_objs_mut(r, tpath, &mut targets);
+                                            for tm in targets { tm.insert(sub_k.clone(), pv.clone()); }
+                                        }
+                                    }
+                                    bit_idx += 1;
                                 }
                             }
                             break;
@@ -869,7 +904,31 @@ fn build_rule_defaults(rule: &ResourceRule, ei: usize, entries: &[Value], roles:
     Value::Object(out)
 }
 
+fn collect_target_objs_mut<'a>(cur: &'a mut Value, path: &str, out: &mut Vec<&'a mut Map<String, Value>>) {
+    if path.is_empty() {
+        if let Some(m) = cur.as_object_mut() { out.push(m); }
+        return;
+    }
+    let (head, rest) = match path.split_once('.') { Some((h, r)) => (h, r), None => (path, "") };
+    if let Some(arr_key) = head.strip_suffix("[]") {
+        if let Some(Value::Array(arr)) = cur.as_object_mut().and_then(|m| m.get_mut(arr_key)) {
+            for item in arr { collect_target_objs_mut(item, rest, out); }
+        }
+    } else if let Ok(idx) = head.parse::<usize>() {
+        if let Some(item) = cur.as_array_mut().and_then(|a| a.get_mut(idx)) {
+            collect_target_objs_mut(item, rest, out);
+        }
+    } else if let Some(child) = cur.as_object_mut().and_then(|m| m.get_mut(head)) {
+        collect_target_objs_mut(child, rest, out);
+    }
+}
+
 fn resolve_default_spec(spec: &Value, res: &Value, ei: usize, entries: &[Value], roles: &BTreeMap<String, Value>, tables: &BTreeMap<String, BTreeMap<String, Value>>) -> Option<Value> {
+    if let Some(arr) = spec.as_array() {
+        let mut out = Vec::with_capacity(arr.len());
+        for it in arr { out.push(resolve_default_spec(it, res, ei, entries, roles, tables)?); }
+        return Some(Value::Array(out));
+    }
     if let Some(m) = spec.as_object() {
         if m.len() == 1 {
             if let Some(r) = m.get("$ref").and_then(Value::as_str) { return roles.get(r).cloned(); }
