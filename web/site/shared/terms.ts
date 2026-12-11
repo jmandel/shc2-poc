@@ -71,7 +71,6 @@ export const RETIRED: { pattern: RegExp; use: string }[] = [
   { pattern: /Fit a FHIR Bundle to a QR code/i, use: "(removed)" },
   { pattern: /Domain model/i, use: TERMS.modelDesign },
   { pattern: /Layer[- ]?0/i, use: "bleeding yes/no" },
-  { pattern: /\bV(?:[1-9]|[1-3]\d|40)\b/, use: "Version N" },
   { pattern: /(?<!Version )\b(?:[1-9]|[1-3]\d|40)-[LMQH]\b/, use: "Version N-L" },
 ];
 

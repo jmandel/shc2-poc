@@ -109,11 +109,31 @@
   min-width: 0;
   flex: 1 1 auto;
 }
+.hero-carousel-heading {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .hero-carousel-title-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0.45rem;
+}
+.hero-slides-stack {
+  display: grid;
+}
+.hero-slide {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  transition: opacity 140ms ease;
+}
+.hero-slide.is-inactive {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 .hero-carousel-nav {
   display: inline-flex;
@@ -154,7 +174,6 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.hero-slide[hidden] { display: none; }
 .hero-carousel-foot {
   display: flex;
   align-items: center;

@@ -593,14 +593,18 @@ export function ScaleLegendBar({ scale }: { scale: SharedScale }) {
         </span>
       </div>
       <div className="scale-legend-row">
-        <span className="zone-chip zone-screen">Screen ≤{fmtSize(scale.screenCap)}</span>
+        <span className="zone-chip zone-screen" title={`Phone screen comfortable scan (≤${fmtSize(scale.screenCap)})`}>
+          Phone Screen ≤V25
+        </span>
         <span
           className="zone-chip zone-paper"
-          title="Practical upper guideline for contemporary phone displays and cameras (~Version 33-L)"
+          title={`Practical upper guideline for contemporary phone displays and cameras (≤${fmtSize(scale.denseCap)})`}
         >
-          Dense Phone ≤{fmtSize(scale.denseCap)}
+          Dense Phone ≤V33
         </span>
-        <span className="zone-chip zone-qrmax">QR Max {fmtSize(scale.qrMaxCap)}</span>
+        <span className="zone-chip zone-qrmax" title={`QR Version 40-L maximum (${fmtSize(scale.qrMaxCap)})`}>
+          QR Max V40
+        </span>
       </div>
     </div>
   );
@@ -614,7 +618,7 @@ function ShowcaseTileCard({ tile: t, scale }: { tile: ShowcaseTile; scale: Share
   const spanWidth = Math.max(0.5, Math.abs(fhirPct - cardPct));
   const zone = qrZoneFor(t.cardBytes, scale);
 
-  const chipText = t.qrL != null ? `${zone.label} · ${qrVersionText(t.qrL, "L")}` : ".shc2 / URL";
+  const chipText = t.qrL != null ? `${zone.label} · V${t.qrL}` : ".shc2 / URL";
 
   return (
     <article className={`qr-tile${t.addressing === "universal" ? " is-universal" : ""}`}>
@@ -632,8 +636,8 @@ function ShowcaseTileCard({ tile: t, scale }: { tile: ShowcaseTile; scale: Share
           <b>{num.format(t.ratio)}×</b> smaller
         </span>
         <span className="qr-ver-group">
-          <span className="mono metric-flow">
-            {fmtSize(t.fhirBytes)} → <b>{num.format(t.cardBytes)} B</b>
+          <span className="mono metric-flow" title={`${num.format(t.cardBytes)} B compressed card`}>
+            {fmtSize(t.fhirBytes)} → <b>{t.qrL != null ? `V${t.qrL} QR` : fmtSize(t.cardBytes)}</b>
           </span>
           <span className={`zone-chip ${zone.cls}`}>{chipText}</span>
         </span>
@@ -693,9 +697,9 @@ function ShowcaseTileCard({ tile: t, scale }: { tile: ShowcaseTile; scale: Share
           />
         </div>
         <div className="comp-axis">
-          <span className="ax-lo">100 B</span>
+          <span className="ax-lo">V5</span>
           <span className="ax-qr" style={{ left: `${scale.qrMaxPct.toFixed(2)}%` }}>
-            QR max
+            V40 max
           </span>
           <span className="ax-hi">3 MB</span>
         </div>
@@ -1062,7 +1066,13 @@ export async function homePage(opts?: {
     var idx=0;
     function show(n){
       idx=(n+slides.length)%slides.length;
-      for(var i=0;i<slides.length;i++){slides[i].hidden=(i!==idx);}
+      for(var i=0;i<slides.length;i++){
+        var active=(i===idx);
+        slides[i].classList.toggle('is-inactive',!active);
+        slides[i].setAttribute('aria-hidden',active?'false':'true');
+        var a=slides[i].querySelector('a');
+        if(a)a.tabIndex=active?0:-1;
+      }
       for(var j=0;j<dots.length;j++){dots[j].setAttribute('aria-selected',j===idx?'true':'false');}
       if(countEl)countEl.textContent=(idx+1)+' / '+slides.length;
       if(openEl){var href=slides[idx].getAttribute('data-view-href');if(href)openEl.setAttribute('href',href);}
@@ -1112,60 +1122,63 @@ export async function homePage(opts?: {
             </p>
           </div>
           <div className="hero-panel" data-hero-carousel="" tabIndex={0} aria-label="Live scannable card showcase">
-            {heroSlides.map((slide, idx) => (
-              <div
-                key={slide.id}
-                className="hero-slide"
-                data-hero-slide=""
-                data-view-href={slide.viewHref}
-                hidden={idx !== 0}
-              >
-                <div className="hero-panel-head">
-                  <div className="hero-carousel-title">
-                    <span>Live Scannable Card · {slide.label}</span>
-                    <div className="hero-carousel-title-row">
-                      <span className="ready-pill">
-                        <i className="ready-dot" aria-hidden="true" />
-                        Phone-Screen Ready · {qrVersionText(slide.qr.version, slide.qr.ecLevel)}
-                      </span>
+            <div className="hero-slides-stack">
+              {heroSlides.map((slide, idx) => (
+                <div
+                  key={slide.id}
+                  className={`hero-slide${idx !== 0 ? " is-inactive" : ""}`}
+                  data-hero-slide=""
+                  data-view-href={slide.viewHref}
+                  aria-hidden={idx !== 0 ? "true" : "false"}
+                >
+                  <div className="hero-panel-head">
+                    <div className="hero-carousel-title">
+                      <span className="hero-carousel-heading">Live Scannable Card · {slide.label}</span>
+                      <div className="hero-carousel-title-row">
+                        <span className="ready-pill">
+                          <i className="ready-dot" aria-hidden="true" />
+                          {slide.qr.version <= 25 ? "Phone-Screen Ready" : "Dense Phone QR"} · V{slide.qr.version}
+                        </span>
+                      </div>
                     </div>
                   </div>
+                  <figure className="hero-qr qr-pedestal">
+                    <div className="qr qr-pedestal-card">
+                      <a
+                        className="qr-link"
+                        href={slide.viewHref}
+                        tabIndex={idx === 0 ? 0 : -1}
+                        aria-label={`Open ${slide.label} sample card in Viewer`}
+                      >
+                        <QrSvg qr={slide.qr} border={4} ariaHidden />
+                      </a>
+                    </div>
+                  </figure>
+                  <ol className="hero-xform" aria-label="Card transformation stages">
+                    <li>
+                      <span title={`${num.format(slide.cardBytes)} B compressed card`}>
+                        <b>V{slide.qr.version} QR</b>
+                      </span>
+                    </li>
+                    <li>
+                      <span className="xf-arr" aria-hidden="true">
+                        →
+                      </span>
+                      <span>FHIR Codec{slide.msLabel}</span>
+                    </li>
+                    <li>
+                      <span className="xf-arr" aria-hidden="true">
+                        →
+                      </span>
+                      <span>
+                        <b>{fmtSize(slide.bundleBytes)}</b> FHIR R4 · {num.format(slide.entries)} resources ·{" "}
+                        <b>{num.format(slide.ratio)}×</b>
+                      </span>
+                    </li>
+                  </ol>
                 </div>
-                <figure className="hero-qr qr-pedestal">
-                  <div className="qr qr-pedestal-card">
-                    <a
-                      className="qr-link"
-                      href={slide.viewHref}
-                      aria-label={`Open ${slide.label} sample card in Viewer`}
-                    >
-                      <QrSvg qr={slide.qr} border={4} ariaHidden />
-                    </a>
-                  </div>
-                </figure>
-                <ol className="hero-xform" aria-label="Card transformation stages">
-                  <li>
-                    <span>
-                      <b>{num.format(slide.cardBytes)} B</b> QR Card
-                    </span>
-                  </li>
-                  <li>
-                    <span className="xf-arr" aria-hidden="true">
-                      →
-                    </span>
-                    <span>FHIR Codec{slide.msLabel}</span>
-                  </li>
-                  <li>
-                    <span className="xf-arr" aria-hidden="true">
-                      →
-                    </span>
-                    <span>
-                      <b>{fmtSize(slide.bundleBytes)}</b> FHIR R4 · {num.format(slide.entries)} resources ·{" "}
-                      <b>{num.format(slide.ratio)}×</b>
-                    </span>
-                  </li>
-                </ol>
-              </div>
-            ))}
+              ))}
+            </div>
             <div className="hero-carousel-foot">
               <div className="hero-carousel-nav">
                 <button
