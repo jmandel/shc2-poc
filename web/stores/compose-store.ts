@@ -391,7 +391,7 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
             budgetMode: "manual",
             budgetManualStepIds: [...selected],
           });
-          scheduleRecompute(() => get().applyBudgetAndRecompute(), 0);
+          scheduleRecompute(() => get().applyBudgetAndRecompute(), 40);
         }
       },
 
@@ -543,13 +543,20 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
           if (!analysis || bSeq !== budgetSeq) return;
 
           if (analysis.appliedSteps.length > 0) {
-            set((s) => ({
-              budgetResult: analysis,
-              budgetBusy: false,
-              jsonText: JSON.stringify(analysis.active.model, null, 2),
-              jsonDirty: true,
-              budgetStepsOpen: s.budgetMode === "auto" ? true : s.budgetStepsOpen,
-            }));
+            set((s) => {
+              const compact = JSON.stringify(analysis.active.model);
+              const nextJson =
+                !s.jsonOpen && compact.length > 40_000
+                  ? compact
+                  : JSON.stringify(analysis.active.model, null, 2);
+              return {
+                budgetResult: analysis,
+                budgetBusy: false,
+                jsonText: nextJson,
+                jsonDirty: true,
+                budgetStepsOpen: s.budgetMode === "auto" ? true : s.budgetStepsOpen,
+              };
+            });
           } else {
             set((s) => ({
               budgetResult: analysis,

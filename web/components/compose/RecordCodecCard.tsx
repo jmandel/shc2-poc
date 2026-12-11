@@ -439,7 +439,7 @@ export function RecordCodecCard() {
 
       {!isShlOnlyPreset && (
         <div id="editor-controls" className="editor-controls">
-          {state.codecBusy && (
+          {state.codecBusy && !state.budgetBusy && (
             <div className="codec-busy-note" id="codec-busy-note" role="status">
               {state.codecBusy}
             </div>

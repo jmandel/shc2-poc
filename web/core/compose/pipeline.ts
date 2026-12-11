@@ -19,6 +19,7 @@ import {
   type ThinningReport,
 } from "../../../src/prepare.ts";
 import { MerkleObjectFetcher } from "../../../src/merkle-store.ts";
+import type { EncodedMerkleCardResult } from "../../../src/merkle-wasm.ts";
 import {
   encodeMerkleCardInWorker,
   prepareBundleInWorker,
@@ -566,6 +567,39 @@ export function loadEs384Signer(): Promise<{ privateKey: CryptoKey; kidPrefix: U
   })());
 }
 
+/* ---------- Bounded LRU Cache for Merkle Worker Encodes (Budget + Recompute) ---------- */
+
+const MAX_MERKLE_ENCODE_CACHE = 48;
+const merkleEncodeCache = new Map<string, EncodedMerkleCardResult>();
+
+function makeMerkleEncodeCacheKey(manifestHash: string | null, serializedJson: string): string {
+  return `${manifestHash ?? "a0"}|${serializedJson.length}|${serializedJson}`;
+}
+
+async function encodeMerkleCardCached(
+  payload: unknown,
+  serializedJson: string,
+  manifestHash: string | null,
+  fetcher: MerkleObjectFetcher,
+  opts: Parameters<typeof encodeMerkleCardInWorker>[3],
+): Promise<EncodedMerkleCardResult> {
+  const key = makeMerkleEncodeCacheKey(manifestHash, serializedJson);
+  const hit = merkleEncodeCache.get(key);
+  if (hit) {
+    // Refresh LRU order and return instantly (0 ms Worker round-trip).
+    merkleEncodeCache.delete(key);
+    merkleEncodeCache.set(key, hit);
+    return hit;
+  }
+  const res = await encodeMerkleCardInWorker(payload, manifestHash, fetcher, opts);
+  merkleEncodeCache.set(key, res);
+  if (merkleEncodeCache.size > MAX_MERKLE_ENCODE_CACHE) {
+    const oldest = merkleEncodeCache.keys().next().value;
+    if (oldest !== undefined) merkleEncodeCache.delete(oldest);
+  }
+  return res;
+}
+
 /* ---------- Budget Fitting Pipeline ---------- */
 
 export interface ApplyBudgetFitParams {
@@ -647,12 +681,14 @@ export async function applyBudgetFit(params: ApplyBudgetFitParams): Promise<Budg
       : null;
 
     encodeCardBytes = async (m: unknown) => {
-      const serialized = JSON.stringify(m);
-      if (fastOrigCardBytes && serialized === origCompact) {
+      const mObj = m as Record<string, unknown>;
+      const encodePayload = mObj && mObj.resourceType === "Bundle" ? { bundle: mObj } : m;
+      const serialized = JSON.stringify(encodePayload);
+      if (fastOrigCardBytes && JSON.stringify(m) === origCompact) {
         completedTrials++;
         return fastOrigCardBytes;
       }
-      const enc = await encodeMerkleCardInWorker(m, manifestHash, fetcher, {
+      const enc = await encodeMerkleCardCached(encodePayload, serialized, manifestHash, fetcher, {
         a0BaselineHash: MERKLE_COMPOSE_CONFIG.a0BaselineHash || undefined,
         encoderOpts,
         onWorkerProgress,
@@ -668,7 +704,8 @@ export async function applyBudgetFit(params: ApplyBudgetFitParams): Promise<Budg
         ? (await prepareBundleInWorker(env.bundle, policy, { encoderOpts, onWorkerProgress })).bundle
         : undefined;
       const payload = prepared ? { ...env, bundle: prepared } : env;
-      const enc = await encodeMerkleCardInWorker(payload, manifestHash, fetcher, {
+      const serialized = JSON.stringify(payload);
+      const enc = await encodeMerkleCardCached(payload, serialized, manifestHash, fetcher, {
         a0BaselineHash: MERKLE_COMPOSE_CONFIG.a0BaselineHash || undefined,
         encoderOpts,
         onWorkerProgress,
@@ -1079,13 +1116,20 @@ async function buildInnerPayload(
 
     const baseEncodeInput = isBareBundle ? { bundle: cleanModel } : cleanModel;
     const encodeInputObj = activeShlink ? { ...baseEncodeInput, shlink: activeShlink } : baseEncodeInput;
+    const encodeInputSerialized = JSON.stringify(encodeInputObj);
     let encRes;
     try {
-      encRes = await encodeMerkleCardInWorker(encodeInputObj, manifestHash, fetcher, {
-        a0BaselineHash: MERKLE_COMPOSE_CONFIG.a0BaselineHash || undefined,
-        encoderOpts,
-        onWorkerProgress: (ev) => reportBusy(formatComposeWorkerProgress(dom.codecName, ev)),
-      });
+      encRes = await encodeMerkleCardCached(
+        encodeInputObj,
+        encodeInputSerialized,
+        manifestHash,
+        fetcher,
+        {
+          a0BaselineHash: MERKLE_COMPOSE_CONFIG.a0BaselineHash || undefined,
+          encoderOpts,
+          onWorkerProgress: (ev) => reportBusy(formatComposeWorkerProgress(dom.codecName, ev)),
+        },
+      );
     } finally {
       reportBusy(null);
     }

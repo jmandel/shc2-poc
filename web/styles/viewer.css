@@ -68,7 +68,9 @@ nav.samples ul.inline a, nav.samples ul.inline b { display: inline-block; paddin
 #app.opening { min-height: 70vh; padding-top: var(--space-5); }
 .opening-msg { font-size: var(--fs-lg); padding: var(--space-6) 0; margin: 0; }
 .load-card {
+  width: 100%;
   max-width: 34rem;
+  box-sizing: border-box;
   margin: var(--space-5) auto;
   padding: 1.35rem 1.5rem 1.2rem;
   background: #fff;
@@ -78,10 +80,11 @@ nav.samples ul.inline a, nav.samples ul.inline b { display: inline-block; paddin
 }
 .load-head {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem 0.75rem;
+  min-height: 1.75rem;
   margin-bottom: 0.9rem;
 }
 .load-title-row {
@@ -89,6 +92,7 @@ nav.samples ul.inline a, nav.samples ul.inline b { display: inline-block; paddin
   align-items: center;
   gap: 0.55rem;
   min-width: 0;
+  flex: 1 1 auto;
 }
 .load-pulse {
   width: 9px;
@@ -109,10 +113,14 @@ nav.samples ul.inline a, nav.samples ul.inline b { display: inline-block; paddin
   font-weight: 650;
   letter-spacing: -0.015em;
   color: var(--fg-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .load-chip {
   display: inline-flex;
   align-items: center;
+  flex: none;
   padding: 2px 8px;
   border-radius: 6px;
   background: var(--vw-recessed);
@@ -121,6 +129,7 @@ nav.samples ul.inline a, nav.samples ul.inline b { display: inline-block; paddin
   font-size: 0.75rem;
   color: var(--fg-2);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .load-track {
   position: relative;
@@ -148,20 +157,28 @@ nav.samples ul.inline a, nav.samples ul.inline b { display: inline-block; paddin
 }
 .load-meta {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+  min-height: 1.35rem;
   margin-top: 0.55rem;
   font-family: var(--font-mono);
   font-size: 0.78rem;
+  line-height: 1.35;
   color: var(--vw-muted);
 }
 .load-detail {
+  flex: 1 1 auto;
   min-width: 0;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 .load-pct {
   flex: none;
+  min-width: 3ch;
+  text-align: right;
   font-weight: 650;
   color: var(--fg-1);
   font-variant-numeric: tabular-nums;

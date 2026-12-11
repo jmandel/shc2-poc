@@ -546,6 +546,10 @@ body:has(.compose-app) {
   border-radius: var(--r-md, 8px);
   background: #FFFBEB;
   color: #92400E;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
   font-size: 0.75rem;
   font-weight: 600;
   font-family: var(--font-mono);
