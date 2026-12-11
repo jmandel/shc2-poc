@@ -1622,24 +1622,21 @@ export async function learnPages(opts: {
           </ol>
         </nav>
         <div className="pagehead">
-          <p className="eyebrow">Walkthrough</p>
-          <h1>Codec vs. Pack vs. Domain</h1>
+          <p className="eyebrow">How it works</p>
+          <h1>One reader, many data packs</h1>
           <p className="lede">
-            SMART Health Cards vNext separates the <b>codec</b> (the fixed wire decoder: built-in <code>raw</code> id{" "}
-            <code>1</code>, or the single <b>226 KiB Brotli</b> <code>shc2-merkle</code> engine id <code>3</code>),
-            from <b>MKV1 data packs</b> (content-addressed static vocabularies, priors, tables, and profile defaults —
-            zero executable code), from <b>clinical domains</b> (the 14 use cases combining FHIR profiles, sample
-            records, sender-side thinning, and a domain pack).
+            A <b>codec</b> is the shared reader software that unpacks a QR card into standard FHIR — there is just one
+            compressed reader for every medical specialty. A <b>data pack</b> is a small, read-only bundle of medical
+            codes and templates that teaches that reader how to shrink a specific kind of record (an ECG, glucose log,
+            or patient summary) without shipping any new executable code.
           </p>
         </div>
 
         <section id="two-classes">
-          <h2>2 protocol codecs · 15 pure-data MKV1 packs · 14 clinical domains</h2>
+          <h2>How the shared reader and data packs fit together</h2>
           <div className="door-grid">
             <article className="door-card">
-              <h3>
-                Protocol codecs (<code>raw</code> id 1, <code>shc2-merkle</code> id 3)
-              </h3>
+              <h3>The shared reader (and raw mode)</h3>
               <p>
                 Two centrally registered engines cover all payload transport: <code>raw</code> (<code>0x01</code>,
                 built-in zero-WASM raw-bytes pass-through for arbitrary binary artifacts or verbatim UTF-8 FHIR JSON)

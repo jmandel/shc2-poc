@@ -803,20 +803,20 @@ function PipelineDiagram({
         {/* Step 3 */}
         <rect x="496" y="10" width="214" height="188" rx="12" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1.5" />
         <text x="508" y="38" fill="#64748B" fontFamily="Inter, system-ui, sans-serif" fontSize="11" fontWeight="700" letterSpacing="0.06em">
-          STEP 3 · MERKLE ENGINE
+          STEP 3 · DECODE
         </text>
         <text x="508" y="62" fill="#0F172A" fontFamily="Inter, system-ui, sans-serif" fontSize="15.5" fontWeight="700">
-          One Fixed Decoder
+          One Shared Reader
         </text>
         <text x="508" y="88" fill="#334155" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
-          shc2-merkle (id {fhirGenericId})
+          Fixed reader (226 KiB)
         </text>
         <text x="508" y="108" fill="#334155" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
-          + pure-data MKV1 packs
+          + read-only data packs
         </text>
         <line x1="508" y1="126" x2="698" y2="126" stroke="#F1F5F9" strokeWidth="1" />
         <text x="508" y="148" fill="#64748B" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
-          226 KiB Brotli · 0 custom WASM
+          No custom code per card
         </text>
         <text x="508" y="168" fill="#64748B" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
           Isolated Web Worker
@@ -1075,10 +1075,9 @@ export async function homePage(opts?: {
           <p className="prose">
             Standard DEFLATE compression hits a wall on rich clinical records — an emergency IPS summary, advance
             directive, full year of daily health logs, 14-day CGM glucose trace, or 10-second ECG strip simply will not
-            fit in a QR code. <code>shc2-merkle</code> (registry ID {fhirGenericId}) pairs{" "}
-            <b>one fixed 226 KiB Brotli decoder</b> with {domainCodecs} permissionless, content-addressed{" "}
-            <code>MKV1</code> data packs (only 128 KiB of combined domain overlays; try the{" "}
-            <a href="scan-test/">scan test</a> on your own phone).
+            fit in a QR code. This lab pairs <b>one shared, lightweight decoder</b> (226 KiB compressed, downloaded
+            once) with tiny, read-only <b>data packs</b> for {domainCodecs} clinical domains (128 KiB combined across
+            all domains; try the <a href="scan-test/">scan test</a> on your own phone).
           </p>
           <ScaleLegendBar scale={sharedScale} />
           <div className="qr-grid">
@@ -1088,7 +1087,7 @@ export async function homePage(opts?: {
           </div>
           <p className="actions">
             <a className="button primary" href="packs/">
-              Explore MKV1 packs
+              Explore data packs
             </a>{" "}
             <a className="button" href="codecs/">
               Browse clinical domains
@@ -1115,12 +1114,12 @@ export async function homePage(opts?: {
               </a>
             </article>
             <article className="idea-card">
-              <span className="idea-num">ONE ENGINE + PACKS</span>
+              <span className="idea-num">ONE READER + PACKS</span>
               <h3>10×–{num.format(maxRatioAcrossCodecs)}× smaller</h3>
               <p>
                 Records shrink 10×–{num.format(maxRatioAcrossCodecs)}× compared to plain FHIR JSON — and 2–50× smaller
-                than DEFLATE. One fixed 226 KiB Brotli engine (<code>shc2-merkle</code>) decodes every FHIR Bundle;
-                anyone can publish pure-data <code>MKV1</code> packs without shipping custom WASM or central approval.
+                than DEFLATE. One shared decoder opens every clinical card; anyone can publish a new read-only data pack
+                for a specialty without writing code or waiting for central approval.
               </p>
               <a className="idea-jump" href="#idea-codecs">
                 See what fits in one QR ↓

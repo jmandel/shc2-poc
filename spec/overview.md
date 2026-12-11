@@ -8,15 +8,15 @@ This document defines the roles, canonical structure names, conformance rules, v
 
 The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHALL NOT**, **SHOULD**, **SHOULD NOT**, **RECOMMENDED**, **MAY**, and **OPTIONAL** in all documents under `spec/` are to be interpreted as described in BCP 14 (RFC 2119 and RFC 8174) when, and only when, they appear in all capitals.
 
-## 2. Mental model: Codec vs. Pack vs. Domain
+## 2. Mental model: Codec vs. Data Pack vs. Domain
 
-Three distinct layers govern how FHIR records are compressed and decoded:
+Three simple layers explain how clinical records are packed and read:
 
-| Concept | What it is | Examples | Executable code? |
+| Layer | Plain meaning | Examples | Runs code? |
 |---|---|---|---|
-| **Codec** | The wire decoder identified by `codec_ref` in the card header (2 total in [`registry.json`](../registry.json)). | `raw` (`id: 1`, built-in), `shc2-merkle` (`id: 3`, fixed `~226 KiB` Brotli WASM) | Fixed engine only (zero per-card code) |
-| **Pack (`MKV1`)** | Content-addressed pure static data (`manifest`, `schema`, versioned atomic `vocab`s, `prior`, `table`, `view`, `text_model`) fetched by SHA-256 to tune `shc2-merkle`. | `ips-full-v1`, `cycle-log-v1`, `shc2-a0-baseline-v1` | **No** (100% pure static data) |
-| **Domain** | A clinical use case combining HL7 FHIR profiles, sample records, optional sender-side thinning (`budget.ts`), and an `MKV1` domain pack. | `ips-full`, `cgm-agp`, `ecg-strip`, `adi-polst`, `dental-chart` | Optional issuer-side prep only |
+| **Codec** | The shared reader algorithm that decodes a card. Only two exist: the universal compressed FHIR reader (`shc2-merkle`) and a plain pass-through (`raw`). | `shc2-merkle`, `raw` | One shared fixed reader (never per-card) |
+| **Data pack** | A read-only bundle of medical vocabularies, frequency hints, lookup tables, and profile defaults fetched by content hash to tune the shared reader for a specialty. | Patient summary pack, glucose-log pack, generic baseline pack | **No** (read-only data) |
+| **Domain** | A clinical use case combining FHIR profiles, sample records, optional sender-side trimming, and a data pack. | IPS summary, CGM glucose log, ECG strip, advance directive, dental chart | Optional sender-side prep only |
 
 ## 3. Roles
 

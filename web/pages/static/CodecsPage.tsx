@@ -743,11 +743,11 @@ export function codecsDirectoryPage(opts: {
       summary: c.summary,
       tier1Desc:
         c.name === "shc2-merkle"
-          ? "One fixed ~226 KiB (Brotli) lossless FHIR decoder parameterized by permissionless content-addressed MKV1 knowledge packs — zero per-card arbitrary WASM."
+          ? "One shared, lightweight reader (~226 KiB compressed, downloaded once) that decodes every clinical card using read-only data packs — no custom code per card."
           : c.name === "fhir-generic"
-            ? "Any FHIR R4–R6 Bundle with zero custom schema work — universal A0 baseline under unified shc2-merkle (id 3)."
+            ? "Any FHIR R4–R6 Bundle with zero custom schema work — universal baseline mode."
             : c.name === "raw"
-              ? "Carries arbitrary binary payloads or verbatim UTF-8 FHIR JSON directly under the SHC2 card envelope with zero WebAssembly download."
+              ? "Carries plain files or verbatim FHIR JSON directly with zero WebAssembly download."
               : c.summary,
       wasmBytes: isUniversal ? getMerkleRuntimeSizes().decodeBrotliBytes : c.bytes,
       sampleCount: ms.length,
@@ -877,26 +877,22 @@ export function codecsDirectoryPage(opts: {
     children: (
       <>
         <div className="pagehead">
-          <p className="eyebrow">Clinical Use Cases · Powered by One Fixed Codec &amp; Pure-Data Packs</p>
+          <p className="eyebrow">Clinical Domains</p>
           <h1>{PAGE_NAMES.codecs}</h1>
           <p className="lede">
-            SHC2 separates three distinct concepts: <b>Codecs</b> (2 fixed protocol decoders in{" "}
-            <a href="../registry.json">
-              <code>registry.json</code>
-            </a>
-            : <code>shc2-merkle</code> id <code>3</code> and built-in <code>raw</code> id <code>1</code>),{" "}
-            <b>Packs</b> (pure-data, SHA-256-addressed <a href="../packs/">MKV1</a> vocabularies, priors, and profile
-            defaults — zero executable code), and <b>Domains</b> (the {domainCount} clinical use cases below combining
-            FHIR profiles, sample records, sender-side thinning, and a domain pack).
+            Every clinical card on this site opens with <b>one shared reader</b> — no separate program per medical
+            specialty. Each domain below combines FHIR profiles, sample records, and a small, read-only{" "}
+            <a href="../packs/">data pack</a> (medical vocabularies and common defaults) so rich clinical records fit
+            into a single scannable QR code.
           </p>
         </div>
         {"\n"}
         <section id="directory">
           <div className="tier-head">
             <div className="tier-head-left">
-              <h2>Protocol Codecs ({published.length})</h2>
+              <h2>Shared Reader &amp; Raw Mode ({published.length})</h2>
               <span className="tier-kicker">
-                Fixed decoders pinned in registry.json — zero custom WASM per domain
+                One universal compressed reader for every clinical domain, plus a plain pass-through for raw files
               </span>
             </div>
           </div>
@@ -911,7 +907,7 @@ export function codecsDirectoryPage(opts: {
           <div className="tier-head">
             <div className="tier-head-left">
               <h2>Clinical Domains ({domainCount})</h2>
-              <span className="tier-kicker">FHIR profiles, samples, thinning &amp; MKV1 domain packs</span>
+              <span className="tier-kicker">Sample records, FHIR profiles, QR-size trimming, and read-only data packs</span>
             </div>
             <div
               className="cat-pills"
