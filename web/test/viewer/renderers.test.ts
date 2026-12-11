@@ -592,7 +592,7 @@ describe("Hash-addressed codecs (all 13 additional domains) and FHIR-native clin
           expect(rec.card!.bundleBytes).toBe(sample.bundleBytes);
           expect(rec.text.length).toBeGreaterThan(0);
 
-          expect(rec.card!.codecInfo?.name).toBe("shc2-merkle");
+          expect(rec.card!.codecInfo?.name).toBe("fhir");
           expect(rec.card!.codecInfo?.abi).toBe("0.2");
 
           if (sample.name === "shlink-only-compact") {
@@ -1304,7 +1304,7 @@ describe("Registered fhir-generic offline showcase cards", () => {
 
       expect(rec.card).not.toBeNull();
       expect(rec.card!.codecId).toBe(MERKLE_CODEC_ID);
-      expect(["shc2-merkle", "a0-baseline", "shc2-a0-baseline-v1"]).toContain(rec.card!.codecName);
+      expect(["fhir", "a0-baseline", "shc2-a0-baseline-v1"]).toContain(rec.card!.codecName);
       expect(rec.card!.codecInfo?.abi).toBe("0.2");
       expect(rec.card!.codecInfo?.fhirVersion).toBe("R4/R5");
 
