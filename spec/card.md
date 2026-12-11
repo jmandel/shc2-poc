@@ -143,7 +143,7 @@ Wire-tag index for signed-card `alg_id` (see [`spec/auth.md`](auth.md#32-algorit
 | `codec_id` | Wire encoding | Meaning | Status | Behavior on encounter |
 |---|---|---|---|---|
 | `0` | `0x00 \|\| sha256(32 B)` | Hash-addressed codec (`SHA-256`, 0 extra tag bytes) | Defined | Verify 32-byte SHA-256 digest of codec WASM |
-| `1..119` | `0x01..0x77` (1 B) | 1-byte registered codec IDs (`1` = built-in `raw` bytes, `3` = unified `shc2-merkle` Merkle v1 engine; `2` = retired `fhir-generic`) | Defined | Built-in (`1`) or look up in `registry.json` and verify digest pins |
+| `1..119` | `0x01..0x77` (1 B) | 1-byte registered codec IDs (`1` = built-in `raw` bytes, `2` = unified `shc2-merkle` Merkle v1 engine; `2` = retired `fhir-generic`) | Defined | Built-in (`1`) or look up in `registry.json` and verify digest pins |
 | `120..126` | `0x78..0x7E \|\| digest` | 7 dedicated future 1-byte hash-addressed codec algorithms | Reserved (forbidden in `registry.json`) | MUST refuse outright |
 | `127` | `0x7F \|\| hash_alg_id(1 B) \|\| digest` | Extensible hash-addressed escape (MUST NOT duplicate `{0, 120..126}`) | Reserved (forbidden in `registry.json`) | MUST refuse outright |
 | `>= 128` (`<= 2^53 - 1`, max 8 B) | Multi-byte canonical ULEB128 | Multi-byte registered codec IDs | Defined | Look up in `registry.json` and verify digest pins |

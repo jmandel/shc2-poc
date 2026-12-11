@@ -107,7 +107,7 @@ export function renderSpecIndexHtml({
           <h2>Engine &amp; clinical domain documents ({sortedCodecRows.length})</h2>
           <p className="prose">
             Registered engines appear first (<code>raw</code> id <code>1</code> and unified{" "}
-            <code>shc2-merkle</code> id <code>3</code>), followed by all clinical domain profiles
+            <code>shc2-merkle</code> id <code>2</code>), followed by all clinical domain profiles
             in alphabetical order. Each domain publishes its closed FHIR R4{" "}
             <a href="../profiles/">FSH profiles</a>, TypeScript card-contents contract (
             <code>model.d.ts</code>), and historical/reference <code>FORMAT.md</code> &amp;{" "}

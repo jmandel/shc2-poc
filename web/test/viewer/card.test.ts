@@ -239,7 +239,7 @@ describe("cards that do not open say why", () => {
     expect(CODECS.map((c) => c.name)).toEqual(["raw", "shc2-merkle"]);
     expect(await failure(bytesToDigits(pack({ codec: { id: 99 }, input: nonMerkleInput })))).toBe(`This card needs codec number 99, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
     expect(await failure(bytesToDigits(pack({ codec: { id: 4 }, input: nonMerkleInput })))).toBe(`This card needs codec number 4, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
-    expect(await failure(bytesToDigits(pack({ codec: { id: 3 }, input: new Uint8Array([0x00, 0x01, 0x02]) })))).toMatch(/Merkle-v1 card header is malformed/i);
+    expect(await failure(bytesToDigits(pack({ codec: { id: 2 }, input: new Uint8Array([0x53, 0x48, 0x32, 0x00, 0x00]) })))).toMatch(/Merkle-v1 card header is malformed/i);
   });
   test("Merkle cards (id 3) open cleanly for both domain manifests and A0 baseline", async () => {
     const cycleRec = await openRecord(bytesToDigits(pack({ codec: { id: MERKLE_CODEC_ID }, input })));

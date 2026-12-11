@@ -167,7 +167,7 @@ export interface LocalMerkleEncodeResult extends EncodedMerkleCardResult {
 
 /**
  * Encodes a FHIR Bundle or `{ bundle?, shlink? }` card contents document via `shc2-merkle-encode.wasm`
- * and packs it into an SHC2 card frame using registered codec `id: 3` (`shc2-merkle`).
+ * and packs it into an SHC2 card frame using registered codec `id: 2` (`shc2-merkle`).
  */
 export async function encodeLocalMerkle(
   doc: unknown,
@@ -187,7 +187,7 @@ export async function encodeLocalMerkle(
 }
 
 /**
- * Decodes either a full packed SHC2 card (`id: 3`) or raw `SH2` wire bytes via `shc2-merkle-decode.wasm`.
+ * Decodes either a full packed SHC2 card (`id: 2`) or raw `SH2` wire bytes via `shc2-merkle-decode.wasm`.
  */
 export async function decodeLocalMerkle(
   cardOrWireBytes: Uint8Array,

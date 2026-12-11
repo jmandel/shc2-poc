@@ -431,27 +431,23 @@ interface UnifiedCodecItem {
 }
 
 function Tier1BaselineCard({ item }: { item: UnifiedCodecItem }) {
-  const isFg = item.name === "fhir-generic";
-  const wasmLabel = item.wasmBytes === 0 ? "0 B (built-in)" : formatWasmSize(item.wasmBytes);
-  const qrBytesLabel =
-    item.minCard != null && item.maxCard != null
-      ? item.minCard === item.maxCard
-        ? `${num.format(item.minCard)} B`
-        : `${num.format(item.minCard)}–${num.format(item.maxCard)} B`
-      : "Verbatim";
+  const isFg = Boolean(item.isUniversal);
+  const wasmLabel = item.wasmBytes === 0 ? "0 B (built-in)" : `${formatWasmSize(item.wasmBytes)} compressed`;
+  const midSpecLabel = isFg ? "Data packs:" : "Framing:";
+  const midSpecValue = isFg ? "15 domains (128 KiB total)" : "+3 B overhead";
   const ratioLabel = !isFg
-    ? "1× pass-through"
+    ? "None (verbatim)"
     : item.minRatio != null && item.maxRatio != null && item.minRatio !== item.maxRatio
       ? `${num.format(item.minRatio)}×–${num.format(item.maxRatio)}×`
       : item.maxRatio != null
         ? `up to ${num.format(item.maxRatio)}×`
-        : "10×–27×";
+        : "10×–1,000×";
 
   return (
     <article className={`tier1-card${isFg ? " is-universal" : ""}`} id={item.idAttr}>
       <div className="tier1-card-top">
         <h3>
-          <a href={`${item.name}/`}>{item.title}</a>
+          <a href={item.name === "shc2-merkle" ? "../spec/merkle-v1/" : `${item.name}/`}>{item.title}</a>
         </h3>
         <span className={`addr-badge ${isFg ? "addr-uni" : "addr-hash"}`}>
           {item.addressBadgeText}
@@ -460,15 +456,15 @@ function Tier1BaselineCard({ item }: { item: UnifiedCodecItem }) {
       <p className="tier1-desc">{item.tier1Desc ?? item.summary}</p>
       <div className="tier1-specs">
         <div className="tier1-spec" title={`${num.format(item.wasmBytes)} B`}>
-          <span className="tier1-spec-k">WASM:</span>
+          <span className="tier1-spec-k">Download:</span>
           <span className="tier1-spec-v">{wasmLabel}</span>
         </div>
         <div className="tier1-spec">
-          <span className="tier1-spec-k">Typical QR:</span>
-          <span className="tier1-spec-v">{qrBytesLabel}</span>
+          <span className="tier1-spec-k">{midSpecLabel}</span>
+          <span className="tier1-spec-v">{midSpecValue}</span>
         </div>
         <div className="tier1-spec">
-          <span className="tier1-spec-k">Ratio:</span>
+          <span className="tier1-spec-k">Compression:</span>
           <span className="tier1-spec-v">{ratioLabel}</span>
         </div>
       </div>
@@ -690,7 +686,7 @@ export function codecsDirectoryPage(opts: {
 
   const isUniversalCodec = (name: string): boolean => name === "shc2-merkle" || name === "fhir-generic";
   const baselineOrder = (name: string): number =>
-    isUniversalCodec(name) ? 0 : name === "raw" ? 1 : 2;
+    name === "raw" ? 0 : isUniversalCodec(name) ? 1 : 2;
   const orderedPublished = [...published].sort(
     (a, b) => baselineOrder(a.name) - baselineOrder(b.name) || a.id - b.id,
   );
@@ -869,7 +865,7 @@ export function codecsDirectoryPage(opts: {
   return renderStaticPageHtml({
     title: `${PAGE_NAMES.codecs}: SMART Health Cards Lab`,
     description:
-      "Directory of the unified Merkle v1 engine (shc2-merkle id 3), built-in raw (id 1), and 14 clinical domains backed by permissionless pure-data MKV1 packs.",
+      "Directory of the unified Merkle v1 engine (shc2-merkle id 2), built-in raw (id 1), and 14 clinical domains backed by permissionless pure-data MKV1 packs.",
     current: "codecs",
     root: "../",
     mainClass: "docpage",

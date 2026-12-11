@@ -26,7 +26,7 @@ import { sha256Sync } from "./sha256.ts";
 export const CHECK_BYTES = 2;
 
 /** Registered codec ID for the unified Merkle v1 (`SH2`) codec. */
-export const MERKLE_CODEC_ID = 3;
+export const MERKLE_CODEC_ID = 2;
 
 /** 3-byte ASCII magic (`"SH2"`) introducing a Merkle v1 card payload (`SPEC.md` §4). */
 export const MERKLE_MAGIC = Uint8Array.of(0x53, 0x48, 0x32);
@@ -41,9 +41,13 @@ export function isMerklePayload(bytes: Uint8Array): boolean {
   );
 }
 
-/** Returns `true` when a parsed SHC2 `Card` carries a Merkle v1 (`SH2`) payload. */
+/**
+ * Returns `true` when a parsed SHC2 `Card` carries a Merkle v1 (`SH2`) payload.
+ * Requires the 3-byte `"SH2"` magic so retired non-`SH2` legacy v0 cards carrying
+ * codec id `2` continue to fall through to the exact legacy demo-QR viewer shim.
+ */
 export function isMerkleCard(card: Card): boolean {
-  return ("id" in card.codec && card.codec.id === MERKLE_CODEC_ID) || isMerklePayload(card.input);
+  return isMerklePayload(card.input);
 }
 
 /** Reserved codec IDs for future hash-addressed algorithms (SHA-3-256, BLAKE3-256, etc.). */

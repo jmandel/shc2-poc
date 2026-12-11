@@ -164,7 +164,7 @@ function buildHashAddressedSection(opts: {
 
 ## Permissionless Pure-Data \`MKV1\` Domain Packs (${totalDomainCount} Domains, Zero Custom WASM)
 
-All ${totalDomainCount} clinical domains — spanning patient summaries and directives, longitudinal logs and physiological waveforms, and specialty clinical passports — deploy without central registration as immutable content-addressed pure-data \`MKV1\` manifests (served at \`<iss>/.well-known/shc2-packs/<sha256>.bin\` and \`${SITE}packs/<sha256>.bin\`; catalog at \`${SITE}packs/catalog.json\`). Every domain shares the same fixed \`226 KiB\` Brotli \`shc2-merkle-decode.wasm\` engine (\`id: 3\`), the shared \`8.1 MB\` atomic CodeSystem base, and the \`345 KiB\` public-lexicon \`TextModelObj\` — adding only **~128 KiB of combined domain overlays** across all ${totalDomainCount} domains:
+All ${totalDomainCount} clinical domains — spanning patient summaries and directives, longitudinal logs and physiological waveforms, and specialty clinical passports — deploy without central registration as immutable content-addressed pure-data \`MKV1\` manifests (served at \`<iss>/.well-known/shc2-packs/<sha256>.bin\` and \`${SITE}packs/<sha256>.bin\`; catalog at \`${SITE}packs/catalog.json\`). Every domain shares the same fixed \`226 KiB\` Brotli \`shc2-merkle-decode.wasm\` engine (\`id: 2\`), the shared \`8.1 MB\` atomic CodeSystem base, and the \`345 KiB\` public-lexicon \`TextModelObj\` — adding only **~128 KiB of combined domain overlays** across all ${totalDomainCount} domains:
 
 | Domain | MKV1 Overlay | Card Size Range | Manifest SHA-256 | Hub URL | Samples |
 |---|---:|---:|---|---|---|
@@ -218,7 +218,7 @@ function buildAuthAndDemoSection(opts: {
 
 ## Merkle v1 WASM Engine ABI, Post-Quantum Auth, Linked Records & Reader Rules
 
-1. **Universal single card-contents contract (\`{ bundle?, shlink? }\`):** Every clinical card encodes and decodes \`{ "bundle"?: FhirBundle, "shlink"?: EmbeddedLink }\` through unified \`shc2-merkle\` (\`id: 3\`, 100% lossless by construction across FHIR R4/R4B/R5/R6; optional \`prepare()\` / \`fitToBudget()\` runs on the sender side before encoding).
+1. **Universal single card-contents contract (\`{ bundle?, shlink? }\`):** Every clinical card encodes and decodes \`{ "bundle"?: FhirBundle, "shlink"?: EmbeddedLink }\` through unified \`shc2-merkle\` (\`id: 2\`, 100% lossless by construction across FHIR R4/R4B/R5/R6; optional \`prepare()\` / \`fitToBudget()\` runs on the sender side before encoding).
 2. **Fixed WASM Engine ABI (\`spec/codec-abi.md\`):**
    - \`shc2-merkle-decode.wasm\` (\`~226 KiB\` Brotli, \`767,512 B\` raw): exports \`memory\`, \`alloc\`, \`dealloc\`, \`shc2_result_ptr\`, \`shc2_result_len\`, \`shc2_put_object\`, \`shc2_has_object\`, \`shc2_register_alias\`, \`shc2_set_a0_baseline\`, \`shc2_inspect_header\`, \`shc2_inspect_manifest\`, \`shc2_decode\`.
    - \`shc2-merkle-encode.wasm\` (\`~275 KiB\` Brotli, \`940,423 B\` raw): superset adding \`shc2_encode\` and \`shc2_prepare\`.
@@ -377,7 +377,7 @@ export function buildLlms(opts: {
 Read these guides **before** authoring a new clinical domain pack, writing \`model.d.ts\`, or adding a Viewer plugin (all are bundled verbatim in [\`llms-full.txt\`](${SITE}llms-full.txt)):
 
 1. **Merkle v1 Wire Spec & Permissionless Pack Authoring** — Published: ${SITE}spec/merkle-v1/ (\`spec/merkle-v1/SPEC.md\`) & ${SITE}spec/merkle-v1/extending/ (\`spec/merkle-v1/EXTENDING.md\`) · Hub: ${SITE}build/codec/
-   - **Zero custom WASM required:** Benchmark representative FHIR Bundles against \`shc2-merkle\` (\`id: 3\`) A0 universal baseline first (\`manifestHash: null\`). **Stop and use A0 directly** if it already fits your target QR budget (Screen \`<= Version 25-L\` / \`${cap25Viewer.toLocaleString("en-US")} B\`, Dense phone guideline \`~<= Version 33-L\` / \`${cap33Viewer.toLocaleString("en-US")} B\`, hard QR ceiling \`Version 40-L\` / \`${cap40Viewer.toLocaleString("en-US")} B\`).
+   - **Zero custom WASM required:** Benchmark representative FHIR Bundles against \`shc2-merkle\` (\`id: 2\`) A0 universal baseline first (\`manifestHash: null\`). **Stop and use A0 directly** if it already fits your target QR budget (Screen \`<= Version 25-L\` / \`${cap25Viewer.toLocaleString("en-US")} B\`, Dense phone guideline \`~<= Version 33-L\` / \`${cap33Viewer.toLocaleString("en-US")} B\`, hard QR ceiling \`Version 40-L\` / \`${cap40Viewer.toLocaleString("en-US")} B\`).
    - **Author tiny pure-data \`MKV1\` overlays (3–25 KiB Brotli):** Reuse the shared \`8.1 MB\` atomic CodeSystem \`VocabObj\` pool and \`345 KiB\` \`TextModelObj\`, add only domain-specific \`VocabObj\`, \`PriorObj\`, \`TableObj\`, and pure static declarative \`ViewObj\` (zero expression language, always backed by lossless \`structural_diff\`), compile via \`crates/shc2-merkle\` \`build_packs\`, verify with \`bun run docs:gen && bun run docs:check\` + \`spec/merkle-v1/check_vectors.py\`, and host immutable blobs at \`https://<iss>/.well-known/shc2-packs/<sha256>.bin\`.
 2. **Domain Pack Playbook** — Published: ${SITE}build/codec/making-a-codec/ · Repo: \`docs/making-a-codec.md\`
 3. **TypeScript \`model.d.ts\` Style Guide** — Published: ${SITE}build/codec/schema-guide/ · Repo: \`docs/model-dts-guide.md\`
@@ -442,7 +442,7 @@ ${closedProfilesBullets}
 
 ---
 
-## Implementing Sharing & Reading with \`shc2-merkle\` (\`id: 3\`)
+## Implementing Sharing & Reading with \`shc2-merkle\` (\`id: 2\`)
 
 ### Path A: Add "Share via QR" (JS / TypeScript / Web / React Native / Electron)
 
@@ -568,7 +568,7 @@ ${buildHashAddressedSection({
 - [Build Hub](${SITE}build/): Read a card (${SITE}build/read/), make a card (${SITE}build/make/), issue signed cards (${SITE}build/issue/), publish a data pack (${SITE}build/codec/).
 - [Pack & Visualization Authoring Guides](${SITE}build/codec/): Authoring MKV1 packs (${SITE}spec/merkle-v1/extending/ · \`spec/merkle-v1/EXTENDING.md\`), domain pack playbook (${SITE}build/codec/making-a-codec/ · \`docs/making-a-codec.md\`), TypeScript schema & \`model.d.ts\` guide (${SITE}build/codec/schema-guide/ · \`docs/model-dts-guide.md\`), FHIR-native visualization guide (${SITE}build/codec/visualization-guide/ · \`docs/visualization-guide.md\`).
 - [Tools](${SITE}view/): Universal Viewer (${SITE}view/), Card Composer (${SITE}compose/), Manifest & Pack Explorer (${SITE}packs/), QR Scan Test (${SITE}scan-test/).
-- [Codec & Domain Directory](${SITE}codecs/): Registered engines (\`raw\` id 1, \`shc2-merkle\` id 3) and all ${domainCount} clinical domains with uniform Overview / Model / Format / FHIR Mapping / Examples hubs.
+- [Domains Directory](${SITE}codecs/): Shared codecs (\`raw\` id 1, \`shc2-merkle\` id 2) and all ${domainCount} clinical domains with uniform Overview / Model / Format / FHIR Mapping / Examples hubs.
 - [Closed FHIR Profiles](${SITE}profiles/): Closed FHIR R4 profile suites for ${totalProfileSuites} clinical domains (${profileSuiteNamesMd}), plus canonical \`StructureDefinition/\` and \`ValueSet/\` JSON endpoints.
 - [Evidence & Benchmarks](${SITE}evidence/): Dated research notes, 14-domain Merkle v1 benchmarks vs. FHIR JSON and raw DEFLATE, WASM sandbox audit, and generated sitemap.
 

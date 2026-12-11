@@ -207,7 +207,7 @@ function ArchitectureDiagramSections({
           <div className="arch-term green">
             <h3>Framing, auth &amp; QR transport</h3>
             <p>
-              Wraps payload bytes as <code>[optional auth][1B id 0x03][SH2 header + payload][2B SHA-256 check]</code>,
+              Wraps payload bytes as <code>[optional auth][1B id 0x02][SH2 header + payload][2B SHA-256 check]</code>,
               then packs every 7 bytes into 17 decimal digits so QR codes use high-density Numeric Mode (98.8% of raw
               binary capacity).
             </p>
@@ -594,7 +594,7 @@ function ArchitectureDiagramSections({
       <section id="sizes">
         <h2>Measured card sizes across clinical domains</h2>
         <p className="prose">
-          Live build-time Merkle v1 card bytes (<code>0x03</code> registered engine ID + <code>SH2</code> manifest
+          Live build-time Merkle v1 card bytes (<code>0x02</code> registered engine ID + <code>SH2</code> manifest
           header + single-stream range payload + 2-byte SHA-256 check) across {chartBars.length} representative
           clinical records. Vertical dashed lines mark viewer-link QR capacity at comfortable phone scanning (Version
           22-L, {num.format(cap22)} B) and stretch scanning (Version 30-L, {num.format(cap30)} B; hard Version 40-L
@@ -843,7 +843,7 @@ export async function learnPages(opts: {
                 <a href="codecs/">Engine &amp; data packs</a>
               </h3>
               <p>
-                How one fixed 226 KiB Brotli <code>shc2-merkle</code> engine (<code>id 3</code>) plus permissionless
+                How one fixed 226 KiB Brotli <code>shc2-merkle</code> engine (<code>id 2</code>) plus permissionless
                 pure-data <code>MKV1</code> packs compress clinical FHIR Bundles up to{" "}
                 {num.format(peakRatio)}×.
               </p>
@@ -1581,7 +1581,7 @@ export async function learnPages(opts: {
       name === "raw"
         ? "Registered (1)"
         : isMerkle
-          ? "Registered (3)"
+          ? "Registered (2)"
           : "MKV1 pack (SHA-256)";
     const href = isMerkle ? "../../spec/merkle-v1/" : `../../codecs/${name}/`;
     const sizeLabel =
@@ -1640,7 +1640,7 @@ export async function learnPages(opts: {
               <p>
                 Two centrally registered engines cover all payload transport: <code>raw</code> (<code>0x01</code>,
                 built-in zero-WASM raw-bytes pass-through for arbitrary binary artifacts or verbatim UTF-8 FHIR JSON)
-                and <code>shc2-merkle</code> (<code>0x03</code>, unified ~226 KiB Brotli decoder + ~275 KiB encoder
+                and <code>shc2-merkle</code> (<code>0x02</code>, unified ~226 KiB Brotli decoder + ~275 KiB encoder
                 handling <em>any</em> FHIR R4–R6 Bundle losslessly — matching or beating legacy{" "}
                 <code>fhir-generic</code> out of the box with its A0 universal baseline and 0 domain pack).
               </p>

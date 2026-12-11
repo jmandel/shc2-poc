@@ -57,7 +57,7 @@ const CYCLE_LOG_MANIFEST = "${CYCLE_LOG_SHA256}";
 // 1. Card contents: a FHIR R4 Bundle wrapped in { bundle?, shlink? }.
 const cardContents = await (await fetch(SITE + "${EXAMPLE_CARD_PATH}")).json();
 
-// 2. Fetch SHA-256-verified pure-data MKV1 packs and encode with unified shc2-merkle (id 3).
+// 2. Fetch SHA-256-verified pure-data MKV1 packs and encode with unified shc2-merkle (id 2).
 const fetcher = new MerkleObjectFetcher({ baseUrls: [SITE + "packs/"] });
 const { bytes: payload } = await encodeMerkleCard(cardContents, fetcher, {
   manifestHash: CYCLE_LOG_MANIFEST,
@@ -98,7 +98,7 @@ const registryCodecs = JSON.parse(readFileSync(join(repo, "registry.json"), "utf
   name: string;
 }[];
 const FHIR_GENERIC_ID =
-  registryCodecs.find((c) => c.name === "shc2-merkle" || c.name === "fhir-generic")?.id ?? 3;
+  registryCodecs.find((c) => c.name === "shc2-merkle" || c.name === "fhir-generic")?.id ?? 2;
 const hexByte = (n: number) => `0x${n.toString(16).padStart(2, "0")}`;
 
 export interface BuildPagesOutput {
@@ -245,7 +245,7 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
                 <a href="make/">Make a card</a> <span className="tag">App developer</span>
               </h3>
               <p>
-                Pack any FHIR R4–R6 Bundle with unified <code>shc2-merkle</code> (<code>id 3</code>) — using the A0
+                Pack any FHIR R4–R6 Bundle with unified <code>shc2-merkle</code> (<code>id 2</code>) — using the A0
                 universal baseline or a pure-data domain manifest — optionally compact with <code>prepare()</code> and{" "}
                 <code>fitToBudget()</code>, and run the live browser example.
               </p>
@@ -549,7 +549,7 @@ export async function readUnsignedCard(scannedText) {
   const make = renderStaticPageHtml({
     title: "Make a card: SMART Health Cards Lab",
     description:
-      "App developer guide: encode any FHIR R4–R6 Bundle with shc2-merkle (id 3), apply optional prepare() and fitToBudget(), draw the QR code, and run the live browser example.",
+      "App developer guide: encode any FHIR R4–R6 Bundle with shc2-merkle (id 2), apply optional prepare() and fitToBudget(), draw the QR code, and run the live browser example.",
     current: "build",
     root: "../../",
     mainClass: "docpage",
@@ -567,7 +567,7 @@ export async function readUnsignedCard(scannedText) {
           <p className="eyebrow">Guide · App developer</p>
           <h1>Make a card</h1>
           <p className="lede">
-            Pack clinical data into a scannable QR card using unified <code>shc2-merkle</code> (<code>id 3</code>) —
+            Pack clinical data into a scannable QR card using unified <code>shc2-merkle</code> (<code>id 2</code>) —
             starting with the universal A0 baseline for any FHIR Bundle or selecting a pure-data <code>MKV1</code>{" "}
             domain manifest for tighter compression — and test your output live in the browser.
           </p>
@@ -842,7 +842,7 @@ document.getElementById("qr-caption").textContent = \`Version \${qr.version}-L �
 document.getElementById("kpi-qr").textContent = \`Version \${qr.version}-L\`;
 document.getElementById("kpi-qr-sub").textContent = \`\${qr.size}×\${qr.size} modules · fits any screen\`;
 document.getElementById("kpi-bytes").textContent = \`\${fmt.format(card.length)} B\`;
-document.getElementById("kpi-bytes-sub").textContent = \`\${fmt.format(digits.length)} digits · shc2-merkle (id 3)\`;
+document.getElementById("kpi-bytes-sub").textContent = \`\${fmt.format(digits.length)} digits · shc2-merkle (id 2)\`;
 document.getElementById("kpi-fhir").textContent = bundleBytes >= 1024 ? \`\${(bundleBytes / 1024).toFixed(1)} KB\` : \`\${fmt.format(bundleBytes)} B\`;
 document.getElementById("kpi-fhir-sub").textContent = \`\${fmt.format(bundle.entry.length)} entries · \${fmt.format(ratio)}× smaller\`;
 
@@ -1339,7 +1339,7 @@ document.body.dataset.ready = "1";
           <ol className="dense prose">
             <li>
               <b>
-                Benchmark the A0 universal baseline (<code>shc2-merkle</code> id <code>3</code>) first:
+                Benchmark the A0 universal baseline (<code>shc2-merkle</code> id <code>2</code>) first:
               </b>{" "}
               Encode representative FHIR Bundles with <code>manifestHash: null</code> (zero domain pack). If A0 already
               fits your QR target (e.g. Version 25-L on phone screens), stop there and ship a FHIR-native viewer plugin

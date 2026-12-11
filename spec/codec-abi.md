@@ -2,7 +2,7 @@
 
 Standing: Normative
 
-This specification defines the live WebAssembly Engine ABI implemented by the unified `shc2-merkle` codec (`id: 3`, [`crates/shc2-merkle/src/lib.rs`](../crates/shc2-merkle/src/lib.rs)), its typed TypeScript host ([`src/merkle-wasm.ts`](../src/merkle-wasm.ts)), its persistent browser Web Worker host ([`src/merkle-worker.ts`](../src/merkle-worker.ts)), and the static WASM sandbox audit ([`src/wasm-audit.ts`](../src/wasm-audit.ts)). Section 9 documents the legacy `CODEC-ABI v0.2` interface as an optional historical escape hatch for hash-addressed standalone WASMs.
+This specification defines the live WebAssembly Engine ABI implemented by the unified `shc2-merkle` codec (`id: 2`, [`crates/shc2-merkle/src/lib.rs`](../crates/shc2-merkle/src/lib.rs)), its typed TypeScript host ([`src/merkle-wasm.ts`](../src/merkle-wasm.ts)), its persistent browser Web Worker host ([`src/merkle-worker.ts`](../src/merkle-worker.ts)), and the static WASM sandbox audit ([`src/wasm-audit.ts`](../src/wasm-audit.ts)). Section 9 documents the legacy `CODEC-ABI v0.2` interface as an optional historical escape hatch for hash-addressed standalone WASMs.
 
 ## 1. Binary builds, module requirements & exports
 
@@ -10,7 +10,7 @@ Under Merkle v1, readers never execute arbitrary per-card or per-domain WebAssem
 
 | Artifact | Path | Raw size | Brotli size | Intended consumer |
 |---|---|---:|---:|---|
-| **Decoder WASM** (`id: 3`) | `web/generated/wasm/shc2-merkle-decode.wasm` | `~750 KiB` (`767,512 B`) | `~226 KiB` (`231,302 B`) | Readers, wallets, viewers (decode-only, zero Brotli compressor, zero `prepare()`/`encode()` code). |
+| **Decoder WASM** (`id: 2`) | `web/generated/wasm/shc2-merkle-decode.wasm` | `~750 KiB` (`767,512 B`) | `~226 KiB` (`231,302 B`) | Readers, wallets, viewers (decode-only, zero Brotli compressor, zero `prepare()`/`encode()` code). |
 | **Encoder WASM** | `web/generated/wasm/shc2-merkle-encode.wasm` | `~918 KiB` (`940,423 B`) | `~275 KiB` (`281,620 B`) | Senders, issuers, Compose workbench (superset adding `shc2_encode` and `shc2_prepare`). |
 
 Every conformant `shc2-merkle` WebAssembly binary MUST be a single WebAssembly binary version 1 module with:
@@ -126,7 +126,7 @@ Where a domain or legacy custom codec declares `canonical: true` in `registry.js
 - **Bit-for-bit idempotent round-trip:** Every representable dataset has one canonical wire encoding; non-canonical inputs are rejected rather than approximated.
 - **Verified `codec-derived` summaries:** Derived clinical summaries carry `https://lab.smarthealth.cards/CodeSystem/codec-provenance|codec-derived`.
 
-Under Merkle v1, `shc2-merkle` (`id: 3`) is declared `canonical: false` because it is a lossless open-world FHIR codec; closed clinical domain profiles are enforced at authoring/validation time via FSH profiles and sender-side `prepare()` / `budget.ts` policies rather than by rejecting open-world extensions in the decoder.
+Under Merkle v1, `shc2-merkle` (`id: 2`) is declared `canonical: false` because it is a lossless open-world FHIR codec; closed clinical domain profiles are enforced at authoring/validation time via FSH profiles and sender-side `prepare()` / `budget.ts` policies rather than by rejecting open-world extensions in the decoder.
 
 ## 7. Host-policy resource limits
 
@@ -174,7 +174,7 @@ A host MUST reject any WASM module failing any of these static checks ([`src/was
 
 ## 9. Historical & optional escape-hatch appendix: Legacy `CODEC-ABI v0.2`
 
-Before Merkle v1 unified all clinical domains behind one fixed engine (`id: 3`) and pure-data `MKV1` packs, SHC2 supported per-domain standalone WebAssembly codecs via `CODEC-ABI v0.2` (`src/host.ts`, `src/worker-host.ts`, `src/wasm-audit.ts` `mode: "codec"`).
+Before Merkle v1 unified all clinical domains behind one fixed engine (`id: 2`) and pure-data `MKV1` packs, SHC2 supported per-domain standalone WebAssembly codecs via `CODEC-ABI v0.2` (`src/host.ts`, `src/worker-host.ts`, `src/wasm-audit.ts` `mode: "codec"`).
 
 - **Exports:** `memory`, `shc_alloc(len) -> ptr`, `shc_decode(ptr, len) -> record_ptr`, `shc_info() -> record_ptr`, and optional `shc_encode(ptr, len) -> record_ptr`, returning a 12-byte little-endian `{ status: i32 (0..3), out_ptr: u32, out_len: u32 }` record.
 - **Current status:** No legacy per-domain WASMs are shipped or executed by the live `lab.smarthealth.cards` reader (retired v0 demo QRs are recognized strictly by exact SHA-256 lookup without executing per-card WASM). `CODEC-ABI v0.2` remains supported in [`src/wasm-audit.ts`](../src/wasm-audit.ts) and [`src/host.ts`](../src/host.ts) solely as an optional escape hatch for experimental hash-addressed (`0x00 || sha256`) custom WASM codecs outside `shc2-merkle`. New domains SHOULD publish pure-data `MKV1` packs ([`spec/merkle-v1/EXTENDING.md`](merkle-v1/EXTENDING.md)) instead of custom WASM.

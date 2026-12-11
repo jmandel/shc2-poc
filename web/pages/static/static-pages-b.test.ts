@@ -265,7 +265,7 @@ describe("Stage M4-B static React 19 SSR pages", () => {
     }
     expect(dirHtml).not.toContain("including cycle-log");
     expect(dirHtml).not.toContain("13 clinical specialties");
-    expect(dirHtml.indexOf('id="codec-2"')).toBeLessThan(dirHtml.indexOf('id="codec-1"'));
+    expect(dirHtml.indexOf('id="codec-1"')).toBeLessThan(dirHtml.indexOf('id="codec-2"'));
     expect(dirHtml.indexOf('id="ext-ips-full"')).toBeLessThan(dirHtml.indexOf('id="ext-cycle-log"'));
     expect(dirHtml.indexOf('id="ext-cycle-log"')).toBeLessThan(
       dirHtml.indexOf('id="ext-oncology-mcode"'),

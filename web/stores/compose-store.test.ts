@@ -152,7 +152,7 @@ describe("web/stores/compose-store.ts (headless Zustand store)", () => {
     const loaded = await loadFromBytes(composed!.cardBytes, { useWorker: false });
     expect(loaded.bundle?.resourceType).toBe("Bundle");
     expect(loaded.bundle.entry.length).toBe(2);
-    expect(loaded.card?.codecId).toBe(3);
+    expect(loaded.card?.codecId).toBe(2);
     expect(loaded.card?.merkle?.verified).toBe(true);
     expect(loaded.card?.merkle?.manifestId).toBe("ips-full-v1");
     expect(loaded.card?.merkle?.objectCount).toBeGreaterThan(5);

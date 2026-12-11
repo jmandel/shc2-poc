@@ -514,10 +514,10 @@ async function main() {
   const registry = registryFile.codecs;
 
   const hasRaw = registry.some((r) => r.name === "raw" && r.id === 1 && r.builtin === true);
-  const merkleEntry = registry.find((r) => r.name === "shc2-merkle" && r.id === 3 && !r.builtin);
+  const merkleEntry = registry.find((r) => r.name === "shc2-merkle" && r.id === 2 && !r.builtin);
   if (registry.length !== 2 || !hasRaw || !merkleEntry) {
     failures.push(
-      `registry.json: expected 2 registered codecs (raw:1 builtin, shc2-merkle:3), found ${registry.length} (${registry.map((r) => `${r.name}:${r.id}`).join(", ")})`,
+      `registry.json: expected 2 registered codecs (raw:1 builtin, shc2-merkle:2), found ${registry.length} (${registry.map((r) => `${r.name}:${r.id}`).join(", ")})`,
     );
   }
 

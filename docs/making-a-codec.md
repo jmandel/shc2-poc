@@ -2,7 +2,7 @@
 
 Standing: Guidance · Audience: Clinical/engineering authors & AI coding agents
 
-Before authoring a single custom data object, prove you actually need a domain-specific `MKV1` overlay. Unified `shc2-merkle` (`id: 3`, `~226 KiB` Brotli single-coder Dremel + PPMD lossless decoder) compresses arbitrary FHIR R4/R4B/R5/R6 Bundles out of the box with its universal A0 baseline (`manifestHash: null`) — often fitting realistic clinical records in a single phone-scannable QR code with zero domain engineering (while built-in `raw`, `id: 1`, provides a zero-WASM raw-bytes pass-through for arbitrary binary artifacts or verbatim FHIR JSON).
+Before authoring a single custom data object, prove you actually need a domain-specific `MKV1` overlay. Unified `shc2-merkle` (`id: 2`, `~226 KiB` Brotli single-coder Dremel + PPMD lossless decoder) compresses arbitrary FHIR R4/R4B/R5/R6 Bundles out of the box with its universal A0 baseline (`manifestHash: null`) — often fitting realistic clinical records in a single phone-scannable QR code with zero domain engineering (while built-in `raw`, `id: 1`, provides a zero-WASM raw-bytes pass-through for arbitrary binary artifacts or verbatim FHIR JSON).
 
 Under Merkle v1, adding a new clinical domain, national Implementation Guide, or regional drug formulary requires **zero custom WebAssembly** and **zero central registration** — only immutable content-addressed pure-data `MKV1` objects (`VocabObj`, `PriorObj`, `TableObj`, `ViewObj`, and a flat `ManifestObj`; see [`spec/merkle-v1/EXTENDING.md`](../spec/merkle-v1/EXTENDING.md)).
 
@@ -43,9 +43,9 @@ Create four representative closed FHIR `Bundle` card-contents JSON files (`{ "bu
 
 ---
 
-### Step 3 — Benchmark Against the Universal A0 Baseline (`shc2-merkle`, `id: 3`) First
+### Step 3 — Benchmark Against the Universal A0 Baseline (`shc2-merkle`, `id: 2`) First
 
-Measure all four card-contents envelopes through `shc2-merkle` (`id: 3`) in universal A0 mode (`manifestHash: null`, with optional `prepareBundle()` `resource:N` reference compaction) before authoring any domain overlay:
+Measure all four card-contents envelopes through `shc2-merkle` (`id: 2`) in universal A0 mode (`manifestHash: null`, with optional `prepareBundle()` `resource:N` reference compaction) before authoring any domain overlay:
 
 ```ts
 // Run from repo root: bun benchmark-a0.ts sample1.json sample2.json ...
@@ -79,7 +79,7 @@ Evaluate your benchmark numbers against the viewer-prefixed QR capacity lines (`
 | **Dense phone guideline** (`~Version 33-L`) | `2,005 B` | `2,035 B` | Practical upper guideline for contemporary phone displays and cameras (tapers smoothly rather than hitting a hard boundary) |
 | **Hard QR ceiling** (`Version 40-L`) | `2,879 B` | `2,910 B` | Absolute single-QR limit (above this, use a linked record) |
 
-- **STOP HERE if universal A0 (`shc2-merkle`, `id: 3`) already fits your target QR budget** (for example, `<= Version 25-L` / `1,219 B` for screen scanning). Do not author a domain overlay just to shave a few dozen bytes — use A0 directly and jump straight to **Step 5** to ship a FHIR-native visualization plugin.
+- **STOP HERE if universal A0 (`shc2-merkle`, `id: 2`) already fits your target QR budget** (for example, `<= Version 25-L` / `1,219 B` for screen scanning). Do not author a domain overlay just to shave a few dozen bytes — use A0 directly and jump straight to **Step 5** to ship a FHIR-native visualization plugin.
 - **AUTHOR a pure-data `MKV1` domain pack (`3–25 KiB` Brotli overlay) when:**
   1. Universal A0 exceeds your phone-screen target (`Version 25-L`) or dense-phone guideline (`~Version 33-L`) — common for high-frequency waveforms (`ecg-strip`), multi-week time-series logs (`cgm-agp`, `cycle-log`), large structured charts (`dental-chart`), or terminology-heavy summaries (`ips-full`); **or**
   2. You have domain-specific CodeSystems, repeating tabular structures (`ViewObj` `indexedTables`), or regional formularies (e.g., `ips-eu` adding a `2.87 KiB` overlay on top of shared atomic CodeSystems) that yield 2×–10× further byte savings without changing a single byte of the decoder WASM.
@@ -279,7 +279,7 @@ Each JSON file in `codecs/<name>/vectors/` is verified live by `bun run docs:che
 
 ## Step 5 — Build a FHIR-Native Visualization Card
 
-Every new clinical domain should render cleanly in the viewer—whether the Bundle came from a domain `MKV1` pack, `shc2-merkle` (`id: 3`) A0 universal mode, `raw` (`id: 1`), a resolved linked record, or raw pasted FHIR JSON—while also remaining 100% readable in the **Universal FHIR Inspector** (`web/core/viewer/fhir-inspect/`).
+Every new clinical domain should render cleanly in the viewer—whether the Bundle came from a domain `MKV1` pack, `shc2-merkle` (`id: 2`) A0 universal mode, `raw` (`id: 1`), a resolved linked record, or raw pasted FHIR JSON—while also remaining 100% readable in the **Universal FHIR Inspector** (`web/core/viewer/fhir-inspect/`).
 
 Follow [`docs/visualization-guide.md`](visualization-guide.md) to author:
 1. A pure headless view-model under `web/core/viewer/view-models/` (decoupled from React and DOM),
@@ -314,7 +314,7 @@ cargo run --manifest-path crates/shc2-merkle/Cargo.toml --release --features pac
 
 A new clinical domain pack is ready to merge when all verifiable gates pass:
 
-1. **A0 baseline documented:** Universal `shc2-merkle` (`id: 3`, `manifestHash: null`) card size and viewer QR version were measured on all 4 sample FHIR Bundles, demonstrating why a domain `MKV1` overlay is warranted.
+1. **A0 baseline documented:** Universal `shc2-merkle` (`id: 2`, `manifestHash: null`) card size and viewer QR version were measured on all 4 sample FHIR Bundles, demonstrating why a domain `MKV1` overlay is warranted.
 2. **Closed FSH profiles & validation clean:** `codecs/<name>/profiles/` passes `bun tools/check-profiles.ts <name> --compile --tx online` with HL7 FHIR Validator.
 3. **`model.d.ts` & enum lint compliant:** Mirrors the closed FSH `StructureDefinition`s 1:1 inside `{ "bundle"?: ClosedFhirBundle, "shlink"?: ShlInput }`, follows [`docs/model-dts-guide.md`](model-dts-guide.md), and passes `tools/enum-lint.ts` with 0 violations.
 4. **100% lossless round-trip & vector checks clean:** Every sample Bundle round-trips byte-for-byte identically through `shc2-merkle-encode.wasm` -> `shc2-merkle-decode.wasm`, and `python3 -B spec/merkle-v1/check_vectors.py` passes.

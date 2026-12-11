@@ -36,7 +36,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     const measured = await measure();
     expect(measured.rows.length).toBeGreaterThan(0);
     expect(measured.cycleLogSha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(measured.fhirGenericId).toBe(3);
+    expect(measured.fhirGenericId).toBe(2);
 
     const { html, rows, summary } = await homePage({ extensions, demo });
     expect(rows.length).toBe(measured.rows.length);

@@ -55,7 +55,7 @@ export const RAW_CODEC_INFO: CodecInfo = {
   hasEncode: true,
 };
 
-/** Static metadata for the unified Merkle v1 codec (`id: 3`, `shc2-merkle`). */
+/** Static metadata for the unified Merkle v1 codec (`id: 2`, `shc2-merkle`). */
 export const MERKLE_CODEC_INFO: CodecInfo = {
   abi: "0.2",
   name: "shc2-merkle",
@@ -746,7 +746,7 @@ export function encodeRawBytes(
   };
 }
 
-/** Returns `true` when `codec` references the unified Merkle v1 codec (`id: 3`). */
+/** Returns `true` when `codec` references the unified Merkle v1 codec (`id: 2`). */
 export function isMerkleCodecRef(codec: CodecRef): boolean {
   return "id" in codec && codec.id === MERKLE_CODEC_ID;
 }

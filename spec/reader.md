@@ -2,7 +2,7 @@
 
 Standing: Normative
 
-This specification defines what a conformant reader MUST check, in what order, how it resolves unified `shc2-merkle` (`id: 3`) packs and legacy cards, what it MUST refuse outright, and how it MUST label and present decoded records and derived clinical data. Reference implementation: [`web/core/viewer/load.ts`](../web/core/viewer/load.ts), [`src/merkle-worker.ts`](../src/merkle-worker.ts), [`src/merkle-store.ts`](../src/merkle-store.ts), and [`web/components/viewer/ViewerApp.tsx`](../web/components/viewer/ViewerApp.tsx).
+This specification defines what a conformant reader MUST check, in what order, how it resolves unified `shc2-merkle` (`id: 2`) packs and legacy cards, what it MUST refuse outright, and how it MUST label and present decoded records and derived clinical data. Reference implementation: [`web/core/viewer/load.ts`](../web/core/viewer/load.ts), [`src/merkle-worker.ts`](../src/merkle-worker.ts), [`src/merkle-store.ts`](../src/merkle-store.ts), and [`web/components/viewer/ViewerApp.tsx`](../web/components/viewer/ViewerApp.tsx).
 
 ## 1. Fixed check order
 
@@ -18,7 +18,7 @@ For every card (scanned QR text, pasted link text, or decrypted `application/shc
    - **Signed card (`0x80 0x00 0x02`):** resolve issuer key by strict `key_ref` kind, enforce `allowedAlgs` / `allowedLinkedAlgs`, verify inline signature over `sig_input`, and — for linked records — verify `bind_kind === 0x01` and `binds_sha256 === SHA-256(scanned_card_body)` ([`spec/auth.md`](auth.md#3-signed-cards-0x80-0x00-0x02), [`spec/linked-records.md`](linked-records.md#4-card-binding-binds_sha256)).
 4. **Decoder resolution & `MKV1` pure-data pack hydration:**
    - **Built-in `raw` (`id: 1`):** decode directly in host code with zero WASM.
-   - **Unified `shc2-merkle` (`id: 3`, primary architecture):**
+   - **Unified `shc2-merkle` (`id: 2`, primary architecture):**
      1. Preload/reuse the single fixed, SHA-256-pinned, statically audited `shc2-merkle-decode.wasm` (`~226 KiB` Brotli) inside a persistent isolated Web Worker ([`src/merkle-worker.ts`](../src/merkle-worker.ts), [`spec/codec-abi.md`](codec-abi.md)).
      2. Parse the `SH2` card header (`parseMerkleCardHeader`) to determine the manifest SHA-256 (32-byte full hash, 16-byte prefix, 1-byte registered alias, or A0 baseline).
      3. Resolve the flat `ManifestObj` and fetch only missing child `MKV1` objects in parallel via `MerkleObjectFetcher` ([`src/merkle-store.ts`](../src/merkle-store.ts)), querying `<iss>/.well-known/shc2-packs/<sha256>.bin` first (when the card carries an issuer) and falling back to configured mirrors (`/packs/<sha256>.bin`), streaming download/hydration progress to the UI.

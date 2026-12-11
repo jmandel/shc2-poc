@@ -117,7 +117,7 @@ describe("legacy-demo-shim tables", () => {
     expect(Object.keys(RETIRED_LEGACY_CODECS.bySha256).length).toBe(15);
     expect(lookupRetiredLegacyCodec({ id: 2 })?.name).toBe("fhir-generic");
     expect(lookupRetiredLegacyCodec({ id: 1 })).toBeNull();
-    expect(lookupRetiredLegacyCodec({ id: MERKLE_CODEC_ID })).toBeNull();
+    expect(lookupRetiredLegacyCodec({ id: 99 })).toBeNull();
   });
 });
 
