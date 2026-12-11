@@ -33,18 +33,176 @@ use shc2_fhir_engine::schema::{FhirSchema, SchemaVer, TypeKind};
 use std::collections::BTreeMap;
 use std::path::Path;
 
+/// Canonical 1-byte manifest aliases (`1..=15`) for all built-in SHC2 Merkle-v1 domains.
+pub const DOMAIN_ALIASES: &[(&str, u8)] = &[
+    ("ips", 1),
+    ("ips_eu", 2),
+    ("dental-chart", 3),
+    ("cycle-log", 4),
+    ("ecg-strip", 5),
+    ("cgm-agp", 6),
+    ("pgx-cpic", 7),
+    ("bp-smbp", 8),
+    ("cied-implant", 9),
+    ("adi-polst", 10),
+    ("insurance-card", 11),
+    ("eye-exam", 12),
+    ("oncology-mcode", 13),
+    ("growth-chart", 14),
+    ("genetic-pedigree", 15),
+];
+
 /// Summary of all content-addressed base and flat domain manifests emitted into a `MerkleStore`.
 #[derive(Clone, Debug)]
 pub struct BuiltPacks {
     pub schema_r4: Sha256Hash,
     pub spec_dict: Sha256Hash,
     pub a0_baseline: Sha256Hash,
-    /// Domain name -> flat root manifest SHA-256 (`"ips"`, `"ips_eu"`, `"dental-chart"`, `"cycle-log"`).
+    /// Domain name -> flat root manifest SHA-256.
     pub manifests: BTreeMap<String, Sha256Hash>,
     /// Domain name -> list of domain-specific overlay object hashes (for `.br` download sizing).
     pub overlay_objects: BTreeMap<String, Vec<(&'static str, Sha256Hash)>>,
     /// Shared asset name -> object hash (for reporting shared download sizes).
     pub shared_objects: Vec<(String, Sha256Hash)>,
+}
+
+/// Shared content-addressed base assets passed to modular domain pack builders
+/// (`packs_signal`, `packs_clinical`).
+#[derive(Clone, Debug)]
+pub struct SharedAssets {
+    pub schema_r4: Sha256Hash,
+    pub spec_dict: Sha256Hash,
+    pub vocab_r4_urls: Sha256Hash,
+    pub tho_hash: Sha256Hash,
+    /// Atomic per-CodeSystem SHA-256 hashes keyed by slug:
+    /// `"loinc"`, `"icd-10-cm"`, `"hcpcs"`, `"ucum"`, `"cvx"`,
+    /// `"iso-11073-mdc"`, `"rxnorm"`, `"who-atc"`, `"edqm"`, `"snomed-ct-int"`.
+    pub atomic_cs: BTreeMap<String, Sha256Hash>,
+    pub schema_obj: SchemaObj,
+    pub r4_urls_vocab: VocabObj,
+    pub tho_vocab: VocabObj,
+    pub atomic_objs: BTreeMap<String, VocabObj>,
+}
+
+impl SharedAssets {
+    pub fn schema_hex(&self) -> String {
+        hex_encode(&self.schema_r4)
+    }
+
+    pub fn dict_hex(&self) -> String {
+        hex_encode(&self.spec_dict)
+    }
+
+    pub fn cs_hash(&self, slug: &str) -> Result<Sha256Hash> {
+        self.atomic_cs
+            .get(slug)
+            .copied()
+            .ok_or_else(|| Error::NotFound(format!("missing atomic CodeSystem {slug}")))
+    }
+
+    pub fn cs_obj(&self, slug: &str) -> Result<&VocabObj> {
+        self.atomic_objs
+            .get(slug)
+            .ok_or_else(|| Error::NotFound(format!("missing atomic CodeSystem {slug}")))
+    }
+
+    /// Build the canonical flat vocab hash stack:
+    /// `[fhir-r4-spec-uris-v1, ...atomic_cs(cs_slugs), hl7-tho-7.5.0, ...extra_vocabs]`.
+    pub fn vocab_stack(
+        &self,
+        cs_slugs: &[&str],
+        extra_vocabs: &[Sha256Hash],
+    ) -> Result<Vec<String>> {
+        let mut out = Vec::with_capacity(2 + cs_slugs.len() + extra_vocabs.len());
+        out.push(hex_encode(&self.vocab_r4_urls));
+        for &slug in cs_slugs {
+            out.push(hex_encode(&self.cs_hash(slug)?));
+        }
+        out.push(hex_encode(&self.tho_hash));
+        for h in extra_vocabs {
+            out.push(hex_encode(h));
+        }
+        Ok(out)
+    }
+
+    /// Build the matching `VocabObj` slice for `vocab_stack` (for compiling `hot_ordinals`).
+    pub fn vocab_objs_for_stack(
+        &self,
+        cs_slugs: &[&str],
+        extra_vocabs: &[VocabObj],
+    ) -> Result<Vec<VocabObj>> {
+        let mut out = Vec::with_capacity(2 + cs_slugs.len() + extra_vocabs.len());
+        out.push(self.r4_urls_vocab.clone());
+        for &slug in cs_slugs {
+            out.push(self.cs_obj(slug)?.clone());
+        }
+        out.push(self.tho_vocab.clone());
+        out.extend(extra_vocabs.iter().cloned());
+        Ok(out)
+    }
+
+    /// Compile sorted, deduplicated global ordinals (`hot_ordinals`) for `(system_uri, codes)`
+    /// against the exact vocab stack `[r4_urls, ...cs_slugs, tho, ...extra_vocabs]`.
+    pub fn compile_hot_ordinals(
+        &self,
+        cs_slugs: &[&str],
+        extra_vocabs: &[VocabObj],
+        system_codes: &[(&str, &[&str])],
+    ) -> Result<BTreeMap<String, Vec<u32>>> {
+        let vocabs = self.vocab_objs_for_stack(cs_slugs, extra_vocabs)?;
+        compile_hot_ordinals(&vocabs, &self.schema_obj.url_prefixes, system_codes)
+    }
+
+    /// Emit a flat `ManifestObj` into `store` with the standard R4 schema, SpecDict-2M,
+    /// `vocab_stack(cs_slugs, extra_vocabs)`, and the domain's prior/table/view hashes.
+    pub fn put_domain_manifest(
+        &self,
+        store: &mut MerkleStore,
+        id: &str,
+        cs_slugs: &[&str],
+        extra_vocabs: &[Sha256Hash],
+        priors: &[Sha256Hash],
+        tables: &[Sha256Hash],
+        views: &[Sha256Hash],
+    ) -> Result<Sha256Hash> {
+        store.put_manifest(&ManifestObj {
+            id: id.to_owned(),
+            schema: Some(self.schema_hex()),
+            dict: Some(self.dict_hex()),
+            vocab: self.vocab_stack(cs_slugs, extra_vocabs)?,
+            prior: priors.iter().map(|h| hex_encode(h)).collect(),
+            table: tables.iter().map(|h| hex_encode(h)).collect(),
+            view: views.iter().map(|h| hex_encode(h)).collect(),
+        })
+    }
+}
+
+/// Compile sorted, deduplicated global ordinals (`hot_ordinals`) for `(system_uri, codes)`
+/// against an ordered slice of `VocabObj` chunks.
+pub fn compile_hot_ordinals(
+    vocabs: &[VocabObj],
+    schema_prefixes: &[String],
+    system_codes: &[(&str, &[&str])],
+) -> Result<BTreeMap<String, Vec<u32>>> {
+    let compiled = CompiledVocab::compile(vocabs, schema_prefixes, &BTreeMap::new())?;
+    let mut out = BTreeMap::new();
+    for &(sys_uri, codes) in system_codes {
+        if let Some(csys) = compiled.system(sys_uri) {
+            let mut ords: Vec<u32> = codes
+                .iter()
+                .filter_map(|c| {
+                    csys.lookup(c)
+                        .and_then(|(si, lo, _)| csys.global_ordinal(si, lo))
+                })
+                .collect();
+            ords.sort_unstable();
+            ords.dedup();
+            if !ords.is_empty() {
+                out.insert(sys_uri.to_owned(), ords);
+            }
+        }
+    }
+    Ok(out)
 }
 
 // ---------------------------------------------------------------------------
@@ -330,26 +488,29 @@ const UV_IPS_PROF: &str = "http://hl7.org/fhir/uv/ips/StructureDefinition/";
 const EU_EPS_PROF: &str = "http://hl7.eu/fhir/eps/StructureDefinition/";
 const EU_BASE_PROF: &str = "http://hl7.eu/fhir/base/StructureDefinition/";
 
-const SYS_IPS_ABSENT: &str = "http://hl7.org/fhir/uv/ips/CodeSystem/absent-unknown-uv-ips";
-const SYS_LOINC: &str = "http://loinc.org";
-const SYS_SNOMED: &str = "http://snomed.info/sct";
-const SYS_UCUM: &str = "http://unitsofmeasure.org";
-const SYS_CVX: &str = "http://hl7.org/fhir/sid/cvx";
-const SYS_ATC: &str = "http://www.whocc.no/atc";
-const SYS_EDQM: &str = "http://standardterms.edqm.eu";
-const SYS_RXNORM: &str = "http://www.nlm.nih.gov/research/umls/rxnorm";
-const SYS_OBS_CAT: &str = "http://terminology.hl7.org/CodeSystem/observation-category";
-const SYS_COND_CAT: &str = "http://terminology.hl7.org/CodeSystem/condition-category";
-const SYS_COND_CLIN: &str = "http://terminology.hl7.org/CodeSystem/condition-clinical";
-const SYS_COND_VER: &str = "http://terminology.hl7.org/CodeSystem/condition-ver-status";
-const SYS_ALLERGY_CLIN: &str = "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical";
-const SYS_ALLERGY_VER: &str =
+pub const SYS_IPS_ABSENT: &str = "http://hl7.org/fhir/uv/ips/CodeSystem/absent-unknown-uv-ips";
+pub const SYS_LOINC: &str = "http://loinc.org";
+pub const SYS_SNOMED: &str = "http://snomed.info/sct";
+pub const SYS_UCUM: &str = "http://unitsofmeasure.org";
+pub const SYS_CVX: &str = "http://hl7.org/fhir/sid/cvx";
+pub const SYS_ATC: &str = "http://www.whocc.no/atc";
+pub const SYS_EDQM: &str = "http://standardterms.edqm.eu";
+pub const SYS_RXNORM: &str = "http://www.nlm.nih.gov/research/umls/rxnorm";
+pub const SYS_MDC: &str = "urn:iso:std:iso:11073:10101";
+pub const SYS_ICD10: &str = "http://hl7.org/fhir/sid/icd-10-cm";
+pub const SYS_HCPCS: &str = "http://www.cms.gov/Medicare/Coding/HCPCSReleaseCodeSets";
+pub const SYS_OBS_CAT: &str = "http://terminology.hl7.org/CodeSystem/observation-category";
+pub const SYS_COND_CAT: &str = "http://terminology.hl7.org/CodeSystem/condition-category";
+pub const SYS_COND_CLIN: &str = "http://terminology.hl7.org/CodeSystem/condition-clinical";
+pub const SYS_COND_VER: &str = "http://terminology.hl7.org/CodeSystem/condition-ver-status";
+pub const SYS_ALLERGY_CLIN: &str = "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical";
+pub const SYS_ALLERGY_VER: &str =
     "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification";
-const SYS_LIST_EMPTY: &str = "http://terminology.hl7.org/CodeSystem/list-empty-reason";
-const SYS_CONSENT_SCOPE: &str = "http://terminology.hl7.org/CodeSystem/consentscope";
-const SYS_OBS_VAL: &str = "http://terminology.hl7.org/CodeSystem/v3-ObservationValue";
-const SYS_OBS_INTERP: &str = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation";
-const DAR_EXT_URL: &str = "http://hl7.org/fhir/StructureDefinition/data-absent-reason";
+pub const SYS_LIST_EMPTY: &str = "http://terminology.hl7.org/CodeSystem/list-empty-reason";
+pub const SYS_CONSENT_SCOPE: &str = "http://terminology.hl7.org/CodeSystem/consentscope";
+pub const SYS_OBS_VAL: &str = "http://terminology.hl7.org/CodeSystem/v3-ObservationValue";
+pub const SYS_OBS_INTERP: &str = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation";
+pub const DAR_EXT_URL: &str = "http://hl7.org/fhir/StructureDefinition/data-absent-reason";
 
 const IPS_ABSENT_CONCEPTS: &[(&str, &str)] = &[
     ("no-allergy-info", "No information about allergies"),
@@ -388,15 +549,15 @@ const IPS_SECTIONS: &[(&str, &str, &str, Option<&str>)] = &[
     ("18776-5", "Plan of care note", "Plan of Care", None),
 ];
 
-fn u16_map(pairs: &[(&str, u16)]) -> BTreeMap<String, u16> {
+pub fn u16_map(pairs: &[(&str, u16)]) -> BTreeMap<String, u16> {
     pairs.iter().map(|&(k, v)| (k.to_owned(), v)).collect()
 }
 
-fn s_vec(items: &[&str]) -> Vec<String> {
+pub fn s_vec(items: &[&str]) -> Vec<String> {
     items.iter().map(|&s| s.to_owned()).collect()
 }
 
-fn concepts_from_pairs(pairs: &[(&str, &str)]) -> Vec<VocabConcept> {
+pub fn concepts_from_pairs(pairs: &[(&str, &str)]) -> Vec<VocabConcept> {
     pairs
         .iter()
         .map(|&(c, d)| VocabConcept {
@@ -405,6 +566,26 @@ fn concepts_from_pairs(pairs: &[(&str, &str)]) -> Vec<VocabConcept> {
             fsn: None,
         })
         .collect()
+}
+
+pub fn coding_json(system: &str, code: &str, display: &str) -> Value {
+    if display.is_empty() {
+        json!({ "system": system, "code": code })
+    } else {
+        json!({ "system": system, "code": code, "display": display })
+    }
+}
+
+pub fn cc_json(system: &str, code: &str, display: &str) -> Value {
+    json!({ "coding": [coding_json(system, code, display)] })
+}
+
+pub fn cc_text_json(system: &str, code: &str, display: &str, text: &str) -> Value {
+    json!({ "coding": [coding_json(system, code, display)], "text": text })
+}
+
+pub fn cat_json(system: &str, code: &str, display: &str) -> Value {
+    json!([cc_json(system, code, display)])
 }
 
 fn build_ips_vocab_local() -> VocabObj {
@@ -900,7 +1081,7 @@ fn ips_roles() -> BTreeMap<String, RoleDef> {
     roles
 }
 
-fn rt_rule(
+pub fn rt_rule(
     rt: &str,
     when: BTreeMap<String, Value>,
     profile: Option<String>,
@@ -918,7 +1099,7 @@ fn rt_rule(
     }
 }
 
-fn when_eq(pairs: &[(&str, Value)]) -> BTreeMap<String, Value> {
+pub fn when_eq(pairs: &[(&str, Value)]) -> BTreeMap<String, Value> {
     pairs.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect()
 }
 
@@ -1990,7 +2171,6 @@ fn build_dental_view() -> ViewObj {
 // ---------------------------------------------------------------------------
 
 const CS_CYCLE: &str = "https://lab.smarthealth.cards/CodeSystem/cycle-log";
-const SYS_ICD10: &str = "http://hl7.org/fhir/sid/icd-10-cm";
 const SYS_NDC: &str = "http://hl7.org/fhir/sid/ndc";
 
 const CYCLE_LOINC_CONCEPTS: &[(&str, &str)] = &[
@@ -2207,7 +2387,7 @@ fn build_cycle_vocab(cs_concepts: &[(String, String)]) -> VocabObj {
     }
 }
 
-fn kt4(a: [u16; 2], b: [u16; 2], c: [u16; 2], d: [u16; 2]) -> BTreeMap<String, [u16; 2]> {
+pub fn kt4(a: [u16; 2], b: [u16; 2], c: [u16; 2], d: [u16; 2]) -> BTreeMap<String, [u16; 2]> {
     let mut m = BTreeMap::new();
     m.insert("00".into(), a);
     m.insert("01".into(), b);
@@ -2726,6 +2906,42 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
         ("view", cycle_view),
         ("manifest", cycle_manifest),
     ]);
+
+    // 4. Modular domain packs (signal + clinical)
+    let shared = SharedAssets {
+        schema_r4,
+        spec_dict,
+        vocab_r4_urls,
+        tho_hash: vocab_tho,
+        atomic_cs: atomic_hashes,
+        schema_obj,
+        r4_urls_vocab,
+        tho_vocab: tho_vocab_obj,
+        atomic_objs,
+    };
+    crate::packs_signal::register_signal_packs(
+        store,
+        repo_root,
+        &shared,
+        &mut manifests,
+        &mut overlay_objects,
+    )?;
+    crate::packs_clinical::register_clinical_packs(
+        store,
+        repo_root,
+        &shared,
+        &mut manifests,
+        &mut overlay_objects,
+    )?;
+
+    // Register sequential 1-byte aliases (5..=15) centrally from DOMAIN_ALIASES
+    for &(domain, alias) in DOMAIN_ALIASES {
+        if alias >= 5 {
+            if let Some(&h) = manifests.get(domain) {
+                store.register_alias(alias, h)?;
+            }
+        }
+    }
 
     Ok(BuiltPacks {
         schema_r4,

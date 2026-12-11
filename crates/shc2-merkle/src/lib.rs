@@ -11,6 +11,10 @@ pub mod vocab;
 
 #[cfg(feature = "pack-builder")]
 pub mod pack_builder;
+#[cfg(feature = "pack-builder")]
+pub mod packs_clinical;
+#[cfg(feature = "pack-builder")]
+pub mod packs_signal;
 
 use std::fmt;
 

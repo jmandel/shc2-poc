@@ -5,7 +5,7 @@
 //!   cargo run --release --features pack-builder --bin build_packs -- [out_dir] [repo_root]
 
 use serde_json::json;
-use shc2_merkle::pack_builder::build_all_packs;
+use shc2_merkle::pack_builder::{build_all_packs, DOMAIN_ALIASES};
 use shc2_merkle::{hex_encode, MerkleStore};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -42,25 +42,39 @@ fn main() {
     let mut manifest_index = BTreeMap::new();
     manifest_index.insert("a0_baseline".to_owned(), hex_encode(&built.a0_baseline));
 
-    let aliases = [("ips", 1u8), ("ips_eu", 2), ("dental-chart", 3), ("cycle-log", 4)];
     let mut alias_map = BTreeMap::new();
+    let mut overlay_map = BTreeMap::new();
 
     for (domain, hash) in &built.manifests {
         let h_hex = hex_encode(hash);
         manifest_index.insert(domain.clone(), h_hex.clone());
-        if let Some(&(_, a)) = aliases.iter().find(|&&(d, _)| d == domain) {
+        if let Some(&(_, a)) = DOMAIN_ALIASES.iter().find(|&&(d, _)| d == domain) {
             alias_map.insert(domain.clone(), a);
         }
         let mut overlay_bytes = 0usize;
+        let mut obj_entries = Vec::new();
         println!("  [{}] manifest = {}", domain, h_hex);
         if let Some(objs) = built.overlay_objects.get(domain) {
             for &(label, oh) in objs {
                 let sz = store.object_size(&oh).expect("size");
                 overlay_bytes += sz;
+                obj_entries.push(json!({
+                    "label": label,
+                    "bytes": sz,
+                    "hash": hex_encode(&oh),
+                }));
                 println!("      {:<20} {:>8} B ({:>6.2} KB)  {}", label, sz, sz as f64 / 1024.0, hex_encode(&oh));
             }
         }
         println!("      {:<20} {:>8} B ({:>6.2} KB)", "OVERLAY TOTAL", overlay_bytes, overlay_bytes as f64 / 1024.0);
+        overlay_map.insert(
+            domain.clone(),
+            json!({
+                "bytes": overlay_bytes,
+                "kb": (overlay_bytes as f64 / 1024.0 * 100.0).round() / 100.0,
+                "objects": obj_entries,
+            }),
+        );
     }
 
     // Verify every flat manifest resolves cleanly from a cold store on disk!
@@ -68,7 +82,7 @@ fn main() {
     for (domain, hash) in &built.manifests {
         let resolved = cold.resolve_manifest(*hash).expect("cold resolve_manifest");
         println!(
-            "  [cold-verify] {:<14} id={:<18} types={} systems={} tables={} profiles={}",
+            "  [cold-verify] {:<18} id={:<22} types={} systems={} tables={} profiles={}",
             domain,
             resolved.manifest_id,
             resolved.schema.obj.types.len(),
@@ -80,8 +94,11 @@ fn main() {
 
     let index_json = json!({
         "objects_dir": objects_dir.to_string_lossy(),
+        "shared_bytes": shared_total,
+        "shared_kb": (shared_total as f64 / 1024.0 * 100.0).round() / 100.0,
         "manifests": manifest_index,
         "aliases": alias_map,
+        "overlays": overlay_map,
     });
     let index_path = out_dir.join("manifests.json");
     std::fs::write(&index_path, serde_json::to_string_pretty(&index_json).unwrap())

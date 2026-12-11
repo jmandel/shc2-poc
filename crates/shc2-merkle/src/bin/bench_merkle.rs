@@ -2,12 +2,14 @@
 //!
 //! Runs:
 //! 1. Full disk object store integrity check (`SHA-256(bytes) == filename` for every `objects/*.bin`).
-//! 2. A0..A4 ablations (32B primary, 16B prefix, 1B alias) across all 30 target bundles
-//!    (`ips-full` 6, `dental-chart` 4, `cycle-log` 20), decoding EVERY card from a fresh
+//! 2. A0..A4 ablations (32B primary, 16B prefix, 1B alias) across ALL 14 domains (86 bundles)
+//!    plus 5 open-world `fhir-generic` bundles (91/91 total!), decoding EVERY card from a fresh
 //!    cold-disk `MerkleStore::open_dir` with mandatory SHA-256 verification.
-//! 3. Open-world lossless verification across all remaining 61 corpus bundles (91/91 total!).
+//! 3. Cross-domain safety checks across every domain manifest on open-world bundles.
 //! 4. Native Rust release encode/decode latency measurements (median & p95 ms).
-//! 5. Optional golden vector emission (`--emit-vectors <path>`) for `spec/merkle-v1/VECTORS.md`.
+//! 5. Structured JSON report (`measurements/merkle-v1.json`) comparing A0..A4 card bytes,
+//!    payload bytes, overlay `.br` KB, and encode/decode ms vs legacy `measurements/codecs.json`.
+//! 6. Optional golden vector emission (`--emit-vectors <path>`) for `spec/merkle-v1/VECTORS.md`.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -21,6 +23,24 @@ use std::time::Instant;
 
 const DEFAULT_CORPUS_DIR: &str =
     "/home/jmandel/.gemini/antigravity-cli/brain/f8c12f2a-4e9a-48c1-87aa-a76cc64c42c9/scratch/corpus";
+
+/// All 14 domain packs in canonical reporting order: `(corpus_codec, manifest_key)`.
+const ALL_DOMAINS: &[(&str, &str)] = &[
+    ("ips-full", "ips"),
+    ("dental-chart", "dental-chart"),
+    ("cycle-log", "cycle-log"),
+    ("ecg-strip", "ecg-strip"),
+    ("cgm-agp", "cgm-agp"),
+    ("pgx-cpic", "pgx-cpic"),
+    ("bp-smbp", "bp-smbp"),
+    ("cied-implant", "cied-implant"),
+    ("adi-polst", "adi-polst"),
+    ("insurance-card", "insurance-card"),
+    ("eye-exam", "eye-exam"),
+    ("oncology-mcode", "oncology-mcode"),
+    ("growth-chart", "growth-chart"),
+    ("genetic-pedigree", "genetic-pedigree"),
+];
 
 #[derive(Debug, Deserialize)]
 struct CorpusEntry {
@@ -36,6 +56,13 @@ struct CorpusEntry {
     entries: usize,
 }
 
+#[derive(Debug, Clone, Default)]
+struct LegacySample {
+    payload_bytes: Option<usize>,
+    card_bytes: Option<usize>,
+    decode_ms: Option<f64>,
+}
+
 #[derive(Debug, Serialize)]
 struct TargetRow {
     domain: String,
@@ -45,13 +72,17 @@ struct TargetRow {
     deflate_bytes: usize,
     fg_v3_bytes: usize,
     bespoke_bytes: usize,
+    bespoke_payload_bytes: Option<usize>,
+    bespoke_decode_ms: Option<f64>,
     a0: usize,
+    a0_payload: usize,
     a1_32: usize,
     a2_32: usize,
     a3_32: usize,
     a4_32: usize,
     a4_16: usize,
     a4_1: usize,
+    a4_payload: usize,
     enc_ms: f64,
     dec_ms: f64,
 }
@@ -64,8 +95,12 @@ struct OpenWorldRow {
     fhir_bytes: usize,
     deflate_bytes: usize,
     fg_v3_bytes: usize,
+    bespoke_payload_bytes: Option<usize>,
+    bespoke_decode_ms: Option<f64>,
     a0: usize,
+    a0_payload: usize,
     base_32: usize,
+    base_payload: usize,
     enc_ms: f64,
     dec_ms: f64,
 }
@@ -74,6 +109,7 @@ struct Args {
     objects_dir: PathBuf,
     manifests_path: PathBuf,
     corpus_dir: PathBuf,
+    codecs_json: PathBuf,
     out_json: Option<PathBuf>,
     emit_vectors: Option<PathBuf>,
     bench_iters: usize,
@@ -82,9 +118,10 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut objects_dir = PathBuf::from("/tmp/shc2-merkle-packs/objects");
-    let mut manifests_path = PathBuf::from("/tmp/shc2-merkle-packs/manifests.json");
+    let mut objects_dir = PathBuf::from("/tmp/shc2-merkle-store/objects");
+    let mut manifests_path = PathBuf::from("/tmp/shc2-merkle-store/manifests.json");
     let mut corpus_dir = PathBuf::from(DEFAULT_CORPUS_DIR);
+    let mut codecs_json = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../measurements/codecs.json");
     let mut out_json = None;
     let mut emit_vectors = None;
     let mut bench_iters = 5usize;
@@ -109,6 +146,10 @@ fn parse_args() -> Args {
             "--corpus" => {
                 i += 1;
                 corpus_dir = PathBuf::from(&args[i]);
+            }
+            "--codecs-json" => {
+                i += 1;
+                codecs_json = PathBuf::from(&args[i]);
             }
             "--out" => {
                 i += 1;
@@ -138,6 +179,7 @@ fn parse_args() -> Args {
         objects_dir,
         manifests_path,
         corpus_dir,
+        codecs_json,
         out_json,
         emit_vectors,
         bench_iters: bench_iters.max(1),
@@ -200,7 +242,14 @@ fn inspect_wire(label: &str, card: &[u8], dict: &[u8]) {
     );
 }
 
-fn load_manifests(path: &Path) -> BTreeMap<String, Sha256Hash> {
+struct ManifestIndex {
+    manifests: BTreeMap<String, Sha256Hash>,
+    aliases: BTreeMap<String, u8>,
+    overlays: BTreeMap<String, usize>,
+    shared_bytes: Option<usize>,
+}
+
+fn load_manifest_index(path: &Path) -> ManifestIndex {
     let raw = std::fs::read_to_string(path)
         .unwrap_or_else(|e| panic!("failed to read manifests {}: {e}", path.display()));
     let val: Value = serde_json::from_str(&raw).expect("valid manifests JSON");
@@ -210,21 +259,85 @@ fn load_manifests(path: &Path) -> BTreeMap<String, Sha256Hash> {
         .or_else(|| val.as_object())
         .expect("manifests JSON must be an object");
 
-    let mut out = BTreeMap::new();
+    let mut manifests = BTreeMap::new();
     for (k, v) in obj {
         if let Some(s) = v.as_str() {
             if s.len() == 64 {
                 if let Ok(h) = hex_decode_hash(s) {
-                    out.insert(k.clone(), h);
+                    manifests.insert(k.clone(), h);
                 }
             }
         } else if let Some(h_str) = v.get("hash").and_then(Value::as_str) {
             if let Ok(h) = hex_decode_hash(h_str) {
-                out.insert(k.clone(), h);
+                manifests.insert(k.clone(), h);
             }
         }
     }
+
+    let mut aliases = BTreeMap::new();
+    if let Some(am) = val.get("aliases").and_then(Value::as_object) {
+        for (k, v) in am {
+            if let Some(n) = v.as_u64() {
+                if n <= 255 {
+                    aliases.insert(k.clone(), n as u8);
+                }
+            }
+        }
+    }
+
+    let mut overlays = BTreeMap::new();
+    if let Some(om) = val.get("overlays").and_then(Value::as_object) {
+        for (k, v) in om {
+            if let Some(b) = v.get("bytes").and_then(Value::as_u64) {
+                overlays.insert(k.clone(), b as usize);
+            }
+        }
+    }
+
+    let shared_bytes = val.get("shared_bytes").and_then(Value::as_u64).map(|n| n as usize);
+
+    ManifestIndex {
+        manifests,
+        aliases,
+        overlays,
+        shared_bytes,
+    }
+}
+
+fn load_legacy_codecs(path: &Path) -> BTreeMap<(String, String), LegacySample> {
+    let mut out = BTreeMap::new();
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return out;
+    };
+    let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+        return out;
+    };
+    let Some(codecs) = val.get("codecs").and_then(Value::as_object) else {
+        return out;
+    };
+    for (codec_name, cobj) in codecs {
+        let Some(samples) = cobj.get("samples").and_then(Value::as_array) else {
+            continue;
+        };
+        for s in samples {
+            let Some(name) = s.get("name").and_then(Value::as_str) else {
+                continue;
+            };
+            out.insert(
+                (codec_name.clone(), name.to_owned()),
+                LegacySample {
+                    payload_bytes: s.get("payloadBytes").and_then(Value::as_u64).map(|n| n as usize),
+                    card_bytes: s.get("cardBytes").and_then(Value::as_u64).map(|n| n as usize),
+                    decode_ms: s.get("decodeMs").and_then(Value::as_f64),
+                },
+            );
+        }
+    }
     out
+}
+
+fn round2(x: f64) -> f64 {
+    (x * 100.0).round() / 100.0
 }
 
 fn find_manifest(map: &BTreeMap<String, Sha256Hash>, candidates: &[&str]) -> Option<Sha256Hash> {
@@ -337,38 +450,65 @@ fn main() {
     let (obj_count, obj_bytes) = verify_all_disk_objects(&args.objects_dir);
     println!("Disk store  : {obj_count} objects verified (SHA-256 == filename), {:.1} KiB total", obj_bytes as f64 / 1024.0);
 
-    // 2. Load manifest hashes
-    let manifests = load_manifests(&args.manifests_path);
+    // 2. Load manifest hashes, aliases, overlays, and legacy codecs.json
+    let mindex = load_manifest_index(&args.manifests_path);
+    let manifests = &mindex.manifests;
+    let legacy_codecs = load_legacy_codecs(&args.codecs_json);
     println!("Manifests loaded: {:?}", manifests.keys().collect::<Vec<_>>());
+    println!("Legacy samples  : {} (from {})", legacy_codecs.len(), args.codecs_json.display());
 
     let a0_hash = find_manifest(
-        &manifests,
+        manifests,
         &["a0_baseline", "a0", "a0-base", "base_tho", "base", "tho"],
     )
     .expect("manifests.json must contain an A0/base manifest");
     let base_hash = find_manifest(
-        &manifests,
+        manifests,
         &["base_tho", "tho", "base", "a0_baseline", "base_big4"],
     )
     .unwrap_or(a0_hash);
-    let ips_hash = find_manifest(&manifests, &["ips-full", "ips", "ips-v1", "ips-full-v1"])
-        .expect("missing ips-full manifest");
-    let ips_eu_hash = find_manifest(&manifests, &["ips-eu", "ips_eu", "eu-ips", "ips-eu-v1"]);
-    let dental_hash = find_manifest(&manifests, &["dental-chart", "dental", "dental-chart-v1"])
+    let ips_hash = find_manifest(manifests, &["ips", "ips-full", "ips-v1", "ips-full-v1"])
+        .expect("missing ips manifest");
+    let ips_eu_hash = find_manifest(manifests, &["ips_eu", "ips-eu", "eu-ips", "ips-eu-v1"]);
+    let dental_hash = find_manifest(manifests, &["dental-chart", "dental", "dental-chart-v1"])
         .expect("missing dental-chart manifest");
-    let cycle_hash = find_manifest(&manifests, &["cycle-log", "cycle", "cycle-log-v1"])
+    let cycle_hash = find_manifest(manifests, &["cycle-log", "cycle", "cycle-log-v1"])
         .expect("missing cycle-log manifest");
 
-    let mut aliases: Vec<(u8, Sha256Hash)> = vec![
-        (1, base_hash),
-        (2, ips_hash),
-        (3, dental_hash),
-        (4, cycle_hash),
-    ];
-    if let Some(eu_h) = ips_eu_hash {
-        if eu_h != ips_hash {
-            aliases.push((5, eu_h));
+    // Map corpus codec -> (manifest_key, manifest_hash) for every available domain in ALL_DOMAINS
+    let mut domain_manifests: BTreeMap<String, (String, Sha256Hash)> = BTreeMap::new();
+    for &(corpus_codec, manifest_key) in ALL_DOMAINS {
+        let candidates = if corpus_codec == "ips-full" {
+            vec!["ips", "ips-full", "ips-v1", "ips-full-v1"]
+        } else {
+            vec![manifest_key, corpus_codec]
+        };
+        if let Some(h) = find_manifest(manifests, &candidates) {
+            domain_manifests.insert(corpus_codec.to_owned(), (manifest_key.to_owned(), h));
         }
+    }
+
+    // Build alias registry from manifests.json (falling back to sequential aliases if absent)
+    let mut aliases: Vec<(u8, Sha256Hash)> = Vec::new();
+    let mut used_hashes = Vec::new();
+    let mut next_alias = 1u8;
+    for (mkey, &h) in manifests {
+        if mkey == "a0_baseline" {
+            continue;
+        }
+        if used_hashes.contains(&h) {
+            continue;
+        }
+        let a = mindex.aliases.get(mkey).copied().unwrap_or_else(|| {
+            while aliases.iter().any(|&(used, _)| used == next_alias) {
+                next_alias = next_alias.wrapping_add(1);
+            }
+            let assigned = next_alias;
+            next_alias = next_alias.wrapping_add(1);
+            assigned
+        });
+        aliases.push((a, h));
+        used_hashes.push(h);
     }
 
     // Load corpus manifest.json
@@ -406,15 +546,12 @@ fn main() {
         let raw_json = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
         let doc: Value = serde_json::from_str(&raw_json).expect("valid bundle JSON");
+        let legacy = legacy_codecs
+            .get(&(entry.codec.clone(), entry.name.clone()))
+            .cloned()
+            .unwrap_or_default();
 
-        let target_domain_hash = match entry.codec.as_str() {
-            "ips-full" => Some(ips_hash),
-            "dental-chart" => Some(dental_hash),
-            "cycle-log" => Some(cycle_hash),
-            _ => None,
-        };
-
-        if let Some(mh) = target_domain_hash {
+        if let Some((_, mh)) = domain_manifests.get(&entry.codec).cloned() {
             let cfgs = [
                 ("A0", None, AblationConfig::a0_flat()),
                 ("A1", Some(mh), AblationConfig::a1_vocab(HashMode::Full32)),
@@ -474,6 +611,11 @@ fn main() {
                 args.bench_iters,
             );
 
+            let a0_payload = sizes[0].saturating_sub(5);
+            let a4_payload = sizes[4].saturating_sub(36);
+            assert_eq!(sizes[5].saturating_sub(20), a4_payload, "Prefix16 payload mismatch");
+            assert_eq!(sizes[6].saturating_sub(5), a4_payload, "Alias1 payload mismatch");
+
             target_rows.push(TargetRow {
                 domain: entry.codec.clone(),
                 name: entry.name.clone(),
@@ -481,24 +623,29 @@ fn main() {
                 fhir_bytes: raw_json.len(),
                 deflate_bytes: entry.deflate_bytes,
                 fg_v3_bytes: entry.fhir_generic_card_bytes,
-                bespoke_bytes: entry.domain_card_bytes,
+                bespoke_bytes: legacy.card_bytes.unwrap_or(entry.domain_card_bytes),
+                bespoke_payload_bytes: legacy.payload_bytes,
+                bespoke_decode_ms: legacy.decode_ms,
                 a0: sizes[0],
+                a0_payload,
                 a1_32: sizes[1],
                 a2_32: sizes[2],
                 a3_32: sizes[3],
                 a4_32: sizes[4],
                 a4_16: sizes[5],
                 a4_1: sizes[6],
-                enc_ms,
-                dec_ms,
+                a4_payload,
+                enc_ms: round2(enc_ms),
+                dec_ms: round2(dec_ms),
             });
             eprintln!(
-                "  [OK] {}/{}: A4(32B)={} B (besp={} B, enc={:.1}ms, dec={:.1}ms, wall={:.0}ms)",
-                entry.codec, entry.name, sizes[4], entry.domain_card_bytes, enc_ms, dec_ms,
+                "  [OK] {}/{}: A4(32B)={} B / A4(1B)={} B (besp={} B, fg-v3={} B, enc={:.1}ms, dec={:.1}ms, wall={:.0}ms)",
+                entry.codec, entry.name, sizes[4], sizes[6], entry.domain_card_bytes,
+                entry.fhir_generic_card_bytes, enc_ms, dec_ms,
                 t_bundle.elapsed().as_secs_f64() * 1000.0
             );
         } else {
-            // Open-world bundle (61 bundles): test A0 + base THO manifest (Full32)
+            // Open-world bundle (e.g. `fhir-generic` 5 bundles): test A0 + base THO manifest (Full32)
             let card_a0 = engine
                 .encode_card(&doc, None, &AblationConfig::a0_flat())
                 .unwrap_or_else(|e| panic!("open-world A0 encode failed {}/{}: {e}", entry.codec, entry.name));
@@ -528,83 +675,149 @@ fn main() {
                 fhir_bytes: raw_json.len(),
                 deflate_bytes: entry.deflate_bytes,
                 fg_v3_bytes: entry.fhir_generic_card_bytes,
+                bespoke_payload_bytes: legacy.payload_bytes,
+                bespoke_decode_ms: legacy.decode_ms,
                 a0: card_a0.len(),
+                a0_payload: card_a0.len().saturating_sub(5),
                 base_32: card_base.len(),
-                enc_ms,
-                dec_ms,
+                base_payload: card_base.len().saturating_sub(36),
+                enc_ms: round2(enc_ms),
+                dec_ms: round2(dec_ms),
             });
+            eprintln!(
+                "  [OK-OW] {}/{}: A0={} B / base(32B)={} B (fg-v3={} B, enc={:.1}ms, dec={:.1}ms)",
+                entry.codec, entry.name, card_a0.len(), card_base.len(), entry.fhir_generic_card_bytes,
+                enc_ms, dec_ms
+            );
         }
     }
 
-    // 3. Cross-domain safety spot-check (encode non-matching domain bundles under each domain manifest)
+    // 3. Cross-domain safety check: encode every open-world bundle under EVERY loaded domain manifest!
     let mut cross_checks = 0usize;
-    for ow in open_world_rows.iter().take(6) {
+    for ow in open_world_rows.iter().take(5) {
         let raw_json = std::fs::read_to_string(
             args.corpus_dir.join(format!("{}__{}.json", ow.codec, ow.name)),
         )
         .unwrap();
         let doc: Value = serde_json::from_str(&raw_json).unwrap();
-        for &(dname, mh) in &[("ips", ips_hash), ("dental", dental_hash), ("cycle", cycle_hash)] {
+        for (corpus_codec, (_, mh)) in &domain_manifests {
             let card = engine
-                .encode_card(&doc, Some(mh), &AblationConfig::a4_with_mode(HashMode::Full32))
-                .unwrap_or_else(|e| panic!("cross-domain {}/{} under {dname}: {e}", ow.codec, ow.name));
+                .encode_card(&doc, Some(*mh), &AblationConfig::a4_with_mode(HashMode::Full32))
+                .unwrap_or_else(|e| panic!("cross-domain {}/{} under {corpus_codec}: {e}", ow.codec, ow.name));
             let dec = cold_dec
                 .decode_card(&card)
-                .unwrap_or_else(|e| panic!("cross-domain decode {}/{} under {dname}: {e}", ow.codec, ow.name));
-            assert!(canon_eq(&dec, &doc), "cross-domain mismatch {}/{} under {dname}", ow.codec, ow.name);
+                .unwrap_or_else(|e| panic!("cross-domain decode {}/{} under {corpus_codec}: {e}", ow.codec, ow.name));
+            assert!(canon_eq(&dec, &doc), "cross-domain mismatch {}/{} under {corpus_codec}", ow.codec, ow.name);
             total_cold_rts += 1;
             cross_checks += 1;
         }
     }
 
     println!(
-        "\nPASS: 91/91 corpus bundles (30 target + 61 open-world) + {cross_checks} cross-domain checks = {total_cold_rts} cold-disk SHA-256 lossless round-trips!"
+        "\nPASS: {}/{} corpus bundles ({} target across {} domains + {} open-world) + {cross_checks} cross-domain checks = {total_cold_rts} cold-disk SHA-256 lossless round-trips!",
+        target_rows.len() + open_world_rows.len(),
+        corpus.len(),
+        target_rows.len(),
+        domain_manifests.len(),
+        open_world_rows.len(),
     );
 
-    // 4. Print A0..A4 Ablation Summary Table
-    println!("\n### A0..A4 Ablation Matrix — Median Card Bytes (Primary = 32 B SHA-256)");
-    println!("| Domain | N | `fg-v3` | Bespoke | **A0** | **A1** | **A2(32B)** | **A3(32B)** | **A4(32B)** | A4(16B) | A4(1B) | A4(32)/Besp | Wins@32B | Wins@1B | Enc ms | Dec ms |");
-    println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+    // 4. Print A0..A4 Ablation Summary Table across ALL 14 Domains + build domain summaries JSON
+    println!("\n### A0..A4 Ablation Matrix — All 14 Domains (Median Card Bytes, Primary = 32 B SHA-256)");
+    println!("| Domain | N | Overlay `.br` | `fg-v3` | Bespoke | **A0** | **A1** | **A2(32B)** | **A3(32B)** | **A4(32B)** | A4(16B) | A4(1B) | Payload | A4(32)/Besp | A4(32)/fg-v3 | Wins@32B | Wins@1B | Enc ms | Dec ms |");
+    println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
 
-    for dom in ["ips-full", "dental-chart", "cycle-log"] {
+    let mut domain_summaries = Vec::new();
+    for &(dom, mkey) in ALL_DOMAINS {
         let rows: Vec<&TargetRow> = target_rows.iter().filter(|r| r.domain == dom).collect();
         if rows.is_empty() {
             continue;
         }
         let n = rows.len();
+        let fhir = median_usize(&rows.iter().map(|r| r.fhir_bytes).collect::<Vec<_>>());
+        let deflate = median_usize(&rows.iter().map(|r| r.deflate_bytes).collect::<Vec<_>>());
         let fg = median_usize(&rows.iter().map(|r| r.fg_v3_bytes).collect::<Vec<_>>());
         let besp = median_usize(&rows.iter().map(|r| r.bespoke_bytes).collect::<Vec<_>>());
+        let besp_payloads: Vec<usize> = rows.iter().filter_map(|r| r.bespoke_payload_bytes).collect();
+        let besp_payload_med = if besp_payloads.is_empty() { None } else { Some(median_usize(&besp_payloads)) };
+        let besp_decs: Vec<f64> = rows.iter().filter_map(|r| r.bespoke_decode_ms).collect();
+        let besp_dec_med = if besp_decs.is_empty() { None } else { Some(round2(median_f64(&besp_decs))) };
         let a0 = median_usize(&rows.iter().map(|r| r.a0).collect::<Vec<_>>());
+        let a0_payload = median_usize(&rows.iter().map(|r| r.a0_payload).collect::<Vec<_>>());
         let a1 = median_usize(&rows.iter().map(|r| r.a1_32).collect::<Vec<_>>());
         let a2 = median_usize(&rows.iter().map(|r| r.a2_32).collect::<Vec<_>>());
         let a3 = median_usize(&rows.iter().map(|r| r.a3_32).collect::<Vec<_>>());
         let a4_32 = median_usize(&rows.iter().map(|r| r.a4_32).collect::<Vec<_>>());
         let a4_16 = median_usize(&rows.iter().map(|r| r.a4_16).collect::<Vec<_>>());
         let a4_1 = median_usize(&rows.iter().map(|r| r.a4_1).collect::<Vec<_>>());
+        let a4_payload = median_usize(&rows.iter().map(|r| r.a4_payload).collect::<Vec<_>>());
         let wins32 = rows.iter().filter(|r| r.a4_32 <= r.bespoke_bytes).count();
         let wins1 = rows.iter().filter(|r| r.a4_1 <= r.bespoke_bytes).count();
-        let enc_med = median_f64(&rows.iter().map(|r| r.enc_ms).collect::<Vec<_>>());
-        let dec_med = median_f64(&rows.iter().map(|r| r.dec_ms).collect::<Vec<_>>());
+        let enc_med = round2(median_f64(&rows.iter().map(|r| r.enc_ms).collect::<Vec<_>>()));
+        let dec_med = round2(median_f64(&rows.iter().map(|r| r.dec_ms).collect::<Vec<_>>()));
+        let overlay_bytes = mindex.overlays.get(mkey).copied().unwrap_or(0);
+        let overlay_kb = round2(overlay_bytes as f64 / 1024.0);
+        let mh_hex = domain_manifests.get(dom).map(|(_, h)| hex_encode(h));
+        let alias = mindex.aliases.get(mkey).copied();
+
         println!(
-            "| `{dom}` | {n} | {fg:.0} | {besp:.0} | {a0:.0} | {a1:.0} | {a2:.0} | {a3:.0} | **{a4_32:.0}** | {a4_16:.0} | {a4_1:.0} | **{:.2}x** | {wins32}/{n} | {wins1}/{n} | {enc_med:.2} | {dec_med:.2} |",
-            a4_32 / besp
+            "| `{dom}` | {n} | {overlay_kb:.2} KB | {fg:.0} | {besp:.0} | {a0:.0} | {a1:.0} | {a2:.0} | {a3:.0} | **{a4_32:.0}** | {a4_16:.0} | {a4_1:.0} | {a4_payload:.0} | **{:.2}x** | {:.2}x | {wins32}/{n} | {wins1}/{n} | {enc_med:.2} | {dec_med:.2} |",
+            a4_32 / besp,
+            a4_32 / fg
         );
+
+        domain_summaries.push(json!({
+            "domain": dom,
+            "manifest_key": mkey,
+            "manifest_hash": mh_hex,
+            "alias": alias,
+            "n": n,
+            "overlay_bytes": overlay_bytes,
+            "overlay_kb": overlay_kb,
+            "median_fhir_bytes": fhir,
+            "median_deflate_bytes": deflate,
+            "median_fg_v3_bytes": fg,
+            "median_bespoke_card_bytes": besp,
+            "median_bespoke_payload_bytes": besp_payload_med,
+            "median_bespoke_decode_ms": besp_dec_med,
+            "median_a0": a0,
+            "median_a0_payload": a0_payload,
+            "median_a1_32": a1,
+            "median_a2_32": a2,
+            "median_a3_32": a3,
+            "median_a4_32": a4_32,
+            "median_a4_16": a4_16,
+            "median_a4_1": a4_1,
+            "median_a4_payload": a4_payload,
+            "ratio_a4_32_vs_bespoke": round2(a4_32 / besp),
+            "ratio_a4_1_vs_bespoke": round2(a4_1 / besp),
+            "ratio_a4_32_vs_fg_v3": round2(a4_32 / fg),
+            "wins_32": wins32,
+            "wins_1": wins1,
+            "enc_ms_median": enc_med,
+            "dec_ms_median": dec_med,
+        }));
     }
 
     if let Some((name, base_sz, eu_sz)) = &eu_overlay_check {
-        println!("\nInherited EU IPS overlay check (`{name}`): base IPS = {base_sz} B -> EU overlay = {eu_sz} B (delta {:+} B)", *eu_sz as isize - *base_sz as isize);
+        let eu_ov = mindex.overlays.get("ips_eu").copied().unwrap_or(0);
+        println!(
+            "\nInherited EU IPS overlay check (`{name}`, overlay {:.2} KB): base IPS = {base_sz} B -> EU overlay = {eu_sz} B (delta {:+} B)",
+            eu_ov as f64 / 1024.0,
+            *eu_sz as isize - *base_sz as isize
+        );
     }
 
     // 5. Print per-bundle detail
-    println!("\n### Per-Bundle Detail (Target 30)");
-    println!("| Domain | Sample | fg-v3 | Besp | A0 | A1 | A2 | A3 | A4(32B) | A4(16B) | A4(1B) | d32 | Enc ms | Dec ms |");
-    println!("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+    println!("\n### Per-Bundle Detail ({} Domain Bundles)", target_rows.len());
+    println!("| Domain | Sample | fg-v3 | Besp | A0 | A1 | A2 | A3 | A4(32B) | A4(16B) | A4(1B) | Payload | d32 | Enc ms | Dec ms |");
+    println!("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
     for r in &target_rows {
         let d32 = r.a4_32 as isize - r.bespoke_bytes as isize;
         println!(
-            "| `{}` | `{}` | {} | {} | {} | {} | {} | {} | {} | {} | {} | {:+} | {:.2} | {:.2} |",
+            "| `{}` | `{}` | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {:+} | {:.2} | {:.2} |",
             r.domain, r.name, r.fg_v3_bytes, r.bespoke_bytes, r.a0, r.a1_32, r.a2_32, r.a3_32,
-            r.a4_32, r.a4_16, r.a4_1, d32, r.enc_ms, r.dec_ms
+            r.a4_32, r.a4_16, r.a4_1, r.a4_payload, d32, r.enc_ms, r.dec_ms
         );
     }
 
@@ -638,31 +851,66 @@ fn main() {
     }
 
     // 7. Open-world summary
-    if !open_world_rows.is_empty() {
+    let open_world_summary = if !open_world_rows.is_empty() {
         let ow_fg = median_usize(&open_world_rows.iter().map(|r| r.fg_v3_bytes).collect::<Vec<_>>());
         let ow_a0 = median_usize(&open_world_rows.iter().map(|r| r.a0).collect::<Vec<_>>());
+        let ow_a0_p = median_usize(&open_world_rows.iter().map(|r| r.a0_payload).collect::<Vec<_>>());
         let ow_b32 = median_usize(&open_world_rows.iter().map(|r| r.base_32).collect::<Vec<_>>());
+        let ow_enc = round2(median_f64(&open_world_rows.iter().map(|r| r.enc_ms).collect::<Vec<_>>()));
+        let ow_dec = round2(median_f64(&open_world_rows.iter().map(|r| r.dec_ms).collect::<Vec<_>>()));
         println!(
-            "\n### Open-World Summary ({}/{} lossless PASS): median fg-v3 = {ow_fg:.0} B, A0 = {ow_a0:.0} B, base(32B) = {ow_b32:.0} B",
+            "\n### Open-World Summary ({}/{} lossless PASS): median fg-v3 = {ow_fg:.0} B, A0 = {ow_a0:.0} B (payload {ow_a0_p:.0} B), base(32B) = {ow_b32:.0} B, enc = {ow_enc:.2} ms, dec = {ow_dec:.2} ms",
             open_world_rows.len(),
             open_world_rows.len()
         );
-    }
+        Some(json!({
+            "n": open_world_rows.len(),
+            "median_fg_v3_bytes": ow_fg,
+            "median_a0": ow_a0,
+            "median_a0_payload": ow_a0_p,
+            "median_base_32": ow_b32,
+            "enc_ms_median": ow_enc,
+            "dec_ms_median": ow_dec,
+        }))
+    } else {
+        None
+    };
 
-    // 8. Optional JSON output
+    // 8. Optional JSON output (`measurements/merkle-v1.json`)
     if let Some(out_path) = &args.out_json {
+        if let Some(parent) = out_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+        }
         let report = json!({
+            "format": "shc2-merkle-v1",
+            "bundles_verified": target_rows.len() + open_world_rows.len(),
+            "domains_benchmarked": domain_summaries.len(),
             "objects_verified": obj_count,
             "objects_total_bytes": obj_bytes,
+            "objects_total_kb": round2(obj_bytes as f64 / 1024.0),
+            "shared_bytes": mindex.shared_bytes,
+            "shared_kb": mindex.shared_bytes.map(|b| round2(b as f64 / 1024.0)),
             "total_cold_disk_roundtrips": total_cold_rts,
+            "cross_domain_checks": cross_checks,
+            "eu_overlay_check": eu_overlay_check.as_ref().map(|(name, base_sz, eu_sz)| json!({
+                "sample": name,
+                "ips_base_32": base_sz,
+                "ips_eu_32": eu_sz,
+                "delta_bytes": *eu_sz as isize - *base_sz as isize,
+                "overlay_bytes": mindex.overlays.get("ips_eu").copied(),
+            })),
+            "domains": domain_summaries,
+            "open_world_summary": open_world_summary,
+            "latency_ms": {
+                "encode_median": round2(median_f64(&all_enc)),
+                "encode_p95": round2(percentile_f64(&all_enc, 0.95)),
+                "decode_median": round2(median_f64(&all_dec)),
+                "decode_p95": round2(percentile_f64(&all_dec, 0.95)),
+            },
             "target_rows": target_rows,
             "open_world_rows": open_world_rows,
-            "latency_ms": {
-                "encode_median": median_f64(&all_enc),
-                "encode_p95": percentile_f64(&all_enc, 0.95),
-                "decode_median": median_f64(&all_dec),
-                "decode_p95": percentile_f64(&all_dec, 0.95),
-            }
         });
         std::fs::write(out_path, serde_json::to_string_pretty(&report).unwrap())
             .expect("write out_json");

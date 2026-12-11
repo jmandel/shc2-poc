@@ -703,6 +703,13 @@ fn audit_zero_domain_branches_in_core_engine() {
         "cgm-agp",
         "pgx-cpic",
         "bp-smbp",
+        "cied-implant",
+        "adi-polst",
+        "insurance-card",
+        "eye-exam",
+        "oncology-mcode",
+        "growth-chart",
+        "genetic-pedigree",
         "periodont",
         "menstru",
         "ovulat",
@@ -744,6 +751,8 @@ fn audit_zero_leakage_in_pack_builder() {
     let src_dir = crate_src_dir();
     let pack_files = [
         src_dir.join("pack_builder.rs"),
+        src_dir.join("packs_signal.rs"),
+        src_dir.join("packs_clinical.rs"),
         src_dir.join("bin").join("build_packs.rs"),
     ];
     let forbidden = [
@@ -751,6 +760,7 @@ fn audit_zero_leakage_in_pack_builder() {
         "corpus/",
         "samples/",
         "examples/",
+        "vectors/",
         "epatient",
         "mikko",
         "virtanen",
@@ -768,9 +778,7 @@ fn audit_zero_leakage_in_pack_builder() {
 
     let mut violations = Vec::new();
     for path in pack_files {
-        if !path.exists() {
-            continue;
-        }
+        assert!(path.exists(), "expected pack builder source file to exist: {}", path.display());
         let content = std::fs::read_to_string(&path).unwrap();
         let fname = path.file_name().unwrap().to_string_lossy();
         for (idx, line) in content.lines().enumerate() {
