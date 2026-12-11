@@ -338,41 +338,41 @@ function MerkleTelemetryBar({ telemetry }: { telemetry: MerkleDecodeTelemetry })
   const hashHref = telemetry.manifestHash
     ? `../packs/#${telemetry.manifestHash}`
     : "../packs/";
-  const packLabel = telemetry.manifestId ?? "Base Pack";
-  const decodeMs = Math.max(0.1, Number(telemetry.milliseconds.toFixed(1)));
+  const rawLabel = telemetry.manifestId ?? "Base";
+  const packLabel = rawLabel.replace(/-v\d+$/i, "");
+  const decodeMs = Math.max(1, Math.round(telemetry.milliseconds));
   return (
-    <section className="merkle-tele-bar" aria-label="FHIR Codec pack verification telemetry">
-      <div className="merkle-tele-badges">
-        <span className="merkle-verified-badge">✓ Verified</span>
-        <a className="merkle-manifest-link" href={hashHref}>
-          Pack <strong>{packLabel}</strong> →
-        </a>
-      </div>
-      <div className="merkle-tele-stats">
+    <section className="merkle-tele-bar" aria-label="FHIR Codec decode details">
+      <div className="merkle-tele-main">
+        <span>
+          Decoded locally with{" "}
+          <a className="merkle-manifest-link" href={hashHref}>
+            {packLabel} Pack
+          </a>
+        </span>
+        <span className="merkle-tele-sep" aria-hidden="true">·</span>
         <span>
           {telemetry.bytesFetched > 0
-            ? `${formatTransferBytes(telemetry.bytesFetched)} transferred`
-            : "Cached locally (0 B network)"}
+            ? `${formatTransferBytes(telemetry.bytesFetched)} fetched`
+            : "Cached locally"}
         </span>
-        <span aria-hidden="true">·</span>
-        <span>
-          <strong>{telemetry.objectCount}</strong> {telemetry.objectCount === 1 ? "pack" : "packs"} (
-          {telemetry.cacheHits} cached)
-        </span>
-        <span aria-hidden="true">·</span>
-        <span>{decodeMs} ms decode</span>
-        {telemetry.manifestHash && (
-          <>
-            <span aria-hidden="true">·</span>
-            <details style={{ display: "inline" }}>
-              <summary style={{ cursor: "pointer", display: "inline" }}>Technical hashes</summary>
-              <span style={{ display: "block", marginTop: "0.3rem", wordBreak: "break-all" }}>
-                Manifest SHA-256: <code>{telemetry.manifestHash}</code>
-              </span>
-            </details>
-          </>
-        )}
+        <span className="merkle-tele-sep" aria-hidden="true">·</span>
+        <span className="merkle-tele-ms">{decodeMs} ms</span>
       </div>
+      <details className="merkle-tele-details">
+        <summary>Pack details</summary>
+        <div className="merkle-tele-drawer">
+          <span>
+            {telemetry.objectCount} {telemetry.objectCount === 1 ? "piece" : "pieces"} SHA-256 verified (
+            {telemetry.cacheHits} cached)
+          </span>
+          {telemetry.manifestHash && (
+            <span>
+              Pack SHA-256: <code>{telemetry.manifestHash}</code>
+            </span>
+          )}
+        </div>
+      </details>
     </section>
   );
 }

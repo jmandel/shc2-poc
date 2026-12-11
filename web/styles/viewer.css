@@ -1579,52 +1579,102 @@ pre.crypto-pre code {
   margin: 0;
 }
 
-/* Merkle-v1 single-decoder & MKV1 pack verification telemetry bar */
+/* Calm, neutral FHIR Codec decode metadata strip */
 .merkle-tele-bar {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
-  align-items: center;
-  gap: 0.45rem 0.9rem;
-  background: var(--status-ok-bg);
-  border: 1px solid var(--status-ok-border);
-  border-radius: 10px;
-  padding: 0.6rem 0.85rem;
-  margin: 0.65rem 0 0.85rem;
-  font-size: 0.82rem;
-  color: var(--status-ok-fg);
+  gap: 0.35rem 1rem;
+  background: var(--bg-soft, #f8fafc);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.45rem 0.75rem;
+  margin: 0.5rem 0 0.75rem;
+  font-size: 0.8rem;
+  color: var(--fg-2);
 }
 
-.merkle-tele-badges {
+.merkle-tele-main {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0.55rem;
+  align-items: baseline;
+  gap: 0.35rem 0.45rem;
 }
 
-.merkle-verified-badge {
-  font-weight: 700;
-  font-size: 0.78rem;
-  padding: 0.14rem 0.5rem;
-  border-radius: 999px;
-  background: #ffffff;
-  border: 1px solid var(--status-ok-border);
-  color: var(--status-ok-fg);
+.merkle-tele-sep {
+  color: var(--fg-3);
+}
+
+.merkle-tele-ms {
+  font-variant-numeric: tabular-nums;
 }
 
 .merkle-manifest-link {
-  color: var(--status-ok-fg);
+  color: var(--fg-1);
   font-weight: 600;
   text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
-.merkle-tele-stats {
-  display: flex;
-  flex-wrap: wrap;
+.merkle-manifest-link:hover {
+  color: var(--brand);
+}
+
+.merkle-tele-details {
+  margin: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.merkle-tele-details[open] {
+  flex: 1 0 100%;
+}
+
+.merkle-tele-details > summary {
+  display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  font-family: var(--font-mono);
+  gap: 0.3rem;
+  cursor: pointer;
   font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--fg-3);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  list-style: none;
+}
+
+.merkle-tele-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.merkle-tele-details > summary::after {
+  content: "▾";
+  font-size: 0.72rem;
+}
+
+.merkle-tele-details[open] > summary::after {
+  content: "▴";
+}
+
+.merkle-tele-details > summary:hover {
+  color: var(--fg-1);
+}
+
+.merkle-tele-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--fg-2);
+  word-break: break-all;
 }
 
 /* Legacy v0 demo QR compatibility upgrade notice banner */
