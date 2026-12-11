@@ -109,10 +109,10 @@ export function renderSpecIndexHtml({
           <p className="prose">
             The two registered codecs appear first (<code>raw</code> id <code>1</code> and{" "}
             <code>fhir</code> id <code>2</code>), followed by all clinical Packs in alphabetical
-            order. Each Pack publishes its closed FHIR R4 <a href="../profiles/">FSH profiles</a>,
-            TypeScript card-contents contract (<code>model.d.ts</code>), and reference{" "}
-            <code>FORMAT.md</code> &amp; <code>MAPPING.md</code> specifications; cards encode through
-            the shared <code>fhir</code> codec using read-only <a href="../packs/">Packs</a>:
+            order. All clinical Packs share the single <a href="fhir-codec/">FHIR Codec wire format</a>;
+            each Pack publishes its closed FHIR R4 <a href="../profiles/">FSH profiles</a>,
+            TypeScript card-contents contract (<code>model.d.ts</code>), <code>MAPPING.md</code>,
+            and verifiable <a href="../packs/">Pack pieces</a>:
           </p>
           <div
             className="tablewrap stacks"
@@ -135,8 +135,10 @@ export function renderSpecIndexHtml({
                 {sortedCodecRows.map((c) => {
                   const baseline = isBaselineCodec(c);
                   const hubHref = c.hubHref ?? `../codecs/${c.name}/`;
-                  const formatHref = c.formatHref ?? `../codecs/${c.name}/format/`;
-                  const formatLabel = c.formatLabel ?? "FORMAT.md";
+                  const formatHref =
+                    c.formatHref ?? (c.name === "raw" ? "../codecs/raw/format/" : "fhir-codec/");
+                  const formatLabel =
+                    c.formatLabel ?? (c.name === "raw" ? "FORMAT.md" : "fhir (SPEC.md)");
                   const mappingHref = c.mappingHref ?? `../codecs/${c.name}/mapping/`;
                   const mappingLabel = c.mappingLabel ?? "MAPPING.md";
                   const modelHref = c.modelHref === undefined ? `../codecs/${c.name}/model.d.ts.txt` : c.modelHref;

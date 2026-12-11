@@ -180,19 +180,22 @@ export function docList(): Doc[] {
     },
   ];
 
-  /* ---- Codec Normative Docs (all 15 codecs!) ---- */
+  /* ---- Codec & Pack Normative Docs (only raw has its own FORMAT.md; all Packs share spec/fhir-codec/SPEC.md) ---- */
   for (const name of ALL_CODEC_NAMES) {
-    docs.push({
-      src: `codecs/${name}/FORMAT.md`,
-      out: `codecs/${name}/format/`,
-      label: "Wire format",
-      title: `${name}: wire format`,
-      group: "codec",
-      standing: "Normative",
-      codecName: name,
-      codecTab: "format",
-      line: `Normative bit- and byte-level wire format specification and checked test vectors for the ${name} codec.`,
-    });
+    if (name === "raw") {
+      docs.push({
+        src: "codecs/raw/FORMAT.md",
+        out: "codecs/raw/format/",
+        label: "Wire format",
+        title: "raw: wire format",
+        group: "codec",
+        standing: "Normative",
+        codecName: "raw",
+        codecTab: "format",
+        line: "Normative wire format for built-in raw bytes pass-through (codec id 1).",
+      });
+    }
+    if (name === "fhir-generic") continue;
     docs.push({
       src: `codecs/${name}/MAPPING.md`,
       out: `codecs/${name}/mapping/`,
@@ -205,9 +208,7 @@ export function docList(): Doc[] {
       line:
         name === "raw"
           ? "Normative raw-bytes identity specification and optional UTF-8 FHIR JSON convention for built-in codec id 1."
-          : name === "fhir-generic"
-            ? "Normative mapping between universal FHIR Bundles (R4–R6), resource:N reference rewriting, and the wire format."
-            : `Normative mapping between ${name} closed FHIR R4 profiles and the wire format.`,
+          : `Normative clinical FHIR R4 mapping and closed-profile structure for the ${name} Pack.`,
     });
   }
 

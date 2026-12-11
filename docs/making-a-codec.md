@@ -244,8 +244,7 @@ Ship the uniform clinical domain layout under `codecs/<name>/`:
 codecs/<name>/
   README.md         Overview + <!-- gen:codec-identity:<name> --> and <!-- gen:sizes:<name> --> markers
   model.d.ts        Normative TypeScript card-contents contract (1:1 mirror of closed FSH profiles)
-  FORMAT.md         Normative byte/bit wire layout written against the current code
-  MAPPING.md        Normative closed FHIR <-> wire mapping (with resource:N and provenance rules)
+  MAPPING.md        Normative clinical FHIR R4 mapping (with resource:N and provenance rules; wire format is shared in spec/fhir-codec/SPEC.md)
   profiles/         Closed FSH/SUSHI profile suite (profiles.json with directFhirInput: true, input/fsh/, fsh-generated/resources/, fixtures/{positive,negative}/)
   examples/         At least 4 closed FHIR card-contents JSON files (minimal, typical, complex, hybrid-with-shlink)
   vectors/          Checked *.json test vectors (positive, hybrid shlink, and negative status vectors)
@@ -319,6 +318,6 @@ A new clinical Pack is ready to merge when all verifiable gates pass:
 3. **`model.d.ts` & enum lint compliant:** Mirrors the closed FSH `StructureDefinition`s 1:1 inside `{ "bundle"?: ClosedFhirBundle, "shlink"?: ShlInput }`, follows [`docs/model-dts-guide.md`](model-dts-guide.md), and passes `tools/enum-lint.ts` with 0 violations.
 4. **100% lossless round-trip & vector checks clean:** Every sample Bundle round-trips byte-for-byte identically through `shc2-merkle-encode.wasm` -> `shc2-merkle-decode.wasm`, and `python3 -B spec/fhir-codec/check_vectors.py` passes.
 5. **Built-in `Coding.display` hydration complete:** All `examples/*.json` and decoded outputs have **0 clinical `Coding`s lacking a non-empty `display`** (enforced by `bun run docs:check`).
-6. **Docs & markers checked:** `README.md`, `FORMAT.md`, `MAPPING.md`, and `model.schema.json` pass `bun run docs:gen && bun run docs:check` with **0 retired terms** (`checkSpecRetiredTerms`).
+6. **Docs & markers checked:** `README.md`, `MAPPING.md`, and `model.schema.json` pass `bun run docs:gen && bun run docs:check` with **0 retired terms** (`checkSpecRetiredTerms`).
 7. **FHIR-native visualization decoupled:** Card component (`web/components/cards/`) and pure view-model (`web/core/viewer/view-models/`) score and render standard FHIR Bundles via `canRender(bundle)` with zero pack/codec coupling.
 8. **Full suite, typecheck & site green:** `bun run typecheck && bun test && bun run build` succeeds cleanly with the domain published at `/codecs/<name>/`, `/packs/`, `/profiles/`, Viewer, Compose, and `llms.txt`.

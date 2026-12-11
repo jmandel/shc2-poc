@@ -279,7 +279,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
         d.src === "docs/decisions.md" ||
         d.src === "docs/making-a-codec.md" ||
         d.src === "docs/model-dts-guide.md" ||
-        d.src === "codecs/cycle-log/FORMAT.md",
+        d.src === "codecs/cycle-log/MAPPING.md",
     );
     const rendered = renderDocs(sampleDocs);
     for (const r of rendered) {

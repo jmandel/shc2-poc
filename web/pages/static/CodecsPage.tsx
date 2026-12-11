@@ -131,7 +131,7 @@ export function CodecTabs({
   const tabs: { id: CodecTabId; label: string; href: string }[] = [
     { id: "overview", label: "Overview", href: base || "./" },
     { id: "model", label: "Model", href: `${base}model.d.ts.txt` },
-    { id: "format", label: "Format", href: `${base}format/` },
+    ...(name === "raw" ? [{ id: "format" as const, label: "Format", href: `${base}format/` }] : []),
     { id: "mapping", label: "FHIR Mapping", href: `${base}mapping/` },
     { id: "examples", label: "Examples", href: `${base}${examplesAnchor}` },
   ];
@@ -1315,8 +1315,8 @@ export async function extensionCodecHubPage(opts: {
             <a className="button" href={`../../compose/?codec=${ext.name}`}>
               Open in Compose
             </a>{" "}
-            <a className="button" href="format/">
-              Wire format
+            <a className="button" href={`../../packs/#${ext.name}`}>
+              Inspect Pack Pieces
             </a>{" "}
             <a className="button" href="mapping/">
               FHIR mapping
@@ -1386,8 +1386,8 @@ export async function extensionCodecHubPage(opts: {
                   <code>model.schema.json</code>
                 </a>
                 <OptionalMachineLinks name={ext.name} /> ·{" "}
-                <a href="format/">
-                  <code>FORMAT.md</code>
+                <a href="../../spec/fhir-codec/">
+                  <code>FHIR Codec SPEC.md</code>
                 </a>{" "}
                 ·{" "}
                 <a href="mapping/">
@@ -1409,11 +1409,10 @@ export async function extensionCodecHubPage(opts: {
         <section id="samples">
           <h2>Sample records &amp; benchmarks ({ext.samples.length})</h2>
           <p className="prose">
-            Each {TERMS.sample} below was encoded at build time with <code>{ext.name}.wasm</code>{" "}
-            and decoded back into a standard FHIR R4 Bundle. The table reports raw unsigned card
-            bytes; Viewer links and QR text downloads include a Demo Issuer signature (inline{" "}
-            <code>ES384</code> for cards ≤ 700 B, or <code>ML-DSA-65</code> hash-list for larger
-            cards).
+            Each {TERMS.sample} below was encoded at build time with the shared FHIR Codec (<code>fhir</code>, ID 2)
+            and the <code>{ext.name}</code> Pack, then decoded back into a standard FHIR R4 Bundle. The table reports
+            raw unsigned card bytes; Viewer links and QR text downloads include a Demo Issuer signature (inline{" "}
+            <code>ES384</code> for cards ≤ 700 B, or <code>ML-DSA-65</code> hash-list for larger cards).
           </p>
           <div
             className="tablewrap"
@@ -1486,20 +1485,28 @@ export async function extensionCodecHubPage(opts: {
         </section>
 
         <section id="overview">
-          <h2>Codec notes</h2>
-          <p className="meta">
-            Rendered from{" "}
-            <a href={`${REPO}/blob/main/${ext.readmePath}`}>
-              <code>{ext.readmePath}</code>
-            </a>
-            . For normative details see <a href="format/">Wire format</a> and{" "}
-            <a href="mapping/">FHIR mapping</a>.
-          </p>
-          <article
-            className="doc-body"
-            data-source="markdown"
-            dangerouslySetInnerHTML={{ __html: readmeHtml }}
-          />
+          <h2>How this Pack works</h2>
+          <div className="prose">
+            <p>
+              <code>{ext.name}</code> does not ship its own WebAssembly binary or custom wire format. Cards use the
+              single shared <a href="../../spec/fhir-codec/">FHIR Codec</a> (<code>fhir</code>, ID 2) paired with this
+              Pack&apos;s SHA-256-verified read-only pieces (Vocabularies, Priors, Tables, and Profile rules).
+            </p>
+            <p className="actions">
+              <a className="button primary" href={`../../packs/#${ext.name}`}>
+                Inspect &amp; verify Pack pieces →
+              </a>{" "}
+              <a className="button" href="profiles/">
+                FHIR R4 Profiles
+              </a>{" "}
+              <a className="button" href="mapping/">
+                FHIR Mapping
+              </a>{" "}
+              <a className="button" href="../../spec/fhir-codec/">
+                FHIR Codec Wire Spec
+              </a>
+            </p>
+          </div>
         </section>
       </>
     ),
@@ -1788,11 +1795,11 @@ export async function fhirGenericHubPage(opts: {
             <a className="button" href="../../compose/?codec=fhir-generic">
               Open in Compose
             </a>{" "}
-            <a className="button" href="format/">
-              Wire format
+            <a className="button" href="../../packs/#a0-baseline">
+              Inspect Base Pack
             </a>{" "}
-            <a className="button" href="mapping/">
-              FHIR mapping
+            <a className="button" href="../../spec/fhir-codec/">
+              FHIR Codec Spec
             </a>
           </p>
           <p className="note">Quick launch any showcase {TERMS.sample} in the viewer:</p>
@@ -2410,8 +2417,8 @@ export async function cycleLogHubPage(opts: {
             <a className="button" href="import/">
               {PAGE_NAMES.import}
             </a>{" "}
-            <a className="button" href="format/">
-              Wire format
+            <a className="button" href="../../packs/#cycle-log">
+              Inspect Pack Pieces
             </a>{" "}
             <a className="button" href="mapping/">
               FHIR mapping
@@ -2549,7 +2556,8 @@ export async function cycleLogHubPage(opts: {
           <h2>Sample records ({rows.length})</h2>
           <p className="prose">
             Each {TERMS.sample} in two forms: the closed FHIR <code>{"{ bundle }"}</code> card
-            contents accepted and emitted by <code>cycle-log.wasm</code>, and the encoded QR card.
+            contents encoded by the shared FHIR Codec with the <code>cycle-log</code> Pack, and the
+            encoded QR card.
             {stressRows.length > 0 && (
               <>
                 {" "}
