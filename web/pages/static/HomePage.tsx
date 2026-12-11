@@ -379,7 +379,7 @@ async function measureGenericChildhoodVaccines(
     domain: "Childhood Vaccines (Born 2020)",
     detail: `${entries - 1} doses incl. COVID-19 · any R4–R6 Bundle`,
     addressing: "universal",
-    addressBadge: `id ${fhirGenericId} · universal`,
+    addressBadge: `id ${fhirGenericId} · baseline`,
     cardBytes: s.zstdDefaultCardBytes,
     fhirBytes,
     deflateBytes,
@@ -479,7 +479,7 @@ async function buildShowcaseTiles(opts: {
         domain: meta.domain,
         detail: meta.detail(s.entries),
         addressing: "sha256",
-        addressBadge: "sha256 · domain",
+        addressBadge: "MKV1 pack",
         cardBytes: s.cardBytes,
         fhirBytes: s.bundleBytes,
         deflateBytes: s.deflateBytes,
@@ -497,7 +497,7 @@ async function buildShowcaseTiles(opts: {
       domain: meta.domain,
       detail: meta.detail(s.entries),
       addressing: "sha256",
-      addressBadge: "sha256 · domain",
+      addressBadge: "MKV1 pack",
       cardBytes: s.cardBytes,
       fhirBytes: s.fhirBytes,
       deflateBytes: "deflateBytes" in s ? s.deflateBytes : s.rawDeflateBytes,
@@ -726,7 +726,7 @@ function PipelineDiagram({
   const alt =
     `Verification and decode pipeline: 1. Scan QR or Open File (shc2:/ numeric QR or .shc2 file / #shc2:/b/ inline URL with 2-byte integrity check), ` +
     `2. Check Trust First (QR: +${hashOverhead} B post-quantum hash list or +${es384Overhead} B classical ES384; file or URL: +${num.format(inlineOverhead)} B inline ML-DSA-65; verified before decode with a clear alert if tampered), ` +
-    `3. Run Sandboxed Codec (fhir-generic or domain WASM by hash with no network or file access in an isolated Web Worker), ` +
+    `3. Run Fixed Merkle Engine (shc2-merkle id ${fhirGenericId}, one 226 KiB Brotli decoder + content-addressed pure-data MKV1 packs in an isolated Web Worker), ` +
     `4. Standard FHIR Output (offline FHIR R4–R6 Bundle plus optional SMART Health Link chart fetch).`;
 
   return (
@@ -803,20 +803,20 @@ function PipelineDiagram({
         {/* Step 3 */}
         <rect x="496" y="10" width="214" height="188" rx="12" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1.5" />
         <text x="508" y="38" fill="#64748B" fontFamily="Inter, system-ui, sans-serif" fontSize="11" fontWeight="700" letterSpacing="0.06em">
-          STEP 3 · CODEC
+          STEP 3 · MERKLE ENGINE
         </text>
         <text x="508" y="62" fill="#0F172A" fontFamily="Inter, system-ui, sans-serif" fontSize="15.5" fontWeight="700">
-          Run Sandboxed Codec
+          One Fixed Decoder
         </text>
         <text x="508" y="88" fill="#334155" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
-          fhir-generic (id {fhirGenericId})
+          shc2-merkle (id {fhirGenericId})
         </text>
         <text x="508" y="108" fill="#334155" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
-          or domain WASM by hash
+          + pure-data MKV1 packs
         </text>
         <line x1="508" y1="126" x2="698" y2="126" stroke="#F1F5F9" strokeWidth="1" />
         <text x="508" y="148" fill="#64748B" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
-          No network or file access
+          226 KiB Brotli · 0 custom WASM
         </text>
         <text x="508" y="168" fill="#64748B" fontFamily="Inter, system-ui, sans-serif" fontSize="12">
           Isolated Web Worker
@@ -866,11 +866,11 @@ function PipelineDiagram({
           </span>
         </li>
         <li>
-          <span className="pm-step">Step 3 · Codec</span>
-          <strong>Run Sandboxed Codec</strong>
+          <span className="pm-step">Step 3 · Merkle Engine</span>
+          <strong>One Fixed Decoder</strong>
           <span className="pm-detail">
-            <code>fhir-generic</code> (<code>id {fhirGenericId}</code>) or domain WASM by hash · no network or file
-            access, isolated Web Worker
+            <code>shc2-merkle</code> (<code>id {fhirGenericId}</code>, 226 KiB Brotli) + verified pure-data{" "}
+            <code>MKV1</code> packs · zero per-card custom WASM, isolated Web Worker
           </span>
         </li>
         <li>
@@ -1075,9 +1075,10 @@ export async function homePage(opts?: {
           <p className="prose">
             Standard DEFLATE compression hits a wall on rich clinical records — an emergency IPS summary, advance
             directive, full year of daily health logs, 14-day CGM glucose trace, or 10-second ECG strip simply will not
-            fit in a QR code. Start with universal <code>fhir-generic</code> (registry ID {fhirGenericId}, 2–3× smaller
-            than DEFLATE on any FHIR R4–R6 Bundle), or choose from {domainCodecs} specialized domain codecs addressed by
-            SHA-256 digest (try the <a href="scan-test/">scan test</a> on your own phone).
+            fit in a QR code. <code>shc2-merkle</code> (registry ID {fhirGenericId}) replaces per-domain WASMs with{" "}
+            <b>one fixed 226 KiB Brotli decoder</b> plus {domainCodecs} permissionless, content-addressed{" "}
+            <code>MKV1</code> data packs (only 128 KiB of combined domain overlays; try the{" "}
+            <a href="scan-test/">scan test</a> on your own phone).
           </p>
           <ScaleLegendBar scale={sharedScale} />
           <div className="qr-grid">
@@ -1086,8 +1087,11 @@ export async function homePage(opts?: {
             ))}
           </div>
           <p className="actions">
-            <a className="button primary" href="codecs/">
-              Explore all codecs
+            <a className="button primary" href="packs/">
+              Explore MKV1 packs
+            </a>{" "}
+            <a className="button" href="codecs/">
+              Browse clinical domains
             </a>{" "}
             <a className="button" href="evidence/">
               Benchmarks &amp; DEFLATE comparison
@@ -1111,12 +1115,12 @@ export async function homePage(opts?: {
               </a>
             </article>
             <article className="idea-card">
-              <span className="idea-num">WASM CODECS</span>
+              <span className="idea-num">ONE ENGINE + PACKS</span>
               <h3>10×–{num.format(maxRatioAcrossCodecs)}× smaller</h3>
               <p>
                 Records shrink 10×–{num.format(maxRatioAcrossCodecs)}× compared to plain FHIR JSON — and 2–50× smaller
-                than DEFLATE. Use one universal codec (<code>fhir-generic</code>) for any FHIR Bundle, or publish a
-                specialized domain codec without central approval.
+                than DEFLATE. One fixed 226 KiB Brotli engine (<code>shc2-merkle</code>) decodes every FHIR Bundle;
+                anyone can publish pure-data <code>MKV1</code> packs without shipping custom WASM or central approval.
               </p>
               <a className="idea-jump" href="#idea-codecs">
                 See what fits in one QR ↓

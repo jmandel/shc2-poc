@@ -1662,7 +1662,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                   </th>
                   <th className="n">Legacy Bespoke</th>
                   <th className="n">Merkle v1 (32B hash)</th>
-                  <th className="n">vs. Generic v3</th>
+                  <th className="n">vs. Bespoke</th>
                   <th className="n">Enc / Dec</th>
                   <th className="n">Pack</th>
                 </tr>
@@ -1702,8 +1702,12 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                         {d.qrVersionA4_32 ? qrVersionText(d.qrVersionA4_32, "L") : "over Version 40-L"}
                       </span>
                     </td>
-                    <td className="n" data-label="vs. Generic v3">
-                      <strong>{d.ratioA4_32VsFgV3.toFixed(2)}×</strong>
+                    <td className="n" data-label="vs. Bespoke">
+                      <strong>
+                        {d.medianBespokeCardBytes > 0
+                          ? `${(d.medianA4_32Bytes / d.medianBespokeCardBytes).toFixed(2)}×`
+                          : "—"}
+                      </strong>
                     </td>
                     <td className="n" data-label="Enc / Dec">
                       {d.encMsMedian.toFixed(1)} / {d.decMsMedian.toFixed(2)} ms

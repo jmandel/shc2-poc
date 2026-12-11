@@ -20,6 +20,7 @@ REPO_ROOT_REAL="${SHC2_REPO_ROOT_REAL:-$REPO_ROOT}"
 
 CRATE_NAME=""
 IS_LOCAL=0
+REG_IDX_DIR=""
 prev=""
 for arg in "$@"; do
   if [ "$prev" = "--crate-name" ]; then
@@ -28,6 +29,16 @@ for arg in "$@"; do
   case "$arg" in
     *.rs)
       case "$arg" in
+        */registry/src/*/*)
+          # Canonicalize Cargo registry index hash dir even on a cold runner where
+          # $CARGO_HOME/registry/src did not exist before `cargo build` started.
+          prefix="${arg%%/registry/src/*}"
+          after="${arg#*/registry/src/}"
+          idx="${after%%/*}"
+          if [ -n "$idx" ]; then
+            REG_IDX_DIR="${prefix}/registry/src/${idx}"
+          fi
+          ;;
         /*)
           if [ -n "$REPO_ROOT" ] && [[ "$arg" == "$REPO_ROOT"/* ]]; then
             IS_LOCAL=1
@@ -45,6 +56,11 @@ for arg in "$@"; do
   prev="$arg"
 done
 
+EXTRA_REMAP=()
+if [ -n "$REG_IDX_DIR" ]; then
+  EXTRA_REMAP=("--remap-path-prefix=${REG_IDX_DIR}=/cargo/registry/src")
+fi
+
 if [ "$IS_LOCAL" -eq 1 ] && [ -n "$CRATE_NAME" ]; then
   NEW_ARGS=()
   prev=""
@@ -58,7 +74,7 @@ if [ "$IS_LOCAL" -eq 1 ] && [ -n "$CRATE_NAME" ]; then
     fi
     prev="$arg"
   done
-  exec "$RUSTC_REAL" "${NEW_ARGS[@]}"
+  exec "$RUSTC_REAL" "${NEW_ARGS[@]}" "${EXTRA_REMAP[@]}"
 else
-  exec "$RUSTC_REAL" "$@"
+  exec "$RUSTC_REAL" "$@" "${EXTRA_REMAP[@]}"
 fi
