@@ -497,7 +497,7 @@ async function buildShowcaseTiles(opts: {
       domain: meta.domain,
       detail: meta.detail(s.entries),
       addressing: "sha256",
-      addressBadge: "MKV1 pack",
+      addressBadge: "Pack",
       cardBytes: s.cardBytes,
       fhirBytes: s.fhirBytes,
       deflateBytes: "deflateBytes" in s ? s.deflateBytes : s.rawDeflateBytes,
@@ -513,7 +513,7 @@ async function buildShowcaseTiles(opts: {
     domain: "1-Year Cycle & Health Log",
     detail: `${num.format(hero.entries)} resources · bleeding, BBT, mucus`,
     addressing: "sha256",
-    addressBadge: "sha256 · domain",
+    addressBadge: "Pack",
     cardBytes: hero.cardBytes,
     fhirBytes: hero.bundleBytes,
     deflateBytes: hero.deflateBytes,
@@ -1088,9 +1088,6 @@ export async function homePage(opts?: {
           <p className="actions">
             <a className="button primary" href="packs/">
               Explore Packs
-            </a>{" "}
-            <a className="button" href="codecs/">
-              Browse clinical domains
             </a>{" "}
             <a className="button" href="evidence/">
               Benchmarks &amp; DEFLATE comparison

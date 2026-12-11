@@ -247,7 +247,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
   }, 180_000);
 
   test("Nav, SpecIndexPage, DocPage, ProfilesPage, llms.ts, and docs satisfy UX & retired-term invariants", async () => {
-    // 1. Global nav includes all 11 normative specs (led by Merkle v1) + profiles/ in More menu and footer
+    // 1. Footer DOC_LINKS includes all 11 normative specs + profiles/; Menu shows the streamlined core specs
     const expectedSpecHrefs = [
       "spec/fhir-codec/",
       "spec/fhir-codec/extending/",
@@ -263,8 +263,10 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
       "profiles/",
     ];
     for (const h of expectedSpecHrefs) {
-      expect(MENU_SPEC_LINKS.some((l) => l.href === h), `MENU_SPEC_LINKS includes ${h}`).toBe(true);
       expect(DOC_LINKS.some((l) => l.href === h), `DOC_LINKS includes ${h}`).toBe(true);
+    }
+    for (const h of ["spec/", "spec/fhir-codec/", "spec/fhir-codec/extending/", "spec/card/", "spec/auth/", "spec/linked-records/"]) {
+      expect(MENU_SPEC_LINKS.some((l) => l.href === h), `MENU_SPEC_LINKS includes ${h}`).toBe(true);
     }
 
     // 2. DocPage & renderDocs strip duplicate Standing: paragraph from body

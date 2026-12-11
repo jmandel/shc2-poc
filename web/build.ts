@@ -268,17 +268,9 @@ write("profiles/index.html", profilesHubPage({ fshCodecs: fshProfileCodecs }));
     localFiles: ["fhir112k.dict"],
     wasmHref: `../${fhirGenericPublished.id}.wasm`,
   });
-  write(
-    "codecs/fhir-generic/index.html",
-    await fhirGenericHubPage({
-      codec: fhirGenericPublished,
-      samples: fhirGenericMeasured.samples,
-      readmeHtml: fgReadmeHtml,
-      brotliBytes: fhirGenericMeasured.brotliBytes,
-      dictBytes: fhirGenericMeasured.dictBytes,
-      signedSamples: demo.signedSamples,
-    }),
-  );
+  const redirectHtml = (target: string, label: string) =>
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=${target}"><link rel="canonical" href="${target}"><title>Redirecting to ${label}</title></head><body><p>Moved to <a href="${target}">${label}</a>.</p></body></html>\n`;
+  write("codecs/fhir-generic/index.html", redirectHtml("../../packs/", "Packs"));
 }
 
 const cycleLogDir = join(REPO_ROOT, "codecs/cycle-log");
@@ -400,13 +392,9 @@ for (const r of rendered) write(`${r.doc.out}index.html`, renderDocPageHtml(r));
       modelHref: "../packs/catalog.json",
       modelLabel: "catalog.json",
     },
-    {
-      name: "fhir-generic",
-      addressing: "Base Pack",
-    },
     ...domainNames.map((name) => ({
       name,
-      addressing: "MKV1 data pack (SHA-256)",
+      addressing: "Pack (SHA-256)",
     })),
   ];
   write("spec/index.html", renderSpecIndexHtml({ normativeSpecs, codecRows }));
@@ -415,15 +403,7 @@ for (const r of rendered) write(`${r.doc.out}index.html`, renderDocPageHtml(r));
 const codeSystem = JSON.parse(codeSystemText);
 write(
   "codecs/index.html",
-  codecsDirectoryPage({
-    note: registry.note,
-    published,
-    fhirGenericSamples: fhirGenericMeasured.samples,
-    cycleLog: cycleLogPublished,
-    cycleLogRows: home.rows,
-    extensions,
-    signedSamples: demo.signedSamples,
-  }),
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=../packs/"><link rel="canonical" href="../packs/"><title>Redirecting to Packs</title></head><body><p>Moved to <a href="../packs/">Packs</a>.</p></body></html>\n`,
 );
 write(
   "codecs/cycle-log/index.html",

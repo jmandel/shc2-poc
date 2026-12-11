@@ -11,7 +11,7 @@
 export const PAGE_NAMES = {
   home: "Home",
   viewer: "Viewer",
-  codecs: "Domains",
+  codecs: "Packs",
   packs: "Packs",
   import: "Import a calendar",
   lab: "Squeeze lab",

@@ -187,21 +187,19 @@ function ArchitectureDiagramSections({
             <h3>Universal card-contents envelope</h3>
             <p>
               Every card exchanges one JSON envelope — <code>{"{ bundle?, shlink? }"}</code> — carrying any open FHIR
-              R4–R6 Bundle (zero Pack needed via universal A0 / <code>fhir-generic</code> baseline) or a closed
-              FHIR R4 Bundle defined 1:1 by <a href="../../profiles/">FSH profiles</a> and <code>model.d.ts</code> with
-              a pure-data Pack.
+              R4–R6 Bundle (with the Base Pack) or a closed FHIR R4 Bundle paired with a clinical{" "}
+              <a href="../../packs/">Pack</a> and <a href="../../profiles/">FHIR profiles</a>.
             </p>
           </div>
           <div className="arch-term purple">
-            <h3>Fixed Merkle v1 WASM engine + MKV1 packs</h3>
+            <h3>One shared FHIR Codec + read-only Packs</h3>
             <p>
               One fixed, zero-import lossless WebAssembly decoder —{" "}
               <a href="../../spec/fhir-codec/">
                 <code>fhir</code>
               </a>{" "}
-              (1-byte ID <code>0x0{fhirGenericId}</code>, ~226 KiB Brotli, Uniform Dremel + single-coder PPMD, zero
-              Brotli on cards) — decodes every clinical domain using SHA-256-verified pure-data{" "}
-              <a href="../../packs/">MKV1 packs</a> (no custom WASM per card).
+              (ID <code>2</code>, ~226 KiB Brotli, columnar + PPMD, zero Brotli on cards) — opens every clinical card
+              using SHA-256-verified read-only <a href="../../packs/">Packs</a> (zero custom WASM per card).
             </p>
           </div>
           <div className="arch-term green">
@@ -785,7 +783,7 @@ export async function learnPages(opts: {
   const index = renderStaticPageHtml({
     title: "Learn: SMART Health Cards Lab",
     description:
-      "Illustrated walkthroughs and design explanations for SMART Health Cards Lab: card anatomy, trust states, codecs, security, and architectural decisions.",
+      "How SMART Health Cards Lab fits full FHIR clinical records into offline QR codes using one shared FHIR Codec, read-only Packs, and post-quantum signatures.",
     current: "learn",
     root: "../",
     mainClass: "docpage",
@@ -793,66 +791,66 @@ export async function learnPages(opts: {
       <>
         <div className="pagehead">
           <p className="eyebrow">SMART Health Cards Lab · Learn</p>
-          <h1>Learn</h1>
+          <h1>How it works</h1>
           <p className="lede">
-            Illustrated walkthroughs and design notes explaining how a single QR code carries a full clinical record
-            offline, how readers verify issuer trust, how specialized codecs achieve 10×–{num.format(peakRatio)}×
-            compression, and why the system is designed this way.
+            Every card uses <strong>one shared FHIR Codec</strong> (downloaded once, 226 KiB compressed) paired with
+            small, read-only <strong>Packs</strong> of medical vocabularies and templates to shrink standard FHIR
+            records 10×–{num.format(peakRatio)}× into a scannable offline QR code — with optional post-quantum signing
+            and linked EHR charts.
           </p>
         </div>
 
         <section id="walkthroughs">
-          <h2>Illustrated walkthroughs</h2>
+          <h2>Core walkthroughs</h2>
           <div className="card-grid">
             <article className="card-tile">
               <h3>
                 <a href="anatomy/">Card anatomy</a>
               </h3>
               <p>
-                Follow one real record from camera scan to FHIR Bundle: QR text, binary framing, 2-byte integrity check,
-                sandboxed WebAssembly decoding, and end-to-end architecture diagrams.
+                Follow one real record from camera scan to standard FHIR Bundle: QR text, binary framing, 2-byte
+                integrity check, the shared FHIR Codec, and read-only Packs.
               </p>
               <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
                 <a className="button small primary" href="anatomy/">
                   Read walkthrough
                 </a>{" "}
-                <a className="button small" href="../codecs/cycle-log/explain/">
-                  Bit-level explainer
+                <a className="button small" href="../packs/">
+                  Explore Packs
                 </a>
               </p>
             </article>
             <article className="card-tile">
               <h3>
-                <a href="trust/">Trust &amp; verification</a>
+                <a href="trust/">Trust &amp; security</a>
               </h3>
               <p>
-                Unsigned, hash-listed, signed, and linked records: the complete 11-state reader trust table with live
-                clickable cards — including deliberately tampered and unlisted cards.
+                Unsigned, hash-listed, signed, and linked records: the 11-state reader trust table with live clickable
+                cards, plus the WebAssembly sandbox and privacy model.
               </p>
               <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
                 <a className="button small primary" href="trust/">
-                  Explore trust states
+                  Trust states
                 </a>{" "}
-                <a className="button small" href="../view/">
-                  Open Viewer
+                <a className="button small" href="security/">
+                  Security model
                 </a>
               </p>
             </article>
             <article className="card-tile">
               <h3>
-                <a href="codecs/">Engine &amp; Packs</a>
+                <a href="../evidence/">Benchmarks &amp; design notes</a>
               </h3>
               <p>
-                How one fixed 226 KiB Brotli <code>fhir</code> engine (<code>id 2</code>) plus permissionless
-                pure-data <code>MKV1</code> packs compress clinical FHIR Bundles up to{" "}
-                {num.format(peakRatio)}×.
+                Measured lossless card sizes across all 14 clinical Packs (10×–{num.format(peakRatio)}× smaller than
+                FHIR JSON), DEFLATE comparisons, and settled architectural trade-offs.
               </p>
               <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                <a className="button small primary" href="codecs/">
-                  Read explainer
+                <a className="button small primary" href="../evidence/">
+                  View benchmarks
                 </a>{" "}
-                <a className="button small" href="../packs/">
-                  Pack Explorer
+                <a className="button small" href="decisions/">
+                  Design decisions
                 </a>
               </p>
             </article>
@@ -860,7 +858,7 @@ export async function learnPages(opts: {
         </section>
 
         <section id="explanations">
-          <h2>Design explanations</h2>
+          <h2>Deep dives</h2>
           <dl className="facts">
             <div>
               <dt>
@@ -886,14 +884,14 @@ export async function learnPages(opts: {
         <section id="next">
           <h2>Ready to build or read the spec?</h2>
           <p className="actions">
+            <a className="button" href="../packs/">
+              Explore Packs
+            </a>{" "}
             <a className="button" href="../build/">
-              Build guides by role
+              Build guides
             </a>{" "}
             <a className="button" href="../spec/">
               Normative specifications
-            </a>{" "}
-            <a className="button" href="../evidence/">
-              Evidence &amp; measurements
             </a>
           </p>
         </section>

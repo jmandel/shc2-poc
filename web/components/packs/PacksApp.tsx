@@ -353,37 +353,37 @@ export function PacksApp() {
           <>
             <section className="packs-kpi-grid" aria-label="Pack store overview">
               <div className="packs-kpi is-highlight">
-                <p className="packs-kpi-label">Single Fixed Decoder</p>
+                <p className="packs-kpi-label">Shared FHIR Codec</p>
                 <div className="packs-kpi-value">
                   {catalog.summary.decoderWasmBrotliBytes
                     ? fmtBytes(catalog.summary.decoderWasmBrotliBytes)
-                    : "~190 KiB"}
+                    : "~226 KiB"}
                 </div>
                 <div className="packs-kpi-sub">
-                  Brotli decoder WASM shared by every clinical domain (zero custom code per card)
+                  One compressed decoder shared by every Pack (zero custom code per card)
                 </div>
               </div>
               <div className="packs-kpi">
-                <p className="packs-kpi-label">Flat Domain Manifests</p>
+                <p className="packs-kpi-label">Packs</p>
                 <div className="packs-kpi-value">
-                  {catalog.summary.domainManifestCount} + A0
+                  Base + {catalog.summary.domainManifestCount}
                 </div>
                 <div className="packs-kpi-sub">
-                  {catalog.summary.uniqueObjectCount} unique immutable <code>MKV1</code> blobs
+                  {catalog.summary.uniqueObjectCount} unique immutable pieces
                 </div>
               </div>
               <div className="packs-kpi">
-                <p className="packs-kpi-label">Shared Atomic CodeSystems</p>
+                <p className="packs-kpi-label">Shared Vocabularies</p>
                 <div className="packs-kpi-value">{fmtBytesDecimal(catalog.summary.sharedBaseBytes)}</div>
                 <div className="packs-kpi-sub">
-                  Reused across all domains (<strong>{catalog.summary.dedupFactor}×</strong> dedup)
+                  Reused across all Packs (<strong>{catalog.summary.dedupFactor}×</strong> dedup)
                 </div>
               </div>
               <div className="packs-kpi is-highlight">
-                <p className="packs-kpi-label">All 15 Domain Overlays</p>
+                <p className="packs-kpi-label">All {catalog.summary.domainManifestCount} Clinical Packs</p>
                 <div className="packs-kpi-value">{fmtBytes(catalog.summary.combinedOverlayBytes)}</div>
                 <div className="packs-kpi-sub">
-                  Combined total across all 15 manifests (~{(catalog.summary.combinedOverlayBytes / catalog.summary.domainManifestCount / 1024).toFixed(1)} KiB avg)
+                  Combined size (~{(catalog.summary.combinedOverlayBytes / catalog.summary.domainManifestCount / 1024).toFixed(1)} KiB avg per Pack)
                 </div>
               </div>
             </section>
@@ -396,7 +396,7 @@ export function PacksApp() {
                 className={`packs-tab-btn${activeTab === "dag" ? " is-active" : ""}`}
                 onClick={() => setActiveTab("dag")}
               >
-                Manifest DAG Inspector ({catalog.summary.domainManifestCount})
+                Packs ({catalog.manifests.length})
               </button>
               <button
                 type="button"
@@ -405,7 +405,7 @@ export function PacksApp() {
                 className={`packs-tab-btn${activeTab === "sharing" ? " is-active" : ""}`}
                 onClick={() => setActiveTab("sharing")}
               >
-                Cross-Domain Sharing ({sharedRanked.length} objects)
+                Shared Pieces ({sharedRanked.length})
               </button>
               <button
                 type="button"
@@ -414,15 +414,15 @@ export function PacksApp() {
                 className={`packs-tab-btn${activeTab === "benchmarks" ? " is-active" : ""}`}
                 onClick={() => setActiveTab("benchmarks")}
               >
-                14-Domain Benchmarks
+                Benchmarks
               </button>
             </nav>
 
             {activeTab === "dag" && selectedManifest && (
               <div className="packs-explorer-grid">
-                <aside className="packs-sidebar" aria-label="Domain manifests">
+                <aside className="packs-sidebar" aria-label="Packs">
                   <div className="packs-sidebar-head">
-                    <h2>Manifests</h2>
+                    <h2>Packs</h2>
                     <span className="packs-alias-pill">{catalog.manifests.length} total</span>
                   </div>
                   {groupedManifests.map((group) => (
@@ -440,16 +440,18 @@ export function PacksApp() {
                                 onClick={() => selectManifest(m.domain)}
                               >
                                 <span className="packs-manifest-btn-top">
-                                  <span className="packs-manifest-slug">{m.domain}</span>
+                                  <span className="packs-manifest-slug">
+                                    {m.domain === "a0-baseline" ? "base" : m.domain}
+                                  </span>
                                   {m.alias !== null ? (
-                                    <span className="packs-alias-pill">alias {m.alias}</span>
+                                    <span className="packs-alias-pill">#{m.alias}</span>
                                   ) : (
-                                    <span className="packs-alias-pill">A0</span>
+                                    <span className="packs-alias-pill">Base</span>
                                   )}
                                 </span>
                                 <span className="packs-manifest-meta">
-                                  <span>{fmtBytes(m.overlayBytes)} overlay</span>
-                                  <span>{m.children.length} objs</span>
+                                  <span>{fmtBytes(m.overlayBytes)}</span>
+                                  <span>{m.children.length} pieces</span>
                                 </span>
                               </button>
                             </li>
@@ -460,7 +462,7 @@ export function PacksApp() {
                   ))}
                 </aside>
 
-                <section className="packs-detail" aria-label={`Manifest ${selectedManifest.domain}`}>
+                <section className="packs-detail" aria-label={`Pack ${selectedManifest.domain}`}>
                   <div className="packs-manifest-card">
                     <div className="packs-manifest-header">
                       <div>
@@ -473,6 +475,26 @@ export function PacksApp() {
                         <p className="packs-manifest-desc">{selectedManifest.description}</p>
                       </div>
                       <div className="packs-obj-actions">
+                        {selectedManifest.domain !== "a0-baseline" ? (
+                          <>
+                            <a
+                              className="button small primary"
+                              href={`../codecs/${selectedManifest.domain === "ips-eu" ? "ips-full" : selectedManifest.domain}/`}
+                            >
+                              Examples &amp; Overview
+                            </a>
+                            <a
+                              className="button small"
+                              href={`../codecs/${selectedManifest.domain === "ips-eu" ? "ips-full" : selectedManifest.domain}/profiles/`}
+                            >
+                              FHIR Profiles
+                            </a>
+                          </>
+                        ) : (
+                          <a className="button small primary" href="../spec/fhir-codec/">
+                            FHIR Codec Spec
+                          </a>
+                        )}
                         <VerifyButton
                           sha256={selectedManifest.sha256}
                           state={verifications[selectedManifest.sha256]}
@@ -484,7 +506,7 @@ export function PacksApp() {
                           href={`../packs/${selectedManifest.sha256}.bin`}
                           download={`${selectedManifest.id}.mkv1.bin`}
                         >
-                          Download manifest .bin
+                          Download .bin
                         </a>
                       </div>
                     </div>
@@ -492,7 +514,7 @@ export function PacksApp() {
                     <details style={{ margin: "0.5rem 0 0.75rem", fontSize: "0.82rem", color: "var(--fg-3)" }}>
                       <summary style={{ cursor: "pointer", fontWeight: 500 }}>Technical hashes</summary>
                       <div className="packs-hash-bar" style={{ marginTop: "0.45rem" }}>
-                        <strong>Manifest SHA-256:</strong>
+                        <strong>Pack SHA-256:</strong>
                         <code className="packs-hash-code">{selectedManifest.sha256}</code>
                         <a
                           className="packs-meta-pill"
@@ -505,7 +527,7 @@ export function PacksApp() {
 
                     <div className="packs-stat-row">
                       <div className="packs-stat-box">
-                        <span>Domain Overlay</span>
+                        <span>Pack Delta</span>
                         <strong>{fmtBytes(selectedManifest.overlayBytes)}</strong>
                       </div>
                       <div className="packs-stat-box">
@@ -513,15 +535,15 @@ export function PacksApp() {
                         <strong>{fmtBytesDecimal(selectedManifest.sharedReferencedBytes)}</strong>
                       </div>
                       <div className="packs-stat-box">
-                        <span>Flat Child DAG</span>
+                        <span>Pieces</span>
                         <strong>
-                          {selectedManifest.children.length} objects ({selectedManifest.counts.vocab} vocab)
+                          {selectedManifest.children.length} ({selectedManifest.counts.vocab} vocab)
                         </strong>
                       </div>
                       {selectedManifest.benchmark ? (
                         <>
                           <div className="packs-stat-box">
-                            <span>Median Card (32B hash)</span>
+                            <span>Median Card</span>
                             <strong>
                               {countFmt.format(selectedManifest.benchmark.medianA4_32Bytes)} B
                               {selectedManifest.benchmark.qrVersionA4_32
@@ -530,13 +552,19 @@ export function PacksApp() {
                             </strong>
                           </div>
                           <div className="packs-stat-box">
-                            <span>vs Generic v3</span>
-                            <strong>{selectedManifest.benchmark.ratioA4_32VsFgV3.toFixed(2)}×</strong>
+                            <span>vs. Raw DEFLATE</span>
+                            <strong>
+                              {(
+                                selectedManifest.benchmark.medianDeflateBytes /
+                                Math.max(1, selectedManifest.benchmark.medianA4_32Bytes)
+                              ).toFixed(1)}
+                              × smaller
+                            </strong>
                           </div>
                         </>
                       ) : (
                         <div className="packs-stat-box">
-                          <span>Manifest Wire Size</span>
+                          <span>Manifest Size</span>
                           <strong>{fmtBytes(selectedManifest.manifestWireBytes)}</strong>
                         </div>
                       )}
@@ -747,6 +775,36 @@ export function PacksApp() {
                 </table>
               </section>
             )}
+
+            <section
+              style={{
+                marginTop: "1.75rem",
+                padding: "0.95rem 1.15rem",
+                border: "1px solid var(--line)",
+                borderRadius: "10px",
+                background: "var(--surface)",
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "0.75rem",
+                fontSize: "0.9rem",
+              }}
+              aria-label="Raw bytes codec note"
+            >
+              <div>
+                <strong>Need uncompressed pass-through without a Pack?</strong> Use the built-in{" "}
+                <code>raw</code> codec (ID 1) for plain files or verbatim UTF-8 FHIR JSON with zero WebAssembly.
+              </div>
+              <div style={{ display: "flex", gap: "0.5rem" }}>
+                <a className="button small" href="../codecs/raw/">
+                  Raw Bytes (id 1) →
+                </a>
+                <a className="button small" href="../spec/fhir-codec/extending/">
+                  Author a Pack →
+                </a>
+              </div>
+            </section>
           </>
         )}
       </div>

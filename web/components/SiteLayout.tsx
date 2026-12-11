@@ -30,6 +30,7 @@ export {
 function normalizePage(page: NavPage): SitePage {
   if (page === "developers") return "build";
   if (page === "reference") return "spec";
+  if (page === "codecs") return "packs";
   return page;
 }
 
@@ -198,18 +199,10 @@ export function SiteHeader({ currentPage, root = "" }: { currentPage: NavPage; r
                 </li>
                 <li className="menu-tools">
                   <a
-                    href={resolveHref(root, "codecs/")}
-                    aria-current={current === "codecs" ? "page" : undefined}
+                    href={resolveHref(root, "packs/")}
+                    aria-current={current === "packs" ? "page" : undefined}
                   >
-                    {PAGE_NAMES.codecs}
-                  </a>
-                </li>
-                <li className="menu-tools">
-                  <a
-                    href={resolveHref(root, "evidence/")}
-                    aria-current={current === "evidence" ? "page" : undefined}
-                  >
-                    Evidence
+                    {PAGE_NAMES.packs}
                   </a>
                 </li>
 
@@ -263,12 +256,10 @@ export function SiteHeader({ currentPage, root = "" }: { currentPage: NavPage; r
 
 const FOOTER_EXPLORE = [
   { label: PAGE_NAMES.home, href: "" },
-  { label: "Learn", href: "learn/" },
-  { label: "Card anatomy", href: "learn/anatomy/" },
-  { label: "Trust & verification", href: "learn/trust/" },
-  { label: PAGE_NAMES.codecs, href: "codecs/" },
-  { label: "Manifest & Pack Explorer", href: "packs/" },
-  { label: "Evidence & benchmarks", href: "evidence/" },
+  { label: "How it works", href: "learn/" },
+  { label: PAGE_NAMES.packs, href: "packs/" },
+  { label: "Trust & security", href: "learn/trust/" },
+  { label: "Benchmarks & evidence", href: "evidence/" },
 ];
 
 const FOOTER_BUILD = [
@@ -276,8 +267,8 @@ const FOOTER_BUILD = [
   { label: PAGE_NAMES.viewer, href: "view/" },
   { label: "Compose", href: "compose/" },
   { label: PAGE_NAMES.scan, href: "scan-test/" },
-  { label: "Make a card", href: "build/make/" },
-  { label: "Publish a pack", href: "build/codec/" },
+  { label: "Create & sign cards", href: "build/make/" },
+  { label: "Author a Pack", href: "build/codec/" },
 ];
 
 const FOOTER_PROJECT = [

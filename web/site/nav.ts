@@ -30,67 +30,56 @@ export type NavPage = SitePage | "developers" | "reference";
 function normalizePage(page: NavPage): SitePage {
   if (page === "developers") return "build";
   if (page === "reference") return "spec";
+  if (page === "codecs") return "packs";
   return page;
 }
 
 export const REPO = "https://github.com/jmandel/shc2-poc";
 
-/** Top-level platform navigation links (beside the prominent View button and More / Menu dropdown). */
+/** Top-level platform navigation links (beside the prominent Viewer button and More / Menu dropdown). */
 export const SITE_LINKS: { page: SitePage; label: string; href: string }[] = [
   { page: "learn", label: "Learn", href: "learn/" },
+  { page: "packs", label: PAGE_NAMES.packs, href: "packs/" },
   { page: "build", label: "Build", href: "build/" },
   { page: "spec", label: "Spec", href: "spec/" },
-  { page: "codecs", label: PAGE_NAMES.codecs, href: "codecs/" },
-  { page: "packs", label: PAGE_NAMES.packs, href: "packs/" },
-  { page: "evidence", label: "Evidence", href: "evidence/" },
   { page: "compose", label: "Compose", href: "compose/" },
 ];
 
 export const MENU_LEARN_LINKS: { label: string; href: string }[] = [
-  { label: "Learn overview", href: "learn/" },
+  { label: "How it works", href: "learn/" },
   { label: "Card anatomy", href: "learn/anatomy/" },
-  { label: "Trust & verification", href: "learn/trust/" },
-  { label: "Codec vs. pack", href: "learn/codecs/" },
-  { label: "Security & privacy", href: "learn/security/" },
+  { label: "Trust & security", href: "learn/trust/" },
+  { label: "Benchmarks & evidence", href: "evidence/" },
   { label: "Design decisions", href: "learn/decisions/" },
 ];
 
 export const MENU_BUILD_LINKS: { label: string; href: string }[] = [
   { label: "Build overview", href: "build/" },
   { label: "Read a card", href: "build/read/" },
-  { label: "Make a card", href: "build/make/" },
-  { label: "Issue signed cards", href: "build/issue/" },
-  { label: "Publish a pack", href: "build/codec/" },
+  { label: "Create & sign cards", href: "build/make/" },
+  { label: "Author a Pack", href: "build/codec/" },
 ];
 
 export const MENU_SPEC_LINKS: { label: string; href: string }[] = [
   { label: "All specifications", href: "spec/" },
   { label: "FHIR Codec & Packs", href: "spec/fhir-codec/" },
   { label: "Authoring Packs", href: "spec/fhir-codec/extending/" },
-  { label: "Overview", href: "spec/overview/" },
-  { label: "Transport", href: "spec/transport/" },
-  { label: "Card framing", href: "spec/card/" },
+  { label: "Card framing & transport", href: "spec/card/" },
   { label: "Issuer auth", href: "spec/auth/" },
-  { label: "WASM Engine ABI", href: "spec/codec-abi/" },
-  { label: "Registry", href: "spec/registry/" },
-  { label: "Pack Authoring & Inputs", href: "spec/codec-kit/" },
   { label: "Linked records", href: "spec/linked-records/" },
-  { label: "Reader behavior", href: "spec/reader/" },
-  { label: PAGE_NAMES.profiles, href: "profiles/" },
 ];
 
 export const MENU_TOOL_LINKS: { page: SitePage; label: string; href: string }[] = [
   { page: "viewer", label: PAGE_NAMES.viewer, href: "view/" },
   { page: "compose", label: "Compose", href: "compose/" },
-  { page: "packs", label: "Pack Explorer", href: "packs/" },
   { page: "scan", label: PAGE_NAMES.scan, href: "scan-test/" },
 ];
 
 export const MENU_AGENT_LINKS: { label: string; href: string }[] = [
+  { label: "registry.json", href: "registry.json" },
+  { label: "packs/catalog.json", href: "packs/catalog.json" },
   { label: "llms.txt", href: "llms.txt" },
   { label: "llms-full.txt", href: "llms-full.txt" },
-  { label: "packs/catalog.json", href: "packs/catalog.json" },
-  { label: "registry.json", href: "registry.json" },
   { label: "Source on GitHub", href: REPO },
 ];
 
@@ -132,8 +121,7 @@ export function siteHeader(currentPage: NavPage, root = ""): string {
 
   const navItems = `<li class="menu-group menu-tools">Navigate</li>`
     + `<li class="menu-tools"><a href="${root || "./"}"${current === "home" ? ' aria-current="page"' : ""}>${PAGE_NAMES.home}</a></li>`
-    + `<li class="menu-tools"><a href="${href(root, "codecs/")}"${current === "codecs" ? ' aria-current="page"' : ""}>${PAGE_NAMES.codecs}</a></li>`
-    + `<li class="menu-tools"><a href="${href(root, "evidence/")}"${current === "evidence" ? ' aria-current="page"' : ""}>Evidence</a></li>`;
+    + `<li class="menu-tools"><a href="${href(root, "packs/")}"${current === "packs" ? ' aria-current="page"' : ""}>${PAGE_NAMES.packs}</a></li>`;
 
   const learnItems = `<li class="menu-group menu-desk-first">Learn</li>`
     + MENU_LEARN_LINKS.map((l) => `<li><a href="${href(root, l.href)}">${l.label}</a></li>`).join("");
@@ -173,20 +161,18 @@ export function siteFooter(root = ""): string {
 <div class="foot-cols">
 ${col("Explore", [
     { label: PAGE_NAMES.home, href: "" },
-    { label: "Learn", href: "learn/" },
-    { label: "Card anatomy", href: "learn/anatomy/" },
-    { label: "Trust & verification", href: "learn/trust/" },
-    { label: PAGE_NAMES.codecs, href: "codecs/" },
-    { label: "Manifest & Pack Explorer", href: "packs/" },
-    { label: "Evidence & benchmarks", href: "evidence/" },
+    { label: "How it works", href: "learn/" },
+    { label: PAGE_NAMES.packs, href: "packs/" },
+    { label: "Trust & security", href: "learn/trust/" },
+    { label: "Benchmarks & evidence", href: "evidence/" },
   ])}
 ${col("Build & Tools", [
     { label: "Build guides", href: "build/" },
     { label: PAGE_NAMES.viewer, href: "view/" },
     { label: "Compose", href: "compose/" },
     { label: PAGE_NAMES.scan, href: "scan-test/" },
-    { label: "Make a card", href: "build/make/" },
-    { label: "Publish a pack", href: "build/codec/" },
+    { label: "Create & sign cards", href: "build/make/" },
+    { label: "Author a Pack", href: "build/codec/" },
   ])}
 ${col("Specification", [{ label: "All specifications", href: "spec/" }, ...DOC_LINKS])}
 ${col("Project", [

@@ -206,7 +206,7 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
   /* ---- /build/ (hub) ---- */
   const index = renderStaticPageHtml({
     title: "Build: SMART Health Cards Lab",
-    description: "Task-shaped implementation guides for readers, app developers, issuers, and MKV1 Pack authors.",
+    description: "Task-shaped implementation guides for reading cards, creating and signing cards, and authoring Packs.",
     current: "build",
     root: "../",
     mainClass: "docpage",
@@ -216,23 +216,22 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
           <p className="eyebrow">SMART Health Cards Lab · Build</p>
           <h1>Build</h1>
           <p className="lede">
-            Pick the guide that matches what you are building — reading cards with the fixed Merkle v1 decoder, creating
-            cards in an app, issuing signed records, or publishing a permissionless pure-data <code>MKV1</code> pack.
-            Each guide links directly to the <a href="../spec/">normative specifications</a> for exact wire details.
+            Pick the guide that matches what you are building — reading cards with the shared FHIR Codec, creating
+            and signing cards in an app or EHR, or authoring a read-only Pack without writing WebAssembly. Each guide
+            links directly to the <a href="../spec/">normative specifications</a> for exact wire details.
           </p>
         </div>
 
         <section id="roles">
-          <h2>Choose your role</h2>
-          <div className="card-grid card-grid-2">
+          <h2>Choose your task</h2>
+          <div className="card-grid">
             <article className="card-tile">
               <h3>
-                <a href="read/">Read a card</a> <span className="tag">Reader</span>
+                <a href="read/">Read &amp; verify cards</a> <span className="tag">Reader</span>
               </h3>
               <p>
-                Scan or open a card, verify integrity and issuer signatures before decoding, resolve SHA-256{" "}
-                <code>MKV1</code> packs via <code>MerkleObjectFetcher</code>, decode in a persistent Web Worker, and
-                display clear trust states.
+                Scan or open a card, verify integrity and issuer signatures before decoding, fetch SHA-256-verified
+                Packs on demand, decode locally in a Web Worker, and display clear trust states.
               </p>
               <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
                 <a className="button small primary" href="read/">
@@ -242,52 +241,36 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
             </article>
             <article className="card-tile">
               <h3>
-                <a href="make/">Make a card</a> <span className="tag">App developer</span>
+                <a href="make/">Create &amp; sign cards</a> <span className="tag">App &amp; Issuer</span>
               </h3>
               <p>
-                Pack any FHIR R4–R6 Bundle with unified <code>fhir</code> (<code>id 2</code>) — using the A0
-                universal baseline or a pure-data domain manifest — optionally compact with <code>prepare()</code> and{" "}
-                <code>fitToBudget()</code>, and run the live browser example.
+                Encode any FHIR R4–R6 Bundle with <code>fhir</code> (using the Base Pack or a clinical Pack),
+                optionally trim to a QR budget, add post-quantum or ES384 signatures, and attach card-bound linked
+                records.
               </p>
               <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
                 <a className="button small primary" href="make/">
-                  App developer guide
+                  Create cards
+                </a>{" "}
+                <a className="button small" href="issue/">
+                  Signing &amp; issuing
                 </a>{" "}
                 <a className="button small" href="make/example/">
-                  Run live example
+                  Live example
                 </a>
               </p>
             </article>
             <article className="card-tile">
               <h3>
-                <a href="issue/">Issue signed cards</a> <span className="tag">Issuer</span>
+                <a href="codec/">Author a Pack</a> <span className="tag">Pack author</span>
               </h3>
               <p>
-                Publish issuer signing keys, choose between post-quantum hash lists, inline QR signatures, and inline
-                file/URL signatures, host card-bound linked records and <code>/.well-known/shc2-packs/</code>, and
-                revoke cards cleanly.
-              </p>
-              <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                <a className="button small primary" href="issue/">
-                  Issuer guide
-                </a>{" "}
-                <a className="button small" href="../compose/">
-                  Try in Compose
-                </a>
-              </p>
-            </article>
-            <article className="card-tile">
-              <h3>
-                <a href="codec/">Publish a Pack</a> <span className="tag">Pack author</span>
-              </h3>
-              <p>
-                Benchmark the A0 universal baseline first, then author a tiny permissionless pure-data{" "}
-                <code>MKV1</code> overlay (<code>VocabObj</code>, <code>PriorObj</code>, <code>TableObj</code>,{" "}
-                <code>ViewObj</code>) with zero custom WASM and a FHIR-native viewer plugin.
+                Benchmark against the Base Pack first, then publish a small read-only Pack (Vocabularies, Priors,
+                Tables, and Profile rules) with zero custom WebAssembly and a FHIR-native viewer plugin.
               </p>
               <p className="note" style={{ margin: "0 0 var(--space-2)" }}>
-                <b>Authoring guides:</b> <a href="../spec/fhir-codec/extending/">Authoring MKV1 packs</a> ·{" "}
-                <a href="codec/making-a-codec/">Domain playbook</a> ·{" "}
+                <b>Guides:</b> <a href="../spec/fhir-codec/extending/">Authoring Packs</a> ·{" "}
+                <a href="codec/making-a-codec/">Pack playbook</a> ·{" "}
                 <a href="codec/schema-guide/">
                   Schema guide (<code>model.d.ts</code>)
                 </a>{" "}

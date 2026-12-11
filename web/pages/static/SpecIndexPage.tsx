@@ -105,11 +105,11 @@ export function renderSpecIndexHtml({
         </section>
 
         <section id="codec-specs">
-          <h2>Codecs &amp; clinical domains ({sortedCodecRows.length})</h2>
+          <h2>Codecs &amp; Packs ({sortedCodecRows.length})</h2>
           <p className="prose">
-            Registered codecs appear first (<code>raw</code> id <code>1</code> and{" "}
-            <code>fhir</code> id <code>2</code>), followed by all clinical domains in alphabetical
-            order. Each domain publishes its closed FHIR R4 <a href="../profiles/">FSH profiles</a>,
+            The two registered codecs appear first (<code>raw</code> id <code>1</code> and{" "}
+            <code>fhir</code> id <code>2</code>), followed by all clinical Packs in alphabetical
+            order. Each Pack publishes its closed FHIR R4 <a href="../profiles/">FSH profiles</a>,
             TypeScript card-contents contract (<code>model.d.ts</code>), and reference{" "}
             <code>FORMAT.md</code> &amp; <code>MAPPING.md</code> specifications; cards encode through
             the shared <code>fhir</code> codec using read-only <a href="../packs/">Packs</a>:
@@ -118,12 +118,12 @@ export function renderSpecIndexHtml({
             className="tablewrap stacks"
             tabIndex={0}
             role="region"
-            aria-label="Engine and clinical domain normative documents"
+            aria-label="Codec and Pack normative documents"
           >
             <table>
               <thead>
                 <tr>
-                  <th>Codec / Domain</th>
+                  <th>Codec / Pack</th>
                   <th>Addressing</th>
                   <th>Wire format</th>
                   <th>Mapping / Guide</th>

@@ -104,6 +104,7 @@ export type CodecTabId =
   | "examples"
   | "tools"
   | "profiles"
+  | "pieces"
   | "notes";
 
 /**
@@ -138,10 +139,14 @@ export function CodecTabs({
     tabs.push(
       { id: "tools", label: "Tools", href: `${base}#tools` },
       { id: "profiles", label: "Profiles", href: `${base}profiles/` },
+      { id: "pieces", label: "Pieces & Verify", href: `${base}../../packs/#${name}` },
       { id: "notes", label: "Notes", href: `${base}notes/` },
     );
   } else if (hasClosedProfiles) {
-    tabs.push({ id: "profiles", label: "Profiles", href: `${base}profiles/` });
+    tabs.push(
+      { id: "profiles", label: "Profiles", href: `${base}profiles/` },
+      { id: "pieces", label: "Pieces & Verify", href: `${base}../../packs/#${name}` },
+    );
   }
   return (
     <nav className="codec-tabs" aria-label={`${name} sections`}>
