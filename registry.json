@@ -24,7 +24,7 @@
     "decoderModule": "web/generated/wasm/shc2-merkle-decode.wasm",
     "decoderSha256": "5d163ef2bc626bb769365d3aeda7930896cf167da3df7483e830aeec99ecd156",
     "encoderModule": "web/generated/wasm/shc2-merkle-encode.wasm",
-    "encoderSha256": "c744a6eae02208597feeb9023a06de06f90c0dd86204d161e169e7fb99767269",
+    "encoderSha256": "d6e57a5251dcac6954e438188a80e7c11d3e7ff00bd537fca343fa9c8d58470d",
     "packEndpoints": [
       "/.well-known/shc2-packs/<sha256>.bin",
       "/packs/<sha256>.bin"
