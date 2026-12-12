@@ -25,6 +25,25 @@ The historical loss and gain controls use the 40 B reserve. The last column repo
 | eye-exam/poag-glaucoma-3yr/refs-urn-uuid | 2839 | 2867 | 2867 | False |
 | growth-chart/full-childhood-0-to-18y/ids-uuid | 2842 | 1987 | 1987 | True |
 
+## Extra local codings
+
+Single appends to one concept. First and last add to every concept. Deltas compare each case to its original on this build.
+
+| Scope | Added per concept | Cases | Total B | Added B p50 / p90 | V20 | V25 | V30 | V35 | V40 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| single | 1 | 14 | 8394 | 24 / 26 | 10 | 11 | 14 | 14 | 14 |
+| single | 2 | 14 | 8503 | 32 / 34 | 10 | 11 | 14 | 14 | 14 |
+| single | 5 | 14 | 8816 | 54 / 57 | 10 | 11 | 14 | 14 | 14 |
+| single | 10 | 14 | 9300 | 87.5 / 93 | 10 | 11 | 14 | 14 | 14 |
+| first | 1 | 14 | 10113 | 72.5 / 439 | 9 | 11 | 13 | 14 | 14 |
+| first | 2 | 14 | 11022 | 103 / 702 | 9 | 9 | 13 | 14 | 14 |
+| first | 5 | 14 | 16653 | 179 / 1495 | 8 | 9 | 12 | 12 | 12 |
+| first | 10 | 14 | 23825 | 312.5 / 2793 | 6 | 8 | 10 | 12 | 12 |
+| last | 1 | 14 | 10109 | 73 / 439 | 9 | 11 | 13 | 14 | 14 |
+| last | 2 | 14 | 11019 | 103 / 703 | 9 | 9 | 13 | 14 | 14 |
+| last | 5 | 14 | 16611 | 178.5 / 1496 | 8 | 9 | 12 | 12 | 12 |
+| last | 10 | 14 | 23788 | 312.5 / 2793 | 6 | 8 | 10 | 12 | 12 |
+
 ## Suites
 
 Mean change gives each Pack family equal weight and excludes the additional regional IPS encoding. Fit counts refer to the measured build. Totals include the regional case where present.
@@ -40,6 +59,8 @@ Mean change gives each Pack family equal weight and excludes the additional regi
 | mutations except EU | 3639 | 5571904 | 5571904 | +0.00% | — | 1711 | 2345 | 2672 | 3380 | 3451 |
 | combinations | 96 | 96488 | 96488 | +0.00% | +0.00% | 57 | 69 | 78 | 78 | 90 |
 | boundary | 30 | 51645 | 51645 | +0.00% | +0.00% | 3 | 9 | 15 | 21 | 27 |
+| coding | 168 | 158153 | 158153 | +0.00% | +0.00% | 104 | 118 | 152 | 160 | 160 |
+| coding except EU | 156 | 130509 | 130509 | +0.00% | — | 104 | 118 | 148 | 152 | 152 |
 | withheld | 41 | 661080 | 661080 | +0.00% | +0.00% | 2 | 4 | 8 | 10 | 14 |
 | traces | 18 | 111372 | 111372 | +0.00% | +0.00% | 5 | 6 | 9 | 12 | 12 |
 
@@ -92,6 +113,16 @@ Mean change gives each Pack family equal weight and excludes the additional regi
 | boundary | 30 | 15 | 15 | 0 | 0 | 10703 | 10703 |
 | boundary | 35 | 21 | 21 | 0 | 0 | 3940 | 3940 |
 | boundary | 40 | 27 | 27 | 0 | 0 | 64 | 64 |
+| coding | 20 | 104 | 104 | 0 | 0 | 68982 | 68982 |
+| coding | 25 | 118 | 118 | 0 | 0 | 45338 | 45338 |
+| coding | 30 | 152 | 152 | 0 | 0 | 30697 | 30697 |
+| coding | 35 | 160 | 160 | 0 | 0 | 24516 | 24516 |
+| coding | 40 | 160 | 160 | 0 | 0 | 19380 | 19380 |
+| coding except EU | 20 | 104 | 104 | 0 | 0 | 50566 | 50566 |
+| coding except EU | 25 | 118 | 118 | 0 | 0 | 31842 | 31842 |
+| coding except EU | 30 | 148 | 148 | 0 | 0 | 21853 | 21853 |
+| coding except EU | 35 | 152 | 152 | 0 | 0 | 19203 | 19203 |
+| coding except EU | 40 | 152 | 152 | 0 | 0 | 16635 | 16635 |
 | withheld | 20 | 2 | 2 | 0 | 0 | 629886 | 629886 |
 | withheld | 25 | 4 | 4 | 0 | 0 | 613995 | 613995 |
 | withheld | 30 | 8 | 8 | 0 | 0 | 598263 | 598263 |
@@ -144,6 +175,17 @@ Mean change gives each Pack family equal weight and excludes the additional regi
 | mutations | ips-full | 378 | 333591 | 333591 | +0.00% | 751 / 1431 | 751 / 1431 |
 | combinations | bp-smbp | 96 | 96488 | 96488 | +0.00% | 561 / 2566 | 561 / 2566 |
 | boundary | bp-smbp | 30 | 51645 | 51645 | +0.00% | 1625.5 / 2829 | 1625.5 / 2829 |
+| coding | a0-baseline | 12 | 4649 | 4649 | +0.00% | 366 / 474 | 366 / 474 |
+| coding | bp-smbp | 24 | 22926 | 22926 | +0.00% | 1024 / 1370 | 1024 / 1370 |
+| coding | cgm-agp | 12 | 7516 | 7516 | +0.00% | 613.5 / 686 | 613.5 / 686 |
+| coding | cycle-log | 24 | 19700 | 19700 | +0.00% | 755.5 / 1596 | 755.5 / 1596 |
+| coding | dental-chart | 12 | 33809 | 33809 | +0.00% | 1096.5 / 8989 | 1096.5 / 8989 |
+| coding | ecg-strip | 12 | 17087 | 17087 | +0.00% | 1403.5 / 1562 | 1403.5 / 1562 |
+| coding | eye-exam | 12 | 2963 | 2963 | +0.00% | 220.5 / 412 | 220.5 / 412 |
+| coding | growth-chart | 24 | 9730 | 9730 | +0.00% | 406 / 631 | 406 / 631 |
+| coding | insurance-card | 12 | 3203 | 3203 | +0.00% | 242.5 / 424 | 242.5 / 424 |
+| coding | ips-eu | 12 | 27644 | 27644 | +0.00% | 1951.5 / 4174 | 1951.5 / 4174 |
+| coding | ips-full | 12 | 8926 | 8926 | +0.00% | 643.5 / 1294 | 643.5 / 1294 |
 | withheld | a0-baseline | 35 | 627773 | 627773 | +0.00% | 3853 / 59056 | 3853 / 59056 |
 | withheld | ips-full | 6 | 33307 | 33307 | +0.00% | 5594.5 / 8830 | 5594.5 / 8830 |
 | traces | ecg-strip | 18 | 111372 | 111372 | +0.00% | 1598.5 / 26268 | 1598.5 / 26268 |

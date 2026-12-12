@@ -15,7 +15,9 @@ if (!isDeepStrictEqual(metadata, JSON.parse(readFileSync(join(dir, "assets.json"
 const rows = [];
 for (const suite of ["samples", "independent", "withheld", "traces"]) {
   const records = suite === "samples" || suite === "independent" ? await corpus(suite) : await extras(suite);
-  for (const { family, name, text } of records) {
+  let count = 0;
+  for await (const { family, name, text } of records) {
+    count++;
     const sizes: Record<string, number> = {};
     const expected = parseLex(text);
     for (const { pack } of TARGETS) {
@@ -26,6 +28,6 @@ for (const suite of ["samples", "independent", "withheld", "traces"]) {
     }
     rows.push({ suite, id: family + "/" + name, family, sha: digest(text), sizes });
   }
-  console.log("All Pack choices verified", suite, records.length);
+  console.log("All Pack choices verified", suite, count);
 }
 writeFileSync(join(dir, "rank.json"), "[\n" + rows.map((r) => JSON.stringify(r)).join(",\n") + "\n]\n");

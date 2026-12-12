@@ -23,6 +23,10 @@ boundary,header,1080,1080
 boundary,arith,31366,31366
 boundary,text,934,934
 boundary,raw,18175,18175
+coding,header,5676,5676
+coding,arith,106107,106107
+coding,text,45866,45866
+coding,raw,0,0
 withheld,header,391,391
 withheld,arith,18034,18034
 withheld,text,641884,641884

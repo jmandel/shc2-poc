@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { REPO_ROOT } from "../../../src/merkle-local.ts";
-import { rng, uuid } from "../../rigidity/fhir-walk.ts";
+import { codeableConcepts, rng, uuid } from "../../rigidity/fhir-walk.ts";
 import { corpus } from "../corpora.ts";
 import traces from "./traces.json";
 
@@ -222,10 +222,54 @@ function combinations(boundary = false) {
   return cases;
 }
 
-export async function extras(mode: string): Promise<Case[]> {
-  if (mode === "withheld") return (await withheld()).accepted;
-  if (mode === "traces") return waveforms();
-  if (mode === "boundary") return combinations(true);
-  if (mode === "combinations") return combinations();
+// One compact case per Pack, plus three longer histories. Keep the exact
+// original Coding order relative to itself, and reuse each mapping per system.
+const compact = new Set([
+  "a0-baseline/immunization-4doses",
+  "bp-smbp/minimal-7d",
+  "bp-smbp/stage2-90d",
+  "cgm-agp/clinic-3d-compact",
+  "cycle-log/minimal",
+  "cycle-log/med-doses",
+  "dental-chart/healthy-adult",
+  "ecg-strip/wearable-6lead-limb",
+  "eye-exam/minimal-screening",
+  "growth-chart/minimal-newborn-6m",
+  "growth-chart/short-stature-endocrine-workup",
+  "insurance-card/minimal-pharmacy-card",
+  "ips-full/oncology-traveler",
+  "ips-eu/mikko-virtanen-eu-ips",
+]);
+async function* codingSeries() {
+  for (const c of await corpus("samples")) {
+    if (!compact.has(c.family + "/" + c.name)) continue;
+    for (const strategy of ["single", "first", "last"])
+      for (const n of [1, 2, 5, 10]) {
+        const doc = JSON.parse(c.text);
+        const targets = codeableConcepts(doc.bundle);
+        if (!targets.length) throw Error("No codeable concepts in " + c.name);
+        const map = new Map<string, number>();
+        for (const cc of strategy === "single" ? targets.slice(0, 1) : targets) {
+          const { system, code } = cc.coding[0];
+          const key = JSON.stringify([system, code]);
+          if (!map.has(key)) map.set(key, map.size + 1000);
+          const entries = Array.from({ length: n }, (_, i) => ({
+            system: "https://example.org/local/" + (1 + i),
+            code: "L" + (1 + i) + "-" + map.get(key),
+          }));
+          if (strategy === "first") cc.coding.unshift(...entries);
+          else cc.coding.push(...entries);
+        }
+        yield { ...c, name: c.name + "/" + strategy + "/" + n, text: JSON.stringify(doc) };
+      }
+  }
+}
+
+export async function* extras(mode: string): AsyncGenerator<Case> {
+  if (mode === "coding") return yield* codingSeries();
+  if (mode === "withheld") return yield* (await withheld()).accepted;
+  if (mode === "traces") return yield* waveforms();
+  if (mode === "boundary") return yield* combinations(true);
+  if (mode === "combinations") return yield* combinations();
   throw Error("Unknown suite " + mode);
 }

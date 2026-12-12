@@ -11,7 +11,17 @@ import subprocess
 
 HERE = Path(__file__).resolve().parent
 BASE = HERE.parents[2] / "measurements/next/base"
-ORDER = ["samples", "independent", "mixed", "mutations", "combinations", "boundary", "withheld", "traces"]
+ORDER = [
+    "samples",
+    "independent",
+    "mixed",
+    "mutations",
+    "combinations",
+    "boundary",
+    "coding",
+    "withheld",
+    "traces",
+]
 LEVELS = (20, 25, 30, 35, 40)
 POLICY = json.loads(subprocess.check_output(["bun", HERE / "budgets.ts"], text=True))
 BUDGET = {
@@ -158,6 +168,50 @@ def score(new, base, out):
                     )
 
         add(suite, pairs, f"{st.mean(change(g) for p,g in groups.items() if p!='ips-eu'):+.2%}")
+        if suite == "coding":
+            series = []
+            originals = read(new / "samples.csv") if (new / "samples.csv").exists() else {}
+            original_sizes = {k: int(r["size"]) for k, r in originals.items()}
+            for strategy in ["single", "first", "last"]:
+                for count in (1, 2, 5, 10):
+                    records = {
+                        k.rsplit("/", 2)[0]: int(r["size"])
+                        for k, r in after.items()
+                        if k.endswith(f"/{strategy}/{count}")
+                    }
+                    delta = (
+                        distribution([s - original_sizes[k] for k, s in records.items()])
+                        if originals
+                        else "—"
+                    )
+                    series.append(
+                        [
+                            strategy,
+                            count,
+                            len(records),
+                            sum(records.values()),
+                            delta,
+                            *[sum(n <= b for n in records.values()) for b in BUDGET["listed"].values()],
+                        ]
+                    )
+            report += [
+                "## Extra local codings",
+                "",
+                "Single appends to one concept. First and last add to every concept. "
+                "Deltas compare each case to its original on this build.",
+                "",
+            ]
+            report += table(
+                [
+                    "Scope",
+                    "Added per concept",
+                    "Cases",
+                    "Total B",
+                    "Added B p50 / p90",
+                    *[f"V{v}" for v in LEVELS],
+                ],
+                series,
+            )
         if suite == "mutations":
             add("mutations except ids-uuid", no_ids, "—")
             # Retain the baseline's three missed v2 fits and one gain as named controls.

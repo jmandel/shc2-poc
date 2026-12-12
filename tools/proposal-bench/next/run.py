@@ -20,7 +20,17 @@ def history(name):
     )
 
 
-SUITES = ["samples", "independent", "mixed", "combinations", "boundary", "withheld", "traces", "mutations"]
+SUITES = [
+    "samples",
+    "independent",
+    "mixed",
+    "combinations",
+    "boundary",
+    "coding",
+    "withheld",
+    "traces",
+    "mutations",
+]
 
 
 def run(args, suite):

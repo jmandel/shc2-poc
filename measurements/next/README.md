@@ -23,6 +23,12 @@ ordering nor thinning contributes a byte here.
   adds an unfamiliar resource with a narrative. These are codec stress inputs, including deliberately
   nonconformant ones. The boundary suite fixes ten extra lengths per seed chosen to straddle the
   five QR limits on the historical build. Its 30 cases are correlated with the combinations suite.
+* **Extra codings.** Start from 14 fixed records including compact cases from all nine
+  specialties, Base, regional IPS and three longer histories. Append 1, 2, 5 or 10 local
+  Coding values to one concept, or prepend or append them to every concept. Each local system
+  reuses a mapping for repeated system/code pairs. All original fields and their relative order
+  survive. The [generator](../../tools/proposal-bench/next/inputs.ts) supplies only synthetic
+  local system URLs and short codes. These 168 cases share their original patient lineages.
 * **Withheld guides.** Reserve every example from the following six source packages for evaluation.
   Load each `package/example/Bundle-*.json` in lexical filename order and assign a one-based index.
   Trim outside whitespace, preserve all number tokens and add only the card envelope. Use IPS on
