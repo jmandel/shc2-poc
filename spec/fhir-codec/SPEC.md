@@ -972,7 +972,7 @@ For a date-like scalar read a bit (4096) selecting numeric `code_date` over lite
 
 **Fraction.** Read length minus one, capped at 15, with initial weights `[2,2,8,2,2,4,1,1,2,1,1,1,1,1,1,1]` and increment 8. Symbol 15 adds the excess beyond 16 from a dedicated shared integer model in context 0. Maximum length is 1000. An adaptive bit (32768) signals all zero. Otherwise take successive chunks of up to nine digits from the left. For a chunk of k digits read uniformly over 10ᵏ and pad with leading zeroes to k places.
 
-**Offset.** Read an adaptive same-as-last bit (4000), initially comparing against no offset. On a hit stop. Otherwise, when the 16-entry recent list is nonempty, read its adaptive hit bit (16000). On a hit take a uniform position. Otherwise read a symbol with weights `[4,8,1,4]` and increment 8 for absent, `Z`, `-00:00` or offset. For an offset read an adaptive bit (60000). One means minutes uniform over 2879 minus 1439. Zero means quarter-hours uniform over 193 minus 96. Numeric zero renders as `+00:00`. Move the selected value to the front and set last offset.
+**Offset.** Read an adaptive same-as-last bit (4000), initially comparing against no offset. On a hit stop. Otherwise, when the 16-entry recent list has at least two entries, read its adaptive hit bit (16000). On a hit take a uniform position among entries after the first. The first entry was excluded by the preceding miss. Otherwise read a symbol with weights `[4,8,1,4]` and increment 8 for absent, `Z`, `-00:00` or offset. For an offset read an adaptive bit (60000). One means minutes uniform over 2879 minus 1439. Zero means quarter-hours uniform over 193 minus 96. Numeric zero renders as `+00:00`. Move the selected value to the front and set last offset.
 
 #### Date columns
 
@@ -982,8 +982,13 @@ The date-column bit (32768) selects this path. An adaptive identity bit (62000) 
 
 1. Read seconds present (16000). If present, read all seconds zero without fractions (8000). Use minute units if either seconds are absent or this second flag is true, otherwise second units.
 2. Read common offset (8000), then one offset if common or one per row otherwise.
-3. Read one integer series without siblings. For a common offset, counts represent local time since day zero. For separate offsets add each offset in series units to restore local time. Absent, `Z` and negative zero count as zero. Use Euclidean division by 1440 or 86400 to recover local day and time of day.
-4. Only in second units read any fractions (32768). If set, read fraction presence (32768) per row and each present fraction. Build the active-day bitmap over the inclusive local-day span if at most 10,001 days, otherwise leave it empty.
+3. The card starts with an empty sorted axis of signed whole-second instants. When it is nonempty, read a reuse bit (56000).
+    * On reuse, if column length equals axis length, read a bit (32768) indicating that ranks are exactly 0, 1, … in order. Otherwise, or when the bit is zero, read one integer series without siblings giving an axis rank per row. Repeated and skipped ranks are allowed. Use the selected instants, leaving the axis unchanged. Encoders must use valid ranks and whole minutes when in minute units. The reference decoder uses zero for a missing rank and truncates seconds divided by 60 toward zero in minute units.
+    * Without reuse, read one integer series without siblings of counts since day zero, in column units. Insert each instant, converted to seconds, into the sorted axis in row order. Skip duplicates and stop adding at 4096 distinct instants.
+    * Add each offset to the corresponding instant to restore local time. Absent, `Z` and negative zero count as zero. Use Euclidean division by 1440 or 86400 in column units to recover day and time of day.
+4. Only in second units read any fractions (32768). If set, read the fraction column below. Build the active-day bitmap over the inclusive local-day span if at most 10,001 days, otherwise leave it empty.
+
+**Fraction column.** Include only rows with a seconds field. If there are none, stop. Read a fixed-width bit (16000). On one read digit count minus one uniformly over nine, then a repeated bit (32768). Read one value if repeated, else one per participating row. Each is uniform over 10 raised to the digit count and padded with leading zeros to that width. On zero use a fresh default bit model for per-row presence, reading each present fraction immediately with the scalar procedure. Absence is distinct from an all-zero fraction.
 
 **Calendar grid.**
 
@@ -992,7 +997,7 @@ The date-column bit (32768) selects this path. An adaptive identity bit (62000) 
 3. Append the resulting nonempty bitmap and minimum day to calendar history until 32 records are stored. Timestamp columns do not append to this history. Read any times (32768). If false stop. Read all times (32768) and any seconds (32768). If any seconds, read all timed rows have zero seconds (8000). If false, read all timed rows have seconds (8000). Whenever any seconds, read any fractions (32768).
 4. Start fresh per-column slot estimates, minute integer model and adaptive bits for exact reference (24000), near reference (48000) and seconds zero (8000). The slot index counts rows within each day from zero, including untimed rows. Unless all have times read time presence (32768) per row. Skip untimed rows.
 5. Each local day retains up to eight distinct minute values in first-seen order across grid columns. For a nonempty list read exact reference, then on a miss near reference. Either hit takes a uniform list index. An exact hit determines the minute. Otherwise predict from a near hit or from the slot estimate (default 480). Read a signed delta with minute integer context `min(slot,3)`. Add modulo 1440 and remember the minute if space remains. Without a reference, initialize an unseen slot to that minute or, for absolute delta at most 180, update its estimate by delta divided by four, modulo 1440.
-6. Infer seconds presence and zero from the flags where possible. Otherwise read per-row seconds presence (32768) if needed and, with seconds, the adaptive zero bit followed on a miss by seconds uniformly over 61. With any fractions and row seconds read fraction presence (32768) and each present fraction. Read the offset for every timed row.
+6. Infer seconds presence and zero from the flags where possible. Otherwise read per-row seconds presence (32768) if needed and, with seconds, the adaptive zero bit followed on a miss by seconds uniformly over 61. Read the offset for every timed row. After all rows, if any fractions are indicated, read the fraction column above.
 
 #### Daily sets and spatial matrices
 

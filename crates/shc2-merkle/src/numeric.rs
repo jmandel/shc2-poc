@@ -637,6 +637,8 @@ pub struct CalSharedState {
     pub active_history: Vec<(i32, Vec<bool>)>,
     /// Already-decoded minute-of-day per `day_ord` for cross-cohort time-of-day prediction.
     pub day_refs: BTreeMap<i32, Vec<i32>>,
+    /// A bounded sorted union of earlier columns' distinct whole-second instants.
+    instants: Vec<i64>,
     pub last_day: i32,
     pub last_tz: i16,
     pub seen_tz: Vec<i16>,
@@ -659,6 +661,7 @@ impl CalSharedState {
             active_by_key: BTreeMap::new(),
             active_history: Vec::new(),
             day_refs: BTreeMap::new(),
+            instants: Vec::new(),
             last_day: 19723,
             last_tz: TZ_NONE,
             seen_tz: Vec::new(),
@@ -682,8 +685,9 @@ pub fn code_tz(w: &mut Wire<'_, '_>, tz: &mut i16, cal: &mut CalSharedState) {
         return;
     }
     let spos = cal.seen_tz.iter().position(|z| z == tz);
-    if !cal.seen_tz.is_empty() && w.bm(&mut cal.tz_seen_m, spos.is_some()) {
-        let idx = w.uniform(spos.unwrap_or(0) as u32, cal.seen_tz.len() as u32) as usize;
+    // The front is always the offset excluded by the same-as-last miss.
+    if cal.seen_tz.len() > 1 && w.bm(&mut cal.tz_seen_m, spos.is_some()) {
+        let idx = 1 + w.uniform(spos.unwrap_or(1).saturating_sub(1) as u32, (cal.seen_tz.len() - 1) as u32) as usize;
         let z = cal.seen_tz.remove(idx);
         cal.seen_tz.insert(0, z);
         *tz = z;
@@ -1018,15 +1022,72 @@ pub fn code_calendar_grid(
             p.has_sec = if all_has_sec { true } else { w.bit(p.has_sec, 32768) };
             p.sec = if !p.has_sec { 0 } else if w.bm(&mut sec_zero_m, p.sec == 0) { 0 } else { w.uniform(p.sec as u32, 61) as u8 };
         }
-        if any_frac && p.has_sec && w.bit(!p.frac.is_empty(), 32768) { code_frac(w, &mut p.frac, cal); } else { p.frac.clear(); }
         code_tz(w, &mut p.tz, cal);
     }
+    if any_frac { code_fractions(w, dates, cal); }
     (d_min, active)
+}
+
+/// Shared precision and repeated fractions are properties of the
+/// column, independent of the cadence of its whole-second instants.
+fn code_fractions(w: &mut Wire<'_, '_>, dates: &mut [ParsedIsoDate], cal: &mut CalSharedState) {
+    let Some(first) = dates.iter().find(|p| p.has_sec) else { return; };
+    let n = first.frac.len();
+    let same_width = (1..=9).contains(&n) && dates.iter().all(|d| !d.has_sec || d.frac.len() == n);
+    if w.bit(same_width, 16000) {
+        let n = 1 + w.uniform(n.saturating_sub(1) as u32, 9);
+        let repeated = w.bit(dates.iter().all(|d| !d.has_sec || d.frac == first.frac), 32768);
+        let mut digits = 0;
+        for (i, p) in dates.iter_mut().filter(|p| p.has_sec).enumerate() {
+            if !repeated || i == 0 {
+                digits = w.uniform(p.frac.parse().unwrap_or(0), 10u32.pow(n));
+            }
+            p.frac = format!("{digits:0width$}", width = n as usize);
+        }
+    } else {
+        let mut present = BitModel::default();
+        for p in dates.iter_mut().filter(|p| p.has_sec) {
+            if w.bm(&mut present, !p.frac.is_empty()) { code_frac(w, &mut p.frac, cal); }
+            else { p.frac.clear(); }
+        }
+    }
+}
+
+/// Use ranks on an earlier time axis when the entire column lies on it.
+/// One rank per row preserves ties and sparse or repeated observations.
+/// Units in the shared axis are always seconds, regardless of precision.
+fn code_instants(
+    w: &mut Wire<'_, '_>, im: &mut IntModel, counts: &mut Vec<i64>, len: usize, seconds: i64,
+    axis: &mut Vec<i64>,
+) {
+    const MAX_AXIS: usize = 4096;
+    if !axis.is_empty() {
+        let ranks: Option<Vec<i64>> = counts.iter().map(|v| axis.binary_search(&(v * seconds)).ok().map(|i| i as i64)).collect();
+        if w.bit(ranks.is_some(), 56000) {
+            let mut ranks = ranks.unwrap_or_default();
+            if len == axis.len() && w.bit(ranks.iter().enumerate().all(|(i, &r)| i as i64 == r), 32768) {
+                *counts = axis.iter().map(|t| t / seconds).collect();
+            } else {
+                code_int_series(w, im, &mut ranks, len, &[], &[]);
+                *counts = ranks.iter().map(|&r| axis.get(r as usize).copied().unwrap_or(0) / seconds).collect();
+            }
+            return;
+        }
+    }
+    code_int_series(w, im, counts, len, &[], &[]);
+    if axis.len() < MAX_AXIS {
+        let mut merged: std::collections::BTreeSet<i64> = axis.iter().copied().collect();
+        for &v in counts.iter() {
+            merged.insert(v.wrapping_mul(seconds));
+            if merged.len() == MAX_AXIS { break; }
+        }
+        *axis = merged.into_iter().collect();
+    }
 }
 
 /// Constant-stride / regular timestamp series coder (`SPEC.md` §6): offsets first (one, or one per
 /// value), then the instants as minute or second epoch counts through `code_int_series`
-/// (`ModalStride` / `Delta1` / `DampedD2`) — counted in UTC when the offsets differ, so a series
+/// or ranks on a shared axis — always counted in UTC, so a series
 /// written in mixed offsets stays regular — then fractional seconds as a side stream.
 pub fn code_timestamp_series(
     w: &mut Wire<'_, '_>,
@@ -1054,8 +1115,8 @@ pub fn code_timestamp_series(
         for t in tzs.iter_mut() { code_tz(w, t, cal); }
     }
     let off = |t: i16| -> i64 { if matches!(t, TZ_NONE | TZ_Z | TZ_NEG0) { 0 } else { i64::from(t) } };
-    // Mixed offsets: the series counts UTC instants; the local time is rebuilt with each offset.
-    let shift = |i: usize| -> i64 { if all_same_tz { 0 } else { off(tzs[i]) * unit } };
+    // Restore local time using the encoded offset, including its original spelling.
+    let shift = |i: usize| off(tzs[i]) * unit;
 
     let mut ts_vals: Vec<i64> = dates.iter().enumerate().map(|(i, p)| {
         let local = if use_min {
@@ -1065,7 +1126,7 @@ pub fn code_timestamp_series(
         };
         local - shift(i)
     }).collect();
-    code_int_series(w, im, &mut ts_vals, len, &[], &[]);
+    code_instants(w, im, &mut ts_vals, len, 60 / unit, &mut cal.instants);
     let mut src = std::mem::take(dates).into_iter();
     for (i, &utc) in ts_vals.iter().enumerate() {
         let ts = utc.wrapping_add(shift(i));
@@ -1081,9 +1142,7 @@ pub fn code_timestamp_series(
 
     // Fractional seconds side stream.
     if has_sec && !all_sec_zero && w.bit(dates.iter().any(|p| !p.frac.is_empty()), 32768) {
-        for p in dates.iter_mut() {
-            if w.bit(!p.frac.is_empty(), 32768) { code_frac(w, &mut p.frac, cal); } else { p.frac.clear(); }
-        }
+        code_fractions(w, dates, cal);
     } else {
         for p in dates.iter_mut() { p.frac.clear(); }
     }
@@ -1124,5 +1183,41 @@ pub fn code_daily_set_row_fixed_k(w: &mut Wire<'_, '_>, row: &mut Vec<bool>, n: 
         slot_models[i].update(bit);
         row[i] = bit;
         if bit { rem_need -= 1; }
+    }
+}
+
+#[cfg(all(test, feature = "encode"))]
+mod tests {
+    use super::*;
+    use crate::range::RangeDecoder;
+
+    #[test]
+    fn sparse_and_repeated_instants_retain_local_offset_and_fraction_spelling() {
+        let columns = [
+            ["2026-01-01T00:00Z", "2026-01-01T01:00Z", "2026-01-01T02:00Z", "2026-01-01T03:00Z"],
+            ["2026-01-01T00:00:00.000-00:00", "2026-01-01T02:00:00.000+01:00",
+             "2026-01-01T02:00:00.000+00:00", "2025-12-31T22:00:00.000-05:00"],
+            ["2026-01-01T00:00:00.002Z", "2026-01-01T02:00:00.010Z",
+             "2026-01-01T02:00:00.250Z", "2026-01-01T03:00:00.067Z"],
+            ["2026-01-01T00:00:00", "2026-01-01T02:00:00.25-00:00",
+             "2026-01-01T02:00:00.2500000000Z", "2026-01-01T03:00:00.067+00:00"],
+        ].map(|c| c.map(|v| parse_iso_date(v).unwrap()).to_vec());
+        let mut enc = RangeEncoder::new();
+        let mut cal = CalSharedState::new();
+        let mut im = IntModel::new();
+        for c in &columns {
+            code_timestamp_series(&mut Wire::Enc(&mut enc), &mut im, &mut c.clone(), c.len(), &mut cal);
+            assert_eq!(cal.instants.len(), 4);
+        }
+        let stream = enc.finish();
+        let mut dec = RangeDecoder::new(&stream).unwrap();
+        let mut cal = CalSharedState::new();
+        for c in &columns {
+            let mut out = vec![];
+            code_timestamp_series(&mut Wire::Dec(&mut dec), &mut im, &mut out, c.len(), &mut cal);
+            assert_eq!(out, *c);
+            assert_eq!(cal.instants.len(), 4);
+        }
+        assert!(!dec.overran());
     }
 }
