@@ -1,10 +1,10 @@
 {
   "metadata": {
-    "encoder": "ddbca8f74930f53a03884ae12decc199af53ad41624ea6701d72d2d83511487e",
-    "decoder": "884dc86421f0f32d9ab90b69e1bd5aaba5d2dcf558ef5b6a650d18c83d12fa7e",
-    "encoderBytes": 1065286,
-    "decoderBytes": 883961,
-    "decoderBr": 278125,
+    "encoder": "4ea1d52dd1466b77dbc6a8e05fc4d9363d97e0552c05ace887cd9698b1bed8db",
+    "decoder": "8a2152e1c78f65a09664529d7163224cd36fb4ca85837d2068c810ae1fc3bf7a",
+    "encoderBytes": 1065776,
+    "decoderBytes": 884467,
+    "decoderBr": 278569,
     "storeBytes": 8338448,
     "packBytes": {
       "a0_baseline": 2210962,

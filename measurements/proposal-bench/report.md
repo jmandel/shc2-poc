@@ -2,7 +2,7 @@
 
 See [methods and reproduction](../../docs/proposal/bench-method.md). The same 69 original unthinned cases round-trip exactly in all four builds. The [perturbation study](../../docs/proposal/perturbations.md) measures variation within those cases.
 
-Measured candidate modules begin `ddbca8f7` (encoder) and `884dc864` (decoder).
+Measured candidate modules begin `4ea1d52d` (encoder) and `8a2152e1` (decoder).
 
 ## Original examples
 
@@ -13,7 +13,7 @@ The candidate uses 59,263 B, -3,816 B (-6.05%) against codec-v2. Base alone uses
 | main | 65924 | 47 | 0 / 43 / 26 | 10.04 / 215.35 | 4.72 / 48.34 | 231302 | 8338480 |
 | v2 | 63079 | 48 | 0 / 69 / 0 | 139.73 / 1502.56 | 6.13 / 45.22 | 280174 | 8359257 |
 | prototype | 63137 | 48 | 1 / 62 / 6 | 25.22 / 391.12 | 6.79 / 60.48 | 275551 | 8358098 |
-| candidate | 59263 | 49 | 31 / 38 / 0 | 14.17 / 188.11 | 6.68 / 58.97 | 278125 | 8338448 |
+| candidate | 59263 | 49 | 31 / 38 / 0 | 14.41 / 200.66 | 6.36 / 61.57 | 278569 | 8338448 |
 
 CPU times measure the thread making each warm WASM call, including the wrapper. The shared host was busy during these runs. The timing files retain wall-clock measurements, which include scheduling delays. Reader latency also depends on loading and initialization.
 

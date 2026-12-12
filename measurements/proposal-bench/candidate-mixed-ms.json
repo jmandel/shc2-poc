@@ -5,62 +5,62 @@
     {
       "family": "a0-baseline",
       "name": "bp-smbp+ecg-strip",
-      "enc": 27.003,
-      "dec": 11.754
+      "enc": 84.597,
+      "dec": 39.849
     },
     {
       "family": "bp-smbp",
       "name": "bp-smbp+ecg-strip",
-      "enc": 40.16,
-      "dec": 14.921
+      "enc": 40.076,
+      "dec": 12.597
     },
     {
       "family": "ecg-strip",
       "name": "bp-smbp+ecg-strip",
-      "enc": 97.53,
-      "dec": 12.857
+      "enc": 33.476,
+      "dec": 12.83
     },
     {
       "family": "a0-baseline",
       "name": "eye-exam+insurance-card",
-      "enc": 40.99,
-      "dec": 17.525
+      "enc": 16.768,
+      "dec": 8.771
     },
     {
       "family": "eye-exam",
       "name": "eye-exam+insurance-card",
-      "enc": 65.086,
-      "dec": 35.979
+      "enc": 20.888,
+      "dec": 8.628
     },
     {
       "family": "insurance-card",
       "name": "eye-exam+insurance-card",
-      "enc": 53.654,
-      "dec": 29.304
+      "enc": 14.059,
+      "dec": 9.091
     },
     {
       "family": "a0-baseline",
       "name": "growth-chart+dental-chart+bp-smbp",
-      "enc": 151.096,
-      "dec": 62.13
+      "enc": 77.736,
+      "dec": 30.668
     },
     {
       "family": "growth-chart",
       "name": "growth-chart+dental-chart+bp-smbp",
-      "enc": 80.899,
-      "dec": 37.162
+      "enc": 83.148,
+      "dec": 31.529
     },
     {
       "family": "dental-chart",
       "name": "growth-chart+dental-chart+bp-smbp",
-      "enc": 84.705,
-      "dec": 28.355
+      "enc": 90.357,
+      "dec": 29.962
     },
     {
       "family": "bp-smbp",
       "name": "growth-chart+dental-chart+bp-smbp",
-      "enc": 99.848,
-      "dec": 34.541
+      "enc": 84.9,
+      "dec": 33.054
     }
   ]
 }

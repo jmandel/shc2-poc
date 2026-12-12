@@ -4,11 +4,11 @@ The [report](../../measurements/proposal-bench/report.md) compares one designate
 ranking and removal experiments inform Pack authors. An issuer can use the published choice in one call. The
 benchmark never edits content to meet a QR target.
 
-The candidate performance and intervention measurements use the integrated build at `68a3c93`,
-encoder `ddbca8f7` and decoder `884dc864`. Those timings apply to that measured revision.
-[The expanded comparison](../../measurements/next/README.md) pairs the same assets with
-`835ef8f` and covers more public sources, waveform recordings and QR boundaries. It times
-a separate set of three warm repeats, so its CPU quantiles can differ slightly.
+The four-build report measures the candidate at `1d232eb`, encoder `4ea1d52d` and decoder `8a2152e1`.
+The [expanded comparison](../../measurements/next/README.md), ranking and removal experiments
+started at `68a3c93` with the same Pack store. The later decoder stops on truncated input at
+column boundaries and rejects EOS inside raw bytes. It uses the same representation for valid inputs.
+The expanded timing run uses the lowest of three warm repeats, so CPU quantiles can differ.
 
 ## Inputs
 
@@ -97,8 +97,8 @@ interventions use these dependencies. The archived baseline script needs all thr
 Omit that script to use the checked-in historical measurements.
 
 ```sh
-python3 -m venv /tmp/shc2-bench-env
-source /tmp/shc2-bench-env/bin/activate
+python3 -m venv .scratch/shc2-bench-env
+source .scratch/shc2-bench-env/bin/activate
 python -m pip install cbor2==6.3.0 brotli==1.2.1
 bash tools/proposal-bench/baselines.sh
 bash tools/proposal-bench/candidate.sh
