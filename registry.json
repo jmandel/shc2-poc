@@ -16,81 +16,81 @@
       "format": "spec/fhir-codec/SPEC.md",
       "canonical": false,
       "summary": "Shared lossless FHIR codec tuned by read-only content-addressed Packs (Schema, Vocabularies, Text model, Priors, Tables, Predictions) — zero custom code per card.",
-      "sha256": "512e179c71423e2c56d369eaae228459defaa73028873fd1a9b7ffaa02c92d44"
+      "sha256": "884dc86421f0f32d9ab90b69e1bd5aaba5d2dcf558ef5b6a650d18c83d12fa7e"
     }
   ],
   "merkle": {
     "spec": "spec/fhir-codec/SPEC.md",
     "decoderModule": "web/generated/wasm/shc2-merkle-decode.wasm",
-    "decoderSha256": "512e179c71423e2c56d369eaae228459defaa73028873fd1a9b7ffaa02c92d44",
+    "decoderSha256": "884dc86421f0f32d9ab90b69e1bd5aaba5d2dcf558ef5b6a650d18c83d12fa7e",
     "encoderModule": "web/generated/wasm/shc2-merkle-encode.wasm",
-    "encoderSha256": "c52b6c52525e2429ad0e96faadf995dc48cbe18f89d5419775e81ee3c724dc6f",
+    "encoderSha256": "ddbca8f74930f53a03884ae12decc199af53ad41624ea6701d72d2d83511487e",
     "packEndpoints": [
       "/.well-known/shc2-packs/<sha256>.bin",
       "/packs/<sha256>.bin"
     ],
     "catalogPath": "/packs/catalog.json",
-    "a0Baseline": "1efa525a284c2870b22003b1cbd7692f3d81b9fe58a182ab2d7965dd7ced7b8e",
+    "a0Baseline": "5d565d8924840e290d2b5642c447ae1e77f6c38f435637d791130d953bc3935b",
     "manifests": [
       {
         "key": "bp-smbp",
         "domain": "bp-smbp",
-        "sha256": "3de60f0865c8d51d12a5186030844bdb22e72a31eb7537403d64f95f2ec2bc6b",
-        "overlayBytes": 5551
+        "sha256": "46b4ff334ddbb629af3dc4a2a3c016222627c5eb32df0ac5bf9715c3365e5e15",
+        "overlayBytes": 5631
       },
       {
         "key": "cgm-agp",
         "domain": "cgm-agp",
-        "sha256": "23da36f3cd9af8aa4c2bc2a70b66969ee9506b790c2739f01745353ad2b2d672",
-        "overlayBytes": 3493
+        "sha256": "fc1ce4f7f712cde62ed090983d8e6d2a297d74d58f0f12c8aca565e06ceaad52",
+        "overlayBytes": 3529
       },
       {
         "key": "cycle-log",
         "domain": "cycle-log",
-        "sha256": "4d463265031c5772b067ce02ab5ceb946521f9f4d8719b2791724b6fc04ef698",
-        "overlayBytes": 9382
+        "sha256": "4c2bbf8ce98b64433490366443cddeb805302f7722ba4cccf32ff86c526e528d",
+        "overlayBytes": 9310
       },
       {
         "key": "dental-chart",
         "domain": "dental-chart",
-        "sha256": "0cbcabf27a67291f81a574ecc66fd587c88e7f30849dc8c1d0e6f8580ea830da",
-        "overlayBytes": 8512
+        "sha256": "5a3ad538e83f5062ffd05475527be8f4aa42c0d0bfa8b8ae7e808ac599af4b87",
+        "overlayBytes": 8545
       },
       {
         "key": "ecg-strip",
         "domain": "ecg-strip",
-        "sha256": "74ece52d1d082bcf583d93bb0f279e120089034dd07ae12bcfe68c88c787a73d",
-        "overlayBytes": 3809
+        "sha256": "7e497b363441086d89f89ff1e87ef6b1b65514e83b759d193108988b71b878c1",
+        "overlayBytes": 3845
       },
       {
         "key": "eye-exam",
         "domain": "eye-exam",
-        "sha256": "e2718d651791eca0b66ccd9d14be11390b42b5c6b530986400ed977cf046bf67",
-        "overlayBytes": 7456
+        "sha256": "5ff6dfb3a57e4999b19ada725a530d262f277124d4f22d330582eb8dc4b1464d",
+        "overlayBytes": 7492
       },
       {
         "key": "growth-chart",
         "domain": "growth-chart",
-        "sha256": "4611169a0b6ecfd805c6aa3e45e8c3978376cefe29a7d332ce7e659c2bcf8c69",
-        "overlayBytes": 4086
+        "sha256": "388df0cbfd05974c8c9e3b8806e8eedd27ce924f7e57d8c99129f11985c87e9b",
+        "overlayBytes": 4117
       },
       {
         "key": "insurance-card",
         "domain": "insurance-card",
-        "sha256": "e04793b464d6aaa8937d0ce25720f42e6b46cff027daf6dc1f82bacab156e3c2",
-        "overlayBytes": 6811
+        "sha256": "b7897984574d37d525af9bd27c25c1ef2c09958f5ab6a6b642cbcbc09d07c3d0",
+        "overlayBytes": 6847
       },
       {
         "key": "ips",
         "domain": "ips-full",
-        "sha256": "3a0fb0ccbed2d5e1244bdb3d7026381e3e66df02abd49aab2007e770afee3e4b",
-        "overlayBytes": 9974
+        "sha256": "0d43f990fbc0ed589d5c18cef72d52043e5354adbc5d3ec5b05c7d2ae0c13844",
+        "overlayBytes": 10009
       },
       {
         "key": "ips_eu",
         "domain": "ips-eu",
-        "sha256": "b2a5f33926a1a0c9bad986900cdb96e6b387ef6fbd975611313d006f36d81acc",
-        "overlayBytes": 2581
+        "sha256": "6eae3ffd934d8508e6a4aaddd74997d1f2916d2b95c29cb3708959d7c40f0d0b",
+        "overlayBytes": 2616
       }
     ]
   }
