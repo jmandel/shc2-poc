@@ -19,6 +19,7 @@ export function RecordCodecCard() {
   const out = state.output;
 
   const canReset = (dom || gen) && state.jsonDirty;
+  const imported = state.pendingExternalSample ?? state.loadedExternalSample;
   const use = state.cardUse;
   const recipes = recipesFor(use);
   const selected = out?.selected;
@@ -63,7 +64,16 @@ export function RecordCodecCard() {
       <label className="field-label" htmlFor="preset-select">
         Sample record or custom FHIR Bundle
       </label>
-      <select id="preset-select" value={state.presetId} onChange={(e) => state.selectPreset(e.target.value)}>
+      <select
+        id="preset-select"
+        value={imported ? "imported" : state.presetId}
+        onChange={(e) => state.selectPreset(e.target.value)}
+      >
+        {imported && (
+          <option value="imported" disabled>
+            {imported.codec}/{imported.sample}
+          </option>
+        )}
         <optgroup label="Generic FHIR · R4–R6">
           {GENERIC_PRESETS.map((p) => (
             <option key={p.id} value={p.id}>
@@ -83,7 +93,7 @@ export function RecordCodecCard() {
         ))}
       </select>
 
-      {dom && (
+      {dom && !state.jsonDirty && (
         <p className="note preset-desc" id="preset-desc">
           {dom.subtitle} · {fmtBytes(dom.fhirBytes)} · {countFmt.format(dom.entries)} entries
         </p>
@@ -244,7 +254,7 @@ export function RecordCodecCard() {
               Retry checks
             </button>
           )}
-          {use !== GENERIC && (
+          {linkMode !== "link-only" && use !== GENERIC && (
             <button className="small" onClick={() => state.setCardUse(GENERIC)}>
               Use generic FHIR
             </button>
@@ -273,7 +283,7 @@ export function RecordCodecCard() {
               onClick={() => state.resetPreset()}
               hidden={!canReset}
             >
-              {dom && state.loadedExternalSample ? `Switch to ${dom.sampleName} sample` : "Reset to sample"}
+              {dom && state.loadedExternalSample ? `Load ${dom.sampleName}` : "Reset to sample"}
             </button>
           </div>
 

@@ -21,9 +21,10 @@ export function LinkedRecordCard() {
   const linkMode = effectiveLinkMode(state);
   const out = state.output;
   const target = findShlTarget(state.shlTargetId);
+  const labelBytes = new TextEncoder().encode(state.shlLabel).length;
 
   const qrLabel =
-    out?.qrL !== null && out?.qrL !== undefined ? `Version ${out.qrL}-L QR` : ">Version 40 link";
+    out?.qrL !== null && out?.qrL !== undefined ? `Version ${out.qrL}-L QR` : "exceeds V40-L";
   const offlineTitle = out?.offlineSummary ?? "";
   const offlineMeta = out
     ? linkMode === "link-only"
@@ -58,18 +59,22 @@ export function LinkedRecordCard() {
             const active = m.value === linkMode;
             const disabled = isShlOnlyPreset && m.value !== "link-only";
             return (
-              <button
+              <label
                 key={m.value}
-                type="button"
-                role="radio"
                 className={`seg-pill${active ? " is-active" : ""}`}
                 data-link-mode={m.value}
-                aria-checked={active}
-                disabled={disabled}
-                onClick={() => state.setLinkMode(m.value)}
               >
+                <input
+                  className="sr-radio"
+                  type="radio"
+                  name="link-mode"
+                  value={m.value}
+                  checked={active}
+                  disabled={disabled}
+                  onChange={() => state.setLinkMode(m.value)}
+                />
                 {m.label}
-              </button>
+              </label>
             );
           })}
         </div>
@@ -97,12 +102,12 @@ export function LinkedRecordCard() {
 
               <div>
                 <label className="field-label" htmlFor="shl-label-input">
-                  Recipient label (≤128 B)
+                  Recipient label ({labelBytes} / 128 B)
                 </label>
                 <input
                   type="text"
                   id="shl-label-input"
-                  maxLength={128}
+                  aria-invalid={labelBytes > 128}
                   placeholder="Full Historical Health Summary"
                   value={state.shlLabel}
                   onChange={(e) => state.setShlLabel(e.target.value)}

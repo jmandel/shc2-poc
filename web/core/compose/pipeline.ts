@@ -34,7 +34,7 @@ import {
   type HashBucketPayload,
 } from "../../../src/auth.ts";
 import { hex, hexToBytes, sha256 } from "../../../src/host.ts";
-import { encodeQr, type QrCode } from "../../../src/qr.ts";
+import { encodeQr } from "../../../src/qr.ts";
 import { b64uEncode, encryptShlJwe, type EmbeddedLink } from "../../../src/shl.ts";
 import { bytesToDigits, qrVersionForBytes, SCHEME, toLinkText } from "../../../src/transport.ts";
 import { WasmModuleCache } from "../../../src/wasm-loader.ts";
@@ -327,6 +327,9 @@ async function resolveActiveShlink(
   if (linkMode === "off") {
     return { activeShlink: undefined, boundShlRequest: null, staticShlInfo: null };
   }
+  if (utf8.encode(label).length > 128) {
+    throw Error("Shorten the Health Link label to 128 UTF-8 bytes or fewer.");
+  }
   if (state.bindLocalShl) {
     const derived = await deriveLocalShl(state, contentSeedBytes, target, linkMode, label);
     return {
@@ -378,7 +381,7 @@ async function buildInnerPayload(
   }
   const content = utf8.encode(selected?.text ?? "");
   const { activeShlink, boundShlRequest, staticShlInfo } = await resolveActiveShlink(
-    state, content, findShlTarget(state.shlTargetId), mode, state.shlLabel.trim().slice(0, 128),
+    state, content, findShlTarget(state.shlTargetId), mode, state.shlLabel,
   );
   const domain = selected ? state.merkleManifestDomain : BASE;
   const pack=issuerPack(state.cardUse,domain);
@@ -601,22 +604,18 @@ export async function composeCard(params: ComposeCardParams): Promise<ComposedOu
   const qrM = qrVersionForBytes(cardBytes.length, { prefix: qrPrefix, ecLevel: "M" });
   const digits = bytesToDigits(cardBytes);
 
-  let qr: QrCode | null = null;
-  if (qrL !== null) {
-    try {
-      qr = encodeQr(
-        [
-          { mode: "byte", data: qrPrefix },
-          { mode: "numeric", data: digits },
-        ],
-        { ecLevel: "L" },
-      );
-    } catch {
-      qr = null;
-    }
-  }
+  // Only a genuine capacity miss should be presented as an oversized card.
+  const qr =
+    qrL === null
+      ? null
+      : encodeQr(
+          [
+            { mode: "byte", data: qrPrefix },
+            { mode: "numeric", data: digits },
+          ],
+          { ecLevel: "L" },
+        );
 
-  const isLinkOnly = qr === null;
   const linkText = toLinkText(cardBytes, siteRootUrl + "#");
   const viewerHref = toLinkText(cardBytes, "../view/#");
 
@@ -641,7 +640,6 @@ export async function composeCard(params: ComposeCardParams): Promise<ComposedOu
     digits,
     linkText,
     viewerHref,
-    isLinkOnly,
     signMs,
     bucket,
     linkedRecord,

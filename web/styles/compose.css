@@ -76,6 +76,7 @@ body:has(.compose-app) {
 
 @media (max-width: 34rem) {
   .compose-trust-pill {
+    max-width: 100%;
     white-space: normal;
   }
 }
@@ -539,11 +540,9 @@ body:has(.compose-app) {
   font-size: 0.95rem !important;
 }
 
-/* One line always: the text clips rather than wrapping, and the row is as tall as the Reset button
-   whether or not the button is showing. */
 .mode-strip {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
@@ -552,11 +551,9 @@ body:has(.compose-app) {
 }
 .mode-strip-text {
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
-.mode-strip > button { flex: none; }
+.mode-strip > button { max-width: 100%; white-space: normal; }
 .mode-strip > button[hidden] { display: none; }
 
 .inline-error {
@@ -607,7 +604,7 @@ body:has(.compose-app) {
   transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
-.seg-pill:hover:not([disabled]):not(.is-active) {
+.seg-pill:hover:not(:has(input:disabled)):not(.is-active) {
   color: var(--ink-primary, #0F172A);
   background: rgba(255, 255, 255, 0.55);
 }
@@ -621,7 +618,7 @@ body:has(.compose-app) {
     0 1px 1px rgba(15, 23, 42, 0.04);
 }
 
-.seg-pill[disabled] {
+.seg-pill:has(input:disabled) {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -984,10 +981,9 @@ body:has(.compose-app) {
   min-width: 0;
 }
 
-/* Never wraps: the status pill changes text on every encode and clips instead of dropping a line. */
 .preview-head {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.4rem 0.75rem;
@@ -1028,10 +1024,7 @@ body:has(.compose-app) {
   background: var(--surface-recessed, #F1F5F9);
   color: var(--ink-secondary, #334155);
   max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex-shrink: 0;
+  white-space: normal;
 }
 
 .sign-badge.is-signed {
@@ -1506,6 +1499,7 @@ body:has(.compose-app) {
   font-size: .82rem;
   margin-block: .6rem;
 }
+.issuer-changes button { white-space: normal; max-width: 100%; }
 .issuer-changes pre { max-height: 18rem; overflow: auto; }
 .issuer-changes p, .control-card .note { margin-block: .5rem; }
 .control-card .inline-error button { display: block; margin-top: .5rem; }

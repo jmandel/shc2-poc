@@ -92,6 +92,22 @@ describe("web/stores/compose-store.ts (headless Zustand store)", () => {
     expect(state().recipe).toBeNull();
   });
 
+  test("a missing sample cannot issue the default record instead", async () => {
+    const fetchImpl = async () => new Response("", { status: 404 });
+    const state = createComposeStore({
+      autoRecompute: false,
+      fetchImpl: Object.assign(fetchImpl, { preconnect: fetch.preconnect }),
+    }).getState;
+    const pending = state().initFromParams({ codecParam: "bp-smbp", sampleParam: "missing" });
+    expect(state().jsonText).toBe("");
+    await pending;
+    expect(state().jsonError).toContain("Could not load bp-smbp/missing");
+    expect(state().output).toBeNull();
+    state().resetPreset();
+    expect(state().jsonText).toContain("Bundle");
+    expect(state().jsonError).toBeNull();
+  });
+
   test("a late Viewer sample cannot replace an issuer edit", async () => {
     const fetchImpl = async () => new Response('{"resourceType":"Bundle","entry":[]}');
     const state = createComposeStore({ autoRecompute: false, fetchImpl: Object.assign(fetchImpl, { preconnect: fetch.preconnect }) }).getState;

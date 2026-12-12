@@ -20,7 +20,8 @@ function MobileOutputBar() {
     const el = document.getElementById("preview-panel");
     if (el) {
       e.preventDefault();
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({ block: "start" });
     }
   };
 
@@ -47,7 +48,7 @@ function MobileOutputBar() {
               ·
             </span>
             <span className="compose-mobile-qr">
-              {out.qrL !== null ? `Version ${out.qrL}-L` : "Link only"}
+              {out.qrL !== null ? `Version ${out.qrL}-L` : "Over V40"}
             </span>
             <span className="compose-mobile-sep" aria-hidden="true">
               ·
@@ -87,7 +88,7 @@ function DemoStorageFooter() {
         {storageDetail}
         {clearMessage ? ` · ${clearMessage}` : ""}
       </span>
-      {counts.total > 0 ? (
+      {counts.total > 0 && (
         <button
           type="button"
           className="small quiet-btn"
@@ -95,17 +96,6 @@ function DemoStorageFooter() {
           onClick={() => clearLocalDemoStorage()}
         >
           Clear ({counts.total})
-        </button>
-      ) : (
-        <button
-          type="button"
-          className="small quiet-btn"
-          id="clear-demo-storage-btn"
-          disabled
-          hidden
-          onClick={() => clearLocalDemoStorage()}
-        >
-          Clear (0)
         </button>
       )}
     </div>
@@ -132,12 +122,12 @@ export function ComposeApp() {
           <div className="compose-head-copy">
             <h1 tabIndex={-1}>Card Composer</h1>
             <p className="compose-subtitle">
-              Check a FHIR Bundle, explore compression, and sign a card locally in your browser.
+              Use fictional data. Prepare a Bundle or Health Link and try signing with public demo keys.
             </p>
           </div>
           <span className="compose-trust-pill">
             <span className="emerald-dot" aria-hidden="true" />
-            100% Client-Side WebAssembly &amp; WebCrypto
+            Encoded locally in your browser
           </span>
         </header>
 

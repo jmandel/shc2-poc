@@ -117,7 +117,6 @@ export interface ComposedOutput {
   digits: string;
   linkText: string;
   viewerHref: string;
-  isLinkOnly: boolean;
   signMs: number | null;
   bucket: HashListBucketInfo | null;
   linkedRecord: LinkedRecordInfo | null;
@@ -377,6 +376,7 @@ export function resetCurrentPreset(state: ComposerState): boolean {
   state.recipe = null;
   state.order = null;
   state.loadedExternalSample = null;
+  state.pendingExternalSample = null;
   state.handoffBanner = null;
   state.jsonDirty = false;
   state.jsonError = null;

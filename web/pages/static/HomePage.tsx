@@ -187,21 +187,21 @@ export async function homePage(opts: {
             <div id="how-it-works">
               <div className="flow" aria-label="From issuer to reader">
                 <div>
-                  <svg viewBox="0 0 48 48">
+                  <svg aria-hidden="true" viewBox="0 0 48 48">
                     <path d="M10 4h19l9 9v31H10zM28 5v10h9M17 22h14M17 28h14M17 34h9" />
                   </svg>
                   Record or link
                 </div>
                 <span aria-hidden="true">→</span>
                 <div>
-                  <svg viewBox="0 0 48 48">
+                  <svg aria-hidden="true" viewBox="0 0 48 48">
                     <path d="M5 5h14v14H5zM29 5h14v14H29zM5 29h14v14H5zM29 29h7v7h7v7M28 42h3M42 28v2M11 12h2M35 12h2M11 36h2" />
                   </svg>
                   Compact QR
                 </div>
                 <span aria-hidden="true">→</span>
                 <div>
-                  <svg viewBox="0 0 48 48">
+                  <svg aria-hidden="true" viewBox="0 0 48 48">
                     <rect x="10" y="3" width="28" height="42" rx="5" />
                     <path d="M17 24l5 5 10-12M22 39h4" />
                   </svg>

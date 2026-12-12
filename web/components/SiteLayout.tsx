@@ -122,7 +122,18 @@ export function SiteHeader({ currentPage, root = "" }: { currentPage: NavPage; r
   const composeLink = SITE_LINKS.find((l) => l.page === "compose");
   return (
     <>
-      <a className="skip" href="#main">
+      <a
+        className="skip"
+        href="#main"
+        onClick={(event) => {
+          // Viewer and the Pack inspector keep their input in the fragment.
+          const main = document.getElementById("main");
+          if (!main) return;
+          event.preventDefault();
+          main.focus({ preventScroll: true });
+          main.scrollIntoView();
+        }}
+      >
         Skip to content
       </a>
       <header className="site">
@@ -350,7 +361,7 @@ export function SiteLayout({
   return (
     <>
       <SiteHeader currentPage={current} root={root} />
-      <main id="main" className={cls}>
+      <main id="main" tabIndex={-1} className={cls}>
         {children}
       </main>
       <SiteFooter root={root} />

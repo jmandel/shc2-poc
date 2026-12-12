@@ -693,7 +693,7 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
   color: var(--brand-ink);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .ext-sample-title {
   color: var(--fg-2);
@@ -705,7 +705,7 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
   font-size: var(--fs-xs);
   color: var(--fg-3);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- Unified provenance & linked-chart bar: calm when verified, unmistakably loud on failure ----------

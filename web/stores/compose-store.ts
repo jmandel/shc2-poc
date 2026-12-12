@@ -178,7 +178,7 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
         if (parsed?.shlink?.url) {
           applyEmbeddedShlinkToState(next, parsed.shlink);
         }
-        next.handoffBanner = `Loaded from Viewer: ${req.title || req.sample} (${req.codec}) — ready to edit, trim to fit a QR code, link a record, or sign.`;
+        next.handoffBanner = `Loaded ${req.title || req.sample} (${req.codec}). Edit the source or choose how to share it.`;
         next.recipe = null;
         next.order = null;
         set(next);
@@ -187,7 +187,9 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
         if (get().pendingExternalSample !== req) return;
         set({
           pendingExternalSample: null,
-          handoffBanner: `Opened ${dom.codecName} (${dom.sampleName}) from Viewer — edit the JSON, attach a linked record, or sign locally.`,
+          handoffBanner: null,
+          jsonError: `Could not load ${req.codec}/${req.sample}. Choose a sample or paste a Bundle.`,
+          jsonOpen: true,
         });
       }
     };
@@ -201,6 +203,12 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
       initFromParams: async (opts) => {
         const next = cloneComposerFields(get());
         applyHandoffToState(next, opts);
+        // A pending sample must not expose the default example for signing.
+        if (next.pendingExternalSample) {
+          next.jsonText = "";
+          next.jsonDirty = true;
+          next.output = null;
+        }
         set({ ...next, jsonOpen: next.openJsonOnMount, demoStorageCounts: countDemoStorage() });
         if (next.pendingExternalSample) {
           await hydratePendingExternalSample();
@@ -253,6 +261,7 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
         selection.clear();
         next.output = null;
         next.jsonError = null;
+        next.signingError = null;
         next.codecBusy = null;
         next.signingBusy = false;
         next.recipe = null;
@@ -291,7 +300,10 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
 
       setShlLabel: (label, immediate = false) => {
         const curTarget = findShlTarget(get().shlTargetId);
+        // Hide the previous QR immediately, including during label debounce.
+        recomputeSeq++;
         set({
+          output: null,
           shlLabel: label,
           shlLabelCustomized: label.trim() !== "" && label !== curTarget.label,
         });
@@ -355,6 +367,7 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
 
       recompute: async () => {
         const seq = ++recomputeSeq;
+        if (get().pendingExternalSample) return;
         if (effectiveLinkMode(get()) === "link-only") selection.clear();
         set({ output: null, jsonError: null, signingError: null, clearMessage: null });
 

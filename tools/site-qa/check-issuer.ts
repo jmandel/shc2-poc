@@ -3,6 +3,12 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { verifyCardInline } from "../../src/auth.ts";
+import { parseEnvelope } from "../../src/card.ts";
+import { decodeLocalMerkle } from "../../src/merkle-local.ts";
+import { cardBytesFromText } from "../../src/transport.ts";
+import { diffLex, parseLex } from "../rigidity/json-lex.ts";
+import { DEMO_ISSUER_URL } from "../../web/core/compose/presets.ts";
 import { launch } from "./cdp.ts";
 import { serveSite } from "./serve.ts";
 
@@ -78,6 +84,49 @@ try {
   await select("card-mode", "open");
   await ready();
   console.log("Guidance, consent reset, strict refusal and open acceptance passed");
+  // Test every handoff on a strict record, then add an incompressible note.
+  await page.goto(base + "compose/?codec=bp-smbp&sample=minimal-7d");
+  await ready();
+  await select("card-mode", "strict");
+  await ready();
+  await click('input[value="signed-es384"]');
+  const jwks = await Bun.file("web/dist/.well-known/jwks.json").json();
+  const outputLink = () => ev<string>('document.getElementById("open-viewer-btn").href');
+  const checkSigned = async () => {
+    await ready();
+    const bytes = cardBytesFromText(await outputLink());
+    const auth = await verifyCardInline(bytes, { jwks, jwksIssuer: DEMO_ISSUER_URL });
+    assert.equal(auth.status, "ok");
+    assert.equal(auth.algName, "ES384");
+    const source = await ev<string>('document.getElementById("json-editor").value');
+    const decoded = await decodeLocalMerkle(parseEnvelope(bytes).inner.input);
+    assert.deepEqual(diffLex(parseLex('{"bundle":' + source + "}"), parseLex(decoded.text)), []);
+    assert.match(await text("shape-result"), /Matches both/);
+    return bytes.length;
+  };
+  const initial = await checkSigned();
+  await click("#json-summary");
+  await ev(`(()=>{
+    const el=document.getElementById("json-editor"), b=JSON.parse(el.value);
+    let seed=123;
+    const content=Array.from({length:8192},()=>String.fromCharCode(65+((seed=(seed*16807)%2147483647)%26))).join("");
+    b.entry.find(e=>e.resource.resourceType==="Observation").resource.note=[{text:content}];
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(el,JSON.stringify(b));
+    el.dispatchEvent(new Event("input",{bubbles:true}));
+  })()`);
+  await wait('document.querySelector("#fit-options")');
+  const large = await checkSigned();
+  assert.ok(large > 3000);
+  assert.equal(await ev('document.querySelector("#copy-digits-btn").disabled'), true);
+  const before = await outputLink();
+  await ev(`(()=>{
+    const el=document.querySelector(".headroom-title select");
+    el.value="40";
+    el.dispatchEvent(new Event("change",{bubbles:true}));
+  })()`);
+  assert.equal(await outputLink(), before);
+  assert.match(await text("fit-options"), /complete card/);
+  console.log("Signed strict BP before and after note", initial, large, "bytes. Identical after retargeting");
   await page.goto(base + "compose/?codec=ips-full");
   await ready();
   await select("merkle-manifest-select", "ips-eu");

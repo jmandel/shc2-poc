@@ -88,7 +88,7 @@ function Output({ result, budget }: { result: Result; budget: number }) {
       <div className="fit-meter">
         <span style={{ width: Math.min(100, (bytes.length / budget) * 100) + "%" }} />
       </div>
-      <p>
+      <p aria-live="polite" aria-atomic="true">
         {number(Math.abs(remaining))} bytes {remaining >= 0 ? "left" : "over budget"} out of {number(budget)}.
         {remaining < 0 && " The complete record is still encoded."}
       </p>
@@ -241,9 +241,10 @@ function Explore() {
             </select>
           </label>
           {generated && (
-            <label>
-              Generated readings <output>{readings}</output>
+            <label htmlFor="readings">
+              Generated readings <output htmlFor="readings">{readings}</output>
               <input
+                id="readings"
                 type="range"
                 min={1}
                 max={730}
@@ -256,9 +257,10 @@ function Explore() {
               New example with two readings per day and no device or averages.
             </label>
           )}
-          <label>
-            Extra codings per existing list <output>{count}</output>
+          <label htmlFor="extras">
+            Extra codings per existing list <output htmlFor="extras">{count}</output>
             <input
+              id="extras"
               type="range"
               min={0}
               max={10}
@@ -294,9 +296,9 @@ function Explore() {
             clinical meaning.
           </p>
         </div>
-        <div className="record-output" aria-live="polite" aria-atomic="false">
+        <div className="record-output">
           {error ? (
-            <p>
+            <p role="alert">
               {error}{" "}
               <button
                 onClick={() => {

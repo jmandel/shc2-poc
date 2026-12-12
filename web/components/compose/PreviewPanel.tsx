@@ -14,7 +14,7 @@ export function PreviewPanel() {
   if (!out) {
     return (
       <aside className="compose-output" aria-label="Live composed card preview">
-        <div className="preview-card" id="preview-panel">
+        <div className="preview-card" id="preview-panel" tabIndex={-1}>
           <div className="preview-head">
             <h2>Live Card Output</h2>
           </div>
@@ -53,7 +53,7 @@ export function PreviewPanel() {
 
   const max = capacityForPrefix(40, out.qrPrefix);
   const budget = capacityForPrefix(target, out.qrPrefix);
-  const headroomTone = out.isLinkOnly ? "crimson" : total <= budget ? "emerald" : "amber";
+  const headroomTone = !out.qr ? "crimson" : total <= budget ? "emerald" : "amber";
   const headroomStatus =
     total <= budget
       ? `${countFmt.format(budget - total)} B remaining`
@@ -78,7 +78,7 @@ export function PreviewPanel() {
   };
 
   const copyDigits = async () => {
-    if (out.isLinkOnly) return;
+    if (!out.qr) return;
     try {
       await navigator.clipboard.writeText(`${SCHEME}${out.digits}`);
       state.setCopyFeedback("Copied shc2:/ QR payload to clipboard.");
@@ -105,7 +105,7 @@ export function PreviewPanel() {
 
   return (
     <aside className="compose-output" aria-label="Live composed card preview">
-      <div className="preview-card" id="preview-panel">
+      <div className="preview-card" id="preview-panel" tabIndex={-1}>
         <div className="preview-head">
           <h2>Live Card Output</h2>
           <span className={pillClass} role="status">
@@ -131,18 +131,9 @@ export function PreviewPanel() {
               <p>
                 <strong>{countFmt.format(total)} B</strong> ({countFmt.format(out.linkText.length)} link
                 chars) exceeds the {countFmt.format(max)} B Version 40-L single-QR ceiling.{" "}
-                {state.authType === "signed" ? (
-                  <>
-                    Viewer verifies the inline <code>ML-DSA-65</code> post-quantum signature offline before
-                    decoding.
-                  </>
-                ) : state.authType === "signed-es384" ? (
-                  <>
-                    Viewer verifies <code>ES384</code> offline before decoding.
-                  </>
-                ) : (
-                  "Open directly in Viewer or download as .shc2 below."
-                )}
+                {state.authType === "signed" || state.authType === "signed-es384"
+                  ? "Readers with the issuer’s public key can check this inline signature offline."
+                  : "Open directly in Viewer or download as .shc2 below."}
               </p>
             </div>
           )}
@@ -151,10 +142,10 @@ export function PreviewPanel() {
         <div className="preview-stats" aria-label="Composed card telemetry">
           <div className="preview-stat">
             <span className="preview-stat-val">{countFmt.format(total)}&nbsp;B</span>
-            <span className="preview-stat-sub">{out.isLinkOnly ? "File / Link" : "Total"}</span>
+            <span className="preview-stat-sub">{!out.qr ? "File / Link" : "Total"}</span>
           </div>
           <div className="preview-stat">
-            <span className="preview-stat-val">{out.qr ? `Version ${out.qr.version}-L` : "Link only"}</span>
+            <span className="preview-stat-val">{out.qr ? `V${out.qr.version}-L` : "Over V40"}</span>
             <span className="preview-stat-sub is-mono">
               {out.qr ? `(${out.qr.size}×${out.qr.size})` : `${countFmt.format(out.linkText.length)} chars`}
             </span>
@@ -207,13 +198,22 @@ export function PreviewPanel() {
               aria-hidden="true"
             />
           </div>
-          <div className="headroom-meta">
+          <div className="headroom-meta" role="status">
             <span className={`headroom-status is-${headroomTone}`}>{headroomStatus}</span>
             <span className="headroom-thresholds" aria-hidden="true">
               <span>{countFmt.format(max)} B max</span>
             </span>
           </div>
         </div>
+
+        {total > budget && (
+          <p className="note" id="fit-options">
+            The target changes the size check only.{" "}
+            {out.qr
+              ? "Use the larger QR shown here, or review the source and preparation options."
+              : "Keep this complete card as a file, or review the source and preparation options."}
+          </p>
+        )}
 
         <div className="preview-actions">
           <a className="button primary preview-open-btn" id="open-viewer-btn" href={out.viewerHref}>
@@ -270,7 +270,7 @@ export function PreviewPanel() {
               type="button"
               className="quiet-link-btn"
               id="copy-digits-btn"
-              disabled={out.isLinkOnly}
+              disabled={!out.qr}
               onClick={copyDigits}
             >
               Copy QR payload
