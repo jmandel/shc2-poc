@@ -1629,7 +1629,7 @@ const CS_PROVENANCE: &str = "https://lab.smarthealth.cards/CodeSystem/codec-prov
 const CS_EX_TOOTH: &str = "http://terminology.hl7.org/CodeSystem/ex-tooth";
 const CS_ADA_UNIV: &str = "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem";
 const CS_ADA_CDT: &str = "http://www.ada.org/cdt";
-const DISP_DENTAL_DERIVED: &str = "Computed deterministically by WASM codec from charted tooth findings";
+const DISP_DENTAL_DERIVED: &str = "Computed by the sender's software from charted tooth findings";
 
 // Official 32 Permanent Adult Dentition Metadata: (universal, fdi, sctid)
 // Source: ISO 3950 (FDI), ADA Universal Numbering System, SNOMED CT permanent tooth structures

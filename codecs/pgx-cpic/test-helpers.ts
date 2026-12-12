@@ -58,7 +58,7 @@ export const CODEC_PROVENANCE_SYSTEM = "https://lab.smarthealth.cards/CodeSystem
 export const CPIC_PROVENANCE_TAG = {
   system: CODEC_PROVENANCE_SYSTEM,
   code: "codec-derived",
-  display: "Synthesized by deterministic WASM codec from CPIC guideline snapshot",
+  display: "Derived by the sender's software from a CPIC guideline snapshot",
 } as const;
 export const CPIC_SNAPSHOT_LABEL = "CPIC guideline snapshot 2026-03 (immutable codec table)";
 

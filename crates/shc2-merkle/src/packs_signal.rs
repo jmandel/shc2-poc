@@ -71,7 +71,7 @@ const ECG_PROF_LEAD: &str =
 const ECG_PROF_DERIVED: &str =
     "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation";
 const ECG_DERIVED_DISP: &str =
-    "Derived by codec from leads I and II via Einthoven/Goldberger equations";
+    "Derived by the sender's software from leads I and II via Einthoven/Goldberger equations";
 
 const ECG_MDC_CONCEPTS: &[(&str, &str)] = &[
     ("131329", "MDC_ECG_ELEC_POTL_I"),
@@ -594,7 +594,7 @@ const CGM_PROF_ACTIVE: &str =
 const CGM_PROF_READING: &str =
     "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading";
 const CGM_DERIVED_DISP: &str =
-    "Computed deterministically by WASM codec from raw CGM readings";
+    "Computed by the sender's software from raw CGM readings";
 
 const CGM_LOINC_CONCEPTS: &[(&str, &str)] = &[
     ("99504-3", "Glucose [Mass/volume] in Interstitial fluid"),
@@ -1058,7 +1058,7 @@ const PGX_PROF_PHENOTYPE: &str =
 const PGX_PROF_IMPLICATION: &str =
     "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-therapeutic-implication";
 const PGX_DERIVED_DISP: &str =
-    "Synthesized by deterministic WASM codec from CPIC guideline snapshot";
+    "Derived by the sender's software from a CPIC guideline snapshot";
 const PGX_SNAPSHOT_NOTE: &str =
     " [CPIC guideline snapshot 2026-03 (immutable codec table)]";
 const PGX_REPORT_TEXT: &str = "CPIC Pharmacogenomics Diplotype Panel";
@@ -2184,7 +2184,7 @@ const BP_PROF_READING: &str =
 const BP_CARDX_NUM_MEAS_EXT: &str =
     "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt";
 const BP_DERIVED_DISP: &str =
-    "Computed deterministically by WASM codec from raw home BP readings";
+    "Computed by the sender's software from raw home BP readings";
 
 const BP_LOINC_CONCEPTS: &[(&str, &str)] = &[
     ("85354-9", "Blood pressure panel with all children optional"),

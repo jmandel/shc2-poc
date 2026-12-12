@@ -499,7 +499,7 @@ function buildNsclcEgfr(opts?: { includeSurgery?: boolean; includeShlink?: boole
         {
           system: PROV_SYS,
           code: "codec-derived",
-          display: "Synthesized by deterministic WASM codec for immune checkpoint inhibitor safety",
+          display: "Derived by the sender's software for immune checkpoint inhibitor safety",
         },
       ],
     },
@@ -1129,7 +1129,7 @@ function buildColorectalMsiH(): Shc2OncologyMcodeCardContents {
         {
           system: PROV_SYS,
           code: "codec-derived",
-          display: "Synthesized by deterministic WASM codec for immune checkpoint inhibitor safety",
+          display: "Derived by the sender's software for immune checkpoint inhibitor safety",
         },
       ],
     },

@@ -5,13 +5,13 @@
   "name": "Shc2CodecProvenanceCS",
   "id": "codec-provenance",
   "title": "SHC2 Codec Provenance",
-  "description": "Provenance tags distinguishing deterministically codec-synthesized summary resources from raw clinical inputs.",
+  "description": "Provenance tags marking summary resources that the sender's software derived from raw clinical inputs.",
   "version": "0.1.0",
   "url": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
   "concept": [
     {
       "code": "codec-derived",
-      "display": "Computed deterministically by WASM codec from height and weight"
+      "display": "Computed by the sender's software from height and weight"
     }
   ],
   "caseSensitive": true,

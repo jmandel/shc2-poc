@@ -79,8 +79,15 @@ fn main() {
 
     // Verify every flat manifest resolves cleanly from a cold store on disk!
     let mut cold = MerkleStore::open_dir(&objects_dir).expect("open cold store");
+    let mut vocab_stats = BTreeMap::new();
     for (domain, hash) in &built.manifests {
         let resolved = cold.resolve_manifest(*hash).expect("cold resolve_manifest");
+        // What the Pack's vocabulary pieces hold, for the site's Pack pages.
+        let with_codes: Vec<u32> = resolved.vocab.systems.iter().map(|s| s.total_count()).filter(|&n| n > 0).collect();
+        vocab_stats.insert(domain.clone(), json!({
+            "codes": with_codes.iter().map(|&n| u64::from(n)).sum::<u64>(),
+            "systems": with_codes.len(),
+        }));
         println!(
             "  [cold-verify] {:<18} id={:<22} types={} systems={} tables={} profiles={}",
             domain,
@@ -99,6 +106,7 @@ fn main() {
         "manifests": manifest_index,
         "aliases": alias_map,
         "overlays": overlay_map,
+        "vocab": vocab_stats,
     });
     let index_path = out_dir.join("manifests.json");
     std::fs::write(&index_path, serde_json::to_string_pretty(&index_json).unwrap())

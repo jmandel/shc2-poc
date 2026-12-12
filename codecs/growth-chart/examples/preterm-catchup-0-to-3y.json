@@ -2140,7 +2140,7 @@
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
                 "code": "codec-derived",
-                "display": "Computed deterministically by WASM codec from height and weight"
+                "display": "Computed by the sender's software from height and weight"
               }
             ]
           },
@@ -2351,7 +2351,7 @@
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
                 "code": "codec-derived",
-                "display": "Computed deterministically by WASM codec from height and weight"
+                "display": "Computed by the sender's software from height and weight"
               }
             ]
           },

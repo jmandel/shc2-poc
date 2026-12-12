@@ -2477,7 +2477,7 @@ fn build_mcode_tables() -> TableObj {
         json!({
             "system": SYS_CODEC_PROV,
             "code": "codec-derived",
-            "display": "Synthesized by deterministic WASM codec for immune checkpoint inhibitor safety"
+            "display": "Derived by the sender's software for immune checkpoint inhibitor safety"
         }),
     );
     tables.insert("mcode_codings".into(), tag_tbl);
@@ -2791,7 +2791,7 @@ fn build_mcode_view() -> ViewObj {
                 ), vec![("meta", json!({ "tag": [{
                     "system": SYS_CODEC_PROV,
                     "code": "codec-derived",
-                    "display": "Synthesized by deterministic WASM codec for immune checkpoint inhibitor safety"
+                    "display": "Derived by the sender's software for immune checkpoint inhibitor safety"
                 }] }))]),
                 vec![("code", json!({ "coding": [{ "system": SYS_SNOMED, "code": "76334006", "display": "Immunological therapy" }] }))],
             ),
@@ -2907,7 +2907,7 @@ fn register_oncology_mcode(
 const GROWTH_PROF: &str = "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-";
 const GROWTH_BUNDLE: &str = "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bundle";
 const SYS_GROWTH: &str = "https://lab.smarthealth.cards/CodeSystem/growth-chart";
-const BMI_DERIVED_DISP: &str = "Computed deterministically by WASM codec from height and weight";
+const BMI_DERIVED_DISP: &str = "Computed by the sender's software from height and weight";
 
 fn build_growth_vocab() -> VocabObj {
     let loinc_pairs: &[(&str, &str)] = &[

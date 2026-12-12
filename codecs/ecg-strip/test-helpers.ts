@@ -90,7 +90,7 @@ export const LEAD_MDC: Record<LeadName, { code: string; display: string }> = {
 export const CODEC_DERIVED_TAG = {
   system: CODEC_PROVENANCE_SYSTEM,
   code: "codec-derived",
-  display: "Derived by codec from leads I and II via Einthoven/Goldberger equations",
+  display: "Derived by the sender's software from leads I and II via Einthoven/Goldberger equations",
 } as const;
 
 export const DERIVED_LIMB_LEADS: readonly ("III" | "aVR" | "aVL" | "aVF")[] = [

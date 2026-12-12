@@ -664,7 +664,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     name: "ips-full",
     title: "International Patient Summary (IPS)",
     summary:
-      "Packs a full HL7 International Patient Summary using 732,411 built-in clinical codes across 10 terminologies, with optional embedded SMART Health Links to the full chart.",
+      "Packs a full HL7 International Patient Summary using {codes} built-in codes from {systems} code systems, with optional embedded SMART Health Links to the full chart.",
     featuredSample: "us-polypharmacy-ips",
     readme: "codecs/ips-full/README.md",
     samples: [
@@ -885,7 +885,10 @@ export function measureExtensions(): Promise<MeasuredExtensionCodec[]> {
       results.push({
         name: spec.name,
         title: spec.title,
-        summary: spec.summary,
+        // `{codes}` / `{systems}`: counted from the Pack's vocabulary pieces at build time.
+        summary: spec.summary
+          .replace("{codes}", (index.vocab?.[manifestKey]?.codes ?? 0).toLocaleString("en-US"))
+          .replace("{systems}", (index.vocab?.[manifestKey]?.systems ?? 0).toLocaleString("en-US")),
         featuredSample: spec.featuredSample,
         sha256: manifestHash,
         sha256Bytes,

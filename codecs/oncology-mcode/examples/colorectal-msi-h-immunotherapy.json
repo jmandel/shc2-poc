@@ -799,7 +799,7 @@
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
                 "code": "codec-derived",
-                "display": "Synthesized by deterministic WASM codec for immune checkpoint inhibitor safety"
+                "display": "Derived by the sender's software for immune checkpoint inhibitor safety"
               }
             ]
           },

@@ -20,7 +20,7 @@ export const CODE_SYSTEM = "https://lab.smarthealth.cards/CodeSystem/dental-char
 export const CODEC_PROVENANCE_SYSTEM = "https://lab.smarthealth.cards/CodeSystem/codec-provenance";
 export const CODEC_DERIVED_CODE = "codec-derived";
 export const CODEC_DERIVED_DISPLAY =
-  "Computed deterministically by WASM codec from charted tooth findings";
+  "Computed by the sender's software from charted tooth findings";
 export const SNOMED_SYSTEM = "http://snomed.info/sct";
 export const EX_TOOTH_SYSTEM = "http://terminology.hl7.org/CodeSystem/ex-tooth";
 export const ADA_UNIVERSAL_SYSTEM =

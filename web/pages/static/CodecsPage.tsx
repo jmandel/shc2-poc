@@ -621,9 +621,9 @@ function FromBundleFactRow({ name }: { name: string }) {
         <a href="from-bundle.ts.txt">
           <code>from-bundle.ts</code>
         </a>{" "}
-        — optional IG-aware adapter returning{" "}
-        <code>{"{ model, clinicalUnmapped[], structuralIgnored[] }"}</code> (paste a FHIR Bundle in{" "}
-        <a href="../../compose/">Compose</a> to try)
+        — optional IG-aware adapter that maps any FHIR Bundle onto this Pack&apos;s closed profiles and returns the
+        projected card contents, with every left-out entry listed (<code>clinicalUnmapped[]</code>,{" "}
+        <code>structuralIgnored[]</code>; paste a FHIR Bundle in <a href="../../compose/">Compose</a> to try)
       </dd>
     </div>
   );

@@ -24,12 +24,12 @@ Alias: $CODEC-PROV-CS               = https://lab.smarthealth.cards/CodeSystem/c
 CodeSystem: Shc2PgxCpicCodecProvenanceCS
 Id: codec-provenance
 Title: "SHC2 Codec Provenance"
-Description: "Provenance tags distinguishing deterministically codec-synthesized pharmacogenomics interpretations from primary clinical genotype inputs."
+Description: "Provenance tags marking pharmacogenomics interpretations that the sender's software derived from primary clinical genotype inputs."
 * ^url = $CODEC-PROV-CS
 * ^content = #complete
 * ^caseSensitive = true
 * ^experimental = false
-* #codec-derived "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+* #codec-derived "Derived by the sender's software from a CPIC guideline snapshot"
 
 // ---------------------------------------------------------------------------
 // RuleSets: close standard Resource + DomainResource envelope fields

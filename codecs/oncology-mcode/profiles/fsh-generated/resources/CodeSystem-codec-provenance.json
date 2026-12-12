@@ -5,13 +5,13 @@
   "name": "Shc2OncologyCodecProvenanceCS",
   "id": "codec-provenance",
   "title": "SHC2 Codec Provenance",
-  "description": "Provenance tags distinguishing deterministically codec-synthesized safety resources from primary clinical inputs.",
+  "description": "Provenance tags marking safety resources that the sender's software derived from primary clinical inputs.",
   "version": "0.1.0",
   "url": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
   "concept": [
     {
       "code": "codec-derived",
-      "display": "Synthesized by deterministic WASM codec for immune checkpoint inhibitor safety"
+      "display": "Derived by the sender's software for immune checkpoint inhibitor safety"
     }
   ],
   "caseSensitive": true,

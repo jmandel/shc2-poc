@@ -58,7 +58,7 @@
             {
               "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
               "code": "codec-derived",
-              "display": "Computed deterministically by WASM codec from charted tooth findings"
+              "display": "Computed by the sender's software from charted tooth findings"
             }
           ]
         },

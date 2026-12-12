@@ -42,12 +42,12 @@ Description: "Supplemental codes emitted by the bp-smbp codec for ACC/AHA 2017 B
 CodeSystem: Shc2CodecProvenanceCS
 Id: codec-provenance
 Title: "SHC2 Codec Provenance"
-Description: "Provenance tags distinguishing deterministically codec-synthesized summary resources from raw clinical inputs."
+Description: "Provenance tags marking summary resources that the sender's software derived from raw clinical inputs."
 * ^url = $CODEC-PROV-CS
 * ^content = #complete
 * ^caseSensitive = true
 * ^experimental = false
-* #codec-derived "Computed deterministically by WASM codec from raw home BP readings"
+* #codec-derived "Computed by the sender's software from raw home BP readings"
 
 // ---------------------------------------------------------------------------
 // RuleSets: close standard Resource + DomainResource envelope fields

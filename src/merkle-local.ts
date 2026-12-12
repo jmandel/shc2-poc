@@ -30,6 +30,8 @@ export interface LocalMerkleManifestsIndex {
   manifests: Record<string, string>;
   aliases?: Record<string, number>;
   overlays?: Record<string, { bytes?: number; objects?: Record<string, string> }>;
+  /** Per manifest key: concepts in the Pack's vocabulary pieces, and the code systems that hold them. */
+  vocab?: Record<string, { codes: number; systems: number }>;
 }
 
 export interface LocalMerkleRuntime {
