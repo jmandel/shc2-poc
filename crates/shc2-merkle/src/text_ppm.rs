@@ -1,10 +1,10 @@
-//! Single-coder Online Adaptive Order-0..3 PPM (`TextPpm`) directly over `range.rs` (`Wire`),
+//! Bounded substring prediction and adaptive Order-0..5 PPM (`TextPpm`) directly over `range.rs` (`Wire`),
 //! with Pass-1 warmup and optional immutable public-lexicon `StaticTextModel` (`TextModelObj`).
 //!
-//! Pure integer math, zero `unsafe`, bounded memory (~192 KiB dynamic table), bit-exact and
+//! Pure integer math, zero `unsafe`, bounded memory (fixed tables and a capped arena), bit-exact and
 //! deterministic across x86_64 and wasm32.
 
-use crate::range::Wire;
+use crate::range::{BitModel, Wire};
 use crate::vocab::read_uvarint;
 #[cfg(feature = "encode")]
 use crate::vocab::write_uvarint;
@@ -15,11 +15,11 @@ pub const ALPHABET: usize = 257;
 pub const EOS: u16 = 256;
 
 const MAX_ORDER: usize = 5;
-const HASH_BITS: usize = 15; // 32768 context slots (~256 KiB table)
+const HASH_BITS: usize = 16; // 65536 context slots
 const HASH_SIZE: usize = 1 << HASH_BITS;
 const HASH_MASK: usize = HASH_SIZE - 1;
 const PROBE_LEN: usize = 4;
-const MAX_ARENA_ENTRIES: usize = 65_536; // bounded arena cap
+const MAX_ARENA_ENTRIES: usize = 131072; // bounded arena cap
 const NONE: u32 = u32::MAX;
 
 /// Immutable, content-addressed static byte n-gram prior (`TextModelObj`, `MKV1` kind = 8).
@@ -224,18 +224,76 @@ struct Entry {
     next: u32,
 }
 
-/// Online adaptive Order-0..3 PPMD coder with full exclusion, Pass-1 warmup, and optional
+// A single previous occurrence, chosen identically on both sides. The
+// continuation may overlap the new run. The ring provides a fixed memory
+// and distance bound. No lengths or offsets are read from untrusted input.
+const MIN_MATCH: usize = 20;
+const WINDOW: usize = 1 << 16;
+#[derive(Clone)]
+struct Matches {
+    last: Vec<u32>,
+    bytes: Vec<u16>,
+    pos: usize,
+    src: usize,
+    run: usize,
+    hit: [BitModel; 12],
+}
+
+impl Matches {
+    fn new() -> Self {
+        Self {
+            last: vec![0; 1 << 16],
+            bytes: vec![0; WINDOW],
+            pos: 0,
+            src: 0,
+            run: 0,
+            hit: [BitModel::from_counts(2, 12); 12],
+        }
+    }
+
+    fn predict(&mut self) -> Option<u16> {
+        let i = self.pos;
+        if i < MIN_MATCH {
+            return None;
+        }
+        let mut key = 0u32;
+        for j in i - MIN_MATCH..i {
+            key = key.wrapping_mul(317) ^ self.bytes[j % WINDOW] as u32;
+        }
+        let slot = (key.wrapping_mul(0x9e3779b1) >> 16) as usize;
+        let p = std::mem::replace(&mut self.last[slot], i as u32) as usize;
+        if self.run == 0 {
+            if p < MIN_MATCH
+                || i - p > WINDOW - MIN_MATCH
+                || (1..=MIN_MATCH)
+                    .any(|j| self.bytes[(i - j) % WINDOW] != self.bytes[(p - j) % WINDOW])
+            {
+                return None;
+            }
+            self.src = p;
+        }
+        Some(self.bytes[self.src % WINDOW])
+    }
+    fn record(&mut self, sym: u16) {
+        self.bytes[self.pos % WINDOW] = sym;
+        self.pos += 1;
+    }
+}
+
+/// Online adaptive Order-0..5 PPM coder with full exclusion, Pass-1 warmup, and optional
 /// static public-lexicon prior.
 #[derive(Clone)]
 pub struct TextPpm {
-    /// Order-0 dynamic weights (PPMD: starts at 1, +2 per observation).
+    matches: Matches,
+    escapes: Vec<BitModel>,
+    /// Order-0 dynamic weights, initialized on first observation.
     o0: [u16; ALPHABET],
     o0_total: u32,
-    /// Open-addressed 4-way probe context table for orders 1..=3.
+    /// Open-addressed 4-way probe context table for orders 1..=5.
     tags: Vec<u32>,
     heads: Vec<u32>,
     entries: Vec<Entry>,
-    /// Last 3 symbols (`ctx[0]` is most recent; initialized to `EOS` at string start).
+    /// Last 5 symbols (`ctx[0]` is most recent; initialized to `EOS` at string start).
     ctx: [u16; MAX_ORDER],
 }
 
@@ -248,6 +306,8 @@ impl Default for TextPpm {
 impl TextPpm {
     pub fn new() -> Self {
         Self {
+            matches: Matches::new(),
+            escapes: vec![BitModel::default(); 3 * 2 * MAX_ORDER * 8 * 8],
             o0: [0u16; ALPHABET],
             o0_total: 0,
             tags: vec![0u32; HASH_SIZE],
@@ -376,6 +436,20 @@ impl TextPpm {
 
     fn code_sym(&mut self, w: &mut Wire<'_, '_>, sm: Option<&StaticTextModel>, sym_in: u16) -> u16 {
         let mut excl = [0u64; 5];
+        if let Some(expected) = self.matches.predict() {
+            let model = ((self.matches.run + 1).ilog2() as usize).min(11);
+            if w.bm(&mut self.matches.hit[model], sym_in == expected) {
+                self.matches.src += 1;
+                self.matches.run += 1;
+                self.matches.record(expected);
+                // Advance context without teaching the model a long copied run.
+                self.ctx.rotate_right(1);
+                self.ctx[0] = expected;
+                return expected;
+            }
+            set_excl(&mut excl, expected);
+            self.matches.run = 0;
+        }
         let mut out_sym: Option<u16> = None;
         let mut matched_order: usize = 0;
 
@@ -391,7 +465,7 @@ impl TextPpm {
             let mut syms = [(0u16, 0u16); ALPHABET];
             let mut n = 0usize;
             let mut dyn_sum = 0u32;
-            let mut dyn_u = 0u32;
+
 
             // 1) Collect non-excluded dynamic observations in exact PPMD units
             let mut cur = dyn_head;
@@ -401,20 +475,19 @@ impl TextPpm {
                     syms[n] = (e.sym, e.weight);
                     n += 1;
                     dyn_sum += e.weight as u32;
-                    dyn_u += 1;
+
                 }
                 cur = e.next;
             }
 
-            // 2) Blend optional static prior ONLY while dynamic evidence is light (dyn_sum < 8),
+            // 2) Blend optional static prior ONLY while dynamic evidence is light (dyn_sum < 16),
             // so card-local adaptation dominates cleanly once seen!
-            let use_static = !st_pairs.is_empty() && dyn_sum < 8;
-            let (sum, esc) = if !use_static {
+            let use_static = !st_pairs.is_empty() && dyn_sum < 16;
+            let sum = if !use_static {
                 if n == 0 {
                     continue;
                 }
-                // Pure exact PPMD: weight = 2*c - 1, escape = unique_non_excluded
-                (dyn_sum, dyn_u.clamp(1, 512))
+                dyn_sum
             } else {
                 // Scale dynamic observations up (6x) so even 1-2 card-local hits strongly outrank static prior
                 let mut sum = 0u32;
@@ -423,7 +496,7 @@ impl TextPpm {
                     item.1 = wt;
                     sum += wt as u32;
                 }
-                // Normalize non-excluded static mass to a soft budget (<= 24) so it guides cold contexts
+                // Normalize non-excluded static mass to a soft budget (<= 28) so it guides cold contexts
                 // without ever clobbering dynamic counts or inflating escape penalty!
                 let mut st_raw_sum = 0u32;
                 for &(sb, sw) in st_pairs {
@@ -431,7 +504,7 @@ impl TextPpm {
                         st_raw_sum += sw.max(1) as u32;
                     }
                 }
-                let mut st_u = 0u32;
+
                 if st_raw_sum > 0 {
                     let budget = if dyn_sum == 0 { 28u32 } else { 14u32 };
                     for &(sb, sw) in st_pairs {
@@ -453,20 +526,30 @@ impl TextPpm {
                             syms[n] = (s, sw16);
                             n += 1;
                             sum += sw16 as u32;
-                            st_u += 1;
+
                         }
                     }
                 }
                 if n == 0 {
                     continue;
                 }
-                let esc = (dyn_u * 6 + (st_u * 2).max(if st_u > 0 { 4 } else { 0 })).clamp(1, 256);
-                (sum, esc)
+                sum
             };
 
-            let total = sum + esc;
-            if let Some(decoded) = code_dist(w, &syms[..n], sum, esc, total, sym_in) {
-                out_sym = Some(decoded);
+            // Estimate the escape probability separately from the distribution
+            // within a context. Similar contexts share evidence on this card.
+            let class = match self.ctx[0] {
+                48..=57 => 1,
+                65..=90 | 97..=122 => 2,
+                _ => 0,
+            };
+            let bucket = ((class * MAX_ORDER + order - 1) * 2 + use_static as usize) * 64
+                + n.ilog2().min(7) as usize * 8
+                + (sum / n as u32).ilog2().min(7) as usize;
+            let hit = w.is_enc() && syms[..n].iter().any(|&(sym, _)| sym == sym_in);
+            if !w.bm(&mut self.escapes[bucket], !hit) {
+                out_sym = if n == 1 { Some(syms[0].0) }
+                    else { code_dist(w, &syms[..n], sum, 0, sum, sym_in) };
                 matched_order = order;
                 break;
             }
@@ -488,7 +571,7 @@ impl TextPpm {
                 }
                 let dw = self.o0[s];
                 let sw = if s < 256 { st_o0.map_or(0, |a| (a[s] + 3) >> 2) } else { 0 };
-                let wt = (dw as u32 * 4 + sw as u32).min(16384) as u16;
+                let wt = (dw as u32 * 2 + sw as u32).min(16384) as u16;
                 if wt > 0 {
                     syms[n] = (s as u16, wt);
                     n += 1;
@@ -535,6 +618,7 @@ impl TextPpm {
         };
 
         // Textbook PPMD update exclusion: only update contexts at or above `matched_order`!
+        self.matches.record(final_sym);
         self.update(final_sym, 2, matched_order);
         final_sym
     }
@@ -746,6 +830,16 @@ mod tests {
         let raw_len: usize = samples.iter().map(|s| s.len()).sum();
         assert!(cold.len() < raw_len, "PPM should compress: {} vs {}", cold.len(), raw_len);
         assert!(warmed.len() < cold.len(), "Pass-1 warmup should reduce size: {} vs {}", warmed.len(), cold.len());
+    }
+
+    #[test]
+    fn matches_overlap_wrap_and_reset() {
+        let source = "ab日\n--".repeat(15_000);
+        let changed = format!("{source} changed");
+        let pool = [source.as_str(), "", changed.as_str(), "ab日", source.as_str()];
+        let first = roundtrip_strings(&[], &pool, None);
+        assert_eq!(first, roundtrip_strings(&[], &pool, None));
+        assert!(first.len() < 256);
     }
 
     #[test]
