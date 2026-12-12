@@ -69,7 +69,7 @@ Every card body begins with a codec reference ([`spec/card.md`](card.md#3-card-b
 Any codec that satisfies the universal [CODEC-ABI v0.2](codec-abi.md#61-rules-for-every-codec) rules (total, bounded, deterministic, bounded stack, sandbox-safe, output-conformant, and exporting valid `shc_info()`) MAY be admitted to the registry.
 
 - `canonical` is a declared registry and `shc_info()` attribute, not a gate that excludes general-purpose baseline codecs.
-- A codec admitted with `"canonical": true` MUST additionally satisfy the canonical rules in [`spec/codec-abi.md`](codec-abi.md#62-additional-rules-for-canonical-codecs-canonical-true) (closed FHIR R4 derivative profiles mirrored in `model.d.ts` and `model.schema.json`, bit-for-bit idempotent round-trip `shc_encode(shc_decode(wire)) === wire`, verified `codec-derived` summaries where used, and an encoder that refuses rather than approximates).
+- A codec admitted with `"canonical": true` MUST additionally satisfy the canonical rules in [`spec/codec-abi.md`](codec-abi.md#62-additional-rules-for-canonical-codecs-canonical-true) (published closed FHIR R4 derivative profiles, bit-for-bit idempotent round-trip `shc_encode(shc_decode(wire)) === wire`, verified `codec-derived` summaries where used, and an encoder that refuses rather than approximates).
 - A codec admitted with `"canonical": false` (such as built-in `raw`, id `1`, and unified `fhir`, id `3`) MUST still satisfy all universal safety and determinism rules; lossless codecs that preserve original Bundle IDs do not require `resource:N` rewriting.
 
 ## 5. Resolving a hash-addressed codec

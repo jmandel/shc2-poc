@@ -66,7 +66,7 @@ cargo run --manifest-path crates/shc2-merkle/Cargo.toml --release --features pac
 # 2. Rebuild the unified decoder & encoder WASMs (when engine source changes)
 bash tools/build-wasm.sh
 
-# 3. Verify all 14 domains, 91+ bundles, vectors, schemas, and WASM audits
+# 3. Verify registry and Pack manifest pins, vectors, and WASM audits
 bun run docs:check
 ```
 
@@ -86,3 +86,16 @@ Because `fhir` is strictly 100% lossless on the wire, any intentional size reduc
    - Evaluates declarative, pure, idempotent `BudgetStep<M>` steps ordered strictly by `clinicalRisk` (`none` < `low` < `moderate` < `high`) and `lossKind` (`lossless-semantic` < `omission-only` < `coarsening` < `hybrid-offload`).
    - Whenever an omission or coarsening step is applied (`setsSubsetted: true`), automatically marks `Bundle.meta.tag` with `SUBSETTED` (`http://terminology.hl7.org/CodeSystem/v3-ObservationValue|SUBSETTED`) so readers display an explicit reduced-card notice ([`spec/reader.md`](reader.md#51-reduced-cards-subsetted)).
    - Reserves bytes automatically when pairing a narrowed offline summary with an embedded SMART Health Link (`shlink`) pointing to the full remote encrypted record ([`spec/linked-records.md`](linked-records.md)).
+
+## 6. Per-Pack files (`codecs/<name>/`)
+
+A Pack's pieces are built by `build_packs`; its folder holds what people and Compose need around them:
+
+| File | Purpose |
+|---|---|
+| `README.md` | About this Pack: the records it is for, its closed profiles, what its pieces hold, the FHIR entries its cards use, and its Compose steps. Rendered on `/codecs/<name>/`. |
+| `profiles/` | Closed FSH profile suite: the Pack's published contract for what a Bundle may hold. |
+| `examples/` | Sample card contents `{ bundle?, shlink? }`. |
+| `codec.json` | FHIR version and `Bundle.type` of the Pack's cards. |
+| `from-bundle.ts`, `budget.ts` | Optional Compose projection and ordered `BUDGET_STEPS` (Section 5). |
+| `types.ts` | Optional internal TypeScript types for the helpers and tests; not published. |

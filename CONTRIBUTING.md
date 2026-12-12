@@ -40,8 +40,7 @@ Never edit generated outputs by hand. Regenerate them from source whenever their
 | `verify/ml-dsa-65.wasm` | Build crate under `verify/rust/` | Update `ML_DSA_65_WASM_SHA256` in `verify/verifier.ts` only when deliberately rotating the pinned verifier. |
 | `crates/shc2-codec-kit/src/strpool_tables.rs` | `bun tools/build-strpool-tables.ts` | Rebuilds `HUFF_LENGTHS` and the 8 KiB / 32 KiB held-out clinical preset DEFLATE dictionaries. |
 | `crates/shc2-termpack/` binary pack | `bun tools/build-termpack.ts` | Rebuilds the `TPK1` clinical terminology pack. |
-| `codecs/fhir-generic/` Zstd dictionary | `bun tools/train-fhir-dict.ts` | Re-trains the 112 KiB multi-version FHIR Zstd dictionary. |
-| `codecs/<name>/codec.json`, `measurements/codecs.json`, and `<!-- gen:... -->` blocks | `bun run docs:gen` | Runs `tools/gen-docs.ts --write` to update manifests, live measurements, and generated Markdown tables. |
+| `<!-- gen:... -->` blocks | `bun run docs:gen` | Runs `tools/gen-docs.ts --write` to update the generated Markdown tables (registry pins, Pack manifests, demo cards). |
 
 After any rebuild or doc edit, always run `bun run docs:gen` followed by `bun run docs:check`.
 
@@ -49,17 +48,17 @@ After any rebuild or doc edit, always run `bun run docs:gen` followed by `bun ru
 
 Every contribution to `spec/`, `docs/`, `README.md`, or `codecs/*/` MUST follow these seven rules:
 
-1. **One home per fact.** Normative wire layouts and protocol rules live only in `spec/` (or a codec's `FORMAT.md` / `MAPPING.md`). Other pages link to them instead of copying them.
-2. **Measured facts are generated.** Never hand-type WASM byte sizes, SHA-256 digests, memory maxima, card sizes, QR versions, or sample counts in prose. Use `<!-- gen:... -->` markers (`gen:registry`, `gen:all-codecs`, `gen:demo-cards`, `gen:codec-identity:<name>`, `gen:sizes:<name>`) and run `bun run docs:gen`.
+1. **One home per fact.** Normative wire layouts and protocol rules live only in `spec/` (or a codec's `FORMAT.md`). A Pack's `README.md` describes the Pack; its closed profiles are its contract. Other pages link to them instead of copying them.
+2. **Measured facts are generated.** Never hand-type WASM byte sizes, SHA-256 digests, memory maxima, card sizes, QR versions, or sample counts in prose. Use `<!-- gen:... -->` markers (`gen:registry`, `gen:all-codecs`, `gen:demo-cards`) and run `bun run docs:gen`.
 3. **No history in normative text.** Write `spec/` and `FORMAT.md` as the current state only. Record all protocol, ABI, registry, and model changes in [`CHANGELOG.md`](CHANGELOG.md), and settled architectural rationale in [`docs/decisions.md`](docs/decisions.md).
-4. **Spec examples are executable test vectors.** Every wire example belongs in [`spec/vectors/`](spec/vectors/) or `codecs/<name>/vectors/` as JSON verified automatically by `bun run docs:check`.
+4. **Spec examples are executable test vectors.** Every wire example belongs in [`spec/vectors/`](spec/vectors/), [`spec/fhir-codec/`](spec/fhir-codec/VECTORS.md) or `codecs/raw/vectors/` as JSON verified automatically by `bun run docs:check`.
 5. **One-line standing header.** Every document opens with its standing (`Standing: Normative · Version 0.2`, `Standing: Explanation`, `Standing: Guide`, `Standing: Evidence`, or `Standing: Reference`).
 6. **One word per thing.** Follow the canonical terms in [`spec/overview.md`](spec/overview.md) and [`web/site/shared/terms.ts`](web/site/shared/terms.ts). `bun run docs:check` rejects retired terminology.
 7. **Thin site pages.** Site landing pages introduce, embed generated data or live demos, and link to `spec/` and `docs/` rather than restating normative text.
 
 ## 5. Codec admission checklist
 
-Before proposing a new codec (hash-addressed or registered in `registry.json`), read the three authoring guides ([`docs/making-a-codec.md`](docs/making-a-codec.md), [`docs/model-dts-guide.md`](docs/model-dts-guide.md), and [`docs/visualization-guide.md`](docs/visualization-guide.md)) and verify every applicable requirement from [`spec/codec-abi.md`](spec/codec-abi.md) and [`spec/registry.md`](spec/registry.md):
+A new clinical Pack needs no new codec: follow [`docs/making-a-codec.md`](docs/making-a-codec.md) and [`docs/visualization-guide.md`](docs/visualization-guide.md). Before proposing a new registered codec in `registry.json`, read those guides and verify every applicable requirement from [`spec/codec-abi.md`](spec/codec-abi.md) and [`spec/registry.md`](spec/registry.md):
 
 ### Required for every codec (`canonical: false` or `canonical: true`)
 
@@ -70,12 +69,12 @@ Before proposing a new codec (hash-addressed or registered in `registry.json`), 
 - [ ] **Total and fuzz-tested:** returns status `0..3` without trapping on empty, truncated, boundary, and random inputs.
 - [ ] **Bounded and deterministic:** documented worst-case memory/output bounds; byte-for-byte identical output across runs.
 - [ ] Output satisfies the `CODEC-ABI v0.2` output contract (`resource:N` `fullUrl`s and resolved internal references unless `preserveOriginalIds: true`).
-- [ ] Follows the fixed codec directory layout (`README.md`, `FORMAT.md`, `MAPPING.md`, `examples/`, `vectors/`, generated `codec.json`).
+- [ ] Follows the codec directory layout of `codecs/raw/` (`README.md`, `FORMAT.md`, `examples/`, `vectors/`, `codec.json`).
 - [ ] If registered in `registry.json`, includes a valid 64-character lowercase hex `sha256` pin matching the committed `.wasm`.
 
 ### Additionally required for canonical codecs (`canonical: true`)
 
-- [ ] Publishes a closed typed input model (`model.d.ts` and derived JSON Schema) and complete `FORMAT.md` + `MAPPING.md`.
+- [ ] Publishes closed FHIR R4 profiles and a complete `FORMAT.md`.
 - [ ] `shc_encode` refuses unrepresentable models with `MALFORMED` rather than dropping or approximating data.
 - [ ] **Canonical round-trip verified:** every example and test vector encodes and decodes cleanly, and re-encoding decoded data reproduces identical bytes; non-canonical inputs are rejected with `MALFORMED`.
 - [ ] `preserveOriginalIds` is NOT set to `true`.
