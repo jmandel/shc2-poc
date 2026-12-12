@@ -4090,7 +4090,7 @@ export function fromBundle(
     }
   }
 
-  // Report any unreferenced Practitioner entries (eye-exam.wasm forbids orphan Practitioners)
+  // Report any unreferenced Practitioner entries (the closed profiles forbid orphan Practitioners)
   for (const [entryIdx, prac] of pracByEntry) {
     if (!pracEntryToSlot.has(entryIdx)) {
       skippedEntries.add(entryIdx);
@@ -4120,7 +4120,7 @@ export function fromBundle(
     });
   }
 
-  // Verify minimum clinical content required by eye-exam.wasm
+  // Verify minimum clinical content required by the closed eye-exam profiles
   const sortedVisits = [...visitsByKey.values()].sort((a, b) => compareVisits(a.time, b.time));
   if (sortedVisits.length === 0 && prescriptions.length === 0) {
     if (strict) {
@@ -4150,7 +4150,7 @@ export function fromBundle(
     }
   }
 
-  // Assemble canonical Shc2EyeExamBundle entries in exact eye-exam.wasm order
+  // Assemble Shc2EyeExamBundle entries in the order the Pack's samples and view piece use
   const entries: Shc2EyeExamBundleEntry[] = [];
   let nextIdx = 0;
 
@@ -4200,7 +4200,7 @@ export function fromBundle(
         ? [{ reference: `resource:${orgResourceIdx}` }]
         : undefined;
 
-  // 3b. Deterministic Eyes on FHIR BodyStructure OD/OS stubs (0 wire bytes)
+  // 3b. Deterministic Eyes on FHIR BodyStructure OD/OS stubs
   const hasAnyEyeField = (eye: EyeData): boolean =>
     eye.iopTenths !== undefined ||
     eye.vaUncorrH !== undefined ||

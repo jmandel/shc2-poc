@@ -366,7 +366,7 @@ function isHealthcareAgentRelatedPerson(res: FhirResource): boolean {
 }
 
 // Pure browser-safe synchronous SHA-256 + RFC 4122 UUID v5 matching `patient_default_uuid` in Rust `model.rs`
-// so `fromBundle()` always emits a valid US Core 8.0.0 `Patient.identifier` (1..1) that folds to 0 wire bytes.
+// so `fromBundle()` always emits a valid US Core 8.0.0 `Patient.identifier` (1..1).
 const SHA256_K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
   0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -3006,7 +3006,7 @@ export function fromBundle(
     logUnexpectedExtensions(pe.resource, pe.entryIndex, new Set(), clinicalUnmapped);
   }
 
-  // Check minimum clinical content required by adi-polst.wasm
+  // Check minimum clinical content required by the closed adi-polst profiles
   const prefObsOrdered: ExtractedPrefObs[] = [];
   for (const s of ["organ", "autopsy", "location", "religious"] as const) {
     const item = prefObsBySlot.get(s);

@@ -626,14 +626,6 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
   gap: var(--space-1) var(--space-2);
   margin: var(--space-2) 0;
 }
-.ext-paradigm {
-  white-space: normal;
-  line-height: 1.35;
-  padding: 2px 9px;
-  border-radius: 6px;
-  max-width: 100%;
-  overflow-wrap: break-word;
-}
 .ext-wasm {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;

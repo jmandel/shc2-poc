@@ -1047,7 +1047,7 @@ export function fromBundle(
           entryIndex: e.entryIndex,
           resourceType: "Observation",
           path: "meta.tag",
-          reason: "Derived perio-summary provenance tag re-synthesized by dental-chart codec",
+          reason: "Derived perio-summary provenance tag is written again on the projected summary",
         });
       }
       recordExamDate(res.effectiveDateTime, e.entryIndex, "Observation", "effectiveDateTime");

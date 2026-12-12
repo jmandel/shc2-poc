@@ -132,7 +132,6 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     const cycleLog: HashAddressedCodecEntry = {
       name: CYCLE_LOG_META.name,
       title: CYCLE_LOG_META.title,
-      paradigm: CYCLE_LOG_META.paradigm,
       sha256: cycleLogSha256,
       bytes: clManifest?.overlayBytes ?? 0,
       summary: CYCLE_LOG_META.summary,

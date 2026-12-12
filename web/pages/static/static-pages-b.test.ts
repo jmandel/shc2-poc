@@ -89,7 +89,6 @@ function makeFixturePublished(): {
   const cycleLog: HashAddressedCodecEntry = {
     name: "cycle-log",
     title: CYCLE_LOG_META.title,
-    paradigm: CYCLE_LOG_META.paradigm,
     sha256: fakeSha("c"),
     bytes: 8_841,
     summary: CYCLE_LOG_META.summary,
@@ -153,7 +152,6 @@ function makeFixturePublished(): {
     return {
       name: spec.name,
       title: spec.title,
-      paradigm: spec.paradigm,
       summary: spec.summary,
       featuredSample: spec.featuredSample,
       sha256: fakeSha("d"),

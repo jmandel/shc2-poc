@@ -137,7 +137,7 @@ export class FromBundleStrictError extends Error {
   }
 }
 
-/* ── Codec bounds (from rust/core/src/model.rs) ── */
+/* ── Projection bounds (limits this projector applies; overflow is reported as unmapped) ── */
 const MAX_GIVEN = 4;
 const MAX_COST_SHARING = 16;
 const MAX_CC_CODINGS = 4;
@@ -1291,7 +1291,7 @@ function checkExtraKeys(
 /**
  * Projects a FHIR R4 CARIN Digital Insurance Card (`hl7.fhir.us.insurance-card#1.1.0`) or closed
  * `shc2-insurance-card-bundle` Bundle into `Shc2InsuranceCardContents` accepted directly by
- * `insurance-card.wasm` `shc_encode`.
+ * the closed insurance-card profiles.
  */
 export function fromBundle(
   bundle: unknown,
@@ -2543,7 +2543,7 @@ export function fromBundle(
         reason: "Coverage.class[group] is required in closed SHC2 Insurance Card profile",
       });
     } else {
-      throw new Error("Coverage.class[group] is required by insurance-card codec");
+      throw new Error("Coverage.class[group] is required by the closed insurance-card profile");
     }
   }
   if (!planName) {
@@ -2555,7 +2555,7 @@ export function fromBundle(
         reason: "Coverage.class[plan] is required in closed SHC2 Insurance Card profile",
       });
     } else {
-      throw new Error("Coverage.class[plan] is required by insurance-card codec");
+      throw new Error("Coverage.class[plan] is required by the closed insurance-card profile");
     }
   }
 

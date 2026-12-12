@@ -190,7 +190,7 @@ function sanitizeMultilineText(value: unknown, maxBytes: number): { text?: strin
   return { text: cleaned, truncated: false };
 }
 
-/** Exact integer period-to-sampleRateHz inversion matching `ecg-strip/rust/core/src/json.rs`. */
+/** Exact integer period-to-sampleRateHz inversion (ms period → whole Hz). */
 function inferSampleRateHz(periodMs: number): number | undefined {
   if (typeof periodMs !== "number" || !Number.isFinite(periodMs) || periodMs < 1 || periodMs > 20) {
     return undefined;
@@ -737,7 +737,7 @@ function parseLeadSampledData(
         entryIndex,
         resourceType: "Observation",
         path: "valueSampledData.data",
-        reason: `Non-numeric token "${tok}" in valueSampledData.data (special tokens E/U/L not supported by lossless ADC codec); excluded`,
+        reason: `Non-numeric token "${tok}" in valueSampledData.data (special tokens E/U/L are not carried by this projection); excluded`,
       });
       return undefined;
     }
@@ -1173,7 +1173,7 @@ export function fromBundle(
           entryIndex: dl.entryIndex,
           resourceType: "Observation",
           path: "meta.tag",
-          reason: "Codec-derived limb lead provenance tag re-synthesized by ecg-strip codec",
+          reason: "Derived limb lead provenance tag is written again on the projected lead",
         });
       }
 

@@ -196,7 +196,6 @@ const cycleLogManifestEntry = packCatalog.manifests.find((m) => m.domain === "cy
 const cycleLogPublished: HashAddressedCodecEntry = {
   name: CYCLE_LOG_META.name,
   title: CYCLE_LOG_META.title,
-  paradigm: CYCLE_LOG_META.paradigm,
   sha256: cycleLogSha256Hex,
   bytes: cycleLogManifestEntry?.overlayBytes ?? cycleLogWasm.length,
   summary: CYCLE_LOG_META.summary,

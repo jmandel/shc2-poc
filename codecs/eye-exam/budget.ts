@@ -62,7 +62,7 @@ function compareEffectiveChronologically(a: string, b: string): number {
 /**
  * Drop any `Practitioner` or `BodyStructure` entries no longer referenced by any remaining
  * `Observation.performer`, `Observation.bodySite.extension`, or `VisionPrescription.prescriber`
- * so pruned Bundles remain strictly valid under `eye-exam.wasm`.
+ * so pruned Bundles still conform to the closed eye-exam profiles.
  */
 function pruneUnreferencedPractitioners(
   entries: Shc2EyeExamBundleEntry[],

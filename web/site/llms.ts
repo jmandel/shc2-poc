@@ -81,7 +81,7 @@ function buildHashAddressedSection(opts: {
       return {
         name: ext.name,
         row: `| \`${ext.name}\` | ${formatWasmSize(overlayBytes)} (${overlayBytes.toLocaleString("en-US")} B) | ${minCard.toLocaleString("en-US")}–${maxCard.toLocaleString("en-US")} B | \`${ext.sha256}\` | ${SITE}codecs/${ext.name}/ | ${sampleNames} |`,
-        bullet: `- **\`${ext.name}\` (${ext.title})** — ${ext.paradigm}. MKV1 overlay (${formatWasmSize(overlayBytes)}, ${overlayBytes.toLocaleString("en-US")} B): ${packUrl} · Page (README under "About this Pack"): ${SITE}codecs/${ext.name}/ · Pieces: ${SITE}packs/inspector/#${ext.name}${optionalCodecLlmsUrls(ext.name)}`,
+        bullet: `- **\`${ext.name}\` (${ext.title})** — MKV1 overlay (${formatWasmSize(overlayBytes)}, ${overlayBytes.toLocaleString("en-US")} B): ${packUrl} · Page (README under "About this Pack"): ${SITE}codecs/${ext.name}/ · Pieces: ${SITE}packs/inspector/#${ext.name}${optionalCodecLlmsUrls(ext.name)}`,
       };
     }),
   ].sort((a, b) => domainCodecRank(a.name) - domainCodecRank(b.name));

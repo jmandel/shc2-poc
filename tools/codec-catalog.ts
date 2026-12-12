@@ -213,7 +213,6 @@ export const RAW_EXAMPLES = [
 export interface CycleLogMeta {
   readonly name: "cycle-log";
   readonly title: string;
-  readonly paradigm: string;
   readonly summary: string;
   readonly documents: string;
 }
@@ -221,7 +220,6 @@ export interface CycleLogMeta {
 export const CYCLE_LOG_META: CycleLogMeta = {
   name: "cycle-log",
   title: "Menstrual Cycle & Health Log",
-  paradigm: "Adaptive range coding",
   summary:
     "Packs years of daily menstrual cycle and health logs — bleeding, flow, temperature, symptoms, medications, and fertility signs — into a single offline FHIR R4 QR card.",
   documents: "codecs/cycle-log/",
@@ -558,7 +556,6 @@ export interface ExtensionSampleSpec {
 export interface ExtensionCodecSpec {
   name: string;
   title: string;
-  paradigm: string;
   summary: string;
   featuredSample: string;
   readme: string;
@@ -586,7 +583,6 @@ export interface MeasuredExtensionSample {
 export interface MeasuredExtensionCodec {
   name: string;
   title: string;
-  paradigm: string;
   summary: string;
   featuredSample: string;
   sha256: string;
@@ -604,7 +600,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "ecg-strip",
     title: "ECG Rhythm Strip",
-    paradigm: "Lossless waveform coding",
     summary:
       "10-second clinical ECG rhythm strips (1-lead or 6-lead) as FHIR R4 SampledData Observations, carried losslessly in one QR card.",
     featuredSample: "afib",
@@ -624,7 +619,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "cgm-agp",
     title: "CGM & Ambulatory Glucose Profile",
-    paradigm: "Time-series + AGP summary",
     summary:
       "Up to 14 days of continuous glucose readings (4,000+ points) as a FHIR R4 CGM Bundle in one QR card.",
     featuredSample: "libre-14d",
@@ -640,7 +634,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "ips-full",
     title: "International Patient Summary (IPS)",
-    paradigm: "Embedded terminology (732k codes)",
     summary:
       "Packs a full HL7 International Patient Summary using 732,411 built-in clinical codes across 10 terminologies, with optional embedded SMART Health Links to the full chart.",
     featuredSample: "us-polypharmacy-ips",
@@ -658,7 +651,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "dental-chart",
     title: "Dental & Periodontal Exam",
-    paradigm: "Spatial tooth-arch coding",
     summary:
       "A complete 32-tooth adult restorative and 6-site periodontal exam as FHIR R4 Observations, with a periodontal summary, in a single QR card.",
     featuredSample: "stage3-periodontitis",
@@ -673,7 +665,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "pgx-cpic",
     title: "Pharmacogenomics (CPIC Panel)",
-    paradigm: "Embedded CPIC rule table",
     summary:
       "A 14-gene pharmacogenomics panel as FHIR R4 Genomics Observations, with CPIC phenotypes and drug-gene implications, in one QR card.",
     featuredSample: "high-risk-multi",
@@ -689,7 +680,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "bp-smbp",
     title: "Home Blood Pressure (SMBP)",
-    paradigm: "Time-series + BP averages",
     summary:
       "7 to 90 days of home blood pressure readings (up to 512 entries) as CardX FHIR R4 Bundles, with averages and BP category, in one QR card.",
     featuredSample: "stage2-90d",
@@ -704,7 +694,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "cied-implant",
     title: "Cardiac Implantable Device (CIED)",
-    paradigm: "Structured device wallet card",
     summary:
       "Emergency pacemaker and defibrillator wallet card covering device UDI, leads, MRI safety conditions, and telemetry as FHIR R4 Bundles.",
     featuredSample: "crt-d-heart-failure",
@@ -719,7 +708,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "adi-polst",
     title: "Advance Directives & POLST (ADI)",
-    paradigm: "Bit-packed directive document",
     summary:
       "Emergency Advance Directives, healthcare proxy designations, and POLST resuscitation orders — with optional link to the signed PDF — as PACIO ADI FHIR R4 Bundles.",
     featuredSample: "pacio-adi-pmo-hybrid-shl",
@@ -735,7 +723,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "insurance-card",
     title: "Health Insurance & Benefit Card",
-    paradigm: "Structured benefit grid",
     summary:
       "Digital health insurance wallet card covering member identity, pharmacy routing (RxBIN/PCN), payer contacts, and up to 16 benefit cost-sharing rows in CARIN C4DIC FHIR R4.",
     featuredSample: "c4dic-hybrid-shl",
@@ -751,7 +738,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "eye-exam",
     title: "Eye Exam & Vision Prescription",
-    paradigm: "Bilateral exam + optical Rx",
     summary:
       "Packs longitudinal glaucoma and eye exam visits alongside eyeglasses and contact lens prescriptions into HL7 Eyes on FHIR R4 Bundles.",
     featuredSample: "eyecare-glaucoma-hybrid-shl",
@@ -768,7 +754,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "oncology-mcode",
     title: "Oncology & Biomarker Passport (mCODE)",
-    paradigm: "Structured mCODE summary",
     summary:
       "Portable cancer treatment and survivorship passport covering staging, biomarkers, therapies, and immunotherapy emergency alerts as HL7 mCODE FHIR R4 Bundles.",
     featuredSample: "mcode-jenny-m-hybrid-shl",
@@ -784,7 +769,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "growth-chart",
     title: "Pediatric Growth Curves",
-    paradigm: "Delta-coded growth series",
     summary:
       "Birth-to-21 pediatric growth curves (up to 128 visits with height, weight, head circumference and BMI) as FHIR R4 vital-signs Bundles in one QR card.",
     featuredSample: "full-childhood-0-to-18y",
@@ -799,7 +783,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "genetic-pedigree",
     title: "Family History & Genetic Pedigree",
-    paradigm: "Family graph + ACMG gene table",
     summary:
       "Packs 3- to 4-generation family health histories and genetic pedigrees (up to 48 relatives) with hereditary variants into FHIR R4 FamilyMemberHistory and Genomics Bundles.",
     featuredSample: "brca1-hboc-3gen",
@@ -873,7 +856,6 @@ export function measureExtensions(): Promise<MeasuredExtensionCodec[]> {
       results.push({
         name: spec.name,
         title: spec.title,
-        paradigm: spec.paradigm,
         summary: spec.summary,
         featuredSample: spec.featuredSample,
         sha256: manifestHash,

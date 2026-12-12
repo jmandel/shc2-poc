@@ -183,7 +183,7 @@ export class FromBundleStrictError extends Error {
   }
 }
 
-/* ── Codec bounds (from rust/core/src/model.rs) ── */
+/* ── Projection bounds (limits this projector applies; overflow is reported as unmapped) ── */
 const MAX_GIVEN = 6;
 const MAX_METASTATIC_SITES = 8;
 const MAX_DISEASE_EVIDENCE = 4;
@@ -419,7 +419,7 @@ function declaresClosedOncologyProfile(bundle: FhirResource): boolean {
 }
 
 /**
- * Extracts a closed `Shc2OncologyMcodeCodeableConcept` enforcing `oncology-mcode.wasm` rules:
+ * Extracts a closed `Shc2OncologyMcodeCodeableConcept` enforcing the closed profile rules:
  * every `Coding` MUST have non-empty `system` (URI without spaces, <= 128B) AND `code` (<= 64B).
  */
 function cleanOncCodeableConcept(raw: unknown, maxText = MAX_CC_TEXT_LEN): Shc2OncologyMcodeCodeableConcept | undefined {
@@ -1179,7 +1179,7 @@ function isValidMedStmtNote(text: string): boolean {
 /**
  * Projects a FHIR R4 US mCODE STU4 (`hl7.fhir.us.mcode#4.0.0`) or closed
  * `shc2-oncology-mcode-bundle` Bundle into `Shc2OncologyMcodeCardContents` accepted directly by
- * `oncology-mcode.wasm` `shc_encode`.
+ * the closed oncology-mcode profiles.
  */
 export function fromBundle(
   bundle: unknown,

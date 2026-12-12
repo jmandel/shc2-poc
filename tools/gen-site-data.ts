@@ -544,7 +544,6 @@ export async function generateSiteData(): Promise<SiteDataResult> {
   const extensionEntries = extensions.map((e) => ({
     name: e.name,
     title: e.title,
-    paradigm: e.paradigm,
     summary: e.summary,
     featuredSample: e.featuredSample,
     sha256: e.sha256,

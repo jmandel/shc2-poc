@@ -163,7 +163,6 @@ export interface PublishedCodecEntry {
 export interface HashAddressedCodecEntry {
   name: string;
   title: string;
-  paradigm: string;
   sha256: string;
   bytes: number;
   summary: string;
@@ -680,7 +679,8 @@ export async function loadCodecBudgetSteps(
 function lossKindPillLabel(step: BudgetStep<unknown>): string {
   if (step.lossKind === "lossless-semantic") return "Lossless";
   if (step.lossKind === "omission-only") {
-    return step.id.includes("note") ? "Drop notes" : "Filter / trim";
+    if (step.id.includes("note")) return "Drop notes";
+    return /text|narrative/.test(step.id) ? "Drop text" : "Filter / trim";
   }
   if (step.lossKind === "coarsening") return "Reduce detail";
   return "Link offload";

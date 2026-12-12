@@ -67,7 +67,7 @@ function clampI16(v: number): number {
 
 /**
  * Recompute any `codec-derived` limb leads (`III`, `aVR`, `aVL`, `aVF`) from updated direct
- * leads `I` and `II` so the FHIR Bundle remains 100% mathematically consistent for `shc_encode`.
+ * leads `I` and `II` so the derived leads in the FHIR Bundle stay consistent with the leads they come from.
  */
 function syncDerivedLimbLeads(
   direct: readonly Shc2EcgStripLeadObservation[],

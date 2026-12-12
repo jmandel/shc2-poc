@@ -1026,7 +1026,7 @@ export function fromBundle(
     });
   }
 
-  // 2. Patient (REQUIRED by cied-implant.wasm)
+  // 2. Patient (required by the closed cied-implant Bundle profile)
   const patEntry = scope.primaryPatient;
   if (!patEntry) {
     throw new Error("Bundle contains no Patient resource (required by cied-implant)");
@@ -1037,7 +1037,7 @@ export function fromBundle(
   recordStructuralMeta(pRes, patEntry.entryIndex, structuralIgnored);
   checkPatientSafetyFields(pRes, patEntry.entryIndex, "cied-implant", clinicalUnmapped);
 
-  // Patient identifier (system + value required by US Core Patient & cied-implant.wasm)
+  // Patient identifier (system + value required by US Core Patient and the closed profile)
   let patIdent: { system: string; value: string } | undefined;
   if (Array.isArray(pRes.identifier)) {
     for (let i = 0; i < pRes.identifier.length; i++) {
@@ -2370,7 +2370,7 @@ export function fromBundle(
     });
   }
 
-  // Cross-field dependencies required by cied-implant.wasm
+  // Cross-field dependencies required by the closed cied-implant profiles
   if (pmDepData && !settingsData) {
     clinicalUnmapped.push({
       resourceType: "Observation",
