@@ -1,5 +1,6 @@
 """Independent §3.8 reader for conformance fixtures. Keeps the fixture's whole history."""
 from collections import defaultdict
+from itertools import accumulate
 
 EOS = 256
 MASK = 0xffffffff
@@ -17,7 +18,7 @@ def parse_prior(buf, read):
 
     prior = {(): [number() for _ in range(256)] + [0]}
     for order in range(1, 4):
-        keys = range(256) if order == 1 else [number() for _ in range(number())]
+        keys = range(256) if order == 1 else list(accumulate(number() for _ in range(number())))
         lengths = [number() for _ in keys]
         for key, length in zip(keys, lengths):
             ctx = tuple(key.to_bytes(order, 'little'))

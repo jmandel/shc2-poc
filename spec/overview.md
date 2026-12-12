@@ -114,4 +114,4 @@ Four independent interface identifiers govern interoperability:
 | Codec registry, SHA-256 pins, hash addressing | [`spec/registry.md`](registry.md) |
 | WASM Engine ABI, card contents contract, host limits, static audit | [`spec/codec-abi.md`](codec-abi.md) |
 | Shared `fhir` crate, pack authoring inputs, `prepare()` & budget thinning | [`spec/codec-kit.md`](codec-kit.md) |
-| Executable protocol test vectors | [`spec/vectors/`](vectors/) |
+| Annotated wire examples and independent reader | [`spec/vectors/README.md`](vectors/README.md) |

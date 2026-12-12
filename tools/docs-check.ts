@@ -7,7 +7,7 @@
 //   bun tools/docs-check.ts [--strict-docs] [--skip-legacy-docs]
 //
 // Enforces:
-//   1. registry.json pins: built-in `raw` (id: 1) + unified `shc2-merkle` (id: 3) whose
+//   1. registry.json pins: built-in `raw` (id: 1) + unified `shc2-merkle` (id: 2) whose
 //      decoder & encoder WASMs match their pinned SHA-256 digests and pass static WASM audit
 //      with 0 violations; 10 Merkle v1 domain manifests match measurements/proposal-bench/candidate-samples.json and
 //      web/generated/packs/manifests.json (when present).
@@ -17,8 +17,8 @@
 //      codecs/*/{README,FORMAT}.md matches disk byte-for-byte.
 //   4. Retired-terms check (checkSpecRetiredTerms) passes with 0 hits across src/, verify/,
 //      web/, registry.json, spec/, docs/, and codecs/*/{README,FORMAT}.md.
-//   5. All spec/vectors/*.json transport, framing, auth, signature, and built-in raw vectors
-//      verify cleanly, AND python3 -B spec/fhir-codec/check_vectors.py passes.
+//   5. All spec/vectors/*.json transport, framing, auth, signature, raw, and FHIR vectors
+//      verify cleanly, alongside both independent Python checks.
 //   6. Live smoke check: built-in `raw` shlink round-trip + unified `shc2-merkle` encode/decode
 //      round-trip against the local content-addressed MKV1 pack store.
 //   7. Coding.display gate: every Pack's examples/*.json have 0 clinical Coding objects
@@ -26,7 +26,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { verifyCardInline } from "../src/auth.ts";
-import { parseEnvelope } from "../src/card.ts";
+import { decodeLocalMerkle, encodeLocalMerkle, getLocalMerkleRuntime } from "../src/merkle-local.ts";
+import { sha256Sync } from "../src/sha256.ts";
+import { MERKLE_CODEC_ID, parseEnvelope } from "../src/card.ts";
 import { asBufferSource } from "../src/encoding.ts";
 import {
   canDecodeWithoutWasm,
@@ -41,6 +43,7 @@ import { verifyModuleSha256 } from "../src/registry.ts";
 import { cardBytesFromText } from "../src/transport.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../web/site/shared/terms.ts";
+import { diffLex, parseLex } from "./rigidity/json-lex.ts";
 import { ALL_CODECS, REPO_ROOT } from "./codec-catalog.ts";
 import { loadRegistryFile, runGenDocs } from "./gen-docs.ts";
 
@@ -137,6 +140,7 @@ async function verifySingleVector(vec: Record<string, any>, label: string): Prom
     }
 
     let codecInput: Uint8Array | null = null;
+    let isFhir = false;
     let isRawCodec = vec.codec === "raw";
 
     if (cardBytes) {
@@ -157,7 +161,15 @@ async function verifySingleVector(vec: Record<string, any>, label: string): Prom
         (vec.jwks !== undefined || typeof vec.expectedVerifyStatus === "string")
       ) {
         const wantVerifyStatus = typeof vec.expectedVerifyStatus === "string" ? vec.expectedVerifyStatus : "ok";
-        const ver = await verifyCardInline(parsed, { jwks: vec.jwks });
+        if (hex(parsed.auth.sigInput) !== vec.expectedSigningInputHex) {
+          throw new Error("signature input mismatch");
+        }
+        const ver = await verifyCardInline(parsed, {
+          jwks: vec.jwks,
+          previewInnerBody: vec.previewInnerBodyHex ? hexToBytes(vec.previewInnerBodyHex) : undefined,
+          wasmBytes: readFileSync(join(REPO_ROOT, "verify/ml-dsa-65.wasm")),
+          forceWasm: true,
+        });
         if (ver.status !== wantVerifyStatus) {
           throw new Error(
             `inline signature verify status mismatch: got ${ver.status} (${ver.reason ?? ""}), want ${wantVerifyStatus}`,
@@ -173,6 +185,13 @@ async function verifySingleVector(vec: Record<string, any>, label: string): Prom
           throw new Error(`innerBody mismatch: got ${hex(parsed.inner.rawBody)}, want ${wantInner}`);
         }
       }
+      if (
+        parsed.auth.kind === "hash-bucket" &&
+        hex(sha256Sync(parsed.auth.digestInput)) !== vec.expectedDigestHex
+      ) {
+        throw new Error("hash-list digest mismatch");
+      }
+      isFhir = "id" in parsed.inner.codec && parsed.inner.codec.id === MERKLE_CODEC_ID;
       codecInput = parsed.inner.input;
       if (canDecodeWithoutWasm(parsed.inner.codec)) {
         isRawCodec = true;
@@ -186,26 +205,41 @@ async function verifySingleVector(vec: Record<string, any>, label: string): Prom
     }
 
     const wantsDecode =
+      vec.expectedJson !== undefined ||
       vec.expectedBundle !== undefined ||
       vec.expectedShlink !== undefined ||
       vec.expectedEntries !== undefined ||
       expectedStatus !== null ||
       vec.decode === true;
 
-    // Built-in raw (id: 1) decodes natively without WASM; legacy per-codec WASM vectors
-    // still verify framing, check, auth envelopes, inline signatures, and inner body bytes above.
-    if (wantsDecode && codecInput !== null && isRawCodec) {
-      const run = decodeRawBytes(codecInput);
-      if (expectedStatus && expectedStatus !== "OK") {
-        throw new Error(`expected CodecError(${expectedStatus}), but decode succeeded`);
+    if (wantsDecode) {
+      if (!codecInput || !(isRawCodec || isFhir)) throw new Error("missing or unsupported codec input");
+      if (vec.baseSha256 && vec.baseSha256 !== (await getLocalMerkleRuntime()).a0BaselineHash) {
+        throw new Error("released Base digest mismatch");
+      }
+      const run = isFhir ? await decodeLocalMerkle(codecInput) : decodeRawBytes(codecInput);
+      if (vec.expectedJson !== undefined) {
+        if (
+          !("text" in run) ||
+          typeof run.text !== "string" ||
+          diffLex(parseLex(vec.expectedJson), parseLex(run.text)).length
+        ) {
+          throw new Error("decoded JSON differs, including number spelling");
+        }
+      }
+      if (vec.trace) {
+        const input =
+          vec.expectedJson ?? JSON.stringify({ bundle: vec.expectedBundle, shlink: vec.expectedShlink });
+        const encoded = await encodeLocalMerkle(input);
+        if (hex(encoded.bytes) !== hex(codecInput)) throw new Error("released encoder wire mismatch");
       }
       if (vec.expectedBundle !== undefined) {
-        if (JSON.stringify(run.bundle) !== JSON.stringify(vec.expectedBundle)) {
+        if (canonicalJson(run.bundle) !== canonicalJson(vec.expectedBundle)) {
           throw new Error("decoded bundle does not match expectedBundle");
         }
       }
       if (vec.expectedShlink !== undefined) {
-        if (JSON.stringify(run.shlink) !== JSON.stringify(vec.expectedShlink)) {
+        if (canonicalJson(run.shlink) !== canonicalJson(vec.expectedShlink)) {
           throw new Error("decoded shlink does not match expectedShlink");
         }
       }
@@ -216,13 +250,6 @@ async function verifySingleVector(vec: Record<string, any>, label: string): Prom
         }
       }
     }
-
-    if (expectedError) {
-      throw new Error(`expected error matching /${expectedError}/, but vector succeeded`);
-    }
-    if (expectedStatus && expectedStatus !== "OK" && isRawCodec) {
-      throw new Error(`expected status ${expectedStatus}, but vector succeeded`);
-    }
   } catch (e) {
     if (expectedStatus && e instanceof CodecError && e.status === expectedStatus) {
       return;
@@ -231,6 +258,12 @@ async function verifySingleVector(vec: Record<string, any>, label: string): Prom
       return;
     }
     throw new Error(`${label}: ${(e as Error).message}`);
+  }
+  // Keep these outside the catch. A diagnostic containing the expected
+  // pattern must never stand in for an actual refusal.
+  if (expectedError) throw new Error(`${label}: expected /${expectedError}/, but vector succeeded`);
+  if (expectedStatus && expectedStatus !== "OK") {
+    throw new Error(`${label}: expected ${expectedStatus}, but vector succeeded`);
   }
 }
 
@@ -270,24 +303,23 @@ async function checkSpecVectors(root: string): Promise<{ fileCount: number; vect
     }
   }
 
-  // Also execute the standalone normative Python FHIR Codec vector verifier
-  const pyScript = join(root, "spec", "fhir-codec", "check_vectors.py");
-  if (!existsSync(pyScript)) {
-    errors.push("missing spec/fhir-codec/check_vectors.py");
-  } else {
-    const proc = Bun.spawnSync(["python3", "-B", pyScript], {
+  // The full Python signature replay uses an optional cryptography dependency.
+  // Here the JS/WASM checks above authenticate every signed fixture.
+  for (const [file, ...flags] of [["check_vectors.py"], ["test_reader.py", "--without-crypto"]] as const) {
+    const pyScript = join(root, "spec", "fhir-codec", file);
+    const proc = Bun.spawnSync(["python3", "-B", pyScript, ...flags], {
       cwd: root,
       stdout: "pipe",
       stderr: "pipe",
     });
     if (proc.exitCode !== 0) {
       errors.push(
-        `spec/fhir-codec/check_vectors.py failed (exit ${proc.exitCode}): ${proc.stderr.toString().trim() || proc.stdout.toString().trim()}`,
+        `spec/fhir-codec/${file} failed (exit ${proc.exitCode}): ${proc.stderr.toString().trim() || proc.stdout.toString().trim()}`,
       );
     }
   }
 
-  return { fileCount: vectorFiles.length + 1, vectorCount, errors };
+  return { fileCount: vectorFiles.length, vectorCount, errors };
 }
 
 const SMOKE_SHLINK = {
@@ -507,7 +539,7 @@ async function main() {
     const decBytes = new Uint8Array(readFileSync(decoderAbs));
     if (merkleEntry?.sha256) {
       try {
-        await verifyModuleSha256(decBytes, merkleEntry.sha256, "registry.json codec 3 (shc2-merkle)");
+        await verifyModuleSha256(decBytes, merkleEntry.sha256, "registry.json codec 2 (shc2-merkle)");
       } catch (e) {
         failures.push((e as Error).message);
       }
@@ -717,7 +749,7 @@ async function main() {
       (skippedLegacyCodecDocs > 0 ? ` (${skippedLegacyCodecDocs} skipped)` : ""),
   );
   console.log(
-    `  - test vectors: ${vecRes.vectorCount} spec vector(s) across ${vecRes.fileCount - 1} JSON file(s) + spec/fhir-codec/check_vectors.py verified`,
+    `  - test vectors: ${vecRes.vectorCount} spec vector(s) across ${vecRes.fileCount} JSON file(s) + two Python checks verified`,
   );
   console.log(`  - live smoke: ${smoke.checked.join(", ")} verified`);
   console.log(

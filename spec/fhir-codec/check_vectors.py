@@ -165,7 +165,7 @@ KIND_NAMES = {
 }
 
 
-def verify_vocab_system_data(sys_obj: dict[str, Any]) -> int:
+def concepts(sys_obj: dict[str, Any]):
     data: bytes = sys_obj["data"]
     expected_count: int = sys_obj["count"]
     pos = 0
@@ -203,9 +203,13 @@ def verify_vocab_system_data(sys_obj: dict[str, Any]) -> int:
                 raise ValueError(f"invalid SNOMED tag_idx {tag_idx}")
         else:
             raise ValueError(f"invalid fsn_mode {fsn_mode}")
+        yield code.decode("utf-8"), _pt
     if pos != len(data):
         raise ValueError(f"trailing bytes in VocabSystem.data: {len(data) - pos}")
-    return count
+
+
+def verify_vocab_system_data(sys_obj: dict[str, Any]) -> int:
+    return sum(1 for _ in concepts(sys_obj))
 
 
 def verify_mkv1_object(expected_sha256: str, raw: bytes) -> tuple[str, Any]:
@@ -367,7 +371,7 @@ class BitModel:
 
 def check_flush(dec: RangeDecoder):
     if dec.code != dec.low or dec.pos != len(dec.buf):
-        raise ValueError("non-canonical range coder flush or trailing bytes")
+        raise ValueError("noncanonical range stream termination")
 
 
 def prediction_stream(vec):

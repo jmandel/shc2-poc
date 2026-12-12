@@ -2,12 +2,10 @@
   "description": "Normative test vectors for spec/card.md (unsigned registered & hash-addressed cards, 2-byte check, canonical LEB128, and D3 reserved tag refusals).",
   "vectors": [
     {
-      "name": "unsigned-hash-addressed-cycle-log",
-      "cardHex": "00834f63d7a31d6e2d6aaec7b7bcb146f9845f342bfc47238cff416ad6c0b5c0c25ee926893439e64830f59339ccdf1cd8601e4ae28f7939c7cb0f878f2c3c40509513ae734c85757e3e41d527153ff65667fe0955374aabda141d93197ca759f95401a4f689ab150d375a81503037b21f47c003a93feddd9ec9dfaea2b3242c390082512a7c6921ac40d31df7bacb3b3e5db30410cbf5130bd62d7bd84c804bcc8fe26d8bf63ff0c7433e58422f042aedb2191797e76c42ca301f13a7a964a2227659d02b12887e9ebab1745b405f8dac5f16cf26e1214c9bf23cd5eadbf941727deda1909119b4bc4c16011cc5c6d7c4f9baec15008f7e98a9e84be0b5bdff8ba801bccd1eb84d9e514a77762c5d162a553f103117cb48145b9faa4542a13bc351e06f665f6616e72b43cc16f0b048875fec5e25893b64080245641a50161368fa8b2d3ceba6ec190e2b5a5494395e6eba56b1089d5357ba51e9c61145ec5eae9cb01736cb2f69a4d1f398fa77aadb4573e4ba98cfc8acef2cf0d4e4435b201df4888f104fd84cf7f13a5049c5a5c900b925687107bb2ca5df4c35d772f8eb53f453e3172837e4e0ea6da6f12c2a808ee2e94eb9c9e8e59c3f98dd7d9d1730f8b5472f361166a0f6e574449bdffa5e806d8421900ff001a9e42a647c4f158405870bcceab87813598ba97677dd42bf9969e23ebef704e6d1df175aab373d439fd7928291285265918a167d5ed5fc56d9f7893a945b6e8a703748866abe9a692bb1794e35ba0c41f3b2da046fefc264761943e607c2b017eb326402f818e84692a98d3b1cab5c32cb1de42817e70169a2169b2fc033b7ab511f698f3d2baf337e0018a8e4f53fc604d83dbade7ab4284c8a1fb9fb639965ab090f35f8bb0f6b3a7328fe038a78a5e537899ab7fae8d6bf6575cc62eba9b81f8971ca7fe244e93afecb5cdbcf9b0ddf14a6ea2ea883395673e9b8d0048900a5f7ca4591cec4335030bfc47308bdfeb4f8f14ade9b4c10bf6cb0da7004347515d1b52bb879e61b525912c4150882ae0e5bc4dd77c34eabda7dd240bdf0f198cb589ac992c41de95adbffb69bd82479f57efb613381454f1fb1a3c0379e9bea904b4a33f326021e42f264529f936f712978a1e949c923ca2477c760de29e54a8a36ff5bc0fdddcc5bf5648ffcb3f0c4e91ee3585dda36d92440e9886acca9946f6ad5c51d1050468b36af9cd97309c06b6056a71de7cdff08c39e9f5fc60c8886faf1c6f1ce9d3d9cb8f94174bf7c45287e2f8f93d1a270cff6f94e4c85382d1ceba983b68c4c0cef89d0a12e6ffce0fb90b767e8f1e58b15d7ff66cbbde8c912dd252dfca475e96402d68ccf34788bc30a6d562f18870024679d44fe747940fcc971c9181cdf319efe6fc6c6363ce4f74c21d5b3d8989c5ceed7e8beadf157d26a473a0381aeef4aad89b655f10c20f4ddfa6757db00c29d3a87ae44dc23d14698bc945109aa0ba3f4c216083faaa346c080b6193f2c48ceabfb465393863761a2eb1e2665e97866870a69ee4b3b2cff2a40bac2531dddee58fff841f5c04461cee6468302587d7efdf3f61ab3a9245bb255bae8d8fef1a43a882fdf4dc06eac5ff23021b32b9e2f2e62f863e453f82b479809db4c2a7e1d9eb1fa15112b8c667ad7a3768225018c1c1242010e933684876876452899bb8407eb6dc4b18e3e55c2e454e491f4beff6dea30e0e3626185087b772edcc6f4feb380534a395676b1d435199b3b262f6c02d4f626f5c3df8bc6ae41c6824b5fb02c770949dedd6d584cdf99f54c1a34a7f79b6ed50ff52c3f40",
+      "name": "unsigned-hash-addressed-opaque",
+      "cardHex": "00bb18753bbaab35282c49ce79f2370a77dac995510d376ed268f945ed7218f38fabcdba9b",
       "expectedAuthKind": "none",
-      "expectedInnerBodyHex": "00834f63d7a31d6e2d6aaec7b7bcb146f9845f342bfc47238cff416ad6c0b5c0c25ee926893439e64830f59339ccdf1cd8601e4ae28f7939c7cb0f878f2c3c40509513ae734c85757e3e41d527153ff65667fe0955374aabda141d93197ca759f95401a4f689ab150d375a81503037b21f47c003a93feddd9ec9dfaea2b3242c390082512a7c6921ac40d31df7bacb3b3e5db30410cbf5130bd62d7bd84c804bcc8fe26d8bf63ff0c7433e58422f042aedb2191797e76c42ca301f13a7a964a2227659d02b12887e9ebab1745b405f8dac5f16cf26e1214c9bf23cd5eadbf941727deda1909119b4bc4c16011cc5c6d7c4f9baec15008f7e98a9e84be0b5bdff8ba801bccd1eb84d9e514a77762c5d162a553f103117cb48145b9faa4542a13bc351e06f665f6616e72b43cc16f0b048875fec5e25893b64080245641a50161368fa8b2d3ceba6ec190e2b5a5494395e6eba56b1089d5357ba51e9c61145ec5eae9cb01736cb2f69a4d1f398fa77aadb4573e4ba98cfc8acef2cf0d4e4435b201df4888f104fd84cf7f13a5049c5a5c900b925687107bb2ca5df4c35d772f8eb53f453e3172837e4e0ea6da6f12c2a808ee2e94eb9c9e8e59c3f98dd7d9d1730f8b5472f361166a0f6e574449bdffa5e806d8421900ff001a9e42a647c4f158405870bcceab87813598ba97677dd42bf9969e23ebef704e6d1df175aab373d439fd7928291285265918a167d5ed5fc56d9f7893a945b6e8a703748866abe9a692bb1794e35ba0c41f3b2da046fefc264761943e607c2b017eb326402f818e84692a98d3b1cab5c32cb1de42817e70169a2169b2fc033b7ab511f698f3d2baf337e0018a8e4f53fc604d83dbade7ab4284c8a1fb9fb639965ab090f35f8bb0f6b3a7328fe038a78a5e537899ab7fae8d6bf6575cc62eba9b81f8971ca7fe244e93afecb5cdbcf9b0ddf14a6ea2ea883395673e9b8d0048900a5f7ca4591cec4335030bfc47308bdfeb4f8f14ade9b4c10bf6cb0da7004347515d1b52bb879e61b525912c4150882ae0e5bc4dd77c34eabda7dd240bdf0f198cb589ac992c41de95adbffb69bd82479f57efb613381454f1fb1a3c0379e9bea904b4a33f326021e42f264529f936f712978a1e949c923ca2477c760de29e54a8a36ff5bc0fdddcc5bf5648ffcb3f0c4e91ee3585dda36d92440e9886acca9946f6ad5c51d1050468b36af9cd97309c06b6056a71de7cdff08c39e9f5fc60c8886faf1c6f1ce9d3d9cb8f94174bf7c45287e2f8f93d1a270cff6f94e4c85382d1ceba983b68c4c0cef89d0a12e6ffce0fb90b767e8f1e58b15d7ff66cbbde8c912dd252dfca475e96402d68ccf34788bc30a6d562f18870024679d44fe747940fcc971c9181cdf319efe6fc6c6363ce4f74c21d5b3d8989c5ceed7e8beadf157d26a473a0381aeef4aad89b655f10c20f4ddfa6757db00c29d3a87ae44dc23d14698bc945109aa0ba3f4c216083faaa346c080b6193f2c48ceabfb465393863761a2eb1e2665e97866870a69ee4b3b2cff2a40bac2531dddee58fff841f5c04461cee6468302587d7efdf3f61ab3a9245bb255bae8d8fef1a43a882fdf4dc06eac5ff23021b32b9e2f2e62f863e453f82b479809db4c2a7e1d9eb1fa15112b8c667ad7a3768225018c1c1242010e933684876876452899bb8407eb6dc4b18e3e55c2e454e491f4beff6dea30e0e3626185087b772edcc6f4feb380534a395676b1d435199b3b262f6c02d4f626f5c3df8bc6ae41c6824b5fb02c770949dedd6d584cdf99f54c1a34a7f79b6ed50ff52c",
-      "decode": true,
-      "expectedEntries": 2840
+      "expectedInnerBodyHex": "00bb18753bbaab35282c49ce79f2370a77dac995510d376ed268f945ed7218f38fabcd"
     },
     {
       "name": "unsigned-registered-raw-link-only",
@@ -23,30 +21,215 @@
       }
     },
     {
-      "name": "unsigned-registered-fhir-generic-link-only",
-      "cardHex": "0280fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bce598e194dd90d98cd588d184ccc8c4c1d195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c058f7c3039450617469656e742053756d6d617279204c696e6b4aef",
+      "name": "unsigned-base-patient-observation",
+      "cardHex": "025348320400ad1e9adfef6352f862f6213d0c68a7bcf6940d6cc321ec4c49a72ba1c510885c065ff6a3a8ed8ee1906ba5a96f8300779b",
       "expectedAuthKind": "none",
-      "expectedInnerBodyHex": "0280fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bce598e194dd90d98cd588d184ccc8c4c1d195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c058f7c3039450617469656e742053756d6d617279204c696e6b",
-      "expectedShlink": {
-        "url": "https://shl.example.org/m/9f8e7d6c5b4a3210",
-        "key": "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA",
-        "exp": 1893456000,
-        "flag": "L",
-        "label": "Patient Summary Link"
+      "expectedInnerBodyHex": "025348320400ad1e9adfef6352f862f6213d0c68a7bcf6940d6cc321ec4c49a72ba1c510885c065ff6a3a8ed8ee1906ba5a96f8300",
+      "baseSha256": "5d565d8924840e290d2b5642c447ae1e77f6c38f435637d791130d953bc3935b",
+      "trace": {
+        "urlMode": 1,
+        "canonical": true,
+        "resourceTypes": [
+          "Patient",
+          "Observation"
+        ],
+        "order": 1,
+        "envelope": true,
+        "textSlots": 4,
+        "rawSlots": 0,
+        "pass1": {
+          "position": 23,
+          "low": 1674495072,
+          "range": 250331808
+        },
+        "flush": {
+          "position": 47,
+          "low": 2842657536,
+          "range": 402963456
+        }
+      },
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+          {
+            "fullUrl": "resource:0",
+            "resource": {
+              "resourceType": "Patient",
+              "name": [
+                {
+                  "family": "Méndez",
+                  "given": [
+                    "Julian"
+                  ]
+                }
+              ],
+              "birthDate": "1985-07-08",
+              "gender": "male"
+            }
+          },
+          {
+            "fullUrl": "resource:1",
+            "resource": {
+              "resourceType": "Observation",
+              "status": "final",
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2025-02-15",
+              "code": {
+                "text": "Outdoor activity"
+              },
+              "valueString": "Walking"
+            }
+          }
+        ]
       }
     },
     {
-      "name": "unsigned-hash-addressed-eye-exam",
-      "codec": "eye-exam",
-      "cardHex": "0088714a507b16ce2b376a0a5241ba820c2b6b874e30d53e71411ace14053f895d0942000084a8677d5448c542452c954a731fc461e8636b570406d9d0b735084f958043a7151ac31e824cfc122a9bd2667e2dfbbc46c0dfdfacfc1a39aaa65d23b890",
+      "name": "unsigned-base-link-only",
+      "cardHex": "02534832040001d0dd08e84e745f3a2918fbe00e3d0a0c843d81f1e26dce1212c7e0990bfa743c2007b80040d6c96a254e4c3287365e6bddd92e35647cf20e26421c40adab8d8ece4ecd0b05a9758a3ffcf9213fa7e94f46ae9a4aced70432c60fcda25bbc58368bbad74c46966f9eb1f167e1608da75605ab91e58ef4cd562930f82b9f5757a5d570cc733d4725ee7b696f8d358dcbbbc11800ac58",
       "expectedAuthKind": "none",
-      "expectedInnerBodyHex": "0088714a507b16ce2b376a0a5241ba820c2b6b874e30d53e71411ace14053f895d0942000084a8677d5448c542452c954a731fc461e8636b570406d9d0b735084f958043a7151ac31e824cfc122a9bd2667e2dfbbc46c0dfdfacfc1a39aaa65d23",
-      "decode": true,
-      "expectedEntries": 7
+      "expectedInnerBodyHex": "02534832040001d0dd08e84e745f3a2918fbe00e3d0a0c843d81f1e26dce1212c7e0990bfa743c2007b80040d6c96a254e4c3287365e6bddd92e35647cf20e26421c40adab8d8ece4ecd0b05a9758a3ffcf9213fa7e94f46ae9a4aced70432c60fcda25bbc58368bbad74c46966f9eb1f167e1608da75605ab91e58ef4cd562930f82b9f5757a5d570cc733d4725ee7b696f8d358dcbbbc11800",
+      "baseSha256": "5d565d8924840e290d2b5642c447ae1e77f6c38f435637d791130d953bc3935b",
+      "trace": {
+        "envelope": false,
+        "textSlots": 0,
+        "rawSlots": 1,
+        "pass1": {
+          "position": 4,
+          "low": 0,
+          "range": 57220458
+        },
+        "rawCborBytes": 183,
+        "flush": {
+          "position": 148,
+          "low": 3149993984,
+          "range": 785369600
+        }
+      },
+      "expectedShlink": {
+        "url": "https://lab.smarthealth.cards/demo-shl/ips-ed-trauma.jwe",
+        "key": "FxWPAyPu22V2albOYxVdIsMZl58eD4jfW53OPBATWW4",
+        "exp": 1924905600,
+        "flag": "U",
+        "label": "Full ED Trauma Transfer Summary + Labs"
+      }
+    },
+    {
+      "name": "unsigned-base-hybrid-loinc",
+      "cardHex": "025348320400ff4d86bd539b2a8aaa13e1ccafb3b89f80cec78e72f04bb43b6d1672cd99bee7b6066b970b3677398dba8d26a9f8990316e7ff65ae05ed0d339f3e5ff9719e7b009c0d5092234bc2d188ebe39180fbb3c125981672ee3d88dd897cba25c6a1f6ce35cb12b9daac7dc568ac5002e98cc7f18ad56bd84422",
+      "expectedAuthKind": "none",
+      "expectedInnerBodyHex": "025348320400ff4d86bd539b2a8aaa13e1ccafb3b89f80cec78e72f04bb43b6d1672cd99bee7b6066b970b3677398dba8d26a9f8990316e7ff65ae05ed0d339f3e5ff9719e7b009c0d5092234bc2d188ebe39180fbb3c125981672ee3d88dd897cba25c6a1f6ce35cb12b9daac7dc568ac5002e98cc7f18ad56bd8",
+      "baseSha256": "5d565d8924840e290d2b5642c447ae1e77f6c38f435637d791130d953bc3935b",
+      "trace": {
+        "urlMode": 1,
+        "canonical": true,
+        "resourceTypes": [
+          "Patient",
+          "Observation"
+        ],
+        "vocabOrdinal": 71187,
+        "displayMode": 1,
+        "order": 1,
+        "envelope": true,
+        "textSlots": 7,
+        "rawSlots": 0,
+        "pass1": {
+          "position": 65,
+          "low": 1812043237,
+          "range": 110634685
+        },
+        "flush": {
+          "position": 117,
+          "low": 2329242584,
+          "range": 6488160
+        }
+      },
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+          {
+            "fullUrl": "resource:0",
+            "resource": {
+              "resourceType": "Patient",
+              "name": [
+                {
+                  "family": "Méndez",
+                  "given": [
+                    "Julian"
+                  ]
+                }
+              ],
+              "birthDate": "1985-07-08",
+              "gender": "male"
+            }
+          },
+          {
+            "fullUrl": "resource:1",
+            "resource": {
+              "resourceType": "Observation",
+              "status": "final",
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2025-02-15",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "72166-2",
+                    "display": "Tobacco smoking status"
+                  }
+                ]
+              },
+              "valueString": "Never"
+            }
+          }
+        ]
+      },
+      "expectedShlink": {
+        "url": "https://shl.example.org/m/9f8e7d6c5b4a3210",
+        "key": "FxWPAyPu22V2albOYxVdIsMZl58eD4jfW53OPBATWW4",
+        "exp": 1924905600,
+        "flag": "U",
+        "label": "Additional information"
+      }
+    },
+    {
+      "name": "unsigned-base-open-extension",
+      "cardHex": "025348320400ad1e9adfef6352f862f621413bfc9217ea2f5bbff079f1f45f3cccfc37f612c11cf2d105fda1f0f19edb7a3fb2464f44f0c2b18ba3dc6f5c443b0811325b005adb",
+      "expectedAuthKind": "none",
+      "expectedInnerBodyHex": "025348320400ad1e9adfef6352f862f621413bfc9217ea2f5bbff079f1f45f3cccfc37f612c11cf2d105fda1f0f19edb7a3fb2464f44f0c2b18ba3dc6f5c443b0811325b00",
+      "baseSha256": "5d565d8924840e290d2b5642c447ae1e77f6c38f435637d791130d953bc3935b",
+      "trace": {
+        "urlMode": 1,
+        "canonical": true,
+        "resourceTypes": [
+          "Patient",
+          "Observation"
+        ],
+        "order": 1,
+        "envelope": true,
+        "textSlots": 5,
+        "rawSlots": 0,
+        "pass1": {
+          "position": 28,
+          "low": 514329600,
+          "range": 1805413888
+        },
+        "flush": {
+          "position": 63,
+          "low": 288512768,
+          "range": 929774592
+        }
+      },
+      "expectedJson": "{\"bundle\":{\"resourceType\":\"Bundle\",\"type\":\"collection\",\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"resourceType\":\"Patient\",\"name\":[{\"family\":\"M\\u00e9ndez\",\"given\":[\"Julian\"]}],\"gender\":\"male\",\"birthDate\":\"1985-07-08\"}},{\"fullUrl\":\"resource:1\",\"resource\":{\"resourceType\":\"Observation\",\"status\":\"final\",\"code\":{\"text\":\"Outdoor activity\"},\"subject\":{\"reference\":\"resource:0\"},\"effectiveDateTime\":\"2025-02-15\",\"valueString\":\"Walking\",\"extension\":[{\"url\":\"https://lab.example.org/day\",\"valueDecimal\":1.2500}]}}]}}"
     },
     {
       "name": "refuse-bad-check",
-      "cardHex": "004fdee60222248d4db14e8954723a2466b8266f6641b7eef26485318a2e9032e05ee926893439e64830f59339ccdf1cd8601e4ae28f7939c7cb0f878f2c3c40509513ae734c85757e3e41d527153ff65667fe0955374aabda141d93197ca759f95401a4f689ab150d375a81503037b21f47c003a93feddd9ec9dfaea2b3242c390082512a7c6921ac40d31df7bacb3b3e5db30410cbf5130bd62d7bd84c804bcc8fe26d8bf63ff0c7433e58422f042aedb2191797e76c42ca301f13a7a964a2227659d02b12887e9ebab1745b405f8dac5f16cf26e1214c9bf23cd5eadbf941727deda1909119b4bc4c16011cc5c6d7c4f9baec15008f7e98a9e84be0b5bdff8ba801bccd1eb84d9e514a77762c5d162a553f103117cb48145b9faa4542a13bc351e06f665f6616e72b43cc16f0b048875fec5e25893b64080245641a50161368fa8b2d3ceba6ec190e2b5a5494395e6eba56b1089d5357ba51e9c61145ec5eae9cb01736cb2f69a4d1f398fa77aadb4573e4ba98cfc8acef2cf0d4e4435b201df4888f104fd84cf7f13a5049c5a5c900b925687107bb2ca5df4c35d772f8eb53f453e3172837e4e0ea6da6f12c2a808ee2e94eb9c9e8e59c3f98dd7d9d1730f8b5472f361166a0f6e574449bdffa5e806d8421900ff001a9e42a647c4f158405870bcceab87813598ba97677dd42bf9969e23ebef704e6d1df175aab373d439fd7928291285265918a167d5ed5fc56d9f7893a945b6e8a703748866abe9a692bb1794e35ba0c41f3b2da046fefc264761943e607c2b017eb326402f818e84692a98d3b1cab5c32cb1de42817e70169a2169b2fc033b7ab511f698f3d2baf337e0018a8e4f53fc604d83dbade7ab4284c8a1fb9fb639965ab090f35f8bb0f6b3a7328fe038a78a5e537899ab7fae8d6bf6575cc62eba9b81f8971ca7fe244e93afecb5cdbcf9b0ddf14a6ea2ea883395673e9b8d0048900a5f7ca4591cec4335030bfc47308bdfeb4f8f14ade9b4c10bf6cb0da7004347515d1b52bb879e61b525912c4150882ae0e5bc4dd77c34eabda7dd240bdf0f198cb589ac992c41de95adbffb69bd82479f57efb613381454f1fb1a3c0379e9bea904b4a33f326021e42f264529f936f712978a1e949c923ca2477c760de29e54a8a36ff5bc0fdddcc5bf5648ffcb3f0c4e91ee3585dda36d92440e9886acca9946f6ad5c51d1050468b36af9cd97309c06b6056a71de7cdff08c39e9f5fc60c8886faf1c6f1ce9d3d9cb8f94174bf7c45287e2f8f93d1a270cff6f94e4c85382d1ceba983b68c4c0cef89d0a12e6ffce0fb90b767e8f1e58b15d7ff66cbbde8c912dd252dfca475e96402d68ccf34788bc30a6d562f18870024679d44fe747940fcc971c9181cdf319efe6fc6c6363ce4f74c21d5b3d8989c5ceed7e8beadf157d26a473a0381aeef4aad89b655f10c20f4ddfa6757db00c29d3a87ae44dc23d14698bc945109aa0ba3f4c216083faaa346c080b6193f2c48ceabfb465393863761a2eb1e2665e97866870a69ee4b3b2cff2a40bac2531dddee58fff841f5c04461cee6468302587d7efdf3f61ab3a9245bb255bae8d8fef1a43a882fdf4dc06eac5ff23021b32b9e2f2e62f863e453f82b479809db4c2a7e1d9eb1fa15112b8c667ad7a3768225018c1c1242010e933684876876452899bb8407eb6dc4b18e3e55c2e454e491f4beff6dea30e0e3626185087b772edcc6f4feb380534a395676b1d435199b3b262f6c02d4f626f5c3df8bc6ae41c6824b5fb02c770949dedd6d584cdf99f54c1a34a7f79b6ed50ff52c9027",
+      "cardHex": "025348320400ad1e9adfef6352f862f6213d0c68a7bcf6940d6cc321ec4c49a72ba1c510885c065ff6a3a8ed8ee1906ba5a96f8300779a",
       "expectedError": "card check failed"
     },
     {
@@ -73,6 +256,36 @@
       "name": "refuse-reserved-bind-kind-tag-0x02",
       "cardHex": "800002010101020304050607080201aa02006f66",
       "expectedError": "unsupported bind_kind"
+    },
+    {
+      "name": "bad-sh2-frame",
+      "cardHex": "025348320100ad1e9adfef6352f862f6213d0c68a7bcf6940d6cc321ec4c49a72ba1c510885c065ff6a3a8ed8ee1906ba5a96f830064b3",
+      "decode": true,
+      "expectedError": "unsupported SH2 frame"
+    },
+    {
+      "name": "bad-base-marker",
+      "cardHex": "025348320401ad1e9adfef6352f862f6213d0c68a7bcf6940d6cc321ec4c49a72ba1c510885c065ff6a3a8ed8ee1906ba5a96f8300dc5d",
+      "decode": true,
+      "expectedError": "invalid Base marker"
+    },
+    {
+      "name": "short-flush",
+      "cardHex": "025348320400ad1e9adfef6352f862f6213d0c68a7bcf6940d6cc321ec4c49a72ba1c510885c065ff6a3a8ed8ee1906ba5a96f83de41",
+      "decode": true,
+      "expectedError": "truncated range stream"
+    },
+    {
+      "name": "trailing-range-byte",
+      "cardHex": "025348320400ad1e9adfef6352f862f6213d0c68a7bcf6940d6cc321ec4c49a72ba1c510885c065ff6a3a8ed8ee1906ba5a96f8300006055",
+      "decode": true,
+      "expectedError": "noncanonical range stream termination"
+    },
+    {
+      "name": "changed-final-flush",
+      "cardHex": "025348320400ad1e9adfef6352f862f6213d0c68a7bcf6940d6cc321ec4c49a72ba1c510885c065ff6a3a8ed8ee1906ba5a96f83013ba4",
+      "decode": true,
+      "expectedError": "noncanonical range stream termination"
     }
   ]
 }
