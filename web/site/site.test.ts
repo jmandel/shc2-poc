@@ -6,16 +6,16 @@ import {
   ALL_CODECS,
   CYCLE_LOG_META,
   EXTENSION_SPECS,
+  currentSampleNumbers,
   FHIR_GENERIC_EXAMPLES,
-  getMeasuredSamples,
   loadCodecManifest,
-  loadMeasurements,
   measureExtensions,
   measureFhirGenericSamples,
   REPO_ROOT,
 } from "../../tools/codec-catalog.ts";
 import { baseIgList, formatBaseIgLabel } from "../../tools/check-profiles.ts";
 import { discoverFshProfileCodecs, fshProfilesPage, profilesHubPage } from "../pages/static/ProfilesPage.tsx";
+import { measure } from "../pages/static/HomePage.tsx";
 import { checkSpecRetiredTerms, retiredTerms } from "./shared/terms.ts";
 import * as extensionsShim from "./extensions.ts";
 import * as catalogShim from "./catalog.ts";
@@ -37,17 +37,29 @@ describe("tools/codec-catalog.ts unified 16-codec catalog & measurement engine",
     expect(catalogShim.FHIR_GENERIC_EXAMPLES).toBe(FHIR_GENERIC_EXAMPLES);
   });
 
-  test("loadCodecManifest and loadMeasurements cover all 16 codecs", () => {
-    const measurements = loadMeasurements();
-    expect(measurements.qrForm).toBe("viewer");
+  test("loadCodecManifest covers all 16 codecs; currentSampleNumbers measures every codec and Pack", async () => {
     for (const name of ALL_CODECS) {
       const m = loadCodecManifest(name);
       expect(m).not.toBeNull();
       expect(m!.name).toBe(name);
-      const samples = getMeasuredSamples(measurements, name);
-      expect(samples.length).toBeGreaterThan(0);
     }
-  });
+    const { rows } = await measure();
+    const { samples: fhirGenericSamples } = await measureFhirGenericSamples();
+    const extensions = await measureExtensions();
+    const numbers = currentSampleNumbers({ cycleLogRows: rows, fhirGenericSamples, extensions });
+    // `fhir-generic` holds the samples of the shared FHIR Codec with no Pack, keyed `fhir`.
+    for (const name of ALL_CODECS.map((n) => (n === "fhir-generic" ? "fhir" : n))) {
+      const samples = numbers.get(name) ?? [];
+      expect(samples.length, name).toBeGreaterThan(0);
+      for (const s of samples) {
+        expect(s.cardBytes, `${name}/${s.name}`).toBeGreaterThan(0);
+        expect(s.fhirBytes, `${name}/${s.name}`).toBeGreaterThan(0);
+      }
+    }
+    // The built-in raw codec carries the card-contents JSON verbatim: 1 B codec id + 2 B check.
+    const raw = numbers.get("raw")![0]!;
+    expect(raw.cardBytes).toBe(raw.fhirBytes + 3);
+  }, 180_000);
 
   test("measureFhirGenericSamples is memoized and exposes zstdDefaultCardBytes", async () => {
     const p1 = measureFhirGenericSamples(2);

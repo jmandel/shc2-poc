@@ -3,8 +3,6 @@
 // (shc_decode) and checked against the Bundle built independently by to-bundle.ts, the Bundle
 // is compressed with DEFLATE for comparison, and QR versions come from the site's QR encoder.
 
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
 import { normalize } from "../../../codecs/cycle-log/model-lib.ts";
@@ -21,19 +19,14 @@ import { PAGE_NAMES, qrVersionText, sampleTitle, TERMS } from "../../site/shared
 import type { DemoIssuerBundle } from "../../site/demo-issuer.ts";
 import {
   cachedMerkleRoundTrip,
-  EXTENSION_SPECS,
   FHIR_GENERIC_EXAMPLES,
-  getMeasuredSamples,
-  loadMeasurements,
   measureFhirGenericSamples,
   type MeasuredExtensionCodec,
-  type MeasurementsFile,
 } from "../../../tools/codec-catalog.ts";
 import { buildRootRedirectScript, collectRootRedirectAliases } from "../../core/viewer/alias-keys.ts";
 import { QrSvg } from "../../components/QrSvg.tsx";
 import { renderStaticPageHtml, REPO } from "../../components/SiteLayout.tsx";
 
-const repo = join(import.meta.dir, "../../..");
 const utf8 = new TextEncoder();
 const num = new Intl.NumberFormat("en-US");
 const HERO = "copper-iud";
@@ -354,25 +347,19 @@ interface ShowcaseTile {
   viewHref: string;
 }
 
-function readMeasurementsSnapshot(): MeasurementsFile | null {
-  const p = join(repo, "measurements/codecs.json");
-  if (!existsSync(p)) return null;
-  return loadMeasurements();
+/** Throw when a live build-time value is missing rather than showing a stale figure. */
+function must<T>(value: T | undefined | null, what: string): T {
+  if (value == null) throw new Error(`homePage: missing ${what}`);
+  return value;
 }
 
-async function measureGenericChildhoodVaccines(
-  fhirGenericId: number,
-  measurements: MeasurementsFile | null,
-): Promise<ShowcaseTile> {
+async function measureGenericChildhoodVaccines(fhirGenericId: number): Promise<ShowcaseTile> {
   const measured = await measureFhirGenericSamples(fhirGenericId);
   const s = measured.samples.find((e) => e.name === "childhood-immunizations-2020")!;
-  const measSample = measurements?.codecs["fhir-generic"]?.samples.find(
-    (e) => e.name === "childhood-immunizations-2020",
-  );
-  const entries = s.entries || 43;
-  const fhirBytes = measSample?.fhirBytes ?? utf8.encode(s.decodedText).length;
-  const deflateBytes = measSample?.rawDeflateBytes ?? s.deflateOrigBytes;
-  const deflateQr = measSample ? measSample.deflateQrL : s.deflateQrL;
+  const entries = s.entries;
+  const fhirBytes = utf8.encode(s.decodedText).length;
+  const deflateBytes = s.deflateOrigBytes;
+  const deflateQr = s.deflateQrL;
   return {
     codec: "fhir-generic",
     domain: "Childhood Vaccines (Born 2020)",
@@ -461,49 +448,30 @@ async function buildShowcaseTiles(opts: {
   fhirGenericId: number;
   hero: PersonaRow;
   extensions: MeasuredExtensionCodec[];
-  measurements: MeasurementsFile | null;
 }): Promise<ShowcaseTile[]> {
-  const { fhirGenericId, hero, extensions, measurements } = opts;
+  const { fhirGenericId, hero, extensions } = opts;
   const extByName = new Map(extensions.map((e) => [e.name, e]));
 
   const fromExt = (codecName: string): ShowcaseTile | null => {
     const meta = DOMAIN_META[codecName];
     if (!meta) return null;
     const ext = extByName.get(codecName);
-    if (ext) {
-      const s = ext.samples.find((x) => x.name === meta.sample) ?? ext.samples[0];
-      if (!s) return null;
-      return {
-        codec: codecName,
-        domain: meta.domain,
-        detail: meta.detail(s.entries),
-        addressing: "sha256",
-        addressBadge: "MKV1 pack",
-        cardBytes: s.cardBytes,
-        fhirBytes: s.bundleBytes,
-        deflateBytes: s.deflateBytes,
-        deflateQr: s.deflateQr,
-        qrL: s.qrL,
-        ratio: Math.round(s.bundleBytes / s.cardBytes),
-        viewHref: `view/${toLinkText(s.cardRaw, "#")}`,
-      };
-    }
-    const ms = measurements ? getMeasuredSamples(measurements, codecName) : [];
-    const s = ms.find((x) => x.name === meta.sample) ?? ms[0];
+    if (!ext) return null;
+    const s = ext.samples.find((x) => x.name === meta.sample) ?? ext.samples[0];
     if (!s) return null;
     return {
       codec: codecName,
       domain: meta.domain,
       detail: meta.detail(s.entries),
       addressing: "sha256",
-      addressBadge: "Pack",
+      addressBadge: "MKV1 pack",
       cardBytes: s.cardBytes,
-      fhirBytes: s.fhirBytes,
-      deflateBytes: "deflateBytes" in s ? s.deflateBytes : s.rawDeflateBytes,
-      deflateQr: s.deflateQrL ?? null,
+      fhirBytes: s.bundleBytes,
+      deflateBytes: s.deflateBytes,
+      deflateQr: s.deflateQr,
       qrL: s.qrL,
-      ratio: Math.round(s.ratio),
-      viewHref: `codecs/${codecName}/`,
+      ratio: Math.round(s.bundleBytes / s.cardBytes),
+      viewHref: `view/${toLinkText(s.cardRaw, "#")}`,
     };
   };
 
@@ -523,7 +491,7 @@ async function buildShowcaseTiles(opts: {
   };
 
   const ordered: (ShowcaseTile | null)[] = [
-    await measureGenericChildhoodVaccines(fhirGenericId, measurements),
+    await measureGenericChildhoodVaccines(fhirGenericId),
     ...DOMAIN_CODECS_ORDERED.map((name) => (name === "cycle-log" ? cycleTile : fromExt(name))),
   ];
   return ordered.filter((x): x is ShowcaseTile => x !== null);
@@ -888,28 +856,18 @@ function PipelineDiagram({
   );
 }
 
-export async function homePage(opts?: {
-  extensions?: MeasuredExtensionCodec[];
-  demo?: DemoIssuerBundle;
+export async function homePage(opts: {
+  extensions: MeasuredExtensionCodec[];
+  demo: DemoIssuerBundle;
 }): Promise<{ html: string; rows: PersonaRow[]; summary: Record<string, unknown> }> {
-  const extensions = opts?.extensions ?? [];
-  const demo = opts?.demo;
-  const measurements = readMeasurementsSnapshot();
+  const { extensions, demo } = opts;
   const { rows, fhirGenericId, moduleBytes, exports, imports } = await measure();
   const rootRedirectScript = buildRootRedirectScript(
     collectRootRedirectAliases({
       cycleLogSamples: rows.map((r) => r.name),
       genericSamples: FHIR_GENERIC_EXAMPLES.map((e) => e.name),
-      extensions:
-        extensions.length > 0
-          ? extensions
-          : EXTENSION_SPECS.map((spec) => ({
-              name: spec.name,
-              samples: measurements
-                ? getMeasuredSamples(measurements, spec.name)
-                : [{ name: spec.featuredSample }],
-            })),
-      demoIds: (demo?.cards ?? measurements?.demoCards ?? []).map((c) => c.id),
+      extensions,
+      demoIds: demo.cards.map((c) => c.id),
     }),
   );
   const hero = rows.find((r) => r.name === HERO)!;
@@ -924,79 +882,68 @@ export async function homePage(opts?: {
 
   // Showcase tiles across all codecs (live measured) on ONE shared log10 byte axis
   const sharedScale = makeSharedScale();
-  const tiles = await buildShowcaseTiles({ fhirGenericId, hero, extensions, measurements });
+  const tiles = await buildShowcaseTiles({ fhirGenericId, hero, extensions });
   const totalCodecs = tiles.length;
   const domainCodecs = totalCodecs - 1;
-  const allMeasuredPeak = measurements
-    ? Math.max(
-        ...Object.values(measurements.codecs).flatMap((c) =>
-          c.samples.map((s) => Math.round(s.fhirBytes / s.cardBytes)),
-        ),
-      )
-    : 0;
-  const maxRatioAcrossCodecs = Math.max(allMeasuredPeak, ...tiles.map((t) => t.ratio), ratio);
+  // Peak FHIR-JSON-to-card ratio over every current sample card (cycle-log rows + every Pack sample).
+  const allSamplesPeak = Math.max(
+    ...rows.map((r) => Math.round(r.bundleBytes / r.cardBytes)),
+    ...extensions.flatMap((e) => e.samples.map((s) => Math.round(s.bundleBytes / s.cardBytes))),
+  );
+  const maxRatioAcrossCodecs = Math.max(allSamplesPeak, ...tiles.map((t) => t.ratio), ratio);
 
-  // Live-computed trust tier sizes from demo + extensions (with measurements fallback)
-  const ipsExt = extensions.find((e) => e.name === "ips-full");
-  const ipsUnsignedSample =
-    ipsExt?.samples.find((s) => s.name === "us-polypharmacy-ips") ??
-    measurements?.codecs["ips-full"]?.samples.find((s) => s.name === "us-polypharmacy-ips");
-  const daveUnsignedSample =
-    ipsExt?.samples.find((s) => s.name === "epatient-dave") ??
-    measurements?.codecs["ips-full"]?.samples.find((s) => s.name === "epatient-dave");
-  const oncUnsignedSample =
-    ipsExt?.samples.find((s) => s.name === "oncology-traveler") ??
-    measurements?.codecs["ips-full"]?.samples.find((s) => s.name === "oncology-traveler");
+  // Trust tier sizes, measured at build time from the current sample cards and demo-issuer cards.
+  const ipsExt = must(extensions.find((e) => e.name === "ips-full"), "ips-full Pack measurements");
+  const ipsSample = (name: string) => must(ipsExt.samples.find((s) => s.name === name), `ips-full/${name}`);
+  const demoCard = (id: string) => must(demo.cards.find((c) => c.id === id), `demo card ${id}`);
+  const ipsUnsignedSample = ipsSample("us-polypharmacy-ips");
+  const daveUnsignedSample = ipsSample("epatient-dave");
+  const oncUnsignedSample = ipsSample("oncology-traveler");
 
-  const ipsHashCard =
-    demo?.cards.find((c) => c.id === "ips-full/epatient-dave") ??
-    measurements?.demoCards?.find((c) => c.id === "ips-full/epatient-dave");
-  const oncSignedCard =
-    demo?.cards.find((c) => c.id === "ips-full/oncology-traveler-mldsa") ??
-    measurements?.demoCards?.find((c) => c.id === "ips-full/oncology-traveler-mldsa");
-  const es384DemoCard = demo?.cards.find((c) => c.id === "ips-full/us-polypharmacy-ips");
-  const es384MeasCard = measurements?.demoCards?.find((c) => c.id === "ips-full/us-polypharmacy-ips");
+  const ipsHashCard = demoCard("ips-full/epatient-dave");
+  const oncSignedCard = demoCard("ips-full/oncology-traveler-mldsa");
+  const es384DemoCard = demoCard("ips-full/us-polypharmacy-ips");
 
-  const ipsUnsignedBytes = daveUnsignedSample?.cardBytes ?? 989;
-  const ipsUnsignedQrL = daveUnsignedSample?.qrL ?? 23;
-  const ipsHashListedBytes = ipsHashCard?.cardBytes ?? ipsUnsignedBytes + 41;
-  const ipsHashListedQrL = ipsHashCard?.qrL ?? ipsUnsignedQrL;
+  const ipsUnsignedBytes = daveUnsignedSample.cardBytes;
+  const ipsUnsignedQrL = must(daveUnsignedSample.qrL, "epatient-dave QR version");
+  const ipsHashListedBytes = ipsHashCard.cardBytes;
+  const ipsHashListedQrL = must(ipsHashCard.qrL, "hash-listed card QR version");
   const hashOverhead = ipsHashListedBytes - ipsUnsignedBytes;
   const hashQrDelta = Math.max(0, ipsHashListedQrL - ipsUnsignedQrL);
 
-  const es384UnsignedBytes = ipsUnsignedSample?.cardBytes ?? 498;
-  const es384SignedBytes = es384DemoCard?.cardBytes ?? es384MeasCard?.cardBytes ?? es384UnsignedBytes + 133;
+  const es384UnsignedBytes = ipsUnsignedSample.cardBytes;
+  const es384SignedBytes = es384DemoCard.cardBytes;
   const es384Overhead = es384SignedBytes - es384UnsignedBytes;
-  const es384QrL = es384DemoCard?.qrL ?? es384MeasCard?.qrL ?? versionFor(es384SignedBytes, "viewer") ?? 18;
-  const es384ViewHref = es384DemoCard ? `view/${es384DemoCard.viewerHash}` : "learn/trust/";
+  const es384QrL = must(es384DemoCard.qrL, "ES384 card QR version");
+  const es384ViewHref = `view/${es384DemoCard.viewerHash}`;
 
-  const oncUnsignedBytes = oncUnsignedSample?.cardBytes ?? 292;
-  const oncSignedBytes = oncSignedCard?.cardBytes ?? oncUnsignedBytes + 3347;
+  const oncUnsignedBytes = oncUnsignedSample.cardBytes;
+  const oncSignedBytes = oncSignedCard.cardBytes;
   const inlineOverhead = oncSignedBytes - oncUnsignedBytes;
 
   // Live-computed Elena Martinez Offline -> Online bound linked record stats
-  const elenaCard = demo?.cards.find((c) => c.id === "ips-full/hybrid-ips-with-shlink");
-  const elenaMeas = measurements?.demoCards?.find((c) => c.id === "ips-full/hybrid-ips-with-shlink");
-  const elenaCardBytes = elenaCard?.cardBytes ?? elenaMeas?.cardBytes ?? 565;
-  const elenaQrL = elenaCard?.qrL ?? elenaMeas?.qrL ?? 17;
-  const elenaOfflineEntries = ipsUnsignedSample?.entries ?? 35;
-  const elenaOfflineFhirBytes =
-    ipsExt?.samples.find((s) => s.name === "us-polypharmacy-ips")?.bundleBytes ??
-    measurements?.codecs["ips-full"]?.samples.find((s) => s.name === "us-polypharmacy-ips")?.fhirBytes ??
-    27180;
+  const elenaCard = demoCard("ips-full/hybrid-ips-with-shlink");
+  const elenaCardBytes = elenaCard.cardBytes;
+  const elenaQrL = must(elenaCard.qrL, "summary-with-link card QR version");
+  const elenaOfflineEntries = ipsUnsignedSample.entries;
+  const elenaOfflineFhirBytes = ipsUnsignedSample.bundleBytes;
 
-  const elenaTarget = demo?.shlTargets.find((t) => t.id === "ips-polypharmacy-full");
-  const elenaTitleMatch = elenaTarget?.title.match(/(\d+)\s+resources,\s+(\d+)\s+KB/i);
-  const elenaFullResources = elenaTitleMatch ? Number(elenaTitleMatch[1]) : 100;
-  const elenaFullKb = elenaTitleMatch ? Number(elenaTitleMatch[2]) : 104;
-  const elenaJweFile = elenaCard?.shlPath ? demo?.files.find((f) => f.path === elenaCard.shlPath) : undefined;
-  const elenaJweBytes = elenaJweFile
-    ? utf8.encode(elenaJweFile.content).length
-    : elenaMeas?.shlJweBytes ?? 16593;
-  const elenaViewHref = elenaCard ? `view/${elenaCard.viewerHash}` : "learn/trust/";
-
-  const heroMeas = measurements?.codecs["cycle-log"]?.samples.find((s) => s.name === HERO);
-  const heroMsLabel = heroMeas?.decodeMs ? ` (${Math.max(1, Math.round(heroMeas.decodeMs))} ms)` : "";
+  const elenaTarget = must(
+    demo.shlTargets.find((t) => t.id === "ips-polypharmacy-full"),
+    "ips-polypharmacy-full linked record",
+  );
+  const elenaTitleMatch = must(
+    elenaTarget.title.match(/(\d+)\s+resources,\s+(\d+)\s+KB/i),
+    "resource count and size in the ips-polypharmacy-full title",
+  );
+  const elenaFullResources = Number(elenaTitleMatch[1]);
+  const elenaFullKb = Number(elenaTitleMatch[2]);
+  const elenaJweFile = must(
+    demo.files.find((f) => f.path === elenaCard.shlPath),
+    `linked record file ${elenaCard.shlPath}`,
+  );
+  const elenaJweBytes = utf8.encode(elenaJweFile.content).length;
+  const elenaViewHref = `view/${elenaCard.viewerHash}`;
 
   interface HeroSlide {
     id: string;
@@ -1005,7 +952,6 @@ export async function homePage(opts?: {
     bundleBytes: number;
     entries: number;
     ratio: number;
-    msLabel: string;
     viewHref: string;
     qr: ReturnType<typeof toViewerQr>;
   }
@@ -1016,8 +962,6 @@ export async function homePage(opts?: {
     const s = ext?.samples.find((x) => x.name === sampleName) ?? ext?.samples[0];
     if (!s) return null;
     const slideQr = toViewerQr(s.cardRaw, { ecLevel: "L", maxVersion: 40 });
-    const m = measurements ? getMeasuredSamples(measurements, codecName).find((x) => x.name === s.name) : undefined;
-    const ms = m && "decodeMs" in m && m.decodeMs ? ` (${Math.max(1, Math.round(m.decodeMs))} ms)` : "";
     return {
       id: `${codecName}/${s.name}`,
       label,
@@ -1025,7 +969,6 @@ export async function homePage(opts?: {
       bundleBytes: s.bundleBytes,
       entries: s.entries,
       ratio: Math.round(s.bundleBytes / s.cardBytes),
-      msLabel: ms,
       viewHref: `view/${toLinkText(s.cardRaw, "#")}`,
       qr: slideQr,
     };
@@ -1038,7 +981,6 @@ export async function homePage(opts?: {
     bundleBytes: hero.bundleBytes,
     entries: hero.entries,
     ratio,
-    msLabel: heroMsLabel,
     viewHref: viewLink,
     qr,
   };
@@ -1163,7 +1105,7 @@ export async function homePage(opts?: {
                       <span className="xf-arr" aria-hidden="true">
                         →
                       </span>
-                      <span>FHIR Codec{slide.msLabel}</span>
+                      <span>FHIR Codec</span>
                     </li>
                     <li>
                       <span className="xf-arr" aria-hidden="true">

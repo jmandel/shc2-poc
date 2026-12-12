@@ -1,6 +1,6 @@
 /**
- * tools/codec-catalog.ts — the list of codecs and Packs, their metadata, the measurement file
- * schemas, and the memoized build-time measurement of every sample through the shared FHIR Codec
+ * tools/codec-catalog.ts — the list of codecs and Packs, their metadata, current per-sample
+ * numbers, and the memoized build-time measurement of every sample through the shared FHIR Codec
  * (the Base Pack showcase in `fhir-generic`, `cycle-log`, and the 13 other clinical Packs).
  *
  * Shared across `tools/gen-docs.ts`, `tools/docs-check.ts`, `site/build.ts`, `site/codecs-page.ts`,
@@ -226,7 +226,7 @@ export const CYCLE_LOG_META: CycleLogMeta = {
 };
 
 /* ============================================================================
- * 2. Per-codec metadata (`codec.json`) & measurements (`measurements/codecs.json`) schemas
+ * 2. Per-codec metadata (`codec.json`) & current per-sample numbers
  * ========================================================================== */
 
 /** `codecs/<name>/codec.json`: the FHIR version and Bundle type a codec's or Pack's cards carry. */
@@ -236,30 +236,19 @@ export interface CodecManifest {
   bundleType: string | null;
 }
 
-export interface FhirGenericSampleMeasurement {
-  name: string;
-  file: string;
-  origJsonBytes: number;
-  preparedJsonBytes: number;
-  payloadBytes: number;
-  preserveIdsPayloadBytes: number;
-  rawDeflateBytes: number;
-  deflateQrL: number | null;
-  cardBytes: number;
-  preserveIdsCardBytes: number;
-  qrL: number | null;
-  qrM: number | null;
-  fhirBytes: number;
-  entries: number;
-  ratio: number;
-  decodeMs: number;
+export function loadCodecManifest(name: string, root: string = REPO_ROOT): CodecManifest | null {
+  const p = join(root, "codecs", name, "codec.json");
+  if (!existsSync(p)) return null;
+  return JSON.parse(readFileSync(p, "utf8")) as CodecManifest;
 }
 
-export interface DomainSampleMeasurement {
+/**
+ * One sample's numbers, measured at build time from its current card: card bytes and QR
+ * versions, the decoded FHIR JSON bytes and entry count, and DEFLATE-9 of that JSON for comparison.
+ */
+export interface SampleNumbers {
   name: string;
   title: string;
-  file?: string;
-  payloadBytes: number;
   cardBytes: number;
   qrL: number | null;
   qrM: number | null;
@@ -267,60 +256,100 @@ export interface DomainSampleMeasurement {
   entries: number;
   deflateBytes: number;
   deflateQrL: number | null;
-  fhirGenericBytes: number;
-  fhirGenericQrL: number | null;
-  ratio: number;
-  decodeMs: number;
 }
 
-export type MeasurementSample = FhirGenericSampleMeasurement | DomainSampleMeasurement;
-
-export interface DemoCardMeasurement {
-  id: string;
-  kind: string;
-  modeBadge: string;
-  title: string;
-  codecName: string;
-  cardBytes: number;
-  qrL: number | null;
-  isLinkForm: boolean;
-  hashPrefix: string | null;
-  shlPath: string | null;
-  shlJweBytes: number | null;
+/** The build-time measurements `currentSampleNumbers` reads (cycle-log rows are `PersonaRow`s). */
+export interface SampleNumberSources {
+  cycleLogRows: readonly {
+    name: string;
+    title: string;
+    cardBytes: number;
+    qrL: number | null;
+    qrM: number | null;
+    bundleBytes: number;
+    entries: number;
+    deflateBytes: number;
+    deflateQr: number | null;
+  }[];
+  fhirGenericSamples: readonly FhirGenericSampleRow[];
+  extensions: readonly MeasuredExtensionCodec[];
 }
 
-export interface MeasurementsFile {
-  qrForm: "viewer";
-  codecs: {
-    "raw": { samples: DomainSampleMeasurement[] };
-    "fhir-generic": { samples: FhirGenericSampleMeasurement[] };
-  } & Record<DomainCodecName, { samples: DomainSampleMeasurement[] }>;
-  demoCards: DemoCardMeasurement[];
+/** Built-in `raw` codec (registry id 1): the card carries the minified card-contents JSON verbatim. */
+function rawSampleNumbers(): SampleNumbers[] {
+  return RAW_EXAMPLES.map((ex) => {
+    const contents = JSON.parse(readFileSync(join(REPO_ROOT, ex.file), "utf8")) as { bundle?: { entry?: unknown[] } };
+    const json = utf8.encode(JSON.stringify(contents));
+    const card = pack({ codec: { id: 1 }, input: json });
+    const bundle = contents.bundle;
+    const deflateBytes = Bun.deflateSync(json, { level: 9 }).length;
+    return {
+      name: ex.name,
+      title: ex.title,
+      cardBytes: card.length,
+      qrL: qrVersionForBytes(card.length, { ecLevel: "L" }),
+      qrM: qrVersionForBytes(card.length, { ecLevel: "M" }),
+      fhirBytes: json.length,
+      entries: bundle?.entry?.length ?? 0,
+      deflateBytes,
+      deflateQrL: versionFor(deflateBytes, "viewer"),
+    };
+  });
 }
 
-export function loadCodecManifest(name: string, root: string = REPO_ROOT): CodecManifest | null {
-  const p = join(root, "codecs", name, "codec.json");
-  if (!existsSync(p)) return null;
-  return JSON.parse(readFileSync(p, "utf8")) as CodecManifest;
-}
-
-let cachedMeasurements: MeasurementsFile | null = null;
-
-export function loadMeasurements(root: string = REPO_ROOT): MeasurementsFile {
-  if (root === REPO_ROOT) {
-    if (!cachedMeasurements) {
-      cachedMeasurements = JSON.parse(
-        readFileSync(join(root, "measurements/codecs.json"), "utf8"),
-      ) as MeasurementsFile;
-    }
-    return cachedMeasurements;
+/**
+ * Current per-sample numbers for every registered codec and Pack, keyed by name (`raw`, `fhir`
+ * for the shared FHIR Codec without a Pack, `cycle-log`, and each other Pack), all derived from
+ * the cards the build just produced. This is the one place pages get per-sample numbers from.
+ */
+export function currentSampleNumbers(src: SampleNumberSources): Map<string, SampleNumbers[]> {
+  const out = new Map<string, SampleNumbers[]>();
+  out.set("raw", rawSampleNumbers());
+  out.set(
+    "fhir",
+    src.fhirGenericSamples.map((s) => ({
+      name: s.name,
+      title: s.title,
+      cardBytes: s.zstdDefaultCardBytes,
+      qrL: s.qrL,
+      qrM: s.qrM,
+      fhirBytes: utf8.encode(s.decodedText).length,
+      entries: s.entries,
+      deflateBytes: s.deflateOrigBytes,
+      deflateQrL: s.deflateQrL,
+    })),
+  );
+  out.set(
+    "cycle-log",
+    src.cycleLogRows.map((r) => ({
+      name: r.name,
+      title: r.title,
+      cardBytes: r.cardBytes,
+      qrL: r.qrL,
+      qrM: r.qrM,
+      fhirBytes: r.bundleBytes,
+      entries: r.entries,
+      deflateBytes: r.deflateBytes,
+      deflateQrL: r.deflateQr,
+    })),
+  );
+  for (const ext of src.extensions) {
+    out.set(
+      ext.name,
+      ext.samples.map((s) => ({
+        name: s.name,
+        title: s.title,
+        cardBytes: s.cardBytes,
+        qrL: s.qrL,
+        qrM: s.qrM,
+        fhirBytes: s.bundleBytes,
+        entries: s.entries,
+        deflateBytes: s.deflateBytes,
+        deflateQrL: s.deflateQr,
+      })),
+    );
   }
-  return JSON.parse(readFileSync(join(root, "measurements/codecs.json"), "utf8")) as MeasurementsFile;
-}
-
-export function getMeasuredSamples(measurements: MeasurementsFile, codecName: string): MeasurementSample[] {
-  const entry = (measurements.codecs as Record<string, { samples: MeasurementSample[] } | undefined>)[codecName];
-  return entry?.samples ?? [];
+  return out;
 }
 
 /* ============================================================================

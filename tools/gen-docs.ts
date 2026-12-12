@@ -2,7 +2,7 @@
 /**
  * tools/gen-docs.ts — Generates and validates deterministic documentation tables
  * (`<!-- gen:... -->` markers) across repository Markdown documents for the
- * FHIR Codec: registry pins, Pack manifests and demo cards.
+ * FHIR Codec: registry pins and Pack manifests.
  *
  * Usage:
  *   bun tools/gen-docs.ts --write   (default: fills markers)
@@ -14,26 +14,9 @@ import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 import { hex, sha256 } from "../src/host.ts";
 import { validateRegistryEntry, type RegistryEntry } from "../src/registry.ts";
 import { qrVersionForBytes } from "../src/transport.ts";
-import {
-  ALL_CODECS,
-  REPO_ROOT,
-  type CodecName,
-  type DemoCardMeasurement,
-  type DomainSampleMeasurement,
-  type FhirGenericSampleMeasurement,
-  type MeasurementsFile,
-} from "./codec-catalog.ts";
-import { qrVersionText } from "../web/site/shared/terms.ts";
+import { ALL_CODECS, REPO_ROOT, type CodecName } from "./codec-catalog.ts";
 
-export {
-  ALL_CODECS,
-  REPO_ROOT,
-  type CodecName,
-  type DemoCardMeasurement,
-  type DomainSampleMeasurement,
-  type FhirGenericSampleMeasurement,
-  type MeasurementsFile,
-};
+export { ALL_CODECS, REPO_ROOT, type CodecName };
 
 export interface MerkleManifestRegistryEntry {
   alias: number;
@@ -145,13 +128,6 @@ export function loadMerkleMeasurements(root: string = REPO_ROOT): MerkleMeasurem
   return JSON.parse(readFileSync(join(root, "measurements", "merkle-v1.json"), "utf8")) as MerkleMeasurementsFile;
 }
 
-/** Loads historical `measurements/codecs.json` baseline if present on disk. */
-export function loadHistoricalMeasurements(root: string = REPO_ROOT): MeasurementsFile | null {
-  const p = join(root, "measurements", "codecs.json");
-  if (!existsSync(p)) return null;
-  return JSON.parse(readFileSync(p, "utf8")) as MeasurementsFile;
-}
-
 /** Measures active WASM modules referenced in `registry.json` (such as `shc2-merkle-decode.wasm`). */
 export async function measureRegisteredWasms(
   registry: RegistryEntry[],
@@ -183,7 +159,6 @@ export async function measureRegisteredWasms(
 
 export function renderMarkerBlock(
   key: string,
-  measurements: MeasurementsFile | null,
   registryFile: RegistryFile,
   registeredWasms: Map<string, RegisteredWasmStats>,
   merkleMeasurements: MerkleMeasurementsFile,
@@ -237,20 +212,6 @@ export function renderMarkerBlock(
     return lines.join("\n");
   }
 
-  if (key === "demo-cards") {
-    if (!measurements) throw new Error("measurements/codecs.json required for gen:demo-cards");
-    const lines = [
-      "| Card | Kind | Codec | Card (B) | QR (viewer) | Linked JWE (B) |",
-      "|---|---|---|---:|---|---:|",
-    ];
-    for (const c of measurements.demoCards) {
-      const qr = c.isLinkForm ? "link text (`shc2:/b/`)" : c.qrL != null ? qrVersionText(c.qrL, "L") : "—";
-      const jwe = c.shlJweBytes != null ? fmtNum(c.shlJweBytes) : "—";
-      lines.push(`| ${c.title} | ${c.modeBadge} | \`${c.codecName}\` | ${fmtNum(c.cardBytes)} | ${qr} | ${jwe} |`);
-    }
-    return lines.join("\n");
-  }
-
   throw new Error(`unsupported generated marker: <!-- gen:${key} -->`);
 }
 
@@ -261,7 +222,6 @@ const GEN_OPEN_RE = /<!--\s*gen:([a-z0-9:_-]+)\s*-->/g;
 export function fillMarkdownMarkers(
   text: string,
   filePath: string,
-  measurements: MeasurementsFile | null,
   registryFile: RegistryFile,
   registeredWasms: Map<string, RegisteredWasmStats>,
   merkleMeasurements: MerkleMeasurementsFile,
@@ -272,7 +232,6 @@ export function fillMarkdownMarkers(
     matchedCount++;
     const rendered = renderMarkerBlock(
       key,
-      measurements,
       registryFile,
       registeredWasms,
       merkleMeasurements,
@@ -313,7 +272,6 @@ export function findMarkerMarkdownFiles(root: string = REPO_ROOT): string[] {
 export async function runGenDocs(mode: "write" | "check", root: string = REPO_ROOT): Promise<{
   ok: boolean;
   diffs: string[];
-  measurements: MeasurementsFile | null;
   merkleMeasurements: MerkleMeasurementsFile;
   registeredWasms: Map<string, RegisteredWasmStats>;
   markersChecked: number;
@@ -321,7 +279,6 @@ export async function runGenDocs(mode: "write" | "check", root: string = REPO_RO
   const registryFile = loadRegistryFile(root);
   const registeredWasms = await measureRegisteredWasms(registryFile.codecs, root);
   const merkleMeasurements = loadMerkleMeasurements(root);
-  const measurements = loadHistoricalMeasurements(root);
   const diffs: string[] = [];
 
   // 1. Markdown <!-- gen:... --> markers
@@ -331,7 +288,6 @@ export async function runGenDocs(mode: "write" | "check", root: string = REPO_RO
     const { output, markerCount } = fillMarkdownMarkers(
       original,
       relative(root, file),
-      measurements,
       registryFile,
       registeredWasms,
       merkleMeasurements,
@@ -348,7 +304,6 @@ export async function runGenDocs(mode: "write" | "check", root: string = REPO_RO
   return {
     ok: diffs.length === 0,
     diffs,
-    measurements,
     merkleMeasurements,
     registeredWasms,
     markersChecked,

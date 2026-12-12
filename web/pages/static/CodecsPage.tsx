@@ -20,27 +20,15 @@ import { slugify, type Doc } from "../../site/docs.ts";
 import type { PersonaRow } from "./HomePage.tsx";
 import type { SignedSampleCard } from "../../site/demo-issuer.ts";
 import {
-  getMeasuredSamples,
   loadCodecManifest,
-  loadMeasurements,
   measureFhirGenericSamples,
   REPO_ROOT,
   type CodecManifest,
   type FhirGenericSampleRow,
   type MeasuredExtensionCodec,
-  type MeasurementsFile,
-  type MeasurementSample,
 } from "../../../tools/codec-catalog.ts";
 
-export {
-  loadCodecManifest,
-  loadMeasurements,
-  measureFhirGenericSamples,
-  type CodecManifest,
-  type FhirGenericSampleRow,
-  type MeasurementsFile,
-  type MeasurementSample,
-};
+export { loadCodecManifest, measureFhirGenericSamples, type CodecManifest, type FhirGenericSampleRow };
 
 export type CodecManifestJson = CodecManifest;
 
@@ -370,14 +358,6 @@ function getMerkleRuntimeSizes(): MerkleRuntimeSizes {
     manifestsByDomain,
   };
   return cachedMerkleSizes;
-}
-
-function medianMs(name: string): string {
-  const samples = getMeasuredSamples(loadMeasurements(), name);
-  if (!samples.length) return "—";
-  const times = samples.map((s) => s.decodeMs).sort((a, b) => a - b);
-  const mid = times[Math.floor(times.length / 2)]!;
-  return `${mid.toFixed(1)} ms`;
 }
 
 function SignedSampleBadge({ signed }: { signed?: SignedSampleCard }) {
@@ -833,7 +813,7 @@ export async function extensionCodecHubPage(opts: {
             <div className="kpi-tile">
               <span className="k">Peak compression</span>
               <span className="v">{num.format(maxRatio)}×</span>
-              <span className="d">median decode {medianMs(ext.name)}</span>
+              <span className="d">FHIR JSON bytes ÷ card bytes, best {TERMS.sample}</span>
             </div>
             <div className="kpi-tile">
               <span className="k">Best QR version</span>
@@ -1048,7 +1028,7 @@ export async function rawHubPage(opts: {
             <div className="kpi-tile">
               <span className="k">Supported FHIR</span>
               <span className="v">Any (R4–R6)</span>
-              <span className="d">median decode {medianMs("raw")}</span>
+              <span className="d">Card contents JSON carried verbatim</span>
             </div>
             <div className="kpi-tile">
               <span className="k">Framing</span>
@@ -1463,7 +1443,7 @@ export async function cycleLogHubPage(opts: {
             <div className="kpi-tile">
               <span className="k">Peak compression</span>
               <span className="v">{num.format(maxRatio)}×</span>
-              <span className="d">median decode {medianMs("cycle-log")}</span>
+              <span className="d">FHIR JSON bytes ÷ card bytes, best {TERMS.sample}</span>
             </div>
             <div className="kpi-tile">
               <span className="k">Best QR version</span>

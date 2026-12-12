@@ -346,6 +346,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
           moduleBySha256: `codecs/sha256/${hex(await sha256(fgWasm))}.wasm`,
         },
       ],
+      rows: (await measure()).rows,
       extensions,
       fshProfileCodecs: fshCodecs,
     });

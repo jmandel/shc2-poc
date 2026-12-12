@@ -3,8 +3,8 @@
 //   import { buildLlms } from "./llms.ts"   used by site/build.ts
 //
 // Everything dynamic (WASM byte sizes, SHA-256 hashes, QR version budgets, sample measurements,
-// and spec/doc links) is read from registry.json, the Pack catalog, measurements/*.json,
-// spec/*.md, and docs/*.md so llms.txt cannot drift.
+// and spec/doc links) is read from registry.json, the Pack catalog, measurements/merkle-v1.json,
+// the current sample cards, spec/*.md, and docs/*.md so llms.txt cannot drift.
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -20,12 +20,11 @@ import { buildDemoIssuer, type DemoIssuerBundle } from "./demo-issuer.ts";
 import {
   formatWasmSize,
   loadCodecManifest,
-  loadMeasurements,
   type HashAddressedCodecEntry,
 } from "../pages/static/CodecsPage.tsx";
 import { ML_DSA_65_WASM_SHA256 } from "../../verify/verifier.ts";
 import { discoverFshProfileCodecs, type DiscoveredFshProfileCodec } from "../pages/static/ProfilesPage.tsx";
-import type { PersonaRow } from "../pages/static/HomePage.tsx";
+import { measure, type PersonaRow } from "../pages/static/HomePage.tsx";
 
 const root = join(import.meta.dir, "../..");
 const SITE = VIEWER.replace(/#$/, ""); // https://lab.smarthealth.cards/
@@ -179,7 +178,7 @@ function buildAuthAndDemoSection(opts: {
 export function buildLlms(opts: {
   published: PublishedCodec[];
   cycleLog?: HashAddressedCodecEntry;
-  rows?: PersonaRow[];
+  rows: PersonaRow[];
   extensions?: MeasuredExtensionCodec[];
   demo?: DemoIssuerBundle;
   fshProfileCodecs?: DiscoveredFshProfileCodec[];
@@ -220,12 +219,12 @@ export function buildLlms(opts: {
   const merkleEncoderSha256 = regJson.merkle?.encoderSha256 ?? "";
   const a0BaselineHash = regJson.merkle?.a0Baseline ?? "";
 
-  const measurements = loadMeasurements();
-  const cycleSamples = measurements.codecs["cycle-log"]?.samples ?? [];
-  const clMinCard = cycleSamples.length ? Math.min(...cycleSamples.map((s) => s.cardBytes)) : 50;
-  const clMaxCard = cycleSamples.length ? Math.max(...cycleSamples.map((s) => s.cardBytes)) : 2005;
-  const clMinFhir = cycleSamples.length ? Math.min(...cycleSamples.map((s) => s.fhirBytes)) : 3000;
-  const clMaxFhir = cycleSamples.length ? Math.max(...cycleSamples.map((s) => s.fhirBytes)) : 1_133_578;
+  // cycle-log card and FHIR JSON ranges, measured at build time from the current sample cards.
+  const cycleSamples = opts.rows;
+  const clMinCard = Math.min(...cycleSamples.map((s) => s.cardBytes));
+  const clMaxCard = Math.max(...cycleSamples.map((s) => s.cardBytes));
+  const clMinFhir = Math.min(...cycleSamples.map((s) => s.bundleBytes));
+  const clMaxFhir = Math.max(...cycleSamples.map((s) => s.bundleBytes));
   const extList = opts.extensions ?? [];
   const extCount = extList.length;
   const domainCount = 1 + extCount;
@@ -251,7 +250,7 @@ export function buildLlms(opts: {
   const cap40Bare = capacity(40, "bare");
   const cap40Viewer = capacity(40, "viewer");
 
-  const sampleTable = opts.rows?.length
+  const sampleTable = opts.rows.length
     ? [
         "| Sample | Card bytes | QR (viewer link) | FHIR JSON | Card JSON URL |",
         "|---|---:|---|---:|---|",
@@ -460,7 +459,7 @@ Any WebAssembly runtime (Wasmtime, Wasmer, WAMR, Wasm3, WebView) or native Rust 
 
 ${sampleTable ? `---
 
-## Measured \`cycle-log\` Sample Records (${opts.rows!.length})
+## Measured \`cycle-log\` Sample Records (${opts.rows.length})
 
 ${sampleTable}
 ` : ""}
@@ -471,7 +470,7 @@ ${buildHashAddressedSection({
     moduleBySha256: clModuleBySha256,
     minCard: clMinCard,
     maxCard: clMaxCard,
-    sampleCount: cycleSamples.length || (opts.rows?.length ?? 20),
+    sampleCount: cycleSamples.length,
   },
   extensions: opts.extensions ?? [],
   overlayByDomain,
@@ -563,7 +562,8 @@ if (import.meta.main) {
   }
   const extensions = await measureExtensions();
   const demo = await buildDemoIssuer(extensions);
-  const { llms, llmsFull } = buildLlms({ published, extensions, demo });
+  const { rows } = await measure();
+  const { llms, llmsFull } = buildLlms({ published, rows, extensions, demo });
   const outDir = join(import.meta.dir, "../dist");
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "llms.txt"), llms);

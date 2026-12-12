@@ -27,6 +27,7 @@ import { docList } from "../../site/docs.ts";
 import {
   CYCLE_LOG_META,
   EXTENSION_SPECS,
+  FHIR_GENERIC_EXAMPLES,
   REPO_ROOT,
   type FhirGenericSampleRow,
   type MeasuredExtensionCodec,
@@ -332,8 +333,28 @@ describe("Stage M4-B static React 19 SSR pages", () => {
   });
 
   test("evidencePage renders cleanly with all required anchors and SVG charts", async () => {
-    const { published, cycleLog, cycleLogRows, fhirGenericSamples, extensions } =
-      makeFixturePublished();
+    const fixture = makeFixturePublished();
+    const { published, cycleLog } = fixture;
+    // The page reads every per-sample number from these build-time measurements and requires
+    // its flagship samples, so give every catalog sample a fixture row.
+    const cycleLogRows: PersonaRow[] = [
+      ...fixture.cycleLogRows,
+      { ...fixture.cycleLogRows[0]!, name: "power-tracker", title: "Heavy fertility & cycle log" },
+    ];
+    const fhirGenericSamples: FhirGenericSampleRow[] = FHIR_GENERIC_EXAMPLES.map((e) => ({
+      ...fixture.fhirGenericSamples[0]!,
+      name: e.name,
+      title: e.title,
+    }));
+    const extensions: MeasuredExtensionCodec[] = fixture.extensions.map((ext) => ({
+      ...ext,
+      samples: EXTENSION_SPECS.find((s) => s.name === ext.name)!.samples.map((s) => ({
+        ...ext.samples[0]!,
+        name: s.name,
+        title: s.title,
+        file: s.file,
+      })),
+    }));
 
     const innerBody = packInnerBody({
       codec: { id: 1 },

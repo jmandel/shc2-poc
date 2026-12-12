@@ -1,10 +1,11 @@
 /**
  * EvidencePage.tsx — declarative React 19 SSR renderer for the visual, data-rich /evidence/ page.
  *
- * Every benchmark figure, compression ratio, decode time, WASM audit result, QR capacity,
- * auth byte overhead, and conformance vector count is computed live from committed repository
- * files (measurements/codecs.json, codecs/*\/codec.json, spec/vectors/*.json,
- * codecs/raw/vectors/*.json, verify/*.wasm, demo-issuer, and site/shared/qrfit.ts).
+ * Per-sample card sizes and ratios are measured at build time from the current sample cards
+ * (`currentSampleNumbers`); shared-codec timing and Pack sizes come from
+ * measurements/merkle-v1.json; WASM audits, QR capacities, auth byte overheads, and conformance
+ * vector counts are computed from verify/*.wasm, the demo issuer, spec/vectors/*.json,
+ * codecs/*\/vectors/*.json, and site/shared/qrfit.ts.
  */
 import { Fragment } from "react";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -21,13 +22,12 @@ import { CHECK_BYTES, parseEnvelope } from "../../../src/card.ts";
 import { cardBytesFromText, toLinkText } from "../../../src/transport.ts";
 import { rel, type Doc } from "../../site/docs.ts";
 import {
-  getMeasuredSamples,
+  currentSampleNumbers,
   loadCodecManifest,
-  loadMeasurements,
   REPO_ROOT,
   type FhirGenericSampleRow,
   type MeasuredExtensionCodec,
-  type MeasurementSample,
+  type SampleNumbers,
 } from "../../../tools/codec-catalog.ts";
 import type { DemoIssuerBundle } from "../../site/demo-issuer.ts";
 import type { PersonaRow } from "./HomePage.tsx";
@@ -70,15 +70,15 @@ interface FlagshipSpec {
 }
 
 const FLAGSHIP_SPECS: FlagshipSpec[] = [
-  /* Universal baseline (Registry ID 2) */
+  /* Shared FHIR Codec with no Pack (Registry ID 2) */
   {
-    codec: "fhir-generic",
+    codec: "fhir",
     sample: "childhood-immunizations-2020",
     label: "Childhood vaccines (born 2020, 42 doses)",
   },
-  { codec: "fhir-generic", sample: "lab-bmp-cbc", label: "BMP & CBC lab panel" },
+  { codec: "fhir", sample: "lab-bmp-cbc", label: "BMP & CBC lab panel" },
   {
-    codec: "fhir-generic",
+    codec: "fhir",
     sample: "r5-medication-summary",
     label: "FHIR R5 medication summary",
   },
@@ -144,12 +144,9 @@ interface FlagshipRow {
   label: string;
   fhirBytes: number;
   deflateBytes: number;
-  fhirGenericBytes: number | null;
-  fhirGenericQrL: number | null;
   cardBytes: number;
   qrL: number | null;
   ratio: number;
-  decodeMs: number;
   viewerHref: string;
 }
 
@@ -163,13 +160,6 @@ function fmtBytesAxis(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n % 1_000_000 === 0 ? 0 : 1)} MB`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(n % 1_000 === 0 ? 0 : 1)} KB`;
   return `${n} B`;
-}
-
-function median(values: number[]): number {
-  if (!values.length) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
 function countConformanceVectors(): {
@@ -260,7 +250,7 @@ function CompressionChartSvg({
       height={H}
       style={{ minWidth: "660px", width: "100%", height: "auto", display: "block" }}
       role="img"
-      aria-label={`Log-scale byte comparison across all ${codecCount} clinical domains showing Merkle v1 card bytes, universal fhir-generic baseline bytes, Raw DEFLATE bytes, and FHIR JSON bytes relative to QR Version 22-L and Version 40-L capacities`}
+      aria-label={`Log-scale byte comparison across all ${codecCount} codecs showing SHC2 card bytes, Raw DEFLATE bytes, and FHIR JSON bytes relative to QR Version 22-L and Version 40-L capacities`}
     >
       <title>{`Compression benchmark across all ${codecCount} codecs (log10 byte scale)`}</title>
       <rect
@@ -332,10 +322,6 @@ function CompressionChartSvg({
         const xCard = xPos(r.cardBytes);
         const xDef = xPos(r.deflateBytes);
         const xFhir = xPos(r.fhirBytes);
-        const xFg =
-          r.codec !== "fhir-generic" && r.fhirGenericBytes != null
-            ? xPos(r.fhirGenericBytes)
-            : null;
         const labelOnLeft = xCard - plotX0 >= 56;
         const cardLblX = labelOnLeft ? xCard - 9 : xCard + 9;
         const cardLblAnchor = labelOnLeft ? "end" : "start";
@@ -385,14 +371,6 @@ function CompressionChartSvg({
               stroke="#4B5563"
               strokeWidth={1.75}
             />
-            {xFg != null && (
-              <polygon
-                points={`${xFg.toFixed(1)},${(cy - 5.2).toFixed(1)} ${(xFg + 5).toFixed(1)},${(cy + 4.2).toFixed(1)} ${(xFg - 5).toFixed(1)},${(cy + 4.2).toFixed(1)}`}
-                fill="#0A7B64"
-                stroke="#FFFFFF"
-                strokeWidth={1.2}
-              />
-            )}
             <circle
               cx={xCard.toFixed(1)}
               cy={cy.toFixed(1)}
@@ -944,7 +922,8 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   const merkleSharedMb = (merkleData.totals.sharedAtomicBytes / 1_000_000).toFixed(2);
   const merkleOverlayKb = (merkleData.totals.combinedOverlayBytes / 1024).toFixed(1);
 
-  const measurements = loadMeasurements();
+  const sampleNumbers = currentSampleNumbers({ cycleLogRows, fhirGenericSamples, extensions });
+  const samplesFor = (name: string): SampleNumbers[] => sampleNumbers.get(name) ?? [];
   const baselineOrder = (name: string): number =>
     name === "fhir" || name === "shc2-merkle" || name === "fhir-generic" ? 0 : name === "raw" ? 1 : 2;
   const orderedPublishedNames = [...published]
@@ -962,7 +941,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
       if (clRow) return `../view/${toLinkText(clRow.firstBytes, "#")}`;
       return `../view/#cycle-log/${encodeURIComponent(sampleName)}`;
     }
-    if (codec === "fhir-generic") {
+    if (codec === "fhir") {
       const s = fhirGenericSamples.find((x) => x.name === sampleName);
       if (s) return `../view/${s.linkHash}`;
     }
@@ -972,10 +951,10 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
     return `../codecs/${codec}/`;
   };
 
-  /* ---- Headline KPIs (100% live from committed data) ---- */
-  const allSamples: { codec: string; sample: MeasurementSample }[] = [];
+  /* ---- Headline KPIs (measured at build time from the current sample cards) ---- */
+  const allSamples: { codec: string; sample: SampleNumbers }[] = [];
   for (const name of allCodecNames) {
-    for (const s of getMeasuredSamples(measurements, name)) {
+    for (const s of samplesFor(name)) {
       allSamples.push({ codec: name, sample: s });
     }
   }
@@ -990,10 +969,11 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
     }
   }
 
-  const allDecodeTimes = allSamples.map((e) => e.sample.decodeMs);
-  const medianDecodeMs = median(allDecodeTimes);
-  const minDecodeMs = Math.min(...allDecodeTimes);
-  const maxDecodeMs = Math.max(...allDecodeTimes);
+  // Shared FHIR Codec decode timing (measurements/merkle-v1.json, per-domain medians).
+  const domainDecodeMs = merkleData.domains.map((d) => d.decMsMedian);
+  const sharedDecodeMs = merkleData.totals.decMsMedian;
+  const minDomainDecodeMs = Math.min(...domainDecodeMs);
+  const maxDomainDecodeMs = Math.max(...domainDecodeMs);
 
   const vectors = countConformanceVectors();
 
@@ -1152,64 +1132,36 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   const cap40 = capacity(40, "viewer");
 
   const flagshipRows: FlagshipRow[] = FLAGSHIP_SPECS.map((spec) => {
-    const sample = getMeasuredSamples(measurements, spec.codec).find((s) => s.name === spec.sample);
-    if (!sample) {
-      throw new Error(`Missing flagship sample ${spec.codec}/${spec.sample} in measurements/codecs.json`);
-    }
-    const deflateBytes = "deflateBytes" in sample ? sample.deflateBytes : sample.rawDeflateBytes;
-    const isGeneric = spec.codec === "fhir-generic";
+    const sample = samplesFor(spec.codec).find((s) => s.name === spec.sample);
+    if (!sample) throw new Error(`Missing flagship sample ${spec.codec}/${spec.sample}`);
     return {
       codec: spec.codec,
       sample: spec.sample,
       label: spec.label,
       fhirBytes: sample.fhirBytes,
-      deflateBytes,
-      fhirGenericBytes: isGeneric || !("fhirGenericBytes" in sample) ? null : sample.fhirGenericBytes,
-      fhirGenericQrL: isGeneric || !("fhirGenericQrL" in sample) ? null : sample.fhirGenericQrL,
+      deflateBytes: sample.deflateBytes,
       cardBytes: sample.cardBytes,
       qrL: sample.qrL,
       ratio: Math.round(sample.fhirBytes / sample.cardBytes),
-      decodeMs: sample.decodeMs,
       viewerHref: viewerHrefFor(spec.codec, spec.sample),
     };
   });
 
-  // Compute live takeaway ranges for fhir-generic (excluding link-only 0-entry sample) and domain codecs.
-  const fgBundleRatios = (measurements.codecs["fhir-generic"]?.samples ?? [])
-    .filter((s) => s.entries > 0 && s.rawDeflateBytes > 0)
-    .map((s) => s.rawDeflateBytes / s.cardBytes);
+  // Takeaway ranges vs. raw DEFLATE: the FHIR Codec with no Pack (excluding the link-only
+  // 0-entry sample) and with a domain Pack.
+  const fgBundleRatios = samplesFor("fhir")
+    .filter((s) => s.entries > 0 && s.deflateBytes > 0)
+    .map((s) => s.deflateBytes / s.cardBytes);
   const fgMinVsDeflate = Math.min(...fgBundleRatios).toFixed(1);
   const fgMaxVsDeflate = Math.max(...fgBundleRatios).toFixed(1);
 
   const domainVsDeflate = allSamples
     .filter(
-      (e) =>
-        e.codec !== "fhir-generic" &&
-        e.sample.entries > 0 &&
-        "deflateBytes" in e.sample &&
-        e.sample.deflateBytes > 0,
+      (e) => e.codec !== "fhir" && e.codec !== "raw" && e.sample.entries > 0 && e.sample.deflateBytes > 0,
     )
-    .map((e) => ("deflateBytes" in e.sample ? e.sample.deflateBytes : 0) / e.sample.cardBytes);
+    .map((e) => e.sample.deflateBytes / e.sample.cardBytes);
   const domMinVsDeflate = Math.min(...domainVsDeflate).toFixed(1);
   const domMaxVsDeflate = Math.round(Math.max(...domainVsDeflate));
-
-  const domainVsFg = allSamples
-    .filter(
-      (e) =>
-        e.codec !== "fhir-generic" &&
-        e.sample.entries > 0 &&
-        "fhirGenericBytes" in e.sample &&
-        e.sample.fhirGenericBytes > 0,
-    )
-    .map((e) => ("fhirGenericBytes" in e.sample ? e.sample.fhirGenericBytes : 0) / e.sample.cardBytes);
-  const domMinVsFg = domainVsFg.length ? Math.min(...domainVsFg).toFixed(1) : null;
-  const domMaxVsFg = domainVsFg.length ? Math.round(Math.max(...domainVsFg)) : null;
-
-  const fmtWinRatio = (baselineBytes: number | null, cardBytes: number): string => {
-    if (baselineBytes == null || cardBytes <= 0) return "—";
-    const win = baselineBytes / cardBytes;
-    return win >= 10 ? `${num.format(Math.round(win))}×` : `${win.toFixed(1)}×`;
-  };
 
   /* ---- Section 2: Post-Quantum Auth & Linked-Record Byte Budget (live from demo.cards) ---- */
   const findDemoCard = (id: string) => {
@@ -1282,7 +1234,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   /* ---- Section 5: Per-Codec Summary data ---- */
   const codecSummaries = allCodecNames.map((name) => {
     const m = loadCodecManifest(name);
-    const samples = getMeasuredSamples(measurements, name);
+    const samples = samplesFor(name);
     const minCard = samples.length ? Math.min(...samples.map((s) => s.cardBytes)) : 0;
     const maxCard = samples.length ? Math.max(...samples.map((s) => s.cardBytes)) : 0;
     const qrLs = samples.map((s) => s.qrL).filter((v): v is number => v != null);
@@ -1294,8 +1246,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
     const maxRatio = samples.length
       ? Math.max(...samples.map((s) => Math.round(s.fhirBytes / s.cardBytes)))
       : 0;
-    const medMs = samples.length ? `${median(samples.map((s) => s.decodeMs)).toFixed(1)} ms` : "—";
-    return { name, manifest: m, samples, minCard, maxCard, qrRange, maxRatio, medMs };
+    return { name, manifest: m, samples, minCard, maxCard, qrRange, maxRatio };
   });
 
   /* ---- Dated Research Notes ---- */
@@ -1423,10 +1374,11 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
           </div>
           <div className="ev-kpi">
             <span className="ev-kpi-label">Median decode time</span>
-            <span className="ev-kpi-value">{medianDecodeMs.toFixed(1)} ms</span>
+            <span className="ev-kpi-value">{sharedDecodeMs.toFixed(2)} ms</span>
             <span className="ev-kpi-sub">
-              Pure WebAssembly across {allSamples.length} samples ({minDecodeMs.toFixed(1)}–
-              {maxDecodeMs.toFixed(1)} ms)
+              Shared FHIR Codec, median over {merkleData.domains.length} domains (per-domain medians{" "}
+              {minDomainDecodeMs.toFixed(2)}–{maxDomainDecodeMs.toFixed(2)} ms) ·{" "}
+              <code>measurements/merkle-v1.json</code>
             </span>
           </div>
           <div className="ev-kpi">
@@ -1453,9 +1405,10 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
             How much smaller are SMART Health Cards than plain FHIR JSON and standard DEFLATE
             compression? The chart and table below compare representative records from{" "}
             <strong>minified UTF-8 FHIR JSON</strong> (no pretty-print indentation) through raw
-            DEFLATE (SMART Health Cards 1.x style), the universal <code>fhir-generic</code>{" "}
-            baseline, and each clinical domain codec. Every QR version shown assumes a full viewer
-            link at Error Correction Level L.
+            DEFLATE (SMART Health Cards 1.x style) to an SHC2 card from the shared FHIR Codec, with
+            no Pack or with a domain Pack. Every number is measured at build time from the current
+            sample cards, and every QR version shown assumes a full viewer link at Error Correction
+            Level L.
           </p>
 
           <figure className="ev-chart">
@@ -1469,23 +1422,6 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
               <span className="ev-legend-item">
                 <i className="ev-dot" />
                 SHC2 Card
-              </span>
-              <span className="ev-legend-item">
-                <svg
-                  width={11}
-                  height={10}
-                  viewBox="0 0 11 10"
-                  style={{ width: 11, height: 10, flexShrink: 0 }}
-                  aria-hidden="true"
-                >
-                  <polygon
-                    points="5.5,1 10.5,9.2 0.5,9.2"
-                    fill="#0A7B64"
-                    stroke="#FFFFFF"
-                    strokeWidth={1.2}
-                  />
-                </svg>
-                fhir-generic (legacy v3 baseline)
               </span>
               <span className="ev-legend-item">
                 <i className="ev-diamond" />
@@ -1532,21 +1468,13 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                   <th>Sample</th>
                   <th className="n">FHIR JSON</th>
                   <th className="n">Raw DEFLATE</th>
-                  <th className="n">
-                    <code>fhir-generic</code>
-                  </th>
                   <th className="n">SHC2 Card</th>
-                  <th className="n">
-                    vs. <code>fhir-generic</code>
-                  </th>
                   <th className="n">Compression</th>
-                  <th className="n">Decode</th>
                   <th className="n">Viewer</th>
                 </tr>
               </thead>
               <tbody>
                 {flagshipRows.map((r) => {
-                  const winVsFg = fmtWinRatio(r.fhirGenericBytes, r.cardBytes);
                   return (
                     <tr key={`${r.codec}/${r.sample}`}>
                       <th scope="row">
@@ -1566,34 +1494,14 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                       <td className="n" data-label="Raw DEFLATE">
                         {fmtBytesCompact(r.deflateBytes)}
                       </td>
-                      <td className="n" data-label="fhir-generic">
-                        {r.fhirGenericBytes != null ? (
-                          <>
-                            {fmtBytesCompact(r.fhirGenericBytes)}
-                            <span className="note" style={{ display: "block" }}>
-                              {r.fhirGenericQrL
-                                ? qrVersionText(r.fhirGenericQrL, "L")
-                                : "over Version 40-L"}
-                            </span>
-                          </>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
                       <td className="n" data-label="SHC2 Card">
                         <strong>{num.format(r.cardBytes)} B</strong>
                         <span className="note" style={{ display: "block" }}>
                           {r.qrL ? qrVersionText(r.qrL, "L") : "—"}
                         </span>
                       </td>
-                      <td className="n" data-label="vs. fhir-generic">
-                        {winVsFg === "—" ? "—" : <strong>{winVsFg}</strong>}
-                      </td>
                       <td className="n" data-label="Compression">
                         <strong>{num.format(r.ratio)}×</strong>
-                      </td>
-                      <td className="n" data-label="Decode">
-                        {r.decodeMs.toFixed(1)} ms
                       </td>
                       <td className="n" data-label="Viewer">
                         <a href={r.viewerHref}>Open →</a>
@@ -1611,9 +1519,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
             </p>
             <ul>
               <li>
-                The universal baseline (<code>shc2-merkle</code> A0 mode, superseding legacy{" "}
-                <code>fhir-generic</code> v3 with <code>prepare()</code> <code>resource:N</code>{" "}
-                rewriting) shrinks arbitrary FHIR R4–R6 Bundles{" "}
+                The shared FHIR Codec with no Pack shrinks arbitrary FHIR R4–R6 Bundles{" "}
                 <strong>
                   {fgMinVsDeflate}–{fgMaxVsDeflate}× smaller than raw DEFLATE
                 </strong>{" "}
@@ -1627,17 +1533,6 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                 <strong>
                   {domMinVsDeflate}–{num.format(domMaxVsDeflate)}× smaller than raw DEFLATE
                 </strong>
-                {domMinVsFg && domMaxVsFg && (
-                  <>
-                    {" "}
-                    (and{" "}
-                    <strong>
-                      {domMinVsFg}–{num.format(domMaxVsFg)}× smaller than legacy{" "}
-                      <code>fhir-generic</code> v3
-                    </strong>
-                    )
-                  </>
-                )}
                 , fitting clinical ECG rhythm strips, 14-day CGM traces, full IPS charts, 90-day BP
                 logs, 30-visit growth charts, 4-generation pedigrees, and year-long daily health
                 logs inside a single QR code with zero per-domain WASM.
@@ -2174,9 +2069,9 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
             samples)
           </h2>
           <p className="prose">
-            Summary across all committed codecs read from <code>codecs/*/codec.json</code> and{" "}
-            <code>measurements/codecs.json</code>. Expand any codec below to inspect every
-            individual sample and open it in the live Viewer.
+            Every number here is measured at build time from the current sample cards, all encoded
+            by the shared FHIR Codec (except the built-in <code>raw</code> codec). Expand any codec
+            below to inspect every individual sample and open it in the live Viewer.
           </p>
           <div
             className="tablewrap stacks"
@@ -2192,7 +2087,6 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                   <th className="n">Card range</th>
                   <th className="n">QR L range</th>
                   <th className="n">Compression</th>
-                  <th className="n">Median decode</th>
                 </tr>
               </thead>
               <tbody>
@@ -2215,9 +2109,6 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                     <td className="n" data-label="Compression">
                       {num.format(cs.maxRatio)}×
                     </td>
-                    <td className="n" data-label="Median decode">
-                      {cs.medMs}
-                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -2226,15 +2117,14 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
 
           <h3 id="all-samples">Individual samples by codec</h3>
           {codecSummaries.map((cs, idx) => {
-            const isGeneric = cs.name === "shc2-merkle" || cs.name === "fhir-generic";
             const groupLabel =
-              cs.name === "raw" || cs.name === "fhir-generic"
+              cs.name === "raw" || cs.name === "fhir"
                 ? "Registered baseline codecs"
                 : (CLINICAL_CODEC_GROUPS.find((g) => g.codecs.includes(cs.name))?.label ??
                   "Domain codecs");
             const prevCs = idx > 0 ? codecSummaries[idx - 1] : undefined;
             const prevGroupLabel = prevCs
-              ? prevCs.name === "raw" || prevCs.name === "fhir-generic"
+              ? prevCs.name === "raw" || prevCs.name === "fhir"
                 ? "Registered baseline codecs"
                 : (CLINICAL_CODEC_GROUPS.find((g) => g.codecs.includes(prevCs.name))?.label ??
                   "Domain codecs")
@@ -2269,36 +2159,17 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                         <th>Sample</th>
                         <th className="n">Card</th>
                         <th className="n">QR L</th>
-                        {!isGeneric && (
-                          <>
-                            <th className="n">
-                              <code>fhir-generic</code>
-                            </th>
-                            <th className="n">
-                              vs. <code>fhir-generic</code>
-                            </th>
-                          </>
-                        )}
                         <th className="n">FHIR JSON</th>
                         <th className="n">Raw DEFLATE</th>
                         <th className="n">Compression</th>
-                        <th className="n">Decode</th>
                       </tr>
                     </thead>
                     <tbody>
                       {cs.samples.map((s) => {
-                        const defBytes = "deflateBytes" in s ? s.deflateBytes : s.rawDeflateBytes;
-                        const rawTitle =
-                          "title" in s && s.title
-                            ? cs.name === "cycle-log"
-                              ? sampleTitle(s.title)
-                              : s.title
-                            : "";
+                        const defBytes = s.deflateBytes;
+                        const rawTitle = cs.name === "cycle-log" ? sampleTitle(s.title) : s.title;
                         const cleanTitle = rawTitle.replace(/\bV(\d+)-([LMQH])\b/g, "Version $1-$2");
                         const ratio = Math.round(s.fhirBytes / s.cardBytes);
-                        const fgBytes = "fhirGenericBytes" in s ? s.fhirGenericBytes : null;
-                        const fgQrL = "fhirGenericQrL" in s ? s.fhirGenericQrL : null;
-                        const win = fmtWinRatio(fgBytes, s.cardBytes);
                         return (
                           <tr key={s.name}>
                             <th scope="row">
@@ -2320,27 +2191,6 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                             <td className="n" data-label="QR L">
                               {s.qrL ? qrVersionText(s.qrL, "L") : "—"}
                             </td>
-                            {!isGeneric && (
-                              <>
-                                <td className="n" data-label="fhir-generic">
-                                  {fgBytes != null ? (
-                                    <>
-                                      {fmtBytesCompact(fgBytes)}
-                                      <span className="note" style={{ display: "block" }}>
-                                        {fgQrL
-                                          ? qrVersionText(fgQrL, "L")
-                                          : "over Version 40-L"}
-                                      </span>
-                                    </>
-                                  ) : (
-                                    "—"
-                                  )}
-                                </td>
-                                <td className="n" data-label="vs. fhir-generic">
-                                  {win === "—" ? "—" : <strong>{win}</strong>}
-                                </td>
-                              </>
-                            )}
                             <td className="n" data-label="FHIR JSON">
                               {fmtBytesCompact(s.fhirBytes)}
                             </td>
@@ -2349,9 +2199,6 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                             </td>
                             <td className="n" data-label="Compression">
                               {num.format(ratio)}×
-                            </td>
-                            <td className="n" data-label="Decode">
-                              {s.decodeMs.toFixed(1)} ms
                             </td>
                           </tr>
                         );
@@ -2367,8 +2214,8 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
             <a className="button" href="../codecs/">
               Browse Codec Directory
             </a>{" "}
-            <a className="button" href={`${REPO}/tree/main/measurements`}>
-              Inspect measurements/codecs.json (GitHub)
+            <a className="button" href={`${REPO}/tree/main/tools/codec-catalog.ts`}>
+              How these are measured (GitHub)
             </a>
           </p>
         </section>

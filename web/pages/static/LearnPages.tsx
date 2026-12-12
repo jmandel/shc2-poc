@@ -9,11 +9,15 @@ import { Fragment } from "react";
 import { packAuthHashCheck, packInnerBody, parse, parseEnvelope } from "../../../src/card.ts";
 import { sha256 } from "../../../src/host.ts";
 import { cardBytesFromText, SCHEME, toLinkText, toViewerQr } from "../../../src/transport.ts";
-import type { CodecName } from "../../../tools/codec-catalog.ts";
+import {
+  currentSampleNumbers,
+  measureFhirGenericSamples,
+  type CodecName,
+  type SampleNumbers,
+} from "../../../tools/codec-catalog.ts";
 import {
   formatWasmSize,
   loadCodecManifest,
-  loadMeasurements,
   type HashAddressedCodecEntry,
   type PublishedCodecEntry,
 } from "./CodecsPage.tsx";
@@ -95,13 +99,13 @@ function ArchitectureDiagramSections({
   fhirGenericId,
   fhirGenericBytes,
   rows,
-  measurements,
+  sampleNumbers,
 }: {
   wasmBytes: number;
   fhirGenericId: number;
   fhirGenericBytes: number;
   rows: PersonaRow[];
-  measurements: ReturnType<typeof loadMeasurements>;
+  sampleNumbers: Map<string, SampleNumbers[]>;
 }) {
   const cycleWasmLabel = formatWasmSize(wasmBytes);
   const fgWasmLabel = formatWasmSize(fhirGenericBytes);
@@ -109,8 +113,8 @@ function ArchitectureDiagramSections({
   const cap30 = capacity(30, "viewer");
   const cap40 = capacity(40, "viewer");
 
-  const crossDomainSpecs: { codec: CodecName; sample: string; label: string; isBaseline?: boolean }[] = [
-    { codec: "fhir-generic", sample: "childhood-immunizations-2020", label: "fhir-generic · 42 vaccines", isBaseline: true },
+  const crossDomainSpecs: { codec: string; sample: string; label: string; isBaseline?: boolean }[] = [
+    { codec: "fhir", sample: "childhood-immunizations-2020", label: "fhir (no Pack) · 42 vaccines", isBaseline: true },
     { codec: "ips-full", sample: "us-polypharmacy-ips", label: "ips-full · emergency IPS" },
     { codec: "adi-polst", sample: "dnr-comfort-polst", label: "adi-polst · DNR & proxies" },
     { codec: "cycle-log", sample: "copper-iud", label: "cycle-log · 1-year log" },
@@ -123,8 +127,7 @@ function ArchitectureDiagramSections({
 
   const chartBars: AnatomySizeBar[] = [];
   for (const spec of crossDomainSpecs) {
-    const ms = measurements.codecs[spec.codec]?.samples ?? [];
-    const found = ms.find((s) => s.name === spec.sample);
+    const found = sampleNumbers.get(spec.codec)?.find((s) => s.name === spec.sample);
     if (found) {
       chartBars.push({
         key: `${spec.codec}/${spec.sample}`,
@@ -134,17 +137,6 @@ function ArchitectureDiagramSections({
         qrL: found.qrL,
         isBaseline: spec.isBaseline,
       });
-    } else if (spec.codec === "cycle-log") {
-      const r = rows.find((x) => x.name === spec.sample);
-      if (r) {
-        chartBars.push({
-          key: `cycle-log/${r.name}`,
-          label: spec.label,
-          cardBytes: r.cardBytes,
-          fhirBytes: r.bundleBytes,
-          qrL: r.qrL,
-        });
-      }
     }
   }
   if (chartBars.length < 4) {
@@ -768,11 +760,10 @@ export async function learnPages(opts: {
   const { published, cycleLog, rows, extensions, demo } = opts;
   const fhirGeneric =
     published.find((c) => c.name === "fhir" || c.name === "shc2-merkle" || c.name === "fhir-generic") ?? published[0]!;
-  const measurements = loadMeasurements();
+  const { samples: fhirGenericSamples } = await measureFhirGenericSamples();
+  const sampleNumbers = currentSampleNumbers({ cycleLogRows: rows, fhirGenericSamples, extensions });
   const peakRatio = Math.max(
-    ...Object.values(measurements.codecs).flatMap((c) =>
-      c.samples.map((s) => Math.round(s.fhirBytes / s.cardBytes)),
-    ),
+    ...[...sampleNumbers.values()].flatMap((ss) => ss.map((s) => Math.round(s.fhirBytes / s.cardBytes))),
   );
   const hero = rows.find((r) => r.name === "copper-iud") ?? rows[0]!;
   const qr = toViewerQr(hero.firstBytes, { ecLevel: "L", maxVersion: 40 });
@@ -1008,7 +999,7 @@ export async function learnPages(opts: {
           fhirGenericId={fhirGeneric.id}
           fhirGenericBytes={fhirGeneric.bytes}
           rows={rows}
-          measurements={measurements}
+          sampleNumbers={sampleNumbers}
         />
       </>
     ),
@@ -1565,12 +1556,10 @@ export async function learnPages(opts: {
   const compareRows = allCodecNames.map((name) => {
     const isMerkle = (name === "fhir" || name === "shc2-merkle");
     const m = isMerkle ? undefined : loadCodecManifest(name);
-    const ms =
-      (isMerkle ? measurements.codecs["fhir-generic"]?.samples : measurements.codecs[name as CodecName]?.samples) ??
-      [];
+    const ms = sampleNumbers.get(isMerkle ? "fhir" : name) ?? [];
     const minCard = ms.length ? Math.min(...ms.map((s) => s.cardBytes)) : 0;
     const maxCard = ms.length ? Math.max(...ms.map((s) => s.cardBytes)) : 0;
-    const maxRatio = ms.length ? Math.max(...ms.map((s) => Math.round(s.ratio))) : 0;
+    const maxRatio = ms.length ? Math.max(...ms.map((s) => Math.round(s.fhirBytes / s.cardBytes))) : 0;
     const isRegistered = name === "raw" || isMerkle;
     const overlayBytes =
       name === cycleLog.name ? cycleLog.bytes : extensions.find((e) => e.name === name)?.wasmBytes;
@@ -1714,8 +1703,8 @@ export async function learnPages(opts: {
         <section id="all-codecs">
           <h2>Engine &amp; clinical domain comparison</h2>
           <p className="prose">
-            Live numbers generated from <code>registry.json</code>, <code>measurements/merkle-v1.json</code>, and{" "}
-            <code>measurements/codecs.json</code>:
+            Pack sizes come from <code>registry.json</code> and <code>measurements/merkle-v1.json</code>; card sizes
+            and compression are measured at build time from the current sample cards:
           </p>
           <div
             className="tablewrap stacks"

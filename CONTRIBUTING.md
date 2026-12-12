@@ -49,7 +49,7 @@ After any rebuild or doc edit, always run `bun run docs:gen` followed by `bun ru
 Every contribution to `spec/`, `docs/`, `README.md`, or `codecs/*/` MUST follow these seven rules:
 
 1. **One home per fact.** Normative wire layouts and protocol rules live only in `spec/` (or a codec's `FORMAT.md`). A Pack's `README.md` describes the Pack; its closed profiles are its contract. Other pages link to them instead of copying them.
-2. **Measured facts are generated.** Never hand-type WASM byte sizes, SHA-256 digests, memory maxima, card sizes, QR versions, or sample counts in prose. Use `<!-- gen:... -->` markers (`gen:registry`, `gen:all-codecs`, `gen:demo-cards`) and run `bun run docs:gen`.
+2. **Measured facts are generated.** Never hand-type WASM byte sizes, SHA-256 digests, memory maxima, card sizes, QR versions, or sample counts in prose. Use `<!-- gen:... -->` markers (`gen:registry`, `gen:all-codecs`) and run `bun run docs:gen`.
 3. **No history in normative text.** Write `spec/` and `FORMAT.md` as the current state only. Record all protocol, ABI, registry, and model changes in [`CHANGELOG.md`](CHANGELOG.md), and settled architectural rationale in [`docs/decisions.md`](docs/decisions.md).
 4. **Spec examples are executable test vectors.** Every wire example belongs in [`spec/vectors/`](spec/vectors/), [`spec/fhir-codec/`](spec/fhir-codec/VECTORS.md) or `codecs/raw/vectors/` as JSON verified automatically by `bun run docs:check`.
 5. **One-line standing header.** Every document opens with its standing (`Standing: Normative · Version 0.2`, `Standing: Explanation`, `Standing: Guide`, `Standing: Evidence`, or `Standing: Reference`).
