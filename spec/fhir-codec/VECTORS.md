@@ -10,7 +10,7 @@ These examples accompany the [wire specification](SPEC.md). The JSON block conta
 4. Reject every payload in `invalid_cards` under this store. The missing manifest case exercises offline resolution.
 5. Compare the production references with a separate decoder using the named published manifests.
 
-The Python verifier independently checks the primitive streams, object graph, headers, initial card decisions, expected prediction counts and malformed vectors. The Python implementation also reconstructs both tiny Bundles through the final flush byte. The Rust generator checks all cards. The optional WASM replay checks both directions against the published bytes.
+The Python verifier independently checks the primitive streams, object graph, headers, initial card decisions, expected prediction counts and malformed vectors. Python reconstructs both tiny Bundles and the single-Patient Bundle, including open-world extensions and exact decimals, through the final flush byte. The Rust generator checks all cards. The optional WASM replay checks both directions against the published bytes.
 
 ## Reproduction
 
@@ -36,7 +36,7 @@ Use `spec/fhir-codec/VECTORS.md` as the output path to update the examples. A `.
       "expected_misses": 0,
       "input_json": "{\"bundle\":{\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"birthDate\":\"1990-05-15\",\"gender\":\"female\",\"resourceType\":\"Patient\"}},{\"fullUrl\":\"resource:1\",\"resource\":{\"code\":{\"coding\":[{\"code\":\"8310-5\",\"display\":\"Body temperature\",\"system\":\"http://loinc.org\"}]},\"effectiveDateTime\":\"2026-06-01T08:00:00Z\",\"resourceType\":\"Observation\",\"status\":\"final\",\"valueQuantity\":{\"code\":\"Cel\",\"system\":\"http://unitsofmeasure.org\",\"unit\":\"Cel\",\"value\":36.800}}}],\"resourceType\":\"Bundle\",\"type\":\"collection\"}}",
       "name": "base",
-      "wire_hex": "5348320400bfd58932a82b52ba4b96a4188198d72d2909054a99d38da99ed3a7f6d294d94454079143e84902ba9cc5ae2e3572059761333b3b0cd41f682acfde25a2783eeefa470faf160f9a00"
+      "wire_hex": "5348320400bfd58932a82b52ba4b96a4188198d72d2909054a99d636d997d1aa958b6637e08b1c1e40e4501586c4049b426d392926e3f810cea5c5d9fd5fc35386692d480ee2e50dac7300"
     },
     {
       "expected_hits": 3,
@@ -44,7 +44,7 @@ Use `spec/fhir-codec/VECTORS.md` as the output path to update the examples. A `.
       "expected_misses": 0,
       "input_json": "{\"bundle\":{\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"birthDate\":\"1990-05-15\",\"gender\":\"female\",\"resourceType\":\"Patient\"}},{\"fullUrl\":\"resource:1\",\"resource\":{\"code\":{\"coding\":[{\"code\":\"8310-5\",\"display\":\"Body temperature\",\"system\":\"http://loinc.org\"}]},\"effectiveDateTime\":\"2026-06-01T08:00:00Z\",\"resourceType\":\"Observation\",\"status\":\"final\",\"valueQuantity\":{\"code\":\"Cel\",\"system\":\"http://unitsofmeasure.org\",\"unit\":\"Cel\",\"value\":36.800}}}],\"resourceType\":\"Bundle\",\"type\":\"collection\"}}",
       "name": "predicted",
-      "wire_hex": "534832f70a62f99deecc76adf040fa6c54bf47fb45c5ef89c232fe2c37d96d9969347aca91ee55c248d24ba2ca74be128e0d07cc1d734a5e82e69700"
+      "wire_hex": "534832f70a62f99deecc76adf040fa6c54bf47fb45c5ef89c232fe2c37d96d9969347aca93bf8790c7b1d34f8ba57077c07501e7fea6491025588600"
     },
     {
       "expected_hits": 2,
@@ -52,7 +52,15 @@ Use `spec/fhir-codec/VECTORS.md` as the output path to update the examples. A `.
       "expected_misses": 1,
       "input_json": "{\"bundle\":{\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"birthDate\":\"1990-05-15\",\"gender\":\"male\",\"resourceType\":\"Patient\"}},{\"fullUrl\":\"resource:1\",\"resource\":{\"code\":{\"coding\":[{\"code\":\"TEMP\",\"system\":\"urn:example:local\"},{\"code\":\"8310-5\",\"display\":\"Body temperature\",\"system\":\"http://loinc.org\"}]},\"effectiveDateTime\":\"2026-06-01T08:00:00Z\",\"extension\":[{\"url\":\"https://example.org/precision\",\"valueDecimal\":0.0100}],\"resourceType\":\"Observation\",\"status\":\"preliminary\",\"valueQuantity\":{\"code\":\"Cel\",\"system\":\"http://unitsofmeasure.org\",\"unit\":\"Cel\",\"value\":36.800}}}],\"resourceType\":\"Bundle\",\"type\":\"collection\"}}",
       "name": "escape",
-      "wire_hex": "534832f70a62f99deecc76adf040fa6c54bf47fb45c5ef89c232fe2c37d96d9969347aca91ee55c2492d5fcec457ff84551f25fa23e2d8356eedfd0a37d1a1f1fdc6ea716f6ec936d29642c3916e510f6f5a88886a5791390f842914b2f9705b4e71c7ff98783e518a9acd677a4e078d229644d68fc6489ff226e7db003a07c07e8133530e323100"
+      "wire_hex": "534832f70a62f99deecc76adf040fa6c54bf47fb45c5ef89c232fe2c37d96d9969347aca93bf8790c81c6a656ce2fc151ce24f79d7375209bd52c7fe63685e212f293c9f07fcb7a31efa38c3bfed1b8a8e67c1470eeb31cffd043cbe05e05b493690ff2f80bd74c391554f75e3b737f12064786fae54d44cb1a64b3aae9d7b59a583c721ed00"
+    },
+    {
+      "expected_hits": 0,
+      "expected_manifest": "c79d6a3a308946e2fe9553017b1f3e9be71deb5864d36f69f34b29e82f6a4279",
+      "expected_misses": 0,
+      "input_json": "{\"bundle\":{\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"extension\":[{\"url\":\"https://example.org/the-measurement/initial\",\"valueDecimal\":0.0100},{\"url\":\"https://example.org/the-measurement/repeated\",\"valueDecimal\":1.2300}],\"gender\":\"other\",\"name\":[{\"text\":\"The sample patient — Zoë\"}],\"resourceType\":\"Patient\"}}],\"resourceType\":\"Bundle\",\"type\":\"collection\"}}",
+      "name": "patient",
+      "wire_hex": "5348320400bfd24d2eb7fb64d8ff27389708ca077fc6167778206ccb5efb78c06e0c3689c88999c239ce306addfbcc093dd19526d8d0ad6e617c77b4860a9485c126ab0c23c296e6f32f4ea2f8e88979ef0bb5639d1c22320dbff5c82a5c5e094b70cb74770f54be185b16589ca756082ee2462c3ff1cf4c816ac68494dde597fecedc"
     },
     {
       "expected_hits": 1,
@@ -60,7 +68,7 @@ Use `spec/fhir-codec/VECTORS.md` as the output path to update the examples. A `.
       "expected_misses": 0,
       "input_json": "{\"bundle\":{\"resourceType\":\"Bundle\",\"type\":\"collection\"}}",
       "name": "tiny-hit",
-      "wire_hex": "534832f70a62f99deecc76adf040fa6c54bf47fb45c5ef89c232fe2c37d96d9969347aca40c280b699"
+      "wire_hex": "534832f70a62f99deecc76adf040fa6c54bf47fb45c5ef89c232fe2c37d96d9969347aca4125037799"
     },
     {
       "expected_hits": 0,
@@ -68,7 +76,7 @@ Use `spec/fhir-codec/VECTORS.md` as the output path to update the examples. A `.
       "expected_misses": 1,
       "input_json": "{\"bundle\":{\"resourceType\":\"Bundle\",\"type\":\"searchset\"}}",
       "name": "tiny-escape",
-      "wire_hex": "534832f70a62f99deecc76adf040fa6c54bf47fb45c5ef89c232fe2c37d96d9969347aca40bdd99180"
+      "wire_hex": "534832f70a62f99deecc76adf040fa6c54bf47fb45c5ef89c232fe2c37d96d9969347aca411f917cb8"
     }
   ],
   "cbor_vector": {
@@ -83,27 +91,27 @@ Use `spec/fhir-codec/VECTORS.md` as the output path to update the examples. A `.
   "invalid_cards": [
     {
       "name": "bad magic",
-      "wire_hex": "0048320400bfd58932a82b52ba4b96a4188198d72d2909054a99d38da99ed3a7f6d294d94454079143e84902ba9cc5ae2e3572059761333b3b0cd41f682acfde25a2783eeefa470faf160f9a00"
+      "wire_hex": "0048320400bfd58932a82b52ba4b96a4188198d72d2909054a99d636d997d1aa958b6637e08b1c1e40e4501586c4049b426d392926e3f810cea5c5d9fd5fc35386692d480ee2e50dac7300"
     },
     {
       "name": "reserved identifier 1",
-      "wire_hex": "5348320100bfd58932a82b52ba4b96a4188198d72d2909054a99d38da99ed3a7f6d294d94454079143e84902ba9cc5ae2e3572059761333b3b0cd41f682acfde25a2783eeefa470faf160f9a00"
+      "wire_hex": "5348320100bfd58932a82b52ba4b96a4188198d72d2909054a99d636d997d1aa958b6637e08b1c1e40e4501586c4049b426d392926e3f810cea5c5d9fd5fc35386692d480ee2e50dac7300"
     },
     {
       "name": "reserved identifier 2",
-      "wire_hex": "5348320200bfd58932a82b52ba4b96a4188198d72d2909054a99d38da99ed3a7f6d294d94454079143e84902ba9cc5ae2e3572059761333b3b0cd41f682acfde25a2783eeefa470faf160f9a00"
+      "wire_hex": "5348320200bfd58932a82b52ba4b96a4188198d72d2909054a99d636d997d1aa958b6637e08b1c1e40e4501586c4049b426d392926e3f810cea5c5d9fd5fc35386692d480ee2e50dac7300"
     },
     {
       "name": "reserved payload",
-      "wire_hex": "5348320800bfd58932a82b52ba4b96a4188198d72d2909054a99d38da99ed3a7f6d294d94454079143e84902ba9cc5ae2e3572059761333b3b0cd41f682acfde25a2783eeefa470faf160f9a00"
+      "wire_hex": "5348320800bfd58932a82b52ba4b96a4188198d72d2909054a99d636d997d1aa958b6637e08b1c1e40e4501586c4049b426d392926e3f810cea5c5d9fd5fc35386692d480ee2e50dac7300"
     },
     {
       "name": "reserved frame",
-      "wire_hex": "5348321400bfd58932a82b52ba4b96a4188198d72d2909054a99d38da99ed3a7f6d294d94454079143e84902ba9cc5ae2e3572059761333b3b0cd41f682acfde25a2783eeefa470faf160f9a00"
+      "wire_hex": "5348321400bfd58932a82b52ba4b96a4188198d72d2909054a99d636d997d1aa958b6637e08b1c1e40e4501586c4049b426d392926e3f810cea5c5d9fd5fc35386692d480ee2e50dac7300"
     },
     {
       "name": "nonzero Base marker",
-      "wire_hex": "5348320401bfd58932a82b52ba4b96a4188198d72d2909054a99d38da99ed3a7f6d294d94454079143e84902ba9cc5ae2e3572059761333b3b0cd41f682acfde25a2783eeefa470faf160f9a00"
+      "wire_hex": "5348320401bfd58932a82b52ba4b96a4188198d72d2909054a99d636d997d1aa958b6637e08b1c1e40e4501586c4049b426d392926e3f810cea5c5d9fd5fc35386692d480ee2e50dac7300"
     },
     {
       "name": "short digest",
@@ -111,11 +119,11 @@ Use `spec/fhir-codec/VECTORS.md` as the output path to update the examples. A `.
     },
     {
       "name": "short range stream",
-      "wire_hex": "534832f70a62f99deecc76adf040fa6c54bf47fb45c5ef89c232fe2c37d96d9969347aca91ee55"
+      "wire_hex": "534832f70a62f99deecc76adf040fa6c54bf47fb45c5ef89c232fe2c37d96d9969347aca93bf87"
     },
     {
       "name": "unavailable manifest",
-      "wire_hex": "534832f7000000000000000000000000000000000000000000000000000000000000000091ee55c248d24ba2ca74be128e0d07cc1d734a5e82e69700"
+      "wire_hex": "534832f7000000000000000000000000000000000000000000000000000000000000000093bf8790c7b1d34f8ba57077c07501e7fea6491025588600"
     }
   ],
   "objects": {
@@ -150,8 +158,8 @@ Use `spec/fhir-codec/VECTORS.md` as the output path to update the examples. A `.
   "production_reference": {
     "a0_manifest": "1efa525a284c2870b22003b1cbd7692f3d81b9fe58a182ab2d7965dd7ced7b8e",
     "ips_manifest": "3a0fb0ccbed2d5e1244bdb3d7026381e3e66df02abd49aab2007e770afee3e4b",
-    "prod_wire_a0_hex": "5348320400ad1e9adfef632d80c2e24954fda5fcf5fb3f5229e500614e439411c895e0671e7bf5e068c9c0f505878ff582e0b4",
-    "prod_wire_ips_32_hex": "534832f73a0fb0ccbed2d5e1244bdb3d7026381e3e66df02abd49aab2007e770afee3e4b8ca41b3c0cddda585dbad66c8b2d594eaf55b74e5c9f02b9c877a2c579302f6aac00"
+    "prod_wire_a0_hex": "5348320400ad1e9adfef632d80c2e24954fda5fcf5fb3f5229e500614e439411c895ca7e7348de2a954e5d48dfcf2b64af00",
+    "prod_wire_ips_32_hex": "534832f73a0fb0ccbed2d5e1244bdb3d7026381e3e66df02abd49aab2007e770afee3e4b8d8eb1f4a017eb3d9fb8dc0d43efd11701cdebb7bb6f94d47932ed4fed5fabac30"
   },
   "range_coder_vector": {
     "kt_bits": [

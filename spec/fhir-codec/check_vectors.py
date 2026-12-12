@@ -121,6 +121,12 @@ def _decode_cbor_item(buf: bytes, pos: int) -> tuple[Any, int]:
             v, pos = _decode_cbor_item(buf, pos)
             out[k] = v
         return out, pos
+    if major == 6:
+        tag, pos = _read_cbor_arg(buf, pos, ai)
+        value, pos = _decode_cbor_item(buf, pos)
+        if tag != 280 or not isinstance(value, str):
+            raise ValueError("unknown CBOR tag")
+        return value, pos
     if major == 7:
         if ai == 20:
             return False, pos
@@ -157,42 +163,6 @@ KIND_NAMES = {
     7: "dict",
     8: "text_model",
 }
-
-
-def verify_text_model_bytes(buf: bytes) -> dict[str, int]:
-    if len(buf) < 4 or buf[:4] != b"TM01":
-        raise ValueError("invalid TextModelObj magic (expected TM01)")
-    pos = 4
-    for _ in range(256):
-        _, pos = read_uvarint(buf, pos)
-    o1_total = 0
-    for _ in range(256):
-        n, pos = read_uvarint(buf, pos)
-        o1_total += n
-    pos += o1_total * 2
-    if pos > len(buf):
-        raise ValueError("truncated TextModelObj o1_pairs")
-    n2, pos = read_uvarint(buf, pos)
-    for _ in range(n2):
-        _, pos = read_uvarint(buf, pos)
-    o2_total = 0
-    for _ in range(n2):
-        n, pos = read_uvarint(buf, pos)
-        o2_total += n
-    pos += o2_total * 2
-    if pos > len(buf):
-        raise ValueError("truncated TextModelObj o2_pairs")
-    n3, pos = read_uvarint(buf, pos)
-    for _ in range(n3):
-        _, pos = read_uvarint(buf, pos)
-    o3_total = 0
-    for _ in range(n3):
-        n, pos = read_uvarint(buf, pos)
-        o3_total += n
-    pos += o3_total * 2
-    if pos != len(buf):
-        raise ValueError(f"TextModelObj length mismatch: parsed {pos} != {len(buf)}")
-    return {"o1_pairs": o1_total, "o2_ctxs": n2, "o3_ctxs": n3}
 
 
 def verify_vocab_system_data(sys_obj: dict[str, Any]) -> int:
@@ -260,7 +230,8 @@ def verify_mkv1_object(expected_sha256: str, raw: bytes) -> tuple[str, Any]:
     if kind == 7:
         return kind_name, payload
     if kind == 8:
-        return kind_name, verify_text_model_bytes(payload)
+        from text_model import parse_prior
+        return kind_name, parse_prior(payload, read_uvarint)
     decoded = decode_canonical_cbor(payload)
     if kind == 1:
         if "inherits" in decoded:
@@ -474,6 +445,51 @@ def tiny_bundle(dec, schema, predictions):
     return {"bundle": {"resourceType": "Bundle", "type": kind}}
 
 
+def patient_bundle(dec, schema, prior):
+    """Singleton cohorts with typed enum fields and an open-world raw pool."""
+    from sequence_models import IntModel
+    from text_model import TextReader
+
+    presence = BitModel(26, 6)
+    types = [t for t in schema["types"] if t["kind"] == 1]
+
+    def singleton(t, extras):
+        assert dec.dec_bit(4096) == 1
+        assert presence.decode(dec) == dec.dec_bit(1024) == 1
+        elem = t["elements"][0]
+        codes = schema["valuesets"][elem["vs_idx"]]["codes"]
+        value = codes[dec.dec_uniform(len(codes)+1)]
+        assert presence.decode(dec) == 0
+        assert dec.dec_bit(63000) == extras
+        return {"resourceType": t["name"], elem["name"]: value}
+
+    bundle = singleton(next(t for t in types if t["name"] == "Bundle"), False)
+    im = IntModel()
+    assert im.decode(dec) == 1
+    assert dec.dec_uniform(3) == 1
+    assert dec.dec_bit(2000) == 1
+    assert im.decode(dec) == 1
+    resource = types[dec.dec_uniform(len(types)+1)]
+    assert resource["name"] == "Patient"
+    assert im.decode(dec) == 1
+    patient = singleton(resource, True)
+    dec.dec_uniform(6)  # all six orders coincide on a singleton
+    assert BitModel(20, 12).decode(dec) == 1
+    length = IntModel().decode(dec)
+    assert 0 < length <= 4096
+    reader = TextReader(prior, BitModel)
+    for prefix in schema["url_prefixes"]:
+        reader.warm(prefix)
+    reader.reset()
+    raw = bytes(reader.symbol(dec) for _ in range(length))
+    assert reader.copied > 0
+    check_flush(dec)
+    fields, = decode_canonical_cbor(raw)
+    patient.update(fields)
+    bundle["entry"] = [{"fullUrl": "resource:0", "resource": patient}]
+    return {"bundle": bundle}
+
+
 def check_card(card, store, base):
     wire = bytes.fromhex(card["wire_hex"])
     h, dec = frame(wire, base)
@@ -485,7 +501,7 @@ def check_card(card, store, base):
     # members or extra entry members. Only the specialty view strips fullUrls.
     doc = json.loads(card["input_json"], parse_float=str)
     resources = [e["resource"] for e in doc["bundle"].get("entry", [])]
-    if resources:
+    if len(resources) > 1:
         assert resources[1]["valueQuantity"]["value"] == "36.800"
     assert [dec.dec_bit(p) for p in (16000, 56000, 63000, 60000)] == [1, 0, 0, 0]
     hits = misses = 0
@@ -494,7 +510,7 @@ def check_card(card, store, base):
             assert dec.dec_bit(32768) == 1 and dec.dec_bit(32768) == 0
         else:
             assert dec.dec_bit(32768) == 0
-        assert dec.dec_bit(48000) == 0 and dec.dec_bit(56000) == 0
+        assert dec.dec_bit(48000) == 0
         assert dec.dec_bit(32768) == 0  # no stripped positions
         predictions = {}
         for rule in store[view][1]["predictions"]:
@@ -512,6 +528,9 @@ def check_card(card, store, base):
         return
     assert dec.dec_bit(16000) == 1  # Bundle root
     assert dec.dec_bit(4096) == 1  # header uses schema
+    if len(resources) == 1:
+        assert patient_bundle(dec, store[manifest["schema"]][1], store[manifest["text_model"]][1]) == doc
+        return
     if misses:
         assert resources[1]["extension"][0]["valueDecimal"] == "0.0100"
         assert resources[1]["code"]["coding"][0]["code"] == "TEMP"
@@ -600,8 +619,8 @@ def main():
 
     store = {h: verify_mkv1_object(h, bytes.fromhex(raw)) for h, raw in data["objects"].items()}
     base = data["a0_manifest"]
-    assert len(data["cards"]) == 5 and len(data["invalid_cards"]) == 9
-    assert [c["expected_manifest"] for c in data["cards"]] == [base] + [data["child_manifest"]] * 4
+    assert len(data["cards"]) == 6 and len(data["invalid_cards"]) == 9
+    assert [c["expected_manifest"] for c in data["cards"]] == [base, data["child_manifest"], data["child_manifest"], base] + [data["child_manifest"]] * 2
     for card in data["cards"]:
         check_card(card, store, base)
     for card in data["invalid_cards"]:
@@ -617,7 +636,7 @@ def main():
         assert h == actual
     print(
         f"Verified CBOR, range and prediction streams, {len(store)} objects, "
-        "2 complete tiny Bundles, 3 miniature prefixes, 2 published headers and 9 rejected inputs."
+        "3 complete Bundles including Patient, 3 miniature prefixes, 2 published headers and 9 rejected inputs."
     )
     if args.wasm:
         wasm_replay(data, args.root.resolve())

@@ -478,12 +478,14 @@ fn emit_golden_vectors(
     cold.set_a0_baseline(h_base_m);
     let tiny_hit = json!({"bundle":{"resourceType":"Bundle","type":"collection"}});
     let tiny_escape = json!({"bundle":{"resourceType":"Bundle","type":"searchset"}});
+    let patient = parse_json_exact(r#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","gender":"other","name":[{"text":"The sample patient — Zoë"}],"extension":[{"url":"https://example.org/the-measurement/initial","valueDecimal":0.0100},{"url":"https://example.org/the-measurement/repeated","valueDecimal":1.2300}]}}]}}"#).unwrap();
     let mut cards = Vec::new();
     let mut wires = Vec::new();
     for (name, doc, manifest, hits, misses) in [
         ("base", &sample_bundle, None, 0, 0),
         ("predicted", &sample_bundle, Some(h_child_m), 3, 0),
         ("escape", &varied, Some(h_child_m), 2, 1),
+        ("patient", &patient, None, 0, 0),
         ("tiny-hit", &tiny_hit, Some(h_child_m), 1, 0),
         ("tiny-escape", &tiny_escape, Some(h_child_m), 0, 1),
     ] {
@@ -585,7 +587,7 @@ These examples accompany the [wire specification](SPEC.md). The JSON block conta
 4. Reject every payload in `invalid_cards` under this store. The missing manifest case exercises offline resolution.
 5. Compare the production references with a separate decoder using the named published manifests.
 
-The Python verifier independently checks the primitive streams, object graph, headers, initial card decisions, expected prediction counts and malformed vectors. The Python implementation also reconstructs both tiny Bundles through the final flush byte. The Rust generator checks all cards. The optional WASM replay checks both directions against the published bytes.
+The Python verifier independently checks the primitive streams, object graph, headers, initial card decisions, expected prediction counts and malformed vectors. Python reconstructs both tiny Bundles and the single-Patient Bundle, including open-world extensions and exact decimals, through the final flush byte. The Rust generator checks all cards. The optional WASM replay checks both directions against the published bytes.
 
 ## Reproduction
 
