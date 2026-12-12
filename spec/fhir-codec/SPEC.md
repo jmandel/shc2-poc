@@ -928,7 +928,7 @@ For a cumulative count C, frequency F and total T, take `step = floor(range/T)`.
 
 ### 5.4 Adaptive text byte model
 
-The alphabet consists of bytes 0 through 255 and EOS = 256. Context holds the last five symbols, most recent first. Reset all five to EOS at the beginning of each warmup call, each text string and the raw byte array. Retain learned counts throughout the card. For warmup, update every order for each byte with the step specified in §4. LF and NUL update as EOS then reset context. No extra EOS is appended to an unterminated warmup chunk. Strings include a coded EOS and must decode as UTF-8. The counted raw array has no terminator. The exact history, exclusion, escape and update procedures are in [§3.8](#adaptive-text-decoding).
+The alphabet consists of bytes 0 through 255 and EOS = 256. Context holds the last five symbols, most recent first. Reset all five to EOS at the beginning of each warmup call, each text string and the raw byte array. Retain learned counts throughout the card. For warmup, update every order for each byte with the step specified in §4. LF and NUL update as EOS then reset context. No extra EOS is appended to an unterminated warmup chunk. Strings include a coded EOS and must decode as UTF-8. The counted raw array has no terminator. Reject EOS inside it. Stop on any read past the range stream, including while decoding a literal. The exact history, exclusion, escape and update procedures are in [§3.8](#adaptive-text-decoding).
 
 
 ---

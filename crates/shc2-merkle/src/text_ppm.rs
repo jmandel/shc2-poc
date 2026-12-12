@@ -362,6 +362,7 @@ impl TextPpm {
             let mut out = Vec::with_capacity(24);
             loop {
                 let sym = self.code_sym(w, sm, 0);
+                w.check_input()?;
                 if sym == EOS {
                     break;
                 }
@@ -376,7 +377,7 @@ impl TextPpm {
     }
 
     /// Symmetrically encode or decode a raw byte slice of known length `len` (no EOS needed).
-    pub fn code_bytes(&mut self, w: &mut Wire<'_, '_>, sm: Option<&StaticTextModel>, buf: &mut Vec<u8>, len: usize) {
+    pub fn code_bytes(&mut self, w: &mut Wire<'_, '_>, sm: Option<&StaticTextModel>, buf: &mut Vec<u8>, len: usize) -> Result<()> {
         self.reset_ctx();
         if !w.is_enc() {
             buf.clear();
@@ -386,9 +387,14 @@ impl TextPpm {
             let sym_in = if w.is_enc() { buf[i] as u16 } else { 0 };
             let sym = self.code_sym(w, sm, sym_in);
             if !w.is_enc() {
+                w.check_input()?;
+                if sym == EOS {
+                    return Err(Error::Format("unexpected EOS in raw pool".into()));
+                }
                 buf.push(sym as u8);
             }
         }
+        Ok(())
     }
 
     #[inline]
@@ -755,6 +761,25 @@ fn code_dist(
 mod tests {
     use super::*;
     use crate::range::{RangeDecoder, RangeEncoder};
+
+    #[test]
+    fn reject_eos_in_counted_bytes_and_stop_on_truncation() {
+        let mut enc = RangeEncoder::new();
+        TextPpm::new().code_str(&mut Wire::Enc(&mut enc), None, &mut String::new()).unwrap();
+        let data = enc.finish();
+        let mut dec = RangeDecoder::new(&data).unwrap();
+        let mut raw = Vec::new();
+        assert!(TextPpm::new().code_bytes(&mut Wire::Dec(&mut dec), None, &mut raw, 1).is_err());
+        assert!(raw.is_empty());
+
+        let mut enc = RangeEncoder::new();
+        let mut bytes: Vec<u8> = (0..=255).collect();
+        TextPpm::new().code_bytes(&mut Wire::Enc(&mut enc), None, &mut bytes, 256).unwrap();
+        let data = enc.finish();
+        let mut dec = RangeDecoder::new(&data[..5]).unwrap();
+        assert!(TextPpm::new().code_bytes(&mut Wire::Dec(&mut dec), None, &mut raw, 256).is_err());
+        assert!(dec.overran() && raw.len() < 256);
+    }
 
     fn roundtrip_strings(warmup: &[&str], strs: &[&str], sm: Option<&StaticTextModel>) -> Vec<u8> {
         let mut enc = RangeEncoder::new();

@@ -291,6 +291,7 @@ fn decode_stream(cached: &CachedManifest, stream: &[u8]) -> Result<(Value, Value
     let view = {
         let mut w = Wire::Dec(&mut dec);
         let view = code_pass1(&mut st, &mut w, cached, None)?;
+        w.check_input()?;
         code_pass2(&mut st, &mut w, cached, card_text_budget(stream.len()))?;
         view
     };
@@ -417,7 +418,7 @@ fn code_pass2(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest,
         } else { Vec::new() };
         let mut rim = IntModel::new();
         let rlen = { let n_ = w.u64(&mut rim, raw_cbor.len() as u64, 0); st.count(n_) };
-        w.trace("", "raw", |w| ppm.code_bytes(w, sm, &mut raw_cbor, rlen));
+        w.trace("", "raw", |w| ppm.code_bytes(w, sm, &mut raw_cbor, rlen))?;
         if !w.is_enc() {
             let CborVal::Array(a) = decode_cbor(&raw_cbor)? else { return Err(Error::Format("sRaw must be array".into())); };
             st.raw_items = a.iter().map(cbor_to_json).collect::<Result<Vec<_>>>()?;

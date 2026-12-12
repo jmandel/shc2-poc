@@ -162,6 +162,15 @@ impl<'a, 'b> Wire<'a, 'b> {
         f(self)
     }
 
+    /// A truncated stream can otherwise keep predicting from zero padding.
+    #[inline]
+    pub(crate) fn check_input(&self) -> Result<()> {
+        if matches!(self, Wire::Dec(d) if d.overran()) {
+            return Err(Error::Format("truncated range stream".into()));
+        }
+        Ok(())
+    }
+
     #[inline(always)]
     pub fn is_enc(&self) -> bool {
         #[cfg(feature = "encode")]
