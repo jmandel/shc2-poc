@@ -40,6 +40,14 @@ const repo = join(import.meta.dir, "../..");
 export function docList(): Doc[] {
   const docs: Doc[] = [
     {
+      src: "spec/conformance.md",
+      out: "spec/conformance/",
+      label: "Which rules apply?",
+      group: "spec",
+      standing: "Guide",
+      line: "Trace rules, reader choices and failure cases to tests.",
+    },
+    {
       src: "spec/vectors/README.md",
       out: "spec/protocol-vectors/",
       label: "Read a 55-byte card",

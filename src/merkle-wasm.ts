@@ -584,14 +584,13 @@ export function getMerkleDecoder(opts?: MerkleWasmLoadOptions): Promise<MerkleWa
   if (opts?.wasmBytes || opts?.module) {
     return MerkleWasmDecoder.create(opts);
   }
-  if (decoderSingleton && opts?.sha256 && opts.sha256 !== decoderPin)
-    return Promise.reject(Error("Cached engine digest changed. Reset the engine before switching releases."));
-  if (!decoderSingleton) {
+  if (!decoderSingleton || opts?.sha256 !== decoderPin) {
     decoderPin = opts?.sha256;
-    decoderSingleton = MerkleWasmDecoder.create(opts).catch((err) => {
-      decoderSingleton = null;
+    const pending = MerkleWasmDecoder.create(opts).catch((err) => {
+      if (decoderSingleton === pending) decoderSingleton = null;
       throw err;
     });
+    decoderSingleton = pending;
   }
   return decoderSingleton;
 }
@@ -604,14 +603,13 @@ export function getMerkleEncoder(opts?: MerkleWasmLoadOptions): Promise<MerkleWa
   if (opts?.wasmBytes || opts?.module) {
     return MerkleWasmEncoder.create(opts);
   }
-  if (encoderSingleton && opts?.sha256 && opts.sha256 !== encoderPin)
-    return Promise.reject(Error("Cached engine digest changed. Reset the engine before switching releases."));
-  if (!encoderSingleton) {
+  if (!encoderSingleton || opts?.sha256 !== encoderPin) {
     encoderPin = opts?.sha256;
-    encoderSingleton = MerkleWasmEncoder.create(opts).catch((err) => {
-      encoderSingleton = null;
+    const pending = MerkleWasmEncoder.create(opts).catch((err) => {
+      if (encoderSingleton === pending) encoderSingleton = null;
       throw err;
     });
+    encoderSingleton = pending;
   }
   return encoderSingleton;
 }

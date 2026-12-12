@@ -31,7 +31,7 @@ export { ML_DSA_65_SIG_BYTES };
 
 /** Pinned SHA-256 (lowercase hex) of `verify/ml-dsa-65-demo-signer.wasm`. */
 export const ML_DSA_65_DEMO_SIGNER_WASM_SHA256 =
-  "2461fdfa7466422255c6dfa101c26dd0c608ee4e6ed80f79cb22e23e5c935bee";
+  "69431c6118233833f47c074527b352c29824a0dda556249ce46bba3ed9d9840c";
 
 export interface DemoSignerModuleOptions {
   /** Override the pinned SHA-256 hex digest (defaults to ML_DSA_65_DEMO_SIGNER_WASM_SHA256). */

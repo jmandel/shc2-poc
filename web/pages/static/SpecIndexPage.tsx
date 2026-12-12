@@ -189,6 +189,7 @@ export function renderSpecIndexHtml({
 
         <section id="verification">
           <h2>Executable verification &amp; design notes</h2>
+          <p><a href="conformance/">Trace each requirement to its tests</a> and see where independent coverage ends.</p>
           <dl className="facts">
             <div>
               <dt>

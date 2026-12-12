@@ -53,7 +53,7 @@ jobs:
       - name: Check docs, registry pins and vectors
         run: bun run docs:check
       - name: Check WASM determinism metadata, lockfiles, and asset manifest
-        run: bun run determinism:check --skip-rebuild
+        run: bun run determinism:check --skip-rebuild --strict-shipped
 
   wasm-determinism:
     runs-on: ubuntu-latest

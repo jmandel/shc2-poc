@@ -233,8 +233,8 @@ When a runtime lacks native WebCrypto `ML-DSA-65` support, hosts fall back trans
 
 | Property | Value |
 |---|---|
-| Module path | `verify/ml-dsa-65.wasm` (`13,119` bytes) |
-| Pinned SHA-256 (`ML_DSA_65_WASM_SHA256`) | `24decb431a363f88264573f8862ce4589baa765a815bea32c9bbf54e06b60914` |
+| Module path | `verify/ml-dsa-65.wasm` (`13,055` bytes) |
+| Pinned SHA-256 (`ML_DSA_65_WASM_SHA256`) | `0696ca798cf801209e4555e1402e6bff37b7d1a9ddbf5a9c72d6c1f850c6493e` |
 | Imports / Start section / SIMD / Threads | `0` (passes `auditWasm(..., { mode: "verifier" })`; `ml-dsa-65.wasm` is also integer-only) |
 | Declared linear memory maximum | `128` pages (`8 MiB`; no protocol ceiling — hosts may optionally enforce a finite `maxMemoryPages` host policy such as `256` pages = `16 MiB`) |
 

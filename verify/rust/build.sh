@@ -4,5 +4,5 @@ set -euo pipefail
 cd "$(dirname "$0")"
 exec ../../tools/build-wasm.sh \
   --opt-level -Oz \
-  --target-dir "${CARGO_TARGET_DIR:-/tmp/shc2-verify-target}" \
+  --target-dir "${CARGO_TARGET_DIR:-$PWD/../../.scratch/verify-target}" \
   --out shc2_verify_ml_dsa_65.wasm:../ml-dsa-65.wasm

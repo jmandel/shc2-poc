@@ -18,7 +18,7 @@ describe("web/components/SiteLayout.tsx", () => {
       ),
     });
     expect(html).toContain("<!doctype html>");
-    expect(html).toContain('<main id="main" class="docpage">');
+    expect(html).toContain('<main id="main" tabindex="-1" class="docpage">');
     expect(html).toContain("Hello SHC2");
     expect(html).toContain('aria-current="page"');
     expect(html).not.toContain("<!--site-");

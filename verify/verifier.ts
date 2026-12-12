@@ -17,7 +17,7 @@ export const ML_DSA_65_SIG_BYTES = 3309;
 
 /** Pinned SHA-256 (lowercase hex) of `verify/ml-dsa-65.wasm`. */
 export const ML_DSA_65_WASM_SHA256 =
-  "24decb431a363f88264573f8862ce4589baa765a815bea32c9bbf54e06b60914";
+  "0696ca798cf801209e4555e1402e6bff37b7d1a9ddbf5a9c72d6c1f850c6493e";
 
 /** Maximum linear memory pages allowed for VERIFY-ABI v0.1 WASM verifiers (256 pages = 16 MiB). */
 export const VERIFIER_MAX_MEMORY_PAGES = 256;
