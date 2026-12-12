@@ -167,6 +167,42 @@ function urlTypeIdTail(u: string): string | null {
   return null;
 }
 
+interface EntryNames { fullUrl: string | null; typeId: string | null; versionId: string | null }
+
+/** The names a reference may use for an entry (matches Rust `EntryNames`). */
+function entryNames(entry: any): EntryNames {
+  const res = isPlainObject(entry) && isPlainObject(entry.resource) ? entry.resource : null;
+  const rt = res && typeof res.resourceType === "string" && res.resourceType ? res.resourceType : null;
+  const id = res && typeof res.id === "string" && res.id ? res.id : null;
+  const meta = res && isPlainObject(res.meta) ? res.meta : null;
+  return {
+    fullUrl: isPlainObject(entry) && typeof entry.fullUrl === "string" && entry.fullUrl ? entry.fullUrl : null,
+    typeId: rt && id ? `${rt}/${id}` : null,
+    versionId: meta && typeof meta.versionId === "string" ? meta.versionId : null,
+  };
+}
+
+function exactNames(n: EntryNames): string[] {
+  const out: string[] = [];
+  if (n.fullUrl) {
+    out.push(n.fullUrl);
+    const t = urlTypeIdTail(n.fullUrl);
+    if (t) out.push(t);
+  }
+  if (n.typeId) out.push(n.typeId);
+  return out;
+}
+
+/** `X/_history/V` -> [X, V]; anything else -> [itself, null] (matches Rust `split_history`). */
+function splitHistory(r: string): [string, string | null] {
+  const i = r.lastIndexOf("/_history/");
+  if (i > 0) {
+    const v = r.slice(i + "/_history/".length);
+    if (v.length > 0 && !v.includes("/")) return [r.slice(0, i), v];
+  }
+  return [r, null];
+}
+
 function isEmptyObject(val: unknown): boolean {
   return isPlainObject(val) && Object.keys(val).length === 0;
 }
@@ -251,34 +287,31 @@ function applyPrepareInPlace(bundle: any, policy: ResolvedPreparePolicy): Intern
   const entries = Array.isArray(bundle.entry) ? bundle.entry : null;
   if (!entries) return counts;
 
-  // Pass 1: Build internal reference map (`fullUrl`, `Type/id`, and URL `Type/id` tail -> `resource:i`)
+  // Entry identity after prepare(): an entry without `fullUrl` *is* `resource:{i}` (its position).
+  // Every rewritten reference names its target that way; an entry that some reference names in a
+  // form that cannot be rewritten keeps its `fullUrl` and `id`, so no reference dangles or changes.
+  const names = entries.map(entryNames);
+  const protectedEntries = new Set<number>();
   const refMap = new Map<string, string>();
-  const rewrittenFullUrls: boolean[] = new Array(entries.length).fill(false);
-
   if (policy.refs === "resourceIndex") {
-    for (let i = 0; i < entries.length; i++) {
-      const entry = entries[i];
-      if (!isPlainObject(entry)) continue;
-      const target = `resource:${i}`;
-      const res = isPlainObject(entry.resource) ? entry.resource : null;
-      const rt = res && typeof res.resourceType === "string" ? res.resourceType : "";
-      const id = res && typeof res.id === "string" ? res.id : "";
-
-      const fu = typeof entry.fullUrl === "string" ? entry.fullUrl : "";
-      if (fu.length > 0) {
-        if (!refMap.has(fu)) refMap.set(fu, target);
-        rewrittenFullUrls[i] = true;
-        const tail = urlTypeIdTail(fu);
-        if (tail && !refMap.has(tail)) refMap.set(tail, target);
-      }
-      if (rt.length > 0 && id.length > 0) {
-        const rel = `${rt}/${id}`;
-        if (!refMap.has(rel)) refMap.set(rel, target);
-      }
+    const allRefs = new Set<string>();
+    for (const entry of entries) if (isPlainObject(entry) && entry.resource !== undefined) collectRefStrings(entry.resource, allRefs);
+    const nameOwner = new Map<string, number>();
+    names.forEach((n, i) => { for (const k of exactNames(n)) if (!nameOwner.has(k)) nameOwner.set(k, i); });
+    const pinned = new Map<string, number>();
+    for (const r of [...allRefs].sort()) {
+      if (r.startsWith("#") || nameOwner.has(r)) continue;
+      const [base, ver] = splitHistory(r);
+      let owner = nameOwner.get(base);
+      if (owner === undefined) { const t = urlTypeIdTail(base); if (t) owner = nameOwner.get(t); }
+      if (owner === undefined) continue;
+      if (ver !== null && ver === names[owner]!.versionId) pinned.set(r, owner);
+      else protectedEntries.add(owner);
     }
+    for (const [k, i] of [...nameOwner, ...pinned]) if (!protectedEntries.has(i)) refMap.set(k, `resource:${i}`);
   }
 
-  // Pass 2: Rewrite internal Reference.reference values across all entry resources & drop rewritten fullUrls
+  // Pass 2: Rewrite internal Reference.reference values & drop the fullUrl of unprotected entries
   if (policy.refs === "resourceIndex" && refMap.size > 0) {
     for (let i = 0; i < entries.length; i++) {
       const entry = entries[i];
@@ -287,24 +320,26 @@ function applyPrepareInPlace(bundle: any, policy: ResolvedPreparePolicy): Intern
       }
     }
     for (let i = 0; i < entries.length; i++) {
-      if (rewrittenFullUrls[i]) {
-        const entry = entries[i];
-        if (isPlainObject(entry) && Object.prototype.hasOwnProperty.call(entry, "fullUrl")) {
-          delete entry.fullUrl;
-          counts.droppedFullUrls++;
-        }
+      if (protectedEntries.has(i) || names[i]!.fullUrl === null) continue;
+      const entry = entries[i];
+      if (isPlainObject(entry) && Object.prototype.hasOwnProperty.call(entry, "fullUrl")) {
+        delete entry.fullUrl;
+        counts.droppedFullUrls++;
       }
     }
   }
 
-  // When `refs === "preserve"` and `stripIds === true`, protect any `Type/id` still referenced internally.
+  // Every reference string left after rewriting: an `id` any of them still names is kept.
   const protectedRefs = new Set<string>();
-  if (policy.stripIds && policy.refs === "preserve") {
-    for (let i = 0; i < entries.length; i++) {
-      const entry = entries[i];
-      if (isPlainObject(entry) && entry.resource !== undefined) {
-        collectRefStrings(entry.resource, protectedRefs);
-      }
+  if (policy.stripIds) {
+    const left = new Set<string>();
+    for (const entry of entries) if (isPlainObject(entry) && entry.resource !== undefined) collectRefStrings(entry.resource, left);
+    for (const r of left) {
+      if (r.startsWith("resource:") || r.startsWith("#")) continue;
+      const base = splitHistory(r)[0];
+      protectedRefs.add(base);
+      const t = urlTypeIdTail(base);
+      if (t) protectedRefs.add(t);
     }
   }
 
@@ -319,7 +354,7 @@ function applyPrepareInPlace(bundle: any, policy: ResolvedPreparePolicy): Intern
     const id = typeof res.id === "string" ? res.id : "";
     if (id.length > 0) {
       const rel = `${rt}/${id}`;
-      if (policy.stripIds && !keepSet.has(rt) && !protectedRefs.has(rel)) {
+      if (policy.stripIds && !keepSet.has(rt) && !protectedRefs.has(rel) && !protectedEntries.has(i)) {
         delete res.id;
         counts.strippedIds++;
       } else {
