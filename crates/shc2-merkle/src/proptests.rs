@@ -551,9 +551,9 @@ fn explain_card_file() {
     let mut best = (usize::MAX, 0, 2u8);
     for pnum in 0..=n {
         for rules in [2u8, 1, 0] {
-            let r = eng.encode_card_once_with(&doc, Some(mh), &cfg, pnum, rules).map(|c| c.0.len());
+            let r = eng.encode_card_once_with(&doc, Some(mh), &cfg, pnum, rules).map(|c| (c.0.len(), c.1.arith_bytes, c.1.text_bytes, c.1.raw_bytes));
             eprintln!("profile {pnum} rules {rules}: {r:?}");
-            if let Ok(l) = r { if l < best.0 { best = (l, pnum, rules); } }
+            if let Ok(l) = r { if l.0 < best.0 { best = (l.0, pnum, rules); } }
         }
     }
     if let Ok(f) = std::env::var("SHC2_EXPLAIN_P") { best.1 = f.parse().unwrap(); }
