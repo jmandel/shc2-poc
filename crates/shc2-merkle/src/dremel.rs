@@ -267,7 +267,7 @@ impl<'a> State<'a> {
                                 residual = self.table_resid_seen.remove(p.min(self.table_resid_seen.len() - 1));
                             } else {
                                 self.in_table_residual = true;
-                                let r = self.code_typed_patch(w, &mut residual, Some(tname));
+                                let r = w.trace("", "patch", |w| self.code_typed_patch(w, &mut residual, Some(tname)));
                                 self.in_table_residual = false;
                                 r?;
                                 if self.table_resid_seen.len() >= 16 { self.table_resid_seen.pop(); }
@@ -284,7 +284,7 @@ impl<'a> State<'a> {
                     }
                 }
             }
-            if tname == "Coding" && self.try_code_coding(w, &mut objs[0])? {
+            if tname == "Coding" && w.trace("", "vocabulary", |w| self.try_code_coding(w, &mut objs[0]))? {
                 return Ok(());
             }
         }
@@ -515,7 +515,7 @@ impl<'a> State<'a> {
             };
             let mut hit = vec![false; pres_is.len()];
             if !pred_here.is_empty() {
-                self.code_predictions(w, &pred_here, objs, &pres_is, &mut ctis, &mut vals, &mut hit, &marks, entry_row)?;
+                w.trace(&path, "prediction", |w| self.code_predictions(w, &pred_here, objs, &pres_is, &mut ctis, &mut vals, &mut hit, &marks, entry_row))?;
                 if self.corrupt { return Ok(()); }
             }
             let any_hit = hit.iter().any(|&h| h);
@@ -708,7 +708,8 @@ impl<'a> State<'a> {
             let sym_in = { let _ = marks; 0 };
             let key = (pred[0].1, k, if k > 1 { previous } else { 0 });
             let model = self.pred_models.entry(key).or_insert_with(|| crate::predict::PredictionModel::new(k));
-            let sym = model.code(w, sym_in, #[cfg(feature = "encode")] &mut self.stats);
+            let kind = if sym_in == 0 { "prediction escape" } else { "prediction hit" };
+            let sym = w.trace("", kind, |w| model.code(w, sym_in, #[cfg(feature = "encode")] &mut self.stats));
             previous = sym;
             if sym == 0 { continue; }
             let (ti, v) = candidates.swap_remove(sym - 1);
@@ -750,7 +751,8 @@ impl<'a> State<'a> {
         let saved = self.cur_key.clone();
         let first = pres_is.first().and_then(|&i| keys.get(i)).cloned().flatten();
         self.cur_key = first.filter(|k| pres_is.iter().all(|&i| keys.get(i).and_then(Option::as_deref) == Some(k.as_str())));
-        let r = self.code_elem_column_inner(w, tname, elem, path, objs, pres_is, all_p, ctis, vals, cohort_key, cal_days, keys);
+        let kind = if path.ends_with(".reference") { "reference" } else { "member" };
+        let r = w.trace(path, kind, |w| self.code_elem_column_inner(w, tname, elem, path, objs, pres_is, all_p, ctis, vals, cohort_key, cal_days, keys));
         self.cur_key = saved;
         r
     }
@@ -843,7 +845,7 @@ impl<'a> State<'a> {
             } else if let Some(tn) = utype {
                 let pk = self.resolved.schema.prim_kind(tn);
                 if pk.is_date_like() && np >= 4 {
-                    if let Some(days) = self.try_code_cal_col(w, vals, tname, cohort_key) {
+                    if let Some(days) = w.trace("", "timestamp", |w| self.try_code_cal_col(w, vals, tname, cohort_key)) {
                         if all_p && days.len() == m {
                             *cal_days = Some(days);
                         }
@@ -864,7 +866,7 @@ impl<'a> State<'a> {
                         if w.is_enc() { vals.iter().map(exact_i64).collect::<Option<Vec<_>>>().filter(|v| series_safe(v)) } else { None };
                     if w.bit(ints_in.is_some(), 4096) {
                         let mut ints = ints_in.unwrap_or_default();
-                        code_int_series(w, &mut self.im, &mut ints, np, &[], &[]);
+                        w.trace("", "integer residuals", |w| code_int_series(w, &mut self.im, &mut ints, np, &[], &[]));
                         for (v, &iv) in vals.iter_mut().zip(&ints) {
                             *v = Value::Number(iv.into());
                         }
@@ -1654,7 +1656,7 @@ impl<'a> State<'a> {
                     *val = fmt_dec(m, s);
                 }
                 pk if pk.is_date_like() => {
-                    self.code_single_date(w, val);
+                    w.trace("", "timestamp", |w| self.code_single_date(w, val));
                 }
                 pk if pk.is_uri_like() => {
                     let mut s = match std::mem::take(val) { Value::String(s) => s, _ => String::new() };
@@ -1688,7 +1690,7 @@ impl<'a> State<'a> {
                             return Ok(());
                         }
                     }
-                    if path == "SampledData.data" && self.try_code_sampled_data(w, &mut s) {
+                    if path == "SampledData.data" && w.trace("", "waveform", |w| self.try_code_sampled_data(w, &mut s)) {
                         *val = Value::String(s);
                         return Ok(());
                     }

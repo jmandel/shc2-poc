@@ -55,7 +55,7 @@ pub const CARD_TEXT_BASE: usize = 1 << 16;
 /// `2^16 + 256 * stream_len` (no real text compresses 256:1 under the PPM coder).
 pub fn card_text_budget(stream_len: usize) -> usize { CARD_TEXT_BASE.saturating_add(stream_len.saturating_mul(256)) }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CardBreakdown {
     pub header_bytes: usize,
@@ -68,6 +68,8 @@ pub struct CardBreakdown {
     /// Ideal model costs, already included in the arithmetic stream.
     pub prediction_bits: f64,
     pub escape_bits: f64,
+    #[cfg(feature = "encode")]
+    pub costs: Vec<crate::cost::Cost>,
 }
 
 const BASE_FRAME: u8 = 0x04;
@@ -250,6 +252,7 @@ fn encode_stream(cached: &CachedManifest, doc: &Value) -> Result<(Vec<u8>, CardB
     let _aliases = crate::path::AliasScope::new(cached.aliases.clone());
     let mut st = State::new(cached);
     let mut enc = RangeEncoder::new();
+    enc.ledger = Some(Box::new(crate::cost::Ledger::new()));
     let view = {
         let mut w = Wire::Enc(&mut enc);
         let view = code_pass1(&mut st, &mut w, cached, Some(doc))?;
@@ -266,6 +269,7 @@ fn encode_stream(cached: &CachedManifest, doc: &Value) -> Result<(Vec<u8>, CardB
     let before = if cfg!(test) { pass1_view_value(&view) } else { Value::Null };
     let filled = resolve_slots(view, &st, cached)?;
     let after = if cfg!(test) { reconstruct(filled, cached) } else { Value::Null };
+    st.stats.costs = enc.ledger.take().unwrap().finish(enc.byte_len() + 4);
     let stream = enc.finish();
     // The decoder accepts at most `card_text_budget(stream length)` bytes of literal text.
     if st.text_pool.iter().map(String::len).sum::<usize>() > card_text_budget(stream.len()) {
@@ -359,7 +363,7 @@ fn code_pass1(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest,
             let strip_in: Option<ViewStripResult> = None;
             let mut s = strip_in.unwrap_or_default();
             inner = std::mem::take(&mut s.stripped_doc);
-            st.code_view_strip(w, &mut s, view)?;
+            w.trace("Bundle.entry", "structural view", |w| st.code_view_strip(w, &mut s, view))?;
             Some(s)
         }
         None => None,
@@ -387,10 +391,19 @@ fn code_pass2(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest,
         ppm.warmup_lines(&st.pass1_warmup, 2);
     }
     st.text_pool.resize(st.text_pos, String::new());
+    #[cfg(feature = "encode")]
+    let paths = match &mut *w {
+        Wire::Enc(e) => e.ledger.as_mut().map(|l| std::mem::take(&mut l.slots)).unwrap_or_default(),
+        _ => Vec::new(),
+    };
     let mut text_left = text_cap;
     for i in 0..st.text_pool.len() {
         let mut s = std::mem::take(&mut st.text_pool[i]);
-        ppm.code_str_bounded(w, sm, &mut s, text_left.min(st.budget))?;
+        #[cfg(feature = "encode")]
+        let path = paths.get(i).map_or("", String::as_str);
+        #[cfg(not(feature = "encode"))]
+        let path = "";
+        w.trace(path, "literal text", |w| ppm.code_str_bounded(w, sm, &mut s, text_left.min(st.budget)))?;
         if s.len() > text_left { st.corrupt = true; }
         text_left = text_left.saturating_sub(s.len());
         st.count(s.len() as u64);
@@ -404,7 +417,7 @@ fn code_pass2(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest,
         } else { Vec::new() };
         let mut rim = IntModel::new();
         let rlen = { let n_ = w.u64(&mut rim, raw_cbor.len() as u64, 0); st.count(n_) };
-        ppm.code_bytes(w, sm, &mut raw_cbor, rlen);
+        w.trace("", "raw", |w| ppm.code_bytes(w, sm, &mut raw_cbor, rlen));
         if !w.is_enc() {
             let CborVal::Array(a) = decode_cbor(&raw_cbor)? else { return Err(Error::Format("sRaw must be array".into())); };
             st.raw_items = a.iter().map(cbor_to_json).collect::<Result<Vec<_>>>()?;
@@ -754,7 +767,7 @@ impl<'a> State<'a> {
         if !self.seen_texts.is_empty() {
             let rpos = if w.is_enc() { self.seen_texts.iter().position(|x| self.view_eq(x, s)) } else { None };
             if w.bm(&mut self.text_repeat_hit, rpos.is_some()) {
-                let p = code_mtf_idx(w, &mut self.text_mtf_m, rpos.unwrap_or(0), self.seen_texts.len());
+                let p = w.trace("", "repeated text", |w| code_mtf_idx(w, &mut self.text_mtf_m, rpos.unwrap_or(0), self.seen_texts.len()));
                 let hit = self.seen_texts.remove(p);
                 self.seen_texts.insert(0, hit.clone());
                 *s = hit;
@@ -764,7 +777,7 @@ impl<'a> State<'a> {
         if !self.seen_vocab_displays.is_empty() {
             let vpos = if w.is_enc() { self.seen_vocab_displays.iter().position(|x| x == s) } else { None };
             if w.bm(&mut self.vocab_disp_hit, vpos.is_some()) {
-                let p = code_mtf_idx(w, &mut self.vocab_disp_mtf_m, vpos.unwrap_or(0), self.seen_vocab_displays.len());
+                let p = w.trace("", "repeated display", |w| code_mtf_idx(w, &mut self.vocab_disp_mtf_m, vpos.unwrap_or(0), self.seen_vocab_displays.len()));
                 let hit = self.seen_vocab_displays.remove(p);
                 self.seen_vocab_displays.insert(0, hit.clone());
                 *s = hit;
@@ -775,8 +788,12 @@ impl<'a> State<'a> {
         let uuid = if w.is_enc() { parse_uuid16(urn.unwrap_or(s)) } else { None };
         if w.bit(uuid.is_some(), 64000) {
             let prefixed = w.bit(urn.is_some(), 32768);
-            *s = format_uuid16(&self.code_uuid16(w, uuid.unwrap_or_default()), prefixed);
+            *s = format_uuid16(&w.trace("", "UUID", |w| self.code_uuid16(w, uuid.unwrap_or_default())), prefixed);
         } else {
+            #[cfg(feature = "encode")]
+            if let Wire::Enc(e) = w {
+                if let Some(l) = &mut e.ledger { l.remember(); }
+            }
             if w.is_enc() { self.text_pool.push(std::mem::take(s)); }
             *s = text_slot(self.text_pos);
             self.text_pos += 1;
@@ -948,7 +965,7 @@ impl<'a> State<'a> {
         if w.bit(!strip.entry_perm.is_empty(), 56000) {
             let n = { let n_ = w.u64(&mut self.im, strip.entry_perm.len() as u64, 0); self.count(n_) };
             // The view's entry permutation (§3.6.3), coded as a permutation (§4.5).
-            code_permutation(w, &mut strip.entry_perm, n);
+            w.trace("Bundle.entry", "view permutation", |w| code_permutation(w, &mut strip.entry_perm, n));
         } else {
             strip.entry_perm.clear();
         }
@@ -1068,7 +1085,7 @@ impl<'a> State<'a> {
                     }
                 }
                 let lrt = ldef.selector.resource_type.as_deref();
-                if w.bit(!ld.common.is_null(), 56000) { self.code_typed_patch(w, &mut ld.common, lrt)?; } else { ld.common = Value::Null; }
+                if w.bit(!ld.common.is_null(), 56000) { w.trace("", "common patch", |w| self.code_typed_patch(w, &mut ld.common, lrt))?; } else { ld.common = Value::Null; }
                 self.code_idx_patches(w, &mut ld.patches, n_rows.max(1), lrt)?;
                 td.layers.push(ld);
             }
@@ -1315,7 +1332,7 @@ impl<'a> State<'a> {
                 if !self.charge_copy(&seen[di], 1) { return Ok(()); }
                 patches[i].1 = seen[di].clone();
             } else {
-                self.code_typed_patch(w, &mut patches[i].1, target_rt)?;
+                w.trace("", "patch", |w| self.code_typed_patch(w, &mut patches[i].1, target_rt))?;
                 seen.push(patches[i].1.clone());
             }
         }
@@ -1427,7 +1444,7 @@ impl<'a> State<'a> {
 
         // 1. fullUrls, in entry order (SPEC §4.5). An entry without one *is* `resource:{i}`: that
         //    is its identity for reference folding.
-        let full_urls = self.code_full_urls(w, &entries, n);
+        let full_urls = w.trace("Bundle.entry.fullUrl", "reference", |w| self.code_full_urls(w, &entries, n));
         self.bundle_refs = (0..n).map(|i| full_urls[i].clone().unwrap_or_else(|| format!("resource:{i}"))).collect();
         self.bundle_tails = self.bundle_refs.iter().map(|u| {
             if u.as_bytes().contains(&0x1F) { Some(format!("\x1F\x05{u}\x1F\x06")) } else { extract_http_tail(u) }
@@ -1640,7 +1657,7 @@ impl<'a> State<'a> {
         let identity = w.bm(&mut self.perm_id_m, perm_in.iter().enumerate().all(|(i, &p)| i == p));
         let perm = if identity { None } else {
             let mut p = perm_in;
-            code_permutation(w, &mut p, flat.len());
+            w.trace("Bundle.entry", "resource permutation", |w| code_permutation(w, &mut p, flat.len()));
             Some(p)
         };
         self.order_elision = Some(OrderElision { mode: order_mode, keys: flat.iter().map(|(g, s, _)| (*g, *s)).collect(), perm });
@@ -1758,7 +1775,7 @@ impl<'a> State<'a> {
         if !w.bit(mode_in != 0, 32768) { return None; }
         let sorted = w.bm(&mut self.date_sorted_m, perm_in.iter().enumerate().all(|(i, &p)| i == p));
         let perm = if sorted { None } else {
-            code_permutation(w, &mut perm_in, vals.len());
+            w.trace("", "calendar permutation", |w| code_permutation(w, &mut perm_in, vals.len()));
             Some(perm_in)
         };
         let use_ts = w.bit(mode_in == 2, 48000);
@@ -1876,7 +1893,7 @@ impl<'a> State<'a> {
         let np = vals.len();
         let sibs: Vec<&[i64]> = self.mcol_hist.iter().map(|x| x.1.as_slice()).collect();
         let specs = resolve_series_keys(&self.resolved.prior.series_predictors, &self.mcol_hist.iter().map(|x| x.0.as_deref()).collect::<Vec<_>>());
-        code_int_series(w, &mut self.im, &mut svec, np, &specs, &sibs);
+        w.trace("", "quantity residuals", |w| code_int_series(w, &mut self.im, &mut svec, np, &specs, &sibs));
         // Each value's scale: 0 = all the same (coded once), 1 = shortest form, 2 = shortest form
         // with at least one fraction digit, 3 = coded per value.
         let fmt_mode_in = if !w.is_enc() { 0 }
@@ -3214,6 +3231,11 @@ mod tests {
             {"fullUrl":"https://test.example/Observation/3","resource":{"resourceType":"Observation","id":"3","status":"final","valueString":"final"}}
         ]}"#).unwrap();
         let (card, stats) = eng.encode_card_with_breakdown(&doc, Some(mh)).unwrap();
+        let total: f64 = stats.costs.iter().map(|c| c.bits).sum();
+        assert!((total - 8.0 * (card.len() - stats.header_bytes) as f64).abs() < 1e-6);
+        for kind in ["literal text", "prediction hit", "prediction escape", "framing and rounding"] {
+            assert!(stats.costs.iter().any(|c| c.kind == kind && c.bits > 0.0), "{stats:?}");
+        }
         assert_eq!(stats.prediction_hits, 5, "{stats:?}");
         // Both 5.50 and a different choice type escape the 5.5 candidate.
         assert_eq!(stats.prediction_misses, 2);

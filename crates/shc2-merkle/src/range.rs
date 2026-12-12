@@ -9,14 +9,14 @@ const BOT: u32 = 1 << 16;
 
 #[cfg(feature = "encode")]
 #[derive(Clone, Debug)]
-pub struct RangeEncoder { low: u32, range: u32, out: Vec<u8> }
+pub struct RangeEncoder { low: u32, range: u32, out: Vec<u8>, pub(crate) ledger: Option<Box<crate::cost::Ledger>> }
 
 #[cfg(feature = "encode")]
 impl Default for RangeEncoder { fn default() -> Self { Self::new() } }
 
 #[cfg(feature = "encode")]
 impl RangeEncoder {
-    pub fn new() -> Self { Self { low: 0, range: u32::MAX, out: Vec::with_capacity(512) } }
+    pub fn new() -> Self { Self { low: 0, range: u32::MAX, out: Vec::with_capacity(512), ledger: None } }
 
     #[inline]
     fn renorm(&mut self) {
@@ -31,6 +31,10 @@ impl RangeEncoder {
 
     #[inline]
     pub fn enc_bit(&mut self, bit: bool, p0: u16) {
+        if let Some(l) = &mut self.ledger {
+            let p = f64::from(p0.max(1)) / 65536.0;
+            l.charge(if bit { 1.0 - p } else { p });
+        }
         let mid = ((self.range as u64 * (p0 as u32).clamp(1, 65535) as u64) >> 16) as u32;
         if !bit { self.range = mid; } else { self.low = self.low.wrapping_add(mid); self.range = self.range.wrapping_sub(mid); }
         self.renorm();
@@ -38,6 +42,7 @@ impl RangeEncoder {
 
     #[inline]
     pub fn enc_freq(&mut self, cum: u32, freq: u32, total: u32) {
+        if let Some(l) = &mut self.ledger { l.charge(f64::from(freq) / f64::from(total)); }
         let step = self.range / total;
         self.low = self.low.wrapping_add(step * cum);
         self.range = step * freq;
@@ -141,6 +146,22 @@ pub enum Wire<'a, 'b> {
 }
 
 impl<'a, 'b> Wire<'a, 'b> {
+    /// Encoding telemetry only. A decoder and local trial coders have no ledger.
+    #[inline]
+    pub(crate) fn trace<T>(&mut self, path: &str, kind: &'static str, f: impl FnOnce(&mut Self) -> T) -> T {
+        #[cfg(feature = "encode")]
+        if let Wire::Enc(e) = self {
+            if let Some(l) = &mut e.ledger {
+                let old = l.enter(path, kind);
+                let value = f(self);
+                if let Wire::Enc(e) = self { e.ledger.as_mut().unwrap().leave(old); }
+                return value;
+            }
+        }
+        let _ = (path, kind);
+        f(self)
+    }
+
     #[inline(always)]
     pub fn is_enc(&self) -> bool {
         #[cfg(feature = "encode")]

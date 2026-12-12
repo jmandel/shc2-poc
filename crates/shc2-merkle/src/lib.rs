@@ -1,6 +1,8 @@
 //! `shc2-merkle`: Clean, domain-agnostic Merkle-object FHIR compression engine (`merkle-v1`).
 
 pub mod cbor;
+#[cfg(feature = "encode")]
+pub mod cost;
 pub mod dremel;
 pub mod engine;
 pub mod json_text;
@@ -235,7 +237,7 @@ mod wasm_exports {
     #[cfg(feature = "encode")]
     #[no_mangle]
     pub extern "C" fn shc2_last_breakdown() -> i32 {
-        LAST_BREAKDOWN.with(|b| match *b.borrow() {
+        LAST_BREAKDOWN.with(|b| match b.borrow().as_ref() {
             Some(stats) => set_result(serde_json::to_vec(&stats).unwrap_or_default()),
             None => set_err(-1, "no successful encode"),
         })

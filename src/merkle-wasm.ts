@@ -116,6 +116,7 @@ export interface MerkleBreakdown {
   predictionMisses: number;
   predictionBits: number;
   escapeBits: number;
+  costs?: { path: string; kind: string; bits: number }[];
 }
 
 export interface EncodedMerkleCardResult {
