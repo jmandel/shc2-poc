@@ -160,8 +160,6 @@ export interface MerkleDomainBenchmark {
   qrVersionA4_1: number | null;
   qrVersionBespoke: number | null;
   qrVersionFgV3: number | null;
-  legacyWasmBytes: number | null;
-  legacyWasmBrotliBytes: number | null;
 }
 
 export interface PackCatalogSummary {
@@ -180,10 +178,6 @@ export interface PackCatalogSummary {
   decoderWasmBrotliBytes: number | null;
   encoderWasmBytes: number | null;
   encoderWasmBrotliBytes: number | null;
-  legacyTotalWasmBytes: number;
-  legacyTotalWasmBrotliBytes: number;
-  legacyMinWasmBytes: number;
-  legacyMaxWasmBytes: number;
 }
 
 export interface PackCatalog {
@@ -211,9 +205,6 @@ export interface MerkleV1SiteData {
     decoderWasmBrotliBytes: number | null;
     encoderWasmBytes: number | null;
     encoderWasmBrotliBytes: number | null;
-    legacyTotalWasmBytes: number;
-    legacyMinWasmBytes: number;
-    legacyMaxWasmBytes: number;
   };
   domains: MerkleDomainBenchmark[];
   openWorld?: {

@@ -1,38 +1,5 @@
 {
   "name": "ecg-strip",
-  "addressing": "hash-addressed",
-  "id": null,
-  "module": "codecs/ecg-strip/ecg-strip.wasm",
-  "sha256": "eb1368f464e95129344359e81591a6de5745d706cf8ae006574322d6745bdca1",
-  "wasmBytes": 2347321,
-  "brotliBytes": 1709599,
-  "exports": [
-    "memory",
-    "shc_alloc",
-    "shc_decode",
-    "shc_encode",
-    "shc_info"
-  ],
-  "declaredMaxMemoryPages": null,
-  "canonical": false,
   "fhirVersion": "4.0.1",
-  "bundleType": "collection",
-  "hasEncode": true,
-  "preserveOriginalIds": true,
-  "shcInfo": {
-    "abi": "0.2",
-    "name": "ecg-strip",
-    "version": "3.0.0",
-    "fhirVersion": "4.0.1",
-    "bundleType": "collection",
-    "canonical": false,
-    "preserveOriginalIds": true,
-    "profileHints": [
-      "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle",
-      "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation",
-      "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation"
-    ],
-    "hasEncode": true
-  },
-  "sampleCount": 9
+  "bundleType": "collection"
 }

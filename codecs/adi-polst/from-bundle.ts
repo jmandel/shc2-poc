@@ -61,7 +61,7 @@ import type {
   Shc2AdiPolstProxy,
   Shc2AdiPolstProxyTelecom,
   Shc2AdiPolstSignature,
-} from "./model.d.ts";
+} from "./types.ts";
 
 /** Canonical URL of the closed SHC2 ADI/POLST Bundle profile that enables strict zero-loss projection opt-in. */
 export const SHC2_ADI_POLST_BUNDLE_PROFILE =

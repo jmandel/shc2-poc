@@ -9,7 +9,7 @@
 
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import type { CgmCardContents } from "../model.d.ts";
+import type { CgmCardContents } from "../types.ts";
 import { buildCgmCardContents, extractReadings, inferPrecisionAndInterval } from "../test-helpers.ts";
 
 const SOURCE_URL =

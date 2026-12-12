@@ -2,9 +2,9 @@
 //   bun site/llms.ts                writes web/dist/llms.txt and web/dist/llms-full.txt
 //   import { buildLlms } from "./llms.ts"   used by site/build.ts
 //
-// Everything dynamic (WASM byte sizes, SHA-256 hashes, QR version budgets, live field/enum
-// summaries, sample measurements, and spec/doc links) is read directly from codecs/*/codec.json,
-// measurements/codecs.json, spec/*.md, and docs/*.md so llms.txt cannot drift.
+// Everything dynamic (WASM byte sizes, SHA-256 hashes, QR version budgets, sample measurements,
+// and spec/doc links) is read from registry.json, the Pack catalog, measurements/*.json,
+// spec/*.md, and docs/*.md so llms.txt cannot drift.
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -40,79 +40,6 @@ export interface PublishedCodec {
   moduleBySha256: string;
 }
 
-type SchemaNode = Record<string, any>;
-
-function enumValues(defs: Record<string, SchemaNode>, name: string): string {
-  const n = defs[name];
-  if (!n) return "";
-  const opts = (n.oneOf ?? n.anyOf ?? []) as SchemaNode[];
-  return opts
-    .filter((o) => o.const !== undefined)
-    .map((o) => `\`${o.const}\``)
-    .join(", ");
-}
-
-function buildFieldCheatSheet(schema: SchemaNode): string {
-  const props = (schema.properties ?? {}) as Record<string, SchemaNode>;
-  const defs = (schema.$defs ?? {}) as Record<string, SchemaNode>;
-  const firstSentence = (node?: SchemaNode) =>
-    String(node?.description ?? node?.title ?? "").split(/(?<=\.)\s/)[0] ?? "";
-
-  const lines: string[] = [];
-  lines.push("### Top-level card-contents envelope (`Shc2CycleLogCardContents`, at least one required)");
-  for (const k of ["bundle", "shlink"]) {
-    const n = props[k];
-    if (n) lines.push(`- \`${k}\`: ${firstSentence(n)}`);
-  }
-  lines.push("");
-
-  const bundleDef = defs.Shc2CycleLogBundle;
-  if (bundleDef?.properties) {
-    lines.push("### Closed Bundle (`Shc2CycleLogBundle`, `type: \"collection\"`)");
-    for (const k of ["resourceType", "id", "meta", "type", "timestamp", "entry"]) {
-      const n = bundleDef.properties[k];
-      if (n) lines.push(`- \`${k}\`: ${firstSentence(n)}`);
-    }
-    lines.push("");
-  }
-
-  const resourceDefs: [string, string][] = [
-    ["Shc2CycleLogPatient", "Patient (`1..1`)"],
-    ["Shc2CycleLogDevice", "Device (`0..1`)"],
-    ["Shc2CycleLogCondition", "Condition (`0..*`)"],
-    ["Shc2CycleLogProcedure", "Procedure (`0..512`)"],
-    ["Shc2CycleLogMedicationStatement", "MedicationStatement (`0..*`)"],
-    ["Shc2CycleLogObservation", "Observation (`0..*` daily facts, intervals, screening answers, custom series)"],
-  ];
-  lines.push("### Closed FHIR R4 entry resource profiles (`entry[].resource`)");
-  for (const [defName, label] of resourceDefs) {
-    const def = defs[defName];
-    if (!def) continue;
-    const fields = Object.keys(def.properties ?? {})
-      .map((f) => `\`${f}\``)
-      .join(", ");
-    lines.push(`- **${label}** (\`${defName}\`): ${firstSentence(def)}${fields ? ` Allowed keys: ${fields}.` : ""}`);
-  }
-  lines.push("");
-
-  lines.push("### Closed status enums, concepts & bounds");
-  const enums: [string, string][] = [
-    ["ConditionClinicalStatus", "Condition.clinicalStatus.coding[0].code"],
-    ["MedicationStatementStatus", "MedicationStatement.status"],
-  ];
-  for (const [defName, slot] of enums) {
-    const vals = enumValues(defs, defName);
-    if (vals) lines.push(`- **${defName}** (${slot}): ${vals}`);
-  }
-  lines.push(
-    `- **Built-in & escape concepts:** Built-in observations, symptoms, medications, conditions, procedures, intervals, and screening answers use canonical SNOMED CT, LOINC, and \`https://lab.smarthealth.cards/CodeSystem/cycle-log\` codings; non-built-in escape \`CodeableConcept\` entries preserve \`display\` and/or \`text\` (\`<= 512\` distinct labels) for offline readability.`,
-  );
-  lines.push(
-    `- **Span & bounds:** Up to \`10,000\` calendar days and \`20,000\` clinical facts per card; \`SUBSETTED\` cards carry \`Bundle.meta.tag\` \`http://terminology.hl7.org/CodeSystem/v3-ObservationValue#SUBSETTED\`.`,
-  );
-  return lines.join("\n");
-}
-
 const fmtBytes = (n: number) =>
   n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)} MB` : n >= 10_000 ? `${Math.round(n / 1000)} KB` : `${n.toLocaleString("en-US")} B`;
 
@@ -143,7 +70,7 @@ function buildHashAddressedSection(opts: {
     {
       name: "cycle-log",
       row: `| \`cycle-log\` | ${formatWasmSize(clOverlay)} (${clOverlay.toLocaleString("en-US")} B) | ${cycleLog.minCard.toLocaleString("en-US")}–${cycleLog.maxCard.toLocaleString("en-US")} B | \`${cycleLog.sha256}\` | ${SITE}codecs/cycle-log/ | ${cycleLog.sampleCount} samples (see below) |`,
-      bullet: `- **\`cycle-log\` (Menstrual Cycle & Health Log)** — Pure-data MKV1 overlay (${formatWasmSize(clOverlay)}, ${clOverlay.toLocaleString("en-US")} B) with calendar-grid priors & declarative views on unified \`shc2-merkle\`. Manifest: ${SITE}${cycleLog.moduleBySha256} · Hub: ${SITE}codecs/cycle-log/ · Format: ${SITE}codecs/cycle-log/format/ · Mapping: ${SITE}codecs/cycle-log/mapping/ · Model: ${SITE}codecs/cycle-log/model.d.ts.txt · Schema: ${SITE}codecs/cycle-log/model.schema.json${optionalCodecLlmsUrls("cycle-log")}`,
+      bullet: `- **\`cycle-log\` (Menstrual Cycle & Health Log)** — Pure-data MKV1 overlay (${formatWasmSize(clOverlay)}, ${clOverlay.toLocaleString("en-US")} B) with calendar-grid priors & declarative views on unified \`shc2-merkle\`. Manifest: ${SITE}${cycleLog.moduleBySha256} · Page (README under "About this Pack"): ${SITE}codecs/cycle-log/ · Pieces: ${SITE}packs/inspector/#cycle-log${optionalCodecLlmsUrls("cycle-log")}`,
     },
     ...extensions.map((ext) => {
       const overlayBytes = overlayByDomain.get(ext.name) ?? ext.wasmBytes;
@@ -154,7 +81,7 @@ function buildHashAddressedSection(opts: {
       return {
         name: ext.name,
         row: `| \`${ext.name}\` | ${formatWasmSize(overlayBytes)} (${overlayBytes.toLocaleString("en-US")} B) | ${minCard.toLocaleString("en-US")}–${maxCard.toLocaleString("en-US")} B | \`${ext.sha256}\` | ${SITE}codecs/${ext.name}/ | ${sampleNames} |`,
-        bullet: `- **\`${ext.name}\` (${ext.title})** — ${ext.paradigm}. MKV1 overlay (${formatWasmSize(overlayBytes)}, ${overlayBytes.toLocaleString("en-US")} B): ${packUrl} · Hub: ${SITE}codecs/${ext.name}/ · Format: ${SITE}codecs/${ext.name}/format/ · Mapping: ${SITE}codecs/${ext.name}/mapping/ · Model: ${SITE}codecs/${ext.name}/model.d.ts.txt · Schema: ${SITE}codecs/${ext.name}/model.schema.json${optionalCodecLlmsUrls(ext.name)}`,
+        bullet: `- **\`${ext.name}\` (${ext.title})** — ${ext.paradigm}. MKV1 overlay (${formatWasmSize(overlayBytes)}, ${overlayBytes.toLocaleString("en-US")} B): ${packUrl} · Page (README under "About this Pack"): ${SITE}codecs/${ext.name}/ · Pieces: ${SITE}packs/inspector/#${ext.name}${optionalCodecLlmsUrls(ext.name)}`,
       };
     }),
   ].sort((a, b) => domainCodecRank(a.name) - domainCodecRank(b.name));
@@ -302,7 +229,6 @@ export function buildLlms(opts: {
   const extList = opts.extensions ?? [];
   const extCount = extList.length;
   const domainCount = 1 + extCount;
-  const totalCodecCount = opts.published.length + domainCount;
   const allDomainNamesMd = ["cycle-log", ...extList.map((e) => e.name)]
     .sort((a, b) => domainCodecRank(a) - domainCodecRank(b))
     .map((n) => `\`${n}\``);
@@ -313,8 +239,6 @@ export function buildLlms(opts: {
 
   const verifierBytes = readFileSync(join(root, "verify/ml-dsa-65.wasm")).length;
   const demoSignerBytes = readFileSync(join(root, "verify/ml-dsa-65-demo-signer.wasm")).length;
-  const schema = JSON.parse(readFileSync(join(root, "codecs/cycle-log/model.schema.json"), "utf8")) as SchemaNode;
-  const modelDts = readFileSync(join(root, "codecs/cycle-log/model.d.ts"), "utf8");
   const docs = docList();
 
   const cap22Bare = capacity(22, "bare");
@@ -374,17 +298,15 @@ export function buildLlms(opts: {
 
 ## Publishing a New Domain Data Pack & Visualization (Best-Practice Guides)
 
-Read these guides **before** authoring a new clinical Pack, writing \`model.d.ts\`, or adding a Viewer plugin (all are bundled verbatim in [\`llms-full.txt\`](${SITE}llms-full.txt)):
+Read these guides **before** authoring a new clinical Pack or adding a Viewer plugin (all are bundled verbatim in [\`llms-full.txt\`](${SITE}llms-full.txt)):
 
 1. **Merkle v1 Wire Spec & Permissionless Pack Authoring** — Published: ${SITE}spec/fhir-codec/ (\`spec/fhir-codec/SPEC.md\`) & ${SITE}spec/fhir-codec/extending/ (\`spec/fhir-codec/EXTENDING.md\`) · Hub: ${SITE}build/codec/
    - **Zero custom WASM required:** Benchmark representative FHIR Bundles against \`shc2-merkle\` (\`id: 2\`) A0 universal baseline first (\`manifestHash: null\`). **Stop and use A0 directly** if it already fits your target QR budget (Screen \`<= Version 25-L\` / \`${cap25Viewer.toLocaleString("en-US")} B\`, Dense phone guideline \`~<= Version 33-L\` / \`${cap33Viewer.toLocaleString("en-US")} B\`, hard QR ceiling \`Version 40-L\` / \`${cap40Viewer.toLocaleString("en-US")} B\`).
    - **Author tiny pure-data \`MKV1\` overlays (3–25 KiB Brotli):** Reuse the shared \`8.1 MB\` atomic CodeSystem \`VocabObj\` pool and \`345 KiB\` \`TextModelObj\`, add only domain-specific \`VocabObj\`, \`PriorObj\`, \`TableObj\`, and pure static declarative \`ViewObj\` (zero expression language, always backed by lossless \`structural_diff\`), compile via \`crates/shc2-merkle\` \`build_packs\`, verify with \`bun run docs:gen && bun run docs:check\` + \`spec/fhir-codec/check_vectors.py\`, and host immutable blobs at \`https://<iss>/.well-known/shc2-packs/<sha256>.bin\`.
 2. **Domain Pack Playbook** — Published: ${SITE}build/codec/making-a-codec/ · Repo: \`docs/making-a-codec.md\`
-3. **TypeScript \`model.d.ts\` Style Guide** — Published: ${SITE}build/codec/schema-guide/ · Repo: \`docs/model-dts-guide.md\`
-   - Mirrors closed FSH \`StructureDefinition\`s 1:1 inside \`{ bundle?, shlink? }\`: file-top metadata banner, top-down sections, JSDoc bounds (\`@minimum\`, \`@maximum\`, \`@minItems\`, \`@maxItems\`, \`@maxLength\`, \`@code\`), exact UCUM decimals, explicit absence vs. negative semantics, optional \`codec-derived\` summaries, and derived JSON Schema freshness (\`bun run schemas:check\`).
-4. **FHIR-Native Visualization & Viewer Plugin Guide** — Published: ${SITE}build/codec/visualization-guide/ · Repo: \`docs/visualization-guide.md\`
+3. **FHIR-Native Visualization & Viewer Plugin Guide** — Published: ${SITE}build/codec/visualization-guide/ · Repo: \`docs/visualization-guide.md\`
    - **Zero codec coupling:** Score and render standard FHIR \`Bundle\` JSON only via \`canRender(bundle)\` (\`100\` explicit IG profile/CodeSystem, \`85\` unambiguous resourceType/LOINC/SNOMED, \`75\` broader fallback, \`1\` universal fallback); place clinical safety alerts (\`role="alert"\`) at top, label \`codec-derived\` and viewer-estimated metrics honestly, escape all strings via \`esc()\`, and keep \`320px–1280px\` layouts overflow-free.
-5. **Closed FHIR R4 Profile Suites (All 14/14 Clinical Domains)** — Profiles Hub: ${SITE}profiles/ · Reference: ${SITE}codecs/ips-full/profiles/
+4. **Closed FHIR R4 Profile Suites (All 14/14 Clinical Domains)** — Profiles Hub: ${SITE}profiles/ · Reference: ${SITE}codecs/ips-full/profiles/
    - All 14 clinical domains publish FSH/SUSHI suites under \`codecs/<name>/profiles/\` (8 derived from pinned upstream HL7 IGs — IPS 2.0.1, CardX HTN 1.0.0, HL7 CGM 1.0.0, mCODE 4.0.0, C4DIC 1.1.0, US Core 7.0.0, PACIO ADI 1.0.0, Genomics Reporting 3.0.0 — and 6 on base FHIR R4 \`4.0.1\`).
 
 ---
@@ -425,13 +347,11 @@ Key design guarantees:
 ${merkleArtifactBlock}- **\`cycle-log\` MKV1 Manifest (Menstrual Cycle & Health Log):** ${SITE}${clModuleBySha256}
   - Overlay size: **${formatWasmSize(clBytes)}** (${clBytes.toLocaleString("en-US")} B Brotli overlay on top of shared base)
   - Manifest SHA-256: \`${clSha256}\`
-  - Hub: ${SITE}codecs/cycle-log/ · Format: ${SITE}codecs/cycle-log/format/ · Mapping: ${SITE}codecs/cycle-log/mapping/
+  - Page: ${SITE}codecs/cycle-log/ · Pieces: ${SITE}packs/inspector/#cycle-log
 - **Browser / Node / Bun helper library (ES module):** ${SITE}lib/shc2.js
   - Exports: \`bytesToDigits\`, \`digitsToBytes\`, \`cardBytesFromText\`, \`toLinkText\`, \`SCHEME\`, \`pack\`, \`parse\`, \`MERKLE_CODEC_ID\`, \`MerkleObjectFetcher\`, \`encodeMerkleCard\`, \`decodeMerkleCard\`, \`decodeMerkleCardInWorker\`, \`encodeMerkleCardInWorker\`, \`prepareBundle\`, \`encodeQr\`, \`qrToSvg\`, \`fitToBudget\`, \`evaluateBudgetSteps\`, \`measureCardQrVersion\`
 - **Registry JSON (registered engines \`raw\` id \`1\`, \`shc2-merkle\` id \`${fgId}\` + 15 domain manifests):** ${SITE}registry.json
 - **MKV1 Pack Catalog JSON:** ${SITE}packs/catalog.json
-- **Normative Card-Contents Contract for \`cycle-log\` (TypeScript):** ${SITE}codecs/cycle-log/model.d.ts.txt
-- **Derived JSON Schemas (2020-12, all ${totalCodecCount} domains/baselines):** ${SITE}codecs/<name>/model.schema.json (e.g., ${SITE}codecs/cycle-log/model.schema.json)
 - **FHIR CodeSystem:** ${SITE}CodeSystem/cycle-log.json
 - **Closed FHIR R4 Profiles Hub (all ${totalProfileSuites}/${domainCount} clinical domains, FSH-compiled):** ${SITE}profiles/
 ${closedProfilesBullets}
@@ -538,10 +458,6 @@ Any WebAssembly runtime (Wasmtime, Wasmer, WAMR, Wasm3, WebView) or native Rust 
 
 ---
 
-## \`cycle-log\` Closed FHIR R4 Card-Contents Cheat Sheet
-
-${buildFieldCheatSheet(schema)}
-
 ${sampleTable ? `---
 
 ## Measured \`cycle-log\` Sample Records (${opts.rows!.length})
@@ -566,9 +482,9 @@ ${buildHashAddressedSection({
 ### Guides & Walkthroughs
 - [Learn Hub](${SITE}learn/): Card anatomy (${SITE}learn/anatomy/), trust & verification (${SITE}learn/trust/), engine & Packs (${SITE}learn/codecs/).
 - [Build Hub](${SITE}build/): Read a card (${SITE}build/read/), make a card (${SITE}build/make/), issue signed cards (${SITE}build/issue/), publish a Pack (${SITE}build/codec/).
-- [Pack & Visualization Authoring Guides](${SITE}build/codec/): Authoring MKV1 packs (${SITE}spec/fhir-codec/extending/ · \`spec/fhir-codec/EXTENDING.md\`), Pack playbook (${SITE}build/codec/making-a-codec/ · \`docs/making-a-codec.md\`), TypeScript schema & \`model.d.ts\` guide (${SITE}build/codec/schema-guide/ · \`docs/model-dts-guide.md\`), FHIR-native visualization guide (${SITE}build/codec/visualization-guide/ · \`docs/visualization-guide.md\`).
+- [Pack & Visualization Authoring Guides](${SITE}build/codec/): Authoring MKV1 packs (${SITE}spec/fhir-codec/extending/ · \`spec/fhir-codec/EXTENDING.md\`), Pack playbook (${SITE}build/codec/making-a-codec/ · \`docs/making-a-codec.md\`), FHIR-native visualization guide (${SITE}build/codec/visualization-guide/ · \`docs/visualization-guide.md\`).
 - [Tools](${SITE}view/): Universal Viewer (${SITE}view/), Card Composer (${SITE}compose/), Pack inspector (${SITE}packs/inspector/), QR Scan Test (${SITE}scan-test/).
-- [Domains Directory](${SITE}codecs/): Shared codecs (\`raw\` id 1, \`shc2-merkle\` id 2) and all ${domainCount} clinical domains with uniform Overview / Model / Format / FHIR Mapping / Examples hubs.
+- [Domains Directory](${SITE}codecs/): Shared codecs (\`raw\` id 1, \`shc2-merkle\` id 2) and all ${domainCount} clinical domains , each with a page describing the records it is for, its sample cards and its pieces.
 - [Closed FHIR Profiles](${SITE}profiles/): Closed FHIR R4 profile suites for ${totalProfileSuites} clinical domains (${profileSuiteNamesMd}), plus canonical \`StructureDefinition/\` and \`ValueSet/\` JSON endpoints.
 - [Evidence & Benchmarks](${SITE}evidence/): Dated research notes, 14-domain Merkle v1 benchmarks vs. FHIR JSON and raw DEFLATE, WASM sandbox audit, and generated sitemap.
 
@@ -594,7 +510,6 @@ ${learnDocLinks}
   ];
   const docFiles = [
     "docs/making-a-codec.md",
-    "docs/model-dts-guide.md",
     "docs/visualization-guide.md",
     "docs/security.md",
     "docs/decisions.md",
@@ -610,15 +525,6 @@ ${relPath}
 
 ${content}`);
   }
-
-  appendices.push(`---
-================================================================================
-codecs/cycle-log/model.d.ts
-================================================================================
-
-\`\`\`ts
-${modelDts.trimEnd()}
-\`\`\``);
 
   const llmsFull = `${llms}\n${appendices.join("\n\n")}\n`;
 

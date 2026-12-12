@@ -179,8 +179,7 @@ describe("Batch 3C — Ophthalmology & Glaucoma (Eye Exam)", () => {
     expect(demoHtml).toContain("<svg");
     expect(demoHtml).toContain("Intraocular Pressure (IOP) Trajectory");
 
-    const poagVec = await readJson("codecs/eye-exam/vectors/poag-and-negative.json");
-    const poagBundle = poagVec.vectors[0].expectedBundle;
+    const poagBundle = (await readJson("codecs/eye-exam/examples/poag-glaucoma-3yr.json")).bundle;
     expect(scoreEyeExam(poagBundle)).toBe(100);
 
     const poagVm = extractEyeExamViewModel(poagBundle);
@@ -204,15 +203,14 @@ describe("Batch 3C — Ophthalmology & Glaucoma (Eye Exam)", () => {
   });
 
   test("does not claim pure VisionPrescription + PD bundle", async () => {
-    const vrxVec = await readJson("codecs/eye-exam/vectors/glasses-and-contacts-rx.json");
-    expect(scoreEyeExam(vrxVec.expectedBundle)).toBe(0);
+    const vrxBundle = (await readJson("codecs/eye-exam/examples/glasses-and-contacts-rx.json")).bundle;
+    expect(scoreEyeExam(vrxBundle)).toBe(0);
   });
 });
 
 describe("Batch 3C — Vision Prescription", () => {
-  test("extracts glasses-and-contacts-rx vector bundle and renders TABO protractors", async () => {
-    const vrxVec = await readJson("codecs/eye-exam/vectors/glasses-and-contacts-rx.json");
-    const bundle = vrxVec.expectedBundle;
+  test("extracts the glasses-and-contacts-rx sample bundle and renders TABO protractors", async () => {
+    const bundle = (await readJson("codecs/eye-exam/examples/glasses-and-contacts-rx.json")).bundle;
 
     expect(scoreVisionRx(bundle)).toBe(85);
     expect(visionRxCard.canRender(bundle)).toBe(85);
@@ -284,12 +282,10 @@ describe("Batch 3C — Vision Prescription", () => {
 });
 
 describe("Batch 3C — CIED Implant Wallet Card", () => {
-  test("extracts CRT-D, MR Unsafe ICD, and leadless Micra vector bundles", async () => {
-    const crtdVec = await readJson("codecs/cied-implant/vectors/crt-d-and-negative.json");
-    const crtdBundle = crtdVec.vectors[0].expectedBundle;
-    const unsafeBundle = crtdVec.vectors[1].expectedBundle;
-    const micraVec = await readJson("codecs/cied-implant/vectors/leadless-micra.json");
-    const micraBundle = micraVec.expectedBundle;
+  test("extracts CRT-D, MR Unsafe ICD, and leadless Micra sample bundles", async () => {
+    const crtdBundle = (await readJson("codecs/cied-implant/examples/crt-d-heart-failure.json")).bundle;
+    const unsafeBundle = (await readJson("codecs/cied-implant/examples/icd-abandoned-lead-mri-unsafe.json")).bundle;
+    const micraBundle = (await readJson("codecs/cied-implant/examples/leadless-micra.json")).bundle;
 
     expect(scoreCiedImplant(crtdBundle)).toBe(100);
     expect(scoreCiedImplant(unsafeBundle)).toBe(100);

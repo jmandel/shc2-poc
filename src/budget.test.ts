@@ -19,7 +19,7 @@ import { encodeCodec, FHIR_GENERIC_CODEC_ID, runCodec } from "./host.ts";
 import { sha256Sync } from "./sha256.ts";
 
 import { BUDGET_STEPS as CGM_STEPS } from "../codecs/cgm-agp/budget.ts";
-import type { CgmCardContents } from "../codecs/cgm-agp/model.d.ts";
+import type { CgmCardContents } from "../codecs/cgm-agp/types.ts";
 import { buildCgmCardContents, extractReadings as extractCgmReadings } from "../codecs/cgm-agp/test-helpers.ts";
 
 import { BUDGET_STEPS as IPS_STEPS } from "../codecs/ips-full/budget.ts";
@@ -28,7 +28,7 @@ import type {
   Shc2IpsBundle,
   Shc2IpsComposition,
   Shc2IpsCondition,
-} from "../codecs/ips-full/model.d.ts";
+} from "../codecs/ips-full/types.ts";
 
 import { BUDGET_STEPS as BP_STEPS } from "../codecs/bp-smbp/budget.ts";
 import type {
@@ -37,24 +37,24 @@ import type {
   Shc2BpSmbpCodeableConcept,
   Shc2BpSmbpReading,
   Shc2BpSmbpReadingComponent,
-} from "../codecs/bp-smbp/model.d.ts";
+} from "../codecs/bp-smbp/types.ts";
 
 import { BUDGET_STEPS as EYE_STEPS } from "../codecs/eye-exam/budget.ts";
-import type { Shc2EyeExamCardContents } from "../codecs/eye-exam/model.d.ts";
+import type { Shc2EyeExamCardContents } from "../codecs/eye-exam/types.ts";
 
 import { BUDGET_STEPS as ECG_STEPS } from "../codecs/ecg-strip/budget.ts";
 import type {
   EcgStripBundleCard,
   EcgStripCardContents,
   Shc2EcgStripLeadObservation,
-} from "../codecs/ecg-strip/model.d.ts";
+} from "../codecs/ecg-strip/types.ts";
 import { buildEcgStripCard, periodMsFromSampleRate } from "../codecs/ecg-strip/test-helpers.ts";
 
 import { BUDGET_STEPS as GROWTH_STEPS } from "../codecs/growth-chart/budget.ts";
 import type {
   Shc2GrowthChartCardContents,
   Shc2GrowthChartObservation,
-} from "../codecs/growth-chart/model.d.ts";
+} from "../codecs/growth-chart/types.ts";
 
 import { BUDGET_STEPS as PEDIGREE_STEPS, type Shc2GeneticPedigreeCardContents } from "../codecs/genetic-pedigree/budget.ts";
 import { buildPedigreeCard } from "../codecs/genetic-pedigree/test-helpers.ts";
@@ -64,11 +64,11 @@ import type {
   Shc2OncologyMcodeBundleEntry,
   Shc2OncologyMcodeCardContents,
   Shc2OncologyMcodeMedicationStatement,
-} from "../codecs/oncology-mcode/model.d.ts";
+} from "../codecs/oncology-mcode/types.ts";
 
 import { BUDGET_STEPS as GENERIC_STEPS } from "../codecs/fhir-generic/budget.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
-import type { FhirBundle, FhirGenericInput } from "../codecs/fhir-generic/model.d.ts";
+import type { FhirBundle, FhirGenericInput } from "../codecs/fhir-generic/types.ts";
 
 const ROOT = join(import.meta.dir, "..");
 

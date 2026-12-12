@@ -105,7 +105,7 @@ import {
   type TempEntry,
 } from "./model-lib.ts";
 import { PROFILE_URL, SUBSETTED, profileNameOf, toBundle } from "./to-bundle.ts";
-import type { Shc2CycleLogBundle, Shc2CycleLogCardContents } from "./model.d.ts";
+import type { Shc2CycleLogBundle, Shc2CycleLogCardContents } from "./types.ts";
 
 /** Canonical URL of the closed SHC2 Cycle-Log Bundle profile that enables strict zero-loss projection opt-in. */
 export const SHC2_CYCLE_LOG_BUNDLE_PROFILE =

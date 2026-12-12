@@ -36,7 +36,6 @@ describe("web/site/merkle-packs.ts", () => {
     expect(ips).toBeDefined();
     expect(ips!.medianA4_32Bytes).toBeGreaterThan(0);
     expect(ips!.qrVersionA4_32).toBeGreaterThan(0);
-    expect(data.totals.legacyTotalWasmBytes).toBeGreaterThan(20_000_000);
   });
 
   test("emits MKV1 pack store and compiles complete 15-domain catalog.json", () => {

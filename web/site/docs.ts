@@ -2,16 +2,15 @@
 // Bun.markdown.html (tables, fenced code and strikethrough built in). Added here:
 //   - heading ids (GitHub's slugs) and a contents list per page;
 //   - links between documents: a Markdown link to another document, a code span naming one
-//     (`MAPPING.md`, `spec/card.md`), and a section reference after it ("MAPPING.md §6",
+//     (`FORMAT.md`, `spec/card.md`), and a section reference after it ("SPEC.md §6",
 //     "FORMAT.md 5.1") or on its own ("§4.2", within the same document) become links to the
 //     rendered page and heading;
 //   - a Markdown link or code span naming a repository file or directory links to GitHub (or to
-//     its published site URL for codec hubs and model.d.ts.txt);
+//     its published site URL for codec and Pack pages);
 //   - tables in a scrolling wrapper, code blocks reachable by keyboard.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, posix, relative } from "node:path";
-import { DOMAIN_CODECS_ORDERED } from "./shared/codec-groups.ts";
 import { enhanceCodeBlocks } from "./highlight.ts";
 import { REPO } from "./nav.ts";
 import { esc } from "./shared/html.ts";
@@ -33,16 +32,10 @@ export interface Doc {
   /** Codec directory name when group === "codec". */
   codecName?: string;
   /** Uniform codec hub tab when group === "codec". */
-  codecTab?: "format" | "mapping" | "notes";
+  codecTab?: "format" | "notes";
 }
 
 const repo = join(import.meta.dir, "../..");
-
-const ALL_CODEC_NAMES: readonly string[] = [
-  "raw",
-  "fhir-generic",
-  ...DOMAIN_CODECS_ORDERED,
-];
 
 export function docList(): Doc[] {
   const docs: Doc[] = [
@@ -163,14 +156,6 @@ export function docList(): Doc[] {
       line: "End-to-end playbook for evaluating Base Pack size, defining closed FHIR R4 profiles, building read-only Packs (zero custom WASM), and verifying against repository gates.",
     },
     {
-      src: "docs/model-dts-guide.md",
-      out: "build/codec/schema-guide/",
-      label: "TypeScript schema & model.d.ts guide",
-      group: "build",
-      standing: "Guide",
-      line: "Conventions for self-contained codec model.d.ts files, top-down sections, JSDoc bounds, clinical @code tags, and zero drift from Rust.",
-    },
-    {
       src: "docs/visualization-guide.md",
       out: "build/codec/visualization-guide/",
       label: "FHIR-native visualization guide",
@@ -180,37 +165,18 @@ export function docList(): Doc[] {
     },
   ];
 
-  /* ---- Codec & Pack Normative Docs (only raw has its own FORMAT.md; all Packs share spec/fhir-codec/SPEC.md) ---- */
-  for (const name of ALL_CODEC_NAMES) {
-    if (name === "raw") {
-      docs.push({
-        src: "codecs/raw/FORMAT.md",
-        out: "codecs/raw/format/",
-        label: "Wire format",
-        title: "raw: wire format",
-        group: "codec",
-        standing: "Normative",
-        codecName: "raw",
-        codecTab: "format",
-        line: "Normative wire format for built-in raw bytes pass-through (codec id 1).",
-      });
-    }
-    if (name === "fhir-generic") continue;
-    docs.push({
-      src: `codecs/${name}/MAPPING.md`,
-      out: `codecs/${name}/mapping/`,
-      label: "FHIR mapping",
-      title: `${name}: FHIR mapping`,
-      group: "codec",
-      standing: "Normative",
-      codecName: name,
-      codecTab: "mapping",
-      line:
-        name === "raw"
-          ? "Normative raw-bytes identity specification and optional UTF-8 FHIR JSON convention for built-in codec id 1."
-          : `Normative clinical FHIR R4 mapping and closed-profile structure for the ${name} Pack.`,
-    });
-  }
+  /* ---- Codec docs: only raw has its own FORMAT.md; all Packs share spec/fhir-codec/SPEC.md ---- */
+  docs.push({
+    src: "codecs/raw/FORMAT.md",
+    out: "codecs/raw/format/",
+    label: "Wire format",
+    title: "raw: wire format",
+    group: "codec",
+    standing: "Normative",
+    codecName: "raw",
+    codecTab: "format",
+    line: "Normative wire format for built-in raw bytes pass-through (codec id 1).",
+  });
 
   docs.push({
     src: "codecs/cycle-log/NOTES.md",
@@ -420,8 +386,6 @@ export function renderDocs(docs: Doc[]): Rendered[] {
       if (file) {
         const codecReadme = /^codecs\/([a-z0-9-]+)\/README\.md$/.exec(file);
         if (codecReadme) return `<a href="${rel(d.out, `codecs/${codecReadme[1]}/`)}"`;
-        const codecModel = /^codecs\/([a-z0-9-]+)\/model\.d\.ts$/.exec(file);
-        if (codecModel) return `<a href="${rel(d.out, `codecs/${codecModel[1]}/model.d.ts.txt`)}"`;
         return `<a href="${REPO}/blob/main/${file}${fragSuffix}"`;
       }
       const dir = resolveDir(path, docDir);
@@ -444,14 +408,12 @@ export function renderDocs(docs: Doc[]): Rendered[] {
       if (/^[\w./-]+\.[a-z]{1,5}$/i.test(name) && !/^https?:/.test(name)) {
         const file = resolveFile(name, docDir);
         if (file) {
-          const codecModel = /^codecs\/([a-z0-9-]+)\/model\.d\.ts$/.exec(file);
-          if (codecModel) return `<a href="${rel(d.out, `codecs/${codecModel[1]}/model.d.ts.txt`)}"><code>${name}</code></a>${after ?? ""}`;
           return `<a href="${REPO}/blob/main/${file}"><code>${name}</code></a>${after ?? ""}`;
         }
       }
       return m;
     });
-    // plain-text references to another document with a section: "MAPPING.md §6", "FORMAT.md 5.1"
+    // plain-text references to another document with a section: "SPEC.md §6", "FORMAT.md 5.1"
     html = html.replace(/(<a [^>]*>[\s\S]*?<\/a>|<[^>]+>)|\b([A-Z][A-Z-]+\.md)(\s+§?\s?(\d+(?:\.\d+)*))?/g, (m, tag, name, after, number) => {
       if (tag) return m;
       const target = docFor(name, docDir);

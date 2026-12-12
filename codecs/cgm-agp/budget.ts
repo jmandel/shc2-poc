@@ -6,7 +6,7 @@ import type {
   CgmCardContents,
   Shc2CgmAgpBundleEntry,
   Shc2CgmAgpSensorReading,
-} from "./model.d.ts";
+} from "./types.ts";
 import { computeSummaryMetrics, SHC2_CGM_PROFILES } from "./test-helpers.ts";
 
 const MS_PER_MINUTE = 60_000;

@@ -6,7 +6,7 @@ import type {
   Shc2BpSmbpBundleEntry,
   Shc2BpSmbpCardContents,
   Shc2BpSmbpReading,
-} from "./model.d.ts";
+} from "./types.ts";
 
 const MS_PER_DAY = 86_400_000;
 const LOINC = "http://loinc.org";

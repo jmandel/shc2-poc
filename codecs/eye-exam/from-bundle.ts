@@ -58,7 +58,7 @@ import type {
   Shc2EyeExamRefractionComponent,
   Shc2EyeExamTargetIopGoal,
   Shc2EyeExamVisionPrescription,
-} from "./model.d.ts";
+} from "./types.ts";
 
 /** Canonical URL of the closed SHC2 Eye-Exam Bundle profile that enables strict zero-loss projection opt-in. */
 export const SHC2_EYE_EXAM_BUNDLE_PROFILE =

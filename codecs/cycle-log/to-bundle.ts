@@ -5,7 +5,7 @@
  *   stringify(bundle) → its canonical byte form (minified, fixed key order)
  *   fromBundle(b)     → the model back (throws on anything toBundle cannot produce)
  *
- * fromBundle(toBundle(m)) deep-equals normalize(m) for every valid m. See MAPPING.md.
+ * fromBundle(toBundle(m)) deep-equals normalize(m) for every valid m. See README.md (FHIR mapping).
  *
  * Every per-day Observation except BBT and bleeding/flow is rendered by one of
  * three shape renderers (boolean, coded, quantity) shared by built-ins and custom
@@ -59,7 +59,7 @@ export function deviceResource(src: NonNullable<CycleLog["source"]>): Json {
 /**
  * The Patient entry. With identity: name and/or birthDate, no id. Without: the
  * least assertive Patient that is valid R4, {"resourceType":"Patient","id":"0"}
- * (an empty Patient fails bdl-5; the id "0" asserts nothing clinical). See MAPPING.md §1.
+ * (an empty Patient fails bdl-5; the id "0" asserts nothing clinical). See README.md (FHIR mapping).
  */
 export function patientResource(p: CycleLog["patient"]): Json {
   if (!p) return { resourceType: "Patient", id: "0" };
@@ -209,7 +209,7 @@ export function toBundle(model: CycleLog): Json {
   (m.custom ?? []).forEach((c, i) => {
     const code = ccFromModel(c.code);
     const ck = ccToKey(c.code);
-    // a vital-sign code: the R4 vital-signs category (MAPPING.md §1)
+    // a vital-sign code: the R4 vital-signs category (README.md, FHIR mapping)
     const ex = !isTextOnlyKey(ck) && R4_VITAL_SIGN_CODES.has(ck) ? { category: [ccOf(VITAL_SIGNS)] } : {};
     if (c.valueType === "boolean") {
       c.entries.forEach((e, j) => push(datePart(e.date), RANK.custom, i * 100000 + j, obs(code, effDate(e.date), { valueBoolean: e.value }, ex)));

@@ -1,28 +1,5 @@
 {
   "name": "raw",
-  "addressing": "registered",
-  "id": 1,
-  "builtin": true,
-  "module": "",
-  "sha256": "",
-  "wasmBytes": 0,
-  "brotliBytes": 0,
-  "exports": [],
-  "declaredMaxMemoryPages": null,
-  "canonical": false,
   "fhirVersion": "any",
-  "bundleType": "any",
-  "hasEncode": true,
-  "preserveOriginalIds": true,
-  "shcInfo": {
-    "abi": "0.2",
-    "name": "raw",
-    "version": "1.0.0",
-    "fhirVersion": "any",
-    "bundleType": "any",
-    "canonical": false,
-    "preserveOriginalIds": true,
-    "hasEncode": true
-  },
-  "sampleCount": 1
+  "bundleType": "any"
 }

@@ -14,7 +14,7 @@ import type {
   Shc2PgxCpicGenomicReport,
   Shc2PgxCpicPatient,
   ShlInput,
-} from "./model.d.ts";
+} from "./types.ts";
 
 export type {
   GeneSpec,
@@ -24,7 +24,7 @@ export type {
   Shc2PgxCpicCodeableConcept as CodeableConcept,
   Shc2PgxCpicCoding as Coding,
   ShlInput as ShLink,
-} from "./model.d.ts";
+} from "./types.ts";
 
 export interface PgxGeneResult {
   gene: PgxGene | Shc2PgxCpicCodeableConcept;

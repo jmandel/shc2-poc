@@ -2,10 +2,10 @@
 /**
  * tools/gen-docs.ts — Generates and validates deterministic documentation tables
  * (`<!-- gen:... -->` markers) across repository Markdown documents for the
- * unified Merkle v1 (`shc2-merkle`) architecture and preserved domain metadata.
+ * FHIR Codec: registry pins, Pack manifests and demo cards.
  *
  * Usage:
- *   bun tools/gen-docs.ts --write   (default: fills markers & regenerates schemas)
+ *   bun tools/gen-docs.ts --write   (default: fills markers)
  *   bun tools/gen-docs.ts --check   (verifies markers match disk byte-for-byte)
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -17,7 +17,6 @@ import { qrVersionForBytes } from "../src/transport.ts";
 import {
   ALL_CODECS,
   REPO_ROOT,
-  type CodecManifest,
   type CodecName,
   type DemoCardMeasurement,
   type DomainSampleMeasurement,
@@ -25,12 +24,10 @@ import {
   type MeasurementsFile,
 } from "./codec-catalog.ts";
 import { qrVersionText } from "../web/site/shared/terms.ts";
-import { runGenSchemas } from "./gen-schema.ts";
 
 export {
   ALL_CODECS,
   REPO_ROOT,
-  type CodecManifest,
   type CodecName,
   type DemoCardMeasurement,
   type DomainSampleMeasurement,
@@ -148,18 +145,6 @@ export function loadMerkleMeasurements(root: string = REPO_ROOT): MerkleMeasurem
   return JSON.parse(readFileSync(join(root, "measurements", "merkle-v1.json"), "utf8")) as MerkleMeasurementsFile;
 }
 
-/** Loads historical per-domain `codecs/<name>/codec.json` manifests from disk without requiring deleted legacy WASMs. */
-export function loadHistoricalCodecManifests(root: string = REPO_ROOT): Map<CodecName, CodecManifest> {
-  const manifests = new Map<CodecName, CodecManifest>();
-  for (const name of ALL_CODECS) {
-    const p = join(root, "codecs", name, "codec.json");
-    if (existsSync(p)) {
-      manifests.set(name, JSON.parse(readFileSync(p, "utf8")) as CodecManifest);
-    }
-  }
-  return manifests;
-}
-
 /** Loads historical `measurements/codecs.json` baseline if present on disk. */
 export function loadHistoricalMeasurements(root: string = REPO_ROOT): MeasurementsFile | null {
   const p = join(root, "measurements", "codecs.json");
@@ -196,15 +181,8 @@ export async function measureRegisteredWasms(
   return out;
 }
 
-function fmtQrPair(qrL: number | null, qrM: number | null): string {
-  const l = qrL != null ? qrVersionText(qrL, "L") : "—";
-  const m = qrM != null ? qrVersionText(qrM, "M") : "—";
-  return `${l} / ${m}`;
-}
-
 export function renderMarkerBlock(
   key: string,
-  manifests: Map<CodecName, CodecManifest>,
   measurements: MeasurementsFile | null,
   registryFile: RegistryFile,
   registeredWasms: Map<string, RegisteredWasmStats>,
@@ -273,78 +251,6 @@ export function renderMarkerBlock(
     return lines.join("\n");
   }
 
-  if (key.startsWith("codec-identity:")) {
-    const name = key.slice("codec-identity:".length) as CodecName;
-    const m = manifests.get(name);
-    if (!m) throw new Error(`unknown codec in marker gen:${key}`);
-    const addr = m.builtin
-      ? `registered (id \`${m.id}\`, built-in)`
-      : m.id != null
-        ? `registered (id \`${m.id}\`)`
-        : "hash-addressed (`0x00 || sha256`)";
-    const maxMem = m.builtin
-      ? "0 B (built-in, no WASM)"
-      : m.declaredMaxMemoryPages != null
-        ? `\`${fmtNum(m.declaredMaxMemoryPages)}\` pages (\`${Math.round((m.declaredMaxMemoryPages * 64) / 1024)}\` MiB)`
-        : "unbounded";
-    const lines = [
-      "| Field | Value |",
-      "|---|---|",
-      `| Name | \`${m.name}\` |`,
-      `| Addressing | ${addr} |`,
-      ...(m.builtin
-        ? [
-            `| Runtime | Built-in envelope identity (\`0\` B WASM, zero framing) |`,
-            `| Payload | Arbitrary binary bytes (optional UTF-8 FHIR JSON convention) |`,
-          ]
-        : [
-            `| Module | \`${m.module}\` |`,
-            `| SHA-256 | \`${m.sha256}\` |`,
-            `| Module size | \`${fmtNum(m.wasmBytes)}\` B (\`${fmtNum(m.brotliBytes)}\` B brotli) |`,
-            `| Exports | ${m.exports.map((e) => `\`${e}\``).join(", ")} |`,
-          ]),
-      `| Declared max memory | ${maxMem} |`,
-      `| Canonical | \`${m.canonical}\` |`,
-      `| FHIR version / Bundle type | \`${m.fhirVersion}\` / \`${m.bundleType ?? "—"}\` |`,
-      `| ABI | \`${m.shcInfo.abi}\` (codec version \`${m.shcInfo.version}\`) |`,
-    ];
-    if (m.preserveOriginalIds) {
-      lines.push("| Preserve original IDs | `true` (baseline opt-out exception) |");
-    }
-    lines.push(`| Samples | \`${m.sampleCount}\` |`);
-    return lines.join("\n");
-  }
-
-  if (key.startsWith("sizes:")) {
-    if (!measurements) throw new Error(`measurements/codecs.json required for gen:${key}`);
-    const name = key.slice("sizes:".length) as CodecName;
-    if (name === "fhir-generic") {
-      const lines = [
-        "| Sample | Orig JSON (B) | Prepared JSON (B) | Payload (`resource:N`, B) | Payload (`preserveIds`, B) | Raw DEFLATE (B) | Card (B) | QR (viewer) L / M | Entries |",
-        "|---|---:|---:|---:|---:|---:|---:|---|---:|",
-      ];
-      for (const s of measurements.codecs["fhir-generic"].samples as FhirGenericSampleMeasurement[]) {
-        lines.push(
-          `| \`${s.name}\` | ${fmtNum(s.origJsonBytes)} | ${fmtNum(s.preparedJsonBytes)} | ${fmtNum(s.payloadBytes)} | ${fmtNum(s.preserveIdsPayloadBytes)} | ${fmtNum(s.rawDeflateBytes)} | ${fmtNum(s.cardBytes)} | ${fmtQrPair(s.qrL, s.qrM)} | ${fmtNum(s.entries)} |`,
-        );
-      }
-      return lines.join("\n");
-    }
-    const entry = measurements.codecs[name];
-    if (!entry) throw new Error(`unknown codec in marker gen:${key}`);
-    const lines = [
-      "| Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |",
-      "|---|---:|---:|---:|---|---:|---:|---:|---|",
-    ];
-    for (const s of entry.samples as DomainSampleMeasurement[]) {
-      const defQr = s.deflateQrL != null ? qrVersionText(s.deflateQrL, "L") : "> Version 40";
-      lines.push(
-        `| \`${s.name}\` | ${fmtNum(s.entries)} | ${fmtNum(s.fhirBytes)} | ${fmtNum(s.deflateBytes)} | ${defQr} | ${fmtNum(s.payloadBytes)} | ${fmtNum(s.cardBytes)} | ${s.ratio.toFixed(1)}× | ${fmtQrPair(s.qrL, s.qrM)} |`,
-      );
-    }
-    return lines.join("\n");
-  }
-
   throw new Error(`unsupported generated marker: <!-- gen:${key} -->`);
 }
 
@@ -355,7 +261,6 @@ const GEN_OPEN_RE = /<!--\s*gen:([a-z0-9:_-]+)\s*-->/g;
 export function fillMarkdownMarkers(
   text: string,
   filePath: string,
-  manifests: Map<CodecName, CodecManifest>,
   measurements: MeasurementsFile | null,
   registryFile: RegistryFile,
   registeredWasms: Map<string, RegisteredWasmStats>,
@@ -367,7 +272,6 @@ export function fillMarkdownMarkers(
     matchedCount++;
     const rendered = renderMarkerBlock(
       key,
-      manifests,
       measurements,
       registryFile,
       registeredWasms,
@@ -398,7 +302,7 @@ export function findMarkerMarkdownFiles(root: string = REPO_ROOT): string[] {
   }
 
   for (const name of ALL_CODECS) {
-    for (const doc of ["README.md", "FORMAT.md", "MAPPING.md"]) {
+    for (const doc of ["README.md", "FORMAT.md"]) {
       const p = join(root, "codecs", name, doc);
       if (existsSync(p)) files.push(p);
     }
@@ -409,7 +313,6 @@ export function findMarkerMarkdownFiles(root: string = REPO_ROOT): string[] {
 export async function runGenDocs(mode: "write" | "check", root: string = REPO_ROOT): Promise<{
   ok: boolean;
   diffs: string[];
-  manifests: Map<CodecName, CodecManifest>;
   measurements: MeasurementsFile | null;
   merkleMeasurements: MerkleMeasurementsFile;
   registeredWasms: Map<string, RegisteredWasmStats>;
@@ -418,7 +321,6 @@ export async function runGenDocs(mode: "write" | "check", root: string = REPO_RO
   const registryFile = loadRegistryFile(root);
   const registeredWasms = await measureRegisteredWasms(registryFile.codecs, root);
   const merkleMeasurements = loadMerkleMeasurements(root);
-  const manifests = loadHistoricalCodecManifests(root);
   const measurements = loadHistoricalMeasurements(root);
   const diffs: string[] = [];
 
@@ -429,7 +331,6 @@ export async function runGenDocs(mode: "write" | "check", root: string = REPO_RO
     const { output, markerCount } = fillMarkdownMarkers(
       original,
       relative(root, file),
-      manifests,
       measurements,
       registryFile,
       registeredWasms,
@@ -444,17 +345,9 @@ export async function runGenDocs(mode: "write" | "check", root: string = REPO_RO
     }
   }
 
-  // 2. Derived JSON Schema 2020-12 files (codecs/<name>/model.schema.json)
-  if (mode === "write") {
-    const schemaRes = await runGenSchemas({ write: true, root });
-    for (const s of schemaRes.stale) diffs.push(`schema: ${s}`);
-    for (const e of schemaRes.errors) diffs.push(`schema: ${e}`);
-  }
-
   return {
     ok: diffs.length === 0,
     diffs,
-    manifests,
     measurements,
     merkleMeasurements,
     registeredWasms,

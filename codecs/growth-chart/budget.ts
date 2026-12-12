@@ -6,7 +6,7 @@ import type {
   Shc2GrowthChartBundleEntry,
   Shc2GrowthChartCardContents,
   Shc2GrowthChartObservation,
-} from "./model.d.ts";
+} from "./types.ts";
 
 const DIRECT_VISIT_LOINC_CODES = new Set(["8302-2", "29463-7", "9843-4", "85151-9"]);
 

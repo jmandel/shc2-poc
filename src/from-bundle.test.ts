@@ -47,12 +47,12 @@ import type {
   Shc2IpsPatient,
   Shc2IpsProcedure,
   Shc2IpsResource,
-} from "../codecs/ips-full/model.d.ts";
+} from "../codecs/ips-full/types.ts";
 import type {
   Shc2BpSmbpCardContents,
   Shc2BpSmbpGoal,
   Shc2BpSmbpReading,
-} from "../codecs/bp-smbp/model.d.ts";
+} from "../codecs/bp-smbp/types.ts";
 import {
   extractReadings as extractCgmReadings,
   inferPrecisionAndInterval as inferCgmPrecisionAndInterval,

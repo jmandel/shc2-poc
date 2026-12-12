@@ -54,7 +54,7 @@ import type {
   Shc2InsuranceCardSpecificCost,
   Shc2InsuranceCardSubscriber,
   SubscriberRelationship,
-} from "./model.d.ts";
+} from "./types.ts";
 
 /** Type alias matching `<Name>CardContents` naming convention across codecs. */
 export type Shc2InsuranceCardCardContents = Shc2InsuranceCardContents;

@@ -10,7 +10,7 @@
  *     and canonical RFC 8949 CBOR payload to emit a rich, verified `catalog.json` covering
  *     all 15 domain manifests + `a0_baseline`, exact flat child-object DAGs, cross-domain
  *     sharing counts, and deduplication statistics.
- *  4. Load `measurements/merkle-v1.json` + legacy `measurements/codecs.json` baselines into
+ *  4. Load `measurements/merkle-v1.json` into
  *     typed `MerkleV1SiteData` for `EvidencePage`, `HomePage`, and the `/packs/` Explorer.
  */
 import { spawnSync } from "node:child_process";
@@ -18,7 +18,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, wri
 import { join } from "node:path";
 import * as zlib from "node:zlib";
 import { qrVersionForBytes } from "../../src/transport.ts";
-import { loadCodecManifest, REPO_ROOT } from "../../tools/codec-catalog.ts";
+import { REPO_ROOT } from "../../tools/codec-catalog.ts";
 import type {
   ManifestChildRef,
   MerkleDomainBenchmark,
@@ -385,7 +385,7 @@ export function locateMerkleWasms(): MerkleWasmArtifacts {
   };
 }
 
-/* ---------- Measurements Loader (measurements/merkle-v1.json + legacy codecs.json) ---------- */
+/* ---------- Measurements Loader (measurements/merkle-v1.json) ---------- */
 
 interface RawMerkleMeasurementDomain {
   alias: number;
@@ -442,17 +442,8 @@ export function loadMerkleV1Benchmarks(): MerkleV1SiteData {
   const raw = JSON.parse(readFileSync(merklePath, "utf8")) as RawMerkleMeasurementsFile;
   const wasms = locateMerkleWasms();
 
-  const legacySizes = new Map<string, { wasmBytes: number; brotliBytes: number }>();
-  for (const d of raw.domains ?? []) {
-    const manifest = loadCodecManifest(d.domain);
-    if (manifest && manifest.wasmBytes > 0) {
-      legacySizes.set(d.domain, { wasmBytes: manifest.wasmBytes, brotliBytes: manifest.brotliBytes });
-    }
-  }
-
   const domains: MerkleDomainBenchmark[] = (raw.domains ?? [])
     .map((d) => {
-      const legacy = legacySizes.get(d.domain);
       const a4_32 = Math.round(d.median_a4_32);
       const a4_1 = Math.round(d.median_a4_1);
       const besp = Math.round(d.median_bespoke_card_bytes);
@@ -483,18 +474,9 @@ export function loadMerkleV1Benchmarks(): MerkleV1SiteData {
         qrVersionA4_1: qrVersionForBytes(a4_1, { ecLevel: "L" }),
         qrVersionBespoke: qrVersionForBytes(besp, { ecLevel: "L" }),
         qrVersionFgV3: qrVersionForBytes(fgv3, { ecLevel: "L" }),
-        legacyWasmBytes: legacy?.wasmBytes ?? null,
-        legacyWasmBrotliBytes: legacy?.brotliBytes ?? null,
       };
     })
     .sort((a, b) => domainCodecRank(a.domain) - domainCodecRank(b.domain) || a.alias - b.alias);
-
-  const legacyBytesList = domains
-    .map((d) => d.legacyWasmBytes)
-    .filter((v): v is number => v !== null && v > 0);
-  const legacyTotalWasmBytes = legacyBytesList.reduce((acc, v) => acc + v, 0);
-  const legacyMinWasmBytes = legacyBytesList.length ? Math.min(...legacyBytesList) : 0;
-  const legacyMaxWasmBytes = legacyBytesList.length ? Math.max(...legacyBytesList) : 0;
 
   const encMedians = domains.map((d) => d.encMsMedian).sort((a, b) => a - b);
   const decMedians = domains.map((d) => d.decMsMedian).sort((a, b) => a - b);
@@ -518,9 +500,6 @@ export function loadMerkleV1Benchmarks(): MerkleV1SiteData {
       decoderWasmBrotliBytes: wasms.decodeWasmBrotliBytes,
       encoderWasmBytes: wasms.encodeWasmBytes,
       encoderWasmBrotliBytes: wasms.encodeWasmBrotliBytes,
-      legacyTotalWasmBytes,
-      legacyMinWasmBytes,
-      legacyMaxWasmBytes,
     },
     domains,
     ...(raw.open_world
@@ -873,10 +852,6 @@ export function buildPackCatalog(opts: {
   const dedupFactor = totalUniqueBytes > 0 ? Number((unsharedNaiveBytes / totalUniqueBytes).toFixed(2)) : 1;
 
   const wasms = locateMerkleWasms();
-  const legacyBrotliTotal = benchmarks.domains.reduce(
-    (acc, d) => acc + (d.legacyWasmBrotliBytes ?? 0),
-    0,
-  );
 
   const catalog: PackCatalog = {
     schemaVersion: 1,
@@ -896,10 +871,6 @@ export function buildPackCatalog(opts: {
       decoderWasmBrotliBytes: wasms.decodeWasmBrotliBytes,
       encoderWasmBytes: wasms.encodeWasmBytes,
       encoderWasmBrotliBytes: wasms.encodeWasmBrotliBytes,
-      legacyTotalWasmBytes: benchmarks.totals.legacyTotalWasmBytes,
-      legacyTotalWasmBrotliBytes: legacyBrotliTotal,
-      legacyMinWasmBytes: benchmarks.totals.legacyMinWasmBytes,
-      legacyMaxWasmBytes: benchmarks.totals.legacyMaxWasmBytes,
     },
     manifests,
     objects: objectEntries,

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // tools/docs-check.ts — Documentation, Merkle v1 registry/WASM/pack, retired-terms,
-// schema, and test-vector gate.
+// and test-vector gate.
 //
 // Usage:
 //   bun run docs:check
@@ -14,19 +14,15 @@
 //   2. Normative spec/merkle-v1/ files exist and are linked from README.md & spec/overview.md;
 //      measurements/merkle-v1.json passes structural & 14/14 benchmark invariants.
 //   3. Every <!-- gen:... -->...<!-- /gen --> block in README.md, spec/*.md, docs/*.md, and
-//      codecs/*/{README,FORMAT,MAPPING}.md matches disk byte-for-byte.
+//      codecs/*/{README,FORMAT}.md matches disk byte-for-byte.
 //   4. Retired-terms check (checkSpecRetiredTerms) passes with 0 hits across src/, verify/,
-//      web/, registry.json, spec/, docs/, and codecs/*/{README,FORMAT,MAPPING,model.d.ts}.
+//      web/, registry.json, spec/, docs/, and codecs/*/{README,FORMAT}.md.
 //   5. All spec/vectors/*.json transport, framing, auth, signature, and built-in raw vectors
 //      verify cleanly, AND python3 -B spec/merkle-v1/check_vectors.py passes.
-//   6. Automated AST enum, escape-hatch & `shlink` lint gate (tools/enum-lint.ts) passes with
-//      0 violations across all codecs' model.d.ts files.
-//   7. Live smoke check: built-in `raw` shlink round-trip + unified `shc2-merkle` encode/decode
+//   6. Live smoke check: built-in `raw` shlink round-trip + unified `shc2-merkle` encode/decode
 //      round-trip against the local content-addressed MKV1 pack store.
-//   8. Derived JSON Schema 2020-12 freshness gate (tools/gen-schema.ts): all 16 codecs'
-//      codecs/<name>/model.schema.json files match disk byte-for-byte with zero drift.
-//   9. Built-in Coding.display hydration gate: every domain codec's examples/*.json and
-//      vectors/*.json have 0 clinical Coding objects missing a non-empty `display`.
+//   7. Coding.display gate: every Pack's examples/*.json have 0 clinical Coding objects
+//      missing a non-empty `display`.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { verifyCardInline } from "../src/auth.ts";
@@ -45,8 +41,6 @@ import { verifyModuleSha256 } from "../src/registry.ts";
 import { cardBytesFromText } from "../src/transport.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../web/site/shared/terms.ts";
-import { lintCodecEnums } from "./enum-lint.ts";
-import { runGenSchemas } from "./gen-schema.ts";
 import { ALL_CODECS, REPO_ROOT } from "./codec-catalog.ts";
 import { loadRegistryFile, runGenDocs } from "./gen-docs.ts";
 
@@ -470,24 +464,6 @@ function checkDomainCodingDisplays(root: string): {
       }
     }
 
-    const vecDir = join(root, "codecs", name, "vectors");
-    if (existsSync(vecDir)) {
-      for (const file of readdirSync(vecDir).filter((f: string) => f.endsWith(".json")).sort()) {
-        const parsed = JSON.parse(readFileSync(join(vecDir, file), "utf8"));
-        const items: Record<string, unknown>[] = Array.isArray(parsed)
-          ? parsed
-          : Array.isArray(parsed?.vectors)
-            ? parsed.vectors
-            : [parsed];
-        for (const vec of items) {
-          if (vec && typeof vec === "object" && vec.expectedBundle) {
-            checkedExamples++;
-            findMissingCodingDisplays(vec.expectedBundle, `vectors/${file}.expectedBundle`, codecMisses);
-          }
-        }
-      }
-    }
-
     if (codecMisses.length > 0) {
       const sample = codecMisses
         .slice(0, 3)
@@ -673,7 +649,7 @@ async function main() {
 
   let skippedLegacyCodecDocs = 0;
   for (const name of ALL_CODECS) {
-    for (const doc of ["README.md", "FORMAT.md", "MAPPING.md", "model.d.ts"]) {
+    for (const doc of ["README.md", "FORMAT.md"]) {
       const p = join(REPO_ROOT, "codecs", name, doc);
       if (!existsSync(p)) continue;
       const text = readFileSync(p, "utf8");
@@ -707,15 +683,7 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // 6. Automated AST enum, escape-hatch & `shlink` lint gate
-  // -------------------------------------------------------------------------
-  const enumLint = lintCodecEnums(REPO_ROOT);
-  for (const v of enumLint.violations) {
-    failures.push(`enum-lint: ${v}`);
-  }
-
-  // -------------------------------------------------------------------------
-  // 7. Live smoke check (built-in raw + unified shc2-merkle WASM round-trip)
+  // 6. Live smoke check (built-in raw + unified shc2-merkle WASM round-trip)
   // -------------------------------------------------------------------------
   const smoke = await checkLiveSmoke(
     REPO_ROOT,
@@ -728,18 +696,7 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // 8. Derived JSON Schema 2020-12 freshness gate (all 16 codecs)
-  // -------------------------------------------------------------------------
-  const schemaCheck = await runGenSchemas({ write: false, root: REPO_ROOT });
-  for (const s of schemaCheck.stale) {
-    failures.push(`schema: ${s}`);
-  }
-  for (const err of schemaCheck.errors) {
-    failures.push(`schema: ${err}`);
-  }
-
-  // -------------------------------------------------------------------------
-  // 9. Built-in Coding.display hydration gate (all domain examples/vectors)
+  // 7. Coding.display gate (all Pack examples)
   // -------------------------------------------------------------------------
   const displayCheck = checkDomainCodingDisplays(REPO_ROOT);
   for (const err of displayCheck.errors) {
@@ -768,13 +725,9 @@ async function main() {
   console.log(
     `  - test vectors: ${vecRes.vectorCount} spec vector(s) across ${vecRes.fileCount - 1} JSON file(s) + spec/merkle-v1/check_vectors.py verified`,
   );
-  console.log(
-    `  - enum-lint: 0 violations across ${enumLint.checkedCodecs} codec(s) (${enumLint.checkedEnums} enum(s))`,
-  );
   console.log(`  - live smoke: ${smoke.checked.join(", ")} verified`);
-  console.log(`  - schemas: ${schemaCheck.codecs.length}/${ALL_CODECS.length} model.schema.json files fresh (zero drift)`);
   console.log(
-    `  - coding displays: 0 missing across ${displayCheck.checkedCodecs} domain codec(s) (${displayCheck.checkedExamples} example(s))`,
+    `  - coding displays: 0 missing across ${displayCheck.checkedCodecs} Pack(s) (${displayCheck.checkedExamples} example(s))`,
   );
 }
 

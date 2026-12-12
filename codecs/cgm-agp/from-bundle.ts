@@ -51,7 +51,7 @@ import type {
   Shc2CgmAgpSensorReading,
   Shc2CgmIdentifier,
   Shc2CgmUdiCarrier,
-} from "./model.d.ts";
+} from "./types.ts";
 import { computeSummaryMetrics, SHC2_CGM_PROFILES } from "./test-helpers.ts";
 
 /** Canonical URL of the closed SHC2 CGM/AGP Bundle profile that enables strict zero-loss projection opt-in. */

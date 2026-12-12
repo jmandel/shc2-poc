@@ -393,14 +393,14 @@ FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts ${code
           {baseIgs.length > 0 ? (
             <>
               Closed FHIR R4 profiles derived from <JoinedCodeList items={baseIgs} sep=" and " />.
-              They specify the exact {bundleKindLabel(bundleType)} fields preserved losslessly by{" "}
-              <code>{codec}.wasm</code>.
+              They specify the exact {bundleKindLabel(bundleType)} fields that cards made with the{" "}
+              <code>{codec}</code> Pack carry.
             </>
           ) : (
             <>
               Closed FHIR R4 profiles built on base FHIR {manifest.fhirVersion}. They specify the
-              exact {bundleKindLabel(bundleType)} fields preserved losslessly by{" "}
-              <code>{codec}.wasm</code>.
+              exact {bundleKindLabel(bundleType)} fields that cards made with the <code>{codec}</code> Pack
+              carry.
             </>
           )}
         </p>
@@ -517,14 +517,14 @@ FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts ${code
                 </>
               ) : (
                 <>
-                  Match the exact FHIR R4 output surface emitted by <code>{codec}.wasm</code> with
+                  Match the exact FHIR R4 surface of the <code>{codec}</code> Pack&apos;s cards with
                   zero unmodeled clinical fields.
                 </>
               )}
             </li>
             <li>
-              Round-trip cleanly through <code>{codec}.wasm</code> (<code>shc_encode</code> →{" "}
-              <code>shc_decode</code>) and validate against both{" "}
+              Round-trip losslessly through the shared FHIR Codec with the <code>{codec}</code> Pack and
+              validate against both{" "}
               <code>{bundleSd?.name ?? closedBundleId}</code> (offline <code>-tx n/a</code>) and{" "}
               {manifest.baseBundleProfile ? (
                 <>
@@ -645,7 +645,7 @@ FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts ${code
         <section id="valuesets">
           <h2>Closed ValueSets ({vss.length})</h2>
           <p className="prose">
-            Allowed code sets supported by <code>{codec}.wasm</code>, excluding retracted statuses
+            Allowed code sets in the <code>{codec}</code> profiles, excluding retracted statuses
             such as <code>entered-in-error</code>:
           </p>
           <div

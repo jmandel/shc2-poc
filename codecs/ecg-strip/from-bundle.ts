@@ -42,9 +42,9 @@ import type {
   Shc2EcgStripInterpretation,
   Shc2EcgStripLeadObservation,
   Shc2EcgStripPatient,
-} from "./model.d.ts";
+} from "./types.ts";
 
-/** Type alias matching `EcgStripCardContents` in `codecs/ecg-strip/model.d.ts`. */
+/** Type alias matching `EcgStripCardContents` in `codecs/ecg-strip/types.ts`. */
 export type Shc2EcgStripCardContents = EcgStripCardContents;
 
 /** Canonical URL of the closed SHC2 ECG Strip Bundle profile that enables strict zero-loss projection opt-in. */

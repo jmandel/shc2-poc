@@ -46,7 +46,7 @@ jobs:
         run: bun test --parallel=4 --timeout 180000
       - name: Build static site (with /packs/, /.well-known/shc2-packs/, and /wasm/)
         run: bun run build
-      - name: Check docs, registry pins, vectors, and schemas
+      - name: Check docs, registry pins and vectors
         run: bun run docs:check
       - name: Check WASM determinism metadata, lockfiles, and asset manifest
         run: bun run determinism:check --skip-rebuild

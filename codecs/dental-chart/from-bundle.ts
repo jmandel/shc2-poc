@@ -43,7 +43,7 @@ import type {
   Shc2DentalChartPractitioner,
   Shc2DentalChartSurfaceCC,
   Shc2DentalChartToothBodySite,
-} from "./model.d.ts";
+} from "./types.ts";
 
 /** Canonical URL of the closed SHC2 Dental Chart Bundle profile that enables strict zero-loss projection opt-in. */
 export const SHC2_DENTAL_CHART_BUNDLE_PROFILE =

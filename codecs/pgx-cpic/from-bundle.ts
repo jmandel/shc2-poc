@@ -42,7 +42,7 @@ import type {
   Shc2PgxCpicHumanName,
   Shc2PgxCpicOrganization,
   Shc2PgxCpicPatient,
-} from "./model.d.ts";
+} from "./types.ts";
 
 /** Canonical URL of the closed SHC2 PGx-CPIC Bundle profile that enables strict zero-loss projection opt-in. */
 export const SHC2_PGX_CPIC_BUNDLE_PROFILE =

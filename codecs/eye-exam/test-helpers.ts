@@ -14,7 +14,7 @@ import type {
   Shc2EyeExamEyeSide,
   Shc2EyeExamPrismBase,
   ShlInput,
-} from "./model.d.ts";
+} from "./types.ts";
 
 export const EYE_EXAM_PROFILES = {
   bundle: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle",

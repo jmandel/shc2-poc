@@ -1,40 +1,5 @@
 {
   "name": "growth-chart",
-  "addressing": "hash-addressed",
-  "id": null,
-  "module": "codecs/growth-chart/growth-chart.wasm",
-  "sha256": "724612d5a94b394a8e55e5c37c2208e51e469b83c937eca3c342a79e7b8f4631",
-  "wasmBytes": 2376187,
-  "brotliBytes": 1717379,
-  "exports": [
-    "memory",
-    "shc_alloc",
-    "shc_decode",
-    "shc_encode",
-    "shc_info"
-  ],
-  "declaredMaxMemoryPages": null,
-  "canonical": false,
   "fhirVersion": "4.0.1",
-  "bundleType": "collection",
-  "hasEncode": true,
-  "preserveOriginalIds": true,
-  "shcInfo": {
-    "abi": "0.2",
-    "name": "growth-chart",
-    "version": "3.0.0",
-    "fhirVersion": "4.0.1",
-    "bundleType": "collection",
-    "canonical": false,
-    "preserveOriginalIds": true,
-    "profileHints": [
-      "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bundle",
-      "http://hl7.org/fhir/StructureDefinition/bodyheight",
-      "http://hl7.org/fhir/StructureDefinition/bodyweight",
-      "http://hl7.org/fhir/StructureDefinition/bmi",
-      "http://hl7.org/fhir/StructureDefinition/headcircum"
-    ],
-    "hasEncode": true
-  },
-  "sampleCount": 4
+  "bundleType": "collection"
 }

@@ -20,7 +20,7 @@ import { PAGE_NAMES } from "./site/shared/terms.ts";
 import { MERKLE_CODEC_ID, pack } from "../src/card.ts";
 import { hex, sha256 } from "../src/host.ts";
 import { bytesToDigits } from "../src/transport.ts";
-import { cachedMerkleEncode, CYCLE_LOG_META, loadCodecManifest, REPO_ROOT } from "../tools/codec-catalog.ts";
+import { cachedMerkleEncode, CYCLE_LOG_META, REPO_ROOT } from "../tools/codec-catalog.ts";
 import { generateSiteData } from "../tools/gen-site-data.ts";
 import { locateMerkleWasms } from "./site/merkle-packs.ts";
 import { buildPages } from "./pages/static/BuildPages.tsx";
@@ -28,7 +28,6 @@ import {
   codecsDirectoryPage,
   cycleLogHubPage,
   extensionCodecHubPage,
-  fhirGenericHubPage,
   rawHubPage,
   renderCodecReadme,
   renderExtensionReadme,
@@ -42,12 +41,14 @@ import { discoverFshProfileCodecs, fshProfilesPage, profilesHubPage } from "./pa
 import { renderSpecIndexHtml } from "./pages/static/SpecIndexPage.tsx";
 
 const OUT = join(REPO_ROOT, "web/dist");
-const CANONICAL_BASE = "https://lab.smarthealth.cards/";
 
 const write = (relPath: string, data: string | Uint8Array) => {
   mkdirSync(dirname(join(OUT, relPath)), { recursive: true });
   writeFileSync(join(OUT, relPath), data);
 };
+
+const redirectHtml = (target: string, label: string) =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=${target}"><link rel="icon" href="data:,"><link rel="canonical" href="${target}"><title>Redirecting to ${label}</title></head><body><p>Moved to <a href="${target}">${label}</a>.</p></body></html>\n`;
 
 const publishOptionalCodecFiles = (name: string) => {
   for (const file of ["budget.ts", "from-bundle.ts"] as const) {
@@ -189,12 +190,6 @@ for (const codec of registry.codecs) {
   });
 }
 const rawPublished = published.find((c) => c.name === "raw")!;
-const merklePublished = published.find((c) => c.name === "fhir" || c.name === "shc2-merkle") ?? published.find((c) => c.name === "fhir-generic")!;
-const fhirGenericPublished = {
-  ...merklePublished,
-  name: "fhir-generic",
-  documents: "codecs/fhir-generic/",
-};
 write("registry.json", JSON.stringify({ note: registry.note, codecs: published, merkle: registry.merkle }, null, 2) + "\n");
 
 const cycleLogManifestEntry = packCatalog.manifests.find((m) => m.domain === "cycle-log");
@@ -207,7 +202,6 @@ const cycleLogPublished: HashAddressedCodecEntry = {
   summary: CYCLE_LOG_META.summary,
   moduleBySha256: `packs/${cycleLogSha256Hex}.bin`,
   documents: CYCLE_LOG_META.documents,
-  canonical: CYCLE_LOG_META.canonical,
 };
 const codeSystemText = readFileSync(join(REPO_ROOT, "codecs/cycle-log/CodeSystem-cycle-log.json"), "utf8");
 write("CodeSystem/cycle-log.json", codeSystemText);
@@ -226,10 +220,6 @@ write("profiles/index.html", profilesHubPage({ fshCodecs: fshProfileCodecs }));
 
 /* ---- 6. Codec hubs & published contracts/examples ---- */
 {
-  const rawModelDts = readFileSync(join(REPO_ROOT, "codecs/raw/model.d.ts"), "utf8");
-  write("codecs/raw/model.d.ts", rawModelDts);
-  write("codecs/raw/model.d.ts.txt", rawModelDts);
-  write("codecs/raw/model.schema.json", readFileSync(join(REPO_ROOT, "codecs/raw/model.schema.json"), "utf8"));
   const rawMinimalText = readFileSync(join(REPO_ROOT, "codecs/raw/examples/minimal.json"), "utf8");
   const rawMinimalBytes = new TextEncoder().encode(rawMinimalText);
   const rawSampleCard = pack({ codec: { id: rawPublished.id }, input: rawMinimalBytes });
@@ -251,41 +241,27 @@ write("profiles/index.html", profilesHubPage({ fshCodecs: fshProfileCodecs }));
 }
 
 {
-  const fgModelDts = readFileSync(join(REPO_ROOT, "codecs/fhir-generic/model.d.ts"), "utf8");
-  write("codecs/fhir-generic/model.d.ts", fgModelDts);
-  write("codecs/fhir-generic/model.d.ts.txt", fgModelDts);
-  write("codecs/fhir-generic/model.schema.json", readFileSync(join(REPO_ROOT, "codecs/fhir-generic/model.schema.json"), "utf8"));
-  publishOptionalCodecFiles("fhir-generic");
-  write("codecs/fhir-generic/fhir112k.dict", new Uint8Array(readFileSync(join(REPO_ROOT, "codecs/fhir-generic/fhir112k.dict"))));
   for (const s of fhirGenericMeasured.samples) {
     const decodedObj = JSON.parse(s.decodedText);
     const signed = demo.signedSamples[`fhir-generic/${s.name}`];
     write(`codecs/fhir-generic/examples/${s.name}.card.json`, JSON.stringify(decodedObj, null, 2) + "\n");
     write(`codecs/fhir-generic/examples/${s.name}.card.txt`, `shc2:/${signed?.digits ?? s.digits}\n`);
   }
-  const fgReadmeHtml = renderCodecReadme(readFileSync(join(REPO_ROOT, "codecs/fhir-generic/README.md"), "utf8"), {
-    name: "fhir-generic",
-    localFiles: ["fhir112k.dict"],
-    wasmHref: `../${fhirGenericPublished.id}.wasm`,
-  });
-  const redirectHtml = (target: string, label: string) =>
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=${target}"><link rel="icon" href="data:,"><link rel="canonical" href="${target}"><title>Redirecting to ${label}</title></head><body><p>Moved to <a href="${target}">${label}</a>.</p></body></html>\n`;
   write("codecs/fhir-generic/index.html", redirectHtml("../../packs/", "Packs"));
   // Retired with the cycle-log-only codec they traced; old links land on the cycle-log Pack page.
   write("codecs/cycle-log/lab/index.html", redirectHtml("../", "cycle-log"));
   write("codecs/cycle-log/explain/index.html", redirectHtml("../", "cycle-log"));
+  // The per-codec FHIR mapping pages were folded into each page's README ("About this Pack").
+  for (const name of ["raw", CYCLE_LOG_META.name, ...extensions.map((e) => e.name)]) {
+    write(`codecs/${name}/mapping/index.html`, redirectHtml("../", name));
+  }
+  // The model.d.ts authoring guide was retired with the per-Pack models.
+  write("build/codec/schema-guide/index.html", redirectHtml("../making-a-codec/", "Authoring a new Pack"));
 }
 
 const cycleLogDir = join(REPO_ROOT, "codecs/cycle-log");
 const cycleLogExamplesDir = join(cycleLogDir, "examples");
 {
-  const types = readFileSync(join(cycleLogDir, "model.d.ts"), "utf8");
-  write("codecs/cycle-log/model.d.ts", types);
-  write("codecs/cycle-log/model.d.ts.txt", types);
-  const schemaText = readFileSync(join(cycleLogDir, "model.schema.json"), "utf8");
-  const id = JSON.parse(schemaText).$id as string;
-  if (!id.startsWith(CANONICAL_BASE)) throw new Error(`schema $id ${id} not under ${CANONICAL_BASE}`);
-  write(id.slice(CANONICAL_BASE.length), schemaText);
   publishOptionalCodecFiles("cycle-log");
   for (const f of readdirSync(cycleLogExamplesDir)) {
     if (f.endsWith(".json") || f.endsWith(".md")) {
@@ -316,10 +292,6 @@ cpSync(join(REPO_ROOT, "scan-test/style.css"), join(OUT, "scan-test/style.css"))
 
 /* ---- 8. Clinical domain hubs + Demo Issuer ---- */
 for (const ext of extensions) {
-  const modelDts = readFileSync(join(REPO_ROOT, ext.modelDtsPath), "utf8");
-  write(`codecs/${ext.name}/model.d.ts`, modelDts);
-  write(`codecs/${ext.name}/model.d.ts.txt`, modelDts);
-  write(`codecs/${ext.name}/model.schema.json`, readFileSync(join(REPO_ROOT, `codecs/${ext.name}/model.schema.json`), "utf8"));
   publishOptionalCodecFiles(ext.name);
   for (const s of ext.samples) {
     const signed = demo.signedSamples[`${ext.name}/${s.name}`];
@@ -383,6 +355,8 @@ for (const r of rendered) write(`${r.doc.out}index.html`, renderDocPageHtml(r));
     {
       name: "raw",
       addressing: `Registered (${rawPublished.id})`,
+      aboutHref: "../codecs/raw/#overview",
+      piecesHref: null,
     },
     {
       name: "fhir",
@@ -390,10 +364,10 @@ for (const r of rendered) write(`${r.doc.out}index.html`, renderDocPageHtml(r));
       hubHref: "fhir-codec/",
       formatHref: "fhir-codec/",
       formatLabel: "SPEC.md",
-      mappingHref: "fhir-codec/extending/",
-      mappingLabel: "EXTENDING.md",
-      modelHref: "../packs/catalog.json",
-      modelLabel: "catalog.json",
+      aboutHref: "fhir-codec/extending/",
+      aboutLabel: "EXTENDING.md",
+      piecesHref: "../packs/inspector/#a0-baseline",
+      piecesLabel: "Base Pack",
     },
     ...domainNames.map((name) => ({
       name,
@@ -424,6 +398,7 @@ write(
   "codecs/cycle-log/index.html",
   await cycleLogHubPage({
     codec: cycleLogPublished,
+    readmeHtml: renderCodecReadme(readFileSync(join(cycleLogDir, "README.md"), "utf8"), { name: "cycle-log" }),
     docs,
     rows: home.rows,
     profileCount: cycleLogFsh.profileCount,

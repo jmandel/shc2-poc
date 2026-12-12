@@ -65,7 +65,7 @@ import type {
   Shc2OncologyMcodeTnmStageGroup,
   Shc2OncologyMcodeTumorMarkerTest,
   TherapyStatus,
-} from "./model.d.ts";
+} from "./types.ts";
 
 /** Canonical URL of the closed SHC2 Oncology mCODE Bundle profile that enables strict zero-loss projection opt-in. */
 export const SHC2_ONCOLOGY_MCODE_BUNDLE_PROFILE =

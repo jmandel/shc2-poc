@@ -1,40 +1,5 @@
 {
   "name": "insurance-card",
-  "addressing": "hash-addressed",
-  "id": null,
-  "module": "codecs/insurance-card/insurance-card.wasm",
-  "sha256": "0b5fdf2f4bce1a8760c758cc411ebe49b32a4a0fe15144b316e359f30e717bb9",
-  "wasmBytes": 2371412,
-  "brotliBytes": 1718148,
-  "exports": [
-    "memory",
-    "shc_alloc",
-    "shc_decode",
-    "shc_encode",
-    "shc_info"
-  ],
-  "declaredMaxMemoryPages": null,
-  "canonical": false,
   "fhirVersion": "4.0.1",
-  "bundleType": "collection",
-  "hasEncode": true,
-  "preserveOriginalIds": true,
-  "shcInfo": {
-    "abi": "0.2",
-    "name": "insurance-card",
-    "version": "3.0.0",
-    "fhirVersion": "4.0.1",
-    "bundleType": "collection",
-    "canonical": false,
-    "preserveOriginalIds": true,
-    "profileHints": [
-      "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle",
-      "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage",
-      "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient",
-      "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization"
-    ],
-    "hasEncode": true,
-    "maxMemoryPages": 1024
-  },
-  "sampleCount": 5
+  "bundleType": "collection"
 }

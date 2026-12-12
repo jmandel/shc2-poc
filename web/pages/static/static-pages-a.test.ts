@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { hex, sha256 } from "../../../src/host.ts";
-import { CYCLE_LOG_META, loadCodecManifest, measureExtensions, REPO_ROOT } from "../../../tools/codec-catalog.ts";
+import { CYCLE_LOG_META, measureExtensions, REPO_ROOT } from "../../../tools/codec-catalog.ts";
 import { buildDemoIssuer } from "../../site/demo-issuer.ts";
 import { docList, renderDocs } from "../../site/docs.ts";
 import { buildLlms } from "../../site/llms.ts";
@@ -138,7 +138,6 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
       summary: CYCLE_LOG_META.summary,
       moduleBySha256: `packs/${cycleLogSha256}.bin`,
       documents: CYCLE_LOG_META.documents,
-      canonical: CYCLE_LOG_META.canonical,
     };
 
     const out = await learnPages({ published, cycleLog, rows, extensions, demo });
@@ -278,8 +277,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
         d.src === "spec/overview.md" ||
         d.src === "docs/decisions.md" ||
         d.src === "docs/making-a-codec.md" ||
-        d.src === "docs/model-dts-guide.md" ||
-        d.src === "codecs/cycle-log/MAPPING.md",
+        d.src === "codecs/raw/FORMAT.md",
     );
     const rendered = renderDocs(sampleDocs);
     for (const r of rendered) {
@@ -295,13 +293,10 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     const rawNames = ["raw", "fhir-generic", "cycle-log", "ecg-strip", "ips-full", "adi-polst", "pgx-cpic"];
     const specHtml = renderSpecIndexHtml({
       normativeSpecs,
-      codecRows: rawNames.map((name) => {
-        const m = loadCodecManifest(name);
-        return {
-          name,
-          addressing: m?.addressing === "registered" ? `Registered (${m.id})` : "Hash-addressed",
-        };
-      }),
+      codecRows: rawNames.map((name) => ({
+        name,
+        addressing: name === "raw" ? "Registered (1)" : name === "fhir-generic" ? "Registered (2)" : "Pack (SHA-256)",
+      })),
     });
     assertCleanStaticPage(specHtml, "SpecIndexPage (/spec/)", ["protocol-specs", "codec-specs", "verification"]);
     const codecSpecsSection = specHtml.slice(specHtml.indexOf('id="codec-specs"'));
@@ -320,7 +315,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     expect(profilesHtml).not.toContain('class="card-tile"');
 
     // 5. Scrubbed copy relics & zero retired terms in registry.json, docs, and llms.ts
-    for (const relFile of ["registry.json", "docs/making-a-codec.md", "docs/model-dts-guide.md"]) {
+    for (const relFile of ["registry.json", "docs/making-a-codec.md"]) {
       const text = readFileSync(join(REPO_ROOT, relFile), "utf8");
       expect(text.toLowerCase(), `${relFile}: no 'including cycle-log' relic`).not.toContain("including cycle-log");
       expect(text.toLowerCase(), `${relFile}: no 'including \`cycle-log\`' relic`).not.toContain("including `cycle-log`");

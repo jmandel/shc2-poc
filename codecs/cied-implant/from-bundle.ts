@@ -54,7 +54,7 @@ import type {
   Shc2CiedImplantSettings,
   Shc2CiedImplantSettingsComponent,
   Shc2CiedImplantUdiCarrier,
-} from "./model.d.ts";
+} from "./types.ts";
 
 /** Canonical URL of the closed SHC2 CIED Implant Bundle profile that enables strict zero-loss projection opt-in. */
 export const SHC2_CIED_IMPLANT_BUNDLE_PROFILE =

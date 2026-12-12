@@ -2,7 +2,7 @@
 // Pure, deterministic, and idempotent; never mutates input models.
 
 import type { BudgetStep } from "../../src/budget.ts";
-import type { FhirBundle, FhirGenericInput } from "./model.d.ts";
+import type { FhirBundle, FhirGenericInput } from "./types.ts";
 import { stripGeneratedNarrativesInPlace } from "./prepare.ts";
 
 function cloneInput(model: FhirGenericInput): FhirGenericInput {

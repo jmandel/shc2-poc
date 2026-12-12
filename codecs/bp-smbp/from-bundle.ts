@@ -55,7 +55,7 @@ import type {
   Shc2BpSmbpQuantityComponent,
   Shc2BpSmbpReading,
   Shc2BpSmbpReadingComponent,
-} from "./model.d.ts";
+} from "./types.ts";
 
 type BpArm = "left" | "right";
 type BpPosture = "sitting" | "standing" | "supine";

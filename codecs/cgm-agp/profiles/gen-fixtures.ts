@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { callCodecExport } from "../../../src/host.ts";
-import type { CgmCardContents, Shc2CgmAgpBundle } from "../model.d.ts";
+import type { CgmCardContents, Shc2CgmAgpBundle } from "../types.ts";
 import { SHC2_CGM_PROFILES } from "../test-helpers.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));

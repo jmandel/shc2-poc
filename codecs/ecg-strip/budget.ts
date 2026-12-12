@@ -11,7 +11,7 @@ import type {
   EcgStripCardContents,
   Shc2EcgStripDerivedLeadObservation,
   Shc2EcgStripLeadObservation,
-} from "./model.d.ts";
+} from "./types.ts";
 import {
   CODEC_PROVENANCE_SYSTEM,
   deriveLimbLeadSamples,

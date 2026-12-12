@@ -66,7 +66,7 @@ import type {
   Shc2GeneticPedigreeVariantComponent,
   Shc2GeneticPedigreeVariantSubExtension,
   VariantStatusCode,
-} from "./model.d.ts";
+} from "./types.ts";
 
 /** Canonical URL of the closed SHC2 Genetic Pedigree Bundle profile that enables strict zero-loss projection opt-in. */
 export const SHC2_GENETIC_PEDIGREE_BUNDLE_PROFILE =

@@ -7,7 +7,7 @@ import type {
   Shc2EyeExamCardContents,
   Shc2EyeExamObservation,
   Shc2EyeExamVisionPrescription,
-} from "./model.d.ts";
+} from "./types.ts";
 
 function cloneCard(model: Shc2EyeExamCardContents): Shc2EyeExamCardContents {
   return structuredClone(model);

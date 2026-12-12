@@ -20,7 +20,7 @@ import type {
   Shc2IpsMedicationStatement,
   Shc2IpsObservation,
   Shc2IpsResource,
-} from "./model.d.ts";
+} from "./types.ts";
 
 const SHC2_IPS_BUNDLE_PROFILE = "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle";
 const LOINC_SYSTEM = "http://loinc.org";

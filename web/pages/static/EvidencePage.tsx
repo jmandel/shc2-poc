@@ -1081,13 +1081,12 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
       continue;
     }
 
-    const manifest = loadCodecManifest(name);
-    if (!manifest) continue;
-    if (manifest.builtin || !manifest.module) {
+    if (!loadCodecManifest(name)) continue;
+    if (name === "raw") {
       sandboxRows.push({
         moduleLabel: name,
         href: `../codecs/${name}/`,
-        addressing: `Registry ID ${manifest.id} (built-in)`,
+        addressing: "Registry ID 1 (built-in)",
         wasmBytes: 0,
         brotliBytes: 0,
         maxMemoryPages: 0,
@@ -1112,7 +1111,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
       violations: 0,
       abi: "Pure-data MKV1 (0 B WASM)",
       canonical: "Lossless",
-      sha256: mk?.sha256 ?? manifest.sha256,
+      sha256: mk?.sha256 ?? "—",
     });
   }
 
@@ -1312,7 +1311,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
     {
       label: "llms-full.txt",
       href: "../llms-full.txt",
-      note: "Full bundled protocol specifications, authoring guides, explanations, and cycle-log model.d.ts",
+      note: "Full bundled protocol specifications, authoring guides, and explanations",
     },
     {
       label: "registry.json",
@@ -2189,8 +2188,6 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
               <thead>
                 <tr>
                   <th>Codec</th>
-                  <th className="n">WASM</th>
-                  <th className="n">Brotli</th>
                   <th className="n">Samples</th>
                   <th className="n">Card range</th>
                   <th className="n">QR L range</th>
@@ -2206,12 +2203,6 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                         <code>{cs.name}</code>
                       </a>
                     </th>
-                    <td className="n" data-label="WASM">
-                      {cs.manifest ? formatWasmSize(cs.manifest.wasmBytes) : "—"}
-                    </td>
-                    <td className="n" data-label="Brotli">
-                      {cs.manifest ? formatWasmSize(cs.manifest.brotliBytes) : "—"}
-                    </td>
                     <td className="n" data-label="Samples">
                       {cs.samples.length}
                     </td>
@@ -2237,13 +2228,13 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
           {codecSummaries.map((cs, idx) => {
             const isGeneric = cs.name === "shc2-merkle" || cs.name === "fhir-generic";
             const groupLabel =
-              cs.manifest?.addressing === "registered"
+              cs.name === "raw" || cs.name === "fhir-generic"
                 ? "Registered baseline codecs"
                 : (CLINICAL_CODEC_GROUPS.find((g) => g.codecs.includes(cs.name))?.label ??
                   "Domain codecs");
             const prevCs = idx > 0 ? codecSummaries[idx - 1] : undefined;
             const prevGroupLabel = prevCs
-              ? prevCs.manifest?.addressing === "registered"
+              ? prevCs.name === "raw" || prevCs.name === "fhir-generic"
                 ? "Registered baseline codecs"
                 : (CLINICAL_CODEC_GROUPS.find((g) => g.codecs.includes(prevCs.name))?.label ??
                   "Domain codecs")

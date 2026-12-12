@@ -19,8 +19,6 @@ import { GENERATED_DIR, outputs, vsConcepts } from "./make-profiles.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { publication } from "./publish.ts";
 import { retiredTerms } from "../../../web/site/shared/terms.ts";
-import { CROSS_FIELD_RULES } from "../make-schema.ts";
-import { RESIDUAL } from "./residual.ts";
 
 type Json = any;
 const T = { timeout: 600_000 };
@@ -152,12 +150,6 @@ describe.skipIf(!R4_DEFINITIONS)("closed profiles", () => {
       expect(rs.filter((r: Json) => r.resourceType === "Observation").every((r: Json) => r.device)).toBe(RESTATED.deviceOnEveryObservation);
       expect(b.entry.every((e: Json, i: number) => e.fullUrl === RESTATED.fullUrlPattern.replace("N", String(i)))).toBe(true);
       expect(toBundle(emptyModel()).entry[0].resource.id).toBe(RESTATED.patientIdWithoutIdentity);
-    });
-
-    test("MAPPING.md maps every rule the model's schema cannot express (CROSS_FIELD_RULES), and lists every residual rule", async () => {
-      const md = await Bun.file(`${import.meta.dir}/../MAPPING.md`).text();
-      expect(CROSS_FIELD_RULES.map((r) => r.id).filter((id) => !md.includes(`\`${id}\``))).toEqual([]);
-      expect(RESIDUAL.map((r) => r.id).filter((id) => !md.includes(`\`${id}\``))).toEqual([]);
     });
 
     test("the JSON keys the profiles allow are exactly the keys of the canonical form (KEY_ORDER)", () => {

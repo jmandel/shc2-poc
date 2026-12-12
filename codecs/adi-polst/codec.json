@@ -1,39 +1,5 @@
 {
   "name": "adi-polst",
-  "addressing": "hash-addressed",
-  "id": null,
-  "module": "codecs/adi-polst/adi-polst.wasm",
-  "sha256": "f2f816013dd4f64762ac725686a89b45bcda1677ae4052e2df5e870b597964b3",
-  "wasmBytes": 2372357,
-  "brotliBytes": 1718142,
-  "exports": [
-    "memory",
-    "shc_alloc",
-    "shc_decode",
-    "shc_encode",
-    "shc_info"
-  ],
-  "declaredMaxMemoryPages": null,
-  "canonical": false,
   "fhirVersion": "4.0.1",
-  "bundleType": "document",
-  "hasEncode": true,
-  "preserveOriginalIds": true,
-  "shcInfo": {
-    "abi": "0.2",
-    "name": "adi-polst",
-    "version": "3.0.0",
-    "fhirVersion": "4.0.1",
-    "bundleType": "document",
-    "canonical": false,
-    "preserveOriginalIds": true,
-    "profileHints": [
-      "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle",
-      "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-composition",
-      "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-consent"
-    ],
-    "hasEncode": true,
-    "maxMemoryPages": 1024
-  },
-  "sampleCount": 5
+  "bundleType": "document"
 }

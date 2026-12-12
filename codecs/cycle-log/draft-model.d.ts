@@ -1,12 +1,10 @@
 /**
- * cycle-log model: the input of the cycle-log codec.
- *
- * This file is the NORMATIVE definition of the model JSON that an app exports and
- * the codec encodes into one QR code: consumer menstrual-cycle tracking spanning
- * up to 10,000 days. It contains only types and their documentation.
- * `model.schema.json` (JSON Schema 2020-12) is derived from it; where the two
- * differ, this file and `validate()` in `model.ts` win.
- * Published at https://lab.smarthealth.cards/codecs/cycle-log/model.d.ts
+ * cycle-log record model: the JSON an app or the Import page builds for consumer
+ * menstrual-cycle tracking spanning up to 10,000 days. `toBundle()` / `toCardContents()`
+ * in to-bundle.ts turn it into the FHIR R4 Bundle a card carries, and `fromBundle()` in
+ * from-bundle.ts reads one back. It contains only types and their documentation;
+ * `validate()` in model-lib.ts checks a record. Internal to this repository, not a
+ * published contract: the closed profiles in profiles/ define the Bundle.
  *
  * Conventions
  * - Per-day series are flat arrays of `{ date, ... }` entries, where `date` is a

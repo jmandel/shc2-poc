@@ -1571,7 +1571,9 @@ export async function learnPages(opts: {
     const minCard = ms.length ? Math.min(...ms.map((s) => s.cardBytes)) : 0;
     const maxCard = ms.length ? Math.max(...ms.map((s) => s.cardBytes)) : 0;
     const maxRatio = ms.length ? Math.max(...ms.map((s) => Math.round(s.ratio))) : 0;
-    const isRegistered = name === "raw" || isMerkle || m?.addressing === "registered";
+    const isRegistered = name === "raw" || isMerkle;
+    const overlayBytes =
+      name === cycleLog.name ? cycleLog.bytes : extensions.find((e) => e.name === name)?.wasmBytes;
     const kind =
       name === "raw"
         ? "Registered (1)"
@@ -1584,8 +1586,8 @@ export async function learnPages(opts: {
         ? "0 B (built-in)"
         : isMerkle
           ? "226 KiB (.br WASM)"
-          : m
-            ? formatWasmSize(m.wasmBytes)
+          : overlayBytes
+            ? `${formatWasmSize(overlayBytes)} (Pack)`
             : "—";
     return {
       name,

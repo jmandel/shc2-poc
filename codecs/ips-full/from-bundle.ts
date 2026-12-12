@@ -88,7 +88,7 @@ import type {
   Shc2IpsPatient,
   Shc2IpsProcedure,
   SimpleQuantity as ClosedSimpleQuantity,
-} from "./model.d.ts";
+} from "./types.ts";
 
 /* ── Internal intermediate clinical summary representation projected into closed Shc2IpsBundle ── */
 

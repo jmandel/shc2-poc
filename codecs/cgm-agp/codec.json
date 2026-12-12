@@ -1,37 +1,5 @@
 {
   "name": "cgm-agp",
-  "addressing": "hash-addressed",
-  "id": null,
-  "module": "codecs/cgm-agp/cgm-agp.wasm",
-  "sha256": "8394f5b4d6efcfb17a52e1157e79cd1c8a21b8c2fe6d685e7ff0d72a23da0bec",
-  "wasmBytes": 2360182,
-  "brotliBytes": 1713266,
-  "exports": [
-    "memory",
-    "shc_alloc",
-    "shc_decode",
-    "shc_encode",
-    "shc_info"
-  ],
-  "declaredMaxMemoryPages": null,
-  "canonical": false,
   "fhirVersion": "4.0.1",
-  "bundleType": "collection",
-  "hasEncode": true,
-  "preserveOriginalIds": true,
-  "shcInfo": {
-    "abi": "0.2",
-    "name": "cgm-agp",
-    "version": "3.0.0",
-    "fhirVersion": "4.0.1",
-    "bundleType": "collection",
-    "canonical": false,
-    "preserveOriginalIds": true,
-    "profileHints": [
-      "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle",
-      "http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-summary"
-    ],
-    "hasEncode": true
-  },
-  "sampleCount": 5
+  "bundleType": "collection"
 }

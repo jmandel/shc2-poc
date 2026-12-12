@@ -48,7 +48,7 @@ import type {
   Shc2GrowthChartPatientName,
   Shc2GrowthChartPractitioner,
   Shc2GrowthChartReference,
-} from "./model.d.ts";
+} from "./types.ts";
 
 /** Canonical URL of the closed SHC2 Growth Chart Bundle profile that enables strict zero-loss projection opt-in. */
 export const SHC2_GROWTH_CHART_BUNDLE_PROFILE =
