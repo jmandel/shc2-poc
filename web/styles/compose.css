@@ -1517,3 +1517,10 @@ body:has(.compose-app) {
 .explain-track { height: .5rem; flex: 1; border-radius: .25rem; background: var(--bg-alt); }
 .explain-track span { display: block; min-width: 2px; height: 100%; background: var(--brand); border-radius: inherit; }
 .explain-row strong { min-width: 4.75rem; text-align: right; }
+
+.cost-table { max-height: 19rem; overflow: auto; margin-top: .6rem; }
+.cost-table table { width: 100%; table-layout: fixed; font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.cost-table th, .cost-table td { padding: .4rem .25rem; text-align: left; overflow-wrap: anywhere; }
+.cost-table td, .cost-table th:last-child { width: 6.5rem; text-align: right; }
+.cost-table tbody th { font-weight: normal; }
+.cost-table tfoot { font-weight: bold; }

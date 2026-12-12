@@ -1,0 +1,150 @@
+// Run after a site build. No external services or patient data.
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { launch } from "./cdp.ts";
+import { serveSite } from "./serve.ts";
+
+const server = process.env.SITE ? undefined : serveSite();
+const base = process.env.SITE ?? "http://localhost:" + server!.port + "/";
+const profile = mkdtempSync(join(tmpdir(), "issuer-cdp-"));
+const page = await launch(profile);
+const ev = page.ev;
+const select = (id: string, value: string) =>
+  ev(
+    `(()=>{const el=document.getElementById("${id}");el.value="${value}";el.dispatchEvent(new Event("change",{bubbles:true}));})()`,
+  );
+const wait = (expr: string) => page.waitFor(expr, 60000);
+const click = (css: string) => ev(`document.querySelector('${css}').click()`);
+const ready = () => wait('document.getElementById("open-viewer-btn")');
+const text = (id: string) => ev<string>(`document.getElementById("${id}").innerText`);
+const network = (offline: boolean) =>
+  page.send("Network.emulateNetworkConditions", {
+    offline,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  });
+try {
+  await page.viewport(375, 16, 840);
+  // Simulate one stalled validation without waiting through the real timeout.
+  const { identifier } = await page.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `
+    const setTimer=window.setTimeout;
+    let stall=true;
+    window.setTimeout=(f,d,...args)=>setTimer(f,stall&&d===90000?150:d,...args);
+    const post=Worker.prototype.postMessage;
+    Worker.prototype.postMessage=function(...args){
+      if(stall&&args[0]?.selection){stall=false;return;}
+      return post.apply(this,args);
+    };`,
+  });
+  await page.goto(base + "compose/?codec=cycle-log&sample=copper-iud");
+  await wait('document.getElementById("json-error")?.innerText.includes("timed out")');
+  await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  await click("#json-error button:first-of-type");
+  await ready();
+  console.log("Validation timeout and restart passed");
+  await click("#stream-costs summary");
+  await select("cost-grouping", "path");
+  assert.match(await text("stream-costs"), /framing and rounding/i);
+  assert.match(await text("qr-boundary"), /V\d+-L/);
+  await select("issuer-order", "resource-index");
+  await wait('document.getElementById("ordering-receipt")');
+  await select("issuer-recipe", "1");
+  await wait('document.body.innerText.includes("Reassessed after thinning")');
+  await click("#compare-selection");
+  await wait('document.getElementById("selection-sizes")?.innerText.includes("Thinned")');
+  const sizes = await text("selection-sizes");
+  assert.match(sizes, /Source[\s\S]*Ordered[\s\S]*Thinned/);
+  console.log(sizes);
+  assert.ok(await ev("document.documentElement.scrollWidth<=375"));
+  await click("#json-summary");
+  await ev(`(()=>{
+    const el=document.getElementById("json-editor"), b=JSON.parse(el.value);
+    b.entry[0].resource.text={status:"additional",div:"<div>"+"x".repeat(1024)+"</div>"};
+    b.entry.find(e=>e.resource.resourceType==="Observation").resource.code.coding=Array.from({length:5},(_,i)=>({system:"urn:local",code:String(i)}));
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(el,JSON.stringify(b));
+    el.dispatchEvent(new Event("input",{bubbles:true}));
+  })()`);
+  await wait('document.getElementById("compact-guidance")');
+  assert.match(await text("compact-guidance"), /five or more codings/);
+  assert.match(await text("compact-guidance"), /Narratives/);
+  assert.equal(await ev('document.getElementById("issuer-order").value'), "");
+  assert.equal(await ev('document.getElementById("issuer-recipe").value'), "");
+  await select("card-mode", "strict");
+  await wait('document.getElementById("json-error") && !document.getElementById("open-viewer-btn")');
+  await select("card-mode", "open");
+  await ready();
+  console.log("Guidance, consent reset, strict refusal and open acceptance passed");
+  await page.goto(base + "compose/?codec=ips-full");
+  await ready();
+  await select("merkle-manifest-select", "ips-eu");
+  await wait(
+    'document.getElementById("open-viewer-btn") && document.querySelector("a[href*=\'offline=ips-eu\']")',
+  );
+  const hash = await ev('document.getElementById("open-viewer-btn").hash');
+  await page.send("Storage.clearDataForOrigin", {
+    origin: new URL(base).origin,
+    storageTypes: "indexeddb,cache_storage",
+  });
+  for (const stale of [true, false]) {
+    const { identifier } = await page.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `
+      const original=window.fetch;
+      window.fetch=async (...args)=>{
+        const url=String(args[0]?.url??args[0]);
+        const response=await original(...args);
+        if (${stale} ? url.includes("shc2-merkle-decode.wasm") : (url.includes("shc2-packs/") || url.includes("/packs/"))) {
+          const bytes=new Uint8Array(await response.arrayBuffer());
+          bytes[0]^=1;
+          return new Response(bytes);
+        }
+        return response;
+      };`,
+    });
+    await page.goto(base + "view/?offline=bp-smbp");
+    await wait('document.getElementById("install-reader")');
+    await click("#install-reader");
+    await wait('document.querySelector(".offline-reader [role=alert]")');
+    const error = await ev('document.querySelector(".offline-reader [role=alert]").innerText');
+    assert.match(error, /digest|SHA-256|hash/i);
+    assert.ok(!(await ev('!!document.getElementById("reader-ready")')));
+    await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    console.log(stale ? "Wrong decoder rejected" : "Corrupt Pack rejected");
+  }
+  for (const name of ["ips-full", "ips-eu"]) {
+    await page.goto(base + "view/?offline=" + name);
+    await wait('document.getElementById("install-reader")');
+    await click("#install-reader");
+    await wait('document.getElementById("reader-ready")');
+    const summary = await text("reader-ready");
+    assert.ok(summary.includes("ips-full"));
+    assert.equal(summary.includes("ips-eu"), name === "ips-eu");
+    await network(true);
+    const n = page.requests.length;
+    await ev("location.hash=" + JSON.stringify(hash));
+    await wait(
+      name === "ips-full"
+        ? 'document.body.innerText.includes("Pack unavailable offline")'
+        : 'document.getElementById("pivot-compose")',
+    );
+    assert.deepEqual(page.requests.slice(n), []);
+    console.log(name, name === "ips-full" ? "missing Pack" : "decoded", "without network requests");
+    await network(false);
+  }
+  assert.deepEqual(page.logs, []);
+  assert.deepEqual(page.failures, []);
+} catch (e) {
+  console.error(
+    page.logs.slice(-3),
+    page.failures.slice(-3),
+    await ev("document.body.innerText.slice(-600)"),
+  );
+  throw e;
+} finally {
+  page.close();
+  server?.stop(true);
+  rmSync(profile, { recursive: true, force: true, maxRetries: 4 });
+}
