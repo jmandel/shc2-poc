@@ -3159,13 +3159,13 @@ fn build_growth_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     let series_predictors = vec![
         SeriesPredictorSpec {
             name: "prev".into(),
-            terms: vec![(1, 1)],
+            terms: vec![(1.into(), 1)],
             divisor: 1,
             rounding: "trunc_zero".into(),
         },
         SeriesPredictorSpec {
             name: "linear2".into(),
-            terms: vec![(1, 2), (2, -1)],
+            terms: vec![(1.into(), 2), (2.into(), -1)],
             divisor: 1,
             rounding: "trunc_zero".into(),
         },

@@ -225,7 +225,8 @@ fn build_ecg_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
         NumericHint { lo: 1, hi: 20, grid: 1 },
     );
 
-    // Einthoven's law & Goldberger's augmented limb equations (truncating toward zero):
+    // Einthoven's law & Goldberger's augmented limb equations (truncating toward zero), with the
+    // leads named by their MDC codes (series keys), not by coding order:
     //   III = II - I
     //   aVR = -(I + II) / 2
     //   aVL = (2*I - II) / 2
@@ -233,25 +234,25 @@ fn build_ecg_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     let series_predictors = vec![
         SeriesPredictorSpec {
             name: "einthoven_iii".into(),
-            terms: vec![(1, 1), (0, -1)],
+            terms: vec![("urn:iso:std:iso:11073:10101|131330".into(), 1), ("urn:iso:std:iso:11073:10101|131329".into(), -1)],
             divisor: 1,
             rounding: "trunc_zero".into(),
         },
         SeriesPredictorSpec {
             name: "goldberger_avr".into(),
-            terms: vec![(0, -1), (1, -1)],
+            terms: vec![("urn:iso:std:iso:11073:10101|131329".into(), -1), ("urn:iso:std:iso:11073:10101|131330".into(), -1)],
             divisor: 2,
             rounding: "trunc_zero".into(),
         },
         SeriesPredictorSpec {
             name: "goldberger_avl".into(),
-            terms: vec![(0, 2), (1, -1)],
+            terms: vec![("urn:iso:std:iso:11073:10101|131329".into(), 2), ("urn:iso:std:iso:11073:10101|131330".into(), -1)],
             divisor: 2,
             rounding: "trunc_zero".into(),
         },
         SeriesPredictorSpec {
             name: "goldberger_avf".into(),
-            terms: vec![(1, 2), (0, -1)],
+            terms: vec![("urn:iso:std:iso:11073:10101|131330".into(), 2), ("urn:iso:std:iso:11073:10101|131329".into(), -1)],
             divisor: 2,
             rounding: "trunc_zero".into(),
         },
@@ -2441,25 +2442,25 @@ fn build_bp_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     let series_predictors = vec![
         SeriesPredictorSpec {
             name: "dia_from_sys_2_3".into(),
-            terms: vec![(-1, 2)],
+            terms: vec![("http://loinc.org|8480-6".into(), 2)],
             divisor: 3,
             rounding: "round".into(),
         },
         SeriesPredictorSpec {
             name: "dia_from_sys_5_8".into(),
-            terms: vec![(-1, 5)],
+            terms: vec![("http://loinc.org|8480-6".into(), 5)],
             divisor: 8,
             rounding: "round".into(),
         },
         SeriesPredictorSpec {
             name: "dia_from_sys_3_5".into(),
-            terms: vec![(-1, 3)],
+            terms: vec![("http://loinc.org|8480-6".into(), 3)],
             divisor: 5,
             rounding: "round".into(),
         },
         SeriesPredictorSpec {
             name: "dia_from_sys_7_10".into(),
-            terms: vec![(-1, 7)],
+            terms: vec![("http://loinc.org|8480-6".into(), 7)],
             divisor: 10,
             rounding: "round".into(),
         },
