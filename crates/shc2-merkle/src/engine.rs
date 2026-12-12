@@ -874,10 +874,10 @@ impl<'a> State<'a> {
         }
     }
 
-    fn code_compact_val(&mut self, w: &mut Wire<'_, '_>, val: &mut Value) {
+    pub(crate) fn code_compact_val(&mut self, w: &mut Wire<'_, '_>, val: &mut Value) {
         let parse_res_ref = |v: &Value| -> Option<u64> {
             let m = v.as_object()?;
-            if m.len() == 1 { m.get("reference")?.as_str()?.strip_prefix("resource:")?.parse().ok().filter(|n: &u64| format!("resource:{n}") == m["reference"].as_str().unwrap_or("")) } else { None }
+            if m.len() == 1 { m.get("reference")?.as_str()?.strip_prefix("resource:")?.parse().ok().filter(|n: &u64| *n <= i64::MAX as u64 && format!("resource:{n}") == m["reference"].as_str().unwrap_or("")) } else { None }
         };
         let parse_ref_arr = |v: &Value| -> Option<Vec<u64>> {
             v.as_array()?.iter().map(parse_res_ref).collect()
@@ -1294,7 +1294,9 @@ impl<'a> State<'a> {
     fn code_idx_patches(&mut self, w: &mut Wire<'_, '_>, patches: &mut Vec<(usize, Value)>, lim: usize, target_rt: Option<&str>) -> Result<()> {
         if !w.bit(!patches.is_empty(), 58000) { patches.clear(); return Ok(()); }
         let n = { let n_ = w.u64(&mut self.im, patches.len() as u64, 0); self.count(n_) };
+        if n > lim { return Err(Error::Format("too many slot patches".into())); }
         patches.resize(n, (0, Value::Null));
+        if self.patch_columns(w, patches, lim)? { return Ok(()); }
         let mut seen: Vec<Value> = Vec::new();
         for i in 0..n {
             patches[i].0 = w.uniform(patches[i].0 as u32, lim.max(1) as u32) as usize;
@@ -3190,6 +3192,41 @@ mod tests {
         let doc = serde_json::json!({"bundle":{"resourceType":"Bundle","entry":entries}});
         let bytes = engine.encode_card(&doc, Some(mh)).unwrap();
         assert_eq!(engine.decode_card(&bytes).unwrap(), doc);
+    }
+
+    #[test]
+    fn column_patches_preserve_nested_variations_and_bound_expansion() {
+        let mut store = MerkleStore::new_memory();
+        let sh = store.put_schema(&sample_schema()).unwrap();
+        let mh = store.put_manifest(&ManifestObj {
+            id: "patch".into(), schema: Some(hex_encode(&sh)), ..Default::default()
+        }).unwrap();
+        let mut eng = MerkleEngine::new(store);
+        let cached = eng.resolve_cached(Some(mh)).unwrap();
+        let mut source = State::new(&cached);
+        let mut patches: Vec<_> = (0..8).map(|i| (i * 2, serde_json::json!({
+            "new": [{"code": format!("local-{i}"), "common": {"reference":"resource:18446744073709551615"},
+                     "measure": crate::json_text::parse_json_exact(&format!("0.{i}00")).unwrap()}]
+        }))).collect();
+        let original = patches.clone();
+        let mut enc = RangeEncoder::new();
+        assert!(source.patch_columns(&mut Wire::Enc(&mut enc), &mut patches, 16).unwrap());
+        let bytes = enc.finish();
+        for budget in [7, CARD_ITEM_BUDGET] {
+            let mut dest = State::new(&cached);
+            dest.budget = budget;
+            let mut dec = RangeDecoder::new(&bytes).unwrap();
+            let mut out = vec![(0, Value::Null); 8];
+            let ok = dest.patch_columns(&mut Wire::Dec(&mut dec), &mut out, 16);
+            if budget == 7 { assert!(ok.is_err()); continue; }
+            assert!(ok.unwrap() && !dec.overran());
+            dest.text_pool = source.text_pool.clone();
+            dest.raw_items = source.raw_items.clone();
+            for ((i, value), (j, expected)) in out.iter().zip(&original) {
+                assert_eq!(i, j);
+                assert!(canon_eq(&dest.resolve_val(value), expected));
+            }
+        }
     }
 
     #[test]

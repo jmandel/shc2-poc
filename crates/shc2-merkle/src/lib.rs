@@ -3,6 +3,7 @@
 pub mod cbor;
 #[cfg(feature = "encode")]
 pub mod cost;
+mod columns;
 pub mod dremel;
 pub mod engine;
 pub mod json_text;

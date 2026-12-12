@@ -424,7 +424,7 @@ An indexed table replaces a family of entries, each tied to one key of a fixed k
 
 **Re-inserting the entries.** Stripped positions are coded as runs `(tag, sub, start, length)`; tag `1` marks indexed-table entries and `sub` is the **layer ordinal**: layers counted over all `indexedTables` of the profile in order (the second layer of the second table, after a first table with three layers, is ordinal 4), whether or not a table is present on the card. The `n`-th row of a layer takes the `n`-th position recorded for its ordinal. With `kept` entries in the document and `P` stripped positions, the decoder makes `kept + P` slots, puts each reconstructed entry at its recorded position (a position already taken or out of range is ignored), and fills the remaining slots with the kept entries in order.
 
-**Encoder (informative).** A layer is eligible only when rendering and patching its rows reproduces every entry exactly. A repeated key in a dense layer gets an extra row. The reference encoder factors any shared change into one common patch and transmits the remaining changes per slot. It leaves the layer in the ordinary column coder if the number of distinct per-slot patches with expensive edits exceeds half the row count. An expensive edit either carries a top-level `fullUrl` starting with `urn:uuid:` or nests one array edit (`$arr` or `$seq`) inside another. The decoder needs no cost estimate.
+**Encoder (informative).** A layer is eligible only when rendering and patching its rows reproduces every entry exactly. A repeated key in a dense layer gets an extra row. The reference encoder factors any shared change into one common patch and transmits the remaining changes per slot. The encoder leaves a layer with UUID fullUrls on a majority of slots to the Bundle identity coder. For four through 4,096 patches, it uses columns when more than half have distinct values.
 
 Example (`dental-chart-view-v1`, layer `tooth_status`): `keys` are the universal tooth numbers `"1"`–`"32"`, `table` `permanent_teeth_32`, one `enum` column `{"name": "value", "kind": "enum", "path": "valueCodeableConcept.coding.code", "table": "dental_statuses", "values": ["present", "missing", "implant", "unerupted", "root-tip"], "defaultValue": "present"}`. The template contains `"bodySite": {"text": "{{row.text}}", ...}`, `"valueCodeableConcept": {"text": "{{value_row.display}}", ...}`, `"effectiveDateTime": "{{effectiveDateTime}}"` (a shared field) and `"subject": {"$copyVar": "subject"}`.
 
@@ -501,7 +501,20 @@ When the manifest has a view, always read the following data before the root obj
 
 **Indexed columns.** A dense presence vector begins with an all-true bit (24000). Otherwise code each bit with a fresh default model shared within that vector. With sparse layers all listed rows are present. Each column uses fresh models. Enum values use an initially uniform model over the domain with increment 8 per present row. An optional matrix column first carries a presence vector for present rows only. The matrix still uses the layer's row mask and includes cells for optional missing values. Use §6 for matrix coding. A scalar column has a nonempty bit (56000), then a count and all-integers bit (8000). Read each row index uniformly over the layer length. Unless all are integers read an integer bit (8000), followed by the integer in local context 0 or one raw item. A mask column uses one default model per bit position. Process present rows in order, low bit first.
 
-After each layer's common patch read per-slot patch presence (58000), then a count when present. Each item begins with a uniform slot index. If previous new patches exist in this layer, read a repeat bit (32768). A repeat selects a uniform index in the list, otherwise decode a typed patch and append it.
+After each layer's common patch read per-slot patch presence (58000), then a count when present, bounded by the slot count. For 4 through 4,096 patches read a column bit (48000), otherwise assume zero. On zero, each item begins with a uniform slot index. If previous new patches exist in this layer, read a repeat bit (32768). A repeat selects a uniform index in the list, otherwise decode a typed patch and append it.
+
+On one, read a dense bit (32768). Dense indices are 0 through count−1. Otherwise read all indices uniformly over slots. Decode one column of count values at depth zero. Each column charges count items and begins with a uniform selector among five possibilities.
+
+| Selector | Values |
+|---|---|
+| 0 | Read one compact value as for a shared field and replicate with the ordinary copy budget. |
+| 1 | Read an unsigned width (shared integer model, context 0), then for each member read a text key and one child column. Assemble one object per row. |
+| 2 | Read width as above and one child column per array position. Assemble arrays in that order. |
+| 3 | Use the calendar string column without a cohort prior, then the numbered-string column if declined, then ordinary text per row if both decline. |
+| 4 | Read a raw slot per row. |
+
+Children keep the row count and increment depth by one. Selectors 1 and 2 are invalid at depth 16 or width above 256. Reject duplicate column keys and expansions beyond the card budget. The ordinary raw escape covers larger, heterogeneous or deeper residuals.
+
 
 **Reconstruction.**
 
@@ -915,25 +928,8 @@ For a cumulative count C, frequency F and total T, take `step = floor(range/T)`.
 
 ### 5.4 Adaptive text byte model
 
-The alphabet consists of bytes 0 through 255 and EOS = 256. Context holds the last five symbols, most recent first. Reset all five to EOS at the beginning of each warmup call, each text string and the raw byte array. Retain learned counts throughout the card. For warmup, update every order for each byte with the step specified in §4. LF and NUL update as EOS then reset context. No extra EOS is appended to an unterminated warmup chunk. Strings include a coded EOS and must decode as UTF-8. The counted raw array has no terminator.
+The alphabet consists of bytes 0 through 255 and EOS = 256. Context holds the last five symbols, most recent first. Reset all five to EOS at the beginning of each warmup call, each text string and the raw byte array. Retain learned counts throughout the card. For warmup, update every order for each byte with the step specified in §4. LF and NUL update as EOS then reset context. No extra EOS is appended to an unterminated warmup chunk. Strings include a coded EOS and must decode as UTF-8. The counted raw array has no terminator. The exact history, exclusion, escape and update procedures are in [§3.8](#adaptive-text-decoding).
 
-**Context lookup.** Start with an empty table of 32,768 slots and at most 65,536 linked symbol entries shared across orders 1 through 5. For order r compute a tag with unsigned 32-bit wrapping operations.
-
-```text
-h = (r * 0x9e3779b1) XOR 0x85ebca6b
-for i = 0 .. r-1:
-    h = (h XOR (context[i] + 1)) * 0x27d4eb2d
-    h = h XOR (h >> 15)
-if h == 0: h = 1
-```
-
-Probe slots `(h+j) mod 32768` for j = 0, 1, 2, 3. Stop at an equal tag or the first empty slot. Equal tags share state. A lookup miss supplies no dynamic observations. For an update, create the tag at an empty slot if possible, otherwise skip that order.
-
-**Coding one symbol.** Start with no exclusions. Visit orders 5 through 1. List non-excluded symbols in linked-list order with their stored weights. Apply §3.8 blending when a static context exists and the remaining dynamic sum is below 8, appending new static-only symbols in stored order. Without blending the escape weight equals the number of listed symbols. Skip empty lists. Otherwise use §5.3 frequencies with escape last. A non-escape ends the search. On escape exclude every listed symbol from lower orders.
-
-At order zero consider remaining symbols in numeric order with the weights of §3.8, omitting zero weights and using no static contribution for EOS. Use escape weight `min(256, 4*d + 4)`, where d counts remaining symbols with positive dynamic weight. Skip an empty order. After another escape take a uniform index among still-unexcluded symbols in numeric order.
-
-**Update.** For each decoded symbol use increment 2. Update orders from the matching order up to 5 in increasing order, starting at zero for a uniform fallback. At order zero set a new symbol's weight to 1 or add the increment. At total ≥ 4096 halve all weights rounding up. At higher orders add the increment to an existing entry without moving it. For a new symbol prepend an entry of weight 1 if the shared entry limit permits. At context total ≥ 1024 halve all weights there rounding up. Finally shift the symbol into context, dropping the oldest.
 
 ---
 

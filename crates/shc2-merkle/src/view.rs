@@ -917,34 +917,6 @@ fn extract_key(res: &Value, ke: &KeyExtractDef, key_to_pos: &BTreeMap<&str, usiz
     table_key(res, &ke.path, |k| key_to_pos.contains_key(k)).and_then(|k| key_to_pos.get(k.as_str()).copied())
 }
 
-/// A layer loses the ordinary column coder for the entries it removes. Leave
-/// it to that coder if a majority of rows require distinct, expensive edits.
-/// Nested array edits repeat paths and indices, and changing UUID fullUrls can
-/// bypass the Bundle identity coder. Common and duplicate patches pay once.
-#[cfg(feature = "encode")]
-fn costly_layer(patches: &[(usize, Value)], rows: usize) -> bool {
-    fn nested_edit(v: &Value, inside: bool) -> bool {
-        match v {
-            Value::Object(m) => m.iter().any(|(key, child)| {
-                let edit = matches!(key.as_str(), "$arr" | "$seq");
-                (inside && edit) || nested_edit(child, inside || edit)
-            }),
-            Value::Array(a) => a.iter().any(|v| nested_edit(v, inside)),
-            _ => false,
-        }
-    }
-    if patches.len() <= rows / 2 { return false; }
-    let mut seen = std::collections::HashSet::new();
-    for (_, p) in patches {
-        let uuid = p.get("fullUrl").and_then(Value::as_str).is_some_and(|s| s.starts_with("urn:uuid:"));
-        if uuid || nested_edit(p, false) {
-            seen.insert(p);
-            if seen.len() > rows / 2 { return true; }
-        }
-    }
-    false
-}
-
 #[cfg(feature = "encode")]
 fn strip_tables(doc: &mut Value, profile: &ViewObj, tables: &BTreeMap<String, BTreeMap<String, Value>>, res: &mut ViewStripResult) {
     let entries = entries_of(doc).to_vec();
@@ -966,7 +938,9 @@ fn strip_tables(doc: &mut Value, profile: &ViewObj, tables: &BTreeMap<String, BT
         let table_rows = tables.get(&it.table);
         for (l, layer) in it.layers.iter().enumerate() {
             let Some((ld, hit_idxs)) = strip_layer(layer, &it.keys, &key_to_pos, &td.shared, table_rows, tables, &entries, &removed) else { continue; };
-            if costly_layer(&ld.patches, hit_idxs.len()) { continue; }
+            // Prefer ordinary Bundle identity coding for a column of UUIDs.
+            if ld.patches.iter().filter(|(_,p)| p.get("fullUrl").and_then(Value::as_str)
+                .is_some_and(|s| s.starts_with("urn:uuid:"))).count() > hit_idxs.len() / 2 { continue; }
             // Analysis by synthesis: the layer is kept only if its rows reproduce the entries.
             let rebuilt = reconstruct_layer(layer, &ld, &it.keys, &td.shared, table_rows, tables);
             if rebuilt.len() != hit_idxs.len() || !rebuilt.iter().zip(&hit_idxs).all(|(a, &ei)| canon_eq(a, &entries[ei])) { continue; }
@@ -1388,17 +1362,6 @@ mod tests {
         let s = rt(&doc, &prof);
         assert_eq!(s.stripped_doc["entry"].as_array().unwrap().len(), 1);
         assert_eq!(s.table_data[0].layers[0].row_keys, vec![1]);
-    }
-
-    #[test]
-    fn layer_cost_counts_distinct_complex_rows() {
-        let patch = |s: &str| json!({"resource":{"items":{"$arr":[[0,{"codes":{"$seq":[s]}}]]}}});
-        let a = patch("a");
-        let b = patch("b");
-        assert!(!costly_layer(&[(0,a.clone()), (1,a.clone())], 3));
-        assert!(!costly_layer(&[(0,a.clone()), (1,b.clone())], 4));
-        assert!(costly_layer(&[(0,a), (1,b)], 3));
-        assert!(!costly_layer(&[(0,json!({"resource":{"id":"a"}})), (1,json!({"resource":{"id":"b"}}))], 2));
     }
 
     #[test]

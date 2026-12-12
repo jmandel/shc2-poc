@@ -1000,6 +1000,11 @@ impl<'a> State<'a> {
                 }
             }
         }
+        // A single constant length can expand across the whole group.
+        let total = lens.iter().fold(0usize, |a, &b| a.saturating_add(b));
+        if self.count(total as u64) != total {
+            return Err(crate::Error::Format("nested rows exceed budget".into()));
+        }
         for (row, &l) in rows.iter_mut().zip(&lens) {
             row.resize(l, Map::new());
         }
