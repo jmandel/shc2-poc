@@ -10,7 +10,7 @@ Authentication is optional for Bundles, Health Links and combinations. Requiring
 
 ## 2. Hash-listed cards (`0x80 0x00 0x01`)
 
-A hash-listed card adds issuer authentication and signed revocation updates to a QR-sized card (`20 + len(iss_utf8)` bytes of wrapper overhead) using static, CDN-cacheable signed hash buckets.
+A hash-listed card adds issuer authentication and signed revocation updates to a QR-sized card (`20 + len(iss_utf8)` bytes of wrapper overhead) using signed evidence. Prefer [scheduled binary snapshots and updates](evidence.md) for offline verification. Sections 2.3–2.5 define the alternative JSON distribution profile. Both use the same QR and salted digest.
 
 ### 2.1 Wire layout
 
@@ -46,7 +46,7 @@ The issuer partitions active and explicitly revoked card digests into static fil
 https://<iss>/.well-known/shc2-hashes/<prefix>.json
 ```
 
-Readers MUST choose one layout before contacting the issuer. The choice comes from local configuration for that issuer, independent of the card. The reference API assumes four digits unless configured otherwise. A failed request MUST NOT cause a probe with a different prefix length. See the [privacy estimates](../docs/security.md#4-what-a-list-lookup-reveals).
+Readers MUST choose one layout before contacting the issuer. The choice comes from local configuration for that issuer, independent of the card. The online reference API defaults to the entire list. The lab demonstrates a configured four-digit deployment. A failed request MUST NOT cause a probe with a different prefix length. See the [privacy estimates](../docs/security.md#4-what-a-list-lookup-reveals).
 
 | Configured digits | Filename | Signed `prefix` claim |
 | --- | --- | --- |

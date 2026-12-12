@@ -4,6 +4,8 @@ Standing: Reference (History)
 
 ## 2026-12-12 · FHIR proposal
 
+The [compact IPS workflow](spec/compact-ips.md) produces a reviewable draft before issuance. [Scheduled snapshots and incremental transfers](spec/evidence.md) verify the same optional hash-listed cards offline. The JSON lookup API now defaults to a full list. Readers using partitioned lists must configure the prefix length explicitly.
+
 Nine card types share a universal encoder and decoder. The catalog provides one default Pack per type and optional European IPS. The wire format uses implicit Base or a full SHA-256 manifest digest. Experimental id 2 is reused. See the [design](docs/proposal/design.md), [benchmark](measurements/proposal-bench/report.md) and [offline reader workflow](docs/card-ecosystem.md).
 
 The [capacity study](docs/proposal/results.md) compares the same records against `835ef8f`. It covers shared time axes, integer prediction, adaptive text, columnar residuals, ordering and issuer-authorized changes. This experimental wire revision requires matching modules and catalog pins. Explain now shows path costs. The issuer can preview the optional cycle order and named thinning steps separately.

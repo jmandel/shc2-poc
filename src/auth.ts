@@ -5,7 +5,7 @@
 //                ECDSA P-384 / SHA-384 classical transitional inline-QR option), standalone
 //                or bound to another card's body (`bind_kind`), verified BEFORE codec decode —
 //                used directly or hosted as `application/shc2` via an embedded SMART Health Link.
-// - Hash-listed card: ML-DSA-65-signed static hash buckets (`/.well-known/shc2-hashes/<4-hex>.json`).
+// - Hash-listed card: ML-DSA-65-signed static hash buckets (`/.well-known/shc2-hashes/<prefix>.json`).
 
 import {
   AUTH_ALG,
@@ -30,8 +30,8 @@ import { ML_DSA_65_PK_BYTES, verifyMlDsa65 } from "../verify/verifier.ts";
 /** Exact JWS `typ` header value required on signed hash-list buckets. */
 export const HASH_BUCKET_JWS_TYP = "shc2-hash-bucket+jwt";
 
-/** Default bucket filename prefix length in hex characters (4 hex chars = 65,536 buckets). */
-export const DEFAULT_HASH_BUCKET_PREFIX_LEN = 4;
+/** Whole list by default. Partitioned lookups require explicit issuer configuration. */
+export const DEFAULT_HASH_BUCKET_PREFIX_LEN = 0;
 
 /** Structured verification status codes aligned with reader trust treatment (D2). */
 export type AuthVerifyStatus =
@@ -979,7 +979,7 @@ export async function verifyHashBucket(
 
 export interface VerifyCardOnlineHashBucketOptions extends VerifyHashBucketOptions {
   fetchFn?: FetchLike;
-  /** Number of hex chars in the bucket filename prefix (default: 4 => 65,536 static buckets). */
+  /** Number of hex chars in the bucket filename prefix (default: 0 for all.json). */
   prefixLen?: number;
   /**
    * Optional pre-fetched JWKS (skips fetching `/.well-known/jwks.json`).

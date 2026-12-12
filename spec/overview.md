@@ -72,7 +72,7 @@ Authentication and linking compose orthogonally over any card body:
 | Form | Outer wrapper | Contents | Summary |
 |---|---|---|---|
 | **Unsigned card** | None (starts with `codec_ref`) | Any card body | No issuer assertion; suits patient-reported or self-shared records. |
-| **Hash-listed card** | `0x80 0x00 0x01` | Any card body | Issuer publishes signed static hash buckets; reader checks membership and revocation as of a locally available or explicitly retrieved snapshot. |
+| **Hash-listed card** | `0x80 0x00 0x01` | Any card body | Issuer publishes [scheduled binary evidence](evidence.md) or signed JSON lists. Readers check membership and revocation as of a verified snapshot. |
 | **Signed card** | `0x80 0x00 0x02` | Any card body | Carries an inline signature (`ML-DSA-65` by default, or `ES384` for compact inline QR) and optional card binding (`bind_kind`). |
 | **Summary with link** | Any | `{ bundle, shlink }` | Offline clinical summary immediately readable with no network, plus an embedded link to a fuller record. |
 | **Link-only card** | Any | `{ shlink }` | Carries no inline health data, only an embedded link (commonly wrapped as a hash-listed card to authenticate the URL and decryption key before fetching). |

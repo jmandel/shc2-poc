@@ -424,7 +424,7 @@ describe("Signed cards — Inline ML-DSA-65 signature (verified BEFORE decode)",
 });
 
 describe("Hash-listed cards — ML-DSA-65-signed static hash buckets", () => {
-  test("defaults to 4-hex prefix and handles valid, tampered, revoked, expired, unlisted, unreachable, and 2-hex override", async () => {
+  test("supports explicit 4-hex prefix and handles valid, tampered, revoked, expired, unlisted, unreachable, and 2-hex override", async () => {
     const issuer = await generateIssuer("hospital.example.org");
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const card = { codec: { id: 1 }, input: new Uint8Array([1, 2, 3, 4, 5, 6]) };
@@ -469,8 +469,8 @@ describe("Hash-listed cards — ML-DSA-65-signed static hash buckets", () => {
       return new Response("not found", { status: 404 });
     });
 
-    // Default prefixLen is 4 hex chars
-    const okNative = await verifyCardOnlineHashBucket(packed, { fetchFn: mockFetch, now: 1_800_000_000 });
+    // Explicit four-digit deployment
+    const okNative = await verifyCardOnlineHashBucket(packed, { fetchFn: mockFetch, prefixLen: 4, now: 1_800_000_000 });
     expect(okNative.valid).toBe(true);
     expect(okNative.status).toBe("ok");
     expect(okNative.hashHex).toBe(hashHex);
@@ -494,7 +494,7 @@ describe("Hash-listed cards — ML-DSA-65-signed static hash buckets", () => {
       expect(init).toMatchObject({ credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
       return new Response(whole);
     };
-    const offline = { fetchFn: localList, jwks: issuer.jwks, jwksIssuer: issuer.iss, prefixLen: 0 };
+    const offline = { fetchFn: localList, jwks: issuer.jwks, jwksIssuer: issuer.iss };
     expect((await verifyCardOnlineHashBucket(packed, offline)).valid).toBe(true);
     for (const prefixLen of [64, -1, 3, 1.5, NaN]) {
       await expect(verifyCardOnlineHashBucket(packed, { ...offline, prefixLen })).rejects.toThrow(/prefixLen/);
@@ -510,6 +510,7 @@ describe("Hash-listed cards — ML-DSA-65-signed static hash buckets", () => {
     // Valid (forced WASM)
     const okWasm = await verifyCardOnlineHashBucket(packed, {
       fetchFn: mockFetch,
+      prefixLen: 4,
       wasmBytes,
       forceWasm: true,
       now: 1_800_000_000,
@@ -520,6 +521,7 @@ describe("Hash-listed cards — ML-DSA-65-signed static hash buckets", () => {
     // Expired bucket fails with status: "bad-list-sig"
     const expired = await verifyCardOnlineHashBucket(packed, {
       fetchFn: mockFetch,
+      prefixLen: 4,
       wasmBytes,
       forceWasm: true,
       now: 2_100_000_000,
@@ -1136,6 +1138,7 @@ describe("Security hardening & cryptographic agility (HTTPS-only iss, kidPrefix8
       return new Response("not found", { status: 404 });
     });
     const localRes = await verifyCardOnlineHashBucket(card, {
+      prefixLen: 4,
       baseUrl: "http://127.0.0.1:8787",
       fetchFn: localFetch,
     });

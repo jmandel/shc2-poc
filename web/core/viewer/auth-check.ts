@@ -19,7 +19,6 @@ import {
   DEFAULT_ALLOWED_BUCKET_ALGS,
   DEFAULT_ALLOWED_INLINE_ALGS,
   DEFAULT_ALLOWED_LINKED_ALGS,
-  DEFAULT_HASH_BUCKET_PREFIX_LEN,
   listFilename,
   normalizeIssUrl,
   verifyCardInline,
@@ -869,7 +868,9 @@ export async function checkHashListedEnvelope(
   const { iss, salt } = envelope.auth;
   const saltHex = hex(salt);
   const expectedHashHex = hex(await computeSaltedCardHash(salt, envelope.inner.rawBody));
-  const expectedPrefix = expectedHashHex.slice(0, opts.prefixLen ?? DEFAULT_HASH_BUCKET_PREFIX_LEN);
+  // The public lab simulates a four-digit deployment, including its disclosure prompt.
+  const prefixLen = opts.prefixLen ?? 4;
+  const expectedPrefix = expectedHashHex.slice(0, prefixLen);
   const baseIssUrl = normalizeIssUrl(iss);
   const issLabel = displayIssuer(iss);
   const allowedBucketAlgs = opts.allowedBucketAlgs ?? DEFAULT_ALLOWED_BUCKET_ALGS;
@@ -938,7 +939,7 @@ export async function checkHashListedEnvelope(
   try {
     res = await verifyCardOnlineHashBucket(envelope, {
       fetchFn: trackingFetch,
-      prefixLen: opts.prefixLen,
+      prefixLen,
       jwks: opts.jwks,
       jwksIssuer: opts.jwksIssuer,
       allowedBucketAlgs,

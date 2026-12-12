@@ -16,7 +16,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   computeSaltedCardHash,
-  DEFAULT_HASH_BUCKET_PREFIX_LEN,
   exportAkpJwk,
   exportEcJwk,
   jwkThumbprint,
@@ -172,7 +171,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       const salt = await detBytes(saltLabel, 16);
       const digest = await computeSaltedCardHash(salt, innerBody);
       const digestHex = hex(digest);
-      const prefix = digestHex.slice(0, DEFAULT_HASH_BUCKET_PREFIX_LEN);
+      const prefix = digestHex.slice(0, 4);
       const list = bucketEntries.get(prefix) ?? [];
       if (!list.includes(digestHex)) list.push(digestHex);
       bucketEntries.set(prefix, list);

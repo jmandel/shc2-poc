@@ -18,11 +18,11 @@ Implement the [card](card.md) and [transport](transport.md) rules first. Then se
 | --- | --- |
 | Decode fixed-width decimal blocks or canonical link text. Refuse impossible lengths, out-of-range values and invalid trailing bits. | [Transport vectors](vectors/transport.json), [viewer input tests](../web/test/viewer/card.test.ts), [link tests](../src/shl.test.ts) |
 | Check the two damage bytes and parse the optional wrapper and one codec reference. Refuse malformed lengths and reserved structural tags. | [Framing tests](../src/card.test.ts), [wire cases](vectors/card.json) |
-| Verify only the evidence supplied. Check issuer keys, algorithm policy, time, list membership and revocation. For a bound record also compare the scanned body digest. | [Signature and list tests](../src/auth.test.ts), [authentication vectors](vectors/auth.json), [browser network checks](../tools/site-qa/evidence.ts) |
+| Verify only the evidence supplied. Check issuer keys, algorithm policy, time, list membership and revocation. For a bound record also compare the scanned body digest. | [Signature and list tests](../src/auth.test.ts), [snapshot and delta tests](../src/evidence.test.ts), [authentication vectors](vectors/auth.json), [browser network checks](../tools/site-qa/evidence.ts) |
 | Resolve a Health Link separately. Check HTTPS, expiry, content type, decryption and inflate limits before interpreting a file. | [Resolution tests](../src/shl.test.ts), [linked records in Viewer](../web/test/viewer/renderers.test.ts) |
 | Preserve arbitrary bytes for raw. Apply its JSON convention only when applicable. | [Raw vectors](../codecs/raw/vectors/passthrough.json), [built-in host tests](../src/host.test.ts) |
 | Pin the release, decoder and Base. Reject an unknown frame or corrupt dependency. Keep earlier installations usable across an update failure. | [Offline transition tests](../src/pack-catalog.test.ts), [object and worker tests](../src/merkle-store.test.ts), [store audit](../tools/check-packs.ts) |
-| Distinguish an authenticated body from a clinical match. Test strict, open, missing required facts, optional profile hints and a bare link. | [Shape tests](../src/card-shape.test.ts), [local checks](../src/clinical.test.ts), [author workflow](../tools/cards/example/README.md) |
+| Distinguish an authenticated body from a clinical match. Test strict, open, missing required facts, optional profile hints and a bare link. | [Shape tests](../src/card-shape.test.ts), [compact IPS review](../tools/cards/compact-ips.test.ts), [local checks](../src/clinical.test.ts), [author workflow](../tools/cards/example/README.md) |
 
 ## Isolate a codec disagreement
 
