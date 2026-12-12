@@ -69,12 +69,12 @@ impl RangeEncoder {
 }
 
 #[derive(Clone, Debug)]
-pub struct RangeDecoder<'a> { buf: &'a [u8], pos: usize, low: u32, range: u32, code: u32 }
+pub struct RangeDecoder<'a> { buf: &'a [u8], pos: usize, low: u32, range: u32, code: u32, overrun: bool }
 
 impl<'a> RangeDecoder<'a> {
     pub fn new(buf: &'a [u8]) -> Result<Self> {
         if buf.len() < 4 { return Err(Error::Format("range stream < 4 bytes".into())); }
-        Ok(Self { buf, pos: 4, low: 0, range: u32::MAX, code: u32::from_be_bytes(buf[..4].try_into().unwrap()) })
+        Ok(Self { buf, pos: 4, low: 0, range: u32::MAX, code: u32::from_be_bytes(buf[..4].try_into().unwrap()), overrun: false })
     }
 
     #[inline]
@@ -82,12 +82,17 @@ impl<'a> RangeDecoder<'a> {
         while (self.low ^ self.low.wrapping_add(self.range)) < TOP
             || (self.range < BOT && { self.range = self.low.wrapping_neg() & (BOT - 1); true })
         {
-            let b = if self.pos < self.buf.len() { let x = self.buf[self.pos]; self.pos += 1; x } else { 0 };
+            let b = if self.pos < self.buf.len() { let x = self.buf[self.pos]; self.pos += 1; x } else { self.overrun = true; 0 };
             self.code = (self.code << 8) | b as u32;
             self.range <<= 8;
             self.low <<= 8;
         }
     }
+
+    /// Whether decoding needed bytes past the end of the stream. The encoder's flush writes
+    /// exactly the bytes the decoder reads, so a complete stream never overruns: an overrun means
+    /// the stream was truncated.
+    pub fn overran(&self) -> bool { self.overrun }
 
     #[inline]
     pub fn dec_bit(&mut self, p0: u16) -> bool {

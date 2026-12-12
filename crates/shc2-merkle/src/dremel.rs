@@ -15,6 +15,9 @@ use crate::Result;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Deepest nesting of column groups coded by the schema walker; deeper objects are raw members.
+pub const MAX_GROUP_DEPTH: usize = 32;
+
 impl<'a> State<'a> {
     /// Code a slice of `m >= 1` objects of the same schema type, optionally subgrouping
     /// large cohorts (`m >= 4`) by primary `CodeableConcept` key before delegating to
@@ -58,7 +61,7 @@ impl<'a> State<'a> {
                     });
                 }
             }
-            let kc = w.u64(&mut self.im, korder.len() as u64, 0) as usize;
+            let kc = { let n_ = w.u64(&mut self.im, korder.len() as u64, 0); self.count(n_) };
             let mut counts = vec![0usize; kc];
             if elide_sub_ids.is_some() {
                 for &g in &assign {
@@ -67,7 +70,7 @@ impl<'a> State<'a> {
                     }
                 }
                 for c in &mut counts {
-                    *c = w.u64(&mut self.im, *c as u64, 0) as usize;
+                    *c = { let n_ = w.u64(&mut self.im, *c as u64, 0); self.count(n_) };
                 }
             } else {
                 let mut gm = AdaptiveModel::uniform(kc.max(1), 8);
@@ -107,8 +110,8 @@ impl<'a> State<'a> {
                 let mut curs = vec![0usize; kc];
                 for i in 0..m {
                     let g = assign[i];
-                    objs[i] = groups[g].get(curs[g]).cloned().unwrap_or_default();
-                    curs[g] += 1;
+                    objs[i] = groups.get(g).and_then(|grp| grp.get(curs[g])).cloned().unwrap_or_default();
+                    if let Some(c) = curs.get_mut(g) { *c += 1; }
                 }
             }
             return Ok(());
@@ -169,10 +172,38 @@ impl<'a> State<'a> {
         objs: &mut [Map<String, Value>],
         skip_elem: Option<&str>,
     ) -> Result<()> {
-        let m = objs.len();
-        if m == 0 {
+        // Once a card is known corrupt nothing more is decoded; the result is an error.
+        let rt_flag = !std::mem::take(&mut self.patch_no_rt);
+        if self.corrupt { return Ok(()); }
+        if objs.is_empty() {
             return Ok(());
         }
+        // Nesting is bounded by construction: at `MAX_GROUP_DEPTH` nested column groups, objects
+        // are coded as raw members (both sides know the depth), so no card can make the decoder
+        // recurse without bound.
+        if self.depth >= MAX_GROUP_DEPTH {
+            for o in objs.iter_mut() {
+                let src = std::mem::take(o);
+                self.code_raw_members(w, o, src);
+            }
+            return Ok(());
+        }
+        self.depth += 1;
+        let r = self.code_column_group_at_depth(w, tname, tidx, objs, skip_elem, rt_flag);
+        self.depth -= 1;
+        r
+    }
+
+    fn code_column_group_at_depth(
+        &mut self,
+        w: &mut Wire<'_, '_>,
+        tname: &str,
+        tidx: usize,
+        objs: &mut [Map<String, Value>],
+        skip_elem: Option<&str>,
+        rt_flag: bool,
+    ) -> Result<()> {
+        let m = objs.len();
 
         // Singleton TableRule & VocabObj Coding fast-paths
         if m == 1 && skip_elem.is_none() {
@@ -187,6 +218,7 @@ impl<'a> State<'a> {
                         let ri = w.uniform(hit.map_or(0, |x| x.0) as u32, rules.len() as u32) as usize;
                         let row_i = w.uniform(hit.map_or(0, |x| x.1) as u32, rules[ri].len() as u32) as usize;
                         objs[0] = rules[ri].get(row_i).and_then(Value::as_object).cloned().unwrap_or_default();
+                        self.charge_copy(&Value::Object(objs[0].clone()), 1);
                         return Ok(());
                     }
                 }
@@ -198,7 +230,27 @@ impl<'a> State<'a> {
 
         let src: Vec<Map<String, Value>> = objs.iter_mut().map(std::mem::take).collect();
         let is_resource = self.resolved.schema.obj.types[tidx].kind == TYPE_KIND_RESOURCE;
+        let mut consumed: Vec<BTreeSet<String>> = vec![BTreeSet::new(); m];
+
+        // `resourceType` of a resource type: one flag per object (whether it is present and names
+        // this type); any other `resourceType` value is an ordinary extra member.
+        if is_resource && rt_flag {
+            let has_in: Vec<bool> = (0..m).map(|i| src.get(i).and_then(|o| o.get("resourceType")).and_then(Value::as_str) == Some(tname)).collect();
+            let prev = self.rt_last.get(tname).copied().unwrap_or(true);
+            let bm = self.rt_all_m.entry((tname.to_owned(), prev)).or_insert_with(|| BitModel::from_p0(if prev { 2000 } else { 63000 }, 16));
+            let all = w.bm(bm, has_in.iter().all(|&b| b));
+            self.rt_last.insert(tname.to_owned(), all);
+            for i in 0..m {
+                if all || w.bm(&mut self.rt_each_m, has_in[i]) {
+                    consumed[i].insert("resourceType".into());
+                    objs[i].insert("resourceType".into(), Value::String(tname.to_owned()));
+                }
+            }
+        }
         let mut elems = self.resolved.schema.obj.types[tidx].elements.clone();
+        // Each column group walks its schema elements: that work draws on the card budget too.
+        self.count(elems.len() as u64 + 1);
+        if self.corrupt { return Ok(()); }
         if m >= 2
             && self.cfg.use_prior
             && self
@@ -214,7 +266,6 @@ impl<'a> State<'a> {
             });
         }
 
-        let mut consumed: Vec<BTreeSet<String>> = vec![BTreeSet::new(); m];
         let mut cohort_key: Option<String> = None;
         let mut cal_days: Option<Vec<i32>> = None;
 
@@ -380,6 +431,9 @@ impl<'a> State<'a> {
                 (pres_is, all_p, ctis, vals)
             };
 
+            // Every coded cell draws on the card budget (rows x present elements is the walk's work).
+            self.count(pres_is.len() as u64);
+            if self.corrupt { return Ok(()); }
             self.code_elem_column(
                 w,
                 tname,
@@ -436,7 +490,7 @@ impl<'a> State<'a> {
             if w.bit(pexts.iter().any(|v| !v.is_empty()), 64000) {
                 for (i, list) in pexts.iter_mut().enumerate() {
                     if m == 1 || w.bit(!list.is_empty(), 56000) {
-                        let cnt = w.u64(&mut self.im, list.len() as u64, 0) as usize;
+                        let cnt = { let n_ = w.u64(&mut self.im, list.len() as u64, 0); self.count(n_) };
                         list.resize(cnt, (String::new(), Map::new()));
                         for (k, em) in list.iter_mut() {
                             self.code_text(w, k);
@@ -455,7 +509,7 @@ impl<'a> State<'a> {
             .map(|(i, o)| {
                 let ex: Map<String, Value> = o
                     .iter()
-                    .filter(|(k, _)| !(is_resource && *k == "resourceType") && !consumed[i].contains(*k))
+                    .filter(|(k, _)| !consumed[i].contains(*k))
                     .map(|(k, v)| (k.clone(), v.clone()))
                     .collect();
                 if ex.is_empty() {
@@ -518,6 +572,7 @@ impl<'a> State<'a> {
                 self.code_elem_val(w, &mut vals[0], elem, tn, path)?;
             }
             let first = vals[0].clone();
+            if !self.charge_copy(&first, np - 1) { return Ok(()); }
             for v in &mut vals[1..] {
                 *v = first.clone();
             }
@@ -530,7 +585,7 @@ impl<'a> State<'a> {
             .and_then(|&ti| elem.types.get(ti))
             .map(String::as_str);
         let col_complex_target = utype
-            .filter(|&tn| tn != "Coding" && !(self.cfg.use_table && self.tidx.by_type.contains_key(tn)))
+            .filter(|&tn| tn != "Coding" && tn != "Resource" && !(self.cfg.use_table && self.tidx.by_type.contains_key(tn)))
             .and_then(|tn| self.resolved.schema.type_by_name.get(tn).map(|&i| (tn, i)));
 
         // 3. Columnar shredding (np >= 2)
@@ -691,7 +746,7 @@ impl<'a> State<'a> {
         let mut lens: Vec<usize> = rows.iter().map(Vec::len).collect();
         let const_len = w.bit(w.is_enc() && lens.iter().all(|&l| l == lens[0]), 16000);
         if const_len {
-            let k = w.u64(&mut self.im, lens[0].saturating_sub(1) as u64, 0) as usize + 1;
+            let k = { let n_ = w.u64(&mut self.im, lens[0].saturating_sub(1) as u64, 0); self.count(n_) } + 1;
             lens.fill(k);
         } else {
             let max_l_in = lens.iter().copied().max().unwrap_or(0);
@@ -703,7 +758,7 @@ impl<'a> State<'a> {
                 }
             } else {
                 for l in &mut lens {
-                    *l = w.u64(&mut self.im, *l as u64, 0) as usize;
+                    *l = { let n_ = w.u64(&mut self.im, *l as u64, 0); self.count(n_) };
                 }
             }
         }
@@ -837,6 +892,7 @@ impl<'a> State<'a> {
             let mut pos = st;
             for (si, &on) in row.iter().enumerate() {
                 if on && pos < en {
+                    if !self.charge_copy(&uniq[si], 1) { return Ok(true); }
                     vals[pos] = uniq[si].clone();
                     pos += 1;
                 }
@@ -923,12 +979,14 @@ impl<'a> State<'a> {
                     w.sym(&mut mks[prev], idxs[i])
                 };
                 prev = idx;
+                if !self.charge_copy(&uniq[idx], 1) { return Ok(true); }
                 vals[i] = uniq[idx].clone();
             }
         } else {
             let mut am = AdaptiveModel::uniform(k, 8);
             for i in 0..np {
                 let idx = w.sym(&mut am, idxs[i]);
+                if !self.charge_copy(&uniq[idx], 1) { return Ok(true); }
                 vals[i] = uniq[idx].clone();
             }
         }
@@ -1021,7 +1079,7 @@ impl<'a> State<'a> {
             return Ok(false);
         }
 
-        let k = w.u64(&mut self.im, urls.len().saturating_sub(1) as u64, 0) as usize + 1;
+        let k = { let n_ = w.u64(&mut self.im, urls.len().saturating_sub(1) as u64, 0); self.count(n_) } + 1;
         urls.resize(k, String::new());
         counts.resize(k, vec![0usize; np]);
         col_objs.resize(k, Vec::new());
@@ -1083,7 +1141,7 @@ impl<'a> State<'a> {
                             counts[u][i] = 1;
                         } else {
                             counts[u][i] =
-                                w.u64(&mut cim, counts[u][i].saturating_sub(2) as u64, 0) as usize
+                                { let n_ = w.u64(&mut cim, counts[u][i].saturating_sub(2) as u64, 0); self.count(n_) }
                                     + 2;
                         }
                     } else {
@@ -1196,7 +1254,7 @@ impl<'a> State<'a> {
             let n = if w.bit(arr.len() == 1, 8000) {
                 1
             } else {
-                w.u64(&mut self.im, arr.len() as u64, 1) as usize
+                { let n_ = w.u64(&mut self.im, arr.len() as u64, 1); self.count(n_) }
             };
             arr.resize(n, Map::new());
             for em in &mut arr {
@@ -1226,6 +1284,7 @@ impl<'a> State<'a> {
         tn: &str,
         path: &str,
     ) -> Result<()> {
+        if self.corrupt { return Ok(()); }
         if !elem.is_array() {
             return self.code_single(w, val, elem, tn, path);
         }
@@ -1242,7 +1301,7 @@ impl<'a> State<'a> {
         let n = if is_one {
             1
         } else {
-            w.u64(&mut self.im, arr.len() as u64, 1) as usize
+            { let n_ = w.u64(&mut self.im, arr.len() as u64, 1); self.count(n_) }
         };
         if n >= 2 && tn == "Reference" && !self.bundle_refs.is_empty() {
             let ref_idxs: Option<Vec<usize>> = if w.is_enc() {
@@ -1302,6 +1361,7 @@ impl<'a> State<'a> {
         let complex_arr_tidx = (n >= 3
             && tn != "Coding"
             && tn != "Reference"
+            && tn != "Resource"
             && !(self.cfg.use_table && self.tidx.by_type.contains_key(tn)))
         .then(|| self.resolved.schema.type_by_name.get(tn).copied())
         .flatten();
@@ -1334,6 +1394,7 @@ impl<'a> State<'a> {
         tn: &str,
         path: &str,
     ) -> Result<()> {
+        if self.corrupt { return Ok(()); }
         if self.resolved.schema.is_primitive(tn) {
             let pk = self.resolved.schema.prim_kind(tn);
             let typed_ok = match pk {
@@ -1462,10 +1523,8 @@ impl<'a> State<'a> {
             (self.resolved.schema.type_by_name[tn], None)
         };
         let mut m = match std::mem::take(val) { Value::Object(o) => o, _ => Map::new() };
+        let _ = rt_opt;
         self.code_single_obj(w, &mut m, sub_tidx)?;
-        if let Some(rt) = rt_opt {
-            m.insert("resourceType".into(), Value::String(rt));
-        }
         *val = Value::Object(m);
         Ok(())
     }

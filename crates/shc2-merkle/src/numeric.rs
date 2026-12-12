@@ -476,6 +476,8 @@ pub fn num_from_text(t: &str) -> Value {
 
 /// Time-zone offset as one `i16`: `TZ_NONE` (no offset), `TZ_Z` (`Z`), `TZ_NEG0` (`-00:00`),
 /// otherwise signed minutes east of UTC (`0` is `+00:00`).
+/// Longest fractional-second part coded numerically; longer values are coded as text.
+pub const MAX_FRAC_DIGITS: usize = 1000;
 pub const TZ_NONE: i16 = i16::MIN;
 pub const TZ_Z: i16 = i16::MIN + 1;
 pub const TZ_NEG0: i16 = i16::MIN + 2;
@@ -550,7 +552,7 @@ pub fn parse_iso_date(s: &str) -> Option<ParsedIsoDate> {
                         let st = pos + 1;
                         pos = st;
                         while pos < b.len() && b[pos].is_ascii_digit() { pos += 1; }
-                        if pos == st { return None; }
+                        if pos == st || pos - st > MAX_FRAC_DIGITS { return None; }
                         p.frac = s[st..pos].to_owned();
                     }
                 }
@@ -707,7 +709,7 @@ pub fn code_tz(w: &mut Wire<'_, '_>, tz: &mut i16, cal: &mut CalSharedState) {
 pub fn code_frac(w: &mut Wire<'_, '_>, frac: &mut String, cal: &mut CalSharedState) {
     let n_in = frac.len().max(1);
     let mut n = w.sym(&mut cal.frac_len_m, (n_in - 1).min(15)) + 1;
-    if n == 16 { n = 16 + w.u64(&mut cal.frac_im, n_in.saturating_sub(16) as u64, 0) as usize; }
+    if n == 16 { n = (16 + w.u64(&mut cal.frac_im, n_in.saturating_sub(16) as u64, 0) as usize).min(MAX_FRAC_DIGITS); }
     if w.bm(&mut cal.frac_zero_m, frac.bytes().all(|c| c == b'0')) {
         *frac = "0".repeat(n);
         return;
@@ -768,6 +770,7 @@ fn code_cal_days_bitmap(
     w: &mut Wire<'_, '_>,
     im: &mut IntModel,
     dates: &mut Vec<ParsedIsoDate>,
+    len: usize,
     prior: Option<&CohortCalendarPrior>,
     cond_cohort: Option<&(i32, Vec<bool>)>,
     history: &[(i32, Vec<bool>)],
@@ -777,7 +780,8 @@ fn code_cal_days_bitmap(
     let span_in = dates.iter().map(|x| x.day_ord).max().unwrap_or(d_min_in) - d_min_in + 1;
     let base = base_hint.unwrap_or(0);
     let d_min = base + w.int(im, (d_min_in - base) as i64, 0) as i32;
-    let span = w.u64(im, (span_in.max(1) - 1) as u64, 0) as usize + 1;
+    // Grid spans are limited by `max_span_days`; a larger decoded span only comes from a corrupt card.
+    let span = (w.u64(im, (span_in.max(1) - 1) as u64, 0) as usize).min(1 << 20) + 1;
 
     let mut counts = vec![0u32; span];
     if w.is_enc() { for p in dates.iter() { counts[(p.day_ord - d_min) as usize] += 1; } }
@@ -856,7 +860,8 @@ fn code_cal_days_bitmap(
     let mut ei = 0;
     for (d, &act) in active.iter().enumerate() {
         if act {
-            for _ in 0..(1 + extras[ei]) {
+            // The column has `len` values; a corrupt card cannot make the day counts exceed it.
+            for _ in 0..(1 + extras[ei] as usize).min(len.saturating_sub(rebuilt.len())) {
                 let mut p = src.next().unwrap_or_default();
                 p.day_ord = d_min + d as i32;
                 p.date_prec = 2;
@@ -865,6 +870,7 @@ fn code_cal_days_bitmap(
             ei += 1;
         }
     }
+    rebuilt.resize(len, ParsedIsoDate { day_ord: d_min, ..Default::default() });
     *dates = rebuilt;
     (d_min, active)
 }
@@ -881,10 +887,10 @@ fn code_cal_days_deltas(w: &mut Wire<'_, '_>, im: &mut IntModel, dates: &mut Vec
         cur += d;
         dates[i].day_ord = cur;
     }
-    let span = (cur - d_min + 1).max(1) as usize;
+    let span = (i64::from(cur) - i64::from(d_min) + 1).clamp(1, 1 << 40) as usize;
     let mut active = vec![false; span.min(10001)];
     if span <= 10001 {
-        for p in dates.iter() { active[(p.day_ord - d_min) as usize] = true; }
+        for p in dates.iter() { if let Some(a) = usize::try_from(i64::from(p.day_ord) - i64::from(d_min)).ok().and_then(|i| active.get_mut(i)) { *a = true; } }
     }
     (d_min, active)
 }
@@ -906,7 +912,7 @@ pub fn code_calendar_grid(
         let mut e_bmp = RangeEncoder::new();
         let mut im_b = im.clone();
         let mut d_b = dates.clone();
-        code_cal_days_bitmap(&mut Wire::Enc(&mut e_bmp), &mut im_b, &mut d_b, prior, cond_cohort, &cal.active_history, cal.base_day);
+        code_cal_days_bitmap(&mut Wire::Enc(&mut e_bmp), &mut im_b, &mut d_b, len, prior, cond_cohort, &cal.active_history, cal.base_day);
         let c_bmp = e_bmp.finish().len();
 
         let mut e_del = RangeEncoder::new();
@@ -920,7 +926,7 @@ pub fn code_calendar_grid(
     let use_bitmap_in = false;
 
     let (d_min, active) = if w.bit(use_bitmap_in, 16000) {
-        code_cal_days_bitmap(w, im, dates, prior, cond_cohort, &cal.active_history, cal.base_day)
+        code_cal_days_bitmap(w, im, dates, len, prior, cond_cohort, &cal.active_history, cal.base_day)
     } else {
         code_cal_days_deltas(w, im, dates, len, cal.base_day)
     };
@@ -1014,9 +1020,10 @@ pub fn code_calendar_grid(
     (d_min, active)
 }
 
-/// Constant-stride / regular timestamp series coder (`SPEC.md` §6): packs uniform-precision
-/// timestamps into minute or second epoch counts, codes them via `code_int_series`
-/// (`ModalStride` / `Delta1` / `DampedD2`), then fractional seconds and offsets.
+/// Constant-stride / regular timestamp series coder (`SPEC.md` §6): offsets first (one, or one per
+/// value), then the instants as minute or second epoch counts through `code_int_series`
+/// (`ModalStride` / `Delta1` / `DampedD2`) — counted in UTC when the offsets differ, so a series
+/// written in mixed offsets stays regular — then fractional seconds as a side stream.
 pub fn code_timestamp_series(
     w: &mut Wire<'_, '_>,
     im: &mut IntModel,
@@ -1029,16 +1036,35 @@ pub fn code_timestamp_series(
         w.bit(dates.iter().all(|p| p.sec == 0 && p.frac.is_empty()), 8000)
     } else { false };
     let use_min = !has_sec || all_sec_zero;
-    let mut ts_vals: Vec<i64> = dates.iter().map(|p| {
-        if use_min {
+    let unit: i64 = if use_min { 1 } else { 60 };
+
+    // Offsets side stream.
+    let mut tzs: Vec<i16> = dates.iter().map(|p| p.tz).collect();
+    tzs.resize(len, TZ_NONE);
+    let all_same_tz = w.bit(tzs.first().is_some_and(|f| tzs.iter().all(|t| t == f)), 8000);
+    if all_same_tz {
+        let mut tz0 = tzs.first().copied().unwrap_or(TZ_NONE);
+        code_tz(w, &mut tz0, cal);
+        tzs.fill(tz0);
+    } else {
+        for t in tzs.iter_mut() { code_tz(w, t, cal); }
+    }
+    let off = |t: i16| -> i64 { if matches!(t, TZ_NONE | TZ_Z | TZ_NEG0) { 0 } else { i64::from(t) } };
+    // Mixed offsets: the series counts UTC instants; the local time is rebuilt with each offset.
+    let shift = |i: usize| -> i64 { if all_same_tz { 0 } else { off(tzs[i]) * unit } };
+
+    let mut ts_vals: Vec<i64> = dates.iter().enumerate().map(|(i, p)| {
+        let local = if use_min {
             p.day_ord as i64 * 1440 + p.minute_of_day as i64
         } else {
             p.day_ord as i64 * 86400 + p.minute_of_day as i64 * 60 + p.sec as i64
-        }
+        };
+        local - shift(i)
     }).collect();
     code_int_series(w, im, &mut ts_vals, len, &[], &[]);
     let mut src = std::mem::take(dates).into_iter();
-    for &ts in &ts_vals {
+    for (i, &utc) in ts_vals.iter().enumerate() {
+        let ts = utc.wrapping_add(shift(i));
         let (day_ord, minute_of_day, sec) = if use_min {
             (ts.div_euclid(1440) as i32, ts.rem_euclid(1440) as u16, 0u8)
         } else {
@@ -1046,8 +1072,10 @@ pub fn code_timestamp_series(
             (ts.div_euclid(86400) as i32, (rem / 60) as u16, (rem % 60) as u8)
         };
         let p_in = src.next().unwrap_or_default();
-        dates.push(ParsedIsoDate { day_ord, date_prec: 2, has_time: true, minute_of_day, has_sec, sec, frac: p_in.frac, tz: p_in.tz });
+        dates.push(ParsedIsoDate { day_ord, date_prec: 2, has_time: true, minute_of_day, has_sec, sec, frac: p_in.frac, tz: tzs[i] });
     }
+
+    // Fractional seconds side stream.
     if has_sec && !all_sec_zero && w.bit(dates.iter().any(|p| !p.frac.is_empty()), 32768) {
         for p in dates.iter_mut() {
             if w.bit(!p.frac.is_empty(), 32768) { code_frac(w, &mut p.frac, cal); } else { p.frac.clear(); }
@@ -1055,20 +1083,12 @@ pub fn code_timestamp_series(
     } else {
         for p in dates.iter_mut() { p.frac.clear(); }
     }
-    let all_same_tz = w.bit(dates.first().is_some_and(|f| dates.iter().all(|p| p.tz == f.tz)), 8000);
-    if all_same_tz {
-        let mut tz0 = dates.first().map_or(TZ_NONE, |p| p.tz);
-        code_tz(w, &mut tz0, cal);
-        for p in dates.iter_mut() { p.tz = tz0; }
-    } else {
-        for p in dates.iter_mut() { code_tz(w, &mut p.tz, cal); }
-    }
     let d_min = dates.iter().map(|p| p.day_ord).min().unwrap_or(0);
     let d_max = dates.iter().map(|p| p.day_ord).max().unwrap_or(d_min);
-    let span = (d_max - d_min + 1).max(1) as usize;
+    let span = (i64::from(d_max) - i64::from(d_min) + 1).clamp(1, 1 << 40) as usize;
     let mut active = if span <= 10001 { vec![false; span] } else { Vec::new() };
     if span <= 10001 {
-        for p in dates.iter() { active[(p.day_ord - d_min) as usize] = true; }
+        for p in dates.iter() { if let Some(a) = usize::try_from(i64::from(p.day_ord) - i64::from(d_min)).ok().and_then(|i| active.get_mut(i)) { *a = true; } }
     }
     (d_min, active)
 }

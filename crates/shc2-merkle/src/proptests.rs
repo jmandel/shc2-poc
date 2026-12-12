@@ -182,6 +182,14 @@ fn gen_observation(r: &mut Rng, day: u64, cc: Option<J>, kind: Option<u64>) -> J
         _ => kv.push(("valueCodeableConcept", gen_cc(r))),
     }
     if r.chance(10) { kv.push(("_effectiveDateTime", obj(vec![("extension", J::Arr(vec![obj(vec![("url", s("http://acme.example/tz")), ("valueCode", s("x"))])]))]))); }
+    if r.chance(20) {
+        // Contained resources of different shapes (H1: `resourceType` must survive).
+        let mut c = vec![obj(vec![("resourceType", s("Practitioner")), ("id", s("pr")), ("name", J::Arr(vec![obj(vec![("text", J::Str(gen_text(r)))])]))])];
+        if r.chance(60) { c.push(obj(vec![("resourceType", s("Device")), ("id", s("dv")), ("status", s("active"))])); }
+        if r.chance(40) { c.push(obj(vec![("resourceType", s("Organization")), ("name", J::Str(gen_text(r)))])); }
+        if r.chance(10) { c.push(obj(vec![("resourceType", s("NotAType")), ("x", J::Num(gen_number(r)))])); }
+        kv.push(("contained", J::Arr(c)));
+    }
     if r.chance(8) { kv.push(("unknownMember", J::Arr(vec![J::Num(gen_number(r)), J::Str(gen_text(r))]))); }
     if r.chance(10) { kv.push(("component", J::Arr((0..2).map(|_| obj(vec![("code", gen_cc(r)), ("valueQuantity", obj(vec![("value", J::Num(gen_number(r))), ("unit", s("mm[Hg]"))]))])).collect()))); }
     obj(kv)
@@ -362,6 +370,54 @@ fn exact_numbers_and_dates_every_form() {
             panic!("pack {name}: {problem}");
         }
     }
+}
+
+/// Malformed cards (bit flips, truncation, random tails of real cards) must decode to an error or
+/// some value, never panic (a panic is a trap in the WASM build, H3).
+#[test]
+#[cfg_attr(debug_assertions, ignore = "run with --release: the shipped build wraps integer overflow, debug builds trap on it")]
+fn malformed_cards_never_panic() {
+    let Some((mut eng, manifests)) = load_packs() else {
+        eprintln!("SKIPPED: no built Pack pieces");
+        return;
+    };
+    let cases: usize = std::env::var("SHC2_FUZZ_CASES").ok().and_then(|x| x.parse().ok()).unwrap_or(4);
+    let mut r = Rng::new(99);
+    let mut panics = Vec::new();
+    for (mi, (name, mh)) in manifests.iter().enumerate() {
+        let text = gen_bundle(&mut Rng::new(1000 + mi as u64)).to_text();
+        let doc = parse_json_exact(&text).unwrap();
+        let card = eng.encode_card(&doc, Some(*mh), &AblationConfig::a4_full()).unwrap();
+        for case in 0..cases {
+            let mut c = card.clone();
+            match case % 4 {
+                0 => { let i = 36 + r.below((c.len() - 36) as u64) as usize; c[i] ^= 1 << r.below(8); }
+                1 => { c.truncate(36 + r.below((c.len() - 36) as u64) as usize); }
+                2 => { let i = 36 + r.below((c.len() - 36) as u64) as usize; for b in &mut c[i..] { *b = r.below(256) as u8; } }
+                _ => { for _ in 0..4 { let i = 36 + r.below((c.len() - 36) as u64) as usize; c[i] = r.below(256) as u8; } }
+            }
+            if let Ok(p) = std::env::var("SHC2_FUZZ_DUMP") { let _ = std::fs::write(&p, &c); eprintln!("CASE {name} {case}"); }
+            let t0 = std::time::Instant::now();
+            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { let _ = eng.decode_card(&c); }));
+            if t0.elapsed().as_millis() > 500 { eprintln!("SLOW {name} case {case} {}ms", t0.elapsed().as_millis()); }
+            if res.is_err() {
+                panics.push(format!("{name} case {case}"));
+                eng.clear_cache();
+            }
+        }
+    }
+    assert!(panics.is_empty(), "{} panics: {}", panics.len(), panics.join(", "));
+}
+
+/// Decodes one card file (`SHC2_DECODE_FILE`), for investigating a fuzz case.
+#[test]
+fn decode_card_file() {
+    let Ok(p) = std::env::var("SHC2_DECODE_FILE") else { return };
+    let Some((mut eng, _)) = load_packs() else { return };
+    let c = std::fs::read(p).unwrap();
+    let t0 = std::time::Instant::now();
+    let r = eng.decode_card(&c);
+    eprintln!("decoded in {:?}: {:?}", t0.elapsed(), r.map(|v| to_json_exact(&v).len()));
 }
 
 /// Every in-repo Pack sample (`codecs/<pack>/examples/*.json`) through its own manifest: exact
