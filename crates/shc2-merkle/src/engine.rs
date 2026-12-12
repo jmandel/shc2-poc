@@ -221,8 +221,8 @@ pub fn inspect_card_header(card: &[u8]) -> Result<CardHeaderInfo> {
     })
 }
 
-struct CachedManifest {
-    resolved: ResolvedManifest,
+pub(crate) struct CachedManifest {
+    pub(crate) resolved: ResolvedManifest,
     table_idx: TableIndex,
     prior_ppm_no_prior: TextPpm,
     prior_ppm_with_prior: TextPpm,
@@ -262,7 +262,7 @@ impl MerkleEngine {
     pub fn set_a0_baseline(&mut self, hash: Sha256Hash) { self.a0_baseline = Some(hash); }
     pub fn clear_cache(&mut self) { self.cache.clear(); }
 
-    fn resolve_cached(&mut self, hash: Option<Sha256Hash>) -> Result<Arc<CachedManifest>> {
+    pub(crate) fn resolve_cached(&mut self, hash: Option<Sha256Hash>) -> Result<Arc<CachedManifest>> {
         let Some(h) = hash.or(self.a0_baseline) else { return Ok(Arc::clone(&self.empty_cache)); };
         if let Some(m) = self.cache.get(&h) { return Ok(Arc::clone(m)); }
         let cm = Arc::new(CachedManifest::from_resolved(self.store.resolve_manifest(h)?));
@@ -319,7 +319,7 @@ impl MerkleEngine {
     }
 
     #[cfg(feature = "encode")]
-    fn encode_card_once_with(
+    pub(crate) fn encode_card_once_with(
         &mut self,
         doc: &Value,
         manifest_hash: Option<Sha256Hash>,

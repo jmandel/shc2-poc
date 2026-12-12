@@ -409,10 +409,7 @@ fn build_ecg_view() -> ViewObj {
     );
 
     let proc_cat = cat_json(SYS_OBS_CAT, "procedure", "Procedure");
-    let derived_meta = json!({
-        "profile": [ECG_PROF_DERIVED],
-        "tag": [coding_json(SYS_CODEC_PROV, "codec-derived", ECG_DERIVED_DISP)]
-    });
+    let derived_tag = json!({ "tag": [coding_json(SYS_CODEC_PROV, "codec-derived", ECG_DERIVED_DISP)] });
 
     let mut closed_bdef = BTreeMap::new();
     closed_bdef.insert("type".into(), json!("collection"));
@@ -447,9 +444,10 @@ fn build_ecg_view() -> ViewObj {
                 when: when_eq(&[("derivedFrom", json!({ "$exists": true }))]),
                 ..Default::default()
             },
+            default_meta_profile: Some(ECG_PROF_DERIVED.into()),
             default_id_pattern: Some("{{entry_idx}}".into()),
+            slice_defaults: BTreeMap::from([("meta".into(), derived_tag)]),
             defaults: BTreeMap::from([
-                ("meta".into(), derived_meta),
                 ("status".into(), json!("final")),
                 ("category".into(), proc_cat.clone()),
                 ("subject".into(), json!({ "$ref": "patient" })),
@@ -542,7 +540,7 @@ fn register_ecg_strip(
         ],
     )?;
 
-    let prior_h = store.put_prior(&build_ecg_prior(hot_ords))?;
+    let prior_h = store.put_prior(&crate::pack_builder::finish_prior(build_ecg_prior(hot_ords)))?;
     let table_h = store.put_table(&build_ecg_tables())?;
     let view_h = store.put_view(&build_ecg_view())?;
     let manifest_h = shared.put_domain_manifest(
@@ -919,12 +917,10 @@ fn build_cgm_view() -> ViewObj {
                 when: when_eq(&[("effectivePeriod", json!({ "$exists": true }))]),
                 ..Default::default()
             },
+            default_meta_profile: Some(prof.into()),
+            slice_defaults: BTreeMap::from([("meta".into(), json!({ "tag": [derived_tag] }))]),
             defaults: BTreeMap::from([
                 ("id".into(), json!(res_id)),
-                (
-                    "meta".into(),
-                    json!({ "profile": [prof], "tag": [derived_tag] }),
-                ),
                 ("status".into(), json!("final")),
                 ("category".into(), lab_cat.clone()),
                 ("subject".into(), json!({ "$ref": "patient" })),
@@ -1016,7 +1012,7 @@ fn register_cgm_agp(
         ],
     )?;
 
-    let prior_h = store.put_prior(&build_cgm_prior(hot_ords))?;
+    let prior_h = store.put_prior(&crate::pack_builder::finish_prior(build_cgm_prior(hot_ords)))?;
     let table_h = store.put_table(&build_cgm_tables())?;
     let view_h = store.put_view(&build_cgm_view())?;
     let manifest_h = shared.put_domain_manifest(
@@ -1890,7 +1886,7 @@ fn build_pgx_view() -> ViewObj {
     let obs_cats = pgx_obs_categories();
     let derived_tag = coding_json(SYS_CODEC_PROV, "codec-derived", PGX_DERIVED_DISP);
     let report_eff = json!({ "$copyFromRole": { "role": "report", "path": "effectiveDateTime" } });
-    let lab_perf = json!([{ "reference": "resource:1" }]);
+    let lab_perf = json!([{ "$ref": "org" }]);
 
     let mut closed_bdef = BTreeMap::new();
     closed_bdef.insert("type".into(), json!("collection"));
@@ -1984,14 +1980,12 @@ fn build_pgx_view() -> ViewObj {
                 ]),
                 ..Default::default()
             },
+            default_meta_profile: Some(PGX_PROF_PHENOTYPE.into()),
+            slice_defaults: BTreeMap::from([("meta".into(), json!({ "tag": [derived_tag.clone()] }))]),
             defaults: BTreeMap::from([
                 (
                     "id".into(),
                     json!({ "$tableLookup": { "table": "pgx_gene_pheno_id", "keyPath": "component[@code=48018-6].valueCodeableConcept.text" } }),
-                ),
-                (
-                    "meta".into(),
-                    json!({ "profile": [PGX_PROF_PHENOTYPE], "tag": [derived_tag.clone()] }),
                 ),
                 ("status".into(), json!("final")),
                 ("category".into(), obs_cats.clone()),
@@ -2023,11 +2017,9 @@ fn build_pgx_view() -> ViewObj {
                 ]),
                 ..Default::default()
             },
+            default_meta_profile: Some(PGX_PROF_IMPLICATION.into()),
+            slice_defaults: BTreeMap::from([("meta".into(), json!({ "tag": [derived_tag] }))]),
             defaults: BTreeMap::from([
-                (
-                    "meta".into(),
-                    json!({ "profile": [PGX_PROF_IMPLICATION], "tag": [derived_tag] }),
-                ),
                 ("status".into(), json!("final")),
                 ("category".into(), obs_cats.clone()),
                 ("subject".into(), json!({ "$ref": "patient" })),
@@ -2144,7 +2136,7 @@ fn register_pgx_cpic(
         ],
     )?;
 
-    let prior_h = store.put_prior(&build_pgx_prior(hot_ords))?;
+    let prior_h = store.put_prior(&crate::pack_builder::finish_prior(build_pgx_prior(hot_ords)))?;
     let table_h = store.put_table(&build_pgx_tables())?;
     let view_h = store.put_view(&build_pgx_view())?;
     let manifest_h = shared.put_domain_manifest(
@@ -2619,7 +2611,7 @@ fn build_bp_view() -> ViewObj {
         "ACC/AHA 2017 Blood Pressure Category",
     );
     let derived_tag = coding_json(SYS_CODEC_PROV, "codec-derived", BP_DERIVED_DISP);
-    let pat_perf = json!([{ "reference": "resource:0" }]);
+    let pat_perf = json!([{ "$ref": "patient" }]);
 
     let mut closed_bdef = BTreeMap::new();
     closed_bdef.insert("type".into(), json!("collection"));
@@ -2688,12 +2680,10 @@ fn build_bp_view() -> ViewObj {
                 when: when_eq(&[("derivedFrom", json!({ "$exists": true }))]),
                 ..Default::default()
             },
+            default_meta_profile: Some(BP_PROF_CATEGORY.into()),
+            slice_defaults: BTreeMap::from([("meta".into(), json!({ "tag": [derived_tag.clone()] }))]),
             defaults: BTreeMap::from([
                 ("id".into(), json!("bp-category")),
-                (
-                    "meta".into(),
-                    json!({ "profile": [BP_PROF_CATEGORY], "tag": [derived_tag.clone()] }),
-                ),
                 ("status".into(), json!("final")),
                 ("category".into(), vitals_cat.clone()),
                 ("code".into(), cat_code),
@@ -2709,11 +2699,9 @@ fn build_bp_view() -> ViewObj {
                 when: when_eq(&[("effectivePeriod", json!({ "$exists": true }))]),
                 ..Default::default()
             },
+            default_meta_profile: Some(BP_PROF_AVERAGE.into()),
+            slice_defaults: BTreeMap::from([("meta".into(), json!({ "tag": [derived_tag] }))]),
             defaults: BTreeMap::from([
-                (
-                    "meta".into(),
-                    json!({ "profile": [BP_PROF_AVERAGE], "tag": [derived_tag] }),
-                ),
                 ("status".into(), json!("final")),
                 ("category".into(), vitals_cat.clone()),
                 ("code".into(), avg_code),
@@ -2819,7 +2807,7 @@ fn register_bp_smbp(
         ],
     )?;
 
-    let prior_h = store.put_prior(&build_bp_prior(hot_ords))?;
+    let prior_h = store.put_prior(&crate::pack_builder::finish_prior(build_bp_prior(hot_ords)))?;
     let table_h = store.put_table(&build_bp_tables())?;
     let view_h = store.put_view(&build_bp_view())?;
     let manifest_h = shared.put_domain_manifest(

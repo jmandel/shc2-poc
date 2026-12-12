@@ -537,3 +537,29 @@ fn pack_samples_exact_and_same_view() {
     }
     assert!(n > 40, "expected the Pack samples, found {n}");
 }
+
+/// Explains one card-content file (`SHC2_EXPLAIN_FILE`, Pack `SHC2_EXPLAIN_PACK`): the card size
+/// under every profile with and without rule stripping, and the strip data of the smallest.
+#[test]
+fn explain_card_file() {
+    let (Ok(p), Ok(pack)) = (std::env::var("SHC2_EXPLAIN_FILE"), std::env::var("SHC2_EXPLAIN_PACK")) else { return };
+    let Some((mut eng, manifests)) = load_packs() else { return };
+    let mh = manifests.iter().find(|(k, _)| *k == pack).map(|x| x.1).expect("pack");
+    let doc = parse_json_exact(&std::fs::read_to_string(p).unwrap()).unwrap();
+    let cfg = AblationConfig::a4_full();
+    let n = eng.resolve_cached(Some(mh)).unwrap().resolved.view_profiles.len();
+    let mut best = (usize::MAX, 0, true);
+    for pnum in 0..=n {
+        for rules in [true, false] {
+            let r = eng.encode_card_once_with(&doc, Some(mh), &cfg, pnum, rules).map(|c| c.0.len());
+            eprintln!("profile {pnum} rules {rules}: {r:?}");
+            if let Ok(l) = r { if l < best.0 { best = (l, pnum, rules); } }
+        }
+    }
+    if let Ok(f) = std::env::var("SHC2_EXPLAIN_P") { best.1 = f.parse().unwrap(); }
+    let cached = eng.resolve_cached(Some(mh)).unwrap();
+    let inner = doc.get("bundle").unwrap_or(&doc);
+    let mut s = crate::view::view_strip_opts(inner, &cached.resolved.view_profiles, &cached.resolved.tables, best.1, best.2);
+    if std::env::var("SHC2_EXPLAIN_DOC").is_err() { s.stripped_doc = Value::Null; }
+    eprintln!("best {best:?}\n{}", serde_json::to_string_pretty(&s).unwrap());
+}

@@ -693,6 +693,10 @@ fn resolve_default_spec(spec: &Value, res: &Value, ei: usize, ctx: &Ctx<'_>) -> 
             _ => {}
         }
     }
+    // Any other object resolves member-wise (so `{"entity": {"$ref": "patient"}}` works).
+    if let Some(m) = spec.as_object() {
+        return m.iter().map(|(k, v)| resolve_default_spec(v, res, ei, ctx).map(|r| (k.clone(), r))).collect::<Option<Map<String, Value>>>().map(Value::Object);
+    }
     Some(spec.clone())
 }
 

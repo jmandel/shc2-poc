@@ -471,12 +471,10 @@ fn build_cied_tables() -> TableObj {
 
 fn build_cied_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     let mut presence_p0 = u16_map(&[
-        ("any:Bundle.type", 2048),
-        ("any:Bundle.entry", 2048),
+        ("p:Bundle.type", 2048),
+        ("p:Bundle.entry", 2048),
         ("any:Bundle.entry.fullUrl", 2048),
         ("any:Bundle.entry.resource", 2048),
-        ("any:Resource.id", 4096),
-        ("any:Resource.meta", 4096),
         ("any:Meta.profile", 2048),
         ("any:Device.status", 2048),
         ("any:Device.manufacturer", 4096),
@@ -724,7 +722,7 @@ fn register_cied_implant(
     let hot_ords = compile_hot_from_owned(shared, &cs_slugs, std::slice::from_ref(&vocab_obj), &owned_codes)?;
 
     let v_h = store.put_vocab(&vocab_obj)?;
-    let p_h = store.put_prior(&build_cied_prior(hot_ords))?;
+    let p_h = store.put_prior(&crate::pack_builder::finish_prior(build_cied_prior(hot_ords)))?;
     let t_h = store.put_table(&build_cied_tables())?;
     let vw_h = store.put_view(&build_cied_view())?;
     let m_h = shared.put_domain_manifest(
@@ -883,10 +881,10 @@ fn build_adi_tables() -> TableObj {
 
 fn build_adi_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     let mut presence_p0 = u16_map(&[
-        ("any:Bundle.type", 2048),
-        ("any:Bundle.identifier", 4096),
-        ("any:Bundle.timestamp", 4096),
-        ("any:Bundle.entry", 2048),
+        ("p:Bundle.type", 2048),
+        ("p:Bundle.identifier", 4096),
+        ("p:Bundle.timestamp", 4096),
+        ("p:Bundle.entry", 2048),
         ("any:Composition.status", 2048),
         ("any:Composition.type", 2048),
         ("any:Composition.category", 4096),
@@ -1015,7 +1013,7 @@ fn build_adi_view() -> ViewObj {
                     ("status", json!("final")),
                     ("category", cat_json(SYS_LOINC, "42348-3", "Advance Healthcare Directives")),
                     ("subject", json!({ "$ref": "patient" })),
-                    ("author", json!([{ "reference": "resource:1" }])),
+                    ("author", json!([{ "$ref": "patient" }])),
                 ],
             ),
             rt_rule_id("Patient", BTreeMap::new(), Some(format!("{ADI_PROF}patient")), Some("{{entry_idx}}"), vec![]),
@@ -1039,7 +1037,7 @@ fn build_adi_view() -> ViewObj {
                         ("status", json!("active")),
                         ("scope", cc_json(SYS_CONSENT_SCOPE, "adr", "Advanced Care Directive")),
                         ("patient", json!({ "$ref": "patient" })),
-                        ("performer", json!([{ "reference": "resource:1" }])),
+                        ("performer", json!([{ "$ref": "patient" }])),
                         ("policyRule", json!({ "text": "Unspecified jurisdiction" })),
                     ],
                 ),
@@ -1091,7 +1089,7 @@ fn build_adi_view() -> ViewObj {
                 Some(format!("{ADI_PROF}provenance")),
                 Some("{{entry_idx}}"),
                 vec![
-                    ("target", json!([{ "reference": "resource:0" }])),
+                    ("target", json!([{ "$ref": "composition" }])),
                     ("activity", cc_json(SYS_DATA_OP, "CREATE", "create")),
                 ],
             ),
@@ -1153,7 +1151,7 @@ fn register_adi_polst(
     let hot_ords = compile_hot_from_owned(shared, &cs_slugs, std::slice::from_ref(&vocab_obj), &owned_codes)?;
 
     let v_h = store.put_vocab(&vocab_obj)?;
-    let p_h = store.put_prior(&build_adi_prior(hot_ords))?;
+    let p_h = store.put_prior(&crate::pack_builder::finish_prior(build_adi_prior(hot_ords)))?;
     let t_h = store.put_table(&build_adi_tables())?;
     let vw_h = store.put_view(&build_adi_view())?;
     let m_h = shared.put_domain_manifest(
@@ -1366,8 +1364,8 @@ fn build_insurance_tables() -> TableObj {
 
 fn build_insurance_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     let mut presence_p0 = u16_map(&[
-        ("any:Bundle.type", 2048),
-        ("any:Bundle.entry", 2048),
+        ("p:Bundle.type", 2048),
+        ("p:Bundle.entry", 2048),
         ("any:Patient.identifier", 2048),
         ("any:Patient.name", 2048),
         ("any:Patient.birthDate", 2048),
@@ -1596,7 +1594,7 @@ fn register_insurance_card(
     let hot_ords = compile_hot_from_owned(shared, &cs_slugs, std::slice::from_ref(&vocab_obj), &owned_codes)?;
 
     let v_h = store.put_vocab(&vocab_obj)?;
-    let p_h = store.put_prior(&build_insurance_prior(hot_ords))?;
+    let p_h = store.put_prior(&crate::pack_builder::finish_prior(build_insurance_prior(hot_ords)))?;
     let t_h = store.put_table(&build_insurance_tables())?;
     let vw_h = store.put_view(&build_insurance_view())?;
     let m_h = shared.put_domain_manifest(
@@ -1955,8 +1953,8 @@ fn build_eye_tables() -> TableObj {
 
 fn build_eye_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     let mut presence_p0 = u16_map(&[
-        ("any:Bundle.type", 2048),
-        ("any:Bundle.entry", 2048),
+        ("p:Bundle.type", 2048),
+        ("p:Bundle.entry", 2048),
         ("any:Observation.status", 2048),
         ("any:Observation.category", 2048),
         ("any:Observation.code", 2048),
@@ -2294,7 +2292,7 @@ fn register_eye_exam(
     let hot_ords = compile_hot_from_owned(shared, &cs_slugs, std::slice::from_ref(&vocab_obj), &owned_codes)?;
 
     let v_h = store.put_vocab(&vocab_obj)?;
-    let p_h = store.put_prior(&build_eye_prior(hot_ords))?;
+    let p_h = store.put_prior(&crate::pack_builder::finish_prior(build_eye_prior(hot_ords)))?;
     let t_h = store.put_table(&build_eye_tables())?;
     let vw_h = store.put_view(&build_eye_view())?;
     let m_h = shared.put_domain_manifest(
@@ -2500,8 +2498,8 @@ fn build_mcode_tables() -> TableObj {
 
 fn build_mcode_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     let mut presence_p0 = u16_map(&[
-        ("any:Bundle.type", 2048),
-        ("any:Bundle.entry", 2048),
+        ("p:Bundle.type", 2048),
+        ("p:Bundle.entry", 2048),
         ("any:Condition.clinicalStatus", 2048),
         ("any:Condition.verificationStatus", 2048),
         ("any:Condition.category", 2048),
@@ -2779,26 +2777,22 @@ fn build_mcode_view() -> ViewObj {
                 ],
             ),
             with_nested(
-                rt_rule_id(
+                with_slices(rt_rule_id(
                     "Flag",
                     BTreeMap::new(),
-                    None,
+                    Some(format!("{MCODE_PROF}immunotherapy-flag")),
                     Some("{{entry_idx}}"),
                     vec![
-                        ("meta", json!({
-                            "profile": [format!("{MCODE_PROF}immunotherapy-flag")],
-                            "tag": [{
-                                "system": SYS_CODEC_PROV,
-                                "code": "codec-derived",
-                                "display": "Synthesized by deterministic WASM codec for immune checkpoint inhibitor safety"
-                            }]
-                        })),
                         ("status", json!("active")),
                         ("category", cat_json(SYS_FLAG_CAT, "drug", "Drug")),
                         ("subject", json!({ "$ref": "patient" })),
                         ("author", json!({ "$ref": "practitioner" })),
                     ],
-                ),
+                ), vec![("meta", json!({ "tag": [{
+                    "system": SYS_CODEC_PROV,
+                    "code": "codec-derived",
+                    "display": "Synthesized by deterministic WASM codec for immune checkpoint inhibitor safety"
+                }] }))]),
                 vec![("code", json!({ "coding": [{ "system": SYS_SNOMED, "code": "76334006", "display": "Immunological therapy" }] }))],
             ),
             with_nested(
@@ -2886,7 +2880,7 @@ fn register_oncology_mcode(
     let hot_ords = compile_hot_from_owned(shared, &cs_slugs, std::slice::from_ref(&vocab_obj), &owned_codes)?;
 
     let v_h = store.put_vocab(&vocab_obj)?;
-    let p_h = store.put_prior(&build_mcode_prior(hot_ords))?;
+    let p_h = store.put_prior(&crate::pack_builder::finish_prior(build_mcode_prior(hot_ords)))?;
     let t_h = store.put_table(&build_mcode_tables())?;
     let vw_h = store.put_view(&build_mcode_view())?;
     let m_h = shared.put_domain_manifest(
@@ -3111,8 +3105,8 @@ fn build_growth_tables() -> TableObj {
 
 fn build_growth_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     let mut presence_p0 = u16_map(&[
-        ("any:Bundle.type", 2048),
-        ("any:Bundle.entry", 2048),
+        ("p:Bundle.type", 2048),
+        ("p:Bundle.entry", 2048),
         ("any:Observation.status", 2048),
         ("any:Observation.category", 2048),
         ("any:Observation.code", 2048),
@@ -3205,10 +3199,7 @@ fn build_growth_view() -> ViewObj {
     let cat_vs = cat_json(SYS_OBS_CAT, "vital-signs", "Vital Signs");
     let cat_exam = cat_json(SYS_OBS_CAT, "exam", "Exam");
     let cat_img = cat_json(SYS_OBS_CAT, "imaging", "Imaging");
-    let bmi_meta = json!({
-        "profile": [format!("{GROWTH_PROF}bmi")],
-        "tag": [coding_json(SYS_CODEC_PROV, "codec-derived", BMI_DERIVED_DISP)]
-    });
+    let bmi_tag = json!({ "tag": [coding_json(SYS_CODEC_PROV, "codec-derived", BMI_DERIVED_DISP)] });
 
     let ucum_nested = |u: &str| {
         vec![("valueQuantity", json!({ "system": SYS_UCUM, "unit": u, "code": u }))]
@@ -3286,18 +3277,17 @@ fn build_growth_view() -> ViewObj {
                 ucum_nested("kg"),
             ),
             with_nested(
-                code_rule(
+                with_slices(code_rule(
                     "Observation",
                     &["39156-5"],
-                    None,
+                    Some(format!("{GROWTH_PROF}bmi")),
                     None,
                     vec![
-                        ("meta", bmi_meta),
                         ("status", json!("final")),
                         ("category", cat_vs.clone()),
                         ("subject", json!({ "$ref": "patient" })),
                     ],
-                ),
+                ), vec![("meta", bmi_tag)]),
                 ucum_nested("kg/m2"),
             ),
             with_nested(
@@ -3367,7 +3357,7 @@ fn register_growth_chart(
     let hot_ords = compile_hot_from_owned(shared, &cs_slugs, std::slice::from_ref(&vocab_obj), &owned_codes)?;
 
     let v_h = store.put_vocab(&vocab_obj)?;
-    let p_h = store.put_prior(&build_growth_prior(hot_ords))?;
+    let p_h = store.put_prior(&crate::pack_builder::finish_prior(build_growth_prior(hot_ords)))?;
     let t_h = store.put_table(&build_growth_tables())?;
     let vw_h = store.put_view(&build_growth_view())?;
     let m_h = shared.put_domain_manifest(
@@ -3679,8 +3669,8 @@ fn build_pedigree_tables() -> TableObj {
 
 fn build_pedigree_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     let mut presence_p0 = u16_map(&[
-        ("any:Bundle.type", 2048),
-        ("any:Bundle.entry", 2048),
+        ("p:Bundle.type", 2048),
+        ("p:Bundle.entry", 2048),
         ("any:FamilyMemberHistory.status", 2048),
         ("any:FamilyMemberHistory.patient", 2048),
         ("any:FamilyMemberHistory.name", 4096),
@@ -3797,7 +3787,7 @@ fn build_pedigree_view() -> ViewObj {
                     ("type", json!("person")),
                     ("actual", json!(true)),
                     ("name", json!("Family Pedigree")),
-                    ("member", json!([{ "entity": { "reference": "resource:0" } }])),
+                    ("member", json!([{ "entity": { "$ref": "patient" } }])),
                     ("managingEntity", json!({ "$ref": "organization" })),
                 ],
             ),
@@ -3907,7 +3897,7 @@ fn register_genetic_pedigree(
     let hot_ords = compile_hot_from_owned(shared, &cs_slugs, std::slice::from_ref(&vocab_obj), &owned_codes)?;
 
     let v_h = store.put_vocab(&vocab_obj)?;
-    let p_h = store.put_prior(&build_pedigree_prior(hot_ords))?;
+    let p_h = store.put_prior(&crate::pack_builder::finish_prior(build_pedigree_prior(hot_ords)))?;
     let t_h = store.put_table(&build_pedigree_tables())?;
     let vw_h = store.put_view(&build_pedigree_view())?;
     let m_h = shared.put_domain_manifest(
