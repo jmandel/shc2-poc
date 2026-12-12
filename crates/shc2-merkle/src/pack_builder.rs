@@ -24,7 +24,7 @@ use crate::schema::{
 use crate::view::{
     CompanionViewDef, EntrySortDef, IndexedLayerDef, IndexedTableDef,
     KeyExtractDef, MatchRule, ResourceRule, RoleDef, Selector, SharedFieldDef, TableColDef,
-    ViewObj, ViewProfile,
+    ViewDef, ViewProfile,
 };
 use crate::vocab::{read_uvarint, CompiledVocab, VocabConcept, VocabObj, VocabSystem};
 use crate::{Error, Result};
@@ -1310,7 +1310,7 @@ pub fn when_eq(pairs: &[(&str, Value)]) -> BTreeMap<String, Value> {
     pairs.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect()
 }
 
-fn build_ips_view() -> ViewObj {
+fn build_ips_view() -> ViewDef {
     let comp_type = json!({
         "coding": [{ "system": SYS_LOINC, "code": "60591-5", "display": "Patient summary Document" }]
     });
@@ -1465,7 +1465,7 @@ fn build_ips_view() -> ViewObj {
         ..Default::default()
     };
 
-    ViewObj {
+    ViewDef {
         id: "ips-view-v1".into(),
         profiles: vec![shc2_ips_closed, open_world_ips],
     }
@@ -1570,7 +1570,7 @@ fn build_eu_nordic_tables() -> TableObj {
     }
 }
 
-fn build_eu_nordic_view() -> ViewObj {
+fn build_eu_nordic_view() -> ViewDef {
     let comp_type = json!({
         "coding": [{ "system": SYS_LOINC, "code": "60591-5", "display": "Patient summary Document" }]
     });
@@ -1579,7 +1579,7 @@ fn build_eu_nordic_view() -> ViewObj {
     bundle_defaults.insert("metaProfile".into(), json!(format!("{EU_EPS_PROF}bundle-eu-eps")));
     bundle_defaults.insert("timestampCopyFrom".into(), json!({ "role": "composition", "path": "date" }));
 
-    ViewObj {
+    ViewDef {
         id: "eu-nordic-ips-overlay-view-v1".into(),
         profiles: vec![ViewProfile {
             id: "eu-eps-nordic-v1".into(),
@@ -2050,7 +2050,7 @@ fn dental_exam_category() -> Value {
     json!([{ "coding": [{ "system": SYS_OBS_CAT, "code": "exam", "display": "Exam" }] }])
 }
 
-fn build_dental_view() -> ViewObj {
+fn build_dental_view() -> ViewDef {
     let mut roles = BTreeMap::new();
     roles.insert("patient".into(), RoleDef { resource_type: "Patient".into() });
     roles.insert("practitioner".into(), RoleDef { resource_type: "Practitioner".into() });
@@ -2364,7 +2364,7 @@ fn build_dental_view() -> ViewObj {
             ..Default::default()
     };
     let open = open_world_profile(&closed, "dental-chart-open-v1");
-    ViewObj { id: "dental-chart-view-v1".into(), profiles: vec![closed, open] }
+    ViewDef { id: "dental-chart-view-v1".into(), profiles: vec![closed, open] }
 }
 
 // ---------------------------------------------------------------------------
@@ -2817,7 +2817,7 @@ fn build_cycle_tables() -> TableObj {
     }
 }
 
-fn build_cycle_view() -> ViewObj {
+fn build_cycle_view() -> ViewDef {
     let mut roles = BTreeMap::new();
     roles.insert("patient".into(), RoleDef { resource_type: "Patient".into() });
     roles.insert("device".into(), RoleDef { resource_type: "Device".into() });
@@ -2833,7 +2833,7 @@ fn build_cycle_view() -> ViewObj {
     let mut bundle_defaults = BTreeMap::new();
     bundle_defaults.insert("type".into(), json!("collection"));
 
-    ViewObj {
+    ViewDef {
         id: "cycle-log-view-v1".into(),
         profiles: vec![ViewProfile {
             id: "cycle-log-r4-v1".into(),
@@ -2999,7 +2999,7 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
     let ips_hot_ords = build_ips_hot_ordinals(&tho_vocab_obj, &ips_vocab_objs, &schema_obj.url_prefixes)?;
     let ips_prior = store.put_prior(&crate::pack_builder::finish_prior(build_ips_prior(ips_hot_ords)))?;
     let ips_table = store.put_table(&build_ips_tables())?;
-    let ips_view = store.put_view(&build_ips_view())?;
+    let ips_view = store.put_view(&build_ips_view().to_piece())?;
     let ips_manifest = store.put_manifest(&ManifestObj {
         id: "ips-full-v1".into(),
         schema: Some(schema_hex.clone()),
@@ -3026,7 +3026,7 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
     let eu_vocab = store.put_vocab(&build_eu_nordic_vocab())?;
     let eu_prior = store.put_prior(&crate::pack_builder::finish_prior(build_eu_nordic_prior()))?;
     let eu_table = store.put_table(&build_eu_nordic_tables())?;
-    let eu_view = store.put_view(&build_eu_nordic_view())?;
+    let eu_view = store.put_view(&build_eu_nordic_view().to_piece())?;
     let mut eu_vocab_hashes = ips_vocab_hashes;
     eu_vocab_hashes.push(hex_encode(&eu_vocab));
     let eu_manifest = store.put_manifest(&ManifestObj {
@@ -3053,7 +3053,7 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
     let dental_vocab = store.put_vocab(&build_dental_vocab())?;
     let dental_prior = store.put_prior(&crate::pack_builder::finish_prior(build_dental_prior()))?;
     let dental_table = store.put_table(&build_dental_tables())?;
-    let dental_view = store.put_view(&build_dental_view())?;
+    let dental_view = store.put_view(&build_dental_view().to_piece())?;
     let dental_manifest = store.put_manifest(&ManifestObj {
         id: "dental-chart-v1".into(),
         schema: Some(schema_hex.clone()),
@@ -3083,7 +3083,7 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
     let cycle_vocab = store.put_vocab(&build_cycle_vocab(&cycle_cs))?;
     let cycle_prior = store.put_prior(&crate::pack_builder::finish_prior(build_cycle_prior(&cycle_cs)))?;
     let cycle_table = store.put_table(&build_cycle_tables())?;
-    let cycle_view = store.put_view(&build_cycle_view())?;
+    let cycle_view = store.put_view(&build_cycle_view().to_piece())?;
     let cycle_cs_slugs = ["loinc", "ucum", "icd-10-cm", "rxnorm", "who-atc", "snomed-ct-int"];
     let mut cycle_vocab_hashes = vec![hex_encode(&vocab_r4_urls)];
     for slug in cycle_cs_slugs {

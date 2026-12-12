@@ -219,7 +219,11 @@ impl<'a> State<'a> {
         let keys = match row_keys { Some(k) if k.len() == objs.len() => k, _ => vec![self.cur_key.clone(); objs.len()] };
         let saved_key = self.cur_key.clone();
         self.depth += 1;
-        let r = self.code_column_group_at_depth(w, tname, tidx, objs, skip, rt_flag, keys);
+        // The prediction context handed down by the enclosing column (taken, so unrelated nested
+        // groups see none; restored for the next group of the same column).
+        let inherited = self.pred_ctx.take();
+        let r = self.code_column_group_at_depth(w, tname, tidx, objs, skip, rt_flag, keys, inherited.clone());
+        self.pred_ctx = inherited;
         self.depth -= 1;
         self.cur_key = saved_key;
         r
@@ -234,6 +238,7 @@ impl<'a> State<'a> {
         skip: &[&str],
         rt_flag: bool,
         mut keys: Vec<Option<String>>,
+        pred_in: Option<(String, String)>,
     ) -> Result<()> {
         let m = objs.len();
 
@@ -281,9 +286,24 @@ impl<'a> State<'a> {
             }
         }
 
-        let src: Vec<Map<String, Value>> = objs.iter_mut().map(std::mem::take).collect();
+        let mut src: Vec<Map<String, Value>> = objs.iter_mut().map(std::mem::take).collect();
         let is_resource = self.resolved.schema.obj.types[tidx].kind == TYPE_KIND_RESOURCE;
         let mut consumed: Vec<BTreeSet<String>> = vec![BTreeSet::new(); m];
+
+        // Pack predictions (SPEC §3.6.8): the context of these objects is (resource type, path of
+        // member names from the resource); a resource starts its own, a patch object has none.
+        let pred_ctx: Option<(String, String)> = if is_resource {
+            (rt_flag && self.pidx.has_rt(tname)).then(|| (tname.to_owned(), String::new()))
+        } else { pred_in };
+        let pred_group: Vec<(String, usize)> = pred_ctx.as_ref().and_then(|(rt, p)| self.pidx.group(rt, p)).map(<[_]>::to_vec).unwrap_or_default();
+        // Rows that are entries of the card's Bundle have an entry position (`$entryIndexStr`).
+        let entry_row = is_resource && rt_flag && self.entry_rows_depth == Some(self.depth);
+        // Encoder only: each entry row's input position, carried on the input object as a marker.
+        let marks: Vec<Option<usize>> = if entry_row && w.is_enc() {
+            src.iter_mut().map(|o| o.remove(crate::predict::ENTRY_MARK).and_then(|v| v.as_u64()).map(|x| x as usize)).collect()
+        } else { vec![None; m] };
+        // Per row: the outcome of the last prediction coded in it (0 none, 1 miss, 2.. hit k).
+        let mut pred_prev = vec![0u8; m];
 
         // `resourceType` of a resource type: one flag per object (whether it is present and names
         // this type); any other `resourceType` value is an ordinary extra member.
@@ -487,20 +507,55 @@ impl<'a> State<'a> {
             // Every coded cell draws on the card budget (rows x present elements is the walk's work).
             self.count(pres_is.len() as u64);
             if self.corrupt { return Ok(()); }
-            self.code_elem_column(
-                w,
-                tname,
-                elem,
-                &path,
-                objs,
-                &pres_is,
-                all_p,
-                &mut ctis,
-                &mut vals,
-                cohort_key.as_deref(),
-                &mut cal_days,
-                &keys,
-            )?;
+            // Pack predictions for this member: per present row a candidate index or the escape;
+            // rows that hit are done, the rest are coded as without the Pack.
+            let pred_here: Vec<(usize, usize)> = if pred_group.is_empty() { Vec::new() } else {
+                (0..elem.types.len().max(1)).filter_map(|ti| {
+                    let jn = elem_jname(elem, ti);
+                    pred_group.iter().find(|(n, _)| *n == jn).map(|&(_, c)| (ti, c))
+                }).collect()
+            };
+            let mut hit = vec![false; pres_is.len()];
+            if !pred_here.is_empty() {
+                self.code_predictions(w, &pred_here, objs, &pres_is, &mut ctis, &mut vals, &mut hit, &mut pred_prev, &marks, entry_row)?;
+                if self.corrupt { return Ok(()); }
+            }
+            let any_hit = hit.iter().any(|&h| h);
+            let (rest_is, mut rest_ctis, mut rest_vals): (Vec<usize>, Vec<usize>, Vec<Value>) = if any_hit {
+                let mut ri = Vec::new(); let mut rc = Vec::new(); let mut rv = Vec::new();
+                for (k, &i) in pres_is.iter().enumerate() {
+                    if !hit[k] { ri.push(i); rc.push(ctis[k]); rv.push(std::mem::take(&mut vals[k])); }
+                }
+                (ri, rc, rv)
+            } else { (pres_is.clone(), std::mem::take(&mut ctis), std::mem::take(&mut vals)) };
+            if !rest_is.is_empty() {
+                // The members' own context for what they contain (`meta` → `meta.profile`), set
+                // once the column's choice types are coded.
+                self.pred_parent = pred_ctx.clone().filter(|_| !self.pidx.is_empty());
+                let r = self.code_elem_column(
+                    w,
+                    tname,
+                    elem,
+                    &path,
+                    objs,
+                    &rest_is,
+                    all_p && !any_hit,
+                    &mut rest_ctis,
+                    &mut rest_vals,
+                    cohort_key.as_deref(),
+                    &mut cal_days,
+                    &keys,
+                );
+                self.pred_ctx = None;
+                self.pred_parent = None;
+                r?;
+            }
+            if any_hit {
+                let mut it = rest_ctis.into_iter().zip(rest_vals);
+                for k in 0..pres_is.len() {
+                    if !hit[k] { if let Some((c, v)) = it.next() { ctis[k] = c; vals[k] = v; } }
+                }
+            } else { ctis = rest_ctis; vals = rest_vals; }
 
             for ((&i, v), &ti) in pres_is.iter().zip(vals).zip(&ctis) {
                 objs[i].insert(elem_jname(elem, ti), v);
@@ -607,6 +662,70 @@ impl<'a> State<'a> {
         Ok(())
     }
 
+    /// The Pack's predictions for one member (SPEC §3.6.8): `pred` lists, per choice type index, the
+    /// member context. For every present row whose candidates resolve, one symbol of an adaptive
+    /// model (context: the member context and the outcome of the row's previous prediction): `0`
+    /// the escape (the row is then coded as without the Pack), `k` candidate `k`, whose value the
+    /// row takes. The encoder picks the first candidate equal to its input once `finalize` fills its
+    /// slots.
+    #[allow(clippy::too_many_arguments)]
+    fn code_predictions(
+        &mut self,
+        w: &mut Wire<'_, '_>,
+        pred: &[(usize, usize)],
+        objs: &mut [Map<String, Value>],
+        pres_is: &[usize],
+        ctis: &mut [usize],
+        vals: &mut [Value],
+        hit: &mut [bool],
+        prev: &mut [u8],
+        marks: &[Option<usize>],
+        entry_row: bool,
+    ) -> Result<()> {
+        let pidx = self.pidx;
+        let ctx0 = pred[0].1;
+        let specs: Vec<(usize, &Value)> = pred.iter().flat_map(|&(ti, c)| pidx.specs[c].iter().map(move |s| (ti, s))).collect();
+        let k = specs.len();
+        for (pos, &i) in pres_is.iter().enumerate() {
+            let res = Value::Object(std::mem::take(&mut objs[i]));
+            let cands: Vec<Option<(usize, Value)>> = {
+                let env = crate::predict::PredEnv { idx: pidx, entry_types: &self.entry_types, tables: &self.resolved.tables, entry_row };
+                specs.iter().map(|&(ti, s)| crate::predict::resolve(s, &res, &env).map(|v| (ti, v))).collect()
+            };
+            if let Value::Object(mm) = res { objs[i] = mm; }
+            if cands.iter().all(Option::is_none) { continue; }
+            #[cfg(feature = "encode")]
+            let sym_in = if w.is_enc() {
+                cands.iter().position(|c| c.as_ref().is_some_and(|(ti, v)| *ti == ctis[pos] && self.pred_matches(v, &vals[pos], marks.get(i).copied().flatten()))).map_or(0, |j| j + 1)
+            } else { 0 };
+            #[cfg(not(feature = "encode"))]
+            let sym_in = { let _ = marks; 0 };
+            let model = self.pred_models.entry((ctx0, prev[i])).or_insert_with(|| {
+                let mut wts = vec![4u16; k + 1];
+                wts[0] = 1;
+                AdaptiveModel::from_weights(&wts, 4)
+            });
+            let sym = w.sym(model, sym_in);
+            if sym == 0 { prev[i] = 1; continue; }
+            let Some(Some((ti, v))) = cands.get(sym - 1).cloned() else { self.corrupt = true; return Ok(()); };
+            if !self.charge_copy(&v, 1) { return Ok(()); }
+            vals[pos] = v;
+            ctis[pos] = ti;
+            hit[pos] = true;
+            prev[i] = (1 + sym.min(7)) as u8;
+        }
+        Ok(())
+    }
+
+    /// Encoder: does candidate `cand` (a Pass-1 value) stand for the input member `input`, its
+    /// pools and prediction slots filled as `finalize` fills them?
+    #[cfg(feature = "encode")]
+    fn pred_matches(&self, cand: &Value, input: &Value, mark: Option<usize>) -> bool {
+        let mut v = self.resolve_val(cand);
+        crate::predict::fill_slots(&mut v, mark, &|rt| self.enc_role_ids.get(rt).cloned());
+        canon_eq(&v, input)
+    }
+
     /// One element column of a column group. While it is coded, `cur_key` is the series key of
     /// the column (the rows' common key, if any) or, per row, that row's key.
     #[allow(clippy::too_many_arguments)]
@@ -665,6 +784,15 @@ impl<'a> State<'a> {
                     *c = w.sym(self.choice_m(path, n_ct), *c);
                 }
             }
+        }
+
+        // The prediction context of what these values contain: the parent's path and this
+        // member's JSON name (one choice type for the whole column, else none).
+        if let Some((rt, p)) = self.pred_parent.take() {
+            self.pred_ctx = ctis.first().copied().filter(|&t0| ctis.iter().all(|&t| t == t0)).map(|t0| {
+                let jn = elem_jname(elem, t0);
+                (rt, if p.is_empty() { jn } else { format!("{p}.{jn}") })
+            });
         }
 
         // 2. All-equal column fast-path (np >= 2)

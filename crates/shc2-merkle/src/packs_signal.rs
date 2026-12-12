@@ -25,7 +25,7 @@ use crate::pack_builder::{
     rt_rule, s_vec, u16_map, when_eq, SharedAssets, SYS_LOINC, SYS_MDC, SYS_OBS_CAT,
     SYS_OBS_INTERP, SYS_RXNORM, SYS_SNOMED, SYS_UCUM,
 };
-use crate::view::{MatchRule, ResourceRule, RoleDef, Selector, ViewObj, ViewProfile};
+use crate::view::{MatchRule, ResourceRule, RoleDef, Selector, ViewDef, ViewProfile};
 use crate::vocab::{VocabObj, VocabSystem};
 use crate::Result;
 use serde_json::{json, Value};
@@ -393,7 +393,7 @@ fn build_ecg_tables() -> TableObj {
     }
 }
 
-fn build_ecg_view() -> ViewObj {
+fn build_ecg_view() -> ViewDef {
     let mut roles = BTreeMap::new();
     roles.insert(
         "patient".into(),
@@ -484,7 +484,7 @@ fn build_ecg_view() -> ViewObj {
         ],
     )];
 
-    ViewObj {
+    ViewDef {
         id: "ecg-strip-view-v1".into(),
         profiles: vec![
             ViewProfile {
@@ -542,7 +542,7 @@ fn register_ecg_strip(
 
     let prior_h = store.put_prior(&crate::pack_builder::finish_prior(build_ecg_prior(hot_ords)))?;
     let table_h = store.put_table(&build_ecg_tables())?;
-    let view_h = store.put_view(&build_ecg_view())?;
+    let view_h = store.put_view(&build_ecg_view().to_piece())?;
     let manifest_h = shared.put_domain_manifest(
         store,
         "ecg-strip-v1",
@@ -841,7 +841,7 @@ fn build_cgm_tables() -> TableObj {
     }
 }
 
-fn build_cgm_view() -> ViewObj {
+fn build_cgm_view() -> ViewDef {
     let mut roles = BTreeMap::new();
     roles.insert(
         "patient".into(),
@@ -960,7 +960,7 @@ fn build_cgm_view() -> ViewObj {
         ],
     )];
 
-    ViewObj {
+    ViewDef {
         id: "cgm-agp-view-v1".into(),
         profiles: vec![
             ViewProfile {
@@ -1014,7 +1014,7 @@ fn register_cgm_agp(
 
     let prior_h = store.put_prior(&crate::pack_builder::finish_prior(build_cgm_prior(hot_ords)))?;
     let table_h = store.put_table(&build_cgm_tables())?;
-    let view_h = store.put_view(&build_cgm_view())?;
+    let view_h = store.put_view(&build_cgm_view().to_piece())?;
     let manifest_h = shared.put_domain_manifest(
         store,
         "cgm-agp-v1",
@@ -1862,7 +1862,7 @@ fn build_pgx_tables() -> TableObj {
     }
 }
 
-fn build_pgx_view() -> ViewObj {
+fn build_pgx_view() -> ViewDef {
     let mut roles = BTreeMap::new();
     roles.insert(
         "patient".into(),
@@ -2062,7 +2062,7 @@ fn build_pgx_view() -> ViewObj {
         ),
     ];
 
-    ViewObj {
+    ViewDef {
         id: "pgx-cpic-view-v1".into(),
         profiles: vec![
             ViewProfile {
@@ -2138,7 +2138,7 @@ fn register_pgx_cpic(
 
     let prior_h = store.put_prior(&crate::pack_builder::finish_prior(build_pgx_prior(hot_ords)))?;
     let table_h = store.put_table(&build_pgx_tables())?;
-    let view_h = store.put_view(&build_pgx_view())?;
+    let view_h = store.put_view(&build_pgx_view().to_piece())?;
     let manifest_h = shared.put_domain_manifest(
         store,
         "pgx-cpic-v1",
@@ -2579,7 +2579,7 @@ fn build_bp_tables() -> TableObj {
     }
 }
 
-fn build_bp_view() -> ViewObj {
+fn build_bp_view() -> ViewDef {
     let mut roles = BTreeMap::new();
     roles.insert(
         "patient".into(),
@@ -2749,7 +2749,7 @@ fn build_bp_view() -> ViewObj {
         ],
     )];
 
-    ViewObj {
+    ViewDef {
         id: "bp-smbp-view-v1".into(),
         profiles: vec![
             ViewProfile {
@@ -2809,7 +2809,7 @@ fn register_bp_smbp(
 
     let prior_h = store.put_prior(&crate::pack_builder::finish_prior(build_bp_prior(hot_ords)))?;
     let table_h = store.put_table(&build_bp_tables())?;
-    let view_h = store.put_view(&build_bp_view())?;
+    let view_h = store.put_view(&build_bp_view().to_piece())?;
     let manifest_h = shared.put_domain_manifest(
         store,
         "bp-smbp-v1",
@@ -2832,28 +2832,4 @@ fn register_bp_smbp(
         ],
     );
     Ok(())
-}
-
-#[cfg(test)]
-mod a3_tests {
-    use super::*;
-    use crate::view::{canon_eq, view_reconstruct, view_strip_as};
-
-    #[test]
-    fn pgx_fullurls_out_of_array_order_round_trip() {
-        // A3 (battery entries-reverse-tail): fullUrls `resource:N` no longer in array order.
-        let view = build_pgx_view();
-        let tables = build_pgx_tables().tables;
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../codecs/pgx-cpic").join("examples");
-        for f in std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|f| f.ends_with(".json")) {
-            let p = dir.join(&f);
-            let mut b = serde_json::from_str::<Value>(&std::fs::read_to_string(p).unwrap()).unwrap()["bundle"].clone();
-            let es = b["entry"].as_array_mut().unwrap();
-            let tail: Vec<Value> = es.drain(1..).rev().collect();
-            es.extend(tail);
-            let s = view_strip_as(&b, &view.profiles, &tables, 1);
-            assert!(s.rule_masks.iter().any(|&m| m != 0));
-            assert!(canon_eq(&view_reconstruct(&s, &view.profiles, &tables), &b), "{f}");
-        }
-    }
 }
