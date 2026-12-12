@@ -3,19 +3,19 @@
     "pack": "a0-baseline",
     "name": "childhood-immunizations-2020",
     "base": {
-      "unsigned": 918,
-      "bytes": 958,
-      "version": 23
+      "unsigned": 711,
+      "bytes": 751,
+      "version": 20
     },
     "original": {
-      "unsigned": 918,
-      "bytes": 958,
-      "version": 23
+      "unsigned": 711,
+      "bytes": 751,
+      "version": 20
     },
     "selected": {
-      "unsigned": 918,
-      "bytes": 958,
-      "version": 23
+      "unsigned": 711,
+      "bytes": 751,
+      "version": 20
     },
     "steps": [],
     "attempts": []
@@ -24,19 +24,19 @@
     "pack": "a0-baseline",
     "name": "immunization-4doses",
     "base": {
-      "unsigned": 320,
-      "bytes": 360,
-      "version": 13
+      "unsigned": 253,
+      "bytes": 293,
+      "version": 12
     },
     "original": {
-      "unsigned": 320,
-      "bytes": 360,
-      "version": 13
+      "unsigned": 253,
+      "bytes": 293,
+      "version": 12
     },
     "selected": {
-      "unsigned": 320,
-      "bytes": 360,
-      "version": 13
+      "unsigned": 253,
+      "bytes": 293,
+      "version": 12
     },
     "steps": [],
     "attempts": []
@@ -45,19 +45,19 @@
     "pack": "a0-baseline",
     "name": "ips-with-urls",
     "base": {
-      "unsigned": 466,
-      "bytes": 506,
-      "version": 16
+      "unsigned": 419,
+      "bytes": 459,
+      "version": 15
     },
     "original": {
-      "unsigned": 466,
-      "bytes": 506,
-      "version": 16
+      "unsigned": 419,
+      "bytes": 459,
+      "version": 15
     },
     "selected": {
-      "unsigned": 466,
-      "bytes": 506,
-      "version": 16
+      "unsigned": 419,
+      "bytes": 459,
+      "version": 15
     },
     "steps": [],
     "attempts": []
@@ -66,19 +66,19 @@
     "pack": "a0-baseline",
     "name": "lab-bmp-cbc",
     "base": {
-      "unsigned": 458,
-      "bytes": 498,
-      "version": 16
+      "unsigned": 341,
+      "bytes": 381,
+      "version": 13
     },
     "original": {
-      "unsigned": 458,
-      "bytes": 498,
-      "version": 16
+      "unsigned": 341,
+      "bytes": 381,
+      "version": 13
     },
     "selected": {
-      "unsigned": 458,
-      "bytes": 498,
-      "version": 16
+      "unsigned": 341,
+      "bytes": 381,
+      "version": 13
     },
     "steps": [],
     "attempts": []
@@ -87,18 +87,18 @@
     "pack": "a0-baseline",
     "name": "r5-medication-summary",
     "base": {
-      "unsigned": 331,
-      "bytes": 371,
+      "unsigned": 307,
+      "bytes": 347,
       "version": 13
     },
     "original": {
-      "unsigned": 331,
-      "bytes": 371,
+      "unsigned": 307,
+      "bytes": 347,
       "version": 13
     },
     "selected": {
-      "unsigned": 331,
-      "bytes": 371,
+      "unsigned": 307,
+      "bytes": 347,
       "version": 13
     },
     "steps": [],
@@ -108,23 +108,23 @@
     "pack": "ips-full",
     "name": "ed-trauma-transfer",
     "base": {
-      "unsigned": 1550,
-      "bytes": 1590,
-      "version": 30
+      "unsigned": 1211,
+      "bytes": 1251,
+      "version": 26
     },
     "original": {
-      "unsigned": 529,
-      "bytes": 569,
+      "unsigned": 511,
+      "bytes": 551,
       "version": 17
     },
     "open": {
-      "unsigned": 558,
-      "bytes": 598,
+      "unsigned": 539,
+      "bytes": 579,
       "version": 17
     },
     "selected": {
-      "unsigned": 529,
-      "bytes": 569,
+      "unsigned": 511,
+      "bytes": 551,
       "version": 17
     },
     "steps": [],
@@ -134,24 +134,24 @@
     "pack": "ips-full",
     "name": "epatient-dave",
     "base": {
-      "unsigned": 1617,
-      "bytes": 1657,
-      "version": 30
+      "unsigned": 1446,
+      "bytes": 1486,
+      "version": 29
     },
     "original": {
-      "unsigned": 710,
-      "bytes": 750,
-      "version": 20
+      "unsigned": 697,
+      "bytes": 737,
+      "version": 19
     },
     "open": {
-      "unsigned": 740,
-      "bytes": 780,
+      "unsigned": 726,
+      "bytes": 766,
       "version": 20
     },
     "selected": {
-      "unsigned": 710,
-      "bytes": 750,
-      "version": 20
+      "unsigned": 697,
+      "bytes": 737,
+      "version": 19
     },
     "steps": [],
     "attempts": []
@@ -160,24 +160,24 @@
     "pack": "ips-full",
     "name": "hybrid-ips-with-shlink",
     "base": {
-      "unsigned": 2036,
-      "bytes": 2076,
-      "version": 34
+      "unsigned": 1642,
+      "bytes": 1682,
+      "version": 31
     },
     "original": {
-      "unsigned": 773,
-      "bytes": 813,
-      "version": 21
+      "unsigned": 751,
+      "bytes": 791,
+      "version": 20
     },
     "open": {
-      "unsigned": 802,
-      "bytes": 842,
+      "unsigned": 780,
+      "bytes": 820,
       "version": 21
     },
     "selected": {
-      "unsigned": 773,
-      "bytes": 813,
-      "version": 21
+      "unsigned": 751,
+      "bytes": 791,
+      "version": 20
     },
     "steps": [],
     "attempts": []
@@ -186,23 +186,23 @@
     "pack": "ips-full",
     "name": "mikko-virtanen-eu-ips",
     "base": {
-      "unsigned": 3599,
-      "bytes": 3639,
-      "version": null
+      "unsigned": 2701,
+      "bytes": 2741,
+      "version": 40
     },
     "original": {
-      "unsigned": 1383,
-      "bytes": 1423,
-      "version": 28
+      "unsigned": 1328,
+      "bytes": 1368,
+      "version": 27
     },
     "open": {
-      "unsigned": 1416,
-      "bytes": 1456,
-      "version": 28
+      "unsigned": 1357,
+      "bytes": 1397,
+      "version": 27
     },
     "selected": {
-      "unsigned": 1127,
-      "bytes": 1167,
+      "unsigned": 1097,
+      "bytes": 1137,
       "version": 25
     },
     "steps": [
@@ -216,8 +216,8 @@
         "applied": [
           "keep-latest-lab-day"
         ],
-        "unsigned": 1127,
-        "bytes": 1167,
+        "unsigned": 1097,
+        "bytes": 1137,
         "version": 25
       }
     ]
@@ -226,24 +226,24 @@
     "pack": "ips-full",
     "name": "oncology-traveler",
     "base": {
-      "unsigned": 1170,
-      "bytes": 1210,
-      "version": 25
+      "unsigned": 974,
+      "bytes": 1014,
+      "version": 23
     },
     "original": {
-      "unsigned": 442,
-      "bytes": 482,
-      "version": 16
+      "unsigned": 433,
+      "bytes": 473,
+      "version": 15
     },
     "open": {
-      "unsigned": 470,
-      "bytes": 510,
+      "unsigned": 463,
+      "bytes": 503,
       "version": 16
     },
     "selected": {
-      "unsigned": 442,
-      "bytes": 482,
-      "version": 16
+      "unsigned": 433,
+      "bytes": 473,
+      "version": 15
     },
     "steps": [],
     "attempts": []
@@ -252,23 +252,23 @@
     "pack": "ips-full",
     "name": "us-polypharmacy-ips",
     "base": {
-      "unsigned": 1916,
-      "bytes": 1956,
-      "version": 33
+      "unsigned": 1529,
+      "bytes": 1569,
+      "version": 29
     },
     "original": {
-      "unsigned": 655,
-      "bytes": 695,
+      "unsigned": 640,
+      "bytes": 680,
       "version": 19
     },
     "open": {
-      "unsigned": 686,
-      "bytes": 726,
+      "unsigned": 669,
+      "bytes": 709,
       "version": 19
     },
     "selected": {
-      "unsigned": 655,
-      "bytes": 695,
+      "unsigned": 640,
+      "bytes": 680,
       "version": 19
     },
     "steps": [],
@@ -278,23 +278,23 @@
     "pack": "ips-eu",
     "name": "mikko-virtanen-eu-ips",
     "base": {
-      "unsigned": 3599,
-      "bytes": 3639,
-      "version": null
+      "unsigned": 2701,
+      "bytes": 2741,
+      "version": 40
     },
     "original": {
-      "unsigned": 1381,
-      "bytes": 1421,
-      "version": 28
+      "unsigned": 1326,
+      "bytes": 1366,
+      "version": 27
     },
     "open": {
-      "unsigned": 1414,
-      "bytes": 1454,
-      "version": 28
+      "unsigned": 1356,
+      "bytes": 1396,
+      "version": 27
     },
     "selected": {
-      "unsigned": 1120,
-      "bytes": 1160,
+      "unsigned": 1091,
+      "bytes": 1131,
       "version": 25
     },
     "steps": [
@@ -308,8 +308,8 @@
         "applied": [
           "keep-latest-lab-day"
         ],
-        "unsigned": 1120,
-        "bytes": 1160,
+        "unsigned": 1091,
+        "bytes": 1131,
         "version": 25
       }
     ]
@@ -318,23 +318,23 @@
     "pack": "bp-smbp",
     "name": "controlled-30d",
     "base": {
-      "unsigned": 1210,
-      "bytes": 1250,
-      "version": 26
+      "unsigned": 1011,
+      "bytes": 1051,
+      "version": 24
     },
     "original": {
-      "unsigned": 678,
-      "bytes": 718,
+      "unsigned": 649,
+      "bytes": 689,
       "version": 19
     },
     "open": {
-      "unsigned": 712,
-      "bytes": 752,
-      "version": 20
+      "unsigned": 680,
+      "bytes": 720,
+      "version": 19
     },
     "selected": {
-      "unsigned": 678,
-      "bytes": 718,
+      "unsigned": 649,
+      "bytes": 689,
       "version": 19
     },
     "steps": [],
@@ -344,24 +344,24 @@
     "pack": "bp-smbp",
     "name": "minimal-7d",
     "base": {
-      "unsigned": 870,
-      "bytes": 910,
-      "version": 22
+      "unsigned": 732,
+      "bytes": 772,
+      "version": 20
     },
     "original": {
-      "unsigned": 439,
-      "bytes": 479,
-      "version": 16
+      "unsigned": 416,
+      "bytes": 456,
+      "version": 15
     },
     "open": {
-      "unsigned": 475,
-      "bytes": 515,
+      "unsigned": 448,
+      "bytes": 488,
       "version": 16
     },
     "selected": {
-      "unsigned": 439,
-      "bytes": 479,
-      "version": 16
+      "unsigned": 416,
+      "bytes": 456,
+      "version": 15
     },
     "steps": [],
     "attempts": []
@@ -370,24 +370,24 @@
     "pack": "bp-smbp",
     "name": "pregnancy-preeclampsia-watch",
     "base": {
-      "unsigned": 1162,
-      "bytes": 1202,
-      "version": 25
+      "unsigned": 993,
+      "bytes": 1033,
+      "version": 23
     },
     "original": {
-      "unsigned": 664,
-      "bytes": 704,
-      "version": 19
+      "unsigned": 621,
+      "bytes": 661,
+      "version": 18
     },
     "open": {
-      "unsigned": 696,
-      "bytes": 736,
+      "unsigned": 652,
+      "bytes": 692,
       "version": 19
     },
     "selected": {
-      "unsigned": 664,
-      "bytes": 704,
-      "version": 19
+      "unsigned": 621,
+      "bytes": 661,
+      "version": 18
     },
     "steps": [],
     "attempts": []
@@ -396,24 +396,24 @@
     "pack": "bp-smbp",
     "name": "stage2-90d",
     "base": {
-      "unsigned": 1697,
-      "bytes": 1737,
-      "version": 31
+      "unsigned": 1361,
+      "bytes": 1401,
+      "version": 27
     },
     "original": {
-      "unsigned": 1020,
-      "bytes": 1060,
-      "version": 24
+      "unsigned": 976,
+      "bytes": 1016,
+      "version": 23
     },
     "open": {
-      "unsigned": 1054,
-      "bytes": 1094,
+      "unsigned": 1008,
+      "bytes": 1048,
       "version": 24
     },
     "selected": {
-      "unsigned": 1020,
-      "bytes": 1060,
-      "version": 24
+      "unsigned": 976,
+      "bytes": 1016,
+      "version": 23
     },
     "steps": [],
     "attempts": []
@@ -422,24 +422,24 @@
     "pack": "cgm-agp",
     "name": "clinic-3d-compact",
     "base": {
-      "unsigned": 634,
-      "bytes": 674,
-      "version": 19
-    },
-    "original": {
-      "unsigned": 567,
-      "bytes": 607,
+      "unsigned": 596,
+      "bytes": 636,
       "version": 18
     },
+    "original": {
+      "unsigned": 556,
+      "bytes": 596,
+      "version": 17
+    },
     "open": {
-      "unsigned": 599,
-      "bytes": 639,
+      "unsigned": 588,
+      "bytes": 628,
       "version": 18
     },
     "selected": {
-      "unsigned": 567,
-      "bytes": 607,
-      "version": 18
+      "unsigned": 556,
+      "bytes": 596,
+      "version": 17
     },
     "steps": [],
     "attempts": []
@@ -448,23 +448,23 @@
     "pack": "cgm-agp",
     "name": "clinic-3d-hybrid-shl",
     "base": {
-      "unsigned": 725,
-      "bytes": 765,
-      "version": 20
+      "unsigned": 683,
+      "bytes": 723,
+      "version": 19
     },
     "original": {
-      "unsigned": 654,
-      "bytes": 694,
+      "unsigned": 641,
+      "bytes": 681,
       "version": 19
     },
     "open": {
-      "unsigned": 684,
-      "bytes": 724,
+      "unsigned": 672,
+      "bytes": 712,
       "version": 19
     },
     "selected": {
-      "unsigned": 654,
-      "bytes": 694,
+      "unsigned": 641,
+      "bytes": 681,
       "version": 19
     },
     "steps": [],
@@ -474,23 +474,23 @@
     "pack": "cgm-agp",
     "name": "libre-14d",
     "base": {
-      "unsigned": 2032,
-      "bytes": 2072,
-      "version": 34
+      "unsigned": 1931,
+      "bytes": 1971,
+      "version": 33
     },
     "original": {
-      "unsigned": 1965,
-      "bytes": 2005,
+      "unsigned": 1895,
+      "bytes": 1935,
       "version": 33
     },
     "open": {
-      "unsigned": 1997,
-      "bytes": 2037,
-      "version": 34
+      "unsigned": 1926,
+      "bytes": 1966,
+      "version": 33
     },
     "selected": {
-      "unsigned": 1014,
-      "bytes": 1054,
+      "unsigned": 1003,
+      "bytes": 1043,
       "version": 24
     },
     "steps": [
@@ -504,8 +504,8 @@
         "applied": [
           "thin-15m-uniform"
         ],
-        "unsigned": 1014,
-        "bytes": 1054,
+        "unsigned": 1003,
+        "bytes": 1043,
         "version": 24
       }
     ]
@@ -514,24 +514,24 @@
     "pack": "cgm-agp",
     "name": "libre-7d-exact",
     "base": {
-      "unsigned": 1726,
-      "bytes": 1766,
+      "unsigned": 1651,
+      "bytes": 1691,
       "version": 31
     },
     "original": {
-      "unsigned": 1659,
-      "bytes": 1699,
-      "version": 31
+      "unsigned": 1614,
+      "bytes": 1654,
+      "version": 30
     },
     "open": {
-      "unsigned": 1689,
-      "bytes": 1729,
+      "unsigned": 1644,
+      "bytes": 1684,
       "version": 31
     },
     "selected": {
-      "unsigned": 1040,
-      "bytes": 1080,
-      "version": 24
+      "unsigned": 1088,
+      "bytes": 1128,
+      "version": 25
     },
     "steps": [
       {
@@ -544,9 +544,9 @@
         "applied": [
           "thin-15m-uniform"
         ],
-        "unsigned": 1040,
-        "bytes": 1080,
-        "version": 24
+        "unsigned": 1088,
+        "bytes": 1128,
+        "version": 25
       }
     ]
   },
@@ -554,23 +554,23 @@
     "pack": "cgm-agp",
     "name": "t1d-variable-14d",
     "base": {
-      "unsigned": 1584,
-      "bytes": 1624,
-      "version": 30
-    },
-    "original": {
-      "unsigned": 1516,
-      "bytes": 1556,
+      "unsigned": 1436,
+      "bytes": 1476,
       "version": 29
     },
+    "original": {
+      "unsigned": 1398,
+      "bytes": 1438,
+      "version": 28
+    },
     "open": {
-      "unsigned": 1546,
-      "bytes": 1586,
-      "version": 30
+      "unsigned": 1430,
+      "bytes": 1470,
+      "version": 28
     },
     "selected": {
-      "unsigned": 992,
-      "bytes": 1032,
+      "unsigned": 997,
+      "bytes": 1037,
       "version": 23
     },
     "steps": [
@@ -584,8 +584,8 @@
         "applied": [
           "thin-15m-uniform"
         ],
-        "unsigned": 992,
-        "bytes": 1032,
+        "unsigned": 997,
+        "bytes": 1037,
         "version": 23
       }
     ]
@@ -594,23 +594,23 @@
     "pack": "dental-chart",
     "name": "caries-recall",
     "base": {
-      "unsigned": 1760,
-      "bytes": 1800,
-      "version": 32
+      "unsigned": 1658,
+      "bytes": 1698,
+      "version": 31
     },
     "original": {
-      "unsigned": 368,
-      "bytes": 408,
+      "unsigned": 361,
+      "bytes": 401,
       "version": 14
     },
     "open": {
-      "unsigned": 400,
-      "bytes": 440,
+      "unsigned": 391,
+      "bytes": 431,
       "version": 15
     },
     "selected": {
-      "unsigned": 368,
-      "bytes": 408,
+      "unsigned": 361,
+      "bytes": 401,
       "version": 14
     },
     "steps": [],
@@ -620,23 +620,23 @@
     "pack": "dental-chart",
     "name": "healthy-adult",
     "base": {
-      "unsigned": 1562,
-      "bytes": 1602,
-      "version": 30
+      "unsigned": 1463,
+      "bytes": 1503,
+      "version": 29
     },
     "original": {
-      "unsigned": 307,
-      "bytes": 347,
+      "unsigned": 300,
+      "bytes": 340,
       "version": 13
     },
     "open": {
-      "unsigned": 339,
-      "bytes": 379,
+      "unsigned": 332,
+      "bytes": 372,
       "version": 13
     },
     "selected": {
-      "unsigned": 307,
-      "bytes": 347,
+      "unsigned": 300,
+      "bytes": 340,
       "version": 13
     },
     "steps": [],
@@ -646,23 +646,23 @@
     "pack": "dental-chart",
     "name": "restorative-implants",
     "base": {
-      "unsigned": 2226,
-      "bytes": 2266,
-      "version": 36
+      "unsigned": 2116,
+      "bytes": 2156,
+      "version": 35
     },
     "original": {
-      "unsigned": 420,
-      "bytes": 460,
+      "unsigned": 411,
+      "bytes": 451,
       "version": 15
     },
     "open": {
-      "unsigned": 451,
-      "bytes": 491,
+      "unsigned": 442,
+      "bytes": 482,
       "version": 16
     },
     "selected": {
-      "unsigned": 420,
-      "bytes": 460,
+      "unsigned": 411,
+      "bytes": 451,
       "version": 15
     },
     "steps": [],
@@ -672,23 +672,23 @@
     "pack": "dental-chart",
     "name": "stage3-periodontitis",
     "base": {
-      "unsigned": 2323,
-      "bytes": 2363,
-      "version": 36
+      "unsigned": 2190,
+      "bytes": 2230,
+      "version": 35
     },
     "original": {
-      "unsigned": 458,
-      "bytes": 498,
+      "unsigned": 451,
+      "bytes": 491,
       "version": 16
     },
     "open": {
-      "unsigned": 490,
-      "bytes": 530,
+      "unsigned": 480,
+      "bytes": 520,
       "version": 16
     },
     "selected": {
-      "unsigned": 458,
-      "bytes": 498,
+      "unsigned": 451,
+      "bytes": 491,
       "version": 16
     },
     "steps": [],
@@ -698,24 +698,24 @@
     "pack": "ecg-strip",
     "name": "afib",
     "base": {
-      "unsigned": 1871,
-      "bytes": 1911,
-      "version": 33
+      "unsigned": 1719,
+      "bytes": 1759,
+      "version": 31
     },
     "original": {
-      "unsigned": 1788,
-      "bytes": 1828,
-      "version": 32
+      "unsigned": 1644,
+      "bytes": 1684,
+      "version": 31
     },
     "open": {
-      "unsigned": 1821,
-      "bytes": 1861,
-      "version": 32
+      "unsigned": 1676,
+      "bytes": 1716,
+      "version": 31
     },
     "selected": {
-      "unsigned": 1138,
-      "bytes": 1178,
-      "version": 25
+      "unsigned": 1034,
+      "bytes": 1074,
+      "version": 24
     },
     "steps": [
       {
@@ -728,9 +728,9 @@
         "applied": [
           "downsample-to-250hz"
         ],
-        "unsigned": 1138,
-        "bytes": 1178,
-        "version": 25
+        "unsigned": 1034,
+        "bytes": 1074,
+        "version": 24
       }
     ]
   },
@@ -738,24 +738,24 @@
     "pack": "ecg-strip",
     "name": "av-block",
     "base": {
-      "unsigned": 1877,
-      "bytes": 1917,
-      "version": 33
+      "unsigned": 1768,
+      "bytes": 1808,
+      "version": 32
     },
     "original": {
-      "unsigned": 1787,
-      "bytes": 1827,
-      "version": 32
+      "unsigned": 1686,
+      "bytes": 1726,
+      "version": 31
     },
     "open": {
-      "unsigned": 1819,
-      "bytes": 1859,
-      "version": 32
+      "unsigned": 1717,
+      "bytes": 1757,
+      "version": 31
     },
     "selected": {
-      "unsigned": 1065,
-      "bytes": 1105,
-      "version": 24
+      "unsigned": 999,
+      "bytes": 1039,
+      "version": 23
     },
     "steps": [
       {
@@ -768,9 +768,9 @@
         "applied": [
           "downsample-to-250hz"
         ],
-        "unsigned": 1065,
-        "bytes": 1105,
-        "version": 24
+        "unsigned": 999,
+        "bytes": 1039,
+        "version": 23
       }
     ]
   },
@@ -778,23 +778,63 @@
     "pack": "ecg-strip",
     "name": "bigeminy",
     "base": {
-      "unsigned": 2072,
-      "bytes": 2112,
+      "unsigned": 1926,
+      "bytes": 1966,
+      "version": 33
+    },
+    "original": {
+      "unsigned": 1846,
+      "bytes": 1886,
+      "version": 32
+    },
+    "open": {
+      "unsigned": 1879,
+      "bytes": 1919,
+      "version": 33
+    },
+    "selected": {
+      "unsigned": 1136,
+      "bytes": 1176,
+      "version": 25
+    },
+    "steps": [
+      {
+        "step": "downsample-to-250hz",
+        "receipt": "Anti-aliased 2x downsample (2x total) across 1 lead(s) from 360 Hz to 180 Hz (3600 -> 1800 samples/lead)"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "downsample-to-250hz"
+        ],
+        "unsigned": 1136,
+        "bytes": 1176,
+        "version": 25
+      }
+    ]
+  },
+  {
+    "pack": "ecg-strip",
+    "name": "lbbb",
+    "base": {
+      "unsigned": 2014,
+      "bytes": 2054,
       "version": 34
     },
     "original": {
-      "unsigned": 1985,
-      "bytes": 2025,
-      "version": 34
+      "unsigned": 1946,
+      "bytes": 1986,
+      "version": 33
     },
     "open": {
-      "unsigned": 2019,
-      "bytes": 2059,
+      "unsigned": 1980,
+      "bytes": 2020,
       "version": 34
     },
     "selected": {
-      "unsigned": 1024,
-      "bytes": 1064,
+      "unsigned": 1050,
+      "bytes": 1090,
       "version": 24
     },
     "steps": [
@@ -812,16 +852,16 @@
         "applied": [
           "downsample-to-250hz"
         ],
-        "unsigned": 1247,
-        "bytes": 1287,
+        "unsigned": 1269,
+        "bytes": 1309,
         "version": 26
       },
       {
         "applied": [
           "downsample-half-rate"
         ],
-        "unsigned": 1247,
-        "bytes": 1287,
+        "unsigned": 1269,
+        "bytes": 1309,
         "version": 26
       },
       {
@@ -829,70 +869,9 @@
           "quantize-10uv",
           "downsample-to-250hz"
         ],
-        "unsigned": 1024,
-        "bytes": 1064,
+        "unsigned": 1050,
+        "bytes": 1090,
         "version": 24
-      }
-    ]
-  },
-  {
-    "pack": "ecg-strip",
-    "name": "lbbb",
-    "base": {
-      "unsigned": 2105,
-      "bytes": 2145,
-      "version": 35
-    },
-    "original": {
-      "unsigned": 2030,
-      "bytes": 2070,
-      "version": 34
-    },
-    "open": {
-      "unsigned": 2065,
-      "bytes": 2105,
-      "version": 34
-    },
-    "selected": {
-      "unsigned": 1099,
-      "bytes": 1139,
-      "version": 25
-    },
-    "steps": [
-      {
-        "step": "quantize-10uv",
-        "receipt": "Rescaled 3600 samples across 1 lead(s) from 5 µV/unit to 10 µV/unit"
-      },
-      {
-        "step": "downsample-to-250hz",
-        "receipt": "Anti-aliased 2x downsample (2x total) across 1 lead(s) from 360 Hz to 180 Hz (3600 -> 1800 samples/lead)"
-      }
-    ],
-    "attempts": [
-      {
-        "applied": [
-          "downsample-to-250hz"
-        ],
-        "unsigned": 1328,
-        "bytes": 1368,
-        "version": 27
-      },
-      {
-        "applied": [
-          "downsample-half-rate"
-        ],
-        "unsigned": 1328,
-        "bytes": 1368,
-        "version": 27
-      },
-      {
-        "applied": [
-          "quantize-10uv",
-          "downsample-to-250hz"
-        ],
-        "unsigned": 1099,
-        "bytes": 1139,
-        "version": 25
       }
     ]
   },
@@ -900,24 +879,24 @@
     "pack": "ecg-strip",
     "name": "nsr",
     "base": {
-      "unsigned": 1934,
-      "bytes": 1974,
-      "version": 33
-    },
-    "original": {
-      "unsigned": 1849,
-      "bytes": 1889,
+      "unsigned": 1794,
+      "bytes": 1834,
       "version": 32
     },
+    "original": {
+      "unsigned": 1713,
+      "bytes": 1753,
+      "version": 31
+    },
     "open": {
-      "unsigned": 1882,
-      "bytes": 1922,
-      "version": 33
+      "unsigned": 1745,
+      "bytes": 1785,
+      "version": 32
     },
     "selected": {
-      "unsigned": 1100,
-      "bytes": 1140,
-      "version": 25
+      "unsigned": 1043,
+      "bytes": 1083,
+      "version": 24
     },
     "steps": [
       {
@@ -930,9 +909,9 @@
         "applied": [
           "downsample-to-250hz"
         ],
-        "unsigned": 1100,
-        "bytes": 1140,
-        "version": 25
+        "unsigned": 1043,
+        "bytes": 1083,
+        "version": 24
       }
     ]
   },
@@ -940,24 +919,24 @@
     "pack": "ecg-strip",
     "name": "paced",
     "base": {
-      "unsigned": 2208,
-      "bytes": 2248,
-      "version": 36
+      "unsigned": 2055,
+      "bytes": 2095,
+      "version": 34
     },
     "original": {
-      "unsigned": 2117,
-      "bytes": 2157,
-      "version": 35
+      "unsigned": 1971,
+      "bytes": 2011,
+      "version": 34
     },
     "open": {
-      "unsigned": 2150,
-      "bytes": 2190,
-      "version": 35
+      "unsigned": 2004,
+      "bytes": 2044,
+      "version": 34
     },
     "selected": {
-      "unsigned": 1143,
-      "bytes": 1183,
-      "version": 25
+      "unsigned": 1078,
+      "bytes": 1118,
+      "version": 24
     },
     "steps": [
       {
@@ -974,16 +953,16 @@
         "applied": [
           "downsample-to-250hz"
         ],
-        "unsigned": 1364,
-        "bytes": 1404,
+        "unsigned": 1301,
+        "bytes": 1341,
         "version": 27
       },
       {
         "applied": [
           "downsample-half-rate"
         ],
-        "unsigned": 1364,
-        "bytes": 1404,
+        "unsigned": 1301,
+        "bytes": 1341,
         "version": 27
       },
       {
@@ -991,9 +970,9 @@
           "quantize-10uv",
           "downsample-to-250hz"
         ],
-        "unsigned": 1143,
-        "bytes": 1183,
-        "version": 25
+        "unsigned": 1078,
+        "bytes": 1118,
+        "version": 24
       }
     ]
   },
@@ -1001,23 +980,23 @@
     "pack": "ecg-strip",
     "name": "stemi",
     "base": {
-      "unsigned": 1434,
-      "bytes": 1474,
-      "version": 29
+      "unsigned": 1397,
+      "bytes": 1437,
+      "version": 28
     },
     "original": {
-      "unsigned": 1353,
-      "bytes": 1393,
+      "unsigned": 1323,
+      "bytes": 1363,
       "version": 27
     },
     "open": {
-      "unsigned": 1387,
-      "bytes": 1427,
-      "version": 28
+      "unsigned": 1355,
+      "bytes": 1395,
+      "version": 27
     },
     "selected": {
-      "unsigned": 798,
-      "bytes": 838,
+      "unsigned": 781,
+      "bytes": 821,
       "version": 21
     },
     "steps": [
@@ -1031,8 +1010,8 @@
         "applied": [
           "downsample-half-rate"
         ],
-        "unsigned": 798,
-        "bytes": 838,
+        "unsigned": 781,
+        "bytes": 821,
         "version": 21
       }
     ]
@@ -1041,24 +1020,24 @@
     "pack": "ecg-strip",
     "name": "vtach",
     "base": {
-      "unsigned": 2022,
-      "bytes": 2062,
-      "version": 34
+      "unsigned": 1945,
+      "bytes": 1985,
+      "version": 33
     },
     "original": {
-      "unsigned": 1938,
-      "bytes": 1978,
+      "unsigned": 1869,
+      "bytes": 1909,
       "version": 33
     },
     "open": {
-      "unsigned": 1971,
-      "bytes": 2011,
-      "version": 34
+      "unsigned": 1901,
+      "bytes": 1941,
+      "version": 33
     },
     "selected": {
-      "unsigned": 1032,
-      "bytes": 1072,
-      "version": 24
+      "unsigned": 977,
+      "bytes": 1017,
+      "version": 23
     },
     "steps": [
       {
@@ -1075,16 +1054,16 @@
         "applied": [
           "downsample-to-250hz"
         ],
-        "unsigned": 1249,
-        "bytes": 1289,
+        "unsigned": 1200,
+        "bytes": 1240,
         "version": 26
       },
       {
         "applied": [
           "downsample-half-rate"
         ],
-        "unsigned": 1249,
-        "bytes": 1289,
+        "unsigned": 1200,
+        "bytes": 1240,
         "version": 26
       },
       {
@@ -1092,9 +1071,9 @@
           "quantize-10uv",
           "downsample-to-250hz"
         ],
-        "unsigned": 1032,
-        "bytes": 1072,
-        "version": 24
+        "unsigned": 977,
+        "bytes": 1017,
+        "version": 23
       }
     ]
   },
@@ -1102,63 +1081,49 @@
     "pack": "ecg-strip",
     "name": "wearable-6lead-limb",
     "base": {
-      "unsigned": 3485,
-      "bytes": 3525,
+      "unsigned": 2934,
+      "bytes": 2974,
       "version": null
     },
     "original": {
-      "unsigned": 1318,
-      "bytes": 1358,
-      "version": 27
+      "unsigned": 1048,
+      "bytes": 1088,
+      "version": 24
     },
     "open": {
-      "unsigned": 1350,
-      "bytes": 1390,
-      "version": 27
+      "unsigned": 1080,
+      "bytes": 1120,
+      "version": 25
     },
     "selected": {
-      "unsigned": 921,
-      "bytes": 961,
-      "version": 23
+      "unsigned": 1048,
+      "bytes": 1088,
+      "version": 24
     },
-    "steps": [
-      {
-        "step": "downsample-half-rate",
-        "receipt": "Anti-aliased 2x downsample (2x total) across 2 lead(s) from 250 Hz to 125 Hz (2500 -> 1250 samples/lead)"
-      }
-    ],
-    "attempts": [
-      {
-        "applied": [
-          "downsample-half-rate"
-        ],
-        "unsigned": 921,
-        "bytes": 961,
-        "version": 23
-      }
-    ]
+    "steps": [],
+    "attempts": []
   },
   {
     "pack": "eye-exam",
     "name": "eyecare-glaucoma-hybrid-shl",
     "base": {
-      "unsigned": 761,
-      "bytes": 801,
-      "version": 20
+      "unsigned": 638,
+      "bytes": 678,
+      "version": 19
     },
     "original": {
-      "unsigned": 340,
-      "bytes": 380,
+      "unsigned": 330,
+      "bytes": 370,
       "version": 13
     },
     "open": {
-      "unsigned": 368,
-      "bytes": 408,
+      "unsigned": 358,
+      "bytes": 398,
       "version": 14
     },
     "selected": {
-      "unsigned": 340,
-      "bytes": 380,
+      "unsigned": 330,
+      "bytes": 370,
       "version": 13
     },
     "steps": [],
@@ -1168,23 +1133,23 @@
     "pack": "eye-exam",
     "name": "glasses-and-contacts-rx",
     "base": {
-      "unsigned": 403,
-      "bytes": 443,
-      "version": 15
+      "unsigned": 365,
+      "bytes": 405,
+      "version": 14
     },
     "original": {
-      "unsigned": 323,
-      "bytes": 363,
+      "unsigned": 309,
+      "bytes": 349,
       "version": 13
     },
     "open": {
-      "unsigned": 348,
-      "bytes": 388,
-      "version": 14
+      "unsigned": 335,
+      "bytes": 375,
+      "version": 13
     },
     "selected": {
-      "unsigned": 323,
-      "bytes": 363,
+      "unsigned": 309,
+      "bytes": 349,
       "version": 13
     },
     "steps": [],
@@ -1194,23 +1159,23 @@
     "pack": "eye-exam",
     "name": "minimal-screening",
     "base": {
-      "unsigned": 374,
-      "bytes": 414,
-      "version": 14
+      "unsigned": 286,
+      "bytes": 326,
+      "version": 13
     },
     "original": {
-      "unsigned": 130,
-      "bytes": 170,
+      "unsigned": 128,
+      "bytes": 168,
       "version": 9
     },
     "open": {
-      "unsigned": 160,
-      "bytes": 200,
+      "unsigned": 156,
+      "bytes": 196,
       "version": 10
     },
     "selected": {
-      "unsigned": 130,
-      "bytes": 170,
+      "unsigned": 128,
+      "bytes": 168,
       "version": 9
     },
     "steps": [],
@@ -1220,24 +1185,24 @@
     "pack": "eye-exam",
     "name": "normal-tension-glaucoma",
     "base": {
-      "unsigned": 1533,
-      "bytes": 1573,
-      "version": 30
+      "unsigned": 1247,
+      "bytes": 1287,
+      "version": 26
     },
     "original": {
-      "unsigned": 862,
-      "bytes": 902,
-      "version": 22
+      "unsigned": 714,
+      "bytes": 754,
+      "version": 20
     },
     "open": {
-      "unsigned": 888,
-      "bytes": 928,
-      "version": 22
+      "unsigned": 742,
+      "bytes": 782,
+      "version": 20
     },
     "selected": {
-      "unsigned": 862,
-      "bytes": 902,
-      "version": 22
+      "unsigned": 714,
+      "bytes": 754,
+      "version": 20
     },
     "steps": [],
     "attempts": []
@@ -1246,24 +1211,24 @@
     "pack": "eye-exam",
     "name": "poag-glaucoma-3yr",
     "base": {
-      "unsigned": 1861,
-      "bytes": 1901,
-      "version": 33
+      "unsigned": 1481,
+      "bytes": 1521,
+      "version": 29
     },
     "original": {
-      "unsigned": 1122,
-      "bytes": 1162,
-      "version": 25
+      "unsigned": 888,
+      "bytes": 928,
+      "version": 22
     },
     "open": {
-      "unsigned": 1149,
-      "bytes": 1189,
-      "version": 25
+      "unsigned": 918,
+      "bytes": 958,
+      "version": 23
     },
     "selected": {
-      "unsigned": 1122,
-      "bytes": 1162,
-      "version": 25
+      "unsigned": 888,
+      "bytes": 928,
+      "version": 22
     },
     "steps": [],
     "attempts": []
@@ -1272,23 +1237,23 @@
     "pack": "eye-exam",
     "name": "post-cataract-va-recovery",
     "base": {
-      "unsigned": 1061,
-      "bytes": 1101,
-      "version": 24
+      "unsigned": 913,
+      "bytes": 953,
+      "version": 23
     },
     "original": {
-      "unsigned": 546,
-      "bytes": 586,
+      "unsigned": 527,
+      "bytes": 567,
       "version": 17
     },
     "open": {
-      "unsigned": 575,
-      "bytes": 615,
-      "version": 18
+      "unsigned": 554,
+      "bytes": 594,
+      "version": 17
     },
     "selected": {
-      "unsigned": 546,
-      "bytes": 586,
+      "unsigned": 527,
+      "bytes": 567,
       "version": 17
     },
     "steps": [],
@@ -1298,23 +1263,23 @@
     "pack": "growth-chart",
     "name": "full-childhood-0-to-18y",
     "base": {
-      "unsigned": 709,
-      "bytes": 749,
-      "version": 20
+      "unsigned": 629,
+      "bytes": 669,
+      "version": 18
     },
     "original": {
-      "unsigned": 433,
-      "bytes": 473,
+      "unsigned": 420,
+      "bytes": 460,
       "version": 15
     },
     "open": {
-      "unsigned": 467,
-      "bytes": 507,
+      "unsigned": 452,
+      "bytes": 492,
       "version": 16
     },
     "selected": {
-      "unsigned": 433,
-      "bytes": 473,
+      "unsigned": 420,
+      "bytes": 460,
       "version": 15
     },
     "steps": [],
@@ -1324,9 +1289,9 @@
     "pack": "growth-chart",
     "name": "minimal-newborn-6m",
     "base": {
-      "unsigned": 251,
-      "bytes": 291,
-      "version": 12
+      "unsigned": 220,
+      "bytes": 260,
+      "version": 11
     },
     "original": {
       "unsigned": 147,
@@ -1334,8 +1299,8 @@
       "version": 9
     },
     "open": {
-      "unsigned": 182,
-      "bytes": 222,
+      "unsigned": 180,
+      "bytes": 220,
       "version": 10
     },
     "selected": {
@@ -1350,8 +1315,34 @@
     "pack": "growth-chart",
     "name": "preterm-catchup-0-to-3y",
     "base": {
-      "unsigned": 668,
-      "bytes": 708,
+      "unsigned": 586,
+      "bytes": 626,
+      "version": 18
+    },
+    "original": {
+      "unsigned": 409,
+      "bytes": 449,
+      "version": 15
+    },
+    "open": {
+      "unsigned": 441,
+      "bytes": 481,
+      "version": 16
+    },
+    "selected": {
+      "unsigned": 409,
+      "bytes": 449,
+      "version": 15
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "growth-chart",
+    "name": "short-stature-endocrine-workup",
+    "base": {
+      "unsigned": 648,
+      "bytes": 688,
       "version": 19
     },
     "original": {
@@ -1373,52 +1364,26 @@
     "attempts": []
   },
   {
-    "pack": "growth-chart",
-    "name": "short-stature-endocrine-workup",
-    "base": {
-      "unsigned": 724,
-      "bytes": 764,
-      "version": 20
-    },
-    "original": {
-      "unsigned": 435,
-      "bytes": 475,
-      "version": 15
-    },
-    "open": {
-      "unsigned": 468,
-      "bytes": 508,
-      "version": 16
-    },
-    "selected": {
-      "unsigned": 435,
-      "bytes": 475,
-      "version": 15
-    },
-    "steps": [],
-    "attempts": []
-  },
-  {
     "pack": "insurance-card",
     "name": "c4dic-hybrid-shl",
     "base": {
-      "unsigned": 1513,
-      "bytes": 1553,
+      "unsigned": 1446,
+      "bytes": 1486,
       "version": 29
     },
     "original": {
-      "unsigned": 911,
-      "bytes": 951,
+      "unsigned": 861,
+      "bytes": 901,
       "version": 22
     },
     "open": {
-      "unsigned": 944,
-      "bytes": 984,
-      "version": 23
+      "unsigned": 894,
+      "bytes": 934,
+      "version": 22
     },
     "selected": {
-      "unsigned": 911,
-      "bytes": 951,
+      "unsigned": 861,
+      "bytes": 901,
       "version": 22
     },
     "steps": [],
@@ -1428,23 +1393,23 @@
     "pack": "insurance-card",
     "name": "family-ppo-full",
     "base": {
-      "unsigned": 1359,
-      "bytes": 1399,
+      "unsigned": 1295,
+      "bytes": 1335,
       "version": 27
     },
     "original": {
-      "unsigned": 766,
-      "bytes": 806,
+      "unsigned": 722,
+      "bytes": 762,
       "version": 20
     },
     "open": {
-      "unsigned": 797,
-      "bytes": 837,
-      "version": 21
+      "unsigned": 754,
+      "bytes": 794,
+      "version": 20
     },
     "selected": {
-      "unsigned": 766,
-      "bytes": 806,
+      "unsigned": 722,
+      "bytes": 762,
       "version": 20
     },
     "steps": [],
@@ -1454,23 +1419,23 @@
     "pack": "insurance-card",
     "name": "hdhp-hsa-individual",
     "base": {
-      "unsigned": 928,
-      "bytes": 968,
-      "version": 23
+      "unsigned": 887,
+      "bytes": 927,
+      "version": 22
     },
     "original": {
-      "unsigned": 479,
-      "bytes": 519,
+      "unsigned": 456,
+      "bytes": 496,
       "version": 16
     },
     "open": {
-      "unsigned": 510,
-      "bytes": 550,
-      "version": 17
+      "unsigned": 486,
+      "bytes": 526,
+      "version": 16
     },
     "selected": {
-      "unsigned": 479,
-      "bytes": 519,
+      "unsigned": 456,
+      "bytes": 496,
       "version": 16
     },
     "steps": [],
@@ -1480,23 +1445,23 @@
     "pack": "insurance-card",
     "name": "medicare-advantage-hmo",
     "base": {
-      "unsigned": 900,
-      "bytes": 940,
+      "unsigned": 858,
+      "bytes": 898,
       "version": 22
     },
     "original": {
-      "unsigned": 461,
-      "bytes": 501,
+      "unsigned": 437,
+      "bytes": 477,
       "version": 16
     },
     "open": {
-      "unsigned": 496,
-      "bytes": 536,
+      "unsigned": 469,
+      "bytes": 509,
       "version": 16
     },
     "selected": {
-      "unsigned": 461,
-      "bytes": 501,
+      "unsigned": 437,
+      "bytes": 477,
       "version": 16
     },
     "steps": [],
@@ -1506,23 +1471,23 @@
     "pack": "insurance-card",
     "name": "minimal-pharmacy-card",
     "base": {
-      "unsigned": 256,
-      "bytes": 296,
+      "unsigned": 246,
+      "bytes": 286,
       "version": 12
     },
     "original": {
-      "unsigned": 157,
-      "bytes": 197,
+      "unsigned": 152,
+      "bytes": 192,
       "version": 10
     },
     "open": {
-      "unsigned": 189,
-      "bytes": 229,
+      "unsigned": 184,
+      "bytes": 224,
       "version": 10
     },
     "selected": {
-      "unsigned": 157,
-      "bytes": 197,
+      "unsigned": 152,
+      "bytes": 192,
       "version": 10
     },
     "steps": [],
@@ -1532,29 +1497,29 @@
     "pack": "cycle-log",
     "name": "power-tracker",
     "base": {
-      "unsigned": 3047,
-      "bytes": 3087,
-      "version": null
+      "unsigned": 2776,
+      "bytes": 2816,
+      "version": 40
     },
     "original": {
-      "unsigned": 1693,
-      "bytes": 1733,
-      "version": 31
+      "unsigned": 1565,
+      "bytes": 1605,
+      "version": 30
     },
     "open": {
-      "unsigned": 1725,
-      "bytes": 1765,
-      "version": 31
+      "unsigned": 1595,
+      "bytes": 1635,
+      "version": 30
     },
     "selected": {
-      "unsigned": 1142,
-      "bytes": 1182,
-      "version": 25
+      "unsigned": 1007,
+      "bytes": 1047,
+      "version": 24
     },
     "steps": [
       {
-        "step": "cycle-last-90-calendar-days",
-        "receipt": "Omitted 2123 dated observations or medication statements before 2026-09-02"
+        "step": "cycle-last-180-calendar-days",
+        "receipt": "Omitted 1378 dated observations or medication statements before 2026-06-04"
       }
     ],
     "attempts": [
@@ -1562,17 +1527,9 @@
         "applied": [
           "cycle-last-180-calendar-days"
         ],
-        "unsigned": 1887,
-        "bytes": 1927,
-        "version": 33
-      },
-      {
-        "applied": [
-          "cycle-last-90-calendar-days"
-        ],
-        "unsigned": 1142,
-        "bytes": 1182,
-        "version": 25
+        "unsigned": 1007,
+        "bytes": 1047,
+        "version": 24
       }
     ]
   },
@@ -1580,23 +1537,23 @@
     "pack": "cycle-log",
     "name": "copper-iud",
     "base": {
-      "unsigned": 1113,
-      "bytes": 1153,
-      "version": 25
+      "unsigned": 1006,
+      "bytes": 1046,
+      "version": 24
     },
     "original": {
-      "unsigned": 493,
-      "bytes": 533,
+      "unsigned": 486,
+      "bytes": 526,
       "version": 16
     },
     "open": {
-      "unsigned": 522,
-      "bytes": 562,
+      "unsigned": 514,
+      "bytes": 554,
       "version": 17
     },
     "selected": {
-      "unsigned": 493,
-      "bytes": 533,
+      "unsigned": 486,
+      "bytes": 526,
       "version": 16
     },
     "steps": [],
@@ -1606,23 +1563,23 @@
     "pack": "cycle-log",
     "name": "pcos",
     "base": {
-      "unsigned": 962,
-      "bytes": 1002,
-      "version": 23
+      "unsigned": 854,
+      "bytes": 894,
+      "version": 22
     },
     "original": {
-      "unsigned": 473,
-      "bytes": 513,
+      "unsigned": 461,
+      "bytes": 501,
       "version": 16
     },
     "open": {
-      "unsigned": 503,
-      "bytes": 543,
-      "version": 17
+      "unsigned": 491,
+      "bytes": 531,
+      "version": 16
     },
     "selected": {
-      "unsigned": 473,
-      "bytes": 513,
+      "unsigned": 461,
+      "bytes": 501,
       "version": 16
     },
     "steps": [],
@@ -1632,8 +1589,8 @@
     "pack": "cycle-log",
     "name": "minimal",
     "base": {
-      "unsigned": 111,
-      "bytes": 151,
+      "unsigned": 108,
+      "bytes": 148,
       "version": 8
     },
     "original": {
@@ -1642,8 +1599,8 @@
       "version": 8
     },
     "open": {
-      "unsigned": 120,
-      "bytes": 160,
+      "unsigned": 119,
+      "bytes": 159,
       "version": 9
     },
     "selected": {
@@ -1658,24 +1615,24 @@
     "pack": "cycle-log",
     "name": "perimenopause",
     "base": {
-      "unsigned": 1724,
-      "bytes": 1764,
-      "version": 31
+      "unsigned": 1540,
+      "bytes": 1580,
+      "version": 30
     },
     "original": {
-      "unsigned": 1014,
-      "bytes": 1054,
-      "version": 24
+      "unsigned": 905,
+      "bytes": 945,
+      "version": 22
     },
     "open": {
-      "unsigned": 1044,
-      "bytes": 1084,
-      "version": 24
+      "unsigned": 935,
+      "bytes": 975,
+      "version": 23
     },
     "selected": {
-      "unsigned": 1014,
-      "bytes": 1054,
-      "version": 24
+      "unsigned": 905,
+      "bytes": 945,
+      "version": 22
     },
     "steps": [],
     "attempts": []
@@ -1684,23 +1641,23 @@
     "pack": "cycle-log",
     "name": "combined-pill",
     "base": {
-      "unsigned": 875,
-      "bytes": 915,
-      "version": 22
+      "unsigned": 803,
+      "bytes": 843,
+      "version": 21
     },
     "original": {
-      "unsigned": 401,
-      "bytes": 441,
+      "unsigned": 399,
+      "bytes": 439,
       "version": 15
     },
     "open": {
-      "unsigned": 431,
-      "bytes": 471,
+      "unsigned": 429,
+      "bytes": 469,
       "version": 15
     },
     "selected": {
-      "unsigned": 401,
-      "bytes": 441,
+      "unsigned": 399,
+      "bytes": 439,
       "version": 15
     },
     "steps": [],
@@ -1710,23 +1667,23 @@
     "pack": "cycle-log",
     "name": "near-empty",
     "base": {
-      "unsigned": 222,
-      "bytes": 262,
-      "version": 11
+      "unsigned": 182,
+      "bytes": 222,
+      "version": 10
     },
     "original": {
-      "unsigned": 93,
-      "bytes": 133,
+      "unsigned": 85,
+      "bytes": 125,
       "version": 8
     },
     "open": {
-      "unsigned": 121,
-      "bytes": 161,
+      "unsigned": 112,
+      "bytes": 152,
       "version": 9
     },
     "selected": {
-      "unsigned": 93,
-      "bytes": 133,
+      "unsigned": 85,
+      "bytes": 125,
       "version": 8
     },
     "steps": [],
@@ -1736,29 +1693,29 @@
     "pack": "cycle-log",
     "name": "own-vocabulary",
     "base": {
-      "unsigned": 2694,
-      "bytes": 2734,
+      "unsigned": 2604,
+      "bytes": 2644,
       "version": 39
     },
     "original": {
-      "unsigned": 1810,
-      "bytes": 1850,
+      "unsigned": 1784,
+      "bytes": 1824,
       "version": 32
     },
     "open": {
-      "unsigned": 1843,
-      "bytes": 1883,
+      "unsigned": 1816,
+      "bytes": 1856,
       "version": 32
     },
     "selected": {
-      "unsigned": 963,
-      "bytes": 1003,
-      "version": 23
+      "unsigned": 895,
+      "bytes": 935,
+      "version": 22
     },
     "steps": [
       {
-        "step": "cycle-last-60-calendar-days",
-        "receipt": "Omitted 1860 dated observations or medication statements before 2026-12-03"
+        "step": "cycle-last-90-calendar-days",
+        "receipt": "Omitted 1677 dated observations or medication statements before 2026-11-03"
       }
     ],
     "attempts": [
@@ -1766,25 +1723,17 @@
         "applied": [
           "cycle-last-180-calendar-days"
         ],
-        "unsigned": 1812,
-        "bytes": 1852,
-        "version": 32
+        "unsigned": 1219,
+        "bytes": 1259,
+        "version": 26
       },
       {
         "applied": [
           "cycle-last-90-calendar-days"
         ],
-        "unsigned": 1197,
-        "bytes": 1237,
-        "version": 26
-      },
-      {
-        "applied": [
-          "cycle-last-60-calendar-days"
-        ],
-        "unsigned": 963,
-        "bytes": 1003,
-        "version": 23
+        "unsigned": 895,
+        "bytes": 935,
+        "version": 22
       }
     ]
   },
@@ -1792,23 +1741,23 @@
     "pack": "cycle-log",
     "name": "wellness-diary",
     "base": {
-      "unsigned": 3496,
-      "bytes": 3536,
+      "unsigned": 3088,
+      "bytes": 3128,
       "version": null
     },
     "original": {
-      "unsigned": 2077,
-      "bytes": 2117,
-      "version": 34
+      "unsigned": 1964,
+      "bytes": 2004,
+      "version": 33
     },
     "open": {
-      "unsigned": 2111,
-      "bytes": 2151,
-      "version": 35
+      "unsigned": 1999,
+      "bytes": 2039,
+      "version": 34
     },
     "selected": {
-      "unsigned": 832,
-      "bytes": 872,
+      "unsigned": 796,
+      "bytes": 836,
       "version": 21
     },
     "steps": [
@@ -1822,16 +1771,16 @@
         "applied": [
           "cycle-last-180-calendar-days"
         ],
-        "unsigned": 1291,
-        "bytes": 1331,
-        "version": 27
+        "unsigned": 1229,
+        "bytes": 1269,
+        "version": 26
       },
       {
         "applied": [
           "cycle-last-90-calendar-days"
         ],
-        "unsigned": 832,
-        "bytes": 872,
+        "unsigned": 796,
+        "bytes": 836,
         "version": 21
       }
     ]
@@ -1840,23 +1789,23 @@
     "pack": "cycle-log",
     "name": "calendar-only",
     "base": {
-      "unsigned": 264,
-      "bytes": 304,
-      "version": 12
+      "unsigned": 236,
+      "bytes": 276,
+      "version": 11
     },
     "original": {
-      "unsigned": 141,
-      "bytes": 181,
+      "unsigned": 140,
+      "bytes": 180,
       "version": 9
     },
     "open": {
-      "unsigned": 170,
-      "bytes": 210,
+      "unsigned": 168,
+      "bytes": 208,
       "version": 10
     },
     "selected": {
-      "unsigned": 141,
-      "bytes": 181,
+      "unsigned": 140,
+      "bytes": 180,
       "version": 9
     },
     "steps": [],
@@ -1866,23 +1815,23 @@
     "pack": "cycle-log",
     "name": "smart-cup-hmb",
     "base": {
-      "unsigned": 996,
-      "bytes": 1036,
-      "version": 23
+      "unsigned": 911,
+      "bytes": 951,
+      "version": 22
     },
     "original": {
-      "unsigned": 516,
-      "bytes": 556,
+      "unsigned": 504,
+      "bytes": 544,
       "version": 17
     },
     "open": {
-      "unsigned": 544,
-      "bytes": 584,
+      "unsigned": 532,
+      "bytes": 572,
       "version": 17
     },
     "selected": {
-      "unsigned": 516,
-      "bytes": 556,
+      "unsigned": 504,
+      "bytes": 544,
       "version": 17
     },
     "steps": [],
@@ -1892,23 +1841,23 @@
     "pack": "cycle-log",
     "name": "wearable",
     "base": {
-      "unsigned": 1027,
-      "bytes": 1067,
-      "version": 24
+      "unsigned": 986,
+      "bytes": 1026,
+      "version": 23
     },
     "original": {
-      "unsigned": 809,
-      "bytes": 849,
+      "unsigned": 789,
+      "bytes": 829,
       "version": 21
     },
     "open": {
-      "unsigned": 840,
-      "bytes": 880,
-      "version": 22
+      "unsigned": 821,
+      "bytes": 861,
+      "version": 21
     },
     "selected": {
-      "unsigned": 809,
-      "bytes": 849,
+      "unsigned": 789,
+      "bytes": 829,
       "version": 21
     },
     "steps": [],
@@ -1918,23 +1867,23 @@
     "pack": "cycle-log",
     "name": "post-ablation",
     "base": {
-      "unsigned": 1042,
-      "bytes": 1082,
-      "version": 24
+      "unsigned": 990,
+      "bytes": 1030,
+      "version": 23
     },
     "original": {
-      "unsigned": 611,
-      "bytes": 651,
+      "unsigned": 603,
+      "bytes": 643,
       "version": 18
     },
     "open": {
-      "unsigned": 641,
-      "bytes": 681,
+      "unsigned": 632,
+      "bytes": 672,
       "version": 19
     },
     "selected": {
-      "unsigned": 611,
-      "bytes": 651,
+      "unsigned": 603,
+      "bytes": 643,
       "version": 18
     },
     "steps": [],
@@ -1944,24 +1893,24 @@
     "pack": "cycle-log",
     "name": "vitals-follow-up",
     "base": {
-      "unsigned": 1371,
-      "bytes": 1411,
-      "version": 28
+      "unsigned": 1297,
+      "bytes": 1337,
+      "version": 27
     },
     "original": {
-      "unsigned": 852,
-      "bytes": 892,
-      "version": 22
+      "unsigned": 830,
+      "bytes": 870,
+      "version": 21
     },
     "open": {
-      "unsigned": 881,
-      "bytes": 921,
+      "unsigned": 860,
+      "bytes": 900,
       "version": 22
     },
     "selected": {
-      "unsigned": 852,
-      "bytes": 892,
-      "version": 22
+      "unsigned": 830,
+      "bytes": 870,
+      "version": 21
     },
     "steps": [],
     "attempts": []
@@ -1970,24 +1919,24 @@
     "pack": "cycle-log",
     "name": "timestamped",
     "base": {
-      "unsigned": 3438,
-      "bytes": 3478,
+      "unsigned": 3049,
+      "bytes": 3089,
       "version": null
     },
     "original": {
-      "unsigned": 2143,
-      "bytes": 2183,
+      "unsigned": 2129,
+      "bytes": 2169,
       "version": 35
     },
     "open": {
-      "unsigned": 2173,
-      "bytes": 2213,
+      "unsigned": 2158,
+      "bytes": 2198,
       "version": 35
     },
     "selected": {
-      "unsigned": 957,
-      "bytes": 997,
-      "version": 23
+      "unsigned": 812,
+      "bytes": 852,
+      "version": 21
     },
     "steps": [
       {
@@ -2000,17 +1949,17 @@
         "applied": [
           "cycle-last-180-calendar-days"
         ],
-        "unsigned": 1476,
-        "bytes": 1516,
-        "version": 29
+        "unsigned": 1244,
+        "bytes": 1284,
+        "version": 26
       },
       {
         "applied": [
           "cycle-last-90-calendar-days"
         ],
-        "unsigned": 957,
-        "bytes": 997,
-        "version": 23
+        "unsigned": 812,
+        "bytes": 852,
+        "version": 21
       }
     ]
   },
@@ -2018,29 +1967,29 @@
     "pack": "cycle-log",
     "name": "bp-twice-daily",
     "base": {
-      "unsigned": 2764,
-      "bytes": 2804,
-      "version": 40
+      "unsigned": 2476,
+      "bytes": 2516,
+      "version": 38
     },
     "original": {
-      "unsigned": 1984,
-      "bytes": 2024,
-      "version": 34
+      "unsigned": 1959,
+      "bytes": 1999,
+      "version": 33
     },
     "open": {
-      "unsigned": 2014,
-      "bytes": 2054,
+      "unsigned": 1989,
+      "bytes": 2029,
       "version": 34
     },
     "selected": {
-      "unsigned": 798,
-      "bytes": 838,
-      "version": 21
+      "unsigned": 1145,
+      "bytes": 1185,
+      "version": 25
     },
     "steps": [
       {
-        "step": "cycle-last-90-calendar-days",
-        "receipt": "Omitted 1001 dated observations or medication statements before 2026-11-04"
+        "step": "cycle-last-180-calendar-days",
+        "receipt": "Omitted 673 dated observations or medication statements before 2026-08-06"
       }
     ],
     "attempts": [
@@ -2048,17 +1997,9 @@
         "applied": [
           "cycle-last-180-calendar-days"
         ],
-        "unsigned": 1357,
-        "bytes": 1397,
-        "version": 27
-      },
-      {
-        "applied": [
-          "cycle-last-90-calendar-days"
-        ],
-        "unsigned": 798,
-        "bytes": 838,
-        "version": 21
+        "unsigned": 1145,
+        "bytes": 1185,
+        "version": 25
       }
     ]
   },
@@ -2066,29 +2007,29 @@
     "pack": "cycle-log",
     "name": "med-doses",
     "base": {
-      "unsigned": 1811,
-      "bytes": 1851,
+      "unsigned": 1747,
+      "bytes": 1787,
       "version": 32
     },
     "original": {
-      "unsigned": 1313,
-      "bytes": 1353,
+      "unsigned": 1294,
+      "bytes": 1334,
       "version": 27
     },
     "open": {
-      "unsigned": 1342,
-      "bytes": 1382,
+      "unsigned": 1322,
+      "bytes": 1362,
       "version": 27
     },
     "selected": {
-      "unsigned": 732,
-      "bytes": 772,
-      "version": 20
+      "unsigned": 888,
+      "bytes": 928,
+      "version": 22
     },
     "steps": [
       {
-        "step": "cycle-last-90-calendar-days",
-        "receipt": "Omitted 901 dated observations or medication statements before 2026-10-03"
+        "step": "cycle-last-180-calendar-days",
+        "receipt": "Omitted 588 dated observations or medication statements before 2026-07-05"
       }
     ],
     "attempts": [
@@ -2096,17 +2037,9 @@
         "applied": [
           "cycle-last-180-calendar-days"
         ],
-        "unsigned": 1193,
-        "bytes": 1233,
-        "version": 26
-      },
-      {
-        "applied": [
-          "cycle-last-90-calendar-days"
-        ],
-        "unsigned": 732,
-        "bytes": 772,
-        "version": 20
+        "unsigned": 888,
+        "bytes": 928,
+        "version": 22
       }
     ]
   },
@@ -2114,8 +2047,8 @@
     "pack": "cycle-log",
     "name": "bbt-exclusions-and-fever",
     "base": {
-      "unsigned": 1331,
-      "bytes": 1371,
+      "unsigned": 1305,
+      "bytes": 1345,
       "version": 27
     },
     "original": {
@@ -2124,8 +2057,8 @@
       "version": 21
     },
     "open": {
-      "unsigned": 879,
-      "bytes": 919,
+      "unsigned": 845,
+      "bytes": 885,
       "version": 22
     },
     "selected": {
@@ -2140,29 +2073,29 @@
     "pack": "cycle-log",
     "name": "text-tags",
     "base": {
-      "unsigned": 2610,
-      "bytes": 2650,
-      "version": 39
+      "unsigned": 2557,
+      "bytes": 2597,
+      "version": 38
     },
     "original": {
-      "unsigned": 1768,
-      "bytes": 1808,
+      "unsigned": 1753,
+      "bytes": 1793,
       "version": 32
     },
     "open": {
-      "unsigned": 1799,
-      "bytes": 1839,
+      "unsigned": 1785,
+      "bytes": 1825,
       "version": 32
     },
     "selected": {
-      "unsigned": 1022,
-      "bytes": 1062,
-      "version": 24
+      "unsigned": 1085,
+      "bytes": 1125,
+      "version": 25
     },
     "steps": [
       {
-        "step": "cycle-last-90-calendar-days",
-        "receipt": "Omitted 1662 dated observations or medication statements before 2026-11-03"
+        "step": "cycle-last-180-calendar-days",
+        "receipt": "Omitted 1138 dated observations or medication statements before 2026-08-05"
       }
     ],
     "attempts": [
@@ -2170,17 +2103,9 @@
         "applied": [
           "cycle-last-180-calendar-days"
         ],
-        "unsigned": 1695,
-        "bytes": 1735,
-        "version": 31
-      },
-      {
-        "applied": [
-          "cycle-last-90-calendar-days"
-        ],
-        "unsigned": 1022,
-        "bytes": 1062,
-        "version": 24
+        "unsigned": 1085,
+        "bytes": 1125,
+        "version": 25
       }
     ]
   },
@@ -2188,24 +2113,24 @@
     "pack": "cycle-log",
     "name": "offline-displays",
     "base": {
-      "unsigned": 1419,
-      "bytes": 1459,
-      "version": 28
+      "unsigned": 1336,
+      "bytes": 1376,
+      "version": 27
     },
     "original": {
-      "unsigned": 770,
-      "bytes": 810,
-      "version": 21
+      "unsigned": 754,
+      "bytes": 794,
+      "version": 20
     },
     "open": {
-      "unsigned": 799,
-      "bytes": 839,
+      "unsigned": 784,
+      "bytes": 824,
       "version": 21
     },
     "selected": {
-      "unsigned": 770,
-      "bytes": 810,
-      "version": 21
+      "unsigned": 754,
+      "bytes": 794,
+      "version": 20
     },
     "steps": [],
     "attempts": []
