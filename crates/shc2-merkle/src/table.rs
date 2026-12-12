@@ -71,6 +71,24 @@ pub fn residual(actual: &Value, row: &Value) -> Value {
     }
 }
 
+#[cfg(feature = "encode")]
+fn has_sentinel(v: &Value) -> bool {
+    match v {
+        Value::Object(m) => m.keys().any(|k| k == "$d" || k == "$set") || m.values().any(has_sentinel),
+        Value::Array(a) => a.iter().any(has_sentinel),
+        _ => false,
+    }
+}
+
+#[cfg(feature = "encode")]
+fn sets_display_text(v: &Value) -> bool {
+    match v {
+        Value::Object(m) => m.iter().any(|(k, x)| (k == "display" && x.is_string()) || sets_display_text(x)),
+        Value::Array(a) => a.iter().any(sets_display_text),
+        _ => false,
+    }
+}
+
 /// `(system, code)` of a Coding, or of every coding of a CodeableConcept.
 #[cfg(feature = "encode")]
 fn coding_key(c: &Value) -> Option<(&str, &str)> {
@@ -109,9 +127,8 @@ impl TableIndex {
     /// Encoder: `(rule, row, residual)` for an object of schema type `tt`; the residual is null for
     /// an exact row. Otherwise a row whose coding keys are all among the object's (coding
     /// membership; a row without codings never matches this way) with the same number of codings
-    /// and the same `text`, so the residual carries only Coding members (`userSelected`, `id`,
-    /// `extension`, a missing or other `display`, …) and other members of the object; among
-    /// several, the one with the shortest residual.
+    /// and the same `text`, whose residual only adds members (`userSelected`, a Coding `id` or
+    /// `extension`, …): no deletion and no other `display`; among several, the shortest residual.
     #[cfg(feature = "encode")]
     pub fn find(&self, tt: &str, obj: &Value) -> Option<(usize, usize, Value)> {
         let rules = self.by_type.get(tt)?;
@@ -128,6 +145,10 @@ impl TableIndex {
                 let want = coding_keys(row);
                 if want.is_empty() || !want.iter().all(|k| have.contains(k)) { continue; }
                 let res = residual(obj, row);
+                // Only additive residuals pay: another display string is cheaper through the
+                // ordinary coder (which knows the vocabulary's displays), and deletions (`$d`) go
+                // raw.
+                if sets_display_text(&res) || has_sentinel(&res) { continue; }
                 let len = res.to_string().len();
                 if best.as_ref().is_none_or(|b| len < b.3) { best = Some((ri, row_i, res, len)); }
             }
@@ -173,8 +194,9 @@ mod tests {
         let (_, _, res) = idx.find("CodeableConcept", &sel).expect("membership hit");
         assert_eq!(res, json!({"coding": [{"userSelected": true}]}), "residual carries only the extra member");
         assert_eq!(apply_residual(&row, &res), sel);
-        let no_disp = json!({"text": "A", "coding": [{"system": "urn:s", "code": "a"}]});
-        assert_eq!(apply_residual(&row, &idx.find("CodeableConcept", &no_disp).unwrap().2), no_disp);
+        // A deletion or another display is cheaper through the ordinary coder: no row.
+        assert!(idx.find("CodeableConcept", &json!({"text": "A", "coding": [{"system": "urn:s", "code": "a"}]})).is_none());
+        assert!(idx.find("CodeableConcept", &json!({"text": "A", "coding": [{"system": "urn:s", "code": "a", "display": "a"}]})).is_none());
         assert!(idx.find("CodeableConcept", &json!({"coding": [{"system": "urn:other", "code": "a"}]})).is_none());
         // Another text, or an extra coding, is coded without the table (no saving from the row).
         assert!(idx.find("CodeableConcept", &json!({"text": "B", "coding": [{"system": "urn:s", "code": "a", "display": "A"}]})).is_none());
