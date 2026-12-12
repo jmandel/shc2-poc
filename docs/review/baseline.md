@@ -1,6 +1,6 @@
 # Review baselines
 
-Upstream main was `944c887ae42bec10e7d84f082913b8e0c2ef6df7` at review start. The prior proposal was `cdd1db7`. To replay, use the [benchmark prerequisites and archive procedure](../proposal/bench-method.md#reproduction) to build main and the previous proposal into separate trees. Supply those roots to the comparison command. The second defaults to the current tree when it still has the previous proposal's artifacts.
+Upstream main was `944c887ae42bec10e7d84f082913b8e0c2ef6df7` at review start. The prior proposal was `cdd1db7`. To replay, use the [benchmark prerequisites and archive procedure](../proposal/bench-method.md#reproduction) to build main and the previous proposal into separate trees. Supply those roots to the comparison command. The previous proposal needs its own build because this branch changed decoder validation.
 
 ```sh
 bash tools/review/baseline.sh /path/to/main /path/to/previous-proposal
@@ -16,6 +16,10 @@ Using Bun 1.4.4, the review reran both sets of modules on the same inputs. All s
 | External | 42 | 119,554 | 96,740 | 38 | 42 |
 
 Four [upstream external cases](../../measurements/proposal-bench/main-independent.json) have mismatches. The upstream aggregate includes those failures and cannot serve as a lossless comparison of all 42. Original V25-L fits with the viewer prefix and 40-byte reserve rose from 47 to 49.
+
+## Current replay
+
+All 121 rows match the previous proposal after enforcing exact range stream termination. Module pins and sizes changed. See the [current four-build comparison](../../measurements/proposal-bench/report.md). The decoder grew by 11 bytes before Brotli. Run the comparison above to check both baselines and the current candidate, including all fit decisions and decoded differences.
 
 ## Repository inventory
 

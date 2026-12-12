@@ -49,7 +49,7 @@ bun run card:offline decode "$work/reader" "$work/bp.bin" > "$work/decoded.json"
 
 Use no use names to install just Base or use `all` to include every shared Pack. The installer takes the generated local assets as its source. The reader verifies them and disconnects before reading a card. The offline CLI accepts unsigned cards only. Offline payload decoding makes no promise about authentication or resolving linked records.
 
-Run `bun run cards:audit-catalog` to measure the preloaded object sets and check offline decoding against the original samples. The [catalog measurements](../measurements/pack-catalog.json) compare each Pack to Base. With the current assets, Base takes 1.09 MB, BP including Base takes 7.57 MB, and the full catalog takes 8.34 MB. Add 870,920 bytes for the raw decoder. These are stored file sizes, excluding filesystem overhead and runtime memory.
+Run `bun run cards:audit-catalog` to measure the preloaded object sets and check offline decoding against the original samples. The [catalog measurements](../measurements/pack-catalog.json) compare each Pack to Base. With the current assets, Base takes 2.21 MB, BP including Base takes 7.57 MB, and the full catalog takes 8.34 MB. Add 884,478 bytes for the raw decoder. These are stored file sizes, excluding filesystem overhead and runtime memory.
 
 Thinning is a separate, explicit step. For example, this synthetic CGM experiment changes the sampling cadence. Inspect the receipt and the resulting FHIR before choosing whether to encode it.
 

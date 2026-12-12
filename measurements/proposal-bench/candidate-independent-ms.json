@@ -5,254 +5,254 @@
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-10bb101f-a121-4264-a920-67be9cb82c74.json",
-      "enc": 5.283,
-      "dec": 5.097
+      "enc": 2.241,
+      "dec": 1.61
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-3a0707d3-549e-4467-b8b8-5a2ab3800efe.json",
-      "enc": 7.022,
-      "dec": 6.033
+      "enc": 2.015,
+      "dec": 1.605
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-3ad0687e-f477-468c-afd5-fcc2bf897808.json",
-      "enc": 24.164,
-      "dec": 13.203
+      "enc": 4.365,
+      "dec": 3.028
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-3ad0687e-f477-468c-afd5-fcc2bf897809.json",
-      "enc": 28.428,
-      "dec": 10.113
+      "enc": 11.064,
+      "dec": 5.609
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-3ad0687e-f477-468c-afd5-fcc2bf897819.json",
-      "enc": 1.225,
-      "dec": 1.09
+      "enc": 0.781,
+      "dec": 0.673
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-b0a5e4277-83c4-4adb-87e2-e3efe3369b6f.json",
-      "enc": 4.427,
-      "dec": 3.208
+      "enc": 2.79,
+      "dec": 2.233
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-b248b1b2-1686-4b94-9936-37d7a5f94b51.json",
-      "enc": 4.3,
-      "dec": 2.823
+      "enc": 2.688,
+      "dec": 2.181
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-example.json",
-      "enc": 2.123,
-      "dec": 1.804
+      "enc": 1.166,
+      "dec": 1.069
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-references.json",
-      "enc": 4.997,
-      "dec": 2.638
+      "enc": 2.033,
+      "dec": 1.59
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-request-medsallergies.json",
-      "enc": 1.243,
-      "dec": 1.161
+      "enc": 0.661,
+      "dec": 0.635
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-request-simplesummary.json",
-      "enc": 1.204,
-      "dec": 1.074
+      "enc": 0.636,
+      "dec": 0.635
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-response-medsallergies.json",
-      "enc": 5.11,
-      "dec": 3.595
+      "enc": 2.896,
+      "dec": 2.54
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-response-simplesummary.json",
-      "enc": 7.578,
-      "dec": 6.23
+      "enc": 4.708,
+      "dec": 3.113
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-response.json",
-      "enc": 1.992,
-      "dec": 1.597
+      "enc": 1.195,
+      "dec": 1.011
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-search-warning.json",
-      "enc": 1.483,
-      "dec": 1.253
+      "enc": 1.001,
+      "dec": 0.895
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-transaction.json",
-      "enc": 2.057,
-      "dec": 1.615
+      "enc": 1.592,
+      "dec": 1.352
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-dg2.json",
-      "enc": 7.118,
-      "dec": 5.118
+      "enc": 1.986,
+      "dec": 1.865
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-externals.json",
-      "enc": 19.984,
-      "dec": 11.472
+      "enc": 8.595,
+      "dec": 5.011
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-f001.json",
-      "enc": 6.321,
-      "dec": 7.638
+      "enc": 2.126,
+      "dec": 1.933
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-f202.json",
-      "enc": 9.549,
-      "dec": 7.855
+      "enc": 1.904,
+      "dec": 1.793
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-father.json",
-      "enc": 69.64,
-      "dec": 53.125
+      "enc": 32.876,
+      "dec": 33.281
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-ghp.json",
-      "enc": 38.693,
-      "dec": 20.4
+      "enc": 17.275,
+      "dec": 12.114
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-hla-1.json",
-      "enc": 10.918,
-      "dec": 7.087
+      "enc": 6.601,
+      "dec": 4.885
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-lipids.json",
-      "enc": 4.806,
-      "dec": 3.621
+      "enc": 2.516,
+      "dec": 2.23
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-lri-example.json",
-      "enc": 17.894,
-      "dec": 20.695
+      "enc": 9.156,
+      "dec": 6.351
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-micro.json",
-      "enc": 37.477,
-      "dec": 27.291
+      "enc": 6.776,
+      "dec": 5.071
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-registry.json",
-      "enc": 54.87,
-      "dec": 33.022
+      "enc": 16.026,
+      "dec": 9.074
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-report.json",
-      "enc": 20.526,
-      "dec": 16.671
+      "enc": 3.386,
+      "dec": 2.881
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-ussg-fht.json",
-      "enc": 117.318,
-      "dec": 41.342
+      "enc": 23.354,
+      "dec": 11.217
     },
     {
       "family": "a0-baseline",
       "name": "hl7.fhir.r4.examples#4.0.1/Bundle-xds.json",
-      "enc": 5.486,
-      "dec": 2.504
+      "enc": 1.804,
+      "dec": 1.47
     },
     {
       "family": "ips-full",
       "name": "hl7.fhir.uv.ips#2.0.1/Bundle-IPS-examples-Bundle-01.json",
-      "enc": 26.757,
-      "dec": 17.052
+      "enc": 13.462,
+      "dec": 10.851
     },
     {
       "family": "ips-full",
       "name": "hl7.fhir.uv.ips#2.0.1/Bundle-IPS-examples-Bundle-with-immunization.json",
-      "enc": 31.07,
-      "dec": 19.507
+      "enc": 15.576,
+      "dec": 12.474
     },
     {
       "family": "ips-full",
       "name": "hl7.fhir.uv.ips#2.0.1/Bundle-bundle-ips-all-sections.json",
-      "enc": 60.559,
-      "dec": 39.849
+      "enc": 33.6,
+      "dec": 24.74
     },
     {
       "family": "ips-full",
       "name": "hl7.fhir.uv.ips#2.0.1/Bundle-bundle-minimal.json",
-      "enc": 13.965,
-      "dec": 10.176
+      "enc": 8.006,
+      "dec": 7.274
     },
     {
       "family": "ips-full",
       "name": "hl7.fhir.uv.ips#2.0.1/Bundle-bundle-no-info-required-sections.json",
-      "enc": 12.793,
-      "dec": 9.709
+      "enc": 7.621,
+      "dec": 6.293
     },
     {
       "family": "ips-full",
       "name": "ch.fhir.ig.ch-ips#2.0.0/Bundle-UC1-SwissIpsDocument1.json",
-      "enc": 22.199,
-      "dec": 15.259
+      "enc": 10.508,
+      "dec": 8.848
     },
     {
       "family": "ips-full",
       "name": "ch.fhir.ig.ch-ips#2.0.0/Bundle-UC1-SwissIpsDocument2.json",
-      "enc": 31.944,
-      "dec": 21.591
+      "enc": 19.47,
+      "dec": 16.412
     },
     {
       "family": "dental-chart",
       "name": "hl7.fhir.us.dental-data-exchange#1.0.0/Bundle-Complete-Dental-Consult-Note-Document-Bundle-Example.json",
-      "enc": 159.247,
-      "dec": 40.38
+      "enc": 32.03,
+      "dec": 20.376
     },
     {
       "family": "dental-chart",
       "name": "hl7.fhir.us.dental-data-exchange#1.0.0/Bundle-Complete-Dental-Referral-Note-Document-Bundle-Example.json",
-      "enc": 88.939,
-      "dec": 55.999
+      "enc": 22.836,
+      "dec": 14.62
     },
     {
       "family": "cgm-agp",
       "name": "hl7.fhir.uv.cgm#1.0.0/Bundle-cgmDataSubmissionBundle.json",
-      "enc": 7.519,
-      "dec": 8.73
+      "enc": 3.211,
+      "dec": 2.423
     },
     {
       "family": "bp-smbp",
       "name": "hl7.fhir.uv.cardx-htn-mng#1.0.0/collection",
-      "enc": 22.441,
-      "dec": 14.031
+      "enc": 14.822,
+      "dec": 10.476
     },
     {
       "family": "insurance-card",
       "name": "hl7.fhir.us.insurance-card#1.1.0/collection",
-      "enc": 14.057,
-      "dec": 8.28
+      "enc": 7.46,
+      "dec": 5.785
     }
   ]
 }

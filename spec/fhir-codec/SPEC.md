@@ -903,6 +903,7 @@ while ((low ^ (low + range)) < TOP) || (range < BOT && { range = (0u32.wrapping_
     range <<= 8
 ```
 Encoder flush emits 4 big-endian bytes of `low` (`(low >> 24) .. (low & 0xFF)`).
+After the last symbol, the reader MUST have consumed exactly the stream length without overrun and the 32-bit code register MUST equal the final low register. Reject any other termination, including appended bytes. The outer two-byte damage check covers the entire card and cannot replace this test.
 
 ### 5.2 Binary Probability Coding (`p0` in `1..=65535`)
 

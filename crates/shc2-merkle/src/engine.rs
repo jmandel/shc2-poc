@@ -295,7 +295,7 @@ fn decode_stream(cached: &CachedManifest, stream: &[u8]) -> Result<(Value, Value
         code_pass2(&mut st, &mut w, cached, card_text_budget(stream.len()))?;
         view
     };
-    if dec.overran() { return Err(Error::Format("truncated card: the range-coded stream ended early".into())); }
+    dec.finish()?;
     let v = if cfg!(test) { pass1_view_value(&view) } else { Value::Null };
     Ok((v, reconstruct(resolve_slots(view, &st, cached)?, cached)))
 }

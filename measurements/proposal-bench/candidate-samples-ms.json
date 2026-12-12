@@ -5,554 +5,554 @@
     {
       "family": "a0-baseline",
       "name": "childhood-immunizations-2020",
-      "enc": 8.474,
-      "dec": 5.053,
-      "encCpu": 7.893,
-      "decCpu": 4.957
+      "enc": 6.979,
+      "dec": 3.55,
+      "encCpu": 6.897,
+      "decCpu": 3.953
     },
     {
       "family": "a0-baseline",
       "name": "immunization-4doses",
-      "enc": 2.278,
-      "dec": 1.83,
-      "encCpu": 1.983,
-      "decCpu": 1.97
+      "enc": 1.862,
+      "dec": 1.775,
+      "encCpu": 1.592,
+      "decCpu": 0.995
     },
     {
       "family": "a0-baseline",
       "name": "ips-with-urls",
-      "enc": 3.636,
-      "dec": 2.746,
-      "encCpu": 2.946,
-      "decCpu": 2.885
+      "enc": 4.609,
+      "dec": 2.902,
+      "encCpu": 4.03,
+      "decCpu": 2.389
     },
     {
       "family": "a0-baseline",
       "name": "lab-bmp-cbc",
-      "enc": 2.686,
-      "dec": 1.841,
-      "encCpu": 2.485,
-      "decCpu": 1.788
+      "enc": 2.816,
+      "dec": 2.397,
+      "encCpu": 2.919,
+      "decCpu": 1.418
     },
     {
       "family": "a0-baseline",
       "name": "r5-medication-summary",
-      "enc": 2.656,
-      "dec": 2.153,
-      "encCpu": 2.889,
-      "decCpu": 1.913
+      "enc": 2.738,
+      "dec": 2.123,
+      "encCpu": 2.711,
+      "decCpu": 1.956
     },
     {
       "family": "ips-full",
       "name": "ed-trauma-transfer",
-      "enc": 10.963,
-      "dec": 6.025,
-      "encCpu": 10.771,
-      "decCpu": 5.881
+      "enc": 9.651,
+      "dec": 5.321,
+      "encCpu": 9.82,
+      "decCpu": 4.963
     },
     {
       "family": "ips-full",
       "name": "epatient-dave",
-      "enc": 16.323,
-      "dec": 10.024,
-      "encCpu": 13.729,
-      "decCpu": 6.356
+      "enc": 11.227,
+      "dec": 5.322,
+      "encCpu": 10.797,
+      "decCpu": 5.871
     },
     {
       "family": "ips-full",
       "name": "hybrid-ips-with-shlink",
-      "enc": 26.111,
-      "dec": 15.326,
-      "encCpu": 12.962,
-      "decCpu": 6.868
+      "enc": 11.932,
+      "dec": 6.425,
+      "encCpu": 12.827,
+      "decCpu": 5.845
     },
     {
       "family": "ips-full",
       "name": "mikko-virtanen-eu-ips",
-      "enc": 59.587,
-      "dec": 19.805,
-      "encCpu": 31.079,
-      "decCpu": 14.142
+      "enc": 25.055,
+      "dec": 12.578,
+      "encCpu": 24.643,
+      "decCpu": 12.254
     },
     {
       "family": "ips-full",
       "name": "oncology-traveler",
-      "enc": 19.657,
-      "dec": 14.601,
-      "encCpu": 6.855,
-      "decCpu": 4.025
+      "enc": 7.012,
+      "dec": 4.015,
+      "encCpu": 6.939,
+      "decCpu": 3.973
     },
     {
       "family": "ips-full",
       "name": "us-polypharmacy-ips",
-      "enc": 18.251,
-      "dec": 8.839,
-      "encCpu": 11.998,
-      "decCpu": 5.902
+      "enc": 10.229,
+      "dec": 5.928,
+      "encCpu": 9.937,
+      "decCpu": 5.614
     },
     {
       "family": "ips-eu",
       "name": "mikko-virtanen-eu-ips",
-      "enc": 35.783,
-      "dec": 12.517,
-      "encCpu": 27.334,
-      "decCpu": 11.856
+      "enc": 22.266,
+      "dec": 11.88,
+      "encCpu": 21.821,
+      "decCpu": 10.91
     },
     {
       "family": "bp-smbp",
       "name": "controlled-30d",
-      "enc": 37.644,
-      "dec": 12.549,
-      "encCpu": 30.041,
-      "decCpu": 11.134
+      "enc": 25.176,
+      "dec": 10.213,
+      "encCpu": 24.762,
+      "decCpu": 9.929
     },
     {
       "family": "bp-smbp",
       "name": "minimal-7d",
-      "enc": 11.555,
-      "dec": 4.669,
-      "encCpu": 10.55,
-      "decCpu": 3.867
+      "enc": 9.633,
+      "dec": 4.498,
+      "encCpu": 8.841,
+      "decCpu": 4.892
     },
     {
       "family": "bp-smbp",
       "name": "pregnancy-preeclampsia-watch",
-      "enc": 19.559,
-      "dec": 7.036,
-      "encCpu": 17.071,
-      "decCpu": 6.884
+      "enc": 12.533,
+      "dec": 5.295,
+      "encCpu": 12.854,
+      "decCpu": 4.962
     },
     {
       "family": "bp-smbp",
       "name": "stage2-90d",
-      "enc": 84.871,
-      "dec": 31.616,
-      "encCpu": 71.784,
-      "decCpu": 26.412
+      "enc": 49.88,
+      "dec": 18.065,
+      "encCpu": 50.527,
+      "decCpu": 17.74
     },
     {
       "family": "cgm-agp",
       "name": "clinic-3d-compact",
-      "enc": 97.598,
-      "dec": 33.082,
-      "encCpu": 91.597,
-      "decCpu": 31.843
+      "enc": 90.178,
+      "dec": 25.826,
+      "encCpu": 88.88,
+      "decCpu": 25.673
     },
     {
       "family": "cgm-agp",
       "name": "clinic-3d-hybrid-shl",
-      "enc": 111.053,
-      "dec": 50.117,
-      "encCpu": 95.384,
-      "decCpu": 33.52
+      "enc": 68.619,
+      "dec": 25.193,
+      "encCpu": 68.425,
+      "decCpu": 24.83
     },
     {
       "family": "cgm-agp",
       "name": "libre-14d",
-      "enc": 524.879,
-      "dec": 173.444,
-      "encCpu": 459.143,
-      "decCpu": 151.141
+      "enc": 373.482,
+      "dec": 125.218,
+      "encCpu": 371.816,
+      "decCpu": 124.145
     },
     {
       "family": "cgm-agp",
       "name": "libre-7d-exact",
-      "enc": 455.395,
-      "dec": 122.3,
-      "encCpu": 232.997,
-      "decCpu": 77.762
+      "enc": 197.48,
+      "dec": 62.741,
+      "encCpu": 196.535,
+      "decCpu": 62.588
     },
     {
       "family": "cgm-agp",
       "name": "t1d-variable-14d",
-      "enc": 729.019,
-      "dec": 271.32,
-      "encCpu": 444.323,
-      "decCpu": 145.236
+      "enc": 360.675,
+      "dec": 101.995,
+      "encCpu": 360.07,
+      "decCpu": 101.438
     },
     {
       "family": "dental-chart",
       "name": "caries-recall",
-      "enc": 63.41,
-      "dec": 31.964,
-      "encCpu": 37.074,
-      "decCpu": 11.616
+      "enc": 24.934,
+      "dec": 7.993,
+      "encCpu": 24.857,
+      "decCpu": 7.927
     },
     {
       "family": "dental-chart",
       "name": "healthy-adult",
-      "enc": 70.811,
-      "dec": 29.288,
-      "encCpu": 34.428,
-      "decCpu": 10.739
+      "enc": 23.23,
+      "dec": 7.321,
+      "encCpu": 22.861,
+      "decCpu": 6.944
     },
     {
       "family": "dental-chart",
       "name": "restorative-implants",
-      "enc": 53.257,
-      "dec": 14.087,
-      "encCpu": 44.012,
-      "decCpu": 12.903
+      "enc": 29.906,
+      "dec": 9.427,
+      "encCpu": 29.802,
+      "decCpu": 8.945
     },
     {
       "family": "dental-chart",
       "name": "stage3-periodontitis",
-      "enc": 51.005,
-      "dec": 15.89,
-      "encCpu": 43.52,
-      "decCpu": 14.224
+      "enc": 32.367,
+      "dec": 9.689,
+      "encCpu": 31.801,
+      "decCpu": 8.939
     },
     {
       "family": "ecg-strip",
       "name": "afib",
-      "enc": 8.882,
-      "dec": 8.649,
-      "encCpu": 5.859,
-      "decCpu": 2.056
+      "enc": 3.914,
+      "dec": 1.728,
+      "encCpu": 3.963,
+      "decCpu": 1.981
     },
     {
       "family": "ecg-strip",
       "name": "av-block",
-      "enc": 6.023,
-      "dec": 3.586,
-      "encCpu": 5.679,
-      "decCpu": 2.07
+      "enc": 3.592,
+      "dec": 1.592,
+      "encCpu": 2.98,
+      "decCpu": 1.981
     },
     {
       "family": "ecg-strip",
       "name": "bigeminy",
-      "enc": 8.23,
-      "dec": 5.43,
-      "encCpu": 5.282,
-      "decCpu": 1.887
+      "enc": 3.398,
+      "dec": 1.513,
+      "encCpu": 2.981,
+      "decCpu": 1.983
     },
     {
       "family": "ecg-strip",
       "name": "lbbb",
-      "enc": 9.455,
-      "dec": 2.337,
-      "encCpu": 5.416,
-      "decCpu": 2.083
+      "enc": 3.833,
+      "dec": 1.746,
+      "encCpu": 3.963,
+      "decCpu": 0.993
     },
     {
       "family": "ecg-strip",
       "name": "nsr",
-      "enc": 5.118,
-      "dec": 2.269,
-      "encCpu": 5.179,
-      "decCpu": 1.951
+      "enc": 3.722,
+      "dec": 1.74,
+      "encCpu": 3.971,
+      "decCpu": 1.982
     },
     {
       "family": "ecg-strip",
       "name": "paced",
-      "enc": 5.194,
-      "dec": 2.174,
-      "encCpu": 5.202,
-      "decCpu": 1.516
+      "enc": 3.73,
+      "dec": 1.726,
+      "encCpu": 3.971,
+      "decCpu": 0.995
     },
     {
       "family": "ecg-strip",
       "name": "stemi",
-      "enc": 3.86,
-      "dec": 1.839,
-      "encCpu": 3.919,
-      "decCpu": 0.964
+      "enc": 2.742,
+      "dec": 1.451,
+      "encCpu": 2.967,
+      "decCpu": 0.997
     },
     {
       "family": "ecg-strip",
       "name": "vtach",
-      "enc": 5.254,
-      "dec": 2.445,
-      "encCpu": 4.874,
-      "decCpu": 1.732
+      "enc": 3.65,
+      "dec": 1.699,
+      "encCpu": 3.972,
+      "decCpu": 0.993
     },
     {
       "family": "ecg-strip",
       "name": "wearable-6lead-limb",
-      "enc": 15.667,
-      "dec": 6.618,
-      "encCpu": 14.638,
-      "decCpu": 4.183
+      "enc": 15.086,
+      "dec": 4.217,
+      "encCpu": 14.892,
+      "decCpu": 3.966
     },
     {
       "family": "eye-exam",
       "name": "eyecare-glaucoma-hybrid-shl",
-      "enc": 6.357,
-      "dec": 3.041,
-      "encCpu": 4.971,
-      "decCpu": 2.372
+      "enc": 3.676,
+      "dec": 2.021,
+      "encCpu": 3.968,
+      "decCpu": 1.981
     },
     {
       "family": "eye-exam",
       "name": "glasses-and-contacts-rx",
-      "enc": 4.094,
-      "dec": 3.1,
-      "encCpu": 2.997,
-      "decCpu": 1.796
+      "enc": 2.037,
+      "dec": 1.519,
+      "encCpu": 1.986,
+      "decCpu": 0.993
     },
     {
       "family": "eye-exam",
       "name": "minimal-screening",
-      "enc": 5.453,
-      "dec": 1.782,
-      "encCpu": 2.163,
-      "decCpu": 1.751
+      "enc": 1.677,
+      "dec": 1.147,
+      "encCpu": 1.986,
+      "decCpu": 0.992
     },
     {
       "family": "eye-exam",
       "name": "normal-tension-glaucoma",
-      "enc": 17.714,
-      "dec": 10.419,
-      "encCpu": 15.929,
-      "decCpu": 7.27
+      "enc": 10.441,
+      "dec": 5.134,
+      "encCpu": 10.931,
+      "decCpu": 4.954
     },
     {
       "family": "eye-exam",
       "name": "poag-glaucoma-3yr",
-      "enc": 32.457,
-      "dec": 15.712,
-      "encCpu": 24.367,
-      "decCpu": 10.545
+      "enc": 15.69,
+      "dec": 7.066,
+      "encCpu": 15.906,
+      "decCpu": 6.934
     },
     {
       "family": "eye-exam",
       "name": "post-cataract-va-recovery",
-      "enc": 8.656,
-      "dec": 7.41,
-      "encCpu": 8.858,
-      "decCpu": 4.756
+      "enc": 6.018,
+      "dec": 3.347,
+      "encCpu": 5.959,
+      "decCpu": 3.967
     },
     {
       "family": "growth-chart",
       "name": "full-childhood-0-to-18y",
-      "enc": 15.82,
-      "dec": 6.26,
-      "encCpu": 14.41,
-      "decCpu": 5.685
+      "enc": 9.536,
+      "dec": 4.108,
+      "encCpu": 9.893,
+      "decCpu": 3.957
     },
     {
       "family": "growth-chart",
       "name": "minimal-newborn-6m",
-      "enc": 8.306,
-      "dec": 1.684,
-      "encCpu": 2.876,
-      "decCpu": 0.994
+      "enc": 1.919,
+      "dec": 1.189,
+      "encCpu": 1.985,
+      "decCpu": 0.978
     },
     {
       "family": "growth-chart",
       "name": "preterm-catchup-0-to-3y",
-      "enc": 10.272,
-      "dec": 4.742,
-      "encCpu": 7.829,
-      "decCpu": 3.387
+      "enc": 5.496,
+      "dec": 2.818,
+      "encCpu": 4.971,
+      "decCpu": 2.967
     },
     {
       "family": "growth-chart",
       "name": "short-stature-endocrine-workup",
-      "enc": 7.335,
-      "dec": 4.075,
-      "encCpu": 6.648,
-      "decCpu": 3.57
+      "enc": 4.954,
+      "dec": 2.702,
+      "encCpu": 4.851,
+      "decCpu": 2.979
     },
     {
       "family": "insurance-card",
       "name": "c4dic-hybrid-shl",
-      "enc": 9.995,
-      "dec": 4.66,
-      "encCpu": 7.954,
-      "decCpu": 4.355
+      "enc": 5.914,
+      "dec": 3.186,
+      "encCpu": 5.966,
+      "decCpu": 2.956
     },
     {
       "family": "insurance-card",
       "name": "family-ppo-full",
-      "enc": 9.346,
-      "dec": 4.397,
-      "encCpu": 6.904,
-      "decCpu": 3.834
+      "enc": 5.233,
+      "dec": 2.952,
+      "encCpu": 4.971,
+      "decCpu": 2.98
     },
     {
       "family": "insurance-card",
       "name": "hdhp-hsa-individual",
-      "enc": 5.17,
-      "dec": 2.929,
-      "encCpu": 4.678,
-      "decCpu": 2.786
+      "enc": 3.362,
+      "dec": 1.987,
+      "encCpu": 2.986,
+      "decCpu": 1.989
     },
     {
       "family": "insurance-card",
       "name": "medicare-advantage-hmo",
-      "enc": 10.442,
-      "dec": 5.223,
-      "encCpu": 5.017,
-      "decCpu": 2.757
+      "enc": 3.215,
+      "dec": 2.015,
+      "encCpu": 2.971,
+      "decCpu": 1.985
     },
     {
       "family": "insurance-card",
       "name": "minimal-pharmacy-card",
-      "enc": 1.871,
-      "dec": 3.301,
-      "encCpu": 1.617,
-      "decCpu": 1.757
+      "enc": 1.162,
+      "dec": 0.891,
+      "encCpu": 0.995,
+      "decCpu": 0.991
     },
     {
       "family": "cycle-log",
       "name": "power-tracker",
-      "enc": 516.326,
-      "dec": 191.16,
-      "encCpu": 263.01,
-      "decCpu": 88.292
+      "enc": 162.024,
+      "dec": 56.414,
+      "encCpu": 161.977,
+      "decCpu": 55.669
     },
     {
       "family": "cycle-log",
       "name": "copper-iud",
-      "enc": 64.493,
-      "dec": 20.759,
-      "encCpu": 61.734,
-      "decCpu": 20.261
+      "enc": 40.601,
+      "dec": 13.365,
+      "encCpu": 40.661,
+      "decCpu": 12.91
     },
     {
       "family": "cycle-log",
       "name": "pcos",
-      "enc": 42.355,
-      "dec": 30.714,
-      "encCpu": 40.282,
-      "decCpu": 15.401
+      "enc": 25.047,
+      "dec": 9.905,
+      "encCpu": 24.847,
+      "decCpu": 9.938
     },
     {
       "family": "cycle-log",
       "name": "minimal",
-      "enc": 8.195,
-      "dec": 3.345,
-      "encCpu": 5.652,
-      "decCpu": 2.834
+      "enc": 3.41,
+      "dec": 2.258,
+      "encCpu": 3.967,
+      "decCpu": 1.988
     },
     {
       "family": "cycle-log",
       "name": "perimenopause",
-      "enc": 173.882,
-      "dec": 52.863,
-      "encCpu": 119.509,
-      "decCpu": 39.905
+      "enc": 72.744,
+      "dec": 25.625,
+      "encCpu": 72.472,
+      "decCpu": 25.342
     },
     {
       "family": "cycle-log",
       "name": "combined-pill",
-      "enc": 49.121,
-      "dec": 17.366,
-      "encCpu": 47.833,
-      "decCpu": 16.543
+      "enc": 31.767,
+      "dec": 11.618,
+      "encCpu": 31.607,
+      "decCpu": 11.219
     },
     {
       "family": "cycle-log",
       "name": "near-empty",
-      "enc": 2.868,
-      "dec": 2.459,
-      "encCpu": 2.779,
-      "decCpu": 2.107
+      "enc": 1.892,
+      "dec": 1.676,
+      "encCpu": 1.965,
+      "decCpu": 0.972
     },
     {
       "family": "cycle-log",
       "name": "own-vocabulary",
-      "enc": 358.485,
-      "dec": 119.337,
-      "encCpu": 203.621,
-      "decCpu": 68.321
+      "enc": 125.159,
+      "dec": 46.43,
+      "encCpu": 124.044,
+      "decCpu": 46.626
     },
     {
       "family": "cycle-log",
       "name": "wellness-diary",
-      "enc": 278.1,
-      "dec": 99.014,
-      "encCpu": 200.658,
-      "decCpu": 61.568
+      "enc": 115.363,
+      "dec": 38.714,
+      "encCpu": 115.377,
+      "decCpu": 38.778
     },
     {
       "family": "cycle-log",
       "name": "calendar-only",
-      "enc": 7.993,
-      "dec": 4.213,
-      "encCpu": 7.752,
-      "decCpu": 3.951
+      "enc": 5.155,
+      "dec": 2.883,
+      "encCpu": 4.967,
+      "decCpu": 2.978
     },
     {
       "family": "cycle-log",
       "name": "smart-cup-hmb",
-      "enc": 70.716,
-      "dec": 24.339,
-      "encCpu": 62.846,
-      "decCpu": 22.271
+      "enc": 40.279,
+      "dec": 14.461,
+      "encCpu": 39.515,
+      "decCpu": 13.938
     },
     {
       "family": "cycle-log",
       "name": "wearable",
-      "enc": 73.62,
-      "dec": 23.47,
-      "encCpu": 70.333,
-      "decCpu": 23.269
+      "enc": 41.545,
+      "dec": 14.895,
+      "encCpu": 41.76,
+      "decCpu": 14.922
     },
     {
       "family": "cycle-log",
       "name": "post-ablation",
-      "enc": 54.394,
-      "dec": 18.6,
-      "encCpu": 53.449,
-      "decCpu": 17.596
+      "enc": 32.347,
+      "dec": 12.371,
+      "encCpu": 31.806,
+      "decCpu": 11.931
     },
     {
       "family": "cycle-log",
       "name": "vitals-follow-up",
-      "enc": 113.559,
-      "dec": 38.659,
-      "encCpu": 112.797,
-      "decCpu": 38.346
+      "enc": 67.282,
+      "dec": 23.391,
+      "encCpu": 67.626,
+      "decCpu": 22.866
     },
     {
       "family": "cycle-log",
       "name": "timestamped",
-      "enc": 192.156,
-      "dec": 45.069,
-      "encCpu": 183.525,
-      "decCpu": 41.042
+      "enc": 115.225,
+      "dec": 26.649,
+      "encCpu": 115.311,
+      "decCpu": 26.86
     },
     {
       "family": "cycle-log",
       "name": "bp-twice-daily",
-      "enc": 248.245,
-      "dec": 67.736,
-      "encCpu": 210.108,
-      "decCpu": 58.329
+      "enc": 124.475,
+      "dec": 35.134,
+      "encCpu": 124.338,
+      "decCpu": 34.829
     },
     {
       "family": "cycle-log",
       "name": "med-doses",
-      "enc": 161.21,
-      "dec": 47.127,
-      "encCpu": 126.291,
-      "decCpu": 37.689
+      "enc": 76.453,
+      "dec": 23.522,
+      "encCpu": 76.562,
+      "decCpu": 22.873
     },
     {
       "family": "cycle-log",
       "name": "bbt-exclusions-and-fever",
-      "enc": 105.077,
-      "dec": 29.553,
-      "encCpu": 70.8,
-      "decCpu": 24.17
+      "enc": 43.011,
+      "dec": 15.082,
+      "encCpu": 42.735,
+      "decCpu": 14.919
     },
     {
       "family": "cycle-log",
       "name": "text-tags",
-      "enc": 294.09,
-      "dec": 101.382,
-      "encCpu": 184.551,
-      "decCpu": 62.458
+      "enc": 106.797,
+      "dec": 37.546,
+      "encCpu": 106.108,
+      "decCpu": 37.77
     },
     {
       "family": "cycle-log",
       "name": "offline-displays",
-      "enc": 142.339,
-      "dec": 35.44,
-      "encCpu": 106.016,
-      "decCpu": 33.46
+      "enc": 63.553,
+      "dec": 21.574,
+      "encCpu": 63.533,
+      "decCpu": 20.89
     }
   ]
 }

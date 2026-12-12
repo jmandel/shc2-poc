@@ -16,15 +16,15 @@
       "format": "spec/fhir-codec/SPEC.md",
       "canonical": false,
       "summary": "Shared lossless FHIR codec tuned by read-only content-addressed Packs (Schema, Vocabularies, Text model, Priors, Tables, Predictions) — zero custom code per card.",
-      "sha256": "8a2152e1c78f65a09664529d7163224cd36fb4ca85837d2068c810ae1fc3bf7a"
+      "sha256": "d723f32a3f3770a18a835c2120daf07e8336e29ffe8bf2f163dab1df3b2c0080"
     }
   ],
   "merkle": {
     "spec": "spec/fhir-codec/SPEC.md",
     "decoderModule": "web/generated/wasm/shc2-merkle-decode.wasm",
-    "decoderSha256": "8a2152e1c78f65a09664529d7163224cd36fb4ca85837d2068c810ae1fc3bf7a",
+    "decoderSha256": "d723f32a3f3770a18a835c2120daf07e8336e29ffe8bf2f163dab1df3b2c0080",
     "encoderModule": "web/generated/wasm/shc2-merkle-encode.wasm",
-    "encoderSha256": "4ea1d52dd1466b77dbc6a8e05fc4d9363d97e0552c05ace887cd9698b1bed8db",
+    "encoderSha256": "811a8e0cebcb75b9901c3cded6a1f2cc10e97cf7f9fe3b9be206bff1bb8d77de",
     "packEndpoints": [
       "/.well-known/shc2-packs/<sha256>.bin",
       "/packs/<sha256>.bin"

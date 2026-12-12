@@ -4,7 +4,9 @@ The [report](../../measurements/proposal-bench/report.md) compares one designate
 ranking and removal experiments inform Pack authors. An issuer can use the published choice in one call. The
 benchmark never edits content to meet a QR target.
 
-The four-build report measures the candidate at `1d232eb`, encoder `4ea1d52d` and decoder `8a2152e1`.
+The candidate rows use encoder `811a8e0c` and decoder `d723f32a`. This decoder checks exact stream termination.
+The original, independent and mixed results match the earlier `4ea1d52d` and `8a2152e1` build on every row.
+Module sizes and timings changed. Pack selection and removal studies retain their original measurements.
 The [expanded comparison](../../measurements/next/README.md), ranking and removal experiments
 started at `68a3c93` with the same Pack store. The later decoder stops on truncated input at
 column boundaries and rejects EOS inside raw bytes. It uses the same representation for valid inputs.

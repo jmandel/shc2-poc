@@ -99,6 +99,15 @@ impl<'a> RangeDecoder<'a> {
     /// the stream was truncated.
     pub fn overran(&self) -> bool { self.overrun }
 
+    /// The encoder writes the final low register as the last four bytes.
+    pub fn finish(&self) -> Result<()> {
+        if self.overran() { return Err(Error::Format("truncated card: the range-coded stream ended early".into())); }
+        if self.pos != self.buf.len() || self.code != self.low {
+            return Err(Error::Format("noncanonical range stream termination".into()));
+        }
+        Ok(())
+    }
+
     #[inline]
     pub fn dec_bit(&mut self, p0: u16) -> bool {
         let mid = ((self.range as u64 * (p0 as u32).clamp(1, 65535) as u64) >> 16) as u32;
@@ -416,4 +425,11 @@ mod tests {
         for (i, &v) in ints.iter().enumerate() { assert_eq!(im2.dec(&mut dec, i), v); }
         for &(v, lim) in &unifs { assert_eq!(dec.dec_uniform(lim), v); }
     }
+}
+
+#[test]
+fn require_exact_range_flush() {
+    assert!(RangeDecoder::new(&[0; 4]).unwrap().finish().is_ok());
+    assert!(RangeDecoder::new(&[0; 5]).unwrap().finish().is_err());
+    assert!(RangeDecoder::new(&[0, 0, 0, 1]).unwrap().finish().is_err());
 }
