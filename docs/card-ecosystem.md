@@ -1,0 +1,41 @@
+# Proposing a new card type
+
+Working design notes for discussion
+
+## What an author should be able to do
+
+A specialty society can independently define a minimal data model for a card and express it as highly constrained FHIR. Strictly conformant records are the primary compression target. Issuers can also send richer FHIR through the same codec, preserving extra codings, extensions, and additional resources.
+
+Authors choose their starting point. They can maintain FHIR profiles directly, map a small domain model to FHIR, or infer a draft shape from examples and review it. All paths produce the same kinds of published artifacts. Issuers and readers should have no dependency on the author’s choice of tools or source format.
+
+## Issuer choice of mode
+
+Issuers can choose strict or open-world processing for the same card definition. Both modes require the complete core. A record missing a required part cannot be issued as that card type. The issuer can explicitly choose generic FHIR encoding in a separate operation.
+
+| Input | Strict mode | Open-world mode |
+|---|---|---|
+| Meets every constraint | Issue with a strict conformance result | Preserve the complete input |
+| Meets the core requirements but includes a local coding and an ordinary extension forbidden by the strict shape | Report the specific violations and stop issuance | Preserve both additions and keep using applicable predictions |
+| Missing a required part of the plan | Report the missing part and stop issuance | Report the missing part and stop issuance |
+
+Both modes use the same lossless decoder. A strict failure should never cause the issuer tool to silently delete fields or switch modes. Choosing a Pack says which knowledge was used to compress the record. A conformance claim requires a separate check.
+
+## Proposed author experience
+
+Take an asthma action plan. The society identifies the facts its recipients need, describes their FHIR representation, and builds a small set of examples. An issuer with an existing FHIR export can try those examples alongside its own records before deciding whether to change how it produces them.
+
+A useful first experiment starts with one strictly conformant example. Insert a local coding ahead of a standard coding, add an extension, then combine the two changes. For each variant, the author should be able to see:
+
+- Which constraints passed or failed?
+- What did the decoder reconstruct, including coding order and extension values?
+- How many bytes did the change cost, and did the QR version change?
+- Which predictions still worked, and which stopped working?
+
+The author should be able to investigate a large size jump without reading codec source. For example, adding a local coding ahead of a standard coding should leave the standard coding available for prediction. If a prediction depends on the first coding, the report should identify that dependency.
+
+## Questions to settle
+
+- Which artifacts should every author publish, and which does a reader need at scan time?
+- How should authors specify permitted additions and publish the two sets of constraints?
+- How do authors demonstrate compression efficiency? What bounds, if any, can they guarantee?
+- How does a new reader discover the required knowledge, and what works offline?
