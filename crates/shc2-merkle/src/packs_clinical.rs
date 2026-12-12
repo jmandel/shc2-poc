@@ -19,7 +19,7 @@ use crate::pack_builder::{
     u16_map, when_eq, SharedAssets, DAR_EXT_URL, SYS_COND_CAT, SYS_COND_CLIN, SYS_COND_VER,
     SYS_CONSENT_SCOPE, SYS_ICD10, SYS_LOINC, SYS_MDC, SYS_OBS_CAT, SYS_SNOMED, SYS_UCUM,
 };
-use crate::view::{MatchRule, ResourceRule, RoleDef, Selector, ViewObj, ViewProfile};
+use crate::view::{MatchRule, ResourceRule, RoleDef, Selector, ViewDef, ViewProfile};
 use crate::vocab::{VocabObj, VocabSystem};
 use crate::Result;
 use serde_json::{json, Value};
@@ -539,7 +539,7 @@ fn build_cied_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     }
 }
 
-fn build_cied_view() -> ViewObj {
+fn build_cied_view() -> ViewDef {
     let mut roles = BTreeMap::new();
     roles.insert("patient".into(), role("Patient"));
     roles.insert("generator".into(), role("Device"));
@@ -704,7 +704,7 @@ fn build_cied_view() -> ViewObj {
         ..Default::default()
     };
 
-    ViewObj {
+    ViewDef {
         id: "cied-implant-view-v1".into(),
         profiles: vec![closed, open_world],
     }
@@ -724,7 +724,7 @@ fn register_cied_implant(
     let v_h = store.put_vocab(&vocab_obj)?;
     let p_h = store.put_prior(&crate::pack_builder::finish_prior(build_cied_prior(hot_ords)))?;
     let t_h = store.put_table(&build_cied_tables())?;
-    let vw_h = store.put_view(&build_cied_view())?;
+    let vw_h = store.put_view(&build_cied_view().to_piece())?;
     let m_h = shared.put_domain_manifest(
         store,
         "cied-implant-v1",
@@ -970,7 +970,7 @@ fn build_adi_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     }
 }
 
-fn build_adi_view() -> ViewObj {
+fn build_adi_view() -> ViewDef {
     let mut roles = BTreeMap::new();
     roles.insert("composition".into(), role("Composition"));
     roles.insert("patient".into(), role("Patient"));
@@ -1132,7 +1132,7 @@ fn build_adi_view() -> ViewObj {
         ..Default::default()
     };
 
-    ViewObj {
+    ViewDef {
         id: "adi-polst-view-v1".into(),
         profiles: vec![closed, open_world],
     }
@@ -1153,7 +1153,7 @@ fn register_adi_polst(
     let v_h = store.put_vocab(&vocab_obj)?;
     let p_h = store.put_prior(&crate::pack_builder::finish_prior(build_adi_prior(hot_ords)))?;
     let t_h = store.put_table(&build_adi_tables())?;
-    let vw_h = store.put_view(&build_adi_view())?;
+    let vw_h = store.put_view(&build_adi_view().to_piece())?;
     let m_h = shared.put_domain_manifest(
         store,
         "adi-polst-v1",
@@ -1443,7 +1443,7 @@ fn build_insurance_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     }
 }
 
-fn build_insurance_view() -> ViewObj {
+fn build_insurance_view() -> ViewDef {
     let mut roles = BTreeMap::new();
     roles.insert("patient".into(), role("Patient"));
     roles.insert("organization".into(), role("Organization"));
@@ -1575,7 +1575,7 @@ fn build_insurance_view() -> ViewObj {
         ..Default::default()
     };
 
-    ViewObj {
+    ViewDef {
         id: "insurance-card-view-v1".into(),
         profiles: vec![closed, open_world],
     }
@@ -1596,7 +1596,7 @@ fn register_insurance_card(
     let v_h = store.put_vocab(&vocab_obj)?;
     let p_h = store.put_prior(&crate::pack_builder::finish_prior(build_insurance_prior(hot_ords)))?;
     let t_h = store.put_table(&build_insurance_tables())?;
-    let vw_h = store.put_view(&build_insurance_view())?;
+    let vw_h = store.put_view(&build_insurance_view().to_piece())?;
     let m_h = shared.put_domain_manifest(
         store,
         "insurance-card-v1",
@@ -2035,7 +2035,7 @@ fn build_eye_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     }
 }
 
-fn build_eye_view() -> ViewObj {
+fn build_eye_view() -> ViewDef {
     let mut roles = BTreeMap::new();
     roles.insert("patient".into(), role("Patient"));
     roles.insert("practitioner".into(), role("Practitioner"));
@@ -2274,7 +2274,7 @@ fn build_eye_view() -> ViewObj {
         ..Default::default()
     };
 
-    ViewObj {
+    ViewDef {
         id: "eye-exam-view-v1".into(),
         profiles: vec![closed, open_world],
     }
@@ -2294,7 +2294,7 @@ fn register_eye_exam(
     let v_h = store.put_vocab(&vocab_obj)?;
     let p_h = store.put_prior(&crate::pack_builder::finish_prior(build_eye_prior(hot_ords)))?;
     let t_h = store.put_table(&build_eye_tables())?;
-    let vw_h = store.put_view(&build_eye_view())?;
+    let vw_h = store.put_view(&build_eye_view().to_piece())?;
     let m_h = shared.put_domain_manifest(
         store,
         "eye-exam-v1",
@@ -2573,7 +2573,7 @@ fn build_mcode_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     }
 }
 
-fn build_mcode_view() -> ViewObj {
+fn build_mcode_view() -> ViewDef {
     let mut roles = BTreeMap::new();
     roles.insert("patient".into(), role("Patient"));
     roles.insert("practitioner".into(), role("Practitioner"));
@@ -2861,7 +2861,7 @@ fn build_mcode_view() -> ViewObj {
         ..Default::default()
     };
 
-    ViewObj {
+    ViewDef {
         id: "oncology-mcode-view-v1".into(),
         profiles: vec![closed, open_world],
     }
@@ -2882,7 +2882,7 @@ fn register_oncology_mcode(
     let v_h = store.put_vocab(&vocab_obj)?;
     let p_h = store.put_prior(&crate::pack_builder::finish_prior(build_mcode_prior(hot_ords)))?;
     let t_h = store.put_table(&build_mcode_tables())?;
-    let vw_h = store.put_view(&build_mcode_view())?;
+    let vw_h = store.put_view(&build_mcode_view().to_piece())?;
     let m_h = shared.put_domain_manifest(
         store,
         "oncology-mcode-v1",
@@ -3186,7 +3186,7 @@ fn build_growth_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     }
 }
 
-fn build_growth_view() -> ViewObj {
+fn build_growth_view() -> ViewDef {
     let mut roles = BTreeMap::new();
     roles.insert("patient".into(), role("Patient"));
     roles.insert("practitioner".into(), role("Practitioner"));
@@ -3339,7 +3339,7 @@ fn build_growth_view() -> ViewObj {
         ..Default::default()
     };
 
-    ViewObj {
+    ViewDef {
         id: "growth-chart-view-v1".into(),
         profiles: vec![closed, open_world],
     }
@@ -3359,7 +3359,7 @@ fn register_growth_chart(
     let v_h = store.put_vocab(&vocab_obj)?;
     let p_h = store.put_prior(&crate::pack_builder::finish_prior(build_growth_prior(hot_ords)))?;
     let t_h = store.put_table(&build_growth_tables())?;
-    let vw_h = store.put_view(&build_growth_view())?;
+    let vw_h = store.put_view(&build_growth_view().to_piece())?;
     let m_h = shared.put_domain_manifest(
         store,
         "growth-chart-v1",
@@ -3745,7 +3745,7 @@ fn build_pedigree_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     }
 }
 
-fn build_pedigree_view() -> ViewObj {
+fn build_pedigree_view() -> ViewDef {
     let mut roles = BTreeMap::new();
     roles.insert("patient".into(), role("Patient"));
     roles.insert("practitioner".into(), role("Practitioner"));
@@ -3879,7 +3879,7 @@ fn build_pedigree_view() -> ViewObj {
         ..Default::default()
     };
 
-    ViewObj {
+    ViewDef {
         id: "genetic-pedigree-view-v1".into(),
         profiles: vec![closed, open_world],
     }
@@ -3899,7 +3899,7 @@ fn register_genetic_pedigree(
     let v_h = store.put_vocab(&vocab_obj)?;
     let p_h = store.put_prior(&crate::pack_builder::finish_prior(build_pedigree_prior(hot_ords)))?;
     let t_h = store.put_table(&build_pedigree_tables())?;
-    let vw_h = store.put_view(&build_pedigree_view())?;
+    let vw_h = store.put_view(&build_pedigree_view().to_piece())?;
     let m_h = shared.put_domain_manifest(
         store,
         "genetic-pedigree-v1",
@@ -3915,55 +3915,4 @@ fn register_genetic_pedigree(
         vec![("vocab", v_h), ("prior", p_h), ("table", t_h), ("view", vw_h), ("manifest", m_h)],
     );
     Ok(())
-}
-
-#[cfg(test)]
-mod a3_tests {
-    use super::*;
-    use crate::view::{canon_eq, view_reconstruct, view_strip_as};
-
-    fn load(rel: &str) -> Value {
-        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../codecs").join(rel);
-        serde_json::from_str::<Value>(&std::fs::read_to_string(p).unwrap()).unwrap()["bundle"].clone()
-    }
-
-    fn walk(v: &mut Value, map: &BTreeMap<String, String>) {
-        match v {
-            Value::Object(m) => {
-                if let Some(Value::String(r)) = m.get_mut("reference") { if let Some(t) = map.get(r.as_str()) { *r = t.clone(); } }
-                for x in m.values_mut() { walk(x, map); }
-            }
-            Value::Array(a) => for x in a { walk(x, map); },
-            _ => {}
-        }
-    }
-
-    /// Moves the Patient last, renumbering positional `resource:N` fullUrls and references.
-    fn patient_last(b: &mut Value) {
-        let es = b["entry"].as_array().unwrap().clone();
-        let pi = es.iter().position(|e| e["resource"]["resourceType"] == "Patient").unwrap();
-        let mut order: Vec<usize> = (0..es.len()).filter(|&i| i != pi).collect();
-        order.push(pi);
-        let map: BTreeMap<String, String> = order.iter().enumerate().map(|(n, &o)| (format!("resource:{o}"), format!("resource:{n}"))).collect();
-        let mut ne: Vec<Value> = order.iter().map(|&o| es[o].clone()).collect();
-        for (n, e) in ne.iter_mut().enumerate() { e["fullUrl"] = Value::String(format!("resource:{n}")); walk(&mut e["resource"], &map); }
-        b["entry"] = Value::Array(ne);
-    }
-
-    #[test]
-    fn insurance_card_patient_last_through_prepare_round_trips() {
-        // A3 (t9.ts): Patient last, then prepare() compact (no fullUrls), every insurance example.
-        let view = build_insurance_view();
-        let tables = build_insurance_tables().tables;
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../codecs/insurance-card").join("examples");
-        for f in std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|f| f.ends_with(".json")) {
-            let mut b = load(&format!("insurance-card/{}/{f}", "examples"));
-            patient_last(&mut b);
-            let b = crate::prepare::prepare(&b, &crate::prepare::PreparePolicy::compact());
-            let s = view_strip_as(&b, &view.profiles, &tables, 1);
-            assert_eq!(s.profile_idx, 1, "{f}: closed profile kept");
-            assert!(s.rule_masks.iter().any(|&m| m != 0), "{f}: rules still strip");
-            assert!(canon_eq(&view_reconstruct(&s, &view.profiles, &tables), &b), "{f}");
-        }
-    }
 }

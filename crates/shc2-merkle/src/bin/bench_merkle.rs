@@ -1063,7 +1063,7 @@ fn emit_golden_vectors(
         }],
     };
     let h_table = mstore.put_table(&mini_table).unwrap();
-    let h_view = mstore.put_view(&ViewObj { id: "conformance-mini-view".into(), profiles: Vec::new() }).unwrap();
+    let h_view = mstore.put_view(&ViewObj { id: "conformance-mini-view".into(), ..Default::default() }).unwrap();
 
     // Flat self-contained runtime manifests (no `inherits`)
     let h_base_m = mstore.put_manifest(&ManifestObj {

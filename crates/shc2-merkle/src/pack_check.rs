@@ -6,7 +6,8 @@
 use crate::merkle::{ResolvedManifest, SeriesRef};
 use crate::path::Path;
 use crate::schema::CompiledSchema;
-use crate::view::{ResourceRule, Selector, ViewProfile};
+use crate::view::{RoleDef, Selector, ViewObj};
+use std::collections::BTreeMap;
 use serde_json::Value;
 
 /// The schema element `e` of type `t` (by element name; for a choice element, the stem).
@@ -29,16 +30,16 @@ fn known_code_key(r: &ResolvedManifest, k: &str) -> bool {
 
 /// Walks a default spec / template value: checks operator arguments and rejects positional
 /// references (`resource:{i}` literals: an entry's identity is never a fixed position).
-fn check_value(errs: &mut Vec<String>, what: &str, v: &Value, prof: &ViewProfile, r: &ResolvedManifest) {
+fn check_value(errs: &mut Vec<String>, what: &str, v: &Value, roles: &BTreeMap<String, RoleDef>, r: &ResolvedManifest) {
     match v {
         Value::String(s) => {
             if s.starts_with("resource:") { errs.push(format!("{what}: positional reference {s:?}; use a role (`$ref`)")); }
         }
-        Value::Array(a) => for x in a { check_value(errs, what, x, prof, r); },
+        Value::Array(a) => for x in a { check_value(errs, what, x, roles, r); },
         Value::Object(m) => {
             if m.len() == 1 {
                 let (k, a) = m.iter().next().expect("one member");
-                let role = |errs: &mut Vec<String>, n: &str| if !prof.roles.contains_key(n) { errs.push(format!("{what}: unknown role {n:?}")); };
+                let role = |errs: &mut Vec<String>, n: &str| if !roles.contains_key(n) { errs.push(format!("{what}: unknown role {n:?}")); };
                 match k.as_str() {
                     "$ref" => { if let Some(n) = a.as_str() { role(errs, n); } return; }
                     "$copyFromRole" => {
@@ -55,7 +56,7 @@ fn check_value(errs: &mut Vec<String>, what: &str, v: &Value, prof: &ViewProfile
                     _ => {}
                 }
             }
-            for x in m.values() { check_value(errs, what, x, prof, r); }
+            for x in m.values() { check_value(errs, what, x, roles, r); }
         }
         _ => {}
     }
@@ -68,33 +69,37 @@ fn check_selector(errs: &mut Vec<String>, what: &str, s: &Selector, r: &Resolved
     for p in s.when.keys() { check_path(errs, what, p); }
 }
 
-fn check_rule(errs: &mut Vec<String>, what: &str, rule: &ResourceRule, prof: &ViewProfile, r: &ResolvedManifest) {
-    check_selector(errs, what, &rule.selector, r);
-    if let Some(Value::Object(_)) = rule.defaults.get("meta") {
-        errs.push(format!("{what}: whole-`meta` default; predict `meta` member-wise (`defaultMetaProfile`, `sliceDefaults.meta`)"));
+/// Whether `member` (member names from the resource, `meta.profile`) names an element of the
+/// schema reachable from `rt`, so a prediction for it can ever be consulted.
+fn member_resolves(schema: &CompiledSchema, rt: &str, member: &str) -> bool {
+    let mut t = rt.to_owned();
+    let steps: Vec<&str> = member.split('.').collect();
+    for (k, st) in steps.iter().enumerate() {
+        let Some(&ti) = schema.type_by_name.get(&t) else { return false; };
+        let found = schema.obj.types[ti].elements.iter().find_map(|e| {
+            (0..e.types.len().max(1)).find(|&j| crate::dremel::elem_jname(e, j) == *st).map(|j| (e, j))
+        });
+        let Some((e, j)) = found else { return false; };
+        if k + 1 == steps.len() { return true; }
+        let Some(tn) = e.types.get(j) else { return false; };
+        // A BackboneElement's type name is `{Parent}.{element}` in the schema.
+        t = if schema.type_by_name.contains_key(tn.as_str()) && tn != "BackboneElement" { tn.clone() } else { format!("{t}.{}", e.name) };
     }
-    for v in rule.defaults.values() { check_value(errs, what, v, prof, r); }
-    for map in [&rule.slice_defaults, &rule.nested_defaults] {
-        for (p, v) in map {
-            check_path(errs, what, p);
-            if !v.is_object() { errs.push(format!("{what}: target path {p:?} declares no slots (value is not an object)")); }
-            check_value(errs, what, v, prof, r);
-        }
-    }
+    false
 }
 
-fn check_profile(errs: &mut Vec<String>, id: &str, prof: &ViewProfile, r: &ResolvedManifest) {
-    let what = |s: &str| format!("{id}/{}: {s}", prof.id);
-    for (n, role) in &prof.roles {
+fn check_view(errs: &mut Vec<String>, id: &str, view: &ViewObj, r: &ResolvedManifest) {
+    let what = |s: &str| format!("{id}/{}: {s}", view.id);
+    for (n, role) in &view.roles {
         if !r.schema.resource_idx.contains_key(&role.resource_type) { errs.push(format!("{}: role {n:?} names unknown resourceType", what("roles"))); }
     }
-    if let Some(es) = &prof.entry_sort {
+    if let Some(es) = &view.entry_sort {
         for p in &es.date_paths { check_path(errs, &what("entrySort"), p); }
         for t in es.rank_table.iter().chain(&es.code_tie_table) {
             if !r.tables.contains_key(t) { errs.push(format!("{}: unknown table {t:?}", what("entrySort"))); }
         }
     }
-    for it in &prof.indexed_tables {
+    for it in &view.indexed_tables {
         let w = what(&format!("indexedTables/{}", it.id));
         if !r.tables.contains_key(&it.table) { errs.push(format!("{w}: unknown table {:?}", it.table)); }
         for sf in &it.shared_fields { check_path(errs, &w, &sf.path); }
@@ -105,30 +110,30 @@ fn check_profile(errs: &mut Vec<String>, id: &str, prof: &ViewProfile, r: &Resol
                 if let Some(p) = &c.path { check_path(errs, &w, p); }
                 if let Some(t) = &c.table { if !r.tables.contains_key(t) { errs.push(format!("{w}: column {} unknown table {t:?}", c.name)); } }
             }
-            check_value(errs, &w, &l.template, prof, r);
+            check_value(errs, &w, &l.template, &view.roles, r);
         }
     }
-    for cv in &prof.companion_views {
+    for cv in &view.companion_views {
         let w = what(&format!("companionViews/{}", cv.id));
         check_selector(errs, &w, &cv.source_selector, r);
         check_selector(errs, &w, &cv.target_selector, r);
         check_path(errs, &w, &cv.join_path);
         check_path(errs, &w, &cv.key_path);
         if !r.tables.contains_key(&cv.table) { errs.push(format!("{w}: unknown table {:?}", cv.table)); }
-        check_value(errs, &w, &cv.template, prof, r);
+        check_value(errs, &w, &cv.template, &view.roles, r);
     }
-    if let Some(n) = prof.section_templates.get("role").and_then(Value::as_str) {
-        if !prof.roles.contains_key(n) { errs.push(format!("{}: unknown role {n:?}", what("sectionTemplates"))); }
+    if let Some(n) = view.section_templates.get("role").and_then(Value::as_str) {
+        if !view.roles.contains_key(n) { errs.push(format!("{}: unknown role {n:?}", what("sectionTemplates"))); }
     }
-    for (k, v) in &prof.bundle_defaults {
-        if k == "timestampCopyFrom" {
-            if let Some(n) = v.get("role").and_then(Value::as_str) { if !prof.roles.contains_key(n) { errs.push(format!("{}: unknown role {n:?}", what("bundleDefaults"))); } }
-            if let Some(p) = v.get("path").and_then(Value::as_str) { check_path(errs, &what("bundleDefaults"), p); }
-        } else if k != "metaProfile" {
-            check_value(errs, &what("bundleDefaults"), v, prof, r);
-        }
+    for (i, p) in view.predictions.iter().enumerate() {
+        let w = what(&format!("predictions[{i}] {}.{}", p.resource_type, p.member));
+        if !r.schema.resource_idx.contains_key(&p.resource_type) { errs.push(format!("{w}: unknown resourceType")); continue; }
+        if p.member.is_empty() || p.member.contains(['[', ']', '@', '=']) { errs.push(format!("{w}: a prediction's member is a path of member names")); continue; }
+        if p.member == "meta" { errs.push(format!("{w}: whole-`meta` prediction; predict `meta` member-wise")); }
+        if !member_resolves(&r.schema, &p.resource_type, &p.member) { errs.push(format!("{w}: no schema element; the prediction could never be consulted")); }
+        if !crate::predict::spec_supported(&p.value) { errs.push(format!("{w}: an operator the coder cannot compute while coding")); }
+        check_value(errs, &w, &p.value, &view.roles, r);
     }
-    for (i, rule) in prof.resource_rules.iter().enumerate() { check_rule(errs, &what(&format!("resourceRules[{i}]")), rule, prof, r); }
 }
 
 /// Checks one resolved manifest; returns every problem found.
@@ -166,9 +171,6 @@ pub fn check_manifest(r: &ResolvedManifest) -> Vec<String> {
         if !r.tables.contains_key(&rule.table) { errs.push(format!("{id}: table rule {} names unknown table {:?}", rule.id, rule.table)); }
         if !r.schema.type_by_name.contains_key(&rule.target_type) { errs.push(format!("{id}: table rule {} targets unknown type {:?}", rule.id, rule.target_type)); }
     }
-    for prof in &r.view_profiles { check_profile(&mut errs, id, prof, r); }
-    if !r.view_profiles.is_empty() && !r.view_profiles.iter().any(|p| p.match_rule.always) {
-        errs.push(format!("{id}: no structural open-world view profile (`match.always`)"));
-    }
+    if let Some(v) = &r.view { check_view(&mut errs, id, v, r); }
     errs
 }

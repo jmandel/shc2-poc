@@ -6,7 +6,7 @@ use crate::cbor::{cbor_to_json, decode_canonical, decode_cbor, CborVal};
 use crate::cbor::{encode_canonical, json_to_cbor, to_cbor_bytes};
 use crate::schema::{CompiledSchema, SchemaObj};
 use crate::text_ppm::StaticTextModel;
-use crate::view::{ViewObj, ViewProfile};
+use crate::view::ViewObj;
 #[cfg(feature = "encode")]
 use crate::vocab::encode_ordinal_list;
 use crate::vocab::{decode_ordinal_list, CompiledVocab, VocabObj};
@@ -208,7 +208,8 @@ pub struct ResolvedManifest {
     pub prior: PriorObj,
     pub tables: BTreeMap<String, BTreeMap<String, Value>>,
     pub table_rules: Vec<TableRule>,
-    pub view_profiles: Vec<ViewProfile>,
+    /// The merged view pieces (`None`: the manifest has none).
+    pub view: Option<ViewObj>,
     pub text_model: Option<std::sync::Arc<StaticTextModel>>,
 }
 
@@ -370,15 +371,13 @@ impl MerkleStore {
             for r in t.table_rules { if !rmap.contains_key(&r.id) { rord.push(r.id.clone()); } rmap.insert(r.id.clone(), r); }
         }
         let table_rules = rord.into_iter().filter_map(|id| rmap.remove(&id)).collect();
-        let (mut pmap, mut pord) = (BTreeMap::<String, ViewProfile>::new(), Vec::new());
+        let mut view: Option<ViewObj> = None;
         for h in &view_h {
-            for p in self.get_view(h)?.profiles {
-                if let Some(ex) = pmap.get_mut(&p.id) { ex.merge_from(p); } else { pord.push(p.id.clone()); pmap.insert(p.id.clone(), p); }
-            }
+            let v = self.get_view(h)?;
+            match view.as_mut() { Some(ex) => ex.merge_from(v), None => view = Some(v) }
         }
-        let view_profiles = pord.into_iter().filter_map(|id| pmap.remove(&id)).collect();
         let text_model = match tm_h { Some(h) => Some(std::sync::Arc::new(self.get_text_model(&h)?)), None => None };
-        Ok(ResolvedManifest { root_hash, manifest_id: m.id, schema, vocab, prior, tables, table_rules, view_profiles, text_model })
+        Ok(ResolvedManifest { root_hash, manifest_id: m.id, schema, vocab, prior, tables, table_rules, view, text_model })
     }
 }
 

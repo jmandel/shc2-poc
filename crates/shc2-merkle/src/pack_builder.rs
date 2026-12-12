@@ -21,10 +21,10 @@ use crate::schema::{
     ELEM_FLAG_IS_BOILERPLATE, ELEM_FLAG_IS_CHOICE, TYPE_KIND_BACKBONE, TYPE_KIND_COMPLEX,
     TYPE_KIND_RESOURCE,
 };
-use crate::view::{
+use crate::view::{Prediction, ViewObj, 
     CompanionViewDef, EntrySortDef, IndexedLayerDef, IndexedTableDef,
     KeyExtractDef, MatchRule, ResourceRule, RoleDef, Selector, SharedFieldDef, TableColDef,
-    ViewObj, ViewProfile,
+    ViewDef, ViewProfile,
 };
 use crate::vocab::{read_uvarint, CompiledVocab, VocabConcept, VocabObj, VocabSystem};
 use crate::{Error, Result};
@@ -1310,7 +1310,7 @@ pub fn when_eq(pairs: &[(&str, Value)]) -> BTreeMap<String, Value> {
     pairs.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect()
 }
 
-fn build_ips_view() -> ViewObj {
+fn build_ips_view() -> ViewDef {
     let comp_type = json!({
         "coding": [{ "system": SYS_LOINC, "code": "60591-5", "display": "Patient summary Document" }]
     });
@@ -1465,7 +1465,7 @@ fn build_ips_view() -> ViewObj {
         ..Default::default()
     };
 
-    ViewObj {
+    ViewDef {
         id: "ips-view-v1".into(),
         profiles: vec![shc2_ips_closed, open_world_ips],
     }
@@ -1570,7 +1570,7 @@ fn build_eu_nordic_tables() -> TableObj {
     }
 }
 
-fn build_eu_nordic_view() -> ViewObj {
+fn build_eu_nordic_view() -> ViewDef {
     let comp_type = json!({
         "coding": [{ "system": SYS_LOINC, "code": "60591-5", "display": "Patient summary Document" }]
     });
@@ -1579,7 +1579,7 @@ fn build_eu_nordic_view() -> ViewObj {
     bundle_defaults.insert("metaProfile".into(), json!(format!("{EU_EPS_PROF}bundle-eu-eps")));
     bundle_defaults.insert("timestampCopyFrom".into(), json!({ "role": "composition", "path": "date" }));
 
-    ViewObj {
+    ViewDef {
         id: "eu-nordic-ips-overlay-view-v1".into(),
         profiles: vec![ViewProfile {
             id: "eu-eps-nordic-v1".into(),
@@ -2055,9 +2055,6 @@ fn build_dental_view() -> ViewObj {
     roles.insert("patient".into(), RoleDef { resource_type: "Patient".into() });
     roles.insert("practitioner".into(), RoleDef { resource_type: "Practitioner".into() });
 
-    let mut bundle_defaults = BTreeMap::new();
-    bundle_defaults.insert("type".into(), json!("collection"));
-    bundle_defaults.insert("metaProfile".into(), json!(PROF_DENTAL_BUNDLE));
 
     let mut perio_comps: Vec<Value> = Vec::with_capacity(20);
     for s in 0..6 {
@@ -2341,30 +2338,22 @@ fn build_dental_view() -> ViewObj {
         ],
     };
 
-    let closed = ViewProfile {
-            id: "shc2-dental-chart-closed-v1".into(),
-            match_rule: MatchRule {
-                bundle_profile: Some(PROF_DENTAL_BUNDLE.into()),
-                ..Default::default()
-            },
-            roles,
-            bundle_defaults,
-            indexed_tables: vec![indexed_table],
-            resource_rules: vec![
-                rt_rule("Patient", BTreeMap::new(), Some(PROF_DENTAL_PATIENT.into()), vec![("id", json!({ "$entryIndexStr": true }))]),
-                rt_rule("Practitioner", BTreeMap::new(), Some(PROF_DENTAL_PRAC.into()), vec![("id", json!({ "$entryIndexStr": true }))]),
-                rt_rule("Observation", when_eq(&[("code", json!("perio-summary"))]), Some(PROF_DENTAL_SUMMARY.into()), vec![
-                    ("id", json!("perio-summary")),
-                    ("status", json!("final")),
-                    ("category", dental_exam_category()),
-                    ("subject", json!({ "$ref": "patient" })),
-                    ("performer", json!([{ "$ref": "practitioner" }])),
-                ]),
-            ],
-            ..Default::default()
-    };
-    let open = open_world_profile(&closed, "dental-chart-open-v1");
-    ViewObj { id: "dental-chart-view-v1".into(), profiles: vec![closed, open] }
+    let p = Prediction::new;
+    let predictions = vec![
+        p("Bundle", "type", json!("collection")),
+        p("Bundle", "meta.profile", json!([PROF_DENTAL_BUNDLE])),
+        p("Patient", "id", json!({ "$entryIndexStr": true })),
+        p("Patient", "meta.profile", json!([PROF_DENTAL_PATIENT])),
+        p("Practitioner", "id", json!({ "$entryIndexStr": true })),
+        p("Practitioner", "meta.profile", json!([PROF_DENTAL_PRAC])),
+        p("Observation", "id", json!("perio-summary")),
+        p("Observation", "meta.profile", json!([PROF_DENTAL_SUMMARY])),
+        p("Observation", "status", json!("final")),
+        p("Observation", "category", dental_exam_category()),
+        p("Observation", "subject", json!({ "$ref": "patient" })),
+        p("Observation", "performer", json!([{ "$ref": "practitioner" }])),
+    ];
+    ViewObj { id: "dental-chart-view-v1".into(), roles, predictions, indexed_tables: vec![indexed_table], ..Default::default() }
 }
 
 // ---------------------------------------------------------------------------
@@ -2830,16 +2819,26 @@ fn build_cycle_view() -> ViewObj {
         rt_buckets.insert(rt.to_owned(), b);
     }
 
-    let mut bundle_defaults = BTreeMap::new();
-    bundle_defaults.insert("type".into(), json!("collection"));
 
+    let p = Prediction::new;
+    let predictions = vec![
+        p("Bundle", "type", json!("collection")),
+        p("Condition", "subject", json!({ "$ref": "patient" })),
+        p("Condition", "asserter", json!({ "$ref": "patient" })),
+        p("Procedure", "status", json!("completed")),
+        p("Procedure", "subject", json!({ "$ref": "patient" })),
+        p("MedicationStatement", "status", json!("completed")),
+        p("MedicationStatement", "subject", json!({ "$ref": "patient" })),
+        p("Observation", "status", json!("final")),
+        p("Observation", "subject", json!({ "$ref": "patient" })),
+        p("Observation", "device", json!({ "$ref": "device" })),
+        p("Observation", "category", json!({ "$tableLookup": { "table": "obs_default_category", "keyPath": "code.coding.code" } })),
+    ];
     ViewObj {
         id: "cycle-log-view-v1".into(),
-        profiles: vec![ViewProfile {
-            id: "cycle-log-r4-v1".into(),
-            match_rule: MatchRule { always: true, ..Default::default() },
-            roles,
-            entry_sort: Some(EntrySortDef {
+        roles,
+        predictions,
+        entry_sort: Some(EntrySortDef {
                 enabled: true,
                 rt_buckets,
                 date_paths: s_vec(&["effectiveDateTime", "effectivePeriod.start", "performedDateTime"]),
@@ -2868,6 +2867,7 @@ fn build_cycle_view() -> ViewObj {
                 table: "flow_to_bleeding_map".into(),
                 template: json!({
                     "resourceType": "Observation",
+                    "status": "final",
                     "code": { "coding": [{ "system": CS_CYCLE, "code": "menstrual-bleeding", "display": "Menstrual bleeding" }] },
                     "subject": { "$copySource": "subject" },
                     "effectiveDateTime": { "$copySource": "effectiveDateTime" },
@@ -2875,29 +2875,7 @@ fn build_cycle_view() -> ViewObj {
                     "device": { "$copySource": "device" }
                 }),
             }],
-            bundle_defaults,
-            resource_rules: vec![
-                rt_rule("Condition", BTreeMap::new(), None, vec![
-                    ("subject", json!({ "$ref": "patient" })),
-                    ("asserter", json!({ "$ref": "patient" })),
-                ]),
-                rt_rule("Procedure", BTreeMap::new(), None, vec![
-                    ("status", json!("completed")),
-                    ("subject", json!({ "$ref": "patient" })),
-                ]),
-                rt_rule("MedicationStatement", BTreeMap::new(), None, vec![
-                    ("status", json!("completed")),
-                    ("subject", json!({ "$ref": "patient" })),
-                ]),
-                rt_rule("Observation", BTreeMap::new(), None, vec![
-                    ("status", json!("final")),
-                    ("subject", json!({ "$ref": "patient" })),
-                    ("device", json!({ "$ref": "device" })),
-                    ("category", json!({ "$tableLookup": { "table": "obs_default_category", "keyPath": "code.coding.code" } })),
-                ]),
-            ],
-            ..Default::default()
-        }],
+        ..Default::default()
     }
 }
 
@@ -2999,7 +2977,7 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
     let ips_hot_ords = build_ips_hot_ordinals(&tho_vocab_obj, &ips_vocab_objs, &schema_obj.url_prefixes)?;
     let ips_prior = store.put_prior(&crate::pack_builder::finish_prior(build_ips_prior(ips_hot_ords)))?;
     let ips_table = store.put_table(&build_ips_tables())?;
-    let ips_view = store.put_view(&build_ips_view())?;
+    let ips_view = store.put_view(&build_ips_view().to_piece())?;
     let ips_manifest = store.put_manifest(&ManifestObj {
         id: "ips-full-v1".into(),
         schema: Some(schema_hex.clone()),
@@ -3026,7 +3004,7 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
     let eu_vocab = store.put_vocab(&build_eu_nordic_vocab())?;
     let eu_prior = store.put_prior(&crate::pack_builder::finish_prior(build_eu_nordic_prior()))?;
     let eu_table = store.put_table(&build_eu_nordic_tables())?;
-    let eu_view = store.put_view(&build_eu_nordic_view())?;
+    let eu_view = store.put_view(&build_eu_nordic_view().to_piece())?;
     let mut eu_vocab_hashes = ips_vocab_hashes;
     eu_vocab_hashes.push(hex_encode(&eu_vocab));
     let eu_manifest = store.put_manifest(&ManifestObj {

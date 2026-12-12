@@ -583,48 +583,52 @@ fn pack_samples_with_element_ids_round_trip() {
 }
 
 /// Explains one card-content file (`SHC2_EXPLAIN_FILE`, Pack `SHC2_EXPLAIN_PACK`): the card size
-/// under every profile with and without rule stripping, and the strip data of the smallest.
+/// and split with and without the view, the exact round trip, and (with `SHC2_EXPLAIN_DOC`) the
+/// view's strip data.
 #[test]
 fn explain_card_file() {
     let (Ok(p), Ok(pack)) = (std::env::var("SHC2_EXPLAIN_FILE"), std::env::var("SHC2_EXPLAIN_PACK")) else { return };
     let Some((mut eng, manifests)) = load_packs() else { return };
     let mh = manifests.iter().find(|(k, _)| *k == pack).map(|x| x.1).expect("pack");
     let doc = parse_json_exact(&std::fs::read_to_string(p).unwrap()).unwrap();
+    for (name, cfg) in [("full", AblationConfig::a4_full()), ("no view", AblationConfig { use_view: false, ..AblationConfig::a4_full() })] {
+        let r = eng.encode_card_once_with(&doc, Some(mh), &cfg).map(|c| (c.0.len(), c.1.arith_bytes, c.1.text_bytes, c.1.raw_bytes));
+        eprintln!("{name}: {r:?}");
+        if let Some(problem) = check_case(&mut eng, &to_json_exact(&doc), Some(mh), &cfg) { eprintln!("{name}: {problem}"); }
+    }
+    if std::env::var("SHC2_EXPLAIN_DOC").is_ok() {
+        let cached = eng.resolve_cached(Some(mh)).unwrap();
+        let inner = doc.get("bundle").unwrap_or(&doc);
+        if let Some(v) = cached.resolved.view.as_ref() {
+            let s = crate::view::view_strip(inner, v, &cached.resolved.tables);
+            eprintln!("{}", serde_json::to_string_pretty(&s).unwrap());
+        }
+    }
+}
+
+/// Sizes of the sample records in `SHC2_SAMPLES` (a JSON list of `{pack, name, text}`), for the
+/// Packs in `SHC2_SAMPLE_PACKS` (comma-separated; default all): card bytes, encode time and the
+/// exact round trip (with identical Pass-1 views).
+#[test]
+fn explain_samples() {
+    let Ok(p) = std::env::var("SHC2_SAMPLES") else { return };
+    let Some((mut eng, manifests)) = load_packs() else { return };
+    let only: Option<Vec<String>> = std::env::var("SHC2_SAMPLE_PACKS").ok().map(|s| s.split(',').map(str::to_owned).collect());
+    let samples: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
     let cfg = AblationConfig::a4_full();
-    let n = eng.resolve_cached(Some(mh)).unwrap().resolved.view_profiles.len();
-    let mut best = (usize::MAX, 0, 2u8);
-    for pnum in 0..=n {
-        for rules in [2u8, 1, 0] {
-            let r = eng.encode_card_once_with(&doc, Some(mh), &cfg, pnum, rules).map(|c| (c.0.len(), c.1.arith_bytes, c.1.text_bytes, c.1.raw_bytes));
-            eprintln!("profile {pnum} rules {rules}: {r:?}");
-            if let Ok(l) = r { if l.0 < best.0 { best = (l.0, pnum, rules); } }
-        }
+    let mut total = 0usize;
+    for s in &samples {
+        let pack = s["pack"].as_str().unwrap();
+        if only.as_ref().is_some_and(|o| !o.iter().any(|x| x == pack)) { continue; }
+        let Some(mh) = manifests.iter().find(|(k, _)| k == pack).map(|x| x.1) else { continue };
+        let text = s["text"].as_str().unwrap();
+        let doc = parse_json_exact(text).unwrap();
+        let t0 = std::time::Instant::now();
+        let n = eng.encode_card_once_with(&doc, Some(mh), &cfg).map(|c| c.0.len()).unwrap_or(0);
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        let ok = check_case(&mut eng, text, Some(mh), &cfg).map_or("ok".to_owned(), |e| e.chars().take(200).collect());
+        total += n;
+        eprintln!("SAMPLE\t{pack}\t{}\t{n}\t{ms:.1}\t{ok}", s["name"].as_str().unwrap_or(""));
     }
-    if let Ok(f) = std::env::var("SHC2_EXPLAIN_P") { best.1 = f.parse().unwrap(); }
-    // The exact round trip of every candidate.
-    let want = to_json_exact(&doc);
-    for pnum in 0..=n {
-        for rules in [2u8, 1, 0] {
-            let Ok((card, _)) = eng.encode_card_once_with(&doc, Some(mh), &cfg, pnum, rules) else { continue };
-            let got = eng.decode_card(&card).map(|d| to_json_exact(&d)).unwrap_or_default();
-            if got != want {
-                if let Ok((ev, ed, dv, _)) = eng.encode_decode_views_as(&doc, Some(mh), &cfg, Some((pnum, rules))) {
-                    let (a, b) = (to_json_exact(&ev), to_json_exact(&dv));
-                    let j = a.bytes().zip(b.bytes()).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));
-                    let e = to_json_exact(&ed); let k = e.bytes().zip(want.bytes()).position(|(x, y)| x != y).unwrap_or(0);
-                    eprintln!("ENCDOC diff at {k}: want …{} enc …{}", want.get(k.saturating_sub(150)..(k + 60).min(want.len())).unwrap_or(""), e.get(k.saturating_sub(150)..(k + 60).min(e.len())).unwrap_or(""));
-                    eprintln!("DECODED rule_patches {} masks {} prof {}", dv["strip"]["rule_patches"], dv["strip"]["rule_masks"], dv["strip"]["profile_idx"]);
-                    eprintln!("VIEWS equal={} enc_doc_ok={} first diff at {j}: enc …{} dec …{}", a == b, to_json_exact(&ed) == want, a.get(j.saturating_sub(80)..(j + 80).min(a.len())).unwrap_or(""), b.get(j.saturating_sub(80)..(j + 80).min(b.len())).unwrap_or(""));
-                }
-                let i = got.bytes().zip(want.bytes()).position(|(a, b)| a != b).unwrap_or(got.len().min(want.len()));
-                let lo = i.saturating_sub(100);
-                eprintln!("MISMATCH profile {pnum} rules {rules} at {i}:\n  want …{}\n  got  …{}", want.get(lo..(i + 100).min(want.len())).unwrap_or(""), got.get(lo..(i + 100).min(got.len())).unwrap_or(""));
-            }
-        }
-    }
-    let cached = eng.resolve_cached(Some(mh)).unwrap();
-    let inner = doc.get("bundle").unwrap_or(&doc);
-    let mut s = crate::view::view_strip_opts(inner, &cached.resolved.view_profiles, &cached.resolved.tables, best.1, best.2);
-    if std::env::var("SHC2_EXPLAIN_DOC").is_err() { s.stripped_doc = Value::Null; }
-    eprintln!("best {best:?}\n{}", serde_json::to_string_pretty(&s).unwrap());
+    eprintln!("TOTAL\t{total}");
 }

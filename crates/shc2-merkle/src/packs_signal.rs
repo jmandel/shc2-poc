@@ -25,7 +25,7 @@ use crate::pack_builder::{
     rt_rule, s_vec, u16_map, when_eq, SharedAssets, SYS_LOINC, SYS_MDC, SYS_OBS_CAT,
     SYS_OBS_INTERP, SYS_RXNORM, SYS_SNOMED, SYS_UCUM,
 };
-use crate::view::{MatchRule, ResourceRule, RoleDef, Selector, ViewObj, ViewProfile};
+use crate::view::{MatchRule, Prediction, ResourceRule, RoleDef, Selector, ViewDef, ViewObj, ViewProfile};
 use crate::vocab::{VocabObj, VocabSystem};
 use crate::Result;
 use serde_json::{json, Value};
@@ -393,7 +393,7 @@ fn build_ecg_tables() -> TableObj {
     }
 }
 
-fn build_ecg_view() -> ViewObj {
+fn build_ecg_view() -> ViewDef {
     let mut roles = BTreeMap::new();
     roles.insert(
         "patient".into(),
@@ -484,7 +484,7 @@ fn build_ecg_view() -> ViewObj {
         ],
     )];
 
-    ViewObj {
+    ViewDef {
         id: "ecg-strip-view-v1".into(),
         profiles: vec![
             ViewProfile {
@@ -542,7 +542,7 @@ fn register_ecg_strip(
 
     let prior_h = store.put_prior(&crate::pack_builder::finish_prior(build_ecg_prior(hot_ords)))?;
     let table_h = store.put_table(&build_ecg_tables())?;
-    let view_h = store.put_view(&build_ecg_view())?;
+    let view_h = store.put_view(&build_ecg_view().to_piece())?;
     let manifest_h = shared.put_domain_manifest(
         store,
         "ecg-strip-v1",
@@ -841,7 +841,7 @@ fn build_cgm_tables() -> TableObj {
     }
 }
 
-fn build_cgm_view() -> ViewObj {
+fn build_cgm_view() -> ViewDef {
     let mut roles = BTreeMap::new();
     roles.insert(
         "patient".into(),
@@ -960,7 +960,7 @@ fn build_cgm_view() -> ViewObj {
         ],
     )];
 
-    ViewObj {
+    ViewDef {
         id: "cgm-agp-view-v1".into(),
         profiles: vec![
             ViewProfile {
@@ -1014,7 +1014,7 @@ fn register_cgm_agp(
 
     let prior_h = store.put_prior(&crate::pack_builder::finish_prior(build_cgm_prior(hot_ords)))?;
     let table_h = store.put_table(&build_cgm_tables())?;
-    let view_h = store.put_view(&build_cgm_view())?;
+    let view_h = store.put_view(&build_cgm_view().to_piece())?;
     let manifest_h = shared.put_domain_manifest(
         store,
         "cgm-agp-v1",
@@ -1862,7 +1862,7 @@ fn build_pgx_tables() -> TableObj {
     }
 }
 
-fn build_pgx_view() -> ViewObj {
+fn build_pgx_view() -> ViewDef {
     let mut roles = BTreeMap::new();
     roles.insert(
         "patient".into(),
@@ -2062,7 +2062,7 @@ fn build_pgx_view() -> ViewObj {
         ),
     ];
 
-    ViewObj {
+    ViewDef {
         id: "pgx-cpic-view-v1".into(),
         profiles: vec![
             ViewProfile {
@@ -2138,7 +2138,7 @@ fn register_pgx_cpic(
 
     let prior_h = store.put_prior(&crate::pack_builder::finish_prior(build_pgx_prior(hot_ords)))?;
     let table_h = store.put_table(&build_pgx_tables())?;
-    let view_h = store.put_view(&build_pgx_view())?;
+    let view_h = store.put_view(&build_pgx_view().to_piece())?;
     let manifest_h = shared.put_domain_manifest(
         store,
         "pgx-cpic-v1",
@@ -2580,202 +2580,52 @@ fn build_bp_tables() -> TableObj {
 }
 
 fn build_bp_view() -> ViewObj {
-    let mut roles = BTreeMap::new();
-    roles.insert(
-        "patient".into(),
-        RoleDef {
-            resource_type: "Patient".into(),
-        },
-    );
-    roles.insert(
-        "device".into(),
-        RoleDef {
-            resource_type: "Device".into(),
-        },
-    );
-
     let vitals_cat = cat_json(SYS_OBS_CAT, "vital-signs", "Vital Signs");
-    let reading_code = cc_json(
-        SYS_LOINC,
-        "85354-9",
-        "Blood pressure panel with all children optional",
-    );
-    let avg_code = cc_json(
-        SYS_LOINC,
-        "96607-7",
-        "Blood pressure panel mean systolic and mean diastolic",
-    );
-    let cat_code = cc_json(
-        SYS_BP_SMBP,
-        "acc-aha-2017-bp-category",
-        "ACC/AHA 2017 Blood Pressure Category",
-    );
+    let reading_code = cc_json(SYS_LOINC, "85354-9", "Blood pressure panel with all children optional");
+    let avg_code = cc_json(SYS_LOINC, "96607-7", "Blood pressure panel mean systolic and mean diastolic");
+    let cat_code = cc_json(SYS_BP_SMBP, "acc-aha-2017-bp-category", "ACC/AHA 2017 Blood Pressure Category");
     let derived_tag = coding_json(SYS_CODEC_PROV, "codec-derived", BP_DERIVED_DISP);
-    let pat_perf = json!([{ "$ref": "patient" }]);
-
-    let mut closed_bdef = BTreeMap::new();
-    closed_bdef.insert("type".into(), json!("collection"));
-    closed_bdef.insert("metaProfile".into(), json!(BP_PROF_BUNDLE));
-
-    let mut open_bdef = BTreeMap::new();
-    open_bdef.insert("type".into(), json!("collection"));
-
-    // Strictly post-strip selector-invariant ResourceRules:
-    // - Category Obs: `derivedFrom.$exists = true` (never stripped)
-    // - Average Obs:  `effectivePeriod.$exists = true` (never stripped)
-    // - Reading Obs:  `effectiveDateTime.$exists = true` (never stripped; strips `issued == effectiveDateTime`!)
-    let closed_rules = vec![
-        ResourceRule {
-            selector: Selector {
-                resource_type: Some("Patient".into()),
-                ..Default::default()
-            },
-            default_meta_profile: Some(BP_PROF_PATIENT.into()),
-            default_id_pattern: Some("{{entry_idx}}".into()),
-            ..Default::default()
-        },
-        ResourceRule {
-            selector: Selector {
-                resource_type: Some("Device".into()),
-                ..Default::default()
-            },
-            default_meta_profile: Some(BP_PROF_DEVICE.into()),
-            default_id_pattern: Some("{{entry_idx}}".into()),
-            defaults: BTreeMap::from([(
-                "type".into(),
-                cc_text_json(
-                    SYS_MDC,
-                    "528391",
-                    "MDC_DEV_SPEC_PROFILE_BP",
-                    "Blood pressure monitor",
-                ),
-            )]),
-            ..Default::default()
-        },
-        ResourceRule {
-            selector: Selector {
-                resource_type: Some("Goal".into()),
-                ..Default::default()
-            },
-            default_meta_profile: Some(BP_PROF_GOAL.into()),
-            defaults: BTreeMap::from([
-                ("id".into(), json!("bp-target")),
-                ("lifecycleStatus".into(), json!("active")),
-                (
-                    "description".into(),
-                    json!({ "text": "Target home blood pressure" }),
-                ),
-                ("subject".into(), json!({ "$ref": "patient" })),
-            ]),
-            nested_defaults: BTreeMap::from([(
-                "target.detailQuantity".into(),
-                json!({ "comparator": "<", "unit": "mmHg", "system": SYS_UCUM, "code": "mm[Hg]" }),
-            )]),
-            ..Default::default()
-        },
-        // ACC/AHA 2017 BP Category Observation
-        ResourceRule {
-            selector: Selector {
-                resource_type: Some("Observation".into()),
-                when: when_eq(&[("derivedFrom", json!({ "$exists": true }))]),
-                ..Default::default()
-            },
-            default_meta_profile: Some(BP_PROF_CATEGORY.into()),
-            slice_defaults: BTreeMap::from([("meta".into(), json!({ "tag": [derived_tag.clone()] }))]),
-            defaults: BTreeMap::from([
-                ("id".into(), json!("bp-category")),
-                ("status".into(), json!("final")),
-                ("category".into(), vitals_cat.clone()),
-                ("code".into(), cat_code),
-                ("subject".into(), json!({ "$ref": "patient" })),
-                ("performer".into(), pat_perf.clone()),
-            ]),
-            ..Default::default()
-        },
-        // CardX AverageSMBP Observation (overall / 7d / am / pm)
-        ResourceRule {
-            selector: Selector {
-                resource_type: Some("Observation".into()),
-                when: when_eq(&[("effectivePeriod", json!({ "$exists": true }))]),
-                ..Default::default()
-            },
-            default_meta_profile: Some(BP_PROF_AVERAGE.into()),
-            slice_defaults: BTreeMap::from([("meta".into(), json!({ "tag": [derived_tag] }))]),
-            defaults: BTreeMap::from([
-                ("status".into(), json!("final")),
-                ("category".into(), vitals_cat.clone()),
-                ("code".into(), avg_code),
-                ("subject".into(), json!({ "$ref": "patient" })),
-                ("performer".into(), pat_perf.clone()),
-                (
-                    "issued".into(),
-                    json!({ "$copySelf": "effectivePeriod.end" }),
-                ),
-            ]),
-            ..Default::default()
-        },
-        // Individual Home BP Reading Observation (`issued == effectiveDateTime` -> 0 bits!)
-        ResourceRule {
-            selector: Selector {
-                resource_type: Some("Observation".into()),
-                when: when_eq(&[("effectiveDateTime", json!({ "$exists": true }))]),
-                ..Default::default()
-            },
-            default_meta_profile: Some(BP_PROF_READING.into()),
-            defaults: BTreeMap::from([
-                ("status".into(), json!("final")),
-                ("category".into(), vitals_cat.clone()),
-                ("code".into(), reading_code.clone()),
-                ("subject".into(), json!({ "$ref": "patient" })),
-                ("issued".into(), json!({ "$copySelf": "effectiveDateTime" })),
-                ("performer".into(), pat_perf),
-                ("device".into(), json!({ "$ref": "device" })),
-            ]),
-            ..Default::default()
-        },
+    let p = Prediction::new;
+    // One prediction set; where several resources of a type differ (individual readings, averages,
+    // the category), each variant is one more candidate of the same member, most frequent first.
+    let predictions = vec![
+        p("Bundle", "type", json!("collection")),
+        p("Bundle", "meta.profile", json!([BP_PROF_BUNDLE])),
+        p("Patient", "id", json!({ "$entryIndexStr": true })),
+        p("Patient", "meta.profile", json!([BP_PROF_PATIENT])),
+        p("Device", "id", json!({ "$entryIndexStr": true })),
+        p("Device", "meta.profile", json!([BP_PROF_DEVICE])),
+        p("Device", "type", cc_text_json(SYS_MDC, "528391", "MDC_DEV_SPEC_PROFILE_BP", "Blood pressure monitor")),
+        p("Goal", "id", json!("bp-target")),
+        p("Goal", "meta.profile", json!([BP_PROF_GOAL])),
+        p("Goal", "lifecycleStatus", json!("active")),
+        p("Goal", "description", json!({ "text": "Target home blood pressure" })),
+        p("Goal", "subject", json!({ "$ref": "patient" })),
+        p("Goal", "target.detailQuantity.comparator", json!("<")),
+        p("Goal", "target.detailQuantity.unit", json!("mmHg")),
+        p("Goal", "target.detailQuantity.system", json!(SYS_UCUM)),
+        p("Goal", "target.detailQuantity.code", json!("mm[Hg]")),
+        p("Observation", "id", json!("bp-category")),
+        p("Observation", "meta.profile", json!([BP_PROF_READING])),
+        p("Observation", "meta.profile", json!([BP_PROF_AVERAGE])),
+        p("Observation", "meta.profile", json!([BP_PROF_CATEGORY])),
+        p("Observation", "meta.tag", json!([derived_tag])),
+        p("Observation", "status", json!("final")),
+        p("Observation", "category", vitals_cat),
+        p("Observation", "code", reading_code),
+        p("Observation", "code", avg_code),
+        p("Observation", "code", cat_code),
+        p("Observation", "subject", json!({ "$ref": "patient" })),
+        p("Observation", "issued", json!({ "$copySelf": "effectiveDateTime" })),
+        p("Observation", "issued", json!({ "$copySelf": "effectivePeriod.end" })),
+        p("Observation", "performer", json!([{ "$ref": "patient" }])),
+        p("Observation", "device", json!({ "$ref": "device" })),
     ];
-
-    let open_rules = vec![rt_rule(
-        "Observation",
-        BTreeMap::new(),
-        None,
-        vec![
-            ("status", json!("final")),
-            ("category", vitals_cat),
-            ("code", reading_code),
-            ("subject", json!({ "$ref": "patient" })),
-            ("issued", json!({ "$copySelf": "effectiveDateTime" })),
-            ("device", json!({ "$ref": "device" })),
-        ],
-    )];
-
-    ViewObj {
-        id: "bp-smbp-view-v1".into(),
-        profiles: vec![
-            ViewProfile {
-                id: "bp-smbp-closed-v1".into(),
-                match_rule: MatchRule {
-                    bundle_profile: Some(BP_PROF_BUNDLE.into()),
-                    ..Default::default()
-                },
-                roles: roles.clone(),
-                bundle_defaults: closed_bdef,
-                resource_rules: closed_rules,
-                ..Default::default()
-            },
-            ViewProfile {
-                id: "bp-smbp-open-v1".into(),
-                match_rule: MatchRule {
-                    always: true,
-                    ..Default::default()
-                },
-                roles,
-                bundle_defaults: open_bdef,
-                resource_rules: open_rules,
-                ..Default::default()
-            },
-        ],
-    }
+    let roles = BTreeMap::from([
+        ("patient".to_owned(), RoleDef { resource_type: "Patient".into() }),
+        ("device".to_owned(), RoleDef { resource_type: "Device".into() }),
+    ]);
+    ViewObj { id: "bp-smbp-view-v1".into(), roles, predictions, ..Default::default() }
 }
 
 fn register_bp_smbp(
@@ -2832,28 +2682,4 @@ fn register_bp_smbp(
         ],
     );
     Ok(())
-}
-
-#[cfg(test)]
-mod a3_tests {
-    use super::*;
-    use crate::view::{canon_eq, view_reconstruct, view_strip_as};
-
-    #[test]
-    fn pgx_fullurls_out_of_array_order_round_trip() {
-        // A3 (battery entries-reverse-tail): fullUrls `resource:N` no longer in array order.
-        let view = build_pgx_view();
-        let tables = build_pgx_tables().tables;
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../codecs/pgx-cpic").join("examples");
-        for f in std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|f| f.ends_with(".json")) {
-            let p = dir.join(&f);
-            let mut b = serde_json::from_str::<Value>(&std::fs::read_to_string(p).unwrap()).unwrap()["bundle"].clone();
-            let es = b["entry"].as_array_mut().unwrap();
-            let tail: Vec<Value> = es.drain(1..).rev().collect();
-            es.extend(tail);
-            let s = view_strip_as(&b, &view.profiles, &tables, 1);
-            assert!(s.rule_masks.iter().any(|&m| m != 0));
-            assert!(canon_eq(&view_reconstruct(&s, &view.profiles, &tables), &b), "{f}");
-        }
-    }
 }

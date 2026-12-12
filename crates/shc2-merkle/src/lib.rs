@@ -9,6 +9,7 @@ mod proptests;
 pub mod merkle;
 pub mod numeric;
 pub mod path;
+pub mod predict;
 #[cfg(feature = "encode")]
 pub mod prepare;
 pub mod range;

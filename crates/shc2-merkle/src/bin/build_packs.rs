@@ -89,13 +89,13 @@ fn main() {
             "systems": with_codes.len(),
         }));
         println!(
-            "  [cold-verify] {:<18} id={:<22} types={} systems={} tables={} profiles={}",
+            "  [cold-verify] {:<18} id={:<22} types={} systems={} tables={} predictions={}",
             domain,
             resolved.manifest_id,
             resolved.schema.obj.types.len(),
             resolved.vocab.systems.len(),
             resolved.tables.len(),
-            resolved.view_profiles.len(),
+            resolved.view.as_ref().map_or(0, |v| v.predictions.len()),
         );
     }
 
