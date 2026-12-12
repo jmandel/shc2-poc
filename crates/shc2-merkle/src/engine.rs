@@ -295,6 +295,7 @@ impl MerkleEngine {
         Ok((card, bd))
     }
 
+    #[cfg(feature = "encode")]
     fn encode_card_once(
         &mut self,
         doc: &Value,

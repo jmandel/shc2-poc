@@ -16,7 +16,9 @@
 //! has a string `fullUrl`, else by `resource:{i}`. Steps 5–7 run on the reconstructed Bundle, so
 //! `i` is always the entry's final position.
 
-use crate::path::{self, ensure_obj_ptr, get_ptr, object_ptrs, plain_ptr, token_matches, Path, Ptr};
+use crate::path::{self, ensure_obj_ptr, object_ptrs, plain_ptr, token_matches, Path, Ptr};
+#[cfg(feature = "encode")]
+use crate::path::get_ptr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Number, Value};
 use std::collections::BTreeMap;
