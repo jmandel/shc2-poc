@@ -142,13 +142,29 @@ const CODINGS: &[(&str, &str, &str)] = &[
     ("http://www.nlm.nih.gov/research/umls/rxnorm", "1049630", "diphenhydramine"),
 ];
 
+/// Other spellings of a system URI (vocabulary aliases, SPEC §3.3), or the URI itself.
+fn gen_system(r: &mut Rng, sys: &str) -> String {
+    match (r.below(10), sys) {
+        (0, "http://loinc.org") => "urn:oid:2.16.840.1.113883.6.1".into(),
+        (0, "http://snomed.info/sct") => "urn:oid:2.16.840.1.113883.6.96".into(),
+        (1, _) if sys.starts_with("http://") => format!("{sys}/"),
+        (2, _) if sys.starts_with("http://") => sys.replacen("http://", "https://", 1),
+        (3, _) if sys.starts_with("https://") => format!("{}/", sys.replacen("https://", "http://", 1)),
+        _ => sys.into(),
+    }
+}
+
 fn gen_coding(r: &mut Rng) -> J {
     let (sys, code, disp) = *r.pick(CODINGS);
-    let mut kv: Vec<(&str, J)> = vec![("system", s(sys)), ("code", s(code))];
-    match r.below(5) {
+    let sys = gen_system(r, sys);
+    let mut kv: Vec<(&str, J)> = vec![("system", s(&sys)), ("code", s(code))];
+    match r.below(8) {
         0 => {}
         1 => kv.push(("display", s(&disp.to_lowercase()))),
         2 => kv.push(("display", J::Str(gen_text(r)))),
+        3 => kv.push(("display", s(&disp.to_uppercase()))),
+        4 => kv.push(("display", s(&format!(" {}  ", disp.replace(' ', "\t"))))),
+        5 => kv.push(("display", s(&disp.chars().enumerate().map(|(i, c)| if i % 3 == 0 { c.to_ascii_uppercase() } else { c }).collect::<String>()))),
         _ => kv.push(("display", s(disp))),
     }
     if r.chance(20) { kv.push(("userSelected", J::Bool(r.chance(50)))); }
@@ -182,6 +198,8 @@ fn gen_observation(r: &mut Rng, day: u64, cc: Option<J>, kind: Option<u64>) -> J
         _ => kv.push(("valueCodeableConcept", gen_cc(r))),
     }
     if r.chance(10) { kv.push(("_effectiveDateTime", obj(vec![("extension", J::Arr(vec![obj(vec![("url", s("http://acme.example/tz")), ("valueCode", s("x"))])]))]))); }
+    if r.chance(15) { kv.push(("_status", obj(vec![("id", s("st")), ("extension", J::Arr(vec![obj(vec![("url", s("http://acme.example/src")), ("valueString", J::Str(gen_text(r)))])]))]))); }
+    if r.chance(3) { kv.push(("_unknownThing", obj(vec![("url", s("x"))]))); }
     if r.chance(20) {
         // Contained resources of different shapes (H1: `resourceType` must survive).
         let mut c = vec![obj(vec![("resourceType", s("Practitioner")), ("id", s("pr")), ("name", J::Arr(vec![obj(vec![("text", J::Str(gen_text(r)))])]))])];
@@ -239,18 +257,46 @@ pub(crate) fn gen_bundle(r: &mut Rng) -> J {
             ]));
         }
     }
-    let full_url_mode = r.below(4);
+    // Entry order: as generated, reversed, shuffled, or one entry moved to the end (SPEC §4.5).
     let n = entries.len();
-    let entry_objs: Vec<J> = entries.into_iter().enumerate().map(|(i, res)| {
-        let mut kv: Vec<(&str, J)> = Vec::new();
+    let mut order: Vec<usize> = (0..n).collect();
+    match r.below(6) {
+        0 => order.reverse(),
+        1 => for i in (1..n).rev() { let j = r.below(i as u64 + 1) as usize; order.swap(i, j); },
+        2 if n > 2 => { let x = order.remove(r.below(n as u64) as usize); order.push(x); }
+        _ => {}
+    }
+    let full_url_mode = r.below(6);
+    let ids: Vec<String> = (0..n).map(|i| format!("{:08x}-{:04x}-4{:03x}-{:x}{:03x}-{:012x}", r.below(1 << 32), r.below(1 << 16), r.below(1 << 12), 8 + r.below(4), r.below(1 << 12), r.below(1 << 48) + i as u64)).collect();
+    // The fullUrl of generated entry `i`, and the reference string that names it.
+    let url = |i: usize| -> Option<String> {
         match full_url_mode {
-            0 => kv.push(("fullUrl", s(&format!("resource:{i}")))),
-            1 => kv.push(("fullUrl", s(&format!("urn:uuid:00000000-0000-4000-8000-{:012}", i + 1)))),
-            2 => {}
-            _ => kv.push(("fullUrl", s(&format!("https://ehr.example.org/fhir/Thing/{i}")))),
+            0 => Some(format!("resource:{i}")),
+            1 => Some(format!("urn:uuid:{}", ids[i])),
+            2 => None,
+            3 | 4 => Some(format!("https://ehr.example.org/fhir/Thing/{i}")),
+            _ => if i % 3 == 0 { None } else { Some(format!("urn:uuid:{}", ids[i])) },
         }
+    };
+    let refer = |i: usize| -> String {
+        match full_url_mode { 2 => format!("resource:{i}"), 4 => format!("Thing/{i}"), _ => url(i).unwrap_or_else(|| format!("resource:{i}")) }
+    };
+    let search_all = r.chance(15);
+    let mut entries: Vec<Option<J>> = entries.into_iter().map(Some).collect();
+    let entry_objs: Vec<J> = order.iter().map(|&i| {
+        let mut res = entries[i].take().unwrap();
+        // References to the Patient (generated entry 0) in the entry's form.
+        if let J::Obj(kv) = &mut res {
+            for (k, v) in kv.iter_mut() {
+                if k == "subject" { *v = obj(vec![("reference", s(&refer(0)))]); }
+            }
+        }
+        let mut kv: Vec<(&str, J)> = Vec::new();
+        if let Some(u) = url(i) { kv.push(("fullUrl", s(&u))); }
         kv.push(("resource", res));
-        if i == n - 1 && r.chance(10) { kv.push(("search", obj(vec![("mode", s("match"))]))); }
+        if search_all || (i == n - 1 && r.chance(10)) { kv.push(("search", obj(vec![("mode", s(if i == 0 { "include" } else { "match" }))]))); }
+        if r.chance(4) { kv.push(("request", obj(vec![("method", s("PUT")), ("url", s(&format!("Thing/{i}")))]))); }
+        if r.chance(2) { kv.push(("response", obj(vec![("status", s("201 Created"))]))); }
         obj(kv)
     }).collect();
     let mut bundle: Vec<(&str, J)> = vec![("resourceType", s("Bundle")), ("type", s("collection"))];
@@ -418,6 +464,45 @@ fn decode_card_file() {
     let t0 = std::time::Instant::now();
     let r = eng.decode_card(&c);
     eprintln!("decoded in {:?}: {:?}", t0.elapsed(), r.map(|v| to_json_exact(&v).len()));
+}
+
+/// Size sweep over a directory of card-content JSON files (`SHC2_SWEEP_DIR`, with an `index.tsv`
+/// of `pack sample perturbation variant file` rows): encodes each with its Pack, checks the exact
+/// round trip, and writes `pack sample perturbation variant bytes status` rows to `SHC2_SWEEP_OUT`.
+#[test]
+fn size_sweep_dir() {
+    let Ok(dir) = std::env::var("SHC2_SWEEP_DIR") else { return };
+    let out = std::env::var("SHC2_SWEEP_OUT").unwrap_or_else(|_| format!("{dir}/sizes.tsv"));
+    let Some((mut eng, manifests)) = load_packs() else { panic!("no packs") };
+    let dir = std::path::PathBuf::from(dir);
+    let index = std::fs::read_to_string(dir.join("index.tsv")).unwrap();
+    let filter = std::env::var("SHC2_SWEEP_FILTER").ok();
+    let mut rows = Vec::new();
+    for line in index.lines() {
+        let f: Vec<&str> = line.split('\t').collect();
+        if f.len() < 5 { continue; }
+        if let Some(flt) = &filter { if !flt.split(',').any(|x| f[0] == x || f[2] == x) { continue; } }
+        let key = match f[0] { "a0-baseline" => "a0_baseline", "ips-full" => "ips", "ips-eu" => "ips_eu", p => p };
+        let Some((_, mh)) = manifests.iter().find(|(k, _)| k == key) else { continue };
+        let text = std::fs::read_to_string(dir.join(f[4])).unwrap();
+        let doc = parse_json_exact(&text).unwrap();
+        let want = to_json_exact(&doc);
+        let cfg = AblationConfig::a4_full();
+        let (bytes, status) = match eng.encode_card(&doc, Some(*mh), &cfg) {
+            Ok(card) => {
+                let st = match eng.decode_card(&card) {
+                    Ok(d) if to_json_exact(&d) == want => "ok".to_owned(),
+                    Ok(_) => "mismatch".to_owned(),
+                    Err(e) => format!("decode_error {e}"),
+                };
+                (card.len(), st)
+            }
+            Err(e) => (0, format!("encode_error {e}")),
+        };
+        rows.push(format!("{}\t{}\t{}\t{}\t{bytes}\t{status}", f[0], f[1], f[2], f[3]));
+    }
+    std::fs::write(&out, rows.join("\n") + "\n").unwrap();
+    eprintln!("wrote {} rows to {out}", rows.len());
 }
 
 /// Every in-repo Pack sample (`codecs/<pack>/examples/*.json`) through its own manifest: exact

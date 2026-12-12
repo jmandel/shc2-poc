@@ -70,10 +70,19 @@ fn max_span_def() -> u32 { 10_000 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct NumericHint { pub lo: i64, pub hi: i64, #[serde(default = "one_i64")] pub grid: i64 }
 
+/// A `series_predictors` term's sibling (SPEC §3.4): a position among the earlier series
+/// (`>= 0` from the oldest, `< 0` from the newest) or the `"{system}|{code}"` key of the series.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum SeriesRef { Pos(i32), Key(String) }
+
+impl From<i32> for SeriesRef { fn from(p: i32) -> Self { Self::Pos(p) } }
+impl From<&str> for SeriesRef { fn from(k: &str) -> Self { Self::Key(k.to_owned()) } }
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SeriesPredictorSpec {
     pub name: String,
-    pub terms: Vec<(i32, i32)>,
+    pub terms: Vec<(SeriesRef, i32)>,
     #[serde(default = "one_i32")] pub divisor: i32,
     #[serde(default = "trunc_zero")] pub rounding: String,
 }

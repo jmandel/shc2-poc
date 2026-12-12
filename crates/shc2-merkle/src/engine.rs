@@ -6,9 +6,11 @@
 //! **Zero Brotli on card payloads.**
 
 use crate::cbor::{cbor_to_json, decode_cbor, json_to_cbor, to_cbor_bytes, CborVal};
-use crate::dremel::{compute_topo_korder, extract_generic_date, primary_code_key, should_subgroup};
+use crate::dremel::{coding_keys, consulting_key, extract_generic_date};
+#[cfg(feature = "encode")]
+use crate::dremel::{compute_topo_korder, primary_code_key, should_subgroup};
 use crate::merkle::{
-    hex_encode, MerkleStore, NeighborPredictor, ResolvedManifest, Sha256Hash, TableRule,
+    hex_encode, MerkleStore, NeighborPredictor, ResolvedManifest, SeriesPredictorSpec, SeriesRef, Sha256Hash, TableRule,
 };
 use crate::numeric::{
     code_calendar_grid, code_date, code_int_series, code_spatial_bool_matrix, code_spatial_int_matrix,
@@ -28,13 +30,16 @@ use crate::view::{
 };
 #[cfg(feature = "encode")]
 use crate::vocab::classify_display;
-use crate::vocab::{reconstruct_display, CompiledVocab, DisplayTransform, SNOMED_TAGS};
+use crate::vocab::{reconstruct_display, CompiledVocab, DisplayTransform, FoldSpec, SNOMED_TAGS};
 use crate::{Error, Result};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 pub const CARD_MAGIC: &[u8; 3] = b"SH2";
+
+/// The Coding members the fast path rebuilds; the rest of a Coding is its residual.
+pub(crate) const CODING_FAST_MEMBERS: &[&str] = &["system", "code", "display", "version"];
 
 /// Upper bound on the items (array elements, string bytes, pool entries) one card may declare.
 pub const CARD_ITEM_BUDGET: usize = 1 << 21;
@@ -442,6 +447,8 @@ pub(crate) struct Pass1View {
     is_env: bool,
     shlink: Option<Value>,
     env_extra: Option<Map<String, Value>>,
+    /// Bundle entry members other than a string `fullUrl` and `resource`, per entry (SPEC §4.5).
+    entry_extras: Option<Vec<Map<String, Value>>>,
     strip: Option<ViewStripResult>,
     working: Value,
 }
@@ -451,6 +458,7 @@ fn pass1_view_value(v: &Pass1View) -> Value {
         "is_env": v.is_env,
         "shlink": v.shlink,
         "env_extra": v.env_extra,
+        "entry_extras": v.entry_extras,
         "strip": v.strip.as_ref().map(|s| serde_json::to_value(s).unwrap_or(Value::Null)),
         "working": v.working,
     })
@@ -482,6 +490,7 @@ fn code_pass1(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest,
     } else {
         input.cloned().unwrap_or(Value::Null)
     };
+    let entry_extras = st.code_entry_extras(w, &mut inner)?;
     let profiles = &cached.resolved.view_profiles;
     let strip = if cfg.use_view && !profiles.is_empty() {
         #[cfg(feature = "encode")]
@@ -500,7 +509,7 @@ fn code_pass1(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest,
     } else { None };
     st.code_root(w, &mut inner)?;
     if st.corrupt { return Err(Error::Format("corrupt card: declared sizes exceed the card item budget".into())); }
-    Ok(Pass1View { is_env, shlink, env_extra, strip, working: inner })
+    Ok(Pass1View { is_env, shlink, env_extra, entry_extras, strip, working: inner })
 }
 
 /// Pass 2: the literal-text pool (PPM, warmed with Pass-1 strings) and the raw-CBOR pool, coded
@@ -544,8 +553,9 @@ fn code_pass2(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest,
 /// shows what the decoder will produce.
 fn finalize(view: Pass1View, st: &State<'_>, cached: &CachedManifest) -> Result<Value> {
     let pools = Pools::new(&st.text_pool, &st.raw_items, CARD_ITEM_BUDGET);
-    let Pass1View { is_env, mut shlink, mut env_extra, mut strip, mut working } = view;
+    let Pass1View { is_env, mut shlink, mut env_extra, mut entry_extras, mut strip, mut working } = view;
     subst_val(&mut working, &pools);
+    for m in entry_extras.iter_mut().flatten() { subst_map(m, &pools); }
     if let Some(sh) = shlink.as_mut() { subst_val(sh, &pools); }
     if let Some(ex) = env_extra.as_mut() { subst_map(ex, &pools); }
     if let Some(sp) = strip.as_mut() { subst_strip(sp, &pools); }
@@ -553,10 +563,15 @@ fn finalize(view: Pass1View, st: &State<'_>, cached: &CachedManifest) -> Result<
     if let Some(oe) = &st.order_elision {
         apply_order_elision(&mut working, oe, &cached.resolved, st.active_profile_idx);
     }
-    let inner = if let Some(mut s) = strip.take() {
+    let mut inner = if let Some(mut s) = strip.take() {
         s.stripped_doc = working;
         view_reconstruct(&s, &cached.resolved.view_profiles, &cached.resolved.tables)
     } else { working };
+    if let (Some(ex), Some(es)) = (entry_extras, inner.get_mut("entry").and_then(Value::as_array_mut)) {
+        for (e, m) in es.iter_mut().zip(ex) {
+            if let Some(em) = e.as_object_mut() { em.extend(m); }
+        }
+    }
     if is_env {
         let mut om = env_extra.unwrap_or_default();
         om.insert("bundle".into(), inner);
@@ -565,21 +580,24 @@ fn finalize(view: Pass1View, st: &State<'_>, cached: &CachedManifest) -> Result<
     } else { Ok(inner) }
 }
 
-/// Canonical Order Elision, applied after the pools are filled: the entries were coded cohort by
-/// cohort; `mode` names the deterministic order the input had, computed on final values.
+/// Canonical Order, applied after the pools are filled (SPEC §4.5): the resources were coded
+/// cohort by cohort; sort them by `mode` (the predicted order), apply the coded permutation, and
+/// put resource `i` into entry `i` (whose fullUrl and other members were coded in entry order).
 fn apply_order_elision(working: &mut Value, oe: &OrderElision, resolved: &ResolvedManifest, active_profile_idx: usize) {
     let Some(entries) = working.get_mut("entry").and_then(Value::as_array_mut) else { return; };
-    if entries.len() != oe.keys.len() { return; }
-    let mut items: Vec<(usize, usize, Value)> = std::mem::take(entries).into_iter().zip(&oe.keys)
-        .map(|(e, &(gi, sg))| (gi, sg, e.get("resource").cloned().unwrap_or(Value::Null)))
-        .collect();
-    sort_by_order_mode(resolved, active_profile_idx, &mut items, oe.mode);
-    *entries = items.into_iter().enumerate().map(|(i, (_, _, r))| {
-        let mut em = Map::new();
-        if oe.url_mode1 { em.insert("fullUrl".into(), Value::String(format!("resource:{i}"))); }
-        em.insert("resource".into(), r);
-        Value::Object(em)
-    }).collect();
+    let n = entries.len();
+    if n != oe.keys.len() { return; }
+    let mut res: Vec<Value> = entries.iter_mut().map(|e| e.as_object_mut().and_then(|m| m.remove("resource")).unwrap_or(Value::Null)).collect();
+    let pred = {
+        let items: Vec<(usize, usize, &Value)> = oe.keys.iter().zip(&res).map(|(&(g, s), r)| (g, s, r)).collect();
+        order_mode_index(resolved, active_profile_idx, &items, oe.mode)
+    };
+    for (i, e) in entries.iter_mut().enumerate() {
+        let p = oe.perm.as_ref().map_or(i, |pm| pm.get(i).copied().unwrap_or(i));
+        let j = pred.get(p).copied().unwrap_or(i);
+        let r = res.get_mut(j).map(std::mem::take).unwrap_or(Value::Null);
+        if let Some(m) = e.as_object_mut() { m.insert("resource".into(), r); }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -587,16 +605,19 @@ fn apply_order_elision(working: &mut Value, oe: &OrderElision, resolved: &Resolv
 // ---------------------------------------------------------------------------
 
 /// Canonical Order Elision recorded in Pass 1 and applied by `finalize`.
+#[derive(Clone)]
 pub(crate) struct OrderElision {
     mode: u8,
     keys: Vec<(usize, usize)>,
-    url_mode1: bool,
+    /// `None`: the entries are in the predicted order; else entry `i` holds predicted item `perm[i]`.
+    perm: Option<Vec<usize>>,
 }
 
 /// The coder state both directions hold. Every model, cache and predictor in here is updated only
 /// from values in the Pass-1 view (what has been coded so far) and from the pieces; the encoder's
 /// input is consulted only to choose which symbol to send. `text_pool` / `raw_items` are the
 /// encoder's literal pools (filled as slots are handed out) and the decoder's (filled in Pass 2).
+#[derive(Clone)]
 pub(crate) struct State<'a> {
     pub(crate) resolved: &'a ResolvedManifest,
     pub(crate) tidx: &'a TableIndex,
@@ -610,6 +631,13 @@ pub(crate) struct State<'a> {
     pub(crate) key_mask_mtf: BTreeMap<usize, (BitModel, Vec<u128>)>,
     pub(crate) disp_m: AdaptiveModel,
     pub(crate) ver_m: AdaptiveModel,
+    /// "This Coding / URI uses an alias of its system" and, per system, which alias.
+    pub(crate) alias_m: BitModel,
+    pub(crate) alias_k_m: Vec<(usize, AdaptiveModel)>,
+    /// "This fast-path Coding has residual members".
+    pub(crate) coding_resid_m: BitModel,
+    pub(crate) fold_case_m: AdaptiveModel,
+    pub(crate) fold_ws_m: BitModel,
     pub(crate) rt_m: AdaptiveModel,
     pub(crate) text_pool: Vec<String>,
     pub(crate) text_pos: usize,
@@ -628,11 +656,24 @@ pub(crate) struct State<'a> {
     pub(crate) pass1_warmup: Vec<u8>,
     pub(crate) raw_items: Vec<Value>,
     pub(crate) raw_pos: usize,
+    /// Per entry: its fullUrl, or `resource:{i}` when it has none (SPEC §4.5).
     pub(crate) bundle_refs: Vec<String>,
+    /// Per entry: the `Type/id` tail of an absolute `http(s)` fullUrl (a tail slot when the
+    /// fullUrl view holds a text slot).
+    pub(crate) bundle_tails: Vec<Option<String>>,
     pub(crate) last_ref: Option<usize>,
+    pub(crate) ref_form_m: BitModel,
+    pub(crate) perm_id_m: BitModel,
+    pub(crate) date_sorted_m: BitModel,
+    pub(crate) uuid_v4_m: BitModel,
     pub(crate) cal: CalSharedState,
-    pub(crate) mcol_hist: Vec<Vec<i64>>,
-    pub(crate) sampled_hist: Vec<(u8, Vec<i64>)>,
+    /// Integer series of earlier Quantity columns, with the series key of each (SPEC §3.4).
+    pub(crate) mcol_hist: Vec<(Option<String>, Vec<i64>)>,
+    pub(crate) sampled_hist: Vec<(u8, Option<String>, Vec<i64>)>,
+    /// Series keys handed to the next column group, one per object (rows that map one to one).
+    pub(crate) row_keys: Option<Vec<Option<String>>>,
+    /// The series key of what is being coded now (`None`: no key).
+    pub(crate) cur_key: Option<String>,
     pub(crate) arr_len1_m: BTreeMap<u64, BitModel>,
     pub(crate) boilerplate_m: BTreeMap<u64, BitModel>,
     pub(crate) recent_sys: Vec<usize>,
@@ -667,8 +708,12 @@ impl<'a> State<'a> {
             resolved, tidx, cfg, active_profile_idx: 0, pres_kt, im: IntModel::new(),
             bools: BTreeMap::new(), enums: BTreeMap::new(),
             choice_models: BTreeMap::new(), key_mask_mtf: BTreeMap::new(),
-            disp_m: AdaptiveModel::from_weights(&[200, 300, 20, 20, 10, 30, 10, 5, 25], 8),
+            disp_m: AdaptiveModel::from_weights(&[200, 300, 20, 20, 10, 30, 10, 5, 25, 6], 8),
             ver_m: AdaptiveModel::from_weights(&[500, 16, 4], 8),
+            alias_m: BitModel::from_p0(64000, 32), alias_k_m: Vec::new(),
+            coding_resid_m: BitModel::from_p0(60000, 32),
+            fold_case_m: AdaptiveModel::from_weights(&[4, 8, 4, 4, 2], 16),
+            fold_ws_m: BitModel::from_p0(56000, 32),
             rt_m: AdaptiveModel::uniform(resolved.schema.resource_names.len() + 1, 8),
             text_pool: Vec::new(), text_pos: 0,
             seen_texts: Vec::new(), text_repeat_hit: BitModel::from_p0(48000, 32),
@@ -680,9 +725,10 @@ impl<'a> State<'a> {
             recent_uri_prefixes: Vec::new(), uri_pfx_mtf_m: AdaptiveModel::from_weights(&[40, 24, 16, 12, 12, 8, 6, 4, 2], 4),
             cc_text_mode_m: AdaptiveModel::from_weights(&[200, 220, 16, 12, 8, 4], 8),
             pass1_warmup: Vec::with_capacity(512),
-            raw_items: Vec::new(), raw_pos: 0, bundle_refs: Vec::new(),
+            raw_items: Vec::new(), raw_pos: 0, bundle_refs: Vec::new(), bundle_tails: Vec::new(),
+            ref_form_m: BitModel::from_p0(32768, 32), perm_id_m: BitModel::from_p0(40000, 32), date_sorted_m: BitModel::from_p0(62000, 32), uuid_v4_m: BitModel::from_p0(16000, 32),
             last_ref: None, cal: CalSharedState::new(), mcol_hist: Vec::new(),
-            sampled_hist: Vec::new(),
+            sampled_hist: Vec::new(), row_keys: None, cur_key: None,
             arr_len1_m: BTreeMap::new(), boilerplate_m: BTreeMap::new(),
             recent_sys: Vec::new(), recent_sys_hit: BitModel::from_p0(8000, 32),
             recent_codes: BTreeMap::new(), recent_code_hit: BitModel::from_p0(24000, 32),
@@ -750,9 +796,7 @@ impl<'a> State<'a> {
     pub(crate) fn code_text(&mut self, w: &mut Wire<'_, '_>, s: &mut String) {
         let uuid16 = if w.is_enc() { parse_urn_uuid16(s) } else { None };
         if w.bit(uuid16.is_some(), 64000) {
-            let mut bytes = uuid16.unwrap_or([0u8; 16]);
-            for b in &mut bytes { *b = w.uniform(*b as u32, 256) as u8; }
-            *s = format_urn_uuid16(&bytes);
+            *s = format_urn_uuid16(&self.code_uuid16(w, uuid16.unwrap_or([0u8; 16])));
             return;
         }
         if !self.seen_texts.is_empty() {
@@ -780,6 +824,21 @@ impl<'a> State<'a> {
         self.text_pos += 1;
         if self.seen_texts.len() >= 256 { self.seen_texts.pop(); }
         self.seen_texts.insert(0, s.clone());
+    }
+
+    /// The 16 bytes of a `urn:uuid:` (SPEC §4.2 `code_text`): one adaptive bit "RFC 9562 version 4
+    /// layout" (version nibble `4`, variant bits `10`), then the bytes uniformly, without the fixed
+    /// bits when the layout bit is set — 122 bits for a random UUID.
+    fn code_uuid16(&mut self, w: &mut Wire<'_, '_>, mut bytes: [u8; 16]) -> [u8; 16] {
+        let v4 = w.bm(&mut self.uuid_v4_m, bytes[6] >> 4 == 4 && bytes[8] >> 6 == 2);
+        for (i, b) in bytes.iter_mut().enumerate() {
+            *b = match (v4, i) {
+                (true, 6) => 0x40 | w.uniform(u32::from(*b & 0x0F), 16) as u8,
+                (true, 8) => 0x80 | w.uniform(u32::from(*b & 0x3F), 64) as u8,
+                _ => w.uniform(u32::from(*b), 256) as u8,
+            };
+        }
+        bytes
     }
 
     /// Any JSON value, as one item of the Pass-2 raw-CBOR pool; the view holds its slot.
@@ -951,8 +1010,8 @@ impl<'a> State<'a> {
         }
         if w.bit(!strip.entry_perm.is_empty(), 56000) {
             let n = { let n_ = w.u64(&mut self.im, strip.entry_perm.len() as u64, 0); self.count(n_) };
-            strip.entry_perm.resize(n, 0);
-            for i in 0..n { strip.entry_perm[i] = w.uniform(strip.entry_perm[i] as u32, n.max(1) as u32) as usize; }
+            // The view's entry permutation (§3.6.3), coded as a permutation (§4.5).
+            code_permutation(w, &mut strip.entry_perm, n);
         } else {
             strip.entry_perm.clear();
         }
@@ -1216,6 +1275,37 @@ impl<'a> State<'a> {
         *val = Value::Object(m);
     }
 
+    /// Bundle entry members other than a string `fullUrl` and `resource` (`search`, `request`,
+    /// `response`, `link`, unknown members), lifted off the entries before the view profile and
+    /// the entry coder see them, and coded per entry index through the schema's `Bundle.entry`
+    /// type (SPEC §4.5). `finalize` puts them back after the view is rebuilt.
+    fn code_entry_extras(&mut self, w: &mut Wire<'_, '_>, doc: &mut Value) -> Result<Option<Vec<Map<String, Value>>>> {
+        let mut extras: Vec<Map<String, Value>> = Vec::new();
+        if w.is_enc() && doc.get("resourceType").and_then(Value::as_str) == Some("Bundle") {
+            if let Some(es) = doc.get_mut("entry").and_then(Value::as_array_mut).filter(|es| es.iter().all(Value::is_object)) {
+                for e in es.iter_mut() {
+                    let em = e.as_object_mut().expect("checked");
+                    let keys: Vec<String> = em.iter().filter(|(k, v)| !(*k == "fullUrl" && v.is_string()) && *k != "resource").map(|(k, _)| k.clone()).collect();
+                    extras.push(keys.into_iter().filter_map(|k| em.remove(&k).map(|v| (k, v))).collect());
+                }
+            }
+        }
+        if !w.bit(extras.iter().any(|m| !m.is_empty()), 60000) {
+            // Nothing to lift: put back what was taken (empty maps only), so the entries are unchanged.
+            return Ok(None);
+        }
+        let n = { let n_ = w.u64(&mut self.im, extras.len() as u64, 0); self.count(n_) };
+        extras.resize(n, Map::new());
+        match self.resolved.schema.type_by_name.get("Bundle.entry").copied() {
+            Some(eti) => self.code_column_group(w, "Bundle.entry", eti, &mut extras, &["fullUrl", "resource"])?,
+            None => for m in &mut extras {
+                let src = std::mem::take(m);
+                if w.bit(!src.is_empty(), 50000) { self.code_raw_members(w, m, src); }
+            },
+        }
+        Ok(Some(extras))
+    }
+
     fn code_root(&mut self, w: &mut Wire<'_, '_>, doc: &mut Value) -> Result<()> {
         let is_bundle = doc.as_object().is_some_and(|m| m.get("resourceType").and_then(Value::as_str) == Some("Bundle")
             && m.get("entry").and_then(Value::as_array).is_some_and(|es| es.iter().all(Value::is_object)));
@@ -1249,175 +1339,120 @@ impl<'a> State<'a> {
             return Ok(());
         }
 
-        // 1. fullUrl column (`0=none`, `1=resource:0..n-1`, `2=resource:int delta`, `3=general URI`)
-        let urls_in: Vec<Option<String>> = entries.iter().map(|e| e.get("fullUrl").and_then(Value::as_str).map(ToOwned::to_owned)).collect();
-        let res_ints: Option<Vec<i64>> = if w.is_enc() {
-            urls_in.iter().map(|u| u.as_deref().and_then(|s| s.strip_prefix("resource:"))
-                .and_then(|d| d.parse::<i64>().ok().filter(|x| *x >= 0 && x.to_string() == d))).collect()
-        } else { None };
-        let mode_in = if urls_in.iter().all(Option::is_none) { 0 }
-            else if res_ints.as_ref().is_some_and(|v| v.iter().enumerate().all(|(i, &x)| x == i as i64)) { 1 }
-            else if res_ints.is_some() { 2 }
-            else { 3 };
-        let url_mode = w.uniform(mode_in, 4);
-        let mut full_urls: Vec<Option<String>> = vec![None; n];
-        match url_mode {
-            0 => {}
-            1 => full_urls = (0..n).map(|i| Some(format!("resource:{i}"))).collect(),
-            2 => {
-                let mut prev = -1i64;
-                let vals = res_ints.unwrap_or_default();
-                for (i, slot) in full_urls.iter_mut().enumerate() {
-                    let cur = vals.get(i).copied().unwrap_or(0);
-                    let d = w.int(&mut self.im, cur - prev - 1, 0);
-                    prev = prev + 1 + d;
-                    *slot = Some(format!("resource:{prev}"));
-                }
-            }
-            _ => for (i, slot) in full_urls.iter_mut().enumerate() {
-                let u_in = urls_in.get(i).cloned().flatten();
-                if w.bit(u_in.is_some(), 32768) {
-                    let mut s = u_in.unwrap_or_default();
-                    self.code_uri(w, &mut s);
-                    *slot = Some(s);
-                }
-            },
-        }
-        for u in full_urls.iter().flatten() {
-            self.bundle_refs.push(u.clone());
-            if url_mode == 3 {
-                let tail_in = if w.is_enc() {
-                    extract_http_tail(&self.resolve_str(u)).filter(|t| !self.bundle_refs.iter().any(|r| self.view_eq(r, t)))
-                } else { None };
-                if w.bit(tail_in.is_some(), 48000) {
-                    let tail = if u.as_bytes().contains(&0x1F) { format!("\x1F\x05{u}\x1F\x06") } else { extract_http_tail(u).unwrap_or_default() };
-                    self.bundle_refs.push(tail);
-                }
-            }
-        }
-
-        // 2. Entry extras (members other than a string fullUrl and the resource)
-        let exs_in: Vec<Option<Map<String, Value>>> = entries.iter().map(|e| {
-            let ex: Map<String, Value> = e.as_object()?.iter()
-                .filter(|(k, v)| !(*k == "fullUrl" && v.is_string()) && *k != "resource")
-                .map(|(k, v)| (k.clone(), v.clone())).collect();
-            if ex.is_empty() { None } else { Some(ex) }
+        // 1. fullUrls, in entry order (SPEC §4.5). An entry without one *is* `resource:{i}`: that
+        //    is its identity for reference folding.
+        let full_urls = self.code_full_urls(w, &entries, n);
+        self.bundle_refs = (0..n).map(|i| full_urls[i].clone().unwrap_or_else(|| format!("resource:{i}"))).collect();
+        self.bundle_tails = self.bundle_refs.iter().map(|u| {
+            if u.as_bytes().contains(&0x1F) { Some(format!("\x1F\x05{u}\x1F\x06")) } else { extract_http_tail(u) }
         }).collect();
-        let any_ex = w.bit(exs_in.iter().any(Option::is_some), 60000);
-        let mut exs: Vec<Option<Map<String, Value>>> = vec![None; n];
-        if any_ex {
-            for (i, slot) in exs.iter_mut().enumerate() {
-                let ex_in = exs_in.get(i).cloned().flatten();
-                if w.bit(ex_in.is_some(), 50000) {
-                    let mut em = Map::new();
-                    self.code_raw_members(w, &mut em, ex_in.unwrap_or_default());
-                    *slot = Some(em);
-                }
-            }
+
+        // 2. Resources. When every entry holds a resource of a known type, the resources are coded
+        //    cohort by cohort in an order the encoder picks, then the entry order is coded as a
+        //    sort mode (the predicted order) and a permutation from it (Canonical Order).
+        #[cfg(feature = "encode")]
+        let plan = if w.is_enc() && entries.iter().all(|e| {
+            e.get("resource").and_then(|r| r.get("resourceType")).and_then(Value::as_str)
+                .is_some_and(|rt| self.resolved.schema.resource_idx.contains_key(rt))
+        }) { self.choose_entry_plan(&entries, n)? } else { None };
+        #[cfg(not(feature = "encode"))]
+        let plan: Option<EntryPlan> = None;
+        let resources = self.code_resources(w, &entries, n, plan)?;
+        let out_es = resources.into_iter().enumerate().map(|(i, r)| {
+            let mut em = Map::new();
+            if let Some(u) = full_urls.get(i).cloned().flatten() { em.insert("fullUrl".into(), Value::String(u)); }
+            if let Some(r) = r { em.insert("resource".into(), r); }
+            Value::Object(em)
+        }).collect();
+        hmap.insert("entry".into(), Value::Array(out_es));
+        *doc = Value::Object(hmap);
+        Ok(())
+    }
+
+    /// The resources: Canonical Order (`plan`, §4.5) or each entry's type in order.
+    fn code_resources(&mut self, w: &mut Wire<'_, '_>, entries: &[Value], n: usize, plan: Option<EntryPlan>) -> Result<Vec<Option<Value>>> {
+        if w.bit(plan.is_some(), 2000) {
+            Ok(self.code_ordered_resources(w, entries, n, plan)?.into_iter().map(Some).collect())
+        } else {
+            self.code_resources_in_order(w, entries, n)
         }
+    }
 
-        // 2b. Canonical Order Elision: the encoder checks that sorting the cohort-major entry list
-        // by one of six deterministic orders reproduces the input; `finalize` applies that sort.
-        let n_known = self.resolved.schema.resource_names.len();
-        if n >= 4 && url_mode <= 1 && !any_ex {
-            let mut enc_order: Vec<String> = Vec::new();
-            let mut enc_groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-            let canon_mode_in: (u8, BTreeMap<String, Vec<String>>) = if w.is_enc() {
-                let all_known = entries.iter().all(|e| {
-                    e.get("resource").and_then(|r| r.get("resourceType")).and_then(Value::as_str)
-                        .is_some_and(|rt| self.resolved.schema.resource_idx.contains_key(rt))
-                });
-                if all_known {
-                    for (i, e) in entries.iter().enumerate() {
-                        let rt = e["resource"]["resourceType"].as_str().unwrap().to_owned();
-                        if !enc_groups.contains_key(&rt) { enc_order.push(rt.clone()); }
-                        enc_groups.entry(rt).or_default().push(i);
-                    }
-                    let mut enc_sub_orders: BTreeMap<String, Vec<String>> = BTreeMap::new();
-                    let mut flat_cand: Vec<(usize, usize, Value)> = Vec::with_capacity(n);
-                    for (gi, rt_name) in enc_order.iter().enumerate() {
-                        let tidx = self.resolved.schema.type_by_name[rt_name];
-                        let idxs = &enc_groups[rt_name];
-                        let objs: Vec<Map<String, Value>> = idxs.iter().map(|&i| entries[i]["resource"].as_object().cloned().unwrap_or_default()).collect();
-                        if should_subgroup(&self.resolved.schema, tidx, &objs) {
-                            let korder = compute_topo_korder(&self.resolved.schema, &objs, idxs, &entries);
-                            let mut sub_lists: Vec<Vec<Value>> = vec![Vec::new(); korder.len()];
-                            for (o, &oi) in objs.iter().zip(idxs) {
-                                let k = primary_code_key(o);
-                                let sg = korder.iter().position(|x| x == &k).unwrap_or(0);
-                                sub_lists[sg].push(entries[oi]["resource"].clone());
-                            }
-                            enc_sub_orders.insert(rt_name.clone(), korder);
-                            for (sg, list) in sub_lists.into_iter().enumerate() {
-                                for r in list { flat_cand.push((gi, sg, r)); }
-                            }
-                        } else {
-                            for &oi in idxs { flat_cand.push((gi, 0, entries[oi]["resource"].clone())); }
-                        }
-                    }
-                    let has_es = self.active_profile_idx > 0
-                        && self.resolved.view_profiles.get(self.active_profile_idx - 1).and_then(|p| p.entry_sort.as_ref()).is_some();
-                    let mut chosen = 0u8;
-                    for cand_mode in [1u8, 2, 3, 4, 5, 6] {
-                        if matches!(cand_mode, 2..=4) && !has_es { continue; }
-                        let mut test = flat_cand.clone();
-                        sort_by_order_mode(self.resolved, self.active_profile_idx, &mut test, cand_mode);
-                        let exact = test.len() == entries.len() && test.iter().enumerate().all(|(i, (_, _, r))| {
-                            let mut em = Map::new();
-                            if url_mode == 1 { em.insert("fullUrl".into(), Value::String(format!("resource:{i}"))); }
-                            em.insert("resource".into(), r.clone());
-                            canon_eq(&Value::Object(em), &entries[i])
-                        });
-                        if exact { chosen = cand_mode; break; }
-                    }
-                    (chosen, enc_sub_orders)
-                } else { (0, BTreeMap::new()) }
-            } else { (0, BTreeMap::new()) };
+    /// Encoder: how to code the resources of a Bundle whose resources are all of known types —
+    /// per-entry types, or Canonical Order with the cohorts in entry order or date-sorted —
+    /// chosen by dry runs of the resource section (Pass-1 bytes plus 4 bits per literal byte).
+    #[cfg(feature = "encode")]
+    fn choose_entry_plan(&self, entries: &[Value], n: usize) -> Result<Option<EntryPlan>> {
+        let mut cands: Vec<Option<EntryPlan>> = vec![None, Some(self.plan_canonical(entries, false))];
+        let sorted = self.plan_canonical(entries, true);
+        if sorted.groups != cands[1].as_ref().map_or(Vec::new(), |p| p.groups.clone()) { cands.push(Some(sorted)); }
+        let mut best: Option<(usize, Option<EntryPlan>)> = None;
+        for c in cands {
+            let mut st = self.clone();
+            let mut e = RangeEncoder::new();
+            let t0: usize = st.text_pool.iter().map(String::len).sum();
+            st.code_resources(&mut Wire::Enc(&mut e), entries, n, c.clone())?;
+            let t1: usize = st.text_pool.iter().map(String::len).sum();
+            let cost = e.byte_len() * 8 + (t1 - t0) * 4;
+            if best.as_ref().map_or(true, |b| cost < b.0) { best = Some((cost, c)); }
+        }
+        Ok(best.and_then(|b| b.1))
+    }
 
-            if w.bit(canon_mode_in.0 > 0, 48000) {
-                let (cm_in, enc_sub_orders) = canon_mode_in;
-                let order_mode = w.uniform(cm_in.saturating_sub(1) as u32, 6) as u8 + 1;
-                let n_grp = { let n_ = w.u64(&mut self.im, enc_order.len() as u64, 0); self.count(n_) };
-                let mut grp_specs: Vec<(String, usize)> = Vec::with_capacity(n_grp);
-                for g in 0..n_grp {
-                    let ridx_in = enc_order.get(g).map_or(0, |rt| self.resolved.schema.resource_idx[rt]);
-                    let ridx = w.sym(&mut self.rt_m, ridx_in);
-                    let rt_name = self.resolved.schema.resource_names.get(ridx).ok_or_else(|| Error::Format("bad canon rt".into()))?.clone();
-                    let cnt_in = enc_order.get(g).map_or(0, |rt| enc_groups[rt].len());
-                    let cnt = { let n_ = w.u64(&mut self.im, cnt_in as u64, 0); self.count(n_) };
-                    grp_specs.push((rt_name, cnt));
-                }
-                let mut flat: Vec<(usize, usize, Value)> = Vec::with_capacity(n);
-                for (gi, (rt_name, cnt)) in grp_specs.into_iter().enumerate() {
-                    let tidx = self.resolved.schema.type_by_name[&rt_name];
-                    let mut objs: Vec<Map<String, Value>> = match enc_groups.get(&rt_name) {
-                        Some(idxs) if w.is_enc() => idxs.iter().map(|&i| entries[i]["resource"].as_object().cloned().unwrap_or_default()).collect(),
-                        _ => vec![Map::new(); cnt],
+    /// The fullUrl column. `url_mode`: 0 = no entry has one, 1 = entry `i` has `resource:{i}`,
+    /// 2 = per entry one symbol: absent, `resource:{i}`, `resource:{k}` (k − i coded), or any other
+    /// string (`code_uri`). A non-string fullUrl is an entry extra.
+    fn code_full_urls(&mut self, w: &mut Wire<'_, '_>, entries: &[Value], n: usize) -> Vec<Option<String>> {
+        let urls_in: Vec<Option<String>> = if w.is_enc() {
+            entries.iter().map(|e| e.get("fullUrl").and_then(Value::as_str).map(ToOwned::to_owned)).collect()
+        } else { vec![None; n] };
+        let res_idx = |u: &str| -> Option<i64> {
+            u.strip_prefix("resource:").and_then(|d| d.parse::<i64>().ok().filter(|x| *x >= 0 && x.to_string() == d))
+        };
+        let mode_in = if urls_in.iter().all(Option::is_none) { 0 }
+            else if urls_in.iter().enumerate().all(|(i, u)| u.as_deref().and_then(res_idx) == Some(i as i64)) { 1 }
+            else { 2 };
+        let mut out: Vec<Option<String>> = vec![None; n];
+        match w.uniform(mode_in, 3) {
+            0 => {}
+            1 => for (i, slot) in out.iter_mut().enumerate() { *slot = Some(format!("resource:{i}")); },
+            _ => {
+                let mut kind_m = [AdaptiveModel::from_weights(&[8, 8, 2, 8], 16), AdaptiveModel::from_weights(&[8, 8, 2, 8], 16)];
+                let mut prev = 0usize;
+                // The last `resource:{k}` number, so `k` is coded as a gap from it.
+                let mut last_k = -1i64;
+                for (i, slot) in out.iter_mut().enumerate() {
+                    let u_in = urls_in.get(i).cloned().flatten();
+                    let k_in = match u_in.as_deref() {
+                        None => 0,
+                        Some(u) => match res_idx(u) { Some(k) if k == i as i64 => 1, Some(_) => 2, None => 3 },
                     };
-                    let mut sub_ids: Vec<usize> = Vec::new();
-                    let pref_ko = enc_sub_orders.get(&rt_name).map(Vec::as_slice);
-                    self.code_cohort(w, &rt_name, tidx, &mut objs, Some(&mut sub_ids), pref_ko)?;
-                    for (k, m) in objs.into_iter().enumerate() {
-                        flat.push((gi, sub_ids.get(k).copied().unwrap_or(0), Value::Object(m)));
-                    }
+                    let kind = w.sym(&mut kind_m[prev], k_in);
+                    prev = usize::from(kind == 3);
+                    *slot = match kind {
+                        0 => None,
+                        1 => { last_k = i as i64; Some(format!("resource:{i}")) }
+                        2 => {
+                            let d = w.int(&mut self.im, u_in.as_deref().and_then(res_idx).unwrap_or(0) - last_k - 1, 0);
+                            last_k = last_k.saturating_add(1).saturating_add(d).max(0);
+                            Some(format!("resource:{last_k}"))
+                        }
+                        _ => {
+                            let mut s = u_in.unwrap_or_default();
+                            self.code_uri(w, &mut s);
+                            Some(s)
+                        }
+                    };
                 }
-                self.order_elision = Some(OrderElision {
-                    mode: order_mode,
-                    keys: flat.iter().map(|(g, s, _)| (*g, *s)).collect(),
-                    url_mode1: url_mode == 1,
-                });
-                let out_es = flat.into_iter().map(|(_, _, r)| {
-                    let mut em = Map::new();
-                    em.insert("resource".into(), r);
-                    Value::Object(em)
-                }).collect();
-                hmap.insert("entry".into(), Value::Array(out_es));
-                *doc = Value::Object(hmap);
-                return Ok(());
             }
         }
+        out
+    }
 
-        // 3. ResourceType sequence + 4. Cohort shredding
+    /// Resources of entries that are not all of known types: the type of each entry in order, then
+    /// each type's cohort (first appearance order), then the rest as raw values.
+    fn code_resources_in_order(&mut self, w: &mut Wire<'_, '_>, entries: &[Value], n: usize) -> Result<Vec<Option<Value>>> {
+        let n_known = self.resolved.schema.resource_names.len();
         let mut rts: Vec<Option<String>> = Vec::with_capacity(n);
         for i in 0..n {
             let idx_in = entries.get(i).and_then(|e| e.get("resource")).and_then(Value::as_object).and_then(|r| r.get("resourceType")).and_then(Value::as_str)
@@ -1453,16 +1488,109 @@ impl<'a> State<'a> {
                 resources[i] = Some(v);
             }
         }
-        let out_es = (0..n).map(|i| {
-            let mut em = Map::new();
-            if let Some(u) = full_urls[i].take() { em.insert("fullUrl".into(), Value::String(u)); }
-            if let Some(r) = resources[i].take() { em.insert("resource".into(), r); }
-            if let Some(ex) = exs[i].take() { em.extend(ex); }
-            Value::Object(em)
-        }).collect();
-        hmap.insert("entry".into(), Value::Array(out_es));
-        *doc = Value::Object(hmap);
-        Ok(())
+        Ok(resources)
+    }
+
+    /// Canonical Order (SPEC §4.5): the resources as cohorts (type, count, then the cohort, sub-cohort
+    /// major), in an arrangement the encoder chooses; then `order_mode` (the sort that predicts the
+    /// entry order from the decoded resources) and the permutation from that prediction to the
+    /// entry order. Returns the resources in coded order; `finalize` applies mode and permutation.
+    fn code_ordered_resources(&mut self, w: &mut Wire<'_, '_>, entries: &[Value], n: usize, plan: Option<EntryPlan>) -> Result<Vec<Value>> {
+        let groups_in: Vec<(String, Vec<usize>, Option<Vec<String>>)> = plan.as_ref().map(|p| p.groups.clone()).unwrap_or_default();
+        let n_grp = { let n_ = w.u64(&mut self.im, groups_in.len() as u64, 0); self.count(n_) };
+        let mut flat: Vec<(usize, usize, Value)> = Vec::with_capacity(n);
+        let mut specs: Vec<(String, usize)> = Vec::with_capacity(n_grp);
+        for g in 0..n_grp {
+            let ridx_in = groups_in.get(g).map_or(0, |(rt, _, _)| self.resolved.schema.resource_idx[rt]);
+            let ridx = w.sym(&mut self.rt_m, ridx_in);
+            let rt_name = self.resolved.schema.resource_names.get(ridx).ok_or_else(|| Error::Format("bad cohort rt".into()))?.clone();
+            let cnt_in = groups_in.get(g).map_or(0, |(_, idxs, _)| idxs.len());
+            let cnt = { let n_ = w.u64(&mut self.im, cnt_in as u64, 0); self.count(n_) };
+            specs.push((rt_name, cnt));
+        }
+        if specs.iter().map(|x| x.1).sum::<usize>() != n { self.corrupt = true; return Ok(Vec::new()); }
+        for (gi, (rt_name, cnt)) in specs.into_iter().enumerate() {
+            let tidx = self.resolved.schema.type_by_name[&rt_name];
+            let mut objs: Vec<Map<String, Value>> = match groups_in.get(gi) {
+                Some((_, idxs, _)) if w.is_enc() => idxs.iter().map(|&i| entries[i]["resource"].as_object().cloned().unwrap_or_default()).collect(),
+                _ => vec![Map::new(); cnt],
+            };
+            let mut sub_ids: Vec<usize> = Vec::new();
+            let pref_ko = groups_in.get(gi).and_then(|g| g.2.as_deref());
+            self.code_cohort(w, &rt_name, tidx, &mut objs, Some(&mut sub_ids), pref_ko)?;
+            for (k, m) in objs.into_iter().enumerate() {
+                flat.push((gi, sub_ids.get(k).copied().unwrap_or(0), Value::Object(m)));
+            }
+        }
+        let (mode_in, perm_in) = plan.map(|p| (p.mode, p.perm)).unwrap_or((1, Vec::new()));
+        let order_mode = w.uniform(u32::from(mode_in.saturating_sub(1)), 6) as u8 + 1;
+        let identity = w.bm(&mut self.perm_id_m, perm_in.iter().enumerate().all(|(i, &p)| i == p));
+        let perm = if identity { None } else {
+            let mut p = perm_in;
+            code_permutation(w, &mut p, flat.len());
+            Some(p)
+        };
+        self.order_elision = Some(OrderElision { mode: order_mode, keys: flat.iter().map(|(g, s, _)| (*g, *s)).collect(), perm });
+        Ok(flat.into_iter().map(|(_, _, r)| r).collect())
+    }
+
+    /// Encoder: how to arrange the cohorts. Types in order of first appearance; sub-cohorts in
+    /// same-day precedence order with conditioning cohorts (`cond_on_cohort` targets) first; within
+    /// a type, the entries in input order, or sorted by date when their dates are out of order.
+    #[cfg(feature = "encode")]
+    fn plan_entry_order(&self, entries: &[Value], sort_dates: bool) -> EntryPlan {
+        let schema = &self.resolved.schema;
+        let mut order: Vec<String> = Vec::new();
+        let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for (i, e) in entries.iter().enumerate() {
+            let rt = e["resource"]["resourceType"].as_str().unwrap_or("").to_owned();
+            if !groups.contains_key(&rt) { order.push(rt.clone()); }
+            groups.entry(rt).or_default().push(i);
+        }
+        let cond_targets: Vec<&str> = self.resolved.prior.calendar_grid.as_ref()
+            .map(|cg| cg.cohort_priors.values().filter_map(|p| p.cond_on_cohort.as_deref()).collect()).unwrap_or_default();
+        let mut out = Vec::with_capacity(order.len());
+        for rt in order {
+            let mut idxs = groups.remove(&rt).unwrap_or_default();
+            let tidx = schema.type_by_name[&rt];
+            // Within a type: input order unless the dates are out of order; then sorted by date
+            // (stable), so date columns stay regular and the permutation carries the order.
+            let dkey = |i: usize| extract_generic_date(schema, &entries[i]["resource"]).map(date_sort_key);
+            let dates: Vec<Option<(i64, String)>> = idxs.iter().map(|&i| dkey(i)).collect();
+            if sort_dates && dates.iter().all(Option::is_some) && dates.windows(2).any(|d| d[1] < d[0]) {
+                idxs.sort_by_key(|&i| dkey(i));
+            }
+            let objs: Vec<Map<String, Value>> = idxs.iter().map(|&i| entries[i]["resource"].as_object().cloned().unwrap_or_default()).collect();
+            let ko = if should_subgroup(schema, &self.resolved.vocab, tidx, &objs) {
+                let mut ko = compute_topo_korder(schema, &self.resolved.vocab, &objs, &idxs, entries);
+                if self.cfg.use_prior { ko.sort_by_key(|k| !cond_targets.contains(&k.as_str())); }
+                Some(ko)
+            } else { None };
+            out.push((rt, idxs, ko));
+        }
+        EntryPlan { groups: out, mode: 1, perm: Vec::new() }
+    }
+
+    /// Encoder: a Canonical Order plan: arrangement, the cheapest sort mode and its permutation.
+    #[cfg(feature = "encode")]
+    fn plan_canonical(&self, entries: &[Value], sort_dates: bool) -> EntryPlan {
+        let mut plan = self.plan_entry_order(entries, sort_dates);
+        // The coded order: per type, sub-cohort major (stable), as `code_cohort` returns it.
+        let mut coded_from: Vec<usize> = Vec::with_capacity(entries.len());
+        let mut coded: Vec<(usize, usize, Value)> = Vec::with_capacity(entries.len());
+        for (gi, (_, idxs, ko)) in plan.groups.iter().enumerate() {
+            let sub = |i: usize| ko.as_ref().map_or(0, |ko| {
+                let k = entries[i]["resource"].as_object().map(|o| primary_code_key(&self.resolved.vocab, o)).unwrap_or_default();
+                ko.iter().position(|x| *x == k).unwrap_or(0)
+            });
+            let mut order: Vec<(usize, usize)> = idxs.iter().map(|&i| (sub(i), i)).collect();
+            order.sort_by_key(|x| x.0);
+            for (sg, i) in order { coded_from.push(i); coded.push((gi, sg, entries[i]["resource"].clone())); }
+        }
+        let (mode, perm) = best_order_mode(self.resolved, self.active_profile_idx, &coded, &coded_from);
+        plan.mode = mode;
+        plan.perm = perm;
+        plan
     }
 
     /// A date column (`np >= 4`) as a calendar grid or a timestamp series. `ckey` is the cohort's
@@ -1475,9 +1603,17 @@ impl<'a> State<'a> {
             .cloned();
         let cond = cprior.as_ref().and_then(|p| p.cond_on_cohort.as_ref())
             .and_then(|k| self.cal.active_by_key.get(k)).cloned();
+        // The column is coded in sorted order (by day, then time); `perm_in[i]` is the sorted position
+        // of the column's value `i` (SPEC §6: date columns and the permutation).
+        let mut perm_in: Vec<usize> = Vec::new();
         #[cfg(feature = "encode")]
         let mode_in: u8 = if w.is_enc() {
-            if let Some(ps) = vals.iter().map(|v| v.as_str().and_then(parse_iso_date).filter(|p| p.date_prec == 2)).collect::<Option<Vec<_>>>() {
+            if let Some(mut ps) = vals.iter().map(|v| v.as_str().and_then(parse_iso_date).filter(|p| p.date_prec == 2)).collect::<Option<Vec<_>>>() {
+                let mut order: Vec<usize> = (0..ps.len()).collect();
+                order.sort_by_key(|&i| utc_seconds(&ps[i]));
+                perm_in = vec![0; ps.len()];
+                for (j, &i) in order.iter().enumerate() { perm_in[i] = j; }
+                ps = order.iter().map(|&i| ps[i].clone()).collect();
                 let max_s = cg.map_or(3650, |c| c.max_span_days as i32);
                 let can_grid = self.cfg.use_prior && cg.is_some_and(|c| c.enabled)
                     && ps.windows(2).all(|x| x[1].day_ord >= x[0].day_ord)
@@ -1507,6 +1643,11 @@ impl<'a> State<'a> {
         let mode_in: u8 = 0;
 
         if !w.bit(mode_in != 0, 32768) { return None; }
+        let sorted = w.bm(&mut self.date_sorted_m, perm_in.iter().enumerate().all(|(i, &p)| i == p));
+        let perm = if sorted { None } else {
+            code_permutation(w, &mut perm_in, vals.len());
+            Some(perm_in)
+        };
         let use_ts = w.bit(mode_in == 2, 48000);
         let (d_min, active) = if use_ts {
             code_timestamp_series(w, &mut self.im, &mut parsed, vals.len(), &mut self.cal)
@@ -1516,8 +1657,10 @@ impl<'a> State<'a> {
         if self.cal.base_day.is_none() && vals.len() >= 4 { self.cal.base_day = Some(d_min); }
         let store_key = ckey.filter(|k| !k.is_empty()).unwrap_or(tname);
         if !active.is_empty() { self.cal.active_by_key.insert(store_key.to_owned(), (d_min, active)); }
-        let day_ords: Vec<i32> = parsed.iter().map(|p| p.day_ord).collect();
-        for (slot, d) in vals.iter_mut().zip(&parsed) { *slot = Value::String(format_iso_date(d)); }
+        parsed.resize(vals.len(), ParsedIsoDate::default());
+        let at = |i: usize| perm.as_ref().map_or(i, |p| p.get(i).copied().unwrap_or(i));
+        let day_ords: Vec<i32> = (0..vals.len()).map(|i| parsed[at(i)].day_ord).collect();
+        for (i, slot) in vals.iter_mut().enumerate() { *slot = Value::String(format_iso_date(&parsed[at(i)])); }
         Some(day_ords)
     }
 
@@ -1567,17 +1710,18 @@ impl<'a> State<'a> {
             }
         }
         let num_len = n.saturating_sub(specials.len());
-        let scaled_sibs: Vec<Vec<i64>> = self.sampled_hist.iter()
-            .filter(|(sc, v)| v.len() == num_len && *sc <= max_sc)
-            .map(|(sc, v)| {
-                if *sc == max_sc { v.clone() }
-                else { let mul = 10i64.pow((max_sc - *sc) as u32); v.iter().map(|&x| x.saturating_mul(mul)).collect() }
+        let scaled_sibs: Vec<(Option<&str>, Vec<i64>)> = self.sampled_hist.iter()
+            .filter(|(sc, _, v)| v.len() == num_len && *sc <= max_sc)
+            .map(|(sc, k, v)| {
+                let v = if *sc == max_sc { v.clone() }
+                else { let mul = 10i64.pow((max_sc - *sc) as u32); v.iter().map(|&x| x.saturating_mul(mul)).collect() };
+                (k.as_deref(), v)
             }).collect();
-        let sibs: Vec<&[i64]> = scaled_sibs.iter().map(Vec::as_slice).collect();
-        let specs = if self.cfg.use_prior { self.resolved.prior.series_predictors.as_slice() } else { &[] };
-        code_int_series(w, &mut self.im, &mut svec, num_len, specs, &sibs);
+        let sibs: Vec<&[i64]> = scaled_sibs.iter().map(|x| x.1.as_slice()).collect();
+        let specs = if self.cfg.use_prior { resolve_series_keys(&self.resolved.prior.series_predictors, &scaled_sibs.iter().map(|x| x.0).collect::<Vec<_>>()) } else { Vec::new() };
+        code_int_series(w, &mut self.im, &mut svec, num_len, &specs, &sibs);
         *s = format_sampled_data(n, fmt_mode, max_sc, &specials, &svec);
-        if self.sampled_hist.len() < 32 { self.sampled_hist.push((max_sc, svec)); }
+        if self.sampled_hist.len() < 32 { self.sampled_hist.push((max_sc, self.cur_key.clone(), svec)); }
         true
     }
 
@@ -1617,9 +1761,9 @@ impl<'a> State<'a> {
         }
         max_sc = w.uniform(max_sc as u32, 5) as u8;
         let np = vals.len();
-        let sibs: Vec<&[i64]> = self.mcol_hist.iter().map(Vec::as_slice).collect();
-        let specs = if self.cfg.use_prior { self.resolved.prior.series_predictors.as_slice() } else { &[] };
-        code_int_series(w, &mut self.im, &mut svec, np, specs, &sibs);
+        let sibs: Vec<&[i64]> = self.mcol_hist.iter().map(|x| x.1.as_slice()).collect();
+        let specs = if self.cfg.use_prior { resolve_series_keys(&self.resolved.prior.series_predictors, &self.mcol_hist.iter().map(|x| x.0.as_deref()).collect::<Vec<_>>()) } else { Vec::new() };
+        code_int_series(w, &mut self.im, &mut svec, np, &specs, &sibs);
         // Each value's scale: 0 = all the same (coded once), 1 = shortest form, 2 = shortest form
         // with at least one fraction digit, 3 = coded per value.
         let fmt_mode_in = if !w.is_enc() { 0 }
@@ -1640,24 +1784,28 @@ impl<'a> State<'a> {
             m.insert("value".into(), fmt_dec(svec[i] / 10i64.pow((max_sc - s) as u32), s));
             vals[i] = Value::Object(m);
         }
-        self.mcol_hist.push(svec);
+        self.mcol_hist.push((self.cur_key.clone(), svec));
         Ok(true)
     }
 
-    pub(crate) fn try_code_coding(&mut self, w: &mut Wire<'_, '_>, obj: &mut Map<String, Value>) -> bool {
+    /// The Coding fast path (SPEC §3.3): system (or an alias of it) and code from the vocabulary,
+    /// the display as a transform of the preferred term, the version, then any other members
+    /// (`userSelected`, `id`, `extension`, unknown members) as a residual coded through the
+    /// schema's `Coding` type. Returns `false` (nothing coded but the miss bit) when the system or
+    /// code is not in the vocabulary.
+    pub(crate) fn try_code_coding(&mut self, w: &mut Wire<'_, '_>, obj: &mut Map<String, Value>) -> Result<bool> {
         let hit = if w.is_enc()
-            && obj.keys().all(|k| matches!(k.as_str(), "system" | "code" | "display" | "version"))
             && (!obj.contains_key("display") || obj["display"].is_string())
             && (!obj.contains_key("version") || obj["version"].is_string())
         {
             obj.get("system").and_then(Value::as_str).and_then(|sys| {
-                let &sidx = self.resolved.vocab.system_idx.get(sys)?;
+                let (sidx, alias) = self.resolved.vocab.resolve_system(sys)?;
                 let code = obj.get("code").and_then(Value::as_str)?;
                 let (seg, ord, _) = self.resolved.vocab.systems[sidx].lookup(code)?;
-                Some((sidx, seg, ord, code.to_owned()))
+                Some((sidx, seg, ord, code.to_owned(), alias))
             })
         } else { None };
-        if !w.bit(hit.is_some(), 16000) { return false; }
+        if !w.bit(hit.is_some(), 16000) { return Ok(false); }
 
         let sidx_in = hit.as_ref().map_or(0, |x| x.0);
         let sidx = if !self.recent_sys.is_empty() {
@@ -1678,8 +1826,10 @@ impl<'a> State<'a> {
             self.recent_sys.insert(0, s);
             s
         };
+        let resolved = self.resolved;
+        let Some(csys) = resolved.vocab.systems.get(sidx) else { self.corrupt = true; return Ok(true); };
+        let alias = self.code_sys_alias(w, sidx, hit.as_ref().and_then(|x| x.4));
 
-        let csys = &self.resolved.vocab.systems[sidx];
         let (mut seg_i, mut ord) = hit.as_ref().map_or((0, 0), |x| (x.1, x.2));
         let code_s = hit.as_ref().map(|x| x.3.as_str()).unwrap_or("");
         let mut coded_hot = false;
@@ -1715,7 +1865,7 @@ impl<'a> State<'a> {
         }
         if !coded_hot {
             seg_i = w.uniform(seg_i as u32, csys.segments.len() as u32) as u16;
-            ord = w.uniform(ord, csys.segments[seg_i as usize].concepts.len() as u32);
+            ord = w.uniform(ord, csys.segments.get(seg_i as usize).map_or(0, |s| s.concepts.len()) as u32);
         }
         let rcodes = self.recent_codes.entry(sidx).or_default();
         if rcodes.first() != Some(&(seg_i, ord)) {
@@ -1724,7 +1874,8 @@ impl<'a> State<'a> {
             rcodes.insert(0, (seg_i, ord));
         }
 
-        let concept = csys.get(seg_i, ord).unwrap().clone();
+        let Some(concept) = csys.get(seg_i, ord).cloned() else { self.corrupt = true; return Ok(true); };
+        let sys_uri = match alias { Some(k) => csys.aliases[k].clone(), None => csys.uri.clone() };
         #[cfg(feature = "encode")]
         let tf_in = if w.is_enc() { classify_display(obj.get("display").and_then(Value::as_str), &concept.pt, concept.fsn.as_deref()) } else { DisplayTransform::Absent };
         #[cfg(not(feature = "encode"))]
@@ -1733,6 +1884,7 @@ impl<'a> State<'a> {
             DisplayTransform::Absent => 0, DisplayTransform::ExactPt => 1, DisplayTransform::LowerPt => 2,
             DisplayTransform::CapFirstPt => 3, DisplayTransform::LowerFirstPt => 4, DisplayTransform::ExactFsn => 5,
             DisplayTransform::SnomedTag(_) => 6, DisplayTransform::CaseFlip(_) => 7, DisplayTransform::Literal => 8,
+            DisplayTransform::Folded(_) => 9,
         };
         let mode = w.sym(&mut self.disp_m, mode_in);
         let (tf, lit) = match mode {
@@ -1747,13 +1899,17 @@ impl<'a> State<'a> {
                 for x in &mut fl { *x = w.uniform(*x as u32, 256) as u8; }
                 (DisplayTransform::CaseFlip(fl), None)
             }
+            9 => {
+                let f_in = match tf_in { DisplayTransform::Folded(f) => f, _ => FoldSpec::default() };
+                (DisplayTransform::Folded(self.code_fold_spec(w, f_in, &concept.pt)), None)
+            }
             _ => {
                 let mut s = obj.get("display").and_then(Value::as_str).unwrap_or("").to_owned();
                 self.code_text(w, &mut s);
                 (DisplayTransform::Literal, Some(s))
             }
         };
-        let seg_ver = csys.segment_version(seg_i).map(ToOwned::to_owned);
+        let seg_ver = self.resolved.vocab.systems[sidx].segment_version(seg_i).map(ToOwned::to_owned);
         let ver_in = if w.is_enc() { obj.get("version").and_then(Value::as_str).map(ToOwned::to_owned) } else { None };
         let vmode_in = match ver_in.as_deref() {
             None => 0usize,
@@ -1778,20 +1934,82 @@ impl<'a> State<'a> {
                 self.push_warmup(&concept.pt);
             }
         }
+        // Residual members: everything but the four members the fast path rebuilt.
+        let resid_in: Map<String, Value> = if w.is_enc() {
+            std::mem::take(obj).into_iter().filter(|(k, _)| !matches!(k.as_str(), "system" | "code" | "display" | "version")).collect()
+        } else { Map::new() };
         obj.clear();
-        obj.insert("system".into(), Value::String(csys.uri.clone()));
+        if w.bm(&mut self.coding_resid_m, !resid_in.is_empty()) {
+            let mut r = resid_in;
+            match self.resolved.schema.type_by_name.get("Coding").copied() {
+                Some(ct) => self.code_column_group(w, "Coding", ct, std::slice::from_mut(&mut r), CODING_FAST_MEMBERS)?,
+                None => { let src = std::mem::take(&mut r); self.code_raw_members(w, &mut r, src); }
+            }
+            obj.extend(r);
+        }
+        obj.insert("system".into(), Value::String(sys_uri));
         obj.insert("code".into(), Value::String(concept.code));
         if let Some(d) = rebuilt_disp { obj.insert("display".into(), Value::String(d)); }
         if let Some(v) = rebuilt_ver { obj.insert("version".into(), Value::String(v)); }
-        true
+        Ok(true)
+    }
+
+    /// Which spelling of system `sidx` a Coding or URI used: `None` = its URI, `Some(k)` = alias
+    /// `k` (SPEC §3.3). Coded only for a system that has aliases.
+    pub(crate) fn code_sys_alias(&mut self, w: &mut Wire<'_, '_>, sidx: usize, alias_in: Option<usize>) -> Option<usize> {
+        let n = self.resolved.vocab.systems.get(sidx).map_or(0, |s| s.aliases.len());
+        if n == 0 || !w.bm(&mut self.alias_m, alias_in.is_some()) { return None; }
+        let p = match self.alias_k_m.iter().position(|x| x.0 == sidx) {
+            Some(p) => p,
+            None => { self.alias_k_m.push((sidx, AdaptiveModel::uniform(n, 16))); self.alias_k_m.len() - 1 }
+        };
+        let m = &mut self.alias_k_m[p].1;
+        Some(w.sym(m, alias_in.unwrap_or(0).min(n - 1)))
+    }
+
+    /// Display mode 9: the case operation, then the whitespace (the term's own, or explicit runs).
+    fn code_fold_spec(&mut self, w: &mut Wire<'_, '_>, f_in: FoldSpec, pt: &str) -> FoldSpec {
+        let case_op = w.sym(&mut self.fold_case_m, f_in.case_op as usize) as u8;
+        let mut flips = Vec::new();
+        if case_op == 4 {
+            let n = pt.chars().filter(|c| !c.is_whitespace()).count();
+            let mut fm = [BitModel::default(); 2];
+            let mut prev = 0usize;
+            for i in 0..n {
+                let b = w.bm(&mut fm[prev], f_in.flips.get(i).copied().unwrap_or(false));
+                prev = usize::from(b);
+                flips.push(b);
+            }
+        }
+        let ws = if w.bm(&mut self.fold_ws_m, f_in.ws.is_some()) {
+            let (mut lead, seps_in, mut trail) = f_in.ws.unwrap_or_default();
+            let n_seps = pt.split_whitespace().count().saturating_sub(1);
+            self.code_text(w, &mut lead);
+            let mut seps = Vec::with_capacity(n_seps);
+            for i in 0..n_seps {
+                let mut sp = seps_in.get(i).cloned().unwrap_or_default();
+                self.code_text(w, &mut sp);
+                seps.push(sp);
+            }
+            self.code_text(w, &mut trail);
+            Some((lead, seps, trail))
+        } else { None };
+        FoldSpec { case_op, flips, ws }
     }
 
     /// `CodeableConcept.text`, predicted from the view's `coding[0].display`: the encoder picks a
     /// mode only when the decoder's reconstruction from the view resolves to the input text.
     pub(crate) fn code_cc_text(&mut self, w: &mut Wire<'_, '_>, val: &mut Value, parent_obj: &Map<String, Value>) {
         if !w.bit(val.is_string(), 1024) { self.code_raw(w, val); return; }
-        let d0 = parent_obj.get("coding").and_then(Value::as_array).and_then(|a| a.first())
-            .and_then(|c0| c0.get("display")).and_then(Value::as_str).map(ToOwned::to_owned);
+        // The display of the consulting coding: the first coding with a display whose system|code
+        // the vocabulary knows, else the first coding with a display.
+        let with_disp: Vec<&Value> = parent_obj.get("coding").and_then(Value::as_array)
+            .map_or_else(Vec::new, |a| a.iter().filter(|c| c.get("display").is_some_and(Value::is_string)).collect());
+        let vocab = &self.resolved.vocab;
+        let d0 = with_disp.iter()
+            .find(|c| vocab.knows(c.get("system").and_then(Value::as_str).unwrap_or(""), c.get("code").and_then(Value::as_str).unwrap_or("")))
+            .or_else(|| with_disp.first())
+            .and_then(|c| c.get("display")).and_then(Value::as_str).map(ToOwned::to_owned);
         if let Some(disp) = d0 {
             let mode_in = if w.is_enc() {
                 let s = val.as_str().unwrap_or("");
@@ -1809,7 +2027,16 @@ impl<'a> State<'a> {
     }
 
     pub(crate) fn code_uri(&mut self, w: &mut Wire<'_, '_>, s: &mut String) {
-        let exact = if w.is_enc() { self.resolved.vocab.exact_uri_idx.get(s.as_str()).copied() } else { None };
+        // An exact URI, or an alias of a system (coded as the system's URI and the alias).
+        let vocab = &self.resolved.vocab;
+        let (exact, alias_in) = if w.is_enc() {
+            match vocab.exact_uri_idx.get(s.as_str()) {
+                Some(&i) => (Some(i), None),
+                None => vocab.alias_idx.get(s.as_str())
+                    .and_then(|&(si, k)| vocab.exact_uri_idx.get(&vocab.systems[si].uri).map(|&i| (Some(i), Some(k))))
+                    .unwrap_or((None, None)),
+            }
+        } else { (None, None) };
         let uuid16 = if w.is_enc() && exact.is_none() { parse_urn_uuid16(s) } else { None };
         let dyn_pos = if w.is_enc() && exact.is_none() && uuid16.is_none() {
             self.seen_dyn_uris.iter().position(|x| self.view_eq(x, s))
@@ -1847,12 +2074,14 @@ impl<'a> State<'a> {
                 };
                 let u = self.resolved.vocab.exact_uris.get(i).cloned().unwrap_or_default();
                 self.push_warmup(&u);
-                *s = u;
+                let alias = match self.resolved.vocab.system_idx.get(&u).copied() {
+                    Some(si) => self.code_sys_alias(w, si, alias_in).map(|k| (si, k)),
+                    None => None,
+                };
+                *s = match alias { Some((si, k)) => self.resolved.vocab.systems[si].aliases[k].clone(), None => u };
             }
             1 => {
-                let mut bytes = uuid16.unwrap_or([0u8; 16]);
-                for b in &mut bytes { *b = w.uniform(*b as u32, 256) as u8; }
-                *s = format_urn_uuid16(&bytes);
+                *s = format_urn_uuid16(&self.code_uuid16(w, uuid16.unwrap_or([0u8; 16])));
             }
             2 if self.seen_dyn_uris.is_empty() => { self.corrupt = true; s.clear(); }
             3 if self.recent_uri_prefixes.is_empty() => { self.corrupt = true; s.clear(); }
@@ -1926,59 +2155,220 @@ fn code_opt_col_present(w: &mut Wire<'_, '_>, col_present: &mut Option<Vec<bool>
     }
 }
 
-/// Sorts `(group, subgroup, resource)` items by Canonical Order Elision mode `mode` (1..=6).
-/// Called by the encoder on the input and by `finalize` on the decoded resources.
-fn sort_by_order_mode(resolved: &ResolvedManifest, active_profile_idx: usize, items: &mut [(usize, usize, Value)], mode: u8) {
-    match mode {
-        1 => {}
-        2..=4 => {
-            if let Some(prof) = active_profile_idx.checked_sub(1).and_then(|i| resolved.view_profiles.get(i)) {
-                if let Some(es) = &prof.entry_sort {
-                    let rank_tbl = es.rank_table.as_deref().and_then(|k| resolved.tables.get(k));
-                    items.sort_by_key(|(gi, sg, r)| {
-                        let rt = r.get("resourceType").and_then(Value::as_str).unwrap_or("");
-                        let bucket = es.rt_buckets.get(rt).copied().unwrap_or(99);
-                        let c0 = r.get("code").and_then(|c| c.get("coding")).and_then(Value::as_array).and_then(|a| a.first());
-                        let sys = c0.and_then(|x| x.get("system")).and_then(Value::as_str).unwrap_or("");
-                        let code = c0.and_then(|x| x.get("code")).and_then(Value::as_str).unwrap_or("");
-                        let rank = rank_tbl
-                            .and_then(|t| t.get(&format!("{rt}|{sys}|{code}")).or_else(|| t.get(rt)))
-                            .and_then(Value::as_i64)
-                            .unwrap_or(999);
-                        let raw_date = es.date_paths.iter().find_map(|p| get_dotted_str(r, p)).unwrap_or("");
-                        let date_pfx = es.date_prefix_len.map_or(raw_date, |n| raw_date.get(..raw_date.len().min(n)).unwrap_or(raw_date)).to_owned();
-                        let tbc = es.time_before_code_types.iter().any(|x| x == rt);
-                        match mode {
-                            2 => {
-                                let dk = if tbc { raw_date.to_owned() } else { date_pfx };
-                                (bucket, rank, dk, *gi, *sg)
-                            }
-                            3 => (bucket, 0i64, date_pfx, rank as usize, (*gi << 16) | *sg),
-                            _ => (bucket, 0i64, raw_date.to_owned(), rank as usize, (*gi << 16) | *sg),
-                        }
-                    });
-                }
+/// `series_predictors` with each keyed term resolved to the position of the newest sibling series
+/// whose key it names (`keys[i]` is sibling `i`'s key); a key no sibling has becomes a position out
+/// of range, which contributes 0 (SPEC §3.4).
+fn resolve_series_keys(specs: &[SeriesPredictorSpec], keys: &[Option<&str>]) -> Vec<SeriesPredictorSpec> {
+    specs.iter().map(|sp| {
+        let mut sp = sp.clone();
+        for (r, _) in &mut sp.terms {
+            if let SeriesRef::Key(k) = r {
+                let pos = keys.iter().rposition(|x| *x == Some(k.as_str())).map_or(i32::MAX, |p| p as i32);
+                *r = SeriesRef::Pos(pos);
             }
+        }
+        sp
+    }).collect()
+}
+
+/// The items not yet taken of `0..n`, with rank and select in O(log n) (Fenwick tree).
+struct Avail { tree: Vec<u32>, n: usize }
+
+impl Avail {
+    fn new(n: usize) -> Self {
+        let mut tree = vec![0u32; n + 1];
+        for i in 1..=n {
+            tree[i] += 1;
+            let j = i + (i & i.wrapping_neg());
+            if j <= n { tree[j] += tree[i]; }
+        }
+        Self { tree, n }
+    }
+    fn take(&mut self, item: usize) {
+        let mut i = item + 1;
+        while i <= self.n { self.tree[i] -= 1; i += i & i.wrapping_neg(); }
+    }
+    /// Items not yet taken that are `< item`.
+    fn rank(&self, item: usize) -> usize {
+        let (mut i, mut s) = (item.min(self.n), 0u32);
+        while i > 0 { s += self.tree[i]; i -= i & i.wrapping_neg(); }
+        s as usize
+    }
+    /// The `k`-th item not yet taken (0-based).
+    fn select(&self, mut k: usize) -> usize {
+        let (mut pos, mut step) = (0usize, self.n.next_power_of_two());
+        while step > 0 {
+            let nxt = pos + step;
+            if nxt <= self.n && (self.tree[nxt] as usize) <= k { pos = nxt; k -= self.tree[nxt] as usize; }
+            step >>= 1;
+        }
+        pos.min(self.n.saturating_sub(1))
+    }
+}
+
+/// A permutation of `0..n` (SPEC §4.5): position `i` takes item `perm[i]` of the predicted order.
+/// First one bit: the predicted order is read backwards (item `j` is item `n − 1 − j`). Then each
+/// position codes the rank `r` of its item among the items not yet taken, as a class (`0`, `1`,
+/// `2`, `3`, or "≥ 4" then `r − 4` uniformly) with the previous class as context: an order close to
+/// the predicted one (or to its reverse) costs a fraction of a bit per position, a random one about
+/// `log2(n!)`.
+pub(crate) fn code_permutation(w: &mut Wire<'_, '_>, perm: &mut Vec<usize>, n: usize) {
+    perm.resize(n, 0);
+    #[cfg(feature = "encode")]
+    let rev_in = w.is_enc() && n > 1 && {
+        let back: Vec<usize> = perm.iter().map(|&p| n - 1 - p.min(n - 1)).collect();
+        permutation_cost(&back, false) < permutation_cost(perm, false)
+    };
+    #[cfg(not(feature = "encode"))]
+    let rev_in = false;
+    let rev = w.bit(rev_in, 56000);
+    let mut av = Avail::new(n);
+    let mut cls_m = [AdaptiveModel::from_weights(&[16, 4, 2, 1, 4], 24), AdaptiveModel::from_weights(&[4, 16, 2, 1, 4], 24), AdaptiveModel::from_weights(&[4, 4, 4, 2, 8], 24)];
+    let mut prev = 0usize;
+    for i in 0..n {
+        let left = n - i;
+        let it_in = if rev { n - 1 - perm[i].min(n - 1) } else { perm[i] };
+        let r_in = if w.is_enc() { av.rank(it_in) } else { 0 };
+        let r = if left == 1 { 0 } else {
+            let c = w.sym(&mut cls_m[prev], r_in.min(4));
+            prev = c.min(2);
+            if c < 4 { c } else { 4 + w.uniform(r_in.saturating_sub(4) as u32, left.saturating_sub(4).max(1) as u32) as usize }
+        };
+        let item = av.select(r.min(left - 1));
+        av.take(item);
+        perm[i] = if rev { n - 1 - item } else { item };
+    }
+}
+
+/// Encoder: approximate bits `code_permutation` spends on `perm` (0 for the identity when
+/// `id_free`, which a separate flag codes).
+#[cfg(feature = "encode")]
+fn permutation_cost(perm: &[usize], id_free: bool) -> f64 {
+    let n = perm.len();
+    if id_free && perm.iter().enumerate().all(|(i, &p)| i == p) { return 0.0; }
+    let mut av = Avail::new(n);
+    let mut bits = 1.0;
+    for (i, &p) in perm.iter().enumerate() {
+        let left = n - i;
+        let r = av.rank(p.min(n - 1));
+        av.take(p.min(n - 1));
+        if left > 1 {
+            bits += match r { 0 => 0.2, 1..=3 => 3.0, _ => 2.0 + ((left - 4).max(1) as f64).log2() };
+        }
+    }
+    bits
+}
+
+/// Encoder: `permutation_cost` of the cheaper direction.
+#[cfg(feature = "encode")]
+fn perm_cost_either(perm: &[usize]) -> f64 {
+    let n = perm.len();
+    if perm.iter().enumerate().all(|(i, &p)| i == p) { return 0.0; }
+    let back: Vec<usize> = perm.iter().map(|&p| n - 1 - p.min(n - 1)).collect();
+    permutation_cost(perm, false).min(permutation_cost(&back, false))
+}
+
+/// Encoder: seconds since the epoch day 0 in UTC for a full date/time (offsets subtracted).
+#[cfg(feature = "encode")]
+fn utc_seconds(p: &ParsedIsoDate) -> i64 {
+    let off = if p.tz > crate::numeric::TZ_NEG0 { i64::from(p.tz) } else { 0 };
+    (i64::from(p.day_ord) * 1440 + i64::from(p.minute_of_day) - off) * 60 + i64::from(p.sec)
+}
+
+/// Encoder: the sort mode whose predicted order needs the cheapest permutation to the entry order,
+/// and that permutation. `coded` are the resources in coded order and `coded_from[j]` the entry
+/// index of coded item `j`.
+#[cfg(feature = "encode")]
+fn best_order_mode(resolved: &ResolvedManifest, active_profile_idx: usize, coded: &[(usize, usize, Value)], coded_from: &[usize]) -> (u8, Vec<usize>) {
+    let has_es = active_profile_idx > 0
+        && resolved.view_profiles.get(active_profile_idx - 1).and_then(|p| p.entry_sort.as_ref()).is_some();
+    let items: Vec<(usize, usize, &Value)> = coded.iter().map(|(g, s, r)| (*g, *s, r)).collect();
+    let mut best: Option<(f64, u8, Vec<usize>)> = None;
+    for mode in [1u8, 2, 3, 4, 5, 6] {
+        if matches!(mode, 2..=4) && !has_es { continue; }
+        let pred = order_mode_index(resolved, active_profile_idx, &items, mode);
+        // perm[i] = position in the predicted order of the item that entry `i` holds.
+        let mut perm = vec![0usize; pred.len()];
+        for (p, &j) in pred.iter().enumerate() {
+            if let Some(&e) = coded_from.get(j) { if e < perm.len() { perm[e] = p; } }
+        }
+        let cost = perm_cost_either(&perm);
+        if best.as_ref().map_or(true, |b| cost < b.0) { best = Some((cost, mode, perm)); }
+        if cost == 0.0 { break; }
+    }
+    best.map(|(_, m, p)| (m, p)).unwrap_or((1, Vec::new()))
+}
+
+/// The predicted entry order of Canonical Order mode `mode` (1..=6, SPEC §4.5): the indices of
+/// `(group, sub-cohort, resource)` items in coded order, stably sorted by the mode's key. Run by the
+/// encoder on its input and by `finalize` on the filled resources.
+fn order_mode_index(resolved: &ResolvedManifest, active_profile_idx: usize, items: &[(usize, usize, &Value)], mode: u8) -> Vec<usize> {
+    let mut idx: Vec<usize> = (0..items.len()).collect();
+    match mode {
+        2..=4 => {
+            let Some(es) = active_profile_idx.checked_sub(1).and_then(|i| resolved.view_profiles.get(i)).and_then(|p| p.entry_sort.as_ref()) else { return idx; };
+            let rank_tbl = es.rank_table.as_deref().and_then(|k| resolved.tables.get(k));
+            idx.sort_by_cached_key(|&i| {
+                let (gi, sg, r) = items[i];
+                let rt = r.get("resourceType").and_then(Value::as_str).unwrap_or("");
+                let bucket = es.rt_buckets.get(rt).copied().unwrap_or(99);
+                // The consulting coding: the first whose `{rt}|{system}|{code}` the rank table
+                // holds, else the first.
+                let keys = r.get("code").map(|c| coding_keys(&resolved.vocab, c)).unwrap_or_default();
+                let ck = consulting_key(keys, |k| rank_tbl.is_some_and(|t| t.contains_key(&format!("{rt}|{k}"))));
+                let rank = rank_tbl
+                    .and_then(|t| ck.as_ref().and_then(|k| t.get(&format!("{rt}|{k}"))).or_else(|| t.get(rt)))
+                    .and_then(Value::as_i64)
+                    .unwrap_or(999);
+                let raw_date = es.date_paths.iter().find_map(|p| get_dotted_str(r, p)).unwrap_or("");
+                let date_pfx = es.date_prefix_len.map_or(raw_date, |n| raw_date.get(..raw_date.len().min(n)).unwrap_or(raw_date)).to_owned();
+                let tbc = es.time_before_code_types.iter().any(|x| x == rt);
+                match mode {
+                    2 => {
+                        let dk = if tbc { raw_date.to_owned() } else { date_pfx };
+                        (bucket, rank, dk, gi, sg)
+                    }
+                    3 => (bucket, 0i64, date_pfx, rank as usize, (gi << 16) | sg),
+                    _ => (bucket, 0i64, raw_date.to_owned(), rank as usize, (gi << 16) | sg),
+                }
+            });
         }
         5 | 6 => {
             let mut gcounts: BTreeMap<usize, usize> = BTreeMap::new();
-            for (gi, _, _) in items.iter() { *gcounts.entry(*gi).or_insert(0) += 1; }
-            items.sort_by_key(|(gi, sg, r)| {
-                if gcounts.get(gi).copied().unwrap_or(0) < 4 {
-                    return (0u8, String::new(), *gi, *sg);
+            for (gi, _, _) in items { *gcounts.entry(*gi).or_insert(0) += 1; }
+            idx.sort_by_cached_key(|&i| {
+                let (gi, sg, r) = items[i];
+                if gcounts.get(&gi).copied().unwrap_or(0) < 4 {
+                    return (0u8, String::new(), gi, sg);
                 }
                 match extract_generic_date(&resolved.schema, r) {
-                    None => (0u8, String::new(), *gi, *sg),
+                    None => (0u8, String::new(), gi, sg),
                     Some(s) => {
                         let dk = if mode == 5 { s.get(..s.len().min(10)).unwrap_or(s).to_owned() } else { s.to_owned() };
-                        (1u8, dk, *gi, *sg)
+                        (1u8, dk, gi, sg)
                     }
                 }
             });
         }
         _ => {}
     }
+    idx
 }
+
+/// Encoder: a sort key for a date/time string (instant when it parses, the text otherwise).
+#[cfg(feature = "encode")]
+fn date_sort_key(s: &str) -> (i64, String) {
+    match parse_iso_date(s) {
+        Some(p) => (utc_seconds(&p), s.to_owned()),
+        None => (i64::MAX, s.to_owned()),
+    }
+}
+
+/// Encoder: the cohort arrangement chosen for Canonical Order: per type (first appearance order)
+/// the entry indices in coded order and the sub-cohort key order; the sort mode and permutation.
+/// (The decoder passes `None` where the encoder passes its plan.)
+#[derive(Clone)]
+struct EntryPlan { groups: Vec<(String, Vec<usize>, Option<Vec<String>>)>, mode: u8, perm: Vec<usize> }
 
 fn code_bool_vec(w: &mut Wire<'_, '_>, bits: &mut Vec<bool>, len: usize) {
     bits.resize(len, false);
@@ -2537,7 +2927,7 @@ mod tests {
     fn numeric_series_spatial_and_daily_set_roundtrip() {
         let sib = vec![10i64, 20, 30, 40, 50, 60];
         let tgt = vec![20i64, 41, 60, 79, 100, 121];
-        let specs = vec![SeriesPredictorSpec { name: "2x".into(), terms: vec![(0, 2)], divisor: 1, rounding: "trunc_zero".into() }];
+        let specs = vec![SeriesPredictorSpec { name: "2x".into(), terms: vec![(0.into(), 2)], divisor: 1, rounding: "trunc_zero".into() }];
         let mut enc = RangeEncoder::new();
         let mut im = IntModel::new();
         let (mut v_enc, mut mat_i, mut mat_b, mut ds) = (tgt.clone(), vec![2i64, 2, 3, 4, 4, 3], vec![false, false, false, true, true, false], vec![true, false, true, false, false, true]);

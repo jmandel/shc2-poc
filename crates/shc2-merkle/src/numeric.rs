@@ -2,7 +2,7 @@
 //!
 //! Uses symmetric `Wire` from `range.rs` so encoder and decoder share identical state transitions.
 
-use crate::merkle::{CohortCalendarPrior, NeighborPredictor, SeriesPredictorSpec};
+use crate::merkle::{CohortCalendarPrior, NeighborPredictor, SeriesPredictorSpec, SeriesRef};
 #[cfg(feature = "encode")]
 use crate::range::RangeEncoder;
 use crate::range::{AdaptiveModel, BitModel, IntModel, Wire};
@@ -25,7 +25,11 @@ impl SeriesPredMode {
 fn eval_mcol(spec: &SeriesPredictorSpec, sibs: &[&[i64]], idx: usize) -> i64 {
     let m = sibs.len() as i32;
     let mut acc = 0i64;
-    for &(r, w) in &spec.terms {
+    for (r, w) in &spec.terms {
+        // Keyed terms are resolved to positions before coding (`resolve_series_keys`); one that
+        // names no earlier series contributes 0.
+        let SeriesRef::Pos(r) = *r else { continue };
+        let w = *w;
         let p = if r >= 0 { r } else { m + r };
         if p >= 0 && (p as usize) < sibs.len() && idx < sibs[p as usize].len() {
             acc = acc.saturating_add(sibs[p as usize][idx].saturating_mul(w as i64));

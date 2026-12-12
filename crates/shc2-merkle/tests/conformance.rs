@@ -865,7 +865,7 @@ fn signal_fast_paths_and_header_manifest_inspection() {
         id: "sig-test-prior".into(),
         series_predictors: vec![SeriesPredictorSpec {
             name: "diff_1_0".into(),
-            terms: vec![(1, 1), (0, -1)],
+            terms: vec![(1.into(), 1), (0.into(), -1)],
             divisor: 1,
             rounding: "trunc_zero".into(),
         }],

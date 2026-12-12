@@ -24,6 +24,47 @@ pub struct VocabSystem {
     pub edition: Option<String>,
     pub count: u32,
     pub data: Vec<u8>,
+    /// Other URIs that name this code system (SPEC §3.3 `aliases`): an OID form, a trailing-slash
+    /// or http/https spelling. A card codes which spelling a Coding or URI used.
+    pub aliases: Vec<String>,
+}
+
+/// OIDs of common code systems (HL7 OID registry), the `urn:oid:` spelling CDA converters emit.
+const SYSTEM_OIDS: &[(&str, &str)] = &[
+    ("http://snomed.info/sct", "2.16.840.1.113883.6.96"),
+    ("http://loinc.org", "2.16.840.1.113883.6.1"),
+    ("http://www.nlm.nih.gov/research/umls/rxnorm", "2.16.840.1.113883.6.88"),
+    ("http://hl7.org/fhir/sid/cvx", "2.16.840.1.113883.12.292"),
+    ("http://hl7.org/fhir/sid/icd-10-cm", "2.16.840.1.113883.6.90"),
+    ("http://hl7.org/fhir/sid/icd-10", "2.16.840.1.113883.6.3"),
+    ("http://unitsofmeasure.org", "2.16.840.1.113883.6.8"),
+    ("http://hl7.org/fhir/sid/ndc", "2.16.840.1.113883.6.69"),
+    ("http://www.ama-assn.org/go/cpt", "2.16.840.1.113883.6.12"),
+    ("http://www.whocc.no/atc", "2.16.840.1.113883.6.73"),
+    ("http://www.genenames.org", "2.16.840.1.113883.6.281"),
+    ("http://nucc.org/provider-taxonomy", "2.16.840.1.113883.6.101"),
+    ("http://terminology.hl7.org/CodeSystem/v3-ActCode", "2.16.840.1.113883.5.4"),
+    ("http://terminology.hl7.org/CodeSystem/v3-RoleCode", "2.16.840.1.113883.5.111"),
+    ("http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "2.16.840.1.113883.5.83"),
+    ("http://terminology.hl7.org/CodeSystem/v3-NullFlavor", "2.16.840.1.113883.5.1008"),
+    ("http://terminology.hl7.org/CodeSystem/v3-AdministrativeGender", "2.16.840.1.113883.5.1"),
+    ("http://terminology.hl7.org/CodeSystem/v3-MaritalStatus", "2.16.840.1.113883.5.2"),
+];
+
+/// The alias URIs a Pack piece lists for `uri` (builder side): the OID form when known, and for an
+/// `http(s)` URI the other scheme and the trailing-slash spelling of both.
+pub fn standard_aliases(uri: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some((_, oid)) = SYSTEM_OIDS.iter().find(|(u, _)| *u == uri) { out.push(format!("urn:oid:{oid}")); }
+    let rest = uri.strip_prefix("http://").map(|r| ("https://", r)).or_else(|| uri.strip_prefix("https://").map(|r| ("http://", r)));
+    if let Some((other, r)) = rest {
+        let flip = |s: &str| if s.ends_with('/') { s.trim_end_matches('/').to_owned() } else { format!("{s}/") };
+        out.push(format!("{other}{r}"));
+        out.push(flip(uri));
+        out.push(flip(&format!("{other}{r}")));
+    }
+    out.retain(|a| a != uri);
+    out
 }
 
 impl VocabSystem {
@@ -51,7 +92,9 @@ impl VocabSystem {
             prev.clear();
             prev.push_str(&c.code);
         }
-        Self { uri: uri.into(), release_version: None, edition: None, count: concepts.len() as u32, data }
+        let uri: String = uri.into();
+        let aliases = standard_aliases(&uri);
+        Self { uri, release_version: None, edition: None, count: concepts.len() as u32, data, aliases }
     }
 
     pub fn with_version(mut self, release_version: Option<String>, edition: Option<String>) -> Self {
@@ -127,6 +170,7 @@ impl VocabObj {
                 ];
                 if let Some(rv) = &s.release_version { m.push((CborVal::Text("release_version".into()), CborVal::Text(rv.clone()))); }
                 if let Some(ed) = &s.edition { m.push((CborVal::Text("edition".into()), CborVal::Text(ed.clone()))); }
+                if !s.aliases.is_empty() { m.push((CborVal::Text("aliases".into()), str_arr(&s.aliases))); }
                 CborVal::Map(m)
             }).collect();
             root.push((CborVal::Text("systems".into()), CborVal::Array(arr)));
@@ -165,6 +209,7 @@ impl VocabObj {
                                     ("edition", CborVal::Text(ed)) => sys.edition = Some(ed),
                                     ("count", CborVal::Int(n)) => sys.count = n as u32,
                                     ("data", CborVal::Bytes(b)) => sys.data = b,
+                                    ("aliases", CborVal::Array(a)) => sys.aliases = pull_strs(a),
                                     _ => {}
                                 }
                             }
@@ -207,6 +252,8 @@ impl VocabSegment {
 #[derive(Clone, Debug)]
 pub struct CompiledSystem {
     pub uri: String,
+    /// Alias URIs of this system (all stacked pieces, first listing first; SPEC §3.3).
+    pub aliases: Vec<String>,
     pub segments: Vec<VocabSegment>,
     pub hot_tier0: Vec<(u16, u32, u16)>,
     pub hot_tier0_lookup: BTreeMap<String, usize>,
@@ -252,6 +299,8 @@ pub struct CompiledVocab {
     pub url_prefixes: Vec<String>,
     pub systems: Vec<CompiledSystem>,
     pub system_idx: BTreeMap<String, usize>,
+    /// Alias URI -> (system index, alias index).
+    pub alias_idx: BTreeMap<String, (usize, usize)>,
 }
 
 impl CompiledVocab {
@@ -267,13 +316,16 @@ impl CompiledVocab {
         let mut sys_order = Vec::new();
         let mut m_hw: BTreeMap<String, BTreeMap<String, u16>> = BTreeMap::new();
         let mut m_hl: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut m_al: BTreeMap<String, Vec<String>> = BTreeMap::new();
 
         for pack in packs {
             for u in &pack.exact_uris { if !exact_uri_idx.contains_key(u) { exact_uri_idx.insert(u.clone(), exact_uris.len()); exact_uris.push(u.clone()); } }
             for p in &pack.url_prefixes { if pseen.insert(p.clone(), ()).is_none() { url_prefixes.push(p.clone()); } }
             for sys in &pack.systems {
                 if !exact_uri_idx.contains_key(&sys.uri) { exact_uri_idx.insert(sys.uri.clone(), exact_uris.len()); exact_uris.push(sys.uri.clone()); }
-                if !sys_segs.contains_key(&sys.uri) { sys_order.push(sys.uri.clone()); }
+                if !sys_segs.contains_key(&sys.uri) && !sys_order.contains(&sys.uri) { sys_order.push(sys.uri.clone()); }
+                let al = m_al.entry(sys.uri.clone()).or_default();
+                for a in &sys.aliases { if !al.contains(a) { al.push(a.clone()); } }
                 let concepts = sys.decode_concepts()?;
                 if !concepts.is_empty() {
                     let entry = sys_segs.entry(sys.uri.clone()).or_default();
@@ -294,7 +346,7 @@ impl CompiledVocab {
         let (mut systems, mut system_idx) = (Vec::with_capacity(sys_order.len()), BTreeMap::new());
         for uri in sys_order {
             let mut cs = CompiledSystem {
-                uri: uri.clone(), segments: sys_segs.remove(&uri).unwrap_or_default(),
+                uri: uri.clone(), aliases: Vec::new(), segments: sys_segs.remove(&uri).unwrap_or_default(),
                 hot_tier0: Vec::new(), hot_tier0_lookup: BTreeMap::new(),
                 hot_tier1: Vec::new(), hot_tier1_lookup: BTreeMap::new(),
             };
@@ -330,13 +382,128 @@ impl CompiledVocab {
             system_idx.insert(uri, systems.len());
             systems.push(cs);
         }
-        Ok(Self { exact_uris, exact_uri_idx, url_prefixes, systems, system_idx })
+        // An alias never shadows an exact URI or an earlier alias.
+        let mut alias_idx = BTreeMap::new();
+        for (si, cs) in systems.iter_mut().enumerate() {
+            for a in m_al.remove(&cs.uri).unwrap_or_default() {
+                if a.is_empty() || exact_uri_idx.contains_key(&a) || alias_idx.contains_key(&a) { continue; }
+                alias_idx.insert(a.clone(), (si, cs.aliases.len()));
+                cs.aliases.push(a);
+            }
+        }
+        Ok(Self { exact_uris, exact_uri_idx, url_prefixes, systems, system_idx, alias_idx })
     }
     pub fn system(&self, uri: &str) -> Option<&CompiledSystem> { self.system_idx.get(uri).map(|&i| &self.systems[i]) }
+
+    /// The system a URI names, exactly or through an alias: `(system index, alias)`.
+    pub fn resolve_system(&self, uri: &str) -> Option<(usize, Option<usize>)> {
+        if let Some(&si) = self.system_idx.get(uri) { return Some((si, None)); }
+        self.alias_idx.get(uri).map(|&(si, k)| (si, Some(k)))
+    }
+
+    /// The canonical URI of a system URI or alias; any other string unchanged.
+    pub fn canonical_uri<'s>(&'s self, uri: &'s str) -> &'s str {
+        self.alias_idx.get(uri).map_or(uri, |&(si, _)| self.systems[si].uri.as_str())
+    }
+
+    /// Does the vocabulary hold `code` in the system `uri` names (exactly or through an alias)?
+    pub fn knows(&self, uri: &str, code: &str) -> bool {
+        self.resolve_system(uri).is_some_and(|(si, _)| self.systems[si].lookup(code).is_some())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum DisplayTransform { Absent, ExactPt, LowerPt, CapFirstPt, LowerFirstPt, ExactFsn, SnomedTag(u8), CaseFlip(Vec<u8>), Literal }
+pub enum DisplayTransform { Absent, ExactPt, LowerPt, CapFirstPt, LowerFirstPt, ExactFsn, SnomedTag(u8), CaseFlip(Vec<u8>), Folded(FoldSpec), Literal }
+
+/// A display equal to the preferred term up to letter case and whitespace (SPEC §3.3 mode 9):
+/// the preferred term's words with a case operation applied, joined by the term's own whitespace
+/// or by explicit whitespace runs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FoldSpec {
+    /// 0 = as in the term, 1 = upper case, 2 = lower case, 3 = each word's first letter upper and
+    /// the rest lower, 4 = `flips` (per non-whitespace character of the term: swap its case).
+    pub case_op: u8,
+    pub flips: Vec<bool>,
+    /// `None`: the term's whitespace. `Some((leading, separators, trailing))`: explicit runs, one
+    /// separator between each two words.
+    pub ws: Option<(String, Vec<String>, String)>,
+}
+
+fn single_char(mut it: impl Iterator<Item = char>) -> Option<char> {
+    let x = it.next()?;
+    if it.next().is_some() { None } else { Some(x) }
+}
+
+/// The other case of `c` when that is one character; `None` when it is not (e.g. `ß`).
+fn swap_case_char(c: char) -> Option<char> {
+    if c.is_lowercase() { single_char(c.to_uppercase()) } else if c.is_uppercase() { single_char(c.to_lowercase()) } else { Some(c) }
+}
+
+fn fold_word(word: &str, op: u8, flips: &mut std::slice::Iter<'_, bool>) -> String {
+    match op {
+        1 => word.to_uppercase(),
+        2 => word.to_lowercase(),
+        3 => { let mut cs = word.chars(); cs.next().map_or_else(String::new, |c| c.to_uppercase().chain(cs.as_str().to_lowercase().chars()).collect()) }
+        4 => word.chars().map(|c| if flips.next().copied().unwrap_or(false) { swap_case_char(c).unwrap_or(c) } else { c }).collect(),
+        _ => word.to_owned(),
+    }
+}
+
+/// The display a `FoldSpec` rebuilds from the preferred term `pt`.
+pub fn fold_display(pt: &str, f: &FoldSpec) -> String {
+    let mut flips = f.flips.iter();
+    match &f.ws {
+        None => {
+            // Keep the term's whitespace; apply the case operation word by word.
+            let mut out = String::with_capacity(pt.len());
+            let mut word = String::new();
+            for c in pt.chars() {
+                if c.is_whitespace() {
+                    if !word.is_empty() { out.push_str(&fold_word(&word, f.case_op, &mut flips)); word.clear(); }
+                    out.push(c);
+                } else { word.push(c); }
+            }
+            if !word.is_empty() { out.push_str(&fold_word(&word, f.case_op, &mut flips)); }
+            out
+        }
+        Some((lead, seps, trail)) => {
+            let mut out = lead.clone();
+            for (i, wd) in pt.split_whitespace().enumerate() {
+                if i > 0 { out.push_str(seps.get(i - 1).map_or(" ", String::as_str)); }
+                out.push_str(&fold_word(wd, f.case_op, &mut flips));
+            }
+            out.push_str(trail);
+            out
+        }
+    }
+}
+
+/// Encoder: a `FoldSpec` that rebuilds `d` from `pt`, if `d` equals `pt` up to case and whitespace.
+pub fn classify_fold(d: &str, pt: &str) -> Option<FoldSpec> {
+    let (dw, pw): (Vec<&str>, Vec<&str>) = (d.split_whitespace().collect(), pt.split_whitespace().collect());
+    if dw.is_empty() || dw.len() != pw.len() || dw.iter().zip(&pw).any(|(a, b)| a.to_lowercase() != b.to_lowercase()) { return None; }
+    let explicit = {
+        let lead: String = d.chars().take_while(|c| c.is_whitespace()).collect();
+        let trail: String = { let mut t: Vec<char> = d.chars().rev().take_while(|c| c.is_whitespace()).collect(); t.reverse(); t.into_iter().collect() };
+        let inner = &d[lead.len()..d.len() - trail.len()];
+        let mut seps = Vec::new();
+        let mut cur = String::new();
+        let mut in_ws = false;
+        for c in inner.chars() {
+            if c.is_whitespace() { cur.push(c); in_ws = true; }
+            else if in_ws { seps.push(std::mem::take(&mut cur)); in_ws = false; }
+        }
+        (lead, seps, trail)
+    };
+    let flips: Vec<bool> = pt.chars().filter(|c| !c.is_whitespace()).zip(d.chars().filter(|c| !c.is_whitespace())).map(|(a, b)| a != b).collect();
+    for ws in [None, Some(explicit)] {
+        for op in 0..=4u8 {
+            let f = FoldSpec { case_op: op, flips: if op == 4 { flips.clone() } else { Vec::new() }, ws: ws.clone() };
+            if fold_display(pt, &f) == d { return Some(f); }
+        }
+    }
+    None
+}
 
 pub fn classify_display(display: Option<&str>, pt: &str, fsn: Option<&str>) -> DisplayTransform {
     let Some(d) = display else { return DisplayTransform::Absent; };
@@ -350,6 +517,7 @@ pub fn classify_display(display: Option<&str>, pt: &str, fsn: Option<&str>) -> D
         if flips.len() <= 8 { return DisplayTransform::CaseFlip(flips); }
     }
     if let Some(ti) = match_snomed_tag(pt, d) { return DisplayTransform::SnomedTag(ti); }
+    if let Some(f) = classify_fold(d, pt) { return DisplayTransform::Folded(f); }
     DisplayTransform::Literal
 }
 
@@ -371,6 +539,7 @@ pub fn reconstruct_display(tf: &DisplayTransform, pt: &str, fsn: Option<&str>, l
             }
             Some(String::from_utf8_lossy(&b).into_owned())
         }
+        DisplayTransform::Folded(f) => Some(fold_display(pt, f)),
         DisplayTransform::Literal => literal,
     }
 }

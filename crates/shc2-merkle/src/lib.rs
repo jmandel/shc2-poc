@@ -57,7 +57,7 @@ pub use merkle::brotli_compress;
 pub use merkle::{
     brotli_decompress, hex_decode_hash, hex_encode, inspect_manifest_bytes, sha256_bytes,
     CalendarGridPrior, CohortCalendarPrior, CondColGe, ManifestObj, MerkleStore, NeighborPredictor,
-    NumericHint, ObjectKind, PriorObj, ResolvedManifest, SeriesPredictorSpec, Sha256Hash, TableObj,
+    NumericHint, ObjectKind, PriorObj, ResolvedManifest, SeriesPredictorSpec, SeriesRef, Sha256Hash, TableObj,
     TableRule,
 };
 #[cfg(feature = "encode")]

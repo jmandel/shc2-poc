@@ -11,9 +11,12 @@ use crate::range::RangeEncoder;
 use crate::range::{ctx_hash, AdaptiveModel, BitModel, IntModel, Wire};
 use crate::schema::{CompiledSchema, FhirElemDef, PrimKind, TYPE_KIND_RESOURCE};
 use crate::view::canon_eq;
+use crate::vocab::CompiledVocab;
 use crate::Result;
 use serde_json::{Map, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
+#[cfg(feature = "encode")]
+use std::collections::BTreeMap;
 
 /// Deepest nesting of column groups coded by the schema walker; deeper objects are raw members.
 pub const MAX_GROUP_DEPTH: usize = 32;
@@ -41,10 +44,10 @@ impl<'a> State<'a> {
                 sids.clear();
                 sids.push(0);
             }
-            return self.code_column_group(w, tname, tidx, objs, None);
+            return self.code_column_group(w, tname, tidx, objs, &[]);
         }
         let has_code = primary_cc_elem(&self.resolved.schema, tidx).is_some();
-        let sub_in = has_code && w.is_enc() && should_subgroup(&self.resolved.schema, tidx, objs);
+        let sub_in = has_code && w.is_enc() && should_subgroup(&self.resolved.schema, &self.resolved.vocab, tidx, objs);
         if has_code && m >= 4 && w.bit(sub_in, 32768) {
             // Encoder-only analysis: which subgroup each input object goes to.
             let mut korder: Vec<String> = Vec::new();
@@ -54,7 +57,7 @@ impl<'a> State<'a> {
                     korder = pk.to_vec();
                 }
                 for (i, o) in objs.iter().enumerate() {
-                    let k = primary_code_key(o);
+                    let k = primary_code_key(&self.resolved.vocab, o);
                     assign[i] = korder.iter().position(|x| x == &k).unwrap_or_else(|| {
                         korder.push(k);
                         korder.len() - 1
@@ -92,7 +95,7 @@ impl<'a> State<'a> {
                 grp.resize(counts[g], Map::new());
             }
             for grp in &mut groups {
-                self.code_column_group(w, tname, tidx, grp, None)?;
+                self.code_column_group(w, tname, tidx, grp, &[])?;
             }
             if let Some(sids) = elide_sub_ids.as_deref_mut() {
                 sids.clear();
@@ -120,7 +123,7 @@ impl<'a> State<'a> {
             sids.clear();
             sids.resize(m, 0);
         }
-        self.code_column_group(w, tname, tidx, objs, None)
+        self.code_column_group(w, tname, tidx, objs, &[])
     }
 
     /// Convenience wrapper for coding a single typed object through the unified shredder.
@@ -131,7 +134,7 @@ impl<'a> State<'a> {
         tidx: usize,
     ) -> Result<()> {
         let tname = self.resolved.schema.obj.types[tidx].name.clone();
-        self.code_column_group(w, &tname, tidx, std::slice::from_mut(obj), None)
+        self.code_column_group(w, &tname, tidx, std::slice::from_mut(obj), &[])
     }
 
     /// The calendar cohort key of a cohort, read from its Pass-1 view: among the codings of the
@@ -144,19 +147,8 @@ impl<'a> State<'a> {
             return None;
         }
         let cg = self.resolved.prior.calendar_grid.as_ref()?;
-        let o = objs.first()?;
-        let cc = o.get("code").or_else(|| o.get("medicationCodeableConcept")).or_else(|| o.get("vaccineCode"))?;
-        let keys: Vec<String> = cc.get("coding")?.as_array()?.iter().map(|c| {
-            format!(
-                "{}|{}",
-                c.get("system").and_then(Value::as_str).unwrap_or(""),
-                c.get("code").and_then(Value::as_str).unwrap_or("")
-            )
-        }).collect();
-        keys.iter()
-            .find(|k| cg.cohort_priors.contains_key(k.as_str()) || cg.cohort_priors.values().any(|p| p.cond_on_cohort.as_deref() == Some(k.as_str())))
-            .or_else(|| keys.first())
-            .cloned()
+        let keys = coding_keys(&self.resolved.vocab, primary_cc(objs.first()?)?);
+        consulting_key(keys, |k| cg.cohort_priors.contains_key(k) || cg.cohort_priors.values().any(|p| p.cond_on_cohort.as_deref() == Some(k)))
     }
 
     /// Unified recursive Dremel columnar shredder for `m >= 1` objects of schema type `tidx`.
@@ -170,10 +162,11 @@ impl<'a> State<'a> {
         tname: &str,
         tidx: usize,
         objs: &mut [Map<String, Value>],
-        skip_elem: Option<&str>,
+        skip: &[&str],
     ) -> Result<()> {
         // Once a card is known corrupt nothing more is decoded; the result is an error.
         let rt_flag = !std::mem::take(&mut self.patch_no_rt);
+        let row_keys = self.row_keys.take();
         if self.corrupt { return Ok(()); }
         if objs.is_empty() {
             return Ok(());
@@ -188,9 +181,14 @@ impl<'a> State<'a> {
             }
             return Ok(());
         }
+        // Series keys (SPEC §3.4): per object, handed down by the caller for rows that map one to
+        // one, else the key of what encloses this group; a `code` element sets its own.
+        let keys = match row_keys { Some(k) if k.len() == objs.len() => k, _ => vec![self.cur_key.clone(); objs.len()] };
+        let saved_key = self.cur_key.clone();
         self.depth += 1;
-        let r = self.code_column_group_at_depth(w, tname, tidx, objs, skip_elem, rt_flag);
+        let r = self.code_column_group_at_depth(w, tname, tidx, objs, skip, rt_flag, keys);
         self.depth -= 1;
+        self.cur_key = saved_key;
         r
     }
 
@@ -200,13 +198,14 @@ impl<'a> State<'a> {
         tname: &str,
         tidx: usize,
         objs: &mut [Map<String, Value>],
-        skip_elem: Option<&str>,
+        skip: &[&str],
         rt_flag: bool,
+        mut keys: Vec<Option<String>>,
     ) -> Result<()> {
         let m = objs.len();
 
         // Singleton TableRule & VocabObj Coding fast-paths
-        if m == 1 && skip_elem.is_none() {
+        if m == 1 && skip.is_empty() {
             if self.cfg.use_table {
                 if let Some(rules) = self.tidx.by_type.get(tname) {
                     let hit = if w.is_enc() {
@@ -223,7 +222,7 @@ impl<'a> State<'a> {
                     }
                 }
             }
-            if tname == "Coding" && self.try_code_coding(w, &mut objs[0]) {
+            if tname == "Coding" && self.try_code_coding(w, &mut objs[0])? {
                 return Ok(());
             }
         }
@@ -270,7 +269,7 @@ impl<'a> State<'a> {
         let mut cal_days: Option<Vec<i32>> = None;
 
         // Singleton key-mask MTF cache (predicts exact present-element mask in ~1 bit)
-        let can_mtf = m == 1 && skip_elem.is_none() && (3..=128).contains(&elems.len());
+        let can_mtf = m == 1 && skip.is_empty() && (3..=128).contains(&elems.len());
         let mut enc_mask = 0u128;
         let mut enc_single: Vec<Option<(Value, usize)>> = Vec::new();
         if w.is_enc() && can_mtf {
@@ -321,11 +320,11 @@ impl<'a> State<'a> {
         } else {
             let has_bp_def = elems
                 .iter()
-                .any(|e| skip_elem != Some(e.name.as_str()) && e.is_boilerplate());
+                .any(|e| !skip.contains(&e.name.as_str()) && e.is_boilerplate());
             if has_bp_def {
                 let any_in = w.is_enc()
                     && elems.iter().enumerate().any(|(ei, e)| {
-                        skip_elem != Some(e.name.as_str())
+                        !skip.contains(&e.name.as_str())
                             && e.is_boilerplate()
                             && if can_mtf {
                                 ((enc_mask >> ei) & 1) != 0
@@ -351,7 +350,7 @@ impl<'a> State<'a> {
         let mut coded_mask = 0u128;
 
         for (ei, elem) in elems.iter().enumerate() {
-            if skip_elem == Some(elem.name.as_str()) {
+            if skip.contains(&elem.name.as_str()) {
                 continue;
             }
             if let Some(hit_mask) = mtf_hit_mask {
@@ -446,6 +445,7 @@ impl<'a> State<'a> {
                 &mut vals,
                 cohort_key.as_deref(),
                 &mut cal_days,
+                &keys,
             )?;
 
             for ((&i, v), &ti) in pres_is.iter().zip(vals).zip(&ctis) {
@@ -453,6 +453,13 @@ impl<'a> State<'a> {
             }
             if matches!(elem.name.as_str(), "code" | "medication" | "vaccineCode") {
                 cohort_key = self.cal_cohort_key(objs);
+            }
+            if elem.name == "code" && elem.types.iter().any(|t| t == "CodeableConcept") {
+                let vocab = &self.resolved.vocab;
+                for &i in &pres_is {
+                    let k = objs[i].get("code").and_then(|cc| consulting_key(coding_keys(vocab, cc), |k| k.split_once('|').is_some_and(|(s, c)| vocab.knows(s, c))));
+                    if k.is_some() { keys[i] = k; }
+                }
             }
         }
 
@@ -469,35 +476,51 @@ impl<'a> State<'a> {
             cache.insert(0, coded_mask);
         }
 
-        // Unified FHIR primitive extensions (`_<elem>` coded via schema `Extension`)
+        // FHIR primitive extensions (`_<elem>` objects, SPEC §4.5): the distinct names (an element
+        // of this type by index, else text), which objects carry each, and the values as one
+        // column of the schema's `Extension` type (`url` skipped), like an `extension` column.
         if let Some(&ext_tidx) = self.resolved.schema.type_by_name.get("Extension") {
-            let mut pexts: Vec<Vec<(String, Map<String, Value>)>> = src
-                .iter()
-                .enumerate()
-                .map(|(i, o)| {
-                    let list: Vec<(String, Map<String, Value>)> = o
-                        .iter()
-                        .filter(|(k, v)| k.starts_with('_') && !consumed[i].contains(*k) && v.is_object())
-                        .map(|(k, v)| (k.clone(), v.as_object().cloned().unwrap()))
-                        .collect();
-                    for (k, _) in &list {
-                        consumed[i].insert(k.clone());
+            let mut names: Vec<String> = Vec::new();
+            if w.is_enc() {
+                for (i, o) in src.iter().enumerate() {
+                    for (k, v) in o {
+                        if k.starts_with('_') && !consumed[i].contains(k) && v.is_object() && !names.contains(k) { names.push(k.clone()); }
                     }
-                    list
-                })
-                .collect();
-            pexts.resize(m, Vec::new());
-            if w.bit(pexts.iter().any(|v| !v.is_empty()), 64000) {
-                for (i, list) in pexts.iter_mut().enumerate() {
-                    if m == 1 || w.bit(!list.is_empty(), 56000) {
-                        let cnt = { let n_ = w.u64(&mut self.im, list.len() as u64, 0); self.count(n_) };
-                        list.resize(cnt, (String::new(), Map::new()));
-                        for (k, em) in list.iter_mut() {
-                            self.code_text(w, k);
-                            self.code_prim_ext_obj(w, em, ext_tidx)?;
-                            objs[i].insert(k.clone(), Value::Object(std::mem::take(em)));
-                        }
+                }
+            }
+            if w.bit(!names.is_empty(), 64000) {
+                let k = { let n_ = w.u64(&mut self.im, names.len().saturating_sub(1) as u64, 0); self.count(n_) } + 1;
+                names.resize(k, String::new());
+                for name in names.iter_mut() {
+                    let el_in = if w.is_enc() {
+                        elems.iter().enumerate().find_map(|(ei, e)| {
+                            (0..e.types.len().max(1)).find(|&ti| name.get(1..) == Some(elem_jname(e, ti).as_str())).map(|ti| (ei, ti))
+                        })
+                    } else { None };
+                    if w.bit(el_in.is_some(), 4096) {
+                        let (ei_in, ti_in) = el_in.unwrap_or((0, 0));
+                        let ei = w.uniform(ei_in as u32, elems.len().max(1) as u32) as usize;
+                        let Some(e) = elems.get(ei) else { self.corrupt = true; return Ok(()); };
+                        let ti = if e.is_choice() { w.uniform(ti_in as u32, e.types.len().max(1) as u32) as usize } else { 0 };
+                        *name = format!("_{}", elem_jname(e, ti));
+                    } else {
+                        self.code_text(w, name);
                     }
+                }
+                for name in &names {
+                    let has_in: Vec<bool> = src.iter().enumerate().map(|(i, o)| !consumed[i].contains(name) && o.get(name).is_some_and(Value::is_object)).collect();
+                    let rows: Vec<usize> = if m == 1 { vec![0] }
+                        else if w.bit(has_in.iter().all(|&b| b), 16000) { (0..m).collect() }
+                        else {
+                            let mut bm = BitModel::from_p0(40000, 32);
+                            (0..m).filter(|&i| w.bm(&mut bm, has_in.get(i).copied().unwrap_or(false))).collect()
+                        };
+                    let mut vals: Vec<Map<String, Value>> = rows.iter().map(|&i| {
+                        if w.is_enc() { consumed[i].insert(name.clone()); }
+                        src.get(i).and_then(|o| o.get(name)).and_then(Value::as_object).cloned().unwrap_or_default()
+                    }).collect();
+                    self.code_column_group(w, "Extension", ext_tidx, &mut vals, &["url"])?;
+                    for (&i, v) in rows.iter().zip(vals) { objs[i].insert(name.clone(), Value::Object(v)); }
                 }
             }
         }
@@ -530,6 +553,8 @@ impl<'a> State<'a> {
         Ok(())
     }
 
+    /// One element column of a column group. While it is coded, `cur_key` is the series key of
+    /// the column (the rows' common key, if any) or, per row, that row's key.
     #[allow(clippy::too_many_arguments)]
     fn code_elem_column(
         &mut self,
@@ -544,6 +569,31 @@ impl<'a> State<'a> {
         vals: &mut [Value],
         cohort_key: Option<&str>,
         cal_days: &mut Option<Vec<i32>>,
+        keys: &[Option<String>],
+    ) -> Result<()> {
+        let saved = self.cur_key.clone();
+        let first = pres_is.first().and_then(|&i| keys.get(i)).cloned().flatten();
+        self.cur_key = first.filter(|k| pres_is.iter().all(|&i| keys.get(i).and_then(Option::as_deref) == Some(k.as_str())));
+        let r = self.code_elem_column_inner(w, tname, elem, path, objs, pres_is, all_p, ctis, vals, cohort_key, cal_days, keys);
+        self.cur_key = saved;
+        r
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn code_elem_column_inner(
+        &mut self,
+        w: &mut Wire<'_, '_>,
+        tname: &str,
+        elem: &FhirElemDef,
+        path: &str,
+        objs: &[Map<String, Value>],
+        pres_is: &[usize],
+        all_p: bool,
+        ctis: &mut [usize],
+        vals: &mut [Value],
+        cohort_key: Option<&str>,
+        cal_days: &mut Option<Vec<i32>>,
+        keys: &[Option<String>],
     ) -> Result<()> {
         let np = vals.len();
         let m = objs.len();
@@ -694,7 +744,8 @@ impl<'a> State<'a> {
                             .iter_mut()
                             .map(|v| match std::mem::take(v) { Value::Object(o) => o, _ => Map::new() })
                             .collect();
-                        self.code_column_group(w, tn, sub_tidx, &mut sub_objs, None)?;
+                        self.row_keys = Some(pres_is.iter().map(|&i| keys.get(i).cloned().flatten()).collect());
+                        self.code_column_group(w, tn, sub_tidx, &mut sub_objs, &[])?;
                         for (dst, sub_m) in vals.iter_mut().zip(sub_objs) {
                             *dst = Value::Object(sub_m);
                         }
@@ -706,6 +757,7 @@ impl<'a> State<'a> {
 
         // 4. Per-row leaf / element fallback
         for ((&row_i, v), &ti) in pres_is.iter().zip(vals.iter_mut()).zip(ctis.iter()) {
+            self.cur_key = keys.get(row_i).cloned().flatten();
             if tname == "CodeableConcept" && elem.name == "text" {
                 self.code_cc_text(w, v, &objs[row_i]);
             } else {
@@ -775,7 +827,7 @@ impl<'a> State<'a> {
         };
         for s in 0..prefix_slots {
             let mut slot: Vec<Map<String, Value>> = rows.iter_mut().map(|r| std::mem::take(&mut r[s])).collect();
-            self.code_column_group(w, tn, sub_tidx, &mut slot, None)?;
+            self.code_column_group(w, tn, sub_tidx, &mut slot, &[])?;
             for (r, o) in rows.iter_mut().zip(slot) {
                 r[s] = o;
             }
@@ -1159,7 +1211,7 @@ impl<'a> State<'a> {
                 continue;
             }
             col_objs[u].resize(cnt_u, Map::new());
-            self.code_column_group(w, "Extension", ext_tidx, &mut col_objs[u], Some("url"))?;
+            self.code_column_group(w, "Extension", ext_tidx, &mut col_objs[u], &["url"])?;
             for m in &mut col_objs[u] {
                 m.insert("url".into(), Value::String(urls[u].clone()));
             }
@@ -1228,54 +1280,6 @@ impl<'a> State<'a> {
         Ok(true)
     }
 
-    fn code_prim_ext_obj(
-        &mut self,
-        w: &mut Wire<'_, '_>,
-        obj: &mut Map<String, Value>,
-        ext_tidx: usize,
-    ) -> Result<()> {
-        let src = std::mem::take(obj);
-        let mut consumed = BTreeSet::new();
-        let id_in = src.get("id").and_then(Value::as_str);
-        if w.bit(id_in.is_some(), 56000) {
-            let mut s = id_in.unwrap_or("").to_owned();
-            consumed.insert("id".to_owned());
-            self.code_text(w, &mut s);
-            obj.insert("id".into(), Value::String(s));
-        }
-        let exts_in = src
-            .get("extension")
-            .and_then(Value::as_array)
-            .filter(|a| a.iter().all(Value::is_object))
-            .map(|a| a.iter().map(|v| v.as_object().cloned().unwrap()).collect::<Vec<_>>());
-        if w.bit(exts_in.is_some(), 4096) {
-            consumed.insert("extension".to_owned());
-            let mut arr = exts_in.unwrap_or_default();
-            let n = if w.bit(arr.len() == 1, 8000) {
-                1
-            } else {
-                { let n_ = w.u64(&mut self.im, arr.len() as u64, 1); self.count(n_) }
-            };
-            arr.resize(n, Map::new());
-            for em in &mut arr {
-                self.code_single_obj(w, em, ext_tidx)?;
-            }
-            obj.insert(
-                "extension".into(),
-                Value::Array(arr.into_iter().map(Value::Object).collect()),
-            );
-        }
-        let extra = src
-            .iter()
-            .filter(|(k, _)| !consumed.contains(*k))
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect::<Map<_, _>>();
-        if w.bit(!extra.is_empty(), 64000) {
-            self.code_raw_members(w, obj, extra);
-        }
-        Ok(())
-    }
-
     pub(crate) fn code_elem_val(
         &mut self,
         w: &mut Wire<'_, '_>,
@@ -1304,22 +1308,22 @@ impl<'a> State<'a> {
             { let n_ = w.u64(&mut self.im, arr.len() as u64, 1); self.count(n_) }
         };
         if n >= 2 && tn == "Reference" && !self.bundle_refs.is_empty() {
-            let ref_idxs: Option<Vec<usize>> = if w.is_enc() {
+            let ref_idxs: Option<Vec<(usize, bool)>> = if w.is_enc() {
                 arr.iter()
                     .map(|it| {
                         let m = it.as_object()?;
                         if m.len() != 1 {
                             return None;
                         }
-                        let r = m.get("reference")?.as_str()?;
-                        self.bundle_refs.iter().position(|x| self.view_eq(x, r))
+                        self.find_bundle_ref(m.get("reference")?.as_str()?)
                     })
                     .collect()
             } else {
                 None
             };
             if w.bit(ref_idxs.is_some(), 16000) {
-                let idxs_in = ref_idxs.unwrap_or_default();
+                let refs_in = ref_idxs.unwrap_or_default();
+                let idxs_in: Vec<usize> = refs_in.iter().map(|x| x.0).collect();
                 let is_contig_in = w.is_enc() && idxs_in.windows(2).all(|x| x[1] == x[0] + 1);
                 let lim = self.bundle_refs.len() as u32;
                 let mut out_idxs = Vec::with_capacity(n);
@@ -1342,19 +1346,14 @@ impl<'a> State<'a> {
                         out_idxs.push(prev);
                     }
                 }
-                *val = Value::Array(
-                    out_idxs
-                        .into_iter()
-                        .map(|i| {
-                            let mut m = Map::new();
-                            m.insert(
-                                "reference".into(),
-                                Value::String(self.bundle_refs.get(i).cloned().unwrap_or_default()),
-                            );
-                            Value::Object(m)
-                        })
-                        .collect(),
-                );
+                let mut out = Vec::with_capacity(n);
+                for (k, i) in out_idxs.into_iter().enumerate() {
+                    let tail = self.code_ref_form(w, i, refs_in.get(k).is_some_and(|x| x.1));
+                    let mut m = Map::new();
+                    m.insert("reference".into(), Value::String(self.bundle_ref_string(i, tail)));
+                    out.push(Value::Object(m));
+                }
+                *val = Value::Array(out);
                 return Ok(());
             }
         }
@@ -1384,6 +1383,29 @@ impl<'a> State<'a> {
         }
         *val = Value::Array(arr);
         Ok(())
+    }
+
+    /// Encoder: the entry a reference string names (SPEC §4.5 reference folding): its identity
+    /// (`fullUrl`, or `resource:{i}` without one) or, for an absolute `http(s)` fullUrl, its
+    /// `Type/id` tail (`true`).
+    fn find_bundle_ref(&self, s: &str) -> Option<(usize, bool)> {
+        (0..self.bundle_refs.len()).find_map(|i| {
+            if self.view_eq(&self.bundle_refs[i], s) { Some((i, false)) }
+            else if self.bundle_tails.get(i).and_then(Option::as_deref).is_some_and(|t| self.view_eq(t, s)) { Some((i, true)) }
+            else { None }
+        })
+    }
+
+    /// Which form of entry `idx`'s identity a folded reference uses; coded only when the entry has
+    /// a `Type/id` tail.
+    fn code_ref_form(&mut self, w: &mut Wire<'_, '_>, idx: usize, tail_in: bool) -> bool {
+        if self.bundle_tails.get(idx).and_then(Option::as_ref).is_none() { return false; }
+        w.bm(&mut self.ref_form_m, tail_in)
+    }
+
+    fn bundle_ref_string(&self, idx: usize, tail: bool) -> String {
+        if tail { self.bundle_tails.get(idx).cloned().flatten().unwrap_or_default() }
+        else { self.bundle_refs.get(idx).cloned().unwrap_or_default() }
     }
 
     pub(crate) fn code_single(
@@ -1458,11 +1480,8 @@ impl<'a> State<'a> {
                 _ => {
                     let mut s = match std::mem::take(val) { Value::String(s) => s, _ => String::new() };
                     if path == "Reference.reference" && !self.bundle_refs.is_empty() {
-                        let rpos = if w.is_enc() {
-                            self.bundle_refs.iter().position(|r| self.view_eq(r, &s))
-                        } else {
-                            None
-                        };
+                        let found = if w.is_enc() { self.find_bundle_ref(&s) } else { None };
+                        let rpos = found.map(|x| x.0);
                         if w.bit(rpos.is_some(), 8000) {
                             let idx = if w.bit(rpos == Some(0), 24000) {
                                 0
@@ -1480,7 +1499,8 @@ impl<'a> State<'a> {
                                 ) as usize
                             };
                             self.last_ref = Some(idx);
-                            *val = Value::String(self.bundle_refs.get(idx).cloned().unwrap_or_default());
+                            let tail = self.code_ref_form(w, idx, found.is_some_and(|x| x.1));
+                            *val = Value::String(self.bundle_ref_string(idx, tail));
                             return Ok(());
                         }
                     }
@@ -1569,26 +1589,38 @@ pub(crate) fn primary_cc_elem(schema: &CompiledSchema, tidx: usize) -> Option<&F
     })
 }
 
-pub(crate) fn primary_code_key(obj: &Map<String, Value>) -> String {
-    let cc = obj
-        .get("code")
-        .or_else(|| obj.get("medicationCodeableConcept"))
-        .or_else(|| obj.get("vaccineCode"));
-    cc.and_then(|c| c.get("coding"))
-        .and_then(Value::as_array)
-        .and_then(|a| a.first())
-        .map(|c0| {
-            format!(
-                "{}|{}",
-                c0.get("system").and_then(Value::as_str).unwrap_or(""),
-                c0.get("code").and_then(Value::as_str).unwrap_or("")
-            )
-        })
-        .unwrap_or_default()
+/// The `system|code` keys of a CodeableConcept's codings, in order, with each system written as
+/// its canonical URI when it is a vocabulary alias (a missing part is the empty string).
+pub(crate) fn coding_keys(vocab: &CompiledVocab, cc: &Value) -> Vec<String> {
+    cc.get("coding").and_then(Value::as_array).map_or_else(Vec::new, |a| a.iter().map(|c| {
+        let sys = c.get("system").and_then(Value::as_str).unwrap_or("");
+        format!("{}|{}", vocab.canonical_uri(sys), c.get("code").and_then(Value::as_str).unwrap_or(""))
+    }).collect())
+}
+
+/// Among a CodeableConcept's coding keys, the first that `known` accepts, else the first (SPEC
+/// §3.3 "consulting coding"). `None` without codings.
+pub(crate) fn consulting_key(keys: Vec<String>, known: impl Fn(&str) -> bool) -> Option<String> {
+    let pos = keys.iter().position(|k| known(k)).unwrap_or(0);
+    keys.into_iter().nth(pos)
+}
+
+/// The primary CodeableConcept of a resource (`code`, `medicationCodeableConcept`, `vaccineCode`).
+pub(crate) fn primary_cc(obj: &Map<String, Value>) -> Option<&Value> {
+    obj.get("code").or_else(|| obj.get("medicationCodeableConcept")).or_else(|| obj.get("vaccineCode"))
+}
+
+/// Sub-cohort key of a resource: the consulting coding of its primary CodeableConcept, consulting
+/// the vocabulary (encoder-side grouping only; the grouping itself is coded).
+pub(crate) fn primary_code_key(vocab: &CompiledVocab, obj: &Map<String, Value>) -> String {
+    primary_cc(obj).and_then(|cc| consulting_key(coding_keys(vocab, cc), |k| {
+        k.split_once('|').is_some_and(|(s, c)| vocab.knows(s, c))
+    })).unwrap_or_default()
 }
 
 pub(crate) fn should_subgroup(
     schema: &CompiledSchema,
+    vocab: &CompiledVocab,
     tidx: usize,
     objs: &[Map<String, Value>],
 ) -> bool {
@@ -1596,13 +1628,15 @@ pub(crate) fn should_subgroup(
     if m < 4 || primary_cc_elem(schema, tidx).is_none() {
         return false;
     }
-    let ks: BTreeSet<String> = objs.iter().map(primary_code_key).collect();
+    let ks: BTreeSet<String> = objs.iter().map(|o| primary_code_key(vocab, o)).collect();
     ks.len() >= 2 && ks.len() * 2 <= m
 }
 
+#[cfg(feature = "encode")]
 /// Order sub-cohort keys topologically from observed same-day precedence (falls back to first-appearance on cycle).
 pub(crate) fn compute_topo_korder(
     schema: &CompiledSchema,
+    vocab: &CompiledVocab,
     objs: &[Map<String, Value>],
     idxs: &[usize],
     entries: &[Value],
@@ -1610,7 +1644,7 @@ pub(crate) fn compute_topo_korder(
     let mut korder: Vec<String> = Vec::new();
     let mut sub_of: Vec<usize> = Vec::with_capacity(objs.len());
     for o in objs {
-        let k = primary_code_key(o);
+        let k = primary_code_key(vocab, o);
         let pos = korder.iter().position(|x| x == &k).unwrap_or_else(|| {
             korder.push(k);
             korder.len() - 1
