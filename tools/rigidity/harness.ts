@@ -2,7 +2,7 @@
 
 import { decodeLocalMerkle, encodeLocalMerkle, getLocalMerkleRuntime } from "../../src/merkle-local.ts";
 import { MerkleWasmDecoder, MerkleWasmEncoder } from "../../src/merkle-wasm.ts";
-import { prepareBundle } from "../../src/prepare.ts";
+import { prepareBundle } from "./legacy-prepare.ts";
 import { diffLex, parseLex, type LexDiff } from "./json-lex.ts";
 import { ctxFor, type Perturbation } from "./perturbations.ts";
 import type { Sample } from "./samples.ts";

@@ -38,13 +38,7 @@ import {
   VERBATIM_PREPARE_POLICY,
   prepareBundle,
   prepareBundleSync,
-} from "./prepare.ts";
-import {
-  createPrepareBudgetStep,
-  fitBundleWithPreparation,
-  type BudgetStep,
-} from "./budget.ts";
-import { thinBundleForEncode } from "./from-bundle.ts";
+} from "../tools/rigidity/legacy-prepare.ts";
 import {
   MERKLE_CODEC_ID,
   isMerkleCard,
@@ -507,7 +501,7 @@ describe("src/merkle-store.ts — MKV1 envelope & MerkleObjectFetcher", () => {
 
 /* ---------- 2. Prepare & Thinning Integration Tests ---------- */
 
-describe("src/prepare.ts, src/budget.ts & src/from-bundle.ts — PreparePolicy & ThinningReport", () => {
+describe("historical compact-mode controls", () => {
   test("verbatim mode preserves bundle identically without mutating input", () => {
     const input = makeRichSampleBundle();
     const snapshot = JSON.stringify(input);
@@ -622,7 +616,7 @@ describe("src/prepare.ts, src/budget.ts & src/from-bundle.ts — PreparePolicy &
     expect(prepareBundle({resourceType:"Bundle",entry:[a,obs,b]}).thinningReport.changed).toBe(false);
   });
 
-  test("handles { bundle, shlink } card envelope and integrates with budget.ts & from-bundle.ts", async () => {
+  test("handles { bundle, shlink } card envelope", async () => {
     const envelope = {
       bundle: makeRichSampleBundle(),
       shlink: { url: "https://example.org/shl/1", key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" },
@@ -634,58 +628,6 @@ describe("src/prepare.ts, src/budget.ts & src/from-bundle.ts — PreparePolicy &
     expect((prepRes.bundle.bundle.entry[0] as any).resource.subject.reference).toBe("resource:1");
     expect(prepRes.thinningReport.savedBytes).toBeGreaterThan(0);
 
-    // Budget step contract
-    const step = createPrepareBudgetStep(COMPACT_PREPARE_POLICY);
-    expect(step.lossKind).toBe("omission-only");
-    expect(step.clinicalRisk).toBe("none");
-    expect(step.setsSubsetted).toBe(false);
-    const stepOut = step.apply(makeRichSampleBundle());
-    expect(stepOut.changed).toBe(true);
-    expect(stepOut.receipt).toContain("Rewrote");
-
-    // fitBundleWithPreparation with synthetic domain step
-    const dropNotesStep: BudgetStep<any> = {
-      id: "drop-extra-sections",
-      label: "Drop clinician notes section",
-      description: "Test omission step",
-      lossKind: "omission-only",
-      clinicalRisk: "low",
-      setsSubsetted: true,
-      apply(b: any) {
-        const clone = structuredClone(b);
-        if (clone.entry[0].resource.section.length <= 1) {
-          return { model: clone, changed: false, receipt: "none" };
-        }
-        clone.entry[0].resource.section = clone.entry[0].resource.section.slice(0, 1);
-        return { model: clone, changed: true, receipt: "Dropped 1 non-essential section" };
-      },
-    };
-
-    const fitted = await fitBundleWithPreparation(makeRichSampleBundle(), {
-      preparePolicy: COMPACT_PREPARE_POLICY,
-      domainSteps: [dropNotesStep],
-      // Force tight QR target (V1) so domain step triggers
-      encodeCardBytes: (b) => utf8Enc.encode(JSON.stringify(b)),
-      budgetOptions: { targetQrVersion: 1 },
-    });
-    expect(fitted.thinningReport.mode).toBe("thinned");
-    expect(fitted.thinningReport.changes.some((c) => c.category === "budget-step")).toBe(true);
-    expect(fitted.thinningReport.receipts).toContain("Dropped 1 non-essential section");
-
-    // from-bundle.ts thinBundleForEncode combines prepare + projection metadata
-    const thinned = thinBundleForEncode(makeRichSampleBundle(), {
-      policy: COMPACT_PREPARE_POLICY,
-      projection: {
-        codecName: "ips-full",
-        igLabel: "HL7 IPS",
-        sourceEntries: 3,
-        mappedEntries: 2,
-        structuralIgnored: [{ resourceType: "Composition", path: "text", reason: "auto-generated" }],
-        clinicalUnmapped: [{ resourceType: "Observation", path: "note", reason: "free text note" }],
-      },
-    });
-    expect(thinned.thinningReport.mode).toBe("thinned");
-    expect(thinned.thinningReport.changes.filter((c) => c.category === "projection").length).toBe(2);
   });
 });
 

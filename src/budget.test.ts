@@ -2,18 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import {
-  applyBudgetSteps,
-  BUDGET_LOSS_RANK,
-  BUDGET_RISK_RANK,
-  DEFAULT_RISK_BY_LOSS_KIND,
-  evaluateBudgetSteps,
-  fitToBudget,
-  measureCardQrVersion,
-  orderBudgetStepsByRisk,
-  resolveStepClinicalRisk,
-  type BudgetStep,
-} from "./budget.ts";
+import type { BudgetStep } from "./budget.ts";
+import { qrVersionForBytes } from "./transport.ts";
+import { preview, bundleRecipe } from "./card-issuer.ts";
+import { compileShape } from "./card-shape.ts";
+import cgm from "../cards/cgm-agp.json";
+import ecg from "../cards/ecg-strip.json";
 import { pack } from "./card.ts";
 import { encodeCodec, FHIR_GENERIC_CODEC_ID, runCodec } from "./host.ts";
 import { sha256Sync } from "./sha256.ts";
@@ -134,384 +128,26 @@ async function assertUniversalStepInvariants<M>(
   }
 }
 
-describe("src/budget.ts core contract", () => {
-  test("BUDGET_LOSS_RANK orders loss kinds 0..3", () => {
-    expect(BUDGET_LOSS_RANK["lossless-semantic"]).toBe(0);
-    expect(BUDGET_LOSS_RANK["omission-only"]).toBe(1);
-    expect(BUDGET_LOSS_RANK["coarsening"]).toBe(2);
-    expect(BUDGET_LOSS_RANK["hybrid-offload"]).toBe(3);
-  });
 
-  test("measureCardQrVersion computes exact QR version and returns null beyond V40", () => {
-    const small = new Uint8Array(64).fill(0x42);
-    const vSmall = measureCardQrVersion(small);
-    expect(vSmall).not.toBeNull();
-    expect(vSmall!).toBeLessThan(15);
-
-    const vWithReserve = measureCardQrVersion(small, { extraBytes: 200 });
-    expect(vWithReserve).not.toBeNull();
-    expect(vWithReserve!).toBeGreaterThan(vSmall!);
-
-    const huge = new Uint8Array(4000).fill(0x55);
-    expect(measureCardQrVersion(huge)).toBeNull();
-  });
-
-  test("fitToBudget returns original immediately when already fitting, respects maxLossKind & reserveShlinkBytes", async () => {
-    type ToyModel = { payload: number; tag?: string };
-    const encodeToy = (m: ToyModel) => new Uint8Array(m.payload).fill(0x11);
-
-    const steps: BudgetStep<ToyModel>[] = [
-      {
-        id: "lossless-trim",
-        label: "Lossless trim",
-        description: "Trim 100 bytes losslessly",
-        lossKind: "lossless-semantic",
-        clinicalRisk: "none",
-        setsSubsetted: false,
-        apply(m) {
-          if (m.tag === "trimmed") return { model: { ...m }, changed: false, receipt: "Already trimmed" };
-          return {
-            model: { payload: Math.max(10, m.payload - 100), tag: "trimmed" },
-            changed: true,
-            receipt: "Trimmed 100 lossless bytes",
-          };
-        },
-      },
-      {
-        id: "omit-history",
-        label: "Omit history",
-        description: "Omit 400 bytes",
-        lossKind: "omission-only",
-        clinicalRisk: "low",
-        setsSubsetted: true,
-        apply(m) {
-          if (m.payload <= 900) return { model: { ...m }, changed: false, receipt: "Already compact" };
-          return {
-            model: { ...m, payload: 900 },
-            changed: true,
-            receipt: "Omitted historical entries",
-          };
-        },
-      },
-      {
-        id: "coarsen-grid",
-        label: "Coarsen grid",
-        description: "Coarsen to 500 bytes",
-        lossKind: "coarsening",
-        clinicalRisk: "moderate",
-        setsSubsetted: true,
-        apply(m) {
-          if (m.payload <= 500) return { model: { ...m }, changed: false, receipt: "Already coarsened" };
-          return {
-            model: { ...m, payload: 500 },
-            changed: true,
-            receipt: "Coarsened grid to 500 bytes",
-          };
-        },
-      },
-    ];
-
-    // Already fits V25
-    const alreadyFits = await fitToBudget({ payload: 300 }, steps, encodeToy, { targetQrVersion: 25 });
-    expect(alreadyFits.fits).toBe(true);
-    expect(alreadyFits.appliedStepIds).toEqual([]);
-    expect(alreadyFits.receipts).toEqual([]);
-    expect(alreadyFits.subsetted).toBe(false);
-    expect(alreadyFits.shlinkRecommended).toBe(false);
-
-    // Oversized (1600 bytes > V25-L) with maxLossKind = "lossless-semantic" cannot fit
-    const losslessOnly = await fitToBudget({ payload: 1600 }, steps, encodeToy, {
-      targetQrVersion: 25,
-      maxLossKind: "lossless-semantic",
-    });
-    expect(losslessOnly.fits).toBe(false);
-    expect(losslessOnly.appliedStepIds).toEqual(["lossless-trim"]);
-    expect(losslessOnly.cardBytes).toBe(1500);
-    expect(losslessOnly.subsetted).toBe(false);
-    expect(losslessOnly.shlinkRecommended).toBe(false);
-
-    // With default maxLossKind ("coarsening"), stops at omit-history (900 bytes fits V25-L)
-    const fitted = await fitToBudget({ payload: 1600 }, steps, encodeToy, { targetQrVersion: 25 });
-    expect(fitted.fits).toBe(true);
-    expect(fitted.appliedStepIds).toEqual(["lossless-trim", "omit-history"]);
-    expect(fitted.subsetted).toBe(true);
-    expect(fitted.shlinkRecommended).toBe(true);
-    expect(fitted.qrVersion).not.toBeNull();
-    expect(fitted.qrVersion!).toBeLessThanOrEqual(25);
-
-    // With large reserveShlinkBytes = 400, 900 + 400 = 1300 bytes overflows V25-L, forcing coarsening to 500
-    const fittedWithReserve = await fitToBudget({ payload: 1600 }, steps, encodeToy, {
-      targetQrVersion: 25,
-      reserveShlinkBytes: 400,
-    });
-    expect(fittedWithReserve.fits).toBe(true);
-    expect(fittedWithReserve.appliedStepIds).toEqual(["lossless-trim", "omit-history", "coarsen-grid"]);
-    expect(fittedWithReserve.cardBytes).toBe(500);
-    expect(fittedWithReserve.shlinkRecommended).toBe(true);
-
-    // evaluateBudgetSteps reports original, individual, and cumulative accurately
-    const evalRes = await evaluateBudgetSteps({ payload: 1600 }, steps, encodeToy, {
-      targetQrVersion: 25,
-      reserveShlinkBytes: 100,
-    });
-    expect(evalRes.original.cardBytes).toBe(1600);
-    expect(evalRes.individual).toHaveLength(3);
-    expect(evalRes.cumulative).toHaveLength(3);
-    expect(evalRes.individual[0]!.savedBytes).toBe(100);
-    expect(evalRes.individual[1]!.savedBytes).toBe(700);
-    expect(evalRes.cumulative[2]!.savedBytes).toBe(1100);
-    expect(evalRes.cumulative[0]!.measurement.subsetted).toBe(false);
-    expect(evalRes.cumulative[1]!.measurement.subsetted).toBe(true);
-  });
-
-  test("[M6] fitToBudget fallback compares effective total bytes (cardBytes + reserveShlinkBytes) so subsetted states never exceed original", async () => {
-    type ToyModel = { payload: number; stage: number };
-    const encodeToy = (m: ToyModel) => new Uint8Array(m.payload).fill(0x22);
-
-    const steps: BudgetStep<ToyModel>[] = [
-      {
-        id: "tiny-subset",
-        label: "Tiny subsetting save",
-        description: "Saves 30 bytes but triggers shlink reservation",
-        lossKind: "omission-only",
-        clinicalRisk: "low",
-        setsSubsetted: true,
-        apply(m) {
-          if (m.stage >= 1) return { model: { ...m }, changed: false, receipt: "Already applied" };
-          return {
-            model: { payload: m.payload - 30, stage: 1 },
-            changed: true,
-            receipt: "Saved 30 bytes",
-          };
-        },
-      },
-      {
-        id: "bigger-subset",
-        label: "Larger subsetting save",
-        description: "Saves 250 more bytes",
-        lossKind: "coarsening",
-        clinicalRisk: "moderate",
-        setsSubsetted: true,
-        apply(m) {
-          if (m.stage >= 2) return { model: { ...m }, changed: false, receipt: "Already applied" };
-          return {
-            model: { payload: m.payload - 250, stage: 2 },
-            changed: true,
-            receipt: "Saved 250 bytes",
-          };
-        },
-      },
-    ];
-
-    // Original: 1800 B (effective 1800 B). With maxLossKind="omission-only" and reserveShlinkBytes=150,
-    // tiny-subset is 1770 B + 150 B reserve = 1920 B (> 1800 B), so fallback MUST keep original!
-    const keepOriginal = await fitToBudget({ payload: 1800, stage: 0 }, steps, encodeToy, {
-      targetQrVersion: 22,
-      maxLossKind: "omission-only",
-      reserveShlinkBytes: 150,
-    });
-    expect(keepOriginal.fits).toBe(false);
-    expect(keepOriginal.appliedStepIds).toEqual([]);
-    expect(keepOriginal.subsetted).toBe(false);
-    expect(keepOriginal.cardBytes).toBe(1800);
-
-    // When bigger-subset is also permitted: 1520 B + 150 B reserve = 1670 B (< 1800 B), so fallback picks it!
-    const pickSmallerEffective = await fitToBudget({ payload: 1800, stage: 0 }, steps, encodeToy, {
-      targetQrVersion: 22,
-      maxLossKind: "coarsening",
-      reserveShlinkBytes: 150,
-    });
-    expect(pickSmallerEffective.fits).toBe(false);
-    expect(pickSmallerEffective.appliedStepIds).toEqual(["tiny-subset", "bigger-subset"]);
-    expect(pickSmallerEffective.subsetted).toBe(true);
-    expect(pickSmallerEffective.cardBytes).toBe(1520);
-  });
-
-  test("applyBudgetSteps applies selected steps in order, skips no-ops, encodes once, and measures reserveShlinkBytes", async () => {
-    type ToyModel = { payload: number; notes: boolean; history: boolean };
-    let encodeCalls = 0;
-    const encodeToy = (m: ToyModel) => {
-      encodeCalls++;
-      return new Uint8Array(m.payload).fill(0x33);
-    };
-
-    const steps: BudgetStep<ToyModel>[] = [
-      {
-        id: "lossless-noop",
-        label: "Lossless no-op",
-        description: "Does nothing",
-        lossKind: "lossless-semantic",
-        clinicalRisk: "none",
-        setsSubsetted: false,
-        apply(m) {
-          return { model: { ...m }, changed: false, receipt: "Already optimal" };
-        },
-      },
-      {
-        id: "drop-notes",
-        label: "Drop notes",
-        description: "Drops notes (200 B)",
-        lossKind: "omission-only",
-        clinicalRisk: "low",
-        setsSubsetted: true,
-        apply(m) {
-          if (!m.notes) return { model: { ...m }, changed: false, receipt: "No notes" };
-          return { model: { ...m, payload: m.payload - 200, notes: false }, changed: true, receipt: "Dropped notes" };
-        },
-      },
-      {
-        id: "trim-history",
-        label: "Trim history",
-        description: "Trims history (500 B)",
-        lossKind: "coarsening",
-        clinicalRisk: "moderate",
-        setsSubsetted: true,
-        apply(m) {
-          if (!m.history) return { model: { ...m }, changed: false, receipt: "No history" };
-          return { model: { ...m, payload: m.payload - 500, history: false }, changed: true, receipt: "Trimmed history" };
-        },
-      },
-    ];
-
-    const orig: ToyModel = { payload: 1400, notes: true, history: true };
-
-    // Empty selection encodes once without subsetting
-    encodeCalls = 0;
-    const none = await applyBudgetSteps(orig, [], encodeToy, { targetQrVersion: 25 });
-    expect(encodeCalls).toBe(1);
-    expect(none.cardBytes).toBe(1400);
-    expect(none.appliedStepIds).toEqual([]);
-    expect(none.receipts).toEqual([]);
-    expect(none.subsetted).toBe(false);
-    expect(none.shlinkRecommended).toBe(false);
-    expect(none.fits).toBe(false);
-
-    // Explicit subset with a no-op included: skips no-op, applies drop-notes + trim-history, encodes once
-    encodeCalls = 0;
-    const applied = await applyBudgetSteps(orig, steps, encodeToy, {
-      targetQrVersion: 25,
-      reserveShlinkBytes: 100,
-    });
-    expect(encodeCalls).toBe(1);
-    expect(applied.cardBytes).toBe(700);
-    expect(applied.appliedStepIds).toEqual(["drop-notes", "trim-history"]);
-    expect(applied.receipts).toEqual(["Dropped notes", "Trimmed history"]);
-    expect(applied.subsetted).toBe(true);
-    expect(applied.shlinkRecommended).toBe(true);
-    expect(applied.fits).toBe(true);
-    expect(applied.model).toEqual({ payload: 700, notes: false, history: false });
-
-    // Large reserveShlinkBytes pushes 700 + 800 = 1500 B over V25-L
-    const overWithReserve = await applyBudgetSteps(orig, [steps[1]!, steps[2]!], encodeToy, {
-      targetQrVersion: 25,
-      reserveShlinkBytes: 800,
-    });
-    expect(overWithReserve.cardBytes).toBe(700);
-    expect(overWithReserve.fits).toBe(false);
-    expect(overWithReserve.qrVersion).toBeGreaterThan(25);
-  });
-
-  test("BUDGET_RISK_RANK, resolveStepClinicalRisk, orderBudgetStepsByRisk, and fitToBudget({ orderByRisk, maxClinicalRisk })", async () => {
-    expect(BUDGET_RISK_RANK).toEqual({ none: 0, low: 1, moderate: 2, high: 3 });
-    expect(DEFAULT_RISK_BY_LOSS_KIND).toEqual({
-      "lossless-semantic": "none",
-      "omission-only": "low",
-      "coarsening": "moderate",
-      "hybrid-offload": "high",
-    });
-
-    type ToyModel = { payload: number; applied: string[] };
-    const encodeToy = (m: ToyModel) => new Uint8Array(m.payload).fill(0x44);
-
-    const makeStep = (
-      id: string,
-      lossKind: BudgetStep<ToyModel>["lossKind"],
-      clinicalRisk: BudgetStep<ToyModel>["clinicalRisk"],
-      saveBytes: number,
-    ): BudgetStep<ToyModel> => ({
-      id,
-      label: id,
-      description: id,
-      lossKind,
-      ...(clinicalRisk !== undefined ? { clinicalRisk } : {}),
-      setsSubsetted: lossKind !== "lossless-semantic",
-      apply(m) {
-        if (m.applied.includes(id)) return { model: { ...m }, changed: false, receipt: "Already applied" };
-        return {
-          model: { payload: Math.max(50, m.payload - saveBytes), applied: [...m.applied, id] },
-          changed: true,
-          receipt: `Applied ${id}`,
-        };
-      },
-    });
-
-    const unordered: BudgetStep<ToyModel>[] = [
-      makeStep("high-risk-omission", "omission-only", "high", 600),
-      makeStep("moderate-default-coarsen", "coarsening", undefined, 300), // derives "moderate"
-      makeStep("low-coarsen", "coarsening", "low", 250),
-      makeStep("low-omission-a", "omission-only", undefined, 200), // derives "low"
-      makeStep("low-omission-b", "omission-only", "low", 200),
-      makeStep("lossless-default", "lossless-semantic", undefined, 100), // derives "none"
-    ];
-
-    expect(resolveStepClinicalRisk(unordered[5]!)).toBe("none");
-    expect(resolveStepClinicalRisk(unordered[3]!)).toBe("low");
-    expect(resolveStepClinicalRisk(unordered[1]!)).toBe("moderate");
-    expect(resolveStepClinicalRisk(unordered[0]!)).toBe("high");
-
-    const origOrderIds = unordered.map((s) => s.id);
-    const ordered = orderBudgetStepsByRisk(unordered);
-    // Input array must not be mutated
-    expect(unordered.map((s) => s.id)).toEqual(origOrderIds);
-    // Ordered by risk (none < low < moderate < high), then lossKind (lossless < omission < coarsening), then stable index
-    expect(ordered.map((s) => s.id)).toEqual([
-      "lossless-default",
-      "low-omission-a",
-      "low-omission-b",
-      "low-coarsen",
-      "moderate-default-coarsen",
-      "high-risk-omission",
-    ]);
-
-    // Real CGM_STEPS ordered by risk places low-risk quantization/15m before moderate-risk 7d window and high-risk summary-only
-    expect(orderBudgetStepsByRisk(CGM_STEPS).map((s) => s.id)).toEqual([
-      "thin-14d-window",
-      "thin-tir-exact-step3",
-      "thin-15m-uniform",
-      "thin-7d-window",
-      "thin-summary-only",
-    ]);
-
-    // fitToBudget with orderByRisk: true picks lossless + low-risk steps instead of declared-first high-risk step
-    const fittedRiskOrdered = await fitToBudget({ payload: 1850, applied: [] }, unordered, encodeToy, {
-      targetQrVersion: 25,
-      orderByRisk: true,
-    });
-    expect(fittedRiskOrdered.fits).toBe(true);
-    expect(fittedRiskOrdered.appliedStepIds).toEqual([
-      "lossless-default",
-      "low-omission-a",
-      "low-omission-b",
-      "low-coarsen",
-    ]);
-    expect(fittedRiskOrdered.cardBytes).toBe(1100);
-
-    // fitToBudget with maxClinicalRisk: "low" never touches moderate or high risk steps
-    const cappedLow = await fitToBudget({ payload: 2100, applied: [] }, unordered, encodeToy, {
-      targetQrVersion: 25,
-      orderByRisk: true,
-      maxClinicalRisk: "low",
-    });
-    expect(cappedLow.fits).toBe(false);
-    expect(cappedLow.appliedStepIds).toEqual([
-      "lossless-default",
-      "low-omission-a",
-      "low-omission-b",
-      "low-coarsen",
-    ]);
-    expect(cappedLow.cardBytes).toBe(1350);
-  });
-});
+// Test the existing transform library on individual and cumulative inputs.
+// This is an offline coverage check. Issuance never searches for a fit.
+async function evaluateBudgetSteps<M>(source: M, steps: readonly BudgetStep<M>[], encode:(m:M)=>Promise<Uint8Array>) {
+  const original={cardBytes:(await encode(source)).length};
+  async function measure(plan:readonly BudgetStep<M>[]) {
+    let model=source;
+    const appliedStepIds=[];
+    for(const step of plan) {
+      const result=step.apply(model);
+      if(result.changed)appliedStepIds.push(step.id);
+      model=result.model;
+    }
+    const cardBytes=(await encode(model)).length;
+    return {savedBytes:original.cardBytes-cardBytes,measurement:{cardBytes,model,appliedStepIds}};
+  }
+  const individual=[];
+  for(const step of steps)individual.push(await measure([step]));
+  return {original,individual, cumulative:[await measure(steps)]};
+}
 
 describe("codecs/cgm-agp/budget.ts", () => {
   const encodeCgm = makeHashCardEncoder("cgm-agp");
@@ -525,22 +161,15 @@ describe("codecs/cgm-agp/budget.ts", () => {
     await assertUniversalStepInvariants("cgm-agp", CGM_STEPS, clinic3d, encodeCgm);
   }, 180_000);
 
-  test("libre-14d (V32-L) fits <= V25-L via fitToBudget with shlinkRecommended: true", async () => {
-    const libre14 = loadExample<CgmCardContents>("cgm-agp", "libre-14d.json");
-    const evalRes = await evaluateBudgetSteps(libre14, CGM_STEPS, encodeCgm, { targetQrVersion: 25 });
-    expect(evalRes.original.fits).toBe(false);
-    expect(evalRes.original.qrVersion).toBeGreaterThan(25);
 
-    const fitted = await fitToBudget(libre14, CGM_STEPS, encodeCgm, { targetQrVersion: 25 });
-    expect(fitted.fits).toBe(true);
-    expect(fitted.qrVersion).not.toBeNull();
-    expect(fitted.qrVersion!).toBeLessThanOrEqual(25);
-    expect(fitted.subsetted).toBe(true);
-    expect(fitted.shlinkRecommended).toBe(true);
-    expect(fitted.appliedStepIds.length).toBeGreaterThan(0);
-    expect(fitted.cardBytes).toBeLessThan(evalRes.original.cardBytes);
-  }, 180_000);
-
+  test("an explicit 15 minute CGM selection fits V25", async () => {
+    const source=loadExample<any>("cgm-agp", "libre-14d.json");
+    const candidate=preview(source.bundle,compileShape(cgm),[bundleRecipe(CGM_STEPS.find(s=>s.id==="thin-15m-uniform")!)]);
+    expect(candidate.assessment.match).toBe("strict");
+    expect(candidate.issues).toEqual([]);
+    expect(qrVersionForBytes((await encodeCgm(source)).length)).toBeGreaterThan(25);
+    expect(qrVersionForBytes((await encodeCgm({...source,bundle:candidate.bundle})).length) ?? 41).toBeLessThanOrEqual(25);
+  },180_000);
   test("[H1] thin-tir-exact-step3 precedes uniform 15m cadence; 0.00% TIR drift for quantization and accurate unweighted AGP for uniform 15m", () => {
     const tirIdx = CGM_STEPS.findIndex((s) => s.id === "thin-tir-exact-step3");
     const cadenceIdx = CGM_STEPS.findIndex((s) => s.id === "thin-15m-uniform");
@@ -679,14 +308,12 @@ describe("codecs/ips-full/budget.ts", () => {
 
   test("epatient-dave stays valid and shrinks cleanly through BUDGET_STEPS", async () => {
     const dave = loadExample<IpsFullModel>("ips-full", "epatient-dave.json");
-    const evalRes = await evaluateBudgetSteps(dave, IPS_STEPS, encodeIps, { targetQrVersion: 25 });
+    const evalRes = await evaluateBudgetSteps(dave, IPS_STEPS, encodeIps);
     const finalCum = evalRes.cumulative[evalRes.cumulative.length - 1]!;
     expect(finalCum.savedBytes).toBeGreaterThan(0);
     expect(finalCum.measurement.cardBytes).toBeLessThan(evalRes.original.cardBytes);
     expect(finalCum.measurement.appliedStepIds).toContain("drop-medication-notes");
     expect(finalCum.measurement.appliedStepIds).toContain("keep-active-problems-only");
-    expect(finalCum.measurement.subsetted).toBe(true);
-    expect(finalCum.measurement.shlinkRecommended).toBe(true);
   }, 180_000);
 
   test("drop-redundant-notes-and-custom-displays drops exact duplicate text while preserving distinct clinician text", async () => {
@@ -931,7 +558,7 @@ describe("codecs/bp-smbp/budget.ts", () => {
     const stage2 = loadExample<Shc2BpSmbpCardContents>("bp-smbp", "stage2-90d.json");
     await assertUniversalStepInvariants("bp-smbp", BP_STEPS, stage2, encodeBp);
 
-    const evalRes = await evaluateBudgetSteps(stage2, BP_STEPS, encodeBp, { targetQrVersion: 25 });
+    const evalRes = await evaluateBudgetSteps(stage2, BP_STEPS, encodeBp);
     const last = evalRes.cumulative[evalRes.cumulative.length - 1]!;
     expect(last.savedBytes).toBeGreaterThan(0);
     expect(last.measurement.appliedStepIds).toEqual(["drop-reading-notes", "keep-last-30d", "keep-last-14d"]);
@@ -993,7 +620,7 @@ describe("codecs/eye-exam/budget.ts", () => {
     await assertUniversalStepInvariants("eye-exam", EYE_STEPS, poag, encodeEye);
     await assertUniversalStepInvariants("eye-exam", EYE_STEPS, rxOnly, encodeEye);
 
-    const evalRes = await evaluateBudgetSteps(poag, EYE_STEPS, encodeEye, { targetQrVersion: 25 });
+    const evalRes = await evaluateBudgetSteps(poag, EYE_STEPS, encodeEye);
     const last = evalRes.cumulative[evalRes.cumulative.length - 1]!;
     expect(last.savedBytes).toBeGreaterThan(0);
     expect(getVisitTimestamps(last.measurement.model)).toHaveLength(1);
@@ -1114,20 +741,15 @@ describe("codecs/ecg-strip/budget.ts", () => {
     expect(getPrimaryLead(oddStep2.model).valueSampledData.period).toBe(periodMsFromSampleRate(333));
   }, 180_000);
 
-  test("afib (360 Hz / 5 µV, V31-L) fits <= V25-L via fitToBudget", async () => {
-    const afib = loadExample<EcgStripCardContents>("ecg-strip", "afib.json");
-    const evalRes = await evaluateBudgetSteps(afib, ECG_STEPS, encodeEcg, { targetQrVersion: 25 });
-    expect(evalRes.original.fits).toBe(false);
-    expect(evalRes.original.qrVersion).toBeGreaterThan(25);
 
-    const fitted = await fitToBudget(afib, ECG_STEPS, encodeEcg, { targetQrVersion: 25 });
-    expect(fitted.fits).toBe(true);
-    expect(fitted.qrVersion).not.toBeNull();
-    expect(fitted.qrVersion!).toBeLessThanOrEqual(25);
-    expect(fitted.subsetted).toBe(true);
-    expect(fitted.shlinkRecommended).toBe(true);
-    expect(fitted.cardBytes).toBeLessThan(evalRes.original.cardBytes);
-  }, 180_000);
+  test("an explicit ECG selection fits V25", async () => {
+    const source=loadExample<any>("ecg-strip", "afib.json");
+    const candidate=preview(source.bundle,compileShape(ecg),[bundleRecipe(ECG_STEPS.find(s=>s.id==="downsample-half-rate")!)]);
+    expect(candidate.assessment.match).toBe("strict");
+    expect(candidate.issues).toEqual([]);
+    expect(qrVersionForBytes((await encodeEcg(source)).length)).toBeGreaterThan(25);
+    expect(qrVersionForBytes((await encodeEcg({...source,bundle:candidate.bundle})).length) ?? 41).toBeLessThanOrEqual(25);
+  },180_000);
 });
 
 describe("codecs/growth-chart/budget.ts", () => {
@@ -1290,7 +912,7 @@ describe("codecs/fhir-generic/budget.ts", () => {
     expect(evalRes.individual[0]!.savedBytes).toBeGreaterThan(0);
     expect(evalRes.individual[1]!.savedBytes).toBeGreaterThan(0);
 
-    const finalInput = evalRes.cumulative[1]!.measurement.model as FhirGenericInput;
+    const finalInput = evalRes.cumulative.at(-1)!.measurement.model as FhirGenericInput;
     const finalBundle = finalInput.bundle as FhirBundle;
     const comp = finalBundle.entry[0]!.resource as any;
     const pat = finalBundle.entry[1]!.resource as any;

@@ -1,4 +1,4 @@
-// Optional issuer-side FHIR Bundle preparation & transparent thinning report.
+// Frozen compact-mode comparison for the historical rigidity harness only.
 //
 
 export type PrepareRefMode = "preserve" | "resourceIndex";
