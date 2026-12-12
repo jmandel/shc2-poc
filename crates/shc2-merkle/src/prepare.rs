@@ -15,8 +15,10 @@ use std::collections::{BTreeMap, BTreeSet};
 pub enum RefRewriteMode {
     /// Leave all `fullUrl`s and `Reference.reference` values untouched.
     Preserve,
-    /// Rewrite internal `urn:uuid:*`, `http(s)://.../Type/id`, and `Type/id` references
-    /// to `resource:0`..`resource:N-1` and drop the rewritten `entry.fullUrl`.
+    /// Rewrite internal `urn:uuid:*`, `http(s)://.../Type/id`, `Type/id` (and `Type/id/_history/V`
+    /// when `V` is the entry's `meta.versionId`) references to `resource:{i}` and drop the
+    /// `entry.fullUrl`: an entry without `fullUrl` is `resource:{i}`. An entry that a reference
+    /// names in any other form keeps its `fullUrl` and `id`, and references to it are left alone.
     #[serde(alias = "resource_index")]
     ResourceIndex,
 }
@@ -130,33 +132,35 @@ fn prepare_bundle_in_place(bundle: &mut Value, policy: &PreparePolicy, stats: &m
         return;
     };
 
-    // Pass 1: Build internal reference map (`fullUrl`, `Type/id`, and URL `Type/id` tail -> `resource:i`)
+    // Entry identity after `prepare()`: an entry without `fullUrl` *is* `resource:{i}` (its
+    // position). Every internal reference that is rewritten names its target that way; an entry
+    // that some reference names in a form that cannot be rewritten keeps its `fullUrl` and `id`, so
+    // no reference ever dangles or changes target.
+    let names: Vec<EntryNames> = entries.iter().map(EntryNames::of).collect();
+    let mut protected: BTreeSet<usize> = BTreeSet::new();
     let mut ref_map: BTreeMap<String, String> = BTreeMap::new();
-    let mut rewritten_full_urls: Vec<bool> = vec![false; entries.len()];
     if policy.refs == RefRewriteMode::ResourceIndex {
-        for (i, entry) in entries.iter().enumerate() {
-            let target = format!("resource:{i}");
-            let rt = entry
-                .get("resource")
-                .and_then(|r| r.get("resourceType"))
-                .and_then(Value::as_str);
-            let id = entry
-                .get("resource")
-                .and_then(|r| r.get("id"))
-                .and_then(Value::as_str);
-
-            if let Some(fu) = entry.get("fullUrl").and_then(Value::as_str).filter(|s| !s.is_empty()) {
-                ref_map.entry(fu.to_owned()).or_insert_with(|| target.clone());
-                rewritten_full_urls[i] = true;
-                if let Some(tail) = url_type_id_tail(fu) {
-                    ref_map.entry(tail).or_insert_with(|| target.clone());
-                }
-            }
-            if let (Some(rt), Some(id)) = (rt, id) {
-                if !rt.is_empty() && !id.is_empty() {
-                    ref_map.entry(format!("{rt}/{id}")).or_insert_with(|| target.clone());
-                }
-            }
+        let mut all_refs = BTreeSet::new();
+        for entry in entries.iter() {
+            if let Some(res) = entry.get("resource") { collect_ref_strings(res, &mut all_refs); }
+        }
+        // Exact names (fullUrl, URL `Type/id` tail, `Type/id`); the first entry with a name wins.
+        let mut name_owner: BTreeMap<String, usize> = BTreeMap::new();
+        for (i, n) in names.iter().enumerate() {
+            for k in n.exact() { name_owner.entry(k).or_insert(i); }
+        }
+        let mut pinned: BTreeMap<String, usize> = BTreeMap::new();
+        for r in &all_refs {
+            if r.starts_with('#') || name_owner.contains_key(r) { continue; }
+            // A version-pinned reference is rewritten only when the version is the entry's
+            // `meta.versionId`; any other form that still names an entry protects that entry.
+            let (base, ver) = split_history(r);
+            let owner = name_owner.get(base).copied().or_else(|| url_type_id_tail(base).and_then(|t| name_owner.get(&t).copied()));
+            let Some(i) = owner else { continue; };
+            if ver.is_some() && ver == names[i].version_id.as_deref() { pinned.insert(r.clone(), i); } else { protected.insert(i); }
+        }
+        for (k, &i) in name_owner.iter().chain(pinned.iter()) {
+            if !protected.contains(&i) { ref_map.insert(k.clone(), format!("resource:{i}")); }
         }
     }
 
@@ -167,36 +171,39 @@ fn prepare_bundle_in_place(bundle: &mut Value, policy: &PreparePolicy, stats: &m
                 rewrite_refs(res, &ref_map, &mut stats.refs_rewritten);
             }
         }
-        // Drop rewritten `fullUrl` fields (including existing `resource:i` fullUrls for idempotence)
+        // Drop `fullUrl` of every unprotected entry (including existing `resource:i` for idempotence)
         for (i, entry) in entries.iter_mut().enumerate() {
-            if rewritten_full_urls[i] {
-                if let Some(em) = entry.as_object_mut() {
-                    if em.remove("fullUrl").is_some() {
-                        stats.full_urls_dropped += 1;
-                    }
+            if protected.contains(&i) || names[i].full_url.is_none() { continue; }
+            if let Some(em) = entry.as_object_mut() {
+                if em.remove("fullUrl").is_some() {
+                    stats.full_urls_dropped += 1;
                 }
             }
         }
     }
 
-    // If `refs == Preserve` and `strip_ids == true`, collect all currently-referenced `Type/id` strings
-    // so we NEVER break an internal relative reference by stripping its target's `id`.
+    // Every reference string left after rewriting: an `id` any of them still names is kept.
     let mut protected_refs: BTreeSet<String> = BTreeSet::new();
-    if policy.strip_ids && policy.refs == RefRewriteMode::Preserve {
+    if policy.strip_ids {
+        let mut left = BTreeSet::new();
         for entry in entries.iter() {
-            if let Some(res) = entry.get("resource") {
-                collect_ref_strings(res, &mut protected_refs);
-            }
+            if let Some(res) = entry.get("resource") { collect_ref_strings(res, &mut left); }
+        }
+        for r in left {
+            if r.starts_with("resource:") || r.starts_with('#') { continue; }
+            let base = split_history(&r).0;
+            protected_refs.insert(base.to_owned());
+            if let Some(t) = url_type_id_tail(base) { protected_refs.insert(t); }
         }
     }
 
     // Pass 3: Per-entry resource cleanup (`strip_ids`, `strip_empty_meta`, `strip_generated_narratives`)
     let keep_set: BTreeSet<&str> = policy.keep_ids_for.iter().map(String::as_str).collect();
-    for entry in entries.iter_mut() {
+    for (i, entry) in entries.iter_mut().enumerate() {
         let Some(res) = entry.get_mut("resource").and_then(Value::as_object_mut) else {
             continue;
         };
-        if policy.strip_ids {
+        if policy.strip_ids && !protected.contains(&i) {
             let rt = res.get("resourceType").and_then(Value::as_str).unwrap_or("");
             let id = res.get("id").and_then(Value::as_str).unwrap_or("");
             if !id.is_empty() && !keep_set.contains(rt) {
@@ -215,6 +222,39 @@ fn prepare_bundle_in_place(bundle: &mut Value, policy: &PreparePolicy, stats: &m
             res.remove("text");
             stats.narratives_stripped += 1;
         }
+    }
+}
+
+/// The names a reference may use for an entry.
+struct EntryNames { full_url: Option<String>, type_id: Option<String>, version_id: Option<String> }
+
+impl EntryNames {
+    fn of(entry: &Value) -> Self {
+        let res = entry.get("resource");
+        let rt = res.and_then(|r| r.get("resourceType")).and_then(Value::as_str).filter(|s| !s.is_empty());
+        let id = res.and_then(|r| r.get("id")).and_then(Value::as_str).filter(|s| !s.is_empty());
+        Self {
+            full_url: entry.get("fullUrl").and_then(Value::as_str).filter(|s| !s.is_empty()).map(ToOwned::to_owned),
+            type_id: rt.zip(id).map(|(t, i)| format!("{t}/{i}")),
+            version_id: res.and_then(|r| r.get("meta")).and_then(|m| m.get("versionId")).and_then(Value::as_str).map(ToOwned::to_owned),
+        }
+    }
+    fn exact(&self) -> Vec<String> {
+        let mut v = Vec::new();
+        if let Some(fu) = &self.full_url {
+            v.push(fu.clone());
+            if let Some(t) = url_type_id_tail(fu) { v.push(t); }
+        }
+        if let Some(t) = &self.type_id { v.push(t.clone()); }
+        v
+    }
+}
+
+/// `X/_history/V` -> (`X`, `Some(V)`); anything else -> (itself, `None`).
+fn split_history(r: &str) -> (&str, Option<&str>) {
+    match r.rsplit_once("/_history/") {
+        Some((b, v)) if !b.is_empty() && !v.is_empty() && !v.contains('/') => (b, Some(v)),
+        _ => (r, None),
     }
 }
 
@@ -412,6 +452,28 @@ mod tests {
         // Verbatim policy is exact identity
         let p_verb = prepare(&orig, &PreparePolicy::verbatim());
         assert!(canon_eq(&orig, &p_verb));
+    }
+
+    #[test]
+    fn prepare_never_leaves_a_dangling_or_changed_reference() {
+        // A5: a version-pinned reference without a matching `meta.versionId` cannot be rewritten,
+        // so its target keeps both `fullUrl` and `id`; a matching pin is rewritten.
+        let b = json!({"resourceType": "Bundle", "type": "collection", "entry": [
+            {"fullUrl": "https://ehr.example.org/fhir/Patient/p1", "resource": {"resourceType": "Patient", "id": "p1"}},
+            {"fullUrl": "urn:uuid:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", "resource": {"resourceType": "Observation", "id": "o1",
+                "subject": {"reference": "Patient/p1/_history/3"}, "hasMember": [{"reference": "Observation/o1"}],
+                "focus": [{"reference": "Device/d1/_history/2"}]}},
+            {"fullUrl": "urn:uuid:dddddddd-bbbb-4ccc-8ddd-eeeeeeeeeeee", "resource": {"resourceType": "Device", "id": "d1", "meta": {"versionId": "2"}}}]});
+        let p = prepare(&b, &PreparePolicy::compact());
+        let e = &p["entry"];
+        assert_eq!(e[0]["fullUrl"], json!("https://ehr.example.org/fhir/Patient/p1"));
+        assert_eq!(e[0]["resource"]["id"], json!("p1"));
+        assert_eq!(e[1]["resource"]["subject"]["reference"], json!("Patient/p1/_history/3"));
+        assert_eq!(e[1]["resource"]["hasMember"][0]["reference"], json!("resource:1"));
+        assert_eq!(e[1]["resource"]["focus"][0]["reference"], json!("resource:2"));
+        assert!(e[1].get("fullUrl").is_none() && e[2].get("fullUrl").is_none());
+        assert!(e[2]["resource"].get("id").is_none());
+        assert!(canon_eq(&p, &prepare(&p, &PreparePolicy::compact())));
     }
 
     #[test]

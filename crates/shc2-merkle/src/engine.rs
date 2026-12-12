@@ -6,11 +6,11 @@
 //! **Zero Brotli on card payloads.**
 
 use crate::cbor::{cbor_to_json, decode_cbor, json_to_cbor, to_cbor_bytes, CborVal};
-use crate::dremel::{coding_keys, consulting_key, extract_generic_date};
+use crate::dremel::extract_generic_date;
 #[cfg(feature = "encode")]
 use crate::dremel::{compute_topo_korder, primary_code_key, should_subgroup};
 use crate::merkle::{
-    hex_encode, MerkleStore, NeighborPredictor, ResolvedManifest, SeriesPredictorSpec, SeriesRef, Sha256Hash, TableRule,
+    hex_encode, MerkleStore, NeighborPredictor, ResolvedManifest, SeriesPredictorSpec, SeriesRef, Sha256Hash,
 };
 use crate::numeric::{
     code_calendar_grid, code_date, code_int_series, code_spatial_bool_matrix, code_spatial_int_matrix,
@@ -21,11 +21,12 @@ use crate::numeric::{
 use crate::range::RangeEncoder;
 use crate::range::{ctx_hash, AdaptiveModel, BitModel, HierKt, IntModel, RangeDecoder, Wire};
 use crate::schema::CompiledSchema;
+use crate::table::TableIndex;
 use crate::text_ppm::TextPpm;
 #[cfg(feature = "encode")]
-use crate::view::view_strip;
+use crate::view::{view_strip, view_strip_opts};
 use crate::view::{
-    canon_eq, col_enum_domain, render_template, view_reconstruct, ColData, CompanionRecord,
+    canon_eq, col_enum_domain, view_reconstruct, ColData, CompanionRecord,
     IndexedTableData, ViewProfile, ViewStripResult,
 };
 #[cfg(feature = "encode")]
@@ -220,40 +221,6 @@ pub fn inspect_card_header(card: &[u8]) -> Result<CardHeaderInfo> {
     })
 }
 
-#[derive(Clone, Debug, Default)]
-pub(crate) struct TableIndex {
-    pub(crate) by_type: BTreeMap<String, Vec<Vec<Value>>>,
-}
-
-impl TableIndex {
-    fn compile(rules: &[TableRule], tables: &BTreeMap<String, BTreeMap<String, Value>>) -> Self {
-        let mut by_type: BTreeMap<String, Vec<Vec<Value>>> = BTreeMap::new();
-        for r in rules {
-            let Some(tbl) = tables.get(&r.table) else { continue; };
-            let rows: Vec<Value> = r.key_order.iter().map(|k| {
-                let mut vars = BTreeMap::new();
-                vars.insert("key".into(), Value::String(k.clone()));
-                if let Some(row) = tbl.get(k) {
-                    if let Some(rm) = row.as_object() {
-                        for (rk, rv) in rm { vars.insert(rk.clone(), rv.clone()); }
-                    }
-                    vars.insert("row".into(), row.clone());
-                }
-                render_template(&r.template, &vars)
-            }).collect();
-            if !rows.is_empty() { by_type.entry(r.target_type.clone()).or_default().push(rows); }
-        }
-        Self { by_type }
-    }
-
-    pub(crate) fn find(&self, tt: &str, obj: &Value) -> Option<(usize, usize)> {
-        for (ri, rows) in self.by_type.get(tt)?.iter().enumerate() {
-            if let Some(row_i) = rows.iter().position(|c| canon_eq(obj, c)) { return Some((ri, row_i)); }
-        }
-        None
-    }
-}
-
 struct CachedManifest {
     resolved: ResolvedManifest,
     table_idx: TableIndex,
@@ -315,8 +282,57 @@ impl MerkleEngine {
         manifest_hash: Option<Sha256Hash>,
         cfg: &AblationConfig,
     ) -> Result<(Vec<u8>, CardBreakdown)> {
+        // Encoder search (SPEC §3.6.1, informative): the profile `match` selects, then every other
+        // view profile and no profile, then the best of those without table rules; the smallest
+        // card is kept (ties keep the earlier), so a Pack's view or tables never make a card bigger
+        // than coding it without them.
         let cached = self.resolve_cached(manifest_hash)?;
-        let (stream, sizes, codec, _) = encode_stream(&cached, doc, cfg)?;
+        let profiles = &cached.resolved.view_profiles;
+        let mut cands: Vec<usize> = Vec::new();
+        if cfg.use_view && !profiles.is_empty() {
+            let inner = doc.get("bundle").filter(|_| doc.get("resourceType").is_none()).unwrap_or(doc);
+            cands.push(crate::view::select_profile(inner, profiles).map_or(0, |p| p + 1));
+            for p in 0..=profiles.len() { if !cands.contains(&p) { cands.push(p); } }
+        } else { cands.push(0); }
+        let mut best: Option<(Vec<u8>, CardBreakdown, usize)> = None;
+        for pnum in cands {
+            match self.encode_card_once(doc, manifest_hash, cfg, pnum) {
+                Ok(r) => { if best.as_ref().is_none_or(|b| r.0.len() < b.0.len()) { best = Some((r.0, r.1, pnum)); } }
+                Err(e) => { if best.is_none() && pnum == 0 { return Err(e); } }
+            }
+        }
+        let (mut card, mut bd, pnum) = best.ok_or_else(|| Error::Format("no candidate encoding".into()))?;
+        let mut rules = true;
+        if pnum > 0 {
+            if let Ok(r) = self.encode_card_once_with(doc, manifest_hash, cfg, pnum, false) {
+                if r.0.len() < card.len() { card = r.0; bd = r.1; rules = false; }
+            }
+        }
+        if cfg.use_table {
+            let no_table = AblationConfig { use_table: false, ..*cfg };
+            if let Ok(r) = self.encode_card_once_with(doc, manifest_hash, &no_table, pnum, rules) {
+                if r.0.len() < card.len() { card = r.0; bd = r.1; }
+            }
+        }
+        Ok((card, bd))
+    }
+
+    #[cfg(feature = "encode")]
+    fn encode_card_once(&mut self, doc: &Value, manifest_hash: Option<Sha256Hash>, cfg: &AblationConfig, pnum: usize) -> Result<(Vec<u8>, CardBreakdown)> {
+        self.encode_card_once_with(doc, manifest_hash, cfg, pnum, true)
+    }
+
+    #[cfg(feature = "encode")]
+    fn encode_card_once_with(
+        &mut self,
+        doc: &Value,
+        manifest_hash: Option<Sha256Hash>,
+        cfg: &AblationConfig,
+        pnum: usize,
+        rules: bool,
+    ) -> Result<(Vec<u8>, CardBreakdown)> {
+        let cached = self.resolve_cached(manifest_hash)?;
+        let (stream, sizes, codec, _) = encode_stream(&cached, doc, cfg, Some((pnum, rules)))?;
         let (arith_bytes, text_bytes, raw_bytes) = sizes;
 
         let mut out = Vec::with_capacity(40 + stream.len());
@@ -350,7 +366,7 @@ impl MerkleEngine {
     #[cfg(all(test, feature = "encode"))]
     pub(crate) fn encode_decode_views(&mut self, doc: &Value, manifest_hash: Option<Sha256Hash>, cfg: &AblationConfig) -> Result<(Value, Value, Value, Value)> {
         let cached = self.resolve_cached(manifest_hash)?;
-        let (stream, _, codec, enc_side) = encode_stream(&cached, doc, cfg)?;
+        let (stream, _, codec, enc_side) = encode_stream(&cached, doc, cfg, None)?;
         let (enc_view, enc_doc) = enc_side;
         let (dec_view, dec_doc) = decode_stream(&cached, &stream, *cfg, codec)?;
         Ok((enc_view, enc_doc, dec_view, dec_doc))
@@ -394,7 +410,7 @@ impl MerkleEngine {
 /// split, the payload codec, and (in tests) the encoder's Pass-1 view and its finalized document.
 #[cfg(feature = "encode")]
 #[allow(clippy::type_complexity)]
-fn encode_stream(cached: &CachedManifest, doc: &Value, cfg: &AblationConfig) -> Result<(Vec<u8>, (usize, usize, usize), u8, (Value, Value))> {
+fn encode_stream(cached: &CachedManifest, doc: &Value, cfg: &AblationConfig, pnum: Option<(usize, bool)>) -> Result<(Vec<u8>, (usize, usize, usize), u8, (Value, Value))> {
     let empty_tidx = TableIndex::default();
     let tidx = if cfg.use_table { &cached.table_idx } else { &empty_tidx };
     let mut st = State::new(&cached.resolved, tidx, *cfg);
@@ -403,7 +419,7 @@ fn encode_stream(cached: &CachedManifest, doc: &Value, cfg: &AblationConfig) -> 
     let mut enc = RangeEncoder::new();
     let (sizes, view) = {
         let mut w = Wire::Enc(&mut enc);
-        let view = code_pass1(&mut st, &mut w, cached, *cfg, Some(doc))?;
+        let view = code_pass1(&mut st, &mut w, cached, *cfg, Some(doc), pnum)?;
         let b0 = match &w { Wire::Enc(e) => e.byte_len(), Wire::Dec(_) => 0 };
         let b1 = code_pass2(&mut st, &mut w, cached, *cfg, sm, usize::MAX)?;
         let b2 = match &w { Wire::Enc(e) => e.byte_len(), Wire::Dec(_) => 0 };
@@ -431,7 +447,7 @@ fn decode_stream(cached: &CachedManifest, stream: &[u8], cfg: AblationConfig, co
     let sm = if codec == 1 { cached.resolved.text_model.as_deref() } else { None };
     let view = {
         let mut w = Wire::Dec(&mut dec);
-        let view = code_pass1(&mut st, &mut w, cached, cfg, None)?;
+        let view = code_pass1(&mut st, &mut w, cached, cfg, None, None)?;
         code_pass2(&mut st, &mut w, cached, cfg, sm, card_text_budget(stream.len()))?;
         view
     };
@@ -467,7 +483,9 @@ fn pass1_view_value(v: &Pass1View) -> Value {
 /// Pass 1, one function for both directions. `input` is `Some(doc)` on the encoder and `None` on
 /// the decoder; every decision below is coded on the wire and every value is rebuilt from what
 /// was coded, so both sides end with the same `Pass1View`.
-fn code_pass1(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest, cfg: AblationConfig, input: Option<&Value>) -> Result<Pass1View> {
+/// `pnum` (encoder only) forces a view profile number; `None` lets `match` choose.
+#[cfg_attr(not(feature = "encode"), allow(unused_variables))]
+fn code_pass1(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest, cfg: AblationConfig, input: Option<&Value>, pnum: Option<(usize, bool)>) -> Result<Pass1View> {
     let env_in = input.and_then(Value::as_object).filter(|m| m.get("bundle").is_some_and(Value::is_object) && !m.contains_key("resourceType"));
     let is_env = w.bit(env_in.is_some(), 16000);
     let (mut shlink, mut env_extra) = (None, None);
@@ -494,7 +512,9 @@ fn code_pass1(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest,
     let profiles = &cached.resolved.view_profiles;
     let strip = if cfg.use_view && !profiles.is_empty() {
         #[cfg(feature = "encode")]
-        let strip_in = if w.is_enc() { Some(view_strip(&inner, profiles, &cached.resolved.tables)) } else { None };
+        let strip_in = if w.is_enc() {
+            Some(match pnum { None => view_strip(&inner, profiles, &cached.resolved.tables), Some((p, rules)) => view_strip_opts(&inner, profiles, &cached.resolved.tables, p, rules) })
+        } else { None };
         #[cfg(not(feature = "encode"))]
         let strip_in: Option<ViewStripResult> = None;
         let pi = w.uniform(strip_in.as_ref().map_or(0, |s| s.profile_idx) as u32, (profiles.len() + 1) as u32) as usize;
@@ -683,6 +703,8 @@ pub(crate) struct State<'a> {
     pub(crate) recent_uris: Vec<usize>,
     pub(crate) recent_uri_hit: BitModel,
     pub(crate) order_elision: Option<OrderElision>,
+    /// True while a table-rule residual is coded (table rules are not consulted inside it).
+    pub(crate) in_table_residual: bool,
     /// Per resource type and previous outcome: "every object carries this resourceType".
     pub(crate) rt_all_m: BTreeMap<(String, bool), BitModel>,
     pub(crate) rt_each_m: BitModel,
@@ -734,6 +756,7 @@ impl<'a> State<'a> {
             recent_codes: BTreeMap::new(), recent_code_hit: BitModel::from_p0(24000, 32),
             recent_uris: Vec::new(), recent_uri_hit: BitModel::from_p0(16000, 32),
             order_elision: None,
+            in_table_residual: false,
             rt_all_m: BTreeMap::new(), rt_each_m: BitModel::from_p0(4000, 32), rt_last: BTreeMap::new(), patch_no_rt: false,
             budget: CARD_ITEM_BUDGET, corrupt: false, depth: 0,
         }
@@ -955,7 +978,10 @@ impl<'a> State<'a> {
     }
 
     fn code_view_strip(&mut self, w: &mut Wire<'_, '_>, strip: &mut ViewStripResult, prof: &ViewProfile) -> Result<()> {
-        strip.renumbered_full_urls = w.bit(strip.renumbered_full_urls, 56000);
+        // fullUrl form: 0 = as carried, 1 = all `resource:{i}`, 2 = none (positional identity).
+        strip.full_url_mode = if w.bit(strip.full_url_mode != 0, 32768) {
+            if w.bit(strip.full_url_mode == 2, 32768) { 2 } else { 1 }
+        } else { 0 };
         if w.bit(!strip.bundle_default_diffs.is_null(), 56000) {
             self.code_typed_patch(w, &mut strip.bundle_default_diffs, Some("Bundle"))?;
         } else {
@@ -984,22 +1010,19 @@ impl<'a> State<'a> {
                     let pn = { let n_ = w.u64(&mut self.im, rec.pairs.len() as u64, 0); self.count(n_) };
                     rec.pairs.resize(pn, (0, 0, None));
                     let (mut pti, mut psi) = (-1i64, -1i64);
-                    let any_nd = w.bit(rec.pairs.iter().any(|x| x.2.is_some()), 60000);
-                    for (ti, si, nd) in &mut rec.pairs {
+                    let any_fu = w.bit(rec.pairs.iter().any(|x| x.2.is_some()), 60000);
+                    for (ti, si, fu) in &mut rec.pairs {
                         let dti = w.int(&mut self.im, *ti as i64 - pti - 1, 0);
                         pti = pti + 1 + dti;
                         *ti = pti as usize;
                         let dsi = w.int(&mut self.im, *si as i64 - psi - 1, 0);
                         psi = psi + 1 + dsi;
                         *si = psi as usize;
-                        if any_nd && w.bit(nd.is_some(), 60000) {
-                            let fu = nd.clone().flatten();
-                            if w.bit(fu.is_some(), 32768) {
-                                let mut s = fu.unwrap_or_default();
-                                self.code_uri(w, &mut s);
-                                *nd = Some(Some(s));
-                            } else { *nd = Some(None); }
-                        } else { *nd = None; }
+                        if any_fu && w.bit(fu.is_some(), 32768) {
+                            let mut s = fu.clone().unwrap_or_default();
+                            self.code_uri(w, &mut s);
+                            *fu = Some(s);
+                        } else { *fu = None; }
                     }
                 } else {
                     rec.pairs.clear();
@@ -1039,9 +1062,15 @@ impl<'a> State<'a> {
                 let mut ld = lpos.map(|p| td_in.layers[p].clone()).unwrap_or_default();
                 ld.id = ldef.id.clone();
                 let n_rows = if !ldef.sparse {
-                    code_bool_vec(w, &mut ld.present, klen);
-                    ld.row_keys.clear();
-                    klen
+                    // Presence bit per key, then extra rows (repeated keys) with their key indexes.
+                    let mut head: Vec<bool> = ld.present.iter().copied().take(klen).collect();
+                    code_bool_vec(w, &mut head, klen);
+                    let nx = { let n_ = w.u64(&mut self.im, ld.row_keys.len() as u64, 0); self.count(n_) };
+                    ld.row_keys.resize(nx, 0);
+                    for rk in &mut ld.row_keys { *rk = w.uniform(*rk as u32, klen.max(1) as u32) as usize; }
+                    head.extend(std::iter::repeat_n(true, nx));
+                    ld.present = head;
+                    klen + nx
                 } else {
                     let n = { let n_ = w.u64(&mut self.im, ld.row_keys.len() as u64, 0); self.count(n_) };
                     ld.row_keys.resize(n, 0);
@@ -1112,7 +1141,7 @@ impl<'a> State<'a> {
                         }
                         ColData::BitMask(masks) => {
                             masks.resize(n_rows, 0);
-                            let nbits = usize::from(if cdef.bits == 0 { 8 } else { cdef.bits }).min(32);
+                            let nbits = cdef.mask_bits() as usize;
                             let mut bm = vec![BitModel::default(); nbits];
                             for i in 0..n_rows {
                                 let mut m = 0u32;
@@ -1125,6 +1154,7 @@ impl<'a> State<'a> {
                     }
                 }
                 let lrt = ldef.selector.resource_type.as_deref();
+                if w.bit(!ld.common.is_null(), 56000) { self.code_typed_patch(w, &mut ld.common, lrt)?; } else { ld.common = Value::Null; }
                 self.code_idx_patches(w, &mut ld.patches, n_rows.max(1), lrt)?;
                 td.layers.push(ld);
             }
@@ -1157,34 +1187,35 @@ impl<'a> State<'a> {
         } else {
             strip.stripped_positions.clear();
         }
-        if w.bit(strip.rule_field_masks.iter().any(|&m| m != 0), 56000) {
-            let n = { let n_ = w.u64(&mut self.im, strip.rule_field_masks.len() as u64, 0); self.count(n_) };
-            strip.rule_field_masks.resize(n, 0);
-            let mut uniq: Vec<u32> = Vec::new();
-            for &m in &strip.rule_field_masks { if !uniq.contains(&m) { uniq.push(m); } }
+        if w.bit(strip.rule_masks.iter().any(|&m| m != 0), 56000) {
+            let n = { let n_ = w.u64(&mut self.im, strip.rule_masks.len() as u64, 0); self.count(n_) };
+            strip.rule_masks.resize(n, 0);
+            let mut uniq: Vec<u64> = Vec::new();
+            for &m in &strip.rule_masks { if !uniq.contains(&m) { uniq.push(m); } }
             let k = { let n_ = w.u64(&mut self.im, uniq.len() as u64, 0); self.count(n_) };
             uniq.resize(k, 0);
-            for u in &mut uniq { *u = w.u64(&mut self.im, *u as u64, 1) as u32; }
+            for u in &mut uniq { *u = w.u64(&mut self.im, *u, 1) & ((1u64 << crate::view::MAX_RULE_SLOTS) - 1); }
             if k == 1 {
-                strip.rule_field_masks.fill(uniq[0]);
+                strip.rule_masks.fill(uniq[0]);
             } else if k > 1 {
-                let mut same_m = BitModel::from_p0(8000, 32);
-                let mut am = AdaptiveModel::uniform(k, 8);
-                let mut prev_idx = 0usize;
+                // Order-2 context: masks follow resource types, which repeat in patterns.
+                let mut models: BTreeMap<(usize, usize), AdaptiveModel> = BTreeMap::new();
+                let (mut p1, mut p2) = (k, k);
                 for i in 0..n {
-                    let idx_in = if w.is_enc() { uniq.iter().position(|&u| u == strip.rule_field_masks[i]).unwrap_or(0) } else { 0 };
-                    let idx = if i > 0 && w.bm(&mut same_m, idx_in == prev_idx) { prev_idx } else { w.sym(&mut am, idx_in) };
-                    prev_idx = idx;
-                    strip.rule_field_masks[i] = uniq[idx];
+                    let idx_in = if w.is_enc() { uniq.iter().position(|&u| u == strip.rule_masks[i]).unwrap_or(0) } else { 0 };
+                    let am = models.entry((p1, p2)).or_insert_with(|| AdaptiveModel::uniform(k, 16));
+                    let idx = w.sym(am, idx_in);
+                    (p2, p1) = (p1, idx);
+                    strip.rule_masks[i] = uniq[idx];
                 }
             }
         } else {
-            strip.rule_field_masks.clear();
+            strip.rule_masks.clear();
         }
         Ok(())
     }
 
-    fn code_typed_patch(&mut self, w: &mut Wire<'_, '_>, val: &mut Value, target_rt: Option<&str>) -> Result<()> {
+    pub(crate) fn code_typed_patch(&mut self, w: &mut Wire<'_, '_>, val: &mut Value, target_rt: Option<&str>) -> Result<()> {
         let Some(tidx) = target_rt.and_then(|rt| self.resolved.schema.type_by_name.get(rt).copied()) else {
             self.code_raw(w, val);
             return Ok(());
@@ -1194,9 +1225,15 @@ impl<'a> State<'a> {
                 if m.len() == 1 && m.get("resource").is_some_and(|r| r.as_object().is_some_and(|rm| !has_patch_sentinels(rm) && !rm.contains_key("resourceType"))) { 2u32 }
                 else if m.keys().all(|k| !k.starts_with('$')) { 1u32 }
                 else { 0u32 }
-            } else { 0u32 }
+            } else if m.keys().all(|k| !k.starts_with('$') || matches!(k.as_str(), "$set" | "$d" | "$arr")) { 3u32 }
+            else { 0u32 }
         } else { 0u32 };
-        match w.uniform(mode_in, 3) {
+        match w.uniform(mode_in, 4) {
+            3 => {
+                let mut m = match std::mem::take(val) { Value::Object(m) => m, _ => Map::new() };
+                self.code_patch_obj(w, &mut m, tidx)?;
+                *val = Value::Object(m);
+            }
             1 => {
                 let mut m = match std::mem::take(val) { Value::Object(m) => m, _ => Map::new() };
                 self.patch_no_rt = true;
@@ -1213,6 +1250,77 @@ impl<'a> State<'a> {
             }
             _ => self.code_raw(w, val),
         }
+        Ok(())
+    }
+
+    /// A patch object with sentinels (`code_typed_patch` mode 3, SPEC §3.7.4) for type `tidx`:
+    /// three presence bits (`$set`, `$d`, `$arr`); `$set` as an object of the type (else raw); `$d`
+    /// as a count and member names (text; raw unless all strings); `$arr` raw; then the members
+    /// whose value is itself a patch with sentinels (count; each its name as text and, for an
+    /// element of one complex type, a nested patch of that type, else raw); then the other members
+    /// as one object of the type (no `resourceType` flag), so a changed field costs what it costs
+    /// in a resource.
+    fn code_patch_obj(&mut self, w: &mut Wire<'_, '_>, m: &mut Map<String, Value>, tidx: usize) -> Result<()> {
+        let mut set = m.remove("$set");
+        let mut dels = m.remove("$d");
+        let mut arr = m.remove("$arr");
+        let is_sent = |v: &Value| v.as_object().is_some_and(|o| has_patch_sentinels(o));
+        let mut nested: Vec<(String, Value)> = Vec::new();
+        if w.is_enc() {
+            let ks: Vec<String> = m.iter().filter(|(_, v)| is_sent(v)).map(|(k, _)| k.clone()).collect();
+            for k in ks { let v = m.remove(&k).unwrap_or(Value::Null); nested.push((k, v)); }
+        }
+        let mut out = Map::new();
+        if w.bit(set.is_some(), 60000) {
+            let mut v = set.take().unwrap_or(Value::Null);
+            if w.bit(v.is_object(), 16000) {
+                let mut o = match std::mem::take(&mut v) { Value::Object(o) => o, _ => Map::new() };
+                self.patch_no_rt = true;
+                self.code_single_obj(w, &mut o, tidx)?;
+                v = Value::Object(o);
+            } else { self.code_raw(w, &mut v); }
+            out.insert("$set".into(), v);
+        }
+        if w.bit(dels.is_some(), 32768) {
+            let mut v = dels.take().unwrap_or(Value::Null);
+            let names_in: Option<Vec<String>> = v.as_array().and_then(|a| a.iter().map(|x| x.as_str().map(ToOwned::to_owned)).collect());
+            if w.bit(names_in.is_some(), 4096) {
+                let mut names = names_in.unwrap_or_default();
+                let n = { let n_ = w.u64(&mut self.im, names.len() as u64, 0); self.count(n_) };
+                names.resize(n, String::new());
+                for nm in &mut names { self.code_text(w, nm); }
+                v = Value::Array(names.into_iter().map(Value::String).collect());
+            } else { self.code_raw(w, &mut v); }
+            out.insert("$d".into(), v);
+        }
+        if w.bit(arr.is_some(), 60000) {
+            let mut v = arr.take().unwrap_or(Value::Null);
+            self.code_raw(w, &mut v);
+            out.insert("$arr".into(), v);
+        }
+        let k = { let n_ = w.u64(&mut self.im, nested.len() as u64, 0); self.count(n_) };
+        nested.resize(k, (String::new(), Value::Null));
+        for (name, v) in &mut nested {
+            self.code_text(w, name);
+            let sub = self.resolved.schema.obj.types.get(tidx).and_then(|t| t.elements.iter().find_map(|e| {
+                (0..e.types.len().max(1)).find(|&ti| crate::dremel::elem_jname(e, ti) == *name).and_then(|ti| e.types.get(ti))
+            })).and_then(|tn| self.resolved.schema.type_by_name.get(tn).copied())
+                .filter(|&st| !self.resolved.schema.is_primitive(&self.resolved.schema.obj.types[st].name));
+            match sub {
+                Some(st) if w.bit(v.is_object(), 2000) => {
+                    let mut o = match std::mem::take(v) { Value::Object(o) => o, _ => Map::new() };
+                    self.code_patch_obj(w, &mut o, st)?;
+                    *v = Value::Object(o);
+                }
+                _ => self.code_raw(w, v),
+            }
+        }
+        let mut plain = std::mem::take(m);
+        self.patch_no_rt = true;
+        self.code_single_obj(w, &mut plain, tidx)?;
+        out.extend(plain);
+        out.extend(nested);
+        *m = out;
         Ok(())
     }
 
@@ -1383,7 +1491,11 @@ impl<'a> State<'a> {
     /// chosen by dry runs of the resource section (Pass-1 bytes plus 4 bits per literal byte).
     #[cfg(feature = "encode")]
     fn choose_entry_plan(&self, entries: &[Value], n: usize) -> Result<Option<EntryPlan>> {
-        let mut cands: Vec<Option<EntryPlan>> = vec![None, Some(self.plan_canonical(entries, false))];
+        let canon = self.plan_canonical(entries, false);
+        // The entries are in a predicted order: Canonical Order costs the cohort counts and one
+        // bit, never more than per-entry types; no dry run needed.
+        if canon.perm.iter().enumerate().all(|(i, &p)| i == p) { return Ok(Some(canon)); }
+        let mut cands: Vec<Option<EntryPlan>> = vec![None, Some(canon)];
         let sorted = self.plan_canonical(entries, true);
         if sorted.groups != cands[1].as_ref().map_or(Vec::new(), |p| p.groups.clone()) { cands.push(Some(sorted)); }
         let mut best: Option<(usize, Option<EntryPlan>)> = None;
@@ -2312,15 +2424,10 @@ fn order_mode_index(resolved: &ResolvedManifest, active_profile_idx: usize, item
                 let (gi, sg, r) = items[i];
                 let rt = r.get("resourceType").and_then(Value::as_str).unwrap_or("");
                 let bucket = es.rt_buckets.get(rt).copied().unwrap_or(99);
-                // The consulting coding: the first whose `{rt}|{system}|{code}` the rank table
-                // holds, else the first.
-                let keys = r.get("code").map(|c| coding_keys(&resolved.vocab, c)).unwrap_or_default();
-                let ck = consulting_key(keys, |k| rank_tbl.is_some_and(|t| t.contains_key(&format!("{rt}|{k}"))));
-                let rank = rank_tbl
-                    .and_then(|t| ck.as_ref().and_then(|k| t.get(&format!("{rt}|{k}"))).or_else(|| t.get(rt)))
-                    .and_then(Value::as_i64)
-                    .unwrap_or(999);
-                let raw_date = es.date_paths.iter().find_map(|p| get_dotted_str(r, p)).unwrap_or("");
+                // Rank and date as the view defines them (§3.6.3): the first primary coding the
+                // rank table holds, and the first `datePaths` string.
+                let rank = crate::view::entry_rank(r, rank_tbl);
+                let raw_date = crate::view::entry_date(r, es);
                 let date_pfx = es.date_prefix_len.map_or(raw_date, |n| raw_date.get(..raw_date.len().min(n)).unwrap_or(raw_date)).to_owned();
                 let tbc = es.time_before_code_types.iter().any(|x| x == rt);
                 match mode {
@@ -2576,6 +2683,7 @@ fn subst_strip(sp: &mut ViewStripResult, pools: &Pools<'_>) {
     for td in &mut sp.table_data {
         for v in td.shared.values_mut() { subst_val(v, pools); }
         for lay in &mut td.layers {
+            subst_val(&mut lay.common, pools);
             for (_, v) in &mut lay.patches { subst_val(v, pools); }
             for (_, col) in &mut lay.cols {
                 if let ColData::IntScalar(pairs) = col { for (_, v) in pairs { subst_val(v, pools); } }
@@ -2584,7 +2692,7 @@ fn subst_strip(sp: &mut ViewStripResult, pools: &Pools<'_>) {
     }
     for cr in &mut sp.companion_records {
         for (_, _, opt) in &mut cr.pairs {
-            if let Some(Some(ref mut s)) = opt {
+            if let Some(ref mut s) = opt {
                 if let Some(rep) = subst_slots_str(s, pools) { *s = rep; }
             }
         }
@@ -2610,14 +2718,6 @@ fn shortest_dec(sv: i64, max_sc: u8, min_frac: u8) -> (i64, u8) {
 
 fn has_patch_sentinels(m: &Map<String, Value>) -> bool {
     m.keys().any(|k| matches!(k.as_str(), "$set" | "$d" | "$arr"))
-}
-
-fn get_dotted_str<'a>(val: &'a Value, path: &str) -> Option<&'a str> {
-    let mut cur = val;
-    for part in path.split('.') {
-        cur = if let Ok(i) = part.parse::<usize>() { cur.get(i)? } else { cur.get(part)? };
-    }
-    cur.as_str()
 }
 
 #[cfg(feature = "encode")]
@@ -3001,7 +3101,7 @@ mod tests {
                     layers: vec![IndexedLayerDef {
                         id: "c1".into(),
                         selector: Selector { resource_type: Some("Observation".into()), code: Some("8867-4".into()), ..Default::default() },
-                        key_extract: KeyExtractDef { path: "id".into(), system: None },
+                        key_extract: KeyExtractDef { path: "id".into() },
                         sparse: false,
                         sites: 0,
                         columns: vec![TableColDef {

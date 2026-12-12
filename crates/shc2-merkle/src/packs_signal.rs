@@ -399,14 +399,12 @@ fn build_ecg_view() -> ViewObj {
         "patient".into(),
         RoleDef {
             resource_type: "Patient".into(),
-            default_ref: Some("resource:0".into()),
         },
     );
     roles.insert(
         "device".into(),
         RoleDef {
             resource_type: "Device".into(),
-            default_ref: Some("resource:1".into()),
         },
     );
 
@@ -851,14 +849,12 @@ fn build_cgm_view() -> ViewObj {
         "patient".into(),
         RoleDef {
             resource_type: "Patient".into(),
-            default_ref: Some("resource:0".into()),
         },
     );
     roles.insert(
         "device".into(),
         RoleDef {
             resource_type: "Device".into(),
-            default_ref: Some("resource:1".into()),
         },
     );
 
@@ -904,7 +900,7 @@ fn build_cgm_view() -> ViewObj {
     let summary_specs: &[(&str, &str, &str, Option<(&str, &str, &str)>)] = &[
         ("107931-8", "cgm-summary", CGM_PROF_SUMMARY, None),
         ("97507-8", "mean-glucose-mass-per-volume", CGM_PROF_MEAN, Some(("valueQuantity", "mg/dl", "mg/dL"))),
-        ("106793-3", "times-in-ranges", CGM_PROF_TIR, Some(("component[].valueQuantity", "%", "%"))),
+        ("106793-3", "times-in-ranges", CGM_PROF_TIR, Some(("component.valueQuantity", "%", "%"))),
         ("97506-0", "gmi", CGM_PROF_GMI, Some(("valueQuantity", "%", "%"))),
         ("104638-2", "cv", CGM_PROF_CV, Some(("valueQuantity", "%", "%"))),
         ("104636-6", "days-of-wear", CGM_PROF_DAYS, Some(("valueQuantity", "days", "d"))),
@@ -1876,21 +1872,18 @@ fn build_pgx_view() -> ViewObj {
         "patient".into(),
         RoleDef {
             resource_type: "Patient".into(),
-            default_ref: Some("resource:0".into()),
         },
     );
     roles.insert(
         "org".into(),
         RoleDef {
             resource_type: "Organization".into(),
-            default_ref: Some("resource:1".into()),
         },
     );
     roles.insert(
         "report".into(),
         RoleDef {
             resource_type: "DiagnosticReport".into(),
-            default_ref: None,
         },
     );
 
@@ -1963,7 +1956,7 @@ fn build_pgx_view() -> ViewObj {
             defaults: BTreeMap::from([
                 (
                     "id".into(),
-                    json!({ "$tableLookup": { "table": "pgx_diplotype_geno", "keyPath": "valueCodeableConcept.coding.0.code", "field": "geno_id" } }),
+                    json!({ "$tableLookup": { "table": "pgx_diplotype_geno", "keyPath": "valueCodeableConcept.coding.code", "field": "geno_id" } }),
                 ),
                 ("status".into(), json!("final")),
                 ("category".into(), obs_cats.clone()),
@@ -1976,7 +1969,7 @@ fn build_pgx_view() -> ViewObj {
                 ("performer".into(), lab_perf.clone()),
                 (
                     "component".into(),
-                    json!({ "$tableLookup": { "table": "pgx_diplotype_geno", "keyPath": "valueCodeableConcept.coding.0.code", "field": "gene_comp" } }),
+                    json!({ "$tableLookup": { "table": "pgx_diplotype_geno", "keyPath": "valueCodeableConcept.coding.code", "field": "gene_comp" } }),
                 ),
             ]),
             ..Default::default()
@@ -1994,7 +1987,7 @@ fn build_pgx_view() -> ViewObj {
             defaults: BTreeMap::from([
                 (
                     "id".into(),
-                    json!({ "$tableLookup": { "table": "pgx_gene_pheno_id", "keyPath": "component.0.valueCodeableConcept.text" } }),
+                    json!({ "$tableLookup": { "table": "pgx_gene_pheno_id", "keyPath": "component[@code=48018-6].valueCodeableConcept.text" } }),
                 ),
                 (
                     "meta".into(),
@@ -2042,11 +2035,11 @@ fn build_pgx_view() -> ViewObj {
                 ("performer".into(), lab_perf.clone()),
                 (
                     "note".into(),
-                    json!({ "$tableLookup": { "table": "pgx_rec_meta", "keyPath": "component.2.valueString", "field": "note" } }),
+                    json!({ "$tableLookup": { "table": "pgx_rec_meta", "keyPath": "component[@code=conclusion-string].valueString", "field": "note" } }),
                 ),
                 (
                     "interpretation".into(),
-                    json!({ "$tableLookup": { "table": "pgx_rec_meta", "keyPath": "component.2.valueString", "field": "interpretation" } }),
+                    json!({ "$tableLookup": { "table": "pgx_rec_meta", "keyPath": "component[@code=conclusion-string].valueString", "field": "interpretation" } }),
                 ),
             ]),
             ..Default::default()
@@ -2600,14 +2593,12 @@ fn build_bp_view() -> ViewObj {
         "patient".into(),
         RoleDef {
             resource_type: "Patient".into(),
-            default_ref: Some("resource:0".into()),
         },
     );
     roles.insert(
         "device".into(),
         RoleDef {
             resource_type: "Device".into(),
-            default_ref: Some("resource:1".into()),
         },
     );
 
@@ -2685,7 +2676,7 @@ fn build_bp_view() -> ViewObj {
                 ("subject".into(), json!({ "$ref": "patient" })),
             ]),
             nested_defaults: BTreeMap::from([(
-                "target[].detailQuantity".into(),
+                "target.detailQuantity".into(),
                 json!({ "comparator": "<", "unit": "mmHg", "system": SYS_UCUM, "code": "mm[Hg]" }),
             )]),
             ..Default::default()
@@ -2853,4 +2844,28 @@ fn register_bp_smbp(
         ],
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod a3_tests {
+    use super::*;
+    use crate::view::{canon_eq, view_reconstruct, view_strip_as};
+
+    #[test]
+    fn pgx_fullurls_out_of_array_order_round_trip() {
+        // A3 (battery entries-reverse-tail): fullUrls `resource:N` no longer in array order.
+        let view = build_pgx_view();
+        let tables = build_pgx_tables().tables;
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../codecs/pgx-cpic").join("examples");
+        for f in std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|f| f.ends_with(".json")) {
+            let p = dir.join(&f);
+            let mut b = serde_json::from_str::<Value>(&std::fs::read_to_string(p).unwrap()).unwrap()["bundle"].clone();
+            let es = b["entry"].as_array_mut().unwrap();
+            let tail: Vec<Value> = es.drain(1..).rev().collect();
+            es.extend(tail);
+            let s = view_strip_as(&b, &view.profiles, &tables, 1);
+            assert!(s.rule_masks.iter().any(|&m| m != 0));
+            assert!(canon_eq(&view_reconstruct(&s, &view.profiles, &tables), &b), "{f}");
+        }
+    }
 }

@@ -55,10 +55,9 @@ const SYS_ROLE_CODE: &str = "http://terminology.hl7.org/CodeSystem/v3-RoleCode";
 const SYS_NULL_FLAVOR: &str = "http://terminology.hl7.org/CodeSystem/v3-NullFlavor";
 const SYS_CODEC_PROV: &str = "https://lab.smarthealth.cards/CodeSystem/codec-provenance";
 
-fn role(rt: &str, default_ref: Option<&str>) -> RoleDef {
+fn role(rt: &str) -> RoleDef {
     RoleDef {
         resource_type: rt.to_owned(),
-        default_ref: default_ref.map(ToOwned::to_owned),
     }
 }
 
@@ -544,10 +543,10 @@ fn build_cied_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
 
 fn build_cied_view() -> ViewObj {
     let mut roles = BTreeMap::new();
-    roles.insert("patient".into(), role("Patient", Some("resource:0")));
-    roles.insert("generator".into(), role("Device", Some("resource:1")));
-    roles.insert("organization".into(), role("Organization", None));
-    roles.insert("practitioner".into(), role("Practitioner", None));
+    roles.insert("patient".into(), role("Patient"));
+    roles.insert("generator".into(), role("Device"));
+    roles.insert("organization".into(), role("Organization"));
+    roles.insert("practitioner".into(), role("Practitioner"));
 
     let mut bundle_defaults = BTreeMap::new();
     bundle_defaults.insert("type".into(), json!("collection"));
@@ -565,7 +564,7 @@ fn build_cied_view() -> ViewObj {
             rt_rule_id("Patient", BTreeMap::new(), Some(format!("{CIED_PROF}patient")), Some("{{entry_idx}}"), vec![]),
             rt_rule_id(
                 "Device",
-                when_eq(&[("type.coding.0.code", json!({ "$in": ["360129009", "705939002"] }))]),
+                when_eq(&[("type", json!({ "$in": ["360129009", "705939002"] }))]),
                 Some(format!("{CIED_PROF}lead")),
                 Some("{{entry_idx}}"),
                 vec![
@@ -612,7 +611,7 @@ fn build_cied_view() -> ViewObj {
                         ("device", json!({ "$ref": "generator" })),
                     ],
                 ),
-                vec![("component[].valueQuantity", json!({ "system": SYS_UCUM }))],
+                vec![("component.valueQuantity", json!({ "system": SYS_UCUM }))],
             ),
             with_nested(
                 code_rule(
@@ -627,7 +626,7 @@ fn build_cied_view() -> ViewObj {
                         ("device", json!({ "$ref": "generator" })),
                     ],
                 ),
-                vec![("component[].valueQuantity", json!({ "system": SYS_UCUM }))],
+                vec![("component.valueQuantity", json!({ "system": SYS_UCUM }))],
             ),
             code_rule(
                 "Observation",
@@ -655,7 +654,7 @@ fn build_cied_view() -> ViewObj {
                         ("device", json!({ "$ref": "generator" })),
                     ],
                 ),
-                vec![("component[].valueQuantity", json!({ "system": SYS_UCUM }))],
+                vec![("component.valueQuantity", json!({ "system": SYS_UCUM }))],
             ),
             with_nested(
                 code_rule(
@@ -670,7 +669,7 @@ fn build_cied_view() -> ViewObj {
                         ("device", json!({ "$ref": "generator" })),
                     ],
                 ),
-                vec![("component[].valueQuantity", json!({ "system": SYS_UCUM }))],
+                vec![("component.valueQuantity", json!({ "system": SYS_UCUM }))],
             ),
             rt_rule_id(
                 "Observation",
@@ -975,10 +974,10 @@ fn build_adi_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
 
 fn build_adi_view() -> ViewObj {
     let mut roles = BTreeMap::new();
-    roles.insert("composition".into(), role("Composition", Some("resource:0")));
-    roles.insert("patient".into(), role("Patient", Some("resource:1")));
-    roles.insert("consent".into(), role("Consent", None));
-    roles.insert("practitioner".into(), role("Practitioner", None));
+    roles.insert("composition".into(), role("Composition"));
+    roles.insert("patient".into(), role("Patient"));
+    roles.insert("consent".into(), role("Consent"));
+    roles.insert("practitioner".into(), role("Practitioner"));
 
     let mut section_templates = BTreeMap::new();
     section_templates.insert("system".into(), json!(SYS_LOINC));
@@ -995,7 +994,7 @@ fn build_adi_view() -> ViewObj {
     let mut bundle_defaults = BTreeMap::new();
     bundle_defaults.insert("type".into(), json!("document"));
     bundle_defaults.insert("metaProfile".into(), json!(ADI_BUNDLE));
-    bundle_defaults.insert("timestampCopyFrom".into(), json!({ "entryIndex": 0, "path": "date" }));
+    bundle_defaults.insert("timestampCopyFrom".into(), json!({ "role": "composition", "path": "date" }));
 
     let closed = ViewProfile {
         id: "shc2-adi-polst-closed-v1".into(),
@@ -1448,11 +1447,11 @@ fn build_insurance_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
 
 fn build_insurance_view() -> ViewObj {
     let mut roles = BTreeMap::new();
-    roles.insert("patient".into(), role("Patient", Some("resource:0")));
-    roles.insert("organization".into(), role("Organization", Some("resource:1")));
-    roles.insert("coverage".into(), role("Coverage", Some("resource:2")));
-    roles.insert("subscriber".into(), role("RelatedPerson", None));
-    roles.insert("pcp".into(), role("Practitioner", None));
+    roles.insert("patient".into(), role("Patient"));
+    roles.insert("organization".into(), role("Organization"));
+    roles.insert("coverage".into(), role("Coverage"));
+    roles.insert("subscriber".into(), role("RelatedPerson"));
+    roles.insert("pcp".into(), role("Practitioner"));
 
     let mut bundle_defaults = BTreeMap::new();
     bundle_defaults.insert("type".into(), json!("collection"));
@@ -1474,11 +1473,8 @@ fn build_insurance_view() -> ViewObj {
                 vec![
                     ("meta", json!({ "profile": [format!("{INS_PROF}patient"), "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"] })),
                     (
-                        "identifier.0",
-                        json!({
-                            "type": cc_json(SYS_V2_0203, "MB", "Member Number"),
-                            "system": "https://lab.smarthealth.cards/sid/member-id"
-                        }),
+                        "identifier[@type=MB]",
+                        json!({ "system": "https://lab.smarthealth.cards/sid/member-id" }),
                     ),
                 ],
             ),
@@ -1498,10 +1494,6 @@ fn build_insurance_view() -> ViewObj {
                         "profile": [format!("{INS_PROF}organization"), "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization"],
                         "lastUpdated": { "$copyFromRole": { "role": "patient", "path": "meta.lastUpdated" } }
                     })),
-                    (
-                        "identifier.0",
-                        json!({ "type": cc_json(SYS_C4DIC_ID, "payerid", "Payer ID") }),
-                    ),
                 ],
             ),
             with_nested(
@@ -1515,7 +1507,7 @@ fn build_insurance_view() -> ViewObj {
                             ("status", json!("active")),
                             ("beneficiary", json!({ "$ref": "patient" })),
                             ("subscriber", json!({ "$ref": "patient" })),
-                            ("payor", json!([{ "reference": "resource:1" }])),
+                            ("payor", json!([{ "$ref": "organization" }])),
                             ("relationship", cc_json(SYS_SUB_REL, "self", "Self")),
                         ],
                     ),
@@ -1524,18 +1516,13 @@ fn build_insurance_view() -> ViewObj {
                             "profile": [format!("{INS_PROF}coverage"), "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"],
                             "lastUpdated": { "$copyFromRole": { "role": "patient", "path": "meta.lastUpdated" } }
                         })),
-                        ("identifier.0", json!({
-                            "type": cc_json(SYS_V2_0203, "MB", "Member Number"),
+                        ("identifier[@type=MB]", json!({
                             "system": "https://lab.smarthealth.cards/sid/member-id",
                             "assigner": { "$ref": "organization" }
                         })),
-                        ("class.0", json!({ "type": cc_json(SYS_COV_CLASS, "group", "Group") })),
-                        ("class.1", json!({ "type": cc_json(SYS_COV_CLASS, "plan", "Plan") })),
-                        ("class.2", json!({ "type": cc_json(SYS_COV_CLASS, "rxbin", "RX BIN") })),
-                        ("class.3", json!({ "type": cc_json(SYS_COV_CLASS, "rxpcn", "RX PCN") })),
                     ],
                 ),
-                vec![("costToBeneficiary[].valueMoney", json!({ "currency": "USD" }))],
+                vec![("costToBeneficiary.valueMoney", json!({ "currency": "USD" }))],
             ),
             rt_rule_id(
                 "RelatedPerson",
@@ -1561,13 +1548,13 @@ fn build_insurance_view() -> ViewObj {
                         ("status", json!("active")),
                         ("ownedBy", json!({ "$ref": "organization" })),
                         ("type", json!([{ "$copyFromRole": { "role": "coverage", "path": "type" } }])),
-                        ("name", json!({ "$copyFromRole": { "role": "coverage", "path": "class.1.value" } })),
+                        ("name", json!({ "$copyFromRole": { "role": "coverage", "path": "class[@type=plan].value" } })),
                         ("period", json!({ "$copyFromRole": { "role": "coverage", "path": "period" } })),
                     ],
                 ),
                 vec![
-                    ("plan.0.generalCost[].cost", json!({ "currency": "USD" })),
-                    ("plan.0.specificCost[].benefit[].cost[].value", json!({ "system": SYS_UCUM })),
+                    ("plan.generalCost.cost", json!({ "currency": "USD" })),
+                    ("plan.specificCost.benefit.cost.value", json!({ "system": SYS_UCUM })),
                 ],
             ),
         ],
@@ -2052,9 +2039,9 @@ fn build_eye_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
 
 fn build_eye_view() -> ViewObj {
     let mut roles = BTreeMap::new();
-    roles.insert("patient".into(), role("Patient", Some("resource:0")));
-    roles.insert("practitioner".into(), role("Practitioner", None));
-    roles.insert("organization".into(), role("Organization", None));
+    roles.insert("patient".into(), role("Patient"));
+    roles.insert("practitioner".into(), role("Practitioner"));
+    roles.insert("organization".into(), role("Organization"));
 
     let mut bundle_defaults = BTreeMap::new();
     bundle_defaults.insert("type".into(), json!("collection"));
@@ -2233,7 +2220,7 @@ fn build_eye_view() -> ViewObj {
                         ("performer", json!([{ "$ref": "practitioner" }])),
                     ],
                 ),
-                vec![("component[].valueQuantity", json!({ "system": SYS_UCUM }))],
+                vec![("component.valueQuantity", json!({ "system": SYS_UCUM }))],
             ),
             with_nested(
                 code_rule(
@@ -2250,7 +2237,7 @@ fn build_eye_view() -> ViewObj {
                 ),
                 vec![
                     ("valueQuantity", json!({ "unit": "mm", "system": SYS_UCUM, "code": "mm" })),
-                    ("component[].valueQuantity", json!({ "unit": "mm", "system": SYS_UCUM, "code": "mm" })),
+                    ("component.valueQuantity", json!({ "unit": "mm", "system": SYS_UCUM, "code": "mm" })),
                 ],
             ),
             rt_rule_id(
@@ -2590,10 +2577,10 @@ fn build_mcode_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
 
 fn build_mcode_view() -> ViewObj {
     let mut roles = BTreeMap::new();
-    roles.insert("patient".into(), role("Patient", Some("resource:0")));
-    roles.insert("practitioner".into(), role("Practitioner", None));
-    roles.insert("organization".into(), role("Organization", None));
-    roles.insert("primary_cancer".into(), role("Condition", None));
+    roles.insert("patient".into(), role("Patient"));
+    roles.insert("practitioner".into(), role("Practitioner"));
+    roles.insert("organization".into(), role("Organization"));
+    roles.insert("primary_cancer".into(), role("Condition"));
 
     let mut bundle_defaults = BTreeMap::new();
     bundle_defaults.insert("type".into(), json!("collection"));
@@ -2744,7 +2731,7 @@ fn build_mcode_view() -> ViewObj {
                         ("focus", json!([{ "$ref": "primary_cancer" }])),
                     ],
                 ),
-                vec![("component[].code", cc_json(SYS_LOINC, "48018-6", "Gene studied [ID]"))],
+                vec![("component.code", cc_json(SYS_LOINC, "48018-6", "Gene studied [ID]"))],
             ),
             code_rule(
                 "Observation",
@@ -2837,7 +2824,7 @@ fn build_mcode_view() -> ViewObj {
                         ("reasonReference", json!([{ "$ref": "primary_cancer" }])),
                     ],
                 ),
-                vec![("extension[].extension[].valueQuantity", json!({ "unit": "cGy", "system": SYS_UCUM, "code": "cGy" }))],
+                vec![("extension.extension.valueQuantity", json!({ "unit": "cGy", "system": SYS_UCUM, "code": "cGy" }))],
             ),
             rt_rule_id(
                 "Procedure",
@@ -3207,9 +3194,9 @@ fn build_growth_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
 
 fn build_growth_view() -> ViewObj {
     let mut roles = BTreeMap::new();
-    roles.insert("patient".into(), role("Patient", Some("resource:0")));
-    roles.insert("practitioner".into(), role("Practitioner", None));
-    roles.insert("organization".into(), role("Organization", None));
+    roles.insert("patient".into(), role("Patient"));
+    roles.insert("practitioner".into(), role("Practitioner"));
+    roles.insert("organization".into(), role("Organization"));
 
     let mut bundle_defaults = BTreeMap::new();
     bundle_defaults.insert("type".into(), json!("collection"));
@@ -3224,11 +3211,7 @@ fn build_growth_view() -> ViewObj {
     });
 
     let ucum_nested = |u: &str| {
-        vec![
-            ("valueQuantity.system", json!(SYS_UCUM)),
-            ("valueQuantity.unit", json!(u)),
-            ("valueQuantity.code", json!(u)),
-        ]
+        vec![("valueQuantity", json!({ "system": SYS_UCUM, "unit": u, "code": u }))]
     };
 
     let closed = ViewProfile {
@@ -3774,10 +3757,10 @@ fn build_pedigree_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
 
 fn build_pedigree_view() -> ViewObj {
     let mut roles = BTreeMap::new();
-    roles.insert("patient".into(), role("Patient", Some("resource:0")));
-    roles.insert("practitioner".into(), role("Practitioner", None));
-    roles.insert("organization".into(), role("Organization", None));
-    roles.insert("group".into(), role("Group", None));
+    roles.insert("patient".into(), role("Patient"));
+    roles.insert("practitioner".into(), role("Practitioner"));
+    roles.insert("organization".into(), role("Organization"));
+    roles.insert("group".into(), role("Group"));
 
     let mut bundle_defaults = BTreeMap::new();
     bundle_defaults.insert("type".into(), json!("collection"));
@@ -3863,8 +3846,8 @@ fn build_pedigree_view() -> ViewObj {
                 vec![
                     ("status", json!("completed")),
                     ("patient", json!({ "$ref": "patient" })),
-                    ("sex", json!({ "$tableLookup": { "table": "role_to_default_sex", "keyPath": "relationship.coding.0.code" } })),
-                    ("name", json!({ "$tableLookup": { "table": "role_to_default_name", "keyPath": "relationship.coding.0.code" } })),
+                    ("sex", json!({ "$tableLookup": { "table": "role_to_default_sex", "keyPath": "relationship.coding.code" } })),
+                    ("name", json!({ "$tableLookup": { "table": "role_to_default_name", "keyPath": "relationship.coding.code" } })),
                     ("deceasedBoolean", json!(false)),
                 ],
             ),
@@ -3890,7 +3873,7 @@ fn build_pedigree_view() -> ViewObj {
             rt_rule("FamilyMemberHistory", BTreeMap::new(), None, vec![
                 ("status", json!("completed")),
                 ("patient", json!({ "$ref": "patient" })),
-                ("sex", json!({ "$tableLookup": { "table": "role_to_default_sex", "keyPath": "relationship.coding.0.code" } })),
+                ("sex", json!({ "$tableLookup": { "table": "role_to_default_sex", "keyPath": "relationship.coding.code" } })),
             ]),
             rt_rule("Observation", BTreeMap::new(), None, vec![
                 ("status", json!("final")),
@@ -3942,4 +3925,55 @@ fn register_genetic_pedigree(
         vec![("vocab", v_h), ("prior", p_h), ("table", t_h), ("view", vw_h), ("manifest", m_h)],
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod a3_tests {
+    use super::*;
+    use crate::view::{canon_eq, view_reconstruct, view_strip_as};
+
+    fn load(rel: &str) -> Value {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../codecs").join(rel);
+        serde_json::from_str::<Value>(&std::fs::read_to_string(p).unwrap()).unwrap()["bundle"].clone()
+    }
+
+    fn walk(v: &mut Value, map: &BTreeMap<String, String>) {
+        match v {
+            Value::Object(m) => {
+                if let Some(Value::String(r)) = m.get_mut("reference") { if let Some(t) = map.get(r.as_str()) { *r = t.clone(); } }
+                for x in m.values_mut() { walk(x, map); }
+            }
+            Value::Array(a) => for x in a { walk(x, map); },
+            _ => {}
+        }
+    }
+
+    /// Moves the Patient last, renumbering positional `resource:N` fullUrls and references.
+    fn patient_last(b: &mut Value) {
+        let es = b["entry"].as_array().unwrap().clone();
+        let pi = es.iter().position(|e| e["resource"]["resourceType"] == "Patient").unwrap();
+        let mut order: Vec<usize> = (0..es.len()).filter(|&i| i != pi).collect();
+        order.push(pi);
+        let map: BTreeMap<String, String> = order.iter().enumerate().map(|(n, &o)| (format!("resource:{o}"), format!("resource:{n}"))).collect();
+        let mut ne: Vec<Value> = order.iter().map(|&o| es[o].clone()).collect();
+        for (n, e) in ne.iter_mut().enumerate() { e["fullUrl"] = Value::String(format!("resource:{n}")); walk(&mut e["resource"], &map); }
+        b["entry"] = Value::Array(ne);
+    }
+
+    #[test]
+    fn insurance_card_patient_last_through_prepare_round_trips() {
+        // A3 (t9.ts): Patient last, then prepare() compact (no fullUrls), every insurance example.
+        let view = build_insurance_view();
+        let tables = build_insurance_tables().tables;
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../codecs/insurance-card").join("examples");
+        for f in std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|f| f.ends_with(".json")) {
+            let mut b = load(&format!("insurance-card/{}/{f}", "examples"));
+            patient_last(&mut b);
+            let b = crate::prepare::prepare(&b, &crate::prepare::PreparePolicy::compact());
+            let s = view_strip_as(&b, &view.profiles, &tables, 1);
+            assert_eq!(s.profile_idx, 1, "{f}: closed profile kept");
+            assert!(s.rule_masks.iter().any(|&m| m != 0), "{f}: rules still strip");
+            assert!(canon_eq(&view_reconstruct(&s, &view.profiles, &tables), &b), "{f}");
+        }
+    }
 }

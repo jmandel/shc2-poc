@@ -206,17 +206,29 @@ impl<'a> State<'a> {
 
         // Singleton TableRule & VocabObj Coding fast-paths
         if m == 1 && skip.is_empty() {
-            if self.cfg.use_table {
+            if self.cfg.use_table && !self.in_table_residual {
                 if let Some(rules) = self.tidx.by_type.get(tname) {
-                    let hit = if w.is_enc() {
-                        self.tidx.find(tname, &Value::Object(objs[0].clone()))
-                    } else {
-                        None
-                    };
+                    #[cfg(feature = "encode")]
+                    let hit = if w.is_enc() { self.tidx.find(tname, &Value::Object(objs[0].clone())) } else { None };
+                    #[cfg(not(feature = "encode"))]
+                    let hit: Option<(usize, usize, Value)> = None;
                     if w.bit(hit.is_some(), 48000) {
-                        let ri = w.uniform(hit.map_or(0, |x| x.0) as u32, rules.len() as u32) as usize;
-                        let row_i = w.uniform(hit.map_or(0, |x| x.1) as u32, rules[ri].len() as u32) as usize;
-                        objs[0] = rules[ri].get(row_i).and_then(Value::as_object).cloned().unwrap_or_default();
+                        let (ri_in, row_in, mut residual) = hit.unwrap_or((0, 0, Value::Null));
+                        let ri = w.uniform(ri_in as u32, rules.len() as u32) as usize;
+                        let row_i = w.uniform(row_in as u32, rules[ri].len() as u32) as usize;
+                        // Residual (SPEC §3.5): the object is `apply_residual(row, residual)`.
+                        if w.bit(!residual.is_null(), 60000) {
+                            self.in_table_residual = true;
+                            let r = self.code_typed_patch(w, &mut residual, Some(tname));
+                            self.in_table_residual = false;
+                            r?;
+                        }
+                        if !w.is_enc() {
+                            if let Some(row @ Value::Object(_)) = rules[ri].get(row_i) {
+                                let v = if residual.is_null() { row.clone() } else { crate::table::apply_residual(row, &residual) };
+                                if let Value::Object(tm) = v { objs[0] = tm; }
+                            }
+                        }
                         self.charge_copy(&Value::Object(objs[0].clone()), 1);
                         return Ok(());
                     }

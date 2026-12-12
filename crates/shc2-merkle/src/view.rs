@@ -1,11 +1,34 @@
-//! Pure Static Declarative View Projection (`kind = 6`, ZERO expression language)
-//! + Unified `IndexedTableDef` + 100% bijective `structural_diff` / `apply_patch`.
+//! Declarative view projection (`kind = 6`, no expression language), `SPEC.md` §3.6.
+//!
+//! Reconstruction ([`view_reconstruct`]) is one pure function of what the decoder holds: the decoded
+//! stripped Bundle, the Pack pieces and the strip data on the card. Every step reads only the
+//! document as the previous step left it. The encoder ([`view_strip`]) is analysis by synthesis: for
+//! each step it computes exactly what that reconstruction step will compute from the stripped
+//! document and removes a member (or an entry) only when the reconstruction reproduces it.
+//!
+//! Decoder order (the encoder strips in the reverse order):
+//! 1. indexed-table entries re-inserted, 2. companion entries re-inserted, 3. explicit entry
+//! permutation undone, 4. full-URL form restored to "absent" (positional forms), 5. resource
+//! rules, 6. section templates, 7. bundle defaults, 8. positional `fullUrl`s written back
+//! (`fullUrlMode` 1).
+//!
+//! Entry identity (codec-wide convention): entry `i` of a Bundle is named by its `fullUrl` when it
+//! has a string `fullUrl`, else by `resource:{i}`. Steps 5–7 run on the reconstructed Bundle, so
+//! `i` is always the entry's final position.
 
+use crate::path::{self, ensure_obj_ptr, object_ptrs, plain_ptr, token_matches, Path, Ptr};
+#[cfg(feature = "encode")]
+use crate::path::get_ptr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Number, Value};
 use std::collections::BTreeMap;
 #[cfg(feature = "encode")]
 use std::collections::BTreeSet;
+
+pub use crate::path::val_str;
+
+/// Resource rules declare at most this many slots; one bit each in a 63-bit mask.
+pub const MAX_RULE_SLOTS: usize = 63;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct ViewObj { pub id: String, #[serde(default)] pub profiles: Vec<ViewProfile> }
@@ -51,10 +74,10 @@ pub struct EntryCodeMatch {
     pub code: String,
 }
 
+/// A role names the first entry (document order) whose resource has `resourceType`.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RoleDef {
     #[serde(rename = "resourceType")] pub resource_type: String,
-    #[serde(default, skip_serializing_if = "Option::is_none", rename = "defaultRef")] pub default_ref: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -83,8 +106,9 @@ pub struct Selector {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct SharedFieldDef { pub name: String, pub path: String }
 
+/// The key of a layer row: the string `value` at `path` (selection steps allowed).
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct KeyExtractDef { pub path: String, #[serde(default, skip_serializing_if = "Option::is_none")] pub system: Option<String> }
+pub struct KeyExtractDef { pub path: String }
 
 fn one_i64() -> i64 { 1 }
 
@@ -105,21 +129,25 @@ pub struct TableColDef {
     #[serde(default)] pub bits: u8,
 }
 
+impl TableColDef {
+    /// Coded bits of a `bit_mask` column: `bits`, `0` meaning 8, at most 32.
+    pub fn mask_bits(&self) -> u32 { u32::from(if self.bits == 0 { 8 } else { self.bits }).min(32) }
+}
+
 /// Unified table layer over an `IndexedTableDef`'s finite `keys[0..K]` axis.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct IndexedLayerDef {
     pub id: String,
     pub selector: Selector,
     #[serde(rename = "keyExtract")] pub key_extract: KeyExtractDef,
-    /// `false` = dense (`<= 1` row per key, coded via `present[0..K]` bitmap);
-    /// `true` = sparse (`0..N` rows each carrying `(key_idx, col values)`).
+    /// `false` = dense (a presence bit per key, extra rows for repeated keys);
+    /// `true` = sparse (`0..N` rows each carrying a key index).
     #[serde(default)] pub sparse: bool,
     #[serde(default)] pub sites: usize,
     #[serde(default)] pub columns: Vec<TableColDef>,
     pub template: Value,
 }
 
-/// Unified key-indexed table projection replacing the 4 legacy KeySpace shapes (`SPEC.md` §3.6).
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct IndexedTableDef {
     pub id: String,
@@ -159,12 +187,18 @@ pub enum ColData {
     BitMask(Vec<u32>),
 }
 
+/// Rows of one layer. Dense: `present` has one bit per key, followed by one `true` per extra row;
+/// `row_keys` holds the key index of each extra row (a key that occurs more than once). Sparse:
+/// `present` is empty and `row_keys` holds every row's key index. Row slots: dense key `k` uses slot
+/// `k`, extra row `x` uses slot `K + x`; sparse row `r` uses slot `r`.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct IndexedLayerData {
     pub id: String,
     pub present: Vec<bool>,
     pub row_keys: Vec<usize>,
     pub cols: Vec<(String, ColData)>,
+    /// Patch applied to every rendered row before the row's own patch (null: none).
+    #[serde(default)] pub common: Value,
     pub patches: Vec<(usize, Value)>,
 }
 
@@ -178,28 +212,33 @@ pub struct IndexedTableData {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct CompanionRecord {
     pub cv_idx: usize,
-    /// `0` = all `ti = si + 1` with `resource:ti`, `1` = all `ti = si - 1`, `2` = explicit pairs.
+    /// `0` = the `k`-th source at `si` has its companion at `si + k + 1`; `1` = at `si + k`;
+    /// `2` = explicit `(ti, si, fullUrl)` triples.
     pub mode: u8,
-    pub pairs: Vec<(usize, usize, Option<Option<String>>)>,
+    pub pairs: Vec<(usize, usize, Option<String>)>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct ViewStripResult {
     pub profile_idx: usize,
     pub stripped_doc: Value,
+    /// `0` = fullUrls carried as they are; `1` = every entry had `fullUrl` `resource:{i}`;
+    /// `2` = no entry had a `fullUrl`. In modes 1 and 2 the stripped document's entries carry
+    /// `resource:{j}` (`j` = position in the stripped document) for the card coder only.
+    pub full_url_mode: u8,
     pub entry_perm: Vec<usize>,
-    pub renumbered_full_urls: bool,
     pub table_data: Vec<IndexedTableData>,
     pub companion_records: Vec<CompanionRecord>,
     pub section_flags: Vec<(usize, u8)>,
-    pub rule_field_masks: Vec<u32>,
+    pub rule_masks: Vec<u64>,
     pub bundle_default_diffs: Value,
-    /// `(source_tag, sub_idx, orig_entry_idx)` where `source_tag = 1` for indexed-table entries.
+    /// `(1, layer ordinal, original entry index)`: the layer ordinal counts layers over all
+    /// `indexedTables` of the profile in order.
     pub stripped_positions: Vec<(u8, usize, usize)>,
 }
 
 // ---------------------------------------------------------------------------
-// 100% Bijective Lossless `structural_diff` / `apply_patch`
+// Lossless `structural_diff` / `apply_patch`
 // ---------------------------------------------------------------------------
 
 fn has_sentinels(m: &Map<String, Value>) -> bool { m.keys().any(|k| matches!(k.as_str(), "$set" | "$d" | "$arr")) }
@@ -256,7 +295,11 @@ pub fn structural_diff(actual: &Value, predicted: &Value) -> Value {
                 .filter(|(_, (av, pv))| !canon_eq(av, pv))
                 .map(|(i, (av, pv))| Value::Array(vec![Value::Number(i.into()), structural_diff(av, pv)]))
                 .collect();
-            if diffs.len() * 2 <= aa.len() { return serde_json::json!({"$arr": diffs}); }
+            // Element-wise also when every differing pair is two objects whose diffs are small
+            // (a member added or dropped), not a reordering in disguise.
+            let member_wise = aa.iter().zip(pa).all(|(av, pv)| canon_eq(av, pv) || (av.is_object() && pv.is_object()))
+                && diffs.iter().map(|d| d.to_string().len()).sum::<usize>() * 2 < Value::Array(aa.clone()).to_string().len();
+            if diffs.len() * 2 <= aa.len() || member_wise { return serde_json::json!({"$arr": diffs}); }
         }
     }
     serde_json::json!({"$set": actual})
@@ -300,48 +343,45 @@ pub fn apply_patch(predicted: &Value, patch: &Value) -> Value {
 }
 
 // ---------------------------------------------------------------------------
-// Static Paths, Selectors, & Pure Data Templates (ZERO expression language)
+// Selectors and templates
 // ---------------------------------------------------------------------------
 
-pub fn get_path<'a>(obj: &'a Value, path: &str) -> Option<&'a Value> {
-    if path.is_empty() { return Some(obj); }
-    let mut cur = obj;
-    for part in path.split('.') {
-        cur = match cur {
-            Value::Object(m) => m.get(part)?,
-            Value::Array(a) => a.get(part.parse::<usize>().ok()?)?,
-            _ => return None,
-        };
+/// `when` condition on the items a path reaches (§3.7.2).
+fn cond_holds(items: &[&Value], cond: &Value) -> bool {
+    let one = |c: &Value| -> bool {
+        match c {
+            Value::String(t) => items.iter().any(|x| token_matches(x, t)),
+            other => items.iter().any(|x| canon_eq(x, other)),
+        }
+    };
+    if let Some(cm) = cond.as_object() {
+        if let Some(Value::Array(a)) = cm.get("$in") { return a.iter().any(one); }
+        if let Some(Value::Bool(ex)) = cm.get("$exists") { return !items.is_empty() == *ex; }
     }
-    Some(cur)
+    one(cond)
+}
+
+fn has_profile(res: &Value, p: &str) -> bool {
+    path::items_at(res, "meta.profile").iter().filter_map(|v| v.as_str()).any(|s| s == p || s.strip_prefix(p).is_some_and(|r| r.starts_with('|')))
 }
 
 pub fn matches_selector(res: &Value, sel: &Selector) -> bool {
     let Some(obj) = res.as_object() else { return false; };
-    if let Some(rt) = &sel.resource_type { if obj.get("resourceType").and_then(Value::as_str) != Some(rt) { return false; } }
-    if !sel.resource_type_in.is_empty() && !obj.get("resourceType").and_then(Value::as_str).is_some_and(|r| sel.resource_type_in.iter().any(|x| x == r)) { return false; }
-    if let Some(p) = &sel.profile {
-        let hit = get_path(res, "meta.profile").and_then(Value::as_array).is_some_and(|a| a.iter().filter_map(Value::as_str).any(|s| s == p || s.starts_with(&format!("{p}|"))));
-        if !hit { return false; }
-    }
-    let check_codes = |allowed: &[&str]| {
-        get_path(res, "code.coding").and_then(Value::as_array).is_some_and(|a| a.iter().any(|c| {
-            c.get("code").and_then(Value::as_str).is_some_and(|cc| allowed.contains(&cc))
+    let rt = obj.get("resourceType").and_then(Value::as_str);
+    if let Some(want) = &sel.resource_type { if rt != Some(want.as_str()) { return false; } }
+    if !sel.resource_type_in.is_empty() && !rt.is_some_and(|r| sel.resource_type_in.iter().any(|x| x == r)) { return false; }
+    if let Some(p) = &sel.profile { if !has_profile(res, p) { return false; } }
+    let has_code = |allowed: &dyn Fn(&str) -> bool| {
+        path::items_at(res, "code.coding").iter().any(|c| {
+            c.get("code").and_then(Value::as_str).is_some_and(allowed)
                 && sel.system.as_ref().is_none_or(|s| c.get("system").and_then(Value::as_str) == Some(s))
-        }))
+        })
     };
-    if let Some(c) = &sel.code { if !check_codes(&[c.as_str()]) { return false; } }
-    if !sel.code_in.is_empty() {
-        let refs: Vec<&str> = sel.code_in.iter().map(String::as_str).collect();
-        if !check_codes(&refs) { return false; }
-    }
-    for (path, cond) in &sel.when {
-        let val = get_path(res, path);
-        if let Some(cm) = cond.as_object() {
-            if let Some(Value::Array(a)) = cm.get("$in") { if !val.is_some_and(|v| a.iter().any(|x| canon_eq(v, x))) { return false; } continue; }
-            if let Some(Value::Bool(ex)) = cm.get("$exists") { if val.is_some() != *ex { return false; } continue; }
-        }
-        if !val.is_some_and(|v| canon_eq(v, cond)) { return false; }
+    if let Some(c) = &sel.code { if !has_code(&|x| x == c) { return false; } }
+    if !sel.code_in.is_empty() && !has_code(&|x| sel.code_in.iter().any(|c| c == x)) { return false; }
+    for (p, cond) in &sel.when {
+        let items = path::items_at(res, p);
+        if !cond_holds(&items, cond) { return false; }
     }
     true
 }
@@ -400,8 +440,9 @@ pub fn render_template(tmpl: &Value, vars: &BTreeMap<String, Value>) -> Value {
         }
         Value::Object(m) => {
             if let Some(Value::String(rp)) = m.get("$copyVar").filter(|_| m.len() == 1) { return resolve_var(rp, vars).unwrap_or(Value::Null); }
-            if let Some(Value::String(sp)) = m.get("$copySource").filter(|_| m.len() == 1) { return resolve_var(&format!("source.{sp}"), vars).unwrap_or(Value::Null); }
-            if let Some(Value::String(rr)) = m.get("$ref_role").filter(|_| m.len() == 1) { return resolve_var(&format!("$roles.{rr}"), vars).unwrap_or(Value::Null); }
+            if let Some(Value::String(sp)) = m.get("$copySource").filter(|_| m.len() == 1) {
+                return vars.get("source").and_then(|s| path::value_at(s, sp)).cloned().unwrap_or(Value::Null);
+            }
             let mut out = Map::new();
             for (k, v) in m {
                 let rv = render_template(v, vars);
@@ -417,19 +458,34 @@ fn is_truthy(v: &Value) -> bool {
     match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_i64() != Some(0), Value::String(s) => !s.is_empty(), Value::Array(a) => !a.is_empty(), Value::Object(m) => !m.is_empty() }
 }
 
+const FORMATS: [&str; 5] = ["dec1", "fmt_tenths", "dec2", "num1", "xml"];
+
+/// Variable expression `name(.step)*(:format)?`; the steps form a path (§3.7.1) into the variable.
 fn resolve_var(expr: &str, vars: &BTreeMap<String, Value>) -> Option<Value> {
-    let (path, fmt) = expr.split_once(':').map_or((expr, None), |(p, f)| (p, Some(f)));
-    let mut parts = path.split('.');
-    let mut cur = vars.get(parts.next()?)?;
-    for p in parts { cur = get_path(cur, p)?; }
+    let (p, fmt) = match expr.rsplit_once(':') {
+        Some((p, f)) if FORMATS.contains(&f) => (p, Some(f)),
+        _ => (expr, None),
+    };
+    let (name, rest) = p.split_once('.').map_or((p, ""), |(n, r)| (n, r));
+    let cur = var_path(vars.get(name)?, rest)?;
     match fmt {
         None => Some(cur.clone()),
         Some("dec1") | Some("fmt_tenths") => cur.as_i64().map(|n| Value::String(fmt_scaled(n, 1))),
         Some("dec2") => cur.as_i64().map(|n| Value::String(fmt_scaled(n, 2))),
         Some("num1") => cur.as_i64().and_then(|n| Number::from_f64(n as f64 / 10.0).map(Value::Number)),
-        Some("xml") => Some(Value::String(xml_esc(&val_str(cur)))),
-        _ => Some(cur.clone()),
+        _ => Some(Value::String(xml_esc(&val_str(cur)))),
     }
+}
+
+/// Steps into a template variable: a path (§3.7.1); a step that is a decimal number indexes an
+/// array the codec builds itself (`sites.2.bop`), so such expressions are walked step by step.
+fn var_path<'a>(v: &'a Value, rest: &str) -> Option<&'a Value> {
+    if let Some(p) = Path::parse(rest) { return path::value(v, &p); }
+    let mut cur = v;
+    for part in rest.split('.') {
+        cur = match part.parse::<usize>() { Ok(i) => cur.as_array()?.get(i)?, Err(_) => cur.as_object()?.get(part)? };
+    }
+    Some(cur)
 }
 
 fn fmt_scaled(n: i64, dec: u32) -> String {
@@ -439,403 +495,60 @@ fn fmt_scaled(n: i64, dec: u32) -> String {
 }
 
 fn xml_esc(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;") }
-fn val_str(v: &Value) -> String { match v { Value::String(s) => s.clone(), Value::Null => String::new(), o => o.to_string() } }
+
 #[cfg(feature = "encode")]
 pub fn to_scaled_int(v: &Value, scale: i64) -> Option<i64> {
     v.as_i64().map(|i| i * scale).or_else(|| v.as_f64().map(|f| (f * scale as f64).round() as i64))
 }
 
 // ---------------------------------------------------------------------------
-// Encoder-Only `view_strip` + Decoder `view_reconstruct`
+// Entry identity, roles, entry ranks
 // ---------------------------------------------------------------------------
 
-#[cfg(feature = "encode")]
-pub fn select_profile(doc: &Value, profiles: &[ViewProfile]) -> Option<usize> {
-    let bprofs: Vec<&str> = get_path(doc, "meta.profile").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-    let entries = doc.get("entry").and_then(Value::as_array);
-    for (i, p) in profiles.iter().enumerate() {
-        let mr = &p.match_rule;
-        if let Some(bp) = &mr.bundle_profile { if bprofs.iter().any(|x| *x == bp || x.starts_with(&format!("{bp}|"))) { return Some(i); } }
-        if let Some(ep) = &mr.any_entry_profile {
-            if entries.is_some_and(|es| es.iter().any(|e| get_path(e, "resource.meta.profile").and_then(Value::as_array).is_some_and(|a| a.iter().filter_map(Value::as_str).any(|x| x == ep || x.starts_with(&format!("{ep}|")))))) { return Some(i); }
-        }
-        if let Some(ec) = &mr.any_entry_code {
-            let sel = Selector { resource_type: ec.resource_type.clone(), system: ec.system.clone(), code: Some(ec.code.clone()), ..Default::default() };
-            if entries.is_some_and(|es| es.iter().any(|e| e.get("resource").is_some_and(|r| matches_selector(r, &sel)))) { return Some(i); }
-        }
-        if mr.always { return Some(i); }
-    }
-    None
+fn entries_of(doc: &Value) -> &[Value] { doc.get("entry").and_then(Value::as_array).map_or(&[], Vec::as_slice) }
+
+fn entry_res(e: &Value) -> &Value { e.get("resource").unwrap_or(&Value::Null) }
+
+fn entry_rt(e: &Value) -> Option<&str> { entry_res(e).get("resourceType").and_then(Value::as_str) }
+
+/// Identity of entry `i`: its string `fullUrl`, else `resource:{i}`.
+pub fn entry_identity(e: &Value, i: usize) -> String {
+    e.get("fullUrl").and_then(Value::as_str).map_or_else(|| format!("resource:{i}"), ToOwned::to_owned)
 }
 
-#[cfg(feature = "encode")]
-pub fn view_strip(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<String, BTreeMap<String, Value>>) -> ViewStripResult {
-    let Some(pidx) = select_profile(doc, profiles) else {
-        return ViewStripResult { profile_idx: 0, stripped_doc: doc.clone(), ..Default::default() };
-    };
-    let profile = &profiles[pidx];
-    let mut working = doc.clone();
-    let mut res = ViewStripResult { profile_idx: pidx + 1, ..Default::default() };
+fn reference_to(entries: &[Value], j: usize) -> Value { serde_json::json!({"reference": entry_identity(&entries[j], j)}) }
 
-    let orig_all_res_fu = working.get("entry").and_then(Value::as_array).is_some_and(|es| {
-        !es.is_empty() && es.iter().enumerate().all(|(i, e)| e.get("fullUrl").and_then(Value::as_str) == Some(format!("resource:{i}").as_str()))
-    });
-
-    // 1. Canonical Entry Sort (small bundles <= 32 only; larger sorted bundles use order_mode in engine.rs)
-    if let Some(es) = &profile.entry_sort {
-        if es.enabled {
-            if let Some(Value::Array(entries)) = working.get_mut("entry") {
-                let mut order: Vec<usize> = (0..entries.len()).collect();
-                let rank_tbl = es.rank_table.as_deref().and_then(|t| tables.get(t));
-                let tie_tbl = es.code_tie_table.as_deref().and_then(|t| tables.get(t));
-                order.sort_by_key(|&i| entry_sort_key_mode(&entries[i], es, rank_tbl, tie_tbl, 0));
-                if order.iter().enumerate().any(|(i, &o)| i != o) && entries.len() <= 32 {
-                    *entries = order.iter().map(|&i| entries[i].clone()).collect();
-                    res.entry_perm = order;
-                }
-            }
-        }
-    }
-
-    // 2. Companion Views (pure static table-driven companion entries)
-    for (cv_idx, cv) in profile.companion_views.iter().enumerate() {
-        let Some(entries) = working.get("entry").and_then(Value::as_array) else { break; };
-        let Some(tbl) = tables.get(&cv.table) else { continue; };
-        let roles = resolve_roles(&working, &profile.roles);
-        let mut by_join: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-        for (i, e) in entries.iter().enumerate() {
-            if let Some(r) = e.get("resource").filter(|r| matches_selector(r, &cv.source_selector)) {
-                if let Some(jv) = get_path(r, &cv.join_path) { by_join.entry(val_str(jv)).or_default().push(i); }
-            }
-        }
-        let mut matched: Vec<(usize, usize, Option<String>)> = Vec::new();
-        let mut used_src = BTreeSet::new();
-        for (ti, e) in entries.iter().enumerate() {
-            let Some(tr) = e.get("resource").filter(|r| matches_selector(r, &cv.target_selector)) else { continue; };
-            let Some(jv) = get_path(tr, &cv.join_path).map(val_str) else { continue; };
-            if let Some(cands) = by_join.get(&jv) {
-                for &si in cands {
-                    if used_src.contains(&si) { continue; }
-                    let sr = &entries[si]["resource"];
-                    let Some(kv) = get_path(sr, &cv.key_path).map(val_str) else { continue; };
-                    let Some(row) = tbl.get(&kv) else { continue; };
-                    let mut vars = BTreeMap::new();
-                    vars.insert("source".into(), sr.clone());
-                    vars.insert("row".into(), row.clone());
-                    vars.insert("key".into(), Value::String(kv));
-                    vars.insert("$roles".into(), Value::Object(roles.iter().map(|(k, v)| (k.clone(), v.clone())).collect()));
-                    if structural_diff(tr, &render_template(&cv.template, &vars)).is_null() {
-                        used_src.insert(si);
-                        matched.push((ti, si, e.get("fullUrl").and_then(Value::as_str).map(ToOwned::to_owned)));
-                        break;
-                    }
-                }
-            }
-        }
-        if !matched.is_empty() {
-            let rem: BTreeSet<usize> = matched.iter().map(|x| x.0).collect();
-            let all_def_fu = matched.iter().all(|(ti, _, fu)| fu.as_deref() == Some(format!("resource:{ti}").as_str()));
-            let all_d1 = matched.iter().all(|&(ti, si, _)| ti == si + 1);
-            let all_dm1 = matched.iter().all(|&(ti, si, _)| si == ti + 1);
-            let pairs_mapped: Vec<(usize, usize, Option<Option<String>>)> = matched.iter().map(|(ti, si, fu)| {
-                let before = rem.range(..*si).count();
-                let nd_fu = if fu.as_deref() == Some(format!("resource:{ti}").as_str()) { None } else { Some(fu.clone()) };
-                (*ti, *si - before, nd_fu)
-            }).collect();
-            if let Some(Value::Array(es)) = working.get_mut("entry") {
-                *es = es.drain(..).enumerate().filter(|(i, _)| !rem.contains(i)).map(|(_, e)| e).collect();
-            }
-            let rem_src: Vec<usize> = working.get("entry").and_then(Value::as_array).map(|es| {
-                es.iter().enumerate().filter(|(_, e)| {
-                    e.get("resource").is_some_and(|r| {
-                        matches_selector(r, &cv.source_selector)
-                            && get_path(r, &cv.key_path).map(val_str).is_some_and(|k| tbl.contains_key(&k))
-                    })
-                }).map(|(i, _)| i).collect()
-            }).unwrap_or_default();
-            let new_src: Vec<usize> = pairs_mapped.iter().map(|x| x.1).collect();
-            let rec = if all_def_fu && all_d1 && new_src == rem_src {
-                CompanionRecord { cv_idx, mode: 0, pairs: Vec::new() }
-            } else if all_def_fu && all_dm1 && new_src == rem_src {
-                CompanionRecord { cv_idx, mode: 1, pairs: Vec::new() }
-            } else {
-                CompanionRecord { cv_idx, mode: 2, pairs: pairs_mapped }
-            };
-            res.companion_records.push(rec);
-        }
-    }
-
-    // 3. Unified IndexedTable Projection
-    let mut removed = BTreeSet::new();
-    if let Some(Value::Array(entries)) = working.get("entry") {
-        for (it_idx, it) in profile.indexed_tables.iter().enumerate() {
-            let mut td = IndexedTableData { id: it.id.clone(), shared: BTreeMap::new(), layers: Vec::new() };
-            let key_to_pos: BTreeMap<&str, usize> = it.keys.iter().enumerate().map(|(i, k)| (k.as_str(), i)).collect();
-            for e in entries {
-                let Some(r) = e.get("resource") else { continue; };
-                if it.layers.iter().any(|l| matches_selector(r, &l.selector)) {
-                    for sf in &it.shared_fields {
-                        if !td.shared.contains_key(&sf.name) {
-                            if let Some(v) = get_path(r, &sf.path) { td.shared.insert(sf.name.clone(), v.clone()); }
-                        }
-                    }
-                }
-            }
-            let table_rows = tables.get(&it.table);
-            for (l_idx, layer) in it.layers.iter().enumerate() {
-                let (ld_opt, hit_idxs) = strip_layer(layer, &it.keys, &key_to_pos, &td.shared, table_rows, tables, entries, &removed);
-                if let Some(ld) = ld_opt {
-                    for ei in hit_idxs {
-                        removed.insert(ei);
-                        res.stripped_positions.push((1, (it_idx << 8) | l_idx, ei));
-                    }
-                    td.layers.push(ld);
-                }
-            }
-            if !td.layers.is_empty() { res.table_data.push(td); }
-        }
-    }
-    if !removed.is_empty() {
-        if let Some(Value::Array(es)) = working.get_mut("entry") {
-            *es = es.drain(..).enumerate().filter(|(i, _)| !removed.contains(i)).map(|(_, e)| e).collect();
-        }
-    }
-
-    // Renumber remaining entries' fullUrls to `resource:0..M-1` when entries were stripped
-    if orig_all_res_fu && (!res.companion_records.is_empty() || !res.stripped_positions.is_empty()) && res.entry_perm.is_empty() {
-        if let Some(Value::Array(es)) = working.get_mut("entry") {
-            for (i, e) in es.iter_mut().enumerate() {
-                if let Some(m) = e.as_object_mut() { m.insert("fullUrl".into(), Value::String(format!("resource:{i}"))); }
-            }
-            res.renumbered_full_urls = true;
-        }
-    }
-
-    // 4. Section Templates
-    if !profile.section_templates.is_empty() {
-        res.section_flags = strip_sections(&mut working, &profile.section_templates);
-    }
-
-    // 5. Bundle Defaults
-    if !profile.bundle_defaults.is_empty() {
-        res.bundle_default_diffs = strip_bundle_defaults(&mut working, &profile.bundle_defaults);
-    }
-
-    // 6. Resource Rules (per-field exact-match bitmask, incl. pure-static slice_defaults & nested_defaults)
-    let has_meta_or_id = profile.resource_rules.iter().any(|r| r.default_meta_profile.is_some() || r.default_id_pattern.is_some());
-    let cur_len = working.get("entry").and_then(Value::as_array).map_or(0, Vec::len);
-    if !profile.resource_rules.is_empty() && (cur_len <= 64 || has_meta_or_id) {
-        let role_refs = resolve_roles(&working, &profile.roles);
-        let orig_entries = working.get("entry").and_then(Value::as_array).cloned().unwrap_or_default();
-        if let Some(Value::Array(entries)) = working.get_mut("entry") {
-            let mut masks = Vec::with_capacity(entries.len());
-            for (ei, e) in entries.iter_mut().enumerate() {
-                let mut mask = 0u32;
-                if let Some(r) = e.get_mut("resource") {
-                    for rule in &profile.resource_rules {
-                        if matches_selector(r, &rule.selector) {
-                            let pred = build_rule_defaults(rule, ei, &orig_entries, &role_refs, tables);
-                            let mut bit_idx = 0usize;
-                            if let (Some(rm), Some(pm)) = (r.as_object_mut(), pred.as_object()) {
-                                for (fi, (k, pv)) in pm.iter().enumerate() {
-                                    if fi < 32 && rm.get(k).is_some_and(|av| canon_eq(av, pv)) {
-                                        rm.remove(k);
-                                        mask |= 1u32 << fi;
-                                    }
-                                }
-                                bit_idx = pm.len();
-                            }
-                            let orig_res = orig_entries.get(ei).and_then(|x| x.get("resource")).unwrap_or(&Value::Null);
-                            for (tpath, spec_val) in rule.slice_defaults.iter().chain(rule.nested_defaults.iter()) {
-                                let Some(spec_m) = spec_val.as_object() else { continue; };
-                                for (sub_k, sub_spec) in spec_m {
-                                    if bit_idx >= 32 { break; }
-                                    if let Some(pv) = resolve_default_spec(sub_spec, orig_res, ei, &orig_entries, &role_refs, tables) {
-                                        let mut targets = Vec::new();
-                                        collect_target_objs_mut(r, tpath, &mut targets);
-                                        if !targets.is_empty() && targets.iter().all(|tm| tm.get(sub_k).is_some_and(|av| canon_eq(av, &pv))) {
-                                            for tm in targets { tm.remove(sub_k); }
-                                            mask |= 1u32 << bit_idx;
-                                        }
-                                    }
-                                    bit_idx += 1;
-                                }
-                            }
-                            break;
-                        }
-                    }
-                }
-                masks.push(mask);
-            }
-            res.rule_field_masks = masks;
-        }
-    }
-
-    res.stripped_doc = working;
-    res
+/// Role name → entry index: the first entry whose resource has the role's `resourceType`.
+fn resolve_roles(entries: &[Value], roles: &BTreeMap<String, RoleDef>) -> BTreeMap<String, usize> {
+    roles.iter().filter_map(|(name, rd)| {
+        entries.iter().position(|e| entry_rt(e) == Some(rd.resource_type.as_str())).map(|i| (name.clone(), i))
+    }).collect()
 }
 
-pub fn view_reconstruct(strip: &ViewStripResult, profiles: &[ViewProfile], tables: &BTreeMap<String, BTreeMap<String, Value>>) -> Value {
-    if strip.profile_idx == 0 || strip.profile_idx > profiles.len() { return strip.stripped_doc.clone(); }
-    let profile = &profiles[strip.profile_idx - 1];
-    let mut doc = strip.stripped_doc.clone();
-
-    // Inv 6: Resource Rules
-    if !profile.resource_rules.is_empty() && !strip.rule_field_masks.is_empty() {
-        let role_refs = resolve_roles(&doc, &profile.roles);
-        let snap = doc.get("entry").and_then(Value::as_array).cloned().unwrap_or_default();
-        if let Some(Value::Array(entries)) = doc.get_mut("entry") {
-            for (ei, e) in entries.iter_mut().enumerate() {
-                let mask = strip.rule_field_masks.get(ei).copied().unwrap_or(0);
-                if mask == 0 { continue; }
-                if let Some(r) = e.get_mut("resource") {
-                    for rule in &profile.resource_rules {
-                        if matches_selector(r, &rule.selector) {
-                            let pred = build_rule_defaults(rule, ei, &snap, &role_refs, tables);
-                            let mut bit_idx = 0usize;
-                            if let (Some(rm), Some(pm)) = (r.as_object_mut(), pred.as_object()) {
-                                for (fi, (k, pv)) in pm.iter().enumerate() {
-                                    if fi < 32 && (mask & (1u32 << fi)) != 0 { rm.insert(k.clone(), pv.clone()); }
-                                }
-                                bit_idx = pm.len();
-                            }
-                            let snap_res = snap.get(ei).and_then(|x| x.get("resource")).unwrap_or(&Value::Null);
-                            for (tpath, spec_val) in rule.slice_defaults.iter().chain(rule.nested_defaults.iter()) {
-                                let Some(spec_m) = spec_val.as_object() else { continue; };
-                                for (sub_k, sub_spec) in spec_m {
-                                    if bit_idx >= 32 { break; }
-                                    if (mask & (1u32 << bit_idx)) != 0 {
-                                        if let Some(pv) = resolve_default_spec(sub_spec, snap_res, ei, &snap, &role_refs, tables) {
-                                            let mut targets = Vec::new();
-                                            collect_target_objs_mut(r, tpath, &mut targets);
-                                            for tm in targets { tm.insert(sub_k.clone(), pv.clone()); }
-                                        }
-                                    }
-                                    bit_idx += 1;
-                                }
-                            }
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Inv 5: Bundle Defaults
-    if !profile.bundle_defaults.is_empty() {
-        restore_bundle_defaults(&mut doc, &profile.bundle_defaults, &strip.bundle_default_diffs);
-    }
-
-    // Inv 4: Section Templates
-    if !profile.section_templates.is_empty() && !strip.section_flags.is_empty() {
-        restore_sections(&mut doc, &profile.section_templates, &strip.section_flags);
-    }
-
-    // Inv 3: Unified IndexedTable Reconstruction
-    if !strip.table_data.is_empty() {
-        let mut pos_by_tag: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-        for &(tag, sub, orig_pos) in &strip.stripped_positions {
-            if tag == 1 { pos_by_tag.entry(sub).or_default().push(orig_pos); }
-        }
-        let mut by_tag: BTreeMap<usize, Vec<Value>> = BTreeMap::new();
-        for (it_idx, td) in strip.table_data.iter().enumerate() {
-            if let Some(it_def) = profile.indexed_tables.iter().find(|k| k.id == td.id) {
-                let table_rows = tables.get(&it_def.table);
-                for ld in &td.layers {
-                    if let Some((l_idx, ldef)) = it_def.layers.iter().enumerate().find(|(_, l)| l.id == ld.id) {
-                        let sub = (it_idx << 8) | l_idx;
-                        let orig_positions = pos_by_tag.get(&sub).map(Vec::as_slice).unwrap_or(&[]);
-                        by_tag.insert(sub, reconstruct_layer(ldef, ld, &it_def.keys, orig_positions, &td.shared, table_rows, tables));
-                    }
-                }
-            }
-        }
-        if let Some(Value::Array(kept)) = doc.get_mut("entry") {
-            let total = kept.len() + strip.stripped_positions.len();
-            let mut slots: Vec<Option<Value>> = vec![None; total];
-            let mut curs: BTreeMap<usize, usize> = BTreeMap::new();
-            for &(tag, sub, pos) in &strip.stripped_positions {
-                if tag == 1 && pos < total {
-                    let c = curs.entry(sub).or_insert(0);
-                    if let Some(v) = by_tag.get(&sub).and_then(|l| l.get(*c)) { slots[pos] = Some(v.clone()); *c += 1; }
-                }
-            }
-            { let mut it = kept.drain(..); for s in &mut slots { if s.is_none() { *s = it.next(); } } }
-            *kept = slots.into_iter().flatten().collect();
-        }
-    }
-
-    // Inv 2: Companion Views (reverse order)
-    for rec in strip.companion_records.iter().rev() {
-        let Some(cv) = profile.companion_views.get(rec.cv_idx) else { continue; };
-        let Some(tbl) = tables.get(&cv.table) else { continue; };
-        let roles = resolve_roles(&doc, &profile.roles);
-        if let Some(Value::Array(kept)) = doc.get_mut("entry") {
-            let pairs: Vec<(usize, usize, Option<String>)> = match rec.mode {
-                0 | 1 => {
-                    let src_idxs: Vec<usize> = kept.iter().enumerate().filter(|(_, e)| {
-                        e.get("resource").is_some_and(|r| {
-                            matches_selector(r, &cv.source_selector)
-                                && get_path(r, &cv.key_path).map(val_str).is_some_and(|k| tbl.contains_key(&k))
-                        })
-                    }).map(|(i, _)| i).collect();
-                    src_idxs.iter().enumerate().map(|(k, &si)| {
-                        let ti = if rec.mode == 0 { si + k + 1 } else { si + k };
-                        (ti, si, Some(format!("resource:{ti}")))
-                    }).collect()
-                }
-                _ => rec.pairs.iter().map(|(ti, si, nd)| {
-                    let fu = match nd { None => Some(format!("resource:{ti}")), Some(o) => o.clone() };
-                    (*ti, *si, fu)
-                }).collect(),
-            };
-            let total = kept.len() + pairs.len();
-            let mut slots: Vec<Option<Value>> = vec![None; total];
-            for (ti, si, fu_opt) in pairs {
-                if let Some(sr) = kept.get(si).and_then(|e| e.get("resource")) {
-                    let kv = get_path(sr, &cv.key_path).map(val_str).unwrap_or_default();
-                    let row = tbl.get(&kv).cloned().unwrap_or(Value::Null);
-                    let mut vars = BTreeMap::new();
-                    vars.insert("source".into(), sr.clone());
-                    vars.insert("row".into(), row);
-                    vars.insert("key".into(), Value::String(kv));
-                    vars.insert("$roles".into(), Value::Object(roles.iter().map(|(k, v)| (k.clone(), v.clone())).collect()));
-                    let mut em = Map::new();
-                    if let Some(fu) = fu_opt { em.insert("fullUrl".into(), Value::String(fu)); }
-                    em.insert("resource".into(), render_template(&cv.template, &vars));
-                    if ti < total { slots[ti] = Some(Value::Object(em)); }
-                }
-            }
-            { let mut it = kept.drain(..); for s in &mut slots { if s.is_none() { *s = it.next(); } } }
-            *kept = slots.into_iter().flatten().collect();
-        }
-    }
-
-    // Inv 1: Entry Sort Un-permute
-    if !strip.entry_perm.is_empty() {
-        if let Some(Value::Array(es)) = doc.get_mut("entry") {
-            if strip.entry_perm.len() == es.len() {
-                let mut orig = vec![Value::Null; es.len()];
-                for (si, &oi) in strip.entry_perm.iter().enumerate() { if oi < orig.len() { orig[oi] = es[si].clone(); } }
-                *es = orig;
-            }
-        }
-    }
-
-    if strip.renumbered_full_urls {
-        if let Some(Value::Array(es)) = doc.get_mut("entry") {
-            for (i, e) in es.iter_mut().enumerate() {
-                if let Some(m) = e.as_object_mut() { m.insert("fullUrl".into(), Value::String(format!("resource:{i}"))); }
-            }
-        }
-    }
-    doc
+/// Codings of `code`, then of `medicationCodeableConcept` (document order).
+fn primary_codings(res: &Value) -> Vec<&Value> {
+    let mut v = path::items_at(res, "code.coding");
+    v.extend(path::items_at(res, "medicationCodeableConcept.coding"));
+    v
 }
 
-// ---------------------------------------------------------------------------
-// Internal View Helpers
-// ---------------------------------------------------------------------------
+/// `entrySort` rank (§3.6.3): the integer at `"{rt}|{system}|{code}"` for the first primary coding
+/// that has such a key in `rankTable`, else at `"{rt}"`, else `999`.
+pub fn entry_rank(res: &Value, rank_tbl: Option<&BTreeMap<String, Value>>) -> i64 {
+    let rt = res.get("resourceType").and_then(Value::as_str).unwrap_or("");
+    let Some(t) = rank_tbl else { return 999; };
+    for c in primary_codings(res) {
+        let sys = c.get("system").and_then(Value::as_str).unwrap_or("");
+        let code = c.get("code").and_then(Value::as_str).unwrap_or("");
+        if let Some(r) = t.get(&format!("{rt}|{sys}|{code}")).and_then(Value::as_i64) { return r; }
+    }
+    t.get(rt).and_then(Value::as_i64).unwrap_or(999)
+}
+
+/// First string value among the `datePaths` (§3.6.3).
+pub fn entry_date<'a>(res: &'a Value, es: &EntrySortDef) -> &'a str {
+    es.date_paths.iter().find_map(|p| path::value_at(res, p).and_then(Value::as_str)).unwrap_or("")
+}
 
 #[cfg(feature = "encode")]
 pub fn entry_sort_key_mode(
@@ -846,21 +559,19 @@ pub fn entry_sort_key_mode(
     let res = entry.get("resource").unwrap_or(entry);
     let rt = res.get("resourceType").and_then(Value::as_str).unwrap_or("");
     let bucket = es.rt_buckets.get(rt).copied().unwrap_or(99);
-    let c0 = get_path(res, "code.coding.0").or_else(|| get_path(res, "medicationCodeableConcept.coding.0"));
-    let sys = c0.and_then(|x| x.get("system")).and_then(Value::as_str).unwrap_or("");
-    let code = c0.and_then(|x| x.get("code")).and_then(Value::as_str).unwrap_or("");
-    let rank = rank_tbl
-        .and_then(|t| t.get(&format!("{rt}|{sys}|{code}")).or_else(|| t.get(rt)))
-        .and_then(Value::as_i64)
-        .unwrap_or(999);
-    let raw_date = es.date_paths.iter().find_map(|p| get_path(res, p).and_then(Value::as_str)).unwrap_or("");
+    let rank = entry_rank(res, rank_tbl);
+    let raw_date = entry_date(res, es);
     let date_pfx = es.date_prefix_len.map_or(raw_date, |n| raw_date.get(..raw_date.len().min(n)).unwrap_or(raw_date)).to_owned();
-    let vc0 = get_path(res, "valueCodeableConcept.coding.0")
-        .or_else(|| get_path(res, "medicationCodeableConcept.coding.0"))
-        .or(c0);
-    let vsys = vc0.and_then(|x| x.get("system")).and_then(Value::as_str).unwrap_or("");
-    let vcode = vc0.and_then(|x| x.get("code")).and_then(Value::as_str).unwrap_or("");
-    let tie = tie_tbl.and_then(|t| t.get(vcode).or_else(|| t.get(code))).and_then(Value::as_i64).unwrap_or(9999);
+    let mut val_codings = path::items_at(res, "valueCodeableConcept.coding");
+    val_codings.extend(primary_codings(res));
+    let tie_coding = val_codings.iter().copied().find(|c| c.get("code").and_then(Value::as_str).is_some_and(|k| tie_tbl.is_some_and(|t| t.contains_key(k))))
+        .or_else(|| val_codings.first().copied());
+    let vsys = tie_coding.and_then(|x| x.get("system")).and_then(Value::as_str).unwrap_or("");
+    let vcode = tie_coding.and_then(|x| x.get("code")).and_then(Value::as_str).unwrap_or("");
+    let pc = primary_codings(res);
+    let code = pc.first().and_then(|x| x.get("code")).and_then(Value::as_str).unwrap_or("");
+    let tie = tie_tbl.and_then(|t| t.get(vcode)).and_then(Value::as_i64).unwrap_or(9999);
+    let sys = pc.first().and_then(|x| x.get("system")).and_then(Value::as_str).unwrap_or("");
     let num_code = if es.numeric_code_systems.iter().any(|s| s == vsys) { vcode.parse().unwrap_or(i64::MAX) }
         else if es.numeric_code_systems.iter().any(|s| s == sys) { code.parse().unwrap_or(i64::MAX) }
         else { 0 };
@@ -875,257 +586,544 @@ pub fn entry_sort_key_mode(
     }
 }
 
-fn resolve_roles(doc: &Value, roles: &BTreeMap<String, RoleDef>) -> BTreeMap<String, Value> {
-    let mut out = BTreeMap::new();
-    let ents = doc.get("entry").and_then(Value::as_array);
-    for (name, rd) in roles {
-        let found = ents.and_then(|es| es.iter().find(|e| e.get("resource").and_then(|r| r.get("resourceType")).and_then(Value::as_str) == Some(&rd.resource_type)))
-            .and_then(|e| e.get("fullUrl").and_then(Value::as_str)).map(ToOwned::to_owned).or_else(|| rd.default_ref.clone());
-        if let Some(r) = found { out.insert(name.clone(), serde_json::json!({"reference": r})); }
+// ---------------------------------------------------------------------------
+// Profile selection (encoder only)
+// ---------------------------------------------------------------------------
+
+#[cfg(feature = "encode")]
+pub fn select_profile(doc: &Value, profiles: &[ViewProfile]) -> Option<usize> {
+    let entries = entries_of(doc);
+    for (i, p) in profiles.iter().enumerate() {
+        let mr = &p.match_rule;
+        if mr.bundle_profile.as_deref().is_some_and(|bp| has_profile(doc, bp)) { return Some(i); }
+        if let Some(ep) = &mr.any_entry_profile {
+            if entries.iter().any(|e| has_profile(entry_res(e), ep)) { return Some(i); }
+        }
+        if let Some(ec) = &mr.any_entry_code {
+            let sel = Selector { resource_type: ec.resource_type.clone(), system: ec.system.clone(), code: Some(ec.code.clone()), ..Default::default() };
+            if entries.iter().any(|e| matches_selector(entry_res(e), &sel)) { return Some(i); }
+        }
+        if mr.always { return Some(i); }
     }
+    None
+}
+
+// ---------------------------------------------------------------------------
+// Resource rules (§3.6.8)
+// ---------------------------------------------------------------------------
+
+enum SlotSpec<'a> { MetaProfile(&'a str), IdPattern(&'a str), Spec(&'a Value) }
+
+/// One declared slot of a rule: member `key` of the objects `path` addresses (the resource itself
+/// for the empty path), predicted by `spec`.
+struct Slot<'a> { path: Option<Path>, key: &'a str, spec: SlotSpec<'a> }
+
+/// The declared slots of a rule, in bit order: `defaultMetaProfile` (`meta.profile`), unless
+/// `defaults` has `meta`; `defaultIdPattern` (`id`), unless `defaults` has `id`; `defaults` by key;
+/// then `sliceDefaults` and `nestedDefaults`, each by target path then sub-key. Only the first
+/// `MAX_RULE_SLOTS` slots carry bits.
+fn rule_slots(rule: &ResourceRule) -> Vec<Slot<'_>> {
+    let mut out = Vec::new();
+    if let Some(mp) = &rule.default_meta_profile {
+        if !rule.defaults.contains_key("meta") { out.push(Slot { path: Path::parse("meta"), key: "profile", spec: SlotSpec::MetaProfile(mp) }); }
+    }
+    if let Some(pat) = &rule.default_id_pattern {
+        if !rule.defaults.contains_key("id") { out.push(Slot { path: Some(Path::default()), key: "id", spec: SlotSpec::IdPattern(pat) }); }
+    }
+    for (k, spec) in &rule.defaults { out.push(Slot { path: Some(Path::default()), key: k, spec: SlotSpec::Spec(spec) }); }
+    for group in [&rule.slice_defaults, &rule.nested_defaults] {
+        for (tpath, sub) in group {
+            let Some(sm) = sub.as_object() else { continue; };
+            let p = Path::parse(tpath);
+            for (k, spec) in sm { out.push(Slot { path: p.clone(), key: k, spec: SlotSpec::Spec(spec) }); }
+        }
+    }
+    out.truncate(MAX_RULE_SLOTS);
     out
 }
 
-fn build_rule_defaults(rule: &ResourceRule, ei: usize, entries: &[Value], roles: &BTreeMap<String, Value>, tables: &BTreeMap<String, BTreeMap<String, Value>>) -> Value {
-    let mut out = Map::new();
-    let cur_res = entries.get(ei).and_then(|e| e.get("resource")).unwrap_or(&Value::Null);
-    if let Some(mp) = &rule.default_meta_profile { out.insert("meta".into(), serde_json::json!({"profile": [mp]})); }
-    if let Some(pat) = &rule.default_id_pattern {
-        let mut v = BTreeMap::new();
-        v.insert("entry_idx".into(), Value::Number(ei.into()));
-        out.insert("id".into(), render_template(&Value::String(pat.clone()), &v));
-    }
-    for (k, spec) in &rule.defaults {
-        if let Some(v) = resolve_default_spec(spec, cur_res, ei, entries, roles, tables) { out.insert(k.clone(), v); }
-    }
-    Value::Object(out)
+/// What predictions read: the snapshot's entries, its resolved roles and the tables.
+struct Ctx<'a> {
+    entries: &'a [Value],
+    roles: BTreeMap<String, usize>,
+    tables: &'a BTreeMap<String, BTreeMap<String, Value>>,
 }
 
-fn collect_target_objs_mut<'a>(cur: &'a mut Value, path: &str, out: &mut Vec<&'a mut Map<String, Value>>) {
-    if path.is_empty() {
-        if let Some(m) = cur.as_object_mut() { out.push(m); }
-        return;
-    }
-    let (head, rest) = match path.split_once('.') { Some((h, r)) => (h, r), None => (path, "") };
-    if let Some(arr_key) = head.strip_suffix("[]") {
-        if let Some(Value::Array(arr)) = cur.as_object_mut().and_then(|m| m.get_mut(arr_key)) {
-            for item in arr { collect_target_objs_mut(item, rest, out); }
+fn predict(slot: &Slot<'_>, ei: usize, ctx: &Ctx<'_>) -> Option<Value> {
+    let res = entry_res(&ctx.entries[ei]);
+    match slot.spec {
+        SlotSpec::MetaProfile(url) => Some(serde_json::json!([url])),
+        SlotSpec::IdPattern(pat) => {
+            let mut v = BTreeMap::new();
+            v.insert("entry_idx".into(), Value::Number(ei.into()));
+            Some(Value::String(val_str(&render_template(&Value::String(pat.to_owned()), &v))))
         }
-    } else if let Ok(idx) = head.parse::<usize>() {
-        if let Some(item) = cur.as_array_mut().and_then(|a| a.get_mut(idx)) {
-            collect_target_objs_mut(item, rest, out);
-        }
-    } else if let Some(child) = cur.as_object_mut().and_then(|m| m.get_mut(head)) {
-        collect_target_objs_mut(child, rest, out);
+        SlotSpec::Spec(spec) => resolve_default_spec(spec, res, ei, ctx),
     }
 }
 
-fn resolve_default_spec(spec: &Value, res: &Value, ei: usize, entries: &[Value], roles: &BTreeMap<String, Value>, tables: &BTreeMap<String, BTreeMap<String, Value>>) -> Option<Value> {
+fn resolve_default_spec(spec: &Value, res: &Value, ei: usize, ctx: &Ctx<'_>) -> Option<Value> {
     if let Some(arr) = spec.as_array() {
-        let mut out = Vec::with_capacity(arr.len());
-        for it in arr { out.push(resolve_default_spec(it, res, ei, entries, roles, tables)?); }
-        return Some(Value::Array(out));
+        return arr.iter().map(|it| resolve_default_spec(it, res, ei, ctx)).collect::<Option<Vec<_>>>().map(Value::Array);
     }
-    if let Some(m) = spec.as_object() {
-        if m.len() == 1 {
-            if let Some(r) = m.get("$ref").and_then(Value::as_str) { return roles.get(r).cloned(); }
-            if let Some(d) = m.get("$relRef").and_then(Value::as_i64) {
-                let ti = ei as i64 + d;
-                if ti >= 0 && (ti as usize) < entries.len() { return Some(serde_json::json!({"reference": format!("resource:{ti}")})); }
-                return None;
+    if let Some(m) = spec.as_object().filter(|m| m.len() == 1) {
+        let (op, arg) = m.iter().next().unwrap();
+        match op.as_str() {
+            "$ref" => { let j = *ctx.roles.get(arg.as_str()?)?; return Some(reference_to(ctx.entries, j)); }
+            "$nextOfType" => {
+                let rt = arg.as_str()?;
+                let j = (ei + 1..ctx.entries.len()).find(|&j| entry_rt(&ctx.entries[j]) == Some(rt))?;
+                return Some(reference_to(ctx.entries, j));
             }
-            if let Some(info) = m.get("$relRefIfType").and_then(Value::as_object) {
-                let ti = ei as i64 + info.get("delta").and_then(Value::as_i64).unwrap_or(1);
-                let rt = info.get("resourceType").and_then(Value::as_str)?;
-                if ti >= 0 && entries.get(ti as usize).and_then(|e| e.get("resource")).and_then(|r| r.get("resourceType")).and_then(Value::as_str) == Some(rt) {
-                    return Some(serde_json::json!({"reference": format!("resource:{ti}")}));
-                }
-                return None;
+            "$copyFromRole" => {
+                let j = *ctx.roles.get(arg.get("role")?.as_str()?)?;
+                return path::value_at(entry_res(&ctx.entries[j]), arg.get("path")?.as_str()?).cloned();
             }
-            if let Some(info) = m.get("$copyFromRole").and_then(Value::as_object) {
-                let rref = roles.get(info.get("role").and_then(Value::as_str)?)?.get("reference")?.as_str()?;
-                let ridx: usize = rref.strip_prefix("resource:")?.parse().ok()?;
-                return get_path(entries.get(ridx)?.get("resource")?, info.get("path")?.as_str()?).cloned();
+            "$copySelf" => return path::value_at(res, arg.as_str()?).cloned(),
+            "$allEntriesOfType" => {
+                let rt = arg.as_str()?;
+                return Some(Value::Array((0..ctx.entries.len()).filter(|&j| entry_rt(&ctx.entries[j]) == Some(rt)).map(|j| reference_to(ctx.entries, j)).collect()));
             }
-            if let Some(p) = m.get("$copySelf").and_then(Value::as_str) { return get_path(res, p).cloned(); }
-            if let Some(rt) = m.get("$allEntriesOfType").and_then(Value::as_str) {
-                let refs: Vec<Value> = entries.iter().enumerate()
-                    .filter(|(_, e)| e.get("resource").and_then(|r| r.get("resourceType")).and_then(Value::as_str) == Some(rt))
-                    .map(|(i, _)| serde_json::json!({"reference": format!("resource:{i}")})).collect();
-                return Some(Value::Array(refs));
+            "$entryIndexStr" => return Some(Value::String(ei.to_string())),
+            "$tableLookup" => {
+                let tbl = ctx.tables.get(arg.get("table")?.as_str()?)?;
+                let row = tbl.get(&table_key(res, arg.get("keyPath")?.as_str()?, |k| tbl.contains_key(k))?)?;
+                return match arg.get("field").and_then(Value::as_str) { None => Some(row.clone()), Some(f) => path::value_at(row, f).cloned() };
             }
-            if m.contains_key("$entryIndexStr") { return Some(Value::String(ei.to_string())); }
-            if let Some(info) = m.get("$tableLookup").and_then(Value::as_object) {
-                let tbl = tables.get(info.get("table")?.as_str()?)?;
-                let row = tbl.get(&val_str(get_path(res, info.get("keyPath")?.as_str()?)?))?;
-                return info.get("field").and_then(Value::as_str).map_or_else(|| Some(row.clone()), |f| get_path(row, f).cloned());
-            }
+            _ => {}
         }
     }
     Some(spec.clone())
 }
 
+/// Table key at `path`: the text of the first item `path` reaches that the consulting table has.
+fn table_key(res: &Value, path: &str, known: impl Fn(&str) -> bool) -> Option<String> {
+    path::items_at(res, path).into_iter().map(val_str).find(|k| known(k))
+}
+
+fn first_rule(res: &Value, rules: &[ResourceRule]) -> Option<usize> { rules.iter().position(|r| matches_selector(res, &r.selector)) }
+
+/// Locations whose member `slot.key` the decoder sets: the objects the path addresses in `res`; when
+/// it addresses none and the path is plain, the one location it names (created on demand).
+fn slot_targets(res: &Value, slot: &Slot<'_>) -> Vec<Vec<Ptr>> {
+    let Some(p) = &slot.path else { return Vec::new(); };
+    let t = object_ptrs(res, p);
+    if t.is_empty() && p.is_plain() && !p.steps.is_empty() { vec![plain_ptr(p)] } else { t }
+}
+
+/// One planned member write: entry, location, member name, value.
+type Write = (usize, Vec<Ptr>, String, Value);
+
+/// The writes reconstruction makes for `masks`, all computed on the snapshot `doc`.
+fn plan_rules(doc: &Value, profile: &ViewProfile, masks: &[u64], tables: &BTreeMap<String, BTreeMap<String, Value>>) -> Vec<Write> {
+    let entries = entries_of(doc);
+    let ctx = Ctx { entries, roles: resolve_roles(entries, &profile.roles), tables };
+    let mut out = Vec::new();
+    for (ei, e) in entries.iter().enumerate() {
+        let mask = masks.get(ei).copied().unwrap_or(0);
+        if mask == 0 { continue; }
+        let res = entry_res(e);
+        let Some(ri) = first_rule(res, &profile.resource_rules) else { continue; };
+        for (si, slot) in rule_slots(&profile.resource_rules[ri]).iter().enumerate() {
+            if mask & (1u64 << si) == 0 { continue; }
+            let Some(pv) = predict(slot, ei, &ctx) else { continue; };
+            for t in slot_targets(res, slot) { out.push((ei, t, slot.key.to_owned(), pv.clone())); }
+        }
+    }
+    out
+}
+
+fn apply_writes(doc: &mut Value, writes: Vec<Write>) {
+    let Some(entries) = doc.get_mut("entry").and_then(Value::as_array_mut) else { return; };
+    for (ei, ptr, key, v) in writes {
+        if let Some(r) = entries.get_mut(ei).and_then(|e| e.get_mut("resource")) {
+            if let Some(m) = ensure_obj_ptr(r, &ptr) { m.insert(key, v); }
+        }
+    }
+}
+
+fn restore_rules(doc: &mut Value, profile: &ViewProfile, masks: &[u64], tables: &BTreeMap<String, BTreeMap<String, Value>>) {
+    let writes = plan_rules(doc, profile, masks, tables);
+    apply_writes(doc, writes);
+}
+
 #[cfg(feature = "encode")]
-fn strip_bundle_defaults(doc: &mut Value, bdef: &BTreeMap<String, Value>) -> Value {
-    let (mut pred, mut act) = (Map::new(), Map::new());
+struct Removal { ptrs: Vec<Vec<Ptr>>, key: String, val: Value }
+
+/// Removes rule-predicted members from `doc` and returns the per-entry masks. Fixed point: start
+/// from every member that equals its prediction on the unstripped document, then repeatedly
+/// recompute rule choice, targets and predictions on the stripped document (what the decoder
+/// will hold) and put back every member whose reconstruction would differ. Removals only shrink,
+/// so this terminates; at the end reconstruction reproduces each removed member exactly.
+#[cfg(feature = "encode")]
+fn strip_rules(doc: &mut Value, profile: &ViewProfile, tables: &BTreeMap<String, BTreeMap<String, Value>>) -> Vec<u64> {
+    let rules = &profile.resource_rules;
+    let n = entries_of(doc).len();
+    if rules.is_empty() || n == 0 { return Vec::new(); }
+    let orig = doc.clone();
+    let oents = entries_of(&orig);
+    let rule_of: Vec<Option<usize>> = oents.iter().map(|e| first_rule(entry_res(e), rules)).collect();
+    let mut removed: BTreeMap<(usize, usize), Removal> = BTreeMap::new();
+    {
+        let ctx = Ctx { entries: oents, roles: resolve_roles(oents, &profile.roles), tables };
+        let entries = doc.get_mut("entry").and_then(Value::as_array_mut).unwrap();
+        for ei in 0..n {
+            let Some(ri) = rule_of[ei] else { continue; };
+            let Some(r) = entries[ei].get_mut("resource") else { continue; };
+            for (si, slot) in rule_slots(&rules[ri]).iter().enumerate() {
+                let Some(pv) = predict(slot, ei, &ctx) else { continue; };
+                let Some(p) = &slot.path else { continue; };
+                let targets = object_ptrs(r, p);
+                if targets.is_empty() || !targets.iter().all(|t| get_ptr(r, t).and_then(|o| o.get(slot.key)).is_some_and(|v| canon_eq(v, &pv))) { continue; }
+                for t in &targets { remove_member(r, t, slot.key, p.is_plain()); }
+                removed.insert((ei, si), Removal { ptrs: targets, key: slot.key.to_owned(), val: pv });
+            }
+        }
+    }
+    // Each pass puts back at least one removal, so `removed.len() + 1` passes always suffice.
+    for _ in 0..=removed.len() {
+        let snap = doc.clone();
+        let sents = entries_of(&snap);
+        let ctx = Ctx { entries: sents, roles: resolve_roles(sents, &profile.roles), tables };
+        let mut undo: Vec<(usize, usize)> = Vec::new();
+        let mut last_ei = usize::MAX;
+        let mut rule_ok = true;
+        let mut slots: Vec<Slot<'_>> = Vec::new();
+        for (&(ei, si), rem) in &removed {
+            let res = entry_res(&sents[ei]);
+            if ei != last_ei {
+                last_ei = ei;
+                let r = first_rule(res, rules);
+                rule_ok = r == rule_of[ei];
+                slots = rule_of[ei].map(|ri| rule_slots(&rules[ri])).unwrap_or_default();
+                if !rule_ok {
+                    // The stripped resource matches another rule: put back one removal — the first
+                    // whose restoration alone brings the rule back, else the last — and re-check.
+                    let mine: Vec<usize> = removed.range((ei, 0)..(ei + 1, 0)).map(|(k, _)| k.1).collect();
+                    let fix = mine.iter().copied().find(|&sj| {
+                        let mut t = res.clone();
+                        let rj = &removed[&(ei, sj)];
+                        for p in &rj.ptrs { if let Some(m) = ensure_obj_ptr(&mut t, p) { m.insert(rj.key.clone(), rj.val.clone()); } }
+                        first_rule(&t, rules) == rule_of[ei]
+                    }).or(mine.last().copied());
+                    if let Some(sj) = fix { undo.push((ei, sj)); }
+                }
+            }
+            if !rule_ok { continue; }
+            let slot = &slots[si];
+            let ok = predict(slot, ei, &ctx).is_some_and(|pv| canon_eq(&pv, &rem.val))
+                && { let mut a = slot_targets(res, slot); let mut b = rem.ptrs.clone(); a.sort(); b.sort(); a == b };
+            if !ok { undo.push((ei, si)); }
+        }
+        if undo.is_empty() { break; }
+        let mut writes = Vec::new();
+        for k in undo {
+            let rem = removed.remove(&k).unwrap();
+            for p in rem.ptrs { writes.push((k.0, p, rem.key.clone(), rem.val.clone())); }
+        }
+        apply_writes(doc, writes);
+    }
+    let mut masks = vec![0u64; n];
+    for &(ei, si) in removed.keys() { masks[ei] |= 1u64 << si; }
+    masks
+}
+
+/// Removes `key` from the object at `ptr`; on a plain path, also drops objects left empty along
+/// the member chain (reconstruction re-creates them).
+#[cfg(feature = "encode")]
+fn remove_member(res: &mut Value, ptr: &[Ptr], key: &str, plain: bool) {
+    if let Some(m) = ptr_obj_mut(res, ptr) { m.remove(key); }
+    if !plain || ptr.iter().any(|p| matches!(p, Ptr::Idx(_))) { return; }
+    for depth in (1..=ptr.len()).rev() {
+        let empty = get_ptr(res, &ptr[..depth]).and_then(Value::as_object).is_some_and(Map::is_empty);
+        if !empty { break; }
+        if let (Some(parent), Ptr::Key(k)) = (ptr_obj_mut(res, &ptr[..depth - 1]), &ptr[depth - 1]) { parent.remove(k); }
+    }
+}
+
+#[cfg(feature = "encode")]
+fn ptr_obj_mut<'a>(v: &'a mut Value, ptr: &[Ptr]) -> Option<&'a mut Map<String, Value>> {
+    let mut cur = v;
+    for p in ptr {
+        cur = match p { Ptr::Key(k) => cur.as_object_mut()?.get_mut(k)?, Ptr::Idx(i) => cur.as_array_mut()?.get_mut(*i)? };
+    }
+    cur.as_object_mut()
+}
+
+// ---------------------------------------------------------------------------
+// Bundle defaults (§3.6.7)
+// ---------------------------------------------------------------------------
+
+fn bundle_prediction(doc: &Value, bdef: &BTreeMap<String, Value>, roles: &BTreeMap<String, RoleDef>) -> Map<String, Value> {
+    let mut pred = Map::new();
     for (k, v) in bdef {
         if k == "metaProfile" {
             pred.insert("meta".into(), serde_json::json!({"profile": [v]}));
-            if let Some(m) = doc.as_object_mut().and_then(|o| o.remove("meta")) { act.insert("meta".into(), m); }
         } else if k == "timestampCopyFrom" {
-            if let (Some(ei), Some(p)) = (v.get("entryIndex").and_then(Value::as_u64), v.get("path").and_then(Value::as_str)) {
-                if let Some(ts) = get_path(doc, &format!("entry.{ei}.resource.{p}")).cloned() {
-                    pred.insert("timestamp".into(), ts);
-                    if let Some(a) = doc.as_object_mut().and_then(|o| o.remove("timestamp")) { act.insert("timestamp".into(), a); }
-                }
-            }
+            let entries = entries_of(doc);
+            let rmap = resolve_roles(entries, roles);
+            let ts = v.get("role").and_then(Value::as_str).and_then(|r| rmap.get(r))
+                .and_then(|&j| path::value_at(entry_res(&entries[j]), v.get("path")?.as_str()?));
+            if let Some(ts) = ts { pred.insert("timestamp".into(), ts.clone()); }
         } else {
             pred.insert(k.clone(), v.clone());
-            if let Some(a) = doc.as_object_mut().and_then(|o| o.remove(k)) { act.insert(k.clone(), a); }
         }
     }
+    pred
+}
+
+#[cfg(feature = "encode")]
+fn strip_bundle_defaults(doc: &mut Value, bdef: &BTreeMap<String, Value>, roles: &BTreeMap<String, RoleDef>) -> Value {
+    let keys: BTreeSet<String> = bundle_prediction(doc, bdef, roles).keys().cloned().collect();
+    let mut act = Map::new();
+    if let Some(o) = doc.as_object_mut() { for k in &keys { if let Some(v) = o.remove(k) { act.insert(k.clone(), v); } } }
+    // Prediction on what the decoder holds at this step.
+    let pred = bundle_prediction(doc, bdef, roles);
     structural_diff(&Value::Object(act), &Value::Object(pred))
 }
 
-fn restore_bundle_defaults(doc: &mut Value, bdef: &BTreeMap<String, Value>, diff: &Value) {
-    let mut pred = Map::new();
-    for (k, v) in bdef {
-        if k == "metaProfile" { pred.insert("meta".into(), serde_json::json!({"profile": [v]})); }
-        else if k == "timestampCopyFrom" {
-            if let (Some(ei), Some(p)) = (v.get("entryIndex").and_then(Value::as_u64), v.get("path").and_then(Value::as_str)) {
-                if let Some(ts) = get_path(doc, &format!("entry.{ei}.resource.{p}")).cloned() { pred.insert("timestamp".into(), ts); }
-            }
-        } else { pred.insert(k.clone(), v.clone()); }
-    }
+fn restore_bundle_defaults(doc: &mut Value, bdef: &BTreeMap<String, Value>, roles: &BTreeMap<String, RoleDef>, diff: &Value) {
+    let pred = bundle_prediction(doc, bdef, roles);
     if let (Some(dm), Value::Object(rm)) = (doc.as_object_mut(), apply_patch(&Value::Object(pred), diff)) {
         for (k, v) in rm { dm.insert(k, v); }
     }
 }
 
-fn extract_generic_label(res: &Value, by_ref: &BTreeMap<String, Value>) -> Option<String> {
-    let pick_cc = |v: &Value| -> Option<String> {
-        v.get("text").and_then(Value::as_str)
-            .or_else(|| get_path(v, "coding.0.display").and_then(Value::as_str))
-            .or_else(|| get_path(v, "coding.0.code").and_then(Value::as_str))
-            .map(ToOwned::to_owned)
-    };
-    for p in ["code", "medicationCodeableConcept", "vaccineCode", "type", "substance", "category.0"] {
-        if let Some(v) = get_path(res, p) { if let Some(s) = pick_cc(v) { return Some(s); } }
+// ---------------------------------------------------------------------------
+// Section templates (§3.6.6)
+// ---------------------------------------------------------------------------
+
+/// Label of a CodeableConcept: `text`, else the first coding `display`, else the first coding `code`.
+fn cc_label(v: &Value) -> Option<String> {
+    v.get("text").and_then(Value::as_str)
+        .or_else(|| path::items_at(v, "coding").iter().find_map(|c| c.get("display").and_then(Value::as_str)))
+        .or_else(|| path::items_at(v, "coding").iter().find_map(|c| c.get("code").and_then(Value::as_str)))
+        .map(ToOwned::to_owned)
+}
+
+fn extract_generic_label(res: &Value, by_ref: &BTreeMap<String, &Value>, depth: u8) -> Option<String> {
+    for p in ["code", "medicationCodeableConcept", "vaccineCode", "type", "substance", "category"] {
+        if let Some(s) = path::items_at(res, p).iter().find_map(|v| cc_label(v)) { return Some(s); }
     }
-    for rp in ["medicationReference.reference", "device.reference", "itemReference.reference"] {
-        if let Some(r) = get_path(res, rp).and_then(Value::as_str) {
-            if let Some(tgt) = by_ref.get(r) { if let Some(s) = extract_generic_label(tgt, by_ref) { return Some(s); } }
+    if depth < 4 {
+        for rp in ["medicationReference.reference", "device.reference", "itemReference.reference"] {
+            if let Some(r) = path::value_at(res, rp).and_then(Value::as_str) {
+                if let Some(tgt) = by_ref.get(r) { if let Some(s) = extract_generic_label(tgt, by_ref, depth + 1) { return Some(s); } }
+            }
         }
     }
-    for sp in ["deviceName.0.name", "title", "name", "description"] {
-        if let Some(s) = get_path(res, sp).and_then(Value::as_str) { return Some(s.to_owned()); }
+    for sp in ["deviceName.name", "title", "name", "description"] {
+        if let Some(s) = path::items_at(res, sp).iter().find_map(|v| v.as_str()) { return Some(s.to_owned()); }
     }
     None
 }
 
-fn build_ul_div(erefs: &[String], by_ref: &BTreeMap<String, Value>) -> Option<String> {
+fn build_ul_div(erefs: &[String], by_ref: &BTreeMap<String, &Value>) -> Option<String> {
     if erefs.is_empty() { return None; }
     let mut items = Vec::with_capacity(erefs.len());
-    for r in erefs { items.push(xml_esc(&extract_generic_label(by_ref.get(r)?, by_ref)?)); }
+    for r in erefs { items.push(xml_esc(&extract_generic_label(by_ref.get(r)?, by_ref, 0)?)); }
     Some(format!("<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>{}</li></ul></div>", items.join("</li><li>")))
 }
 
-#[cfg(feature = "encode")]
-fn strip_sections(doc: &mut Value, tmpl: &BTreeMap<String, Value>) -> Vec<(usize, u8)> {
-    let Some(sys) = tmpl.get("system").and_then(Value::as_str) else { return Vec::new(); };
-    let Some(secs_def) = tmpl.get("sections").and_then(Value::as_array) else { return Vec::new(); };
-    let smap: BTreeMap<&str, &Value> = secs_def.iter().filter_map(|s| s.get("code").and_then(Value::as_str).map(|c| (c, s))).collect();
-    let empty_pfx = tmpl.get("emptyTextPrefixByCode").and_then(Value::as_object);
-    let by_ref: BTreeMap<String, Value> = doc.get("entry").and_then(Value::as_array).map(|es| {
-        es.iter().filter_map(|e| Some((e.get("fullUrl")?.as_str()?.to_owned(), e.get("resource")?.clone()))).collect()
-    }).unwrap_or_default();
+struct SectionCtx<'a> { sys: &'a str, smap: BTreeMap<&'a str, &'a Value>, empty_pfx: Option<&'a Map<String, Value>> }
 
-    let Some(comp) = doc.get_mut("entry").and_then(Value::as_array_mut).and_then(|e| e.first_mut()).and_then(|e| e.get_mut("resource")).filter(|r| r.get("resourceType").and_then(Value::as_str) == Some("Composition")) else { return Vec::new(); };
-    let mut flags = Vec::new();
-    if let Some(Value::Array(secs)) = comp.get_mut("section") {
-        for (si, sec) in secs.iter_mut().enumerate() {
-            let mut f = 0u8;
-            let erefs: Vec<String> = sec.get("entry").and_then(Value::as_array)
-                .map(|a| a.iter().filter_map(|x| x.get("reference").and_then(Value::as_str).map(ToOwned::to_owned)).collect())
-                .unwrap_or_default();
-            if let Some(txt) = sec.get("text").and_then(Value::as_object) {
-                if txt.len() == 2 && txt.get("status").and_then(Value::as_str) == Some("generated") {
-                    if let Some(div) = txt.get("div").and_then(Value::as_str) {
-                        if build_ul_div(&erefs, &by_ref).as_deref() == Some(div) { sec.as_object_mut().unwrap().remove("text"); f |= 4; }
-                    }
-                }
+impl<'a> SectionCtx<'a> {
+    fn new(tmpl: &'a BTreeMap<String, Value>) -> Option<Self> {
+        let sys = tmpl.get("system").and_then(Value::as_str)?;
+        let smap = tmpl.get("sections").and_then(Value::as_array)?.iter().filter_map(|s| s.get("code").and_then(Value::as_str).map(|c| (c, s))).collect();
+        Some(Self { sys, smap, empty_pfx: tmpl.get("emptyTextPrefixByCode").and_then(Value::as_object) })
+    }
+    /// The definition of a section, and the index of its coding: the first coding of `code` with
+    /// the template `system` and a defined code.
+    fn def_of(&self, sec: &Value) -> Option<(usize, &'a Value)> {
+        path::items_at(sec, "code.coding").iter().enumerate().find_map(|(i, c)| {
+            if c.get("system").and_then(Value::as_str) != Some(self.sys) { return None; }
+            self.smap.get(c.get("code").and_then(Value::as_str)?).map(|d| (i, *d))
+        })
+    }
+}
+
+fn section_role_index(doc: &Value, tmpl: &BTreeMap<String, Value>, roles: &BTreeMap<String, RoleDef>) -> Option<usize> {
+    let role = tmpl.get("role").and_then(Value::as_str).unwrap_or("composition");
+    resolve_roles(entries_of(doc), roles).get(role).copied()
+}
+
+fn identity_map(doc: &Value) -> BTreeMap<String, &Value> {
+    entries_of(doc).iter().enumerate().map(|(i, e)| (entry_identity(e, i), entry_res(e))).collect()
+}
+
+fn generated(div: String) -> Value { serde_json::json!({"status": "generated", "div": div}) }
+
+/// The section as reconstruction leaves it, given its flags and the other entries of `doc`.
+fn restore_section(sec: &Value, f: u8, sc: &SectionCtx<'_>, by_ref: &BTreeMap<String, &Value>) -> Value {
+    let mut sec = sec.clone();
+    let def = sc.def_of(&sec);
+    let Some(sm) = sec.as_object_mut() else { return sec; };
+    if f & 4 != 0 {
+        let erefs: Vec<String> = sm.get("entry").and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|x| x.get("reference").and_then(Value::as_str).map(ToOwned::to_owned)).collect())
+            .unwrap_or_default();
+        if let Some(div) = build_ul_div(&erefs, by_ref) { sm.insert("text".into(), generated(div)); }
+    }
+    if f & 8 != 0 {
+        let er = path::items_at(&Value::Object(sm.clone()), "emptyReason.coding").iter().find_map(|c| c.get("code").and_then(Value::as_str).map(ToOwned::to_owned));
+        if let (Some((_, d)), Some(ep), Some(er)) = (def, sc.empty_pfx, er) {
+            if let (Some(noun), Some(pfx)) = (d.get("emptyNoun").and_then(Value::as_str), ep.get(&er).and_then(Value::as_str)) {
+                sm.insert("text".into(), generated(format!("<div xmlns=\"http://www.w3.org/1999/xhtml\">{pfx}{noun}</div>")));
             }
-            let code = get_path(sec, "code.coding.0.code").and_then(Value::as_str).map(ToOwned::to_owned);
-            let s_uri = get_path(sec, "code.coding.0.system").and_then(Value::as_str).map(ToOwned::to_owned);
-            if s_uri.as_deref() == Some(sys) {
-                if let Some(def) = code.as_deref().and_then(|c| smap.get(c)) {
-                    if (f & 4) == 0 && erefs.is_empty() {
-                        if let (Some(ep), Some(noun), Some(er_code), Some(txt)) = (
-                            empty_pfx, def.get("emptyNoun").and_then(Value::as_str),
-                            get_path(sec, "emptyReason.coding.0.code").and_then(Value::as_str),
-                            sec.get("text").and_then(Value::as_object),
-                        ) {
-                            if let Some(pfx) = ep.get(er_code).and_then(Value::as_str) {
-                                let exp = format!("<div xmlns=\"http://www.w3.org/1999/xhtml\">{pfx}{noun}</div>");
-                                if txt.len() == 2 && txt.get("status").and_then(Value::as_str) == Some("generated") && txt.get("div").and_then(Value::as_str) == Some(exp.as_str()) {
-                                    sec.as_object_mut().unwrap().remove("text"); f |= 8;
-                                }
-                            }
-                        }
-                    }
-                    if let Some(c0) = sec.get_mut("code").and_then(|c| c.get_mut("coding")).and_then(Value::as_array_mut).and_then(|a| a.first_mut()).and_then(Value::as_object_mut) {
-                        if c0.get("display") == def.get("display") && def.get("display").is_some() { c0.remove("display"); f |= 1; }
-                    }
-                    if sec.get("title") == def.get("title") && def.get("title").is_some() { sec.as_object_mut().unwrap().remove("title"); f |= 2; }
-                }
-            }
-            if f != 0 { flags.push((si, f)); }
         }
+    }
+    if let Some((ci, d)) = def {
+        if f & 1 != 0 {
+            if let (Some(disp), Some(c)) = (d.get("display"), sm.get_mut("code").and_then(|c| c.get_mut("coding")).and_then(Value::as_array_mut).and_then(|a| a.get_mut(ci)).and_then(Value::as_object_mut)) {
+                c.insert("display".into(), disp.clone());
+            }
+        }
+        if f & 2 != 0 { if let Some(t) = d.get("title") { sm.insert("title".into(), t.clone()); } }
+    }
+    sec
+}
+
+#[cfg(feature = "encode")]
+fn strip_sections(doc: &mut Value, tmpl: &BTreeMap<String, Value>, roles: &BTreeMap<String, RoleDef>) -> Vec<(usize, u8)> {
+    let Some(sc) = SectionCtx::new(tmpl) else { return Vec::new(); };
+    let Some(ci) = section_role_index(doc, tmpl, roles) else { return Vec::new(); };
+    let snapshot = doc.clone();
+    let by_ref = identity_map(&snapshot);
+    let Some(secs) = doc.get_mut("entry").and_then(|e| e.get_mut(ci)).and_then(|e| e.get_mut("resource")).and_then(|r| r.get_mut("section")).and_then(Value::as_array_mut) else { return Vec::new(); };
+    let mut flags = Vec::new();
+    for (si, sec) in secs.iter_mut().enumerate() {
+        let orig = sec.clone();
+        let mut cand = orig.clone();
+        let mut f = 0u8;
+        if let Some(cm) = cand.as_object_mut() {
+            if cm.get("text").is_some_and(|t| t.get("status").and_then(Value::as_str) == Some("generated")) { cm.remove("text"); f |= 4 | 8; }
+        }
+        if let Some((ci2, d)) = sc.def_of(&cand) {
+            if let Some(c) = cand.get_mut("code").and_then(|c| c.get_mut("coding")).and_then(Value::as_array_mut).and_then(|a| a.get_mut(ci2)).and_then(Value::as_object_mut) {
+                if d.get("display").is_some() && c.get("display") == d.get("display") { c.remove("display"); f |= 1; }
+            }
+            if let Some(cm) = cand.as_object_mut() {
+                if d.get("title").is_some() && cm.get("title") == d.get("title") { cm.remove("title"); f |= 2; }
+            }
+        }
+        // Keep the narrative flag that reproduces it (4: entry list, 8: empty reason), else none.
+        let best = [f & !8, f & !4, f & !12].into_iter().find(|&g| {
+            let mut c = cand.clone();
+            if g & 12 == 0 { if let (Some(cm), Some(t)) = (c.as_object_mut(), orig.get("text")) { cm.insert("text".into(), t.clone()); } }
+            canon_eq(&restore_section(&c, g, &sc, &by_ref), &orig)
+        });
+        let Some(g) = best else { continue; };
+        if g & 12 == 0 { if let (Some(cm), Some(t)) = (cand.as_object_mut(), orig.get("text")) { cm.insert("text".into(), t.clone()); } }
+        if g != 0 { *sec = cand; flags.push((si, g)); }
     }
     flags
 }
 
-fn restore_sections(doc: &mut Value, tmpl: &BTreeMap<String, Value>, flags: &[(usize, u8)]) {
-    let Some(secs_def) = tmpl.get("sections").and_then(Value::as_array) else { return; };
-    let smap: BTreeMap<&str, &Value> = secs_def.iter().filter_map(|s| s.get("code").and_then(Value::as_str).map(|c| (c, s))).collect();
-    let empty_pfx = tmpl.get("emptyTextPrefixByCode").and_then(Value::as_object);
-    let by_ref: BTreeMap<String, Value> = doc.get("entry").and_then(Value::as_array).map(|es| {
-        es.iter().filter_map(|e| Some((e.get("fullUrl")?.as_str()?.to_owned(), e.get("resource")?.clone()))).collect()
-    }).unwrap_or_default();
-    let Some(secs) = doc.get_mut("entry").and_then(Value::as_array_mut).and_then(|e| e.first_mut()).and_then(|e| e.get_mut("resource")).and_then(|r| r.get_mut("section")).and_then(Value::as_array_mut) else { return; };
+fn restore_sections(doc: &mut Value, tmpl: &BTreeMap<String, Value>, roles: &BTreeMap<String, RoleDef>, flags: &[(usize, u8)]) {
+    let Some(sc) = SectionCtx::new(tmpl) else { return; };
+    let Some(ci) = section_role_index(doc, tmpl, roles) else { return; };
+    let snapshot = doc.clone();
+    let by_ref = identity_map(&snapshot);
+    let Some(secs) = doc.get_mut("entry").and_then(|e| e.get_mut(ci)).and_then(|e| e.get_mut("resource")).and_then(|r| r.get_mut("section")).and_then(Value::as_array_mut) else { return; };
     for &(si, f) in flags {
-        let Some(sec) = secs.get_mut(si) else { continue; };
-        let code = get_path(sec, "code.coding.0.code").and_then(Value::as_str).map(ToOwned::to_owned);
-        let def = code.as_deref().and_then(|c| smap.get(c));
-        if (f & 4) != 0 {
-            let erefs: Vec<String> = sec.get("entry").and_then(Value::as_array)
-                .map(|a| a.iter().filter_map(|x| x.get("reference").and_then(Value::as_str).map(ToOwned::to_owned)).collect())
-                .unwrap_or_default();
-            if let Some(div) = build_ul_div(&erefs, &by_ref) {
-                sec.as_object_mut().unwrap().insert("text".into(), serde_json::json!({"status": "generated", "div": div}));
-            }
-        }
-        if (f & 8) != 0 {
-            if let (Some(d), Some(ep), Some(er_code)) = (def, empty_pfx, get_path(sec, "emptyReason.coding.0.code").and_then(Value::as_str)) {
-                if let (Some(noun), Some(pfx)) = (d.get("emptyNoun").and_then(Value::as_str), ep.get(er_code).and_then(Value::as_str)) {
-                    let div = format!("<div xmlns=\"http://www.w3.org/1999/xhtml\">{pfx}{noun}</div>");
-                    sec.as_object_mut().unwrap().insert("text".into(), serde_json::json!({"status": "generated", "div": div}));
-                }
-            }
-        }
-        if let Some(d) = def {
-            if (f & 1) != 0 {
-                if let (Some(disp), Some(c0)) = (d.get("display"), sec.get_mut("code").and_then(|c| c.get_mut("coding")).and_then(Value::as_array_mut).and_then(|a| a.first_mut()).and_then(Value::as_object_mut)) {
-                    c0.insert("display".into(), disp.clone());
-                }
-            }
-            if (f & 2) != 0 { if let Some(t) = d.get("title") { sec.as_object_mut().unwrap().insert("title".into(), t.clone()); } }
-        }
+        if let Some(sec) = secs.get_mut(si) { *sec = restore_section(sec, f, &sc, &by_ref); }
     }
 }
 
 // ---------------------------------------------------------------------------
-// Unified IndexedTable Layer Strip / Reconstruct / Render
+// Companion views (§3.6.5)
+// ---------------------------------------------------------------------------
+
+fn companion_vars(src: &Value, cv: &CompanionViewDef, tbl: &BTreeMap<String, Value>) -> Option<BTreeMap<String, Value>> {
+    let kv = table_key(src, &cv.key_path, |k| tbl.contains_key(k))?;
+    let row = tbl.get(&kv)?;
+    let mut vars = BTreeMap::new();
+    vars.insert("source".into(), src.clone());
+    vars.insert("row".into(), row.clone());
+    vars.insert("key".into(), Value::String(kv));
+    Some(vars)
+}
+
+fn is_companion_source(r: &Value, cv: &CompanionViewDef, tbl: &BTreeMap<String, Value>) -> bool {
+    matches_selector(r, &cv.source_selector) && table_key(r, &cv.key_path, |k| tbl.contains_key(k)).is_some()
+}
+
+fn insert_companions(doc: &mut Value, cv: &CompanionViewDef, rec: &CompanionRecord, tbl: &BTreeMap<String, Value>) {
+    let Some(kept) = doc.get_mut("entry").and_then(Value::as_array_mut) else { return; };
+    let pairs: Vec<(usize, usize, Option<String>)> = match rec.mode {
+        0 | 1 => {
+            let src: Vec<usize> = kept.iter().enumerate().filter(|(_, e)| is_companion_source(entry_res(e), cv, tbl)).map(|(i, _)| i).collect();
+            src.iter().enumerate().map(|(k, &si)| (if rec.mode == 0 { si + k + 1 } else { si + k }, si, None)).collect()
+        }
+        _ => rec.pairs.clone(),
+    };
+    let total = kept.len() + pairs.len();
+    let mut slots: Vec<Option<Value>> = vec![None; total];
+    for (ti, si, fu) in pairs {
+        let Some(vars) = kept.get(si).and_then(|e| companion_vars(entry_res(e), cv, tbl)) else { continue; };
+        let mut em = Map::new();
+        if let Some(fu) = fu { em.insert("fullUrl".into(), Value::String(fu)); }
+        em.insert("resource".into(), render_template(&cv.template, &vars));
+        if ti < total && slots[ti].is_none() { slots[ti] = Some(Value::Object(em)); }
+    }
+    let mut it = kept.drain(..);
+    for s in &mut slots { if s.is_none() { *s = it.next(); } }
+    let rest: Vec<Value> = it.collect();
+    *kept = slots.into_iter().flatten().chain(rest).collect();
+}
+
+#[cfg(feature = "encode")]
+fn strip_companions(doc: &mut Value, profile: &ViewProfile, tables: &BTreeMap<String, BTreeMap<String, Value>>) -> Vec<CompanionRecord> {
+    let mut out = Vec::new();
+    for (cv_idx, cv) in profile.companion_views.iter().enumerate() {
+        let Some(tbl) = tables.get(&cv.table) else { continue; };
+        let entries = entries_of(doc).to_vec();
+        let mut by_join: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for (i, e) in entries.iter().enumerate() {
+            let r = entry_res(e);
+            if is_companion_source(r, cv, tbl) {
+                if let Some(jv) = path::value_at(r, &cv.join_path) { by_join.entry(val_str(jv)).or_default().push(i); }
+            }
+        }
+        let mut matched: Vec<(usize, usize, Option<String>)> = Vec::new();
+        let mut used_src = BTreeSet::new();
+        for (ti, e) in entries.iter().enumerate() {
+            let tr = entry_res(e);
+            if used_src.contains(&ti) || !matches_selector(tr, &cv.target_selector) { continue; }
+            let Some(jv) = path::value_at(tr, &cv.join_path).map(val_str) else { continue; };
+            let Some(cands) = by_join.get(&jv) else { continue; };
+            for &si in cands {
+                if used_src.contains(&si) || si == ti || matched.iter().any(|m| m.0 == si) { continue; }
+                let Some(vars) = companion_vars(entry_res(&entries[si]), cv, tbl) else { continue; };
+                let fu_ok = e.as_object().is_some_and(|m| m.keys().all(|k| k == "resource" || k == "fullUrl"));
+                if fu_ok && canon_eq(tr, &render_template(&cv.template, &vars)) {
+                    used_src.insert(si);
+                    matched.push((ti, si, e.get("fullUrl").and_then(Value::as_str).map(ToOwned::to_owned)));
+                    break;
+                }
+            }
+        }
+        if matched.is_empty() { continue; }
+        let rem: BTreeSet<usize> = matched.iter().map(|x| x.0).collect();
+        let mut after = doc.clone();
+        if let Some(es) = after.get_mut("entry").and_then(Value::as_array_mut) {
+            *es = es.drain(..).enumerate().filter(|(i, _)| !rem.contains(i)).map(|(_, e)| e).collect();
+        }
+        let explicit = CompanionRecord { cv_idx, mode: 2, pairs: matched.iter().map(|(ti, si, fu)| (*ti, *si - rem.range(..*si).count(), fu.clone())).collect() };
+        // Analysis by synthesis: the cheapest record whose reconstruction reproduces the entries.
+        let chosen = [0u8, 1].into_iter().map(|m| CompanionRecord { cv_idx, mode: m, pairs: Vec::new() }).chain([explicit]).find(|rec| {
+            let mut t = after.clone();
+            insert_companions(&mut t, cv, rec, tbl);
+            canon_eq(&t, doc)
+        });
+        if let Some(rec) = chosen { *doc = after; out.push(rec); }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Indexed tables (§3.6.4)
 // ---------------------------------------------------------------------------
 
 pub fn col_enum_domain(col: &TableColDef, all_tables: &BTreeMap<String, BTreeMap<String, Value>>) -> Vec<String> {
@@ -1133,27 +1131,118 @@ pub fn col_enum_domain(col: &TableColDef, all_tables: &BTreeMap<String, BTreeMap
     else { col.table.as_deref().and_then(|t| all_tables.get(t)).map(|m| m.keys().cloned().collect()).unwrap_or_default() }
 }
 
-#[cfg(feature = "encode")]
-fn extract_key(res: &Value, ke: &KeyExtractDef) -> Option<String> {
-    let v = get_path(res, &ke.path)?;
-    if let Some(s) = v.as_str() { return Some(s.to_owned()); }
-    v.as_array()?.iter().find(|it| ke.system.as_ref().is_none_or(|s| it.get("system").and_then(Value::as_str) == Some(s)))
-        .and_then(|it| it.get("code").and_then(Value::as_str)).map(ToOwned::to_owned)
+/// Global ordinal of layer `l` of table `t` (layers counted over all tables of the profile).
+pub fn layer_ordinal(profile: &ViewProfile, t: usize, l: usize) -> usize {
+    profile.indexed_tables[..t].iter().map(|it| it.layers.len()).sum::<usize>() + l
+}
+
+fn wrap_entry(tmpl: &Value, pred: Value) -> Value {
+    if tmpl.get("resourceType").is_some() { serde_json::json!({"resource": pred}) } else { pred }
+}
+
+/// `(slot, key index)` of every row, in row order (dense keys, then extra rows; or sparse rows).
+fn layer_rows(layer: &IndexedLayerDef, data: &IndexedLayerData, klen: usize) -> Vec<(usize, usize)> {
+    if layer.sparse { data.row_keys.iter().enumerate().map(|(r, &k)| (r, k)).collect() }
+    else {
+        let mut v: Vec<(usize, usize)> = (0..klen.min(data.present.len())).filter(|&k| data.present[k]).map(|k| (k, k)).collect();
+        v.extend(data.row_keys.iter().enumerate().map(|(x, &k)| (klen + x, k)));
+        v
+    }
+}
+
+fn reconstruct_layer(
+    layer: &IndexedLayerDef, data: &IndexedLayerData, keys: &[String],
+    shared: &BTreeMap<String, Value>, table_rows: Option<&BTreeMap<String, Value>>,
+    all_tables: &BTreeMap<String, BTreeMap<String, Value>>,
+) -> Vec<Value> {
+    let pmap: BTreeMap<usize, &Value> = data.patches.iter().map(|(i, v)| (*i, v)).collect();
+    layer_rows(layer, data, keys.len()).into_iter().filter_map(|(slot, k)| {
+        let key = keys.get(k)?;
+        let base = wrap_entry(&layer.template, render_layer(layer, key, slot, &data.cols, shared, table_rows, all_tables));
+        let base = if data.common.is_null() { base } else { apply_patch(&base, &data.common) };
+        Some(pmap.get(&slot).map_or(base.clone(), |p| apply_patch(&base, p)))
+    }).collect()
+}
+
+fn insert_table_entries(doc: &mut Value, profile: &ViewProfile, strip: &ViewStripResult, tables: &BTreeMap<String, BTreeMap<String, Value>>) {
+    if strip.table_data.is_empty() { return; }
+    let mut by_ord: BTreeMap<usize, Vec<Value>> = BTreeMap::new();
+    for td in &strip.table_data {
+        let Some((t, it_def)) = profile.indexed_tables.iter().enumerate().find(|(_, k)| k.id == td.id) else { continue; };
+        let table_rows = tables.get(&it_def.table);
+        for ld in &td.layers {
+            if let Some((l, ldef)) = it_def.layers.iter().enumerate().find(|(_, l)| l.id == ld.id) {
+                by_ord.insert(layer_ordinal(profile, t, l), reconstruct_layer(ldef, ld, &it_def.keys, &td.shared, table_rows, tables));
+            }
+        }
+    }
+    let Some(kept) = doc.get_mut("entry").and_then(Value::as_array_mut) else { return; };
+    let total = kept.len() + strip.stripped_positions.len();
+    let mut slots: Vec<Option<Value>> = vec![None; total];
+    let mut curs: BTreeMap<usize, usize> = BTreeMap::new();
+    for &(tag, sub, pos) in &strip.stripped_positions {
+        if tag != 1 || pos >= total || slots[pos].is_some() { continue; }
+        let c = curs.entry(sub).or_insert(0);
+        if let Some(v) = by_ord.get(&sub).and_then(|l| l.get(*c)) { slots[pos] = Some(v.clone()); *c += 1; }
+    }
+    let mut it = kept.drain(..);
+    for s in &mut slots { if s.is_none() { *s = it.next(); } }
+    let rest: Vec<Value> = it.collect();
+    *kept = slots.into_iter().flatten().chain(rest).collect();
 }
 
 #[cfg(feature = "encode")]
-fn wrap_or_diff(tmpl: &Value, entry: &Value, pred: &Value, ei: usize) -> Value {
-    if tmpl.get("resourceType").is_some() {
-        let wrapped = serde_json::json!({"fullUrl": format!("resource:{ei}"), "resource": pred});
-        structural_diff(entry, &wrapped)
-    } else { structural_diff(entry, pred) }
+fn extract_key(res: &Value, ke: &KeyExtractDef, key_to_pos: &BTreeMap<&str, usize>) -> Option<usize> {
+    table_key(res, &ke.path, |k| key_to_pos.contains_key(k)).and_then(|k| key_to_pos.get(k.as_str()).copied())
 }
 
-fn wrap_or_restore(tmpl: &Value, pred: &Value, patch: Option<&Value>, ei: usize) -> Value {
-    let base = if tmpl.get("resourceType").is_some() {
-        serde_json::json!({"fullUrl": format!("resource:{ei}"), "resource": pred})
-    } else { pred.clone() };
-    patch.map_or(base.clone(), |p| apply_patch(&base, p))
+#[cfg(feature = "encode")]
+fn strip_tables(doc: &mut Value, profile: &ViewProfile, tables: &BTreeMap<String, BTreeMap<String, Value>>, res: &mut ViewStripResult) {
+    let entries = entries_of(doc).to_vec();
+    if entries.is_empty() { return; }
+    let mut removed = BTreeSet::new();
+    for (t, it) in profile.indexed_tables.iter().enumerate() {
+        let mut td = IndexedTableData { id: it.id.clone(), shared: BTreeMap::new(), layers: Vec::new() };
+        let key_to_pos: BTreeMap<&str, usize> = it.keys.iter().enumerate().map(|(i, k)| (k.as_str(), i)).collect();
+        for e in &entries {
+            let r = entry_res(e);
+            if it.layers.iter().any(|l| matches_selector(r, &l.selector)) {
+                for sf in &it.shared_fields {
+                    if !td.shared.contains_key(&sf.name) {
+                        if let Some(v) = path::value_at(r, &sf.path) { td.shared.insert(sf.name.clone(), v.clone()); }
+                    }
+                }
+            }
+        }
+        let table_rows = tables.get(&it.table);
+        for (l, layer) in it.layers.iter().enumerate() {
+            let Some((ld, hit_idxs)) = strip_layer(layer, &it.keys, &key_to_pos, &td.shared, table_rows, tables, &entries, &removed) else { continue; };
+            // Analysis by synthesis: the layer is kept only if its rows reproduce the entries.
+            let rebuilt = reconstruct_layer(layer, &ld, &it.keys, &td.shared, table_rows, tables);
+            if rebuilt.len() != hit_idxs.len() || !rebuilt.iter().zip(&hit_idxs).all(|(a, &ei)| canon_eq(a, &entries[ei])) { continue; }
+            let ord = layer_ordinal(profile, t, l);
+            for ei in hit_idxs { removed.insert(ei); res.stripped_positions.push((1, ord, ei)); }
+            td.layers.push(ld);
+        }
+        if !td.layers.is_empty() { res.table_data.push(td); }
+    }
+    if !removed.is_empty() {
+        if let Some(es) = doc.get_mut("entry").and_then(Value::as_array_mut) {
+            *es = es.drain(..).enumerate().filter(|(i, _)| !removed.contains(i)).map(|(_, e)| e).collect();
+        }
+    }
+}
+
+#[cfg(feature = "encode")]
+fn comp_has_code(x: &Value, code: &str) -> bool {
+    path::items_at(x, "code.coding").iter().any(|y| y.get("code").and_then(Value::as_str) == Some(code))
+}
+
+#[cfg(feature = "encode")]
+fn find_site_comp<'a>(comps: &[&'a Value], cdef: &TableColDef, s: usize) -> Option<&'a Value> {
+    if let Some(sc) = cdef.site_codes.get(s) { comps.iter().copied().find(|x| comp_has_code(x, sc)) }
+    else if let Some(cc) = &cdef.component_code { comps.iter().copied().filter(|x| comp_has_code(x, cc)).nth(s) }
+    else { comps.get(s).copied() }
 }
 
 #[cfg(feature = "encode")]
@@ -1162,27 +1251,34 @@ fn strip_layer(
     layer: &IndexedLayerDef, keys: &[String], key_to_pos: &BTreeMap<&str, usize>,
     shared: &BTreeMap<String, Value>, table_rows: Option<&BTreeMap<String, Value>>,
     all_tables: &BTreeMap<String, BTreeMap<String, Value>>, entries: &[Value], removed: &BTreeSet<usize>,
-) -> (Option<IndexedLayerData>, Vec<usize>) {
+) -> Option<(IndexedLayerData, Vec<usize>)> {
     let klen = keys.len();
     let sites = layer.sites.max(1);
-    let mut hits: Vec<(usize, usize, &Value)> = Vec::new();
+    let mut hits: Vec<(usize, usize)> = Vec::new();
     for (ei, e) in entries.iter().enumerate() {
         if removed.contains(&ei) { continue; }
-        let Some(r) = e.get("resource").filter(|r| matches_selector(r, &layer.selector)) else { continue; };
-        if let Some(pos) = extract_key(r, &layer.key_extract).and_then(|k| key_to_pos.get(k.as_str()).copied()) {
-            hits.push((ei, pos, e));
+        let r = entry_res(e);
+        if !matches_selector(r, &layer.selector) { continue; }
+        if let Some(pos) = extract_key(r, &layer.key_extract, key_to_pos) { hits.push((ei, pos)); }
+    }
+    if hits.is_empty() { return None; }
+    // Rows in row order with their slots.
+    let mut rows: Vec<(usize, usize, usize)> = Vec::new(); // (slot, key, ei)
+    let mut present = Vec::new();
+    let mut row_keys = Vec::new();
+    if layer.sparse {
+        for (r, &(ei, pos)) in hits.iter().enumerate() { rows.push((r, pos, ei)); row_keys.push(pos); }
+    } else {
+        present = vec![false; klen];
+        let mut extra = Vec::new();
+        let mut by_key = hits.clone();
+        by_key.sort_by_key(|x| x.1);
+        for (ei, pos) in by_key {
+            if present[pos] { extra.push((ei, pos)); } else { present[pos] = true; rows.push((pos, pos, ei)); }
         }
+        for (x, (ei, pos)) in extra.into_iter().enumerate() { rows.push((klen + x, pos, ei)); row_keys.push(pos); present.push(true); }
     }
-    if hits.is_empty() { return (None, Vec::new()); }
-    if !layer.sparse {
-        hits.sort_by_key(|x| x.1);
-        let mut seen = BTreeSet::new();
-        for &(_, pos, _) in &hits { if !seen.insert(pos) { return (None, Vec::new()); } }
-    }
-    let hit_eidxs: Vec<usize> = hits.iter().map(|x| x.0).collect();
-    let n_rows = if layer.sparse { hits.len() } else { klen };
-    let mut present = if layer.sparse { Vec::new() } else { vec![false; klen] };
-    let mut row_keys = if layer.sparse { Vec::with_capacity(hits.len()) } else { Vec::new() };
+    let n_rows = if layer.sparse { rows.len() } else { present.len() };
     let mut cols: Vec<(String, ColData)> = layer.columns.iter().map(|c| {
         let d = match c.kind.as_str() {
             "enum" => {
@@ -1204,24 +1300,22 @@ fn strip_layer(
         (c.name.clone(), d)
     }).collect();
 
-    for (r_idx, &(_, pos, entry)) in hits.iter().enumerate() {
-        let slot = if layer.sparse { row_keys.push(pos); r_idx } else { present[pos] = true; pos };
-        let r = entry.get("resource").unwrap_or(entry);
-        let comps = get_path(r, "component").and_then(Value::as_array);
+    for &(slot, _, ei) in &rows {
+        let r = entry_res(&entries[ei]);
+        let comps = path::items_at(r, "component");
         for (ci, cdef) in layer.columns.iter().enumerate() {
             match &mut cols[ci].1 {
                 ColData::Enum(vals) => {
                     let dom = col_enum_domain(cdef, all_tables);
-                    if let Some(code) = cdef.path.as_deref().and_then(|p| get_path(r, p)).and_then(Value::as_str) {
-                        if let Some(idx) = dom.iter().position(|x| x == code) { vals[slot] = idx as u16; }
+                    if let Some(code) = cdef.path.as_deref().and_then(|p| table_key(r, p, |k| dom.iter().any(|x| x == k))) {
+                        if let Some(idx) = dom.iter().position(|x| *x == code) { vals[slot] = idx as u16; }
                     }
                 }
                 ColData::IntMatrix { vals, col_present } => {
                     let mut found_any = false;
                     let vp = cdef.path.as_deref().unwrap_or("");
                     for s in 0..sites {
-                        let c = find_site_comp(comps, cdef, s);
-                        if let Some(v) = c.and_then(|x| get_path(x, vp)).and_then(|rv| to_scaled_int(rv, cdef.scale)) {
+                        if let Some(v) = find_site_comp(&comps, cdef, s).and_then(|x| path::value_at(x, vp)).and_then(|rv| to_scaled_int(rv, cdef.scale)) {
                             vals[slot * sites + s] = v; found_any = true;
                         }
                     }
@@ -1231,8 +1325,7 @@ fn strip_layer(
                     let mut found_any = false;
                     let vp = cdef.path.as_deref().unwrap_or("");
                     for s in 0..sites {
-                        let c = find_site_comp(comps, cdef, s);
-                        if let Some(b) = c.and_then(|x| get_path(x, vp)).and_then(Value::as_bool) {
+                        if let Some(b) = find_site_comp(&comps, cdef, s).and_then(|x| path::value_at(x, vp)).and_then(Value::as_bool) {
                             vals[slot * sites + s] = b; found_any = true;
                         }
                     }
@@ -1240,20 +1333,16 @@ fn strip_layer(
                 }
                 ColData::IntScalar(list) => {
                     let vp = cdef.path.as_deref().unwrap_or("");
-                    if let Some(v) = comps.and_then(|arr| arr.iter().find(|x| cdef.component_code.as_ref().is_none_or(|cc| {
-                        get_path(x, "code.coding").and_then(Value::as_array).is_some_and(|cs| cs.iter().any(|y| y.get("code").and_then(Value::as_str) == Some(cc)))
-                    }))).and_then(|x| get_path(x, vp)) {
-                        list.push((slot, v.clone()));
-                    }
+                    let comp = comps.iter().copied().find(|x| cdef.component_code.as_ref().is_none_or(|cc| comp_has_code(x, cc)));
+                    if let Some(v) = comp.and_then(|x| path::value_at(x, vp)) { list.push((slot, v.clone())); }
                 }
                 ColData::BitMask(masks) => {
                     let mut mask = 0u32;
+                    let nb = cdef.mask_bits();
                     if let (Some(mp), Some(mt)) = (&cdef.path, cdef.table.as_deref().and_then(|t| all_tables.get(t))) {
-                        if let Some(arr) = get_path(r, mp).and_then(Value::as_array) {
-                            for it in arr {
-                                if let Some(bit) = it.get("code").and_then(Value::as_str).and_then(|c| mt.get(c)).and_then(|row| row.get("bit").or(Some(row)).and_then(Value::as_u64)) {
-                                    if bit < 32 { mask |= 1u32 << bit; }
-                                }
+                        for it in path::items_at(r, mp) {
+                            if let Some(bit) = it.get("code").and_then(Value::as_str).and_then(|c| mt.get(c)).and_then(|row| row.get("bit")).and_then(Value::as_u64) {
+                                if bit < u64::from(nb) { mask |= 1u32 << bit; }
                             }
                         }
                     }
@@ -1263,52 +1352,38 @@ fn strip_layer(
         }
     }
 
+    let preds: Vec<Value> = rows.iter().map(|&(slot, pos, _)| wrap_entry(&layer.template, render_layer(layer, &keys[pos], slot, &cols, shared, table_rows, all_tables))).collect();
+    // A deviation every row shares (a dropped display, an added member) is sent once, as the
+    // layer's common patch; each row's patch then holds only what is its own.
+    let diffs: Vec<Value> = rows.iter().zip(&preds).map(|(&(_, _, ei), pred)| structural_diff(&entries[ei], pred)).collect();
+    let common = if rows.len() >= 2 { common_patch(&diffs) } else { Value::Null };
     let mut patches = Vec::new();
-    for (r_idx, &(ei, pos, entry)) in hits.iter().enumerate() {
-        let slot = if layer.sparse { r_idx } else { pos };
-        let pred = render_layer(layer, &keys[pos], slot, &cols, shared, table_rows, all_tables);
-        let df = wrap_or_diff(&layer.template, entry, &pred, ei);
+    for (&(slot, _, ei), pred) in rows.iter().zip(&preds) {
+        let df = if common.is_null() { structural_diff(&entries[ei], pred) } else { structural_diff(&entries[ei], &apply_patch(pred, &common)) };
         if !df.is_null() { patches.push((slot, df)); }
     }
-    (Some(IndexedLayerData { id: layer.id.clone(), present, row_keys, cols, patches }), hit_eidxs)
+    patches.sort_by_key(|x| x.0);
+    let hit_eidxs = rows.iter().map(|x| x.2).collect();
+    Some((IndexedLayerData { id: layer.id.clone(), present, row_keys, cols, common, patches }, hit_eidxs))
 }
 
+/// The part of a set of patches they all share: the patch itself when all are equal; for plain
+/// objects (no sentinel keys) the members all have, each reduced the same way; else null.
 #[cfg(feature = "encode")]
-fn find_site_comp<'a>(comps: Option<&'a Vec<Value>>, cdef: &TableColDef, s: usize) -> Option<&'a Value> {
-    let arr = comps?;
-    if let Some(sc) = cdef.site_codes.get(s) {
-        arr.iter().find(|x| get_path(x, "code.coding").and_then(Value::as_array).is_some_and(|cs| cs.iter().any(|y| y.get("code").and_then(Value::as_str) == Some(sc))))
-    } else if let Some(cc) = &cdef.component_code {
-        arr.iter().filter(|x| get_path(x, "code.coding").and_then(Value::as_array).is_some_and(|cs| cs.iter().any(|y| y.get("code").and_then(Value::as_str) == Some(cc)))).nth(s)
-    } else { arr.get(s) }
-}
-
-fn reconstruct_layer(
-    layer: &IndexedLayerDef, data: &IndexedLayerData, keys: &[String], orig_positions: &[usize],
-    shared: &BTreeMap<String, Value>, table_rows: Option<&BTreeMap<String, Value>>,
-    all_tables: &BTreeMap<String, BTreeMap<String, Value>>,
-) -> Vec<Value> {
-    let pmap: BTreeMap<usize, &Value> = data.patches.iter().map(|(i, v)| (*i, v)).collect();
-    let mut out = Vec::new();
-    if !layer.sparse {
-        let mut k_ord = 0usize;
-        for pos in 0..data.present.len().min(keys.len()) {
-            if !data.present[pos] { continue; }
-            let ei = orig_positions.get(k_ord).copied().unwrap_or(pos);
-            k_ord += 1;
-            let pred = render_layer(layer, &keys[pos], pos, &data.cols, shared, table_rows, all_tables);
-            out.push(wrap_or_restore(&layer.template, &pred, pmap.get(&pos).copied(), ei));
-        }
-    } else {
-        for (r_idx, &pos) in data.row_keys.iter().enumerate() {
-            if let Some(k) = keys.get(pos) {
-                let ei = orig_positions.get(r_idx).copied().unwrap_or(pos);
-                let pred = render_layer(layer, k, r_idx, &data.cols, shared, table_rows, all_tables);
-                out.push(wrap_or_restore(&layer.template, &pred, pmap.get(&r_idx).copied(), ei));
-            }
+fn common_patch(ps: &[Value]) -> Value {
+    let Some(first) = ps.first() else { return Value::Null; };
+    if ps.iter().all(|p| canon_eq(p, first)) { return first.clone(); }
+    let plain = |v: &Value| v.as_object().is_some_and(|m| !m.keys().any(|k| k.starts_with('$')));
+    if !ps.iter().all(plain) { return Value::Null; }
+    let mut out = Map::new();
+    for k in first.as_object().unwrap().keys() {
+        let subs: Option<Vec<Value>> = ps.iter().map(|p| p.get(k).cloned()).collect();
+        if let Some(subs) = subs {
+            let c = common_patch(&subs);
+            if !c.is_null() { out.insert(k.clone(), c); }
         }
     }
-    out
+    if out.is_empty() { Value::Null } else { Value::Object(out) }
 }
 
 fn render_layer(
@@ -1364,9 +1439,10 @@ fn render_layer(
                 let mask = masks.get(slot).copied().unwrap_or(0);
                 vars.insert(cdef.name.clone(), Value::Number(mask.into()));
                 if let Some(mt) = cdef.table.as_deref().and_then(|t| all_tables.get(t)) {
-                    let mut by_bit: Vec<(u64, Value)> = mt.values().filter_map(|v| v.get("bit").and_then(Value::as_u64).map(|b| (b, v.clone()))).collect();
+                    let nb = u64::from(cdef.mask_bits());
+                    let mut by_bit: Vec<(u64, Value)> = mt.values().filter_map(|v| v.get("bit").and_then(Value::as_u64).filter(|&b| b < nb).map(|b| (b, v.clone()))).collect();
                     by_bit.sort_by_key(|x| x.0);
-                    let sel: Vec<Value> = by_bit.into_iter().filter(|(b, _)| (mask & (1u32 << *b)) != 0).map(|(_, v)| v).collect();
+                    let sel: Vec<Value> = by_bit.into_iter().filter(|(b, _)| (mask >> *b) & 1 != 0).map(|(_, v)| v).collect();
                     let text = if sel.is_empty() {
                         cdef.default_value.as_ref().and_then(Value::as_str).unwrap_or("").to_owned()
                     } else {
@@ -1382,4 +1458,347 @@ fn render_layer(
     if !cp_m.is_empty() { vars.insert("col_present".into(), Value::Object(cp_m)); }
     if !sc_m.is_empty() { vars.insert("scalars".into(), Value::Object(sc_m)); }
     render_template(&layer.template, &vars)
+}
+
+// ---------------------------------------------------------------------------
+// Full-URL form
+// ---------------------------------------------------------------------------
+
+#[cfg(feature = "encode")]
+fn full_url_mode(doc: &Value) -> u8 {
+    let es = entries_of(doc);
+    if es.is_empty() { return 0; }
+    if es.iter().enumerate().all(|(i, e)| e.get("fullUrl").and_then(Value::as_str) == Some(format!("resource:{i}").as_str())) { return 1; }
+    if es.iter().all(|e| e.get("fullUrl").is_none()) { return 2; }
+    0
+}
+
+fn set_full_urls(doc: &mut Value, present: bool) {
+    if let Some(es) = doc.get_mut("entry").and_then(Value::as_array_mut) {
+        for (i, e) in es.iter_mut().enumerate() {
+            if let Some(m) = e.as_object_mut() {
+                if present { m.insert("fullUrl".into(), Value::String(format!("resource:{i}"))); } else { m.remove("fullUrl"); }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// view_strip / view_reconstruct
+// ---------------------------------------------------------------------------
+
+/// Encoder: the profile, strip data and stripped Bundle for `doc`. Each step removes only what the
+/// matching reconstruction step reproduces; as a backstop, a strip whose full reconstruction is not
+/// `canon_eq` to `doc` is replaced by "no profile".
+#[cfg(feature = "encode")]
+pub fn view_strip(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<String, BTreeMap<String, Value>>) -> ViewStripResult {
+    view_strip_as(doc, profiles, tables, select_profile(doc, profiles).map_or(0, |p| p + 1))
+}
+
+/// Encoder: strip with profile number `pnum` (`0` = no profile, `p` = profile `p - 1`).
+#[cfg(feature = "encode")]
+pub fn view_strip_as(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<String, BTreeMap<String, Value>>, pnum: usize) -> ViewStripResult {
+    view_strip_opts(doc, profiles, tables, pnum, true)
+}
+
+/// Encoder: as `view_strip_as`; with `rules` false no resource-rule member is stripped (for large
+/// Bundles whose constant members the column coder carries for less than the masks cost).
+#[cfg(feature = "encode")]
+pub fn view_strip_opts(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<String, BTreeMap<String, Value>>, pnum: usize, rules: bool) -> ViewStripResult {
+    let none = ViewStripResult { profile_idx: 0, stripped_doc: doc.clone(), ..Default::default() };
+    let Some(pidx) = pnum.checked_sub(1).filter(|&p| p < profiles.len()) else { return none; };
+    let profile = &profiles[pidx];
+    let mut w = doc.clone();
+    let mut res = ViewStripResult { profile_idx: pidx + 1, ..Default::default() };
+
+    // 8 → 4. Positional full-URL forms are dropped; identity is the position.
+    res.full_url_mode = full_url_mode(&w);
+    if res.full_url_mode != 0 { set_full_urls(&mut w, false); }
+    // 7. Bundle defaults.
+    if !profile.bundle_defaults.is_empty() { res.bundle_default_diffs = strip_bundle_defaults(&mut w, &profile.bundle_defaults, &profile.roles); }
+    // 6. Section templates.
+    if !profile.section_templates.is_empty() { res.section_flags = strip_sections(&mut w, &profile.section_templates, &profile.roles); }
+    // 5. Resource rules.
+    if rules { res.rule_masks = strip_rules(&mut w, profile, tables); }
+    if res.rule_masks.iter().all(|&m| m == 0) { res.rule_masks.clear(); }
+    // The entries before any is moved or removed: entry `i` here is entry `i` of the Bundle.
+    let pre_entries: Vec<Value> = if res.full_url_mode != 0 { entries_of(&w).to_vec() } else { Vec::new() };
+    // 3. Explicit entry permutation (small Bundles; larger sorted Bundles use the card's order modes).
+    if let Some(es) = profile.entry_sort.as_ref().filter(|e| e.enabled) {
+        if let Some(entries) = w.get_mut("entry").and_then(Value::as_array_mut) {
+            let mut order: Vec<usize> = (0..entries.len()).collect();
+            let rank_tbl = es.rank_table.as_deref().and_then(|t| tables.get(t));
+            let tie_tbl = es.code_tie_table.as_deref().and_then(|t| tables.get(t));
+            order.sort_by_key(|&i| entry_sort_key_mode(&entries[i], es, rank_tbl, tie_tbl, 0));
+            if order.iter().enumerate().any(|(i, &o)| i != o) && entries.len() <= 32 {
+                *entries = order.iter().map(|&i| entries[i].clone()).collect();
+                res.entry_perm = order;
+            }
+        }
+    }
+    // 2. Companion entries.
+    res.companion_records = strip_companions(&mut w, profile, tables);
+    // 1. Indexed-table entries.
+    strip_tables(&mut w, profile, tables, &mut res);
+    // For the card coder: each remaining entry carries its identity in the Bundle, `resource:{i}`
+    // with `i` its final position (SPEC §4.5), so references fold across removed entries. Found by
+    // matching the remaining entries, in order, against the entries before steps 3–1 (permuted);
+    // a mismatch (identical entries) only costs bits: reconstruction drops these fullUrls.
+    if res.full_url_mode != 0 {
+        let order: Vec<usize> = if res.entry_perm.is_empty() { (0..pre_entries.len()).collect() } else { res.entry_perm.clone() };
+        if let Some(es) = w.get_mut("entry").and_then(Value::as_array_mut) {
+            let mut k = 0usize;
+            for (j, e) in es.iter_mut().enumerate() {
+                let hit = order.iter().skip(k).position(|&o| pre_entries.get(o).is_some_and(|p| canon_eq(p, e)));
+                let orig = match hit { Some(d) => { let o = order[k + d]; k += d + 1; o } None => j };
+                if let Some(m) = e.as_object_mut() { m.insert("fullUrl".into(), Value::String(format!("resource:{orig}"))); }
+            }
+        }
+    }
+    res.stripped_doc = w;
+
+    if !canon_eq(&view_reconstruct(&res, profiles, tables), doc) { return none; }
+    res
+}
+
+/// Decoder: the Bundle from the decoded stripped Bundle and strip data (§3.6.10).
+pub fn view_reconstruct(strip: &ViewStripResult, profiles: &[ViewProfile], tables: &BTreeMap<String, BTreeMap<String, Value>>) -> Value {
+    if strip.profile_idx == 0 || strip.profile_idx > profiles.len() { return strip.stripped_doc.clone(); }
+    let profile = &profiles[strip.profile_idx - 1];
+    let mut doc = strip.stripped_doc.clone();
+    if strip.full_url_mode != 0 { set_full_urls(&mut doc, false); }
+
+    // 1. Indexed-table entries.
+    insert_table_entries(&mut doc, profile, strip, tables);
+    // 2. Companion entries (records in reverse order).
+    for rec in strip.companion_records.iter().rev() {
+        let Some(cv) = profile.companion_views.get(rec.cv_idx) else { continue; };
+        let Some(tbl) = tables.get(&cv.table) else { continue; };
+        insert_companions(&mut doc, cv, rec, tbl);
+    }
+    // 3. Explicit permutation.
+    if !strip.entry_perm.is_empty() {
+        if let Some(es) = doc.get_mut("entry").and_then(Value::as_array_mut) {
+            if strip.entry_perm.len() == es.len() {
+                let mut orig = vec![Value::Null; es.len()];
+                for (si, &oi) in strip.entry_perm.iter().enumerate() { if oi < orig.len() { orig[oi] = es[si].clone(); } }
+                *es = orig;
+            }
+        }
+    }
+    // 5. Resource rules.
+    if !strip.rule_masks.is_empty() { restore_rules(&mut doc, profile, &strip.rule_masks, tables); }
+    // 6. Section templates.
+    if !strip.section_flags.is_empty() { restore_sections(&mut doc, &profile.section_templates, &profile.roles, &strip.section_flags); }
+    // 7. Bundle defaults.
+    if !profile.bundle_defaults.is_empty() { restore_bundle_defaults(&mut doc, &profile.bundle_defaults, &profile.roles, &strip.bundle_default_diffs); }
+    // 8. Positional fullUrls.
+    if strip.full_url_mode == 1 { set_full_urls(&mut doc, true); }
+    doc
+}
+
+#[cfg(all(test, feature = "encode"))]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn tables() -> BTreeMap<String, BTreeMap<String, Value>> { BTreeMap::new() }
+
+    fn rt_rule(rt: &str, defaults: Value) -> ResourceRule {
+        ResourceRule {
+            selector: Selector { resource_type: Some(rt.into()), ..Default::default() },
+            defaults: defaults.as_object().unwrap().iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+            ..Default::default()
+        }
+    }
+
+    fn profile(rules: Vec<ResourceRule>) -> ViewProfile {
+        let mut roles = BTreeMap::new();
+        for (n, t) in [("patient", "Patient"), ("coverage", "Coverage"), ("organization", "Organization")] {
+            roles.insert(n.into(), RoleDef { resource_type: t.into() });
+        }
+        ViewProfile { id: "p".into(), match_rule: MatchRule { always: true, ..Default::default() }, roles, resource_rules: rules, ..Default::default() }
+    }
+
+    fn rt(doc: &Value, prof: &ViewProfile) -> ViewStripResult {
+        let profs = vec![prof.clone()];
+        let s = view_strip(doc, &profs, &tables());
+        assert_eq!(s.profile_idx, 1, "strip fell back to no profile");
+        assert!(canon_eq(&view_reconstruct(&s, &profs, &tables()), doc));
+        s
+    }
+
+    #[test]
+    fn roles_follow_resource_type_not_position() {
+        // Patient last and no fullUrls (prepare() output): `$ref` and `$copyFromRole` find it by type.
+        let prof = profile(vec![
+            rt_rule("Coverage", json!({"beneficiary": {"$ref": "patient"}, "status": "active"})),
+            rt_rule("Organization", json!({"active": true})),
+            {
+                let mut r = rt_rule("InsurancePlan", json!({"period": {"$copyFromRole": {"role": "coverage", "path": "period"}}}));
+                r.slice_defaults.insert("meta".into(), json!({"lastUpdated": {"$copyFromRole": {"role": "patient", "path": "meta.lastUpdated"}}}));
+                r
+            },
+        ]);
+        let doc = json!({"resourceType": "Bundle", "entry": [
+            {"resource": {"resourceType": "Organization", "active": true, "meta": {"lastUpdated": "2026-01-01T00:00:00Z"}}},
+            {"resource": {"resourceType": "Coverage", "status": "active", "beneficiary": {"reference": "resource:3"}, "period": {"start": "2026-01-01"}}},
+            {"resource": {"resourceType": "InsurancePlan", "period": {"start": "2026-01-01"}, "meta": {"lastUpdated": "2026-01-01T00:00:00Z"}}},
+            {"resource": {"resourceType": "Patient", "meta": {"lastUpdated": "2026-01-01T00:00:00Z"}}}]});
+        let s = rt(&doc, &prof);
+        assert_eq!(s.full_url_mode, 2);
+        let st = &s.stripped_doc["entry"];
+        assert!(st[1]["resource"].get("beneficiary").is_none());
+        assert!(st[2]["resource"].get("period").is_none());
+        assert!(st[2]["resource"].get("meta").is_none(), "empty meta pruned and re-created");
+    }
+
+    #[test]
+    fn bits_are_numbered_over_declared_keys() {
+        // `a` does not resolve (no such role); `b` still uses bit 1, not bit 0.
+        let prof = profile(vec![rt_rule("Observation", json!({"a": {"$ref": "nobody"}, "b": "x"}))]);
+        let doc = json!({"resourceType": "Bundle", "entry": [{"resource": {"resourceType": "Observation", "b": "x"}}]});
+        let s = rt(&doc, &prof);
+        assert_eq!(s.rule_masks, vec![0b10]);
+    }
+
+    #[test]
+    fn selector_reading_a_stripped_member_is_never_mis_reconstructed() {
+        // L1: the matching rule's selector reads `code`, which the rule itself predicts; on the
+        // stripped resource the selector would no longer match, so the fixed point keeps `code`
+        // explicit (and still strips `status`).
+        let mut r1 = rt_rule("Observation", json!({"code": {"text": "x"}, "status": "final"}));
+        r1.selector.when.insert("code".into(), json!({"$exists": true}));
+        let r2 = rt_rule("Observation", json!({"status": "amended"}));
+        let prof = profile(vec![r1, r2]);
+        let doc = json!({"resourceType": "Bundle", "entry": [{"resource": {"resourceType": "Observation", "code": {"text": "x"}, "status": "final"}}]});
+        let s = rt(&doc, &prof);
+        let r = &s.stripped_doc["entry"][0]["resource"];
+        assert!(r.get("code").is_some());
+        assert!(r.get("status").is_none());
+    }
+
+    #[test]
+    fn copy_chains_and_dependent_predictions_stay_exact() {
+        // `b` copies `a` of the same resource, which is itself predicted: the snapshot lacks `a`, so
+        // `b` is kept explicit.
+        let prof = profile(vec![rt_rule("Observation", json!({"a": "v", "b": {"$copySelf": "a"}}))]);
+        let doc = json!({"resourceType": "Bundle", "entry": [{"resource": {"resourceType": "Observation", "a": "v", "b": "v"}}]});
+        let s = rt(&doc, &prof);
+        assert_eq!(s.rule_masks, vec![0b01]);
+    }
+
+    #[test]
+    fn meta_profile_is_member_wise_and_id_pattern_is_a_string() {
+        let mut r = rt_rule("Patient", json!({}));
+        r.default_meta_profile = Some("http://x/p".into());
+        r.default_id_pattern = Some("{{entry_idx}}".into());
+        let prof = profile(vec![r]);
+        let doc = json!({"resourceType": "Bundle", "entry": [
+            {"fullUrl": "resource:0", "resource": {"resourceType": "Patient", "id": "0", "meta": {"profile": ["http://x/p"], "lastUpdated": "2026-01-01"}}}]});
+        let s = rt(&doc, &prof);
+        assert_eq!(s.full_url_mode, 1);
+        let r = &s.stripped_doc["entry"][0]["resource"];
+        assert_eq!(r["meta"], json!({"lastUpdated": "2026-01-01"}));
+        assert!(r.get("id").is_none());
+    }
+
+    #[test]
+    fn selection_step_slices_and_type_lookups() {
+        let mut r = rt_rule("Coverage", json!({}));
+        r.slice_defaults.insert("class[@type=plan]".into(), json!({"name": "Plan"}));
+        let mut ms = rt_rule("MedicationStatement", json!({"medicationReference": {"$nextOfType": "Medication"}}));
+        ms.selector.resource_type = Some("MedicationStatement".into());
+        let prof = profile(vec![r, ms]);
+        let cov = |order: [&str; 2]| json!({"resourceType": "Coverage", "class": [
+            {"type": {"coding": [{"code": order[0]}]}, "value": "1", "name": if order[0] == "plan" { "Plan" } else { "G" }},
+            {"type": {"coding": [{"code": order[1]}]}, "value": "2", "name": if order[1] == "plan" { "Plan" } else { "G" }}]});
+        for order in [["plan", "group"], ["group", "plan"]] {
+            let doc = json!({"resourceType": "Bundle", "entry": [
+                {"resource": cov(order)},
+                {"resource": {"resourceType": "MedicationStatement", "medicationReference": {"reference": "resource:3"}}},
+                {"resource": {"resourceType": "MedicationStatement", "medicationReference": {"reference": "resource:4"}}},
+                {"resource": {"resourceType": "Medication"}},
+                {"resource": {"resourceType": "Medication"}}]});
+            let s = rt(&doc, &prof);
+            assert_eq!(s.rule_masks[0], 1, "plan slice found by its type wherever it sits");
+            assert_eq!(s.rule_masks[1..3], [1, 0], "each statement predicts the nearest following Medication");
+        }
+    }
+
+    #[test]
+    fn dense_layer_keeps_repeated_keys_as_extra_rows() {
+        let layer = IndexedLayerDef {
+            id: "l".into(),
+            selector: Selector { resource_type: Some("Observation".into()), ..Default::default() },
+            key_extract: KeyExtractDef { path: "bodySite.coding[@system=urn:teeth].code".into() },
+            sparse: false, sites: 0, columns: vec![],
+            template: json!({"resourceType": "Observation", "bodySite": {"coding": [{"system": "urn:teeth", "code": "{{key}}"}]}}),
+        };
+        let it = IndexedTableDef { id: "t".into(), table: "none".into(), keys: vec!["1".into(), "2".into()], shared_fields: vec![], layers: vec![layer] };
+        let mut prof = profile(vec![]);
+        prof.indexed_tables = vec![it];
+        let ob = |k: &str| json!({"resource": {"resourceType": "Observation", "bodySite": {"coding": [{"system": "urn:teeth", "code": k}]}}});
+        let doc = json!({"resourceType": "Bundle", "entry": [{"resource": {"resourceType": "Patient"}}, ob("2"), ob("1"), ob("2")]});
+        let s = rt(&doc, &prof);
+        assert_eq!(s.stripped_doc["entry"].as_array().unwrap().len(), 1);
+        assert_eq!(s.table_data[0].layers[0].row_keys, vec![1]);
+    }
+
+    #[test]
+    fn a_deviation_every_row_shares_is_sent_once() {
+        // H4: every row drops the template's `display`; the layer's common patch carries that once
+        // and the rows carry only their own `id`.
+        let layer = IndexedLayerDef {
+            id: "l".into(),
+            selector: Selector { resource_type: Some("Observation".into()), ..Default::default() },
+            key_extract: KeyExtractDef { path: "kk".into() },
+            sparse: false, sites: 0, columns: vec![],
+            template: json!({"resourceType": "Observation", "kk": "{{key}}", "code": {"coding": [{"system": "http://loinc.org", "code": "8867-4", "display": "Heart rate"}]}}),
+        };
+        let it = IndexedTableDef { id: "t".into(), table: "none".into(), keys: (1..=3).map(|k| k.to_string()).collect(), shared_fields: vec![], layers: vec![layer] };
+        let mut prof = profile(vec![]);
+        prof.indexed_tables = vec![it];
+        let ob = |k: u32| json!({"resource": {"resourceType": "Observation", "id": format!("o{k}"), "kk": k.to_string(), "code": {"coding": [{"system": "http://loinc.org", "code": "8867-4"}]}}});
+        let doc = json!({"resourceType": "Bundle", "entry": [ob(1), ob(2), ob(3)]});
+        let s = rt(&doc, &prof);
+        let ld = &s.table_data[0].layers[0];
+        assert_eq!(ld.common, json!({"resource": {"code": {"coding": {"$arr": [[0, {"$d": ["display"]}]]}}}}));
+        assert!(ld.patches.iter().all(|(_, p)| p.get("resource").and_then(|r| r.as_object()).is_some_and(|m| m.len() == 1 && m.contains_key("id"))));
+    }
+
+    #[test]
+    fn table_ordinals_do_not_depend_on_absent_tables() {
+        // L3: the second table's layer is numbered over all declared layers, so an absent first
+        // table does not shift it.
+        let mk = |id: &str, rt: &str| IndexedTableDef { id: id.into(), table: "none".into(), keys: vec!["k".into()], shared_fields: vec![], layers: vec![IndexedLayerDef {
+            id: format!("{id}l"), selector: Selector { resource_type: Some(rt.into()), ..Default::default() },
+            key_extract: KeyExtractDef { path: "kk".into() }, sparse: true, sites: 0, columns: vec![],
+            template: json!({"resourceType": rt, "kk": "{{key}}"}) }] };
+        let mut prof = profile(vec![]);
+        prof.indexed_tables = vec![mk("a", "Device"), mk("b", "Observation")];
+        let doc = json!({"resourceType": "Bundle", "entry": [{"resource": {"resourceType": "Patient"}}, {"resource": {"resourceType": "Observation", "kk": "k"}}]});
+        let s = rt(&doc, &prof);
+        assert_eq!(s.stripped_positions, vec![(1, 1, 1)]);
+    }
+
+    #[test]
+    fn bit_mask_rows_beyond_coded_bits_never_render() {
+        // L4: a table row with `bit` 40 neither sets a bit nor renders.
+        let mut t = tables();
+        t.insert("m".into(), [("a".to_string(), json!({"bit": 0, "code": "a"})), ("z".to_string(), json!({"bit": 40, "code": "z"}))].into_iter().collect());
+        let col = TableColDef { name: "mask".into(), kind: "bit_mask".into(), path: Some("valueCodeableConcept.coding".into()), table: Some("m".into()), bits: 8, scale: 1, ..Default::default() };
+        let layer = IndexedLayerDef {
+            id: "l".into(), selector: Selector { resource_type: Some("Observation".into()), ..Default::default() },
+            key_extract: KeyExtractDef { path: "kk".into() }, sparse: true, sites: 0, columns: vec![col],
+            template: json!({"resourceType": "Observation", "kk": "{{key}}", "valueCodeableConcept": {"coding": [{"$forEach": {"in": "mask_rows", "body": {"code": "{{item.code}}"}}}]}}),
+        };
+        let mut prof = profile(vec![]);
+        prof.indexed_tables = vec![IndexedTableDef { id: "t".into(), table: "none".into(), keys: vec!["k".into()], shared_fields: vec![], layers: vec![layer] }];
+        let doc = json!({"resourceType": "Bundle", "entry": [{"resource": {"resourceType": "Observation", "kk": "k", "valueCodeableConcept": {"coding": [{"code": "a"}, {"code": "z"}]}}}]});
+        let profs = vec![prof];
+        let s = view_strip(&doc, &profs, &t);
+        assert!(canon_eq(&view_reconstruct(&s, &profs, &t), &doc));
+        if let Some(ColData::BitMask(m)) = s.table_data.first().map(|td| &td.layers[0].cols[0].1) { assert_eq!(m, &vec![1]); }
+    }
 }
