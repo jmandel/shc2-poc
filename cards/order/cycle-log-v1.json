@@ -1,0 +1,98 @@
+{
+  "id": "cycle-log/v1",
+  "groups": [
+    [
+      "Patient"
+    ],
+    [
+      "Device"
+    ],
+    [
+      "Condition"
+    ],
+    [
+      "Procedure"
+    ],
+    [
+      "Observation",
+      "MedicationStatement"
+    ]
+  ],
+  "intervalRank": 1,
+  "codingRanks": {
+    "http://loinc.org|64700-8": 2,
+    "http://loinc.org|92656-8": 2,
+    "http://loinc.org|65930-0": 2,
+    "http://loinc.org|63889-0": 2,
+    "http://loinc.org|64701-6": 2,
+    "http://loinc.org|64702-4": 2,
+    "http://loinc.org|63888-2": 2,
+    "https://lab.smarthealth.cards/CodeSystem/cycle-log|menstrual-bleeding": 3,
+    "https://lab.smarthealth.cards/CodeSystem/cycle-log|menstrual-flow": 3,
+    "https://lab.smarthealth.cards/CodeSystem/cycle-log|menstrual-fluid-volume": 5,
+    "http://loinc.org|72514-3": 6,
+    "https://lab.smarthealth.cards/CodeSystem/cycle-log|symptom": 7,
+    "https://lab.smarthealth.cards/CodeSystem/cycle-log|basal-body-temperature": 8,
+    "https://lab.smarthealth.cards/CodeSystem/cycle-log|skin-temperature-deviation": 9,
+    "https://lab.smarthealth.cards/CodeSystem/cycle-log|nightly-skin-temperature": 10,
+    "https://lab.smarthealth.cards/CodeSystem/cycle-log|cervical-mucus": 11,
+    "https://lab.smarthealth.cards/CodeSystem/cycle-log|ovulation-test": 12,
+    "https://lab.smarthealth.cards/CodeSystem/cycle-log|pdg-test": 13,
+    "http://loinc.org|2106-3": 14,
+    "http://snomed.info/sct|364316005": 15,
+    "https://lab.smarthealth.cards/CodeSystem/cycle-log|mood-valence": 16,
+    "https://lab.smarthealth.cards/CodeSystem/cycle-log|energy-level": 17,
+    "http://loinc.org|93832-4": 18,
+    "https://lab.smarthealth.cards/CodeSystem/cycle-log|contraceptive-pill-taken": 19
+  },
+  "medicationRank": 20,
+  "otherRank": 21,
+  "bleedingRank": 3,
+  "symptomRank": 7,
+  "medications": [
+    "http://snomed.info/sct|38268001",
+    "http://snomed.info/sct|11847009",
+    "http://snomed.info/sct|90332006",
+    "http://snomed.info/sct|34364009",
+    "http://snomed.info/sct|109006003",
+    "http://snomed.info/sct|30729008",
+    "http://snomed.info/sct|6247001"
+  ],
+  "symptoms": [
+    "http://snomed.info/sct|431416001",
+    "http://snomed.info/sct|161891005",
+    "http://snomed.info/sct|25064002",
+    "http://snomed.info/sct|37796009",
+    "http://snomed.info/sct|271681002",
+    "http://snomed.info/sct|422587007",
+    "http://snomed.info/sct|55222007",
+    "http://snomed.info/sct|43548008",
+    "http://snomed.info/sct|84229001",
+    "http://snomed.info/sct|116289008",
+    "http://snomed.info/sct|366979004",
+    "http://snomed.info/sct|55929007",
+    "http://snomed.info/sct|73595000",
+    "http://snomed.info/sct|71315007",
+    "http://snomed.info/sct|11381005",
+    "http://snomed.info/sct|30473006",
+    "http://snomed.info/sct|279039007",
+    "http://snomed.info/sct|53430007",
+    "http://snomed.info/sct|18963009",
+    "http://snomed.info/sct|48694002",
+    "http://snomed.info/sct|62315008",
+    "http://snomed.info/sct|14760008",
+    "http://snomed.info/sct|404640003",
+    "http://snomed.info/sct|248132003",
+    "http://snomed.info/sct|289532003",
+    "http://snomed.info/sct|https://lab.smarthealth.cards/CodeSystem/cycle-log|hot-flash",
+    "http://snomed.info/sct|42984000",
+    "http://snomed.info/sct|193462001",
+    "http://snomed.info/sct|31908003",
+    "http://snomed.info/sct|80313002",
+    "http://snomed.info/sct|165232002",
+    "http://snomed.info/sct|225038006",
+    "http://snomed.info/sct|56317004",
+    "http://snomed.info/sct|58436003",
+    "http://snomed.info/sct|8357008"
+  ]
+}
