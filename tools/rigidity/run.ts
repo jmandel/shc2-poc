@@ -9,6 +9,10 @@
 // A run writes tools/rigidity/results/<label>/{rows.csv,summary.md,run.json,failures/}. Runs are
 // deterministic (seeded); rows.csv has fixed columns so two runs (before/after a codec or Pack
 // change) can be compared with `compare`.
+//
+// Related: `bun tools/rigidity/repros.ts` replays the minimal failure repros in repros/ through the
+// public API (FIXED / FAILS per repro); `bun tools/rigidity/reduce.ts <input.json> <pack> [mode]`
+// shrinks a failures/*.input.json to a minimal repro.
 
 import { execSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -217,6 +221,19 @@ export function compare(aLabel: string, a: Row[], bLabel: string, b: Row[]): str
   const failA = a.filter((r) => !["ok", "n/a", "skipped"].includes(r.status)).length;
   const failB = b.filter((r) => !["ok", "n/a", "skipped"].includes(r.status)).length;
   out.push(`Correctness failures: ${failA} -> ${failB}.`, "");
+  const failKeys = (rows: Row[]) => {
+    const m = new Map<string, number>();
+    for (const r of rows) if (!["ok", "n/a", "skipped"].includes(r.status)) {
+      const k = `${r.status} | ${r.perturbation} (${r.variant}) | ${r.pack} | ${r.mode}`;
+      m.set(k, (m.get(k) ?? 0) + 1);
+    }
+    return m;
+  };
+  const fa = failKeys(a), fb = failKeys(b);
+  const fixed = [...fa.keys()].filter((k) => !fb.has(k));
+  const added = [...fb.keys()].filter((k) => !fa.has(k));
+  if (fixed.length) out.push("Fixed (status | perturbation | pack | mode):", "", ...fixed.map((k) => `- ${k} (${fa.get(k)} samples)`), "");
+  if (added.length) out.push("New failures:", "", ...added.map((k) => `- ${k} (${fb.get(k)} samples)`), "");
   const baseSize = (rows: Row[], mode: string) => rows.filter((r) => r.variant === "base" && r.mode === mode && r.status === "ok").reduce((s, r) => s + (r.cardBytes ?? 0), 0);
   for (const mode of ["verbatim", "compact"]) {
     const sa = baseSize(a, mode), sb = baseSize(b, mode);

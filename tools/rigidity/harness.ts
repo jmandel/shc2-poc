@@ -49,7 +49,7 @@ export interface MeasureResult {
  * After any encode/decode error, swap fresh instances into the shared runtime so one bad card does
  * not turn every later measurement into a failure.
  */
-async function resetWasm(): Promise<void> {
+export async function resetWasm(): Promise<void> {
   const rt = await getLocalMerkleRuntime();
   rt.decoder = await MerkleWasmDecoder.create({ wasmBytes: rt.decodeWasmBytes });
   rt.encoder = await MerkleWasmEncoder.create({ wasmBytes: rt.encodeWasmBytes });
