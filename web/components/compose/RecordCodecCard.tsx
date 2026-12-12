@@ -169,7 +169,7 @@ export function RecordCodecCard() {
               </select>
               <p className="note">
                 Choose a copy only if this unsigned collection has incidental order and you know its
-                addressing convention. <a href="../cards/order/README.md">Cycle order v1</a>
+                addressing convention. <a href="../build/codec/cycle-order/">Cycle order v1</a>
               </p>
               {selected?.ordering && (
                 <div className="issuer-changes" id="ordering-receipt">

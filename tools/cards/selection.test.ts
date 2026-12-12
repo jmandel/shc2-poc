@@ -1,5 +1,8 @@
+import { publishShape } from "./publication.ts";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test, expect } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { compileShape } from "../../src/card-shape.ts";
 import { reviewSelection } from "./selection.ts";
 import { issuerPack } from "./release.ts";
@@ -67,4 +70,18 @@ test("issuer pins bind the decoder, Base and specialty digest", () => {
   expect(issuerPack("ips-full", "ips-eu").offlineRelease).toBeNull();
   expect(issuerPack("ips-full").offlineRelease).toBe(release);
   expect(issuerPack("fhir-generic").hash).toBeNull();
+});
+
+test("the cycle issuer release includes both profiles, the ranked recipe and the exact decimal fixture", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cycle-release-"));
+  try {
+    publishShape(cycle, dir);
+    const read = (path: string) => readFileSync(join(dir, path), "utf8");
+    for (const mode of ["open", "strict"])
+      expect(read("StructureDefinition-card-cycle-log-" + mode + ".json")).not.toContain("cycle-log/v1");
+    expect(JSON.parse(read("order/cycle-log-v1.json")).id).toBe(cycle.ordering);
+    expect(read("order/cycle-log-v1.fixture.json")).toBe(source);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

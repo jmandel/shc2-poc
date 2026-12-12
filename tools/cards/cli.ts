@@ -1,4 +1,5 @@
-import { publishProfiles as publish } from "./publication.ts";
+import { cycleOrderId } from "../../codecs/cycle-log/order.ts";
+import { publishProfiles, publishShape } from "./publication.ts";
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { compileShape, proposeClosure, type Shape } from "../../src/card-shape.ts";
@@ -31,7 +32,7 @@ async function main() {
     for (const f of readdirSync(dir)
       .filter((f) => f.endsWith(".json"))
       .sort())
-      publish(json(join(dir, f)), file);
+      publishProfiles(json(join(dir, f)), file);
     return;
   }
   if (cmd === "draft" && file && args.length) {
@@ -42,7 +43,7 @@ async function main() {
     console.log(JSON.stringify(shape, null, 2));
     return;
   }
-  if (cmd === "publish" && file && args.length === 1) return publish(json(file), args[0]!);
+  if (cmd === "publish" && file && args.length === 1) return publishShape(json(file), args[0]!);
   if ((cmd === "order" || cmd === "thin") && file && args.length >= 3) {
     const [input, output, ...ids] = args;
     const shape: Shape = json(file);
@@ -53,6 +54,7 @@ async function main() {
     const policy = { cardUse: shape.id, assess: compileShape(shape), mode: "open" as const };
     const preview = async () => {
       if (cmd === "order") {
+        if (shape.ordering !== cycleOrderId) throw Error("Shape does not declare the supported ordering recipe");
         const [confirmation, addresses] = ids;
         if (
           confirmation !== "incidental" ||

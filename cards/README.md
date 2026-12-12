@@ -2,6 +2,8 @@
 
 This is an experimental issuer workflow. The [nine lab shapes](.) are new, small R4 Bundle contracts over the existing synthetic examples. Each JSON file is the single editable source for a card type. Two derived FHIR StructureDefinitions describe the open and strict modes. Both use the ordinary FHIR codec. The [QR report](../docs/card-qr-results.md) shows the effect of the existing Packs and optional content selection.
 
+An optional issuer ordering convention can accompany a shape. [Cycle log order v1](order/README.md) includes the rule, addresses, tie handling, refusal conditions and test vector. Publishing that individual shape copies the convention beside its profiles. The decoder never uses these files.
+
 ## Try a card outside the catalog
 
 For the complete independent publication and offline reader demonstration, follow the [worked example](../tools/cards/example/README.md).
@@ -71,7 +73,7 @@ bun test src/card-shape.test.ts
 bun run cards:bench
 ```
 
-The first command emits 28 files in `web/generated/card-profiles/`. To validate those artifacts with an installed HL7 Validator, run the following with its path in `FHIR_VALIDATOR_JAR`.
+The first command emits 18 files in `web/generated/card-profiles/`. To validate those artifacts with an installed HL7 Validator, run the following with its path in `FHIR_VALIDATOR_JAR`.
 
 ```sh
 java -Xmx3g -jar "$FHIR_VALIDATOR_JAR" web/generated/card-profiles \

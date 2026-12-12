@@ -156,6 +156,14 @@ export function docList(): Doc[] {
       line: "Draft and test a minimal shape, publish open and strict profiles, and try an offline reader.",
     },
     {
+      src: "cards/order/README.md",
+      out: "build/codec/cycle-order/",
+      label: "Cycle log entry order",
+      group: "build",
+      standing: "Guide",
+      line: "Generate a new collection in day order or review an authorized, reversible change to an existing record.",
+    },
+    {
       src: "docs/making-a-codec.md",
       out: "build/codec/making-a-codec/",
       label: "Authoring a new Pack",
@@ -394,7 +402,7 @@ export function renderDocs(docs: Doc[]): Rendered[] {
       if (file) {
         const source = /^packs\/([a-z0-9_-]+\.json)$/.exec(file);
         if (source && file !== "packs/catalog.json") return `<a href="${rel(d.out, "packs/source/" + source[1])}"`;
-        if (/^cards\/[a-z0-9-]+\.json$/.test(file)) return `<a href="${rel(d.out, file)}"`;
+        if (/^cards\/(?:order\/)?[a-z0-9.-]+\.json$/.test(file)) return `<a href="${rel(d.out, file)}"`;
         const codecReadme = /^codecs\/([a-z0-9-]+)\/README\.md$/.exec(file);
         if (codecReadme) return `<a href="${rel(d.out, `codecs/${codecReadme[1]}/`)}"`;
         return `<a href="${REPO}/blob/main/${file}${fragSuffix}"`;

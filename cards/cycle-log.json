@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "canonical": "https://lab.smarthealth.cards",
   "type": "collection",
+  "ordering": "cycle-log/v1",
   "requires": {
     "One patient": "entry.resource.ofType(Patient).count() = 1",
     "Unique full URLs": "entry.fullUrl.isDistinct()",

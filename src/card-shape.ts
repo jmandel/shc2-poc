@@ -14,6 +14,8 @@ export interface Shape {
   canonical: string;
   version: string;
   type: string;
+  // Optional issuer convention. Excluded from both validation profiles.
+  ordering?: string;
   // Human-readable requirement -> boolean FHIRPath over Bundle.
   requires: Record<string, string>;
   // Optional additional restrictions applied during closure.

@@ -734,7 +734,10 @@ export function profilesHubPage(opts: { fshCodecs: DiscoveredFshProfileCodec[] }
                 {uses.map(({ id, preferred }) => (
                   <tr id={id} key={id}>
                     <th scope="row"><code>{id}</code></th>
-                    <td data-label="Source"><a href={`../cards/${id}.json`}>Shape JSON</a></td>
+                    <td data-label="Source">
+                      <a href={`../cards/${id}.json`}>Shape JSON</a>
+                      {id === "cycle-log" && <> · <a href="../build/codec/cycle-order/">Order v1</a></>}
+                    </td>
                     <td data-label="Profiles">
                       <a href={`../StructureDefinition/card-${id}-open.json`}>Open</a>{" · "}
                       <a href={`../StructureDefinition/card-${id}-strict.json`}>Strict</a>

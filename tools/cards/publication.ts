@@ -1,4 +1,5 @@
 // Files shared by the lab installer and independent publishers.
+import { cycleOrderId } from "../../codecs/cycle-log/order.ts";
 import { compilePacks } from "../build-packs.ts";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,6 +25,21 @@ export function publishProfiles(shape: Shape, dir: string) {
   compileShape(shape);
   mkdirSync(dir, { recursive: true });
   for (const sd of Object.values(profiles(shape))) write(dir, "StructureDefinition-" + sd.id, sd);
+}
+
+// Keep publish-all FHIR-only for validator -ig. A named issuer release
+// bundles the optional ordering instructions independently of the decoder.
+export function publishShape(shape: Shape, dir: string) {
+  if (shape.ordering && (shape.id !== "cycle-log" || shape.ordering !== cycleOrderId))
+    throw Error("Unsupported ordering recipe " + shape.ordering);
+  publishProfiles(shape, dir);
+  if (shape.ordering) {
+    const path = join(dir, "order");
+    mkdirSync(path, { recursive: true });
+    for (const name of ["cycle-log-v1.json", "cycle-log-v1.fixture.json", "README.md"]) {
+      writeFileSync(join(path, name), readFileSync(join(REPO_ROOT, "cards/order", name)));
+    }
+  }
 }
 
 export async function install(dir: string, uses: string[], release: PackCatalog, objects: string) {
@@ -69,7 +85,7 @@ export async function publish(shape: Shape, source: {id: string}, out: string) {
     const receipt = await install(out, [shape.id], release, join(store, "objects"));
     write(out, "shape", shape);
     write(out, "pack", source);
-    publishProfiles(shape, out);
+    publishShape(shape, out);
     return { ...receipt, hash };
   } finally {
     rmSync(work, { recursive: true, force: true });
