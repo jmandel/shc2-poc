@@ -298,7 +298,10 @@ pub fn structural_diff(actual: &Value, predicted: &Value) -> Value {
                 .filter(|(_, (av, pv))| !canon_eq(av, pv))
                 .map(|(i, (av, pv))| Value::Array(vec![Value::Number(i.into()), structural_diff(av, pv)]))
                 .collect();
-            let member_wise = aa.iter().zip(pa).all(|(av, pv)| canon_eq(av, pv) || (av.is_object() && pv.is_object()));
+            // Element-wise also when every differing pair is two objects whose diffs are small
+            // (a member added or dropped), not a reordering in disguise.
+            let member_wise = aa.iter().zip(pa).all(|(av, pv)| canon_eq(av, pv) || (av.is_object() && pv.is_object()))
+                && diffs.iter().map(|d| d.to_string().len()).sum::<usize>() * 2 < Value::Array(aa.clone()).to_string().len();
             if diffs.len() * 2 <= aa.len() || member_wise { return serde_json::json!({"$arr": diffs}); }
         }
     }
