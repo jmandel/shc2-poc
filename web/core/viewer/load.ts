@@ -8,9 +8,10 @@
  *  - Isolated Web Worker execution (`runCodecInWorker`) for all browser codec runs
  *  - Pre-decode authentication verification (`auth-check.ts`) and embedded SHL resolution (`shl-resolve.ts`)
  *
- * Stateless: all loaded metadata (`bundle`, `shlink`, `text`, `card`, `envelope`, `auth`,
- * `innerRawBody`) is returned cleanly on `LoadedRecord` with zero mutable module globals.
+ * The optional offline reader is scoped to this tab. Authentication
+ * remains in the normal envelope pipeline before either decode route.
  */
+import { prepareOfflineReader, selectPacks } from "../../../src/pack-catalog.ts";
 import { SAMPLES } from "./data.ts";
 import { CODEC_PINS, CODECS } from "./data.ts";
 import { CARDS } from "./data.ts";
@@ -29,10 +30,8 @@ import {
 } from "./data.ts";
 import { cardBytesFromText, digitsToBytes, SCHEME } from "../../../src/transport.ts";
 import {
-  CHECK_BYTES,
   isMerkleCard,
   MERKLE_CODEC_ID,
-  packInnerBody,
   type Card,
   type ParsedEnvelope,
 } from "../../../src/card.ts";
@@ -59,7 +58,7 @@ import {
   canUseMerkleWorker,
   decodeMerkleCardInWorker,
   getMerkleWorkerClient,
-  type MerkleWorkerClient,
+  MerkleWorkerClient,
   type MerkleWorkerProgress,
 } from "../../../src/merkle-worker.ts";
 import { runCodecInWorker } from "../../../src/worker-host.ts";
@@ -121,18 +120,6 @@ import {
   type ResolvedLinkedFile,
   type ResolvedShlinkResult,
 } from "./shl-resolve.ts";
-import {
-  formatRetiredLegacyCodecError,
-  LEGACY_DEMO_CARD_MAP,
-  lookupLegacyDemoCard,
-  lookupRetiredLegacyCodec,
-  resolveEquivalentMerkleCard,
-  RETIRED_LEGACY_CODECS,
-  type LegacyDemoCardEntry,
-  type LegacyDemoTargetKind,
-  type RetiredLegacyCodecInfo,
-} from "./legacy-demo-shim.ts";
-import type { LegacyUpgradeInfo } from "./types.ts";
 
 export {
   GENERIC_CARDS,
@@ -192,12 +179,6 @@ export {
   type ResolvedShlinkResult,
   type ResolveAndVerifyShlinkOptions,
   type MerkleDecodeTelemetry,
-  LEGACY_DEMO_CARD_MAP,
-  RETIRED_LEGACY_CODECS,
-  type LegacyDemoCardEntry,
-  type LegacyDemoTargetKind,
-  type LegacyUpgradeInfo,
-  type RetiredLegacyCodecInfo,
 };
 
 /** Metadata describing a decoded SHC2 card. */
@@ -224,7 +205,6 @@ export interface LoadedRecord {
   envelope: ParsedEnvelope | null;
   auth: AuthStatus;
   innerRawBody: Uint8Array | null;
-  legacyUpgrade?: LegacyUpgradeInfo;
 }
 
 export type LoadStage =
@@ -250,7 +230,7 @@ export interface LoadProgress {
   fromCache?: boolean;
   /** True when loading via the unified Merkle v1 Worker + MKV1 packs pipeline. */
   isMerkle?: boolean;
-  /** Compact live sub-label shown alongside the active checklist step (e.g. "11/14 packs"). */
+  /** Compact live sub-label shown alongside the active checklist step (e.g. "3/4 packs"). */
   stepSub?: string;
 }
 
@@ -373,6 +353,48 @@ export function getViewerMerkleFetcher(fetchFn?: typeof fetch): MerkleObjectFetc
 
 export function resetViewerMerkleFetcher(): void {
   sharedMerkleFetcher = null;
+  removeReader();
+}
+
+let installGeneration = 0;
+let installed: {
+  worker?: MerkleWorkerClient;
+  status: { uses: string[]; packs: string[]; bytes: number; objects: number };
+  decode: Awaited<ReturnType<typeof prepareOfflineReader>>["decode"];
+} | null = null;
+
+export function currentReader() {
+  return installed?.status ?? null;
+}
+
+export function removeReader() {
+  installGeneration++;
+  installed?.worker?.dispose();
+  installed = null;
+}
+
+export async function installReader(uses: string[]) {
+  const generation = ++installGeneration;
+  const selection = selectPacks(uses);
+  const response = await fetch(resolveMerkleDecoderUrl());
+  if (!response.ok) throw Error("Cannot load decoder · HTTP " + response.status);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const worker = canUseMerkleWorker() ? new MerkleWorkerClient() : undefined;
+  const reader = await prepareOfflineReader(uses, bytes, getViewerMerkleFetcher(), undefined, worker)
+    .catch((err) => { worker?.dispose(); throw err; });
+  if (generation !== installGeneration) {
+    worker?.dispose();
+    throw Error("Reader installation superseded");
+  }
+  const status = {
+    uses: [...uses],
+    packs: selection.packs.map((p) => p.name),
+    bytes: reader.bytes + reader.wasmBytes.length,
+    objects: reader.objects.size,
+  };
+  installed?.worker?.dispose();
+  installed = { worker, status, decode: reader.decode };
+  return status;
 }
 
 /** Preloads the single fixed `shc2-merkle-decode.wasm` once inside the persistent Worker (zero main-thread WASM compile). */
@@ -396,16 +418,6 @@ export async function preloadMerkleDecoder(
       : { localPath: "web/generated/wasm/shc2-merkle-decode.wasm" }),
     ...opts,
   });
-}
-
-function buildMerkleAliasMap(): Map<number, string> {
-  const map = new Map<number, string>();
-  for (const m of MERKLE_CONFIG.manifests) {
-    if (m.alias !== null && m.sha256) {
-      map.set(m.alias, m.sha256);
-    }
-  }
-  return map;
 }
 
 /* ---------- Unified On-Demand Codec WASM Loader (WasmModuleCache) ---------- */
@@ -611,23 +623,12 @@ export async function decodeInnerCard(
     }
     const shortHash = header.manifestHash
       ? `${header.manifestHash.slice(0, 12)}…`
-      : header.manifestAlias !== null
-        ? `alias ${header.manifestAlias}`
-        : header.manifestPrefix16
-          ? `${header.manifestPrefix16.slice(0, 12)}…`
-          : "Base Pack";
+      : "Base Pack";
 
     const fetcher = getViewerMerkleFetcher(opts.hasCustomFetch ? opts.fetchFn : undefined);
     fetcher.resetTelemetry();
 
-    const aliasMap = buildMerkleAliasMap();
-    const knownManifestHashes = MERKLE_CONFIG.manifests.map((m) => m.sha256);
-    const matchedManifest = MERKLE_CONFIG.manifests.find(
-      (m) =>
-        (header.manifestHash && m.sha256 === header.manifestHash) ||
-        (header.manifestAlias !== null && m.alias === header.manifestAlias) ||
-        (header.manifestPrefix16 && m.sha256.startsWith(header.manifestPrefix16)),
-    );
+    const matchedManifest = MERKLE_CONFIG.manifests.find((m) => m.sha256 === header.manifestHash);
     const displayCodecName = matchedManifest?.domain ?? "fhir";
 
     let maxPercent = hasAuth ? 10 : 5;
@@ -759,10 +760,8 @@ export async function decodeInnerCard(
       : undefined;
 
     try {
-      const res = await decodeMerkleCardInWorker(card.input, fetcher, {
+      const res = installed ? await installed.decode(card.input) : await decodeMerkleCardInWorker(card.input, fetcher, {
         useWorker: opts.useWorker,
-        aliasMap,
-        knownManifestHashes,
         a0BaselineHash: MERKLE_CONFIG.a0BaselineHash || undefined,
         decoderOpts: isBrowserHttp()
           ? {
@@ -802,10 +801,7 @@ export async function decodeInnerCard(
         milliseconds: res.milliseconds,
       };
 
-      const aliasHash =
-        res.header.manifestAlias !== null ? (aliasMap.get(res.header.manifestAlias) ?? null) : null;
-      const resolvedManifestHash: string | null =
-        res.header.manifestHash ?? aliasHash ?? (MERKLE_CONFIG.a0BaselineHash || null);
+      const resolvedManifestHash = res.header.manifestHash ?? (MERKLE_CONFIG.a0BaselineHash || null);
 
       return {
         run,
@@ -860,35 +856,6 @@ export async function decodeInnerCard(
     } catch (e) {
       const isRefusal = e instanceof CodecError && (e.status === "HOST" || e.status === "LIMIT");
       throw new CardError(codecFailure(fallbackName, e), undefined, isRefusal);
-    }
-  }
-
-  // Exact compatibility shim for published legacy v0 demo QRs + clear diagnostics for retired v0 WASM codecs.
-  if (!canDecodeWithoutWasm(card.codec)) {
-    const legacyMatch = lookupLegacyDemoCard(card);
-    if (legacyMatch) {
-      const equivalent = resolveEquivalentMerkleCard(legacyMatch);
-      if (equivalent) {
-        const scannedInnerBytes =
-          ("rawBody" in card && card.rawBody instanceof Uint8Array
-            ? card.rawBody.length
-            : packInnerBody(card).length) + CHECK_BYTES;
-        const merkleDecoded = await decodeInnerCard(equivalent.card, opts);
-        return {
-          ...merkleDecoded,
-          legacyUpgrade: {
-            legacyCodec: legacyMatch.legacyCodec,
-            legacyBytes: scannedInnerBytes,
-            merkleBytes: equivalent.merkleBytes,
-            domain: legacyMatch.domain,
-            sampleName: legacyMatch.sampleName,
-          },
-        };
-      }
-    }
-    const retired = lookupRetiredLegacyCodec(card.codec);
-    if (retired) {
-      throw new CardError(formatRetiredLegacyCodecError(card.codec, retired), undefined, true);
     }
   }
 
@@ -1143,7 +1110,7 @@ export async function loadFromBytes(
     throw new CardError((e as Error).message, authStatus);
   }
 
-  const { run, codecId, codecName, codecSha256, merkle, legacyUpgrade } = decoded;
+  const { run, codecId, codecName, codecSha256, merkle } = decoded;
   const cardInfo: CardInfo = {
     bytes,
     cardBytes: bytes.length,
@@ -1166,7 +1133,6 @@ export async function loadFromBytes(
     envelope,
     auth: authStatus,
     innerRawBody: envelope.inner.rawBody,
-    ...(legacyUpgrade ? { legacyUpgrade } : {}),
   };
 }
 

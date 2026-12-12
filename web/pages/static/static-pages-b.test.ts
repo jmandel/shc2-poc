@@ -130,16 +130,10 @@ function makeFixturePublished(): {
       hasShlink: false,
       entries: 43,
       origJsonBytes: 24_500,
-      preparedJsonBytes: 21_000,
       deflateOrigBytes: 2_900,
       deflateQrL: null,
-      zstdDefaultCardBytes: 1_120,
-      zstdDefaultPayloadBytes: 1_117,
-      zstdPreserveCardBytes: 1_450,
-      zstdPreservePayloadBytes: 1_447,
-      savedBytes: 330,
-      rewrittenRefs: 42,
-      strippedIds: 43,
+      cardBytes: 1_120,
+      payloadBytes: 1_117,
       qrL: 25,
       qrM: 29,
       digits: bytesToDigits(sampleCardRaw),
@@ -221,6 +215,9 @@ describe("Stage M4-B static React 19 SSR pages", () => {
     expect(hubHtml).toContain("../codecs/ips-full/profiles/");
     expect(hubHtml).toContain("../codecs/cycle-log/profiles/");
     expect(hubHtml).toContain("../StructureDefinition/shc2-ips-bundle.json");
+    expect(hubHtml).toContain("../cards/bp-smbp.json");
+    expect(hubHtml).toContain("../StructureDefinition/card-bp-smbp-open.json");
+    expect(hubHtml).toContain("../StructureDefinition/card-bp-smbp-strict.json");
     assertCleanHtml(hubHtml, "profilesHubPage");
   });
 
@@ -249,7 +246,7 @@ describe("Stage M4-B static React 19 SSR pages", () => {
     expect(dirHtml).toContain('id="authoring"');
     expect(dirHtml).toContain('id="ext-cycle-log"');
     expect(dirHtml).toContain('id="ext-ips-full"');
-    // Verify 3 clinical category subsections and canonical clinical sort order (ips-full before cycle-log before oncology-mcode)
+    // Verify 3 clinical category subsections and canonical clinical sort order (ips-full before cycle-log before eye-exam)
     for (const g of CLINICAL_CODEC_GROUPS) {
       expect(dirHtml).toContain(`id="group-${g.id}"`);
     }
@@ -257,7 +254,7 @@ describe("Stage M4-B static React 19 SSR pages", () => {
     expect(dirHtml).not.toContain("13 clinical specialties");
     expect(dirHtml.indexOf('id="ext-ips-full"')).toBeLessThan(dirHtml.indexOf('id="ext-cycle-log"'));
     expect(dirHtml.indexOf('id="ext-cycle-log"')).toBeLessThan(
-      dirHtml.indexOf('id="ext-oncology-mcode"'),
+      dirHtml.indexOf('id="ext-eye-exam"'),
     );
     assertCleanHtml(dirHtml, "codecsDirectoryPage");
   });
@@ -450,6 +447,8 @@ describe("Stage M4-B static React 19 SSR pages", () => {
           exp: 2_000_000_000,
           label: "Full IPS",
           remoteInnerB64: "",
+          targetEntries: 100,
+          targetFhirBytes: 12345,
           remoteCodecName: "ips-full",
         },
       ],
@@ -485,7 +484,7 @@ describe("Stage M4-B static React 19 SSR pages", () => {
       codeSystemConceptCount: 42,
       profileCount: 15,
       valueSetCount: 4,
-      profileSuiteCount: 14,
+      profileSuiteCount: 9,
       fontFiles: 12,
       fontBytes: 240_000,
     });

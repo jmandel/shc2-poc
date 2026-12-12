@@ -1,6 +1,6 @@
 // Typed TypeScript host wrapper for the unified Merkle v1 WASMs:
 //   - `shc2-merkle-decode.wasm` (decoder-only: inspect header/manifest, put/has object, decode)
-//   - `shc2-merkle-encode.wasm` (encode+decode superset: adds encode + prepare)
+//   - `shc2-merkle-encode.wasm` (encode+decode superset: adds encode)
 //
 // Zero arbitrary-WASM-per-card execution: instantiates the single fixed Merkle engine ONCE
 // (lazy singleton) and reuses it across all cards and domains.
@@ -16,14 +16,6 @@ import {
   type MerkleManifest,
 } from "./merkle-store.ts";
 import {
-  prepareBundle,
-  resolvePreparePolicy,
-  type MerklePrepareCapable,
-  type PreparePolicy,
-  type ResolvedPreparePolicy,
-  type ThinningReport,
-} from "./prepare.ts";
-import {
   fetchWasmBytes,
   MERKLE_DECODE_WASM_DEFAULT_URL,
   MERKLE_DECODE_WASM_LOCAL_PATH,
@@ -35,15 +27,8 @@ import type { EmbeddedLink } from "./host.ts";
 
 export const SH2_CARD_MAGIC = new Uint8Array([0x53, 0x48, 0x32]); // "SH2"
 
-export type MerkleHashMode = 0 | 1 | 2 | 3;
-export type MerkleHashModeName = "none0" | "alias1" | "prefix16" | "full32";
-
-export interface MerkleCardHeaderFlags {
-  useView: boolean;
-  useTable: boolean;
-  usePrior: boolean;
-  useVocabZipf: boolean;
-}
+export type MerkleHashMode = 0 | 3;
+export type MerkleHashModeName = "none0" | "full32";
 
 export interface MerkleCardHeader {
   magic: "SH2";
@@ -52,10 +37,7 @@ export interface MerkleCardHeader {
   hashMode: MerkleHashMode;
   hashModeName: MerkleHashModeName;
   payloadCodec: number;
-  flags: MerkleCardHeaderFlags;
   manifestHash: string | null;
-  manifestPrefix16: string | null;
-  manifestAlias: number | null;
   headerBytes: number;
   arithLen: number;
   textLen: number;
@@ -65,15 +47,6 @@ export interface MerkleCardHeader {
 export interface MerkleEncodeOptions {
   /** 64-char hex manifest SHA-256, or `null` / omitted for A0 baseline mode. */
   manifestHash?: string | null;
-  /** Wire hash mode (default: 3 = full32 when manifestHash given, 0 = none0 when omitted). */
-  hashMode?: MerkleHashMode;
-  /** Override ablation flags (default: all true when manifestHash given, all false for A0). */
-  useView?: boolean;
-  useTable?: boolean;
-  usePrior?: boolean;
-  useVocabZipf?: boolean;
-  /** Raw `frame_flags` bitmask override (0 = auto). */
-  flags?: number;
 }
 
 export interface MerkleWasmLoadOptions {
@@ -100,10 +73,6 @@ export interface DecodeMerkleCardOptions {
   decoderOpts?: MerkleWasmLoadOptions;
   /** Optional issuer domain/URL for `<iss>/.well-known/shc2-packs/<sha256>.bin`. */
   issuer?: string;
-  /** Optional mapping from 1-byte registered manifest alias (1..255) -> 64-char hex SHA-256. */
-  aliasMap?: ReadonlyMap<number, string> | Readonly<Record<number, string>>;
-  /** Optional list of known manifest SHA-256 hashes used to resolve 16-byte prefixes (`hashMode=2`). */
-  knownManifestHashes?: readonly string[];
   /** Optional A0 baseline manifest hash for `hashMode=0` cards. */
   a0BaselineHash?: string;
   /** Optional streaming pack fetch progress callback. */
@@ -123,29 +92,38 @@ export interface DecodedMerkleCardResult {
   milliseconds: number;
 }
 
-export interface EncodeMerkleCardOptions extends MerkleEncodeOptions {
+export interface EncodeMerkleCardOptions {
   /** Reuse a specific encoder instance instead of the default lazy singleton. */
   encoder?: MerkleWasmEncoder;
   /** Load options if initializing the default singleton encoder. */
   encoderOpts?: MerkleWasmLoadOptions;
   /** Optional issuer domain/URL when fetching manifest packs. */
   issuer?: string;
-  /** Optional 1-byte alias (1..255) to register before encoding with `hashMode: 1`. */
-  alias?: number;
   /** Optional A0 baseline manifest hash to preload when encoding with `manifestHash: null`. */
   a0BaselineHash?: string;
-  /** Optional issuer-side preparation/thinning policy applied before encoding. */
-  prepare?: PreparePolicy;
   /** Optional streaming pack fetch progress callback. */
   onProgress?: MerkleFetchProgressCallback;
 }
 
+/** Byte counts are exact. Bit counts are estimates within the arithmetic stream. */
+export interface MerkleBreakdown {
+  headerBytes: number;
+  arithBytes: number;
+  textBytes: number;
+  rawBytes: number;
+  totalBytes: number;
+  predictionHits: number;
+  predictionMisses: number;
+  predictionBits: number;
+  escapeBits: number;
+}
+
 export interface EncodedMerkleCardResult {
+  breakdown?: MerkleBreakdown;
   bytes: Uint8Array;
   header: MerkleCardHeader;
   manifest: MerkleManifest | null;
   telemetry: MerkleFetchTelemetry;
-  thinningReport?: ThinningReport;
   milliseconds: number;
 }
 
@@ -181,23 +159,16 @@ interface RawMerkleWasmExports {
   shc2_result_len: () => number;
   shc2_put_object: (ptr: number, len: number) => number;
   shc2_has_object: (hashPtr: number, hashLen: number) => number;
-  shc2_register_alias: (alias: number, hashPtr: number, hashLen: number) => number;
   shc2_set_a0_baseline: (hashPtr: number, hashLen: number) => number;
   shc2_inspect_header: (cardPtr: number, cardLen: number) => number;
   shc2_inspect_manifest?: (ptr: number, len: number) => number;
   shc2_decode: (cardPtr: number, cardLen: number) => number;
+  shc2_last_breakdown?: () => number;
   shc2_encode?: (
     jsonPtr: number,
     jsonLen: number,
     manifestPtr: number,
     manifestLen: number,
-    flags: number,
-  ) => number;
-  shc2_prepare?: (
-    jsonPtr: number,
-    jsonLen: number,
-    policyPtr: number,
-    policyLen: number,
   ) => number;
 }
 
@@ -224,22 +195,12 @@ export function parseMerkleCardHeader(cardBytes: Uint8Array): MerkleCardHeader {
     throw new Error("Invalid SH2 Merkle card: missing 'SH2' magic or truncated card");
   }
   const frameFlags = cardBytes[3]!;
-  const hashMode = (frameFlags & 0x03) as MerkleHashMode;
-  const payloadCodec = (frameFlags >> 2) & 0x03;
-  if (payloadCodec > 1) {
-    throw new Error(`Unsupported SH2 payload_codec: ${payloadCodec}`);
-  }
-  const flags: MerkleCardHeaderFlags = {
-    useView: (frameFlags & 0x10) !== 0,
-    useTable: (frameFlags & 0x20) !== 0,
-    usePrior: (frameFlags & 0x40) !== 0,
-    useVocabZipf: (frameFlags & 0x80) !== 0,
-  };
+  if (frameFlags !== 0x04 && frameFlags !== 0xf7) throw new Error("Unsupported SH2 header");
+  const hashMode = frameFlags === 0x04 ? 0 : 3;
+  const payloadCodec = 1;
 
   let hashModeName: MerkleHashModeName;
   let manifestHash: string | null = null;
-  let manifestPrefix16: string | null = null;
-  let manifestAlias: number | null = null;
   let pos = 4;
 
   if (hashMode === 0) {
@@ -248,15 +209,6 @@ export function parseMerkleCardHeader(cardBytes: Uint8Array): MerkleCardHeader {
       throw new Error("Invalid or truncated SH2 none0 header");
     }
     pos += 1;
-  } else if (hashMode === 1) {
-    hashModeName = "alias1";
-    if (cardBytes.length < pos + 1) throw new Error("Truncated SH2 alias1 header");
-    manifestAlias = cardBytes[pos++]!;
-  } else if (hashMode === 2) {
-    hashModeName = "prefix16";
-    if (cardBytes.length < pos + 16) throw new Error("Truncated SH2 prefix16 header");
-    manifestPrefix16 = hex(cardBytes.subarray(pos, pos + 16));
-    pos += 16;
   } else {
     hashModeName = "full32";
     if (cardBytes.length < pos + 32) throw new Error("Truncated SH2 full32 header");
@@ -277,40 +229,12 @@ export function parseMerkleCardHeader(cardBytes: Uint8Array): MerkleCardHeader {
     hashMode,
     hashModeName,
     payloadCodec,
-    flags,
     manifestHash,
-    manifestPrefix16,
-    manifestAlias,
     headerBytes,
     arithLen,
     textLen: 0,
     rawLen: 0,
   };
-}
-
-function encodeFrameFlags(opts: MerkleEncodeOptions, hasManifest: boolean): number {
-  if (opts.flags !== undefined) return opts.flags & 0xff;
-  if (
-    opts.hashMode === undefined &&
-    opts.useView === undefined &&
-    opts.useTable === undefined &&
-    opts.usePrior === undefined &&
-    opts.useVocabZipf === undefined
-  ) {
-    return 0; // auto (A4+Full32 when manifest present, A0 when absent)
-  }
-  const hashMode = opts.hashMode ?? (hasManifest ? 3 : 0);
-  const useView = opts.useView ?? hasManifest;
-  const useTable = opts.useTable ?? hasManifest;
-  const usePrior = opts.usePrior ?? hasManifest;
-  const useVocabZipf = opts.useVocabZipf ?? hasManifest;
-  return (
-    (hashMode & 0x03) |
-    (useView ? 0x10 : 0) |
-    (useTable ? 0x20 : 0) |
-    (usePrior ? 0x40 : 0) |
-    (useVocabZipf ? 0x80 : 0)
-  );
 }
 
 async function instantiatePureWasm(
@@ -359,7 +283,6 @@ function validateBaseExports(exports: WebAssembly.Exports, label: string): RawMe
     "shc2_result_len",
     "shc2_put_object",
     "shc2_has_object",
-    "shc2_register_alias",
     "shc2_set_a0_baseline",
     "shc2_inspect_header",
     "shc2_decode",
@@ -382,7 +305,6 @@ export class MerkleWasmDecoder {
   private readonly label: string;
   /** Everything loaded into the instance, replayed into a fresh instance after a trap. */
   private readonly journalObjects = new Map<string, Uint8Array>();
-  private readonly journalAliases = new Map<number, string>();
   private journalBaseline: string | null = null;
   /** Number of times a trapped instance was replaced (for tests and telemetry). */
   restarts = 0;
@@ -395,7 +317,7 @@ export class MerkleWasmDecoder {
 
   /**
    * Runs one call into the instance. A WASM trap leaves an instance unusable, so on a trap the
-   * instance is replaced by a fresh one with every loaded object, alias and baseline replayed,
+   * instance is replaced by a fresh one with every loaded object and baseline replayed,
    * and the call fails with `MerkleWasmError` (code -5); later calls work normally.
    */
   protected guard<T>(fn: () => T): T {
@@ -414,10 +336,6 @@ export class MerkleWasmDecoder {
     this.restarts++;
     for (const bytes of this.journalObjects.values()) {
       this.withBytes(bytes, (ptr, len) => this.raw.shc2_put_object(ptr, len));
-    }
-    for (const [alias, hash] of this.journalAliases) {
-      const hb = utf8Enc.encode(hash);
-      this.withBytes(hb, (ptr, len) => this.raw.shc2_register_alias(alias, ptr, len));
     }
     if (this.journalBaseline) {
       const hb = utf8Enc.encode(this.journalBaseline);
@@ -439,7 +357,7 @@ export class MerkleWasmDecoder {
     return this.raw.memory.buffer.byteLength;
   }
 
-  /** Whether this WASM instance also includes encode & prepare exports. */
+  /** Whether this WASM instance also includes encode exports. */
   get hasEncode(): boolean {
     return typeof this.raw.shc2_encode === "function";
   }
@@ -540,17 +458,6 @@ export class MerkleWasmDecoder {
     return false;
   }
 
-  /** Registers a 1-byte manifest alias (`1..=255`) -> 64-char hex SHA-256 in the in-WASM store. */
-  registerAlias(alias: number, hashHex: string): void {
-    if (!Number.isInteger(alias) || alias < 1 || alias > 255) {
-      throw new Error(`Manifest alias must be an integer in 1..255, got ${alias}`);
-    }
-    const norm = normalizeSha256Hex(hashHex);
-    const hashBytes = utf8Enc.encode(norm);
-    const rc = this.guard(() => this.withBytes(hashBytes, (ptr, len) => this.raw.shc2_register_alias(alias, ptr, len)));
-    this.throwIfError(rc);
-    this.journalAliases.set(alias, norm);
-  }
 
   /** Sets the A0 baseline manifest hash used when decoding `hashMode = 0` cards. */
   setA0Baseline(hashHex: string): void {
@@ -606,14 +513,11 @@ export class MerkleWasmDecoder {
 /**
  * Typed host wrapper over `shc2-merkle-encode.wasm` (superset of `MerkleWasmDecoder`).
  */
-export class MerkleWasmEncoder extends MerkleWasmDecoder implements MerklePrepareCapable {
+export class MerkleWasmEncoder extends MerkleWasmDecoder {
   constructor(instance: WebAssembly.Instance, module: WebAssembly.Module) {
     super(instance, module, "shc2-merkle-encode.wasm");
     if (typeof this.raw.shc2_encode !== "function") {
       throw new Error("shc2-merkle-encode.wasm missing required WASM export 'shc2_encode'");
-    }
-    if (typeof this.raw.shc2_prepare !== "function") {
-      throw new Error("shc2-merkle-encode.wasm missing required WASM export 'shc2_prepare'");
     }
   }
 
@@ -633,7 +537,7 @@ export class MerkleWasmEncoder extends MerkleWasmDecoder implements MerklePrepar
   encodeCard(
     docOrJson: unknown,
     opts: MerkleEncodeOptions = {},
-  ): { bytes: Uint8Array; milliseconds: number } {
+  ): { bytes: Uint8Array; milliseconds: number; breakdown?: MerkleBreakdown } {
     const jsonText = typeof docOrJson === "string" ? docOrJson : JSON.stringify(docOrJson);
     const jsonBytes = utf8Enc.encode(jsonText);
     const manifestNorm =
@@ -641,38 +545,22 @@ export class MerkleWasmEncoder extends MerkleWasmDecoder implements MerklePrepar
         ? normalizeSha256Hex(opts.manifestHash, "manifestHash")
         : "";
     const manifestBytes = manifestNorm ? utf8Enc.encode(manifestNorm) : new Uint8Array(0);
-    const flags = encodeFrameFlags(opts, manifestNorm.length > 0);
 
     const t0 = performance.now();
     const rc = this.guard(() =>
       this.withBytes(jsonBytes, (jPtr, jLen) =>
-        this.withBytes(manifestBytes, (mPtr, mLen) => this.raw.shc2_encode!(jPtr, jLen, mPtr, mLen, flags)),
+        this.withBytes(manifestBytes, (mPtr, mLen) => this.raw.shc2_encode!(jPtr, jLen, mPtr, mLen)),
       ),
     );
     this.throwIfError(rc);
     const bytes = this.readResultBytes(rc);
-    return { bytes, milliseconds: performance.now() - t0 };
+    const milliseconds = performance.now() - t0;
+    if (!this.raw.shc2_last_breakdown) return { bytes, milliseconds };
+    const len = this.raw.shc2_last_breakdown();
+    this.throwIfError(len);
+    return { bytes, milliseconds, breakdown: JSON.parse(this.readResultString(len)) };
   }
 
-  /** Runs Rust `shc2_prepare` on a FHIR Bundle or `{ bundle, shlink? }` envelope. */
-  prepareBundle(
-    docOrJson: unknown,
-    policy?: PreparePolicy | ResolvedPreparePolicy,
-  ): { doc: any; text: string; milliseconds: number } {
-    const jsonText = typeof docOrJson === "string" ? docOrJson : JSON.stringify(docOrJson);
-    const jsonBytes = utf8Enc.encode(jsonText);
-    const policyBytes = policy ? utf8Enc.encode(JSON.stringify(resolvePreparePolicy(policy))) : new Uint8Array(0);
-
-    const t0 = performance.now();
-    const rc = this.guard(() =>
-      this.withBytes(jsonBytes, (jPtr, jLen) =>
-        this.withBytes(policyBytes, (pPtr, pLen) => this.raw.shc2_prepare!(jPtr, jLen, pPtr, pLen)),
-      ),
-    );
-    this.throwIfError(rc);
-    const text = this.readResultString(rc);
-    return { doc: JSON.parse(text), text, milliseconds: performance.now() - t0 };
-  }
 }
 
 /* ---------- Lazy Singletons (Zero Per-Card WASM Instantiation) ---------- */
@@ -723,14 +611,6 @@ export function resetMerkleWasmSingletons(): void {
 
 /* ---------- High-Level End-to-End Card Decode & Encode Orchestration ---------- */
 
-function lookupAlias(
-  alias: number,
-  aliasMap?: ReadonlyMap<number, string> | Readonly<Record<number, string>>,
-): string | undefined {
-  if (!aliasMap) return undefined;
-  if (aliasMap instanceof Map) return aliasMap.get(alias);
-  return (aliasMap as Record<number, string>)[alias];
-}
 
 function splitDecodedCardDoc(doc: any): { bundle?: any; shlink?: EmbeddedLink } {
   if (doc && typeof doc === "object" && !Array.isArray(doc)) {
@@ -747,7 +627,7 @@ function splitDecodedCardDoc(doc: any): { bundle?: any; shlink?: EmbeddedLink } 
 
 /**
  * End-to-end Merkle v1 card decode:
- *  1. Inspects `SH2` header (`inspectHeader`) to identify manifest hash/alias/prefix.
+ *  1. Inspects `SH2` header (`inspectHeader`) to identify manifest hash.
  *  2. Resolves manifest + all missing child `MKV1` objects in parallel via `MerkleObjectFetcher`
  *     (verifying every SHA-256 via WebCrypto).
  *  3. Loads missing objects into the single `shc2-merkle-decode.wasm` instance.
@@ -764,24 +644,6 @@ export async function decodeMerkleCard(
   let targetManifestHash: string | null = null;
   if (header.hashMode === 3) {
     targetManifestHash = header.manifestHash;
-  } else if (header.hashMode === 1 && header.manifestAlias !== null) {
-    const mapped = lookupAlias(header.manifestAlias, opts.aliasMap);
-    if (!mapped) {
-      throw new Error(
-        `SH2 card references unregistered manifest alias ${header.manifestAlias}; supply aliasMap`,
-      );
-    }
-    targetManifestHash = normalizeSha256Hex(mapped, "alias manifest hash");
-    decoder.registerAlias(header.manifestAlias, targetManifestHash);
-  } else if (header.hashMode === 2 && header.manifestPrefix16 !== null) {
-    const prefix = header.manifestPrefix16.toLowerCase();
-    const match = opts.knownManifestHashes?.find((h) => h.toLowerCase().startsWith(prefix));
-    if (!match) {
-      throw new Error(
-        `SH2 card references manifest prefix ${prefix}, which was not found in knownManifestHashes`,
-      );
-    }
-    targetManifestHash = normalizeSha256Hex(match, "prefix16 manifest hash");
   } else if (header.hashMode === 0 && opts.a0BaselineHash) {
     targetManifestHash = normalizeSha256Hex(opts.a0BaselineHash, "a0BaselineHash");
     decoder.setA0Baseline(targetManifestHash);
@@ -813,14 +675,6 @@ export async function decodeMerkleCard(
   };
 }
 
-/**
- * End-to-end Merkle v1 card encode:
- *  1. Optionally runs `prepareBundle(doc, opts.prepare, { wasmEncoder })` to produce a prepared
- *     bundle + transparent `ThinningReport`.
- *  2. Resolves `manifestHash` + all child `MKV1` objects via `MerkleObjectFetcher` and loads them
- *     into `shc2-merkle-encode.wasm`.
- *  3. Encodes to `SH2` card bytes and returns `{ bytes, header, manifest, telemetry, thinningReport, milliseconds }`.
- */
 export async function encodeMerkleCard(
   doc: unknown,
   manifestHash: string | null,
@@ -828,20 +682,6 @@ export async function encodeMerkleCard(
   opts: EncodeMerkleCardOptions = {},
 ): Promise<EncodedMerkleCardResult> {
   const encoder = opts.encoder ?? (await getMerkleEncoder(opts.encoderOpts));
-
-  let payloadDoc: unknown = doc;
-  let thinningReport: ThinningReport | undefined;
-  if (opts.prepare) {
-    if (typeof doc === "string") {
-      // JSON text in, JSON text out: number lexemes (`5.50`, `1e2`, big integers) survive.
-      thinningReport = prepareBundle(JSON.parse(doc), opts.prepare, { wasmEncoder: encoder }).thinningReport;
-      payloadDoc = encoder.prepareBundle(doc, resolvePreparePolicy(opts.prepare)).text;
-    } else {
-      const prepared = prepareBundle(doc, opts.prepare, { wasmEncoder: encoder });
-      payloadDoc = prepared.bundle;
-      thinningReport = prepared.thinningReport;
-    }
-  }
 
   let manifest: MerkleManifest | null = null;
   const resolvedHash =
@@ -863,26 +703,17 @@ export async function encodeMerkleCard(
     }
   }
 
-  if (opts.hashMode === 1 && opts.alias !== undefined && resolvedHash) {
-    encoder.registerAlias(opts.alias, resolvedHash);
-  }
 
-  const { bytes, milliseconds } = encoder.encodeCard(payloadDoc, {
+  const { bytes, milliseconds, breakdown } = encoder.encodeCard(doc, {
     manifestHash: resolvedHash,
-    hashMode: opts.hashMode,
-    useView: opts.useView,
-    useTable: opts.useTable,
-    usePrior: opts.usePrior,
-    useVocabZipf: opts.useVocabZipf,
-    flags: opts.flags,
   });
 
   return {
     bytes,
     header: parseMerkleCardHeader(bytes),
+    breakdown,
     manifest,
     telemetry: fetcher.getTelemetry(),
-    ...(thinningReport ? { thinningReport } : {}),
     milliseconds,
   };
 }

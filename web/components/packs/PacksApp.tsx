@@ -109,7 +109,6 @@ function pieceDetails(obj: PackObjectEntry | undefined): string[] {
   } else if (obj.kind === "prior") {
     if (d.presencePriorCount) out.push(`${n(d.presencePriorCount)} presence priors`);
     if (d.enumWeightCount) out.push(`${n(d.enumWeightCount)} enum priors`);
-    if (d.numericHintCount) out.push(`${n(d.numericHintCount)} numeric hints`);
     if (d.seriesPredictorCount) out.push(`${d.seriesPredictorCount} series predictors`);
     if (d.neighborPredictorCount) out.push(`${d.neighborPredictorCount} spatial predictors`);
     if (d.hasCalendarGrid) out.push("calendar grid");
@@ -118,8 +117,7 @@ function pieceDetails(obj: PackObjectEntry | undefined): string[] {
     if (d.tableRowCount) out.push(`${n(d.tableRowCount)} rows`);
     if (d.tableRuleCount) out.push(`${d.tableRuleCount} rules`);
   } else if (obj.kind === "view") {
-    if (d.profileIds?.length) out.push(`${d.profileIds.length} ${d.profileIds.length === 1 ? "profile" : "profiles"}`);
-    if (d.resourceRuleCount) out.push(`${d.resourceRuleCount} resource rules`);
+    if (d.predictionCount) out.push(`${n(d.predictionCount)} predictions`);
     if (d.indexedTableCount) out.push(`${d.indexedTableCount} indexed tables`);
   } else if (obj.kind === "text_model") {
     if (d.o3Contexts) out.push(`${n(d.o3Contexts)} three-letter contexts`);
@@ -224,9 +222,9 @@ function PieceRows({
 }
 
 const SHORT_GROUP: Record<string, string> = {
-  "summaries-directives": "Summaries, directives & coverage",
+  "summaries-coverage": "Summaries & coverage",
   "logs-waveforms": "Logs & waveforms",
-  "specialty-genomics": "Specialty & genomics",
+  "eye-dental": "Eye & dental care",
 };
 
 export function PacksApp() {
@@ -382,11 +380,10 @@ export function PacksApp() {
                   {selected.description && <p className="pi-pack-desc">{selected.description}</p>}
                   <p className="pi-pack-facts">
                     {selected.domain === BASE ? (
-                      <>Cards name it with the single byte <code>0x00</code>. </>
+                      <>Base is implicit and needs no manifest digest on the card. </>
                     ) : (
                       <>
-                        Cards name it by its manifest&apos;s SHA-256 <code title={selected.sha256}>{selected.sha256.slice(0, 12)}…</code>
-                        {selected.alias != null && <> (or the 1-byte alias {selected.alias})</>}.{" "}
+                        Cards name it by its manifest&apos;s SHA-256 <code title={selected.sha256}>{selected.sha256.slice(0, 12)}…</code>.{" "}
                       </>
                     )}
                     The {fmtBytes(selected.manifestWireBytes)} manifest lists {selected.children.length} pieces:{" "}
@@ -417,6 +414,11 @@ export function PacksApp() {
                     <a className="button small" href={`../${selected.sha256}.bin`} download={`${selected.id}.mkv1.bin`}>
                       Download manifest
                     </a>
+                    {selected.domain !== BASE && (
+                      <a className="button small" href={`../source/${selected.manifestKey}.json`} download>
+                        Download Pack source
+                      </a>
+                    )}
                   </p>
 
                   <div className="pi-tablewrap" tabIndex={0} role="region" aria-label={`Pieces of ${selected.id}`}>
@@ -507,8 +509,8 @@ export function PacksApp() {
             {activeTab === "benchmarks" && (
               <section aria-label="Card sizes by Pack">
                 <p className="pi-pack-desc">
-                  Median sample card per Pack, with the card naming its Pack by full 32-byte SHA-256, next to the same
-                  record as FHIR JSON and as DEFLATE-compressed JSON.
+                  Median unsigned sizes with Base and with the named Pack, including its full
+                  32-byte SHA-256 reference. Compare a specific record in <a href="../../compose/">Compose</a>.
                 </p>
                 <div className="pi-tablewrap" tabIndex={0} role="region" aria-label="Card sizes by Pack">
                   <table className="pi-table pi-stack">
@@ -517,7 +519,7 @@ export function PacksApp() {
                         <th>Pack</th>
                         <th className="num">Pack-specific</th>
                         <th className="num">FHIR JSON</th>
-                        <th className="num">DEFLATE</th>
+                        <th className="num">Base</th>
                         <th className="num">Card</th>
                         <th className="num">QR</th>
                         <th className="num">Encode / decode</th>
@@ -543,7 +545,7 @@ export function PacksApp() {
                             </th>
                             <td className="num">{fmtBytes(m.overlayBytes)}</td>
                             <td className="num">{fmtBytes(b.medianFhirBytes)}</td>
-                            <td className="num">{countFmt.format(b.medianDeflateBytes)} B</td>
+                            <td className="num">{countFmt.format(b.medianA0Bytes)} B</td>
                             <td className="num">
                               <b>{countFmt.format(b.medianA4_32Bytes)} B</b>
                             </td>

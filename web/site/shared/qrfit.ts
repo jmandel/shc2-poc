@@ -38,10 +38,14 @@ export const versionFor = (n: number, form: QrForm): number | null => qrVersionF
 
 /** The most bytes (codec reference included) a QR code of this version holds in this form, at level L. */
 export function capacity(version: number, form: QrForm): number {
+  return capacityForPrefix(version, prefixFor(form));
+}
+
+export function capacityForPrefix(version: number, prefix: string): number {
   let lo = 0, hi = 4096;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    const v = versionFor(mid, form);
+    const v = qrVersionForBytes(mid, { prefix, ecLevel: "L" });
     if (v !== null && v <= version) lo = mid; else hi = mid - 1;
   }
   return lo;

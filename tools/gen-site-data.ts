@@ -6,16 +6,15 @@
  * writing typed JSON manifests into web/generated/ so both `bun web/pages/<app>/index.html`,
  * `bun web/dev.ts`, and `bun web/build.ts` consume one single source of truth.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
+import { bundleJson } from "../web/core/bundle-json.ts";
 import { SAMPLES } from "../codecs/cycle-log/sample.ts";
 import { stringify, stringifyCardContents, toBundle } from "../codecs/cycle-log/to-bundle.ts";
-import { buildFullLongitudinalIpsBundle } from "../web/site/demo-ips-full-bundle.ts";
 import { buildDemoIssuer, DEMO_ISSUER, DEMO_ISSUER_URL, type DemoIssuerBundle } from "../web/site/demo-issuer.ts";
 import { sampleTitle } from "../web/site/shared/terms.ts";
 import { kidPrefix8 } from "../src/auth.ts";
-import { MERKLE_CODEC_ID, pack, packInnerBody, parse } from "../src/card.ts";
+import { MERKLE_CODEC_ID, pack } from "../src/card.ts";
 import { hex, hexToBytes, RAW_CODEC_ID, sha256 } from "../src/host.ts";
 import { getLocalMerkleRuntime } from "../src/merkle-local.ts";
 import { bytesToDigits } from "../src/transport.ts";
@@ -49,14 +48,6 @@ export interface CycleLogGeneratedData {
   personas: { name: string; title: string; outOfVocabulary: boolean }[];
 }
 
-function stripShlinkField(modelText: string): string {
-  const parsed = JSON.parse(modelText);
-  if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && "shlink" in parsed) {
-    delete parsed.shlink;
-  }
-  return JSON.stringify(parsed);
-}
-
 const DOMAIN_EXT_PICKS: {
   codecName: string;
   sampleName: string;
@@ -69,17 +60,9 @@ const DOMAIN_EXT_PICKS: {
     codecName: "ips-full",
     sampleName: "us-polypharmacy-ips",
     title: "US Polypharmacy Patient Summary (IPS)",
-    subtitle: "Complete US polypharmacy International Patient Summary compressed with an embedded clinical dictionary.",
+    subtitle: "Complete US polypharmacy International Patient Summary.",
     offlineSummary: "US polypharmacy IPS summary",
     defaultShlTargetId: "ips-polypharmacy-full",
-  },
-  {
-    codecName: "pgx-cpic",
-    sampleName: "high-risk-multi",
-    title: "14-Gene High-Risk PGx Panel (CPIC)",
-    subtitle: "Multi-gene pharmacogenomic panel with 16 actionable CPIC drug-gene alerts.",
-    offlineSummary: "14-gene PGx panel (16 CPIC alerts)",
-    defaultShlTargetId: "pgx-full-report",
   },
   {
     codecName: "cgm-agp",
@@ -93,7 +76,7 @@ const DOMAIN_EXT_PICKS: {
     codecName: "cgm-agp",
     sampleName: "libre-14d",
     title: "14-Day FreeStyle Libre CGM Trace",
-    subtitle: "4,019 lossless 5-minute glucose readings (1,884 B · Version 32-L) — great for testing live QR size trimming.",
+    subtitle: "4,019 glucose readings at five-minute intervals. Try the 15-minute thinning recipe.",
     offlineSummary: "14-day CGM trace (4,019 readings)",
     defaultShlTargetId: "cgm-14d-libre",
   },
@@ -119,21 +102,6 @@ const DOMAIN_EXT_PICKS: {
     offlineSummary: "90-day home BP log (180 readings)",
   },
   {
-    codecName: "cied-implant",
-    sampleName: "dual-chamber-pacemaker",
-    title: "Dual-Chamber Pacemaker Wallet Card (CIED)",
-    subtitle: "DDD pacemaker UDI, implanted leads, MRI conditional parameters, and telemetry.",
-    offlineSummary: "Dual-chamber pacemaker wallet card",
-  },
-  {
-    codecName: "adi-polst",
-    sampleName: "pacio-adi-pmo-hybrid-shl",
-    title: "PACIO ADI 2.0 Portable Medical Orders (POLST)",
-    subtitle: "Offline QR resuscitation orders & healthcare proxy (Betsy Smith-Johnson), paired with the full PACIO ADI 2.0 PMO + wet-signed PDF.",
-    offlineSummary: "PACIO ADI 2.0 POLST summary",
-    defaultShlTargetId: "adi-polst-pacio-pmo",
-  },
-  {
     codecName: "insurance-card",
     sampleName: "c4dic-hybrid-shl",
     title: "CARIN Digital Insurance Card (Family PPO)",
@@ -150,26 +118,11 @@ const DOMAIN_EXT_PICKS: {
     defaultShlTargetId: "eye-exam-glaucoma-32",
   },
   {
-    codecName: "oncology-mcode",
-    sampleName: "mcode-jenny-m-hybrid-shl",
-    title: "HL7 mCODE STU4 Breast Cancer Passport (Jenny M)",
-    subtitle: "Offline QR TNM staging, ER/PR/HER2 biomarkers, PALB2 variant & therapies, paired with the full 40-resource mCODE STU4 chart.",
-    offlineSummary: "HL7 mCODE STU4 oncology summary",
-    defaultShlTargetId: "oncology-mcode-jenny-m",
-  },
-  {
     codecName: "growth-chart",
     sampleName: "full-childhood-0-to-18y",
     title: "Pediatric Growth Curve 0–18 Years",
     subtitle: "30 well-child height, weight, and head-circumference visits with computed BMI.",
     offlineSummary: "Pediatric growth curve (30 visits, 0–18y)",
-  },
-  {
-    codecName: "genetic-pedigree",
-    sampleName: "lynch-syndrome-4gen",
-    title: "4-Generation Lynch Syndrome Pedigree",
-    subtitle: "22-member family tree with MSH2 variant tracking and hereditary cancer history.",
-    offlineSummary: "4-gen Lynch syndrome pedigree (22 members)",
   },
 ];
 
@@ -179,8 +132,6 @@ function cleanShlinkLabel(id: string, fallback: string): string {
       return "Full ED Trauma Transfer Summary + Labs";
     case "cgm-14d-libre":
       return "Full 14-Day CGM Trace (4,019 readings)";
-    case "pgx-full-report":
-      return "Complete PGx Report & Drug-Gene Dosing Guidance";
     case "ips-polypharmacy-full":
       return "Full Historical Health Summary";
     default:
@@ -194,8 +145,6 @@ function targetSubtitle(id: string, fallback: string): string {
       return "3-year labs, Echo/ECG/CXR reports, full medication & vaccine history, blood group, and CarePlan";
     case "cgm-14d-libre":
       return "Complete 14-day FreeStyle Libre glucose trace (4,019 lossless readings + AGP metrics)";
-    case "pgx-full-report":
-      return "Full 14-gene pharmacogenomic report with 16 actionable CPIC drug-gene dosing recommendations";
     case "ips-ed-trauma":
       return "ED trauma transfer summary with blood gas, troponin, implanted devices, and allergy alerts";
     default:
@@ -221,7 +170,7 @@ export interface SiteDataResult {
 export async function generateSiteData(): Promise<SiteDataResult> {
   mkdirSync(GENERATED_DIR, { recursive: true });
 
-  // Build / ensure MKV1 atomic pack store + 14-domain Merkle v1 benchmarks + catalog.json
+  // Build / ensure MKV1 atomic pack store + catalog benchmarks + catalog.json
   const packStore = ensureMerklePackStore({
     outDir: join(GENERATED_DIR, "packs"),
     allowStale: process.env.SHC2_ALLOW_STALE_PACKS === "1",
@@ -235,7 +184,6 @@ export async function generateSiteData(): Promise<SiteDataResult> {
     domain: m.domain,
     id: m.id,
     sha256: m.sha256,
-    alias: m.alias,
     overlayBytes: m.overlayBytes,
   }));
 
@@ -244,7 +192,7 @@ export async function generateSiteData(): Promise<SiteDataResult> {
     codecs: { id: number; name: string; builtin?: boolean; module?: string; summary: string; canonical?: boolean }[];
   };
   const rawId = registry.codecs.find((c) => c.name === "raw")?.id ?? RAW_CODEC_ID;
-  const merkleId = registry.codecs.find((c) => c.name === "fhir" || c.name === "shc2-merkle")?.id ?? MERKLE_CODEC_ID;
+  const merkleId = registry.codecs.find((c) => c.name === "fhir")?.id ?? MERKLE_CODEC_ID;
 
   const merkleRt = await getLocalMerkleRuntime();
   const cycleLogManifestHash = merkleRt.manifestHashForDomain("cycle-log")!;
@@ -274,16 +222,11 @@ export async function generateSiteData(): Promise<SiteDataResult> {
         rawJson: "",
         origJsonBytes,
         entries: 0,
-        preparedJsonBytes: 0,
-        rewrittenStats: { rewrittenEntries: 0, rewrittenRefs: 0, strippedIds: 0, savedBytes: 0 },
       };
     }
     const bundle = parsed.bundle ?? parsed;
-    const bundleJson = JSON.stringify(bundle, null, 2);
-    const origJsonBytes = Buffer.byteLength(JSON.stringify(bundle), "utf8");
+    const origJsonBytes = Buffer.byteLength(bundleJson(rawText), "utf8");
     const entries = Array.isArray(bundle?.entry) ? bundle.entry.length : 0;
-    const prepared = prepareBundle(bundle, { preserveIds: false });
-    const preparedJsonBytes = Buffer.byteLength(JSON.stringify(prepared.bundle), "utf8");
     return {
       id: spec.composeId,
       name: spec.composeName,
@@ -292,17 +235,15 @@ export async function generateSiteData(): Promise<SiteDataResult> {
       offlineSummary: spec.offlineSummary,
       fhirVersion: spec.badge,
       shlinkOnly: false,
-      rawJson: bundleJson,
+      rawJson: bundleJson(rawText, true),
       origJsonBytes,
       entries,
-      preparedJsonBytes,
-      rewrittenStats: prepared.stats,
     };
   });
 
   const copperIud = SAMPLES.find((s) => s.name === "copper-iud")!;
   const copperModelJson = stringifyCardContents(copperIud.model);
-  const copperEncoded = await cachedMerkleEncode("cycle-log", JSON.parse(copperModelJson));
+  const copperEncoded = await cachedMerkleEncode("cycle-log", copperModelJson);
   const copperCardBytes = pack({ codec: { id: merkleId }, input: copperEncoded.bytes }).length;
   const copperBundle = toBundle(copperIud.model);
   const copperFhirBytes = Buffer.byteLength(stringify(copperBundle), "utf8");
@@ -313,15 +254,11 @@ export async function generateSiteData(): Promise<SiteDataResult> {
       id: "domain:cycle-log/copper-iud",
       group: "hash-addressed" as const,
       codecName: "cycle-log",
-      codecLabel: "Merkle v1 · cycle-log",
       sampleName: "copper-iud",
       title: "Cycle & Symptom Log — Copper IUD (18 months)",
       subtitle: `18-month menstrual cycle and symptom log compressed to ${copperCardBytes} B.`,
       offlineSummary: "18-month cycle & symptom log",
-      codecRef: { id: merkleId } as { id: number } | { sha256Hex: string },
-      wasmSha256: cycleLogSha256Hex,
       modelJson: copperModelJson,
-      inputB64: Buffer.from(copperEncoded.bytes).toString("base64"),
       fhirBytes: copperFhirBytes,
       entries: copperEntries,
     },
@@ -330,21 +267,16 @@ export async function generateSiteData(): Promise<SiteDataResult> {
       if (!ext) throw new Error(`Missing domain pack: ${pick.codecName}`);
       const sample = ext.samples.find((s) => s.name === pick.sampleName);
       if (!sample) throw new Error(`Missing sample ${pick.codecName}/${pick.sampleName}`);
-      const parsedCard = parse(sample.cardRaw);
       return {
         id: `domain:${pick.codecName}/${pick.sampleName}`,
         group: "hash-addressed" as const,
         codecName: pick.codecName,
-        codecLabel: `Merkle v1 · ${pick.codecName}`,
         sampleName: pick.sampleName,
         title: pick.title,
         subtitle: pick.subtitle,
         offlineSummary: pick.offlineSummary,
         ...(pick.defaultShlTargetId ? { defaultShlTargetId: pick.defaultShlTargetId } : {}),
-        codecRef: { id: merkleId } as { id: number } | { sha256Hex: string },
-        wasmSha256: ext.sha256,
-        modelJson: stripShlinkField(sample.modelText),
-        inputB64: Buffer.from(parsedCard.input).toString("base64"),
+        modelJson: bundleJson(sample.modelText),
         fhirBytes: sample.bundleBytes,
         entries: sample.entries,
       };
@@ -354,111 +286,19 @@ export async function generateSiteData(): Promise<SiteDataResult> {
   const es384KeyFile = JSON.parse(readFileSync(join(REPO_ROOT, "web/site/demo-key-es384.jwk.json"), "utf8"));
   const es384KidPrefix8Hex = hex(await kidPrefix8(demoIssuer.es384Kid));
 
-  async function computeTargetStats(id: string) {
-    const byName = (name: string) => {
-      const ext = extensions.find((e) => e.name === name);
-      if (!ext) throw new Error(`Missing codec ${name} for linked-record target ${id}`);
-      return ext;
-    };
-    if (id === "ips-polypharmacy-full") {
-      const ipsFull = byName("ips-full");
-      const offlineDecoded = JSON.parse(ipsFull.samples.find((s) => s.name === "us-polypharmacy-ips")!.bundleText);
-      const offlineBundle = offlineDecoded.bundle ?? offlineDecoded;
-      const fullBundle = buildFullLongitudinalIpsBundle(offlineBundle);
-      const fullJsonBytes = Buffer.byteLength(JSON.stringify(fullBundle), "utf8");
-      const fullEntries = Array.isArray(fullBundle.entry) ? fullBundle.entry.length : 0;
-      const encRemote = (await cachedMerkleEncode(null, { bundle: prepareBundle(fullBundle).bundle })).bytes;
-      const remoteInner = packInnerBody({ codec: { id: merkleId }, input: encRemote });
-      return {
-        remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
-        remoteCodecName: "shc2-merkle",
-        targetEntries: fullEntries,
-        targetFhirBytes: fullJsonBytes,
-      };
-    }
-    if (id === "ips-mikko-eu-full") {
-      const rawText = readFileSync(join(REPO_ROOT, "web/site/demo-ips-mikko-bundle.json"), "utf8");
-      const bundle = JSON.parse(rawText);
-      const encRemote = (await cachedMerkleEncode("ips-eu", { bundle })).bytes;
-      const remoteInner = packInnerBody({ codec: { id: merkleId }, input: encRemote });
-      return {
-        remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
-        remoteCodecName: "shc2-merkle",
-        targetEntries: Array.isArray(bundle.entry) ? bundle.entry.length : 0,
-        targetFhirBytes: Buffer.byteLength(rawText, "utf8"),
-      };
-    }
-    if (id === "cgm-14d-libre") {
-      const sample = byName("cgm-agp").samples.find((s) => s.name === "libre-14d")!;
-      return {
-        remoteInnerB64: Buffer.from(packInnerBody(parse(sample.cardRaw))).toString("base64"),
-        remoteCodecName: "cgm-agp",
-        targetEntries: sample.entries,
-        targetFhirBytes: sample.bundleBytes,
-      };
-    }
-    if (id === "pgx-full-report") {
-      const sample = byName("pgx-cpic").samples.find((s) => s.name === "high-risk-multi")!;
-      return {
-        remoteInnerB64: Buffer.from(packInnerBody(parse(sample.cardRaw))).toString("base64"),
-        remoteCodecName: "pgx-cpic",
-        targetEntries: sample.entries,
-        targetFhirBytes: sample.bundleBytes,
-      };
-    }
-    if (id === "ips-ed-trauma") {
-      const sample = byName("ips-full").samples.find((s) => s.name === "ed-trauma-transfer")!;
-      return {
-        remoteInnerB64: Buffer.from(packInnerBody(parse(sample.cardRaw))).toString("base64"),
-        remoteCodecName: "ips-full",
-        targetEntries: sample.entries,
-        targetFhirBytes: sample.bundleBytes,
-      };
-    }
-    const verbatimBundleTargets: Record<string, string> = {
-      "insurance-c4dic-full": "web/site/demo-c4dic-full-bundle.json",
-      "oncology-mcode-jenny-m": "web/site/demo-mcode-jenny-m-bundle.json",
-      "adi-polst-pacio-pmo": "web/site/demo-pacio-adi-pmo-bundle.json",
-      "eye-exam-glaucoma-32": "web/site/demo-eyecare-glaucoma-bundle.json",
-    };
-    const rel = verbatimBundleTargets[id];
-    if (rel) {
-      const rawText = readFileSync(join(REPO_ROOT, rel), "utf8");
-      const bundle = JSON.parse(rawText);
-      const encRemote = (await cachedMerkleEncode(null, { bundle })).bytes;
-      const remoteInner = packInnerBody({ codec: { id: merkleId }, input: encRemote });
-      return {
-        remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
-        remoteCodecName: "shc2-merkle",
-        targetEntries: Array.isArray(bundle.entry) ? bundle.entry.length : 0,
-        targetFhirBytes: Buffer.byteLength(rawText, "utf8"),
-      };
-    }
-    throw new Error(`Unknown linked-record target: ${id}`);
-  }
+  const shlTargets = demoIssuer.shlTargets.map((t) => ({
+    ...t,
+    title: cleanShlinkLabel(t.id, t.title),
+    subtitle: targetSubtitle(t.id, t.subtitle),
+    label: cleanShlinkLabel(t.id, t.label),
+  }));
 
-  const shlTargets = await Promise.all(
-    demoIssuer.shlTargets.map(async (t) => {
-      const maybe = t as typeof t & { remoteInnerB64?: string; remoteCodecName?: string };
-      const stats = await computeTargetStats(t.id);
-      return {
-        id: t.id,
-        title: cleanShlinkLabel(t.id, t.title),
-        subtitle: targetSubtitle(t.id, t.subtitle),
-        url: t.url,
-        key: t.key,
-        flag: t.flag,
-        exp: t.exp,
-        label: cleanShlinkLabel(t.id, t.label),
-        remoteInnerB64: maybe.remoteInnerB64 ?? stats.remoteInnerB64,
-        remoteCodecName: maybe.remoteCodecName ?? stats.remoteCodecName,
-        targetEntries: stats.targetEntries,
-        targetFhirBytes: stats.targetFhirBytes,
-      };
-    }),
-  );
+  const shapeDir = join(REPO_ROOT, "cards");
+  const shapes = readdirSync(shapeDir).filter((name) => name.endsWith(".json")).sort()
+    .map((name) => JSON.parse(readFileSync(join(shapeDir, name), "utf8")));
 
   const composeData: ComposeData = {
+    shapes,
     fhirGenericCodecId: merkleId,
     fhirGenericWasmSha256: merkleDecodeSha256Hex,
     rawCodecId: rawId,
@@ -497,7 +337,7 @@ export async function generateSiteData(): Promise<SiteDataResult> {
         };
       }
       const wasm = new Uint8Array(readFileSync(join(REPO_ROOT, c.module)));
-      const url = c.name === "shc2-merkle" ? "../wasm/shc2-merkle-decode.wasm" : `../codecs/${c.id}.wasm`;
+      const url = c.name === "fhir" ? "../wasm/shc2-merkle-decode.wasm" : `../codecs/${c.id}.wasm`;
       return {
         id: c.id,
         name: c.name,
@@ -529,13 +369,9 @@ export async function generateSiteData(): Promise<SiteDataResult> {
       subtitle: s.subtitle,
       fhirVersion: s.fhirVersion,
       card: signed?.digits ?? s.digits,
-      cardBytes: signed?.cardBytes ?? s.zstdDefaultCardBytes,
+      cardBytes: signed?.cardBytes ?? s.cardBytes,
       origJsonBytes: s.origJsonBytes,
-      preparedJsonBytes: s.preparedJsonBytes,
       qrL: signed ? signed.qrL : s.qrL,
-      rewrittenRefs: s.rewrittenRefs,
-      strippedIds: s.strippedIds,
-      savedBytes: s.savedBytes,
       shlinkOnly: !s.hasBundle && s.hasShlink,
       authMode: signed?.authMode ?? ("unsigned" as const),
     };

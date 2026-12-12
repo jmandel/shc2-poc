@@ -5,8 +5,6 @@
 
 import {
   prepareBundle,
-  type MerklePrepareCapable,
-  type PrepareBundleOptions,
   type PrepareBundleResult,
   type PreparePolicy,
   type ThinningChangeItem,
@@ -16,7 +14,6 @@ import {
 export {
   prepareBundle as prepareBundleForMerkle,
   type PreparePolicy,
-  type PrepareBundleOptions,
   type PrepareBundleResult,
   type ThinningReport,
   type ThinningChangeItem,
@@ -1855,8 +1852,6 @@ export function verifyDerivedSummary(
 export interface ThinBundleForEncodeOptions {
   /** Optional issuer-side preparation policy (`verbatim` vs `compact` / custom fields). */
   policy?: PreparePolicy;
-  /** Optional `shc2-merkle-encode.wasm` instance for WASM-backed `shc2_prepare`. */
-  wasmEncoder?: MerklePrepareCapable;
   /** Optional domain projection metadata to surface transparently in `thinningReport`. */
   projection?: Pick<FromBundleResult<unknown>, "codecName" | "igLabel" | "clinicalUnmapped" | "structuralIgnored" | "sourceEntries" | "mappedEntries">;
 }
@@ -1870,7 +1865,7 @@ export function thinBundleForEncode<T = any>(
   bundle: T,
   opts?: ThinBundleForEncodeOptions,
 ): PrepareBundleResult<T> {
-  const prepared = prepareBundle(bundle, opts?.policy, { wasmEncoder: opts?.wasmEncoder });
+  const prepared = prepareBundle(bundle, opts?.policy);
   const proj = opts?.projection;
   if (!proj) {
     return prepared;

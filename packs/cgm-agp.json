@@ -1,0 +1,194 @@
+{
+  "id": "cgm-agp",
+  "systems": ["loinc","ucum","snomed-ct-int"],
+  "roles": {"device": "Device","patient": "Patient"},
+  "predict": {
+    "Bundle.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle"]],
+    "Bundle.type": ["collection"],
+    "Device.id": [{"$entryIndexStr": true}],
+    "Device.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-device"]],
+    "Observation.category": [
+      [{"coding": [{"code": "laboratory","display": "Laboratory","system": "http://terminology.hl7.org/CodeSystem/observation-category"}]}]
+    ],
+    "Observation.code": [
+      {
+        "coding": [{"code": "99504-3","display": "Glucose [Mass/volume] in Interstitial fluid","system": "http://loinc.org"}]
+      }
+    ],
+    "Observation.component.valueQuantity.code": ["%"],
+    "Observation.component.valueQuantity.system": ["http://unitsofmeasure.org"],
+    "Observation.component.valueQuantity.unit": ["%"],
+    "Observation.device": [{"$ref": "device"}],
+    "Observation.id": [
+      "cgm-summary",
+      "mean-glucose-mass-per-volume",
+      "times-in-ranges",
+      "gmi",
+      "cv",
+      "days-of-wear",
+      "sensor-active-percentage"
+    ],
+    "Observation.meta.profile": [
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-summary"],
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-mean-glucose"],
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-times-in-ranges"],
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-gmi"],
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-cv"],
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-days-of-wear"],
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-active-percentage"],
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"]
+    ],
+    "Observation.meta.tag": [
+      [{"code": "codec-derived","display": "Computed by the sender's software from raw CGM readings","system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance"}]
+    ],
+    "Observation.status": ["final"],
+    "Observation.subject": [{"$ref": "patient"}],
+    "Observation.valueQuantity.code": ["mg/dL","%","d"],
+    "Observation.valueQuantity.system": ["http://unitsofmeasure.org"],
+    "Observation.valueQuantity.unit": ["mg/dl","%","days"],
+    "Patient.id": [{"$entryIndexStr": true}],
+    "Patient.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-patient"]]
+  },
+  "phrases": [
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading",
+    "Computed by the sender's software from raw CGM readings",
+    "cgm-summary",
+    "mean-glucose-mass-per-volume",
+    "times-in-ranges",
+    "gmi",
+    "cv",
+    "days-of-wear",
+    "sensor-active-percentage",
+    "g-0",
+    "g-1",
+    "g-10",
+    "g-100",
+    "mg/dl",
+    "mg/dL",
+    "laboratory",
+    "Laboratory",
+    ""
+  ],
+  "prior": {
+    "calendar_grid": {"enabled": true,"max_span_days": 3650,"periodic_lag": 0,"periodic_window": 0},
+    "enum_weights": {
+      "Bundle.type": {"collection": 64},
+      "Device.deviceName.type": {"user-friendly-name": 64},
+      "Observation.status": {"final": 64}
+    }
+  },
+  "urls": [
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-patient",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-device",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-summary",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-mean-glucose",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-times-in-ranges",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-gmi",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-cv",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-days-of-wear",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-active-percentage",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading",
+    "https://lab.smarthealth.cards/CodeSystem/codec-provenance"
+  ],
+  "prefixes": [
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-",
+    "http://hl7.org/fhir/uv/cgm/StructureDefinition/",
+    "https://lab.smarthealth.cards/CodeSystem/"
+  ],
+  "concepts": [
+    {
+      "system": "http://loinc.org",
+      "terms": [
+        ["104636-6","Days continuous glucose monitor device worn [#] Reporting Period Estimated"],
+        ["104637-4","Percentage of time continuous glucose monitor device worn Reporting Period Calculated"],
+        ["104638-2","Glucose standard deviation/Glucose mean in Reporting Period Interstitial fluid by calculation"],
+        ["104639-0","Time above range, very high in Reporting Period Interstitial fluid by calculation"],
+        ["104640-8","Time above range, high in Reporting Period Interstitial fluid by calculation"],
+        ["104641-6","Time below range, low in Reporting Period Interstitial fluid by calculation"],
+        ["104642-4","Time below range, very low in Reporting Period Interstitial fluid by calculation"],
+        ["105272-9","Glucose [Moles/volume] in Interstitial fluid"],
+        ["105273-7","Average glucose [Moles/volume] in Interstitial fluid during Reporting Period"],
+        ["106793-3","Continuous glucose monitoring time in ranges panel"],
+        ["107931-8","Continuous glucose monitoring summary panel - Reporting Period"],
+        ["14745-4","Glucose [Moles/volume] in Interstitial fluid"],
+        ["15074-8","Glucose [Moles/volume] in Blood"],
+        ["2339-0","Glucose [Mass/volume] in Blood"],
+        ["2345-7","Glucose [Mass/volume] in Serum or Plasma"],
+        ["41653-7","Glucose [Mass/volume] in Capillary blood by Glucometer"],
+        ["97506-0","Glucose management indicator"],
+        ["97507-8","Average glucose [Mass/volume] in Interstitial fluid during Reporting Period"],
+        ["97508-6","Average glucose [Moles/volume] in Interstitial fluid during Reporting Period"],
+        ["97510-2","Glucose measurements in range out of Total glucose measurements during reporting period"],
+        ["99504-3","Glucose [Mass/volume] in Interstitial fluid"]
+      ]
+    },
+    {
+      "system": "http://unitsofmeasure.org",
+      "terms": [["%","%"],["d","days"],["mg/dL","mg/dl"],["mmol/L","mmol/L"]]
+    },
+    {
+      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+      "terms": [["codec-derived","Computed by the sender's software from raw CGM readings"]]
+    }
+  ],
+  "weights": {
+    "http://loinc.org": {
+      "104636-6": 16,
+      "104637-4": 16,
+      "104638-2": 16,
+      "104639-0": 16,
+      "104640-8": 16,
+      "104641-6": 16,
+      "104642-4": 16,
+      "106793-3": 16,
+      "107931-8": 16,
+      "2339-0": 8,
+      "41653-7": 16,
+      "97506-0": 16,
+      "97507-8": 16,
+      "97510-2": 16,
+      "99504-3": 128
+    },
+    "http://terminology.hl7.org/CodeSystem/observation-category": {"laboratory": 64},
+    "http://unitsofmeasure.org": {"%": 32,"d": 16,"mg/dL": 128,"mmol/L": 16},
+    "https://lab.smarthealth.cards/CodeSystem/codec-provenance": {"codec-derived": 64}
+  },
+  "tables": {
+    "cgm_std_ccs": {
+      "type": "CodeableConcept",
+      "template": {"coding": [{"code": "{{code}}","display": "{{display}}","system": "{{system}}"}]},
+      "columns": ["code","display","system"],
+      "rows": [
+        ["cat_lab","laboratory","Laboratory","http://terminology.hl7.org/CodeSystem/observation-category"],
+        ["99504-3","99504-3","Glucose [Mass/volume] in Interstitial fluid","http://loinc.org"],
+        ["105272-9","105272-9","Glucose [Moles/volume] in Interstitial fluid","http://loinc.org"],
+        ["14745-4","14745-4","Glucose [Moles/volume] in Interstitial fluid","http://loinc.org"],
+        ["107931-8","107931-8","Continuous glucose monitoring summary panel - Reporting Period","http://loinc.org"],
+        ["97507-8","97507-8","Average glucose [Mass/volume] in Interstitial fluid during Reporting Period","http://loinc.org"],
+        ["105273-7","105273-7","Average glucose [Moles/volume] in Interstitial fluid during Reporting Period","http://loinc.org"],
+        ["97508-6","97508-6","Average glucose [Moles/volume] in Interstitial fluid during Reporting Period","http://loinc.org"],
+        ["106793-3","106793-3","Continuous glucose monitoring time in ranges panel","http://loinc.org"],
+        ["104642-4","104642-4","Time below range, very low in Reporting Period Interstitial fluid by calculation","http://loinc.org"],
+        ["104641-6","104641-6","Time below range, low in Reporting Period Interstitial fluid by calculation","http://loinc.org"],
+        ["97510-2","97510-2","Glucose measurements in range out of Total glucose measurements during reporting period","http://loinc.org"],
+        ["104640-8","104640-8","Time above range, high in Reporting Period Interstitial fluid by calculation","http://loinc.org"],
+        ["104639-0","104639-0","Time above range, very high in Reporting Period Interstitial fluid by calculation","http://loinc.org"],
+        ["97506-0","97506-0","Glucose management indicator","http://loinc.org"],
+        ["104638-2","104638-2","Glucose standard deviation/Glucose mean in Reporting Period Interstitial fluid by calculation","http://loinc.org"],
+        ["104636-6","104636-6","Days continuous glucose monitor device worn [#] Reporting Period Estimated","http://loinc.org"],
+        ["104637-4","104637-4","Percentage of time continuous glucose monitor device worn Reporting Period Calculated","http://loinc.org"],
+        ["41653-7","41653-7","Glucose [Mass/volume] in Capillary blood by Glucometer","http://loinc.org"],
+        ["2339-0","2339-0","Glucose [Mass/volume] in Blood","http://loinc.org"],
+        ["2345-7","2345-7","Glucose [Mass/volume] in Serum or Plasma","http://loinc.org"],
+        ["15074-8","15074-8","Glucose [Moles/volume] in Blood","http://loinc.org"]
+      ]
+    },
+    "cgm_std_codings": {
+      "type": "Coding",
+      "template": {"code": "{{code}}","display": "{{display}}","system": "{{system}}"},
+      "rows": [["codec_derived",{"code": "codec-derived","display": "Computed by the sender's software from raw CGM readings","system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance"}]]
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { OfflineReader } from "./OfflineReader.tsx";
 import { useRef, useState } from "react";
 import { SCHEME } from "../../../src/transport.ts";
 import { CLINICAL_CODEC_GROUPS, domainCodecRank } from "../../site/shared/codec-groups.ts";
@@ -11,9 +12,7 @@ import {
 } from "../../core/viewer/load.ts";
 import {
   ALL_DOMAIN_CODECS,
-  fmtWasmSize,
   HASH_CODEC_COUNT,
-  TOTAL_CODEC_COUNT,
 } from "../../core/viewer/state.ts";
 import { fileBytesToOpenPayload } from "./ViewerApp.tsx";
 
@@ -165,7 +164,7 @@ export function SampleNav({
         </ul>
         <p className="samples-hub-links">
           <a href="../compose/">Compose a custom card</a> ·{" "}
-          <a href="#">Browse all {TOTAL_CODEC_COUNT} codecs &amp; demos</a>
+          <a href="#">Browse all Packs &amp; demos</a>
         </p>
       </nav>
     );
@@ -196,8 +195,8 @@ export function SampleNav({
           })}
         </ul>
         <p className="samples-hub-links">
-          <a href="#">Browse all {TOTAL_CODEC_COUNT} codecs &amp; demos</a> ·{" "}
-          <a href={`../codecs/${encodeURIComponent(ext.name)}/`}>{ext.name} codec hub</a>
+          <a href="#">Browse all Packs &amp; demos</a> ·{" "}
+          <a href={`../codecs/${encodeURIComponent(ext.name)}/`}>{ext.name} Pack page</a>
         </p>
       </nav>
     );
@@ -225,8 +224,8 @@ export function SampleNav({
           })}
         </ul>
         <p className="samples-hub-links">
-          <a href="#">Browse all {TOTAL_CODEC_COUNT} codecs &amp; demos</a> ·{" "}
-          <a href="../codecs/cycle-log/">cycle-log codec hub</a>
+          <a href="#">Browse all Packs &amp; demos</a> ·{" "}
+          <a href="../codecs/cycle-log/">cycle-log Pack page</a>
         </p>
       </nav>
     );
@@ -235,7 +234,7 @@ export function SampleNav({
   return (
     <nav className="samples" aria-label="Viewer navigation">
       <p className="samples-hub-links">
-        <a href="#">Browse all {TOTAL_CODEC_COUNT} codecs &amp; demos</a> ·{" "}
+        <a href="#">Browse all Packs &amp; demos</a> ·{" "}
         <a href="../compose/">Compose a custom card</a> · <a href="../codecs/">Codec directory</a>
       </p>
     </nav>
@@ -266,11 +265,12 @@ export function LandingView({ onOpenText }: { onOpenText: (text: string) => void
         </p>
         <p>
           Paste a card or FHIR Bundle right below, or pick a featured clinical demo across all{" "}
-          {TOTAL_CODEC_COUNT} codecs (<a href="../codecs/">Codec directory</a>).
+          {HASH_CODEC_COUNT} card types (<a href="../codecs/">Codec directory</a>).
         </p>
       </div>
 
       <OpenRecordForm onOpenText={onOpenText} compact />
+      <OfflineReader />
 
       <section id="pq-demos">
         <div className="section-head-row">
@@ -351,12 +351,10 @@ export function LandingView({ onOpenText }: { onOpenText: (text: string) => void
       </section>
 
       <section id="extensions">
-        <h2>Specialty clinical codecs ({HASH_CODEC_COUNT} domains)</h2>
+        <h2>Clinical Packs ({HASH_CODEC_COUNT} domains)</h2>
         <p className="note">
-          Specialized WebAssembly codecs tuned for high-density clinical summaries, longitudinal
-          logs, physiological waveforms, and specialty passports. Each card verifies its
-          codec&apos;s SHA-256 hash, decodes inside an isolated sandbox, and opens the matching
-          clinical view automatically.
+          One FHIR decoder handles all these examples. Each Pack supplies verified data for
+          compression. Using a Pack alone makes no clinical conformance claim.
         </p>
 
         {GROUPED_CLINICAL_CODECS.map((group) => (
@@ -377,9 +375,6 @@ export function LandingView({ onOpenText }: { onOpenText: (text: string) => void
                       >
                         Pack page
                       </a>
-                    </div>
-                    <div className="ext-card-badges">
-                      <span className="tag ext-wasm">{fmtWasmSize(ext.wasmBytes)} own Pack pieces</span>
                     </div>
                     <p className="ext-summary">{ext.summary}</p>
                   </div>

@@ -1,0 +1,485 @@
+[
+  {
+    "family": "a0-baseline",
+    "name": "childhood-immunizations-2020",
+    "sizes": {
+      "a0-baseline": 918
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "immunization-4doses",
+    "sizes": {
+      "a0-baseline": 320
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "ips-with-urls",
+    "sizes": {
+      "a0-baseline": 466
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "lab-bmp-cbc",
+    "sizes": {
+      "a0-baseline": 458
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "r5-medication-summary",
+    "sizes": {
+      "a0-baseline": 331
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "ed-trauma-transfer",
+    "sizes": {
+      "ips-full": 887
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "epatient-dave",
+    "sizes": {
+      "ips-full": 1087
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "hybrid-ips-with-shlink",
+    "sizes": {
+      "ips-full": 1203
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "mikko-virtanen-eu-ips",
+    "sizes": {
+      "ips-full": 2195
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "oncology-traveler",
+    "sizes": {
+      "ips-full": 672
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "us-polypharmacy-ips",
+    "sizes": {
+      "ips-full": 1089
+    }
+  },
+  {
+    "family": "ips-eu",
+    "name": "mikko-virtanen-eu-ips",
+    "sizes": {
+      "ips-eu": 2186
+    }
+  },
+  {
+    "family": "bp-smbp",
+    "name": "controlled-30d",
+    "sizes": {
+      "bp-smbp": 734
+    }
+  },
+  {
+    "family": "bp-smbp",
+    "name": "minimal-7d",
+    "sizes": {
+      "bp-smbp": 471
+    }
+  },
+  {
+    "family": "bp-smbp",
+    "name": "pregnancy-preeclampsia-watch",
+    "sizes": {
+      "bp-smbp": 716
+    }
+  },
+  {
+    "family": "bp-smbp",
+    "name": "stage2-90d",
+    "sizes": {
+      "bp-smbp": 1090
+    }
+  },
+  {
+    "family": "cgm-agp",
+    "name": "clinic-3d-compact",
+    "sizes": {
+      "cgm-agp": 585
+    }
+  },
+  {
+    "family": "cgm-agp",
+    "name": "clinic-3d-hybrid-shl",
+    "sizes": {
+      "cgm-agp": 670
+    }
+  },
+  {
+    "family": "cgm-agp",
+    "name": "libre-14d",
+    "sizes": {
+      "cgm-agp": 1980
+    }
+  },
+  {
+    "family": "cgm-agp",
+    "name": "libre-7d-exact",
+    "sizes": {
+      "cgm-agp": 1674
+    }
+  },
+  {
+    "family": "cgm-agp",
+    "name": "t1d-variable-14d",
+    "sizes": {
+      "cgm-agp": 1531
+    }
+  },
+  {
+    "family": "dental-chart",
+    "name": "caries-recall",
+    "sizes": {
+      "dental-chart": 616
+    }
+  },
+  {
+    "family": "dental-chart",
+    "name": "healthy-adult",
+    "sizes": {
+      "dental-chart": 517
+    }
+  },
+  {
+    "family": "dental-chart",
+    "name": "restorative-implants",
+    "sizes": {
+      "dental-chart": 958
+    }
+  },
+  {
+    "family": "dental-chart",
+    "name": "stage3-periodontitis",
+    "sizes": {
+      "dental-chart": 1083
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "afib",
+    "sizes": {
+      "ecg-strip": 1804
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "av-block",
+    "sizes": {
+      "ecg-strip": 1802
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "bigeminy",
+    "sizes": {
+      "ecg-strip": 2002
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "lbbb",
+    "sizes": {
+      "ecg-strip": 2047
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "nsr",
+    "sizes": {
+      "ecg-strip": 1864
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "paced",
+    "sizes": {
+      "ecg-strip": 2133
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "stemi",
+    "sizes": {
+      "ecg-strip": 1369
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "vtach",
+    "sizes": {
+      "ecg-strip": 1954
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "wearable-6lead-limb",
+    "sizes": {
+      "ecg-strip": 1342
+    }
+  },
+  {
+    "family": "eye-exam",
+    "name": "eyecare-glaucoma-hybrid-shl",
+    "sizes": {
+      "eye-exam": 398
+    }
+  },
+  {
+    "family": "eye-exam",
+    "name": "glasses-and-contacts-rx",
+    "sizes": {
+      "eye-exam": 355
+    }
+  },
+  {
+    "family": "eye-exam",
+    "name": "minimal-screening",
+    "sizes": {
+      "eye-exam": 168
+    }
+  },
+  {
+    "family": "eye-exam",
+    "name": "normal-tension-glaucoma",
+    "sizes": {
+      "eye-exam": 1053
+    }
+  },
+  {
+    "family": "eye-exam",
+    "name": "poag-glaucoma-3yr",
+    "sizes": {
+      "eye-exam": 1364
+    }
+  },
+  {
+    "family": "eye-exam",
+    "name": "post-cataract-va-recovery",
+    "sizes": {
+      "eye-exam": 703
+    }
+  },
+  {
+    "family": "growth-chart",
+    "name": "full-childhood-0-to-18y",
+    "sizes": {
+      "growth-chart": 482
+    }
+  },
+  {
+    "family": "growth-chart",
+    "name": "minimal-newborn-6m",
+    "sizes": {
+      "growth-chart": 168
+    }
+  },
+  {
+    "family": "growth-chart",
+    "name": "preterm-catchup-0-to-3y",
+    "sizes": {
+      "growth-chart": 474
+    }
+  },
+  {
+    "family": "growth-chart",
+    "name": "short-stature-endocrine-workup",
+    "sizes": {
+      "growth-chart": 499
+    }
+  },
+  {
+    "family": "insurance-card",
+    "name": "c4dic-hybrid-shl",
+    "sizes": {
+      "insurance-card": 952
+    }
+  },
+  {
+    "family": "insurance-card",
+    "name": "family-ppo-full",
+    "sizes": {
+      "insurance-card": 802
+    }
+  },
+  {
+    "family": "insurance-card",
+    "name": "hdhp-hsa-individual",
+    "sizes": {
+      "insurance-card": 513
+    }
+  },
+  {
+    "family": "insurance-card",
+    "name": "medicare-advantage-hmo",
+    "sizes": {
+      "insurance-card": 497
+    }
+  },
+  {
+    "family": "insurance-card",
+    "name": "minimal-pharmacy-card",
+    "sizes": {
+      "insurance-card": 183
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "power-tracker",
+    "sizes": {
+      "cycle-log": 1908
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "copper-iud",
+    "sizes": {
+      "cycle-log": 575
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "pcos",
+    "sizes": {
+      "cycle-log": 516
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "minimal",
+    "sizes": {
+      "cycle-log": 89
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "perimenopause",
+    "sizes": {
+      "cycle-log": 1085
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "combined-pill",
+    "sizes": {
+      "cycle-log": 461
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "near-empty",
+    "sizes": {
+      "cycle-log": 99
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "own-vocabulary",
+    "sizes": {
+      "cycle-log": 2052
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "wellness-diary",
+    "sizes": {
+      "cycle-log": 2913
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "calendar-only",
+    "sizes": {
+      "cycle-log": 153
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "smart-cup-hmb",
+    "sizes": {
+      "cycle-log": 600
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "wearable",
+    "sizes": {
+      "cycle-log": 814
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "post-ablation",
+    "sizes": {
+      "cycle-log": 624
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "vitals-follow-up",
+    "sizes": {
+      "cycle-log": 948
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "timestamped",
+    "sizes": {
+      "cycle-log": 2488
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "bp-twice-daily",
+    "sizes": {
+      "cycle-log": 2200
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "med-doses",
+    "sizes": {
+      "cycle-log": 1392
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "bbt-exclusions-and-fever",
+    "sizes": {
+      "cycle-log": 874
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "text-tags",
+    "sizes": {
+      "cycle-log": 1985
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "offline-displays",
+    "sizes": {
+      "cycle-log": 960
+    }
+  }
+]

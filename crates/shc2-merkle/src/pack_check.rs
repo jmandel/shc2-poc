@@ -41,6 +41,12 @@ fn check_value(errs: &mut Vec<String>, what: &str, v: &Value, roles: &BTreeMap<S
                 let (k, a) = m.iter().next().expect("one member");
                 let role = |errs: &mut Vec<String>, n: &str| if !roles.contains_key(n) { errs.push(format!("{what}: unknown role {n:?}")); };
                 match k.as_str() {
+                    "$allEntriesOfType" => {
+                        if !a.as_str().is_some_and(|rt| r.schema.resource_idx.contains_key(rt)) {
+                            errs.push(format!("{what}: expected a known resource type"));
+                        }
+                        return;
+                    }
                     "$ref" => { if let Some(n) = a.as_str() { role(errs, n); } return; }
                     "$copyFromRole" => {
                         if let Some(n) = a.get("role").and_then(Value::as_str) { role(errs, n); }
@@ -146,10 +152,6 @@ pub fn check_manifest(r: &ResolvedManifest) -> Vec<String> {
         let ok = body.and_then(split_path).is_some_and(|(t, e)| elem(&r.schema, t, e).is_some());
         if !ok { errs.push(format!("{id}: presence_p0 key {k:?} never matches (`any:`/`p:` + schema `Type.element`, choice elements by stem)")); }
         if k.strip_prefix("any:").and_then(split_path).is_some_and(|(t, _)| t == "Bundle") { errs.push(format!("{id}: presence_p0 key {k:?}: the card's Bundle is a single object; use `p:`")); }
-    }
-    for k in p.markov_2level.keys() {
-        let ok = split_path(k).and_then(|(t, e)| elem(&r.schema, t, e)).is_some_and(|e| e.types.iter().any(|t| t == "boolean"));
-        if !ok { errs.push(format!("{id}: markov_2level key {k:?} is not a boolean element path `Type.element`")); }
     }
     for k in p.enum_weights.keys() {
         let ok = split_path(k).and_then(|(t, e)| elem(&r.schema, t, e)).is_some_and(|e| e.vs_idx.is_some() && e.types.iter().any(|t| t == "code"));

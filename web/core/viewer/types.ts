@@ -37,11 +37,7 @@ export interface GenericCardEntry {
   card: string;
   cardBytes: number;
   origJsonBytes: number;
-  preparedJsonBytes: number;
   qrL: number | null;
-  rewrittenRefs: number;
-  strippedIds: number;
-  savedBytes: number;
   shlinkOnly: boolean;
   authMode: SampleAuthMode;
 }
@@ -89,17 +85,7 @@ export interface MerkleManifestPin {
   domain: string;
   id: string;
   sha256: string;
-  alias: number | null;
   overlayBytes: number;
-}
-
-/** Metadata attached to `LoadedRecord` when an exact legacy v0 demo QR was decoded via its Merkle v1 equivalent. */
-export interface LegacyUpgradeInfo {
-  legacyCodec: string;
-  legacyBytes: number;
-  merkleBytes: number;
-  domain: string;
-  sampleName: string;
 }
 
 export interface ViewerData {

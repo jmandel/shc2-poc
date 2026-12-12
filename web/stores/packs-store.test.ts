@@ -78,12 +78,12 @@ describe("web/stores/packs-store.ts (headless Zustand store)", () => {
     // Shared ranking returns shared atomic objects first
     const ranked = getSharedObjectsRanked(catalog);
     expect(ranked.length).toBeGreaterThan(10);
-    expect(ranked[0]!.sharedCount).toBe(15);
+    expect(ranked[0]!.sharedCount).toBe(catalog.summary.domainManifestCount);
   });
 });
 
 describe("packs-store piece decoding", () => {
-  test("openPiece fetches once, verifies, decodes and caches; openStackedVocab resolves hot_ordinals", async () => {
+  test("openPiece fetches once, verifies, decodes and caches; openStackedVocab resolves a range of ordinals", async () => {
     const packStore = ensureMerklePackStore({
       outDir: join(REPO_ROOT, "web/generated/packs"),
       allowStale: true,
@@ -111,15 +111,10 @@ describe("packs-store piece decoding", () => {
     expect(await store.getState().openPiece(ips.sha256)).toBe(manifest);
     expect(fetched.filter((h) => h === ips.sha256).length).toBe(1);
 
-    // Hot ordinals of the IPS prior resolve against LOINC stacked over the manifest's vocab pieces.
-    const priorSha = ips.children.find((c) => c.kind === "prior")!.sha256;
-    const prior = await store.getState().openPiece(priorSha);
-    if (prior?.kind !== "prior") throw new Error("expected prior");
     const loinc = await store.getState().openStackedVocab(ips.sha256, "http://loinc.org");
     expect(loinc).not.toBeNull();
     expect(store.getState().stackedVocab[stackedVocabKey(ips.sha256, "http://loinc.org")]?.status).toBe("ready");
-    const ords = prior.hotOrdinals["http://loinc.org"]!.ordinals;
-    expect(ords.length).toBeGreaterThan(100);
+    const ords = [0, 1, 100, loinc!.totalCount - 1];
     const hits = loinc!.resolveOrdinals(ords);
     expect(hits.every((h) => h !== null)).toBe(true);
 

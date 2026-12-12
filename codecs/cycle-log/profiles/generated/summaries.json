@@ -135,7 +135,7 @@
    },
    {
     "path": "code.coding.display",
-    "text": "required; always \"Menstrual bleeding\""
+    "text": "optional; always \"Menstrual bleeding\""
    },
    {
     "path": "subject",
@@ -224,7 +224,7 @@
    },
    {
     "path": "code.coding.display",
-    "text": "required; always \"Patient-reported menstrual flow category\""
+    "text": "optional; always \"Patient-reported menstrual flow category\""
    },
    {
     "path": "subject",
@@ -330,6 +330,10 @@
    {
     "path": "code.coding.code",
     "text": "required; always \"menstrual-fluid-volume\""
+   },
+   {
+    "path": "code.coding.display",
+    "text": "optional; always \"Menstrual fluid volume collected (measured)\""
    },
    {
     "path": "subject",
@@ -438,7 +442,7 @@
    },
    {
     "path": "code.coding.display",
-    "text": "required; always \"Pain severity - 0-10 verbal numeric rating [Score] - Reported\""
+    "text": "optional; always \"Pain severity - 0-10 verbal numeric rating [Score] - Reported\""
    },
    {
     "path": "subject",
@@ -547,7 +551,7 @@
    },
    {
     "path": "code.coding.display",
-    "text": "required; always \"Symptom\""
+    "text": "optional; always \"Symptom\""
    },
    {
     "path": "subject",
@@ -656,7 +660,7 @@
    },
    {
     "path": "code.coding.display",
-    "text": "required; always \"Basal body temperature\""
+    "text": "optional; always \"Basal body temperature\""
    },
    {
     "path": "subject",
@@ -717,6 +721,10 @@
    {
     "path": "component.code.coding.code",
     "text": "required; at most 128 characters"
+   },
+   {
+    "path": "component.code.coding.display",
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "component.value[x]",
@@ -832,6 +840,10 @@
     "text": "required; always \"skin-temperature-deviation\""
    },
    {
+    "path": "code.coding.display",
+    "text": "optional; always \"Nightly skin temperature deviation from personal baseline (wearable)\""
+   },
+   {
     "path": "subject",
     "text": "required"
    },
@@ -890,6 +902,10 @@
    {
     "path": "component.code.coding.code",
     "text": "required; at most 128 characters"
+   },
+   {
+    "path": "component.code.coding.display",
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "component.value[x]",
@@ -1005,6 +1021,10 @@
     "text": "required; always \"nightly-skin-temperature\""
    },
    {
+    "path": "code.coding.display",
+    "text": "optional; always \"Nightly skin temperature (wearable, absolute)\""
+   },
+   {
     "path": "subject",
     "text": "required"
    },
@@ -1063,6 +1083,10 @@
    {
     "path": "component.code.coding.code",
     "text": "required; at most 128 characters"
+   },
+   {
+    "path": "component.code.coding.display",
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "component.value[x]",
@@ -1178,6 +1202,10 @@
     "text": "required; always \"cervical-mucus\""
    },
    {
+    "path": "code.coding.display",
+    "text": "optional; always \"Cervical mucus quality (self-observed)\""
+   },
+   {
     "path": "subject",
     "text": "required"
    },
@@ -1281,6 +1309,10 @@
    {
     "path": "code.coding.code",
     "text": "required; always \"ovulation-test\""
+   },
+   {
+    "path": "code.coding.display",
+    "text": "optional; always \"Home urine ovulation test result\""
    },
    {
     "path": "subject",
@@ -1388,6 +1420,10 @@
     "text": "required; always \"pdg-test\""
    },
    {
+    "path": "code.coding.display",
+    "text": "optional; always \"Home urine progesterone metabolite (PdG) test result\""
+   },
+   {
     "path": "subject",
     "text": "required"
    },
@@ -1491,6 +1527,10 @@
    {
     "path": "code.coding.code",
     "text": "required; always \"2106-3\""
+   },
+   {
+    "path": "code.coding.display",
+    "text": "optional; always \"Choriogonadotropin [Presence] in Urine\""
    },
    {
     "path": "subject",
@@ -1598,6 +1638,10 @@
     "text": "required; always \"364316005\""
    },
    {
+    "path": "code.coding.display",
+    "text": "optional; always \"Sexual intercourse observable\""
+   },
+   {
     "path": "subject",
     "text": "required"
    },
@@ -1701,6 +1745,10 @@
    {
     "path": "code.coding.code",
     "text": "required; always \"mood-valence\""
+   },
+   {
+    "path": "code.coding.display",
+    "text": "optional; always \"Self-rated mood valence (7-point)\""
    },
    {
     "path": "subject",
@@ -1808,6 +1856,10 @@
     "text": "required; always \"energy-level\""
    },
    {
+    "path": "code.coding.display",
+    "text": "optional; always \"Self-rated energy level (4-point)\""
+   },
+   {
     "path": "subject",
     "text": "required"
    },
@@ -1911,6 +1963,10 @@
    {
     "path": "code.coding.code",
     "text": "required; always \"93832-4\""
+   },
+   {
+    "path": "code.coding.display",
+    "text": "optional; always \"Sleep duration\""
    },
    {
     "path": "subject",
@@ -2018,6 +2074,10 @@
     "text": "required; always \"contraceptive-pill-taken\""
    },
    {
+    "path": "code.coding.display",
+    "text": "optional; always \"Contraceptive pill taken (self-reported)\""
+   },
+   {
     "path": "subject",
     "text": "required"
    },
@@ -2101,6 +2161,10 @@
    {
     "path": "code.coding.code",
     "text": "required; always \"64700-8\""
+   },
+   {
+    "path": "code.coding.display",
+    "text": "optional; always \"Menstrual cycle typical days PhenX\""
    },
    {
     "path": "subject",
@@ -2208,6 +2272,10 @@
     "text": "required; always \"92656-8\""
    },
    {
+    "path": "code.coding.display",
+    "text": "optional; always \"Number of menstrual periods per year\""
+   },
+   {
     "path": "subject",
     "text": "required"
    },
@@ -2311,6 +2379,10 @@
    {
     "path": "code.coding.code",
     "text": "required; always \"65930-0\""
+   },
+   {
+    "path": "code.coding.display",
+    "text": "optional; always \"Over the past 3 months, how many menstrual periods have you missed [EDDS]\""
    },
    {
     "path": "subject",
@@ -2418,6 +2490,10 @@
     "text": "required; always \"63889-0\""
    },
    {
+    "path": "code.coding.display",
+    "text": "optional; always \"Have you had a menstrual period within the last year [PhenX]\""
+   },
+   {
     "path": "subject",
     "text": "required"
    },
@@ -2521,6 +2597,10 @@
    {
     "path": "code.coding.code",
     "text": "required; always \"64701-6\""
+   },
+   {
+    "path": "code.coding.display",
+    "text": "optional; always \"Have your menstrual periods stopped permanently [PhenX]\""
    },
    {
     "path": "subject",
@@ -2628,6 +2708,10 @@
     "text": "required; always \"64702-4\""
    },
    {
+    "path": "code.coding.display",
+    "text": "optional; always \"How old were you when your periods stopped [PhenX]\""
+   },
+   {
     "path": "subject",
     "text": "required"
    },
@@ -2733,6 +2817,10 @@
     "text": "required; always \"63888-2\""
    },
    {
+    "path": "code.coding.display",
+    "text": "optional; always \"Age at first menstrual period\""
+   },
+   {
     "path": "subject",
     "text": "required"
    },
@@ -2836,6 +2924,10 @@
    {
     "path": "code.coding.code",
     "text": "required; always \"8659-5\""
+   },
+   {
+    "path": "code.coding.display",
+    "text": "optional; always \"Birth control method - Reported\""
    },
    {
     "path": "subject",
@@ -2951,6 +3043,10 @@
     "text": "required; always \"82810-3\""
    },
    {
+    "path": "code.coding.display",
+    "text": "optional; always \"Pregnancy status\""
+   },
+   {
     "path": "subject",
     "text": "required"
    },
@@ -3062,6 +3158,10 @@
    {
     "path": "code.coding.code",
     "text": "required; always \"63895-7\""
+   },
+   {
+    "path": "code.coding.display",
+    "text": "optional; always \"Breastfeeding status\""
    },
    {
     "path": "subject",
@@ -3355,7 +3455,7 @@
    },
    {
     "path": "category.coding.display",
-    "text": "required; always \"Vital Signs\""
+    "text": "optional; always \"Vital Signs\""
    },
    {
     "path": "id",
@@ -3500,7 +3600,7 @@
    },
    {
     "path": "category.coding.display",
-    "text": "required; always \"Vital Signs\""
+    "text": "optional; always \"Vital Signs\""
    },
    {
     "path": "id",
@@ -3641,7 +3741,7 @@
    },
    {
     "path": "category.coding.display",
-    "text": "required; always \"Vital Signs\""
+    "text": "optional; always \"Vital Signs\""
    },
    {
     "path": "id",
@@ -3850,7 +3950,7 @@
    },
    {
     "path": "category.coding.display",
-    "text": "required; always \"Vital Signs\""
+    "text": "optional; always \"Vital Signs\""
    },
    {
     "path": "id",
@@ -4130,6 +4230,10 @@
    {
     "path": "clinicalStatus.coding.code",
     "text": "required; at most 128 characters"
+   },
+   {
+    "path": "clinicalStatus.coding.display",
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "code",

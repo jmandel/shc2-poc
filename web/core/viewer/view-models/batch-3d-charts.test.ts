@@ -6,7 +6,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { toBundle } from "../../../../codecs/cycle-log/to-bundle.ts";
 import { cycleLogCard } from "../../../components/cards/CycleLogCard.tsx";
 import { dentalChartCard } from "../../../components/cards/DentalChartCard.tsx";
-import { geneticPedigreeCard } from "../../../components/cards/GeneticPedigreeCard.tsx";
 import { growthChartCard } from "../../../components/cards/GrowthChartCard.tsx";
 import { analyse } from "../derive.ts";
 import type { RenderContext } from "../renderers.ts";
@@ -19,7 +18,6 @@ import {
   stepDayByKey,
 } from "./cycle-log.ts";
 import { extractDentalChartViewModel, scoreDentalChart } from "./dental-chart.ts";
-import { extractGeneticPedigreeViewModel, scoreGeneticPedigree } from "./genetic-pedigree.ts";
 import { extractGrowthChartViewModel, scoreGrowthChart } from "./growth-chart.ts";
 
 const ROOT = join(import.meta.dir, "../../../..");
@@ -43,59 +41,6 @@ function makeCtx(bundle: any, codecName?: string): RenderContext {
     qrVersion: 22,
   };
 }
-
-describe("Batch 3D — Genetic Pedigree ViewModel & Card", () => {
-  const brcaBundle = loadJson("codecs/genetic-pedigree/examples/brca1-hboc-3gen.json");
-  const lynchBundle = loadJson("codecs/genetic-pedigree/examples/lynch-syndrome-4gen.json");
-  const trioBundle = loadJson("codecs/genetic-pedigree/examples/minimal-nuclear-trio.json");
-
-  test("scoreGeneticPedigree matches pedigree bundles and rejects unrelated bundles", () => {
-    expect(scoreGeneticPedigree(brcaBundle)).toBe(100);
-    expect(scoreGeneticPedigree(lynchBundle)).toBe(100);
-    expect(scoreGeneticPedigree(trioBundle)).toBe(100);
-    expect(scoreGeneticPedigree({ resourceType: "Bundle", entry: [] })).toBe(0);
-  });
-
-  test("extractGeneticPedigreeViewModel computes layout coordinates, edges, variants, and catalog", () => {
-    const vm = extractGeneticPedigreeViewModel(brcaBundle);
-    expect(vm.members.length).toBe(18);
-    expect(vm.genCount).toBe(4);
-    expect(vm.conditionCatalog.length).toBeGreaterThan(0);
-    expect(vm.pathVars.length).toBeGreaterThan(0);
-    expect(vm.layout.width).toBeGreaterThanOrEqual(460);
-    expect(vm.layout.height).toBeGreaterThanOrEqual(200);
-    expect(vm.layout.nodes.length).toBe(vm.members.length);
-    expect(vm.layout.lines.length).toBeGreaterThan(0);
-    expect(vm.layout.genRails.length).toBe(vm.genCount);
-    expect(vm.memberRows.length).toBe(vm.members.length);
-
-    const lynchVm = extractGeneticPedigreeViewModel(lynchBundle);
-    expect(lynchVm.genCount).toBeGreaterThanOrEqual(4);
-    expect(lynchVm.layout.nodes.length).toBe(lynchVm.members.length);
-  });
-
-  test("GeneticPedigreeCard renders declarative SVG and clinical tables via renderToStaticMarkup", () => {
-    const ctx = makeCtx(brcaBundle, "genetic-pedigree");
-    const html = renderToStaticMarkup(
-      createElement(geneticPedigreeCard.Component, {
-        ctx,
-        recActions: createElement("span", null, "Actions"),
-        afterHeader: null,
-      }),
-    );
-    expect(geneticPedigreeCard.id).toBe("genetic-pedigree");
-    expect(geneticPedigreeCard.hasDayPanel).toBe(false);
-    expect(geneticPedigreeCard.downloadName(ctx)).toBe("genetic-pedigree.fhir.json");
-    expect(geneticPedigreeCard.shareCaption?.(ctx).filename).toBe("genetic-pedigree-qr.png");
-    expect(html).toContain('id="summary"');
-    expect(html).toContain('id="ped-tree"');
-    expect(html).toContain('id="ped-members"');
-    expect(html).toContain("<svg");
-    expect(html).toContain("NSGC Family Pedigree Diagram");
-    expect(html).toContain("HEREDITARY PATHOGENIC VARIANT IDENTIFIED");
-    expect(html).toContain("QR card size");
-  });
-});
 
 describe("Batch 3D — Pediatric Growth Chart ViewModel & Card", () => {
   const fullBundle = loadJson("codecs/growth-chart/examples/full-childhood-0-to-18y.json");
@@ -296,11 +241,11 @@ describe("Batch 3D — Cycle & Symptom Log ViewModel & Card", () => {
   });
 
   test("React JSX automatically escapes untrusted strings in patient names", () => {
-    const xssBundle = structuredClone(loadJson("codecs/genetic-pedigree/examples/minimal-nuclear-trio.json"));
+    const xssBundle = structuredClone(loadJson("codecs/growth-chart/examples/full-childhood-0-to-18y.json"));
     xssBundle.entry[0].resource.name = [{ text: '<img src=x onerror="alert(1)">' }];
     const html = renderToStaticMarkup(
-      createElement(geneticPedigreeCard.Component, {
-        ctx: makeCtx(xssBundle, "genetic-pedigree"),
+      createElement(growthChartCard.Component, {
+        ctx: makeCtx(xssBundle, "growth-chart"),
         recActions: null,
         afterHeader: null,
       }),

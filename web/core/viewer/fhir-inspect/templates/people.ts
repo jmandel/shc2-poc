@@ -127,44 +127,6 @@ function usCoreFacts(ctx: DetailCtx): Fact[] {
   ];
 }
 
-/** SMART Health Cards genetic-pedigree extensions (lab.smarthealth.cards/StructureDefinition/pedigree-*). */
-const PEDIGREE_BASE = "/StructureDefinition/pedigree-";
-const PEDIGREE_LABELS: Record<string, string> = {
-  "member-id": "Member ID", "display-label": "Pedigree label", "member-index": "Member index",
-  "mother-index": "Mother index", "father-index": "Father index", "twin-group": "Twin group",
-  monozygotic: "Monozygotic twin", "age-years": "Age", "recorded-date": "Recorded",
-  proband: "Proband", counselor: "Counselor", indication: "Indication", "ancestry-notes": "Ancestry",
-};
-
-function pedigreeFacts(ctx: DetailCtx): Fact[] {
-  const urls = [
-    ...new Set(
-      arr(ctx.resource?.extension)
-        .filter((e) => isObj(e) && typeof e.url === "string" && e.url.includes(PEDIGREE_BASE))
-        .map((e) => e.url as string),
-    ),
-  ];
-  const order = Object.keys(PEDIGREE_LABELS);
-  const suffix = (u: string) => u.slice(u.indexOf(PEDIGREE_BASE) + PEDIGREE_BASE.length);
-  urls.sort((a, b) => {
-    const ia = order.indexOf(suffix(a));
-    const ib = order.indexOf(suffix(b));
-    return (ia < 0 ? order.length : ia) - (ib < 0 ? order.length : ib);
-  });
-  const out: Fact[] = [];
-  for (const url of urls) {
-    const s = suffix(url);
-    const label = PEDIGREE_LABELS[s] ?? humanizeKey(s.replace(/-([a-z])/g, (_, c) => c.toUpperCase()));
-    out.push(...extFacts(ctx, label, url));
-  }
-  return out;
-}
-
-function pedigreeSection(ctx: DetailCtx): SectionVM | null {
-  const facts = pedigreeFacts(ctx);
-  return facts.length ? { title: "Pedigree", facts } : null;
-}
-
 /* ------------------------------------------------------------------------------------------ */
 /* Patient                                                                                      */
 /* ------------------------------------------------------------------------------------------ */
@@ -187,16 +149,6 @@ function ageText(r: any): string {
   return approx >= 0 && approx <= 130 ? `~${approx}` : "";
 }
 
-/** Short label for a pedigree member (SHC genetic-pedigree), cheap for summaries. */
-function pedigreeLabel(r: any): string {
-  const exts = arr(r?.extension);
-  const val = (s: string) => exts.find((e) => typeof e?.url === "string" && e.url.endsWith(PEDIGREE_BASE + s))?.valueString;
-  return joinText(
-    typeof val("display-label") === "string" && val("display-label"),
-    typeof val("member-id") === "string" && val("member-id"),
-  );
-}
-
 const patientTemplate: ResourceTemplate = {
   id: "patient",
   types: ["Patient"],
@@ -205,7 +157,7 @@ const patientTemplate: ResourceTemplate = {
     const title = personName(r) || primaryIdentifier(r) || "Unnamed patient";
     const deceased = r.deceasedBoolean === true || typeof r.deceasedDateTime === "string";
     const age = ageText(r);
-    const headline = primaryIdentifier(r) || pedigreeLabel(r);
+    const headline = primaryIdentifier(r);
     return summary({
       title,
       subtitle: joinText(
@@ -252,7 +204,6 @@ const patientTemplate: ResourceTemplate = {
     );
     const sections = push<SectionVM>(
       [],
-      pedigreeSection(ctx),
       identifierTable(ctx),
       telecomTable(ctx),
       communicationTable(ctx),
@@ -441,7 +392,6 @@ const groupTemplate: ResourceTemplate = {
       ctx.fact("Managing entity", "managingEntity"),
       activeFact(ctx),
       textFact(ctx, "Description", "description"),
-      ...pedigreeFacts(ctx),
     );
     const sections = push<SectionVM>(
       [],

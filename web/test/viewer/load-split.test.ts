@@ -516,13 +516,13 @@ describe("trust-ui.ts & landing-ui.ts XSS and markup hardening", () => {
     }
     expect(landingHtml).not.toMatch(/Mode [A-F]\b|Codec #[0-9]|SHA-256 extension/i);
     expect(landingHtml).toContain('class="demo-card"');
-    // Quick open bar is surfaced at the top (before #pq-demos) and 14 domain codecs are grouped into 3 clinical categories
+    // Quick open bar is surfaced at the top (before #pq-demos) and domain Packs are grouped into 3 clinical categories
     expect(landingHtml.indexOf('id="open"')).toBeGreaterThan(-1);
     expect(landingHtml.indexOf('id="open"')).toBeLessThan(landingHtml.indexOf('id="pq-demos"'));
-    expect(landingHtml).toContain('id="group-summaries-directives"');
+    expect(landingHtml).toContain('id="group-summaries-coverage"');
     expect(landingHtml).toContain('id="group-logs-waveforms"');
-    expect(landingHtml).toContain('id="group-specialty-genomics"');
-    expect(landingHtml).toContain("2.82 MiB own Pack pieces");
+    expect(landingHtml).toContain('id="group-eye-dental"');
+    expect(landingHtml).toContain("Choose Packs to preload");
     expect(landingHtml).not.toContain("bundled offline");
     expect(landingHtml).not.toContain("cycle-all-samples");
     expect(navHtml).toContain("#shc2:/");

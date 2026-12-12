@@ -1,0 +1,66 @@
+{
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "bun": "1.4.4",
+  "timing": [
+    {
+      "family": "a0-baseline",
+      "name": "bp-smbp+ecg-strip",
+      "enc": 43.489,
+      "dec": 7.667
+    },
+    {
+      "family": "bp-smbp",
+      "name": "bp-smbp+ecg-strip",
+      "enc": 289.373,
+      "dec": 7.178
+    },
+    {
+      "family": "ecg-strip",
+      "name": "bp-smbp+ecg-strip",
+      "enc": 266.66,
+      "dec": 6.307
+    },
+    {
+      "family": "a0-baseline",
+      "name": "eye-exam+insurance-card",
+      "enc": 22.125,
+      "dec": 5.398
+    },
+    {
+      "family": "eye-exam",
+      "name": "eye-exam+insurance-card",
+      "enc": 138.689,
+      "dec": 4.844
+    },
+    {
+      "family": "insurance-card",
+      "name": "eye-exam+insurance-card",
+      "enc": 110.782,
+      "dec": 4.53
+    },
+    {
+      "family": "a0-baseline",
+      "name": "growth-chart+dental-chart+bp-smbp",
+      "enc": 99.968,
+      "dec": 16.165
+    },
+    {
+      "family": "growth-chart",
+      "name": "growth-chart+dental-chart+bp-smbp",
+      "enc": 711.853,
+      "dec": 18.827
+    },
+    {
+      "family": "dental-chart",
+      "name": "growth-chart+dental-chart+bp-smbp",
+      "enc": 569.654,
+      "dec": 16.628
+    },
+    {
+      "family": "bp-smbp",
+      "name": "growth-chart+dental-chart+bp-smbp",
+      "enc": 740.071,
+      "dec": 17.81
+    }
+  ]
+}

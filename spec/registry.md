@@ -4,6 +4,8 @@ Standing: Normative
 
 This specification defines how codecs are named, pinned, admitted to the registry, and resolved by readers. Reference implementation: [`src/registry.ts`](../src/registry.ts) and [`registry.json`](../registry.json).
 
+The pilot reuses id 2 across experimental FHIR revisions. Pin the release as a unit. The immutability rules below apply from first public release.
+
 ## 1. Two ways to name a codec
 
 Every card body begins with a codec reference ([`spec/card.md`](card.md#3-card-body-codec_ref--codec_input)):
@@ -15,53 +17,27 @@ Every card body begins with a codec reference ([`spec/card.md`](card.md#3-card-b
 
 `registry.json` is a UTF-8 JSON object containing a required `codecs` array (and an optional `note` string):
 
-```json
-{
-  "note": "...",
-  "codecs": [
-    {
-      "id": 1,
-      "name": "raw",
-      "builtin": true,
-      "format": "codecs/raw/FORMAT.md",
-      "canonical": false,
-      "summary": "...",
-      "sha256": "<64 lowercase hex characters>"
-    },
-    {
-      "id": 3,
-      "name": "shc2-merkle",
-      "module": "web/generated/wasm/shc2-merkle-decode.wasm",
-      "format": "spec/fhir-codec/SPEC.md",
-      "canonical": false,
-      "summary": "Unified domain-agnostic Merkle v1 lossless FHIR codec (SH2 / MKV1).",
-      "sha256": "<64 lowercase hex characters>",
-      "digests": {
-        "sha384": "<96 lowercase hex characters>",
-        "sha3-256": "<64 lowercase hex characters>"
-      }
-    }
-  ]
-}
-```
+The [current file](../registry.json) also includes a `merkle` block with the encoder and decoder pins, the Base hash (`a0Baseline`), and the specialty manifest list. The application derives a [release document](../src/pack-catalog.ts) from these pins. It contains `decoder`, `base`, and a `packs` array of records with `name`, `hash`, and an optional `variantOf` naming the default Pack. Names identify local installation choices. Only a full specialty digest or implicit Base occurs inside SH2.
+
+The release identifier is SHA-256 of the exact UTF-8 release document including its trailing newline. A reader obtains this identifier through its own distribution channel. It MUST verify all referenced digests. A variant installation includes the default. Installation of the default alone makes no promise about variants. Issuers should choose the default unless they know the intended readers installed a particular variant.
 
 ### 2.1 Entry fields
 
 | Field | Type | Required | Rules |
 |---|---|---|---|
 | `id` | `integer` | Yes | Strictly positive safe integer (`>= 1`) **excluding `120..127`**, unique across `codecs`. `0` is reserved for SHA-256 hash-addressed references, and `120..127` (`0x78..0x7F`) are reserved exclusively for future hash-addressed algorithms and MUST NOT be assigned in `registry.json`. |
-| `name` | `string` | Yes | Non-empty lowercase slug, unique across `codecs`, matching `shc_info().name`. |
-| `module` | `string` | Yes | Relative path to the compiled `.wasm` module. |
-| `sha256` | `string` | Yes | **Mandatory** 64-character lowercase hexadecimal SHA-256 digest (`^[0-9a-f]{64}$`) of the exact `.wasm` module bytes. |
+| `name` | `string` | Yes | Non-empty lowercase slug, unique across `codecs`. |
+| `module` | `string` | For WASM | Relative path to the compiled `.wasm` module. |
+| `sha256` | `string` | For WASM | **Mandatory** 64-character lowercase hexadecimal SHA-256 digest (`^[0-9a-f]{64}$`) of the exact `.wasm` module bytes. |
 | `digests` | `object` | No | Optional multi-hash digest map keyed by lowercase algorithm name (e.g., `{ "sha384": "<96-hex>", "sha3-256": "<64-hex>" }`) alongside mandatory `"sha256"`. Hosts supporting additional algorithms SHOULD verify every pin present in `digests` in addition to `sha256` (zero-wire-byte hash agility for registered codecs). |
-| `canonical` | `boolean` | No | Declares whether the codec satisfies the canonical codec rules in [`spec/codec-abi.md`](codec-abi.md#62-additional-rules-for-canonical-codecs-canonical-true). When present, MUST agree with `shc_info().canonical`. |
+| `canonical` | `boolean` | No | Declares whether the codec satisfies the canonical codec rules in [`spec/codec-abi.md`](codec-abi.md#62-additional-rules-for-canonical-codecs-canonical-true). For modules exporting `shc_info()`, this MUST agree with its canonical flag. |
 | `format` | `string` | No | Relative path to the codec's wire-format documentation. |
 | `summary` | `string` | Yes | Short description of the codec's scope and purpose. |
 
 ## 3. Identifier immutability & mandatory digest pins
 
 - **Immutable binding:** A registered `id` ALWAYS names one exact `.wasm` module byte sequence. Any change to a codec's wire format, input model, FHIR mapping, or compiled module bytes receives a **new** `id` in production registries.
-- **Mandatory pin check:** Before compiling or executing a registered codec, a host MUST compute `SHA-256(wasm_bytes)` and verify exact equality with the entry's `sha256` pin (`verifyModuleSha256` in [`src/registry.ts`](../src/registry.ts)). A missing, malformed, or mismatched `sha256` pin MUST cause the host to refuse the module.
+- **Mandatory pin check:** Before compiling or executing a registered WASM codec, a host MUST compute `SHA-256(wasm_bytes)` and verify exact equality with the entry's `sha256` pin (`verifyModuleSha256` in [`src/registry.ts`](../src/registry.ts)). A missing, malformed, or mismatched `sha256` pin MUST cause the host to refuse the module.
 - **Multi-hash pins (`digests`):** When an entry includes an optional `"digests"` object, hosts that implement any listed algorithm SHOULD compute and verify every supported pin in addition to `"sha256"`, refusing the module if any checked pin fails.
 
 ## 4. Admission criteria
@@ -70,7 +46,7 @@ Any codec that satisfies the universal [CODEC-ABI v0.2](codec-abi.md#61-rules-fo
 
 - `canonical` is a declared registry and `shc_info()` attribute, not a gate that excludes general-purpose baseline codecs.
 - A codec admitted with `"canonical": true` MUST additionally satisfy the canonical rules in [`spec/codec-abi.md`](codec-abi.md#62-additional-rules-for-canonical-codecs-canonical-true) (published closed FHIR R4 derivative profiles, bit-for-bit idempotent round-trip `shc_encode(shc_decode(wire)) === wire`, verified `codec-derived` summaries where used, and an encoder that refuses rather than approximates).
-- A codec admitted with `"canonical": false` (such as built-in `raw`, id `1`, and unified `fhir`, id `3`) MUST still satisfy all universal safety and determinism rules; lossless codecs that preserve original Bundle IDs do not require `resource:N` rewriting.
+- A codec admitted with `"canonical": false` (such as built-in `raw`, id `1`, and unified `fhir`, id `2`) MUST still satisfy all universal safety and determinism rules; lossless codecs that preserve original Bundle IDs do not require `resource:N` rewriting.
 
 ## 5. Resolving a hash-addressed codec
 
@@ -95,9 +71,9 @@ When a card body starts with a hash-addressed codec reference (`0x00 || sha256(3
 
 ## 6. Current registry & Merkle v1 manifests
 
-`raw` (registry id `1`, built-in zero-WASM raw-bytes identity supporting arbitrary binary artifacts or conventional UTF-8 FHIR JSON) and `fhir` (registry id `3`, unified `~226 KiB` Brotli single-coder Dremel + PPMD lossless decoder WASM parameterized by permissionless SHA-256-addressed pure-data `MKV1` knowledge packs) are the two active registered codecs in [`registry.json`](../registry.json). Legacy per-domain WASM binaries (including retired `fhir-generic` id `2`) are superseded by pure-data `MKV1` manifests published statically at `<iss>/.well-known/shc2-packs/<sha256>.bin` and `/packs/<sha256>.bin`.
+The registry pins `raw` (id `1`) and the single `fhir` codec (id `2`). Each of the nine card types has one default Pack. Readers may add European IPS to the standard IPS installation. Generic FHIR uses Base. Pack objects are published at `/.well-known/shc2-packs/<sha256>.bin` and `/packs/<sha256>.bin`.
 
-The tables below are generated directly from [`registry.json`](../registry.json) and [`measurements/merkle-v1.json`](../measurements/merkle-v1.json) by `bun run docs:gen`.
+The tables below are generated directly from [`registry.json`](../registry.json) and [`measurements/proposal-bench/candidate-samples.json`](../measurements/proposal-bench/candidate-samples.json) by `bun run docs:gen`.
 
 ### 6.1 Registered baseline codecs
 
@@ -105,27 +81,22 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 | ID | Name | Canonical | Module | Size (B) | Brotli (B) | Max memory | SHA-256 |
 |---:|---|---|---|---|---:|---|---|
 | `1` | `raw` | `false` | built-in (no WASM) | 0 | 0 | 0 B (built-in) | — |
-| `2` | `fhir` | `false` | `web/generated/wasm/shc2-merkle-decode.wasm` | 899,051 | 280,174 | unbounded | `4b267f29e430b7424adf89508574e7d04151543c21c37b8d285b6c825ac87d34` |
+| `2` | `fhir` | `false` | `web/generated/wasm/shc2-merkle-decode.wasm` | 870,920 | 274,515 | unbounded | `512e179c71423e2c56d369eaae228459defaa73028873fd1a9b7ffaa02c92d44` |
 <!-- /gen -->
 
 ### 6.2 Shipped Merkle v1 domain manifests (`MKV1` pure-data overlays)
 
 <!-- gen:all-codecs -->
-| Alias | Domain | Manifest Key | Overlay `.br` (KB) | Median `A4(32B)` | `A4(32)/fg-v3` | Manifest SHA-256 |
-|---:|---|---|---:|---:|---:|---|
-| `1` | `ips-full` | `ips` | 26.23 | 677.5 B | 0.41× | `e0750a8b582599bc5bcbc5fbf77512b358fd8ca0c437f19192f5967cde488051` |
-| `2` | `ips-eu` | `ips_eu` | 2.84 | 1,369 B (EU) | -6 B vs `ips` | `c59df4b2ff54647b2d639f8d04b9b7460af7ab24492f63704da1ad56fe95b2a7` |
-| `3` | `dental-chart` | `dental-chart` | 8.42 | 385 B | 0.25× | `bb0e8fbe11723d3d40a3d19e271f1bd592c2b23c2eb7c17988439e54e99fa2b1` |
-| `4` | `cycle-log` | `cycle-log` | 9.33 | 917.5 B | 0.48× | `e73e7f0f1b46c4098ced3c078a87f6a70c9fe2b45538a03702b0a6a76a7e4f9c` |
-| `5` | `ecg-strip` | `ecg-strip` | 4.05 | 1,840 B | 0.91× | `84888ce574f5ef42ad3a6ee49097ada77f9a62001dc4885897e7d539c0cb8465` |
-| `6` | `cgm-agp` | `cgm-agp` | 3.75 | 1,616 B | 0.80× | `217159f205d0f836b435bd5445bd6b5cb2e980acc7a2d81004979bf267bb76f0` |
-| `7` | `pgx-cpic` | `pgx-cpic` | 20.94 | 250 B | 0.13× | `91d0072a58f317eec8c70552dc153a514e3c7a20a31afa64a323e8e6f3a3be04` |
-| `8` | `bp-smbp` | `bp-smbp` | 5.78 | 653.5 B | 0.53× | `b9979f2df64f2be335c28e53a335a54b590c6bb033b75490f0c8d148bd13123a` |
-| `9` | `cied-implant` | `cied-implant` | 6.97 | 637.5 B | 0.44× | `379e3cc0bb4d588df1ff9b8fa266773c1450ee8bbf38fa103e1ce68d72404da6` |
-| `10` | `adi-polst` | `adi-polst` | 6.93 | 659 B | 0.63× | `3e889c6199d1ece69afc3c74a666e735ff618e5faf5c1bb3cfb22c190d712315` |
-| `11` | `insurance-card` | `insurance-card` | 7.23 | 487 B | 0.50× | `8c34a20a47af111c5cb3205a6f3bfd5451f5db7cbae1fd0fbd0f0639adbbaf9d` |
-| `12` | `eye-exam` | `eye-exam` | 7.94 | 446.5 B | 0.49× | `f99f035d188fe1d4f03a3e2a4353391c1477e5ed73070a32d569376e98c40e2e` |
-| `13` | `oncology-mcode` | `oncology-mcode` | 9.66 | 660 B | 0.47× | `ef5deeabb370adf6f6c45202f3d9901c00d71efa5dc7aaac67daa5631d9e308a` |
-| `14` | `growth-chart` | `growth-chart` | 4.29 | 383.5 B | 0.53× | `0aca643ebfa93bc0c536060edbefb3657200f130b1338e1807b6cea617b99559` |
-| `15` | `genetic-pedigree` | `genetic-pedigree` | 7.76 | 751 B | 0.58× | `08031f252425cdf268844249d35891ea8b52f3e3a64d86ca96671e4077c0bd0c` |
+| Domain | Manifest Key | Overlay `.br` (KB) | Median card | Median Base | Manifest SHA-256 |
+|---|---|---:|---:|---:|---|
+| `bp-smbp` | `bp-smbp` | 5.42 | 671 B | 1,186 B | `3de60f0865c8d51d12a5186030844bdb22e72a31eb7537403d64f95f2ec2bc6b` |
+| `cgm-agp` | `cgm-agp` | 3.41 | 1,516 B | 1,584 B | `23da36f3cd9af8aa4c2bc2a70b66969ee9506b790c2739f01745353ad2b2d672` |
+| `cycle-log` | `cycle-log` | 9.16 | 801 B | 1,351 B | `4d463265031c5772b067ce02ab5ceb946521f9f4d8719b2791724b6fc04ef698` |
+| `dental-chart` | `dental-chart` | 8.31 | 394 B | 1,993 B | `0cbcabf27a67291f81a574ecc66fd587c88e7f30849dc8c1d0e6f8580ea830da` |
+| `ecg-strip` | `ecg-strip` | 3.72 | 1,849 B | 2,022 B | `74ece52d1d082bcf583d93bb0f279e120089034dd07ae12bcfe68c88c787a73d` |
+| `eye-exam` | `eye-exam` | 7.28 | 443 B | 911 B | `e2718d651791eca0b66ccd9d14be11390b42b5c6b530986400ed977cf046bf67` |
+| `growth-chart` | `growth-chart` | 3.99 | 429 B | 688.5 B | `4611169a0b6ecfd805c6aa3e45e8c3978376cefe29a7d332ce7e659c2bcf8c69` |
+| `insurance-card` | `insurance-card` | 6.65 | 479 B | 928 B | `e04793b464d6aaa8937d0ce25720f42e6b46cff027daf6dc1f82bacab156e3c2` |
+| `ips-full` | `ips` | 9.74 | 682.5 B | 1,766.5 B | `3a0fb0ccbed2d5e1244bdb3d7026381e3e66df02abd49aab2007e770afee3e4b` |
+| `ips-eu` | `ips_eu` | 2.52 | 1,381 B | 3,599 B | `b2a5f33926a1a0c9bad986900cdb96e6b387ef6fbd975611313d006f36d81acc` |
 <!-- /gen -->

@@ -19,11 +19,11 @@ For every card (scanned QR text, pasted link text, or decrypted `application/shc
 4. **Decoder resolution & `MKV1` pure-Pack hydration:**
    - **Built-in `raw` (`id: 1`):** decode directly in host code with zero WASM.
    - **Unified `fhir` (`id: 2`, primary architecture):**
-     1. Preload/reuse the single fixed, SHA-256-pinned, statically audited `shc2-merkle-decode.wasm` (`~226 KiB` Brotli) inside a persistent isolated Web Worker ([`src/merkle-worker.ts`](../src/merkle-worker.ts), [`spec/codec-abi.md`](codec-abi.md)).
-     2. Parse the `SH2` card header (`parseMerkleCardHeader`) to determine the manifest SHA-256 (32-byte full hash, 16-byte prefix, 1-byte registered alias, or Base Pack).
-     3. Resolve the flat `ManifestObj` and fetch only missing child `MKV1` objects in parallel via `MerkleObjectFetcher` ([`src/merkle-store.ts`](../src/merkle-store.ts)), querying `<iss>/.well-known/shc2-packs/<sha256>.bin` first (when the card carries an issuer) and falling back to configured mirrors (`/packs/<sha256>.bin`), streaming download/hydration progress to the UI.
-     4. Verify `SHA-256(fetched_bytes) === expected_hash` in WebCrypto before loading each object into the Worker via `shc2_put_object` (which re-verifies SHA-256 inside WASM). Reject immediately on any digest mismatch or invalid `MKV1` header.
-   - **Retired legacy v0 demo QRs (`0x00 || sha256` or retired `id: 2`):** The reference reader recognizes retired printed/archived legacy v0 demo QRs strictly via an exact `SHA-256(card_bytes)` lookup shim ([`web/core/viewer/aliases.ts`](../web/core/viewer/aliases.ts)) without downloading or executing arbitrary per-card legacy WASM. If a deployment explicitly enables custom hash-addressed `CODEC-ABI v0.2` modules, it MUST verify the 32-byte digest and run full static audit + isolated Worker execution ([`spec/registry.md`](registry.md), [`spec/codec-abi.md`](codec-abi.md#8-sandbox-execution--static-audit)).
+     1. Verify the pinned decoder and Base for the selected catalog release. A reader may install multiple releases in isolation.
+     2. Inspect the header before decoding. Use the pinned Base for an implicit reference, or the full 32-byte manifest digest carried on the card.
+     3. An offline reader MUST restrict resolution to installed manifests and their verified children. If a Pack is unavailable, report that fact. Never substitute another Pack or automatically contact a server. A separately configured online resolver MAY use trusted mirrors subject to host policy.
+     4. Verify the SHA-256 of the manifest and every referenced object before loading it. Refuse any mismatch or malformed envelope. Use [the engine ABI](codec-abi.md) for the reference implementation.
+   - **Other codecs:** Reject unsupported references. A deployment enabling custom hash-addressed modules MUST verify the module digest, audit the binary and isolate execution under host limits.
 5. **Sandboxed decode execution:** execute `shc2_decode` inside the persistent Web Worker under host-configured memory, output, and timeout policies to obtain lossless card contents (`{ bundle?, shlink? }`).
 6. **Display with exact trust treatment:** present the decoded record labelled strictly with the outcome of Step 3 (Section 2).
 
@@ -100,7 +100,7 @@ A reader MUST NOT say more than the card does:
 
 ### 5.3 Labelling derived clinical data
 
-Any clinical guidance, risk score, phenotype classification, dosing recommendation, or computed summary derived from source observations or genotypes — whether tagged in `meta.tag` with `https://lab.smarthealth.cards/CodeSystem/codec-provenance` / code `codec-derived` (such as pharmacogenomic guidance or glucose statistics) or computed by a viewer — is a **derived artifact**, never a primary clinical record.
+Any clinical guidance, risk score, phenotype classification, dosing recommendation, or computed summary derived from source observations — whether tagged in `meta.tag` with `https://lab.smarthealth.cards/CodeSystem/codec-provenance` / code `codec-derived` (such as glucose statistics) or computed by a viewer — is a **derived artifact**, never a primary clinical record.
 
 A reader MUST:
 

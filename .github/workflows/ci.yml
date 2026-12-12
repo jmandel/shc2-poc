@@ -37,15 +37,17 @@ jobs:
       - name: Run Rust Merkle v1 tests and zero-leakage audits
         run: cargo test --manifest-path crates/shc2-merkle/Cargo.toml --features pack-builder
       - name: Build content-addressed MKV1 packs
-        run: cargo run --manifest-path crates/shc2-merkle/Cargo.toml --release --features pack-builder --bin build_packs -- web/generated/packs .
+        run: bun run packs:build
+      - name: Publish an independent card type and verify offline round trips
+        run: bun run card:example "$RUNNER_TEMP/independent"
       - name: Verify normative Merkle v1 test vectors
         run: python3 -B spec/fhir-codec/check_vectors.py
+      - name: Build static site (with /packs/, /.well-known/shc2-packs/, and /wasm/)
+        run: bun run build
       - name: Typecheck repository
         run: bun run typecheck
       - name: Run unit and integration tests
         run: bun test --parallel=4 --timeout 180000
-      - name: Build static site (with /packs/, /.well-known/shc2-packs/, and /wasm/)
-        run: bun run build
       - name: Check docs, registry pins and vectors
         run: bun run docs:check
       - name: Check WASM determinism metadata, lockfiles, and asset manifest

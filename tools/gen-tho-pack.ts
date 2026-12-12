@@ -4,8 +4,8 @@
  * =================================================================================
  *
  * Defines the unified `TPK2` binary terminology pack format shared across ALL THREE tiers:
- *   - Tier 1: `crates/shc2-fhir-engine/assets/tho-7.5.0.tpk.br` (official R4 Core + THO 7.5.0)
- *   - Tier 2: `crates/shc2-fhir-engine/assets/packs/pack-*.tpk.br` (complete published standards)
+ *   - Tier 1: `assets/merkle-inputs/tho-7.5.0.tpk.br` (official R4 Core + THO 7.5.0)
+ *   - Tier 2: `assets/merkle-inputs/packs/pack-*.tpk.br` (complete published standards)
  *   - Tier 3: ~3 KiB Domain Pocket Card packs (IG-local codes & extension URLs)
  *
  * Strictly Zero-Overfit (Tier 1):

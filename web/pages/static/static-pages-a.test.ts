@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { hex, sha256 } from "../../../src/host.ts";
-import { CYCLE_LOG_META, measureExtensions, REPO_ROOT } from "../../../tools/codec-catalog.ts";
+import { CYCLE_LOG_META, measureExtensions, measureFhirGenericSamples, REPO_ROOT } from "../../../tools/codec-catalog.ts";
 import { buildDemoIssuer } from "../../site/demo-issuer.ts";
 import { docList, renderDocs } from "../../site/docs.ts";
 import { buildLlms } from "../../site/llms.ts";
@@ -75,8 +75,10 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
       lastPos = pos;
     }
 
-    // Minified-JSON denominator for childhood-immunizations-2020 (21x under universal A0 Merkle) & offline resilience copy
-    expect(ideaSection).toContain("<b>21×</b> smaller");
+    const { samples } = await measureFhirGenericSamples(measured.fhirGenericId);
+    const vaccines = samples.find((s) => s.name === "childhood-immunizations-2020")!;
+    const measuredRatio = Math.round(Buffer.byteLength(vaccines.decodedText) / vaccines.cardBytes);
+    expect(ideaSection).toContain(`<b>${measuredRatio}×</b> smaller`);
     expect(html).not.toContain("trade offline speed for full clinical depth");
     expect(html).toContain("offline resilience");
 
@@ -191,7 +193,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     expect(EXAMPLE_MODEL).toBeDefined();
     expect(typeof EXAMPLE_MODEL).toBe("object");
 
-    const out = await buildPages({ codecCount: 16 });
+    const out = await buildPages({ codecCount: 11 });
     expect(out.facts.cardBytes).toBeGreaterThan(0);
     expect(out.facts.entries).toBeGreaterThan(0);
     expect(out.facts.bundleBytes).toBeGreaterThan(0);
@@ -286,10 +288,10 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
       expect(checkSpecRetiredTerms(pageHtml), `${r.doc.src}: zero checkSpecRetiredTerms`).toEqual([]);
     }
 
-    // 3. SpecIndexPage lists baselines first, then 14 domain codecs in alphabetical order
+    // 3. SpecIndexPage lists baselines first, then domain Packs in alphabetical order
     const normativeSpecs = docs.filter((d) => d.group === "spec");
     expect(normativeSpecs).toHaveLength(11);
-    const rawNames = ["raw", "fhir-generic", "cycle-log", "ecg-strip", "ips-full", "adi-polst", "pgx-cpic"];
+    const rawNames = ["raw", "fhir-generic", "cycle-log", "ecg-strip", "ips-full"];
     const specHtml = renderSpecIndexHtml({
       normativeSpecs,
       codecRows: rawNames.map((name) => ({
@@ -299,7 +301,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     });
     assertCleanStaticPage(specHtml, "SpecIndexPage (/spec/)", ["protocol-specs", "codec-specs", "verification"]);
     const codecSpecsSection = specHtml.slice(specHtml.indexOf('id="codec-specs"'));
-    const expectedAlphaOrder = ["raw", "fhir-generic", "adi-polst", "cycle-log", "ecg-strip", "ips-full", "pgx-cpic"];
+    const expectedAlphaOrder = ["raw", "fhir-generic", "cycle-log", "ecg-strip", "ips-full"];
     let prevIdx = -1;
     for (const c of expectedAlphaOrder) {
       const idx = codecSpecsSection.indexOf(`<code>${c}</code>`);
@@ -307,7 +309,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
       prevIdx = idx;
     }
 
-    // 4. ProfilesPage renders crisp 14-row table without duplicate 14-card grid
+    // 4. ProfilesPage renders crisp table without duplicate 14-card grid
     const fshCodecs = discoverFshProfileCodecs();
     const profilesHtml = profilesHubPage({ fshCodecs });
     assertCleanStaticPage(profilesHtml, "ProfilesPage (/profiles/)", ["suites", "methodology"]);

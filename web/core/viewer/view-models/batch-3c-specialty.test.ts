@@ -3,11 +3,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { RenderContext } from "../renderers.ts";
 import { bpSmbpCard } from "../../../components/cards/BpSmbpCard.tsx";
-import { ciedImplantCard } from "../../../components/cards/CiedImplantCard.tsx";
 import { eyeExamCard } from "../../../components/cards/EyeExamCard.tsx";
 import { visionRxCard } from "../../../components/cards/VisionRxCard.tsx";
 import { classifyAccAha, extractBpSmbpViewModel, scoreBpSmbp } from "./bp-smbp.ts";
-import { extractCiedImplantViewModel, scoreCiedImplant } from "./cied-implant.ts";
 import { extractEyeExamViewModel, scoreEyeExam } from "./eye-exam.ts";
 import { extractVisionRxViewModel, scoreVisionRx } from "./vision-rx.ts";
 import { fmtAxis, fmtDiopter, fmtPdKpi } from "./vision-rx-shared.ts";
@@ -281,91 +279,6 @@ describe("Batch 3C — Vision Prescription", () => {
   });
 });
 
-describe("Batch 3C — CIED Implant Wallet Card", () => {
-  test("extracts CRT-D, MR Unsafe ICD, and leadless Micra sample bundles", async () => {
-    const crtdBundle = (await readJson("codecs/cied-implant/examples/crt-d-heart-failure.json")).bundle;
-    const unsafeBundle = (await readJson("codecs/cied-implant/examples/icd-abandoned-lead-mri-unsafe.json")).bundle;
-    const micraBundle = (await readJson("codecs/cied-implant/examples/leadless-micra.json")).bundle;
-
-    expect(scoreCiedImplant(crtdBundle)).toBe(100);
-    expect(scoreCiedImplant(unsafeBundle)).toBe(100);
-    expect(scoreCiedImplant(micraBundle)).toBe(100);
-
-    const crtdVm = extractCiedImplantViewModel(crtdBundle);
-    expect(crtdVm.generator).not.toBeNull();
-    expect(crtdVm.leads.length).toBe(3);
-    expect(crtdVm.battery).not.toBeNull();
-    expect(crtdVm.settings).not.toBeNull();
-
-    const crtdHtml = renderCard(ciedImplantCard, crtdBundle);
-    expect(crtdHtml).toContain("cied-mri-banner");
-    expect(crtdHtml).toContain('id="cied-eol-hatch"');
-    expect(crtdHtml).toContain('id="cied-vf-hatch"');
-    expect(crtdHtml).toContain("Implanted Pulse Generator");
-    expect(crtdHtml).toContain("Leads &amp; Electrical Measurements (3)");
-    expect(crtdHtml).toContain("QR card size");
-
-    const unsafeVm = extractCiedImplantViewModel(unsafeBundle);
-    expect(unsafeVm.mriState).toBe("unsafe");
-    expect(unsafeVm.abandonedLeads.length).toBeGreaterThan(0);
-
-    const unsafeHtml = renderCard(ciedImplantCard, unsafeBundle);
-    expect(unsafeHtml).toContain("cied-mri-unsafe");
-    expect(unsafeHtml).toContain("MR UNSAFE — DO NOT PERFORM MRI");
-    expect(unsafeHtml).toContain("Abandoned / Capped Lead Present");
-
-    const micraVm = extractCiedImplantViewModel(micraBundle);
-    expect(micraVm.leads.length).toBe(0);
-    expect(micraVm.settings?.mode).toBe("VVIR");
-    expect(micraVm.mriState).toBe("conditional");
-    const micraHtml = renderCard(ciedImplantCard, micraBundle);
-    expect(micraHtml).toContain("Leadless");
-    expect(micraHtml).toContain("No transvenous leads recorded");
-    expect(ciedImplantCard.downloadName(makeCtx(crtdBundle))).toBe("cied-implant.fhir.json");
-    expect(ciedImplantCard.shareCaption?.(makeCtx(unsafeBundle)).caption).toContain("MR UNSAFE");
-
-    // Verify unlinked leadless RV electrode measurements surface in Additional Device Measurements
-    const leadlessWithMsmt = {
-      ...micraBundle,
-      entry: [
-        ...micraBundle.entry,
-        {
-          resource: {
-            resourceType: "Observation",
-            code: { coding: [{ code: "lead-channel-measurements" }] },
-            bodySite: { text: "RV" },
-            component: [
-              { code: { coding: [{ code: "lead-impedance" }] }, valueQuantity: { value: 620 } },
-              { code: { coding: [{ code: "lead-pacing-threshold" }] }, valueQuantity: { value: 0.63 } },
-              { code: { coding: [{ code: "lead-sensing-amplitude" }] }, valueQuantity: { value: 14.2 } },
-            ],
-          },
-        },
-      ],
-    };
-    const msmtVm = extractCiedImplantViewModel(leadlessWithMsmt);
-    expect(msmtVm.unmapped.length).toBe(1);
-    expect(msmtVm.unmapped[0]!.value).toContain("620 Ω");
-    expect(renderCard(ciedImplantCard, leadlessWithMsmt)).toContain("Additional Device Measurements");
-  });
-
-  test("excludes bare IPS Device without CIED properties or observations", () => {
-    const bareIps = {
-      resourceType: "Bundle",
-      type: "document",
-      entry: [
-        {
-          resource: {
-            resourceType: "Device",
-            type: { coding: [{ system: "http://snomed.info/sct", code: "14106009" }] },
-          },
-        },
-      ],
-    };
-    expect(scoreCiedImplant(bareIps)).toBe(0);
-  });
-});
-
 describe("Batch 3C — Architectural Hygiene & Purity Guards", () => {
   test("ViewModels have zero React, DOM, HTML string, or node:* dependencies", async () => {
     const vmFiles = [
@@ -373,7 +286,6 @@ describe("Batch 3C — Architectural Hygiene & Purity Guards", () => {
       "web/core/viewer/view-models/eye-exam.ts",
       "web/core/viewer/view-models/vision-rx.ts",
       "web/core/viewer/view-models/vision-rx-shared.ts",
-      "web/core/viewer/view-models/cied-implant.ts",
     ];
     for (const rel of vmFiles) {
       const src = await Bun.file(`${ROOT}${rel}`).text();
@@ -390,7 +302,6 @@ describe("Batch 3C — Architectural Hygiene & Purity Guards", () => {
       "web/components/cards/BpSmbpCard.tsx",
       "web/components/cards/EyeExamCard.tsx",
       "web/components/cards/VisionRxCard.tsx",
-      "web/components/cards/CiedImplantCard.tsx",
     ];
     for (const rel of cardFiles) {
       const src = await Bun.file(`${ROOT}${rel}`).text();

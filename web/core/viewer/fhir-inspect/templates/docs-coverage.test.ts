@@ -79,21 +79,6 @@ describe("docs-coverage templates", () => {
     expect(factValueText(specialty[3]!)).toBe("25%");
   });
 
-  test("Consent: provision tree with permit tone and actor table", () => {
-    const { detail, summary } = find("adi-polst/examples/dnr-comfort-polst", "Consent");
-    expect(summary.headline).toContain("Permit");
-    const prov = detail.sections.find((s) => s.title === "Permit")!;
-    expect(prov.tone).toBe("ok");
-    expect(prov.table!.columns).toEqual(["Role", "Actor"]);
-    expect(prov.table!.rows.length).toBe(2);
-  });
-
-  test("Provenance: agent + signature tables", () => {
-    const { detail } = find("adi-polst/examples/dnr-comfort-polst", "Provenance");
-    expect(section(detail.sections, "Agents")!.table!.columns).toEqual(["Type", "Who"]);
-    expect(section(detail.sections, "Signatures")!.table!.rows.length).toBe(2);
-  });
-
   test("Composition: section outline with entry pills", () => {
     const { detail } = find("ips-full/examples/us-polypharmacy-ips", "Composition");
     const outline = section(detail.sections, "Sections")!;

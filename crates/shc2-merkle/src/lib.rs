@@ -10,8 +10,6 @@ pub mod merkle;
 pub mod numeric;
 pub mod path;
 pub mod predict;
-#[cfg(feature = "encode")]
-pub mod prepare;
 pub mod range;
 pub mod schema;
 pub mod table;
@@ -24,9 +22,7 @@ pub mod pack_builder;
 #[cfg(feature = "pack-builder")]
 pub mod pack_check;
 #[cfg(feature = "pack-builder")]
-pub mod packs_clinical;
-#[cfg(feature = "pack-builder")]
-pub mod packs_signal;
+mod assets;
 
 use std::fmt;
 
@@ -54,7 +50,7 @@ impl std::error::Error for Error {}
 pub type Result<T> = std::result::Result<T, Error>;
 
 pub use engine::{
-    inspect_card_header, AblationConfig, CardBreakdown, CardHeaderFlags, CardHeaderInfo, HashMode,
+    inspect_card_header, CardBreakdown, CardHeaderInfo,
     MerkleEngine,
 };
 #[cfg(feature = "brotli-enc")]
@@ -62,17 +58,15 @@ pub use merkle::brotli_compress;
 pub use merkle::{
     brotli_decompress, hex_decode_hash, hex_encode, inspect_manifest_bytes, sha256_bytes,
     CalendarGridPrior, CohortCalendarPrior, CondColGe, ManifestObj, MerkleStore, NeighborPredictor,
-    NumericHint, ObjectKind, PriorObj, ResolvedManifest, SeriesPredictorSpec, SeriesRef, Sha256Hash, TableObj,
+    ObjectKind, PriorObj, ResolvedManifest, SeriesPredictorSpec, SeriesRef, Sha256Hash, TableObj,
     TableRule,
 };
-#[cfg(feature = "encode")]
-pub use prepare::{prepare, prepare_with_stats, PreparePolicy, PrepareStats, RefRewriteMode};
 pub use schema::{CompiledSchema, FhirElemDef, FhirTypeDef, PrimKind, SchemaObj, ValueSetDef};
 pub use text_ppm::{StaticTextModel, TextPpm};
 #[cfg(feature = "encode")]
 pub use view::structural_diff;
 pub use view::{
-    apply_patch, canon_eq, IndexedLayerDef, IndexedTableDef, TableColDef, ViewObj, ViewProfile,
+    apply_patch, canon_eq, IndexedLayerDef, IndexedTableDef, TableColDef, ViewObj,
 };
 pub use vocab::{CompiledVocab, DisplayTransform, VocabConcept, VocabObj, VocabSystem};
 
@@ -83,6 +77,8 @@ mod wasm_exports {
 
     thread_local! {
         static WASM_ENGINE: RefCell<MerkleEngine> = RefCell::new(MerkleEngine::new(MerkleStore::new_memory()));
+        #[cfg(feature = "encode")]
+        static LAST_BREAKDOWN: RefCell<Option<CardBreakdown>> = const { RefCell::new(None) };
         static WASM_RESULT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     }
 
@@ -179,25 +175,6 @@ mod wasm_exports {
     }
 
     #[no_mangle]
-    pub extern "C" fn shc2_register_alias(
-        alias: u32,
-        hash_hex_ptr: *const u8,
-        hash_hex_len: usize,
-    ) -> i32 {
-        if alias == 0 || alias > 255 {
-            return set_err(-1, "alias must be in 1..=255");
-        }
-        let h = match parse_hash_hex(hash_hex_ptr, hash_hex_len) {
-            Ok(h) => h,
-            Err(e) => return set_err(-1, e.to_string()),
-        };
-        match WASM_ENGINE.with(|eng| eng.borrow_mut().store.register_alias(alias as u8, h)) {
-            Ok(()) => set_result(Vec::new()),
-            Err(e) => set_err(err_code(&e), e.to_string()),
-        }
-    }
-
-    #[no_mangle]
     pub extern "C" fn shc2_set_a0_baseline(hash_hex_ptr: *const u8, hash_hex_len: usize) -> i32 {
         let h = match parse_hash_hex(hash_hex_ptr, hash_hex_len) {
             Ok(h) => h,
@@ -254,6 +231,16 @@ mod wasm_exports {
         }
     }
 
+    /// Byte counts and ideal prediction costs from the most recent successful encode.
+    #[cfg(feature = "encode")]
+    #[no_mangle]
+    pub extern "C" fn shc2_last_breakdown() -> i32 {
+        LAST_BREAKDOWN.with(|b| match *b.borrow() {
+            Some(stats) => set_result(serde_json::to_vec(&stats).unwrap_or_default()),
+            None => set_err(-1, "no successful encode"),
+        })
+    }
+
     #[cfg(feature = "encode")]
     #[no_mangle]
     pub extern "C" fn shc2_encode(
@@ -261,8 +248,8 @@ mod wasm_exports {
         json_len: usize,
         manifest_hex_ptr: *const u8,
         manifest_hex_len: usize,
-        flags: u32,
     ) -> i32 {
+        LAST_BREAKDOWN.with(|b| *b.borrow_mut() = None);
         let doc: serde_json::Value = match std::str::from_utf8(read_slice(json_ptr, json_len)).map_err(|e| Error::Format(e.to_string())).and_then(json_text::parse_json_exact) {
             Ok(v) => v,
             Err(e) => return set_err(-1, format!("invalid JSON: {e}")),
@@ -275,43 +262,13 @@ mod wasm_exports {
                 Err(e) => return set_err(-1, e.to_string()),
             }
         };
-        let cfg = if flags == 0 {
-            if manifest.is_some() {
-                AblationConfig::a4_full()
-            } else {
-                AblationConfig::a0_flat()
-            }
-        } else {
-            AblationConfig::from_flags(flags as u8).0
-        };
-        let res = WASM_ENGINE.with(|eng| eng.borrow_mut().encode_card(&doc, manifest, &cfg));
+        let res = WASM_ENGINE.with(|eng| eng.borrow_mut().encode_card_with_breakdown(&doc, manifest));
         match res {
-            Ok(bytes) => set_result(bytes),
+            Ok((bytes, stats)) => {
+                LAST_BREAKDOWN.with(|b| *b.borrow_mut() = Some(stats));
+                set_result(bytes)
+            }
             Err(e) => set_err(err_code(&e), e.to_string()),
         }
-    }
-
-    #[cfg(feature = "encode")]
-    #[no_mangle]
-    pub extern "C" fn shc2_prepare(
-        json_ptr: *const u8,
-        json_len: usize,
-        policy_ptr: *const u8,
-        policy_len: usize,
-    ) -> i32 {
-        let doc: serde_json::Value = match std::str::from_utf8(read_slice(json_ptr, json_len)).map_err(|e| Error::Format(e.to_string())).and_then(json_text::parse_json_exact) {
-            Ok(v) => v,
-            Err(e) => return set_err(-1, format!("invalid JSON: {e}")),
-        };
-        let policy: PreparePolicy = if policy_len == 0 || policy_ptr.is_null() {
-            PreparePolicy::compact()
-        } else {
-            match serde_json::from_slice(read_slice(policy_ptr, policy_len)) {
-                Ok(p) => p,
-                Err(e) => return set_err(-1, format!("invalid PreparePolicy JSON: {e}")),
-            }
-        };
-        let prepared = prepare(&doc, &policy);
-        set_result(json_text::to_json_exact(&prepared).into_bytes())
     }
 }

@@ -10,10 +10,10 @@ const runtime = await getLocalMerkleRuntime();
 const rows = [];
 const prepare = (uses: string[]) => prepareOfflineReader(uses, runtime.decodeWasmBytes, runtime.fetcher);
 const base = await prepare([]);
-const all = await prepare(Object.keys(catalog.uses));
+const all = await prepare(catalog.packs.map((p) => p.name));
 for (const target of TARGETS) {
   const generic = target.pack === "a0-baseline";
-  const use = generic ? [] : [target.source];
+  const use = generic ? [] : [target.pack];
   const reader = generic ? base : await prepare(use);
   const supported = selectPacks(use);
   if (!generic && !supported.packs.some((p) => p.name === target.pack))

@@ -12,7 +12,14 @@ const ROOT = join(import.meta.dir, "../..");
 const OBJECTS_DIR = join(ROOT, "web/generated/packs/objects");
 const SPEC = readFileSync(join(import.meta.dir, "SPEC.md"), "utf8");
 
-const KIND_NAMES: Record<number, string> = { 1: "manifest", 2: "schema", 3: "vocab", 4: "prior", 5: "table", 6: "view" };
+const KIND_NAMES: Record<number, string> = {
+  1: "manifest",
+  2: "schema",
+  3: "vocab",
+  4: "prior",
+  5: "table",
+  6: "view",
+};
 /** SPEC.md sections whose code tokens document each kind. */
 const KIND_SECTIONS: Record<string, string[]> = {
   manifest: ["3.1"],
@@ -49,19 +56,15 @@ type How =
   | "structs" // array of structs
   | "mapOfStructs" // keys are data, values are structs
   | "data" // arbitrary JSON (templates, defaults, rows); `$` keys are operators
-  | "mapOfData" // keys are data, values arbitrary JSON with operators
-  | "when" // keys are paths, values literal or {$in}/{$exists}
-  | "bundleDefaults"; // keys are Bundle element names (data) or special field names
+  | "when";
 
 const HOW: Record<string, Record<string, How>> = {
   manifest: {},
   schema: { types: "structs", elements: "structs", valuesets: "structs" },
-  vocab: { systems: "structs", hot_weights: "data", hot_lists: "data" },
+  vocab: { systems: "structs", hot_weights: "data" },
   prior: {
     presence_p0: "data",
     enum_weights: "data",
-    markov_2level: "data",
-    numeric_hints: "mapOfStructs",
     series_predictors: "structs",
     terms: "leaf",
     calendar_grid: "struct",
@@ -70,13 +73,11 @@ const HOW: Record<string, Record<string, How>> = {
     neighbor_predictors: "structs",
     cond_col_ge: "struct",
     neighbors: "leaf",
-    hot_ordinals: "data",
   },
   table: { tables: "data", table_rules: "structs", template: "data" },
   view: {
-    profiles: "structs",
-    match: "struct",
-    anyEntryCode: "struct",
+    predictions: "structs",
+    value: "data",
     roles: "mapOfStructs",
     entrySort: "struct",
     rtBuckets: "data",
@@ -95,12 +96,6 @@ const HOW: Record<string, Record<string, How>> = {
     sectionTemplates: "struct",
     sections: "structs",
     emptyTextPrefixByCode: "data",
-    bundleDefaults: "bundleDefaults",
-    timestampCopyFrom: "struct",
-    resourceRules: "structs",
-    defaults: "mapOfData",
-    sliceDefaults: "mapOfData",
-    nestedDefaults: "mapOfData",
   },
 };
 
@@ -133,63 +128,57 @@ function walkData(v: unknown, where: string, found: Found) {
   }
 }
 
-function walkValue(how: How | undefined, v: unknown, where: string, kind: string, found: Found, bundleElems: Set<string>) {
+function walkValue(how: How | undefined, v: unknown, where: string, kind: string, found: Found) {
   const resolved: How = how ?? (isObj(v) ? "struct" : Array.isArray(v) && v.some(isObj) ? "structs" : "leaf");
   switch (resolved) {
     case "leaf":
       return;
     case "struct":
-      if (isObj(v)) walkStruct(v, where, kind, found, bundleElems);
+      if (isObj(v)) walkStruct(v, where, kind, found);
       return;
     case "structs":
-      if (Array.isArray(v)) v.forEach((x, i) => isObj(x) && walkStruct(x, `${where}[${i}]`, kind, found, bundleElems));
+      if (Array.isArray(v)) v.forEach((x, i) => isObj(x) && walkStruct(x, `${where}[${i}]`, kind, found));
       return;
     case "mapOfStructs":
-      if (isObj(v)) for (const [k, x] of Object.entries(v)) if (isObj(x)) walkStruct(x, `${where}[${JSON.stringify(k)}]`, kind, found, bundleElems);
+      if (isObj(v))
+        for (const [k, x] of Object.entries(v))
+          if (isObj(x)) walkStruct(x, `${where}[${JSON.stringify(k)}]`, kind, found);
       return;
     case "data":
       walkData(v, where, found);
       return;
-    case "mapOfData":
-      if (isObj(v)) for (const [k, x] of Object.entries(v)) walkData(x, `${where}[${JSON.stringify(k)}]`, found);
-      return;
     case "when":
       if (isObj(v)) {
         for (const [k, cond] of Object.entries(v)) {
-          if (isObj(cond)) for (const op of Object.keys(cond)) if (op.startsWith("$")) note(found.operators, op, `${where}[${JSON.stringify(k)}]`);
-        }
-      }
-      return;
-    case "bundleDefaults":
-      if (isObj(v)) {
-        for (const [k, x] of Object.entries(v)) {
-          const at = `${where}.${k}`;
-          if (bundleElems.has(k)) walkData(x, at, found);
-          else {
-            note(found.fields, k, at);
-            walkValue(HOW[kind]![k], x, at, kind, found, bundleElems);
-          }
+          if (isObj(cond))
+            for (const op of Object.keys(cond))
+              if (op.startsWith("$")) note(found.operators, op, `${where}[${JSON.stringify(k)}]`);
         }
       }
       return;
   }
 }
 
-function walkStruct(obj: Record<string, unknown>, where: string, kind: string, found: Found, bundleElems: Set<string>) {
+function walkStruct(obj: Record<string, unknown>, where: string, kind: string, found: Found) {
   for (const [k, v] of Object.entries(obj)) {
     const at = `${where}.${k}`;
     note(found.fields, k, at);
-    walkValue(HOW[kind]![k], v, at, kind, found, bundleElems);
+    walkValue(HOW[kind]![k], v, at, kind, found);
   }
 }
 
 function loadPieces(): { file: string; kind: string; value: Record<string, unknown> }[] {
   const out: { file: string; kind: string; value: Record<string, unknown> }[] = [];
-  for (const file of readdirSync(OBJECTS_DIR).filter((f) => f.endsWith(".bin")).sort()) {
+  for (const file of readdirSync(OBJECTS_DIR)
+    .filter((f) => f.endsWith(".bin"))
+    .sort()) {
     const raw = readFileSync(join(OBJECTS_DIR, file));
     if (raw.subarray(0, 4).toString("latin1") !== "MKV1") throw new Error(`${file}: not an MKV1 object`);
     const kind = KIND_NAMES[raw[5]!];
-    if (!kind) continue; // dict / text_model are not CBOR
+    if (raw[4] !== 1 || (raw[6] !== 0 && raw[6] !== 1))
+      throw new Error(file + ": unsupported MKV1 version or encoding");
+    if (raw[5] === 7 || raw[5] === 8) continue;
+    if (!kind) throw new Error(file + ": undocumented object kind " + raw[5]);
     const payload = raw[6] === 1 ? brotliDecompressSync(raw.subarray(7)) : raw.subarray(7);
     const value = decodeCbor(new Uint8Array(payload));
     if (!isObj(value)) throw new Error(`${file}: ${kind} payload is not a CBOR map`);
@@ -198,31 +187,25 @@ function loadPieces(): { file: string; kind: string; value: Record<string, unkno
   return out;
 }
 
-/** Element names of the schema type `Bundle` (bundleDefaults keys that are Bundle members are data). */
-function bundleElementNames(pieces: { kind: string; value: Record<string, unknown> }[]): Set<string> {
-  const names = new Set<string>();
-  for (const p of pieces.filter((x) => x.kind === "schema")) {
-    for (const t of (p.value.types as { name: string; elements: { name: string }[] }[]) ?? []) {
-      if (t.name === "Bundle") for (const e of t.elements) names.add(e.name);
-    }
-  }
-  return names;
-}
-
 /** Every undocumented name, as `kind: field|operator|format 'name' (first seen at file path)`. */
-function undocumented(pieces: { file: string; kind: string; value: Record<string, unknown> }[], bundleElems: Set<string>): string[] {
+function undocumented(pieces: { file: string; kind: string; value: Record<string, unknown> }[]): string[] {
   const problems: string[] = [];
   const byKind = new Map<string, Found>();
   for (const p of pieces) {
     const found = byKind.get(p.kind) ?? { fields: new Map(), operators: new Map(), formats: new Map() };
     byKind.set(p.kind, found);
-    walkStruct(p.value, `${p.file.slice(0, 12)}:${p.kind}`, p.kind, found, bundleElems);
+    walkStruct(p.value, `${p.file.slice(0, 12)}:${p.kind}`, p.kind, found);
   }
   for (const [kind, found] of byKind) {
     const documented = new Set<string>();
     for (const s of KIND_SECTIONS[kind]!) for (const t of codeTokens(sectionText(s))) documented.add(t);
-    for (const [what, m] of [["field", found.fields], ["operator", found.operators], ["format", found.formats]] as const) {
-      for (const [name, where] of m) if (!documented.has(name)) problems.push(`${kind}: ${what} '${name}' (first seen at ${where})`);
+    for (const [what, m] of [
+      ["field", found.fields],
+      ["operator", found.operators],
+      ["format", found.formats],
+    ] as const) {
+      for (const [name, where] of m)
+        if (!documented.has(name)) problems.push(`${kind}: ${what} '${name}' (first seen at ${where})`);
     }
   }
   return problems.sort();
@@ -261,28 +244,35 @@ function viewPaths(v: unknown, where: string, out: [string, string][]) {
   if (!isObj(v)) return;
   for (const [k, x] of Object.entries(v)) {
     const at = `${where}.${k}`;
-    if (["joinPath", "keyPath", "path", "field", "$copySelf", "$copySource"].includes(k) && typeof x === "string") out.push([x, at]);
+    if (
+      ["member", "joinPath", "keyPath", "path", "field", "$copySelf", "$copySource"].includes(k) &&
+      typeof x === "string"
+    )
+      out.push([x, at]);
     if (k === "datePaths" && Array.isArray(x)) x.forEach((p) => typeof p === "string" && out.push([p, at]));
-    if ((k === "when" || k === "sliceDefaults" || k === "nestedDefaults") && isObj(x)) for (const p of Object.keys(x)) out.push([p, `${at}[${JSON.stringify(p)}]`]);
+    if (k === "when" && isObj(x)) for (const p of Object.keys(x)) out.push([p, `${at}[${JSON.stringify(p)}]`]);
     viewPaths(x, at, out);
   }
 }
+
+const pieces = loadPieces();
 
 describe("Pack piece paths follow SPEC §3.7.1", () => {
   test("the grammar accepts selections and rejects positions", () => {
     expect(pathError("code.coding[@system=http://loinc.org].code")).toBeNull();
     expect(pathError("component[@code=http://loinc.org|8480-6][@x.y=1].valueQuantity")).toBeNull();
-    for (const bad of ["code.coding.0.code", "a..b", "a.", "a[@b=c", "a[b=c]", "target[].detailQuantity"]) expect(pathError(bad)).not.toBeNull();
+    for (const bad of ["code.coding.0.code", "a..b", "a.", "a[@b=c", "a[b=c]", "target[].detailQuantity"])
+      expect(pathError(bad)).not.toBeNull();
   });
 
   test("every path in every view piece is well formed", () => {
     const problems: string[] = [];
-    for (const p of loadPieces().filter((x) => x.kind === "view")) {
+    for (const p of pieces.filter((x) => x.kind === "view")) {
       const out: [string, string][] = [];
       viewPaths(p.value, p.file.slice(0, 12), out);
       for (const [path, at] of out) {
         // Template variable expressions may index arrays the codec builds (`sites.2`); they are not paths.
-        if (at.includes(".template")) continue;
+        if (at.includes(".template.") && !at.endsWith(".$copySource")) continue;
         const err = pathError(path);
         if (err) problems.push(`${at}: '${path}' (${err})`);
       }
@@ -293,20 +283,28 @@ describe("Pack piece paths follow SPEC §3.7.1", () => {
 });
 
 describe("SPEC.md documents every field of the built Pack pieces", () => {
-  const pieces = loadPieces();
-  const bundleElems = bundleElementNames(pieces);
-
   test("pieces of every CBOR kind are present", () => {
     const kinds = new Set(pieces.map((p) => p.kind));
     for (const k of ["manifest", "schema", "vocab", "prior", "table", "view"]) expect(kinds.has(k)).toBe(true);
-    expect(bundleElems.has("timestamp")).toBe(true);
   });
 
   test("the check flags names the spec does not document", () => {
     const fake = [
-      { file: "synthetic.bin", kind: "view", value: { id: "x", profiles: [{ id: "p", noSuchField: 1, resourceRules: [{ selector: {}, defaults: { status: { $noSuchOp: 1 } } }], bundleDefaults: { type: "document", noSuchSpecial: 1 } }] } },
+      { file: "synthetic.bin", kind: "prior", value: { markov_2level: {}, hot_ordinals: {}, numeric_hints: {} } },
+      { file: "synthetic.bin", kind: "vocab", value: { hot_lists: {} } },
+      {
+        file: "synthetic.bin",
+        kind: "view",
+        value: {
+          id: "x",
+          noSuchSpecial: 1,
+          predictions: [{ member: "code", noSuchField: 1, value: { status: { $noSuchOp: 1 } } }],
+        },
+      },
     ];
-    const problems = undocumented(fake, bundleElems);
+    const problems = undocumented(fake);
+    for (const old of ["markov_2level", "hot_ordinals", "numeric_hints", "hot_lists"])
+      expect(problems.some((p) => p.includes("field '" + old + "'"))).toBe(true);
     expect(problems.some((p) => p.includes("field 'noSuchField'"))).toBe(true);
     expect(problems.some((p) => p.includes("operator '$noSuchOp'"))).toBe(true);
     expect(problems.some((p) => p.includes("field 'noSuchSpecial'"))).toBe(true);
@@ -314,8 +312,75 @@ describe("SPEC.md documents every field of the built Pack pieces", () => {
   });
 
   test("no undocumented structural field, $operator or template format", () => {
-    const problems = undocumented(pieces, bundleElems);
+    const problems = undocumented(pieces);
     if (problems.length) console.error(`Undocumented in spec/fhir-codec/SPEC.md:\n  ${problems.join("\n  ")}`);
     expect(problems).toEqual([]);
   });
+});
+
+// A catalog need not exercise every optional field. Check the serialized
+// declarations too, including explicit serde spellings such as entrySort.
+test("SPEC.md covers optional MKV1 fields even when no installed Pack uses them", () => {
+  const declarations: Record<string, [string, string[]]> = {
+    manifest: ["merkle", ["ManifestObj"]],
+    schema: ["schema", ["SchemaObj", "FhirTypeDef", "FhirElemDef", "ValueSetDef"]],
+    vocab: ["vocab", ["VocabObj", "VocabSystem"]],
+    prior: [
+      "merkle",
+      ["PriorObj", "SeriesPredictorSpec", "CalendarGridPrior", "CohortCalendarPrior", "CondColGe", "NeighborPredictor"],
+    ],
+    table: ["merkle", ["TableObj", "TableRule"]],
+    view: [
+      "view",
+      [
+        "ViewObj",
+        "RoleDef",
+        "Prediction",
+        "EntrySortDef",
+        "Selector",
+        "SharedFieldDef",
+        "KeyExtractDef",
+        "IndexedTableDef",
+        "IndexedLayerDef",
+        "TableColDef",
+        "CompanionViewDef",
+      ],
+    ],
+  };
+  const missing: string[] = [];
+  for (const [kind, [module, names]] of Object.entries(declarations)) {
+    const source = readFileSync(join(ROOT, "crates/shc2-merkle/src", module + ".rs"), "utf8").replace(/\/\/.*$/gm, "");
+    const documented = codeTokens(KIND_SECTIONS[kind]!.map(sectionText).join("\n"));
+    for (const name of names) {
+      const body = source.match(new RegExp("pub struct " + name + "\\s*\\{([^}]*)\\}"))?.[1];
+      if (!body) throw Error("No Rust declaration for " + name);
+      const fields = [...body.matchAll(/(?:#\[serde\(([^\]]+)\)\]\s*)?pub\s+(\w+)\s*:/g)];
+      expect(fields.length).toBeGreaterThan(0);
+      for (const [, attrs, key] of fields) {
+        const field = attrs?.match(/rename\s*=\s*"([^"]+)"/)?.[1] ?? key!;
+        if (!documented.has(field)) missing.push(name + "." + field);
+      }
+    }
+  }
+  expect(missing).toEqual([]);
+});
+
+test("the documented ABI matches the installed WASM exports and arities", () => {
+  const signatures = [...sectionText("4.1").matchAll(/`((?:shc2_\w+|alloc|dealloc))\(([^)]*)\)`/g)];
+  const documented = Object.fromEntries(signatures.map(([, name, args]) => [name!, args ? args.split(",").length : 0]));
+  for (const build of ["decode", "encode"]) {
+    const bytes = readFileSync(join(ROOT, "web/generated/wasm", "shc2-merkle-" + build + ".wasm"));
+    const instance = new WebAssembly.Instance(new WebAssembly.Module(bytes));
+    const actual = Object.fromEntries(
+      Object.entries(instance.exports)
+        .filter(([, value]) => typeof value === "function")
+        .map(([name, value]) => [name, (value as Function).length])
+    );
+    const expected = { ...documented };
+    if (build === "decode") {
+      delete expected.shc2_encode;
+      delete expected.shc2_last_breakdown;
+    }
+    expect(actual).toEqual(expected);
+  }
 });

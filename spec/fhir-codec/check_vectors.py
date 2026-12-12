@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
-"""Independent verifier for SHC2 Merkle-v1 golden conformance vectors.
-
-Written strictly from `spec/fhir-codec/SPEC.md` (zero dependency on Rust code).
-Verifies:
-  1. `MKV1` object envelopes + SHA-256 content addressing (§2.1).
-  2. Strict Canonical RFC 8949 §4.2 CBOR determinism & map key ordering (§2.2).
-  3. Front-coded `VocabSystem` sorted concept streams (§3.3).
-  4. Recursive `manifest` inheritance resolution & cycle detection (§3.1).
-  5. Bit-exact 32-bit carryless RangeDecoder + BitModel/AdaptiveModel/IntModel/Uniform (§5).
-  6. `SH2` card wire framing, LEB128 substreams, Brotli(+dict) `sText`/`sRaw` unpacking (§4).
-"""
+"""Independent primitive, object and frame verifier, with optional full WASM replay."""
 
 from __future__ import annotations
 
@@ -20,7 +10,7 @@ import re
 import struct
 import subprocess
 import sys
-import tempfile
+import argparse
 from pathlib import Path
 from typing import Any
 
@@ -30,8 +20,9 @@ except ImportError:
     _py_brotli = None
 
 # ---------------------------------------------------------------------------
-# Helpers: LEB128 & Brotli (+ optional preset dict)
+# Helpers: LEB128 and Brotli
 # ---------------------------------------------------------------------------
+
 
 def read_uvarint(buf: bytes, pos: int) -> tuple[int, int]:
     val = 0
@@ -49,27 +40,16 @@ def read_uvarint(buf: bytes, pos: int) -> tuple[int, int]:
             raise ValueError("uvarint overflow")
 
 
-def brotli_decompress(data: bytes, preset_dict: bytes = b"") -> bytes:
-    if not data:
-        return b""
-    if not preset_dict and _py_brotli is not None:
+def brotli_decompress(data: bytes) -> bytes:
+    if _py_brotli is not None:
         return _py_brotli.decompress(data)
-    with tempfile.NamedTemporaryFile(delete=False) as tf_dict:
-        tf_dict.write(preset_dict)
-        dict_path = tf_dict.name
-    try:
-        cmd = ["brotli", "-d", "-c"]
-        if preset_dict:
-            cmd.extend(["-D", dict_path])
-        proc = subprocess.run(cmd, input=data, capture_output=True, check=True)
-        return proc.stdout
-    finally:
-        Path(dict_path).unlink(missing_ok=True)
+    return subprocess.run(["brotli", "-d", "-c"], input=data, capture_output=True, check=True).stdout
 
 
 # ---------------------------------------------------------------------------
 # §2.2 Canonical RFC 8949 §4.2 CBOR Decoder + Determinism Validator
 # ---------------------------------------------------------------------------
+
 
 def _read_cbor_arg(buf: bytes, pos: int, ai: int) -> tuple[int, int]:
     if ai < 24:
@@ -136,9 +116,7 @@ def _decode_cbor_item(buf: bytes, pos: int) -> tuple[Any, int]:
             k, pos = _decode_cbor_item(buf, pos)
             k_raw = buf[k_start:pos]
             if prev_key_raw is not None and k_raw <= prev_key_raw:
-                raise ValueError(
-                    f"non-canonical CBOR map key order: {k_raw.hex()} <= {prev_key_raw.hex()}"
-                )
+                raise ValueError(f"non-canonical CBOR map key order: {k_raw.hex()} <= {prev_key_raw.hex()}")
             prev_key_raw = k_raw
             v, pos = _decode_cbor_item(buf, pos)
             out[k] = v
@@ -228,9 +206,12 @@ def verify_vocab_system_data(sys_obj: dict[str, Any]) -> int:
     for i in range(count):
         plen, pos = read_uvarint(data, pos)
         slen, pos = read_uvarint(data, pos)
+        if plen > len(prev_code) or pos + slen > len(data):
+            raise ValueError("invalid front-coded concept length")
         suffix = data[pos : pos + slen]
         pos += slen
         code = prev_code[:plen] + suffix
+        code.decode("utf-8")
         if i > 0 and code <= prev_code:
             raise ValueError(f"VocabSystem codes not strictly sorted: {code!r} <= {prev_code!r}")
         prev_code = code
@@ -255,28 +236,6 @@ def verify_vocab_system_data(sys_obj: dict[str, Any]) -> int:
     if pos != len(data):
         raise ValueError(f"trailing bytes in VocabSystem.data: {len(data) - pos}")
     return count
-
-
-def verify_hot_ordinals_bytes(blob: bytes) -> list[int]:
-    if not blob:
-        return []
-    mode = blob[0]
-    if mode not in (0, 1):
-        raise ValueError(f"invalid hot_ordinals mode {mode}")
-    pos = 1
-    count, pos = read_uvarint(blob, pos)
-    out: list[int] = []
-    acc = 0
-    for _ in range(count):
-        v, pos = read_uvarint(blob, pos)
-        if mode == 0:
-            acc += v
-            out.append(acc)
-        else:
-            out.append(v)
-    if pos != len(blob):
-        raise ValueError(f"trailing bytes in hot_ordinals: {len(blob) - pos}")
-    return out
 
 
 def verify_mkv1_object(expected_sha256: str, raw: bytes) -> tuple[str, Any]:
@@ -312,43 +271,25 @@ def verify_mkv1_object(expected_sha256: str, raw: bytes) -> tuple[str, Any]:
             for opt_k in ("release_version", "edition"):
                 if opt_k in sys_obj and not isinstance(sys_obj[opt_k], str):
                     raise ValueError(f"VocabSystem.{opt_k} must be UTF-8 text")
-    elif kind == 4:
-        for uri, blob in decoded.get("hot_ordinals", {}).items():
-            if not isinstance(uri, str) or not isinstance(blob, bytes):
-                raise ValueError("PriorObj.hot_ordinals entries must map text -> bytes")
-            verify_hot_ordinals_bytes(blob)
     return kind_name, decoded
 
 
 def resolve_manifest(store: dict[str, tuple[str, Any]], root_hash: str) -> dict[str, Any]:
     """Single-hop flat manifest resolution (SPEC.md §3.1 — zero DAG recursion)."""
-    kind, m = store[root_hash]
-    if kind != "manifest":
-        raise ValueError(f"{root_hash} is {kind}, expected manifest")
-    if "inherits" in m:
-        raise ValueError("flat runtime ManifestObj must not contain `inherits`")
 
-    resolved: dict[str, Any] = {
-        "manifest_id": m["id"],
-        "schema": m.get("schema"),
-        "dict": m.get("dict"),
-        "text_model": m.get("text_model"),
-        "vocab": [],
-        "prior": [],
-        "table": [],
-        "view": [],
-    }
-    for opt_field in ("schema", "dict", "text_model"):
-        h = resolved[opt_field]
-        if h is not None and h not in store:
-            raise ValueError(f"missing {opt_field} child object {h}")
+    def require(h, expected):
+        if h not in store or store[h][0] != expected:
+            raise ValueError(f"missing object or incorrect {expected} kind for {h}")
+        return store[h][1]
+
+    manifest = require(root_hash, "manifest")
+    for field in ("schema", "dict", "text_model"):
+        if field in manifest:
+            require(manifest[field], field)
     for field in ("vocab", "prior", "table", "view"):
-        for h in m.get(field, []):
-            if h not in store:
-                raise ValueError(f"missing {field} child object {h}")
-            if h not in resolved[field]:
-                resolved[field].append(h)
-    return resolved
+        for h in manifest.get(field, []):
+            require(h, field)
+    return manifest
 
 
 # ---------------------------------------------------------------------------
@@ -375,7 +316,7 @@ class RangeDecoder:
             b = self.buf[self.pos]
             self.pos += 1
             return b
-        return 0
+        raise ValueError("truncated range stream")
 
     def _renorm(self) -> None:
         while True:
@@ -453,157 +394,234 @@ class BitModel:
         return bit
 
 
-# ---------------------------------------------------------------------------
-# §4 SHC2 Card Wire Framing & Substream Validator
-# ---------------------------------------------------------------------------
-
-def unpack_text_pool(raw_text: bytes) -> list[str]:
-    pos = 0
-    out = []
-    while pos < len(raw_text):
-        slen, pos = read_uvarint(raw_text, pos)
-        if pos + slen > len(raw_text):
-            raise ValueError("truncated sText entry")
-        out.append(raw_text[pos : pos + slen].decode("utf-8"))
-        pos += slen
-    return out
+def check_flush(dec: RangeDecoder):
+    if dec.code != dec.low or dec.pos != len(dec.buf):
+        raise ValueError("non-canonical range coder flush or trailing bytes")
 
 
-def verify_card_wire(
-    wire: bytes,
-    store: dict[str, tuple[str, Any]],
-    aliases: dict[int, str],
-    a0_manifest: str,
-    expected: dict[str, Any],
-) -> None:
-    if len(wire) < 6 or wire[:3] != b"SH2":
-        raise ValueError("invalid SH2 card magic")
+def prediction_stream(vec):
+    """The hit gate adapts after every decision. The conditional index adapts only on hits."""
+    dec = RangeDecoder(bytes.fromhex(vec["stream_hex"]))
+    gate = [1, 4]
+    index = [1] * vec["candidates"]
+
+    def symbol(freqs, step):
+        total = sum(freqs)
+        target = dec.dec_freq(total)
+        start = 0
+        for i, count in enumerate(freqs):
+            if target < start + count:
+                dec.consume_freq(start, count, total)
+                freqs[i] += step
+                if total + step >= 65000:
+                    freqs[:] = [(f + 1) // 2 for f in freqs]
+                return i
+            start += count
+        raise ValueError("invalid prediction symbol")
+
+    for expected in vec["decisions"]:
+        actual = 1 + symbol(index, 8) if symbol(gate, 16) else 0
+        if actual != expected:
+            raise ValueError(f"prediction decision mismatch {actual} vs {expected}")
+    check_flush(dec)
+
+
+def frame(wire, base):
+    if len(wire) < 9 or wire[:3] != b"SH2":
+        raise ValueError("invalid SH2 card magic or size")
     flags = wire[3]
-    hash_mode = flags & 0x03
-    payload_codec = (flags >> 2) & 0x03
-    has_view = bool(flags & (1 << 4))
-    has_table = bool(flags & (1 << 5))
-    has_prior = bool(flags & (1 << 6))
-    has_vocab_zipf = bool(flags & (1 << 7))
-
-    pos = 4
-    if hash_mode == 0:
-        if wire[pos] != 0x00:
-            raise ValueError("hash_mode=0 must have 0x00 ref byte")
-        pos += 1
-        manifest_hash = a0_manifest
-    elif hash_mode == 1:
-        alias = wire[pos]
-        pos += 1
-        manifest_hash = aliases[alias]
-    elif hash_mode == 2:
-        prefix = wire[pos : pos + 16].hex()
-        pos += 16
-        matches = [h for h in store if h.startswith(prefix)]
-        if len(matches) != 1:
-            raise ValueError(f"16B prefix {prefix} matched {len(matches)} objects")
-        manifest_hash = matches[0]
+    if flags == 0x04:
+        if wire[4] != 0:
+            raise ValueError("invalid Base marker")
+        manifest, start = base, 5
+    elif flags == 0xF7:
+        if len(wire) < 36:
+            raise ValueError("truncated manifest reference")
+        manifest, start = wire[4:36].hex(), 36
     else:
-        manifest_hash = wire[pos : pos + 32].hex()
-        pos += 32
+        raise ValueError("unsupported SH2 frame")
+    if len(wire) < start + 4:
+        raise ValueError("short range stream")
+    return manifest, RangeDecoder(wire[start:])
 
-    if "expected_manifest" in expected and manifest_hash != expected["expected_manifest"]:
-        raise ValueError(f"manifest mismatch: {manifest_hash} != {expected['expected_manifest']}")
-    if "expected_hash_mode" in expected and hash_mode != expected["expected_hash_mode"]:
-        raise ValueError(f"hash_mode mismatch: {hash_mode} != {expected['expected_hash_mode']}")
 
-    if payload_codec not in (0, 1):
-        raise ValueError(f"unexpected single-stream SH2 payload_codec {payload_codec} (expected 0 or 1)")
+def tiny_bundle(dec, schema, predictions):
+    """Decode both complete tiny fixtures through the four-byte arithmetic flush."""
+    assert dec.dec_bit(16000) == 0  # no entry array, so ordinary resource route
+    assert dec.dec_bit(16000) == 1  # resource type known
+    types = [t for t in schema["types"] if t["kind"] == 1]
+    resource = types[dec.dec_uniform(len(types) + 1)]
+    assert resource["name"] == "Bundle"
+    assert [e["name"] for e in resource["elements"]] == ["type", "entry"]
+    assert dec.dec_bit(65536 // 16) == 1  # resourceType retained
+    # First two fresh presence contexts use only the global KT counts.
+    presence = BitModel(26, 6)
+    assert presence.decode(dec) == 1
+    candidates = predictions[("Bundle", "type")]
+    assert len(candidates) == 1
+    # Gate weights are [1, 4]. A hit on a single candidate needs no index.
+    if dec.dec_freq(5) == 0:
+        dec.consume_freq(0, 1, 5)
+        assert dec.dec_bit(1024) == 1  # typed code
+        vs = schema["valuesets"][resource["elements"][0]["vs_idx"]]["codes"]
+        kind = vs[dec.dec_uniform(len(vs) + 1)]
+    else:
+        dec.consume_freq(1, 4, 5)
+        kind = candidates[0]
+    assert presence.decode(dec) == 0  # absent entry
+    assert dec.dec_bit(63000) == 0  # no extra members
+    check_flush(dec)
+    return {"bundle": {"resourceType": "Bundle", "type": kind}}
 
-    # Single unified range-coded stream immediately follows the SH2 header (ZERO Brotli on cards!)
-    stream = wire[pos:]
-    if len(stream) < 4:
-        raise ValueError("SH2 range-coded stream too short (< 4 flush bytes)")
 
-    # Resolve flat manifest (verifies schema, text_model, vocab, prior, table, view references)
-    resolved = resolve_manifest(store, manifest_hash)
-    if payload_codec == 1 and resolved["text_model"] is None:
-        raise ValueError("payload_codec=1 requires manifest.text_model (MKV1 kind=8)")
+def check_card(card, store, base):
+    wire = bytes.fromhex(card["wire_hex"])
+    h, dec = frame(wire, base)
+    manifest = resolve_manifest(store, h)
+    assert h == card["expected_manifest"]
+    assert wire[3] == (0x04 if h == base else 0xF7)
+    assert manifest["text_model"]
+    # These miniature inputs are envelopes without a link, extra envelope
+    # members or extra entry members. Only the specialty view strips fullUrls.
+    doc = json.loads(card["input_json"], parse_float=str)
+    resources = [e["resource"] for e in doc["bundle"].get("entry", [])]
+    if resources:
+        assert resources[1]["valueQuantity"]["value"] == "36.800"
+    assert [dec.dec_bit(p) for p in (16000, 56000, 63000, 60000)] == [1, 0, 0, 0]
+    hits = misses = 0
+    for view in manifest.get("view", []):
+        if resources:
+            assert dec.dec_bit(32768) == 1 and dec.dec_bit(32768) == 0
+        else:
+            assert dec.dec_bit(32768) == 0
+        assert dec.dec_bit(48000) == 0 and dec.dec_bit(56000) == 0
+        assert dec.dec_bit(32768) == 0  # no stripped positions
+        predictions = {}
+        for rule in store[view][1]["predictions"]:
+            predictions.setdefault((rule["resourceType"], rule["member"]), []).append(rule["value"])
+        for resource in [doc["bundle"], *resources]:
+            for (kind, member), candidates in predictions.items():
+                if kind == resource["resourceType"] and member in resource:
+                    if resource[member] in candidates:
+                        hits += 1
+                    else:
+                        misses += 1
+    assert (hits, misses) == (card["expected_hits"], card["expected_misses"])
+    if not resources:
+        assert tiny_bundle(dec, store[manifest["schema"]][1], predictions) == doc
+        return
+    assert dec.dec_bit(16000) == 1  # Bundle root
+    assert dec.dec_bit(4096) == 1  # header uses schema
+    if misses:
+        assert resources[1]["extension"][0]["valueDecimal"] == "0.0100"
+        assert resources[1]["code"]["coding"][0]["code"] == "TEMP"
 
-    # Verify leading RangeDecoder bytes are well-formed (and read leading has_ctrl + is_env bits)
-    dec = RangeDecoder(stream)
-    has_ctrl = dec.dec_bit(65000)
-    is_env = dec.dec_bit(16000)
 
-    print(
-        f"  [PASS] card `{expected['name']}`: {len(wire)} B "
-        f"(hash_mode={hash_mode}, codec={payload_codec}, flags=v{int(has_view)}t{int(has_table)}p{int(has_prior)}z{int(has_vocab_zipf)}, "
-        f"hdr={pos} B, stream={len(stream)} B, has_ctrl={has_ctrl}, is_env={is_env}, "
-        f"manifest={resolved['manifest_id']})"
+def wasm_replay(data, root):
+    # Optional integration test. Keep JSON numbers as source text across Python and JS.
+    code = r"""
+import {getLocalMerkleRuntime} from "./src/merkle-local.ts";
+import {parseLex, diffLex} from "./tools/rigidity/json-lex.ts";
+const {data, root} = JSON.parse(await Bun.stdin.text());
+const rt = await getLocalMerkleRuntime(root);
+function load(store, base) {
+  for (const codec of [rt.encoder, rt.decoder]) {
+    codec.loadObjects(store);
+    codec.setA0Baseline(base);
+  }
+}
+function check(text, manifestHash, hex, counts) {
+  const expected = Buffer.from(hex, "hex");
+  const decoded = rt.decoder.decodeCardRaw(expected).text;
+  if (diffLex(parseLex(text), parseLex(decoded)).length) throw Error("decoded JSON differs");
+  const {bytes, breakdown} = rt.encoder.encodeCard(text, {manifestHash});
+  if (!expected.equals(bytes)) throw Error("re-encoded bytes differ");
+  if (counts && (breakdown?.predictionHits !== counts.expected_hits ||
+      breakdown?.predictionMisses !== counts.expected_misses)) throw Error("prediction counts differ");
+}
+load(Object.values(data.objects).map(hex => Buffer.from(hex, "hex")), data.a0_manifest);
+for (const card of data.cards) {
+  const hash = card.expected_manifest === data.a0_manifest ? null : card.expected_manifest;
+  check(card.input_json, hash, card.wire_hex, card);
+}
+for (const card of data.invalid_cards) {
+  try { rt.decoder.decodeCardRaw(Buffer.from(card.wire_hex, "hex")); }
+  catch (e) { if (rt.decoder.restarts) throw e; continue; }
+  throw Error("invalid card accepted: "+card.name);
+}
+const prod = data.production_reference;
+if (prod.a0_manifest !== rt.a0BaselineHash || prod.ips_manifest !== rt.manifests.ips)
+  throw Error("published Pack digest changed");
+for (const hash of [prod.a0_manifest,prod.ips_manifest]) {
+  const {objects} = await rt.fetcher.fetchManifestWithChildren(hash, {inspectManifest:b=>rt.decoder.inspectManifest(b)});
+  load(objects, prod.a0_manifest);
+}
+check(data.cards[0].input_json, null, prod.prod_wire_a0_hex);
+check(data.cards[0].input_json, prod.ips_manifest, prod.prod_wire_ips_32_hex);
+"""
+    subprocess.run(
+        ["bun", "-e", code],
+        input=json.dumps({"data": data, "root": str(root)}),
+        cwd=Path(__file__).resolve().parents[2],
+        text=True,
+        check=True,
     )
+    print("WASM replay matched miniature and published cards in both directions.")
 
 
-# ---------------------------------------------------------------------------
-# Main Driver: Parse JSON conformance block from VECTORS.md & verify all gates
-# ---------------------------------------------------------------------------
+def main():
+    if not __debug__:
+        raise SystemExit("Run without -O so all conformance assertions are enabled.")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("file", nargs="?", type=Path, default=Path(__file__).with_name("VECTORS.md"))
+    parser.add_argument("--wasm", action="store_true", help="also replay complete cards with local WASM")
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
+    args = parser.parse_args()
+    text = args.file.read_text(encoding="utf-8")
+    if args.file.suffix == ".md":
+        block = re.search(r"<!--\s*shc2-merkle-v1-vectors\s*-->\s*```json\s*(.*?)\n```", text, re.S)
+        if not block:
+            raise ValueError("missing vectors JSON block")
+        text = block.group(1)
+    data = json.loads(text)
+    cbor = data["cbor_vector"]
+    assert decode_canonical_cbor(bytes.fromhex(cbor["cbor_hex"])) == cbor["expected_json"]
+    rc = data["range_coder_vector"]
+    dec = RangeDecoder(bytes.fromhex(rc["stream_hex"]))
+    for expected, p0 in rc["raw_bits"]:
+        assert dec.dec_bit(p0) == expected
+    model = BitModel()
+    for expected in rc["kt_bits"]:
+        assert model.decode(dec) == expected
+    for expected, limit in rc["uniforms"]:
+        assert dec.dec_uniform(limit) == expected
+    check_flush(dec)
+    prediction_stream(data["prediction_vector"])
 
-def load_vectors_from_md(md_path: Path) -> dict[str, Any]:
-    text = md_path.read_text(encoding="utf-8")
-    m = re.search(r"<!--\s*shc2-merkle-v1-vectors\s*-->\s*\n```json\s*\n(.*?)\n```", text, re.S)
-    if not m:
-        raise ValueError(f"no `shc2-merkle-v1-vectors` JSON block found in {md_path}")
-    return json.loads(m.group(1))
-
-
-def main() -> int:
-    vec_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "VECTORS.md"
-    data = load_vectors_from_md(vec_path)
-
-    print(f"=== Independent Python Verifier for `merkle-v1` ({vec_path.name}) ===")
-
-    # 1. Verify Canonical CBOR golden vector (§2.2)
-    cbor_vec = data["cbor_vector"]
-    cbor_raw = bytes.fromhex(cbor_vec["cbor_hex"])
-    cbor_decoded = decode_canonical_cbor(cbor_raw)
-    assert cbor_decoded == cbor_vec["expected_json"], f"CBOR mismatch: {cbor_decoded}"
-    print(f"  [PASS] Canonical RFC 8949 CBOR vector ({len(cbor_raw)} B, strict key order & minimal widths)")
-
-    # 2. Verify RangeCoder bit-exact golden vector (§5.1–§5.3)
-    rc_vec = data["range_coder_vector"]
-    rc_bytes = bytes.fromhex(rc_vec["stream_hex"])
-    dec = RangeDecoder(rc_bytes)
-    for b_exp, p0 in rc_vec["raw_bits"]:
-        got = dec.dec_bit(p0)
-        assert got == b_exp, f"raw bit mismatch at p0={p0}: got {got}, expected {b_exp}"
-    bm = BitModel()
-    for b_exp in rc_vec["kt_bits"]:
-        got = bm.decode(dec)
-        assert got == b_exp, f"BitModel mismatch: got {got}, expected {b_exp}"
-    for val_exp, lim in rc_vec["uniforms"]:
-        got = dec.dec_uniform(lim)
-        assert got == val_exp, f"uniform mismatch (lim={lim}): got {got}, expected {val_exp}"
+    store = {h: verify_mkv1_object(h, bytes.fromhex(raw)) for h, raw in data["objects"].items()}
+    base = data["a0_manifest"]
+    assert len(data["cards"]) == 5 and len(data["invalid_cards"]) == 9
+    assert [c["expected_manifest"] for c in data["cards"]] == [base] + [data["child_manifest"]] * 4
+    for card in data["cards"]:
+        check_card(card, store, base)
+    for card in data["invalid_cards"]:
+        try:
+            h, _ = frame(bytes.fromhex(card["wire_hex"]), base)
+            resolve_manifest(store, h)
+        except ValueError:
+            continue
+        raise ValueError("accepted invalid frame " + card["name"])
+    prod = data["production_reference"]
+    for key, h in [("prod_wire_a0_hex", prod["a0_manifest"]), ("prod_wire_ips_32_hex", prod["ips_manifest"])]:
+        actual, _ = frame(bytes.fromhex(prod[key]), prod["a0_manifest"])
+        assert h == actual
     print(
-        f"  [PASS] 32-bit Carryless RangeDecoder vector ({len(rc_bytes)} B: "
-        f"{len(rc_vec['raw_bits'])} raw bits + {len(rc_vec['kt_bits'])} KT bits + {len(rc_vec['uniforms'])} uniforms)"
+        f"Verified CBOR, range and prediction streams, {len(store)} objects, "
+        "2 complete tiny Bundles, 3 miniature prefixes, 2 published headers and 9 rejected inputs."
     )
-
-    # 3. Verify all MKV1 content-addressed objects (§2.1, §3)
-    store: dict[str, tuple[str, Any]] = {}
-    for sha_hex, raw_hex in data["objects"].items():
-        kind, obj = verify_mkv1_object(sha_hex, bytes.fromhex(raw_hex))
-        store[sha_hex] = (kind, obj)
-    print(f"  [PASS] Verified {len(store)} MKV1 Merkle objects (SHA-256 + canonical CBOR + front-coded vocab)")
-
-    # 4. Verify all SH2 card wire vectors (§4)
-    aliases = {int(k): v for k, v in data.get("aliases", {}).items()}
-    a0_manifest = data["a0_manifest"]
-    for card_vec in data["cards"]:
-        verify_card_wire(
-            bytes.fromhex(card_vec["wire_hex"]),
-            store,
-            aliases,
-            a0_manifest,
-            card_vec,
-        )
-
-    print("=== ALL CONFORMANCE VECTORS VERIFIED INDEPENDENTLY FROM SPEC.md ===")
-    return 0
+    if args.wasm:
+        wasm_replay(data, args.root.resolve())
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

@@ -116,10 +116,8 @@ function ArchitectureDiagramSections({
   const crossDomainSpecs: { codec: string; sample: string; label: string; isBaseline?: boolean }[] = [
     { codec: "fhir", sample: "childhood-immunizations-2020", label: "fhir (no Pack) · 42 vaccines", isBaseline: true },
     { codec: "ips-full", sample: "us-polypharmacy-ips", label: "ips-full · emergency IPS" },
-    { codec: "adi-polst", sample: "dnr-comfort-polst", label: "adi-polst · DNR & proxies" },
     { codec: "cycle-log", sample: "copper-iud", label: "cycle-log · 1-year log" },
     { codec: "bp-smbp", sample: "stage2-90d", label: "bp-smbp · 90-day BP" },
-    { codec: "oncology-mcode", sample: "nsclc-egfr-targeted", label: "oncology-mcode · NSCLC" },
     { codec: "dental-chart", sample: "stage3-periodontitis", label: "dental-chart · 32 teeth" },
     { codec: "ecg-strip", sample: "afib", label: "ecg-strip · 10s ECG" },
     { codec: "cgm-agp", sample: "libre-14d", label: "cgm-agp · 14-day CGM" },
@@ -178,9 +176,9 @@ function ArchitectureDiagramSections({
           <div className="arch-term">
             <h3>Universal card-contents envelope</h3>
             <p>
-              Every card exchanges one JSON envelope — <code>{"{ bundle?, shlink? }"}</code> — carrying any open FHIR
-              R4–R6 Bundle (with the Base Pack) or a closed FHIR R4 Bundle paired with a clinical{" "}
-              <a href="../../packs/">Pack</a> and <a href="../../profiles/">FHIR profiles</a>.
+              The FHIR codec takes <code>{"{ bundle?, shlink? }"}</code>. Both Base and specialty
+              Packs accept ordinary FHIR, including extra codings and extensions.
+              <a href="../../compose/"> Check the requirements for a named card</a> separately.
             </p>
           </div>
           <div className="arch-term purple">
@@ -190,7 +188,7 @@ function ArchitectureDiagramSections({
               <a href="../../spec/fhir-codec/">
                 <code>fhir</code>
               </a>{" "}
-              (ID <code>2</code>, ~226 KiB Brotli, columnar + PPMD, zero Brotli on cards) — opens every clinical card
+              (ID <code>2</code>, shared across card types) — opens every clinical card
               using SHA-256-verified read-only <a href="../../packs/">Packs</a> (zero custom WASM per card).
             </p>
           </div>
@@ -207,9 +205,9 @@ function ArchitectureDiagramSections({
               Explicit subsetting &amp; linked charts
             </h3>
             <p>
-              When a sender trims a large record with <code>prepare()</code> or <code>fitToBudget()</code> to fit a QR
-              target, it marks <code>Bundle.meta.tag</code> with <code>SUBSETTED</code> (keeping every included fact
-              verbatim) and can attach an optional <code>shlink</code> to the full encrypted EHR chart.
+              Issuers decide whether to change content. A named thinning step runs on the FHIR Bundle,
+              records its changes and lets the issuer reassess the result before encoding.
+              A SMART Health Link can point to a full encrypted chart.
             </p>
           </div>
         </div>
@@ -218,14 +216,10 @@ function ArchitectureDiagramSections({
       <section id="end-to-end">
         <h2>End-to-end architecture &amp; data flow</h2>
         <p className="prose">
-          A sending app or EHR packages a FHIR <code>Bundle</code> (and optional <code>shlink</code>) into{" "}
-          <code>{"{ bundle?, shlink? }"}</code>, optionally compacts internal references with <code>prepare()</code>,
-          and passes it to <code>shc2_encode()</code> in unified <code>fhir</code> (<code>1-byte</code>{" "}
-          registered ID <code>0x0{fhirGenericId}</code>) referencing either the universal Base Pack (any open FHIR
-          R4–R6 Bundle) or a content-addressed domain <code>MKV1</code> manifest hash (only 128 KiB of combined overlays
-          across all 14 clinical domains). On the receiving phone, the reader verifies any signature wrapper first,
-          fetches only missing SHA-256 pure-data <code>MKV1</code> objects, and runs the fixed 226 KiB decoder inside a
-          persistent Web Worker to rebuild standard FHIR JSON losslessly.
+          The issuer checks the selected Bundle, looks up the recommended Pack for that card type,
+          and encodes once using <code>fhir</code> (ID <code>0x0{fhirGenericId}</code>).
+          Readers can preload a pinned catalog release for the card types they support. After
+          checking the envelope they resolve Pack data locally and recover the original FHIR values.
         </p>
         <div className="arch-panel svg-scroll">
           <svg
@@ -267,7 +261,7 @@ function ArchitectureDiagramSections({
 
             <rect x="635" y="12" width="415" height="334" rx="14" fill="#f0fdf4" stroke="#86efac" strokeDasharray="6 4" />
             <text x="651" y="34" fontSize="12" fontWeight="700" fill="#15803d" letterSpacing="0.06em">
-              RECEIVER DEVICE (FIXED 226 KiB ENGINE + MKV1 PACKS)
+              RECEIVER DEVICE (FIXED ENGINE + MKV1 PACKS)
             </text>
 
             <rect x="28" y="88" width="150" height="84" rx="10" fill="#eff6ff" stroke="#2563eb" strokeWidth="1.6" />
@@ -290,13 +284,13 @@ function ArchitectureDiagramSections({
             </text>
             <line x1="230" y1="118" x2="376" y2="118" stroke="#e2e8f0" />
             <text x="303" y="135" textAnchor="middle" fontSize="10.5" fill="#334155">
-              Optional prepare() thinning
+              Optional issuer thinning
             </text>
             <text x="303" y="151" textAnchor="middle" fontSize="10.5" fill="#334155">
-              Base Pack or 14 MKV1 packs
+              Base or a shared Pack
             </text>
             <text x="303" y="167" textAnchor="middle" fontSize="10.5" fill="#334155">
-              100% lossless round-trip
+              Validate selected Bundle
             </text>
             <text x="303" y="182" textAnchor="middle" fontSize="10.5" fill="#334155">
               Optional SUBSETTED + shlink
@@ -315,7 +309,7 @@ function ArchitectureDiagramSections({
               1B id 0x0{fhirGenericId} (id {fhirGenericId})
             </text>
             <text x="509" y="162" textAnchor="middle" fontSize="10" fill="#334155">
-              Dremel + PPMD + MKV1 hash
+              One range-coded stream
             </text>
 
             <line x1="392" y1="130" x2="432" y2="130" stroke="#475569" strokeWidth="1.8" markerEnd="url(#arr)" />
@@ -325,7 +319,7 @@ function ArchitectureDiagramSections({
               QR CODE  (shc2:/...)
             </text>
             <text x="614" y="308" textAnchor="middle" fontSize="10.2" fill="#94a3b8">
-              [opt auth] [0x0{fhirGenericId}] [SH2 + manifest hash + range stream] [2B check]
+              [opt auth] [0x0{fhirGenericId}] [SH2 header + range stream] [2B check]
             </text>
             <text x="614" y="322" textAnchor="middle" fontSize="10" fill="#38bdf8">
               7 bytes → 17 digits • 98.8% binary density
@@ -355,7 +349,7 @@ function ArchitectureDiagramSections({
               3. Persistent Web Worker
             </text>
             <text x="741" y="214" textAnchor="middle" fontSize="10" fill="#64748b">
-              (226 KiB .br • 0 imports)
+              (one shared decoder)
             </text>
 
             <rect x="658" y="54" width="166" height="58" rx="10" fill="#ffffff" stroke="#16a34a" strokeWidth="2" />
@@ -402,13 +396,11 @@ function ArchitectureDiagramSections({
       </section>
 
       <section id="stages">
-        <h2>Lossless schema coding, declarative views &amp; sender-side preparation</h2>
+        <h2>FHIR encoding, Pack predictions and issuer choices</h2>
         <p className="prose">
-          Every card — whether open-world FHIR R4–R6 (universal A0 / <code>fhir-generic</code> baseline) or one of the
-          14 clinical domains — runs through the exact same lossless <code>fhir</code> engine. Packs add
-          pure-data <code>VocabObj</code>, <code>PriorObj</code>, <code>TableObj</code>, and declarative{" "}
-          <code>ViewObj</code> objects backed by lossless <code>structural_diff</code>, so unexpected extensions or
-          open-world fields never cause an error.
+          The same engine serves generic FHIR (<code>fhir-generic</code>) and specialty cards.
+          A Pack can predict a fixed value, another entry’s reference or a related code.
+          The encoder signals when a prediction misses and carries the actual value.
         </p>
         <div className="arch-panel svg-scroll">
           <svg
@@ -422,7 +414,7 @@ function ArchitectureDiagramSections({
             <rect x="12" y="12" width="328" height="38" rx="12" fill="#2563eb" />
             <rect x="12" y="36" width="328" height="14" fill="#2563eb" />
             <text x="176" y="35" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#ffffff">
-              1. Uniform Dremel + Honest Absence
+              1. Schema-guided FHIR encoding
             </text>
             <text x="28" y="76" fontSize="11" fill="#334155">
               • Omitted element = &quot;Not recorded&quot; (never &quot;no&quot;)
@@ -444,19 +436,19 @@ function ArchitectureDiagramSections({
             <rect x="366" y="12" width="328" height="38" rx="12" fill="#0d9488" />
             <rect x="366" y="36" width="328" height="14" fill="#0d9488" />
             <text x="530" y="35" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#ffffff">
-              2. Atomic Vocabs, Views &amp; Single-Coder PPMD
+              2. Vocabulary and predictions
             </text>
             <text x="382" y="76" fontSize="11" fill="#334155">
-              • 8.1 MB shared atomic SNOMED/LOINC/RxNorm packs
+              • Shared SNOMED/LOINC/RxNorm packs
             </text>
             <text x="382" y="98" fontSize="11" fill="#334155">
-              • 345 KiB public-lexicon TextModelObj (0 Brotli on cards)
+              • Shared text model for free text
             </text>
             <text x="382" y="120" fontSize="11" fill="#334155">
-              • Only 128 KiB combined overlays across all 14 domains
+              • A catalog release pins common dependencies
             </text>
             <text x="382" y="142" fontSize="11" fill="#334155">
-              • Pure static declarative ViewObj + structural_diff
+              • Predictions with lossless escapes
             </text>
             <text x="382" y="168" fontSize="10.5" fill="#475569">
               Common facts cost bits; novel concepts stay lossless.
@@ -466,126 +458,48 @@ function ArchitectureDiagramSections({
             <rect x="720" y="12" width="328" height="38" rx="12" fill="#7c3aed" />
             <rect x="720" y="36" width="328" height="14" fill="#7c3aed" />
             <text x="884" y="35" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#ffffff">
-              3. Optional prepare() &amp; Budget Thinning
+              Optional step before encoding
             </text>
             <text x="736" y="76" fontSize="11" fill="#334155">
-              • Optional resource:N reference compaction upstream
+              • Choose a named Bundle transformation
             </text>
             <text x="736" y="98" fontSize="11" fill="#334155">
-              • Clinically ordered fitToBudget() thinning steps
+              • Review changes and recheck conformance
             </text>
             <text x="736" y="120" fontSize="11" fill="#334155">
-              • Explicit SUBSETTED tag on Bundle.meta.tag
+              • Check the subset tag when data is omitted
             </text>
             <text x="736" y="142" fontSize="11" fill="#334155">
               • Optional embedded shlink to full encrypted EHR
             </text>
             <text x="736" y="168" fontSize="10.5" fill="#475569">
-              Sender controls tradeoffs; wire decode stays lossless.
+              The issuer controls the content of the Bundle.
             </text>
           </svg>
         </div>
       </section>
 
       <section id="inside-codec">
-        <h2>
-          Case study: pure-data calendar priors &amp; views inside <code>cycle-log</code> ({cycleWasmLabel} overlay)
-        </h2>
+        <h2>How the cycle log predicts a reference</h2>
         <p className="prose">
-          Each domain supplies a tiny content-addressed{" "}
-          <code>MKV1</code> overlay (only 128 KiB combined across all 14 domains!) that parameterizes the single fixed{" "}
-          <code>fhir</code> engine ({fgWasmLabel} raw / ~226 KiB Brotli) — atomic CodeSystems in{" "}
-          <code>ips-full</code>, linear-predictive series priors in <code>ecg-strip</code>, or indexed tooth tables in{" "}
-          <code>dental-chart</code>. In the <code>copper-iud</code> card traced above, the <code>cycle-log</code> data
-          pack ({cycleWasmLabel} overlay) pairs declarative calendar-grid priors with the unified range coder so one
-          unusual entry never inflates the whole year:
+          The cycle log Pack assigns the patient role to a Patient entry. Its prediction for
+          <code>Observation.subject</code> is a reference to that entry. When the subject matches,
+          the encoder can signal a hit. If the subject has a different reference or includes a
+          display string, the codec preserves that information. The reader reconstructs the
+          original subject in either case.
         </p>
-        <div className="arch-panel svg-scroll">
-          <svg
-            viewBox="0 0 1060 320"
-            width="1060"
-            height="320"
-            xmlns="http://www.w3.org/2000/svg"
-            fontFamily="Inter, system-ui, -apple-system, sans-serif"
-          >
-            <rect x="14" y="14" width="506" height="138" rx="10" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.5" />
-            <rect x="14" y="14" width="6" height="138" rx="3" fill="#7c3aed" />
-            <text x="32" y="38" fontSize="13" fontWeight="700" fill="#5b21b6">
-              1. Dominant Grid + Per-Value onGrid Bit (Fixes Numeric &amp; Time Cliffs)
-            </text>
-            <text x="32" y="60" fontSize="10.2" fill="#be123c">
-              <tspan fontWeight="700">Pure GCD:</tspan> 364 sleep values on 15-min steps + 1 at 421 ⇒ gcd = 1 (all 365
-              pay 15×)
-            </text>
-            <text x="32" y="80" fontSize="10.2" fill="#15803d">
-              <tspan fontWeight="700">Dominant ≥75%:</tspan> picks g = 15; 364 pay ~0.04b flag + step; 1 outlier pays
-              exact residual
-            </text>
-            <rect x="32" y="96" width="470" height="40" rx="6" fill="#f5f3ff" />
-            <text x="46" y="120" fontSize="11.5" fontWeight="700" fill="#6d28d9">
-              Stress test (num-grid-outlier): avoids ~40% size cliff from 1 off-grid reading
-            </text>
-
-            <rect x="540" y="14" width="506" height="138" rx="10" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.5" />
-            <rect x="540" y="14" width="6" height="138" rx="3" fill="#2563eb" />
-            <text x="558" y="38" fontSize="13" fontWeight="700" fill="#1d4ed8">
-              2. Per-Entry Seconds Flag (Fixes Mixed Manual + Device Exports)
-            </text>
-            <text x="558" y="60" fontSize="10.2" fill="#be123c">
-              <tspan fontWeight="700">Series flag:</tspan> 1 timestamp at :17 among 364 at :00 forces uni(60) (~5.9b)
-              on all 365
-            </text>
-            <text x="558" y="80" fontSize="10.2" fill="#15803d">
-              <tspan fontWeight="700">Adaptive bit:</tspan> each entry codes hasNonZeroSec (~0.04b when rare), uni(59)
-              only on :17
-            </text>
-            <rect x="558" y="96" width="470" height="40" rx="6" fill="#eff6ff" />
-            <text x="572" y="120" fontSize="11.5" fontWeight="700" fill="#1d4ed8">
-              Stress test (seconds-outlier): avoids ~34% size cliff from 1 timed reading
-            </text>
-
-            <rect x="14" y="168" width="506" height="138" rx="10" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.5" />
-            <rect x="14" y="168" width="6" height="138" rx="3" fill="#0d9488" />
-            <text x="32" y="192" fontSize="13" fontWeight="700" fill="#0f766e">
-              3. Circular Midnight-Safe Clock (mod 1440)
-            </text>
-            <text x="32" y="214" fontSize="10.2" fill="#be123c">
-              <tspan fontWeight="700">Linear clock:</tspan> 23:50 and 00:05 are 1,425 min apart; habit EMA averages to
-              ~12:00 noon
-            </text>
-            <text x="32" y="234" fontSize="10.2" fill="#15803d">
-              <tspan fontWeight="700">Modular clock:</tspan> wrapDelta(m, habit) ∈ [−720, +719]; 23:50 → 00:05 is
-              +15m; stays at 00:00
-            </text>
-            <rect x="32" y="250" width="470" height="40" rx="6" fill="#f0fdfa" />
-            <text x="46" y="274" fontSize="11.5" fontWeight="700" fill="#0f766e">
-              Stress test (midnight-shift): avoids ~35% size cliff across midnight logging
-            </text>
-
-            <rect x="540" y="168" width="506" height="138" rx="10" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.5" />
-            <rect x="540" y="168" width="6" height="138" rx="3" fill="#d97706" />
-            <text x="558" y="192" fontSize="13" fontWeight="700" fill="#b45309">
-              4. Single-Coder PPMD + Public TextModelObj (Zero Brotli on Cards)
-            </text>
-            <text x="558" y="214" fontSize="10.2" fill="#334155">
-              • Pass-1-warmed Order-0..5 PPMD + 345 KiB public-lexicon prior compresses free text cleanly.
-            </text>
-            <text x="558" y="234" fontSize="10.2" fill="#334155">
-              • One fixed 226 KiB (.br) zero-import decoder serves all 14 domains ({cycleWasmLabel} data overlay).
-            </text>
-            <rect x="558" y="250" width="470" height="40" rx="6" fill="#fffbeb" />
-            <text x="572" y="274" fontSize="11.5" fontWeight="700" fill="#b45309">
-              Deterministic range coder • Lossless structural_diff fallback
-            </text>
-          </svg>
-        </div>
+        <p className="prose">
+          <a href="../../compose/?codec=cycle-log">Open the cycle log in Compose</a>, expand
+          <strong> Experiment with another Pack</strong>, and compare with Base. The comparison
+          uses the same content and includes the cost of identifying the Pack.
+        </p>
       </section>
 
       <section id="sizes">
         <h2>Measured card sizes across clinical domains</h2>
         <p className="prose">
           Live build-time FHIR Codec card bytes (<code>0x02</code> registered codec ID + <code>SH2</code> Pack
-          header + single-stream range payload + 2-byte SHA-256 check) across {chartBars.length} representative
+          header + compressed payload + 2-byte SHA-256 check) across {chartBars.length} representative
           clinical records. Vertical dashed lines mark viewer-link QR capacity at comfortable phone scanning (Version
           22-L, {num.format(cap22)} B) and stretch scanning (Version 30-L, {num.format(cap30)} B; hard Version 40-L
           ceiling {num.format(cap40)} B).
@@ -784,9 +698,9 @@ export async function learnPages(opts: {
           <p className="eyebrow">SMART Health Cards Lab · Learn</p>
           <h1>How it works</h1>
           <p className="lede">
-            Every card uses <strong>one shared FHIR Codec</strong> (downloaded once, 226 KiB compressed) paired with
+            Every card uses <strong>one shared FHIR Codec</strong> (downloaded once) paired with
             small, read-only <strong>Packs</strong> of medical vocabularies and templates to shrink standard FHIR
-            records 10×–{num.format(peakRatio)}× into a scannable offline QR code — with optional post-quantum signing
+            records for sharing in QR codes or files, with optional post-quantum signing
             and linked EHR charts.
           </p>
         </div>
@@ -833,7 +747,7 @@ export async function learnPages(opts: {
                 <a href="../evidence/">Benchmarks &amp; design notes</a>
               </h3>
               <p>
-                Measured lossless card sizes across all 14 clinical Packs (10×–{num.format(peakRatio)}× smaller than
+                Measured lossless card sizes across the clinical Packs (up to {num.format(peakRatio)}× smaller than
                 FHIR JSON), DEFLATE comparisons, and settled architectural trade-offs.
               </p>
               <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
@@ -970,7 +884,7 @@ export async function learnPages(opts: {
                   </span>
                   <span className="v">{num.format(hero.bundleBytes)} bytes FHIR</span>
                   <span className="d">
-                    {num.format(hero.entries)} entries ({num.format(ratio)}× expansion), single 226 KiB (.br) decoder +
+                    {num.format(hero.entries)} entries ({num.format(ratio)}× expansion), single shared decoder +
                     read-only Pack, zero host imports
                   </span>
                 </li>
@@ -988,7 +902,7 @@ export async function learnPages(opts: {
             the card sits after the URL fragment <code>#</code> so the browser never sends patient data to a server.
           </p>
           <p className="prose">
-            Normative specifications: <a href="../../spec/fhir-codec/">Merkle v1 wire &amp; MKV1</a> ·{" "}
+            Normative specifications: <a href="../../spec/fhir-codec/">SH2 wire format &amp; MKV1</a> ·{" "}
             <a href="../../spec/transport/">Transport</a> · <a href="../../spec/card/">Card framing</a> ·{" "}
             <a href="../../spec/codec-abi/">WASM Engine ABI</a>.
           </p>
@@ -1517,7 +1431,7 @@ export async function learnPages(opts: {
             </li>
             <li>
               <b>Decoder pin, MKV1 pack integrity &amp; static audit:</b> preload the fixed SHA-256-pinned{" "}
-              <code>shc2-merkle-decode.wasm</code> (226 KiB Brotli) verified by <code>auditWasm</code>, fetch only
+              <code>shc2-merkle-decode.wasm</code> verified by <code>auditWasm</code>, fetch only
               missing pure-data <code>MKV1</code> pack objects in parallel, and verify every blob&apos;s SHA-256 via
               WebCrypto. Any violation is refused outright.
             </li>
@@ -1574,7 +1488,7 @@ export async function learnPages(opts: {
       name === "raw"
         ? "0 B (built-in)"
         : isMerkle
-          ? "226 KiB (.br WASM)"
+          ? "Shared WASM"
           : overlayBytes
             ? `${formatWasmSize(overlayBytes)} (Pack)`
             : "—";
@@ -1593,7 +1507,7 @@ export async function learnPages(opts: {
   const codecs = renderStaticPageHtml({
     title: "FHIR Codec & Packs: SMART Health Cards Lab",
     description:
-      "One shared 226 KiB Brotli FHIR Codec (id 2, columnar + PPMD) plus permissionless content-addressed read-only Packs across 14 clinical domains.",
+      "One shared FHIR Codec (id 2, columnar + PPMD) plus permissionless content-addressed read-only Packs across clinical domains.",
     current: "learn",
     root: "../../",
     mainClass: "docpage",
@@ -1626,7 +1540,7 @@ export async function learnPages(opts: {
               <p>
                 Two registered codecs cover all payload transport: <code>raw</code> (<code>0x01</code>,
                 built-in zero-WASM raw-bytes pass-through for arbitrary files or verbatim UTF-8 FHIR JSON)
-                and <code>fhir</code> (<code>0x02</code>, a shared ~226 KiB Brotli decoder + ~275 KiB encoder
+                and <code>fhir</code> (<code>0x02</code>, a shared codec
                 that handles <em>any</em> FHIR R4–R6 Bundle losslessly out of the box with its Base Pack).
               </p>
               <p className="actions">
@@ -1644,11 +1558,9 @@ export async function learnPages(opts: {
             <article className="door-card">
               <h3>Permissionless read-only Packs ({domainCount} domains)</h3>
               <p>
-                All {domainCount} clinical domains — spanning patient summaries and directives, longitudinal logs and
-                physiological waveforms, and specialty passports — publish tiny SHA-256-addressed pure-data{" "}
-                <code>MKV1</code> overlays (<b>only 128 KiB combined across all {domainCount} domains</b>!) sharing an{" "}
-                <b>8.1 MB atomic CodeSystem base</b> and a <b>345 KiB public-lexicon TextModelObj</b>. Zero custom WASM
-                per card, zero central registration, up to {num.format(peakRatio)}× smaller than FHIR JSON.
+                A release pins the decoder, Base and a short list of shared Packs by SHA-256.
+                Each card type has one recommended Pack. Readers can preload the supported
+                types or the whole release. Private Packs require a separate distribution plan.
               </p>
               <p className="actions">
                 <a className="button small" href="../../packs/">
@@ -1663,48 +1575,30 @@ export async function learnPages(opts: {
         </section>
 
         <section id="why-closed-profiles">
-          <h2>Why read-only Packs match bespoke codecs — without executable code</h2>
+          <h2>What makes expected content cheap?</h2>
           <div className="prose">
             <p>
-              Standard FHIR JSON repeats resource scaffolding, system URIs, reference boilerplate, and code displays on
-              every entry. General-purpose compression (DEFLATE or Zstd) removes repeated syntax, but cannot exploit
-              clinical domain structure — such as daily menstrual cycle calendars (<code>cycle-log</code>), 360 Hz ECG
-              waveform autocorrelation (<code>ecg-strip</code>), or 32-tooth dental arch grids (
-              <code>dental-chart</code>).
+              A blood pressure log repeats the measurement codes, units and subject across readings.
+              A Pack can supply a table of common codes and predict references to the same patient.
+              The engine can encode a match with very few bits. An unfamiliar local code takes more
+              space and still comes back exactly.
             </p>
             <p>
-              The FHIR Codec captures those domain gains inside <b>immutable read-only Packs</b> interpreted by one
-              shared lossless engine, following one rule:{" "}
-              <b>make expected clinical content cheap, and keep everything else 100% lossless.</b>
+              A card type defines its required FHIR content independently. Both open and strict
+              modes require the core, and strict mode adds closure rules. A Pack can encode either.
+              A card that exceeds the target QR size can still meet every clinical requirement.
             </p>
-            <ul className="dense">
-              <li>
-                <b>Shared atomic terminologies &amp; public text prior:</b> an 8.1 MB deduplicated pool of versioned
-                per-CodeSystem <code>VocabObj</code> blobs (SNOMED CT, LOINC, RxNorm, ICD-10-CM, UCUM, ATC, CVX, MDC)
-                and a 345 KiB public-lexicon <code>TextModelObj</code> warm every domain without duplicating megabytes
-                of tables.
-              </li>
-              <li>
-                <b>Declarative pure-data views &amp; statistical priors:</b> each domain manifest adds ~3–25 KiB of{" "}
-                <code>PriorObj</code>, <code>TableObj</code>, and pure static <code>ViewObj</code> projections (zero
-                expression language) backed by lossless <code>structural_diff</code>, so unexpected extensions or
-                out-of-profile fields never fail.
-              </li>
-              <li>
-                <b>Optional sender-side <code>prepare()</code> &amp; budget thinning:</b> because the wire engine is
-                strictly lossless, reference compaction (<code>resource:N</code>) and clinically ordered QR budget
-                fitting (<code>fitToBudget</code> with explicit <code>SUBSETTED</code> tags) run transparently on the
-                sender side before encoding.
-              </li>
-            </ul>
+            <p>
+              <a href="../../compose/?codec=bp-smbp">Compare blood pressure with Base</a> or
+              <a href="../../view/?offline=bp-smbp"> preload a reader for offline use</a>.
+            </p>
           </div>
         </section>
 
         <section id="all-codecs">
           <h2>Engine &amp; clinical domain comparison</h2>
           <p className="prose">
-            Pack sizes come from <code>registry.json</code> and <code>measurements/merkle-v1.json</code>; card sizes
-            and compression are measured at build time from the current sample cards:
+            Pack sizes come from the registry. The build measures compression on the current sample cards.
           </p>
           <div
             className="tablewrap stacks"

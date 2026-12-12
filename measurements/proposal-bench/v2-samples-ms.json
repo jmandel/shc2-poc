@@ -1,0 +1,558 @@
+{
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "bun": "1.4.4",
+  "timing": [
+    {
+      "family": "a0-baseline",
+      "name": "childhood-immunizations-2020",
+      "enc": 19.106,
+      "dec": 15.114,
+      "encCpu": 10.518,
+      "decCpu": 6.573
+    },
+    {
+      "family": "a0-baseline",
+      "name": "immunization-4doses",
+      "enc": 3.64,
+      "dec": 2.555,
+      "encCpu": 3.22,
+      "decCpu": 1.86
+    },
+    {
+      "family": "a0-baseline",
+      "name": "ips-with-urls",
+      "enc": 10.254,
+      "dec": 6.516,
+      "encCpu": 4.317,
+      "decCpu": 3.518
+    },
+    {
+      "family": "a0-baseline",
+      "name": "lab-bmp-cbc",
+      "enc": 3.795,
+      "dec": 2.712,
+      "encCpu": 3.459,
+      "decCpu": 2.363
+    },
+    {
+      "family": "a0-baseline",
+      "name": "r5-medication-summary",
+      "enc": 3.277,
+      "dec": 3.271,
+      "encCpu": 2.771,
+      "decCpu": 2.078
+    },
+    {
+      "family": "ips-full",
+      "name": "ed-trauma-transfer",
+      "enc": 81.383,
+      "dec": 5.78,
+      "encCpu": 61.136,
+      "decCpu": 5.462
+    },
+    {
+      "family": "ips-full",
+      "name": "epatient-dave",
+      "enc": 87.529,
+      "dec": 6.202,
+      "encCpu": 74.723,
+      "decCpu": 6.06
+    },
+    {
+      "family": "ips-full",
+      "name": "hybrid-ips-with-shlink",
+      "enc": 195.035,
+      "dec": 6.552,
+      "encCpu": 169.913,
+      "decCpu": 6.431
+    },
+    {
+      "family": "ips-full",
+      "name": "mikko-virtanen-eu-ips",
+      "enc": 384.991,
+      "dec": 12.754,
+      "encCpu": 352.624,
+      "decCpu": 12.426
+    },
+    {
+      "family": "ips-full",
+      "name": "oncology-traveler",
+      "enc": 85.731,
+      "dec": 4.338,
+      "encCpu": 83.179,
+      "decCpu": 4.198
+    },
+    {
+      "family": "ips-full",
+      "name": "us-polypharmacy-ips",
+      "enc": 193.861,
+      "dec": 5.998,
+      "encCpu": 163.333,
+      "decCpu": 5.9
+    },
+    {
+      "family": "ips-eu",
+      "name": "mikko-virtanen-eu-ips",
+      "enc": 832.528,
+      "dec": 33.941,
+      "encCpu": 486.594,
+      "decCpu": 12.811
+    },
+    {
+      "family": "bp-smbp",
+      "name": "controlled-30d",
+      "enc": 150.35,
+      "dec": 9.554,
+      "encCpu": 141.274,
+      "decCpu": 8.21
+    },
+    {
+      "family": "bp-smbp",
+      "name": "minimal-7d",
+      "enc": 68.676,
+      "dec": 4.399,
+      "encCpu": 64.125,
+      "decCpu": 3.917
+    },
+    {
+      "family": "bp-smbp",
+      "name": "pregnancy-preeclampsia-watch",
+      "enc": 111.274,
+      "dec": 7.344,
+      "encCpu": 94.483,
+      "decCpu": 6.134
+    },
+    {
+      "family": "bp-smbp",
+      "name": "stage2-90d",
+      "enc": 514.136,
+      "dec": 34.679,
+      "encCpu": 377.03,
+      "decCpu": 20.588
+    },
+    {
+      "family": "cgm-agp",
+      "name": "clinic-3d-compact",
+      "enc": 854.578,
+      "dec": 36.853,
+      "encCpu": 577.736,
+      "decCpu": 32.725
+    },
+    {
+      "family": "cgm-agp",
+      "name": "clinic-3d-hybrid-shl",
+      "enc": 793.982,
+      "dec": 43.993,
+      "encCpu": 583.422,
+      "decCpu": 33.202
+    },
+    {
+      "family": "cgm-agp",
+      "name": "libre-14d",
+      "enc": 5092.536,
+      "dec": 178.998,
+      "encCpu": 2722.969,
+      "decCpu": 147.22
+    },
+    {
+      "family": "cgm-agp",
+      "name": "libre-7d-exact",
+      "enc": 2085.376,
+      "dec": 78.06,
+      "encCpu": 1327.324,
+      "decCpu": 73.981
+    },
+    {
+      "family": "cgm-agp",
+      "name": "t1d-variable-14d",
+      "enc": 4382.66,
+      "dec": 157.46,
+      "encCpu": 2554.172,
+      "decCpu": 127.998
+    },
+    {
+      "family": "dental-chart",
+      "name": "caries-recall",
+      "enc": 472.866,
+      "dec": 11.541,
+      "encCpu": 265.806,
+      "decCpu": 11.118
+    },
+    {
+      "family": "dental-chart",
+      "name": "healthy-adult",
+      "enc": 331.742,
+      "dec": 10.627,
+      "encCpu": 253.917,
+      "decCpu": 9.891
+    },
+    {
+      "family": "dental-chart",
+      "name": "restorative-implants",
+      "enc": 408.542,
+      "dec": 16.634,
+      "encCpu": 336.635,
+      "decCpu": 13.836
+    },
+    {
+      "family": "dental-chart",
+      "name": "stage3-periodontitis",
+      "enc": 476.551,
+      "dec": 14.501,
+      "encCpu": 360.192,
+      "decCpu": 13.416
+    },
+    {
+      "family": "ecg-strip",
+      "name": "afib",
+      "enc": 43.984,
+      "dec": 2.476,
+      "encCpu": 39.504,
+      "decCpu": 1.966
+    },
+    {
+      "family": "ecg-strip",
+      "name": "av-block",
+      "enc": 49.388,
+      "dec": 2.612,
+      "encCpu": 38.718,
+      "decCpu": 2.4
+    },
+    {
+      "family": "ecg-strip",
+      "name": "bigeminy",
+      "enc": 48.875,
+      "dec": 2.855,
+      "encCpu": 39.164,
+      "decCpu": 2.653
+    },
+    {
+      "family": "ecg-strip",
+      "name": "lbbb",
+      "enc": 46.878,
+      "dec": 2.76,
+      "encCpu": 42.231,
+      "decCpu": 2.445
+    },
+    {
+      "family": "ecg-strip",
+      "name": "nsr",
+      "enc": 45.733,
+      "dec": 2.436,
+      "encCpu": 40.284,
+      "decCpu": 1.775
+    },
+    {
+      "family": "ecg-strip",
+      "name": "paced",
+      "enc": 55.9,
+      "dec": 2.681,
+      "encCpu": 42.735,
+      "decCpu": 1.798
+    },
+    {
+      "family": "ecg-strip",
+      "name": "stemi",
+      "enc": 40.388,
+      "dec": 2.243,
+      "encCpu": 30.966,
+      "decCpu": 1.983
+    },
+    {
+      "family": "ecg-strip",
+      "name": "vtach",
+      "enc": 38.813,
+      "dec": 2.466,
+      "encCpu": 38.418,
+      "decCpu": 1.893
+    },
+    {
+      "family": "ecg-strip",
+      "name": "wearable-6lead-limb",
+      "enc": 105.862,
+      "dec": 4.482,
+      "encCpu": 94.765,
+      "decCpu": 3.766
+    },
+    {
+      "family": "eye-exam",
+      "name": "eyecare-glaucoma-hybrid-shl",
+      "enc": 73.215,
+      "dec": 3.509,
+      "encCpu": 39.019,
+      "decCpu": 2.691
+    },
+    {
+      "family": "eye-exam",
+      "name": "glasses-and-contacts-rx",
+      "enc": 49.117,
+      "dec": 3.019,
+      "encCpu": 33.281,
+      "decCpu": 2.535
+    },
+    {
+      "family": "eye-exam",
+      "name": "minimal-screening",
+      "enc": 16.13,
+      "dec": 2.082,
+      "encCpu": 14.539,
+      "decCpu": 1.688
+    },
+    {
+      "family": "eye-exam",
+      "name": "normal-tension-glaucoma",
+      "enc": 211.448,
+      "dec": 9.63,
+      "encCpu": 193.789,
+      "decCpu": 6.96
+    },
+    {
+      "family": "eye-exam",
+      "name": "poag-glaucoma-3yr",
+      "enc": 353.24,
+      "dec": 11.454,
+      "encCpu": 280.519,
+      "decCpu": 10.269
+    },
+    {
+      "family": "eye-exam",
+      "name": "post-cataract-va-recovery",
+      "enc": 115.127,
+      "dec": 4.722,
+      "encCpu": 107.972,
+      "decCpu": 3.971
+    },
+    {
+      "family": "growth-chart",
+      "name": "full-childhood-0-to-18y",
+      "enc": 216.531,
+      "dec": 6.245,
+      "encCpu": 139.732,
+      "decCpu": 5.884
+    },
+    {
+      "family": "growth-chart",
+      "name": "minimal-newborn-6m",
+      "enc": 21.365,
+      "dec": 2.518,
+      "encCpu": 19.221,
+      "decCpu": 2.652
+    },
+    {
+      "family": "growth-chart",
+      "name": "preterm-catchup-0-to-3y",
+      "enc": 99.502,
+      "dec": 5.17,
+      "encCpu": 58.863,
+      "decCpu": 4.389
+    },
+    {
+      "family": "growth-chart",
+      "name": "short-stature-endocrine-workup",
+      "enc": 142.969,
+      "dec": 4.143,
+      "encCpu": 82.598,
+      "decCpu": 3.937
+    },
+    {
+      "family": "insurance-card",
+      "name": "c4dic-hybrid-shl",
+      "enc": 87.606,
+      "dec": 5.434,
+      "encCpu": 60.112,
+      "decCpu": 4.393
+    },
+    {
+      "family": "insurance-card",
+      "name": "family-ppo-full",
+      "enc": 154.879,
+      "dec": 21.687,
+      "encCpu": 54.425,
+      "decCpu": 4.497
+    },
+    {
+      "family": "insurance-card",
+      "name": "hdhp-hsa-individual",
+      "enc": 52.183,
+      "dec": 3.541,
+      "encCpu": 37.374,
+      "decCpu": 3.664
+    },
+    {
+      "family": "insurance-card",
+      "name": "medicare-advantage-hmo",
+      "enc": 41.796,
+      "dec": 3.515,
+      "encCpu": 35.373,
+      "decCpu": 3.188
+    },
+    {
+      "family": "insurance-card",
+      "name": "minimal-pharmacy-card",
+      "enc": 20.011,
+      "dec": 1.761,
+      "encCpu": 16.064,
+      "decCpu": 1.376
+    },
+    {
+      "family": "cycle-log",
+      "name": "power-tracker",
+      "enc": 2540.959,
+      "dec": 76.227,
+      "encCpu": 2384.701,
+      "decCpu": 70.567
+    },
+    {
+      "family": "cycle-log",
+      "name": "copper-iud",
+      "enc": 998.081,
+      "dec": 20.172,
+      "encCpu": 643.877,
+      "decCpu": 18.272
+    },
+    {
+      "family": "cycle-log",
+      "name": "pcos",
+      "enc": 353.355,
+      "dec": 8.928,
+      "encCpu": 319.071,
+      "decCpu": 8.894
+    },
+    {
+      "family": "cycle-log",
+      "name": "minimal",
+      "enc": 18.2,
+      "dec": 2.274,
+      "encCpu": 17.372,
+      "decCpu": 1.96
+    },
+    {
+      "family": "cycle-log",
+      "name": "perimenopause",
+      "enc": 1169.595,
+      "dec": 39.489,
+      "encCpu": 1061.111,
+      "decCpu": 31.297
+    },
+    {
+      "family": "cycle-log",
+      "name": "combined-pill",
+      "enc": 723.608,
+      "dec": 18.354,
+      "encCpu": 589.712,
+      "decCpu": 16.174
+    },
+    {
+      "family": "cycle-log",
+      "name": "near-empty",
+      "enc": 14.07,
+      "dec": 1.931,
+      "encCpu": 13.584,
+      "decCpu": 1.832
+    },
+    {
+      "family": "cycle-log",
+      "name": "own-vocabulary",
+      "enc": 2641.21,
+      "dec": 59.665,
+      "encCpu": 2337.466,
+      "decCpu": 56.306
+    },
+    {
+      "family": "cycle-log",
+      "name": "wellness-diary",
+      "enc": 2250.532,
+      "dec": 61.607,
+      "encCpu": 1785.271,
+      "decCpu": 51.788
+    },
+    {
+      "family": "cycle-log",
+      "name": "calendar-only",
+      "enc": 84.671,
+      "dec": 4.961,
+      "encCpu": 62.837,
+      "decCpu": 3.911
+    },
+    {
+      "family": "cycle-log",
+      "name": "smart-cup-hmb",
+      "enc": 940.527,
+      "dec": 20.242,
+      "encCpu": 580.224,
+      "decCpu": 20.061
+    },
+    {
+      "family": "cycle-log",
+      "name": "wearable",
+      "enc": 958.11,
+      "dec": 20.394,
+      "encCpu": 664.692,
+      "decCpu": 19.524
+    },
+    {
+      "family": "cycle-log",
+      "name": "post-ablation",
+      "enc": 617.723,
+      "dec": 16.838,
+      "encCpu": 548.894,
+      "decCpu": 15.944
+    },
+    {
+      "family": "cycle-log",
+      "name": "vitals-follow-up",
+      "enc": 1239.001,
+      "dec": 46.227,
+      "encCpu": 880.526,
+      "decCpu": 32.467
+    },
+    {
+      "family": "cycle-log",
+      "name": "timestamped",
+      "enc": 2288.748,
+      "dec": 38.481,
+      "encCpu": 1609.987,
+      "decCpu": 36.106
+    },
+    {
+      "family": "cycle-log",
+      "name": "bp-twice-daily",
+      "enc": 1898.484,
+      "dec": 52.144,
+      "encCpu": 1328.448,
+      "decCpu": 45.222
+    },
+    {
+      "family": "cycle-log",
+      "name": "med-doses",
+      "enc": 1778.064,
+      "dec": 37.861,
+      "encCpu": 1305.222,
+      "decCpu": 31.968
+    },
+    {
+      "family": "cycle-log",
+      "name": "bbt-exclusions-and-fever",
+      "enc": 561.702,
+      "dec": 15.152,
+      "encCpu": 557.65,
+      "decCpu": 15.875
+    },
+    {
+      "family": "cycle-log",
+      "name": "text-tags",
+      "enc": 1513.525,
+      "dec": 39.077,
+      "encCpu": 1502.555,
+      "decCpu": 38.658
+    },
+    {
+      "family": "cycle-log",
+      "name": "offline-displays",
+      "enc": 596.018,
+      "dec": 19.26,
+      "encCpu": 591.313,
+      "decCpu": 18.871
+    }
+  ]
+}

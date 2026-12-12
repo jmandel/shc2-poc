@@ -112,8 +112,6 @@ function dosageHeadline(list: unknown): string {
   return t && ds.length > 1 ? `${t} (+${ds.length - 1} more)` : t;
 }
 
-/** mCODE procedure-intent (on MedicationRequest / MedicationStatement / Procedure). */
-const MCODE_INTENT = "mcode-procedure-intent";
 const PERFORMER_COLS = [col("Function", "function"), col("Actor", "actor"), col("On behalf of", "onBehalfOf"), col("Period", "period")];
 
 /* ---------------------------------- Medication ------------------------------------------ */
@@ -165,7 +163,7 @@ const medicationRequestTemplate: ResourceTemplate = {
   detail(ctx) {
     const out = push([], doNotPerformFact(ctx), ...medicationFacts(ctx), status(ctx));
     out.push(...facts(ctx, [["Status reason", "statusReason"], ["Intent", "intent"], ["Priority", "priority"], ["Category", "category"], ["Authored", "authoredOn"], ["Requester", "requester"]]));
-    push(out, codeableRefFact(ctx, "Reason", "reason"), ...extFacts(ctx, "Intent (mCODE)", MCODE_INTENT));
+    push(out, codeableRefFact(ctx, "Reason", "reason"));
     out.push(...facts(ctx, [["Course of therapy", "courseOfTherapyType"], ["Performer", "performer"], ["Performer type", "performerType"]]));
     out.push(...choiceFacts(ctx, "Reported", "reported"), ...facts(ctx, [["Recorder", "recorder"], ["Substitution", "substitution"]]));
     push(out, notesFact(ctx));
@@ -204,7 +202,7 @@ const medicationStatementTemplate: ResourceTemplate = {
   detail(ctx) {
     const out = push([], ...medicationFacts(ctx), status(ctx), ctx.fact("Status reason", "statusReason"));
     out.push(...choiceFacts(ctx, "Effective", "effective"), ...facts(ctx, [["Adherence", "adherence"]]));
-    push(out, codeableRefFact(ctx, "Reason", "reason"), ...extFacts(ctx, "Intent (mCODE)", MCODE_INTENT));
+    push(out, codeableRefFact(ctx, "Reason", "reason"));
     out.push(...facts(ctx, [["Category", "category"], ["Asserted", "dateAsserted"], ["Information source", "informationSource"], ["Based on", "basedOn"], ["Part of", "partOf"], ["Dosage (rendered)", "renderedDosageInstruction"]]));
     push(out, notesFact(ctx));
     return { facts: out, sections: push([], tableSection(ctx, "dosage", "Dosage", DOSAGE_COLS)) };
@@ -314,24 +312,14 @@ const procedureTemplate: ResourceTemplate = {
     const out = push([], ctx.fact("Procedure", "code"), status(ctx), ctx.fact("Status reason", "statusReason"));
     out.push(...choiceFacts(ctx, "Performed", "performed"), ...choiceFacts(ctx, "Performed", "occurrence"));
     out.push(...facts(ctx, [["Category", "category"], ["Body site", "bodySite"], ["Outcome", "outcome"]]));
-    push(out, codeableRefFact(ctx, "Reason", "reason"), ...extFacts(ctx, "Intent (mCODE)", MCODE_INTENT));
+    push(out, codeableRefFact(ctx, "Reason", "reason"));
     out.push(...facts(ctx, [["Location", "location"], ["Recorder", "recorder"], ["Asserter", "asserter"]]), ...choiceFacts(ctx, "Reported", "reported"));
     out.push(...facts(ctx, [["Recorded", "recorded"], ["Complication", "complication"], ["Complication", "complicationDetail"], ["Follow-up", "followUp"], ["Report", "report"], ["Focal device", "focalDevice"]]));
     out.push(...facts(ctx, [["Used", "usedCode"], ["Used", "usedReference"], ["Used", "used"], ["Based on", "basedOn"], ["Part of", "partOf"]]));
     push(out, notesFact(ctx));
-    const radiotherapy = [
-      ...extFacts(ctx, "Sessions", "mcode-radiotherapy-sessions"),
-      ...extFacts(ctx, "Modality & technique", "mcode-radiotherapy-modality-and-technique", {
-        subLabels: { "mcode-radiotherapy-modality": "Modality", "mcode-radiotherapy-technique": "Technique" },
-      }),
-      ...extFacts(ctx, "Dose delivered", "mcode-radiotherapy-dose-delivered-to-volume", {
-        subLabels: { volume: "Volume", totalDoseDelivered: "Total dose", fractionsDelivered: "Fractions" },
-      }),
-    ];
     const sections = push(
       [],
       tableSection(ctx, "performer", "Performers", PERFORMER_COLS),
-      radiotherapy.length ? { title: "Radiotherapy (mCODE)", facts: radiotherapy } : null,
     );
     return { facts: out, sections };
   },

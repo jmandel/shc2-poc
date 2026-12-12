@@ -8,7 +8,7 @@
 //! The Pack pieces are build products (`bun run packs:build` writes `web/generated/packs`); the
 //! Pack-backed test reports and skips when they are absent. The synthetic-manifest test always runs.
 
-use crate::engine::{AblationConfig, MerkleEngine};
+use crate::engine::MerkleEngine;
 use crate::json_text::{parse_json_exact, to_json_exact};
 use crate::merkle::{hex_decode_hash, MerkleStore};
 use serde_json::Value;
@@ -317,10 +317,10 @@ fn serde_to_j(v: &Value) -> J {
 }
 
 /// Encodes and decodes one JSON text; returns a description of the first problem, if any.
-pub(crate) fn check_case(eng: &mut MerkleEngine, text: &str, mh: Option<[u8; 32]>, cfg: &AblationConfig) -> Option<String> {
+pub(crate) fn check_case(eng: &mut MerkleEngine, text: &str, mh: Option<[u8; 32]>) -> Option<String> {
     let doc = parse_json_exact(text).expect("generator writes valid JSON");
     let want = to_json_exact(&doc);
-    let (enc_view, enc_doc, dec_view, dec_doc) = match eng.encode_decode_views(&doc, mh, cfg) {
+    let (enc_view, enc_doc, dec_view, dec_doc) = match eng.encode_decode_views(&doc, mh) {
         Ok(x) => x,
         Err(e) => return Some(format!("error: {e}")),
     };
@@ -340,7 +340,7 @@ pub(crate) fn check_case(eng: &mut MerkleEngine, text: &str, mh: Option<[u8; 32]
         return Some("encoder's finalized view differs from the input".into());
     }
     // And through the real card bytes.
-    match eng.encode_card(&doc, mh, cfg).and_then(|card| eng.decode_card(&card)) {
+    match eng.encode_card(&doc, mh).and_then(|card| eng.decode_card(&card)) {
         Ok(d) if to_json_exact(&d) == want => None,
         Ok(_) => Some("card round trip differs".into()),
         Err(e) => Some(format!("card error: {e}")),
@@ -378,11 +378,8 @@ fn exact_round_trip_random_bundles_every_pack() {
             let seed = (mi as u64) << 32 | case as u64;
             let mut r = Rng::new(seed);
             let text = gen_bundle(&mut r).to_text();
-            for cfg in [AblationConfig::a4_full(), AblationConfig::a1_vocab(crate::engine::HashMode::Full32)] {
-                if let Some(problem) = check_case(&mut eng, &text, Some(*mh), &cfg) {
-                    failures.push(format!("pack {name} seed {seed}: {problem}"));
-                    break;
-                }
+            if let Some(problem) = check_case(&mut eng, &text, Some(*mh)) {
+                failures.push(format!("pack {name} seed {seed}: {problem}"));
             }
         }
     }
@@ -412,7 +409,7 @@ fn exact_numbers_and_dates_every_form() {
     }
     let text = obj(vec![("resourceType", s("Bundle")), ("type", s("collection")), ("entry", J::Arr(entries))]).to_text();
     for (name, mh) in &manifests {
-        if let Some(problem) = check_case(&mut eng, &text, Some(*mh), &AblationConfig::a4_full()) {
+        if let Some(problem) = check_case(&mut eng, &text, Some(*mh)) {
             panic!("pack {name}: {problem}");
         }
     }
@@ -433,7 +430,7 @@ fn malformed_cards_never_panic() {
     for (mi, (name, mh)) in manifests.iter().enumerate() {
         let text = gen_bundle(&mut Rng::new(1000 + mi as u64)).to_text();
         let doc = parse_json_exact(&text).unwrap();
-        let card = eng.encode_card(&doc, Some(*mh), &AblationConfig::a4_full()).unwrap();
+        let card = eng.encode_card(&doc, Some(*mh)).unwrap();
         for case in 0..cases {
             let mut c = card.clone();
             match case % 4 {
@@ -442,10 +439,7 @@ fn malformed_cards_never_panic() {
                 2 => { let i = 36 + r.below((c.len() - 36) as u64) as usize; for b in &mut c[i..] { *b = r.below(256) as u8; } }
                 _ => { for _ in 0..4 { let i = 36 + r.below((c.len() - 36) as u64) as usize; c[i] = r.below(256) as u8; } }
             }
-            if let Ok(p) = std::env::var("SHC2_FUZZ_DUMP") { let _ = std::fs::write(&p, &c); eprintln!("CASE {name} {case}"); }
-            let t0 = std::time::Instant::now();
             let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { let _ = eng.decode_card(&c); }));
-            if t0.elapsed().as_millis() > 500 { eprintln!("SLOW {name} case {case} {}ms", t0.elapsed().as_millis()); }
             if res.is_err() {
                 panics.push(format!("{name} case {case}"));
                 eng.clear_cache();
@@ -455,61 +449,8 @@ fn malformed_cards_never_panic() {
     assert!(panics.is_empty(), "{} panics: {}", panics.len(), panics.join(", "));
 }
 
-/// Decodes one card file (`SHC2_DECODE_FILE`), for investigating a fuzz case.
-#[test]
-fn decode_card_file() {
-    let Ok(p) = std::env::var("SHC2_DECODE_FILE") else { return };
-    let Some((mut eng, _)) = load_packs() else { return };
-    let c = std::fs::read(p).unwrap();
-    let t0 = std::time::Instant::now();
-    let r = eng.decode_card(&c);
-    eprintln!("decoded in {:?}: {:?}", t0.elapsed(), r.map(|v| to_json_exact(&v).len()));
-}
-
-/// Size sweep over a directory of card-content JSON files (`SHC2_SWEEP_DIR`, with an `index.tsv`
-/// of `pack sample perturbation variant file` rows): encodes each with its Pack, checks the exact
-/// round trip, and writes `pack sample perturbation variant bytes status encode_ms` rows to `SHC2_SWEEP_OUT`.
-#[test]
-fn size_sweep_dir() {
-    let Ok(dir) = std::env::var("SHC2_SWEEP_DIR") else { return };
-    let out = std::env::var("SHC2_SWEEP_OUT").unwrap_or_else(|_| format!("{dir}/sizes.tsv"));
-    let Some((mut eng, manifests)) = load_packs() else { panic!("no packs") };
-    let dir = std::path::PathBuf::from(dir);
-    let index = std::fs::read_to_string(dir.join("index.tsv")).unwrap();
-    let filter = std::env::var("SHC2_SWEEP_FILTER").ok();
-    let mut rows = Vec::new();
-    for line in index.lines() {
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.len() < 5 { continue; }
-        if let Some(flt) = &filter { if !flt.split(',').any(|x| f[0] == x || f[2] == x) { continue; } }
-        let key = match f[0] { "a0-baseline" => "a0_baseline", "ips-full" => "ips", "ips-eu" => "ips_eu", p => p };
-        let Some((_, mh)) = manifests.iter().find(|(k, _)| k == key) else { continue };
-        let text = std::fs::read_to_string(dir.join(f[4])).unwrap();
-        let doc = parse_json_exact(&text).unwrap();
-        let want = to_json_exact(&doc);
-        let cfg = AblationConfig::a4_full();
-        let t0 = std::time::Instant::now();
-        let enc = eng.encode_card(&doc, Some(*mh), &cfg);
-        let ms = t0.elapsed().as_secs_f64() * 1000.0;
-        let (bytes, status) = match enc {
-            Ok(card) => {
-                let st = match eng.decode_card(&card) {
-                    Ok(d) if to_json_exact(&d) == want => "ok".to_owned(),
-                    Ok(_) => "mismatch".to_owned(),
-                    Err(e) => format!("decode_error {e}"),
-                };
-                (card.len(), st)
-            }
-            Err(e) => (0, format!("encode_error {e}")),
-        };
-        rows.push(format!("{}\t{}\t{}\t{}\t{bytes}\t{status}\t{ms:.1}", f[0], f[1], f[2], f[3]));
-    }
-    std::fs::write(&out, rows.join("\n") + "\n").unwrap();
-    eprintln!("wrote {} rows to {out}", rows.len());
-}
-
 /// Every in-repo Pack sample (`codecs/<pack>/examples/*.json`) through its own manifest: exact
-/// text round trip and identical encoder/decoder Pass-1 views (these exercise the view profiles).
+/// text round trip and identical encoder/decoder Pass-1 views (these exercise the view pieces).
 #[test]
 fn pack_samples_exact_and_same_view() {
     let Some((mut eng, manifests)) = load_packs() else {
@@ -529,7 +470,7 @@ fn pack_samples_exact_and_same_view() {
             let text = std::fs::read_to_string(f.path()).unwrap();
             let v: Value = serde_json::from_str(&text).unwrap();
             if v.get("resourceType").is_none() && v.get("bundle").is_none() { continue; }
-            if let Some(problem) = check_case(&mut eng, &text, Some(*mh), &AblationConfig::a4_full()) {
+            if let Some(problem) = check_case(&mut eng, &text, Some(*mh)) {
                 panic!("{name}/{fname}: {problem}");
             }
             n += 1;
@@ -540,7 +481,7 @@ fn pack_samples_exact_and_same_view() {
 
 /// Every Pack sample with element ids on its codings, identifiers and names (literal text inside
 /// what tables, templates and rules predict, so patches carry text slots): exact round trip
-/// through the encoder search and the real card bytes.
+/// through the Pass-1 view and the real card bytes.
 #[test]
 fn pack_samples_with_element_ids_round_trip() {
     let Some((mut eng, manifests)) = load_packs() else { return };
@@ -574,61 +515,10 @@ fn pack_samples_with_element_ids_round_trip() {
             for e in b.get_mut("entry").and_then(Value::as_array_mut).into_iter().flatten() {
                 if let Some(r) = e.get_mut("resource") { add_ids(r, &mut k, None); }
             }
-            if let Some(problem) = check_case(&mut eng, &to_json_exact(&v), Some(*mh), &AblationConfig::a4_full()) {
+            if let Some(problem) = check_case(&mut eng, &to_json_exact(&v), Some(*mh)) {
                 failures.push(format!("{name}/{fname}: {problem}"));
             }
         }
     }
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
-}
-
-/// Explains one card-content file (`SHC2_EXPLAIN_FILE`, Pack `SHC2_EXPLAIN_PACK`): the card size
-/// and split with and without the view, the exact round trip, and (with `SHC2_EXPLAIN_DOC`) the
-/// view's strip data.
-#[test]
-fn explain_card_file() {
-    let (Ok(p), Ok(pack)) = (std::env::var("SHC2_EXPLAIN_FILE"), std::env::var("SHC2_EXPLAIN_PACK")) else { return };
-    let Some((mut eng, manifests)) = load_packs() else { return };
-    let mh = manifests.iter().find(|(k, _)| *k == pack).map(|x| x.1).expect("pack");
-    let doc = parse_json_exact(&std::fs::read_to_string(p).unwrap()).unwrap();
-    for (name, cfg) in [("full", AblationConfig::a4_full()), ("no view", AblationConfig { use_view: false, ..AblationConfig::a4_full() })] {
-        let r = eng.encode_card_once_with(&doc, Some(mh), &cfg).map(|c| (c.0.len(), c.1.arith_bytes, c.1.text_bytes, c.1.raw_bytes));
-        eprintln!("{name}: {r:?}");
-        if let Some(problem) = check_case(&mut eng, &to_json_exact(&doc), Some(mh), &cfg) { eprintln!("{name}: {problem}"); }
-    }
-    if std::env::var("SHC2_EXPLAIN_DOC").is_ok() {
-        let cached = eng.resolve_cached(Some(mh)).unwrap();
-        let inner = doc.get("bundle").unwrap_or(&doc);
-        if let Some(v) = cached.resolved.view.as_ref() {
-            let s = crate::view::view_strip(inner, v, &cached.resolved.tables);
-            eprintln!("{}", serde_json::to_string_pretty(&s).unwrap());
-        }
-    }
-}
-
-/// Sizes of the sample records in `SHC2_SAMPLES` (a JSON list of `{pack, name, text}`), for the
-/// Packs in `SHC2_SAMPLE_PACKS` (comma-separated; default all): card bytes, encode time and the
-/// exact round trip (with identical Pass-1 views).
-#[test]
-fn explain_samples() {
-    let Ok(p) = std::env::var("SHC2_SAMPLES") else { return };
-    let Some((mut eng, manifests)) = load_packs() else { return };
-    let only: Option<Vec<String>> = std::env::var("SHC2_SAMPLE_PACKS").ok().map(|s| s.split(',').map(str::to_owned).collect());
-    let samples: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
-    let cfg = AblationConfig::a4_full();
-    let mut total = 0usize;
-    for s in &samples {
-        let pack = s["pack"].as_str().unwrap();
-        if only.as_ref().is_some_and(|o| !o.iter().any(|x| x == pack)) { continue; }
-        let Some(mh) = manifests.iter().find(|(k, _)| k == pack).map(|x| x.1) else { continue };
-        let text = s["text"].as_str().unwrap();
-        let doc = parse_json_exact(text).unwrap();
-        let t0 = std::time::Instant::now();
-        let n = eng.encode_card_once_with(&doc, Some(mh), &cfg).map(|c| c.0.len()).unwrap_or(0);
-        let ms = t0.elapsed().as_secs_f64() * 1000.0;
-        let ok = check_case(&mut eng, text, Some(mh), &cfg).map_or("ok".to_owned(), |e| e.chars().take(200).collect());
-        total += n;
-        eprintln!("SAMPLE\t{pack}\t{}\t{n}\t{ms:.1}\t{ok}", s["name"].as_str().unwrap_or(""));
-    }
-    eprintln!("TOTAL\t{total}");
 }

@@ -4,7 +4,7 @@ Standing: Guidance
 
 Every clinical viewer plugin in `viewer/src/plugins/` turns a standard FHIR Bundle into an immediate, clinician- and patient-readable view inside the browser Viewer. Because the Viewer opens records from QR cards, decrypted linked records, pasted FHIR JSON, and multi-domain composite Bundles through the same pipeline, every plugin MUST be **FHIR-native, clinically safe, XSS-hardened, and responsive from `320px` to `1280px`**.
 
-Reference exemplars in this repository: [`IpsSummaryCard.tsx`](../web/components/cards/IpsSummaryCard.tsx) (emergency banner + safety alerts + stacked tables), [`CgmAgpCard.tsx`](../web/components/cards/CgmAgpCard.tsx) (shared-scale inline SVG charts), [`EcgStripCard.tsx`](../web/components/cards/EcgStripCard.tsx) (calibrated medical graph paper + viewer-estimate disclosure), [`DentalChartCard.tsx`](../web/components/cards/DentalChartCard.tsx) (pattern/hatch redundancy + contained horizontal scroll), [`PgxCpicCard.tsx`](../web/components/cards/PgxCpicCard.tsx) (severity-grouped CDS alerts + URL allowlist), and [`VisionRxCard.tsx`](../web/components/cards/VisionRxCard.tsx) (signed clinical numeric formatting + side-by-side SVG protractors).
+Reference exemplars in this repository: [`IpsSummaryCard.tsx`](../web/components/cards/IpsSummaryCard.tsx) (emergency banner + safety alerts + stacked tables), [`CgmAgpCard.tsx`](../web/components/cards/CgmAgpCard.tsx) (shared-scale inline SVG charts), [`EcgStripCard.tsx`](../web/components/cards/EcgStripCard.tsx) (calibrated medical graph paper + viewer-estimate disclosure), [`DentalChartCard.tsx`](../web/components/cards/DentalChartCard.tsx) (pattern/hatch redundancy + contained horizontal scroll), and [`VisionRxCard.tsx`](../web/components/cards/VisionRxCard.tsx) (signed clinical numeric formatting + side-by-side SVG protractors).
 
 ---
 
@@ -22,7 +22,7 @@ Plugins inspect and render **only standard FHIR R4 / R4B / R5 / R6 `Bundle` JSON
 | Score | Meaning | Examples in `viewer/src/renderers.ts` |
 |---|---|---|
 | **`100`** | Explicit FHIR IG profile (`meta.profile`) or canonical domain `CodeSystem` URI | `hl7.org/fhir/uv/ips`, `hl7.org/uv/cgm`, `genomics-reporting`, `CodeSystem/dental-chart`, `CodeSystem/cycle-log` |
-| **`85`** | Unambiguous domain `resourceType` or signature LOINC / SNOMED / standard coding | `VisionPrescription`, `Observation.valueSampledData`, LOINC `99504-3` / `97507-8` / `97506-0` (CGM), LOINC `51969-4` / `84413-4` / `53040-2` (PGx), ADA/ISO 3950 tooth `bodySite`, `Bundle.type === "document"` + IPS `Composition` (`60591-5`) |
+| **`85`** | Unambiguous domain `resourceType` or signature LOINC / SNOMED / standard coding | `VisionPrescription`, `Observation.valueSampledData`, LOINC `99504-3` / `97507-8` / `97506-0` (CGM), ADA/ISO 3950 tooth `bodySite`, `Bundle.type === "document"` + IPS `Composition` (`60591-5`) |
 | **`75`** | Broader domain terminology fallback (less specific than a profile or signature resource) | General menstrual LOINC / SNOMED `Observation` codes (`scoreCycleLog`) |
 | **`1`** | Universal fallback (`generic-fhir` / `renderGenericBundle`) | Automatically appended by `resolvePlugins()` for every Bundle |
 | **`0`** | Cannot render (never match unrelated Bundles) | All other Bundles |
@@ -46,10 +46,7 @@ Design every view so a clinician glancing at a phone screen in 5 seconds sees **
    - `<p class="meta">${esc(ctx.label)}</p>`.
 2. **High-contrast clinical safety callouts (above routine content):**
    - Surface life-safety findings immediately below the header/KPIs using `role="alert"` for active hazards and `role="status"` for explicit all-clear states:
-     - MRI-unsafe or conditional CIED / implanted cardiac device warnings
-     - DNR / POLST / resuscitation code status directives
      - High-criticality allergies and anaphylaxis reactions (`ips-summary.ts`)
-     - High-risk CPIC avoid/contraindicated drug-gene alerts (`pgx-cpic.ts`)
      - Hypertensive crisis / Stage 2 BP, critical lab flags (`HH` / `LL`), or severe hypoglycemia (`<54 mg/dL`)
    - Pair explicit words and symbols (`⚠`, `▲▲`, `✓`) with structural emphasis (e.g., `border-left: 6px double #b91c1c`), never color alone.
 3. **Quantitative KPI strip (`.kpi-strip`):**
@@ -61,9 +58,9 @@ Design every view so a clinician glancing at a phone screen in 5 seconds sees **
 
 | Clinical integrity rule | Required viewer behavior |
 |---|---|
-| **`codec-derived` provenance** | Check `resource.meta?.tag` for `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived`. Clearly distinguish codec-synthesized metrics, phenotypes, or CPIC alerts from directly recorded observations (e.g., a muted pill or section note naming the guideline snapshot). |
+| **`codec-derived` provenance** | Check `resource.meta?.tag` for `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived`. Clearly distinguish codec-synthesized metrics from directly recorded observations (e.g., a muted pill or section note naming the guideline snapshot). |
 | **Viewer-computed estimates** | Any statistic computed in the browser (e.g., R-peak heart rate in `ecg-strip.ts`, fallback AGP metrics when summary Observations are absent) MUST be explicitly labeled as viewer-estimated and non-diagnostic. |
-| **Unknown & escape codes** | **Never silently drop** unknown codes, unmapped `Observation`s, or escape-encoded values (e.g., rare PGx diplotypes, non-standard units, custom coding systems). Render them visibly with their raw `text` or `system:code` and an explicit neutral indicator (e.g., `Indeterminate`, `.unk` badge, or an "Additional findings" row). |
+| **Unknown & escape codes** | **Never silently drop** unknown codes, unmapped `Observation`s, or escape-encoded values (e.g., non-standard units, custom coding systems). Render them visibly with their raw `text` or `system:code` and an explicit neutral indicator (e.g., `Indeterminate`, `.unk` badge, or an "Additional findings" row). |
 | **Omitted vs. explicit negative** | An omitted optional field means **"Not recorded"** (`"Not recorded"` / `"—"` / hatched ground cell) — **never** render omission as `"No"` or `"None"`. Reserve `"No known allergies"`, `"No"`, or `"✓ All clear"` strictly for explicit FHIR assertions (`Composition.section.emptyReason`, `valueBoolean: false`, or an evaluated panel with zero triggered alerts). |
 
 ---
@@ -119,10 +116,10 @@ Use the design tokens defined in [`web/styles/common.css`](../web/styles/common.
 
 ### Scoped Plugin Styles & Trust-Banner Framing
 
-- **Strict class prefixing:** Put plugin CSS in a `const STYLE = "<style>...</style>"` block where every selector is prefixed with a unique 2–4 letter domain prefix (`.ips-*`, `.cgm-*`, `.ecg-*`, `.dc-*`, `.pgx-*`, `.vrx-*`, `.bp-*`, `.cied-*`, `.adi-*`, `.ins-*`, `.eye-*`, `.onc-*`, `.grw-*`, `.ped-*`). Never write unscoped rules for `h2`, `section`, `table`, or `p`.
+- **Strict class prefixing:** Put plugin CSS in a `const STYLE = "<style>...</style>"` block where every selector is prefixed with a unique 2–4 letter domain prefix (`.ips-*`, `.cgm-*`, `.ecg-*`, `.dc-*`, `.vrx-*`, `.bp-*`, `.ins-*`, `.eye-*`, `.grw-*`). Never write unscoped rules for `h2`, `section`, `table`, or `p`.
 - **Respect `.rec-untrusted` framing:** When signature verification, hash-list lookup, or linked-record binding fails, `viewer/src/main.ts` renders a non-dismissible `.trust-banner.trust-loud` alert and wraps the plugin output in `<div class="rec rec-untrusted">` with a red top `.untrusted-bar`. Plugins MUST NOT use fixed overlays or negative horizontal margins that break out of `.rec-untrusted`, and MUST NOT render badges claiming "Verified" or "Authentic".
 - **Strict URL allowlisting:** Never turn an arbitrary FHIR string into an `<a href>` without validating the scheme against an explicit allowlist:
-  - External references: `^https?:\/\/\S+$` with `target="_blank" rel="noopener noreferrer"` (as in `pgx-cpic.ts`).
+  - External references: `^https?:\/\/\S+$` with `target="_blank" rel="noopener noreferrer"`.
   - Emergency / clinician phone links: `^tel:[+\d().\s-]+$` only.
   - Reject `javascript:`, `data:`, `vbscript:`, and malformed schemes; render rejected URLs as plain escaped text or omit the link.
 
@@ -133,7 +130,7 @@ Use the design tokens defined in [`web/styles/common.css`](../web/styles/common.
 Create new plugins as self-contained modules at `viewer/src/plugins/<domain>.ts` exporting `score<Domain>`, `render<Domain>`, and `export const <domain>Plugin: ViewerPlugin = { id, label, canRender, render }`, then import and pass `<domain>Plugin` to `registerPlugin(...)` in `viewer/src/main.ts`.
 
 > [!WARNING]
-> **Watch out for shared LOINC and bare-IPS collisions in `canRender(bundle)`:** Multi-domain summaries like `ips-full` and `cycle-log` routinely contain a single BP vital (`LOINC 85354-9`), adult height/weight observations (`8302-2` / `29463-7`), a bare implantable `Device` (`SNOMED 14106009`), a bare `Consent` (`adr`), or a genetic variant (`69548-6`). Require domain-specific companions or cardinality (for example, `>= 2` BP panels or `LOINC 96607-7` for `bp-smbp`; pediatric age or growth markers for `growth-chart`; MDC/MRI properties or interrogation observations for `cied-implant`; POLST `Composition`/`ServiceRequest`/`HPOWATT` for `adi-polst`) so single-entry IPS items never trigger false positives.
+An IPS can contain a blood pressure reading or a height measurement. Check for a series or other distinguishing features before selecting a specialized renderer.
 
 ### Minimal Plugin Skeleton (`viewer/src/plugins/bp-log.ts`)
 

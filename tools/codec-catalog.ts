@@ -21,7 +21,6 @@ import {
 } from "../src/merkle-local.ts";
 import { sha256Sync } from "../src/sha256.ts";
 import { bytesToDigits, qrVersionForBytes, toLinkText } from "../src/transport.ts";
-import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import type { FhirGenericInput } from "../codecs/fhir-generic/types.ts";
 import { versionFor } from "../web/site/shared/qrfit.ts";
 
@@ -179,15 +178,10 @@ export const ALL_CODECS = [
   "ecg-strip",
   "cgm-agp",
   "dental-chart",
-  "pgx-cpic",
   "bp-smbp",
-  "cied-implant",
-  "adi-polst",
   "insurance-card",
   "eye-exam",
-  "oncology-mcode",
   "growth-chart",
-  "genetic-pedigree",
 ] as const;
 
 export type CodecName = (typeof ALL_CODECS)[number];
@@ -310,7 +304,7 @@ export function currentSampleNumbers(src: SampleNumberSources): Map<string, Samp
     src.fhirGenericSamples.map((s) => ({
       name: s.name,
       title: s.title,
-      cardBytes: s.zstdDefaultCardBytes,
+      cardBytes: s.cardBytes,
       qrL: s.qrL,
       qrM: s.qrM,
       fhirBytes: utf8.encode(s.decodedText).length,
@@ -465,11 +459,8 @@ export interface FhirGenericSampleRow {
   subtitle: string;
   fhirVersion: string;
   origJsonBytes: number;
-  preparedJsonBytes: number;
-  zstdDefaultPayloadBytes: number;
-  zstdDefaultCardBytes: number;
-  zstdPreservePayloadBytes: number;
-  zstdPreserveCardBytes: number;
+  payloadBytes: number;
+  cardBytes: number;
   deflateOrigBytes: number;
   deflateQrL: number | null;
   qrL: number | null;
@@ -479,9 +470,6 @@ export interface FhirGenericSampleRow {
   entries: number;
   hasBundle: boolean;
   hasShlink: boolean;
-  rewrittenRefs: number;
-  strippedIds: number;
-  savedBytes: number;
   origText: string;
   decodedText: string;
 }
@@ -494,8 +482,7 @@ export interface MeasuredFhirGenericResult {
 const cachedFhirGenericPromises = new Map<number, Promise<MeasuredFhirGenericResult>>();
 
 /**
- * Memoized measurement of all 6 `fhir-generic` showcase examples in both default (`resource:#`)
- * and `preserveIds` modes through the unified `shc2-merkle` WASM engine (A0 baseline).
+ * Measures each generic input verbatim under Base.
  */
 export function measureFhirGenericSamples(codecId = MERKLE_CODEC_ID): Promise<MeasuredFhirGenericResult> {
   let pending = cachedFhirGenericPromises.get(codecId);
@@ -512,21 +499,9 @@ export function measureFhirGenericSamples(codecId = MERKLE_CODEC_ID): Promise<Me
         const minifiedOrig = JSON.stringify(origBasis);
         const origJsonBytes = utf8.encode(minifiedOrig).length;
 
-        let defaultInput: FhirGenericInput = input;
-        let prepareStats = { rewrittenEntries: 0, rewrittenRefs: 0, strippedIds: 0, savedBytes: 0 };
-        let preparedJsonBytes = origJsonBytes;
-        if (input.bundle) {
-          const prep = prepareBundle(input.bundle, { preserveIds: false });
-          defaultInput = { ...input, bundle: prep.bundle };
-          prepareStats = prep.stats;
-          preparedJsonBytes = utf8.encode(JSON.stringify(prep.bundle)).length;
-        }
-
-        const rtDefault = await cachedMerkleRoundTrip(null, JSON.stringify(defaultInput));
-        const encPreserve = await cachedMerkleEncode(null, input);
+        const rtDefault = await cachedMerkleRoundTrip(null, rawText);
 
         const cardDefault = pack({ codec: { id: codecId }, input: rtDefault.encBytes });
-        const cardPreserve = pack({ codec: { id: codecId }, input: encPreserve.bytes });
 
         if (!rtDefault.bundle && !rtDefault.shlink) {
           throw new Error(`fhir-generic/${spec.name}: decoded output lacked bundle and shlink`);
@@ -543,11 +518,8 @@ export function measureFhirGenericSamples(codecId = MERKLE_CODEC_ID): Promise<Me
           subtitle: spec.subtitle,
           fhirVersion: spec.fhirVersion,
           origJsonBytes,
-          preparedJsonBytes,
-          zstdDefaultPayloadBytes: rtDefault.encBytes.length,
-          zstdDefaultCardBytes: cardDefault.length,
-          zstdPreservePayloadBytes: encPreserve.bytes.length,
-          zstdPreserveCardBytes: cardPreserve.length,
+          payloadBytes: rtDefault.encBytes.length,
+          cardBytes: cardDefault.length,
           deflateOrigBytes,
           deflateQrL: versionFor(deflateOrigBytes, "viewer"),
           qrL: qrVersionForBytes(cardDefault.length, { ecLevel: "L" }),
@@ -557,9 +529,6 @@ export function measureFhirGenericSamples(codecId = MERKLE_CODEC_ID): Promise<Me
           entries,
           hasBundle,
           hasShlink,
-          rewrittenRefs: prepareStats.rewrittenRefs,
-          strippedIds: prepareStats.strippedIds,
-          savedBytes: prepareStats.savedBytes,
           origText: rawText,
           decodedText: rtDefault.decText,
         });
@@ -692,21 +661,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     ],
   },
   {
-    name: "pgx-cpic",
-    title: "Pharmacogenomics (CPIC Panel)",
-    summary:
-      "A 14-gene pharmacogenomics panel as FHIR R4 Genomics Observations, with CPIC phenotypes and drug-gene implications, in one QR card.",
-    featuredSample: "high-risk-multi",
-    readme: "codecs/pgx-cpic/README.md",
-    samples: [
-      { name: "high-risk-multi", title: "High-risk multi-gene profile (16 actionable CPIC alerts)", file: "codecs/pgx-cpic/examples/high-risk-multi.json" },
-      { name: "cardio-warfarin", title: "Cardiology & anticoagulation panel (CYP2C19, VKORC1, SLCO1B1)", file: "codecs/pgx-cpic/examples/cardio-warfarin.json" },
-      { name: "oncology-immuno", title: "Oncology & transplant safety panel (DPYD, TPMT, UGT1A1, CYP3A5)", file: "codecs/pgx-cpic/examples/oncology-immuno.json" },
-      { name: "all-normal-14", title: "All 14 CPIC genes tested — normal metabolizer baseline", file: "codecs/pgx-cpic/examples/all-normal-14.json" },
-      { name: "high-risk-hybrid-shl", title: "Summary with link: 14-gene high-risk panel + embedded SMART Health Link to full report", file: "codecs/pgx-cpic/examples/high-risk-hybrid-shl.json" },
-    ],
-  },
-  {
     name: "bp-smbp",
     title: "Home Blood Pressure (SMBP)",
     summary:
@@ -718,35 +672,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
       { name: "controlled-30d", title: "30-day treated hypertension log well-controlled on lisinopril (60 readings)", file: "codecs/bp-smbp/examples/controlled-30d.json" },
       { name: "pregnancy-preeclampsia-watch", title: "14-day third-trimester preeclampsia watch (28 readings)", file: "codecs/bp-smbp/examples/pregnancy-preeclampsia-watch.json" },
       { name: "minimal-7d", title: "7-day normal home blood pressure log (14 readings)", file: "codecs/bp-smbp/examples/minimal-7d.json" },
-    ],
-  },
-  {
-    name: "cied-implant",
-    title: "Cardiac Implantable Device (CIED)",
-    summary:
-      "Emergency pacemaker and defibrillator wallet card covering device UDI, leads, MRI safety conditions, and telemetry as FHIR R4 Bundles.",
-    featuredSample: "crt-d-heart-failure",
-    readme: "codecs/cied-implant/README.md",
-    samples: [
-      { name: "crt-d-heart-failure", title: "Biventricular CRT-D defibrillator (3 leads, 1.5 T MR Conditional, full telemetry)", file: "codecs/cied-implant/examples/crt-d-heart-failure.json" },
-      { name: "dual-chamber-pacemaker", title: "Dual-chamber DDD pacemaker (1.5/3.0 T MR Conditional, full telemetry)", file: "codecs/cied-implant/examples/dual-chamber-pacemaker.json" },
-      { name: "icd-abandoned-lead-mri-unsafe", title: "Single-chamber ICD with abandoned legacy lead (MR Unsafe red alert)", file: "codecs/cied-implant/examples/icd-abandoned-lead-mri-unsafe.json" },
-      { name: "leadless-micra", title: "Minimal intracardiac leadless pacemaker (VVIR, 0 leads, 3.0 T MR Conditional)", file: "codecs/cied-implant/examples/leadless-micra.json" },
-    ],
-  },
-  {
-    name: "adi-polst",
-    title: "Advance Directives & POLST (ADI)",
-    summary:
-      "Emergency Advance Directives, healthcare proxy designations, and POLST resuscitation orders — with optional link to the signed PDF — as PACIO ADI FHIR R4 Bundles.",
-    featuredSample: "pacio-adi-pmo-hybrid-shl",
-    readme: "codecs/adi-polst/README.md",
-    samples: [
-      { name: "pacio-adi-pmo-hybrid-shl", title: "PACIO ADI 2.0 Portable Medical Orders (Betsy Smith-Johnson) + bound full PMO & signed PDF", file: "codecs/adi-polst/examples/pacio-adi-pmo-hybrid-shl.json" },
-      { name: "dnr-comfort-polst", title: "Comfort-focused DNR/DNI POLST with proxies, clinician NPI & witnesses", file: "codecs/adi-polst/examples/dnr-comfort-polst.json" },
-      { name: "selective-treatment-polst", title: "Selective-treatment DNR POLST (IV fluids & antibiotics, no ICU intubation)", file: "codecs/adi-polst/examples/selective-treatment-polst.json" },
-      { name: "full-code-advance-directive", title: "Full-code advance directive with proxies, organ donation & notarized attestation", file: "codecs/adi-polst/examples/full-code-advance-directive.json" },
-      { name: "minimal-proxy-only", title: "Minimal healthcare proxy card (single primary healthcare agent)", file: "codecs/adi-polst/examples/minimal-proxy-only.json" },
     ],
   },
   {
@@ -781,21 +706,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     ],
   },
   {
-    name: "oncology-mcode",
-    title: "Oncology & Biomarker Passport (mCODE)",
-    summary:
-      "Portable cancer treatment and survivorship passport covering staging, biomarkers, therapies, and immunotherapy emergency alerts as HL7 mCODE FHIR R4 Bundles.",
-    featuredSample: "mcode-jenny-m-hybrid-shl",
-    readme: "codecs/oncology-mcode/README.md",
-    samples: [
-      { name: "mcode-jenny-m-hybrid-shl", title: "Official HL7 mCODE STU4 breast cancer summary (Jenny M) + bound 40-resource full chart", file: "codecs/oncology-mcode/examples/mcode-jenny-m-hybrid-shl.json" },
-      { name: "nsclc-egfr-targeted", title: "Stage IVA EGFR+ lung cancer (osimertinib, irAE alert, SBRT)", file: "codecs/oncology-mcode/examples/nsclc-egfr-targeted.json" },
-      { name: "breast-cancer-survivorship", title: "Stage IIA ER+/PR+/HER2- breast cancer survivorship (AC-T, IMRT, letrozole)", file: "codecs/oncology-mcode/examples/breast-cancer-survivorship.json" },
-      { name: "colorectal-msi-h-immunotherapy", title: "Stage IIIB MSI-H colon cancer on active pembrolizumab (emergency irAE Flag)", file: "codecs/oncology-mcode/examples/colorectal-msi-h-immunotherapy.json" },
-      { name: "minimal-early-prostate", title: "Stage IA prostate adenocarcinoma on active surveillance (ECOG 0)", file: "codecs/oncology-mcode/examples/minimal-early-prostate.json" },
-    ],
-  },
-  {
     name: "growth-chart",
     title: "Pediatric Growth Curves",
     summary:
@@ -807,20 +717,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
       { name: "preterm-catchup-0-to-3y", title: "Preterm 31w4d catch-up curve 0–3y (14 infant/toddler visits)", file: "codecs/growth-chart/examples/preterm-catchup-0-to-3y.json" },
       { name: "short-stature-endocrine-workup", title: "Short-stature endocrine workup (10 visits, delayed bone age & mid-parental target)", file: "codecs/growth-chart/examples/short-stature-endocrine-workup.json" },
       { name: "minimal-newborn-6m", title: "Minimal newborn-to-6-month curve (4 visits)", file: "codecs/growth-chart/examples/minimal-newborn-6m.json" },
-    ],
-  },
-  {
-    name: "genetic-pedigree",
-    title: "Family History & Genetic Pedigree",
-    summary:
-      "Packs 3- to 4-generation family health histories and genetic pedigrees (up to 48 relatives) with hereditary variants into FHIR R4 FamilyMemberHistory and Genomics Bundles.",
-    featuredSample: "brca1-hboc-3gen",
-    readme: "codecs/genetic-pedigree/README.md",
-    samples: [
-      { name: "brca1-hboc-3gen", title: "3-generation BRCA1 pedigree (18 relatives, monozygotic twins)", file: "codecs/genetic-pedigree/examples/brca1-hboc-3gen.json" },
-      { name: "lynch-syndrome-4gen", title: "4-generation Lynch syndrome pedigree (22 members, MSH2 splice variant)", file: "codecs/genetic-pedigree/examples/lynch-syndrome-4gen.json" },
-      { name: "hcm-cardiomyopathy-family", title: "3-generation HCM & sudden cardiac death family (14 members, MYBPC3 + escape gene)", file: "codecs/genetic-pedigree/examples/hcm-cardiomyopathy-family.json" },
-      { name: "minimal-nuclear-trio", title: "Minimal 3-member nuclear trio family health history", file: "codecs/genetic-pedigree/examples/minimal-nuclear-trio.json" },
     ],
   },
 ];

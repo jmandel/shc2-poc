@@ -1,0 +1,441 @@
+{
+  "metadata": {
+    "encoder": "79c583b237b7350adb75c9674b7efd571ed9f9c678c1692d233107e0be063bb2",
+    "decoder": "ac1375dce2da2c5b52291d76bbfbc6ce9ac08201ed3f5ee682e79e9e0f98572a",
+    "encoderBytes": 940423,
+    "decoderBytes": 767512,
+    "decoderBr": 231302,
+    "storeBytes": 8338480,
+    "packBytes": {
+      "a0_baseline": 1072295,
+      "bp-smbp": 7548412,
+      "cgm-agp": 6476417,
+      "cycle-log": 8162527,
+      "dental-chart": 1080313,
+      "ecg-strip": 6476916,
+      "eye-exam": 6480466,
+      "growth-chart": 6476842,
+      "insurance-card": 1092433,
+      "ips": 8284787,
+      "ips_eu": 8287030
+    },
+    "manifests": {
+      "a0_baseline": "551c5c27b7ff2ca31771e310c62ae1b01d8a955e049045f4889c13f53d60ca5c",
+      "bp-smbp": "51bf15ee7a781f67796c3d7b02e7f356b06a95187730d4cb7d933697aaee6650",
+      "cgm-agp": "c8dcc4fa7694a7d8df88220885acd348b50ab47563e7b3923912746fbb66c408",
+      "cycle-log": "7838e57f18e9aa32b3a851d3f8ac12312d243d1d62e238bed377f977b7967423",
+      "dental-chart": "ffe9382cbc9220eaacb62f218c516d8fed44c7fa6b628d26c2c2b197ec4239eb",
+      "ecg-strip": "8edb2279e2cec0e14a660c992162e37b85b92509940ed3ad52bd6b15dbfdce4b",
+      "eye-exam": "c16d303855e935e36a10a633ff3e10463f642ec4a6aee1a8a8108bb09d96557c",
+      "growth-chart": "8cc7130ab9bb879ca3cfd26be7d2ed0a1793f115ea726ccf6b51834a27448b97",
+      "insurance-card": "3df6dad00ae38fc9ad04568f769778c69342b4d1c26284c2e1302d59f9905b04",
+      "ips": "e11cb6e04ad6c18822b2e1cd63c4302f19dcd7d374fbc93e5c11653d8f49adb1",
+      "ips_eu": "5350e7ba2d65f44f0d615dd84fbcd9002084ba56e163d6c6144a0c4d2e33f6e4"
+    }
+  },
+  "rows": [
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-10bb101f-a121-4264-a920-67be9cb82c74.json",
+      "sha256": "d111f95b986e5e3390e7650a3a6d764eab0c30414d75e04a8a7980d39cd51c87",
+      "input": 4531,
+      "size": 481,
+      "qr": 16,
+      "qr40": 16
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-3a0707d3-549e-4467-b8b8-5a2ab3800efe.json",
+      "sha256": "16400832b1b49a7e1eb6323d556768b90e70c6294a964d8535faa40c92bf84bf",
+      "input": 5578,
+      "size": 591,
+      "qr": 17,
+      "qr40": 18
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-3ad0687e-f477-468c-afd5-fcc2bf897808.json",
+      "sha256": "1620b7b4d5048772cb871148e57bd5264a1280ee6eb67abc8c6e14389f68a2dc",
+      "input": 19537,
+      "size": 1154,
+      "qr": 25,
+      "qr40": 25
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-3ad0687e-f477-468c-afd5-fcc2bf897809.json",
+      "sha256": "eff5d895c7a4446df157117eaf024a5473dc9254484f14444bbcf4bcdc8a1b26",
+      "input": 76458,
+      "size": 1886,
+      "qr": 32,
+      "qr40": 33
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-3ad0687e-f477-468c-afd5-fcc2bf897819.json",
+      "sha256": "7e2407109276b1bdccb4c675b5c8197d24b7c63c108fa1983d8d1d9048d7f48b",
+      "input": 1025,
+      "size": 138,
+      "qr": 8,
+      "qr40": 9
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-b0a5e4277-83c4-4adb-87e2-e3efe3369b6f.json",
+      "sha256": "770dc2531e116d1414def86a60f5fa61702916d72013437a9ab72415487c7ddc",
+      "input": 15317,
+      "size": 782,
+      "qr": 20,
+      "qr40": 21
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-b248b1b2-1686-4b94-9936-37d7a5f94b51.json",
+      "sha256": "761f3b7fe5ed7e749307d9a639aecff5af78a5af5ccc35dabe265b41e64604de",
+      "input": 17340,
+      "size": 606,
+      "qr": 18,
+      "qr40": 18
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-example.json",
+      "sha256": "6b9c6737b6d78bfd8b0bc5eb33d16c8e3bae580c1008ec62b472811e5320b853",
+      "input": 1744,
+      "size": 339,
+      "qr": 13,
+      "qr40": 13
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-references.json",
+      "sha256": "8548a17a39e6ab1b21cacf83dff18589a843eccfce709ba3bd1444c40e94f189",
+      "input": 8743,
+      "size": 567,
+      "qr": 17,
+      "qr40": 18
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-request-medsallergies.json",
+      "sha256": "ec486691ca675c3497e249cff47a8d0052167e0a20b068ea78dbe3e050300201",
+      "input": 775,
+      "size": 179,
+      "qr": 9,
+      "qr40": 10
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-request-simplesummary.json",
+      "sha256": "e97769317e507f4ccc3db918bdc622d9590da66389e71202dc6c4e0a458ad0d8",
+      "input": 603,
+      "size": 153,
+      "qr": 9,
+      "qr40": 10
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-response-medsallergies.json",
+      "sha256": "b849a9b28e288c3436a00cbb5fdbc73be91ff8c821b93c2e4aa05f9a282effb8",
+      "input": 8275,
+      "size": 1037,
+      "qr": 23,
+      "qr40": 24
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-response-simplesummary.json",
+      "mismatch": [
+        "bundle.entry[1].resource.entry[0].resource.resourceType",
+        "bundle.entry[1].resource.entry[1].resource.resourceType",
+        "bundle.entry[1].resource.entry[2].resource.resourceType",
+        "bundle.entry[1].resource.entry[3].resource.resourceType"
+      ],
+      "sha256": "b0dbd3d873ed4bbba792a7ef7a82a842f09a536ecfd644326f45cb5d09be86f7",
+      "input": 16023,
+      "size": 1671,
+      "qr": 30,
+      "qr40": 31
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-response.json",
+      "sha256": "87266a6f9abc66438f4e87cf1105d91ff97a457e1b586c11315a4fdd7965e331",
+      "input": 2803,
+      "size": 486,
+      "qr": 16,
+      "qr40": 16
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-search-warning.json",
+      "sha256": "63134f771133ff695ab52e39c44f5c34203b66b438339c72d054d58972d35ee6",
+      "input": 930,
+      "size": 169,
+      "qr": 9,
+      "qr40": 10
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-transaction.json",
+      "sha256": "a7ce4944be38ec969203e35a7f3e997d16e4de27ca4868883d1eff69a8309edf",
+      "input": 4818,
+      "size": 459,
+      "qr": 15,
+      "qr40": 16
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-dg2.json",
+      "sha256": "56cba81ed428f22137f0a8de017bec6e82a909fc9e73365f32ba9ccc217e1b9f",
+      "input": 4229,
+      "size": 664,
+      "qr": 18,
+      "qr40": 19
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-externals.json",
+      "sha256": "29ef6eef816c9ba05bf630cd19067fffb9a366f8aa08a6ba7a6675fe361795eb",
+      "input": 17563,
+      "size": 2270,
+      "qr": 36,
+      "qr40": 36
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-f001.json",
+      "sha256": "9535d00ae6398cc3defeafd3f86763df377fcd4de89643cf48b90d1b82b381cb",
+      "input": 5410,
+      "size": 757,
+      "qr": 20,
+      "qr40": 20
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-f202.json",
+      "sha256": "598dceadda8170dca490ee5957efc0f46e3d1faa74ea0e0fe9ed6ebd624fc451",
+      "input": 4624,
+      "size": 651,
+      "qr": 18,
+      "qr40": 19
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-father.json",
+      "sha256": "c6ebba33280b38dc472e73eb6cbdd6754b4775f5b20272125bbfba98be1a9aed",
+      "input": 36297,
+      "size": 20407,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-ghp.json",
+      "mismatch": [
+        "bundle.entry[19].resource.referenceRange[0].high.value"
+      ],
+      "sha256": "0d38d8b09e7f5e29e8df4a1ce447f33695baf8ffa91416e527bc05d2fde66eba",
+      "input": 111223,
+      "size": 5317,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-hla-1.json",
+      "sha256": "e53671ed6ec3ab3c34080f6fd51a9f07153119d325c2663d57cfbb2458720b62",
+      "input": 40472,
+      "size": 2554,
+      "qr": 38,
+      "qr40": 38
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-lipids.json",
+      "sha256": "97c4c19684c38bab1f4b87cda7074583c161d94a92bc43142be9c7c6f85a4d3c",
+      "input": 10055,
+      "size": 997,
+      "qr": 23,
+      "qr40": 23
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-lri-example.json",
+      "sha256": "3e05573a740e321af37120719d70d5e5299b4a2d84974a7e5cfdd84bd553824e",
+      "input": 66252,
+      "size": 2824,
+      "qr": 40,
+      "qr40": 40
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-micro.json",
+      "sha256": "f88b51651259148803ba095a876b7d7797e9fe61b822cb93817737f901b22a3d",
+      "input": 42075,
+      "size": 2057,
+      "qr": 34,
+      "qr40": 34
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-registry.json",
+      "sha256": "4bd91dba65d3d74066f0d9ee84c4ea822a608dced572655f3fd18392a5f93bac",
+      "input": 109660,
+      "size": 3590,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-report.json",
+      "sha256": "6888996d20f08f9a01a920c75cac466a4904db1408e3bbf2de76c92e373273dd",
+      "input": 17705,
+      "size": 1310,
+      "qr": 26,
+      "qr40": 27
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-ussg-fht.json",
+      "sha256": "1aaaa024bec66cd8eedccbc0782498a3e3413ee49bac3dee050051a2cffc6d4a",
+      "input": 86781,
+      "size": 5286,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "a0-baseline",
+      "name": "hl7.fhir.r4.examples#4.0.1/Bundle-xds.json",
+      "sha256": "73bcabd907684d991134e19bf928b9789dfe2a238a26a1a90fa30070ee258019",
+      "input": 5729,
+      "size": 609,
+      "qr": 18,
+      "qr40": 18
+    },
+    {
+      "family": "ips-full",
+      "name": "hl7.fhir.uv.ips#2.0.1/Bundle-IPS-examples-Bundle-01.json",
+      "sha256": "278ffe0c10e727d263ec7bdebe47ac221b709ee115baf0dd4d345175a4fc1f77",
+      "input": 40907,
+      "size": 5080,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "ips-full",
+      "name": "hl7.fhir.uv.ips#2.0.1/Bundle-IPS-examples-Bundle-with-immunization.json",
+      "sha256": "fb663f29aef1b35cb39491510589e416ef32b6de66885201efebc67ac943519f",
+      "input": 47453,
+      "size": 5811,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "ips-full",
+      "name": "hl7.fhir.uv.ips#2.0.1/Bundle-bundle-ips-all-sections.json",
+      "sha256": "83925fa70cf6fecffdd9e0d5cb5fe8cd75a375eb7b6a2f08ba15517bb259e5e1",
+      "input": 107644,
+      "size": 10245,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "ips-full",
+      "name": "hl7.fhir.uv.ips#2.0.1/Bundle-bundle-minimal.json",
+      "sha256": "e678a6eb0154928cd4090b47e57fe1199a98e96ba7336a183fa29fc28d7a929f",
+      "input": 17334,
+      "size": 2953,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "ips-full",
+      "name": "hl7.fhir.uv.ips#2.0.1/Bundle-bundle-no-info-required-sections.json",
+      "sha256": "23fa8bbbb854b1fd9c07a96b90113792916ca343da35ea10e6a2a90fb7d7b4ee",
+      "input": 18306,
+      "size": 2656,
+      "qr": 39,
+      "qr40": 39
+    },
+    {
+      "family": "ips-full",
+      "name": "ch.fhir.ig.ch-ips#2.0.0/Bundle-UC1-SwissIpsDocument1.json",
+      "sha256": "1a2b3020042013c62dcc306d1647b4086fe8c7ec0a834974bc2c1cf29ce18556",
+      "input": 29389,
+      "size": 3673,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "ips-full",
+      "name": "ch.fhir.ig.ch-ips#2.0.0/Bundle-UC1-SwissIpsDocument2.json",
+      "mismatch": [
+        "bundle.entry[5].resource.contained[0].resourceType",
+        "bundle.entry[6].resource.contained[0].resourceType",
+        "bundle.entry[7].resource.contained[0].resourceType",
+        "bundle.entry[8].resource.contained[0].resourceType"
+      ],
+      "sha256": "2c3cd05fad6ce5c98e18801f111ff7409dd6f6dde35edd310700073865f3b4ac",
+      "input": 63714,
+      "size": 7024,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "dental-chart",
+      "name": "hl7.fhir.us.dental-data-exchange#1.0.0/Bundle-Complete-Dental-Consult-Note-Document-Bundle-Example.json",
+      "sha256": "c0db02ac47443436a2f814608be8465021935b3cc104a2ea1137b4dc438a8dc3",
+      "input": 106035,
+      "size": 8867,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "dental-chart",
+      "name": "hl7.fhir.us.dental-data-exchange#1.0.0/Bundle-Complete-Dental-Referral-Note-Document-Bundle-Example.json",
+      "sha256": "60dac1bf7135945e30dec29c37744271bc528c4d444c8995e5824caef0b56115",
+      "input": 65864,
+      "size": 6327,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "cgm-agp",
+      "name": "hl7.fhir.uv.cgm#1.0.0/Bundle-cgmDataSubmissionBundle.json",
+      "sha256": "425e44156d165ecc9027fa680ac0a6300de2fcaf686a5ff7378e33ee2c41f283",
+      "input": 7272,
+      "size": 910,
+      "qr": 22,
+      "qr40": 22
+    },
+    {
+      "family": "bp-smbp",
+      "name": "hl7.fhir.uv.cardx-htn-mng#1.0.0/collection",
+      "sha256": "904c0209be1bed7d37bd16f50748b9717b596023e292b580fa7aeb6ce603160c",
+      "input": 93238,
+      "size": 3288,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "insurance-card",
+      "name": "hl7.fhir.us.insurance-card#1.1.0/collection",
+      "mismatch": [
+        "bundle.entry[3].resource.costToBeneficiary[0].valueMoney.value",
+        "bundle.entry[3].resource.costToBeneficiary[1].valueMoney.value",
+        "bundle.entry[3].resource.costToBeneficiary[2].valueMoney.value",
+        "bundle.entry[3].resource.costToBeneficiary[3].valueMoney.value",
+        "bundle.entry[3].resource.costToBeneficiary[4].valueMoney.value",
+        "bundle.entry[3].resource.costToBeneficiary[5].valueMoney.value",
+        "bundle.entry[3].resource.costToBeneficiary[6].valueMoney.value",
+        "bundle.entry[3].resource.costToBeneficiary[7].valueMoney.value"
+      ],
+      "sha256": "91cfc0db8dbfeaad866ad46db34087a524d0fa857327aa296b65e761b836e40a",
+      "input": 19262,
+      "size": 2729,
+      "qr": 39,
+      "qr40": 40
+    }
+  ]
+}

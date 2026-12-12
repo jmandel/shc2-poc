@@ -10,6 +10,7 @@
  *  3. React 19 `renderToStaticMarkup` SSR for static documentation & directory pages.
  *  4. Static asset, WASM, FSH profile, demo-shl, and `llms.txt` publication into `web/dist/`.
  */
+import { profiles, type Shape } from "../src/card-shape.ts";
 import { catalogText, release } from "../src/pack-catalog.ts";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -51,17 +52,6 @@ const write = (relPath: string, data: string | Uint8Array) => {
 const redirectHtml = (target: string, label: string) =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=${target}"><link rel="icon" href="data:,"><link rel="canonical" href="${target}"><title>Redirecting to ${label}</title></head><body><p>Moved to <a href="${target}">${label}</a>.</p></body></html>\n`;
 
-const publishOptionalCodecFiles = (name: string) => {
-  for (const file of ["budget.ts", "from-bundle.ts"] as const) {
-    const src = join(REPO_ROOT, "codecs", name, file);
-    if (existsSync(src)) {
-      const content = readFileSync(src, "utf8");
-      write(`codecs/${name}/${file}`, content);
-      write(`codecs/${name}/${file}.txt`, content);
-    }
-  }
-};
-
 /* ---- 1. Shared pure data generation (runs once) ---- */
 const siteData = await generateSiteData();
 const {
@@ -91,7 +81,10 @@ const INTERACTIVE_APPS: readonly { entry: string; outSubdir: string }[] = [
 
 for (const app of INTERACTIVE_APPS) {
   const built = await Bun.build({
-    entrypoints: [join(REPO_ROOT, app.entry)],
+    entrypoints: [
+      join(REPO_ROOT, app.entry),
+      ...(app.outSubdir === "compose" ? [join(REPO_ROOT, "web/pages/compose/issuer-worker.ts")] : []),
+    ],
     outdir: join(OUT, app.outSubdir),
     minify: true,
     sourcemap: "linked",
@@ -117,6 +110,9 @@ for (const file of packObjectFiles) {
 const catalogJsonText = readFileSync(join(packsDir, "catalog.json"), "utf8");
 write("packs/catalog.json", catalogJsonText);
 write("packs/releases/" + release + ".json", catalogText);
+for (const name of JSON.parse(readFileSync(join(REPO_ROOT, "packs/catalog.json"), "utf8"))) {
+  write(`packs/source/${name}.json`, readFileSync(join(REPO_ROOT, "packs", name + ".json"), "utf8"));
+}
 write(".well-known/shc2-packs/catalog.json", catalogJsonText);
 
 const merkleWasms = locateMerkleWasms();
@@ -208,7 +204,19 @@ const codeSystemText = readFileSync(join(REPO_ROOT, "codecs/cycle-log/CodeSystem
 write("CodeSystem/cycle-log.json", codeSystemText);
 write("CodeSystem/cycle-log", codeSystemText);
 
-/* ---- 5. Closed FHIR R4 profiles & ValueSets ---- */
+/* ---- 5. Issuer shapes, open and strict profiles, and reference FSH suites ---- */
+for (const filename of readdirSync(join(REPO_ROOT, "cards")).filter((file) => file.endsWith(".json"))) {
+  const name = filename.slice(0, -5);
+  const text = readFileSync(join(REPO_ROOT, "cards", name + ".json"), "utf8");
+  const shape: Shape = JSON.parse(text);
+  if (shape.id !== name) throw Error("Card id mismatch in " + name);
+  write(`cards/${name}.json`, text);
+  for (const sd of Object.values(profiles(shape))) {
+    const json = JSON.stringify(sd, null, 2) + "\n";
+    write(`StructureDefinition/${sd.id}.json`, json);
+    write(`StructureDefinition/${sd.id}`, json);
+  }
+}
 const fshProfileCodecs = discoverFshProfileCodecs();
 for (const discovered of fshProfileCodecs) {
   const built = fshProfilesPage(discovered);
@@ -263,7 +271,6 @@ write("profiles/index.html", profilesHubPage({ fshCodecs: fshProfileCodecs }));
 const cycleLogDir = join(REPO_ROOT, "codecs/cycle-log");
 const cycleLogExamplesDir = join(cycleLogDir, "examples");
 {
-  publishOptionalCodecFiles("cycle-log");
   for (const f of readdirSync(cycleLogExamplesDir)) {
     if (f.endsWith(".json") || f.endsWith(".md")) {
       write(`codecs/cycle-log/examples/${f}`, readFileSync(join(cycleLogExamplesDir, f)));
@@ -293,7 +300,6 @@ cpSync(join(REPO_ROOT, "scan-test/style.css"), join(OUT, "scan-test/style.css"))
 
 /* ---- 8. Clinical domain hubs + Demo Issuer ---- */
 for (const ext of extensions) {
-  publishOptionalCodecFiles(ext.name);
   for (const s of ext.samples) {
     const signed = demo.signedSamples[`${ext.name}/${s.name}`];
     write(`codecs/${ext.name}/examples/${s.name}.card.json`, s.modelText);
@@ -321,12 +327,13 @@ cpSync(join(REPO_ROOT, "web/styles/home.css"), join(OUT, "home.css"));
 
 {
   for (const r of home.rows) {
-    const rawExample = JSON.parse(readFileSync(join(cycleLogExamplesDir, `${r.name}.model.json`), "utf8"));
-    const encodeText = rawExample.bundle || rawExample.shlink ? JSON.stringify(rawExample) : stringifyCardContents(rawExample);
-    const e = await cachedMerkleEncode("cycle-log", JSON.parse(encodeText));
+    const rawText = readFileSync(join(cycleLogExamplesDir, `${r.name}.model.json`), "utf8");
+    const rawExample = JSON.parse(rawText);
+    const encodeText = rawExample.bundle || rawExample.shlink ? rawText : stringifyCardContents(rawExample);
+    const e = await cachedMerkleEncode("cycle-log", encodeText);
     const card = bytesToDigits(pack({ codec: { id: MERKLE_CODEC_ID }, input: e.bytes }));
     if (card !== r.digits) throw new Error(`examples/${r.name}.model.json does not encode to ${r.name} card`);
-    write(`codecs/cycle-log/examples/${r.name}.card.json`, JSON.stringify({ bundle: JSON.parse(r.bundleText) }, null, 2) + "\n");
+    write(`codecs/cycle-log/examples/${r.name}.card.json`, `{"bundle":${r.bundleText}}` + "\n");
     write(`codecs/cycle-log/examples/${r.name}.card.txt`, `shc2:/${r.digits}\n`);
   }
 }

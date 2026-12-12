@@ -36,7 +36,7 @@ export interface PieceState {
   decodeMs?: number;
 }
 
-/** One code system stacked across a manifest's vocab pieces (for resolving `hot_ordinals`). */
+/** One code system stacked across a manifest's vocab pieces. */
 export interface StackedVocabState {
   status: "loading" | "ready" | "error";
   system?: StackedVocabSystem;

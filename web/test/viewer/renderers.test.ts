@@ -1,8 +1,8 @@
 /**
  * renderers.test.ts — comprehensive tests for:
- *  1. FHIR-native `canRender(bundle): priority` plugin dispatch (all 15 plugins, pasted Bundles, multi-domain tabs)
- *  2. All 13 additional hash-addressed codecs (14 with `cycle-log`, 15 total with `fhir-generic`),
- *     including all `ips-full`, `eye-exam` (unified glaucoma + VisionPrescription), and all 8 new clinical codecs
+ *  1. FHIR-native `canRender(bundle): priority` plugin dispatch (all 10 plugins, pasted Bundles, multi-domain tabs)
+ *  2. All 8 additional hash-addressed codecs (9 with `cycle-log`, 10 total with `fhir-generic`),
+ *     including all `ips-full`, `eye-exam` (unified glaucoma + VisionPrescription), and the other clinical Packs
  *  3. D1–D3 reader behavior: check-then-show for signed cards, hash-listed cards, linked records
  *     (bound, unbound, bad-sig, hash-listed, unsigned `application/shc2`, plain `application/fhir+json`,
  *     and multi-file manifests), D3 refusals, and `demoFetch` local browser demo SHL fallback!
@@ -28,21 +28,16 @@ import {
 import { isSubsettedBundle } from "../../core/viewer/state.ts";
 import {
   ALL_REACT_CARDS,
-  adiPolstCard,
   bpSmbpCard,
   cgmAgpCard,
-  ciedImplantCard,
   cycleLogCard,
   dentalChartCard,
   ecgStripCard,
   eyeExamCard,
   fhirGenericCard,
-  geneticPedigreeCard,
   growthChartCard,
   insuranceCard,
   ipsSummaryCard,
-  oncologyMcodeCard,
-  pgxCpicCard,
   registerReactCard,
   renderReactCardToView,
   resolveReactCards,
@@ -117,11 +112,6 @@ const CLINICAL_CHECKS: Record<string, (html: string) => void> = {
     expect(html).toMatch(/Odontogram|Dental|Periodontal/i);
     expect(html).toMatch(/Probing|BOP/i);
   },
-  "pgx-cpic": (html) => {
-    expect(html).toMatch(/Pharmacogenomics|CPIC/i);
-    expect(html).toMatch(/CYP2C19|CYP2D6|SLCO1B1|DPYD/i);
-    expect(html).toMatch(/Phenotype|Diplotype/i);
-  },
   "ips-full": (html) => {
     expect(html).toMatch(/International Patient Summary|IPS/i);
     expect(html).toMatch(/Allergies/i);
@@ -132,16 +122,6 @@ const CLINICAL_CHECKS: Record<string, (html: string) => void> = {
     expect(html).toContain("<svg");
     expect(html).toMatch(/Blood Pressure|SMBP/i);
     expect(html).toMatch(/mmHg/i);
-    expect(html).not.toMatch(/SHA-256 extension/i);
-  },
-  "cied-implant": (html) => {
-    expect(html).toMatch(/Cardiac|CIED|Pacemaker|Defibrillator|ICD|CRT|Leadless/i);
-    expect(html).toMatch(/MRI|MR Conditional|MR Unsafe/i);
-    expect(html).not.toMatch(/SHA-256 extension/i);
-  },
-  "adi-polst": (html) => {
-    expect(html).toMatch(/Advance Directive|POLST|Proxy|Healthcare Agent|Resuscitation/i);
-    expect(html).toMatch(/CPR|Full Code|DNR|Comfort|Selective|Proxy|Agent/i);
     expect(html).not.toMatch(/SHA-256 extension/i);
   },
   "insurance-card": (html) => {
@@ -155,21 +135,10 @@ const CLINICAL_CHECKS: Record<string, (html: string) => void> = {
     expect(html).toMatch(/OD|OS/i);
     expect(html).not.toMatch(/SHA-256 extension/i);
   },
-  "oncology-mcode": (html) => {
-    expect(html).toMatch(/Oncology|mCODE|Cancer|Adenocarcinoma|Carcinoma/i);
-    expect(html).toMatch(/Stage|ECOG|Biomarker|Therapy|Surveillance/i);
-    expect(html).not.toMatch(/SHA-256 extension/i);
-  },
   "growth-chart": (html) => {
     expect(html).toContain("<svg");
     expect(html).toMatch(/Growth|Height|Length|Weight|BMI/i);
     expect(html).toMatch(/cm|kg/i);
-    expect(html).not.toMatch(/SHA-256 extension/i);
-  },
-  "genetic-pedigree": (html) => {
-    expect(html).toContain("<svg");
-    expect(html).toMatch(/Pedigree|Family|Proband/i);
-    expect(html).toMatch(/Generation|BRCA|MSH2|MYBPC3|History|Relative/i);
     expect(html).not.toMatch(/SHA-256 extension/i);
   },
 };
@@ -220,7 +189,7 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
     }
   });
 
-  test("FHIR-native canRender(bundle) scores all 15 clinical domains without any codecName hint and zero cross-domain false positives", () => {
+  test("FHIR-native canRender(bundle) scores all clinical domains without any codecName hint and zero cross-domain false positives", () => {
     const ipsProfiled = {
       resourceType: "Bundle",
       type: "document",
@@ -263,20 +232,6 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
       entry: [{ resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "99504-3" }] } } }],
     };
     expect(resolveReactCards(cgmLoinc)[0]).toMatchObject({ id: "cgm-agp", priority: 85 });
-
-    const pgxProfiled = {
-      resourceType: "Bundle",
-      type: "collection",
-      entry: [{ resource: { resourceType: "DiagnosticReport", meta: { profile: ["http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomics-report"] } } }],
-    };
-    expect(resolveReactCards(pgxProfiled)[0]).toMatchObject({ id: "pgx-cpic", priority: 100 });
-
-    const pgxLoinc = {
-      resourceType: "Bundle",
-      type: "collection",
-      entry: [{ resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "84413-4" }] } } }],
-    };
-    expect(resolveReactCards(pgxLoinc)[0]).toMatchObject({ id: "pgx-cpic", priority: 85 });
 
     const dentalCs = {
       resourceType: "Bundle",
@@ -321,27 +276,6 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
         },
       },
       {
-        id: "cied-implant",
-        minScore: 85,
-        bundle: {
-          resourceType: "Bundle",
-          type: "collection",
-          entry: [
-            { resource: { resourceType: "Device", type: { coding: [{ system: "http://snomed.info/sct", code: "14106009" }] } } },
-            { resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "75529-8" }] } } },
-          ],
-        },
-      },
-      {
-        id: "adi-polst",
-        minScore: 85,
-        bundle: {
-          resourceType: "Bundle",
-          type: "document",
-          entry: [{ resource: { resourceType: "Composition", type: { coding: [{ system: "http://loinc.org", code: "100821-8" }] } } }],
-        },
-      },
-      {
         id: "insurance-card",
         minScore: 85,
         bundle: {
@@ -360,15 +294,6 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
         },
       },
       {
-        id: "oncology-mcode",
-        minScore: 85,
-        bundle: {
-          resourceType: "Bundle",
-          type: "collection",
-          entry: [{ resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "21908-9" }] } } }],
-        },
-      },
-      {
         id: "growth-chart",
         minScore: 85,
         bundle: {
@@ -378,15 +303,6 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
             { resource: { resourceType: "Observation", effectiveDateTime: "2025-01-15", code: { coding: [{ system: "http://loinc.org", code: "9843-4" }] } } },
             { resource: { resourceType: "Observation", effectiveDateTime: "2025-01-15", code: { coding: [{ system: "http://loinc.org", code: "29463-7" }] } } },
           ],
-        },
-      },
-      {
-        id: "genetic-pedigree",
-        minScore: 75,
-        bundle: {
-          resourceType: "Bundle",
-          type: "collection",
-          entry: [{ resource: { resourceType: "FamilyMemberHistory", status: "completed" } }],
         },
       },
     ];
@@ -533,26 +449,21 @@ async function makeSharedDemoFetch(): Promise<typeof fetch> {
   }) as typeof fetch;
 }
 
-describe("Hash-addressed codecs (all 13 additional domains) and FHIR-native clinical rendering", () => {
+describe("Hash-addressed codecs (all 8 additional domains) and FHIR-native clinical rendering", () => {
   beforeAll(async () => {
     await Promise.all([sharedDemoPromise, sharedWasmPromise]);
   }, 180_000);
 
-  test("manifest contains all 13 hash-addressed extension codecs with valid SHA-256 digests", () => {
+  test("manifest contains all 8 hash-addressed extension codecs with valid SHA-256 digests", () => {
     expect(EXTENSIONS.map((e) => e.name).sort()).toEqual([
-      "adi-polst",
       "bp-smbp",
       "cgm-agp",
-      "cied-implant",
       "dental-chart",
       "ecg-strip",
       "eye-exam",
-      "genetic-pedigree",
       "growth-chart",
       "insurance-card",
       "ips-full",
-      "oncology-mcode",
-      "pgx-cpic",
     ]);
     for (const ext of EXTENSIONS) {
       expect(ext.sha256).toMatch(/^[0-9a-f]{64}$/);
@@ -682,7 +593,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
   const wasmPromise = sharedWasmPromise;
   const makeDemoFetch = makeSharedDemoFetch;
 
-  test("demo issuer spotlight references canonical catalog with clean D6 labels and exports remoteInnerB64 on all 9 shlTargets", async () => {
+  test("demo issuer spotlight references canonical catalog with clean D6 labels and exports remoteInnerB64 on all shlTargets", async () => {
     const demo = await demoPromise;
     expect(DEMO_ISSUER).toBe("lab.smarthealth.cards");
     expect(DEMO_ISSUER_URL).toBe("https://lab.smarthealth.cards");
@@ -717,12 +628,12 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       }
     }
 
-    // All 9 shlTargets export remoteInnerB64 and remoteCodecName for live browser signing in /compose/
-    expect(demo.shlTargets.length).toBe(9);
+    // All shlTargets export remoteInnerB64 and remoteCodecName for live browser signing in /compose/
+    expect(demo.shlTargets.length).toBe(6);
     for (const target of demo.shlTargets) {
       expect(typeof target.remoteInnerB64).toBe("string");
       expect(target.remoteInnerB64.length).toBeGreaterThan(20);
-      expect(["fhir-generic", "cgm-agp", "pgx-cpic", "ips-full"]).toContain(target.remoteCodecName);
+      expect(["fhir-generic", "cgm-agp", "ips-full"]).toContain(target.remoteCodecName);
     }
 
     // Mikko Virtanen hybrid EU/UV IPS stress test is ML-DSA-65 hash-listed (<= Version 30-L) with bound verbatim SHL
@@ -1039,17 +950,13 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     expect(efResolved.resolvedFiles[0]!.trust.kind).toBe("linked-signed-bound");
     expect(efResolved.primaryBundle?.resourceType).toBe("Bundle");
 
-    // 2b. All 7 hash-listed canonical hybrid summary cards with live bound SHLs:
-    //     `ips-full/mikko-virtanen-eu-ips`, `cgm-agp/clinic-3d-hybrid-shl`, `pgx-cpic/high-risk-hybrid-shl`,
-    //     `insurance-card/c4dic-hybrid-shl`, `oncology-mcode/mcode-jenny-m-hybrid-shl`,
-    //     `adi-polst/pacio-adi-pmo-hybrid-shl`, `eye-exam/eyecare-glaucoma-hybrid-shl`
+    // 2b. All 4 hash-listed canonical hybrid summary cards with live bound SHLs:
+    //     `ips-full/mikko-virtanen-eu-ips`, `cgm-agp/clinic-3d-hybrid-shl`,
+    //     `insurance-card/c4dic-hybrid-shl`, `eye-exam/eyecare-glaucoma-hybrid-shl`
     for (const [codecName, sampleName] of [
       ["ips-full", "mikko-virtanen-eu-ips"],
       ["cgm-agp", "clinic-3d-hybrid-shl"],
-      ["pgx-cpic", "high-risk-hybrid-shl"],
       ["insurance-card", "c4dic-hybrid-shl"],
-      ["oncology-mcode", "mcode-jenny-m-hybrid-shl"],
-      ["adi-polst", "pacio-adi-pmo-hybrid-shl"],
       ["eye-exam", "eyecare-glaucoma-hybrid-shl"],
     ] as const) {
       const sample = EXTENSIONS.find((e) => e.name === codecName)!.samples.find((s) => s.name === sampleName)!;
@@ -1431,98 +1338,6 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
     expect(view.html).toMatch(/&#x27;|&#39;/);
   });
 
-  test("pgx-cpic plugin escapes XSS payloads and rejects unsafe/userinfo guideline URLs via URL parser", () => {
-    const bundle = {
-      resourceType: "Bundle",
-      type: "collection",
-      link: [{ relation: "self", url: JS_URL }],
-      entry: [
-        {
-          resource: {
-            resourceType: "Patient",
-            id: "p1",
-            name: [{ text: `Jane ${XSS_IMG}` }],
-            birthDate: `1985-01-01${XSS_SVG}`,
-          },
-        },
-        {
-          resource: {
-            resourceType: "Organization",
-            id: "o1",
-            name: `Genomics Lab ${XSS_SVG} ${XSS_SQ}`,
-          },
-        },
-        {
-          resource: {
-            resourceType: "DiagnosticReport",
-            id: "dr1",
-            meta: { profile: ["http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomics-report"] },
-            code: { text: `PGx Report ${XSS_IMG}` },
-            conclusion: `Summary ${XSS_SVG}`,
-          },
-        },
-        {
-          resource: {
-            resourceType: "Observation",
-            id: "geno-1",
-            code: { coding: [{ system: "http://loinc.org", code: "84413-4" }], text: `Genotype ${XSS_IMG}` },
-            valueCodeableConcept: { text: `*2/*2 ${XSS_SVG}` },
-            component: [
-              {
-                code: { coding: [{ system: "http://loinc.org", code: "48018-6" }] },
-                valueCodeableConcept: { text: `CYP2C19${XSS_IMG}` },
-              },
-            ],
-          },
-        },
-        {
-          resource: {
-            resourceType: "DetectedIssue",
-            id: "di-js",
-            severity: "high",
-            detail: `Avoid clopidogrel ${XSS_IMG}. Recommendation: Use prasugrel ${XSS_SVG}`,
-            reference: JS_URL,
-            implicated: [{ display: `Clopidogrel ${XSS_IMG}` }],
-          },
-        },
-        {
-          resource: {
-            resourceType: "DetectedIssue",
-            id: "di-userinfo",
-            severity: "moderate",
-            detail: "Userinfo link must be dropped",
-            reference: "https://user:pass@cpicpgx.org/guidelines/clopidogrel",
-            implicated: [{ display: "Voriconazole" }],
-          },
-        },
-        {
-          resource: {
-            resourceType: "DetectedIssue",
-            id: "di-safe-http",
-            severity: "low",
-            detail: "Safe HTTP and HTTPS guideline links remain clickable",
-            reference: "https://cpicpgx.org/guidelines/guideline-for-clopidogrel/",
-            implicated: [{ display: "Omeprazole" }],
-          },
-        },
-      ],
-    };
-    const text = JSON.stringify(bundle);
-    const view = renderReactCardToView(pgxCpicCard, {
-      source: { kind: "json", text },
-      bundle,
-      text,
-      label: `pgx ${XSS_SVG}`,
-      hasCard: false,
-      bundleBytes: text.length,
-      qrVersion: null,
-    });
-
-    assertNoXss(view.html, { allowSafeChartSvg: false });
-    expect(view.html).not.toContain("user:pass@cpicpgx.org");
-    expect(view.html).toContain('href="https://cpicpgx.org/guidelines/guideline-for-clopidogrel/"');
-  });
-
   test("insurance-card plugin escapes XSS payloads and requires https: without userinfo for portal links", () => {
     const bundle = {
       resourceType: "Bundle",
@@ -1592,7 +1407,7 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
     expect(view.html).toContain('href="https://portal.payer.example/members"');
   });
 
-  test("additional clinical plugins (ips-summary, vision-rx, ecg-strip, cgm-agp, dental-chart, bp-smbp, cied-implant, adi-polst, eye-exam, oncology-mcode, growth-chart, genetic-pedigree) neutralize XSS payloads", () => {
+  test("additional clinical plugins neutralize XSS payloads", () => {
     const xssPatient = {
       resourceType: "Patient",
       id: "p1",
@@ -1752,40 +1567,6 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
           ),
       },
       {
-        name: "cied-implant",
-        allowSafeChartSvg: true,
-        render: () =>
-          renderReactCardToView(
-            ciedImplantCard,
-            makeCtx({
-              resourceType: "Bundle",
-              type: "collection",
-              entry: [
-                { resource: xssPatient },
-                { resource: { resourceType: "Device", manufacturer: `Med ${XSS_IMG}`, modelNumber: XSS_SVG, type: { coding: [{ system: "http://snomed.info/sct", code: "14106009" }] } } },
-                { resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "75529-8" }], text: XSS_IMG }, valueString: XSS_SVG } },
-              ],
-            }),
-          ),
-      },
-      {
-        name: "adi-polst",
-        allowSafeChartSvg: false,
-        render: () =>
-          renderReactCardToView(
-            adiPolstCard,
-            makeCtx({
-              resourceType: "Bundle",
-              type: "document",
-              entry: [
-                { resource: { resourceType: "Composition", title: `POLST ${XSS_IMG}`, type: { coding: [{ system: "http://loinc.org", code: "100821-8" }] } } },
-                { resource: xssPatient },
-                { resource: { resourceType: "Observation", code: { text: `CPR ${XSS_SVG}` }, valueString: XSS_IMG } },
-              ],
-            }),
-          ),
-      },
-      {
         name: "eye-exam",
         allowSafeChartSvg: true,
         render: () =>
@@ -1802,23 +1583,6 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
           ),
       },
       {
-        name: "oncology-mcode",
-        allowSafeChartSvg: true,
-        render: () =>
-          renderReactCardToView(
-            oncologyMcodeCard,
-            makeCtx({
-              resourceType: "Bundle",
-              type: "collection",
-              entry: [
-                { resource: xssPatient },
-                { resource: { resourceType: "Condition", code: { text: `Tumor ${XSS_IMG}` } } },
-                { resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "21908-9" }], text: `Stage ${XSS_SVG}` }, valueCodeableConcept: { text: `Stage II ${XSS_IMG}` } } },
-              ],
-            }),
-          ),
-      },
-      {
         name: "growth-chart",
         allowSafeChartSvg: true,
         render: () =>
@@ -1830,30 +1594,6 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
               entry: [
                 { resource: xssPatient },
                 { resource: { resourceType: "Observation", effectiveDateTime: "2025-01-15", code: { coding: [{ system: "http://loinc.org", code: "29463-7" }], text: `Weight ${XSS_IMG}` }, valueQuantity: { value: 12.5, unit: "kg" } } },
-              ],
-            }),
-          ),
-      },
-      {
-        name: "genetic-pedigree",
-        allowSafeChartSvg: true,
-        render: () =>
-          renderReactCardToView(
-            geneticPedigreeCard,
-            makeCtx({
-              resourceType: "Bundle",
-              type: "collection",
-              entry: [
-                { resource: xssPatient },
-                {
-                  resource: {
-                    resourceType: "FamilyMemberHistory",
-                    status: "completed",
-                    name: `Mother ${XSS_IMG}`,
-                    relationship: { text: `Mother ${XSS_SVG}` },
-                    condition: [{ code: { text: `BRCA1 ${XSS_IMG}` } }],
-                  },
-                },
               ],
             }),
           ),
@@ -1940,8 +1680,8 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
 });
 
 describe("Unified ReactCardPlugin contract, shared helpers & safety banners", () => {
-  test("ALL_REACT_CARDS exports all 16 React cards (15 clinical + generic) with id, label, canRender, downloadName, Component, and clean scoped css", () => {
-    expect(ALL_REACT_CARDS.length).toBe(16);
+  test("ALL_REACT_CARDS exports all registered React cards with id, label, canRender, downloadName, Component, and clean scoped css", () => {
+    expect(ALL_REACT_CARDS.length).toBe(11);
     const ids = new Set<string>();
     for (const p of ALL_REACT_CARDS) {
       expect(typeof p.id).toBe("string");
@@ -1958,7 +1698,7 @@ describe("Unified ReactCardPlugin contract, shared helpers & safety banners", ()
         expect(p.css).not.toContain("</style>");
       }
     }
-    for (const p of [ipsSummaryCard, visionRxCard, ecgStripCard, cgmAgpCard, pgxCpicCard, dentalChartCard, cycleLogCard, fhirGenericCard]) {
+    for (const p of [ipsSummaryCard, visionRxCard, ecgStripCard, cgmAgpCard, dentalChartCard, cycleLogCard, fhirGenericCard]) {
       expect(ALL_REACT_CARDS).toContain(p);
     }
   });

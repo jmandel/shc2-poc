@@ -1,0 +1,270 @@
+{
+  "id": "growth-chart",
+  "systems": ["loinc","ucum","snomed-ct-int"],
+  "roles": {"organization": "Organization","patient": "Patient","practitioner": "Practitioner"},
+  "predict": {
+    "Bundle.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bundle"]],
+    "Bundle.type": ["collection"],
+    "Observation.category": [
+      [{"coding": [{"code": "exam","display": "Exam","system": "http://terminology.hl7.org/CodeSystem/observation-category"}]}],
+      [{"coding": [{"code": "vital-signs","display": "Vital Signs","system": "http://terminology.hl7.org/CodeSystem/observation-category"}]}],
+      [{"coding": [{"code": "imaging","display": "Imaging","system": "http://terminology.hl7.org/CodeSystem/observation-category"}]}]
+    ],
+    "Observation.id": ["gestational-age","mid-parental-height"],
+    "Observation.meta.profile": [
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-gestational-age"],
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-mid-parental-height"],
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"],
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"],
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bmi"],
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"],
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bone-age"]
+    ],
+    "Observation.meta.tag": [
+      [{"code": "codec-derived","display": "Computed by the sender's software from height and weight","system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance"}]
+    ],
+    "Observation.performer": [[{"$ref": "practitioner"},{"$ref": "organization"}]],
+    "Observation.status": ["final"],
+    "Observation.subject": [{"$ref": "patient"}],
+    "Observation.valueQuantity.code": ["wk","cm","kg","kg/m2","mo"],
+    "Observation.valueQuantity.system": ["http://unitsofmeasure.org"],
+    "Observation.valueQuantity.unit": ["wk","cm","kg","kg/m2","mo"],
+    "Organization.id": [{"$entryIndexStr": true}],
+    "Organization.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-organization"]],
+    "Patient.id": [{"$entryIndexStr": true}],
+    "Patient.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-patient"]],
+    "Practitioner.id": [{"$entryIndexStr": true}],
+    "Practitioner.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-practitioner"]]
+  },
+  "phrases": [
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-",
+    "https://lab.smarthealth.cards/CodeSystem/growth-chart",
+    "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+    "Computed by the sender's software from height and weight",
+    "v-0-height",
+    "v-0-weight",
+    "v-0-bmi",
+    "v-0-head-circ",
+    "v-0-bone-age",
+    "-height",
+    "-weight",
+    "-bmi",
+    "-head-circ",
+    "-bone-age",
+    "gestational-age",
+    "mid-parental-height",
+    "kg/m2",
+    ""
+  ],
+  "prior": {
+    "enum_weights": {
+      "Bundle.type": {"collection": 64},
+      "Observation.status": {"final": 64},
+      "Patient.gender": {"female": 32,"male": 32,"other": 4,"unknown": 4}
+    },
+    "presence_p0": {
+      "any:Observation.basedOn": 61440,
+      "any:Observation.bodySite": 61440,
+      "any:Observation.category": 2048,
+      "any:Observation.code": 2048,
+      "any:Observation.component": 61440,
+      "any:Observation.dataAbsentReason": 61440,
+      "any:Observation.device": 61440,
+      "any:Observation.effective": 2048,
+      "any:Observation.encounter": 61440,
+      "any:Observation.focus": 61440,
+      "any:Observation.hasMember": 61440,
+      "any:Observation.identifier": 61440,
+      "any:Observation.interpretation": 61440,
+      "any:Observation.issued": 61440,
+      "any:Observation.method": 61440,
+      "any:Observation.partOf": 61440,
+      "any:Observation.referenceRange": 61440,
+      "any:Observation.specimen": 61440,
+      "any:Observation.status": 2048,
+      "any:Observation.subject": 2048,
+      "any:Observation.value": 2048,
+      "any:Patient.active": 61440,
+      "any:Patient.address": 61440,
+      "any:Patient.birthDate": 2048,
+      "any:Patient.communication": 61440,
+      "any:Patient.contact": 61440,
+      "any:Patient.gender": 2048,
+      "any:Patient.generalPractitioner": 61440,
+      "any:Patient.identifier": 61440,
+      "any:Patient.link": 61440,
+      "any:Patient.managingOrganization": 61440,
+      "any:Patient.maritalStatus": 61440,
+      "any:Patient.multipleBirth": 61440,
+      "any:Patient.photo": 61440,
+      "any:Patient.telecom": 61440,
+      "any:Quantity.code": 2048,
+      "any:Quantity.system": 2048,
+      "any:Quantity.unit": 2048,
+      "any:Quantity.value": 2048,
+      "p:Bundle.entry": 2048,
+      "p:Bundle.type": 2048
+    },
+    "series_predictors": [
+      {"divisor": 1,"name": "prev","rounding": "trunc_zero","terms": [[1,1]]},
+      {"divisor": 1,"name": "linear2","rounding": "trunc_zero","terms": [[1,2],[2,-1]]}
+    ]
+  },
+  "urls": [
+    "https://lab.smarthealth.cards/CodeSystem/growth-chart",
+    "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+    "http://terminology.hl7.org/CodeSystem/observation-category",
+    "http://hl7.org/fhir/administrative-gender",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bundle",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-patient",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-practitioner",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-organization",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-gestational-age",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-mid-parental-height",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bmi",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bone-age"
+  ],
+  "prefixes": [
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-",
+    "http://hl7.org/fhir/us/core/StructureDefinition/pediatric-",
+    "http://hl7.org/fhir/StructureDefinition/body"
+  ],
+  "concepts": [
+    {
+      "system": "https://lab.smarthealth.cards/CodeSystem/growth-chart",
+      "terms": [["mid-parental-height","Mid-parental target height"]]
+    },
+    {
+      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+      "terms": [["codec-derived","Computed by the sender's software from height and weight"]]
+    },
+    {
+      "system": "http://loinc.org",
+      "terms": [
+        ["11884-4","Gestational age Estimated"],
+        ["18185-9","Gestational age"],
+        ["29463-7","Body weight"],
+        ["3137-7","Body height Measured"],
+        ["3138-5","Body height Stated"],
+        ["3141-9","Body weight Measured"],
+        ["37362-1","Bone age"],
+        ["39156-5","Body mass index (BMI) [Ratio]"],
+        ["56072-2","Circumference Mid upper arm - right"],
+        ["56086-2","Chest Circumference"],
+        ["59576-9","Body mass index (BMI) [Percentile] Per age and sex"],
+        ["76516-4","Gestational age--at birth"],
+        ["77606-2","Weight-for-length Per age and sex"],
+        ["8277-6","Body surface area"],
+        ["8280-0","Waist Circumference at umbilicus by Tape measure"],
+        ["8287-5","Head Occipital-frontal circumference by Tape measure"],
+        ["8289-1","Head Occipital-frontal circumference Percentile"],
+        ["8302-2","Body height"],
+        ["8306-3","Body height --lying"],
+        ["8308-9","Body height --standing"],
+        ["8339-4","Birth weight Measured"],
+        ["85151-9","XR Bone age"],
+        ["85353-1","Vital signs, weight, height, head circumference, oxygen saturation and BMI panel"],
+        ["89269-5","Body height Measured --at birth"],
+        ["9843-4","Head Occipital-frontal circumference"]
+      ]
+    },
+    {
+      "system": "http://snomed.info/sct",
+      "terms": [["248333004","Standing height"],["248334005","Length of body"],["258319002","Bone age"],["27113001","Body weight"],["363812007","Head circumference"],["412726003","Length of gestation at birth"],["57036006","Fetal gestational age"],["60621009","Body mass index"]]
+    }
+  ],
+  "weights": {
+    "http://loinc.org": {
+      "11884-4": 2048,
+      "18185-9": 2048,
+      "29463-7": 2048,
+      "3137-7": 2048,
+      "3138-5": 2048,
+      "3141-9": 2048,
+      "37362-1": 2048,
+      "39156-5": 2048,
+      "56072-2": 2048,
+      "56086-2": 2048,
+      "59576-9": 2048,
+      "76516-4": 2048,
+      "77606-2": 2048,
+      "8277-6": 2048,
+      "8280-0": 2048,
+      "8287-5": 2048,
+      "8289-1": 2048,
+      "8302-2": 2048,
+      "8306-3": 2048,
+      "8308-9": 2048,
+      "8339-4": 2048,
+      "85151-9": 2048,
+      "85353-1": 2048,
+      "89269-5": 2048,
+      "9843-4": 2048
+    },
+    "http://snomed.info/sct": {
+      "248333004": 2048,
+      "248334005": 2048,
+      "258319002": 2048,
+      "27113001": 2048,
+      "363812007": 2048,
+      "412726003": 2048,
+      "57036006": 2048,
+      "60621009": 2048
+    },
+    "http://terminology.hl7.org/CodeSystem/observation-category": {"exam": 1536,"imaging": 1536,"vital-signs": 2048},
+    "http://unitsofmeasure.org": {
+      "%": 2048,
+      "[in_i]": 2048,
+      "[lb_av]": 2048,
+      "[oz_av]": 2048,
+      "a": 2048,
+      "cm": 2048,
+      "d": 2048,
+      "g": 2048,
+      "kg": 2048,
+      "kg/m2": 2048,
+      "m": 2048,
+      "mo": 2048,
+      "wk": 2048
+    },
+    "https://lab.smarthealth.cards/CodeSystem/codec-provenance": {"codec-derived": 2048},
+    "https://lab.smarthealth.cards/CodeSystem/growth-chart": {"mid-parental-height": 2048}
+  },
+  "tables": {
+    "growth_std_ccs": {
+      "type": "CodeableConcept",
+      "template": {"coding": [{"code": "{{code}}","display": "{{display}}","system": "{{system}}"}]},
+      "columns": ["code","display","system"],
+      "rows": [
+        ["cat_vs","vital-signs","Vital Signs","http://terminology.hl7.org/CodeSystem/observation-category"],
+        ["cat_exam","exam","Exam","http://terminology.hl7.org/CodeSystem/observation-category"],
+        ["cat_img","imaging","Imaging","http://terminology.hl7.org/CodeSystem/observation-category"],
+        ["height","8302-2","Body height","http://loinc.org"],
+        ["weight","29463-7","Body weight","http://loinc.org"],
+        ["bmi","39156-5","Body mass index (BMI) [Ratio]","http://loinc.org"],
+        ["hc","9843-4","Head Occipital-frontal circumference","http://loinc.org"],
+        ["bone_age","85151-9","XR Bone age","http://loinc.org"]
+      ]
+    },
+    "growth_dual_loinc": {
+      "type": "CodeableConcept",
+      "template": {
+        "coding": [{"code": "{{c1}}","display": "{{d1}}","system": "http://loinc.org"},{"code": "{{c2}}","display": "{{d2}}","system": "http://loinc.org"}]
+      },
+      "rows": [["recumbent",{"c1": "8302-2","c2": "8306-3","d1": "Body height","d2": "Body height --lying"}],["gest_age",{"c1": "76516-4","c2": "18185-9","d1": "Gestational age--at birth","d2": "Gestational age"}]]
+    },
+    "growth_mph_ccs": {
+      "type": "CodeableConcept",
+      "template": {"coding": [{"code": "{{code}}","display": "{{display}}","system": "{{system}}"}],"text": "{{text}}"},
+      "rows": [["mph",{"code": "mid-parental-height","display": "Mid-parental target height","system": "https://lab.smarthealth.cards/CodeSystem/growth-chart","text": "Mid-parental target height"}]]
+    },
+    "growth_codings": {
+      "type": "Coding",
+      "template": {"code": "{{code}}","display": "{{display}}","system": "{{system}}"},
+      "rows": [["bmi_derived",{"code": "codec-derived","display": "Computed by the sender's software from height and weight","system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance"}]]
+    }
+  }
+}

@@ -8,15 +8,11 @@ This document defines the roles, canonical structure names, conformance rules, v
 
 The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHALL NOT**, **SHOULD**, **SHOULD NOT**, **RECOMMENDED**, **MAY**, and **OPTIONAL** in all documents under `spec/` are to be interpreted as described in BCP 14 (RFC 2119 and RFC 8174) when, and only when, they appear in all capitals.
 
-## 2. Mental model: Codec vs. Data Pack vs. Domain
+## 2. Choose a card type
 
-Three simple layers explain how clinical records are packed and read:
+An issuer selects a card type such as blood pressure. Its definition describes the required FHIR content. The strict profile adds constraints to the open profile. A matching Bundle can be compressed using the recommended Pack, a collection of read-only data that helps a single FHIR codec predict common values. A Pack digest alone establishes no clinical claim.
 
-| Layer | Plain meaning | Examples | Runs code? |
-|---|---|---|---|
-| **Codec** | The shared reader algorithm that decodes a card. Only two exist: the universal compressed FHIR reader (`fhir`) and a plain pass-through (`raw`). | `fhir`, `raw` | One shared fixed reader (never per-card) |
-| **Data pack** | A read-only bundle of medical vocabularies, frequency hints, lookup tables, and profile defaults fetched by content hash to tune the shared reader for a specialty. | Patient summary pack, glucose-log pack, generic baseline pack | **No** (read-only data) |
-| **Domain** | A clinical use case combining FHIR profiles, sample records, optional sender-side trimming, and a Pack. | IPS summary, CGM glucose log, ECG strip, advance directive, dental chart | Optional sender-side prep only |
+A reader installs Base and the Packs for its supported types from a pinned release before scanning. A card with generic FHIR uses Base. A specialty card identifies one Pack by its full SHA-256 digest. The optional regional IPS Pack requires an explicit installation. A reader without it can still read standard IPS cards.
 
 ## 3. Roles
 
@@ -24,7 +20,7 @@ Three simple layers explain how clinical records are packed and read:
 |---|---|
 | **Issuer** | Prepares clinical data (optionally applying `prepare()` and domain thinning upstream of lossless encode), creates and authenticates cards for a subject (by publishing signed hash-list buckets, signing cards directly, or hosting encrypted linked records), publishes its public keys at `/.well-known/jwks.json`, and MAY host content-addressed `MKV1` knowledge packs at `<iss>/.well-known/shc2-packs/<sha256>.bin`. |
 | **Sending app** | Packs clinical or personal health data into a card (using the unified `fhir` encoder with a domain manifest, or built-in `raw`), encodes the card as QR text or link text, and presents or shares it. |
-| **Reader** | Accepts QR text or link text, validates integrity and authentication before decoding, resolves any referenced `MKV1` Pack objects by verified SHA-256, runs the fixed lossless `fhir` decoder (`id: 2`, `~226 KiB` Brotli, zero per-card executable code) or built-in `raw` (`id: 1`) under host policy limits, resolves any linked records, and displays the decoded FHIR Bundle with accurate trust labels. |
+| **Reader** | Accepts QR text or link text, validates integrity and authentication before decoding, resolves any referenced `MKV1` Pack objects by verified SHA-256, runs the fixed lossless `fhir` decoder (`id: 2`, zero per-card executable code) or built-in `raw` (`id: 1`) under host policy limits, resolves any linked records, and displays the decoded FHIR Bundle with accurate trust labels. |
 | **Pack author** | Publishes permissionless, content-addressed pure-data `MKV1` Pack objects (`manifest`, `schema`, versioned atomic per-CodeSystem `vocab`s, `prior`, `table`, `view`, `text_model`) conforming to [`spec/fhir-codec/SPEC.md`](fhir-codec/SPEC.md) and [`spec/fhir-codec/EXTENDING.md`](fhir-codec/EXTENDING.md) without writing or distributing any executable WebAssembly code. |
 | **Registry** | Maintains [`registry.json`](../registry.json), mapping immutable positive integer codec identifiers (`1` = built-in `raw`, `2` = `fhir`) to SHA-256-pinned runtime definitions and documenting published Packs. |
 
@@ -57,7 +53,7 @@ Linked record (bound signed card, hash-listed card, or FHIR) (spec/linked-record
 - **Codec reference**: A canonical unsigned LEB128 registered codec identifier (`id = 1` built-in `raw`, `id = 2` unified `fhir`), or `0x00` followed by a 32-byte SHA-256 digest for legacy/custom hash-addressed WASM codecs.
 - **Check**: The first 2 bytes of `SHA-256` over all preceding bytes of the card, guarding against truncation or accidental corruption.
 - **Authentication wrapper**: Optional outer framing introduced by the non-canonical LEB128 sentinel `0x80 0x00` followed by a 1-byte wrapper kind tag (`0x01` hash-listed card, `0x02` signed card).
-- **Merkle v1 decoder (`fhir`)**: The single fixed, domain-agnostic, zero-import lossless WebAssembly decoder (`shc2-merkle-decode.wasm`, `~226 KiB` Brotli, registered `id: 2`) that decodes any `SH2` card payload using only SHA-256-verified pure-data `MKV1` objects.
+- **Merkle v1 decoder (`fhir`)**: The single fixed, domain-agnostic, zero-import lossless WebAssembly decoder (`shc2-merkle-decode.wasm`, registered `id: 2`) that decodes any `SH2` card payload using only SHA-256-verified pure-data `MKV1` objects.
 - **Knowledge pack (`MKV1`)**: Immutable, content-addressed pure-data binary objects (`manifest`, `schema`, `vocab`, `prior`, `table`, `view`, `text_model`) addressed by `SHA-256(bytes)` and served statically at `<iss>/.well-known/shc2-packs/<sha256>.bin` or `/packs/<sha256>.bin`.
 - **Card contents**: The UTF-8 JSON envelope `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` containing at least one of `"bundle"` or `"shlink"`, spoken on both encode and decode.
 - **Embedded link**: A SMART Health Link object (`{ url, key, exp?, flag?, label?, v? }`) carried inside card contents under the JSON key `"shlink"`.
@@ -84,7 +80,7 @@ Four independent interface identifiers govern interoperability:
 |---|---|---|
 | Card & framing protocol | `shc2` | Unsigned cards begin directly with `codec_ref`; optional outer authentication wrappers use the non-colliding `0x80 0x00` sentinel. |
 | FHIR Codec & Pack wire format | `SH2` / `MKV1` | Fixed lossless decoder (`id: 2`, `shc2-merkle-decode.wasm`) + content-addressed pure-data `MKV1` objects (`manifest`, `schema`, `vocab`, `prior`, `table`, `view`, `text_model`) ([`spec/fhir-codec/SPEC.md`](fhir-codec/SPEC.md)). |
-| WASM Engine ABI | `fhir` ABI (plus legacy `CODEC-ABI` `"0.2"`) | Zero-import, statically audited WebAssembly engine interface (`shc2_put_object`, `shc2_decode`, `shc2_encode`, `shc2_prepare`), speaking `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card contents ([`spec/codec-abi.md`](codec-abi.md)). |
+| WASM Engine ABI | `fhir` ABI (plus legacy `CODEC-ABI` `"0.2"`) | Zero-import, statically audited WebAssembly engine interface (`shc2_put_object`, `shc2_decode`, `shc2_encode`, `shc2_last_breakdown`), speaking `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card contents ([`spec/codec-abi.md`](codec-abi.md)). |
 | Signature verifier interface (`VERIFY-ABI`) | `0.1` | Policy-pinned zero-import WebAssembly verifier fallback (`memory`, `shc_alloc`, `shc_verify`). |
 
 ## 7. Glossary
@@ -99,7 +95,7 @@ Four independent interface identifiers govern interoperability:
 | **Prepare / thinning** | Optional issuer-side preprocessing (`src/prepare.ts`, `src/budget.ts`) that shortens internal references (`resource:N`) or prunes low-priority fields to meet a QR byte budget *before* lossless `fhir` encoding. |
 | **Registered codec** | A codec listed in `registry.json` under a positive integer id (`1` = built-in `raw`, `2` = unified `fhir`) with a mandatory pinned `sha256` for WASM entries. |
 
-## 7. Specification map
+## 8. Specification map
 
 | Topic | Document |
 |---|---|

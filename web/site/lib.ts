@@ -32,7 +32,6 @@ export {
   decodeMerkleCardInWorker,
   encodeMerkleCardInWorker,
   getMerkleWorkerClient,
-  prepareBundleInWorker,
   type MerkleWorkerProgress,
 } from "../../src/merkle-worker.ts";
 export {

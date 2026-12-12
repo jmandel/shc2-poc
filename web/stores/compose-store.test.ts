@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { createComposeStore } from "./compose-store.ts";
 import { CUSTOM_ID, activeCodecName, effectiveLinkMode } from "../core/compose/state.ts";
 import { DOMAIN_PRESETS, GENERIC_PRESETS } from "../core/compose/presets.ts";
-import { composeCard, buildPreparePolicy } from "../core/compose/pipeline.ts";
+import { selectContent, GENERIC, BASE, namedUses } from "../core/compose/issuer.ts";
+import { catalog } from "../../src/pack-catalog.ts";
+import { composeCard } from "../core/compose/pipeline.ts";
 import { loadFromBytes } from "../core/viewer/load.ts";
 
 describe("web/stores/compose-store.ts (headless Zustand store)", () => {
@@ -48,24 +50,43 @@ describe("web/stores/compose-store.ts (headless Zustand store)", () => {
     expect(store.getState().hashListSalt).not.toBe(origSalt);
   });
 
-  test("handles manual budget step toggling, target selection, and reset", () => {
+  test("choosing a recipe keeps the source intact and editing clears it", () => {
     const store = createComposeStore({ autoRecompute: false });
-    const cgmPreset = DOMAIN_PRESETS.find((d) => d.codecName === "cgm-agp" && d.sampleName === "libre-14d")!;
-    store.getState().selectPreset(cgmPreset.id);
+    const state = store.getState;
+    state().selectPreset(DOMAIN_PRESETS.find((d) => d.codecName === "cycle-log")!.id);
+    const source = state().jsonText;
+    expect(state().recipe).toBeNull();
+    state().setRecipe(1);
+    expect(state().jsonText).toBe(source);
+    const selected = selectContent(source, state());
+    expect(selected.changes[0]?.receipt).toContain("Omitted");
+    expect(selected.entries).toBeLessThan(JSON.parse(source).entry.length);
+    expect(selected.assessment?.match).not.toBe("neither");
+    const open = JSON.parse(source);
+    open.entry[0].resource.extension = [{ url: "https://example.org/notes", valueString: "retain me" }];
+    const openText = JSON.stringify(open);
+    expect(() => selectContent(openText, state())).toThrow("require strict input");
+    const unthinned = selectContent(openText, { ...state(), recipe: null, mode: "open" });
+    expect(unthinned.assessment?.match).toBe("open");
+    expect(JSON.parse(unthinned.text)).toEqual(open);
+    const numeric = source.replace('"resourceType": "Bundle"', '"resourceType": "Bundle", "test": 1.500');
+    expect(() => selectContent(numeric, state())).toThrow("numeric precision");
+    state().setJsonText(numeric);
+    expect(state().recipe).toBeNull();
+    expect(selectContent(numeric, state()).text).toContain("1.500");
+  });
 
-    store.getState().setBudgetTarget(25);
-    expect(store.getState().budgetTarget).toBe(25);
-    expect(store.getState().budgetMode).toBe("auto");
-
-    store.getState().toggleBudgetStep("thin-7d-window", true);
-    expect(store.getState().budgetMode).toBe("manual");
-    expect(store.getState().budgetManualStepIds).toContain("thin-7d-window");
-    expect(store.getState().budgetStepsOpen).toBe(true);
-
-    store.getState().resetBudget();
-    expect(store.getState().budgetTarget).toBe("off");
-    expect(store.getState().budgetMode).toBe("auto");
-    expect(store.getState().budgetManualStepIds).toEqual([]);
+  test("a late Viewer sample cannot replace an issuer edit", async () => {
+    const fetchImpl = async () => new Response('{"resourceType":"Bundle","entry":[]}');
+    const state = createComposeStore({ autoRecompute: false, fetchImpl: Object.assign(fetchImpl, { preconnect: fetch.preconnect }) }).getState;
+    const pending = state().initFromParams({ codecParam: "bp-smbp", sampleParam: "external" });
+    expect(state().pendingExternalSample?.sample).toBe("external");
+    const edited = '{"resourceType":"Bundle","id":"issuer-edit"}';
+    state().setJsonText(edited);
+    await pending;
+    expect(state().jsonText).toBe(edited);
+    expect(state().loadedExternalSample).toBeNull();
+    expect(state().handoffBanner).toBeNull();
   });
 
   test("hydrates Viewer handoff payloads and supports dismissing handoff banner", async () => {
@@ -100,60 +121,64 @@ describe("web/stores/compose-store.ts (headless Zustand store)", () => {
     expect(out!.viewerHref.startsWith("../view/#shc2:/b/")).toBe(true);
   });
 
-  test("toggles Verbatim vs Prepared policy and Merkle-v1 manifest engine cleanly", () => {
-    const store = createComposeStore({ autoRecompute: false });
-    expect(store.getState().prepareMode).toBe("prepared");
-    expect(buildPreparePolicy(store.getState())).toEqual({
-      mode: "compact",
-      refs: "resourceIndex",
-      stripIds: true,
-      stripEmptyMeta: true,
-      stripGeneratedNarratives: true,
-    });
+  test("all specialty examples pass open checks using the catalog recommendation", () => {
+    const state = createComposeStore({ autoRecompute: false }).getState;
+    expect([...namedUses].sort()).toEqual(catalog.packs.filter((p) => !p.variantOf).map((p) => p.name).sort());
+    for (const preset of DOMAIN_PRESETS) {
+      state().selectPreset(preset.id);
+      expect(state().merkleManifestDomain).toBe(preset.codecName);
+      expect(selectContent(state().jsonText, state()).assessment?.match).not.toBe("neither");
+    }
+  }, 60_000);
 
-    store.getState().setPrepareMode("verbatim");
-    expect(store.getState().prepareMode).toBe("verbatim");
-    expect(store.getState().preserveIds).toBe(true);
-    expect(buildPreparePolicy(store.getState())).toEqual({
-      mode: "verbatim",
-      refs: "preserve",
-      stripIds: false,
-      keepIdsFor: [],
-      stripEmptyMeta: false,
-      stripGeneratedNarratives: false,
-    });
+  test("open extras round-trip, strict rejects extras and missing core blocks issuance", async () => {
+    const state = createComposeStore({ autoRecompute: false }).getState;
+    await state().initFromParams({ codecParam: "bp-smbp" });
+    const bundle = JSON.parse(state().jsonText);
+    bundle.entry.find((e: any) => e.resource.resourceType === "Patient").resource.extension = [
+      { url: "https://local.example/ratio", valueDecimal: 1.5 },
+    ];
+    state().setJsonText(JSON.stringify(bundle).replace('"valueDecimal":1.5', '"valueDecimal":1.500'));
+    await state().recompute();
+    const output = state().output!;
+    expect(output.selected?.assessment?.match).toBe("open");
+    const loaded = await loadFromBytes(output.cardBytes, { useWorker: false });
+    expect(loaded.text).toContain("1.500");
+    expect(output.merkle?.manifestDomain).toBe("bp-smbp");
+    const breakdown = output.merkle!.breakdown!;
+    expect(breakdown.totalBytes).toBe(output.payloadBytes);
+    expect(breakdown.headerBytes + breakdown.textBytes + breakdown.arithBytes + breakdown.rawBytes).toBe(
+      output.payloadBytes
+    );
+    state().setMode("strict");
+    await state().recompute();
+    expect(state().output).toBeNull();
+    expect(state().jsonError).toContain("strict");
+    state().setMode("open");
+    state().setJsonText('{"resourceType":"Bundle","type":"collection","entry":[]}');
+    await state().recompute();
+    expect(state().jsonError).toContain("One patient");
+    expect(state().output).toBeNull();
+    state().setCardUse(GENERIC);
+    expect(state().merkleManifestDomain).toBe(BASE);
+    await state().recompute();
+    expect(state().output?.selected?.assessment).toBeUndefined();
+    expect(state().output?.cardBytes.length).toBeGreaterThan(0);
+  }, 60_000);
 
-    store.getState().setPrepareMode("prepared");
-    store.getState().setStripGeneratedNarratives(false);
-    expect(buildPreparePolicy(store.getState()).stripGeneratedNarratives).toBe(false);
-
-    store.getState().setMerkleManifestDomain("ips-full");
-    expect(store.getState().merkleManifestDomain).toBe("ips-full");
-  });
-
-  test("end-to-end Merkle-v1 Compose (prepared) -> Viewer decode with single WASM and telemetry", async () => {
+  test("generic FHIR may choose a Pack independently of any clinical claim", async () => {
     const store = createComposeStore({ autoRecompute: false });
     store.getState().selectPreset(CUSTOM_ID);
-    store.getState().setPrepareMode("prepared");
     store.getState().setMerkleManifestDomain("ips-full");
-
     const composed = await composeCard({
       state: store.getState(),
       siteRootUrl: "https://lab.smarthealth.cards/",
     });
-    expect(composed).not.toBeNull();
-    expect(composed!.compressionLabel).toBe("merkle-wasm");
-    expect(composed!.thinningReport).toBeDefined();
-    expect(composed!.thinningReport!.rewrittenRefs).toBeGreaterThanOrEqual(1);
-    expect(composed!.thinningReport!.savedBytes).toBeGreaterThan(0);
+    expect(composed!.selected?.assessment).toBeUndefined();
     expect(composed!.merkle?.manifestDomain).toBe("ips-full");
-
     const loaded = await loadFromBytes(composed!.cardBytes, { useWorker: false });
-    expect(loaded.bundle?.resourceType).toBe("Bundle");
-    expect(loaded.bundle.entry.length).toBe(2);
+    expect(loaded.bundle).toEqual(JSON.parse(store.getState().jsonText));
     expect(loaded.card?.codecId).toBe(2);
     expect(loaded.card?.merkle?.verified).toBe(true);
-    expect(loaded.card?.merkle?.manifestId).toBe("ips-full-v1");
-    expect(loaded.card?.merkle?.objectCount).toBeGreaterThan(5);
   });
 });

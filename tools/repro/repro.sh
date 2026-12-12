@@ -40,7 +40,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 if [ "$DIRTY" -eq 1 ]; then
   echo "Creating snapshot of current working tree (--dirty)..."
-  tar --exclude='.git' --exclude='node_modules' --exclude='web/dist' --exclude='target' -cf "$TMP_DIR/src.tar" .
+  tar --exclude='.git' --exclude='node_modules' --exclude='web/dist' --exclude='web/generated' --exclude='.claude' --exclude='.scratch' --exclude='target' -cf "$TMP_DIR/src.tar" .
 else
   echo "Creating clean git archive HEAD snapshot..."
   git archive --format=tar HEAD > "$TMP_DIR/src.tar"

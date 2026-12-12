@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { MerkleWorkerClient } from "./merkle-worker.ts";
 import { readdirSync } from "node:fs";
 import { catalog, recommendedPack, selectPacks, prepareOfflineReader } from "./pack-catalog.ts";
 import { encodeLocalMerkle, getLocalMerkleRuntime } from "./merkle-local.ts";
@@ -6,21 +7,23 @@ import { MerkleObjectFetcher } from "./merkle-store.ts";
 import sample from "../codecs/bp-smbp/examples/minimal-7d.json";
 
 test("each known use has exactly one preferred Pack in its offline set", () => {
-  expect(Object.keys(catalog.uses).sort()).toEqual(
+  expect(catalog.packs.filter((p) => !p.variantOf).map((p) => p.name).sort()).toEqual(
     readdirSync(new URL("../cards", import.meta.url))
       .filter((n) => n.endsWith(".json"))
       .map((n) => n.slice(0, -5))
       .sort(),
   );
-  for (const use of Object.keys(catalog.uses)) {
+  for (const use of catalog.packs.filter((p) => !p.variantOf).map((p) => p.name)) {
     const { packs } = selectPacks([use, use]);
     expect(packs.filter((p) => p.name === recommendedPack(use))).toHaveLength(1);
   }
   expect(recommendedPack("independent")).toBeNull();
   expect(selectPacks([]).hashes).toEqual([catalog.base]);
-  expect(selectPacks(["ips-full"]).packs.map((p) => p.name)).toEqual(["ips-full", "ips-eu"]);
+  expect(selectPacks(["ips-full"]).packs.map((p) => p.name)).toEqual(["ips-full"]);
+  expect(selectPacks(["ips-eu"]).packs.map((p) => p.name).sort()).toEqual(["ips-eu", "ips-full"]);
+  expect(recommendedPack("ips-eu")).toBeNull();
   expect(() => selectPacks(["typo"])).toThrow("Unknown catalog use");
-  expect(selectPacks(Object.keys(catalog.uses)).packs).toHaveLength(catalog.packs.length);
+  expect(selectPacks(catalog.packs.map((p) => p.name)).packs).toHaveLength(catalog.packs.length);
 });
 
 test("BP installation works after disconnect and refuses uninstalled Packs", async () => {
@@ -38,12 +41,8 @@ test("BP installation works after disconnect and refuses uninstalled Packs", asy
     },
   });
   const reader = await prepareOfflineReader(["bp-smbp"], bp.wasmBytes, disk);
-  for (const [domain, hashMode] of [
-    [null, 0],
-    ["bp-smbp", 3],
-    ["bp-smbp", 2],
-  ] as const) {
-    const card = await encodeLocalMerkle(sample, domain, { hashMode });
+  for (const domain of [null, "bp-smbp"]) {
+    const card = await encodeLocalMerkle(sample, domain);
     const result = await reader.decode(card.bytes);
     expect(result.doc).toEqual(sample);
     expect(result.telemetry.networkFetches).toBe(0);
@@ -61,4 +60,38 @@ test("BP installation works after disconnect and refuses uninstalled Packs", asy
   await expect(
     prepareOfflineReader([], bp.wasmBytes, new MerkleObjectFetcher({ initialObjects: corrupt, mirrors: [] })),
   ).rejects.toThrow();
+}, 30000);
+
+
+test("regional IPS requires explicit installation", async () => {
+  const rt = await getLocalMerkleRuntime();
+  const standard = await prepareOfflineReader(["ips-full"], rt.decodeWasmBytes, rt.fetcher);
+  const regional = await prepareOfflineReader(["ips-eu"], rt.decodeWasmBytes, rt.fetcher);
+  const { default: record } = await import("../codecs/ips-full/examples/mikko-virtanen-eu-ips.json");
+  const regular = await encodeLocalMerkle(record, "ips-full");
+  const eu = await encodeLocalMerkle(record, "ips-eu");
+  await expect(standard.decode(eu.bytes)).rejects.toThrow("unavailable offline");
+  for (const [reader, card] of [[standard, regular], [regional, regular], [regional, eu]] as const) {
+    const decoded = await reader.decode(card.bytes);
+    expect(decoded.doc).toEqual(record);
+    expect(decoded.telemetry.networkFetches).toBe(0);
+  }
+});
+
+test("installed worker can restart and decode without a network or new installation", async () => {
+  const rt = await getLocalMerkleRuntime();
+  const worker = new MerkleWorkerClient();
+  try {
+    const reader = await prepareOfflineReader(["bp-smbp"], rt.decodeWasmBytes, rt.fetcher, catalog, worker);
+    const card = await encodeLocalMerkle(sample, "bp-smbp");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await reader.decode(card.bytes);
+      expect(worker.isEngineReady("decode")).toBe(true);
+      expect(result.doc).toEqual(sample);
+      expect(result.telemetry.networkFetches).toBe(0);
+      worker.dispose();
+    }
+  } finally {
+    worker.dispose();
+  }
 }, 30000);

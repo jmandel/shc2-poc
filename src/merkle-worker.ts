@@ -1,13 +1,13 @@
 // Dedicated persistent Web Worker host for unified Merkle v1 WASMs:
 //   - `decode` engine: `shc2-merkle-decode.wasm` (Viewer: inspectManifest, putObject, decode)
-//   - `encode` engine: `shc2-merkle-encode.wasm` (Compose: inspectManifest, putObject, prepare, encode)
+//   - `encode` engine: `shc2-merkle-encode.wasm` (Compose: inspectManifest, putObject, encode)
 //
 // Zero main-thread WASM instantiation, Brotli decompression (`shc2_put_object`), `shc2_decode`,
-// `shc2_prepare`, or `shc2_encode` in browsers: all heavy work runs inside ONE persistent
+// `shc2_encode` in browsers: all heavy work runs inside ONE persistent
 // Blob Web Worker whose WASM linear memory stays warm across subsequent card scans, edits,
 // and iterative QR budget-thinning loops.
 //
-// Falls back cleanly to direct `decodeMerkleCard` / `encodeMerkleCard` / `prepareBundle` when
+// Falls back cleanly to direct `decodeMerkleCard` / `encodeMerkleCard` when
 // Web Workers are unavailable (`typeof Worker === "undefined"`) or `opts.useWorker === false`.
 
 import {
@@ -28,18 +28,8 @@ import {
   type EncodedMerkleCardResult,
   type EncodeMerkleCardOptions,
   type MerkleCardHeader,
-  type MerkleEncodeOptions,
   type MerkleWasmLoadOptions,
 } from "./merkle-wasm.ts";
-import {
-  prepareBundle,
-  prepareBundleSync,
-  resolvePreparePolicy,
-  type PrepareBundleResult,
-  type PreparePolicy,
-  type ResolvedPreparePolicy,
-  type ThinningReport,
-} from "./prepare.ts";
 import {
   fetchWasmBytes,
   MERKLE_DECODE_WASM_DEFAULT_URL,
@@ -84,10 +74,6 @@ export type MerkleWorkerProgress =
       engine: MerkleWorkerEngine;
     }
   | {
-      stage: "preparing";
-      engine: MerkleWorkerEngine;
-    }
-  | {
       stage: "encoding";
       engine: MerkleWorkerEngine;
     };
@@ -113,14 +99,7 @@ export interface EncodeMerkleCardWorkerOptions extends EncodeMerkleCardOptions {
   useWorker?: boolean;
   /** Optional shared or dedicated worker client instance (defaults to persistent singleton). */
   workerClient?: MerkleWorkerClient;
-  /** End-to-end streaming progress callback (WASM init, pack fetch, Worker hydration, prepare/encode). */
-  onWorkerProgress?: MerkleWorkerProgressCallback;
-}
-
-export interface PrepareBundleWorkerOptions {
-  useWorker?: boolean;
-  workerClient?: MerkleWorkerClient;
-  encoderOpts?: MerkleWorkerInitOptions;
+  /** End-to-end streaming progress callback (WASM init, pack fetch, Worker hydration, encode). */
   onWorkerProgress?: MerkleWorkerProgressCallback;
 }
 
@@ -181,13 +160,12 @@ function validateExports(exports, engineName) {
     "shc2_result_len",
     "shc2_put_object",
     "shc2_has_object",
-    "shc2_register_alias",
     "shc2_set_a0_baseline",
     "shc2_inspect_header",
     "shc2_decode",
   ];
   if (engineName === "encode") {
-    required.push("shc2_encode", "shc2_prepare");
+    required.push("shc2_encode");
   }
   for (let i = 0; i < required.length; i++) {
     if (typeof exports[required[i]] !== "function") {
@@ -464,14 +442,6 @@ self.onmessage = async (ev) => {
           });
         }
       }
-      if (Array.isArray(msg.aliasMap)) {
-        for (let i = 0; i < msg.aliasMap.length; i++) {
-          const pair = msg.aliasMap[i];
-          const hashBytes = utf8Enc.encode(pair[1]);
-          const rc = withBytes(eng.raw, hashBytes, (ptr, len) => eng.raw.shc2_register_alias(pair[0], ptr, len));
-          throwIfError(eng.raw, rc);
-        }
-      }
       if (msg.a0BaselineHash) {
         const hashBytes = utf8Enc.encode(msg.a0BaselineHash);
         const rc = withBytes(eng.raw, hashBytes, (ptr, len) => eng.raw.shc2_set_a0_baseline(ptr, len));
@@ -495,30 +465,6 @@ self.onmessage = async (ev) => {
         ok: true,
         text,
         header,
-        milliseconds,
-        memoryBytes: eng.raw.memory.buffer.byteLength,
-      });
-      return;
-    }
-
-    if (msg.cmd === "prepare") {
-      if (typeof eng.raw.shc2_prepare !== "function") {
-        throw makeWasmError(-4, "WASM module does not export shc2_prepare");
-      }
-      self.postMessage({ id, type: "progress", stage: "preparing", engine: engineName });
-      const jsonBytes = utf8Enc.encode(msg.jsonText);
-      const policyBytes = msg.policyJson ? utf8Enc.encode(msg.policyJson) : new Uint8Array(0);
-      const t0 = performance.now();
-      const rc = withBytes(eng.raw, jsonBytes, (jPtr, jLen) =>
-        withBytes(eng.raw, policyBytes, (pPtr, pLen) => eng.raw.shc2_prepare(jPtr, jLen, pPtr, pLen)),
-      );
-      throwIfError(eng.raw, rc);
-      const text = readResultString(eng.raw, rc);
-      const milliseconds = performance.now() - t0;
-      self.postMessage({
-        id,
-        ok: true,
-        text,
         milliseconds,
         memoryBytes: eng.raw.memory.buffer.byteLength,
       });
@@ -553,31 +499,32 @@ self.onmessage = async (ev) => {
         const rc = withBytes(eng.raw, hashBytes, (ptr, len) => eng.raw.shc2_set_a0_baseline(ptr, len));
         throwIfError(eng.raw, rc);
       }
-      if (msg.alias !== undefined && msg.alias !== null && msg.manifestHash) {
-        const hashBytes = utf8Enc.encode(msg.manifestHash);
-        const rc = withBytes(eng.raw, hashBytes, (ptr, len) => eng.raw.shc2_register_alias(msg.alias, ptr, len));
-        throwIfError(eng.raw, rc);
-      }
 
       self.postMessage({ id, type: "progress", stage: "encoding", engine: engineName });
 
       const jsonBytes = utf8Enc.encode(msg.jsonText);
       const manifestBytes = msg.manifestHash ? utf8Enc.encode(msg.manifestHash) : new Uint8Array(0);
-      const flags = Number(msg.flags || 0) & 0xff;
 
       const t0 = performance.now();
       const rc = withBytes(eng.raw, jsonBytes, (jPtr, jLen) =>
-        withBytes(eng.raw, manifestBytes, (mPtr, mLen) => eng.raw.shc2_encode(jPtr, jLen, mPtr, mLen, flags)),
+        withBytes(eng.raw, manifestBytes, (mPtr, mLen) => eng.raw.shc2_encode(jPtr, jLen, mPtr, mLen)),
       );
       throwIfError(eng.raw, rc);
       const bytes = readResultBytes(eng.raw, rc);
       const milliseconds = performance.now() - t0;
+      let breakdown;
+      if (eng.raw.shc2_last_breakdown) {
+        const length = eng.raw.shc2_last_breakdown();
+        throwIfError(eng.raw, length);
+        breakdown = JSON.parse(readResultString(eng.raw, length));
+      }
 
       self.postMessage(
         {
           id,
           ok: true,
           bytes,
+          breakdown,
           milliseconds,
           memoryBytes: eng.raw.memory.buffer.byteLength,
         },
@@ -618,39 +565,6 @@ function resolveAbsoluteUrl(rawUrl: string): string | null {
   return null;
 }
 
-function encodeFrameFlags(opts: MerkleEncodeOptions, hasManifest: boolean): number {
-  if (opts.flags !== undefined) return opts.flags & 0xff;
-  if (
-    opts.hashMode === undefined &&
-    opts.useView === undefined &&
-    opts.useTable === undefined &&
-    opts.usePrior === undefined &&
-    opts.useVocabZipf === undefined
-  ) {
-    return 0;
-  }
-  const hashMode = opts.hashMode ?? (hasManifest ? 3 : 0);
-  const useView = opts.useView ?? hasManifest;
-  const useTable = opts.useTable ?? hasManifest;
-  const usePrior = opts.usePrior ?? hasManifest;
-  const useVocabZipf = opts.useVocabZipf ?? hasManifest;
-  return (
-    (hashMode & 0x03) |
-    (useView ? 0x10 : 0) |
-    (useTable ? 0x20 : 0) |
-    (usePrior ? 0x40 : 0) |
-    (useVocabZipf ? 0x80 : 0)
-  );
-}
-
-function lookupAlias(
-  alias: number,
-  aliasMap?: ReadonlyMap<number, string> | Readonly<Record<number, string>>,
-): string | undefined {
-  if (!aliasMap) return undefined;
-  if (aliasMap instanceof Map) return aliasMap.get(alias);
-  return (aliasMap as Record<number, string>)[alias];
-}
 
 function splitDecodedCardDoc(doc: any): { bundle?: any; shlink?: EmbeddedLink } {
   if (doc && typeof doc === "object" && !Array.isArray(doc)) {
@@ -785,7 +699,7 @@ export class MerkleWorkerClient {
   ): Promise<T> {
     const worker = this.ensureWorker();
     const id = this.nextId++;
-    return new Promise<T>((resolve, reject) => {
+    const response = new Promise<T>((resolve, reject) => {
       this.pending.set(id, { resolve, reject, onProgress });
       try {
         if (transfer && transfer.length > 0) {
@@ -798,6 +712,12 @@ export class MerkleWorkerClient {
         reject(e instanceof Error ? e : new Error(String(e)));
       }
     });
+    if (payload.cmd !== "decode") return response;
+    // Bound the time spent decoding an untrusted scan, including queue time.
+    const timeout = setTimeout(() => {
+      if (this.pending.has(id)) this.failAllAndReset(new Error("FHIR decode timed out"));
+    }, 30_000);
+    return response.finally(() => clearTimeout(timeout));
   }
 
   /** Returns true if the specified WASM engine is already instantiated in the persistent Worker. */
@@ -982,7 +902,6 @@ export class MerkleWorkerClient {
     params: {
       cardBytes: Uint8Array;
       objects?: Array<{ sha256: string; bytes: Uint8Array }>;
-      aliasMap?: Array<[number, string]>;
       a0BaselineHash?: string;
     },
     onProgress?: MerkleWorkerProgressCallback,
@@ -1007,7 +926,6 @@ export class MerkleWorkerClient {
         engine,
         cardBytes: cardCopy,
         ...(copiedObjects ? { objects: copiedObjects } : {}),
-        ...(params.aliasMap ? { aliasMap: params.aliasMap } : {}),
         ...(params.a0BaselineHash ? { a0BaselineHash: params.a0BaselineHash } : {}),
       },
       transfer,
@@ -1027,49 +945,22 @@ export class MerkleWorkerClient {
     };
   }
 
-  /** Runs Rust `shc2_prepare` inside the Worker (`encode` engine). */
-  async prepare(
-    docOrJson: unknown,
-    policy?: PreparePolicy | ResolvedPreparePolicy,
-    onProgress?: MerkleWorkerProgressCallback,
-  ): Promise<{ doc: any; text: string; milliseconds: number }> {
-    const jsonText = typeof docOrJson === "string" ? docOrJson : JSON.stringify(docOrJson);
-    const policyJson = policy ? JSON.stringify(resolvePreparePolicy(policy)) : "";
-    const res = await this.rpc<{ text: string; milliseconds: number }>(
-      {
-        cmd: "prepare",
-        engine: "encode",
-        jsonText,
-        policyJson,
-      },
-      undefined,
-      onProgress,
-    );
-    return {
-      doc: JSON.parse(res.text),
-      text: res.text,
-      milliseconds: res.milliseconds,
-    };
-  }
 
   /** Runs `shc2_encode` inside the Worker (`encode` engine). */
   async encode(
     params: {
       docOrJson: unknown;
       manifestHash: string | null;
-      encodeOpts?: MerkleEncodeOptions;
       objects?: Array<{ sha256: string; bytes: Uint8Array }>;
-      alias?: number;
       a0BaselineHash?: string;
     },
     onProgress?: MerkleWorkerProgressCallback,
-  ): Promise<{ bytes: Uint8Array; milliseconds: number; memoryBytes: number }> {
+  ): Promise<{ bytes: Uint8Array; milliseconds: number; memoryBytes: number; breakdown?: EncodedMerkleCardResult["breakdown"] }> {
     const jsonText = typeof params.docOrJson === "string" ? params.docOrJson : JSON.stringify(params.docOrJson);
     const manifestNorm =
       params.manifestHash && params.manifestHash.trim().length > 0
         ? normalizeSha256Hex(params.manifestHash, "manifestHash")
         : null;
-    const flags = encodeFrameFlags(params.encodeOpts ?? {}, manifestNorm !== null);
 
     const transfer: Transferable[] = [];
     const copiedObjects = params.objects?.map((o) => {
@@ -1081,6 +972,7 @@ export class MerkleWorkerClient {
 
     const res = await this.rpc<{
       bytes: Uint8Array;
+      breakdown?: EncodedMerkleCardResult["breakdown"];
       milliseconds: number;
       memoryBytes: number;
     }>(
@@ -1089,9 +981,7 @@ export class MerkleWorkerClient {
         engine: "encode",
         jsonText,
         manifestHash: manifestNorm,
-        flags,
         ...(copiedObjects ? { objects: copiedObjects } : {}),
-        ...(params.alias !== undefined ? { alias: params.alias } : {}),
         ...(params.a0BaselineHash ? { a0BaselineHash: params.a0BaselineHash } : {}),
       },
       transfer,
@@ -1104,6 +994,7 @@ export class MerkleWorkerClient {
 
     return {
       bytes: res.bytes instanceof Uint8Array ? res.bytes : new Uint8Array(res.bytes),
+      breakdown: res.breakdown,
       milliseconds: res.milliseconds,
       memoryBytes: res.memoryBytes,
     };
@@ -1203,13 +1094,13 @@ async function fetchAndHydrateInWorker(
   return resolved.manifest;
 }
 
-/* ---------- High-Level Worker-Backed Decode / Encode / Prepare ---------- */
+/* ---------- High-Level Worker-Backed Decode / Encode ---------- */
 
 /**
  * End-to-end Merkle v1 card decode running 100% off the main thread in the persistent Worker:
  *  1. Lazily initializes `shc2-merkle-decode.wasm` inside the Worker (streaming WASM progress).
- *  2. Parses `SH2` header synchronously to identify manifest hash/alias/prefix.
- *  3. Fetches & SHA-256-verifies manifest + children in parallel with `ReadableStream` progress,
+ *  2. Parses `SH2` header synchronously to identify manifest hash.
+ *  2. Fetches & SHA-256-verifies manifest + children in parallel with `ReadableStream` progress,
  *     pipelining each verified blob into the Worker's `shc2_put_object()` immediately as it arrives.
  *  4. Awaits remaining Worker hydrations with per-object progress, then runs `shc2_decode` in Worker.
  *
@@ -1252,29 +1143,10 @@ export async function decodeMerkleCardInWorker(
 
   const parsedHeader = parseMerkleCardHeader(cardBytes);
   let targetManifestHash: string | null = null;
-  const aliasEntries: Array<[number, string]> = [];
   let a0HashToRegister: string | undefined;
 
   if (parsedHeader.hashMode === 3) {
     targetManifestHash = parsedHeader.manifestHash;
-  } else if (parsedHeader.hashMode === 1 && parsedHeader.manifestAlias !== null) {
-    const mapped = lookupAlias(parsedHeader.manifestAlias, opts.aliasMap);
-    if (!mapped) {
-      throw new Error(
-        `SH2 card references unregistered manifest alias ${parsedHeader.manifestAlias}; supply aliasMap`,
-      );
-    }
-    targetManifestHash = normalizeSha256Hex(mapped, "alias manifest hash");
-    aliasEntries.push([parsedHeader.manifestAlias, targetManifestHash]);
-  } else if (parsedHeader.hashMode === 2 && parsedHeader.manifestPrefix16 !== null) {
-    const prefix = parsedHeader.manifestPrefix16.toLowerCase();
-    const match = opts.knownManifestHashes?.find((h) => h.toLowerCase().startsWith(prefix));
-    if (!match) {
-      throw new Error(
-        `SH2 card references manifest prefix ${prefix}, which was not found in knownManifestHashes`,
-      );
-    }
-    targetManifestHash = normalizeSha256Hex(match, "prefix16 manifest hash");
   } else if (parsedHeader.hashMode === 0 && opts.a0BaselineHash) {
     targetManifestHash = normalizeSha256Hex(opts.a0BaselineHash, "a0BaselineHash");
     a0HashToRegister = targetManifestHash;
@@ -1292,7 +1164,6 @@ export async function decodeMerkleCardInWorker(
     "decode",
     {
       cardBytes,
-      ...(aliasEntries.length > 0 ? { aliasMap: aliasEntries } : {}),
       ...(a0HashToRegister ? { a0BaselineHash: a0HashToRegister } : {}),
     },
     onProgress,
@@ -1312,53 +1183,12 @@ export async function decodeMerkleCardInWorker(
 }
 
 /**
- * Runs issuer-side FHIR Bundle preparation (`shc2_prepare`) off the main thread inside the
- * persistent Worker (`encode` engine), returning the prepared bundle + exact `ThinningReport`.
- * Falls back cleanly to pure-TS `prepareBundle` when `Worker` is unavailable.
- */
-export async function prepareBundleInWorker<T = any>(
-  doc: T,
-  policy?: PreparePolicy,
-  opts: PrepareBundleWorkerOptions = {},
-): Promise<PrepareBundleResult<T>> {
-  const resolved = resolvePreparePolicy(policy);
-  const tsResult = prepareBundleSync(doc, resolved);
-  const isVerbatim =
-    resolved.refs === "preserve" &&
-    !resolved.stripIds &&
-    !resolved.stripEmptyMeta &&
-    !resolved.stripGeneratedNarratives;
-
-  const useWorker = (opts.useWorker ?? true) && canUseMerkleWorker();
-  if (!useWorker || isVerbatim) {
-    return tsResult;
-  }
-
-  const client = opts.workerClient ?? getMerkleWorkerClient();
-  await client.init("encode", opts.encoderOpts, opts.onWorkerProgress);
-  const wasmOut = await client.prepare(doc, resolved, opts.onWorkerProgress);
-  const preparedBytes = new TextEncoder().encode(wasmOut.text).length;
-  const originalBytes = tsResult.thinningReport.originalBytes;
-
-  return {
-    bundle: wasmOut.doc as T,
-    thinningReport: {
-      ...tsResult.thinningReport,
-      engine: "wasm",
-      preparedBytes,
-      savedBytes: originalBytes - preparedBytes,
-    },
-  };
-}
-
-/**
  * End-to-end Merkle v1 card encode running 100% off the main thread in the persistent Worker:
  *  1. Lazily initializes `shc2-merkle-encode.wasm` inside the Worker (streaming WASM progress).
- *  2. Optionally runs `shc2_prepare` inside the Worker to build a prepared bundle + `ThinningReport`.
- *  3. Fetches & SHA-256-verifies manifest + child packs in parallel with `ReadableStream` progress,
+ *  2. Fetches & SHA-256-verifies manifest + child packs in parallel with `ReadableStream` progress,
  *     pipelining each verified blob into the Worker's `shc2_put_object()` immediately as it arrives
- *     (and skipping already-hydrated packs across subsequent edits & budget-thinning trials!).
- *  4. Runs `shc2_encode` inside the Worker and returns `{ bytes, header, manifest, telemetry, thinningReport, milliseconds }`.
+ *     (and skipping already-hydrated packs across subsequent edits).
+ *  3. Runs `shc2_encode` inside the Worker and returns `{ bytes, header, manifest, telemetry, milliseconds }`.
  *
  * Falls back cleanly to direct `encodeMerkleCard` when `useWorker === false` or `Worker` is unavailable.
  */
@@ -1398,19 +1228,6 @@ export async function encodeMerkleCardInWorker(
 
   await client.init("encode", opts.encoderOpts, onProgress);
 
-  let payloadDoc: unknown = doc;
-  let thinningReport: ThinningReport | undefined;
-  if (opts.prepare) {
-    const prepared = await prepareBundleInWorker(doc, opts.prepare, {
-      useWorker: true,
-      workerClient: client,
-      encoderOpts: opts.encoderOpts,
-      onWorkerProgress: onProgress,
-    });
-    payloadDoc = prepared.bundle;
-    thinningReport = prepared.thinningReport;
-  }
-
   let manifest: MerkleManifest | null = null;
   const resolvedHash =
     manifestHash && manifestHash.trim().length > 0
@@ -1425,20 +1242,10 @@ export async function encodeMerkleCardInWorker(
     });
   }
 
-  const { bytes, milliseconds } = await client.encode(
+  const { bytes, milliseconds, breakdown } = await client.encode(
     {
-      docOrJson: payloadDoc,
+      docOrJson: doc,
       manifestHash: resolvedHash,
-      encodeOpts: {
-        manifestHash: resolvedHash,
-        hashMode: opts.hashMode,
-        useView: opts.useView,
-        useTable: opts.useTable,
-        usePrior: opts.usePrior,
-        useVocabZipf: opts.useVocabZipf,
-        flags: opts.flags,
-      },
-      alias: opts.hashMode === 1 ? opts.alias : undefined,
       a0BaselineHash: !resolvedHash && packHashToLoad ? packHashToLoad : undefined,
     },
     onProgress,
@@ -1447,9 +1254,9 @@ export async function encodeMerkleCardInWorker(
   return {
     bytes,
     header: parseMerkleCardHeader(bytes),
+    breakdown,
     manifest,
     telemetry: fetcher.getTelemetry(),
-    ...(thinningReport ? { thinningReport } : {}),
     milliseconds,
   };
 }

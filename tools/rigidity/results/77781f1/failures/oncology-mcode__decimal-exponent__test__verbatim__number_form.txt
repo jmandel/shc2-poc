@@ -1,6 +1,0 @@
-sample: breast-cancer-survivorship
-status: number_form
-error: bundle.entry[17].resource.extension[1].extension[1].valueQuantity.value: 5e+3 -> 5000.0
-repro: bun tools/rigidity/run.ts --label repro --packs oncology-mcode --samples breast-cancer-survivorship --perturbations decimal-exponent --modes verbatim
-
-bundle.entry[17].resource.extension[1].extension[1].valueQuantity.value: expected 5e+3, decoded 5000.0 (same number, different spelling)

@@ -22,7 +22,9 @@
 use crate::path::{self, token_matches, Path};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Number, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+#[cfg(feature = "encode")]
+use std::collections::BTreeSet;
 
 pub use crate::path::val_str;
 
@@ -64,98 +66,6 @@ pub struct Prediction {
 
 impl Prediction {
     pub fn new(rt: &str, member: &str, value: Value) -> Self { Self { resource_type: rt.into(), member: member.into(), value } }
-}
-
-/// Builder-side description of a Pack view in the retired profile form (profiles, `match`, resource
-/// rules, bundle defaults). [`ViewDef::to_piece`] turns it into a [`ViewObj`]; only Packs not yet
-/// written as prediction lists use it.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct ViewDef { pub id: String, #[serde(default)] pub profiles: Vec<ViewProfile> }
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct ViewProfile {
-    pub id: String,
-    #[serde(default, rename = "match")] pub match_rule: MatchRule,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")] pub roles: BTreeMap<String, RoleDef>,
-    #[serde(default, skip_serializing_if = "Option::is_none", rename = "entrySort")] pub entry_sort: Option<EntrySortDef>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty", rename = "indexedTables")] pub indexed_tables: Vec<IndexedTableDef>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty", rename = "companionViews")] pub companion_views: Vec<CompanionViewDef>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", rename = "sectionTemplates")] pub section_templates: BTreeMap<String, Value>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", rename = "bundleDefaults")] pub bundle_defaults: BTreeMap<String, Value>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty", rename = "resourceRules")] pub resource_rules: Vec<ResourceRule>,
-}
-
-impl ViewDef {
-    /// Mechanical conversion of a profile-form view (transitional, for Packs not yet rewritten):
-    /// the structural steps of the first profile; as predictions, every slot of every resource rule
-    /// of every profile (selectors other than the resource type are dropped: the coder's adaptive
-    /// candidates learn which applies), `defaultMetaProfile` as `meta.profile`, `defaultIdPattern`
-    /// as `$idPattern`, bundle defaults as `Bundle` predictions. Slots whose target path selects
-    /// (`identifier[@type=MB]`) and specs the coder cannot compute while coding (`$nextOfType`,
-    /// `$allEntriesOfType`, `$copyFromRole`, `timestampCopyFrom`) are left out.
-    pub fn to_piece(&self) -> ViewObj {
-        let Some(first) = self.profiles.first() else { return ViewObj { id: self.id.clone(), ..Default::default() }; };
-        let mut out = ViewObj {
-            id: self.id.clone(), roles: BTreeMap::new(), predictions: Vec::new(),
-            entry_sort: first.entry_sort.clone(), indexed_tables: first.indexed_tables.clone(),
-            companion_views: first.companion_views.clone(), section_templates: first.section_templates.clone(),
-        };
-        fn computable(v: &Value) -> bool {
-            match v {
-                Value::Array(a) => a.iter().all(computable),
-                Value::Object(m) => {
-                    if m.len() == 1 {
-                        let k = m.keys().next().unwrap();
-                        if matches!(k.as_str(), "$nextOfType" | "$allEntriesOfType" | "$copyFromRole") { return false; }
-                    }
-                    m.values().all(computable)
-                }
-                _ => true,
-            }
-        }
-        let mut push = |p: Prediction| { if computable(&p.value) && !out.predictions.contains(&p) { out.predictions.push(p); } };
-        for prof in &self.profiles {
-            for (n, r) in &prof.roles { out.roles.entry(n.clone()).or_insert_with(|| r.clone()); }
-            for (k, v) in &prof.bundle_defaults {
-                match k.as_str() {
-                    "metaProfile" => push(Prediction::new("Bundle", "meta.profile", Value::Array(vec![v.clone()]))),
-                    "timestampCopyFrom" => {}
-                    _ => push(Prediction::new("Bundle", k, v.clone())),
-                }
-            }
-            for rule in &prof.resource_rules {
-                let rts: Vec<&String> = rule.selector.resource_type.iter().chain(&rule.selector.resource_type_in).collect();
-                for rt in rts {
-                    if let Some(mp) = &rule.default_meta_profile { push(Prediction::new(rt, "meta.profile", serde_json::json!([mp]))); }
-                    if let Some(pat) = &rule.default_id_pattern { push(Prediction::new(rt, "id", serde_json::json!({"$idPattern": pat}))); }
-                    for (k, v) in &rule.defaults { push(Prediction::new(rt, k, v.clone())); }
-                    for group in [&rule.slice_defaults, &rule.nested_defaults] {
-                        for (tpath, sub) in group {
-                            if tpath.contains('[') { continue; }
-                            let Some(sm) = sub.as_object() else { continue; };
-                            for (k, v) in sm { push(Prediction::new(rt, &format!("{tpath}.{k}"), v.clone())); }
-                        }
-                    }
-                }
-            }
-        }
-        out
-    }
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub struct MatchRule {
-    #[serde(default, skip_serializing_if = "Option::is_none", rename = "bundleProfile")] pub bundle_profile: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none", rename = "anyEntryProfile")] pub any_entry_profile: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none", rename = "anyEntryCode")] pub any_entry_code: Option<EntryCodeMatch>,
-    #[serde(default)] pub always: bool,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub struct EntryCodeMatch {
-    #[serde(default, skip_serializing_if = "Option::is_none", rename = "resourceType")] pub resource_type: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")] pub system: Option<String>,
-    pub code: String,
 }
 
 /// A role names the first entry (document order) whose resource has `resourceType`.
@@ -250,16 +160,6 @@ pub struct CompanionViewDef {
     #[serde(rename = "keyPath")] pub key_path: String,
     pub table: String,
     pub template: Value,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct ResourceRule {
-    pub selector: Selector,
-    #[serde(default, skip_serializing_if = "Option::is_none", rename = "defaultMetaProfile")] pub default_meta_profile: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none", rename = "defaultIdPattern")] pub default_id_pattern: Option<String>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")] pub defaults: BTreeMap<String, Value>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", rename = "sliceDefaults")] pub slice_defaults: BTreeMap<String, Value>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", rename = "nestedDefaults")] pub nested_defaults: BTreeMap<String, Value>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -657,7 +557,8 @@ fn xml_esc(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").rep
 
 #[cfg(feature = "encode")]
 pub fn to_scaled_int(v: &Value, scale: i64) -> Option<i64> {
-    v.as_i64().map(|i| i * scale).or_else(|| v.as_f64().map(|f| (f * scale as f64).round() as i64))
+    if let Some(i) = v.as_i64() { return i.checked_mul(scale); }
+    v.as_f64().map(|f| (f * scale as f64).round() as i64)
 }
 
 // ---------------------------------------------------------------------------
@@ -1075,6 +976,34 @@ fn extract_key(res: &Value, ke: &KeyExtractDef, key_to_pos: &BTreeMap<&str, usiz
     table_key(res, &ke.path, |k| key_to_pos.contains_key(k)).and_then(|k| key_to_pos.get(k.as_str()).copied())
 }
 
+/// A layer loses the ordinary column coder for the entries it removes. Leave
+/// it to that coder if a majority of rows require distinct, expensive edits.
+/// Nested array edits repeat paths and indices, and changing UUID fullUrls can
+/// bypass the Bundle identity coder. Common and duplicate patches pay once.
+#[cfg(feature = "encode")]
+fn costly_layer(patches: &[(usize, Value)], rows: usize) -> bool {
+    fn nested_edit(v: &Value, inside: bool) -> bool {
+        match v {
+            Value::Object(m) => m.iter().any(|(key, child)| {
+                let edit = matches!(key.as_str(), "$arr" | "$seq");
+                (inside && edit) || nested_edit(child, inside || edit)
+            }),
+            Value::Array(a) => a.iter().any(|v| nested_edit(v, inside)),
+            _ => false,
+        }
+    }
+    if patches.len() <= rows / 2 { return false; }
+    let mut seen = std::collections::HashSet::new();
+    for (_, p) in patches {
+        let uuid = p.get("fullUrl").and_then(Value::as_str).is_some_and(|s| s.starts_with("urn:uuid:"));
+        if uuid || nested_edit(p, false) {
+            seen.insert(p);
+            if seen.len() > rows / 2 { return true; }
+        }
+    }
+    false
+}
+
 #[cfg(feature = "encode")]
 fn strip_tables(doc: &mut Value, profile: &ViewObj, tables: &BTreeMap<String, BTreeMap<String, Value>>, res: &mut ViewStripResult) {
     let entries = entries_of(doc).to_vec();
@@ -1096,6 +1025,7 @@ fn strip_tables(doc: &mut Value, profile: &ViewObj, tables: &BTreeMap<String, BT
         let table_rows = tables.get(&it.table);
         for (l, layer) in it.layers.iter().enumerate() {
             let Some((ld, hit_idxs)) = strip_layer(layer, &it.keys, &key_to_pos, &td.shared, table_rows, tables, &entries, &removed) else { continue; };
+            if costly_layer(&ld.patches, hit_idxs.len()) { continue; }
             // Analysis by synthesis: the layer is kept only if its rows reproduce the entries.
             let rebuilt = reconstruct_layer(layer, &ld, &it.keys, &td.shared, table_rows, tables);
             if rebuilt.len() != hit_idxs.len() || !rebuilt.iter().zip(&hit_idxs).all(|(a, &ei)| canon_eq(a, &entries[ei])) { continue; }
@@ -1516,6 +1446,17 @@ mod tests {
         let s = rt(&doc, &prof);
         assert_eq!(s.stripped_doc["entry"].as_array().unwrap().len(), 1);
         assert_eq!(s.table_data[0].layers[0].row_keys, vec![1]);
+    }
+
+    #[test]
+    fn layer_cost_counts_distinct_complex_rows() {
+        let patch = |s: &str| json!({"resource":{"items":{"$arr":[[0,{"codes":{"$seq":[s]}}]]}}});
+        let a = patch("a");
+        let b = patch("b");
+        assert!(!costly_layer(&[(0,a.clone()), (1,a.clone())], 3));
+        assert!(!costly_layer(&[(0,a.clone()), (1,b.clone())], 4));
+        assert!(costly_layer(&[(0,a), (1,b)], 3));
+        assert!(!costly_layer(&[(0,json!({"resource":{"id":"a"}})), (1,json!({"resource":{"id":"b"}}))], 2));
     }
 
     #[test]

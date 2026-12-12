@@ -94,8 +94,14 @@ impl<'a> State<'a> {
             for (g, grp) in groups.iter_mut().enumerate() {
                 grp.resize(counts[g], Map::new());
             }
-            for grp in &mut groups {
+            // Keep input entry positions aligned when rows move into sub-cohorts.
+            let positions = std::mem::take(&mut self.entry_indices);
+            let mut grouped = vec![Vec::new(); kc];
+            for (&g, idx) in assign.iter().zip(positions) { grouped[g].push(idx); }
+            for (grp, indices) in groups.iter_mut().zip(grouped) {
+                self.entry_indices = indices;
                 self.code_column_group(w, tname, tidx, grp, &[])?;
+                self.entry_indices.clear();
             }
             if let Some(sids) = elide_sub_ids.as_deref_mut() {
                 sids.clear();
@@ -176,9 +182,6 @@ impl<'a> State<'a> {
     /// Literal (Pass-2) code text is an opaque slot in the view on both sides, so it simply
     /// matches nothing.
     pub(crate) fn cal_cohort_key(&self, objs: &[Map<String, Value>]) -> Option<String> {
-        if !self.cfg.use_prior {
-            return None;
-        }
         let cg = self.resolved.prior.calendar_grid.as_ref()?;
         let keys = coding_keys(&self.resolved.vocab, primary_cc(objs.first()?)?);
         consulting_key(keys, |k| cg.cohort_priors.contains_key(k) || cg.cohort_priors.values().any(|p| p.cond_on_cohort.as_deref() == Some(k)))
@@ -244,7 +247,7 @@ impl<'a> State<'a> {
 
         // Singleton TableRule & VocabObj Coding fast-paths
         if m == 1 && skip.is_empty() {
-            if self.cfg.use_table && !self.in_table_residual {
+            if !self.in_table_residual {
                 if let Some(rules) = self.tidx.by_type.get(tname) {
                     #[cfg(feature = "encode")]
                     let hit = if w.is_enc() { self.tidx.find(tname, &Value::Object(objs[0].clone()), |o| self.vocab_predictable(o)) } else { None };
@@ -286,7 +289,7 @@ impl<'a> State<'a> {
             }
         }
 
-        let mut src: Vec<Map<String, Value>> = objs.iter_mut().map(std::mem::take).collect();
+        let src: Vec<Map<String, Value>> = objs.iter_mut().map(std::mem::take).collect();
         let is_resource = self.resolved.schema.obj.types[tidx].kind == TYPE_KIND_RESOURCE;
         let mut consumed: Vec<BTreeSet<String>> = vec![BTreeSet::new(); m];
 
@@ -298,12 +301,7 @@ impl<'a> State<'a> {
         let pred_group: Vec<(String, usize)> = pred_ctx.as_ref().and_then(|(rt, p)| self.pidx.group(rt, p)).map(<[_]>::to_vec).unwrap_or_default();
         // Rows that are entries of the card's Bundle have an entry position (`$entryIndexStr`).
         let entry_row = is_resource && rt_flag && self.entry_rows_depth == Some(self.depth);
-        // Encoder only: each entry row's input position, carried on the input object as a marker.
-        let marks: Vec<Option<usize>> = if entry_row && w.is_enc() {
-            src.iter_mut().map(|o| o.remove(crate::predict::ENTRY_MARK).and_then(|v| v.as_u64()).map(|x| x as usize)).collect()
-        } else { vec![None; m] };
-        // Per row: the outcome of the last prediction coded in it (0 none, 1 miss, 2.. hit k).
-        let mut pred_prev = vec![0u8; m];
+        let marks = std::mem::take(&mut self.entry_indices);
 
         // `resourceType` of a resource type: one flag per object (whether it is present and names
         // this type); any other `resourceType` value is an ordinary extra member.
@@ -325,7 +323,6 @@ impl<'a> State<'a> {
         self.count(elems.len() as u64 + 1);
         if self.corrupt { return Ok(()); }
         if m >= 2
-            && self.cfg.use_prior
             && self
                 .resolved
                 .prior
@@ -339,6 +336,7 @@ impl<'a> State<'a> {
             });
         }
 
+        self.pidx.order(&pred_group, &mut elems);
         let mut cohort_key: Option<String> = None;
         let mut cal_days: Option<Vec<i32>> = None;
 
@@ -517,7 +515,7 @@ impl<'a> State<'a> {
             };
             let mut hit = vec![false; pres_is.len()];
             if !pred_here.is_empty() {
-                self.code_predictions(w, &pred_here, objs, &pres_is, &mut ctis, &mut vals, &mut hit, &mut pred_prev, &marks, entry_row)?;
+                self.code_predictions(w, &pred_here, objs, &pres_is, &mut ctis, &mut vals, &mut hit, &marks, entry_row)?;
                 if self.corrupt { return Ok(()); }
             }
             let any_hit = hit.iter().any(|&h| h);
@@ -662,12 +660,9 @@ impl<'a> State<'a> {
         Ok(())
     }
 
-    /// The Pack's predictions for one member (SPEC §3.6.8): `pred` lists, per choice type index, the
-    /// member context. For every present row whose candidates resolve, one symbol of an adaptive
-    /// model (context: the member context and the outcome of the row's previous prediction): `0`
-    /// the escape (the row is then coded as without the Pack), `k` candidate `k`, whose value the
-    /// row takes. The encoder picks the first candidate equal to its input once `finalize` fills its
-    /// slots.
+    /// Consult a member's candidates in choice-type and Pack order. The first
+    /// exact match substitutes for the ordinary cell. No resolved candidates
+    /// means no gate symbol and no update on either side.
     #[allow(clippy::too_many_arguments)]
     fn code_predictions(
         &mut self,
@@ -678,41 +673,49 @@ impl<'a> State<'a> {
         ctis: &mut [usize],
         vals: &mut [Value],
         hit: &mut [bool],
-        prev: &mut [u8],
-        marks: &[Option<usize>],
+        marks: &[usize],
         entry_row: bool,
     ) -> Result<()> {
         let pidx = self.pidx;
-        let ctx0 = pred[0].1;
-        let specs: Vec<(usize, &Value)> = pred.iter().flat_map(|&(ti, c)| pidx.specs[c].iter().map(move |s| (ti, s))).collect();
-        let k = specs.len();
+        let specs: Vec<_> = pred.iter()
+            .flat_map(|&(ti, c)| pidx.specs[c].iter().map(move |s| (ti, s)))
+            .take(crate::predict::MAX_CANDIDATES).collect();
+        self.count((specs.len() * pres_is.len()) as u64);
+        if self.corrupt { return Ok(()); }
+        let mut previous = 0;
+        let mut candidates = Vec::with_capacity(specs.len());
         for (pos, &i) in pres_is.iter().enumerate() {
             let res = Value::Object(std::mem::take(&mut objs[i]));
-            let cands: Vec<Option<(usize, Value)>> = {
-                let env = crate::predict::PredEnv { idx: pidx, entry_types: &self.entry_types, tables: &self.resolved.tables, entry_row };
-                specs.iter().map(|&(ti, s)| crate::predict::resolve(s, &res, &env).map(|v| (ti, v))).collect()
+            let env = crate::predict::PredEnv {
+                idx: pidx, entry_types: &self.entry_types, tables: &self.resolved.tables, entry_row,
             };
+            candidates.clear();
+            for &(ti, spec) in &specs {
+                if let Some(value) = crate::predict::resolve(spec, &res, &env) {
+                    candidates.push((ti, value));
+                }
+            }
             if let Value::Object(mm) = res { objs[i] = mm; }
-            if cands.iter().all(Option::is_none) { continue; }
+            let k = candidates.len();
+            if k == 0 { continue; }
             #[cfg(feature = "encode")]
             let sym_in = if w.is_enc() {
-                cands.iter().position(|c| c.as_ref().is_some_and(|(ti, v)| *ti == ctis[pos] && self.pred_matches(v, &vals[pos], marks.get(i).copied().flatten()))).map_or(0, |j| j + 1)
+                candidates.iter().position(|(ti, v)| {
+                    *ti == ctis[pos] && self.pred_matches(v, &vals[pos], marks.get(i).copied())
+                }).map_or(0, |j| j + 1)
             } else { 0 };
             #[cfg(not(feature = "encode"))]
             let sym_in = { let _ = marks; 0 };
-            let model = self.pred_models.entry((ctx0, prev[i])).or_insert_with(|| {
-                let mut wts = vec![4u16; k + 1];
-                wts[0] = 1;
-                AdaptiveModel::from_weights(&wts, 4)
-            });
-            let sym = w.sym(model, sym_in);
-            if sym == 0 { prev[i] = 1; continue; }
-            let Some(Some((ti, v))) = cands.get(sym - 1).cloned() else { self.corrupt = true; return Ok(()); };
+            let key = (pred[0].1, k, if k > 1 { previous } else { 0 });
+            let model = self.pred_models.entry(key).or_insert_with(|| crate::predict::PredictionModel::new(k));
+            let sym = model.code(w, sym_in, #[cfg(feature = "encode")] &mut self.stats);
+            previous = sym;
+            if sym == 0 { continue; }
+            let (ti, v) = candidates.swap_remove(sym - 1);
             if !self.charge_copy(&v, 1) { return Ok(()); }
             vals[pos] = v;
             ctis[pos] = ti;
             hit[pos] = true;
-            prev[i] = (1 + sym.min(7)) as u8;
         }
         Ok(())
     }
@@ -722,8 +725,8 @@ impl<'a> State<'a> {
     #[cfg(feature = "encode")]
     fn pred_matches(&self, cand: &Value, input: &Value, mark: Option<usize>) -> bool {
         let mut v = self.resolve_val(cand);
-        crate::predict::fill_slots(&mut v, mark, &|rt| self.enc_role_ids.get(rt).cloned());
-        canon_eq(&v, input)
+        let budget = crate::engine::Pools::new(&[], &[], crate::engine::CARD_ITEM_BUDGET);
+        crate::predict::fill_slots(&mut v, mark, &self.enc_ids, &budget).is_ok() && canon_eq(&v, input)
     }
 
     /// One element column of a column group. While it is coded, `cur_key` is the series key of
@@ -817,7 +820,7 @@ impl<'a> State<'a> {
             .and_then(|&ti| elem.types.get(ti))
             .map(String::as_str);
         let col_complex_target = utype
-            .filter(|&tn| tn != "Coding" && tn != "Resource" && !(self.cfg.use_table && self.tidx.by_type.contains_key(tn)))
+            .filter(|&tn| tn != "Coding" && tn != "Resource" && !self.tidx.by_type.contains_key(tn))
             .and_then(|tn| self.resolved.schema.type_by_name.get(tn).map(|&i| (tn, i)));
 
         // 3. Columnar shredding (np >= 2)
@@ -881,8 +884,7 @@ impl<'a> State<'a> {
             }
 
             // Daily-set Markov matrix (when cohort prior has daily_set_mode && calendar days known)
-            let is_ds_cohort = self.cfg.use_prior
-                && self.resolved.prior.calendar_grid.as_ref().is_some_and(|cg| {
+            let is_ds_cohort = self.resolved.prior.calendar_grid.as_ref().is_some_and(|cg| {
                     cohort_key
                         .and_then(|k| cg.cohort_priors.get(k))
                         .or_else(|| cg.cohort_priors.get(tname))
@@ -1543,7 +1545,7 @@ impl<'a> State<'a> {
             && tn != "Coding"
             && tn != "Reference"
             && tn != "Resource"
-            && !(self.cfg.use_table && self.tidx.by_type.contains_key(tn)))
+            && !self.tidx.by_type.contains_key(tn))
         .then(|| self.resolved.schema.type_by_name.get(tn).copied())
         .flatten();
         if let Some(sub_tidx) = complex_arr_tidx {

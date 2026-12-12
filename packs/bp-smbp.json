@@ -1,0 +1,304 @@
+{
+  "id": "bp-smbp",
+  "systems": ["loinc","ucum","snomed-ct-int","iso-11073-mdc","rxnorm"],
+  "roles": {"device": "Device","patient": "Patient"},
+  "predict": {
+    "Bundle.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle"]],
+    "Bundle.type": ["collection"],
+    "Device.id": [{"$entryIndexStr": true}],
+    "Device.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-device"]],
+    "Device.type": [
+      {
+        "coding": [{"code": "528391","display": "MDC_DEV_SPEC_PROFILE_BP","system": "urn:iso:std:iso:11073:10101"}],
+        "text": "Blood pressure monitor"
+      }
+    ],
+    "Goal.description": [{"text": "Target home blood pressure"}],
+    "Goal.id": ["bp-target"],
+    "Goal.lifecycleStatus": ["active"],
+    "Goal.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-goal"]],
+    "Goal.subject": [{"$ref": "patient"}],
+    "Goal.target.detailQuantity.code": ["mm[Hg]"],
+    "Goal.target.detailQuantity.comparator": ["<"],
+    "Goal.target.detailQuantity.system": ["http://unitsofmeasure.org"],
+    "Goal.target.detailQuantity.unit": ["mmHg"],
+    "Observation.category": [
+      [{"coding": [{"code": "vital-signs","display": "Vital Signs","system": "http://terminology.hl7.org/CodeSystem/observation-category"}]}]
+    ],
+    "Observation.code": [
+      {
+        "coding": [{"code": "85354-9","display": "Blood pressure panel with all children optional","system": "http://loinc.org"}]
+      },
+      {
+        "coding": [{"code": "96607-7","display": "Blood pressure panel mean systolic and mean diastolic","system": "http://loinc.org"}]
+      },
+      {
+        "coding": [{"code": "acc-aha-2017-bp-category","display": "ACC/AHA 2017 Blood Pressure Category","system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp"}]
+      }
+    ],
+    "Observation.device": [{"$ref": "device"}],
+    "Observation.id": ["bp-category"],
+    "Observation.issued": [{"$copySelf": "effectiveDateTime"},{"$copySelf": "effectivePeriod.end"}],
+    "Observation.meta.profile": [
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"],
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"],
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-category"]
+    ],
+    "Observation.meta.tag": [
+      [{"code": "codec-derived","display": "Computed by the sender's software from raw home BP readings","system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance"}]
+    ],
+    "Observation.performer": [[{"$ref": "patient"}]],
+    "Observation.status": ["final"],
+    "Observation.subject": [{"$ref": "patient"}],
+    "Patient.id": [{"$entryIndexStr": true}],
+    "Patient.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-patient"]]
+  },
+  "phrases": [
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading",
+    "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt",
+    "Computed by the sender's software from raw home BP readings",
+    "bp-target",
+    "bp-average-overall",
+    "bp-average-7d",
+    "bp-average-am",
+    "bp-average-pm",
+    "bp-category",
+    "bp-0",
+    "bp-1",
+    "bp-10",
+    "Target home blood pressure",
+    "Blood pressure monitor",
+    "ACC/AHA 2017 Blood Pressure Category",
+    "mmHg",
+    "mm[Hg]",
+    "/min",
+    "readings",
+    "days",
+    ""
+  ],
+  "prior": {
+    "calendar_grid": {"enabled": true,"max_span_days": 3650,"periodic_lag": 0,"periodic_window": 0},
+    "enum_weights": {
+      "Bundle.type": {"collection": 64},
+      "Device.deviceName.type": {"user-friendly-name": 64},
+      "Goal.lifecycleStatus": {"active": 64},
+      "Observation.status": {"final": 64},
+      "Quantity.comparator": {"<": 64}
+    },
+    "series_predictors": [
+      {"divisor": 3,"name": "dia_from_sys_2_3","rounding": "round","terms": [["http://loinc.org|8480-6",2]]},
+      {"divisor": 8,"name": "dia_from_sys_5_8","rounding": "round","terms": [["http://loinc.org|8480-6",5]]},
+      {"divisor": 5,"name": "dia_from_sys_3_5","rounding": "round","terms": [["http://loinc.org|8480-6",3]]},
+      {"divisor": 10,"name": "dia_from_sys_7_10","rounding": "round","terms": [["http://loinc.org|8480-6",7]]}
+    ]
+  },
+  "urls": [
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-patient",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-device",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-goal",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-category",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading",
+    "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+    "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+    "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt",
+    "urn:iso:std:iso:11073:10101",
+    "http://terminology.hl7.org/CodeSystem/observation-category",
+    "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+    "http://hl7.org/fhir/administrative-gender"
+  ],
+  "prefixes": [
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-",
+    "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/",
+    "https://lab.smarthealth.cards/CodeSystem/"
+  ],
+  "concepts": [
+    {
+      "system": "http://loinc.org",
+      "terms": [
+        ["41904-4","Blood pressure measurement site"],
+        ["55284-4","Blood pressure systolic and diastolic"],
+        ["8357-6","Blood pressure method"],
+        ["8358-4","Blood pressure device Cuff size"],
+        ["8361-8","Bdy position with respect to gravity"],
+        ["8453-3","Diastolic blood pressure--sitting"],
+        ["8454-1","Diastolic blood pressure--standing"],
+        ["8455-8","Diastolic blood pressure--supine"],
+        ["8459-0","Systolic blood pressure--sitting"],
+        ["8460-8","Systolic blood pressure--standing"],
+        ["8461-6","Systolic blood pressure--supine"],
+        ["8462-4","Diastolic blood pressure"],
+        ["8478-0","Mean blood pressure"],
+        ["8480-6","Systolic blood pressure"],
+        ["85354-9","Blood pressure panel with all children optional"],
+        ["8867-4","Heart rate"],
+        ["96607-7","Blood pressure panel mean systolic and mean diastolic"],
+        ["96608-5","Systolic blood pressure mean"],
+        ["96609-3","Diastolic blood pressure mean"]
+      ]
+    },
+    {
+      "system": "http://unitsofmeasure.org",
+      "terms": [["%","%"],["/min","/min"],["cm","cm"],["kg","kg"],["mm[Hg]","mmHg"],["{beats}/min","beats/min"]]
+    },
+    {
+      "system": "http://snomed.info/sct",
+      "terms": [
+        ["102536004","Left lateral decubitus position"],
+        ["10904000","Orthostatic body position"],
+        ["258083009","Visual estimation"],
+        ["33586001","Sitting position"],
+        ["368208006","Left upper arm structure"],
+        ["368209003","Right upper arm structure"],
+        ["37931006","Auscultation"],
+        ["38341003","Hypertensive disorder, systemic arterial"],
+        ["398254007","Pre-eclampsia"],
+        ["40199007","Supine body position"],
+        ["48146000","Diastolic hypertension"],
+        ["56218007","Systolic hypertension"],
+        ["5951000","Left wrist region"],
+        ["706689003","Thigh blood pressure cuff"],
+        ["75367002","Blood pressure"]
+      ]
+    },
+    {
+      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+      "terms": [["exam","Exam"],["survey","Survey"],["vital-signs","Vital Signs"]]
+    },
+    {
+      "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+      "terms": [["A","Abnormal"],["H","High"],["HH","Critical high"],["L","Low"],["LL","Critical low"],["N","Normal"]]
+    },
+    {
+      "system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+      "terms": [
+        ["acc-aha-2017-bp-category","ACC/AHA 2017 Blood Pressure Category"],
+        ["cuff-large","Large adult"],
+        ["cuff-pediatric","Pediatric"],
+        ["cuff-small","Small adult"],
+        ["cuff-standard","Standard adult"],
+        ["cuff-xl","Extra-large adult"],
+        ["elevated","Elevated"],
+        ["hypertensive-crisis","Hypertensive Crisis"],
+        ["irregular-pulse","Irregular pulse detected"],
+        ["normal","Normal"],
+        ["stage-1-hypertension","Stage 1 Hypertension"],
+        ["stage-2-hypertension","Stage 2 Hypertension"]
+      ]
+    },
+    {
+      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+      "terms": [["codec-derived","Computed by the sender's software from raw home BP readings"]]
+    },
+    {"system": "urn:iso:std:iso:11073:10101","terms": [["528391","MDC_DEV_SPEC_PROFILE_BP"]]},
+    {
+      "system": "http://hl7.org/fhir/administrative-gender",
+      "terms": [["female","Female"],["male","Male"],["other","Other"],["unknown","Unknown"]]
+    }
+  ],
+  "weights": {
+    "http://loinc.org": {
+      "55284-4": 16,
+      "8358-4": 48,
+      "8361-8": 48,
+      "8462-4": 96,
+      "8480-6": 96,
+      "85354-9": 96,
+      "8867-4": 64,
+      "96607-7": 32,
+      "96608-5": 24,
+      "96609-3": 24
+    },
+    "http://snomed.info/sct": {"10904000": 24,"33586001": 64,"368208006": 64,"368209003": 32,"40199007": 24},
+    "http://terminology.hl7.org/CodeSystem/observation-category": {"exam": 8,"survey": 8,"vital-signs": 96},
+    "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation": {"A": 24,"H": 32,"HH": 16,"N": 24},
+    "http://unitsofmeasure.org": {"/min": 64,"mm[Hg]": 128,"{beats}/min": 16},
+    "https://lab.smarthealth.cards/CodeSystem/bp-smbp": {
+      "acc-aha-2017-bp-category": 16,
+      "cuff-large": 32,
+      "cuff-small": 16,
+      "cuff-standard": 48,
+      "elevated": 16,
+      "hypertensive-crisis": 8,
+      "irregular-pulse": 16,
+      "normal": 16,
+      "stage-1-hypertension": 16,
+      "stage-2-hypertension": 16
+    },
+    "https://lab.smarthealth.cards/CodeSystem/codec-provenance": {"codec-derived": 48},
+    "urn:iso:std:iso:11073:10101": {"528391": 32}
+  },
+  "tables": {
+    "bp_std_ccs": {
+      "type": "CodeableConcept",
+      "rows": [
+        ["cat_vitals",{"coding": [{"code": "vital-signs","display": "Vital Signs","system": "http://terminology.hl7.org/CodeSystem/observation-category"}]}],
+        ["loinc_85354-9",{"coding": [{"code": "85354-9","display": "Blood pressure panel with all children optional","system": "http://loinc.org"}]}],
+        ["loinc_55284-4",{"coding": [{"code": "55284-4","display": "Blood pressure systolic and diastolic","system": "http://loinc.org"}]}],
+        ["loinc_96607-7",{"coding": [{"code": "96607-7","display": "Blood pressure panel mean systolic and mean diastolic","system": "http://loinc.org"}]}],
+        ["loinc_8480-6",{"coding": [{"code": "8480-6","display": "Systolic blood pressure","system": "http://loinc.org"}]}],
+        ["loinc_96608-5",{"coding": [{"code": "96608-5","display": "Systolic blood pressure mean","system": "http://loinc.org"}]}],
+        ["loinc_8462-4",{"coding": [{"code": "8462-4","display": "Diastolic blood pressure","system": "http://loinc.org"}]}],
+        ["loinc_96609-3",{"coding": [{"code": "96609-3","display": "Diastolic blood pressure mean","system": "http://loinc.org"}]}],
+        ["loinc_8478-0",{"coding": [{"code": "8478-0","display": "Mean blood pressure","system": "http://loinc.org"}]}],
+        ["loinc_8867-4",{"coding": [{"code": "8867-4","display": "Heart rate","system": "http://loinc.org"}]}],
+        ["loinc_8361-8",{"coding": [{"code": "8361-8","display": "Bdy position with respect to gravity","system": "http://loinc.org"}]}],
+        ["loinc_8358-4",{"coding": [{"code": "8358-4","display": "Blood pressure device Cuff size","system": "http://loinc.org"}]}],
+        ["loinc_8357-6",{"coding": [{"code": "8357-6","display": "Blood pressure method","system": "http://loinc.org"}]}],
+        ["loinc_41904-4",{"coding": [{"code": "41904-4","display": "Blood pressure measurement site","system": "http://loinc.org"}]}],
+        ["loinc_8459-0",{"coding": [{"code": "8459-0","display": "Systolic blood pressure--sitting","system": "http://loinc.org"}]}],
+        ["loinc_8453-3",{"coding": [{"code": "8453-3","display": "Diastolic blood pressure--sitting","system": "http://loinc.org"}]}],
+        ["loinc_8460-8",{"coding": [{"code": "8460-8","display": "Systolic blood pressure--standing","system": "http://loinc.org"}]}],
+        ["loinc_8454-1",{"coding": [{"code": "8454-1","display": "Diastolic blood pressure--standing","system": "http://loinc.org"}]}],
+        ["loinc_8461-6",{"coding": [{"code": "8461-6","display": "Systolic blood pressure--supine","system": "http://loinc.org"}]}],
+        ["loinc_8455-8",{"coding": [{"code": "8455-8","display": "Diastolic blood pressure--supine","system": "http://loinc.org"}]}],
+        ["sct_368208006",{"coding": [{"code": "368208006","display": "Left upper arm structure","system": "http://snomed.info/sct"}]}],
+        ["sct_368209003",{"coding": [{"code": "368209003","display": "Right upper arm structure","system": "http://snomed.info/sct"}]}],
+        ["sct_33586001",{"coding": [{"code": "33586001","display": "Sitting position","system": "http://snomed.info/sct"}]}],
+        ["sct_10904000",{"coding": [{"code": "10904000","display": "Orthostatic body position","system": "http://snomed.info/sct"}]}],
+        ["sct_40199007",{"coding": [{"code": "40199007","display": "Supine body position","system": "http://snomed.info/sct"}]}],
+        ["sct_102536004",{"coding": [{"code": "102536004","display": "Left lateral decubitus position","system": "http://snomed.info/sct"}]}],
+        ["sct_5951000",{"coding": [{"code": "5951000","display": "Left wrist region","system": "http://snomed.info/sct"}]}],
+        ["sct_706689003",{"coding": [{"code": "706689003","display": "Thigh blood pressure cuff","system": "http://snomed.info/sct"}]}],
+        ["sct_37931006",{"coding": [{"code": "37931006","display": "Auscultation","system": "http://snomed.info/sct"}]}],
+        ["sct_258083009",{"coding": [{"code": "258083009","display": "Visual estimation","system": "http://snomed.info/sct"}]}],
+        ["sct_75367002",{"coding": [{"code": "75367002","display": "Blood pressure","system": "http://snomed.info/sct"}]}],
+        ["sct_38341003",{"coding": [{"code": "38341003","display": "Hypertensive disorder, systemic arterial","system": "http://snomed.info/sct"}]}],
+        ["sct_48146000",{"coding": [{"code": "48146000","display": "Diastolic hypertension","system": "http://snomed.info/sct"}]}],
+        ["sct_56218007",{"coding": [{"code": "56218007","display": "Systolic hypertension","system": "http://snomed.info/sct"}]}],
+        ["sct_398254007",{"coding": [{"code": "398254007","display": "Pre-eclampsia","system": "http://snomed.info/sct"}]}],
+        ["bp_acc-aha-2017-bp-category",{"coding": [{"code": "acc-aha-2017-bp-category","display": "ACC/AHA 2017 Blood Pressure Category","system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp"}]}],
+        ["bp_normal",{"coding": [{"code": "normal","display": "Normal","system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp"}]}],
+        ["bp_elevated",{"coding": [{"code": "elevated","display": "Elevated","system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp"}]}],
+        ["bp_stage-1-hypertension",{"coding": [{"code": "stage-1-hypertension","display": "Stage 1 Hypertension","system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp"}]}],
+        ["bp_stage-2-hypertension",{"coding": [{"code": "stage-2-hypertension","display": "Stage 2 Hypertension","system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp"}]}],
+        ["bp_hypertensive-crisis",{"coding": [{"code": "hypertensive-crisis","display": "Hypertensive Crisis","system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp"}]}],
+        ["bp_cuff-pediatric",{"coding": [{"code": "cuff-pediatric","display": "Pediatric","system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp"}]}],
+        ["bp_cuff-small",{"coding": [{"code": "cuff-small","display": "Small adult","system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp"}]}],
+        ["bp_cuff-standard",{"coding": [{"code": "cuff-standard","display": "Standard adult","system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp"}]}],
+        ["bp_cuff-large",{"coding": [{"code": "cuff-large","display": "Large adult","system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp"}]}],
+        ["bp_cuff-xl",{"coding": [{"code": "cuff-xl","display": "Extra-large adult","system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp"}]}],
+        ["bp_irregular-pulse",{"coding": [{"code": "irregular-pulse","display": "Irregular pulse detected","system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp"}]}],
+        ["mean_sys_dual",{"coding": [{"code": "8480-6","display": "Systolic blood pressure","system": "http://loinc.org"},{"code": "96608-5","display": "Systolic blood pressure mean","system": "http://loinc.org"}]}],
+        ["mean_dia_dual",{"coding": [{"code": "8462-4","display": "Diastolic blood pressure","system": "http://loinc.org"},{"code": "96609-3","display": "Diastolic blood pressure mean","system": "http://loinc.org"}]}],
+        ["dev_bp_mon",{"coding": [{"code": "528391","display": "MDC_DEV_SPEC_PROFILE_BP","system": "urn:iso:std:iso:11073:10101"}],"text": "Blood pressure monitor"}],
+        ["interp_N",{"coding": [{"code": "N","display": "Normal","system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"}]}],
+        ["interp_N_Normal",{"coding": [{"code": "N","display": "Normal","system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"}],"text": "Normal"}],
+        ["interp_A",{"coding": [{"code": "A","display": "Abnormal","system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"}]}],
+        ["interp_A_Elevated",{"coding": [{"code": "A","display": "Abnormal","system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"}],"text": "Elevated"}],
+        ["interp_H",{"coding": [{"code": "H","display": "High","system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"}]}],
+        ["interp_H_Stage 1 Hypertension",{"coding": [{"code": "H","display": "High","system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"}],"text": "Stage 1 Hypertension"}],
+        ["interp_H_Stage 2 Hypertension",{"coding": [{"code": "H","display": "High","system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"}],"text": "Stage 2 Hypertension"}],
+        ["interp_HH",{"coding": [{"code": "HH","display": "Critical high","system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"}]}],
+        ["interp_HH_Hypertensive Crisis",{"coding": [{"code": "HH","display": "Critical high","system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"}],"text": "Hypertensive Crisis"}]
+      ]
+    },
+    "bp_std_codings": {
+      "type": "Coding",
+      "template": {"code": "{{code}}","display": "{{display}}","system": "{{system}}"},
+      "rows": [["codec_derived",{"code": "codec-derived","display": "Computed by the sender's software from raw home BP readings","system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance"}]]
+    }
+  }
+}

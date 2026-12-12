@@ -1,6 +1,6 @@
 /**
  * web/core/packs/types.ts — Pure TypeScript types for the Merkle-v1 Pack Catalog,
- * content-addressed MKV1 objects, and 14-domain Merkle benchmark data.
+ * content-addressed MKV1 objects, and 15-Pack Merkle benchmark data.
  * Zero Node or DOM imports (safe for browser, Bun, and tests).
  */
 
@@ -35,20 +35,17 @@ export interface PackObjectDetails {
   /** Prior metadata (kind === "prior") */
   presencePriorCount?: number;
   enumWeightCount?: number;
-  numericHintCount?: number;
   seriesPredictorCount?: number;
   neighborPredictorCount?: number;
   hasCalendarGrid?: boolean;
-  hotOrdinalSystems?: number;
   textDictChunkCount?: number;
   /** Table metadata (kind === "table") */
   tableNames?: string[];
   tableRowCount?: number;
   tableRuleCount?: number;
   /** View metadata (kind === "view") */
-  profileIds?: string[];
   indexedTableCount?: number;
-  resourceRuleCount?: number;
+  predictionCount?: number;
   /** TextModel metadata (kind === "text_model") */
   o1Pairs?: number;
   o2Contexts?: number;
@@ -100,8 +97,6 @@ export interface PackManifestEntry {
   manifestKey: string;
   /** Logical manifest ID inside CBOR (e.g., "ips-full-v1", "cycle-log-v1"). */
   id: string;
-  /** Registered 1-byte alias (1..15), or null for a0_baseline. */
-  alias: number | null;
   /** Clinical group ID for UI grouping. */
   groupId: string;
   /** Human-readable title. */
@@ -130,36 +125,23 @@ export interface PackManifestEntry {
     table: number;
     view: number;
   };
-  /** Optional benchmark metrics from measurements/merkle-v1.json. */
+  /** Optional benchmark metrics from measurements/proposal-bench/. */
   benchmark?: MerkleDomainBenchmark;
 }
 
 export interface MerkleDomainBenchmark {
   domain: string;
   manifestKey: string;
-  alias: number;
   manifestHash: string;
   sampleCount: number;
   overlayBytes: number;
   overlayKb: number;
   medianFhirBytes: number;
-  medianDeflateBytes: number;
-  medianFgV3Bytes: number;
-  medianBespokeCardBytes: number;
-  medianBespokeDecodeMs: number;
   medianA0Bytes: number;
   medianA4_32Bytes: number;
-  medianA4_16Bytes: number;
-  medianA4_1Bytes: number;
-  medianA4PayloadBytes: number;
   encMsMedian: number;
   decMsMedian: number;
-  ratioA4_32VsBespoke: number;
-  ratioA4_32VsFgV3: number;
   qrVersionA4_32: number | null;
-  qrVersionA4_1: number | null;
-  qrVersionBespoke: number | null;
-  qrVersionFgV3: number | null;
 }
 
 export interface PackCatalogSummary {
@@ -169,9 +151,9 @@ export interface PackCatalogSummary {
   totalUniqueBytes: number;
   sharedBaseBytes: number;
   combinedOverlayBytes: number;
-  /** Sum of referenced bytes across all 15 domain manifests WITHOUT deduplication. */
+  /** Sum of referenced bytes across all specialty manifests WITHOUT deduplication. */
   unsharedNaiveBytes: number;
-  /** Bytes saved via content-addressed deduplication across the 15 domain manifests. */
+  /** Bytes saved via content-addressed deduplication across the specialty manifests. */
   dedupSavedBytes: number;
   dedupFactor: number;
   decoderWasmBytes: number | null;
@@ -182,7 +164,6 @@ export interface PackCatalogSummary {
 
 export interface PackCatalog {
   schemaVersion: 1;
-  generatedAt: string;
   a0BaselineHash: string;
   summary: PackCatalogSummary;
   manifests: PackManifestEntry[];
@@ -190,30 +171,17 @@ export interface PackCatalog {
 }
 
 export interface MerkleV1SiteData {
-  generatedAt: string;
   bundlesVerified: number;
-  crossDomainChecks: number;
   totals: {
     encMsMedian: number;
     encMsP95: number;
     decMsMedian: number;
     decMsP95: number;
-    sharedAtomicBytes: number;
-    combinedOverlayBytes: number;
-    uniqueObjects: number;
+    storeBytes: number;
     decoderWasmBytes: number | null;
     decoderWasmBrotliBytes: number | null;
     encoderWasmBytes: number | null;
     encoderWasmBrotliBytes: number | null;
   };
   domains: MerkleDomainBenchmark[];
-  openWorld?: {
-    domain: string;
-    sampleCount: number;
-    medianFhirBytes: number;
-    medianFgV3Bytes: number;
-    medianA0Bytes: number;
-    encMsMedian: number;
-    decMsMedian: number;
-  };
 }

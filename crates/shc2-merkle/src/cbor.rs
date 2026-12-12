@@ -22,6 +22,10 @@ pub enum CborVal {
 /// CBOR tag wrapping a JSON number's exact text.
 pub const TAG_JSON_NUMBER: u64 = 280;
 
+/// A raw pool adds one array around a JSON value. Exact numeric spellings
+/// may add one more CBOR level for the text inside a tag.
+const MAX_CBOR_DEPTH: usize = crate::json_text::MAX_JSON_DEPTH + 2;
+
 pub fn encode_canonical<T: Serialize>(value: &T) -> Result<Vec<u8>> {
     let jv = serde_json::to_value(value).map_err(|e| Error::Cbor(e.to_string()))?;
     to_cbor_bytes(&json_to_cbor(&jv))
@@ -34,7 +38,7 @@ pub fn decode_canonical<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
 
 pub fn to_cbor_bytes(val: &CborVal) -> Result<Vec<u8>> {
     let mut out = Vec::new();
-    encode_val(val, &mut out)?;
+    encode_val(val, &mut out, 0)?;
     Ok(out)
 }
 
@@ -99,7 +103,10 @@ fn write_head(major: u8, val: u64, out: &mut Vec<u8>) {
     else { out.push(m | 27); out.extend_from_slice(&val.to_be_bytes()); }
 }
 
-fn encode_val(val: &CborVal, out: &mut Vec<u8>) -> Result<()> {
+fn encode_val(val: &CborVal, out: &mut Vec<u8>, depth: usize) -> Result<()> {
+    if depth > MAX_CBOR_DEPTH || (depth == MAX_CBOR_DEPTH && matches!(val, CborVal::NumText(_))) {
+        return Err(Error::Cbor("depth limit".into()));
+    }
     match val {
         CborVal::Null => out.push(0xF6),
         CborVal::Bool(b) => out.push(if *b { 0xF5 } else { 0xF4 }),
@@ -122,14 +129,14 @@ fn encode_val(val: &CborVal, out: &mut Vec<u8>) -> Result<()> {
         CborVal::Text(s) => { write_head(3, s.len() as u64, out); out.extend_from_slice(s.as_bytes()); }
         CborVal::Array(a) => {
             write_head(4, a.len() as u64, out);
-            for item in a { encode_val(item, out)?; }
+            for item in a { encode_val(item, out, depth + 1)?; }
         }
         CborVal::Map(pairs) => {
             let mut enc: Vec<(Vec<u8>, Vec<u8>)> = Vec::with_capacity(pairs.len());
             for (k, v) in pairs {
                 let (mut kb, mut vb) = (Vec::new(), Vec::new());
-                encode_val(k, &mut kb)?;
-                encode_val(v, &mut vb)?;
+                encode_val(k, &mut kb, depth + 1)?;
+                encode_val(v, &mut vb, depth + 1)?;
                 enc.push((kb, vb));
             }
             enc.sort_by(|a, b| a.0.cmp(&b.0)); // RFC 8949 §4.2.1
@@ -155,7 +162,7 @@ fn read_u(buf: &[u8], pos: &mut usize, ai: u8) -> Result<u64> {
 }
 
 fn decode_item(buf: &[u8], pos: &mut usize, depth: usize) -> Result<CborVal> {
-    if depth > 128 || *pos >= buf.len() { return Err(Error::Cbor("EOF or depth limit".into())); }
+    if depth > MAX_CBOR_DEPTH || *pos >= buf.len() { return Err(Error::Cbor("EOF or depth limit".into())); }
     let head = buf[*pos];
     *pos += 1;
     let (major, ai) = (head >> 5, head & 0x1F);
@@ -163,28 +170,28 @@ fn decode_item(buf: &[u8], pos: &mut usize, depth: usize) -> Result<CborVal> {
         0 => Ok(CborVal::Int(read_u(buf, pos, ai)? as i128)),
         1 => Ok(CborVal::Int(-1 - read_u(buf, pos, ai)? as i128)),
         2 => {
-            let len = read_u(buf, pos, ai)? as usize;
-            if *pos + len > buf.len() { return Err(Error::Cbor("EOF in bytes".into())); }
+            let len = usize::try_from(read_u(buf, pos, ai)?).map_err(|_| Error::Cbor("length overflow".into()))?;
+            if len > buf.len() - *pos { return Err(Error::Cbor("EOF in bytes".into())); }
             let b = buf[*pos..*pos + len].to_vec();
             *pos += len;
             Ok(CborVal::Bytes(b))
         }
         3 => {
-            let len = read_u(buf, pos, ai)? as usize;
-            if *pos + len > buf.len() { return Err(Error::Cbor("EOF in text".into())); }
+            let len = usize::try_from(read_u(buf, pos, ai)?).map_err(|_| Error::Cbor("length overflow".into()))?;
+            if len > buf.len() - *pos { return Err(Error::Cbor("EOF in text".into())); }
             let s = std::str::from_utf8(&buf[*pos..*pos + len]).map_err(|_| Error::Cbor("bad UTF-8".into()))?.to_owned();
             *pos += len;
             Ok(CborVal::Text(s))
         }
         4 => {
-            let len = read_u(buf, pos, ai)? as usize;
+            let len = usize::try_from(read_u(buf, pos, ai)?).map_err(|_| Error::Cbor("length overflow".into()))?;
             if len > buf.len() - *pos { return Err(Error::Cbor("array length overflow".into())); }
             let mut items = Vec::with_capacity(len.min(1024));
             for _ in 0..len { items.push(decode_item(buf, pos, depth + 1)?); }
             Ok(CborVal::Array(items))
         }
         5 => {
-            let len = read_u(buf, pos, ai)? as usize;
+            let len = usize::try_from(read_u(buf, pos, ai)?).map_err(|_| Error::Cbor("length overflow".into()))?;
             if len > (buf.len() - *pos) / 2 { return Err(Error::Cbor("map length overflow".into())); }
             let mut pairs = Vec::with_capacity(len.min(1024));
             for _ in 0..len { pairs.push((decode_item(buf, pos, depth + 1)?, decode_item(buf, pos, depth + 1)?)); }

@@ -31,13 +31,12 @@ path = "src/bin/build_packs.rs"
 required-features = ["pack-builder"]
 
 [[bin]]
-name = "bench_merkle"
-path = "src/bin/bench_merkle.rs"
+name = "vectors"
+path = "src/bin/vectors.rs"
 required-features = ["encode", "fs", "brotli-enc"]
 
 [profile.release]
 opt-level = "z"
 lto = true
 codegen-units = 1
-panic = "abort"
 strip = true

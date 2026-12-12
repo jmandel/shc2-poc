@@ -124,44 +124,12 @@
       ]
     },
     {
-      "path": "assets/merkle-inputs/domains/pacio-adi.tpk.br",
-      "bytes": 1334,
-      "sha256": "443ba095aeee6a1fe837794ef859c848d9c545179b789811e906df24a47b7f16",
-      "generator": "tools/gen-tho-pack.ts",
-      "closure": "pinned-lookup-tables",
-      "inputs": [
-        "tools/gen-tho-pack.ts"
-      ]
-    },
-    {
       "path": "assets/merkle-inputs/domains/c4dic.tpk.br",
       "bytes": 1660,
       "sha256": "1664d24f6da1bc4faf6ea2e466850285eb2ce1211538e293eaeb423a287550f3",
-      "generator": "tools/gen-tho-pack.ts",
-      "closure": "pinned-lookup-tables",
-      "inputs": [
-        "tools/gen-tho-pack.ts"
-      ]
-    },
-    {
-      "path": "assets/merkle-inputs/domains/oncology-mcode.tpk.br",
-      "bytes": 2353,
-      "sha256": "44fe2fec192405d80dbb2919d98c9ec4f6812e9b1679840d40daad3d2f4abe59",
-      "generator": "tools/gen-tho-pack.ts",
-      "closure": "pinned-lookup-tables",
-      "inputs": [
-        "tools/gen-tho-pack.ts"
-      ]
-    },
-    {
-      "path": "assets/merkle-inputs/domains/pgx-cpic.tpk.br",
-      "bytes": 1862,
-      "sha256": "f2d53ebdc55d3296bfe5de8884dab1386d65b020dc95c6826049fcf52801b7c5",
-      "generator": "tools/gen-tho-pack.ts",
-      "closure": "pinned-lookup-tables",
-      "inputs": [
-        "tools/gen-tho-pack.ts"
-      ]
+      "generator": null,
+      "closure": "pinned-binary",
+      "inputs": []
     }
   ]
 }

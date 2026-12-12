@@ -1,0 +1,128 @@
+{
+  "metadata": {
+    "encoder": "7cdac5b397fb1a76830ee272d96519f89c9acf3d03dfa34fb0118c5384fd251e",
+    "decoder": "4b267f29e430b7424adf89508574e7d04151543c21c37b8d285b6c825ac87d34",
+    "encoderBytes": 1136050,
+    "decoderBytes": 899051,
+    "decoderBr": 280174,
+    "storeBytes": 8359257,
+    "packBytes": {
+      "a0_baseline": 1089991,
+      "bp-smbp": 7566549,
+      "cgm-agp": 6494343,
+      "cycle-log": 8180767,
+      "dental-chart": 1098398,
+      "ecg-strip": 6494939,
+      "eye-exam": 6498640,
+      "growth-chart": 6494906,
+      "insurance-card": 1110605,
+      "ips": 8303840,
+      "ips_eu": 8306057
+    },
+    "manifests": {
+      "a0_baseline": "430a98a2dfc3cd34a7116df60c1683dd720be2ba1867386d98b48d3c4e8e68b3",
+      "bp-smbp": "b9979f2df64f2be335c28e53a335a54b590c6bb033b75490f0c8d148bd13123a",
+      "cgm-agp": "217159f205d0f836b435bd5445bd6b5cb2e980acc7a2d81004979bf267bb76f0",
+      "cycle-log": "e73e7f0f1b46c4098ced3c078a87f6a70c9fe2b45538a03702b0a6a76a7e4f9c",
+      "dental-chart": "bb0e8fbe11723d3d40a3d19e271f1bd592c2b23c2eb7c17988439e54e99fa2b1",
+      "ecg-strip": "84888ce574f5ef42ad3a6ee49097ada77f9a62001dc4885897e7d539c0cb8465",
+      "eye-exam": "f99f035d188fe1d4f03a3e2a4353391c1477e5ed73070a32d569376e98c40e2e",
+      "growth-chart": "0aca643ebfa93bc0c536060edbefb3657200f130b1338e1807b6cea617b99559",
+      "insurance-card": "8c34a20a47af111c5cb3205a6f3bfd5451f5db7cbae1fd0fbd0f0639adbbaf9d",
+      "ips": "e0750a8b582599bc5bcbc5fbf77512b358fd8ca0c437f19192f5967cde488051",
+      "ips_eu": "c59df4b2ff54647b2d639f8d04b9b7460af7ab24492f63704da1ad56fe95b2a7"
+    }
+  },
+  "rows": [
+    {
+      "family": "a0-baseline",
+      "name": "bp-smbp+ecg-strip",
+      "sha256": "14184575f34c096b0995e08de0846f0092c170af7832c600f6c9039bd34ec8dc",
+      "input": 138927,
+      "size": 3006,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "bp-smbp",
+      "name": "bp-smbp+ecg-strip",
+      "sha256": "14184575f34c096b0995e08de0846f0092c170af7832c600f6c9039bd34ec8dc",
+      "input": 138927,
+      "size": 2502,
+      "qr": 38,
+      "qr40": 38
+    },
+    {
+      "family": "ecg-strip",
+      "name": "bp-smbp+ecg-strip",
+      "sha256": "14184575f34c096b0995e08de0846f0092c170af7832c600f6c9039bd34ec8dc",
+      "input": 138927,
+      "size": 2791,
+      "qr": 40,
+      "qr40": 40
+    },
+    {
+      "family": "a0-baseline",
+      "name": "eye-exam+insurance-card",
+      "sha256": "2cbec546e3ac9c0dc9385dbb7aa381276592b50e81bde825d97c54e7c6f8354c",
+      "input": 37430,
+      "size": 2028,
+      "qr": 34,
+      "qr40": 34
+    },
+    {
+      "family": "eye-exam",
+      "name": "eye-exam+insurance-card",
+      "sha256": "2cbec546e3ac9c0dc9385dbb7aa381276592b50e81bde825d97c54e7c6f8354c",
+      "input": 37430,
+      "size": 1630,
+      "qr": 30,
+      "qr40": 30
+    },
+    {
+      "family": "insurance-card",
+      "name": "eye-exam+insurance-card",
+      "sha256": "2cbec546e3ac9c0dc9385dbb7aa381276592b50e81bde825d97c54e7c6f8354c",
+      "input": 37430,
+      "size": 1456,
+      "qr": 28,
+      "qr40": 29
+    },
+    {
+      "family": "a0-baseline",
+      "name": "growth-chart+dental-chart+bp-smbp",
+      "sha256": "2c61e4820aadf843e8d8c11b4f1c938142ee28c6b03990caaecbd5ba01782ec4",
+      "input": 348334,
+      "size": 3607,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "growth-chart",
+      "name": "growth-chart+dental-chart+bp-smbp",
+      "sha256": "2c61e4820aadf843e8d8c11b4f1c938142ee28c6b03990caaecbd5ba01782ec4",
+      "input": 348334,
+      "size": 3116,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "dental-chart",
+      "name": "growth-chart+dental-chart+bp-smbp",
+      "sha256": "2c61e4820aadf843e8d8c11b4f1c938142ee28c6b03990caaecbd5ba01782ec4",
+      "input": 348334,
+      "size": 2216,
+      "qr": 35,
+      "qr40": 36
+    },
+    {
+      "family": "bp-smbp",
+      "name": "growth-chart+dental-chart+bp-smbp",
+      "sha256": "2c61e4820aadf843e8d8c11b4f1c938142ee28c6b03990caaecbd5ba01782ec4",
+      "input": 348334,
+      "size": 2915,
+      "qr": null,
+      "qr40": null
+    }
+  ]
+}

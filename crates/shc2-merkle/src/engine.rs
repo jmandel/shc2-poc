@@ -20,7 +20,6 @@ use crate::numeric::{
 #[cfg(feature = "encode")]
 use crate::range::RangeEncoder;
 use crate::range::{ctx_hash, AdaptiveModel, BitModel, HierKt, IntModel, RangeDecoder, Wire};
-use crate::schema::CompiledSchema;
 use crate::predict::PredIndex;
 use crate::table::TableIndex;
 use crate::text_ppm::TextPpm;
@@ -32,7 +31,7 @@ use crate::view::{
 };
 #[cfg(feature = "encode")]
 use crate::vocab::classify_display;
-use crate::vocab::{reconstruct_display, CompiledVocab, DisplayTransform, FoldSpec, SNOMED_TAGS};
+use crate::vocab::{reconstruct_display, DisplayTransform, FoldSpec, SNOMED_TAGS};
 use crate::{Error, Result};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -46,72 +45,33 @@ pub(crate) const CODING_FAST_MEMBERS: &[&str] = &["system", "code", "display", "
 /// Upper bound on the items (array elements, string bytes, pool entries) one card may declare.
 pub const CARD_ITEM_BUDGET: usize = 1 << 21;
 
+/// Copied strings and member names are byte buffers. Track their memory separately
+/// so a repeated long system URI does not consume one structural item per byte.
+const CARD_COPY_BYTES: usize = 1 << 23;
+
 pub const CARD_TEXT_BASE: usize = 1 << 16;
 
 /// Most literal text (bytes) a card whose range-coded stream has `stream_len` bytes may carry:
 /// `2^16 + 256 * stream_len` (no real text compresses 256:1 under the PPM coder).
 pub fn card_text_budget(stream_len: usize) -> usize { CARD_TEXT_BASE.saturating_add(stream_len.saturating_mul(256)) }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CardBreakdown {
     pub header_bytes: usize,
     pub arith_bytes: usize,
     pub text_bytes: usize,
     pub raw_bytes: usize,
     pub total_bytes: usize,
+    pub prediction_hits: usize,
+    pub prediction_misses: usize,
+    /// Ideal model costs, already included in the arithmetic stream.
+    pub prediction_bits: f64,
+    pub escape_bits: f64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
-pub enum HashMode { None0 = 0, Alias1 = 1, Prefix16 = 2, Full32 = 3 }
-
-impl HashMode {
-    pub fn from_bits(b: u8) -> Self {
-        match b & 0x03 { 0 => Self::None0, 1 => Self::Alias1, 2 => Self::Prefix16, _ => Self::Full32 }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AblationConfig {
-    pub use_vocab_zipf: bool,
-    pub use_prior: bool,
-    pub use_table: bool,
-    pub use_view: bool,
-    pub hash_mode: HashMode,
-}
-
-impl AblationConfig {
-    pub fn a0_flat() -> Self { Self { use_vocab_zipf: false, use_prior: false, use_table: false, use_view: false, hash_mode: HashMode::None0 } }
-    pub fn a1_vocab(hash_mode: HashMode) -> Self { Self { use_vocab_zipf: true, use_prior: false, use_table: false, use_view: false, hash_mode } }
-    pub fn a2_prior(hash_mode: HashMode) -> Self { Self { use_vocab_zipf: true, use_prior: true, use_table: false, use_view: false, hash_mode } }
-    pub fn a3_table(hash_mode: HashMode) -> Self { Self { use_vocab_zipf: true, use_prior: true, use_table: true, use_view: false, hash_mode } }
-    pub fn a4_full() -> Self { Self::a4_with_mode(HashMode::Full32) }
-    pub fn a4_with_mode(hash_mode: HashMode) -> Self { Self { use_vocab_zipf: true, use_prior: true, use_table: true, use_view: true, hash_mode } }
-
-    #[cfg(feature = "encode")]
-    fn to_flags(&self, codec: u8) -> u8 {
-        ((self.hash_mode as u8) & 3) | ((codec & 3) << 2)
-            | (u8::from(self.use_view) << 4) | (u8::from(self.use_table) << 5)
-            | (u8::from(self.use_prior) << 6) | (u8::from(self.use_vocab_zipf) << 7)
-    }
-    pub fn from_flags(f: u8) -> (Self, u8) {
-        (Self {
-            hash_mode: HashMode::from_bits(f & 3),
-            use_view: (f & 16) != 0, use_table: (f & 32) != 0,
-            use_prior: (f & 64) != 0, use_vocab_zipf: (f & 128) != 0,
-        }, (f >> 2) & 3)
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(serde::Serialize))]
-#[cfg_attr(not(target_arch = "wasm32"), serde(rename_all = "camelCase"))]
-pub struct CardHeaderFlags {
-    pub use_view: bool,
-    pub use_table: bool,
-    pub use_prior: bool,
-    pub use_vocab_zipf: bool,
-}
+const BASE_FRAME: u8 = 0x04;
+const MANIFEST_FRAME: u8 = 0xf7;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(not(target_arch = "wasm32"), derive(serde::Serialize))]
@@ -123,10 +83,7 @@ pub struct CardHeaderInfo {
     pub hash_mode: u8,
     pub hash_mode_name: &'static str,
     pub payload_codec: u8,
-    pub flags: CardHeaderFlags,
     pub manifest_hash: Option<String>,
-    pub manifest_prefix16: Option<String>,
-    pub manifest_alias: Option<u8>,
     pub header_bytes: usize,
     pub arith_len: usize,
     pub text_len: usize,
@@ -135,11 +92,6 @@ pub struct CardHeaderInfo {
 
 impl CardHeaderInfo {
     pub fn to_json_value(&self) -> Value {
-        let mut fl = Map::new();
-        fl.insert("useView".into(), Value::Bool(self.flags.use_view));
-        fl.insert("useTable".into(), Value::Bool(self.flags.use_table));
-        fl.insert("usePrior".into(), Value::Bool(self.flags.use_prior));
-        fl.insert("useVocabZipf".into(), Value::Bool(self.flags.use_vocab_zipf));
         let mut m = Map::new();
         m.insert("magic".into(), Value::String(self.magic.clone()));
         m.insert("version".into(), Value::Number(self.version.into()));
@@ -147,10 +99,7 @@ impl CardHeaderInfo {
         m.insert("hashMode".into(), Value::Number(self.hash_mode.into()));
         m.insert("hashModeName".into(), Value::String(self.hash_mode_name.into()));
         m.insert("payloadCodec".into(), Value::Number(self.payload_codec.into()));
-        m.insert("flags".into(), Value::Object(fl));
         m.insert("manifestHash".into(), self.manifest_hash.as_ref().map_or(Value::Null, |s| Value::String(s.clone())));
-        m.insert("manifestPrefix16".into(), self.manifest_prefix16.as_ref().map_or(Value::Null, |s| Value::String(s.clone())));
-        m.insert("manifestAlias".into(), self.manifest_alias.map_or(Value::Null, |a| Value::Number(a.into())));
         m.insert("headerBytes".into(), Value::Number(self.header_bytes.into()));
         m.insert("arithLen".into(), Value::Number(self.arith_len.into()));
         m.insert("textLen".into(), Value::Number(self.text_len.into()));
@@ -159,62 +108,49 @@ impl CardHeaderInfo {
     }
 }
 
-/// Inspect the `SH2` single-stream card header without requiring any packs in the store.
-pub fn inspect_card_header(card: &[u8]) -> Result<CardHeaderInfo> {
+/// Inspection and decoding share one parser, including unsupported-mode checks.
+struct Frame<'a> {
+    manifest: Option<Sha256Hash>,
+    stream: &'a [u8],
+}
+
+fn parse_frame(card: &[u8]) -> Result<Frame<'_>> {
     if card.len() < 9 || &card[..3] != CARD_MAGIC {
         return Err(Error::Format("bad SH2 magic or truncated card".into()));
     }
-    let frame_flags = card[3];
-    let (cfg, payload_codec) = AblationConfig::from_flags(frame_flags);
-    if payload_codec > 1 {
-        return Err(Error::Format(format!("unsupported SH2 payload_codec {payload_codec}")));
-    }
-    let mut pos = 4usize;
-    let (hash_mode_name, manifest_hash, manifest_prefix16, manifest_alias) = match cfg.hash_mode {
-        HashMode::None0 => {
-            if card.get(pos) != Some(&0) { return Err(Error::Format("bad None0 byte".into())); }
-            pos += 1;
-            ("none0", None, None, None)
+    let (manifest, stream) = match card[3] {
+        BASE_FRAME => {
+            if card[4] != 0 { return Err(Error::Format("invalid Base marker".into())); }
+            (None, &card[5..])
         }
-        HashMode::Alias1 => {
-            let a = *card.get(pos).ok_or_else(|| Error::Format("EOF alias".into()))?;
-            pos += 1;
-            ("alias1", None, None, Some(a))
+        MANIFEST_FRAME => {
+            let Some((hash, stream)) = card[4..].split_first_chunk::<32>() else {
+                return Err(Error::Format("truncated manifest digest".into()));
+            };
+            (Some(*hash), stream)
         }
-        HashMode::Prefix16 => {
-            if pos + 16 > card.len() { return Err(Error::Format("EOF prefix16".into())); }
-            let h = hex_encode(&card[pos..pos + 16]);
-            pos += 16;
-            ("prefix16", None, Some(h), None)
-        }
-        HashMode::Full32 => {
-            if pos + 32 > card.len() { return Err(Error::Format("EOF hash32".into())); }
-            let h = hex_encode(&card[pos..pos + 32]);
-            pos += 32;
-            ("full32", Some(h), None, None)
-        }
+        _ => return Err(Error::Format("unsupported SH2 frame".into())),
     };
-    let header_bytes = pos;
-    let arith_len = card.len().saturating_sub(header_bytes);
-    if arith_len < 4 {
-        return Err(Error::Format("truncated SH2 range stream (< 4 bytes)".into()));
-    }
+    if stream.len() < 4 { return Err(Error::Format("truncated SH2 range stream".into())); }
+    Ok(Frame { manifest, stream })
+}
+
+/// Inspect an SH2 header without loading any Pack.
+pub fn inspect_card_header(card: &[u8]) -> Result<CardHeaderInfo> {
+    let Frame { manifest, stream } = parse_frame(card)?;
+    let frame_flags = card[3];
+    let hash_mode_name = if manifest.is_some() { "full32" } else { "none0" };
+    let manifest_hash = manifest.map(|h| hex_encode(&h));
+    let arith_len = stream.len();
+    let header_bytes = card.len() - arith_len;
     Ok(CardHeaderInfo {
         magic: "SH2".into(),
         version: 1,
         frame_flags,
-        hash_mode: cfg.hash_mode as u8,
+        hash_mode: frame_flags & 3,
         hash_mode_name,
-        payload_codec,
-        flags: CardHeaderFlags {
-            use_view: cfg.use_view,
-            use_table: cfg.use_table,
-            use_prior: cfg.use_prior,
-            use_vocab_zipf: cfg.use_vocab_zipf,
-        },
+        payload_codec: 1,
         manifest_hash,
-        manifest_prefix16,
-        manifest_alias,
         header_bytes,
         arith_len,
         text_len: 0,
@@ -225,8 +161,6 @@ pub fn inspect_card_header(card: &[u8]) -> Result<CardHeaderInfo> {
 pub(crate) struct CachedManifest {
     pub(crate) resolved: ResolvedManifest,
     table_idx: TableIndex,
-    prior_ppm_no_prior: TextPpm,
-    prior_ppm_with_prior: TextPpm,
     /// Code-system alias URI → system URI (SPEC §3.3), for view and table matching.
     aliases: BTreeMap<String, String>,
     /// The view's predictions, by member context (SPEC §3.6.8).
@@ -236,17 +170,9 @@ pub(crate) struct CachedManifest {
 impl CachedManifest {
     fn from_resolved(resolved: ResolvedManifest) -> Self {
         let table_idx = TableIndex::compile(&resolved.table_rules, &resolved.tables);
-        let mut prior_ppm_no_prior = TextPpm::new();
-        for p in &resolved.schema.obj.url_prefixes {
-            prior_ppm_no_prior.warmup_lines(p.as_bytes(), 1);
-        }
-        let mut prior_ppm_with_prior = prior_ppm_no_prior.clone();
-        for c in &resolved.prior.text_dict_chunks {
-            prior_ppm_with_prior.warmup_lines(c.as_bytes(), 1);
-        }
         let aliases = resolved.vocab.alias_idx.iter().map(|(a, &(si, _))| (a.clone(), resolved.vocab.systems[si].uri.clone())).collect();
         let pred_idx = PredIndex::compile(resolved.view.as_ref());
-        Self { resolved, table_idx, prior_ppm_no_prior, prior_ppm_with_prior, aliases, pred_idx }
+        Self { resolved, table_idx, aliases, pred_idx }
     }
 }
 
@@ -254,23 +180,18 @@ pub struct MerkleEngine {
     pub store: MerkleStore,
     a0_baseline: Option<Sha256Hash>,
     cache: BTreeMap<Sha256Hash, Arc<CachedManifest>>,
-    empty_cache: Arc<CachedManifest>,
 }
 
 impl MerkleEngine {
     pub fn new(store: MerkleStore) -> Self {
-        let empty = Arc::new(CachedManifest::from_resolved(ResolvedManifest {
-            root_hash: [0; 32], manifest_id: String::new(), schema: CompiledSchema::default(),
-            vocab: CompiledVocab::default(), prior: Default::default(), tables: BTreeMap::new(),
-            table_rules: Vec::new(), view: None, text_model: None,
-        }));
-        Self { store, a0_baseline: None, cache: BTreeMap::new(), empty_cache: empty }
+        Self { store, a0_baseline: None, cache: BTreeMap::new() }
     }
     pub fn set_a0_baseline(&mut self, hash: Sha256Hash) { self.a0_baseline = Some(hash); }
     pub fn clear_cache(&mut self) { self.cache.clear(); }
 
     pub(crate) fn resolve_cached(&mut self, hash: Option<Sha256Hash>) -> Result<Arc<CachedManifest>> {
-        let Some(h) = hash.or(self.a0_baseline) else { return Ok(Arc::clone(&self.empty_cache)); };
+        let h = hash.or(self.a0_baseline)
+            .ok_or_else(|| Error::NotFound("Base manifest is not configured".into()))?;
         if let Some(m) = self.cache.get(&h) { return Ok(Arc::clone(m)); }
         let cm = Arc::new(CachedManifest::from_resolved(self.store.resolve_manifest(h)?));
         self.cache.insert(h, Arc::clone(&cm));
@@ -278,8 +199,8 @@ impl MerkleEngine {
     }
 
     #[cfg(feature = "encode")]
-    pub fn encode_card(&mut self, doc: &Value, manifest_hash: Option<Sha256Hash>, cfg: &AblationConfig) -> Result<Vec<u8>> {
-        Ok(self.encode_card_with_breakdown(doc, manifest_hash, cfg)?.0)
+    pub fn encode_card(&mut self, doc: &Value, manifest_hash: Option<Sha256Hash>) -> Result<Vec<u8>> {
+        Ok(self.encode_card_with_breakdown(doc, manifest_hash)?.0)
     }
 
     #[cfg(feature = "encode")]
@@ -287,149 +208,91 @@ impl MerkleEngine {
         &mut self,
         doc: &Value,
         manifest_hash: Option<Sha256Hash>,
-        cfg: &AblationConfig,
-    ) -> Result<(Vec<u8>, CardBreakdown)> {
-        // One encode: a Pack's predictions are candidates inside the coder (SPEC §3.6.8), so no
-        // search over profiles or rule modes is needed to keep a card from growing.
-        self.encode_card_once_with(doc, manifest_hash, cfg)
-    }
-
-    #[cfg(feature = "encode")]
-    pub(crate) fn encode_card_once_with(
-        &mut self,
-        doc: &Value,
-        manifest_hash: Option<Sha256Hash>,
-        cfg: &AblationConfig,
     ) -> Result<(Vec<u8>, CardBreakdown)> {
         let cached = self.resolve_cached(manifest_hash)?;
-        let (stream, sizes, codec, _) = encode_stream(&cached, doc, cfg)?;
-        let (arith_bytes, text_bytes, raw_bytes) = sizes;
-
-        let mut out = Vec::with_capacity(40 + stream.len());
+        let (stream, mut stats, _) = encode_stream(&cached, doc)?;
+        let mut out = Vec::with_capacity(36 + stream.len());
         out.extend_from_slice(CARD_MAGIC);
-        out.push(cfg.to_flags(codec));
-        match cfg.hash_mode {
-            HashMode::None0 => out.push(0),
-            HashMode::Alias1 => {
-                let h = manifest_hash.ok_or_else(|| Error::Format("Alias1 requires manifest_hash".into()))?;
-                out.push(self.store.alias_for(&h).ok_or_else(|| Error::NotFound(format!("no alias for {}", hex_encode(&h))))?);
-            }
-            HashMode::Prefix16 => out.extend_from_slice(&manifest_hash.ok_or_else(|| Error::Format("Prefix16 requires hash".into()))?[..16]),
-            HashMode::Full32 => out.extend_from_slice(&manifest_hash.ok_or_else(|| Error::Format("Full32 requires hash".into()))?),
+        match manifest_hash {
+            Some(hash) => { out.push(MANIFEST_FRAME); out.extend_from_slice(&hash); }
+            None => out.extend_from_slice(&[BASE_FRAME, 0]),
         }
-        let header_bytes = out.len();
+        stats.header_bytes = out.len();
         out.extend_from_slice(&stream);
-        let flush_rem = stream.len().saturating_sub(arith_bytes + text_bytes + raw_bytes);
-        let bd = CardBreakdown {
-            header_bytes,
-            arith_bytes: arith_bytes + if text_bytes == 0 { flush_rem } else { 0 },
-            text_bytes: text_bytes + if text_bytes > 0 { flush_rem } else { 0 },
-            raw_bytes,
-            total_bytes: out.len(),
-        };
-        Ok((out, bd))
+        stats.total_bytes = out.len();
+        Ok((out, stats))
     }
 
     /// Encodes `doc` and returns the encoder's Pass-1 view and its finalized document, next to the
     /// decoder's Pass-1 view and decoded document. The single-code-path design makes the two views
     /// identical by construction; tests use this to show it.
     #[cfg(all(test, feature = "encode"))]
-    pub(crate) fn encode_decode_views(&mut self, doc: &Value, manifest_hash: Option<Sha256Hash>, cfg: &AblationConfig) -> Result<(Value, Value, Value, Value)> {
+    pub(crate) fn encode_decode_views(&mut self, doc: &Value, manifest_hash: Option<Sha256Hash>) -> Result<(Value, Value, Value, Value)> {
         let cached = self.resolve_cached(manifest_hash)?;
-        let (stream, _, codec, enc_side) = encode_stream(&cached, doc, cfg)?;
+        let (stream, _, enc_side) = encode_stream(&cached, doc)?;
         let (enc_view, enc_doc) = enc_side;
-        let (dec_view, dec_doc) = decode_stream(&cached, &stream, *cfg, codec)?;
+        let (dec_view, dec_doc) = decode_stream(&cached, &stream)?;
         Ok((enc_view, enc_doc, dec_view, dec_doc))
     }
 
     pub fn decode_card(&mut self, card: &[u8]) -> Result<Value> {
-        if card.len() < 9 || &card[..3] != CARD_MAGIC {
-            return Err(Error::Format("bad SH2 magic".into()));
-        }
-        let (cfg, codec) = AblationConfig::from_flags(card[3]);
-        if codec > 1 {
-            return Err(Error::Format(format!("unsupported SH2 payload_codec {codec}")));
-        }
-        let mut pos = 4;
-        let mhash = match cfg.hash_mode {
-            HashMode::None0 => { if card.get(pos) != Some(&0) { return Err(Error::Format("bad None0 byte".into())); } pos += 1; None }
-            HashMode::Alias1 => {
-                let a = *card.get(pos).ok_or_else(|| Error::Format("EOF alias".into()))?;
-                pos += 1;
-                Some(self.store.resolve_alias(a).ok_or_else(|| Error::NotFound(format!("unknown alias {a}")))?)
-            }
-            HashMode::Prefix16 => {
-                if pos + 16 > card.len() { return Err(Error::Format("EOF prefix16".into())); }
-                let p: [u8; 16] = card[pos..pos + 16].try_into().unwrap();
-                pos += 16;
-                Some(self.store.resolve_prefix16(&p)?)
-            }
-            HashMode::Full32 => {
-                if pos + 32 > card.len() { return Err(Error::Format("EOF hash32".into())); }
-                let h: [u8; 32] = card[pos..pos + 32].try_into().unwrap();
-                pos += 32;
-                Some(h)
-            }
-        };
-        let cached = self.resolve_cached(mhash)?;
-        Ok(decode_stream(&cached, &card[pos..], cfg, codec)?.1)
+        let Frame { manifest, stream } = parse_frame(card)?;
+        let cached = self.resolve_cached(manifest)?;
+        Ok(decode_stream(&cached, stream)?.1)
     }
 }
 
 /// Encoder: runs Pass 1 and Pass 2 over `doc`. Returns the stream, the (arith, text, raw) byte
-/// split, the payload codec, and (in tests) the encoder's Pass-1 view and its finalized document.
+/// split and (in tests) the encoder's Pass-1 view and its finalized document.
 #[cfg(feature = "encode")]
 #[allow(clippy::type_complexity)]
-fn encode_stream(cached: &CachedManifest, doc: &Value, cfg: &AblationConfig) -> Result<(Vec<u8>, (usize, usize, usize), u8, (Value, Value))> {
-    let empty_tidx = TableIndex::default();
-    let tidx = if cfg.use_table { &cached.table_idx } else { &empty_tidx };
+fn encode_stream(cached: &CachedManifest, doc: &Value) -> Result<(Vec<u8>, CardBreakdown, (Value, Value))> {
     let _aliases = crate::path::AliasScope::new(cached.aliases.clone());
-    let empty_pidx = PredIndex::default();
-    let pidx = if cfg.use_view { &cached.pred_idx } else { &empty_pidx };
-    let mut st = State::new(&cached.resolved, tidx, pidx, *cfg);
-    let sm = cached.resolved.text_model.as_deref();
-    let codec = u8::from(sm.is_some());
+    let mut st = State::new(cached);
     let mut enc = RangeEncoder::new();
-    let (sizes, view) = {
+    let view = {
         let mut w = Wire::Enc(&mut enc);
-        let view = code_pass1(&mut st, &mut w, cached, *cfg, Some(doc))?;
+        let view = code_pass1(&mut st, &mut w, cached, Some(doc))?;
         let b0 = match &w { Wire::Enc(e) => e.byte_len(), Wire::Dec(_) => 0 };
-        let b1 = code_pass2(&mut st, &mut w, cached, *cfg, sm, usize::MAX)?;
+        let b1 = code_pass2(&mut st, &mut w, cached, usize::MAX)?;
         let b2 = match &w { Wire::Enc(e) => e.byte_len(), Wire::Dec(_) => 0 };
-        ((b0, b1.saturating_sub(b0), b2.saturating_sub(b1)), view)
+        st.stats.arith_bytes = b0;
+        st.stats.text_bytes = b1.saturating_sub(b0);
+        st.stats.raw_bytes = b2.saturating_sub(b1);
+        view
     };
-    let side = if cfg!(test) {
-        let v = pass1_view_value(&view);
-        (v, finalize(view, &st, cached)?)
-    } else { (Value::Null, Value::Null) };
+    // A repeat or prediction can expand one small slot into many copies. Enforce
+    // the decoder's expansion budgets before releasing the stream, in every build.
+    let before = if cfg!(test) { pass1_view_value(&view) } else { Value::Null };
+    let filled = resolve_slots(view, &st, cached)?;
+    let after = if cfg!(test) { reconstruct(filled, cached) } else { Value::Null };
     let stream = enc.finish();
     // The decoder accepts at most `card_text_budget(stream length)` bytes of literal text.
     if st.text_pool.iter().map(String::len).sum::<usize>() > card_text_budget(stream.len()) {
         return Err(Error::Format("card too large: literal text exceeds the card text budget".into()));
     }
-    Ok((stream, sizes, codec, side))
+    // Attribute the four termination bytes to the last section emitting bytes.
+    if st.stats.raw_bytes > 0 { st.stats.raw_bytes += 4; }
+    else if st.stats.text_bytes > 0 { st.stats.text_bytes += 4; }
+    else { st.stats.arith_bytes += 4; }
+    Ok((stream, st.stats, (before, after)))
 }
 
 /// Decoder: the same Pass 1 and Pass 2 over the stream, then `finalize`. Returns the Pass-1 view
 /// (as a value, for tests) and the decoded document.
-fn decode_stream(cached: &CachedManifest, stream: &[u8], cfg: AblationConfig, codec: u8) -> Result<(Value, Value)> {
-    let empty_tidx = TableIndex::default();
-    let tidx = if cfg.use_table { &cached.table_idx } else { &empty_tidx };
+fn decode_stream(cached: &CachedManifest, stream: &[u8]) -> Result<(Value, Value)> {
     let _aliases = crate::path::AliasScope::new(cached.aliases.clone());
     let mut dec = RangeDecoder::new(stream)?;
-    let empty_pidx = PredIndex::default();
-    let pidx = if cfg.use_view { &cached.pred_idx } else { &empty_pidx };
-    let mut st = State::new(&cached.resolved, tidx, pidx, cfg);
-    let sm = if codec == 1 { cached.resolved.text_model.as_deref() } else { None };
+    let mut st = State::new(cached);
     let view = {
         let mut w = Wire::Dec(&mut dec);
-        let view = code_pass1(&mut st, &mut w, cached, cfg, None)?;
-        code_pass2(&mut st, &mut w, cached, cfg, sm, card_text_budget(stream.len()))?;
+        let view = code_pass1(&mut st, &mut w, cached, None)?;
+        code_pass2(&mut st, &mut w, cached, card_text_budget(stream.len()))?;
         view
     };
     if dec.overran() { return Err(Error::Format("truncated card: the range-coded stream ended early".into())); }
     let v = if cfg!(test) { pass1_view_value(&view) } else { Value::Null };
-    Ok((v, finalize(view, &st, cached)?))
+    Ok((v, reconstruct(resolve_slots(view, &st, cached)?, cached)))
 }
 
 /// What Pass 1 leaves behind: the card's Pass-1 view. Strings coded as literal text and values
@@ -460,7 +323,7 @@ fn pass1_view_value(v: &Pass1View) -> Value {
 /// the decoder; every decision below is coded on the wire and every value is rebuilt from what
 /// was coded, so both sides end with the same `Pass1View`.
 #[cfg_attr(not(feature = "encode"), allow(unused_variables))]
-fn code_pass1(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest, _cfg: AblationConfig, input: Option<&Value>) -> Result<Pass1View> {
+fn code_pass1(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest, input: Option<&Value>) -> Result<Pass1View> {
     let env_in = input.and_then(Value::as_object).filter(|m| m.get("bundle").is_some_and(Value::is_object) && !m.contains_key("resourceType"));
     let is_env = w.bit(env_in.is_some(), 16000);
     let (mut shlink, mut env_extra) = (None, None);
@@ -483,10 +346,12 @@ fn code_pass1(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest,
     } else {
         input.cloned().unwrap_or(Value::Null)
     };
+    // Protect literal control sequences from all late substitutions, including deferred URLs.
+    if w.is_enc() { quote_controls(&mut inner, true); }
     let entry_extras = st.code_entry_extras(w, &mut inner)?;
     // The view's structural strip data (SPEC §3.6.10) when the card codes the view; there is no
     // profile number: the manifest names one view.
-    let strip = match cached.resolved.view.as_ref().filter(|_| st.view_active) {
+    let strip = match cached.resolved.view.as_ref() {
         Some(view) => {
             #[cfg(feature = "encode")]
             let strip_in = if w.is_enc() { Some(view_strip(&inner, view, &cached.resolved.tables)) } else { None };
@@ -506,8 +371,18 @@ fn code_pass1(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest,
 
 /// Pass 2: the literal-text pool (PPM, warmed with Pass-1 strings) and the raw-CBOR pool, coded
 /// in slot order. Returns the encoder's byte position after the text pool.
-fn code_pass2(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest, cfg: AblationConfig, sm: Option<&crate::text_ppm::StaticTextModel>, text_cap: usize) -> Result<usize> {
-    let mut ppm = if cfg.use_prior { cached.prior_ppm_with_prior.clone() } else { cached.prior_ppm_no_prior.clone() };
+fn code_pass2(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest, text_cap: usize) -> Result<usize> {
+    // The mutable byte model belongs to the card. Retaining two warmed copies
+    // for every installed manifest inflated the reader even on cards without text.
+    if st.text_pos == 0 && st.raw_pos == 0 {
+        return Ok(match w { #[cfg(feature = "encode")] Wire::Enc(e) => e.byte_len(), _ => 0 });
+    }
+    let mut ppm = TextPpm::new();
+    for p in &cached.resolved.schema.obj.url_prefixes {
+        ppm.warmup_lines(p.as_bytes(), 1);
+    }
+    let sm = cached.resolved.text_model.as_deref();
+    for c in &cached.resolved.prior.text_dict_chunks { ppm.warmup_lines(c.as_bytes(), 1); }
     if !st.pass1_warmup.is_empty() {
         ppm.warmup_lines(&st.pass1_warmup, 2);
     }
@@ -540,10 +415,8 @@ fn code_pass2(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest,
     Ok(b1)
 }
 
-/// After Pass 2: fill every slot from the pools, apply the coded entry order, rebuild the view
-/// profile, and re-wrap the envelope. The decoder's output; on the encoder the same function
-/// shows what the decoder will produce.
-fn finalize(view: Pass1View, st: &State<'_>, cached: &CachedManifest) -> Result<Value> {
+/// Both directions resolve slots exactly once using the same size accounting.
+fn resolve_slots(view: Pass1View, st: &State<'_>, cached: &CachedManifest) -> Result<Pass1View> {
     let pools = Pools::new(&st.text_pool, &st.raw_items, CARD_ITEM_BUDGET);
     let Pass1View { is_env, mut shlink, mut env_extra, mut entry_extras, mut strip, mut working } = view;
     subst_val(&mut working, &pools);
@@ -553,28 +426,39 @@ fn finalize(view: Pass1View, st: &State<'_>, cached: &CachedManifest) -> Result<
     if let Some(sp) = strip.as_mut() { subst_strip(sp, &pools); }
     if pools.overflow.get() { return Err(Error::Format("corrupt card: filled slots exceed the card item budget".into())); }
     if let Some(oe) = &st.order_elision {
-        apply_order_elision(&mut working, oe, &cached.resolved, st.view_active);
+        apply_order_elision(&mut working, oe, &cached.resolved);
     }
     // Prediction slots (SPEC §3.6.8): entry positions and role identities of the coded Bundle.
-    if !st.pidx.is_empty() { crate::predict::fill_bundle_slots(&mut working); }
-    if st.deferred_bases.iter().any(Option::is_some) {
-        // Deferred identities (SPEC §4.5 kind 4): `{base}{resourceType}/{id}` of the decoded
-        // resource in that entry; then every slot naming one (fullUrls, folded references).
+    if !st.pidx.is_empty() { crate::predict::fill_bundle_slots(&mut working, &pools)?; }
+    if st.deferred_ids.iter().any(Option::is_some) {
+        // Resolve entry identities before substituting them into fullUrls and references.
         let es = working.get("entry").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
-        let deferred: Vec<String> = st.deferred_bases.iter().enumerate().map(|(i, b)| {
-            let Some(b) = b else { return String::new(); };
-            let base = subst_slots_str(b, &pools).unwrap_or_else(|| b.clone());
+        let deferred: Vec<String> = st.deferred_ids.iter().enumerate().map(|(i, b)| {
             let res = es.get(i).and_then(|e| e.get("resource"));
             let field = |k: &str| res.and_then(|r| r.get(k)).and_then(Value::as_str).unwrap_or("").to_owned();
-            format!("{base}{}/{}", field("resourceType"), field("id"))
+            match b {
+                None => String::new(),
+                Some(DeferredIdentity::TypeId { base }) => {
+                    let base = subst_slots_str(base, &pools).unwrap_or_else(|| base.clone());
+                    format!("{base}{}/{}", field("resourceType"), field("id"))
+                }
+                Some(DeferredIdentity::Uuid) => format!("urn:uuid:{}", field("id")),
+            }
         }).collect();
+        if pools.overflow.get() { return Err(Error::Format("corrupt card: deferred bases exceed the card item budget".into())); }
         let dpools = Pools::new(&[], &[], CARD_ITEM_BUDGET).with_deferred(&deferred);
         subst_val(&mut working, &dpools);
         for m in entry_extras.iter_mut().flatten() { subst_map(m, &dpools); }
         if let Some(sp) = strip.as_mut() { subst_strip(sp, &dpools); }
         if dpools.overflow.get() { return Err(Error::Format("corrupt card: filled slots exceed the card item budget".into())); }
     }
-    let mut inner = if let Some(mut s) = strip.take() {
+    Ok(Pass1View { is_env, shlink, env_extra, entry_extras, strip, working })
+}
+
+/// Rebuild the structural view and envelope only when the final document is needed.
+fn reconstruct(view: Pass1View, cached: &CachedManifest) -> Value {
+    let Pass1View { is_env, shlink, env_extra, entry_extras, strip, working } = view;
+    let mut inner = if let Some(mut s) = strip {
         s.stripped_doc = working;
         match cached.resolved.view.as_ref() { Some(v) => view_reconstruct(&s, v, &cached.resolved.tables), None => s.stripped_doc }
     } else { working };
@@ -583,25 +467,26 @@ fn finalize(view: Pass1View, st: &State<'_>, cached: &CachedManifest) -> Result<
             if let Some(em) = e.as_object_mut() { em.extend(m); }
         }
     }
+    quote_controls(&mut inner, false);
     if is_env {
         let mut om = env_extra.unwrap_or_default();
         om.insert("bundle".into(), inner);
         if let Some(sh) = shlink { om.insert("shlink".into(), sh); }
-        Ok(Value::Object(om))
-    } else { Ok(inner) }
+        Value::Object(om)
+    } else { inner }
 }
 
 /// Canonical Order, applied after the pools are filled (SPEC §4.5): the resources were coded
 /// cohort by cohort; sort them by `mode` (the predicted order), apply the coded permutation, and
 /// put resource `i` into entry `i` (whose fullUrl and other members were coded in entry order).
-fn apply_order_elision(working: &mut Value, oe: &OrderElision, resolved: &ResolvedManifest, view_active: bool) {
+fn apply_order_elision(working: &mut Value, oe: &OrderElision, resolved: &ResolvedManifest) {
     let Some(entries) = working.get_mut("entry").and_then(Value::as_array_mut) else { return; };
     let n = entries.len();
     if n != oe.keys.len() { return; }
     let mut res: Vec<Value> = entries.iter_mut().map(|e| e.as_object_mut().and_then(|m| m.remove("resource")).unwrap_or(Value::Null)).collect();
     let pred = {
         let items: Vec<(usize, usize, &Value)> = oe.keys.iter().zip(&res).map(|(&(g, s), r)| (g, s, r)).collect();
-        order_mode_index(resolved, view_active, &items, oe.mode)
+        order_mode_index(resolved, &items, oe.mode)
     };
     for (i, e) in entries.iter_mut().enumerate() {
         let p = oe.perm.as_ref().map_or(i, |pm| pm.get(i).copied().unwrap_or(i));
@@ -624,6 +509,13 @@ pub(crate) struct OrderElision {
     perm: Option<Vec<usize>>,
 }
 
+/// A fullUrl reconstructed after the entry's own resource has been decoded.
+#[derive(Clone)]
+enum DeferredIdentity {
+    TypeId { base: String },
+    Uuid,
+}
+
 /// The coder state both directions hold. Every model, cache and predictor in here is updated only
 /// from values in the Pass-1 view (what has been coded so far) and from the pieces; the encoder's
 /// input is consulted only to choose which symbol to send. `text_pool` / `raw_items` are the
@@ -639,18 +531,17 @@ pub(crate) struct State<'a> {
     pub(crate) pred_ctx: Option<(String, String)>,
     /// The context of the column being coded, until its choice types are known.
     pub(crate) pred_parent: Option<(String, String)>,
-    /// Adaptive prediction models per (member context, outcome of the row's previous prediction).
-    pub(crate) pred_models: BTreeMap<(usize, u8), AdaptiveModel>,
+    /// Member context, resolved candidate count, previous row's symbol.
+    pub(crate) pred_models: BTreeMap<(usize, usize, usize), crate::predict::PredictionModel>,
+    #[cfg(feature = "encode")]
+    pub(crate) stats: CardBreakdown,
     /// Column-group depth of the card Bundle's entry resources while they are coded.
     pub(crate) entry_rows_depth: Option<usize>,
     /// Resource types of the card Bundle's entries (coded before any resource).
     pub(crate) entry_types: BTreeSet<String>,
-    /// Encoder only: per resource type, the input identity of the first entry of that type.
-    pub(crate) enc_role_ids: BTreeMap<String, String>,
-    pub(crate) cfg: AblationConfig,
-    /// The card codes the Pack's view (card flag `has_view` and a view piece): its structural strip
-    /// data, and its `entrySort` for Canonical Order modes 2–4.
-    pub(crate) view_active: bool,
+    /// Entry metadata stays outside the JSON object, even for unrecognized member names.
+    pub(crate) entry_indices: Vec<usize>,
+    pub(crate) enc_ids: crate::predict::EntryIds,
     pub(crate) pres_kt: HierKt,
     pub(crate) im: IntModel,
     pub(crate) bools: BTreeMap<u64, [BitModel; 4]>,
@@ -689,9 +580,8 @@ pub(crate) struct State<'a> {
     /// Per entry: the `Type/id` tail of an absolute `http(s)` fullUrl (a tail slot when the
     /// fullUrl view holds a text slot).
     pub(crate) bundle_tails: Vec<Option<String>>,
-    /// Per entry: the base of a fullUrl coded as `{base}{resourceType}/{id}` (SPEC §4.5 kind 4),
-    /// as a Pass-1 string; the view holds the entry's deferred identity slot instead of the URL.
-    pub(crate) deferred_bases: Vec<Option<String>>,
+    /// The view holds a slot for each deferred fullUrl (SPEC §4.5 kinds 4 and 5).
+    deferred_ids: Vec<Option<DeferredIdentity>>,
     /// Encoder only: the input fullUrl each deferred identity slot stands for.
     pub(crate) deferred_actual: Vec<String>,
     pub(crate) last_ref: Option<usize>,
@@ -740,22 +630,24 @@ pub(crate) struct State<'a> {
     pub(crate) table_resid_mtf: AdaptiveModel,
     /// Items a card may still allocate from decoded counts (`count`); exhausting it marks the card corrupt.
     pub(crate) budget: usize,
+    copy_bytes_left: usize,
     pub(crate) corrupt: bool,
     pub(crate) depth: usize,
 }
 
 impl<'a> State<'a> {
-    fn new(resolved: &'a ResolvedManifest, tidx: &'a TableIndex, pidx: &'a PredIndex, cfg: AblationConfig) -> Self {
+    fn new(cached: &'a CachedManifest) -> Self {
+        let CachedManifest { resolved, table_idx: tidx, pred_idx: pidx, .. } = cached;
         let mut pres_kt = HierKt::new(Some(BitModel::from_p0(54000, 32)));
-        if cfg.use_prior {
-            for (k, &p0) in &resolved.prior.presence_p0 {
-                pres_kt.seed_local(ctx_hash(k), BitModel::from_p0(p0, 32));
-            }
+        for (k, &p0) in &resolved.prior.presence_p0 {
+            pres_kt.seed_local(ctx_hash(k), BitModel::from_p0(p0, 32));
         }
         Self {
             resolved, tidx, pidx, pred_ctx: None, pred_parent: None, pred_models: BTreeMap::new(), entry_rows_depth: None,
-            entry_types: BTreeSet::new(), enc_role_ids: BTreeMap::new(),
-            cfg, view_active: cfg.use_view && resolved.view.is_some(), pres_kt, im: IntModel::new(),
+            #[cfg(feature = "encode")]
+            stats: CardBreakdown::default(),
+            entry_types: BTreeSet::new(), entry_indices: Vec::new(), enc_ids: BTreeMap::new(),
+            pres_kt, im: IntModel::new(),
             bools: BTreeMap::new(), enums: BTreeMap::new(),
             choice_models: BTreeMap::new(), key_mask_mtf: BTreeMap::new(),
             disp_m: AdaptiveModel::from_weights(&[200, 300, 20, 20, 10, 30, 10, 5, 25, 6], 8),
@@ -776,7 +668,7 @@ impl<'a> State<'a> {
             cc_text_mode_m: AdaptiveModel::from_weights(&[200, 220, 16, 12, 8, 4], 8),
             pass1_warmup: Vec::with_capacity(512),
             raw_items: Vec::new(), raw_pos: 0, bundle_refs: Vec::new(), bundle_tails: Vec::new(),
-            deferred_bases: Vec::new(), deferred_actual: Vec::new(),
+            deferred_ids: Vec::new(), deferred_actual: Vec::new(),
             ref_form_m: BitModel::from_p0(32768, 32), perm_id_m: BitModel::from_p0(40000, 32), date_sorted_m: BitModel::from_p0(62000, 32), uuid_v4_m: BitModel::from_p0(16000, 32),
             last_ref: None, cal: CalSharedState::new(), mcol_hist: Vec::new(),
             sampled_hist: Vec::new(), row_keys: None, cur_key: None,
@@ -795,7 +687,7 @@ impl<'a> State<'a> {
             patch_name_m: BTreeMap::new(),
             table_resid_seen: Vec::new(), table_resid_hit: BitModel::from_p0(32768, 32),
             table_resid_mtf: AdaptiveModel::from_weights(&[40, 24, 16, 12, 12, 8, 6, 4, 2], 4),
-            budget: CARD_ITEM_BUDGET, corrupt: false, depth: 0,
+            budget: CARD_ITEM_BUDGET, copy_bytes_left: CARD_COPY_BYTES, corrupt: false, depth: 0,
         }
     }
 
@@ -815,8 +707,13 @@ impl<'a> State<'a> {
     /// not let a small card expand without bound.
     pub(crate) fn charge_copy(&mut self, v: &Value, copies: usize) -> bool {
         if copies > 0 {
-            let n = value_weight(v).saturating_mul(copies);
-            self.count(n as u64);
+            let mut bytes = 0;
+            let nodes = copy_nodes(v, &mut bytes);
+            self.count(nodes.saturating_mul(copies) as u64);
+            match self.copy_bytes_left.checked_sub(bytes.saturating_mul(copies)) {
+                Some(left) => self.copy_bytes_left = left,
+                None => self.corrupt = true,
+            }
         }
         !self.corrupt
     }
@@ -850,15 +747,10 @@ impl<'a> State<'a> {
         out
     }
 
-    /// A literal string. Cheap paths first (urn:uuid bytes, a repeat of an earlier literal, an
-    /// earlier vocabulary display); otherwise the string goes to the Pass-2 text pool and the view
+    /// A literal string. Cheap paths first (a repeat of an earlier literal, an
+    /// earlier vocabulary display, UUID bytes); otherwise the string goes to the Pass-2 text pool and the view
     /// holds its slot.
     pub(crate) fn code_text(&mut self, w: &mut Wire<'_, '_>, s: &mut String) {
-        let uuid16 = if w.is_enc() { parse_urn_uuid16(s) } else { None };
-        if w.bit(uuid16.is_some(), 64000) {
-            *s = format_urn_uuid16(&self.code_uuid16(w, uuid16.unwrap_or([0u8; 16])));
-            return;
-        }
         if !self.seen_texts.is_empty() {
             let rpos = if w.is_enc() { self.seen_texts.iter().position(|x| self.view_eq(x, s)) } else { None };
             if w.bm(&mut self.text_repeat_hit, rpos.is_some()) {
@@ -879,14 +771,21 @@ impl<'a> State<'a> {
                 return;
             }
         }
-        if w.is_enc() { self.text_pool.push(std::mem::take(s)); }
-        *s = text_slot(self.text_pos);
-        self.text_pos += 1;
+        let urn = s.strip_prefix("urn:uuid:");
+        let uuid = if w.is_enc() { parse_uuid16(urn.unwrap_or(s)) } else { None };
+        if w.bit(uuid.is_some(), 64000) {
+            let prefixed = w.bit(urn.is_some(), 32768);
+            *s = format_uuid16(&self.code_uuid16(w, uuid.unwrap_or_default()), prefixed);
+        } else {
+            if w.is_enc() { self.text_pool.push(std::mem::take(s)); }
+            *s = text_slot(self.text_pos);
+            self.text_pos += 1;
+        }
         if self.seen_texts.len() >= 256 { self.seen_texts.pop(); }
         self.seen_texts.insert(0, s.clone());
     }
 
-    /// The 16 bytes of a `urn:uuid:` (SPEC §4.2 `code_text`): one adaptive bit "RFC 9562 version 4
+    /// The 16 bytes of a UUID (SPEC §4.2 `code_text`): one adaptive bit "RFC 9562 version 4
     /// layout" (version nibble `4`, variant bits `10`), then the bytes uniformly, without the fixed
     /// bits when the layout bit is set — 122 bits for a random UUID.
     fn code_uuid16(&mut self, w: &mut Wire<'_, '_>, mut bytes: [u8; 16]) -> [u8; 16] {
@@ -917,14 +816,11 @@ impl<'a> State<'a> {
     }
 
     pub(crate) fn enum_m(&mut self, path: &str, codes: &[String]) -> &mut AdaptiveModel {
-        let (use_p, prior) = (self.cfg.use_prior, &self.resolved.prior);
         self.enums.entry(ctx_hash(path)).or_insert_with(|| {
-            if use_p {
-                if let Some(wm) = prior.enum_weights.get(path) {
-                    let mut ws: Vec<u16> = codes.iter().map(|c| wm.get(c).copied().unwrap_or(1).max(1)).collect();
-                    ws.push(1);
-                    return AdaptiveModel::from_weights(&ws, 8);
-                }
+            if let Some(wm) = self.resolved.prior.enum_weights.get(path) {
+                let mut ws: Vec<u16> = codes.iter().map(|c| wm.get(c).copied().unwrap_or(1).max(1)).collect();
+                ws.push(1);
+                return AdaptiveModel::from_weights(&ws, 8);
             }
             AdaptiveModel::uniform(codes.len() + 1, 8)
         })
@@ -937,24 +833,10 @@ impl<'a> State<'a> {
     }
 
     pub(crate) fn bool_m(&mut self, path: &str) -> &mut [BitModel; 4] {
-        let (use_p, prior) = (self.cfg.use_prior, &self.resolved.prior);
-        self.bools.entry(ctx_hash(path)).or_insert_with(|| {
-            let mut m = [BitModel::default(); 4];
-            if use_p {
-                if let Some(mk) = prior.markov_2level.get(path) {
-                    for (s, &[c0, c1]) in mk {
-                        if s.len() == 2 {
-                            m[(usize::from(s.as_bytes()[0] == b'1') << 1) | usize::from(s.as_bytes()[1] == b'1')] = BitModel::from_counts(c0, c1);
-                        }
-                    }
-                }
-            }
-            m
-        })
+        self.bools.entry(ctx_hash(path)).or_default()
     }
 
     fn find_np(&self, name: &str, len: usize) -> Option<NeighborPredictor> {
-        if !self.cfg.use_prior { return None; }
         self.resolved.prior.neighbor_predictors.iter()
             .find(|p| p.matrix_name.as_deref() == Some(name) && (p.length == 0 || p.length == len))
             .or_else(|| self.resolved.prior.neighbor_predictors.iter().find(|p| p.matrix_name.is_none() && p.length == len))
@@ -1551,14 +1433,8 @@ impl<'a> State<'a> {
             if u.as_bytes().contains(&0x1F) { Some(format!("\x1F\x05{u}\x1F\x06")) } else { extract_http_tail(u) }
         }).collect();
 
-        // Encoder only: the identity of the first entry of each resource type, as `finalize` will
-        // compute it (role predictions, SPEC §3.6.8).
-        if w.is_enc() && self.enc_role_ids.is_empty() {
-            for (i, e) in entries.iter().enumerate() {
-                let Some(rt) = e.get("resource").and_then(|r| r.get("resourceType")).and_then(Value::as_str) else { continue; };
-                let id = e.get("fullUrl").and_then(Value::as_str).map_or_else(|| format!("resource:{i}"), ToOwned::to_owned);
-                self.enc_role_ids.entry(rt.to_owned()).or_insert(id);
-            }
+        if w.is_enc() && !self.pidx.is_empty() {
+            self.enc_ids = crate::predict::entry_ids(&entries);
         }
 
         // 2. Resources. When every entry holds a resource of a known type, the resources are coded
@@ -1568,7 +1444,7 @@ impl<'a> State<'a> {
         let plan = if w.is_enc() && entries.iter().all(|e| {
             e.get("resource").and_then(|r| r.get("resourceType")).and_then(Value::as_str)
                 .is_some_and(|rt| self.resolved.schema.resource_idx.contains_key(rt))
-        }) { self.choose_entry_plan(&entries, n)? } else { None };
+        }) { Some(self.plan_canonical(&entries)) } else { None };
         #[cfg(not(feature = "encode"))]
         let plan: Option<EntryPlan> = None;
         let resources = self.code_resources(w, &entries, n, plan)?;
@@ -1592,31 +1468,6 @@ impl<'a> State<'a> {
         }
     }
 
-    /// Encoder: how to code the resources of a Bundle whose resources are all of known types —
-    /// per-entry types, or Canonical Order with the cohorts in entry order or date-sorted —
-    /// chosen by dry runs of the resource section (Pass-1 bytes plus 4 bits per literal byte).
-    #[cfg(feature = "encode")]
-    fn choose_entry_plan(&self, entries: &[Value], n: usize) -> Result<Option<EntryPlan>> {
-        let canon = self.plan_canonical(entries, false);
-        // The entries are in a predicted order: Canonical Order costs the cohort counts and one
-        // bit, never more than per-entry types; no dry run needed.
-        if canon.perm.iter().enumerate().all(|(i, &p)| i == p) { return Ok(Some(canon)); }
-        let mut cands: Vec<Option<EntryPlan>> = vec![None, Some(canon)];
-        let sorted = self.plan_canonical(entries, true);
-        if sorted.groups != cands[1].as_ref().map_or(Vec::new(), |p| p.groups.clone()) { cands.push(Some(sorted)); }
-        let mut best: Option<(usize, Option<EntryPlan>)> = None;
-        for c in cands {
-            let mut st = self.clone();
-            let mut e = RangeEncoder::new();
-            let t0: usize = st.text_pool.iter().map(String::len).sum();
-            st.code_resources(&mut Wire::Enc(&mut e), entries, n, c.clone())?;
-            let t1: usize = st.text_pool.iter().map(String::len).sum();
-            let cost = e.byte_len() * 8 + (t1 - t0) * 4;
-            if best.as_ref().map_or(true, |b| cost < b.0) { best = Some((cost, c)); }
-        }
-        Ok(best.and_then(|b| b.1))
-    }
-
     /// The fullUrl column. `url_mode`: 0 = no entry has one, 1 = entry `i` has `resource:{i}`,
     /// 2 = per entry one symbol: absent, `resource:{i}`, `resource:{k}` (k − i coded), or any other
     /// string (`code_uri`). A non-string fullUrl is an entry extra.
@@ -1633,13 +1484,13 @@ impl<'a> State<'a> {
         let mut out: Vec<Option<String>> = vec![None; n];
         // Deferred identities belong to the card's own Bundle (the first coded), not to a Bundle
         // nested in a resource.
-        let top = self.deferred_bases.is_empty();
-        if top { self.deferred_bases = vec![None; n]; self.deferred_actual = vec![String::new(); n]; }
+        let top = self.deferred_ids.is_empty();
+        if top { self.deferred_ids = vec![None; n]; self.deferred_actual = vec![String::new(); n]; }
         match w.uniform(mode_in, 3) {
             0 => {}
             1 => for (i, slot) in out.iter_mut().enumerate() { *slot = Some(format!("resource:{i}")); },
             _ => {
-                let mut kind_m = [AdaptiveModel::from_weights(&[8, 8, 2, 8, 8], 16), AdaptiveModel::from_weights(&[8, 8, 2, 8, 8], 16)];
+                let mut kind_m = [AdaptiveModel::from_weights(&[8, 8, 2, 8, 8, 1], 16), AdaptiveModel::from_weights(&[8, 8, 2, 8, 8, 1], 16)];
                 let mut prev = 0usize;
                 // The last `resource:{k}` number, so `k` is coded as a gap from it.
                 let mut last_k = -1i64;
@@ -1653,7 +1504,15 @@ impl<'a> State<'a> {
                     });
                     let k_in = match u_in.as_deref() {
                         None => 0,
-                        Some(u) => match res_idx(u) { Some(k) if k == i as i64 => 1, Some(_) => 2, None => if base_in.is_some() { 4 } else { 3 } },
+                        Some(u) => match res_idx(u) {
+                            Some(k) if k == i as i64 => 1,
+                            Some(_) => 2,
+                            None if base_in.is_some() => 4,
+                            None if top && u.strip_prefix("urn:uuid:").is_some_and(|id|
+                                entries[i]["resource"]["id"].as_str() == Some(id) && parse_uuid16(id).is_some()
+                            ) => 5,
+                            None => 3,
+                        },
                     };
                     let kind = w.sym(&mut kind_m[prev], k_in);
                     prev = usize::from(kind >= 3);
@@ -1671,10 +1530,15 @@ impl<'a> State<'a> {
                             Some(s)
                         }
                         _ => {
-                            let mut b = base_in.unwrap_or_default();
-                            self.code_uri(w, &mut b);
+                            let identity = if kind == 4 {
+                                let mut base = base_in.unwrap_or_default();
+                                self.code_uri(w, &mut base);
+                                DeferredIdentity::TypeId { base }
+                            } else {
+                                DeferredIdentity::Uuid
+                            };
                             if top {
-                                self.deferred_bases[i] = Some(b);
+                                self.deferred_ids[i] = Some(identity);
                                 if let Some(u) = u_in { self.deferred_actual[i] = u; }
                             }
                             Some(deferred_slot(i))
@@ -1711,8 +1575,9 @@ impl<'a> State<'a> {
             let idxs = &groups[&rt_name];
             let tidx = self.resolved.schema.type_by_name[&rt_name];
             let mut objs: Vec<Map<String, Value>> = idxs.iter()
-                .map(|&i| resources_in.get(i).cloned().flatten().and_then(|v| match v { Value::Object(m) => Some(m), _ => None }).map(|mut m| { if w.is_enc() { m.insert(crate::predict::ENTRY_MARK.into(), Value::from(i)); } m }).unwrap_or_default())
+                .map(|&i| resources_in.get(i).cloned().flatten().and_then(|v| match v { Value::Object(m) => Some(m), _ => None }).unwrap_or_default())
                 .collect();
+            if w.is_enc() { self.entry_indices.clone_from(idxs); }
             self.entry_rows_depth = Some(self.depth + 1);
             let r = self.code_cohort(w, &rt_name, tidx, &mut objs, None, None);
             self.entry_rows_depth = None;
@@ -1754,11 +1619,10 @@ impl<'a> State<'a> {
         for (gi, (rt_name, cnt)) in specs.into_iter().enumerate() {
             let tidx = self.resolved.schema.type_by_name[&rt_name];
             let mut objs: Vec<Map<String, Value>> = match groups_in.get(gi) {
-                Some((_, idxs, _)) if w.is_enc() => idxs.iter().map(|&i| {
-                    let mut m = entries[i]["resource"].as_object().cloned().unwrap_or_default();
-                    m.insert(crate::predict::ENTRY_MARK.into(), Value::from(i));
-                    m
-                }).collect(),
+                Some((_, idxs, _)) if w.is_enc() => {
+                    self.entry_indices.clone_from(idxs);
+                    idxs.iter().map(|&i| entries[i]["resource"].as_object().cloned().unwrap_or_default()).collect()
+                }
                 _ => vec![Map::new(); cnt],
             };
             let mut sub_ids: Vec<usize> = Vec::new();
@@ -1787,7 +1651,7 @@ impl<'a> State<'a> {
     /// same-day precedence order with conditioning cohorts (`cond_on_cohort` targets) first; within
     /// a type, the entries in input order, or sorted by date when their dates are out of order.
     #[cfg(feature = "encode")]
-    fn plan_entry_order(&self, entries: &[Value], sort_dates: bool) -> EntryPlan {
+    fn plan_entry_order(&self, entries: &[Value]) -> EntryPlan {
         let schema = &self.resolved.schema;
         let mut order: Vec<String> = Vec::new();
         let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
@@ -1806,13 +1670,13 @@ impl<'a> State<'a> {
             // (stable), so date columns stay regular and the permutation carries the order.
             let dkey = |i: usize| extract_generic_date(schema, &entries[i]["resource"]).map(date_sort_key);
             let dates: Vec<Option<(i64, String)>> = idxs.iter().map(|&i| dkey(i)).collect();
-            if sort_dates && dates.iter().all(Option::is_some) && dates.windows(2).any(|d| d[1] < d[0]) {
+            if dates.iter().all(Option::is_some) && dates.windows(2).any(|d| d[1] < d[0]) {
                 idxs.sort_by_key(|&i| dkey(i));
             }
             let objs: Vec<Map<String, Value>> = idxs.iter().map(|&i| entries[i]["resource"].as_object().cloned().unwrap_or_default()).collect();
             let ko = if should_subgroup(schema, &self.resolved.vocab, tidx, &objs) {
                 let mut ko = compute_topo_korder(schema, &self.resolved.vocab, &objs, &idxs, entries);
-                if self.cfg.use_prior { ko.sort_by_key(|k| !cond_targets.contains(&k.as_str())); }
+                ko.sort_by_key(|k| !cond_targets.contains(&k.as_str()));
                 Some(ko)
             } else { None };
             out.push((rt, idxs, ko));
@@ -1822,8 +1686,8 @@ impl<'a> State<'a> {
 
     /// Encoder: a Canonical Order plan: arrangement, the cheapest sort mode and its permutation.
     #[cfg(feature = "encode")]
-    fn plan_canonical(&self, entries: &[Value], sort_dates: bool) -> EntryPlan {
-        let mut plan = self.plan_entry_order(entries, sort_dates);
+    fn plan_canonical(&self, entries: &[Value]) -> EntryPlan {
+        let mut plan = self.plan_entry_order(entries);
         // The coded order: per type, sub-cohort major (stable), as `code_cohort` returns it.
         let mut coded_from: Vec<usize> = Vec::with_capacity(entries.len());
         let mut coded: Vec<(usize, usize, Value)> = Vec::with_capacity(entries.len());
@@ -1836,7 +1700,7 @@ impl<'a> State<'a> {
             order.sort_by_key(|x| x.0);
             for (sg, i) in order { coded_from.push(i); coded.push((gi, sg, entries[i]["resource"].clone())); }
         }
-        let (mode, perm) = best_order_mode(self.resolved, self.view_active, &coded, &coded_from);
+        let (mode, perm) = best_order_mode(self.resolved, &coded, &coded_from);
         plan.mode = mode;
         plan.perm = perm;
         plan
@@ -1864,7 +1728,7 @@ impl<'a> State<'a> {
                 for (j, &i) in order.iter().enumerate() { perm_in[i] = j; }
                 ps = order.iter().map(|&i| ps[i].clone()).collect();
                 let max_s = cg.map_or(3650, |c| c.max_span_days as i32);
-                let can_grid = self.cfg.use_prior && cg.is_some_and(|c| c.enabled)
+                let can_grid = cg.is_some_and(|c| c.enabled)
                     && ps.windows(2).all(|x| x[1].day_ord >= x[0].day_ord)
                     && (ps.last().unwrap().day_ord - ps[0].day_ord) <= max_s;
                 // Epoch packing has no room for a leap second (`:60`); the grid codes it.
@@ -1967,7 +1831,7 @@ impl<'a> State<'a> {
                 (k.as_deref(), v)
             }).collect();
         let sibs: Vec<&[i64]> = scaled_sibs.iter().map(|x| x.1.as_slice()).collect();
-        let specs = if self.cfg.use_prior { resolve_series_keys(&self.resolved.prior.series_predictors, &scaled_sibs.iter().map(|x| x.0).collect::<Vec<_>>()) } else { Vec::new() };
+        let specs = resolve_series_keys(&self.resolved.prior.series_predictors, &scaled_sibs.iter().map(|x| x.0).collect::<Vec<_>>());
         code_int_series(w, &mut self.im, &mut svec, num_len, &specs, &sibs);
         *s = format_sampled_data(n, fmt_mode, max_sc, &specials, &svec);
         if self.sampled_hist.len() < 32 { self.sampled_hist.push((max_sc, self.cur_key.clone(), svec)); }
@@ -2011,7 +1875,7 @@ impl<'a> State<'a> {
         max_sc = w.uniform(max_sc as u32, 5) as u8;
         let np = vals.len();
         let sibs: Vec<&[i64]> = self.mcol_hist.iter().map(|x| x.1.as_slice()).collect();
-        let specs = if self.cfg.use_prior { resolve_series_keys(&self.resolved.prior.series_predictors, &self.mcol_hist.iter().map(|x| x.0.as_deref()).collect::<Vec<_>>()) } else { Vec::new() };
+        let specs = resolve_series_keys(&self.resolved.prior.series_predictors, &self.mcol_hist.iter().map(|x| x.0.as_deref()).collect::<Vec<_>>());
         code_int_series(w, &mut self.im, &mut svec, np, &specs, &sibs);
         // Each value's scale: 0 = all the same (coded once), 1 = shortest form, 2 = shortest form
         // with at least one fraction digit, 3 = coded per value.
@@ -2081,7 +1945,7 @@ impl<'a> State<'a> {
 
         let (mut seg_i, mut ord) = hit.as_ref().map_or((0, 0), |x| (x.1, x.2));
         let code_s = hit.as_ref().map(|x| x.3.as_str()).unwrap_or("");
-        let mut coded_hot = false;
+        let mut repeated = false;
 
         let rcodes = self.recent_codes.entry(sidx).or_default();
         if !rcodes.is_empty() {
@@ -2091,30 +1955,21 @@ impl<'a> State<'a> {
                 let pair = rcodes.remove(p);
                 rcodes.insert(0, pair);
                 (seg_i, ord) = pair;
-                coded_hot = true;
+                repeated = true;
             }
         }
-        if !coded_hot && self.cfg.use_vocab_zipf && !csys.hot_tier0.is_empty() {
-            let t0 = csys.hot_tier0_lookup.get(code_s).copied();
-            if w.bit(t0.is_some(), 16000) {
-                let ws: Vec<u16> = csys.hot_tier0.iter().map(|x| x.2).collect();
-                let mut am = AdaptiveModel::from_weights(&ws, 0);
-                let idx = w.sym(&mut am, t0.unwrap_or(0));
-                (seg_i, ord, _) = csys.hot_tier0[idx];
-                coded_hot = true;
+        if !repeated {
+            let preferred = csys.weighted_lookup.get(code_s).copied();
+            if !csys.weighted.is_empty() && csys.weighted.len() <= 32768
+                && w.bit(preferred.is_some(), 16000)
+            {
+                let weights: Vec<_> = csys.weighted.iter().map(|x| x.2).collect();
+                let idx = w.sym(&mut AdaptiveModel::from_weights(&weights, 0), preferred.unwrap_or(0));
+                (seg_i, ord, _) = csys.weighted[idx];
+            } else {
+                seg_i = w.uniform(seg_i as u32, csys.segments.len() as u32) as u16;
+                ord = w.uniform(ord, csys.segments.get(seg_i as usize).map_or(0, |s| s.concepts.len()) as u32);
             }
-        }
-        if !coded_hot && self.cfg.use_vocab_zipf && !csys.hot_tier1.is_empty() {
-            let t1 = csys.hot_tier1_lookup.get(code_s).copied();
-            if w.bit(t1.is_some(), 32768) {
-                let idx = w.uniform(t1.unwrap_or(0) as u32, csys.hot_tier1.len() as u32) as usize;
-                (seg_i, ord) = csys.hot_tier1[idx];
-                coded_hot = true;
-            }
-        }
-        if !coded_hot {
-            seg_i = w.uniform(seg_i as u32, csys.segments.len() as u32) as u16;
-            ord = w.uniform(ord, csys.segments.get(seg_i as usize).map_or(0, |s| s.concepts.len()) as u32);
         }
         let rcodes = self.recent_codes.entry(sidx).or_default();
         if rcodes.first() != Some(&(seg_i, ord)) {
@@ -2286,7 +2141,7 @@ impl<'a> State<'a> {
                     .unwrap_or((None, None)),
             }
         } else { (None, None) };
-        let uuid16 = if w.is_enc() && exact.is_none() { parse_urn_uuid16(s) } else { None };
+        let uuid16 = if w.is_enc() && exact.is_none() { s.strip_prefix("urn:uuid:").and_then(parse_uuid16) } else { None };
         let dyn_pos = if w.is_enc() && exact.is_none() && uuid16.is_none() {
             self.seen_dyn_uris.iter().position(|x| self.view_eq(x, s))
         } else { None };
@@ -2330,7 +2185,7 @@ impl<'a> State<'a> {
                 *s = match alias { Some((si, k)) => self.resolved.vocab.systems[si].aliases[k].clone(), None => u };
             }
             1 => {
-                *s = format_urn_uuid16(&self.code_uuid16(w, uuid16.unwrap_or([0u8; 16])));
+                *s = format_uuid16(&self.code_uuid16(w, uuid16.unwrap_or_default()), true);
             }
             2 if self.seen_dyn_uris.is_empty() => { self.corrupt = true; s.clear(); }
             3 if self.recent_uri_prefixes.is_empty() => { self.corrupt = true; s.clear(); }
@@ -2528,13 +2383,13 @@ fn utc_seconds(p: &ParsedIsoDate) -> i64 {
 /// and that permutation. `coded` are the resources in coded order and `coded_from[j]` the entry
 /// index of coded item `j`.
 #[cfg(feature = "encode")]
-fn best_order_mode(resolved: &ResolvedManifest, view_active: bool, coded: &[(usize, usize, Value)], coded_from: &[usize]) -> (u8, Vec<usize>) {
-    let has_es = entry_sort_of(resolved, view_active).is_some();
+fn best_order_mode(resolved: &ResolvedManifest, coded: &[(usize, usize, Value)], coded_from: &[usize]) -> (u8, Vec<usize>) {
+    let has_es = entry_sort_of(resolved).is_some();
     let items: Vec<(usize, usize, &Value)> = coded.iter().map(|(g, s, r)| (*g, *s, r)).collect();
     let mut best: Option<(f64, u8, Vec<usize>)> = None;
     for mode in [1u8, 2, 3, 4, 5, 6] {
         if matches!(mode, 2..=4) && !has_es { continue; }
-        let pred = order_mode_index(resolved, view_active, &items, mode);
+        let pred = order_mode_index(resolved, &items, mode);
         // perm[i] = position in the predicted order of the item that entry `i` holds.
         let mut perm = vec![0usize; pred.len()];
         for (p, &j) in pred.iter().enumerate() {
@@ -2548,18 +2403,18 @@ fn best_order_mode(resolved: &ResolvedManifest, view_active: bool, coded: &[(usi
 }
 
 /// The view's `entrySort` when the card codes the view.
-fn entry_sort_of(resolved: &ResolvedManifest, view_active: bool) -> Option<&crate::view::EntrySortDef> {
-    if view_active { resolved.view.as_ref().and_then(|v| v.entry_sort.as_ref()) } else { None }
+fn entry_sort_of(resolved: &ResolvedManifest) -> Option<&crate::view::EntrySortDef> {
+    resolved.view.as_ref().and_then(|v| v.entry_sort.as_ref())
 }
 
 /// The predicted entry order of Canonical Order mode `mode` (1..=6, SPEC §4.5): the indices of
 /// `(group, sub-cohort, resource)` items in coded order, stably sorted by the mode's key. Run by the
 /// encoder on its input and by `finalize` on the filled resources.
-fn order_mode_index(resolved: &ResolvedManifest, view_active: bool, items: &[(usize, usize, &Value)], mode: u8) -> Vec<usize> {
+fn order_mode_index(resolved: &ResolvedManifest, items: &[(usize, usize, &Value)], mode: u8) -> Vec<usize> {
     let mut idx: Vec<usize> = (0..items.len()).collect();
     match mode {
         2..=4 => {
-            let Some(es) = entry_sort_of(resolved, view_active) else { return idx; };
+            let Some(es) = entry_sort_of(resolved) else { return idx; };
             let rank_tbl = es.rank_table.as_deref().and_then(|k| resolved.tables.get(k));
             idx.sort_by_cached_key(|&i| {
                 let (gi, sg, r) = items[i];
@@ -2681,6 +2536,30 @@ fn extract_http_tail(u: &str) -> Option<String> {
 }
 
 // ---------------------------------------------------------------------------
+// Escape U+001F with a zero byte, which is never a slot tag. Do this once, before
+// compression, and undo it after *all* substitutions, including those in copied values.
+fn quote_controls(v: &mut Value, encode: bool) {
+    let quote = |s: &mut String| {
+        if s.as_bytes().contains(&0x1f) {
+            *s = if encode { s.replace('\x1f', "\x1f\0") } else { s.replace("\x1f\0", "\x1f") };
+        }
+    };
+    match v {
+        Value::String(s) => quote(s),
+        Value::Array(a) => for x in a { quote_controls(x, encode); },
+        Value::Object(m) => {
+            if m.keys().any(|k| k.as_bytes().contains(&0x1f)) {
+                for (mut k, v) in std::mem::take(m) {
+                    quote(&mut k);
+                    m.insert(k, v);
+                }
+            }
+            for x in m.values_mut() { quote_controls(x, encode); }
+        }
+        _ => {}
+    }
+}
+
 // Pass-1 view slots. Pack strings never contain U+001F (SPEC §3), and literal text and raw values
 // only enter the view as slots, so every U+001F in a Pass-1 view belongs to a slot.
 // ---------------------------------------------------------------------------
@@ -2727,7 +2606,7 @@ impl<'p> Pools<'p> {
         Self { texts, raws, deferred: &[], left: std::cell::Cell::new(budget), overflow: std::cell::Cell::new(false) }
     }
     pub(crate) fn with_deferred(mut self, deferred: &'p [String]) -> Self { self.deferred = deferred; self }
-    fn take(&self, n: usize) -> bool {
+    pub(crate) fn take(&self, n: usize) -> bool {
         if n <= self.left.get() { self.left.set(self.left.get() - n); true } else { self.overflow.set(true); self.left.set(0); false }
     }
 }
@@ -2860,14 +2739,25 @@ fn subst_strip(sp: &mut ViewStripResult, pools: &Pools<'_>) {
     }
 }
 
-/// Size of a value for the card budget: one per node plus string bytes.
-pub(crate) fn value_weight(v: &Value) -> usize {
+/// Count structure and byte payloads separately before copying a shared value.
+fn copy_nodes(v: &Value, bytes: &mut usize) -> usize {
     match v {
-        Value::String(s) => 1 + s.len(),
-        Value::Array(a) => 1 + a.iter().map(value_weight).sum::<usize>(),
-        Value::Object(m) => 1 + m.iter().map(|(k, x)| k.len() + value_weight(x)).sum::<usize>(),
-        _ => 1,
+        Value::String(s) => *bytes += s.len(),
+        Value::Number(n) => *bytes += n.as_str().len(),
+        Value::Array(a) => return 1 + a.iter().map(|x| copy_nodes(x, bytes)).sum::<usize>(),
+        Value::Object(m) => return 1 + m.iter().map(|(k, x)| {
+            *bytes += k.len();
+            copy_nodes(x, bytes)
+        }).sum::<usize>(),
+        _ => {}
     }
+    1
+}
+
+/// A raw pool substitution draws both costs from the substitution budget.
+fn value_weight(v: &Value) -> usize {
+    let mut bytes = 0;
+    copy_nodes(v, &mut bytes) + bytes
 }
 
 /// The shortest decimal text for `sv / 10^max_sc` with at least `min_frac` fraction digits.
@@ -2999,23 +2889,23 @@ fn format_sampled_data(n: usize, fmt_mode: u32, max_sc: u8, specials: &[(usize, 
     out
 }
 
-fn parse_urn_uuid16(s: &str) -> Option<[u8; 16]> {
-    let b = s.strip_prefix("urn:uuid:")?.as_bytes();
-    if b.len() != 36 || b[8] != b'-' || b[13] != b'-' || b[18] != b'-' || b[23] != b'-' { return None; }
+/// Only the canonical lowercase spelling can be regenerated byte for byte.
+fn parse_uuid16(s: &str) -> Option<[u8; 16]> {
+    if s.len() != 36 { return None; }
     let nib = |c: u8| match c { b'0'..=b'9' => Some(c - b'0'), b'a'..=b'f' => Some(c - b'a' + 10), _ => None };
-    let (mut out, mut oi, mut i) = ([0u8; 16], 0usize, 0usize);
-    while i < 36 {
-        if b[i] == b'-' { i += 1; continue; }
-        out[oi] = (nib(b[i])? << 4) | nib(b[i + 1])?;
-        oi += 1; i += 2;
+    let mut input = s.bytes();
+    let mut out = [0; 16];
+    for (i, octet) in out.iter_mut().enumerate() {
+        if matches!(i, 4 | 6 | 8 | 10) && input.next()? != b'-' { return None; }
+        *octet = (nib(input.next()?)? << 4) | nib(input.next()?)?;
     }
-    if oi == 16 && format_urn_uuid16(&out) == s { Some(out) } else { None }
+    Some(out)
 }
 
-fn format_urn_uuid16(bytes: &[u8; 16]) -> String {
+fn format_uuid16(bytes: &[u8; 16], prefixed: bool) -> String {
     const H: &[u8; 16] = b"0123456789abcdef";
     let mut s = String::with_capacity(45);
-    s.push_str("urn:uuid:");
+    if prefixed { s.push_str("urn:uuid:"); }
     for (i, &b) in bytes.iter().enumerate() {
         if matches!(i, 4 | 6 | 8 | 10) { s.push('-'); }
         s.push(H[(b >> 4) as usize] as char);
@@ -3121,6 +3011,17 @@ mod tests {
     }
 
     #[test]
+    fn uuid_spellings() {
+        let id = "339e655e-6f2b-4344-9231-b3f84d76e5f1";
+        let bytes = parse_uuid16(id).unwrap();
+        assert_eq!(format_uuid16(&bytes, false), id);
+        assert_eq!(format_uuid16(&bytes, true), format!("urn:uuid:{id}"));
+        for invalid in [id.to_uppercase(), id.replace('-', "_"), id.replacen('3', "-", 1), id[1..].to_owned()] {
+            assert!(parse_uuid16(&invalid).is_none());
+        }
+    }
+
+    #[test]
     fn canonical_cbor_flat_manifest_and_stacked_versioned_vocab() {
         let a = serde_json::json!({"z": 1, "a": 1.0, "bb": [true, null, -42]});
         let b = serde_json::json!({"bb": [true, null, -42], "a": 1.0, "z": 1});
@@ -3146,25 +3047,17 @@ mod tests {
             ]).with_version(Some("2.80".into()), Some("intl".into()))],
             ..Default::default()
         }).unwrap();
-        let p_hot = store.put_prior(&PriorObj {
-            id: "p-hot".into(),
-            hot_ordinals: BTreeMap::from([("http://loinc.org".into(), vec![0, 2])]),
-            ..Default::default()
-        }).unwrap();
         let m = store.put_manifest(&ManifestObj {
             id: "flat-test".into(),
             schema: Some(hex_encode(&sh)),
             vocab: vec![hex_encode(&v_base), hex_encode(&v_delta)],
-            prior: vec![hex_encode(&p_hot)],
             ..Default::default()
         }).unwrap();
         let res = store.resolve_manifest(m).unwrap();
         assert_eq!(res.manifest_id, "flat-test");
         let loinc = res.vocab.system("http://loinc.org").unwrap();
         assert_eq!(loinc.segments.len(), 2);
-        assert_eq!(loinc.resolve_global_ordinal(2), Some((1, 0)));
         assert_eq!(loinc.segment_version(1), Some("2.80"));
-        assert_eq!(loinc.hot_tier1.len(), 2);
 
         let mut eng = MerkleEngine::new(store);
         let doc = serde_json::json!({
@@ -3176,7 +3069,7 @@ mod tests {
                 {"resource": {"resourceType": "Observation", "status": "final", "code": {"coding": [{"system": "http://loinc.org", "version": "2.99-custom", "code": "8310-5", "display": "Body temperature"}]}}}
             ]
         });
-        let card = eng.encode_card(&doc, Some(m), &AblationConfig::a4_full()).unwrap();
+        let card = eng.encode_card(&doc, Some(m)).unwrap();
         let rt = eng.decode_card(&card).unwrap();
         assert!(canon_eq(&doc, &rt), "Coding.version round-trip mismatch");
     }
@@ -3217,7 +3110,120 @@ mod tests {
     }
 
     #[test]
-    fn full_engine_ablation_and_open_world_lossless() {
+    fn inspection_and_decoding_reject_unknown_frames() {
+        let mut eng = MerkleEngine::new(MerkleStore::new_memory());
+        assert!(matches!(eng.encode_card(&Value::Null, None), Err(Error::NotFound(_))));
+        let base = [b'S', b'H', b'2', BASE_FRAME, 0, 0, 0, 0, 0];
+        assert_eq!(inspect_card_header(&base).unwrap().header_bytes, 5);
+        assert!(matches!(eng.decode_card(&base), Err(Error::NotFound(_))));
+        for mode in 0..=255 {
+            if matches!(mode, BASE_FRAME | MANIFEST_FRAME) { continue; }
+            let mut card = [0; 40];
+            card[..3].copy_from_slice(CARD_MAGIC);
+            card[3] = mode;
+            assert!(inspect_card_header(&card).is_err());
+            assert!(eng.decode_card(&card).is_err());
+        }
+    }
+
+    #[test]
+    fn long_series_charge_structure_and_copied_bytes_independently() {
+        // Repeated coded concepts can expand into several MiB in a two-week series.
+        let mut store = MerkleStore::new_memory();
+        let sh = store.put_schema(&sample_schema()).unwrap();
+        let mh = store.put_manifest(&ManifestObj {
+            id: "series".into(), schema: Some(hex_encode(&sh)), ..Default::default()
+        }).unwrap();
+        let mut eng = MerkleEngine::new(store);
+        let cached = eng.resolve_cached(Some(mh)).unwrap();
+        let mut state = State::new(&cached);
+        let coding = serde_json::json!({"system": "https://example.org", "display": "a".repeat(350)});
+        let concept = serde_json::json!({"coding": [coding, coding]});
+        assert!(state.charge_copy(&concept, 8042));
+        assert_eq!(state.budget, CARD_ITEM_BUDGET - 8 * 8042);
+        assert!(!state.charge_copy(&concept, 8042));
+        let mut state = State::new(&cached);
+        assert!(!state.charge_copy(&Value::Null, CARD_ITEM_BUDGET + 1));
+    }
+
+    #[test]
+    fn encoder_checks_expansion_and_raw_pool_depth() {
+        let mut store = MerkleStore::new_memory();
+        let sh = store.put_schema(&sample_schema()).unwrap();
+        let mh = store.put_manifest(&ManifestObj {
+            id: "bounds".into(), schema: Some(hex_encode(&sh)), ..Default::default()
+        }).unwrap();
+        let mut eng = MerkleEngine::new(store);
+        // A single short pool entry repeated by an all-equal column exceeds
+        // the filled slot budget while the pool itself remains well below it.
+        let entry = serde_json::json!({"resource":{"resourceType":"Observation","id":"a".repeat(8193)}});
+        let doc = serde_json::json!({"resourceType":"Bundle","entry":vec![entry;256]});
+        let err = eng.encode_card(&doc, Some(mh)).unwrap_err();
+        assert!(err.to_string().contains("filled slots"), "{err}");
+
+        // A depth-128 JSON number can need both a pool wrapper and CBOR tag 280.
+        let text = format!("{}5.50{}", "[".repeat(128), "]".repeat(128));
+        let doc = crate::json_text::parse_json_exact(&text).unwrap();
+        let wire = eng.encode_card(&doc, Some(mh)).unwrap();
+        assert_eq!(crate::json_text::to_json_exact(&eng.decode_card(&wire).unwrap()), text);
+        let deeper = Value::Array(vec![doc]);
+        assert!(eng.encode_card(&deeper, Some(mh)).is_err());
+    }
+
+    #[test]
+    fn prediction_hits_escape_and_late_bindings() {
+        use crate::json_text::{parse_json_exact, to_json_exact};
+        use crate::view::{Prediction, RoleDef};
+        use serde_json::json;
+
+        let mut schema = sample_schema();
+        schema.types.push(FhirTypeDef {
+            name: "DiagnosticReport".into(), kind: TYPE_KIND_RESOURCE,
+            elements: vec![FhirElemDef {
+                name: "result".into(), flags: ELEM_FLAG_IS_ARRAY,
+                types: vec!["Reference".into()], vs_idx: None,
+            }],
+        });
+        let mut store = MerkleStore::new_memory();
+        let sh = store.put_schema(&schema).unwrap();
+        let view = ViewObj {
+            id: "predictions".into(),
+            roles: BTreeMap::from([("patient".into(), RoleDef { resource_type: "Patient".into() })]),
+            predictions: vec![
+                Prediction::new("Observation", "subject", json!({"$ref":"patient"})),
+                Prediction::new("Observation", "id", json!({"$entryIndexStr":true})),
+                Prediction::new("Observation", "valueQuantity", json!({"value":5.5})),
+                Prediction::new("Observation", "status", json!({"$copySelf":"valueString"})),
+                Prediction::new("DiagnosticReport", "result", json!({"$allEntriesOfType":"Observation"})),
+            ],
+            ..Default::default()
+        };
+        let vh = store.put_view(&view).unwrap();
+        let mh = store.put_manifest(&ManifestObj {
+            id: "test".into(), schema: Some(hex_encode(&sh)), view: vec![hex_encode(&vh)],
+            ..Default::default()
+        }).unwrap();
+        let mut eng = MerkleEngine::new(store);
+        let doc = parse_json_exact(r#"{"resourceType":"Bundle","type":"collection","entry":[
+            {"resource":{"resourceType":"DiagnosticReport","result":[{"reference":"resource:1"},{"reference":"https://test.example/Observation/3"}]}},
+            {"resource":{"resourceType":"Observation","id":"1","valueQuantity":{"value":5.50},"subject":{"reference":"https://test.example/Patient/a"},
+                "\u001f\fentry":"literal","extension":[{"url":"x","valueString":"x\u001f\nPatient\u001f\u0003"}],
+                "opaque":["\u001f\u000b\u001f\u0003","\u001f\rObservation\u001f\u0003","x\u001f\t2\u001f\u0003",
+                    "\u001f\u00070\u001f\u0003","\u001f\u0000","\u001f#1E2",1E2,1e+2,-0,0.00]}},
+            {"fullUrl":"https://test.example/Patient/a","resource":{"resourceType":"Patient","id":"a"}},
+            {"fullUrl":"https://test.example/Observation/3","resource":{"resourceType":"Observation","id":"3","status":"final","valueString":"final"}}
+        ]}"#).unwrap();
+        let (card, stats) = eng.encode_card_with_breakdown(&doc, Some(mh)).unwrap();
+        assert_eq!(stats.prediction_hits, 5, "{stats:?}");
+        // Both 5.50 and a different choice type escape the 5.5 candidate.
+        assert_eq!(stats.prediction_misses, 2);
+        assert!((stats.escape_bits - 5f64.log2() - (21f64 / 17.0).log2()).abs() < 1e-8);
+        assert_eq!(stats.header_bytes + stats.arith_bytes + stats.text_bytes + stats.raw_bytes, card.len());
+        assert_eq!(to_json_exact(&eng.decode_card(&card).unwrap()), to_json_exact(&doc));
+    }
+
+    #[test]
+    fn full_engine_open_world_lossless() {
         let mut store = MerkleStore::new_memory();
         let sh = store.put_schema(&sample_schema()).unwrap();
         let mut tm = StaticTextModel::default();
@@ -3278,7 +3284,6 @@ mod tests {
             table: vec![hex_encode(&th)], view: vec![hex_encode(&wh)],
             ..Default::default()
         }).unwrap();
-        store.register_alias(1, mh).unwrap();
 
         let doc = serde_json::json!({
             "resourceType": "Bundle", "type": "collection", "timestamp": "2026-01-05T08:00:00Z",
@@ -3305,18 +3310,12 @@ mod tests {
             }
         });
         for d in [&doc, &env_doc] {
-            for (cfg, m_opt) in [
-                (AblationConfig::a0_flat(), None),
-                (AblationConfig::a1_vocab(HashMode::Full32), Some(mh)),
-                (AblationConfig::a2_prior(HashMode::Prefix16), Some(mh)),
-                (AblationConfig::a3_table(HashMode::Alias1), Some(mh)),
-                (AblationConfig::a4_full(), Some(mh)),
-            ] {
-                let card = eng.encode_card(d, m_opt, &cfg).unwrap();
+            for m_opt in [None, Some(mh)] {
+                let card = eng.encode_card(d, m_opt).unwrap();
                 let hdr = inspect_card_header(&card).unwrap();
                 assert_eq!(hdr.payload_codec, 1);
                 let rt = eng.decode_card(&card).unwrap();
-                assert!(canon_eq(d, &rt), "roundtrip mismatch for {cfg:?}:\nexpected={d}\ngot={rt}");
+                assert!(canon_eq(d, &rt), "roundtrip mismatch for {m_opt:?}:\nexpected={d}\ngot={rt}");
             }
         }
         // Adversarial HTTP fullUrl + relative Type/id ref + control byte `\x1F` + CodeableConcept.text case-fold
@@ -3340,7 +3339,7 @@ mod tests {
                 }
             ]
         });
-        let card_http = eng.encode_card(&http_ref_doc, Some(mh), &AblationConfig::a4_full()).unwrap();
+        let card_http = eng.encode_card(&http_ref_doc, Some(mh)).unwrap();
         let rt_http = eng.decode_card(&card_http).unwrap();
         assert!(canon_eq(&http_ref_doc, &rt_http), "HTTP fullUrl + relative ref roundtrip mismatch");
 
@@ -3358,11 +3357,22 @@ mod tests {
                     "entry": [{"fullUrl": "https://other.example/Patient/q", "resource": {"resourceType": "Patient", "id": "q"}}]}}
             ]
         });
-        for cfg in [AblationConfig::a4_full(), AblationConfig::a1_vocab(HashMode::Full32)] {
-            let card = eng.encode_card(&deferred_doc, Some(mh), &cfg).unwrap();
-            assert!(canon_eq(&deferred_doc, &eng.decode_card(&card).unwrap()), "deferred identity round trip ({cfg:?})");
-        }
-
+        let card = eng.encode_card(&deferred_doc, Some(mh)).unwrap();
+        assert!(canon_eq(&deferred_doc, &eng.decode_card(&card).unwrap()), "deferred identity round trip");
+        // Bare and prefixed UUIDs, a folded reference, a repeated ID, and unrelated identifiers.
+        let id = "339e655e-6f2b-4344-9231-b3f84d76e5f1";
+        let urn = format!("urn:uuid:{id}");
+        let uuids = serde_json::json!({
+            "resourceType":"Bundle", "type":"collection", "entry":[
+                {"fullUrl": urn, "resource": {"resourceType":"Patient", "id":id}},
+                {"fullUrl":"urn:uuid:426aa002-9a22-11e6-9f33-a24fc0d9649c",
+                 "resource":{"resourceType":"Observation","id":id,"subject":{"reference":urn},"valueString":urn}},
+                {"fullUrl":"urn:uuid:-39e655e-6f2b-4344-9231-b3f84d76e5f1",
+                 "resource":{"resourceType":"Patient","id":id.to_uppercase()}}
+            ]
+        });
+        let card = eng.encode_card(&uuids, Some(mh)).unwrap();
+        assert!(canon_eq(&uuids, &eng.decode_card(&card).unwrap()), "UUID identity round trip");
         let tricky = serde_json::json!({
             "resourceType": "Bundle", "type": "collection",
             "entry": [{
@@ -3376,7 +3386,7 @@ mod tests {
                 }
             }]
         });
-        let card = eng.encode_card(&tricky, Some(mh), &AblationConfig::a4_full()).unwrap();
+        let card = eng.encode_card(&tricky, Some(mh)).unwrap();
         let rt = eng.decode_card(&card).unwrap();
         assert!(canon_eq(&tricky, &rt), "tricky roundtrip mismatch");
     }

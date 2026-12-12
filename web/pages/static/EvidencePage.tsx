@@ -3,7 +3,7 @@
  *
  * Per-sample card sizes and ratios are measured at build time from the current sample cards
  * (`currentSampleNumbers`); shared-codec timing and Pack sizes come from
- * measurements/merkle-v1.json; WASM audits, QR capacities, auth byte overheads, and conformance
+ * measurements/proposal-bench/candidate-samples-ms.json; WASM audits, QR capacities, auth byte overheads, and conformance
  * vector counts are computed from verify/*.wasm, the demo issuer, spec/vectors/*.json,
  * codecs/*\/vectors/*.json, and site/shared/qrfit.ts.
  */
@@ -89,11 +89,6 @@ const FLAGSHIP_SPECS: FlagshipSpec[] = [
     label: "US polypharmacy IPS (Elena Martinez)",
   },
   {
-    codec: "adi-polst",
-    sample: "dnr-comfort-polst",
-    label: "DNR comfort POLST & 2 healthcare proxies",
-  },
-  {
     codec: "insurance-card",
     sample: "family-ppo-full",
     label: "Family PPO insurance card (15 benefits)",
@@ -108,23 +103,6 @@ const FLAGSHIP_SPECS: FlagshipSpec[] = [
     codec: "growth-chart",
     sample: "full-childhood-0-to-18y",
     label: "Birth–18 yr pediatric growth curve (30 visits)",
-  },
-  /* 3. Specialty clinical passports & genomics */
-  {
-    codec: "oncology-mcode",
-    sample: "nsclc-egfr-targeted",
-    label: "Stage IV NSCLC, 5 biomarkers & targeted tx",
-  },
-  {
-    codec: "cied-implant",
-    sample: "icd-abandoned-lead-mri-unsafe",
-    label: "ICD with abandoned lead (MRI-unsafe)",
-  },
-  { codec: "pgx-cpic", sample: "high-risk-multi", label: "14-gene CPIC panel (16 alerts)" },
-  {
-    codec: "genetic-pedigree",
-    sample: "lynch-syndrome-4gen",
-    label: "4-generation Lynch syndrome pedigree (22 relatives)",
   },
   {
     codec: "eye-exam",
@@ -919,9 +897,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   const merkleDecoderBrotliLabel = merkleData.totals.decoderWasmBrotliBytes
     ? `${Math.round(merkleData.totals.decoderWasmBrotliBytes / 1024)} KiB`
     : "~190 KiB";
-  const merkleSharedMb = (merkleData.totals.sharedAtomicBytes / 1_000_000).toFixed(2);
-  const merkleOverlayKb = (merkleData.totals.combinedOverlayBytes / 1024).toFixed(1);
-
+  const merkleSharedMb = (merkleData.totals.storeBytes / 1_000_000).toFixed(2);
   const sampleNumbers = currentSampleNumbers({ cycleLogRows, fhirGenericSamples, extensions });
   const samplesFor = (name: string): SampleNumbers[] => sampleNumbers.get(name) ?? [];
   const baselineOrder = (name: string): number =>
@@ -969,7 +945,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
     }
   }
 
-  // Shared FHIR Codec decode timing (measurements/merkle-v1.json, per-domain medians).
+  // Shared FHIR Codec decode timing (measurements/proposal-bench/candidate-samples-ms.json, per-domain medians).
   const domainDecodeMs = merkleData.domains.map((d) => d.decMsMedian);
   const sharedDecodeMs = merkleData.totals.decMsMedian;
   const minDomainDecodeMs = Math.min(...domainDecodeMs);
@@ -1277,17 +1253,17 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
     {
       label: "packs/catalog.json",
       href: "../packs/catalog.json",
-      note: "Merkle v1 MKV1 pack catalog (16 manifests, 90 unique content-addressed blobs)",
+      note: "Pack catalog with manifests and shared objects",
     },
     {
       label: "wasm/shc2-merkle-decode.wasm",
       href: "../wasm/shc2-merkle-decode.wasm",
-      note: "Unified shc2-merkle lossless decoder WASM (~226 KiB Brotli, zero imports)",
+      note: "Unified shc2-merkle lossless decoder WASM (zero imports)",
     },
     {
       label: "wasm/shc2-merkle-encode.wasm",
       href: "../wasm/shc2-merkle-encode.wasm",
-      note: "Unified shc2-merkle encoder WASM (~275 KiB Brotli, zero imports)",
+      note: "Unified shc2-merkle encoder WASM (zero imports)",
     },
     {
       label: cycleLog.moduleBySha256,
@@ -1378,7 +1354,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
             <span className="ev-kpi-sub">
               Shared FHIR Codec, median over {merkleData.domains.length} domains (per-domain medians{" "}
               {minDomainDecodeMs.toFixed(2)}–{maxDomainDecodeMs.toFixed(2)} ms) ·{" "}
-              <code>measurements/merkle-v1.json</code>
+              <code>measurements/proposal-bench/candidate-samples-ms.json</code>
             </span>
           </div>
           <div className="ev-kpi">
@@ -1534,7 +1510,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                   {domMinVsDeflate}–{num.format(domMaxVsDeflate)}× smaller than raw DEFLATE
                 </strong>
                 , fitting clinical ECG rhythm strips, 14-day CGM traces, full IPS charts, 90-day BP
-                logs, 30-visit growth charts, 4-generation pedigrees, and year-long daily health
+                logs, 30-visit growth charts, and year-long daily health
                 logs inside a single QR code with zero per-domain WASM.
               </li>
             </ul>
@@ -1542,15 +1518,13 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
         </section>
 
         <section id="merkle-v1">
-          <h2>FHIR Codec: 14-domain compression &amp; latency</h2>
+          <h2>Shared Pack compression &amp; latency</h2>
           <p className="prose">
             The shared <code>fhir</code> codec uses{" "}
             <strong>one fixed decoder ({merkleDecoderBrotliLabel} Brotli)</strong> plus immutable,
-            content-addressed <strong>Packs</strong>. Across all {merkleData.domains.length} clinical
-            domains ({merkleData.bundlesVerified} verified corpus bundles,{" "}
-            {merkleData.crossDomainChecks} cross-domain checks), shared Vocabularies and Text model
-            total <strong>{merkleSharedMb} MB</strong> once, while all 15 Pack overlays combined add
-            only <strong>{merkleOverlayKb} KiB</strong>.{" "}
+            content-addressed <strong>Packs</strong>. All {merkleData.domains.length} shared Packs
+            and Base together occupy <strong>{merkleSharedMb} MB</strong> after deduplication.
+            Compare the median unsigned card sizes before thinning, based on {merkleData.bundlesVerified} verified Bundles.{" "}
             <a href="../packs/">Explore every Pack →</a>
           </p>
 
@@ -1558,25 +1532,24 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
             className="tablewrap stacks"
             tabIndex={0}
             role="region"
-            aria-label="14-domain Merkle v1 compression and latency benchmark"
+            aria-label="Clinical Pack compression and latency"
           >
             <table>
               <thead>
                 <tr>
                   <th>Domain</th>
-                  <th className="n">MKV1 Overlay</th>
+                  <th className="n">Pack pieces</th>
                   <th className="n">FHIR JSON</th>
-                  <th className="n">Raw DEFLATE</th>
+                  <th className="n">Base</th>
                   <th className="n">SHC2 Card (32B hash)</th>
-                  <th className="n">vs. DEFLATE</th>
+                  <th className="n">Saved vs. Base</th>
                   <th className="n">Enc / Dec</th>
                   <th className="n">Pack</th>
                 </tr>
               </thead>
               <tbody>
                 {merkleData.domains.map((d) => {
-                  const vsDeflate =
-                    d.medianA4_32Bytes > 0 ? d.medianDeflateBytes / d.medianA4_32Bytes : 1;
+                  const saved = d.medianA0Bytes - d.medianA4_32Bytes;
                   return (
                     <tr key={d.domain}>
                       <th scope="row">
@@ -1584,7 +1557,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                           <code>{d.domain}</code>
                         </a>
                         <span className="note" style={{ display: "block" }}>
-                          n={d.sampleCount} · alias {d.alias}
+                          n={d.sampleCount}
                         </span>
                       </th>
                       <td className="n" data-label="Overlay">
@@ -1595,8 +1568,8 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                           ? `${(d.medianFhirBytes / 1_000_000).toFixed(2)} MB`
                           : `${(d.medianFhirBytes / 1_000).toFixed(1)} KB`}
                       </td>
-                      <td className="n" data-label="Raw DEFLATE">
-                        {num.format(d.medianDeflateBytes)} B
+                      <td className="n" data-label="Base">
+                        {num.format(d.medianA0Bytes)} B
                       </td>
                       <td className="n" data-label="SHC2 Card (32B hash)">
                         <strong>{num.format(d.medianA4_32Bytes)} B</strong>
@@ -1604,8 +1577,8 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                           {d.qrVersionA4_32 ? qrVersionText(d.qrVersionA4_32, "L") : "over Version 40-L"}
                         </span>
                       </td>
-                      <td className="n" data-label="vs. DEFLATE">
-                        <strong>{vsDeflate.toFixed(1)}× smaller</strong>
+                      <td className="n" data-label="Saved vs. Base">
+                        <strong>{num.format(saved)} B</strong>
                       </td>
                       <td className="n" data-label="Enc / Dec">
                         {d.encMsMedian.toFixed(1)} / {d.decMsMedian.toFixed(2)} ms

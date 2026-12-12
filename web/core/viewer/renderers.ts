@@ -1,7 +1,7 @@
 /**
  * web/core/viewer/renderers.ts — Pure-TS viewer card contract types and cycle-log scorer.
  *
- * All 16 clinical cards (15 domain cards + Universal FHIR Inspector) now live in
+ * Clinical cards and the Universal FHIR Inspector live in
  * `web/components/cards/` backed by pure-TS ViewModels in `web/core/viewer/view-models/`.
  */
 import { bundleResources, codingsOf } from "./fhir-helpers.ts";

@@ -46,7 +46,7 @@ export function docList(): Doc[] {
       label: "FHIR Codec & Packs",
       group: "spec",
       standing: "Normative",
-      line: "Shared lossless FHIR codec (id 2), columnar + PPMD wire format, content-addressed Packs, and declarative profile rules.",
+      line: "Shared lossless FHIR codec (id 2), columnar + PPMD wire format, content-addressed Packs, and declarative predictions.",
     },
     {
       src: "spec/fhir-codec/EXTENDING.md",
@@ -54,7 +54,7 @@ export function docList(): Doc[] {
       label: "Authoring Packs",
       group: "spec",
       standing: "Normative",
-      line: "Permissionless authoring of read-only Packs: shared Vocabularies, versioned deltas, Priors, Tables, and Profile rules.",
+      line: "Define predictions, compile a Pack and measure it against Base.",
     },
     {
       src: "spec/overview.md",
@@ -94,7 +94,7 @@ export function docList(): Doc[] {
       label: "Registry & pack addressing",
       group: "spec",
       standing: "Normative",
-      line: "registry.json schema for built-in raw (id 1) and FHIR Codec (fhir, id 2) with mandatory SHA-256 pins, 15 shipped Packs, and hash-addressed lookup.",
+      line: "registry.json schema for built-in raw (id 1) and FHIR Codec (fhir, id 2) with SHA-256 pins for the decoder and the shared Pack catalog.",
     },
     {
       src: "spec/codec-kit.md",
@@ -102,7 +102,7 @@ export function docList(): Doc[] {
       label: "Pack Authoring & Inputs",
       group: "spec",
       standing: "Normative",
-      line: "Shared FHIR Codec engine crate, assets/merkle-inputs/, content-addressed Pack pieces (Vocabularies, Priors, Tables, Profile rules, Text model), build_packs, prepare(), and budget thinning.",
+      line: "Shared FHIR Codec engine, Pack sources and compiled objects.",
     },
     {
       src: "spec/auth.md",
@@ -148,12 +148,20 @@ export function docList(): Doc[] {
     },
     /* ---- 3 Pack & Domain Authoring Guides (docs/*.md -> build/codec/<slug>/) ---- */
     {
+      src: "cards/README.md",
+      out: "build/codec/card-shapes/",
+      label: "Author a card from one FHIR shape",
+      group: "build",
+      standing: "Guide",
+      line: "Draft and test a minimal shape, publish open and strict profiles, and try an offline reader.",
+    },
+    {
       src: "docs/making-a-codec.md",
       out: "build/codec/making-a-codec/",
       label: "Authoring a new Pack",
       group: "build",
       standing: "Guide",
-      line: "End-to-end playbook for evaluating Base Pack size, defining closed FHIR R4 profiles, building read-only Packs (zero custom WASM), and verifying against repository gates.",
+      line: "Evaluate Base and a proposed shared Pack on representative FHIR Bundles.",
     },
     {
       src: "docs/visualization-guide.md",
@@ -384,6 +392,9 @@ export function renderDocs(docs: Doc[]): Rendered[] {
       }
       const file = resolveFile(path, docDir);
       if (file) {
+        const source = /^packs\/([a-z0-9_-]+\.json)$/.exec(file);
+        if (source && file !== "packs/catalog.json") return `<a href="${rel(d.out, "packs/source/" + source[1])}"`;
+        if (/^cards\/[a-z0-9-]+\.json$/.test(file)) return `<a href="${rel(d.out, file)}"`;
         const codecReadme = /^codecs\/([a-z0-9-]+)\/README\.md$/.exec(file);
         if (codecReadme) return `<a href="${rel(d.out, `codecs/${codecReadme[1]}/`)}"`;
         return `<a href="${REPO}/blob/main/${file}${fragSuffix}"`;

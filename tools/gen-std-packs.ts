@@ -5,7 +5,7 @@
  *
  * Compiles 100% complete published clinical terminologies (ZERO sample cherry-picking,
  * ZERO IG-specific codes — TPK1 table 9 `IPS-Absent` is explicitly excluded!) into three
- * modular `TPK2` Brotli-11 packs under `crates/shc2-fhir-engine/assets/packs/`:
+ * modular `TPK2` Brotli-11 packs under `assets/merkle-inputs/packs/`:
  *
  *   1. `pack-open-clinical.tpk.br`
  *        CVX + UCUM + LOINC (+ R4/THO LA* answer codes) + ICD-10-CM + HCPCS
@@ -17,7 +17,7 @@
  *        (TPK1 Preferred Terms paired with official HL7 R4 Core + THO 7.5.0 Fully Specified Names!)
  *
  * Sources (no hardcoded personal paths!):
- *   - Default published `TPK1` base: `codecs/ips-full/rust/core/src/termpack.tpk` (overridable via `--tpk1`)
+ *   - Default published `TPK1` base: `.scratch/termpack.tpk` (overridable via `--tpk1`)
  *   - Official HL7 R4 Core + THO 7.5.0 in `--fhir-cache` / `$FHIR_PACKAGE_CACHE` / `$HOME/.fhir/packages`
  *   - Optional local files: `--hgnc-file <tsv|json>`, `--mdc-file <json>`
  *
@@ -361,7 +361,7 @@ export function generateStdPackAssets(options?: {
 }): GenStdPacksResult {
   const repoRoot = path.resolve(import.meta.dir, "..");
   const tpk1Path = path.resolve(
-    options?.tpk1Path ?? path.join(repoRoot, "codecs", "ips-full", "rust", "core", "src", "termpack.tpk"),
+    options?.tpk1Path ?? path.join(repoRoot, ".scratch", "termpack.tpk"),
   );
   const fhirCache = resolveFhirCacheDir(options?.fhirCache);
   const outDir = path.resolve(

@@ -98,11 +98,20 @@ describe("check-determinism WASM scanner", () => {
       fs.readFileSync(path.join(REPO_ROOT, "tools", "assets-manifest.json"), "utf8"),
     ) as AssetManifest;
     expect(manifest.schemaVersion).toBe(1);
-    expect(manifest.assets.length).toBeGreaterThanOrEqual(12);
+    const root = "assets/merkle-inputs";
+    const inputs = fs.readdirSync(path.join(REPO_ROOT, root), { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => path.relative(REPO_ROOT, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"));
+    expect(manifest.assets.map((a) => a.path).sort()).toEqual(inputs.sort());
     for (const a of manifest.assets) {
       expect(a.sha256).toMatch(/^[0-9a-f]{64}$/);
       expect(fs.existsSync(path.join(REPO_ROOT, a.path))).toBe(true);
-      expect(fs.existsSync(path.join(REPO_ROOT, a.generator))).toBe(true);
+      if (a.closure === "pinned-binary") {
+        expect(a.path).toBe("assets/merkle-inputs/domains/c4dic.tpk.br");
+        expect(a.generator).toBeNull();
+      } else {
+        expect(fs.existsSync(path.join(REPO_ROOT, a.generator!))).toBe(true);
+      }
     }
   });
 });

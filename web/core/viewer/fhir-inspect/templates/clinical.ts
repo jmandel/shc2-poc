@@ -106,7 +106,6 @@ const conditionTemplate: ResourceTemplate = {
       ctx.fact("Category", "category"),
       ctx.fact("Severity", "severity", severityTone(r.severity)),
       ctx.fact("Body site", "bodySite"),
-      ...extFacts(ctx, "Histology / morphology", "mcode-histology-morphology-behavior"),
       ...choiceFacts(ctx, "Onset", "onset"),
       ...choiceFacts(ctx, "Abatement", "abatement"),
       ...extFacts(ctx, "Asserted", "condition-assertedDate"),
@@ -197,17 +196,6 @@ const allergyTemplate: ResourceTemplate = {
 
 /* --- FamilyMemberHistory --- */
 
-/** SMART Health Cards genetic-pedigree IG extensions (…/StructureDefinition/pedigree-*). */
-const PEDIGREE = "/StructureDefinition/pedigree-";
-
-function variantText(ext: any): string {
-  const sub = (u: string) => {
-    const e = arr(ext?.extension).find((x) => x?.url === u);
-    return e ? String(e.valueString ?? e.valueCode ?? ccText(e.valueCodeableConcept) ?? "") : "";
-  };
-  return joinText([sub("gene"), sub("variant")].filter(Boolean).join(" "), sub("status"));
-}
-
 const familyHistoryTemplate: ResourceTemplate = {
   id: "family-member-history",
   types: ["FamilyMemberHistory"],
@@ -239,11 +227,8 @@ const familyHistoryTemplate: ResourceTemplate = {
       ...ctx.facts([["Relationship", "relationship"], ["Name", "name"], ["Sex", "sex"]]),
       ...choiceFacts(ctx, "Born", "born"),
       ...choiceFacts(ctx, "Age", "age"),
-      ...(choiceOf(r, "age") == null ? extFacts(ctx, "Age", `${PEDIGREE}age-years`) : []),
       ctx.fact("Estimated age", "estimatedAge"),
       ...choiceFacts(ctx, "Deceased", "deceased", deceased != null && deceased !== false ? "muted" : undefined),
-      ...extFacts(ctx, "Deceased year", `${PEDIGREE}deceased-year`, "muted"),
-      ...extFacts(ctx, "Genetic variant", `${PEDIGREE}genetic-variant`, { tone: "warn", text: variantText }),
       statusFact(ctx, "Status", "status"),
       ctx.fact("Data absent reason", "dataAbsentReason", "warn"),
       ctx.fact("Date", "date"),
@@ -263,17 +248,6 @@ const familyHistoryTemplate: ResourceTemplate = {
       ]),
       tableSection(ctx, "participant", "Participants", PARTICIPANT_COLS),
     );
-    const pedigreeUrls = new Set<string>();
-    for (const e of arr(ctx.peek("extension"))) {
-      if (!isObj(e) || typeof e.url !== "string" || !e.url.includes(PEDIGREE)) continue;
-      if (!/pedigree-(genetic-variant|age-years|deceased-year)$/.test(e.url)) pedigreeUrls.add(e.url);
-    }
-    const pedigree: Fact[] = [];
-    for (const url of pedigreeUrls) {
-      const label = humanizeKey(extensionLabel(url).replace(/^pedigree-/, "").replace(/-([a-z])/g, (_, c: string) => c.toUpperCase()));
-      pedigree.push(...extFacts(ctx, label, url));
-    }
-    if (pedigree.length) sections.push({ title: "Pedigree", facts: pedigree });
     return { facts, sections };
   },
 };

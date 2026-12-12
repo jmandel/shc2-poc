@@ -6,20 +6,15 @@
  *   1. Toolchain & lockfile pinning (`rust-toolchain.toml` + `Cargo.lock` across every crate/codec/verifier).
  *   2. Zero host path leaks (`/home/`, `/Users/`, Windows user paths, `/tmp/`, `/var/folders/`, current
  *      OS username) and zero custom sections (`producers`, `name`, DWARF) across all shipped `.wasm` binaries.
- *   3. Asset manifest integrity (`tools/assets-manifest.json`), generator source hygiene, byte-identical
- *      regeneration of all 4 closed-in-repo Tier-3 domain-pack generators, and (when pinned HL7 packages
- *      are present in `$FHIR_PACKAGE_CACHE` / `~/.fhir/packages`) byte-identical regeneration of
- *      `fhir-schema.bin` + `.br`.
- *   4. Cross-directory bit-for-bit WASM rebuild proof: copies build inputs into two completely distinct,
- *      different-length temp directories, rebuilds representative codecs (`fhir-generic` + `bp-smbp` by
- *      default), and asserts bit-for-bit identical SHA-256, zero path/toolchain/registry leaks, zero
- *      custom sections, and 0 `auditWasm` violations.
+ *   3. Pinned binary inputs, generator hygiene and schema regeneration when FHIR packages are present.
+ *   4. Rebuild encoder and decoder in two distinct directories and compare against registry pins.
  *
  * Usage:
  *   bun run determinism:check
- *   bun tools/check-determinism.ts [--skip-rebuild] [--strict-shipped] [--codecs fhir-generic,bp-smbp]
+ *   bun tools/check-determinism.ts [--skip-rebuild] [--strict-shipped] [--codecs decode,encode]
  */
 
+import registry from "../registry.json";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -142,8 +137,8 @@ export interface AssetManifestEntry {
   path: string;
   bytes: number;
   sha256: string;
-  generator: string;
-  closure: "closed-in-repo" | "pinned-hl7-spec" | "pinned-lookup-tables" | "external-terminology-db";
+  generator: string | null;
+  closure: "pinned-binary" | "closed-in-repo" | "pinned-hl7-spec" | "pinned-lookup-tables" | "external-terminology-db";
   inputs: string[];
   notes?: string;
 }
@@ -351,7 +346,7 @@ function parseCliArgs(argv: string[]): CliOptions {
     const a = argv[i]!;
     if (a === "-h" || a === "--help") {
       console.log(
-        `Usage: bun tools/check-determinism.ts [--skip-rebuild] [--strict-shipped] [--codecs fhir-generic,bp-smbp]`,
+        `Usage: bun tools/check-determinism.ts [--skip-rebuild] [--strict-shipped] [--codecs decode,encode]`,
       );
       process.exit(0);
     } else if (a === "--skip-rebuild") {
@@ -485,35 +480,6 @@ async function main(): Promise<void> {
     }
   }
 
-  // Regenerate all 4 closed-in-repo Tier-3 domain packs into temp dir and assert exact SHA-256 parity
-  const closedDomainAssets = manifest.assets.filter((a) => a.closure === "closed-in-repo");
-  const tmpDomain = fs.mkdtempSync(path.join(os.tmpdir(), "shc2-det-domain-"));
-  let verifiedClosedGenerators = 0;
-  try {
-    for (const asset of closedDomainAssets) {
-      const outPath = path.join(tmpDomain, path.basename(asset.path));
-      const proc = Bun.spawnSync(["bun", path.join(REPO_ROOT, asset.generator), "--out", outPath], {
-        cwd: REPO_ROOT,
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      if (proc.exitCode !== 0) {
-        failures.push(`generator ${asset.generator} failed: ${proc.stderr.toString()}`);
-        continue;
-      }
-      const gotSha = sha256File(outPath);
-      if (gotSha !== asset.sha256) {
-        failures.push(
-          `generator ${asset.generator} drifted for ${asset.path}: got ${gotSha}, expected ${asset.sha256}`,
-        );
-      } else {
-        verifiedClosedGenerators++;
-      }
-    }
-  } finally {
-    fs.rmSync(tmpDomain, { recursive: true, force: true });
-  }
-
   // If pinned HL7 packages exist locally, verify their package.json hashes & fhir-schema regeneration
   const fhirCache = resolveFhirCacheDir();
   let verifiedExternalPkgs = 0;
@@ -568,6 +534,8 @@ async function main(): Promise<void> {
       try {
         const res = verifyCrossDirectoryRebuild(REPO_ROOT, codec);
         rebuildResults.push(res);
+        const pin = res.codec.endsWith("-decode") ? registry.merkle.decoderSha256 : registry.merkle.encoderSha256;
+        if (res.shaA !== pin) failures.push(`Rebuilt ${res.codec} digest ${res.shaA} differs from registry pin ${pin}`);
         if (!res.identical) {
           failures.push(
             `cross-directory rebuild of ${codec} is NOT bit-for-bit identical: ${res.shaA} !== ${res.shaB}`,
@@ -615,9 +583,9 @@ async function main(): Promise<void> {
         : " (0 legacy path strings)"),
   );
   console.log(
-    `  - asset manifest: ${manifest.assets.length}/${manifest.assets.length} committed assets match pinned SHA-256; ${verifiedClosedGenerators}/${closedDomainAssets.length} closed-in-repo domain packs regenerated identically` +
+    `  - asset manifest: ${manifest.assets.length}/${manifest.assets.length} committed assets match pinned SHA-256` +
       (verifiedExternalPkgs > 0
-        ? `; ${verifiedExternalPkgs}/${Object.keys(manifest.externalPackages).length} local HL7 spec packages verified` +
+        ? `; ${verifiedExternalPkgs}/${Object.values(manifest.externalPackages).filter((p) => p.packageJsonSha256).length} local HL7 spec packages verified` +
           (verifiedFhirSchemaRegen ? " + fhir-schema.bin/.br regenerated identically" : "")
         : ""),
   );

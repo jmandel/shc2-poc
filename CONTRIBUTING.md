@@ -1,80 +1,30 @@
 # Contributing
 
-Standing: Guide
-
-How to build, test, regenerate derived artifacts, follow the documentation rules, and submit a codec to this repository.
-
-## 1. Prerequisites
-
-- **Bun** 1.4 or later (runs TypeScript directly, test runner, site builder, and doc generators).
-- **`zbarimg`** (from `zbar-tools`) for `bun demo.ts` and QR scan integration tests.
-- **Rust toolchain (`stable`) with `wasm32-unknown-unknown`** — only required when rebuilding WebAssembly codecs or the verifier. Built `.wasm` binaries are committed so JS/TS and site work requires only Bun.
-
-## 2. Common commands
-
-### Run tests and end-to-end checks
+Install Bun 1.4 or later, the [pinned Rust toolchain](rust-toolchain.toml) with its WebAssembly target, Binaryen 133 (`wasm-opt`), Python 3 and the Brotli CLI. The optional scan tests use `zbarimg`. Build the generated modules and Pack store before running integration tests.
 
 ```sh
-bun test                              # run all repository unit & integration tests
-cd codecs/cycle-log && bun test       # run cycle-log model, profile, and codec tests
-bun demo.ts                           # encode, draw QR, scan with zbarimg, decode, compare
-bun run docs:check                    # verify registry pins, manifests, measurements, markers, terms, vectors
+bun install --frozen-lockfile
+bun run wasm:build
+bun run packs:build
+bun run typecheck
+cargo test --release --locked --manifest-path crates/shc2-merkle/Cargo.toml --features pack-builder
+bun test
+bun run build
+bun tools/check-packs.ts --site
+bun run docs:check
 ```
 
-### Build the static site
+Use `bun run dev` for the interactive lab. Keep synthetic example data separate from public compression sources. Never include patient data in a Pack, fixture or benchmark.
 
-```sh
-bun run build                         # builds the complete static site into web/dist/
-bun run dev                           # starts Bun HMR dev server for all 5 interactive apps
-```
+## Propose a card type
 
-Deployment to `https://lab.smarthealth.cards/` is automated on pushes to `main` via [`.github/workflows/pages.yml`](.github/workflows/pages.yml) (runs `bun run build` and publishes `web/dist`).
+Follow the [author workflow](docs/making-a-codec.md). Start with requirements and examples. A new card type can use Base immediately. Publishing specialty compression data requires evidence across independent inputs and an explicit offline installation plan. Run `bun run card:example "$(mktemp -d)/demo"` to try independent publication.
 
-## 3. Regenerating derived artifacts
+## Revise the codec or catalog
 
-Never edit generated outputs by hand. Regenerate them from source whenever their inputs change:
+1. Edit [Pack JSON](packs/) for compression knowledge. Edit the [shared engine](crates/shc2-merkle/) only for general mechanisms. Include escape cases, numeric spelling tests and evidence that a new mechanism improves a representative corpus.
+2. Rebuild the modules and Packs. For a deliberate release change, refresh `registry.json` with `bun run packs:pin` and review the digest changes. Reproduce the [comparisons](docs/proposal/bench-method.md), run `bun run cards:audit-catalog` and `bun run cards:bench`, and review the QR regressions.
+3. Keep the [wire specification](spec/fhir-codec/SPEC.md) and [conformance vectors](spec/fhir-codec/VECTORS.md) synchronized. Update the [decisions](docs/decisions.md) for changes in policy. Use `bun run docs:gen` to regenerate marked tables.
+4. Run the checks above and `bun run determinism:check`. See [offline reproduction](tools/repro/README.md) for the isolated build.
 
-| Artifact | Generator command | Notes |
-|---|---|---|
-| `codecs/<name>/<name>.wasm` | `bash codecs/<name>/rust/build.sh` | Rebuilds one codec WASM module (every codec has its own `rust/build.sh`). Update `registry.json` `sha256` if a registered codec changes. |
-| `verify/ml-dsa-65.wasm` | Build crate under `verify/rust/` | Update `ML_DSA_65_WASM_SHA256` in `verify/verifier.ts` only when deliberately rotating the pinned verifier. |
-| `crates/shc2-codec-kit/src/strpool_tables.rs` | `bun tools/build-strpool-tables.ts` | Rebuilds `HUFF_LENGTHS` and the 8 KiB / 32 KiB held-out clinical preset DEFLATE dictionaries. |
-| `crates/shc2-termpack/` binary pack | `bun tools/build-termpack.ts` | Rebuilds the `TPK1` clinical terminology pack. |
-| `<!-- gen:... -->` blocks | `bun run docs:gen` | Runs `tools/gen-docs.ts --write` to update the generated Markdown tables (registry pins, Pack manifests, demo cards). |
-
-After any rebuild or doc edit, always run `bun run docs:gen` followed by `bun run docs:check`.
-
-## 4. Documentation rules (enforced by `bun run docs:check`)
-
-Every contribution to `spec/`, `docs/`, `README.md`, or `codecs/*/` MUST follow these seven rules:
-
-1. **One home per fact.** Normative wire layouts and protocol rules live only in `spec/` (or a codec's `FORMAT.md`). A Pack's `README.md` describes the Pack; its closed profiles are its contract. Other pages link to them instead of copying them.
-2. **Measured facts are generated.** Never hand-type WASM byte sizes, SHA-256 digests, memory maxima, card sizes, QR versions, or sample counts in prose. Use `<!-- gen:... -->` markers (`gen:registry`, `gen:all-codecs`) and run `bun run docs:gen`.
-3. **No history in normative text.** Write `spec/` and `FORMAT.md` as the current state only. Record all protocol, ABI, registry, and model changes in [`CHANGELOG.md`](CHANGELOG.md), and settled architectural rationale in [`docs/decisions.md`](docs/decisions.md).
-4. **Spec examples are executable test vectors.** Every wire example belongs in [`spec/vectors/`](spec/vectors/), [`spec/fhir-codec/`](spec/fhir-codec/VECTORS.md) or `codecs/raw/vectors/` as JSON verified automatically by `bun run docs:check`.
-5. **One-line standing header.** Every document opens with its standing (`Standing: Normative · Version 0.2`, `Standing: Explanation`, `Standing: Guide`, `Standing: Evidence`, or `Standing: Reference`).
-6. **One word per thing.** Follow the canonical terms in [`spec/overview.md`](spec/overview.md) and [`web/site/shared/terms.ts`](web/site/shared/terms.ts). `bun run docs:check` rejects retired terminology.
-7. **Thin site pages.** Site landing pages introduce, embed generated data or live demos, and link to `spec/` and `docs/` rather than restating normative text.
-
-## 5. Codec admission checklist
-
-A new clinical Pack needs no new codec: follow [`docs/making-a-codec.md`](docs/making-a-codec.md) and [`docs/visualization-guide.md`](docs/visualization-guide.md). Before proposing a new registered codec in `registry.json`, read those guides and verify every applicable requirement from [`spec/codec-abi.md`](spec/codec-abi.md) and [`spec/registry.md`](spec/registry.md):
-
-### Required for every codec (`canonical: false` or `canonical: true`)
-
-- [ ] Single WebAssembly 1.0 module with **zero imports**, **no start section**, **no exception tags**, and **integer-only opcodes** (passing `auditWasm(bytes, { mode: "codec" })` with 0 violations).
-- [ ] Single unshared 32-bit linear memory declaring a maximum `<= 1,024` pages (`64 MiB`) for default mobile web viewer compatibility.
-- [ ] Exports `memory`, `shc_alloc`, `shc_decode`, and `shc_info` (plus optional `shc_encode`), with no unexpected exports.
-- [ ] `shc_info()` returns valid JSON declaring `abi: "0.2"`, `name`, `version`, `fhirVersion`, `bundleType`, `canonical`, and (only for non-canonical baseline codecs that preserve original Bundle IDs) `preserveOriginalIds`.
-- [ ] **Total and fuzz-tested:** returns status `0..3` without trapping on empty, truncated, boundary, and random inputs.
-- [ ] **Bounded and deterministic:** documented worst-case memory/output bounds; byte-for-byte identical output across runs.
-- [ ] Output satisfies the `CODEC-ABI v0.2` output contract (`resource:N` `fullUrl`s and resolved internal references unless `preserveOriginalIds: true`).
-- [ ] Follows the codec directory layout of `codecs/raw/` (`README.md`, `FORMAT.md`, `examples/`, `vectors/`, `codec.json`).
-- [ ] If registered in `registry.json`, includes a valid 64-character lowercase hex `sha256` pin matching the committed `.wasm`.
-
-### Additionally required for canonical codecs (`canonical: true`)
-
-- [ ] Publishes closed FHIR R4 profiles and a complete `FORMAT.md`.
-- [ ] `shc_encode` refuses unrepresentable models with `MALFORMED` rather than dropping or approximating data.
-- [ ] **Canonical round-trip verified:** every example and test vector encodes and decodes cleanly, and re-encoding decoded data reproduces identical bytes; non-canonical inputs are rejected with `MALFORMED`.
-- [ ] `preserveOriginalIds` is NOT set to `true`.
+The example-specific FSH projects under `codecs/` have their own design-time tests. Use `bun run profiles:check` with the HL7 validator for those projects. Their profiles are separate from the two generated Bundle profiles for each card type.

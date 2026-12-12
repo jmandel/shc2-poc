@@ -57,11 +57,37 @@ export function loadCorpus(): CorpusBundle[] {
   return out;
 }
 
+// Additional inspector unit cases for fields that the published examples do
+// not exercise. Kept outside loadCorpus() and the measured sample sets.
+function syntheticResources(): CorpusBundle {
+  const subject = { reference: "Patient/p" };
+  const observations = [1, 2, 3, 4].map((n) => ({
+    resourceType: "Observation", id: "s" + n, status: "final",
+    subject, code: { text: "Reading " + n }, valueInteger: n,
+  }));
+  const resources = [
+    { resourceType: "Patient", id: "p", name: [{ text: "Alex" }] },
+    { resourceType: "Group", id: "g", type: "person", actual: true, name: "Clinic attendees", member: [{ entity: subject }] },
+    { resourceType: "FamilyMemberHistory", id: "fh", status: "partial", patient: subject, relationship: { text: "Sibling" } },
+    { resourceType: "ServiceRequest", id: "sr", status: "active", intent: "order", doNotPerform: true, subject, code: { text: "Duplicate test" } },
+    { resourceType: "Device", id: "meter", type: { text: "Meter" },
+      property: [{ type: { text: "Resolution" }, valueCode: [{ text: "Standard" }] }] },
+    { resourceType: "DeviceUseStatement", id: "use", status: "active", subject, device: { reference: "Device/meter" } },
+    ...observations,
+    { resourceType: "DiagnosticReport", id: "report", status: "final", subject, code: { text: "Reading summary" },
+      conclusion: "Four readings recorded.", result: observations.map((o) => ({ reference: "Observation/" + o.id })) },
+  ];
+  const entry = resources.map((resource) => ({
+    resource, fullUrl: "https://example.org/" + resource.resourceType + "/" + resource.id,
+  }));
+  return { file: "synthetic-inspector", bundle: { resourceType: "Bundle", type: "collection", entry } };
+}
+
 /** All resources of the given types across the corpus, with their model + key. */
 export function corpusResources(types: readonly string[]): { file: string; model: InspectorModel; key: string; resource: any }[] {
   const want = new Set(types);
   const out: { file: string; model: InspectorModel; key: string; resource: any }[] = [];
-  for (const { file, bundle } of loadCorpus()) {
+  for (const { file, bundle } of [...loadCorpus(), syntheticResources()]) {
     const model = inspectBundle(bundle);
     for (const e of model.index.entries) {
       if (want.has(String(e.resource?.resourceType))) out.push({ file, model, key: e.key, resource: e.resource });

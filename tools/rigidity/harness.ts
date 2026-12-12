@@ -74,7 +74,7 @@ export async function measure(bundleOrText: any, shlink: any, pack: string, mode
   try {
     if (mode === "compact") {
       const rt = await getLocalMerkleRuntime();
-      const prepared = prepareBundle(JSON.parse(inputText), { mode: "compact" }, { wasmEncoder: rt.encoder });
+      const prepared = prepareBundle(JSON.parse(inputText), { mode: "compact" });
       expectedText = JSON.stringify(prepared.bundle);
       encodeInput = expectedText;
       res.expectedText = expectedText;

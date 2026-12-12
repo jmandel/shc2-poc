@@ -11,14 +11,12 @@ import {
   type GenericPreset,
   type ShlTargetPreset,
 } from "./presets.ts";
-import type { PrepareStats } from "../../../codecs/fhir-generic/prepare.ts";
-import type { ThinningReport } from "../../../src/prepare.ts";
+import { bundleJson } from "../bundle-json.ts";
+import { BASE, GENERIC, packFor, type Selection, type SelectedContent } from "./issuer.ts";
+import type { MerkleBreakdown } from "../../../src/merkle-wasm.ts";
 import type { HashBucketPayload } from "../../../src/auth.ts";
-import type { FromBundleResult } from "../../../src/from-bundle.ts";
 import type { QrCode } from "../../../src/qr.ts";
 import type { ComposeHandoffPayload } from "../../site/shared/demo-store.ts";
-import type { BudgetMode, BudgetTarget, BudgetUiAnalysis } from "./budget.ts";
-
 export const DOMAIN_CODEC_COUNT = new Set(DOMAIN_PRESETS.map((d) => d.codecName)).size;
 export const CUSTOM_ID = "custom";
 export const CUSTOM_STARTER_JSON = JSON.stringify(
@@ -65,9 +63,10 @@ export const CUSTOM_STARTER_JSON = JSON.stringify(
 
 export type LinkMode = "off" | "summary-with-link" | "link-only";
 export type CardAuthType = "unsigned" | "hash-listed" | "signed-es384" | "signed";
-export type PrepareMode = "verbatim" | "prepared";
-
 export interface MerkleComposeMeta {
+  breakdown?: MerkleBreakdown;
+  headerBytes: number;
+  inputJson: string;
   manifestDomain: string;
   manifestId: string | null;
   manifestHash: string | null;
@@ -102,19 +101,17 @@ export interface ComposedOutput {
   innerBody: Uint8Array;
   authBytes: number;
   codecRefBytes: number;
-  shlinkBytes: number;
   payloadBytes: number;
   checkBytes: number;
   origFhirBytes: number;
   entries: number;
   offlineSummary: string;
-  preparedJsonBytes: number;
-  prepareStats: PrepareStats;
-  thinningReport?: ThinningReport;
+  selected?: SelectedContent;
   merkle?: MerkleComposeMeta;
   compressionLabel: "merkle-wasm" | "link-only";
   wasmEncodeMs: number | null;
   qr: QrCode | null;
+  qrPrefix: string;
   qrL: number | null;
   qrM: number | null;
   digits: string;
@@ -132,24 +129,12 @@ export interface ExternalSampleRef {
   title?: string;
 }
 
-export interface ComposerState {
+export interface ComposerState extends Selection {
   presetId: string;
   merkleManifestDomain: string;
-  prepareMode: PrepareMode;
-  preserveIds: boolean;
-  stripEmptyMeta: boolean;
-  stripGeneratedNarratives: boolean;
-  originalJsonText: string;
   jsonText: string;
   jsonDirty: boolean;
   jsonError: string | null;
-  budgetTarget: BudgetTarget;
-  budgetMode: BudgetMode;
-  budgetManualStepIds: string[];
-  budgetResult: BudgetUiAnalysis | null;
-  budgetBusy: boolean;
-  budgetError: string | null;
-  budgetStepsOpen: boolean;
   linkMode: LinkMode;
   shlTargetId: string;
   shlTargetCustomized: boolean;
@@ -166,8 +151,6 @@ export interface ComposerState {
   handoffBanner: string | null;
   loadedExternalSample: ExternalSampleRef | null;
   pendingExternalSample: ExternalSampleRef | null;
-  projectionResult: FromBundleResult<any> | null;
-  projectedFromFhirJson: string | null;
   openJsonOnMount: boolean;
   output: ComposedOutput | null;
 }
@@ -178,7 +161,7 @@ export function prettyDomainModel(dom: DomainPreset): string {
   let cached = prettyModelCache.get(dom.id);
   if (cached !== undefined) return cached;
   try {
-    cached = JSON.stringify(JSON.parse(dom.modelJson), null, 2);
+    cached = bundleJson(dom.modelJson, true);
   } catch {
     cached = dom.modelJson;
   }
@@ -199,22 +182,13 @@ export function createInitialState(): ComposerState {
   const target = initialShlTarget();
   return {
     presetId: gen.id,
-    merkleManifestDomain: "a0-baseline",
-    prepareMode: "prepared",
-    preserveIds: false,
-    stripEmptyMeta: true,
-    stripGeneratedNarratives: true,
-    originalJsonText: gen.rawJson,
+    merkleManifestDomain: BASE,
+    cardUse: GENERIC,
+    mode: "open",
+    recipe: null,
     jsonText: gen.rawJson,
     jsonDirty: false,
     jsonError: null,
-    budgetTarget: "off",
-    budgetMode: "auto",
-    budgetManualStepIds: [],
-    budgetResult: null,
-    budgetBusy: false,
-    budgetError: null,
-    budgetStepsOpen: false,
     linkMode: "off",
     shlTargetId: target.id,
     shlTargetCustomized: false,
@@ -231,8 +205,6 @@ export function createInitialState(): ComposerState {
     handoffBanner: null,
     loadedExternalSample: null,
     pendingExternalSample: null,
-    projectionResult: null,
-    projectedFromFhirJson: null,
     openJsonOnMount: false,
     output: null,
   };
@@ -251,8 +223,7 @@ export function findShlTarget(id: string): ShlTargetPreset {
 }
 
 export function activeCodecName(state: ComposerState): string {
-  const dom = findDomainPreset(state.presetId);
-  return dom ? dom.codecName : "fhir-generic";
+  return state.cardUse;
 }
 
 export function effectiveLinkMode(state: ComposerState): LinkMode {
@@ -266,10 +237,6 @@ export function computeJsonDirty(presetId: string, jsonText: string): boolean {
   if (gen) return jsonText !== gen.rawJson;
   if (dom) return jsonText !== prettyDomainModel(dom);
   return true;
-}
-
-export function isBudgetActive(state: ComposerState): boolean {
-  return state.budgetTarget !== "off" || state.budgetMode === "manual";
 }
 
 export function maybeSyncDefaultTargetForPreset(
@@ -304,7 +271,7 @@ export function selectCodecAndSample(
           )
         : undefined) ?? GENERIC_PRESETS[0]!;
     state.presetId = gen.id;
-    state.originalJsonText = gen.rawJson;
+    setUse(state, GENERIC);
     state.jsonText = gen.rawJson;
     state.jsonDirty = false;
     state.linkMode = gen.shlinkOnly ? "link-only" : "off";
@@ -318,8 +285,8 @@ export function selectCodecAndSample(
     const dom = exact ?? DOMAIN_PRESETS.find((d) => d.codecName === codec);
     if (dom) {
       state.presetId = dom.id;
-      state.originalJsonText = prettyDomainModel(dom);
-      state.jsonText = state.originalJsonText;
+      setUse(state, dom.codecName);
+      state.jsonText = prettyDomainModel(dom);
       state.jsonDirty = false;
       state.linkMode = "off";
       maybeSyncDefaultTargetForPreset(state, dom);
@@ -333,7 +300,7 @@ export function selectCodecAndSample(
     );
     if (gen) {
       state.presetId = gen.id;
-      state.originalJsonText = gen.rawJson;
+      setUse(state, GENERIC);
       state.jsonText = gen.rawJson;
       state.jsonDirty = false;
       state.linkMode = gen.shlinkOnly ? "link-only" : "off";
@@ -342,8 +309,8 @@ export function selectCodecAndSample(
     const dom = DOMAIN_PRESETS.find((d) => d.sampleName === sample || d.id === sample);
     if (dom) {
       state.presetId = dom.id;
-      state.originalJsonText = prettyDomainModel(dom);
-      state.jsonText = state.originalJsonText;
+      setUse(state, dom.codecName);
+      state.jsonText = prettyDomainModel(dom);
       state.jsonDirty = false;
       state.linkMode = "off";
       maybeSyncDefaultTargetForPreset(state, dom);
@@ -354,17 +321,11 @@ export function selectCodecAndSample(
   return false;
 }
 
-export function clearBudgetFields(state: ComposerState, restoreJson = false): void {
-  state.budgetTarget = "off";
-  state.budgetMode = "auto";
-  state.budgetManualStepIds = [];
-  state.budgetResult = null;
-  state.budgetBusy = false;
-  state.budgetError = null;
-  if (restoreJson) {
-    state.jsonText = state.originalJsonText;
-    state.jsonDirty = computeJsonDirty(state.presetId, state.jsonText);
-  }
+export function setUse(state: ComposerState, use: string) {
+  state.cardUse = use;
+  state.recipe = null;
+  state.mode = "open";
+  state.merkleManifestDomain = packFor(use);
 }
 
 export function applyPresetSelection(state: ComposerState, presetId: string): { openJson: boolean } {
@@ -374,15 +335,10 @@ export function applyPresetSelection(state: ComposerState, presetId: string): { 
   state.handoffBanner = null;
   state.loadedExternalSample = null;
   state.pendingExternalSample = null;
-  state.projectionResult = null;
-  state.projectedFromFhirJson = null;
-  state.budgetStepsOpen = false;
-  clearBudgetFields(state, false);
-
   const gen = findGenericPreset(presetId);
   const dom = findDomainPreset(presetId);
+  setUse(state, dom?.codecName ?? GENERIC);
   if (gen) {
-    state.originalJsonText = gen.rawJson;
     state.jsonText = gen.rawJson;
     if (gen.shlinkOnly) {
       state.linkMode = "link-only";
@@ -392,14 +348,12 @@ export function applyPresetSelection(state: ComposerState, presetId: string): { 
     return { openJson: false };
   }
   if (dom) {
-    state.originalJsonText = prettyDomainModel(dom);
-    state.jsonText = state.originalJsonText;
+    state.jsonText = prettyDomainModel(dom);
     if (state.linkMode === "link-only") state.linkMode = "off";
     maybeSyncDefaultTargetForPreset(state, dom);
     return { openJson: false };
   }
   if (presetId === CUSTOM_ID) {
-    state.originalJsonText = CUSTOM_STARTER_JSON;
     state.jsonText = CUSTOM_STARTER_JSON;
     state.jsonDirty = true;
     if (state.linkMode === "link-only") state.linkMode = "off";
@@ -412,56 +366,17 @@ export function resetCurrentPreset(state: ComposerState): boolean {
   const gen = findGenericPreset(state.presetId);
   const dom = findDomainPreset(state.presetId);
   if (gen) {
-    state.originalJsonText = gen.rawJson;
     state.jsonText = gen.rawJson;
   } else if (dom) {
-    state.originalJsonText = prettyDomainModel(dom);
-    state.jsonText = state.originalJsonText;
+    state.jsonText = prettyDomainModel(dom);
   } else {
     return false;
   }
-  clearBudgetFields(state, false);
+  state.recipe = null;
   state.loadedExternalSample = null;
-  state.projectionResult = null;
-  state.projectedFromFhirJson = null;
   state.handoffBanner = null;
   state.jsonDirty = false;
   state.jsonError = null;
-  return true;
-}
-
-export function applyProjectionResult(
-  state: ComposerState,
-  domPreset: DomainPreset,
-  result: FromBundleResult<any>,
-  sourceFhir: string,
-): void {
-  const pretty = JSON.stringify(result.model, null, 2);
-  state.projectedFromFhirJson = sourceFhir;
-  state.projectionResult = result;
-  state.presetId = domPreset.id;
-  state.originalJsonText = pretty;
-  state.jsonText = pretty;
-  state.jsonDirty = true;
-  state.jsonError = null;
-  state.handoffBanner = null;
-  state.loadedExternalSample = null;
-  if (state.linkMode === "link-only") state.linkMode = "off";
-  maybeSyncDefaultTargetForPreset(state, domPreset);
-  clearBudgetFields(state, false);
-}
-
-export function revertProjectionToFhir(state: ComposerState): boolean {
-  const savedFhir = state.projectedFromFhirJson;
-  if (!savedFhir) return false;
-  state.presetId = CUSTOM_ID;
-  state.originalJsonText = savedFhir;
-  state.jsonText = savedFhir;
-  state.jsonDirty = true;
-  state.jsonError = null;
-  state.projectionResult = null;
-  state.projectedFromFhirJson = null;
-  clearBudgetFields(state, false);
   return true;
 }
 
@@ -499,17 +414,16 @@ export function applyHandoffToState(
 
   if (fromParam === "view" && handoff) {
     if (
-      handoff.kind === "fhir-bundle" &&
       typeof handoff.bundleJson === "string" &&
       handoff.bundleJson.trim().length > 0
     ) {
       state.presetId = CUSTOM_ID;
       try {
-        state.jsonText = JSON.stringify(JSON.parse(handoff.bundleJson), null, 2);
+        state.jsonText = bundleJson(handoff.bundleJson, true);
       } catch {
         state.jsonText = handoff.bundleJson;
       }
-      state.originalJsonText = state.jsonText;
+      setUse(state, DOMAIN_PRESETS.find((p) => p.codecName === handoff.codec)?.codecName ?? GENERIC);
       state.jsonDirty = true;
       state.linkMode = "off";
       applyEmbeddedShlinkToState(state, handoff.shlink);

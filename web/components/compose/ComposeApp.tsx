@@ -3,7 +3,7 @@ import { countFmt } from "../../core/compose/format.ts";
 import { readComposeHandoff } from "../../site/shared/demo-store.ts";
 import { composeStore, useComposeStore } from "../../stores/compose-store.ts";
 import { SiteLayout } from "../SiteLayout.tsx";
-import { BudgetCard } from "./BudgetCard.tsx";
+import { ExplainCard } from "./ExplainCard.tsx";
 import { LinkedRecordCard } from "./LinkedRecordCard.tsx";
 import { PreviewPanel } from "./PreviewPanel.tsx";
 import { RecordCodecCard } from "./RecordCodecCard.tsx";
@@ -55,7 +55,7 @@ function MobileOutputBar() {
             <span className="compose-mobile-auth">{authShort}</span>
           </>
         ) : jsonError ? (
-          <span className="compose-mobile-err">JSON error — check input</span>
+          <span className="compose-mobile-err">Card withheld · check input</span>
         ) : (
           <span className="compose-mobile-busy">{codecBusy || "Encoding card…"}</span>
         )}
@@ -132,8 +132,7 @@ export function ComposeApp() {
           <div className="compose-head-copy">
             <h1 tabIndex={-1}>Card Composer</h1>
             <p className="compose-subtitle">
-              Encode, trim, link, and sign a SMART Health Card locally in your browser — zero server
-              uploads.
+              Check a FHIR Bundle, explore compression, and sign a card locally in your browser.
             </p>
           </div>
           <span className="compose-trust-pill">
@@ -145,11 +144,11 @@ export function ComposeApp() {
         <div className="compose-grid">
           <div className="compose-controls">
             <RecordCodecCard />
-            <BudgetCard />
+            <ExplainCard />
             <section className="control-card step3-card" aria-labelledby="step3-h">
               <div className="control-card-head">
                 <h2 id="step3-h">
-                  <span className="step-kicker">3 ·</span> Linked Record &amp; Post-Quantum Signature
+                  <span className="step-kicker">3 ·</span> Sign &amp; link the card
                 </h2>
               </div>
               <SigningTrustCard />

@@ -5,8 +5,7 @@
  * for Stage M3 Batch 3A clinical viewer cards:
  *   1. cgm-agp (`extractCgmAgpViewModel` + `cgmAgpCard`)
  *   2. ecg-strip (`extractEcgStripViewModel` + `ecgStripCard`)
- *   3. adi-polst (`extractAdiPolstViewModel` + `adiPolstCard`)
- *   4. insurance-card (`extractInsuranceCardViewModel` + `insuranceCard`)
+ *   3. insurance-card (`extractInsuranceCardViewModel` + `insuranceCard`)
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -25,17 +24,12 @@ import {
   scoreEcgStrip,
 } from "./ecg-strip.ts";
 import {
-  extractAdiPolstViewModel,
-  scoreAdiPolst,
-} from "./adi-polst.ts";
-import {
   extractInsuranceCardViewModel,
   scoreInsuranceCard,
 } from "./insurance-card.ts";
 
 import { cgmAgpCard } from "../../../components/cards/CgmAgpCard.tsx";
 import { ecgStripCard } from "../../../components/cards/EcgStripCard.tsx";
-import { adiPolstCard } from "../../../components/cards/AdiPolstCard.tsx";
 import { insuranceCard } from "../../../components/cards/InsuranceCard.tsx";
 import type { ReactCardPlugin } from "../../../components/cards/registry.ts";
 import type { RenderContext } from "../renderers.ts";
@@ -246,93 +240,7 @@ describe("ecg-strip ViewModel & Card", () => {
 });
 
 /* =========================================================================
- * 3. Advance Directives & POLST
- * ========================================================================= */
-describe("adi-polst ViewModel & Card", () => {
-  const dnrBundle = loadExampleBundle("codecs/adi-polst/examples/dnr-comfort-polst.json");
-  const fullCodeBundle = loadExampleBundle("codecs/adi-polst/examples/full-code-advance-directive.json");
-  const selectiveBundle = loadExampleBundle("codecs/adi-polst/examples/selective-treatment-polst.json");
-  const proxyOnlyBundle = loadExampleBundle("codecs/adi-polst/examples/minimal-proxy-only.json");
-  const hybridBundle = loadExampleBundle("codecs/adi-polst/examples/pacio-adi-pmo-hybrid-shl.json");
-
-  test("scores ADI/POLST bundles accurately", () => {
-    expect(scoreAdiPolst(dnrBundle)).toBe(100);
-    expect(scoreAdiPolst(fullCodeBundle)).toBe(100);
-    expect(scoreAdiPolst(proxyOnlyBundle)).toBe(100);
-    expect(scoreAdiPolst(hybridBundle)).toBe(100);
-    // Unprofiled RelatedPerson HPOWATT scores 85
-    const hpowattOnly = {
-      resourceType: "Bundle",
-      type: "collection",
-      entry: [
-        {
-          resource: {
-            resourceType: "RelatedPerson",
-            relationship: [{ coding: [{ code: "HPOWATT" }] }],
-          },
-        },
-      ],
-    };
-    expect(scoreAdiPolst(hpowattOnly)).toBe(85);
-    expect(scoreAdiPolst({ resourceType: "Bundle", entry: [] })).toBe(0);
-  });
-
-  test("extracts DNR/DNI, Full Code, Selective, and Proxy-Only directives and proxies", () => {
-    const dnrVm = extractAdiPolstViewModel(dnrBundle);
-    expect(dnrVm.cprStatus).toBe("dnr");
-    expect(dnrVm.treatmentLevel).toBe("comfort-focused");
-    expect(dnrVm.banner.kind).toBe("active");
-    if (dnrVm.banner.kind === "active") {
-      expect(dnrVm.banner.variant).toBe("dnr");
-      expect(dnrVm.banner.role).toBe("alert");
-      expect(dnrVm.banner.isDnr).toBe(true);
-    }
-    expect(dnrVm.proxies.length).toBeGreaterThan(0);
-    expect(dnrVm.orders.length).toBeGreaterThan(0);
-    for (let i = 1; i < dnrVm.proxies.length; i++) {
-      expect(dnrVm.proxies[i - 1]!.priority).toBeLessThanOrEqual(dnrVm.proxies[i]!.priority);
-    }
-
-    const fullVm = extractAdiPolstViewModel(fullCodeBundle);
-    expect(fullVm.cprStatus).toBe("attempt-cpr");
-    expect(fullVm.banner.kind).toBe("active");
-
-    const selVm = extractAdiPolstViewModel(selectiveBundle);
-    expect(selVm.treatmentLevel).toBe("selective-treatment");
-
-    const proxyVm = extractAdiPolstViewModel(proxyOnlyBundle);
-    expect(proxyVm.orders.length).toBe(0);
-    expect(proxyVm.banner.kind).toBe("none");
-    expect(proxyVm.proxies.length).toBeGreaterThan(0);
-  });
-
-  test("renders declarative React TSX markup for DNR and proxy-only directives", () => {
-    expect(adiPolstCard.id).toBe("adi-polst");
-    expect(adiPolstCard.label).toBe("Advance Directives & POLST");
-    expect(adiPolstCard.css).toContain(".adi-code-banner");
-
-    const dnrHtml = renderCardMarkup(adiPolstCard, dnrBundle);
-    expect(dnrHtml).toContain("adi-code-dnr");
-    expect(dnrHtml).toContain("DO NOT ATTEMPT RESUSCITATION");
-    expect(dnrHtml).toContain("Healthcare Proxies");
-    expect(dnrHtml).toContain("Portable Medical Orders Detail");
-    expect(dnrHtml).toContain("Legal Authority &amp; Attestation");
-    expect(dnrHtml).toContain('data-after-header="1"');
-    expect(dnrHtml).toContain('<nav class="jump"');
-
-    const proxyHtml = renderCardMarkup(adiPolstCard, proxyOnlyBundle);
-    expect(proxyHtml).toContain("adi-code-none");
-    expect(proxyHtml).toContain("No Portable Medical Orders (POLST) Recorded");
-
-    const ctx = makeCtx(dnrBundle);
-    expect(adiPolstCard.downloadName(ctx)).toBe("adi-polst.fhir.json");
-    expect(adiPolstCard.shareCaption!(ctx).filename).toBe("adi-polst-qr.png");
-    expect(adiPolstCard.shareCaption!(ctx).caption).toContain("DNR");
-  });
-});
-
-/* =========================================================================
- * 4. Digital Health Insurance Card
+ * 3. Digital Health Insurance Card
  * ========================================================================= */
 describe("insurance-card ViewModel & Card", () => {
   const familyPpoBundle = loadExampleBundle("codecs/insurance-card/examples/family-ppo-full.json");
@@ -471,13 +379,11 @@ describe("insurance-card ViewModel & Card", () => {
 describe("Cross-domain scorer isolation (Batch 3A)", () => {
   const cgm = loadExampleBundle("codecs/cgm-agp/examples/clinic-3d-compact.json");
   const ecg = loadExampleBundle("codecs/ecg-strip/examples/nsr.json");
-  const adi = loadExampleBundle("codecs/adi-polst/examples/dnr-comfort-polst.json");
   const ins = loadExampleBundle("codecs/insurance-card/examples/family-ppo-full.json");
 
-  test("each scorer matches its own domain at 100 and scores 0 on the other 3 domains", () => {
-    expect([scoreCgmAgp(cgm), scoreEcgStrip(cgm), scoreAdiPolst(cgm), scoreInsuranceCard(cgm)]).toEqual([100, 0, 0, 0]);
-    expect([scoreCgmAgp(ecg), scoreEcgStrip(ecg), scoreAdiPolst(ecg), scoreInsuranceCard(ecg)]).toEqual([0, 100, 0, 0]);
-    expect([scoreCgmAgp(adi), scoreEcgStrip(adi), scoreAdiPolst(adi), scoreInsuranceCard(adi)]).toEqual([0, 0, 100, 0]);
-    expect([scoreCgmAgp(ins), scoreEcgStrip(ins), scoreAdiPolst(ins), scoreInsuranceCard(ins)]).toEqual([0, 0, 0, 100]);
+  test("each scorer matches its own domain at 100 and scores 0 on the other domains", () => {
+    expect([scoreCgmAgp(cgm), scoreEcgStrip(cgm), scoreInsuranceCard(cgm)]).toEqual([100, 0, 0]);
+    expect([scoreCgmAgp(ecg), scoreEcgStrip(ecg), scoreInsuranceCard(ecg)]).toEqual([0, 100, 0]);
+    expect([scoreCgmAgp(ins), scoreEcgStrip(ins), scoreInsuranceCard(ins)]).toEqual([0, 0, 100]);
   });
 });

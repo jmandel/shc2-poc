@@ -1,0 +1,66 @@
+{
+  "encoder": "c52b6c52525e2429ad0e96faadf995dc48cbe18f89d5419775e81ee3c724dc6f",
+  "decoder": "512e179c71423e2c56d369eaae228459defaa73028873fd1a9b7ffaa02c92d44",
+  "rows": [
+    {
+      "family": "preload",
+      "encoder": 14483456,
+      "decoder": 14483456
+    },
+    {
+      "family": "a0-baseline",
+      "encoder": 27000832,
+      "decoder": 27000832
+    },
+    {
+      "family": "ips-full",
+      "encoder": 113901568,
+      "decoder": 113836032
+    },
+    {
+      "family": "ips-eu",
+      "encoder": 113901568,
+      "decoder": 113836032
+    },
+    {
+      "family": "bp-smbp",
+      "encoder": 113901568,
+      "decoder": 113836032
+    },
+    {
+      "family": "cgm-agp",
+      "encoder": 113901568,
+      "decoder": 113836032
+    },
+    {
+      "family": "dental-chart",
+      "encoder": 113901568,
+      "decoder": 113836032
+    },
+    {
+      "family": "ecg-strip",
+      "encoder": 113901568,
+      "decoder": 113836032
+    },
+    {
+      "family": "eye-exam",
+      "encoder": 113901568,
+      "decoder": 113836032
+    },
+    {
+      "family": "growth-chart",
+      "encoder": 114556928,
+      "decoder": 114425856
+    },
+    {
+      "family": "insurance-card",
+      "encoder": 116654080,
+      "decoder": 116457472
+    },
+    {
+      "family": "cycle-log",
+      "encoder": 118685696,
+      "decoder": 118489088
+    }
+  ]
+}

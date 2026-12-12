@@ -3,10 +3,10 @@
 // with the Pack. The shared codec restores nothing a step removes, so a step that drops text,
 // codings or entries is `omission-only` (or `coarsening`), never lossless.
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { roundTripLocalMerkle } from "./merkle-local.ts";
-import { getBudgetStepsForCodec } from "../web/core/compose/budget.ts";
+import type { BudgetStep } from "./budget.ts";
 import { ALL_CODECS, REPO_ROOT } from "../tools/codec-catalog.ts";
 
 function canonicalJson(val: unknown): string {
@@ -25,15 +25,18 @@ function samples(name: string): { file: string; contents: unknown }[] {
     .filter((s) => s.contents && typeof s.contents === "object" && ("bundle" in s.contents || "shlink" in s.contents));
 }
 
-const packsWithSteps = ALL_CODECS.filter((name) => getBudgetStepsForCodec(name) !== null);
+const packsWithSteps = new Map<string, BudgetStep<any>[]>();
+for (const name of ALL_CODECS) {
+  const path = join(REPO_ROOT, "codecs", name, "budget.ts");
+  if (existsSync(path)) packsWithSteps.set(name, (await import(path)).BUDGET_STEPS);
+}
 
 describe("budget steps labelled lossless are lossless through the shared FHIR Codec", () => {
   test("at least one Pack has budget steps", () => {
-    expect(packsWithSteps.length).toBeGreaterThan(0);
+    expect(packsWithSteps.size).toBeGreaterThan(0);
   });
 
-  for (const name of packsWithSteps) {
-    const steps = getBudgetStepsForCodec(name)!;
+  for (const [name, steps] of packsWithSteps) {
     const lossless = steps.filter((s) => s.lossKind === "lossless-semantic");
     test(`${name}: ${lossless.length} lossless step(s) leave every sample unchanged`, async () => {
       for (const sample of samples(name)) {

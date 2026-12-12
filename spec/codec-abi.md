@@ -6,12 +6,9 @@ This specification defines the live WebAssembly Engine ABI implemented by the un
 
 ## 1. Binary builds, module requirements & exports
 
-Under Merkle v1, readers never execute arbitrary per-card or per-domain WebAssembly. Instead, a single fixed, domain-agnostic engine compiles into two minimal zero-import binaries:
+The reference engine builds two zero-import binaries from the same source.
 
-| Artifact | Path | Raw size | Brotli size | Intended consumer |
-|---|---|---:|---:|---|
-| **Decoder WASM** (`id: 2`) | `web/generated/wasm/shc2-merkle-decode.wasm` | `~750 KiB` (`767,512 B`) | `~226 KiB` (`231,302 B`) | Readers, wallets, viewers (decode-only, zero Brotli compressor, zero `prepare()`/`encode()` code). |
-| **Encoder WASM** | `web/generated/wasm/shc2-merkle-encode.wasm` | `~918 KiB` (`940,423 B`) | `~275 KiB` (`281,620 B`) | Senders, issuers, Compose workbench (superset adding `shc2_encode` and `shc2_prepare`). |
+The decoder exports the shared operations below. The encoder adds encoding and byte accounting. The [registry](registry.md) lists the current decoder measurements.
 
 Every conformant `fhir` WebAssembly binary MUST be a single WebAssembly binary version 1 module with:
 
@@ -20,7 +17,7 @@ Every conformant `fhir` WebAssembly binary MUST be a single WebAssembly binary v
 - **Exactly one linear memory**, unshared, 32-bit (not `memory64`).
 - **No unexpected exports** outside the exact tables below (enforced by `tools/docs-check.ts` and [`src/wasm-audit.ts`](../src/wasm-audit.ts)).
 
-### 1.1 Decoder exports (`shc2-merkle-decode.wasm`, exact set of 12)
+### 1.1 Decoder exports (`shc2-merkle-decode.wasm`, exact set of 11)
 
 | Export | Kind | Signature | Meaning |
 |---|---|---|---|
@@ -31,20 +28,19 @@ Every conformant `fhir` WebAssembly binary MUST be a single WebAssembly binary v
 | `shc2_result_len` | Function (`0`) | `() -> i32` | Byte length of the shared result buffer populated by the most recent `shc2_*` call. |
 | `shc2_put_object` | Function (`0`) | `(ptr: i32, len: i32) -> i32` | Validates an `MKV1` envelope header, verifies/computes `SHA-256(raw_bytes)`, stores the object in the engine's in-memory `MerkleStore`, and writes the 64-byte lowercase hex SHA-256 to the result buffer (returns `64` on success). |
 | `shc2_has_object` | Function (`0`) | `(hash_ptr: i32, hash_len: i32) -> i32` | Returns `1` if the 64-char hex SHA-256 object is loaded in the engine's `MerkleStore`, `0` if absent, or `< 0` on invalid hash hex. |
-| `shc2_register_alias` | Function (`0`) | `(alias: i32, hash_ptr: i32, hash_len: i32) -> i32` | Maps a 1-byte manifest alias (`1..=255`) to a 64-char hex manifest SHA-256 for `hashMode = 1` cards. Returns `0` on success. |
 | `shc2_set_a0_baseline` | Function (`0`) | `(hash_ptr: i32, hash_len: i32) -> i32` | Registers the A0 universal baseline manifest SHA-256 used by `hashMode = 0` (`none0`) cards. Returns `0` on success. |
-| `shc2_inspect_header` | Function (`0`) | `(card_ptr: i32, card_len: i32) -> i32` | Parses an `SH2` card header without requiring loaded packs and writes a JSON header summary (`magic`, `hashMode`, `manifestHash`, `manifestPrefix16`, `manifestAlias`, `flags`, byte lengths) to the result buffer. |
+| `shc2_inspect_header` | Function (`0`) | `(card_ptr: i32, card_len: i32) -> i32` | Parses an `SH2` card header without requiring loaded packs and writes a JSON header summary (`magic`, `hashMode`, `manifestHash`, `frameFlags`, `version`, `hashModeName`, `payloadCodec`, byte lengths) to the result buffer. |
 | `shc2_inspect_manifest` | Function (`0`) | `(ptr: i32, len: i32) -> i32` | Parses a raw `MKV1` manifest object (`kind = 1`) and writes a JSON object (`{ id, schema, dict, text_model, vocab, prior, table, view }`) listing all referenced child SHA-256 hashes. |
 | `shc2_decode` | Function (`0`) | `(card_ptr: i32, card_len: i32) -> i32` | Decodes an `SH2` card payload using objects loaded in `MerkleStore` and writes minified UTF-8 JSON card contents to the result buffer. |
 
-### 1.2 Encoder-only exports (`shc2-merkle-encode.wasm`, superset of 14)
+### 1.2 Encoder-only exports (`shc2-merkle-encode.wasm`, superset of 13)
 
 `shc2-merkle-encode.wasm` exports all 12 decoder exports above plus:
 
 | Export | Kind | Signature | Meaning |
 |---|---|---|---|
-| `shc2_encode` | Function (`0`) | `(json_ptr: i32, json_len: i32, manifest_ptr: i32, manifest_len: i32, flags: i32) -> i32` | Encodes UTF-8 JSON card contents against the given 64-char hex manifest SHA-256 (or empty/null for Base Pack) and `frame_flags` bitmask (`0` = automatic `A4` with manifest or `A0` without), writing raw `SH2` card payload bytes to the result buffer. |
-| `shc2_prepare` | Function (`0`) | `(json_ptr: i32, json_len: i32, policy_ptr: i32, policy_len: i32) -> i32` | Applies optional deterministic sender-side preparation/thinning (`PreparePolicy` JSON, or empty for `PreparePolicy::compact()`) upstream of lossless encoding and writes the prepared JSON document to the result buffer. |
+| `shc2_encode` | Function (`0`) | `(json_ptr: i32, json_len: i32, manifest_ptr: i32, manifest_len: i32) -> i32` | Encodes the supplied UTF-8 JSON using 64 ASCII hex digits for a specialty Pack or a zero-length argument for Base. The result contains the SH2 payload. |
+| `shc2_last_breakdown` | Function (`0`) | `() -> i32` | Writes JSON byte accounting for the most recent successful encoding. An unsuccessful encode clears the previous result. |
 
 ## 2. Result buffer & status codes
 
@@ -55,7 +51,7 @@ Every `shc2_*` function returns a signed 32-bit integer `rc`:
 
 | `rc` | Error code | Rust `Error` variant | Meaning |
 |---:|---|---|---|
-| `-1` | `FORMAT` | `Error::Format` / `Error::Cbor` | Malformed `SH2` card, invalid `MKV1` envelope, invalid CBOR, bad UTF-8/JSON, or invalid hex/alias. |
+| `-1` | `FORMAT` | `Error::Format` / `Error::Cbor` | Malformed `SH2` card, invalid `MKV1` envelope, invalid CBOR, bad UTF-8/JSON, or invalid hex. |
 | `-2` | `NOT_FOUND` | `Error::NotFound` | Referenced manifest or child `MKV1` object is not loaded in `MerkleStore` (host fetches missing SHA-256 and retries via `shc2_put_object`). |
 | `-3` | `INTEGRITY` | `Error::Integrity` | Content hash mismatch or internal integrity verification failure. |
 | `-4` | `INTERNAL` | `Error::Io` / serialization / host | Internal serialization error or host-synthesized trap/allocation error. |
@@ -102,8 +98,8 @@ When `"shlink"` is present, it MUST be a JSON object with:
 Every clinical FHIR `Bundle` carried in an SHC2 card satisfies:
 
 1. `resourceType === "Bundle"` and `Array.isArray(entry)`.
-2. **Optional `resource:N` reference compaction (`prepare()`):** Senders optimizing for QR density MAY run `shc2_prepare` / `prepareBundle()` (`src/prepare.ts`) upstream of lossless `fhir` encoding to rewrite internal `urn:uuid:*` or `ResourceType/id` references into compact `resource:N` `fullUrl`s and strip redundant resource `id`s while preserving all clinical facts.
-3. **Lossless original-ID preservation:** Because `fhir` is lossless (`canonical: false`, `preserveOriginalIds: true`), senders that need verbatim original `fullUrl`s, relative references, or resource IDs simply omit `prepare()` (or configure `refRewrite: "none"`); the engine preserves every byte of the input Bundle verbatim.
+2. An issuer MAY explicitly transform the Bundle before encoding. For example, [preparation](../src/prepare.ts) may compact internal references. Validate the selected content again. There is no transformation step in the ABI.
+3. Preserve resource identifiers, references, array order, unknown fields and number spellings on the lossless path. Object member order, whitespace and equivalent string escapes can change.
 4. **No positional rule:** Readers locate the subject `Patient` by following references (`Composition.subject`, or the clinical resources' `subject` references) rather than assuming index `0`.
 
 ## 6. Conformance rules
@@ -126,7 +122,7 @@ Where a domain or legacy custom codec declares `canonical: true` in `registry.js
 - **Bit-for-bit idempotent round-trip:** Every representable dataset has one canonical wire encoding; non-canonical inputs are rejected rather than approximated.
 - **Verified `codec-derived` summaries:** Derived clinical summaries carry `https://lab.smarthealth.cards/CodeSystem/codec-provenance|codec-derived`.
 
-Under Merkle v1, `fhir` (`id: 2`) is declared `canonical: false` because it is a lossless open-world FHIR codec; closed clinical domain profiles are enforced at authoring/validation time via FSH profiles and sender-side `prepare()` / `budget.ts` policies rather than by rejecting open-world extensions in the decoder.
+The shared FHIR codec has `canonical: false`. Its Pack and clinical conformance are independent. Strict and open profiles are checked by issuer tooling before encoding.
 
 ## 7. Host-policy resource limits
 
@@ -140,7 +136,7 @@ Resource limits (WASM size, card input size, linked-record input size, `MKV1` pa
 
 | Limit | Untrusted QR web viewer defaults *(reference host)* | Constrained / embedded reader *(illustrative)* | Server / EHR ingestion host *(illustrative)* |
 |---|---|---|---|
-| Engine WASM size (`maxModuleBytes`) | `16 MiB` (`shc2-merkle-decode.wasm` is `750 KiB` raw / `226 KiB` `.br`) | `2 MiB` | `64 MiB` |
+| Engine WASM size (`maxModuleBytes`) | `16 MiB` | `2 MiB` | `64 MiB` |
 | QR / link input (`maxInputBytes`) | `4,096 B` | `4,096 B` | `4,096 B` |
 | Linked-record input (`linkedInputBytes`) | `16 MiB` (`16,777,216 B`) | `1 MiB` | `64 MiB` |
 | Linear memory (`maxMemoryPages` / `maxMemoryBytes`) | `1,024` pages (`64 MiB`, expandable for full atomic vocabs) | `256` pages (`16 MiB`) | `4,096` pages (`256 MiB`) |
@@ -151,11 +147,11 @@ Resource limits (WASM size, card input size, linked-record input size, `MKV1` pa
 
 ### 8.1 Host execution sequence (`fhir`)
 
-1. Verify `SHA-256(wasmBytes)` against the pinned `fhir` digest in `registry.json` (`ac1375dc…`) before compiling.
+1. Verify `SHA-256(wasmBytes)` against the pinned `fhir` digest in `registry.json` before compiling.
 2. Run static WASM audit (`auditWasm` in [`src/wasm-audit.ts`](../src/wasm-audit.ts)) verifying zero imports, no start section, no forbidden opcodes, and exact Merkle export allowlist (Section 1.1 / 1.2).
 3. Instantiate `shc2-merkle-decode.wasm` inside the persistent Web Worker with `{}` imports.
 4. For each card (after transport decode, 2-byte check, and pre-decode authentication per [`spec/reader.md`](reader.md#1-fixed-check-order)):
-   - Parse the `SH2` header (`parseMerkleCardHeader`) and resolve the manifest hash (full 32-byte hash, 16-byte prefix, 1-byte registered alias, or Base Pack).
+   - Parse the `SH2` header (`parseMerkleCardHeader`) and resolve the manifest hash (full 32-byte hash or implicit Base).
    - Fetch the flat manifest and any missing child `MKV1` objects in parallel, verifying `SHA-256(bytes) == expected_hash` in WebCrypto before calling `shc2_put_object`.
    - Call `shc2_decode(card_ptr, card_len)` under host timeout and output-size checks, copy the UTF-8 result from `[shc2_result_ptr(), shc2_result_len()]`, and validate the decoded JSON.
 

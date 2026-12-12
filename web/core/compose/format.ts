@@ -83,8 +83,8 @@ export function deriveBreakdownSegments(out: ComposedOutput): BreakdownSegment[]
   return [
     { key: "auth", cls: "seg-auth", label: "Signature / Trust", bytes: out.authBytes },
     { key: "codec", cls: "seg-codec", label: "Codec Ref", bytes: out.codecRefBytes },
-    { key: "shlink", cls: "seg-shlink", label: "Linked Record", bytes: out.shlinkBytes },
-    { key: "payload", cls: "seg-payload", label: "Card Payload", bytes: out.payloadBytes },
+    { key: "header", cls: "seg-shlink", label: "SH2 header", bytes: out.merkle?.headerBytes ?? 0 },
+    { key: "payload", cls: "seg-payload", label: "Compressed content", bytes: out.payloadBytes - (out.merkle?.headerBytes ?? 0) },
     { key: "check", cls: "seg-check", label: "2 B Check", bytes: out.checkBytes },
   ]
     .filter((s) => s.bytes > 0)

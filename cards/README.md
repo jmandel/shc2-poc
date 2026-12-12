@@ -1,8 +1,10 @@
 # Author a card from one FHIR shape
 
-This is an experimental issuer workflow. The [14 lab shapes](.) are new, small R4 Bundle contracts over the existing synthetic examples. Each JSON file is the single editable source for a card type. Two derived FHIR StructureDefinitions describe the open and strict modes. Both use the ordinary FHIR codec. The [QR report](../docs/card-qr-results.md) shows the effect of the existing Packs and optional content selection.
+This is an experimental issuer workflow. The [nine lab shapes](.) are new, small R4 Bundle contracts over the existing synthetic examples. Each JSON file is the single editable source for a card type. Two derived FHIR StructureDefinitions describe the open and strict modes. Both use the ordinary FHIR codec. The [QR report](../docs/card-qr-results.md) shows the effect of the existing Packs and optional content selection.
 
 ## Try a card outside the catalog
+
+For the complete independent publication and offline reader demonstration, follow the [worked example](../tools/cards/example/README.md).
 
 Use Bun with the dependencies installed. Encoding needs the generated WASM and Pack files from the [repository setup](../README.md#quick-start). Drafting and validation work without building the codec. Run from the repository root.
 
@@ -32,7 +34,7 @@ Authors can generate the same JSON from other modeling tools. This prototype inc
 
 ## Prepare offline support
 
-A catalog release pins the decoder and Base manifest, assigns Pack hashes and aliases, and lists the supported Packs for each use. A use has one preferred Pack and can have additional Packs such as a regional variant. A reader selects the uses it supports in advance and installs the union of the dependencies, once per hash. A reader and issuer targeting the same release can rely on that set. Private or experimental Packs remain possible outside this promise. Avoid requiring issuers to run trial encodes against several Packs.
+Each card type has one default Pack. The release pins the decoder, Base and the full digest of each Pack. For IPS, choose `ips-full` for standard support or `ips-eu` to include both standard and European encodings. An issuer can assume only standard IPS support unless a reader opts into the European Pack. Independent Packs can be distributed separately.
 
 The site build emits the release document at `packs/releases/<sha256>.json`. The CLI pins one release through its software distribution. Install into a new directory, keep that directory with the matching reader version, and use a separate directory when changing releases. This prototype has no automatic release migration. The browser viewer still supports its existing on-demand behavior.
 
@@ -45,7 +47,7 @@ bun run card:offline decode "$work/reader" "$work/bp.bin" > "$work/decoded.json"
 
 Use no use names to install just Base or use `all` to include every shared Pack. The installer takes the generated local assets as its source. The reader verifies them and disconnects before reading a card. The offline CLI accepts unsigned cards only. Offline payload decoding makes no promise about authentication or resolving linked records.
 
-Run `bun run cards:audit-catalog` to measure the preloaded object sets and check offline decoding against the original samples. The [catalog measurements](../measurements/pack-catalog.json) compare each Pack to Base. With the current assets, Base takes 1.09 MB, BP including Base takes 7.57 MB, and the full catalog takes 8.41 MB. Add 899,051 bytes for the raw decoder. These are stored file sizes, excluding filesystem overhead and runtime memory.
+Run `bun run cards:audit-catalog` to measure the preloaded object sets and check offline decoding against the original samples. The [catalog measurements](../measurements/pack-catalog.json) compare each Pack to Base. With the current assets, Base takes 1.09 MB, BP including Base takes 7.57 MB, and the full catalog takes 8.34 MB. Add 870,920 bytes for the raw decoder. These are stored file sizes, excluding filesystem overhead and runtime memory.
 
 Thinning is a separate, explicit step. For example, this synthetic CGM experiment changes the sampling cadence. Inspect the receipt and the resulting FHIR before choosing whether to encode it.
 

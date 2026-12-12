@@ -1,0 +1,240 @@
+{
+  "id": "ecg-strip",
+  "systems": ["iso-11073-mdc","loinc","ucum","snomed-ct-int"],
+  "roles": {"device": "Device","patient": "Patient"},
+  "predict": {
+    "Bundle.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle"]],
+    "Bundle.type": ["collection"],
+    "Device.id": [{"$entryIndexStr": true}],
+    "Device.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-device"]],
+    "Observation.category": [
+      [{"coding": [{"code": "procedure","display": "Procedure","system": "http://terminology.hl7.org/CodeSystem/observation-category"}]}]
+    ],
+    "Observation.device": [{"$ref": "device"}],
+    "Observation.id": [{"$entryIndexStr": true}],
+    "Observation.meta.profile": [
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation"],
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation"]
+    ],
+    "Observation.meta.tag": [
+      [{"code": "codec-derived","display": "Derived by the sender's software from leads I and II via Einthoven/Goldberger equations","system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance"}]
+    ],
+    "Observation.status": ["final"],
+    "Observation.subject": [{"$ref": "patient"}],
+    "Patient.id": [{"$entryIndexStr": true}],
+    "Patient.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-patient"]]
+  },
+  "phrases": [
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-patient",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-device",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation",
+    "Derived by the sender's software from leads I and II via Einthoven/Goldberger equations",
+    "ECG Lead I",
+    "ECG Lead II",
+    "ECG Lead III",
+    "ECG Lead aVR",
+    "ECG Lead aVL",
+    "ECG Lead aVF",
+    "ECG Lead V1",
+    "ECG Lead V2",
+    "ECG Lead V3",
+    "ECG Lead V4",
+    "ECG Lead V5",
+    "ECG Lead V6",
+    "ECG Lead MLII",
+    "ECG Lead MLIII",
+    "MDC_ECG_ELEC_POTL_",
+    "mV",
+    "procedure",
+    "user-friendly-name",
+    ""
+  ],
+  "prior": {
+    "enum_weights": {
+      "Bundle.type": {"collection": 64},
+      "Device.deviceName.type": {"user-friendly-name": 64},
+      "Observation.status": {"final": 64}
+    },
+    "series_predictors": [
+      {
+        "divisor": 1,
+        "name": "einthoven_iii",
+        "rounding": "trunc_zero",
+        "terms": [["urn:iso:std:iso:11073:10101|131330",1],["urn:iso:std:iso:11073:10101|131329",-1]]
+      },
+      {
+        "divisor": 2,
+        "name": "goldberger_avr",
+        "rounding": "trunc_zero",
+        "terms": [["urn:iso:std:iso:11073:10101|131329",-1],["urn:iso:std:iso:11073:10101|131330",-1]]
+      },
+      {
+        "divisor": 2,
+        "name": "goldberger_avl",
+        "rounding": "trunc_zero",
+        "terms": [["urn:iso:std:iso:11073:10101|131329",2],["urn:iso:std:iso:11073:10101|131330",-1]]
+      },
+      {
+        "divisor": 2,
+        "name": "goldberger_avf",
+        "rounding": "trunc_zero",
+        "terms": [["urn:iso:std:iso:11073:10101|131330",2],["urn:iso:std:iso:11073:10101|131329",-1]]
+      }
+    ]
+  },
+  "urls": [
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-patient",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-device",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation",
+    "urn:iso:std:iso:11073:10101",
+    "http://unitsofmeasure.org",
+    "http://terminology.hl7.org/CodeSystem/observation-category",
+    "https://lab.smarthealth.cards/CodeSystem/codec-provenance"
+  ],
+  "prefixes": [
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-",
+    "urn:iso:std:iso:11073:",
+    "https://lab.smarthealth.cards/CodeSystem/"
+  ],
+  "concepts": [
+    {
+      "system": "urn:iso:std:iso:11073:10101",
+      "terms": [
+        ["131329","MDC_ECG_ELEC_POTL_I"],
+        ["131330","MDC_ECG_ELEC_POTL_II"],
+        ["131331","MDC_ECG_ELEC_POTL_V1"],
+        ["131332","MDC_ECG_ELEC_POTL_V2"],
+        ["131333","MDC_ECG_ELEC_POTL_V3"],
+        ["131334","MDC_ECG_ELEC_POTL_V4"],
+        ["131335","MDC_ECG_ELEC_POTL_V5"],
+        ["131336","MDC_ECG_ELEC_POTL_V6"],
+        ["131339","MDC_ECG_ELEC_POTL_V3R"],
+        ["131340","MDC_ECG_ELEC_POTL_V4R"],
+        ["131341","MDC_ECG_ELEC_POTL_V5R"],
+        ["131346","MDC_ECG_ELEC_POTL_V7"],
+        ["131347","MDC_ECG_ELEC_POTL_V8"],
+        ["131348","MDC_ECG_ELEC_POTL_V9"],
+        ["131389","MDC_ECG_ELEC_POTL_III"],
+        ["131390","MDC_ECG_ELEC_POTL_AVR"],
+        ["131391","MDC_ECG_ELEC_POTL_AVL"],
+        ["131392","MDC_ECG_ELEC_POTL_AVF"]
+      ]
+    },
+    {
+      "system": "http://loinc.org",
+      "terms": [["11524-6","EKG study"],["34534-8","12 lead EKG panel"],["8601-7","EKG impression"],["8625-6","P-R Interval"],["8633-0","QRS duration"],["8634-8","Q-T interval"],["8636-3","Q-T interval corrected"],["8867-4","Heart rate"]]
+    },
+    {
+      "system": "http://snomed.info/sct",
+      "terms": [["164909002","Left bundle branch block"],["251173003","Ventricular bigeminy"],["25569003","Ventricular tachycardia"],["270492004","First degree atrioventricular block"],["401303003","Acute ST segment elevation myocardial infarction"],["426749004","ECG: atrial fibrillation"],["426783006","ECG: sinus rhythm"],["49436004","Atrial fibrillation"],["54329005","Acute myocardial infarction"]]
+    },
+    {"system": "http://unitsofmeasure.org","terms": [["/min","/min"],["mV","mV"],["ms","ms"],["uV","uV"]]},
+    {
+      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+      "terms": [["codec-derived","Derived by the sender's software from leads I and II via Einthoven/Goldberger equations"]]
+    }
+  ],
+  "weights": {
+    "http://terminology.hl7.org/CodeSystem/observation-category": {"procedure": 64,"vital-signs": 16},
+    "http://unitsofmeasure.org": {"/min": 16,"mV": 64,"ms": 16,"uV": 8},
+    "https://lab.smarthealth.cards/CodeSystem/codec-provenance": {"codec-derived": 64},
+    "urn:iso:std:iso:11073:10101": {
+      "131329": 64,
+      "131330": 64,
+      "131331": 32,
+      "131332": 32,
+      "131333": 32,
+      "131334": 32,
+      "131335": 32,
+      "131336": 32,
+      "131389": 40,
+      "131390": 40,
+      "131391": 40,
+      "131392": 40
+    }
+  },
+  "tables": {
+    "ecg_lead_ccs": {
+      "type": "CodeableConcept",
+      "template": {
+        "coding": [{"code": "{{code}}","display": "{{display}}","system": "urn:iso:std:iso:11073:10101"}],
+        "text": "{{text}}"
+      },
+      "columns": ["code","display","text"],
+      "rows": [
+        ["I","131329","MDC_ECG_ELEC_POTL_I","ECG Lead I"],
+        ["II","131330","MDC_ECG_ELEC_POTL_II","ECG Lead II"],
+        ["III","131389","MDC_ECG_ELEC_POTL_III","ECG Lead III"],
+        ["aVR","131390","MDC_ECG_ELEC_POTL_AVR","ECG Lead aVR"],
+        ["aVL","131391","MDC_ECG_ELEC_POTL_AVL","ECG Lead aVL"],
+        ["aVF","131392","MDC_ECG_ELEC_POTL_AVF","ECG Lead aVF"],
+        ["V1","131331","MDC_ECG_ELEC_POTL_V1","ECG Lead V1"],
+        ["V2","131332","MDC_ECG_ELEC_POTL_V2","ECG Lead V2"],
+        ["V3","131333","MDC_ECG_ELEC_POTL_V3","ECG Lead V3"],
+        ["V4","131334","MDC_ECG_ELEC_POTL_V4","ECG Lead V4"],
+        ["V5","131335","MDC_ECG_ELEC_POTL_V5","ECG Lead V5"],
+        ["V6","131336","MDC_ECG_ELEC_POTL_V6","ECG Lead V6"],
+        ["MLII","131330","MDC_ECG_ELEC_POTL_II","ECG Lead MLII"],
+        ["MLIII","131389","MDC_ECG_ELEC_POTL_III","ECG Lead MLIII"]
+      ]
+    },
+    "ecg_std_ccs": {
+      "type": "CodeableConcept",
+      "template": {"coding": [{"code": "{{code}}","display": "{{display}}","system": "{{system}}"}]},
+      "columns": ["code","display","system"],
+      "rows": [
+        ["cat_procedure","procedure","Procedure","http://terminology.hl7.org/CodeSystem/observation-category"],
+        ["cat_vitals","vital-signs","Vital Signs","http://terminology.hl7.org/CodeSystem/observation-category"],
+        ["426783006","426783006","ECG: sinus rhythm","http://snomed.info/sct"],
+        ["49436004","49436004","Atrial fibrillation","http://snomed.info/sct"],
+        ["426749004","426749004","ECG: atrial fibrillation","http://snomed.info/sct"],
+        ["251173003","251173003","Ventricular bigeminy","http://snomed.info/sct"],
+        ["164909002","164909002","Left bundle branch block","http://snomed.info/sct"],
+        ["25569003","25569003","Ventricular tachycardia","http://snomed.info/sct"],
+        ["270492004","270492004","First degree atrioventricular block","http://snomed.info/sct"],
+        ["401303003","401303003","Acute ST segment elevation myocardial infarction","http://snomed.info/sct"],
+        ["54329005","54329005","Acute myocardial infarction","http://snomed.info/sct"],
+        ["8601-7","8601-7","EKG impression","http://loinc.org"],
+        ["11524-6","11524-6","EKG study","http://loinc.org"],
+        ["8867-4","8867-4","Heart rate","http://loinc.org"],
+        ["8625-6","8625-6","P-R Interval","http://loinc.org"],
+        ["8633-0","8633-0","QRS duration","http://loinc.org"],
+        ["8634-8","8634-8","Q-T interval","http://loinc.org"],
+        ["8636-3","8636-3","Q-T interval corrected","http://loinc.org"],
+        ["34534-8","34534-8","12 lead EKG panel","http://loinc.org"],
+        ["131329","131329","MDC_ECG_ELEC_POTL_I","urn:iso:std:iso:11073:10101"],
+        ["131330","131330","MDC_ECG_ELEC_POTL_II","urn:iso:std:iso:11073:10101"],
+        ["131389","131389","MDC_ECG_ELEC_POTL_III","urn:iso:std:iso:11073:10101"],
+        ["131390","131390","MDC_ECG_ELEC_POTL_AVR","urn:iso:std:iso:11073:10101"],
+        ["131391","131391","MDC_ECG_ELEC_POTL_AVL","urn:iso:std:iso:11073:10101"],
+        ["131392","131392","MDC_ECG_ELEC_POTL_AVF","urn:iso:std:iso:11073:10101"],
+        ["131331","131331","MDC_ECG_ELEC_POTL_V1","urn:iso:std:iso:11073:10101"],
+        ["131332","131332","MDC_ECG_ELEC_POTL_V2","urn:iso:std:iso:11073:10101"],
+        ["131333","131333","MDC_ECG_ELEC_POTL_V3","urn:iso:std:iso:11073:10101"],
+        ["131334","131334","MDC_ECG_ELEC_POTL_V4","urn:iso:std:iso:11073:10101"],
+        ["131335","131335","MDC_ECG_ELEC_POTL_V5","urn:iso:std:iso:11073:10101"],
+        ["131336","131336","MDC_ECG_ELEC_POTL_V6","urn:iso:std:iso:11073:10101"],
+        ["131339","131339","MDC_ECG_ELEC_POTL_V3R","urn:iso:std:iso:11073:10101"],
+        ["131340","131340","MDC_ECG_ELEC_POTL_V4R","urn:iso:std:iso:11073:10101"],
+        ["131341","131341","MDC_ECG_ELEC_POTL_V5R","urn:iso:std:iso:11073:10101"],
+        ["131346","131346","MDC_ECG_ELEC_POTL_V7","urn:iso:std:iso:11073:10101"],
+        ["131347","131347","MDC_ECG_ELEC_POTL_V8","urn:iso:std:iso:11073:10101"],
+        ["131348","131348","MDC_ECG_ELEC_POTL_V9","urn:iso:std:iso:11073:10101"]
+      ]
+    },
+    "ecg_std_codings": {
+      "type": "Coding",
+      "template": {"code": "{{code}}","display": "{{display}}","system": "{{system}}"},
+      "rows": [["codec_derived",{"code": "codec-derived","display": "Derived by the sender's software from leads I and II via Einthoven/Goldberger equations","system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance"}]]
+    },
+    "ecg_origin_qtys": {
+      "type": "Quantity",
+      "template": {"code": "{{code}}","system": "http://unitsofmeasure.org","unit": "{{unit}}","value": 0},
+      "rows": [["zero_mv",{"code": "mV","unit": "mV"}]]
+    }
+  }
+}

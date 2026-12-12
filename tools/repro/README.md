@@ -15,18 +15,24 @@ This directory provides the **official offline release & audit build discipline*
      - `lookup-tables-v1.tar.gz` (`ee034e64…`, minimal canonical NDJSON lookup tables on GitHub Release `build-inputs-v1`)
 2. **Nix-inside-Docker bridge ([`Dockerfile`](Dockerfile)):**
    - Starts from digest-pinned `nixos/nix@sha256:29fc5fe2…`.
-   - Online prep stage materializes `/opt/shc2-env` (`flake.lock`), `/opt/build-inputs` (fixed-output derivations), and `/opt/cargo-cache` (`cargo fetch --locked` across all 21 `Cargo.lock` files).
+   - Online prep stage materializes `/opt/shc2-env` (`flake.lock`), `/opt/build-inputs` (fixed-output derivations), and `/opt/cargo-cache` (`cargo fetch --locked` across all committed `Cargo.lock` files).
    - Build/verify runs in **`docker run --rm --network=none`** over a clean `git archive HEAD` snapshot.
 
 ## Commands
 
 ```bash
-# Verify offline regeneration of ALL binary assets + cross-directory bit-for-bit WASM builds
+# Verify offline regeneration of pinned schema and terminology inputs + cross-directory bit-for-bit WASM builds
 bun run wasm:repro:verify
 
-# Rebuild all shipped codecs/*/*.wasm and verify/*.wasm offline into ./repro-out/
+# Rebuild both FHIR modules and verification modules offline into ./repro-out/
 bash tools/repro/repro.sh --rebuild-all --out ./repro-out
 
 # Or, if you already have Nix installed locally:
 nix develop --command bun run determinism:check
 ```
+
+## Reproduction boundary
+
+The [input manifest](../assets-manifest.json) pins the exact bytes used by the Pack compiler. Offline verification rebuilds the catalog and both FHIR modules from these inputs and checks the release digests. The C4DIC vocabulary is a pinned binary. The original extraction procedure is unavailable.
+
+The offline job separately regenerates the two public text dictionaries twice. The Docker package set produces repeatable files that differ from the committed dictionaries, including their decompressed contents. That check demonstrates repeatability within the container. It does not establish provenance of the committed dictionaries from those package tarballs. Regenerating or replacing either input requires reviewing the resulting catalog digests and repeating the measurements.

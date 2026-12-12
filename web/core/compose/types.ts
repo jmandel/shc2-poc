@@ -9,29 +9,18 @@ export interface GenericPreset {
   rawJson: string;
   origJsonBytes: number;
   entries: number;
-  preparedJsonBytes: number;
-  rewrittenStats: {
-    rewrittenEntries: number;
-    rewrittenRefs: number;
-    strippedIds: number;
-    savedBytes: number;
-  };
 }
 
 export interface DomainPreset {
   id: string;
   group: "hash-addressed";
   codecName: string;
-  codecLabel: string;
   sampleName: string;
   title: string;
   subtitle: string;
   offlineSummary: string;
   defaultShlTargetId?: string;
-  codecRef: { id: number } | { sha256Hex: string };
-  wasmSha256: string;
   modelJson: string;
-  inputB64: string;
   fhirBytes: number;
   entries: number;
 }
@@ -55,11 +44,11 @@ export interface MerkleManifestRef {
   domain: string;
   id: string;
   sha256: string;
-  alias: number | null;
   overlayBytes: number;
 }
 
 export interface ComposeData {
+  shapes: import("../../../src/card-shape.ts").Shape[];
   fhirGenericCodecId: number;
   fhirGenericWasmSha256: string;
   rawCodecId: number;

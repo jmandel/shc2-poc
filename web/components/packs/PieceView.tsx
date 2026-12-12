@@ -9,7 +9,7 @@ import { usePacksStore } from "../../stores/packs-store.ts";
 import { ResourceJsonTree } from "../fhir-inspect/JsonTree.tsx";
 import { fmtBytes, jsonSafe, num } from "./pieces/common.tsx";
 import { PriorView } from "./pieces/PriorView.tsx";
-import { ProfileRulesView } from "./pieces/ProfileRulesView.tsx";
+import { PredictionsView } from "./pieces/PredictionsView.tsx";
 import { SchemaView } from "./pieces/SchemaView.tsx";
 import { TableView } from "./pieces/TableView.tsx";
 import { TextModelView } from "./pieces/TextModelView.tsx";
@@ -106,9 +106,9 @@ export function PieceView({
           </p>
           {piece.kind === "schema" && <SchemaView piece={piece} />}
           {piece.kind === "vocab" && <VocabView piece={piece} />}
-          {piece.kind === "prior" && <PriorView piece={piece} manifest={manifest} catalog={catalog} />}
+          {piece.kind === "prior" && <PriorView piece={piece} />}
           {piece.kind === "table" && <TableView piece={piece} />}
-          {piece.kind === "view" && <ProfileRulesView piece={piece} />}
+          {piece.kind === "view" && <PredictionsView piece={piece} />}
           {piece.kind === "text_model" && <TextModelView piece={piece} />}
           {"obj" in piece && (
             <details className="pv-raw">

@@ -1,0 +1,716 @@
+[
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-10bb101f-a121-4264-a920-67be9cb82c74.json",
+    "sizes": {
+      "a0-baseline": 424,
+      "ips-full": 426,
+      "ips-eu": 423,
+      "bp-smbp": 454,
+      "cgm-agp": 456,
+      "dental-chart": 459,
+      "ecg-strip": 457,
+      "eye-exam": 455,
+      "growth-chart": 460,
+      "insurance-card": 454,
+      "cycle-log": 448
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-3a0707d3-549e-4467-b8b8-5a2ab3800efe.json",
+    "sizes": {
+      "a0-baseline": 534,
+      "ips-full": 537,
+      "ips-eu": 533,
+      "bp-smbp": 566,
+      "cgm-agp": 569,
+      "dental-chart": 571,
+      "ecg-strip": 568,
+      "eye-exam": 570,
+      "growth-chart": 569,
+      "insurance-card": 564,
+      "cycle-log": 558
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-3ad0687e-f477-468c-afd5-fcc2bf897808.json",
+    "sizes": {
+      "a0-baseline": 1103,
+      "ips-full": 1042,
+      "ips-eu": 1038,
+      "bp-smbp": 1063,
+      "cgm-agp": 1062,
+      "dental-chart": 1153,
+      "ecg-strip": 1072,
+      "eye-exam": 1068,
+      "growth-chart": 1067,
+      "insurance-card": 1143,
+      "cycle-log": 1067
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-3ad0687e-f477-468c-afd5-fcc2bf897809.json",
+    "sizes": {
+      "a0-baseline": 1707,
+      "ips-full": 1704,
+      "ips-eu": 1708,
+      "bp-smbp": 1738,
+      "cgm-agp": 1743,
+      "dental-chart": 1752,
+      "ecg-strip": 1750,
+      "eye-exam": 1748,
+      "growth-chart": 1746,
+      "insurance-card": 1740,
+      "cycle-log": 1733
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-3ad0687e-f477-468c-afd5-fcc2bf897819.json",
+    "sizes": {
+      "a0-baseline": 116,
+      "ips-full": 122,
+      "ips-eu": 121,
+      "bp-smbp": 145,
+      "cgm-agp": 144,
+      "dental-chart": 147,
+      "ecg-strip": 145,
+      "eye-exam": 145,
+      "growth-chart": 144,
+      "insurance-card": 143,
+      "cycle-log": 143
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-b0a5e4277-83c4-4adb-87e2-e3efe3369b6f.json",
+    "sizes": {
+      "a0-baseline": 735,
+      "ips-full": 746,
+      "ips-eu": 744,
+      "bp-smbp": 769,
+      "cgm-agp": 765,
+      "dental-chart": 776,
+      "ecg-strip": 777,
+      "eye-exam": 771,
+      "growth-chart": 770,
+      "insurance-card": 765,
+      "cycle-log": 775
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-b248b1b2-1686-4b94-9936-37d7a5f94b51.json",
+    "sizes": {
+      "a0-baseline": 554,
+      "ips-full": 550,
+      "ips-eu": 552,
+      "bp-smbp": 581,
+      "cgm-agp": 583,
+      "dental-chart": 589,
+      "ecg-strip": 590,
+      "eye-exam": 587,
+      "growth-chart": 586,
+      "insurance-card": 579,
+      "cycle-log": 573
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-example.json",
+    "sizes": {
+      "a0-baseline": 305,
+      "ips-full": 305,
+      "ips-eu": 306,
+      "bp-smbp": 334,
+      "cgm-agp": 335,
+      "dental-chart": 339,
+      "ecg-strip": 338,
+      "eye-exam": 338,
+      "growth-chart": 337,
+      "insurance-card": 332,
+      "cycle-log": 335
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-references.json",
+    "sizes": {
+      "a0-baseline": 536,
+      "ips-full": 533,
+      "ips-eu": 532,
+      "bp-smbp": 560,
+      "cgm-agp": 558,
+      "dental-chart": 574,
+      "ecg-strip": 561,
+      "eye-exam": 556,
+      "growth-chart": 558,
+      "insurance-card": 567,
+      "cycle-log": 571
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-request-medsallergies.json",
+    "sizes": {
+      "a0-baseline": 137,
+      "ips-full": 156,
+      "ips-eu": 157,
+      "bp-smbp": 164,
+      "cgm-agp": 165,
+      "dental-chart": 163,
+      "ecg-strip": 165,
+      "eye-exam": 168,
+      "growth-chart": 167,
+      "insurance-card": 166,
+      "cycle-log": 168
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-request-simplesummary.json",
+    "sizes": {
+      "a0-baseline": 118,
+      "ips-full": 147,
+      "ips-eu": 147,
+      "bp-smbp": 145,
+      "cgm-agp": 146,
+      "dental-chart": 145,
+      "ecg-strip": 146,
+      "eye-exam": 148,
+      "growth-chart": 148,
+      "insurance-card": 147,
+      "cycle-log": 149
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-response-medsallergies.json",
+    "sizes": {
+      "a0-baseline": 942,
+      "ips-full": 957,
+      "ips-eu": 956,
+      "bp-smbp": 977,
+      "cgm-agp": 975,
+      "dental-chart": 990,
+      "ecg-strip": 989,
+      "eye-exam": 981,
+      "growth-chart": 979,
+      "insurance-card": 976,
+      "cycle-log": 993
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-response-simplesummary.json",
+    "sizes": {
+      "a0-baseline": 1185,
+      "ips-full": 1142,
+      "ips-eu": 1140,
+      "bp-smbp": 1168,
+      "cgm-agp": 1167,
+      "dental-chart": 1234,
+      "ecg-strip": 1179,
+      "eye-exam": 1173,
+      "growth-chart": 1172,
+      "insurance-card": 1217,
+      "cycle-log": 1184
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-response.json",
+    "sizes": {
+      "a0-baseline": 315,
+      "ips-full": 321,
+      "ips-eu": 319,
+      "bp-smbp": 344,
+      "cgm-agp": 343,
+      "dental-chart": 347,
+      "ecg-strip": 344,
+      "eye-exam": 344,
+      "growth-chart": 345,
+      "insurance-card": 342,
+      "cycle-log": 341
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-search-warning.json",
+    "sizes": {
+      "a0-baseline": 150,
+      "ips-full": 164,
+      "ips-eu": 164,
+      "bp-smbp": 180,
+      "cgm-agp": 179,
+      "dental-chart": 182,
+      "ecg-strip": 179,
+      "eye-exam": 182,
+      "growth-chart": 182,
+      "insurance-card": 181,
+      "cycle-log": 183
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-bundle-transaction.json",
+    "sizes": {
+      "a0-baseline": 317,
+      "ips-full": 320,
+      "ips-eu": 321,
+      "bp-smbp": 344,
+      "cgm-agp": 343,
+      "dental-chart": 349,
+      "ecg-strip": 344,
+      "eye-exam": 344,
+      "growth-chart": 346,
+      "insurance-card": 347,
+      "cycle-log": 341
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-dg2.json",
+    "sizes": {
+      "a0-baseline": 645,
+      "ips-full": 625,
+      "ips-eu": 624,
+      "bp-smbp": 654,
+      "cgm-agp": 653,
+      "dental-chart": 682,
+      "ecg-strip": 654,
+      "eye-exam": 656,
+      "growth-chart": 656,
+      "insurance-card": 674,
+      "cycle-log": 667
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-externals.json",
+    "sizes": {
+      "a0-baseline": 2215,
+      "ips-full": 2228,
+      "ips-eu": 2223,
+      "bp-smbp": 2244,
+      "cgm-agp": 2240,
+      "dental-chart": 2267,
+      "ecg-strip": 2263,
+      "eye-exam": 2257,
+      "growth-chart": 2249,
+      "insurance-card": 2242,
+      "cycle-log": 2280
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-f001.json",
+    "sizes": {
+      "a0-baseline": 735,
+      "ips-full": 722,
+      "ips-eu": 718,
+      "bp-smbp": 753,
+      "cgm-agp": 753,
+      "dental-chart": 772,
+      "ecg-strip": 758,
+      "eye-exam": 758,
+      "growth-chart": 753,
+      "insurance-card": 765,
+      "cycle-log": 762
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-f202.json",
+    "sizes": {
+      "a0-baseline": 630,
+      "ips-full": 593,
+      "ips-eu": 594,
+      "bp-smbp": 619,
+      "cgm-agp": 618,
+      "dental-chart": 663,
+      "ecg-strip": 623,
+      "eye-exam": 624,
+      "growth-chart": 621,
+      "insurance-card": 661,
+      "cycle-log": 623
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-father.json",
+    "sizes": {
+      "a0-baseline": 20317,
+      "ips-full": 20264,
+      "ips-eu": 20293,
+      "bp-smbp": 20410,
+      "cgm-agp": 20392,
+      "dental-chart": 21016,
+      "ecg-strip": 20450,
+      "eye-exam": 20957,
+      "growth-chart": 20397,
+      "insurance-card": 20394,
+      "cycle-log": 21207
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-ghp.json",
+    "sizes": {
+      "a0-baseline": 5133,
+      "ips-full": 4627,
+      "ips-eu": 4621,
+      "bp-smbp": 4692,
+      "cgm-agp": 4676,
+      "dental-chart": 5171,
+      "ecg-strip": 4672,
+      "eye-exam": 4690,
+      "growth-chart": 4692,
+      "insurance-card": 5153,
+      "cycle-log": 4693
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-hla-1.json",
+    "sizes": {
+      "a0-baseline": 2469,
+      "ips-full": 2440,
+      "ips-eu": 2442,
+      "bp-smbp": 2466,
+      "cgm-agp": 2463,
+      "dental-chart": 2513,
+      "ecg-strip": 2471,
+      "eye-exam": 2470,
+      "growth-chart": 2465,
+      "insurance-card": 2500,
+      "cycle-log": 2496
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-lipids.json",
+    "sizes": {
+      "a0-baseline": 968,
+      "ips-full": 952,
+      "ips-eu": 948,
+      "bp-smbp": 984,
+      "cgm-agp": 979,
+      "dental-chart": 1006,
+      "ecg-strip": 984,
+      "eye-exam": 978,
+      "growth-chart": 981,
+      "insurance-card": 1000,
+      "cycle-log": 992
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-lri-example.json",
+    "sizes": {
+      "a0-baseline": 2807,
+      "ips-full": 2753,
+      "ips-eu": 2753,
+      "bp-smbp": 2787,
+      "cgm-agp": 2776,
+      "dental-chart": 2847,
+      "ecg-strip": 2799,
+      "eye-exam": 2796,
+      "growth-chart": 2776,
+      "insurance-card": 2834,
+      "cycle-log": 2810
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-micro.json",
+    "sizes": {
+      "a0-baseline": 1966,
+      "ips-full": 1959,
+      "ips-eu": 1958,
+      "bp-smbp": 1982,
+      "cgm-agp": 1979,
+      "dental-chart": 2009,
+      "ecg-strip": 1988,
+      "eye-exam": 1979,
+      "growth-chart": 1982,
+      "insurance-card": 2000,
+      "cycle-log": 2027
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-registry.json",
+    "sizes": {
+      "a0-baseline": 3466,
+      "ips-full": 3485,
+      "ips-eu": 3484,
+      "bp-smbp": 3505,
+      "cgm-agp": 3502,
+      "dental-chart": 3519,
+      "ecg-strip": 3515,
+      "eye-exam": 3507,
+      "growth-chart": 3507,
+      "insurance-card": 3495,
+      "cycle-log": 3535
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-report.json",
+    "sizes": {
+      "a0-baseline": 1250,
+      "ips-full": 1137,
+      "ips-eu": 1134,
+      "bp-smbp": 1182,
+      "cgm-agp": 1178,
+      "dental-chart": 1294,
+      "ecg-strip": 1177,
+      "eye-exam": 1178,
+      "growth-chart": 1180,
+      "insurance-card": 1278,
+      "cycle-log": 1209
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-ussg-fht.json",
+    "sizes": {
+      "a0-baseline": 5203,
+      "ips-full": 5187,
+      "ips-eu": 5189,
+      "bp-smbp": 5200,
+      "cgm-agp": 5204,
+      "dental-chart": 5254,
+      "ecg-strip": 5216,
+      "eye-exam": 5209,
+      "growth-chart": 5202,
+      "insurance-card": 5223,
+      "cycle-log": 5221
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "hl7.fhir.r4.examples#4.0.1/Bundle-xds.json",
+    "sizes": {
+      "a0-baseline": 545,
+      "ips-full": 559,
+      "ips-eu": 557,
+      "bp-smbp": 590,
+      "cgm-agp": 593,
+      "dental-chart": 582,
+      "ecg-strip": 595,
+      "eye-exam": 596,
+      "growth-chart": 596,
+      "insurance-card": 570,
+      "cycle-log": 595
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "hl7.fhir.uv.ips#2.0.1/Bundle-IPS-examples-Bundle-01.json",
+    "sizes": {
+      "a0-baseline": 5282,
+      "ips-full": 5036,
+      "ips-eu": 5016,
+      "bp-smbp": 5141,
+      "cgm-agp": 5132,
+      "dental-chart": 5341,
+      "ecg-strip": 5147,
+      "eye-exam": 5144,
+      "growth-chart": 5146,
+      "insurance-card": 5311,
+      "cycle-log": 5157
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "hl7.fhir.uv.ips#2.0.1/Bundle-IPS-examples-Bundle-with-immunization.json",
+    "sizes": {
+      "a0-baseline": 6119,
+      "ips-full": 5754,
+      "ips-eu": 5730,
+      "bp-smbp": 5893,
+      "cgm-agp": 5882,
+      "dental-chart": 6183,
+      "ecg-strip": 5894,
+      "eye-exam": 5893,
+      "growth-chart": 5895,
+      "insurance-card": 6151,
+      "cycle-log": 5895
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "hl7.fhir.uv.ips#2.0.1/Bundle-bundle-ips-all-sections.json",
+    "sizes": {
+      "a0-baseline": 11268,
+      "ips-full": 10675,
+      "ips-eu": 10659,
+      "bp-smbp": 10901,
+      "cgm-agp": 10885,
+      "dental-chart": 11306,
+      "ecg-strip": 10892,
+      "eye-exam": 10897,
+      "growth-chart": 10894,
+      "insurance-card": 11284,
+      "cycle-log": 10969
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "hl7.fhir.uv.ips#2.0.1/Bundle-bundle-minimal.json",
+    "sizes": {
+      "a0-baseline": 3011,
+      "ips-full": 2941,
+      "ips-eu": 2922,
+      "bp-smbp": 3012,
+      "cgm-agp": 3008,
+      "dental-chart": 3059,
+      "ecg-strip": 3026,
+      "eye-exam": 3017,
+      "growth-chart": 3018,
+      "insurance-card": 3039,
+      "cycle-log": 3034
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "hl7.fhir.uv.ips#2.0.1/Bundle-bundle-no-info-required-sections.json",
+    "sizes": {
+      "a0-baseline": 2804,
+      "ips-full": 2703,
+      "ips-eu": 2699,
+      "bp-smbp": 2795,
+      "cgm-agp": 2797,
+      "dental-chart": 2852,
+      "ecg-strip": 2811,
+      "eye-exam": 2811,
+      "growth-chart": 2804,
+      "insurance-card": 2834,
+      "cycle-log": 2846
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "ch.fhir.ig.ch-ips#2.0.0/Bundle-UC1-SwissIpsDocument1.json",
+    "sizes": {
+      "a0-baseline": 3665,
+      "ips-full": 3603,
+      "ips-eu": 3600,
+      "bp-smbp": 3665,
+      "cgm-agp": 3663,
+      "dental-chart": 3709,
+      "ecg-strip": 3684,
+      "eye-exam": 3676,
+      "growth-chart": 3672,
+      "insurance-card": 3687,
+      "cycle-log": 3701
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "ch.fhir.ig.ch-ips#2.0.0/Bundle-UC1-SwissIpsDocument2.json",
+    "sizes": {
+      "a0-baseline": 6773,
+      "ips-full": 6649,
+      "ips-eu": 6645,
+      "bp-smbp": 6759,
+      "cgm-agp": 6749,
+      "dental-chart": 6815,
+      "ecg-strip": 6769,
+      "eye-exam": 6761,
+      "growth-chart": 6761,
+      "insurance-card": 6796,
+      "cycle-log": 6804
+    }
+  },
+  {
+    "family": "dental-chart",
+    "name": "hl7.fhir.us.dental-data-exchange#1.0.0/Bundle-Complete-Dental-Consult-Note-Document-Bundle-Example.json",
+    "sizes": {
+      "a0-baseline": 8527,
+      "ips-full": 8215,
+      "ips-eu": 8213,
+      "bp-smbp": 8247,
+      "cgm-agp": 8315,
+      "dental-chart": 8585,
+      "ecg-strip": 8334,
+      "eye-exam": 8331,
+      "growth-chart": 8336,
+      "insurance-card": 8566,
+      "cycle-log": 8273
+    }
+  },
+  {
+    "family": "dental-chart",
+    "name": "hl7.fhir.us.dental-data-exchange#1.0.0/Bundle-Complete-Dental-Referral-Note-Document-Bundle-Example.json",
+    "sizes": {
+      "a0-baseline": 6094,
+      "ips-full": 5815,
+      "ips-eu": 5813,
+      "bp-smbp": 5852,
+      "cgm-agp": 5880,
+      "dental-chart": 6125,
+      "ecg-strip": 5904,
+      "eye-exam": 5890,
+      "growth-chart": 5902,
+      "insurance-card": 6115,
+      "cycle-log": 5899
+    }
+  },
+  {
+    "family": "cgm-agp",
+    "name": "hl7.fhir.uv.cgm#1.0.0/Bundle-cgmDataSubmissionBundle.json",
+    "sizes": {
+      "a0-baseline": 850,
+      "ips-full": 877,
+      "ips-eu": 873,
+      "bp-smbp": 874,
+      "cgm-agp": 827,
+      "dental-chart": 893,
+      "ecg-strip": 878,
+      "eye-exam": 881,
+      "growth-chart": 879,
+      "insurance-card": 880,
+      "cycle-log": 876
+    }
+  },
+  {
+    "family": "bp-smbp",
+    "name": "hl7.fhir.uv.cardx-htn-mng#1.0.0/collection",
+    "sizes": {
+      "a0-baseline": 3247,
+      "ips-full": 3201,
+      "ips-eu": 3202,
+      "bp-smbp": 3198,
+      "cgm-agp": 3219,
+      "dental-chart": 3286,
+      "ecg-strip": 3239,
+      "eye-exam": 3404,
+      "growth-chart": 3245,
+      "insurance-card": 3266,
+      "cycle-log": 3262
+    }
+  },
+  {
+    "family": "insurance-card",
+    "name": "hl7.fhir.us.insurance-card#1.1.0/collection",
+    "sizes": {
+      "a0-baseline": 2808,
+      "ips-full": 2826,
+      "ips-eu": 2831,
+      "bp-smbp": 2844,
+      "cgm-agp": 2839,
+      "dental-chart": 2863,
+      "ecg-strip": 2862,
+      "eye-exam": 2852,
+      "growth-chart": 2849,
+      "insurance-card": 2687,
+      "cycle-log": 2886
+    }
+  }
+]

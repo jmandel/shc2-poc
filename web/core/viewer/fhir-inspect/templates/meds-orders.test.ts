@@ -87,20 +87,6 @@ describe("meds-orders templates", () => {
     expect(dosage.table!.columns).toContain("Instructions");
   });
 
-  test("Procedure mCODE radiotherapy extensions become a labelled section", () => {
-    const { detail } = find("Procedure", (r) =>
-      r.extension?.some((e: any) => String(e.url).endsWith("mcode-radiotherapy-dose-delivered-to-volume")),
-    );
-    const rt = detail.sections.find((s) => s.title === "Radiotherapy (mCODE)")!;
-    const dose = rt.facts!.find((f) => f.label === "Dose delivered")!;
-    expect(dose.value.kind).toBe("struct");
-    const total = dose.value.kind === "struct" ? dose.value.facts.find((f) => f.label === "Total dose") : undefined;
-    expect(total?.url).toBe("totalDoseDelivered");
-    expect(total?.value).toMatchObject({ kind: "quantity" });
-    expect(factText(total?.value)).toMatch(/Gy/);
-    expect(detail.extensions.some((e) => String(e.url).endsWith("dose-delivered-to-volume"))).toBe(false);
-  });
-
   test("Immunization: vaccine first, protocolApplied table", () => {
     const { detail } = find("Immunization", (r) => Array.isArray(r.protocolApplied) && r.protocolApplied.length > 0);
     expect(detail.facts[0]!.label).toBe("Vaccine");

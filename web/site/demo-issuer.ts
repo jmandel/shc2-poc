@@ -28,7 +28,6 @@ import { AUTH_ALG, MERKLE_CODEC_ID, packAuthHashCheck, packInnerBody, parse } fr
 import { hex, sha256 } from "../../src/host.ts";
 import { b64uEncode, encryptShlJwe } from "../../src/shl.ts";
 import { bytesToDigits, digitsToBytes, qrVersionForBytes, toLinkText } from "../../src/transport.ts";
-import { prepareBundle } from "../../codecs/fhir-generic/prepare.ts";
 import { buildFullLongitudinalIpsBundle } from "./demo-ips-full-bundle.ts";
 import { measureExtensions, type MeasuredExtensionCodec } from "./extensions.ts";
 import { cachedMerkleEncode, measureFhirGenericSamples } from "../../tools/codec-catalog.ts";
@@ -63,8 +62,10 @@ export interface DemoShlTarget {
   label: string;
   /** Base64-encoded inner card body (`codec_ref || codec_input`) for live browser signing & card binding. */
   remoteInnerB64: string;
-  /** Codec name that decodes `remoteInnerB64` (e.g. `fhir-generic`, `cgm-agp`, `pgx-cpic`, `ips-full`). */
+  /** Codec name that decodes `remoteInnerB64` (e.g. `fhir-generic`, `cgm-agp`, `ips-full`). */
   remoteCodecName: string;
+  targetEntries: number;
+  targetFhirBytes: number;
 }
 
 export interface DemoCardItem {
@@ -293,7 +294,6 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
 
     const ipsFull = byName("ips-full");
     const cgmAgp = byName("cgm-agp");
-    const pgxCpic = byName("pgx-cpic");
 
     // -------------------------------------------------------------------------
     // 2. Host all 9 encrypted ML-DSA-65-signed linked records (`demo-shl/*.jwe`),
@@ -314,11 +314,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       elenaFullResources = Array.isArray(fullIpsBundle.entry) ? fullIpsBundle.entry.length : 0;
       elenaFullKb = Math.round(utf8.encode(fullIpsJson).length / 1024);
 
-      const encRemote = (
-        await cachedMerkleEncode(null, {
-          bundle: prepareBundle(fullIpsBundle, { preserveIds: false }).bundle,
-        })
-      ).bytes;
+      const encRemote = (await cachedMerkleEncode(null, { bundle: fullIpsBundle })).bytes;
       const remoteInner = packInnerBody({ codec: { id: MERKLE_CODEC_ID }, input: encRemote });
       const signedRemote = await signCardInline({
         card: remoteInner,
@@ -336,6 +332,8 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         flag: "U",
         exp: 1924905600,
         label: "Full Longitudinal EHR IPS · 3-Year Labs, Echo/ECG Reports & Care Plan",
+        targetEntries: elenaFullResources,
+        targetFhirBytes: utf8.encode(fullIpsJson).length,
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "fhir-generic",
       });
@@ -353,7 +351,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       mikkoResources = Array.isArray(mikkoRawBundle.entry) ? mikkoRawBundle.entry.length : 0;
       mikkoKb = Math.round(utf8.encode(mikkoRawText).length / 1024);
 
-      const encRemote = (await cachedMerkleEncode("ips-eu", { bundle: mikkoRawBundle })).bytes;
+      const encRemote = (await cachedMerkleEncode("ips-eu", '{"bundle":' + mikkoRawText + '}')).bytes;
       const remoteInner = packInnerBody({ codec: { id: MERKLE_CODEC_ID }, input: encRemote });
       const signedRemote = await signCardInline({
         card: remoteInner,
@@ -371,6 +369,8 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         flag: "U",
         exp: 1924905600,
         label: "Complete EU Patient Summary (with photo, clinical notes & lab ranges)",
+        targetEntries: mikkoResources,
+        targetFhirBytes: utf8.encode(mikkoRawText).length,
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "fhir-generic",
       });
@@ -399,36 +399,10 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         flag: "U",
         exp: 1924905600,
         label: "Full 14-Day CGM Trace (4,019 readings)",
+        targetEntries: libreSample.entries,
+        targetFhirBytes: libreSample.bundleBytes,
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "cgm-agp",
-      });
-    }
-
-    // 2d. Elena Vance — 14-Gene PGx Full Report (bound to `pgx-cpic/high-risk-hybrid-shl`)
-    {
-      const shlKey = await detBytes("shl-key:pgx-full-report", 32);
-      const shlPath = "demo-shl/pgx-full-report.jwe";
-      const shlUrl = `${DEMO_ISSUER_URL}/${shlPath}`;
-      const pgxSample = pgxCpic.samples.find((s) => s.name === "high-risk-multi")!;
-      const remoteInner = packInnerBody(parse(pgxSample.cardRaw));
-      const signedRemote = await signCardInline({
-        card: remoteInner,
-        keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
-        privateKey: kp.privateKey,
-        previewInnerBody: innerOf("pgx-cpic/high-risk-hybrid-shl"),
-      });
-      files.push({ path: shlPath, content: await encryptShlJwe(signedRemote, shlKey, "application/shc2") });
-      shlTargets.push({
-        id: "pgx-full-report",
-        title: "14-Gene High-Risk PGx Full Report (16 CPIC Alerts)",
-        subtitle: "Encrypted, ML-DSA-65 signed linked record (pgx-cpic codec).",
-        url: shlUrl,
-        key: b64uEncode(shlKey),
-        flag: "U",
-        exp: 1924905600,
-        label: "Complete PGx Report & Drug-Gene Dosing Guidance",
-        remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
-        remoteCodecName: "pgx-cpic",
       });
     }
 
@@ -455,6 +429,8 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         flag: "U",
         exp: 1924905600,
         label: "Full ED Trauma Transfer Summary + Labs",
+        targetEntries: traumaSample.entries,
+        targetFhirBytes: traumaSample.bundleBytes,
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "ips-full",
       });
@@ -484,7 +460,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       const c4dicResources = Array.isArray(c4dicRawBundle.entry) ? c4dicRawBundle.entry.length : 0;
       const c4dicKb = Math.round(utf8.encode(c4dicRawText).length / 1024);
 
-      const encRemote = (await cachedMerkleEncode("insurance-card", { bundle: c4dicRawBundle })).bytes;
+      const encRemote = (await cachedMerkleEncode("insurance-card", '{"bundle":' + c4dicRawText + '}')).bytes;
       const remoteInner = packInnerBody({ codec: { id: MERKLE_CODEC_ID }, input: encRemote });
       const signedRemote = await signCardInline({
         card: remoteInner,
@@ -502,33 +478,14 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         flag: "U",
         exp: 1924905600,
         label: "Full CARIN Digital Insurance Card (Logo, Family Roster, Barcode & SBC)",
+        targetEntries: c4dicResources,
+        targetFhirBytes: utf8.encode(c4dicRawText).length,
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "fhir-generic",
       });
     }
 
-    // 2g–2i. Real upstream HL7 IG hybrid linked records (mCODE STU4, PACIO ADI 2.0, Eyes on FHIR)
     const verbatimIgTargets = [
-      {
-        id: "oncology-mcode-jenny-m",
-        keyLabel: "shl-key:oncology-mcode-jenny-m",
-        shlPath: "demo-shl/oncology-mcode-jenny-m.jwe",
-        bundleFile: "web/site/demo-mcode-jenny-m-bundle.json",
-        previewKey: "oncology-mcode/mcode-jenny-m-hybrid-shl",
-        titlePrefix: "Full HL7 mCODE STU4 Breast Cancer Chart — Jenny M",
-        subtitle: "Encrypted, ML-DSA-65 signed linked record — verbatim official HL7 mCODE STU4 bundle with TNM staging, ER/PR/HER2 biomarkers, PALB2 variant, radiation procedures, labs, and family history.",
-        label: "Full mCODE STU4 Breast Cancer Chart (40 resources, labs & radiation)",
-      },
-      {
-        id: "adi-polst-pacio-pmo",
-        keyLabel: "shl-key:adi-polst-pacio-pmo",
-        shlPath: "demo-shl/adi-polst-pacio-pmo.jwe",
-        bundleFile: "web/site/demo-pacio-adi-pmo-bundle.json",
-        previewKey: "adi-polst/pacio-adi-pmo-hybrid-shl",
-        titlePrefix: "Full PACIO ADI 2.0 Portable Medical Orders — Betsy Smith-Johnson",
-        subtitle: "Encrypted, ML-DSA-65 signed linked record — verbatim PACIO ADI 2.0 PMO Composition, resuscitation ServiceRequest, Consent, Provenance, and wet-signed Binary PDF.",
-        label: "Full PACIO ADI 2.0 Portable Medical Orders (15 resources + signed PDF)",
-      },
       {
         id: "eye-exam-glaucoma-32",
         keyLabel: "shl-key:eye-exam-glaucoma-32",
@@ -549,7 +506,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       const resources = Array.isArray(rawBundle.entry) ? rawBundle.entry.length : 0;
       const kb = Math.round(utf8.encode(rawText).length / 1024);
 
-      const encRemote = (await cachedMerkleEncode(null, { bundle: rawBundle })).bytes;
+      const encRemote = (await cachedMerkleEncode(null, '{"bundle":' + rawText + '}')).bytes;
       const remoteInner = packInnerBody({ codec: { id: MERKLE_CODEC_ID }, input: encRemote });
       const signedRemote = await signCardInline({
         card: remoteInner,
@@ -567,6 +524,8 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         flag: "U",
         exp: 1924905600,
         label: spec.label,
+        targetEntries: resources,
+        targetFhirBytes: utf8.encode(rawText).length,
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "fhir-generic",
       });

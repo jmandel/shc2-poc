@@ -1,0 +1,452 @@
+{
+  "id": "insurance-card",
+  "systems": ["ucum"],
+  "roles": {
+    "coverage": "Coverage",
+    "organization": "Organization",
+    "patient": "Patient",
+    "pcp": "Practitioner",
+    "subscriber": "RelatedPerson"
+  },
+  "predict": {
+    "Bundle.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"]],
+    "Bundle.type": ["collection"],
+    "Coverage.beneficiary": [{"$ref": "patient"}],
+    "Coverage.costToBeneficiary.valueMoney.currency": ["USD"],
+    "Coverage.id": [{"$entryIndexStr": true}],
+    "Coverage.meta.profile": [
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage","http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"]
+    ],
+    "Coverage.payor": [[{"$ref": "organization"}]],
+    "Coverage.relationship": [
+      {
+        "coding": [{"code": "self","display": "Self","system": "http://terminology.hl7.org/CodeSystem/subscriber-relationship"}]
+      }
+    ],
+    "Coverage.status": ["active"],
+    "Coverage.subscriber": [{"$ref": "patient"}],
+    "InsurancePlan.id": [{"$entryIndexStr": true}],
+    "InsurancePlan.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-plan"]],
+    "InsurancePlan.ownedBy": [{"$ref": "organization"}],
+    "InsurancePlan.plan.generalCost.cost.currency": ["USD"],
+    "InsurancePlan.plan.specificCost.benefit.cost.value.system": ["http://unitsofmeasure.org"],
+    "InsurancePlan.status": ["active"],
+    "Organization.active": [true],
+    "Organization.id": [{"$entryIndexStr": true}],
+    "Organization.meta.profile": [
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization","http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization"]
+    ],
+    "Organization.type": [
+      [{"coding": [{"code": "pay","display": "Payer","system": "http://terminology.hl7.org/CodeSystem/organization-type"}]}]
+    ],
+    "Patient.generalPractitioner": [[{"$ref": "pcp"}]],
+    "Patient.id": [{"$entryIndexStr": true}],
+    "Patient.meta.profile": [
+      ["https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient","http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"]
+    ],
+    "Practitioner.id": [{"$entryIndexStr": true}],
+    "Practitioner.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-pcp"]],
+    "RelatedPerson.id": [{"$entryIndexStr": true}],
+    "RelatedPerson.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-subscriber"]],
+    "RelatedPerson.patient": [{"$ref": "patient"}]
+  },
+  "phrases": [
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-",
+    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/",
+    "C4DIC-BeneficiaryCostString-extension",
+    "C4DIC-AdditionalCardInformation-extension",
+    "https://lab.smarthealth.cards/sid/member-id",
+    "urn:iso:std:iso:4217",
+    "USD",
+    "In Network",
+    "Out of Network",
+    "copay",
+    "after deductible",
+    "No charge",
+    "Deductible",
+    "Out of Pocket Maximum",
+    "Member Number",
+    "Payer ID",
+    ""
+  ],
+  "prior": {
+    "enum_weights": {
+      "Bundle.type": {"collection": 64,"document": 4},
+      "ContactPoint.system": {"email": 4,"phone": 48,"url": 16},
+      "ContactPoint.use": {"home": 4,"mobile": 4,"work": 64},
+      "Coverage.status": {"active": 64,"cancelled": 4,"draft": 4},
+      "InsurancePlan.status": {"active": 64,"draft": 4,"retired": 4},
+      "Patient.gender": {"female": 32,"male": 32,"other": 4,"unknown": 4}
+    },
+    "presence_p0": {
+      "any:Coverage.beneficiary": 2048,
+      "any:Coverage.class": 2048,
+      "any:Coverage.class.type": 2048,
+      "any:Coverage.class.value": 2048,
+      "any:Coverage.contract": 61440,
+      "any:Coverage.costToBeneficiary.type": 2048,
+      "any:Coverage.costToBeneficiary.value": 2048,
+      "any:Coverage.dependent": 61440,
+      "any:Coverage.identifier": 2048,
+      "any:Coverage.network": 61440,
+      "any:Coverage.order": 61440,
+      "any:Coverage.payor": 2048,
+      "any:Coverage.period": 2048,
+      "any:Coverage.policyHolder": 61440,
+      "any:Coverage.relationship": 2048,
+      "any:Coverage.status": 2048,
+      "any:Coverage.subrogation": 61440,
+      "any:Coverage.subscriber": 2048,
+      "any:Coverage.subscriberId": 2048,
+      "any:Coverage.type": 2048,
+      "any:InsurancePlan.administeredBy": 61440,
+      "any:InsurancePlan.alias": 61440,
+      "any:InsurancePlan.contact": 61440,
+      "any:InsurancePlan.coverage": 61440,
+      "any:InsurancePlan.coverageArea": 61440,
+      "any:InsurancePlan.endpoint": 61440,
+      "any:InsurancePlan.identifier": 61440,
+      "any:InsurancePlan.name": 2048,
+      "any:InsurancePlan.network": 61440,
+      "any:InsurancePlan.ownedBy": 2048,
+      "any:InsurancePlan.plan": 2048,
+      "any:InsurancePlan.status": 2048,
+      "any:Money.currency": 2048,
+      "any:Money.value": 2048,
+      "any:Organization.active": 2048,
+      "any:Organization.address": 61440,
+      "any:Organization.alias": 61440,
+      "any:Organization.endpoint": 61440,
+      "any:Organization.name": 2048,
+      "any:Organization.partOf": 61440,
+      "any:Organization.telecom": 61440,
+      "any:Organization.type": 2048,
+      "any:Patient.active": 61440,
+      "any:Patient.address": 61440,
+      "any:Patient.birthDate": 2048,
+      "any:Patient.communication": 61440,
+      "any:Patient.contact": 61440,
+      "any:Patient.identifier": 2048,
+      "any:Patient.link": 61440,
+      "any:Patient.managingOrganization": 61440,
+      "any:Patient.maritalStatus": 61440,
+      "any:Patient.multipleBirth": 61440,
+      "any:Patient.name": 2048,
+      "any:Patient.photo": 61440,
+      "any:Patient.telecom": 61440,
+      "p:Bundle.entry": 2048,
+      "p:Bundle.type": 2048
+    }
+  },
+  "urls": [
+    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-AdditionalCardInformation-extension",
+    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-ColorPalette-extension",
+    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BackgroundColor-extension",
+    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-ForegroundColor-extension",
+    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-HighlightColor-extension",
+    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Logo-extension",
+    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-CardIssueDate-extension",
+    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-PlanBeneficiary-extension",
+    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Barcode-extension",
+    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient",
+    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization",
+    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage",
+    "https://lab.smarthealth.cards/sid/member-id",
+    "https://lab.smarthealth.cards/sid/digital-card-bundle",
+    "https://lab.smarthealth.cards/sid/c4dic-digital-card-bundle",
+    "urn:iso:std:iso:4217",
+    "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+    "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS",
+    "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICIdentifierType",
+    "http://hl7.org/fhir/us/davinci-drug-formulary/CodeSystem/usdf-DrugTierCS-TEMPORARY-TRIAL-USE",
+    "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+    "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category",
+    "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+    "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
+    "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-contact-purpose",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-subscriber",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-pcp",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-plan"
+  ],
+  "prefixes": [
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-",
+    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/",
+    "http://hl7.org/fhir/us/insurance-card/CodeSystem/",
+    "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-",
+    "https://lab.smarthealth.cards/sid/"
+  ],
+  "concepts": [
+    {
+      "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICIdentifierType",
+      "terms": [["payerid","Payer ID"]]
+    },
+    {
+      "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS",
+      "terms": [["pharma","Pharmacists"],["provider","Provider Service"],["virtual","Virtual Care Services"]]
+    },
+    {
+      "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-contact-purpose",
+      "terms": [["behavioral-health","Behavioral Health"],["claims","Claims"],["emergency","Emergency / Crisis"],["nurse-line","Nurse Advice Line"]]
+    },
+    {
+      "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+      "terms": [
+        ["FamInDed","Family In Network Deductible"],
+        ["FamInMax","Family In Network Out of Pocket Maximum"],
+        ["FamOutDed","Family Out of Network Deductible"],
+        ["FamOutMax","Family Out of Network Out of Pocket Maximum"],
+        ["FamRxInDed","Family Pharmacy In Network Deductible"],
+        ["FamRxInMax","Family Pharmacy In Network Out of Pocket Maximum"],
+        ["FamRxOutDed","Family Pharmacy Out of Network Deductible"],
+        ["FamRxOutMax","Family Pharmacy Out of Network Out of Pocket Maximum"],
+        ["IndInDed","Individual In Network Deductible"],
+        ["IndInMax","Individual In Network Out of Pocket Maximum"],
+        ["IndOutDed","Individual Out of Network Deductible"],
+        ["IndOutMax","Individual Out of Network Out of Pocket Maximum"],
+        ["IndRxInDed","Individual Pharmacy In Network Deductible"],
+        ["IndRxInMax","Individual Pharmacy In Network Out of Pocket Maximum"],
+        ["IndRxOutDed","Individual Pharmacy Out of Network Deductible"],
+        ["IndRxOutMax","Individual Pharmacy Out of Network Out of Pocket Maximum"],
+        ["rx","Pharmacy"]
+      ]
+    },
+    {
+      "system": "http://hl7.org/fhir/us/davinci-drug-formulary/CodeSystem/usdf-DrugTierCS-TEMPORARY-TRIAL-USE",
+      "terms": [["generic","Generic"],["preferred-brand","Preferred Brand"],["specialty","Specialty"]]
+    },
+    {
+      "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+      "terms": [
+        ["deductible-fam","Family Deductible"],
+        ["deductible-ind","Individual Deductible"],
+        ["er","Emergency Room"],
+        ["generic-rx","Generic Rx"],
+        ["inpatient","Inpatient Hospital"],
+        ["mental-health","Mental Health"],
+        ["oop-max-fam","Family Out-of-Pocket Maximum"],
+        ["oop-max-ind","Individual Out-of-Pocket Maximum"],
+        ["pcp","Primary Care Visit"],
+        ["preferred-rx","Preferred Brand Rx"],
+        ["preventive","Preventive Care"],
+        ["specialist","Specialist Visit"],
+        ["specialty-rx","Specialty Rx"],
+        ["urgent-care","Urgent Care"]
+      ]
+    },
+    {
+      "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category",
+      "terms": [["medical","Medical"],["other","Other"],["pharmacy","Pharmacy"]]
+    },
+    {
+      "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+      "terms": [["amount","Amount"],["coinsurance","Coinsurance"],["copay","Copay"],["deductible-then-coinsurance","Deductible then Coinsurance","Coinsurance After Deductible"],["no-charge","No Charge"],["text","Text","Description"]]
+    },
+    {
+      "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
+      "terms": [["dental","Dental"],["epo","EPO"],["hdhp","HDHP"],["hmo","HMO"],["medicaid","Medicaid"],["medicare-advantage","Medicare Advantage"],["pos","POS"],["ppo","PPO"],["tricare","TRICARE"],["vision","Vision"]]
+    },
+    {
+      "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+      "terms": [["group","Group"],["plan","Plan"],["rxbin","RX BIN"],["rxgroup","RX Group"],["rxid","RX Id"],["rxpcn","RX PCN"],["subgroup","SubGroup"]]
+    },
+    {
+      "system": "http://terminology.hl7.org/CodeSystem/applicability",
+      "terms": [["in-network","In Network"],["other","Other"],["out-of-network","Out of Network"]]
+    },
+    {"system": "http://terminology.hl7.org/CodeSystem/v2-0203","terms": [["MB","Member Number"]]},
+    {"system": "http://terminology.hl7.org/CodeSystem/organization-type","terms": [["pay","Payer"]]},
+    {
+      "system": "http://terminology.hl7.org/CodeSystem/contactentity-type",
+      "terms": [["PATINF","Patient"],["PAYOR","Payor"]]
+    },
+    {
+      "system": "http://terminology.hl7.org/CodeSystem/subscriber-relationship",
+      "terms": [["child","Child"],["common","Common Law Spouse"],["injured","Injured Party"],["other","Other"],["parent","Parent"],["self","Self"],["spouse","Spouse"]]
+    },
+    {
+      "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+      "terms": [["deductible","Deductible"],["emergency","Emergency"],["gpvisit","GP Office Visit"],["inpthosp","Inpatient Hospital"],["maxoutofpocket","Maximum out of pocket"],["spvisit","Specialist Office Visit"],["urgentcare","Urgent Care"]]
+    },
+    {
+      "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+      "terms": [["DENTAL","dental care policy"],["EHCPOL","extended healthcare"],["HIP","health insurance plan policy"],["HMO","health maintenance organization policy"],["MCPOL","managed care policy"],["MILITARY","military health program"],["POS","point of service policy"],["PPO","preferred provider organization policy"],["SUBSIDIZ","subsidized health program"],["VISPOL","vision care policy"]]
+    },
+    {"system": "urn:iso:std:iso:4217","terms": [["USD","United States dollar"]]}
+  ],
+  "weights": {
+    "http://hl7.org/fhir/us/davinci-drug-formulary/CodeSystem/usdf-DrugTierCS-TEMPORARY-TRIAL-USE": {"generic": 2048,"preferred-brand": 2048,"specialty": 2048},
+    "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS": {"pharma": 2048,"provider": 2048,"virtual": 2048},
+    "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS": {
+      "FamInDed": 2048,
+      "FamInMax": 2048,
+      "FamOutDed": 2048,
+      "FamOutMax": 2048,
+      "FamRxInDed": 2048,
+      "FamRxInMax": 2048,
+      "FamRxOutDed": 2048,
+      "FamRxOutMax": 2048,
+      "IndInDed": 2048,
+      "IndInMax": 2048,
+      "IndOutDed": 2048,
+      "IndOutMax": 2048,
+      "IndRxInDed": 2048,
+      "IndRxInMax": 2048,
+      "IndRxOutDed": 2048,
+      "IndRxOutMax": 2048,
+      "rx": 2048
+    },
+    "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICIdentifierType": {"payerid": 2048},
+    "http://terminology.hl7.org/CodeSystem/applicability": {"in-network": 2048,"other": 2048,"out-of-network": 2048},
+    "http://terminology.hl7.org/CodeSystem/contactentity-type": {"PATINF": 2048,"PAYOR": 2048},
+    "http://terminology.hl7.org/CodeSystem/coverage-class": {"group": 2048,"plan": 2048,"rxbin": 2048,"rxgroup": 2048,"rxid": 2048,"rxpcn": 2048,"subgroup": 2048},
+    "http://terminology.hl7.org/CodeSystem/coverage-copay-type": {
+      "deductible": 2048,
+      "emergency": 2048,
+      "gpvisit": 2048,
+      "inpthosp": 2048,
+      "maxoutofpocket": 2048,
+      "spvisit": 2048,
+      "urgentcare": 2048
+    },
+    "http://terminology.hl7.org/CodeSystem/organization-type": {"pay": 2048},
+    "http://terminology.hl7.org/CodeSystem/subscriber-relationship": {"child": 2048,"common": 2048,"injured": 2048,"other": 2048,"parent": 2048,"self": 2048,"spouse": 2048},
+    "http://terminology.hl7.org/CodeSystem/v2-0203": {"MB": 2048},
+    "http://terminology.hl7.org/CodeSystem/v3-ActCode": {
+      "DENTAL": 2048,
+      "EHCPOL": 2048,
+      "HIP": 2048,
+      "HMO": 2048,
+      "MCPOL": 2048,
+      "MILITARY": 2048,
+      "POS": 2048,
+      "PPO": 2048,
+      "SUBSIDIZ": 2048,
+      "VISPOL": 2048
+    },
+    "http://unitsofmeasure.org": {"%": 2048},
+    "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category": {"medical": 2048,"other": 2048,"pharmacy": 2048},
+    "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type": {
+      "deductible-fam": 2048,
+      "deductible-ind": 2048,
+      "er": 2048,
+      "generic-rx": 2048,
+      "inpatient": 2048,
+      "mental-health": 2048,
+      "oop-max-fam": 2048,
+      "oop-max-ind": 2048,
+      "pcp": 2048,
+      "preferred-rx": 2048,
+      "preventive": 2048,
+      "specialist": 2048,
+      "specialty-rx": 2048,
+      "urgent-care": 2048
+    },
+    "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-contact-purpose": {"behavioral-health": 2048,"claims": 2048,"emergency": 2048,"nurse-line": 2048},
+    "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind": {
+      "amount": 2048,
+      "coinsurance": 2048,
+      "copay": 2048,
+      "deductible-then-coinsurance": 2048,
+      "no-charge": 2048,
+      "text": 2048
+    },
+    "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type": {
+      "dental": 2048,
+      "epo": 2048,
+      "hdhp": 2048,
+      "hmo": 2048,
+      "medicaid": 2048,
+      "medicare-advantage": 2048,
+      "pos": 2048,
+      "ppo": 2048,
+      "tricare": 2048,
+      "vision": 2048
+    },
+    "urn:iso:std:iso:4217": {"USD": 2048}
+  },
+  "tables": {
+    "c4dic_std_ccs": {
+      "type": "CodeableConcept",
+      "template": {"coding": [{"code": "{{code}}","display": "{{display}}","system": "{{system}}"}]},
+      "columns": ["code","display","system"],
+      "rows": [
+        ["id_mb","MB","Member Number","http://terminology.hl7.org/CodeSystem/v2-0203"],
+        ["id_payer","payerid","Payer ID","http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICIdentifierType"],
+        ["org_pay","pay","Payer","http://terminology.hl7.org/CodeSystem/organization-type"],
+        ["rel_self","self","Self","http://terminology.hl7.org/CodeSystem/subscriber-relationship"],
+        ["rel_spouse","spouse","Spouse","http://terminology.hl7.org/CodeSystem/subscriber-relationship"],
+        ["rel_child","child","Child","http://terminology.hl7.org/CodeSystem/subscriber-relationship"],
+        ["rel_parent","parent","Parent","http://terminology.hl7.org/CodeSystem/subscriber-relationship"],
+        ["rel_common","common","Common Law Spouse","http://terminology.hl7.org/CodeSystem/subscriber-relationship"],
+        ["rel_other","other","Other","http://terminology.hl7.org/CodeSystem/subscriber-relationship"],
+        ["cls_group","group","Group","http://terminology.hl7.org/CodeSystem/coverage-class"],
+        ["cls_plan","plan","Plan","http://terminology.hl7.org/CodeSystem/coverage-class"],
+        ["cls_rxbin","rxbin","RX BIN","http://terminology.hl7.org/CodeSystem/coverage-class"],
+        ["cls_rxpcn","rxpcn","RX PCN","http://terminology.hl7.org/CodeSystem/coverage-class"],
+        ["cls_rxgroup","rxgroup","RX Group","http://terminology.hl7.org/CodeSystem/coverage-class"],
+        ["cls_rxid","rxid","RX Id","http://terminology.hl7.org/CodeSystem/coverage-class"],
+        ["app_in","in-network","In Network","http://terminology.hl7.org/CodeSystem/applicability"],
+        ["app_out","out-of-network","Out of Network","http://terminology.hl7.org/CodeSystem/applicability"],
+        ["app_other","other","Other","http://terminology.hl7.org/CodeSystem/applicability"],
+        ["ct_patinf","PATINF","Patient","http://terminology.hl7.org/CodeSystem/contactentity-type"],
+        ["ct_payor","PAYOR","Payor","http://terminology.hl7.org/CodeSystem/contactentity-type"],
+        ["ct_prov","provider","Provider Service","http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS"],
+        ["ct_pharma","pharma","Pharmacists","http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS"],
+        ["ct_virt","virtual","Virtual Care Services","http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS"],
+        ["ct_bh","behavioral-health","Behavioral Health","https://lab.smarthealth.cards/CodeSystem/shc2-insurance-contact-purpose"],
+        ["cat_med","medical","Medical","https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category"],
+        ["cat_rx","pharmacy","Pharmacy","https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category"],
+        ["cat_oth","other","Other","https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category"],
+        ["ck_copay","copay","Copay","https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind"],
+        ["ck_coins","coinsurance","Coinsurance","https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind"],
+        ["ck_amt","amount","Amount","https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind"],
+        ["ck_nc","no-charge","No charge","https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind"],
+        ["ck_dtc","deductible-then-coinsurance","Deductible then coinsurance","https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind"],
+        ["ck_text","text","Text","https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind"],
+        ["cp_gp","gpvisit","GP Office Visit","http://terminology.hl7.org/CodeSystem/coverage-copay-type"],
+        ["cp_sp","spvisit","Specialist Office Visit","http://terminology.hl7.org/CodeSystem/coverage-copay-type"],
+        ["cp_uc","urgentcare","Urgent Care","http://terminology.hl7.org/CodeSystem/coverage-copay-type"],
+        ["cp_er","emergency","Emergency","http://terminology.hl7.org/CodeSystem/coverage-copay-type"],
+        ["cp_inp","inpthosp","Inpatient Hospital","http://terminology.hl7.org/CodeSystem/coverage-copay-type"],
+        ["cp_ded","deductible","Deductible","http://terminology.hl7.org/CodeSystem/coverage-copay-type"],
+        ["cp_oop","maxoutofpocket","Maximum out of pocket","http://terminology.hl7.org/CodeSystem/coverage-copay-type"],
+        ["rx_gen","generic","Generic","http://hl7.org/fhir/us/davinci-drug-formulary/CodeSystem/usdf-DrugTierCS-TEMPORARY-TRIAL-USE"],
+        ["rx_pref","preferred-brand","Preferred Brand","http://hl7.org/fhir/us/davinci-drug-formulary/CodeSystem/usdf-DrugTierCS-TEMPORARY-TRIAL-USE"],
+        ["rx_spec","specialty","Specialty","http://hl7.org/fhir/us/davinci-drug-formulary/CodeSystem/usdf-DrugTierCS-TEMPORARY-TRIAL-USE"],
+        ["ind_in_ded","IndInDed","Individual In Network Deductible","http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS"],
+        ["ind_out_ded","IndOutDed","Individual Out of Network Deductible","http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS"],
+        ["fam_in_ded","FamInDed","Family In Network Deductible","http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS"],
+        ["fam_out_ded","FamOutDed","Family Out of Network Deductible","http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS"],
+        ["ind_in_max","IndInMax","Individual In Network Out of Pocket Maximum","http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS"],
+        ["ind_out_max","IndOutMax","Individual Out of Network Out of Pocket Maximum","http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS"],
+        ["fam_in_max","FamInMax","Family In Network Out of Pocket Maximum","http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS"],
+        ["fam_out_max","FamOutMax","Family Out of Network Out of Pocket Maximum","http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS"]
+      ]
+    },
+    "c4dic_plan_types": {
+      "type": "CodeableConcept",
+      "template": {
+        "coding": [{"code": "{{act_c}}","display": "{{act_d}}","system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"},{"code": "{{loc_c}}","display": "{{loc_d}}","system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type"}],
+        "text": "{{loc_d}}"
+      },
+      "columns": ["act_c","act_d","loc_c","loc_d"],
+      "rows": [
+        ["ppo","PPO","preferred provider organization policy","ppo","PPO"],
+        ["hmo","HMO","health maintenance organization policy","hmo","HMO"],
+        ["epo","EHCPOL","extended healthcare","epo","EPO"],
+        ["pos","POS","point of service policy","pos","POS"],
+        ["hdhp","HIP","health insurance plan policy","hdhp","HDHP"],
+        ["ma","MCPOL","managed care policy","medicare-advantage","Medicare Advantage"],
+        ["medicaid","SUBSIDIZ","subsidized health program","medicaid","Medicaid"],
+        ["tricare","MILITARY","military health program","tricare","TRICARE"],
+        ["dental","DENTAL","dental care policy","dental","Dental"],
+        ["vision","VISPOL","vision care policy","vision","Vision"]
+      ]
+    }
+  }
+}

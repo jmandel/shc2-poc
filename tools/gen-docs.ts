@@ -19,7 +19,6 @@ import { ALL_CODECS, REPO_ROOT, type CodecName } from "./codec-catalog.ts";
 export { ALL_CODECS, REPO_ROOT, type CodecName };
 
 export interface MerkleManifestRegistryEntry {
-  alias: number;
   key: string;
   domain: string;
   sha256: string;
@@ -44,50 +43,8 @@ export interface RegistryFile {
   merkle?: MerkleRegistryMeta;
 }
 
-export interface MerkleDomainMeasurement {
-  alias: number;
-  domain: string;
-  manifest_key: string;
-  manifest_hash: string;
-  n: number;
-  overlay_bytes: number;
-  overlay_kb: number;
-  median_a0: number;
-  median_a4_32: number;
-  median_a4_1: number;
-  median_fg_v3_bytes: number;
-  median_bespoke_card_bytes: number;
-  ratio_a4_32_vs_fg_v3: number;
-  ratio_a4_32_vs_bespoke: number;
-  enc_ms_median: number;
-  dec_ms_median: number;
-}
-
-export interface MerkleMeasurementsFile {
-  format: string;
-  domains_benchmarked: number;
-  bundles_verified: number;
-  cross_domain_checks: number;
-  objects_verified: number;
-  objects_total_bytes: number;
-  objects_total_kb: number;
-  shared_bytes: number;
-  shared_kb: number;
-  latency_ms: {
-    encode_median: number;
-    encode_p95: number;
-    decode_median: number;
-    decode_p95: number;
-  };
-  eu_overlay_check?: {
-    sample: string;
-    ips_base_32: number;
-    ips_eu_32: number;
-    delta_bytes: number;
-    overlay_bytes: number;
-  };
-  domains: MerkleDomainMeasurement[];
-}
+import { packResults } from "./pack-results.ts";
+type MerkleMeasurementsFile = ReturnType<typeof packResults>;
 
 export interface RegisteredWasmStats {
   wasmBytes: number;
@@ -125,7 +82,7 @@ export function loadRegistryEntries(root: string = REPO_ROOT): RegistryEntry[] {
 }
 
 export function loadMerkleMeasurements(root: string = REPO_ROOT): MerkleMeasurementsFile {
-  return JSON.parse(readFileSync(join(root, "measurements", "merkle-v1.json"), "utf8")) as MerkleMeasurementsFile;
+  return packResults(root);
 }
 
 /** Measures active WASM modules referenced in `registry.json` (such as `shc2-merkle-decode.wasm`). */
@@ -186,27 +143,19 @@ export function renderMarkerBlock(
   }
 
   if (key === "all-codecs" || key === "merkle-manifests") {
-    const byKey = new Map(merkleMeasurements.domains.map((d) => [d.manifest_key, d]));
+    const byKey = new Map(merkleMeasurements.domains.map((d) => [d.manifestKey, d]));
     const regManifests = registryFile.merkle?.manifests ?? [];
     const lines = [
-      "| Alias | Domain | Manifest Key | Overlay `.br` (KB) | Median `A4(32B)` | `A4(32)/fg-v3` | Manifest SHA-256 |",
-      "|---:|---|---|---:|---:|---:|---|",
+      "| Domain | Manifest Key | Overlay `.br` (KB) | Median card | Median Base | Manifest SHA-256 |",
+      "|---|---|---:|---:|---:|---|",
     ];
-    for (const entry of [...regManifests].sort((a, b) => a.alias - b.alias)) {
+    for (const entry of regManifests) {
       const bench = byKey.get(entry.key);
       const ovKb = (entry.overlayBytes / 1024).toFixed(2);
-      const a4Cell = bench
-        ? `${fmtDec(bench.median_a4_32)} B`
-        : entry.key === "ips_eu" && merkleMeasurements.eu_overlay_check
-          ? `${fmtNum(merkleMeasurements.eu_overlay_check.ips_eu_32)} B (EU)`
-          : "—";
-      const ratioCell = bench
-        ? `${bench.ratio_a4_32_vs_fg_v3.toFixed(2)}×`
-        : entry.key === "ips_eu" && merkleMeasurements.eu_overlay_check
-          ? `${merkleMeasurements.eu_overlay_check.delta_bytes} B vs \`ips\``
-          : "—";
+      const a4Cell = bench ? `${fmtDec(bench.medianA4_32Bytes)} B` : "—";
+      const baseCell = bench ? `${fmtDec(bench.medianA0Bytes)} B` : "—";
       lines.push(
-        `| \`${entry.alias}\` | \`${entry.domain}\` | \`${entry.key}\` | ${ovKb} | ${a4Cell} | ${ratioCell} | \`${entry.sha256}\` |`,
+        `| \`${entry.domain}\` | \`${entry.key}\` | ${ovKb} | ${a4Cell} | ${baseCell} | \`${entry.sha256}\` |`,
       );
     }
     return lines.join("\n");
@@ -322,6 +271,6 @@ if (import.meta.main) {
     process.exit(1);
   }
   console.log(
-    `docs:gen --${mode} OK: ${res.registeredWasms.size} registered WASM(s), ${res.merkleMeasurements.domains_benchmarked} Merkle v1 domains, ${res.markersChecked} markdown marker(s) [${elapsed}s]`,
+    `docs:gen --${mode} OK: ${res.registeredWasms.size} registered WASM(s), ${res.merkleMeasurements.domains.length} Merkle v1 domains, ${res.markersChecked} markdown marker(s) [${elapsed}s]`,
   );
 }

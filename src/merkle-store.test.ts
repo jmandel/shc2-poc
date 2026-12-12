@@ -22,7 +22,6 @@ import {
   canUseMerkleWorker,
   decodeMerkleCardInWorker,
   encodeMerkleCardInWorker,
-  prepareBundleInWorker,
   type MerkleWorkerProgress,
 } from "./merkle-worker.ts";
 import {
@@ -224,7 +223,7 @@ function makeRichSampleBundle() {
             coding: [{ system: "http://loinc.org", code: "8480-6", display: "Systolic blood pressure" }],
             text: "Systolic BP",
           },
-          subject: { reference: "Patient/pat-42" },
+          subject: { reference: "urn:uuid:22222222-2222-4222-8222-222222222222" },
           effectiveDateTime: "2026-05-01T09:30:00Z",
           valueQuantity: { value: 120, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" },
         },
@@ -424,15 +423,15 @@ describe("src/merkle-store.ts — MKV1 envelope & MerkleObjectFetcher", () => {
     }
   });
 
-  test("reads real Brotli-compressed MKV1 manifests from /tmp/shc2-merkle-store when present", async () => {
-    const manifestsJsonPath = "/tmp/shc2-merkle-store/manifests.json";
+  test("reads real Brotli-compressed MKV1 manifests from web/generated/packs when present", async () => {
+    const manifestsJsonPath = "web/generated/packs/manifests.json";
     if (!existsSync(manifestsJsonPath)) return;
     const manifestsJson = JSON.parse(readFileSync(manifestsJsonPath, "utf8")) as {
       manifests: Record<string, string>;
       objects_dir: string;
     };
     const fetcher = new MerkleObjectFetcher({
-      localDir: manifestsJson.objects_dir,
+      localDir: join("web/generated/packs", manifestsJson.objects_dir),
       enableBrowserCache: false,
     });
     const ipsHash = manifestsJson.manifests.ips;
@@ -606,6 +605,23 @@ describe("src/prepare.ts, src/budget.ts & src/from-bundle.ts — PreparePolicy &
     expect(secondPass.thinningReport.savedBytes).toBe(0);
   });
 
+  test("relative references resolve only within the referring server", () => {
+    const patient = (host: string) => ({
+      fullUrl: "https://" + host + "/fhir/Patient/1",
+      resource: { resourceType: "Patient", id: "1" },
+    });
+    const obs = {
+      fullUrl: "https://b.example/fhir/Observation/2",
+      resource: { resourceType: "Observation", subject: { reference: "Patient/1" } },
+    };
+    const compact = (...entry: any[]) => prepareBundle({ resourceType: "Bundle", entry }, { mode: "compact" }).bundle;
+    const a = patient("a.example"), b = patient("b.example");
+    expect(compact(a, obs, b).entry[1].resource.subject.reference).toBe("resource:2");
+    expect(compact(a, obs).entry).toEqual([a, obs]);
+    expect(compact(a, obs, b, b).entry).toEqual([a, obs, b, b]);
+    expect(prepareBundle({resourceType:"Bundle",entry:[a,obs,b]}).thinningReport.changed).toBe(false);
+  });
+
   test("handles { bundle, shlink } card envelope and integrates with budget.ts & from-bundle.ts", async () => {
     const envelope = {
       bundle: makeRichSampleBundle(),
@@ -676,9 +692,8 @@ describe("src/prepare.ts, src/budget.ts & src/from-bundle.ts — PreparePolicy &
 /* ---------- 3. Card & Host Framing Integration Tests ---------- */
 
 describe("src/card.ts, src/host.ts & src/merkle-wasm.ts — SH2 header & SHC2 framing", () => {
-  test("parseMerkleCardHeader parses SH2 single-stream full32 / alias1 / prefix16 / none0 headers", () => {
+  test("parseMerkleCardHeader parses SH2 single-stream full32 and rejects reserved modes", () => {
     const hash32 = new Uint8Array(32).fill(0xab);
-    // flags: hashMode=3 (0x03) | payloadCodec=1 (0x04, PPMD+TextModel) | useView|useTable|usePrior|useVocabZipf (0xf0) = 0xf7
     const sh2 = concatBytes(
       Uint8Array.of(0x53, 0x48, 0x32, 0xf7),
       hash32,
@@ -687,6 +702,11 @@ describe("src/card.ts, src/host.ts & src/merkle-wasm.ts — SH2 header & SHC2 fr
 
     expect(isMerkleCardBytes(sh2)).toBe(true);
     expect(isMerklePayload(sh2)).toBe(true);
+    for (const mode of [1, 2, 0]) {
+      const invalid = sh2.slice();
+      invalid[3] = 0xf4 | mode;
+      expect(() => parseMerkleCardHeader(invalid)).toThrow();
+    }
 
     const hdr = parseMerkleCardHeader(sh2);
     expect(hdr.magic).toBe("SH2");
@@ -694,7 +714,6 @@ describe("src/card.ts, src/host.ts & src/merkle-wasm.ts — SH2 header & SHC2 fr
     expect(hdr.hashMode).toBe(3);
     expect(hdr.hashModeName).toBe("full32");
     expect(hdr.payloadCodec).toBe(1);
-    expect(hdr.flags).toEqual({ useView: true, useTable: true, usePrior: true, useVocabZipf: true });
     expect(hdr.manifestHash).toBe("ab".repeat(32));
     expect(hdr.headerBytes).toBe(36);
     expect(hdr.arithLen).toBe(6);
@@ -728,7 +747,7 @@ describe("src/card.ts, src/host.ts & src/merkle-wasm.ts — SH2 header & SHC2 fr
 const REPO_ROOT = join(import.meta.dir, "..");
 const DECODE_WASM_PATH = join(REPO_ROOT, MERKLE_DECODE_WASM_LOCAL_PATH);
 const ENCODE_WASM_PATH = join(REPO_ROOT, MERKLE_ENCODE_WASM_LOCAL_PATH);
-const STORE_MANIFESTS_PATH = "/tmp/shc2-merkle-store/manifests.json";
+const STORE_MANIFESTS_PATH = "web/generated/packs/manifests.json";
 
 const hasBuiltWasms =
   existsSync(DECODE_WASM_PATH) &&
@@ -759,7 +778,7 @@ describe("End-to-End Real shc2-merkle WASM Round-Trip (decode + encode + HTTP Me
           const url = new URL(req.url);
           const m = url.pathname.match(/^\/(?:\.well-known\/shc2-packs|packs)\/([0-9a-f]{64})\.bin$/);
           if (m) {
-            const p = join(manifestsJson.objects_dir, `${m[1]}.bin`);
+            const p = join("web/generated/packs", manifestsJson.objects_dir, `${m[1]}.bin`);
             if (existsSync(p)) {
               httpHits++;
               return new Response(readFileSync(p), {
@@ -809,21 +828,18 @@ describe("End-to-End Real shc2-merkle WASM Round-Trip (decode + encode + HTTP Me
         expect(decodedVerbatim.manifest?.id).toBeTruthy();
         expect(decodedVerbatim.telemetry.networkFetches).toBeGreaterThan(0);
 
-        // 2. Prepared round-trip via WASM shc2_prepare + compact encode/decode
+        // 2. Prepared round-trip after explicit preprocessing and lossless encode/decode
         const hitsBeforePrepared = httpHits;
         const tsPrepared = prepareBundleSync(original, COMPACT_PREPARE_POLICY);
-        const encodedPrepared = await encodeMerkleCard(original, ipsHash, encFetcher, {
+        const encodedPrepared = await encodeMerkleCard(tsPrepared.bundle, ipsHash, encFetcher, {
           encoder,
-          prepare: COMPACT_PREPARE_POLICY,
         });
-        expect(encodedPrepared.thinningReport?.engine).toBe("wasm");
-        expect(encodedPrepared.thinningReport?.changed).toBe(true);
+        expect(tsPrepared.thinningReport.changed).toBe(true);
         expect(encodedPrepared.bytes.length).toBeLessThan(encodedVerbatim.bytes.length);
 
         // Decode prepared card using warm decFetcher (0 additional HTTP requests!)
         const decodedPrepared = await decodeMerkleCard(encodedPrepared.bytes, decFetcher, { decoder });
         expect(httpHits).toBe(hitsBeforePrepared);
-        // Verify Rust WASM shc2_prepare matches pure-TS prepareBundleSync 1-to-1!
         expect(decodedPrepared.bundle).toEqual(tsPrepared.bundle);
         expect(decodedPrepared.bundle.entry[0].fullUrl).toBeUndefined();
         expect(decodedPrepared.bundle.entry[0].resource.subject.reference).toBe("resource:1");
@@ -995,14 +1011,14 @@ describe("MerkleObjectFetcher streaming ReadableStream progress", () => {
   });
 });
 
-describe("Persistent MerkleWorkerClient (off-main-thread decode + encode + prepare & fallback)", () => {
+describe("Persistent MerkleWorkerClient (off-main-thread decode + encode & fallback)", () => {
   const hasRealAssets =
     existsSync(join(process.cwd(), MERKLE_DECODE_WASM_LOCAL_PATH)) &&
     existsSync(join(process.cwd(), MERKLE_ENCODE_WASM_LOCAL_PATH)) &&
     existsSync(join(process.cwd(), "web/generated/packs/catalog.json"));
 
   test.skipIf(!hasRealAssets)(
-    "runs decode, prepare, and encode inside persistent Web Worker with live hydration progress and caches warm objects",
+    "runs decode and encode inside persistent Web Worker with live hydration progress and caches warm objects",
     async () => {
       const catalog = JSON.parse(
         readFileSync(join(process.cwd(), "web/generated/packs/catalog.json"), "utf8"),
@@ -1017,19 +1033,10 @@ describe("Persistent MerkleWorkerClient (off-main-thread decode + encode + prepa
         const decFetcher = new MerkleObjectFetcher({ localDir: objectsDir, enableBrowserCache: false });
         const original = makeRichSampleBundle();
 
-        // 1. Prepare + Encode in Worker (`shc2-merkle-encode.wasm`)
+        // 1. Explicitly prepare, then encode in Worker (`shc2-merkle-encode.wasm`)
         const encEvents: MerkleWorkerProgress[] = [];
-        const prepared = await prepareBundleInWorker(original, COMPACT_PREPARE_POLICY, {
-          useWorker: canUseMerkleWorker(),
-          workerClient: client,
-          encoderOpts: { localPath: MERKLE_ENCODE_WASM_LOCAL_PATH },
-          onWorkerProgress: (ev) => encEvents.push(ev),
-        });
+        const prepared = prepareBundle(original, COMPACT_PREPARE_POLICY);
         expect(prepared.thinningReport.changed).toBe(true);
-        if (canUseMerkleWorker()) {
-          expect(prepared.thinningReport.engine).toBe("wasm");
-          expect(encEvents.some((e) => e.stage === "preparing")).toBe(true);
-        }
 
         const encoded = await encodeMerkleCardInWorker(prepared.bundle, ipsHash, encFetcher, {
           useWorker: canUseMerkleWorker(),

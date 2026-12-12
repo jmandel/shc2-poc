@@ -25,6 +25,7 @@ interface CatalogObject {
 }
 
 interface CatalogManifest {
+  manifestKey: string;
   domain: string;
   id: string;
   title: string;
@@ -136,11 +137,10 @@ export function PackAnatomy() {
         </li>
       </ol>
       <p className="prose">
-        A reader fetches the manifest and any piece it does not already hold — from the issuer&apos;s{" "}
-        <code>/.well-known/shc2-packs/</code> or any mirror — checks each against its SHA-256, and decodes with
-        the one shared FHIR Codec. After that, every card made with that Pack decodes offline. Cards for records
-        that fit no Pack use the <a href="inspector/#a0-baseline">Base Pack</a> (FHIR schema, text model and two
-        small vocabularies), named by a single <code>0x00</code> byte instead of a hash.
+        A reader can <a href="../view/?offline=ips-full">preload a catalog release</a> for selected
+        card types. Each object is checked against its SHA-256 digest. Base is implicit for a generic
+        card, which needs only four bytes of SH2 framing. A specialty card can use the same FHIR codec
+        with additional predictions, including on records with extensions.
       </p>
 
       <h3>What goes into a Pack</h3>
@@ -191,7 +191,7 @@ export function PackAnatomy() {
       </div>
       <p className="note">
         Every clinical Pack here has the same shape: the shared schema, text model and the terminologies it needs,
-        plus one vocabulary, prior, table and set of profile rules of its own. Open any piece to see what is in it,
+        plus one vocabulary, prior, table and set of predictions of its own. Open any piece to see what is in it,
         decoded in your browser from bytes checked against its SHA-256; the{" "}
         <a href="inspector/">{PAGE_NAMES.inspector}</a> lists them all.
       </p>
@@ -288,6 +288,11 @@ export function PackContentsSection({ name, root }: { name: string; root: string
         <a className="button" href={`${root}packs/${m.sha256}.bin`} download={`${m.id}.mkv1.bin`}>
           Download manifest
         </a>{" "}
+        {!isBase && (
+          <a className="button" href={`${root}packs/source/${m.manifestKey}.json`} download>
+            Download Pack source
+          </a>
+        )}{" "}
         <a className="button" href={`${root}packs/#anatomy`}>
           How Packs work
         </a>

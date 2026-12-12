@@ -10,8 +10,7 @@
  *  - `VocabSystemReader` reads one front-coded `VocabSystem.data` stream (§3.3) without
  *    materialising concepts: one pass indexes code bytes and row offsets, rows decode on demand.
  *  - `StackedVocabSystem` stacks one system's segments across a manifest's vocab pieces in
- *    manifest order (§3.3 "Append-Only Multi-Chunk Stacking", `vocab.rs` `CompiledVocab`) so
- *    `PriorObj.hot_ordinals` (§3.4) resolve to concrete codes.
+ *    manifest order for ordinal lookup.
  */
 import { decodeCbor } from "./cbor.ts";
 import type { Mkv1Encoding, Mkv1ObjectKind } from "./types.ts";
@@ -145,22 +144,16 @@ export interface VocabObj {
   systems?: VocabSystemObj[];
   /** `system_uri -> { code -> u16 weight }` (Tier-0). */
   hot_weights?: Record<string, Record<string, number>>;
-  /** `system_uri -> [code, ...]` (Tier-1 overflow). */
-  hot_lists?: Record<string, string[]>;
 }
 
 export interface PriorObj {
   id: string;
   presence_p0?: Record<string, number>;
   enum_weights?: Record<string, Record<string, number>>;
-  markov_2level?: Record<string, Record<string, [number, number]>>;
-  numeric_hints?: Record<string, { lo: number; hi: number; grid: number }>;
   series_predictors?: { name: string; terms: [number, number][]; divisor: number; rounding: unknown }[];
   calendar_grid?: Record<string, unknown>;
   neighbor_predictors?: ({ id: string } & Record<string, unknown>)[];
   text_dict_chunks?: string[];
-  /** `system_uri -> ordinal list bytes`; decoded in `PriorPiece.hotOrdinals`. */
-  hot_ordinals?: Record<string, Uint8Array>;
 }
 
 export interface TableRule {
@@ -178,15 +171,15 @@ export interface TableObj {
   table_rules?: TableRule[];
 }
 
-/** View profiles carry camelCase section keys on the wire (`match`, `resourceRules`, `indexedTables`, ...). */
-export interface ViewProfile {
-  id: string;
-  [section: string]: unknown;
-}
-
+/** The view object is flat. Predictions do not confer clinical conformance. */
 export interface ViewObj {
   id: string;
-  profiles?: ViewProfile[];
+  predictions?: { resourceType: string; member: string; value: unknown }[];
+  roles?: Record<string, { resourceType: string }>;
+  sectionTemplates?: Record<string, unknown>;
+  indexedTables?: Record<string, unknown>[];
+  companionViews?: Record<string, unknown>[];
+  entrySort?: Record<string, unknown>;
 }
 
 /* ---------- Decoded pieces ---------- */
@@ -223,8 +216,6 @@ export interface PriorPiece extends PieceCommon {
   kind: "prior";
   id: string;
   obj: PriorObj;
-  /** Decoded `obj.hot_ordinals`: global ordinals into the manifest's stacked vocab per system. */
-  hotOrdinals: Record<string, OrdinalList>;
 }
 
 export interface TablePiece extends PieceCommon {
@@ -306,12 +297,7 @@ export function decodePiecePayload(envelope: Mkv1Envelope, payload: Uint8Array):
     }
     case "prior": {
       const obj = rec as unknown as PriorObj;
-      const hotOrdinals: Record<string, OrdinalList> = {};
-      for (const [uri, bytes] of Object.entries(obj.hot_ordinals ?? {})) {
-        if (!(bytes instanceof Uint8Array)) throw new Error(`prior ${id}: hot_ordinals[${uri}] is not a byte string`);
-        hotOrdinals[uri] = decodeOrdinalList(bytes);
-      }
-      return { kind: "prior", ...common, id, obj, hotOrdinals };
+      return { kind: "prior", ...common, id, obj };
     }
     case "table":
       return { kind: "table", ...common, id, obj: rec as unknown as TableObj };
@@ -334,53 +320,6 @@ export function readUvarint(buf: Uint8Array, pos: number): [number, number] {
     mul *= 128;
     if (mul > 2 ** 63) throw new Error("uvarint too long");
   }
-}
-
-/* ---------- hot_ordinals (§3.4) ---------- */
-
-export interface OrdinalList {
-  /** `sorted`: stored as ascending deltas (mode 0); `ranked`: stored in rank order (mode 1). */
-  mode: "sorted" | "ranked";
-  ordinals: Uint32Array;
-}
-
-/** `[u8 mode][uvarint len][len uvarints]` (`vocab.rs` `decode_ordinal_list`). */
-export function decodeOrdinalList(buf: Uint8Array): OrdinalList {
-  if (buf.length === 0) return { mode: "sorted", ordinals: new Uint32Array(0) };
-  const mode = buf[0]!;
-  if (mode !== 0 && mode !== 1) throw new Error(`Bad ordinal list mode ${mode}`);
-  let [len, pos] = readUvarint(buf, 1);
-  const ordinals = new Uint32Array(len);
-  let cur = 0;
-  for (let i = 0; i < len; i++) {
-    let v: number;
-    [v, pos] = readUvarint(buf, pos);
-    cur = mode === 0 ? cur + v : v;
-    if (cur > 0xffffffff) throw new Error("Ordinal overflow");
-    ordinals[i] = cur;
-  }
-  if (pos !== buf.length) throw new Error(`Ordinal list has ${buf.length - pos} trailing bytes`);
-  return { mode: mode === 0 ? "sorted" : "ranked", ordinals };
-}
-
-/**
- * Merge `hot_ordinals[uri]` across a manifest's prior pieces in manifest order
- * (append-only, first occurrence wins; `merkle.rs` `merge_prior`).
- */
-export function mergeHotOrdinals(priors: readonly PriorPiece[], uri: string): number[] {
-  const seen = new Set<number>();
-  const out: number[] = [];
-  for (const p of priors) {
-    const list = p.hotOrdinals[uri];
-    if (!list) continue;
-    for (const o of list.ordinals) {
-      if (!seen.has(o)) {
-        seen.add(o);
-        out.push(o);
-      }
-    }
-  }
-  return out;
 }
 
 /* ---------- Vocab front-coded reader (§3.3) ---------- */
@@ -743,7 +682,7 @@ export class StackedVocabSystem {
     return null;
   }
 
-  /** Resolve many ordinals (e.g. `PriorPiece.hotOrdinals[uri].ordinals`); `null` where out of range. */
+  /** Resolve many ordinals; `null` where out of range. */
   resolveOrdinals(ordinals: ArrayLike<number>): (StackedHit | null)[] {
     return Array.from(ordinals, (o) => this.resolveOrdinal(o));
   }

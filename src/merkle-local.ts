@@ -15,9 +15,7 @@ import {
   MerkleWasmEncoder,
   type DecodedMerkleCardResult,
   type EncodedMerkleCardResult,
-  type MerkleHashMode,
 } from "./merkle-wasm.ts";
-import type { PreparePolicy } from "./prepare.ts";
 import {
   MERKLE_DECODE_WASM_LOCAL_PATH,
   MERKLE_ENCODE_WASM_LOCAL_PATH,
@@ -28,7 +26,6 @@ export const REPO_ROOT = join(import.meta.dir, "..");
 export interface LocalMerkleManifestsIndex {
   a0_baseline: string;
   manifests: Record<string, string>;
-  aliases?: Record<string, number>;
   overlays?: Record<string, { bytes?: number; objects?: Record<string, string> }>;
   /** Per manifest key: concepts in the Pack's vocabulary pieces, and the code systems that hold them. */
   vocab?: Record<string, { codes: number; systems: number }>;
@@ -46,8 +43,6 @@ export interface LocalMerkleRuntime {
   objectsDir: string;
   a0BaselineHash: string;
   manifests: Record<string, string>;
-  aliases: Record<string, number>;
-  aliasMap: Map<number, string>;
   manifestHashForDomain: (domainName: string | null | undefined) => string | null;
 }
 
@@ -95,14 +90,6 @@ export function getLocalMerkleRuntime(root: string = REPO_ROOT): Promise<LocalMe
     if (!a0BaselineHash) {
       throw new Error(`Missing a0_baseline hash in ${manifestsPath}`);
     }
-    const aliases = index.aliases ?? {};
-    const aliasMap = new Map<number, string>();
-    for (const [key, aliasNum] of Object.entries(aliases)) {
-      const hash = manifests[key];
-      if (typeof aliasNum === "number" && hash) {
-        aliasMap.set(aliasNum, hash);
-      }
-    }
 
     const [decoder, encoder] = await Promise.all([
       MerkleWasmDecoder.create({ wasmBytes: decodeWasmBytes }),
@@ -146,8 +133,6 @@ export function getLocalMerkleRuntime(root: string = REPO_ROOT): Promise<LocalMe
       objectsDir,
       a0BaselineHash,
       manifests,
-      aliases,
-      aliasMap,
       manifestHashForDomain,
     };
   })();
@@ -174,15 +159,13 @@ export interface LocalMerkleEncodeResult extends EncodedMerkleCardResult {
 export async function encodeLocalMerkle(
   doc: unknown,
   domainName?: string | null,
-  opts?: { hashMode?: MerkleHashMode; prepare?: PreparePolicy; root?: string },
+  opts?: { root?: string },
 ): Promise<LocalMerkleEncodeResult> {
   const rt = await getLocalMerkleRuntime(opts?.root);
   const manifestHash = rt.manifestHashForDomain(domainName);
   const enc = await encodeMerkleCard(doc, manifestHash, rt.fetcher, {
     encoder: rt.encoder,
     a0BaselineHash: rt.a0BaselineHash,
-    hashMode: opts?.hashMode ?? (manifestHash ? 3 : 0),
-    ...(opts?.prepare ? { prepare: opts.prepare } : {}),
   });
   const cardRaw = pack({ codec: { id: MERKLE_CODEC_ID }, input: enc.bytes });
   return { ...enc, cardRaw, manifestHash };
@@ -205,8 +188,6 @@ export async function decodeLocalMerkle(
   return decodeMerkleCard(wireBytes, rt.fetcher, {
     decoder: rt.decoder,
     a0BaselineHash: rt.a0BaselineHash,
-    aliasMap: rt.aliasMap,
-    knownManifestHashes: Object.values(rt.manifests),
   });
 }
 
@@ -224,7 +205,7 @@ export interface LocalMerkleRoundTripResult {
 export async function roundTripLocalMerkle(
   doc: unknown,
   domainName?: string | null,
-  opts?: { hashMode?: MerkleHashMode; prepare?: PreparePolicy; root?: string },
+  opts?: { root?: string },
 ): Promise<LocalMerkleRoundTripResult> {
   const enc = await encodeLocalMerkle(doc, domainName, opts);
   const dec = await decodeLocalMerkle(enc.bytes, { root: opts?.root });

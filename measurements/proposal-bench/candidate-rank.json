@@ -1,0 +1,1175 @@
+[
+  {
+    "family": "a0-baseline",
+    "name": "childhood-immunizations-2020",
+    "sizes": {
+      "a0-baseline": 918,
+      "ips-full": 778,
+      "ips-eu": 777,
+      "bp-smbp": 944,
+      "cgm-agp": 942,
+      "dental-chart": 956,
+      "ecg-strip": 949,
+      "eye-exam": 943,
+      "growth-chart": 948,
+      "insurance-card": 941,
+      "cycle-log": 945
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "immunization-4doses",
+    "sizes": {
+      "a0-baseline": 320,
+      "ips-full": 302,
+      "ips-eu": 301,
+      "bp-smbp": 348,
+      "cgm-agp": 349,
+      "dental-chart": 358,
+      "ecg-strip": 355,
+      "eye-exam": 350,
+      "growth-chart": 352,
+      "insurance-card": 349,
+      "cycle-log": 348
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "ips-with-urls",
+    "sizes": {
+      "a0-baseline": 466,
+      "ips-full": 379,
+      "ips-eu": 379,
+      "bp-smbp": 452,
+      "cgm-agp": 453,
+      "dental-chart": 500,
+      "ecg-strip": 456,
+      "eye-exam": 463,
+      "growth-chart": 461,
+      "insurance-card": 489,
+      "cycle-log": 434
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "lab-bmp-cbc",
+    "sizes": {
+      "a0-baseline": 458,
+      "ips-full": 370,
+      "ips-eu": 370,
+      "bp-smbp": 382,
+      "cgm-agp": 374,
+      "dental-chart": 489,
+      "ecg-strip": 383,
+      "eye-exam": 382,
+      "growth-chart": 378,
+      "insurance-card": 482,
+      "cycle-log": 393
+    }
+  },
+  {
+    "family": "a0-baseline",
+    "name": "r5-medication-summary",
+    "sizes": {
+      "a0-baseline": 331,
+      "ips-full": 351,
+      "ips-eu": 351,
+      "bp-smbp": 350,
+      "cgm-agp": 361,
+      "dental-chart": 366,
+      "ecg-strip": 366,
+      "eye-exam": 363,
+      "growth-chart": 363,
+      "insurance-card": 361,
+      "cycle-log": 360
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "ed-trauma-transfer",
+    "sizes": {
+      "a0-baseline": 1550,
+      "ips-full": 529,
+      "ips-eu": 526,
+      "bp-smbp": 1229,
+      "cgm-agp": 1251,
+      "dental-chart": 1572,
+      "ecg-strip": 1247,
+      "eye-exam": 1226,
+      "growth-chart": 1260,
+      "insurance-card": 1560,
+      "cycle-log": 1100
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "epatient-dave",
+    "sizes": {
+      "a0-baseline": 1617,
+      "ips-full": 710,
+      "ips-eu": 709,
+      "bp-smbp": 1315,
+      "cgm-agp": 1300,
+      "dental-chart": 1656,
+      "ecg-strip": 1305,
+      "eye-exam": 1289,
+      "growth-chart": 1316,
+      "insurance-card": 1632,
+      "cycle-log": 1166
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "hybrid-ips-with-shlink",
+    "sizes": {
+      "a0-baseline": 2036,
+      "ips-full": 773,
+      "ips-eu": 770,
+      "bp-smbp": 1590,
+      "cgm-agp": 1651,
+      "dental-chart": 2054,
+      "ecg-strip": 1645,
+      "eye-exam": 1624,
+      "growth-chart": 1665,
+      "insurance-card": 2043,
+      "cycle-log": 1479
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "mikko-virtanen-eu-ips",
+    "sizes": {
+      "a0-baseline": 3599,
+      "ips-full": 1383,
+      "ips-eu": 1381,
+      "bp-smbp": 2396,
+      "cgm-agp": 2368,
+      "dental-chart": 3617,
+      "ecg-strip": 2359,
+      "eye-exam": 2361,
+      "growth-chart": 2411,
+      "insurance-card": 3612,
+      "cycle-log": 2375
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "oncology-traveler",
+    "sizes": {
+      "a0-baseline": 1170,
+      "ips-full": 442,
+      "ips-eu": 441,
+      "bp-smbp": 952,
+      "cgm-agp": 1035,
+      "dental-chart": 1189,
+      "ecg-strip": 1026,
+      "eye-exam": 1019,
+      "growth-chart": 1045,
+      "insurance-card": 1179,
+      "cycle-log": 911
+    }
+  },
+  {
+    "family": "ips-full",
+    "name": "us-polypharmacy-ips",
+    "sizes": {
+      "a0-baseline": 1916,
+      "ips-full": 655,
+      "ips-eu": 652,
+      "bp-smbp": 1475,
+      "cgm-agp": 1534,
+      "dental-chart": 1936,
+      "ecg-strip": 1530,
+      "eye-exam": 1506,
+      "growth-chart": 1548,
+      "insurance-card": 1924,
+      "cycle-log": 1360
+    }
+  },
+  {
+    "family": "ips-eu",
+    "name": "mikko-virtanen-eu-ips",
+    "sizes": {
+      "a0-baseline": 3599,
+      "ips-full": 1383,
+      "ips-eu": 1381,
+      "bp-smbp": 2396,
+      "cgm-agp": 2368,
+      "dental-chart": 3617,
+      "ecg-strip": 2359,
+      "eye-exam": 2361,
+      "growth-chart": 2411,
+      "insurance-card": 3612,
+      "cycle-log": 2375
+    }
+  },
+  {
+    "family": "bp-smbp",
+    "name": "controlled-30d",
+    "sizes": {
+      "a0-baseline": 1210,
+      "ips-full": 1084,
+      "ips-eu": 1081,
+      "bp-smbp": 678,
+      "cgm-agp": 977,
+      "dental-chart": 1210,
+      "ecg-strip": 1048,
+      "eye-exam": 1958,
+      "growth-chart": 1062,
+      "insurance-card": 1224,
+      "cycle-log": 983
+    }
+  },
+  {
+    "family": "bp-smbp",
+    "name": "minimal-7d",
+    "sizes": {
+      "a0-baseline": 870,
+      "ips-full": 759,
+      "ips-eu": 757,
+      "bp-smbp": 439,
+      "cgm-agp": 701,
+      "dental-chart": 868,
+      "ecg-strip": 726,
+      "eye-exam": 999,
+      "growth-chart": 739,
+      "insurance-card": 885,
+      "cycle-log": 732
+    }
+  },
+  {
+    "family": "bp-smbp",
+    "name": "pregnancy-preeclampsia-watch",
+    "sizes": {
+      "a0-baseline": 1162,
+      "ips-full": 1041,
+      "ips-eu": 1039,
+      "bp-smbp": 664,
+      "cgm-agp": 974,
+      "dental-chart": 1159,
+      "ecg-strip": 1007,
+      "eye-exam": 1501,
+      "growth-chart": 1017,
+      "insurance-card": 1174,
+      "cycle-log": 972
+    }
+  },
+  {
+    "family": "bp-smbp",
+    "name": "stage2-90d",
+    "sizes": {
+      "a0-baseline": 1697,
+      "ips-full": 1578,
+      "ips-eu": 1577,
+      "bp-smbp": 1020,
+      "cgm-agp": 1376,
+      "dental-chart": 1695,
+      "ecg-strip": 1541,
+      "eye-exam": 3949,
+      "growth-chart": 1557,
+      "insurance-card": 1709,
+      "cycle-log": 1378
+    }
+  },
+  {
+    "family": "cgm-agp",
+    "name": "clinic-3d-compact",
+    "sizes": {
+      "a0-baseline": 634,
+      "ips-full": 628,
+      "ips-eu": 628,
+      "bp-smbp": 623,
+      "cgm-agp": 567,
+      "dental-chart": 648,
+      "ecg-strip": 619,
+      "eye-exam": 632,
+      "growth-chart": 631,
+      "insurance-card": 648,
+      "cycle-log": 621
+    }
+  },
+  {
+    "family": "cgm-agp",
+    "name": "clinic-3d-hybrid-shl",
+    "sizes": {
+      "a0-baseline": 725,
+      "ips-full": 720,
+      "ips-eu": 720,
+      "bp-smbp": 712,
+      "cgm-agp": 654,
+      "dental-chart": 739,
+      "ecg-strip": 708,
+      "eye-exam": 724,
+      "growth-chart": 720,
+      "insurance-card": 737,
+      "cycle-log": 711
+    }
+  },
+  {
+    "family": "cgm-agp",
+    "name": "libre-14d",
+    "sizes": {
+      "a0-baseline": 2032,
+      "ips-full": 2026,
+      "ips-eu": 2026,
+      "bp-smbp": 2023,
+      "cgm-agp": 1965,
+      "dental-chart": 2047,
+      "ecg-strip": 2017,
+      "eye-exam": 2029,
+      "growth-chart": 2028,
+      "insurance-card": 2047,
+      "cycle-log": 2018
+    }
+  },
+  {
+    "family": "cgm-agp",
+    "name": "libre-7d-exact",
+    "sizes": {
+      "a0-baseline": 1726,
+      "ips-full": 1718,
+      "ips-eu": 1718,
+      "bp-smbp": 1715,
+      "cgm-agp": 1659,
+      "dental-chart": 1740,
+      "ecg-strip": 1711,
+      "eye-exam": 1723,
+      "growth-chart": 1722,
+      "insurance-card": 1740,
+      "cycle-log": 1712
+    }
+  },
+  {
+    "family": "cgm-agp",
+    "name": "t1d-variable-14d",
+    "sizes": {
+      "a0-baseline": 1584,
+      "ips-full": 1577,
+      "ips-eu": 1576,
+      "bp-smbp": 1574,
+      "cgm-agp": 1516,
+      "dental-chart": 1600,
+      "ecg-strip": 1569,
+      "eye-exam": 1582,
+      "growth-chart": 1580,
+      "insurance-card": 1596,
+      "cycle-log": 1572
+    }
+  },
+  {
+    "family": "dental-chart",
+    "name": "caries-recall",
+    "sizes": {
+      "a0-baseline": 1760,
+      "ips-full": 1639,
+      "ips-eu": 1639,
+      "bp-smbp": 1636,
+      "cgm-agp": 1614,
+      "dental-chart": 368,
+      "ecg-strip": 1638,
+      "eye-exam": 1965,
+      "growth-chart": 1627,
+      "insurance-card": 1762,
+      "cycle-log": 1604
+    }
+  },
+  {
+    "family": "dental-chart",
+    "name": "healthy-adult",
+    "sizes": {
+      "a0-baseline": 1562,
+      "ips-full": 1467,
+      "ips-eu": 1467,
+      "bp-smbp": 1457,
+      "cgm-agp": 1430,
+      "dental-chart": 307,
+      "ecg-strip": 1460,
+      "eye-exam": 1650,
+      "growth-chart": 1451,
+      "insurance-card": 1569,
+      "cycle-log": 1431
+    }
+  },
+  {
+    "family": "dental-chart",
+    "name": "restorative-implants",
+    "sizes": {
+      "a0-baseline": 2226,
+      "ips-full": 2116,
+      "ips-eu": 2112,
+      "bp-smbp": 2109,
+      "cgm-agp": 2077,
+      "dental-chart": 420,
+      "ecg-strip": 2112,
+      "eye-exam": 2389,
+      "growth-chart": 2099,
+      "insurance-card": 2229,
+      "cycle-log": 2075
+    }
+  },
+  {
+    "family": "dental-chart",
+    "name": "stage3-periodontitis",
+    "sizes": {
+      "a0-baseline": 2323,
+      "ips-full": 2205,
+      "ips-eu": 2204,
+      "bp-smbp": 2201,
+      "cgm-agp": 2174,
+      "dental-chart": 458,
+      "ecg-strip": 2204,
+      "eye-exam": 3222,
+      "growth-chart": 2193,
+      "insurance-card": 2322,
+      "cycle-log": 2169
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "afib",
+    "sizes": {
+      "a0-baseline": 1871,
+      "ips-full": 1873,
+      "ips-eu": 1873,
+      "bp-smbp": 1873,
+      "cgm-agp": 1872,
+      "dental-chart": 1888,
+      "ecg-strip": 1788,
+      "eye-exam": 1873,
+      "growth-chart": 1878,
+      "insurance-card": 1883,
+      "cycle-log": 1871
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "av-block",
+    "sizes": {
+      "a0-baseline": 1877,
+      "ips-full": 1875,
+      "ips-eu": 1874,
+      "bp-smbp": 1872,
+      "cgm-agp": 1871,
+      "dental-chart": 1896,
+      "ecg-strip": 1787,
+      "eye-exam": 1871,
+      "growth-chart": 1876,
+      "insurance-card": 1891,
+      "cycle-log": 1868
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "bigeminy",
+    "sizes": {
+      "a0-baseline": 2072,
+      "ips-full": 2071,
+      "ips-eu": 2071,
+      "bp-smbp": 2073,
+      "cgm-agp": 2071,
+      "dental-chart": 2091,
+      "ecg-strip": 1985,
+      "eye-exam": 2072,
+      "growth-chart": 2077,
+      "insurance-card": 2084,
+      "cycle-log": 2069
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "lbbb",
+    "sizes": {
+      "a0-baseline": 2105,
+      "ips-full": 2120,
+      "ips-eu": 2119,
+      "bp-smbp": 2117,
+      "cgm-agp": 2115,
+      "dental-chart": 2122,
+      "ecg-strip": 2030,
+      "eye-exam": 2117,
+      "growth-chart": 2121,
+      "insurance-card": 2117,
+      "cycle-log": 2115
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "nsr",
+    "sizes": {
+      "a0-baseline": 1934,
+      "ips-full": 1934,
+      "ips-eu": 1933,
+      "bp-smbp": 1933,
+      "cgm-agp": 1933,
+      "dental-chart": 1952,
+      "ecg-strip": 1849,
+      "eye-exam": 1932,
+      "growth-chart": 1938,
+      "insurance-card": 1948,
+      "cycle-log": 1929
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "paced",
+    "sizes": {
+      "a0-baseline": 2208,
+      "ips-full": 2204,
+      "ips-eu": 2201,
+      "bp-smbp": 2205,
+      "cgm-agp": 2201,
+      "dental-chart": 2224,
+      "ecg-strip": 2117,
+      "eye-exam": 2202,
+      "growth-chart": 2208,
+      "insurance-card": 2221,
+      "cycle-log": 2199
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "stemi",
+    "sizes": {
+      "a0-baseline": 1434,
+      "ips-full": 1443,
+      "ips-eu": 1440,
+      "bp-smbp": 1441,
+      "cgm-agp": 1439,
+      "dental-chart": 1452,
+      "ecg-strip": 1353,
+      "eye-exam": 1441,
+      "growth-chart": 1444,
+      "insurance-card": 1448,
+      "cycle-log": 1440
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "vtach",
+    "sizes": {
+      "a0-baseline": 2022,
+      "ips-full": 2027,
+      "ips-eu": 2027,
+      "bp-smbp": 2024,
+      "cgm-agp": 2022,
+      "dental-chart": 2040,
+      "ecg-strip": 1938,
+      "eye-exam": 2021,
+      "growth-chart": 2029,
+      "insurance-card": 2035,
+      "cycle-log": 2020
+    }
+  },
+  {
+    "family": "ecg-strip",
+    "name": "wearable-6lead-limb",
+    "sizes": {
+      "a0-baseline": 3485,
+      "ips-full": 3477,
+      "ips-eu": 3477,
+      "bp-smbp": 3459,
+      "cgm-agp": 3457,
+      "dental-chart": 3481,
+      "ecg-strip": 1318,
+      "eye-exam": 3474,
+      "growth-chart": 3462,
+      "insurance-card": 3498,
+      "cycle-log": 3471
+    }
+  },
+  {
+    "family": "eye-exam",
+    "name": "eyecare-glaucoma-hybrid-shl",
+    "sizes": {
+      "a0-baseline": 761,
+      "ips-full": 609,
+      "ips-eu": 607,
+      "bp-smbp": 611,
+      "cgm-agp": 608,
+      "dental-chart": 771,
+      "ecg-strip": 611,
+      "eye-exam": 340,
+      "growth-chart": 623,
+      "insurance-card": 775,
+      "cycle-log": 631
+    }
+  },
+  {
+    "family": "eye-exam",
+    "name": "glasses-and-contacts-rx",
+    "sizes": {
+      "a0-baseline": 403,
+      "ips-full": 393,
+      "ips-eu": 393,
+      "bp-smbp": 398,
+      "cgm-agp": 396,
+      "dental-chart": 413,
+      "ecg-strip": 390,
+      "eye-exam": 323,
+      "growth-chart": 396,
+      "insurance-card": 412,
+      "cycle-log": 397
+    }
+  },
+  {
+    "family": "eye-exam",
+    "name": "minimal-screening",
+    "sizes": {
+      "a0-baseline": 374,
+      "ips-full": 277,
+      "ips-eu": 276,
+      "bp-smbp": 275,
+      "cgm-agp": 278,
+      "dental-chart": 387,
+      "ecg-strip": 270,
+      "eye-exam": 130,
+      "growth-chart": 281,
+      "insurance-card": 390,
+      "cycle-log": 286
+    }
+  },
+  {
+    "family": "eye-exam",
+    "name": "normal-tension-glaucoma",
+    "sizes": {
+      "a0-baseline": 1533,
+      "ips-full": 1231,
+      "ips-eu": 1229,
+      "bp-smbp": 1241,
+      "cgm-agp": 1245,
+      "dental-chart": 1503,
+      "ecg-strip": 1237,
+      "eye-exam": 862,
+      "growth-chart": 1307,
+      "insurance-card": 1533,
+      "cycle-log": 1233
+    }
+  },
+  {
+    "family": "eye-exam",
+    "name": "poag-glaucoma-3yr",
+    "sizes": {
+      "a0-baseline": 1861,
+      "ips-full": 1521,
+      "ips-eu": 1520,
+      "bp-smbp": 1534,
+      "cgm-agp": 1535,
+      "dental-chart": 1820,
+      "ecg-strip": 1526,
+      "eye-exam": 1122,
+      "growth-chart": 1630,
+      "insurance-card": 1862,
+      "cycle-log": 1515
+    }
+  },
+  {
+    "family": "eye-exam",
+    "name": "post-cataract-va-recovery",
+    "sizes": {
+      "a0-baseline": 1061,
+      "ips-full": 832,
+      "ips-eu": 831,
+      "bp-smbp": 884,
+      "cgm-agp": 881,
+      "dental-chart": 1043,
+      "ecg-strip": 831,
+      "eye-exam": 546,
+      "growth-chart": 870,
+      "insurance-card": 1065,
+      "cycle-log": 900
+    }
+  },
+  {
+    "family": "growth-chart",
+    "name": "full-childhood-0-to-18y",
+    "sizes": {
+      "a0-baseline": 709,
+      "ips-full": 627,
+      "ips-eu": 626,
+      "bp-smbp": 604,
+      "cgm-agp": 606,
+      "dental-chart": 695,
+      "ecg-strip": 607,
+      "eye-exam": 626,
+      "growth-chart": 433,
+      "insurance-card": 715,
+      "cycle-log": 607
+    }
+  },
+  {
+    "family": "growth-chart",
+    "name": "minimal-newborn-6m",
+    "sizes": {
+      "a0-baseline": 251,
+      "ips-full": 215,
+      "ips-eu": 216,
+      "bp-smbp": 220,
+      "cgm-agp": 224,
+      "dental-chart": 259,
+      "ecg-strip": 220,
+      "eye-exam": 219,
+      "growth-chart": 147,
+      "insurance-card": 267,
+      "cycle-log": 212
+    }
+  },
+  {
+    "family": "growth-chart",
+    "name": "preterm-catchup-0-to-3y",
+    "sizes": {
+      "a0-baseline": 668,
+      "ips-full": 586,
+      "ips-eu": 584,
+      "bp-smbp": 560,
+      "cgm-agp": 562,
+      "dental-chart": 653,
+      "ecg-strip": 562,
+      "eye-exam": 580,
+      "growth-chart": 425,
+      "insurance-card": 671,
+      "cycle-log": 570
+    }
+  },
+  {
+    "family": "growth-chart",
+    "name": "short-stature-endocrine-workup",
+    "sizes": {
+      "a0-baseline": 724,
+      "ips-full": 643,
+      "ips-eu": 643,
+      "bp-smbp": 615,
+      "cgm-agp": 612,
+      "dental-chart": 713,
+      "ecg-strip": 625,
+      "eye-exam": 641,
+      "growth-chart": 435,
+      "insurance-card": 733,
+      "cycle-log": 628
+    }
+  },
+  {
+    "family": "insurance-card",
+    "name": "c4dic-hybrid-shl",
+    "sizes": {
+      "a0-baseline": 1513,
+      "ips-full": 1533,
+      "ips-eu": 1533,
+      "bp-smbp": 1525,
+      "cgm-agp": 1528,
+      "dental-chart": 1532,
+      "ecg-strip": 1537,
+      "eye-exam": 1522,
+      "growth-chart": 1535,
+      "insurance-card": 911,
+      "cycle-log": 1523
+    }
+  },
+  {
+    "family": "insurance-card",
+    "name": "family-ppo-full",
+    "sizes": {
+      "a0-baseline": 1359,
+      "ips-full": 1376,
+      "ips-eu": 1376,
+      "bp-smbp": 1369,
+      "cgm-agp": 1370,
+      "dental-chart": 1373,
+      "ecg-strip": 1378,
+      "eye-exam": 1370,
+      "growth-chart": 1379,
+      "insurance-card": 766,
+      "cycle-log": 1363
+    }
+  },
+  {
+    "family": "insurance-card",
+    "name": "hdhp-hsa-individual",
+    "sizes": {
+      "a0-baseline": 928,
+      "ips-full": 941,
+      "ips-eu": 941,
+      "bp-smbp": 933,
+      "cgm-agp": 938,
+      "dental-chart": 943,
+      "ecg-strip": 943,
+      "eye-exam": 942,
+      "growth-chart": 947,
+      "insurance-card": 479,
+      "cycle-log": 936
+    }
+  },
+  {
+    "family": "insurance-card",
+    "name": "medicare-advantage-hmo",
+    "sizes": {
+      "a0-baseline": 900,
+      "ips-full": 910,
+      "ips-eu": 910,
+      "bp-smbp": 901,
+      "cgm-agp": 904,
+      "dental-chart": 910,
+      "ecg-strip": 909,
+      "eye-exam": 906,
+      "growth-chart": 911,
+      "insurance-card": 461,
+      "cycle-log": 906
+    }
+  },
+  {
+    "family": "insurance-card",
+    "name": "minimal-pharmacy-card",
+    "sizes": {
+      "a0-baseline": 256,
+      "ips-full": 275,
+      "ips-eu": 273,
+      "bp-smbp": 266,
+      "cgm-agp": 267,
+      "dental-chart": 271,
+      "ecg-strip": 266,
+      "eye-exam": 273,
+      "growth-chart": 272,
+      "insurance-card": 157,
+      "cycle-log": 264
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "power-tracker",
+    "sizes": {
+      "a0-baseline": 3047,
+      "ips-full": 2771,
+      "ips-eu": 2771,
+      "bp-smbp": 2229,
+      "cgm-agp": 2215,
+      "dental-chart": 3059,
+      "ecg-strip": 2762,
+      "eye-exam": 2764,
+      "growth-chart": 2768,
+      "insurance-card": 3062,
+      "cycle-log": 1693
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "copper-iud",
+    "sizes": {
+      "a0-baseline": 1113,
+      "ips-full": 960,
+      "ips-eu": 961,
+      "bp-smbp": 796,
+      "cgm-agp": 790,
+      "dental-chart": 1128,
+      "ecg-strip": 962,
+      "eye-exam": 960,
+      "growth-chart": 958,
+      "insurance-card": 1129,
+      "cycle-log": 493
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "pcos",
+    "sizes": {
+      "a0-baseline": 962,
+      "ips-full": 778,
+      "ips-eu": 777,
+      "bp-smbp": 689,
+      "cgm-agp": 684,
+      "dental-chart": 978,
+      "ecg-strip": 785,
+      "eye-exam": 776,
+      "growth-chart": 781,
+      "insurance-card": 978,
+      "cycle-log": 473
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "minimal",
+    "sizes": {
+      "a0-baseline": 111,
+      "ips-full": 130,
+      "ips-eu": 130,
+      "bp-smbp": 113,
+      "cgm-agp": 113,
+      "dental-chart": 121,
+      "ecg-strip": 124,
+      "eye-exam": 126,
+      "growth-chart": 127,
+      "insurance-card": 129,
+      "cycle-log": 89
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "perimenopause",
+    "sizes": {
+      "a0-baseline": 1724,
+      "ips-full": 1552,
+      "ips-eu": 1553,
+      "bp-smbp": 1253,
+      "cgm-agp": 1247,
+      "dental-chart": 1735,
+      "ecg-strip": 1552,
+      "eye-exam": 1548,
+      "growth-chart": 1551,
+      "insurance-card": 1738,
+      "cycle-log": 1014
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "combined-pill",
+    "sizes": {
+      "a0-baseline": 875,
+      "ips-full": 786,
+      "ips-eu": 787,
+      "bp-smbp": 657,
+      "cgm-agp": 653,
+      "dental-chart": 888,
+      "ecg-strip": 786,
+      "eye-exam": 779,
+      "growth-chart": 779,
+      "insurance-card": 891,
+      "cycle-log": 401
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "near-empty",
+    "sizes": {
+      "a0-baseline": 222,
+      "ips-full": 206,
+      "ips-eu": 206,
+      "bp-smbp": 202,
+      "cgm-agp": 202,
+      "dental-chart": 232,
+      "ecg-strip": 205,
+      "eye-exam": 208,
+      "growth-chart": 204,
+      "insurance-card": 239,
+      "cycle-log": 93
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "own-vocabulary",
+    "sizes": {
+      "a0-baseline": 2694,
+      "ips-full": 2559,
+      "ips-eu": 2561,
+      "bp-smbp": 2101,
+      "cgm-agp": 2125,
+      "dental-chart": 2713,
+      "ecg-strip": 2595,
+      "eye-exam": 2588,
+      "growth-chart": 2588,
+      "insurance-card": 2709,
+      "cycle-log": 1810
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "wellness-diary",
+    "sizes": {
+      "a0-baseline": 3496,
+      "ips-full": 3390,
+      "ips-eu": 3393,
+      "bp-smbp": 2952,
+      "cgm-agp": 2990,
+      "dental-chart": 3509,
+      "ecg-strip": 3437,
+      "eye-exam": 3429,
+      "growth-chart": 3431,
+      "insurance-card": 3510,
+      "cycle-log": 2077
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "calendar-only",
+    "sizes": {
+      "a0-baseline": 264,
+      "ips-full": 257,
+      "ips-eu": 257,
+      "bp-smbp": 243,
+      "cgm-agp": 243,
+      "dental-chart": 274,
+      "ecg-strip": 254,
+      "eye-exam": 259,
+      "growth-chart": 258,
+      "insurance-card": 281,
+      "cycle-log": 141
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "smart-cup-hmb",
+    "sizes": {
+      "a0-baseline": 996,
+      "ips-full": 871,
+      "ips-eu": 871,
+      "bp-smbp": 724,
+      "cgm-agp": 720,
+      "dental-chart": 1011,
+      "ecg-strip": 871,
+      "eye-exam": 870,
+      "growth-chart": 873,
+      "insurance-card": 1012,
+      "cycle-log": 516
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "wearable",
+    "sizes": {
+      "a0-baseline": 1027,
+      "ips-full": 1021,
+      "ips-eu": 1019,
+      "bp-smbp": 890,
+      "cgm-agp": 888,
+      "dental-chart": 1042,
+      "ecg-strip": 1013,
+      "eye-exam": 1017,
+      "growth-chart": 1015,
+      "insurance-card": 1045,
+      "cycle-log": 809
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "post-ablation",
+    "sizes": {
+      "a0-baseline": 1042,
+      "ips-full": 970,
+      "ips-eu": 971,
+      "bp-smbp": 839,
+      "cgm-agp": 835,
+      "dental-chart": 1055,
+      "ecg-strip": 976,
+      "eye-exam": 970,
+      "growth-chart": 968,
+      "insurance-card": 1060,
+      "cycle-log": 611
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "vitals-follow-up",
+    "sizes": {
+      "a0-baseline": 1371,
+      "ips-full": 1250,
+      "ips-eu": 1248,
+      "bp-smbp": 1028,
+      "cgm-agp": 1059,
+      "dental-chart": 1385,
+      "ecg-strip": 1272,
+      "eye-exam": 2078,
+      "growth-chart": 1265,
+      "insurance-card": 1390,
+      "cycle-log": 852
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "timestamped",
+    "sizes": {
+      "a0-baseline": 3438,
+      "ips-full": 3222,
+      "ips-eu": 3222,
+      "bp-smbp": 2906,
+      "cgm-agp": 2897,
+      "dental-chart": 3450,
+      "ecg-strip": 3216,
+      "eye-exam": 3216,
+      "growth-chart": 3217,
+      "insurance-card": 3456,
+      "cycle-log": 2143
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "bp-twice-daily",
+    "sizes": {
+      "a0-baseline": 2764,
+      "ips-full": 2688,
+      "ips-eu": 2688,
+      "bp-smbp": 2249,
+      "cgm-agp": 2280,
+      "dental-chart": 2779,
+      "ecg-strip": 2710,
+      "eye-exam": 4342,
+      "growth-chart": 2710,
+      "insurance-card": 2784,
+      "cycle-log": 1984
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "med-doses",
+    "sizes": {
+      "a0-baseline": 1811,
+      "ips-full": 1702,
+      "ips-eu": 1703,
+      "bp-smbp": 1545,
+      "cgm-agp": 1557,
+      "dental-chart": 1828,
+      "ecg-strip": 1722,
+      "eye-exam": 1724,
+      "growth-chart": 1720,
+      "insurance-card": 1828,
+      "cycle-log": 1313
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "bbt-exclusions-and-fever",
+    "sizes": {
+      "a0-baseline": 1331,
+      "ips-full": 1287,
+      "ips-eu": 1287,
+      "bp-smbp": 1197,
+      "cgm-agp": 1197,
+      "dental-chart": 1343,
+      "ecg-strip": 1290,
+      "eye-exam": 1336,
+      "growth-chart": 1287,
+      "insurance-card": 1348,
+      "cycle-log": 793
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "text-tags",
+    "sizes": {
+      "a0-baseline": 2610,
+      "ips-full": 2547,
+      "ips-eu": 2546,
+      "bp-smbp": 2030,
+      "cgm-agp": 2029,
+      "dental-chart": 2629,
+      "ecg-strip": 2543,
+      "eye-exam": 2544,
+      "growth-chart": 2540,
+      "insurance-card": 2626,
+      "cycle-log": 1768
+    }
+  },
+  {
+    "family": "cycle-log",
+    "name": "offline-displays",
+    "sizes": {
+      "a0-baseline": 1419,
+      "ips-full": 1235,
+      "ips-eu": 1234,
+      "bp-smbp": 1036,
+      "cgm-agp": 1089,
+      "dental-chart": 1440,
+      "ecg-strip": 1288,
+      "eye-exam": 1995,
+      "growth-chart": 1289,
+      "insurance-card": 1437,
+      "cycle-log": 770
+    }
+  }
+]

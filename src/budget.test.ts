@@ -56,18 +56,7 @@ import type {
   Shc2GrowthChartObservation,
 } from "../codecs/growth-chart/types.ts";
 
-import { BUDGET_STEPS as PEDIGREE_STEPS, type Shc2GeneticPedigreeCardContents } from "../codecs/genetic-pedigree/budget.ts";
-import { buildPedigreeCard } from "../codecs/genetic-pedigree/test-helpers.ts";
-
-import { BUDGET_STEPS as ONC_STEPS } from "../codecs/oncology-mcode/budget.ts";
-import type {
-  Shc2OncologyMcodeBundleEntry,
-  Shc2OncologyMcodeCardContents,
-  Shc2OncologyMcodeMedicationStatement,
-} from "../codecs/oncology-mcode/types.ts";
-
 import { BUDGET_STEPS as GENERIC_STEPS } from "../codecs/fhir-generic/budget.ts";
-import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import type { FhirBundle, FhirGenericInput } from "../codecs/fhir-generic/types.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -87,17 +76,11 @@ function makeHashCardEncoder(codecName: string): (model: unknown) => Promise<Uin
 }
 
 async function encodeGenericPayloadWasm(model: FhirGenericInput): Promise<Uint8Array> {
-  const prepared: FhirGenericInput = model.bundle
-    ? { ...model, bundle: prepareBundle(model.bundle).bundle }
-    : model;
-  return (await encodeLocalMerkle(prepared, null)).bytes;
+  return (await encodeLocalMerkle(model, null)).bytes;
 }
 
 async function encodeGenericCardBytes(model: FhirGenericInput): Promise<Uint8Array> {
-  const prepared: FhirGenericInput = model.bundle
-    ? { ...model, bundle: prepareBundle(model.bundle).bundle }
-    : model;
-  return (await encodeLocalMerkle(prepared, null)).cardRaw;
+  return (await encodeLocalMerkle(model, null)).cardRaw;
 }
 
 function loadExample<T>(codecName: string, filename: string): T {
@@ -1219,179 +1202,6 @@ describe("codecs/growth-chart/budget.ts", () => {
       for (const r of e.resource.derivedFrom ?? []) expect(keptUrls.has(r.reference)).toBe(true);
     }
     expect(res.receipt).toMatch(/derived BMI Observation\(s\) computed from them/);
-  });
-});
-
-describe("codecs/genetic-pedigree/budget.ts", () => {
-  const encodePedigree = makeHashCardEncoder("genetic-pedigree");
-  const getGroup = (card: Shc2GeneticPedigreeCardContents) =>
-    card.bundle.entry.find((e) => e.resource.resourceType === "Group")!.resource as {
-      quantity: number;
-      extension?: Array<{ url: string; valueString?: string }>;
-    };
-  const getMemberResources = (card: Shc2GeneticPedigreeCardContents) =>
-    card.bundle.entry
-      .map((e) => e.resource)
-      .filter((r) => r.resourceType === "Patient" || r.resourceType === "FamilyMemberHistory") as Array<{
-      resourceType: string;
-      extension?: Array<{ url: string; valueString?: string; valueInteger?: number; valueBoolean?: boolean }>;
-      condition?: Array<{ code: { text?: string } }>;
-    }>;
-  const getExt = (
-    res: { extension?: Array<{ url: string; valueString?: string; valueInteger?: number; valueBoolean?: boolean }> },
-    suffix: string,
-  ) => res.extension?.find((e) => e.url.endsWith(`/${suffix}`));
-
-  test("universal invariants and savings on lynch-syndrome-4gen, brca1-hboc-3gen, and synthetic twin/consanguinity graph", async () => {
-    const lynch = loadExample<Shc2GeneticPedigreeCardContents>("genetic-pedigree", "lynch-syndrome-4gen.json");
-    const brca1 = loadExample<Shc2GeneticPedigreeCardContents>("genetic-pedigree", "brca1-hboc-3gen.json");
-    await assertUniversalStepInvariants("genetic-pedigree", PEDIGREE_STEPS, lynch, encodePedigree);
-    await assertUniversalStepInvariants("genetic-pedigree", PEDIGREE_STEPS, brca1, encodePedigree);
-
-    const evalLynch = await evaluateBudgetSteps(lynch, PEDIGREE_STEPS, encodePedigree);
-    const lastLynch = evalLynch.cumulative[evalLynch.cumulative.length - 1]!;
-    expect(lastLynch.savedBytes).toBeGreaterThan(0);
-    expect(getGroup(lastLynch.measurement.model).quantity).toBeLessThan(getGroup(lynch).quantity);
-
-    // Synthetic graph with unaffected twin, consanguineous partner, and condition === "other"
-    const synth = buildPedigreeCard({
-      recordedDate: "2026-04-12",
-      ancestryNotes: "Mixed European",
-      members: [
-        {
-          id: "P0",
-          sex: "female",
-          vitalStatus: "living",
-          relationToProband: "self",
-          motherIndex: 1,
-          fatherIndex: 2,
-          conditions: [{ condition: "other", customLabel: "Rare connective tissue disorder" }],
-        },
-        { id: "M1", sex: "female", vitalStatus: "living", relationToProband: "mother", consanguineousPartnerIndex: 2 },
-        { id: "F1", sex: "male", vitalStatus: "living", relationToProband: "father", consanguineousPartnerIndex: 1 },
-        {
-          id: "S1",
-          sex: "female",
-          vitalStatus: "living",
-          relationToProband: "sister",
-          motherIndex: 1,
-          fatherIndex: 2,
-          twinGroup: 1,
-          monozygotic: true,
-          conditions: [{ condition: "breast-cancer", customLabel: "ER+ invasive ductal" }],
-        },
-        {
-          id: "S2",
-          sex: "female",
-          vitalStatus: "living",
-          relationToProband: "sister",
-          motherIndex: 1,
-          fatherIndex: 2,
-          twinGroup: 1,
-          monozygotic: true,
-        },
-        {
-          id: "C1",
-          sex: "male",
-          vitalStatus: "living",
-          relationToProband: "nephew",
-          motherIndex: 4, // child of unaffected S2 -> both C1 and S2 prune in fixed-point!
-        },
-      ],
-    });
-    await assertUniversalStepInvariants("genetic-pedigree-synth", PEDIGREE_STEPS, synth, encodePedigree);
-
-    const afterNotes = PEDIGREE_STEPS[0]!.apply(synth);
-    expect(afterNotes.changed).toBe(true);
-    expect(getExt(getGroup(afterNotes.model), "pedigree-ancestry-notes")).toBeUndefined();
-    // [H7] customLabel preserved for BOTH condition === "other" AND built-in conditions (clinical subtype!)
-    const probandCond = afterNotes.model.bundle.entry.find((e) => e.resource.resourceType === "Condition")!.resource as {
-      code: { text?: string };
-    };
-    expect(probandCond.code.text).toBe("Rare connective tissue disorder");
-    const afterMembers = getMemberResources(afterNotes.model);
-    expect(afterMembers[3]!.condition![0]!.code.text).toBe("ER+ invasive ductal");
-
-    // [H7] drop-unaffected-leaf-relatives is classified moderate risk with Bayesian/Mendelian impact warning
-    expect(PEDIGREE_STEPS[1]!.clinicalRisk).toBe("moderate");
-    expect(PEDIGREE_STEPS[1]!.description.toLowerCase()).toMatch(/mendelian|bayesian/);
-
-    const afterPrune = PEDIGREE_STEPS[1]!.apply(afterNotes.model);
-    expect(afterPrune.changed).toBe(true);
-    expect(getGroup(afterPrune.model).quantity).toBe(4);
-    const prunedMembers = getMemberResources(afterPrune.model);
-    expect(prunedMembers.map((m) => getExt(m, "pedigree-member-id")?.valueString)).toEqual(["P0", "M1", "F1", "S1"]);
-    // Singleton twin group on S1 cleaned up cleanly
-    expect(getExt(prunedMembers[3]!, "pedigree-twin-group")).toBeUndefined();
-    expect(getExt(prunedMembers[3]!, "pedigree-monozygotic")).toBeUndefined();
-    expect(getExt(prunedMembers[1]!, "pedigree-consanguineous-partner-index")?.valueInteger).toBe(2);
-  }, 60_000);
-});
-
-describe("codecs/oncology-mcode/budget.ts", () => {
-  const encodeOnc = makeHashCardEncoder("oncology-mcode");
-
-  test("universal invariants and savings on breast-cancer-survivorship and multi-regimen summary", async () => {
-    const breast = loadExample<Shc2OncologyMcodeCardContents>("oncology-mcode", "breast-cancer-survivorship.json");
-    await assertUniversalStepInvariants("oncology-mcode", ONC_STEPS, breast, encodeOnc);
-
-    const evalBreast = await evaluateBudgetSteps(breast, ONC_STEPS, encodeOnc);
-    expect(evalBreast.individual[0]!.savedBytes).toBeGreaterThan(0);
-
-    // [H2] drop-optional-notes MUST preserve lifetime cumulativeCardiotoxicNote safety alert
-    const afterDropNotes = ONC_STEPS[0]!.apply(breast);
-    expect(afterDropNotes.changed).toBe(true);
-    const medsAfterDrop = afterDropNotes.model.bundle.entry
-      .map((e) => e.resource)
-      .filter((r): r is Shc2OncologyMcodeMedicationStatement => r.resourceType === "MedicationStatement");
-    expect(medsAfterDrop[0]!.note?.some((n) => n.text === "Cardiotoxic cumulative dose: Doxorubicin 240 mg/m2")).toBe(
-      true,
-    );
-    expect(medsAfterDrop[0]!.note?.some((n) => /^Cycles/.test(n.text))).toBe(false);
-
-    const multiRegimen = structuredClone(breast);
-    const templateMed = multiRegimen.bundle.entry.find(
-      (e): e is Shc2OncologyMcodeBundleEntry & { resource: Shc2OncologyMcodeMedicationStatement } =>
-        e.resource.resourceType === "MedicationStatement",
-    )!;
-    const nonMedEntries = multiRegimen.bundle.entry.filter(
-      (e) => e.resource.resourceType !== "MedicationStatement" && e.resource.resourceType !== "Flag",
-    );
-    const makeReg = (
-      idx: number,
-      name: string,
-      status: Shc2OncologyMcodeMedicationStatement["status"],
-      start: string,
-      end?: string,
-    ): Shc2OncologyMcodeBundleEntry => {
-      const res: Shc2OncologyMcodeMedicationStatement = {
-        ...structuredClone(templateMed.resource),
-        id: `regimen-${idx}`,
-        status,
-        medicationCodeableConcept: { text: name },
-        effectivePeriod: end ? { start, end } : { start },
-      };
-      delete res.note;
-      return { fullUrl: `urn:uuid:00000000-0000-4000-8000-0000000000a${idx}`, resource: res };
-    };
-    multiRegimen.bundle.entry = [
-      ...nonMedEntries,
-      makeReg(1, "Regimen 1", "completed", "2021-01-01", "2021-05-01"),
-      makeReg(2, "Regimen 2", "stopped", "2021-06-01", "2021-09-01"),
-      makeReg(3, "Regimen 3", "completed", "2022-01-01", "2023-08-01"),
-      makeReg(4, "Regimen 4", "active", "2024-01-01"),
-      makeReg(5, "Regimen 5", "on-hold", "2025-02-01"),
-      makeReg(6, "Regimen 6", "intended", "2026-06-01"),
-    ];
-    await assertUniversalStepInvariants("oncology-mcode-multi", ONC_STEPS, multiRegimen, encodeOnc);
-    const narrowed = ONC_STEPS[1]!.apply(multiRegimen);
-    expect(narrowed.changed).toBe(true);
-    // [H2] intended regimen preserved alongside active, on-hold, and single most recent completed/stopped
-    const keptNames = narrowed.model.bundle.entry
-      .map((e) => e.resource)
-      .filter((r): r is Shc2OncologyMcodeMedicationStatement => r.resourceType === "MedicationStatement")
-      .map((r) => r.medicationCodeableConcept.text);
-    expect(keptNames).toEqual(["Regimen 3", "Regimen 4", "Regimen 5", "Regimen 6"]);
   });
 });
 

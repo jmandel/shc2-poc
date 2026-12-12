@@ -3,10 +3,9 @@
  * Deterministic Pure-Spec Hot-Last Dictionary Compiler (`SpecDict-2M` & `SpecDict-112K`)
  * ======================================================================================
  *
- * Generates Brotli-11 compressed preset dictionaries for `shc2-fhir-engine` (used by both
- * Brotli-11 `-w 22` and LZMA1 `lc=0, lp=0, pb=0` main-stream entropy backends):
- *   - `crates/shc2-fhir-engine/assets/spec-dict-2m.br`    (exact 2,097,152 B raw Hot-Last)
- *   - `crates/shc2-fhir-engine/assets/spec-dict-112k.br`  (exact   114,688 B raw Hot-Last)
+ * Generates compressed public text inputs for the Pack compiler.
+ *   - `assets/merkle-inputs/spec-dict-2m.br`    (exact 2,097,152 B raw Hot-Last)
+ *   - `assets/merkle-inputs/spec-dict-112k.br`  (exact   114,688 B raw Hot-Last)
  *
  * STRICT ZERO-OVERFIT RULE (Track R12):
  *   Sources are STRICTLY limited to official HL7 published core & terminology packages:

@@ -1,24 +1,32 @@
-# cycle-log: Menstrual Cycle & Health Log
+# Menstrual cycle and health log
 
-Patient-kept, day-by-day logs from period and fertility tracking apps: bleeding and flow, symptoms, pain, basal and wearable skin temperature, cervical mucus, home tests, mood, energy, sleep, contraception and pill logs, medications, procedures, reported conditions, screening answers, and app-defined custom series. A card carries a plain FHIR R4 `collection` Bundle, encoded by the shared FHIR Codec using this Pack's pieces.
+## Issuer checks
 
-## Profiles
+The [card shape](../../cards/cycle-log.json) expects an R4 `collection` Bundle with one Patient, a resource in each entry and distinct full URLs where supplied. Include an Observation with a code and a subject. The patient may be anonymous. Supply at least one of `id`, `name` or `birthDate`.
 
-- Closed FSH profiles in [`profiles/input/fsh`](profiles/input/fsh): Bundle `https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-bundle`, and `shc2-cycle-log-patient`, `-device`, `-condition`, `-procedure`, `-medication-statement`, `-observation` under the same base URL, plus closed datatype profiles and two ValueSets.
-- Per-fact profiles generated from the record model in [`profiles/generated`](profiles/generated): `https://lab.smarthealth.cards/StructureDefinition/cycle-log-bundle` and `cycle-log-<fact>` (for example `cycle-log-bbt`).
-- Fixtures, checks and the profile manifest are in [`profiles/`](profiles/).
-- Local codes (fact types, flow levels, mucus, mood and energy scales, BBT exclusion reasons and others) are in the CodeSystem `https://lab.smarthealth.cards/CodeSystem/cycle-log` ([`CodeSystem-cycle-log.json`](CodeSystem-cycle-log.json), 47 concepts, published at https://lab.smarthealth.cards/CodeSystem/cycle-log).
+This is a broad diary shape. The core alone does not establish that a particular symptom, event or cycle was recorded.
 
-## Pieces
+[Open and strict profiles](https://lab.smarthealth.cards/profiles/#cycle-log) share this core. Strict mode adds the closure rules in the shape. Open mode keeps extra information. A missing core fact blocks issuance in either mode. You can encode the Bundle separately as generic FHIR.
 
-Besides the shared pieces (FHIR R4 schema, text model, shared vocabularies), the Pack has four of its own, built by `crates/shc2-merkle/src/pack_builder.rs`. The full list is under [What's in this Pack](https://lab.smarthealth.cards/codecs/cycle-log/#contents).
+## Compression
 
-- [`cycle-log-vocab-v1`](https://lab.smarthealth.cards/packs/inspector/#cycle-log/cycle-log-vocab-v1): code lists with displays for the cycle-log CodeSystem (read from `CodeSystem-cycle-log.json`) and the LOINC and SNOMED CT codes the Pack expects; the code-system URIs a card is likely to use; and weights that make the daily fact codes, flow levels, scales, built-in symptoms and medications, and R4 vital-sign codes cheap.
-- [`cycle-log-prior-v1`](https://lab.smarthealth.cards/packs/inspector/#cycle-log/cycle-log-prior-v1): a calendar-grid prior (spans up to 10,000 days) with per-series day-to-day patterns, a 28-day period for cycle-linked series, and symptoms, pain, volume and medications conditioned on flow days; expected values for statuses and other enumerations; how often optional members are present; a value range for quantities; and a text dictionary of the displays.
-- [`cycle-log-tables-v1`](https://lab.smarthealth.cards/packs/inspector/#cycle-log/cycle-log-tables-v1): the entry-order rank of each fact type, the order of built-in medications, the flow-to-bleeding map, the vital-signs `category` for each R4 vital-sign LOINC code, and a code-to-UCUM-unit table (not referenced by the view).
-- [`cycle-log-view-v1`](https://lab.smarthealth.cards/packs/inspector/#cycle-log/cycle-log-view-v1): profile rules. Bundle `type` is `collection`. The decoder fills in `subject` (the Patient, `resource:0`) on every fact, `device` (`resource:1`) and `status` `final` on Observations, `status` `completed` on Procedures and MedicationStatements, `asserter` on Conditions, and the vital-signs `category` from the table. A `menstrual-flow` Observation implies its `menstrual-bleeding` Observation (same time, `true`, or `false` for `flow-none`), which is rebuilt from the map. Entries are ordered Patient, Device, Conditions, Procedures, then dated facts by date and fact-type rank.
+[Compose](https://lab.smarthealth.cards/compose/?codec=cycle-log) selects [`cycle-log`](../../packs/cycle-log.json) for this card type. The Pack predicts repeated subjects, devices and categories. A companion rule can reconstruct a related entry when its fields match. Other content is encoded explicitly.
 
-## FHIR mapping
+[Inspect the Pack](https://lab.smarthealth.cards/packs/inspector/#cycle-log) to see its predictions. When a prediction misses, the codec carries the actual value. Both modes use the same Pack.
+
+## Optional thinning
+
+Choose the last 180, 90, 60 or 30 calendar days. The window ends on the latest dated Observation or MedicationStatement. The recipe keeps undated events, dates with only year or month precision and all other resource types.
+
+The [demo recipes](../../tools/cards/recipes.ts) accept strict input. The issuer chooses a recipe, reviews its receipt and checks the resulting Bundle before encoding. Changing the QR target alone leaves the source intact.
+
+## From a tracking app
+
+The files in [examples](examples/) use the app's [record model](draft-model.d.ts). Convert the model with [to-bundle.ts](to-bundle.ts) before running the issuer checks. If you already have a FHIR Bundle, use it directly. The [calendar importer](https://lab.smarthealth.cards/codecs/cycle-log/import/) also starts from the record model. See the [local CodeSystem](CodeSystem-cycle-log.json) for fact types and the [modeling notes](NOTES.md) for design decisions.
+
+## FHIR mapping in the examples
+
+The [reference profiles](profiles/) document the sample conventions below. The issuer checks above determine which of these details are required.
 
 [`to-bundle.ts`](to-bundle.ts) writes these Bundles; the examples in [`examples/`](examples/) are record models that it turns into Bundles.
 
@@ -48,22 +56,3 @@ Besides the shared pieces (FHIR R4 schema, text model, shared vocabularies), the
 | custom | Observation with the series code; vital-sign LOINC codes get `category` `vital-signs` | boolean, coded, quantity, or components |
 
 Escapes and custom series use any FHIR `CodeableConcept`, including text-only `{ "text": … }`. Design reasons are in [`NOTES.md`](NOTES.md).
-
-## Getting records in
-
-- **From an app's record model.** A tracking app builds a record model ([`draft-model.d.ts`](draft-model.d.ts), helpers in [`model-lib.ts`](model-lib.ts)). `toBundle` / `toCardContents` in [`to-bundle.ts`](to-bundle.ts) validate it with model-lib's checks (an invalid model throws) and write the FHIR Bundle (`toCardContents` adds an embedded SMART Health Link when the model has one); the shared FHIR Codec encodes `{ bundle?, shlink? }` with this Pack.
-- **Import page** (https://lab.smarthealth.cards/codecs/cycle-log/import/): [`import-ics.ts`](import-ics.ts) reads an iCalendar (.ics) export and builds a record model containing only bleeding days (titles that read as predictions, reminders or negations are skipped and listed). The page then encodes it the same way and shows the card and QR code, all in the browser.
-- **Compose.** When a pasted FHIR Bundle looks like a cycle log, Compose offers to convert it with [`from-bundle.ts`](from-bundle.ts): it reads the Bundle into a record model, checks it, and writes the canonical Bundle again, listing anything it could not map. A Bundle that declares one of the profile URLs above in `meta.profile` is read strictly and refused if anything is unmapped. Compose has no size-budget steps for cycle-log, so it does not trim records.
-- **Trimming.** [`trim.ts`](trim.ts) (`lastDays`) keeps the last N days of a record: dated series are cut, intervals clipped to the cut start, answers before it dropped, procedures kept. It is used to make the profile fixtures, not by Compose.
-
-## Files
-
-- [`draft-model.d.ts`](draft-model.d.ts), [`model-lib.ts`](model-lib.ts): record model types, validation, normalization.
-- [`to-bundle.ts`](to-bundle.ts): record model to FHIR Bundle.
-- [`from-bundle.ts`](from-bundle.ts): FHIR Bundle to record model, used by Compose.
-- [`import-ics.ts`](import-ics.ts): iCalendar import for the Import page.
-- [`vocab.ts`](vocab.ts): built-in code tables and concept helpers.
-- [`sample.ts`](sample.ts): synthetic sample records.
-- [`trim.ts`](trim.ts): cut a record to its last N days.
-- [`CodeSystem-cycle-log.json`](CodeSystem-cycle-log.json): the local CodeSystem.
-- [`NOTES.md`](NOTES.md): clinical modeling rationale and app-export evidence.

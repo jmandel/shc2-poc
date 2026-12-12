@@ -20,11 +20,11 @@ import { checkSpecRetiredTerms, retiredTerms } from "./shared/terms.ts";
 import * as extensionsShim from "./extensions.ts";
 import * as catalogShim from "./catalog.ts";
 
-describe("tools/codec-catalog.ts unified 16-codec catalog & measurement engine", () => {
-  test("exports all 16 codecs, 6 fhir-generic examples, 13 extension specs, and CYCLE_LOG_META", () => {
-    expect(ALL_CODECS).toHaveLength(16);
+describe("tools/codec-catalog.ts unified catalog & measurement engine", () => {
+  test("exports all codecs, 6 fhir-generic examples, 8 extension specs, and CYCLE_LOG_META", () => {
+    expect(ALL_CODECS).toHaveLength(11);
     expect(FHIR_GENERIC_EXAMPLES).toHaveLength(6);
-    expect(EXTENSION_SPECS).toHaveLength(13);
+    expect(EXTENSION_SPECS).toHaveLength(8);
     expect(new Set<string>(ALL_CODECS)).toEqual(
       new Set<string>(["raw", "fhir-generic", CYCLE_LOG_META.name, ...EXTENSION_SPECS.map((e) => e.name)]),
     );
@@ -37,7 +37,7 @@ describe("tools/codec-catalog.ts unified 16-codec catalog & measurement engine",
     expect(catalogShim.FHIR_GENERIC_EXAMPLES).toBe(FHIR_GENERIC_EXAMPLES);
   });
 
-  test("loadCodecManifest covers all 16 codecs; currentSampleNumbers measures every codec and Pack", async () => {
+  test("loadCodecManifest covers all codecs; currentSampleNumbers measures every codec and Pack", async () => {
     for (const name of ALL_CODECS) {
       const m = loadCodecManifest(name);
       expect(m).not.toBeNull();
@@ -61,7 +61,7 @@ describe("tools/codec-catalog.ts unified 16-codec catalog & measurement engine",
     expect(raw.cardBytes).toBe(raw.fhirBytes + 3);
   }, 180_000);
 
-  test("measureFhirGenericSamples is memoized and exposes zstdDefaultCardBytes", async () => {
+  test("measureFhirGenericSamples is memoized and exposes cardBytes", async () => {
     const p1 = measureFhirGenericSamples(2);
     const p2 = measureFhirGenericSamples(2);
     expect(p1).toBe(p2);
@@ -69,7 +69,7 @@ describe("tools/codec-catalog.ts unified 16-codec catalog & measurement engine",
     expect(res.samples).toHaveLength(6);
     const childhood = res.samples.find((s) => s.name === "childhood-immunizations-2020");
     expect(childhood).toBeDefined();
-    expect(childhood!.zstdDefaultCardBytes).toBeGreaterThan(0);
+    expect(childhood!.cardBytes).toBeGreaterThan(0);
     expect(childhood!.entries).toBeGreaterThan(40);
   }, 180_000);
 
@@ -78,7 +78,7 @@ describe("tools/codec-catalog.ts unified 16-codec catalog & measurement engine",
     const p2 = measureExtensions();
     expect(p1).toBe(p2);
     const exts = await p1;
-    expect(exts).toHaveLength(13);
+    expect(exts).toHaveLength(8);
   }, 180_000);
 
   test("site QA scripts moved from site/shared/scripts/ to tools/site-qa/", () => {
@@ -223,7 +223,7 @@ describe("closed FHIR profiles auto-discovery and check-profiles helpers", () =>
       }
 
       const hub = profilesHubPage({ fshCodecs: discovered });
-      expect(hub).toContain("2 codecs");
+      expect(hub).toContain("Reference FSH suites (2)");
       expect(hub).toContain("demo-base");
       expect(hub).toContain("demo-multi");
     } finally {

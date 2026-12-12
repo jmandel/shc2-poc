@@ -5,8 +5,8 @@
  *
  * Compiles official published HL7 FHIR core packages ONLY (strictly ZERO IG scraping,
  * ZERO example resources, ZERO corpus training) into:
- *   - `crates/shc2-fhir-engine/assets/fhir-schema.bin`     (raw binary table)
- *   - `crates/shc2-fhir-engine/assets/fhir-schema.bin.br`  (Brotli-11 compressed copy)
+ *   - `assets/merkle-inputs/fhir-schema.bin`     (raw binary table)
+ *   - `assets/merkle-inputs/fhir-schema.bin.br`  (Brotli-11 compressed copy)
  *
  * Official HL7 inputs (resolved via `--fhir-cache`, `$FHIR_PACKAGE_CACHE`, or `$HOME/.fhir/packages`):
  *   - `hl7.fhir.r4.core#4.0.1/package/`                      (R4 base schema + required/extensible ValueSets)
@@ -35,12 +35,6 @@
  *   [6..8]   reserved         : u16le   = 0
  *   [8..12]  r5_delta_offset  : u32le   byte offset from start of file to R5 delta section (0 if absent)
  *   [12..16] r6_delta_offset  : u32le   byte offset from start of file to R6 delta section (0 if absent)
- *
- * Note on `schema_ver` wire header bits (2 bits in `shc2-fhir-engine` Byte 0):
- *   0 = schemaless (no schema table consulted)
- *   1 = FHIR R4 (parse Header + Universal URLs + R4 Base Section; skip deltas)
- *   2 = FHIR R5 (R4 Base + apply R5 Delta at `r5_delta_offset`)
- *   3 = FHIR R6 (R4 Base + R5 Delta + apply R6 Delta at `r6_delta_offset`, reserved/extensible)
  *
  * Section 1 — Universal Spec URL Table (starts at offset 16; strictly 33 entries, 0 IG URLs):
  *   exact_root_count : uvar (= 18)

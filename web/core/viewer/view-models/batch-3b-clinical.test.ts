@@ -6,12 +6,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { RenderContext } from "../renderers.ts";
 import { extractFhirGenericViewModel, scoreFhirGeneric } from "./fhir-generic.ts";
 import { extractIpsSummaryViewModel, scoreIps } from "./ips-summary.ts";
-import { extractOncologyMcodeViewModel, scoreOncologyMcode } from "./oncology-mcode.ts";
-import { extractPgxCpicViewModel, scorePgxCpic } from "./pgx-cpic.ts";
 import { fhirGenericCard } from "../../../components/cards/FhirGenericCard.tsx";
 import { ipsSummaryCard } from "../../../components/cards/IpsSummaryCard.tsx";
-import { oncologyMcodeCard } from "../../../components/cards/OncologyMcodeCard.tsx";
-import { pgxCpicCard } from "../../../components/cards/PgxCpicCard.tsx";
 
 const ROOT = join(import.meta.dir, "../../../..");
 
@@ -200,127 +196,15 @@ describe("Batch 3B — Universal FHIR Generic ViewModel & React Card", () => {
   });
 });
 
-describe("Batch 3B — Oncology mCODE ViewModel & React Card", () => {
-  const jennyBundle = loadJson("web/site/demo-mcode-jenny-m-bundle.json");
-  const msiImmunoBundle = loadJson(
-    "codecs/oncology-mcode/examples/colorectal-msi-h-immunotherapy.json",
-  ).bundle;
-  const breastBundle = loadJson(
-    "codecs/oncology-mcode/examples/breast-cancer-survivorship.json",
-  ).bundle;
-
-  test("scores mCODE bundles accurately", () => {
-    expect(scoreOncologyMcode(jennyBundle)).toBe(100);
-    expect(scoreOncologyMcode(msiImmunoBundle)).toBe(100);
-    expect(scoreOncologyMcode(breastBundle)).toBe(100);
-    expect(scoreOncologyMcode({ resourceType: "Bundle", entry: [] })).toBe(0);
-  });
-
-  test("extracts Jenny M., MSI-H immunotherapy, and breast survivorship ViewModels", () => {
-    const jennyVm = extractOncologyMcodeViewModel(jennyBundle);
-    expect(jennyVm.patient.name).toBeTruthy();
-    expect(jennyVm.primary).not.toBeNull();
-    expect(jennyVm.biomarkers.length).toBeGreaterThan(0);
-
-    const msiVm = extractOncologyMcodeViewModel(msiImmunoBundle);
-    expect(msiVm.stage).not.toBeNull();
-    expect(msiVm.regimens.length).toBeGreaterThan(0);
-    expect(msiVm.biomarkers.length).toBeGreaterThan(0);
-
-    const breastVm = extractOncologyMcodeViewModel(breastBundle);
-    expect(breastVm.primary).not.toBeNull();
-    expect(breastVm.radiations.length + breastVm.surgeries.length).toBeGreaterThan(0);
-  });
-
-  test("renders OncologyMcodeCard with exact classes, anchor IDs, and plugin metadata", () => {
-    const ctx = makeCtx(jennyBundle, { codecName: "oncology-mcode" });
-    const html = renderCardHtml(oncologyMcodeCard, ctx);
-
-    expect(oncologyMcodeCard.id).toBe("oncology-mcode");
-    expect(oncologyMcodeCard.label).toBe("Oncology Passport (mCODE)");
-    expect(oncologyMcodeCard.handlesFlags).toBe(true);
-    expect(oncologyMcodeCard.css).toContain(".onc-hero");
-    expect(oncologyMcodeCard.downloadName(ctx)).toBe("oncology-mcode.fhir.json");
-    expect(oncologyMcodeCard.shareCaption?.(ctx).filename).toBe("oncology-mcode-qr.png");
-
-    expect(html).toContain("Oncology Passport");
-    expect(html).toContain('class="onc-hero"');
-    expect(html).toContain('class="onc-stage-box"');
-    expect(html).toContain('id="summary"');
-    expect(html).toContain('id="onc-biomarkers"');
-    expect(html).toContain("test-rec-action");
-    expect(html).toContain("test-after-header");
-
-    // Also smoke test immunotherapy + survivorship variants
-    const msiHtml = renderCardHtml(oncologyMcodeCard, makeCtx(msiImmunoBundle));
-    expect(msiHtml).toContain('id="onc-regimens"');
-
-    const breastHtml = renderCardHtml(oncologyMcodeCard, makeCtx(breastBundle));
-    expect(breastHtml).toContain("onc-rad-card");
-  });
-});
-
-describe("Batch 3B — Pharmacogenomics CPIC ViewModel & React Card", () => {
-  const highRiskBundle = loadJson("codecs/pgx-cpic/examples/high-risk-multi.json").bundle;
-  const allNormalBundle = loadJson("codecs/pgx-cpic/examples/all-normal-14.json").bundle;
-
-  test("scores PGx CPIC bundles accurately", () => {
-    expect(scorePgxCpic(highRiskBundle)).toBe(100);
-    expect(scorePgxCpic(allNormalBundle)).toBe(100);
-    expect(scorePgxCpic({ resourceType: "Bundle", entry: [] })).toBe(0);
-  });
-
-  test("extracts high-risk and all-normal PGx ViewModels accurately", () => {
-    const hrVm = extractPgxCpicViewModel(highRiskBundle);
-    expect(hrVm.genes.length).toBeGreaterThan(0);
-    expect(hrVm.alerts.length).toBeGreaterThan(0);
-    expect(hrVm.highCount).toBeGreaterThan(0);
-    expect(hrVm.abnormalGenes).toBeGreaterThan(0);
-
-    const normVm = extractPgxCpicViewModel(allNormalBundle);
-    expect(normVm.genes.length).toBeGreaterThanOrEqual(14);
-    expect(normVm.alerts.length).toBe(0);
-    expect(normVm.highCount).toBe(0);
-    expect(normVm.modCount).toBe(0);
-  });
-
-  test("renders PgxCpicCard for both high-risk alerts and all-clear calm state", () => {
-    const hrCtx = makeCtx(highRiskBundle, { codecName: "pgx-cpic" });
-    const hrHtml = renderCardHtml(pgxCpicCard, hrCtx);
-
-    expect(pgxCpicCard.id).toBe("pgx-cpic");
-    expect(pgxCpicCard.label).toBe("Pharmacogenomics (CPIC)");
-    expect(pgxCpicCard.css).toContain(".pgx-alert-high");
-    expect(pgxCpicCard.downloadName(hrCtx)).toMatch(/^pgx-cpic-.+\.fhir\.json$/);
-    expect(pgxCpicCard.shareCaption?.(hrCtx).filename).toMatch(/^pgx-cpic-.+-qr\.png$/);
-
-    expect(hrHtml).toContain('id="summary"');
-    expect(hrHtml).toContain('id="pgx-alerts"');
-    expect(hrHtml).toContain('id="pgx-genes"');
-    expect(hrHtml).toContain("pgx-alert-high");
-    expect(hrHtml).toContain("pgx-dip");
-    expect(hrHtml).toContain("test-rec-action");
-    expect(hrHtml).toContain("test-after-header");
-
-    const normHtml = renderCardHtml(pgxCpicCard, makeCtx(allNormalBundle));
-    expect(normHtml).toContain("pgx-calm");
-    expect(normHtml).toContain("ALL CLEAR");
-  });
-});
-
 describe("Batch 3B — Purity & Architectural Guardrails", () => {
   const vmFiles = [
     "web/core/viewer/view-models/ips-summary.ts",
     "web/core/viewer/view-models/fhir-generic.ts",
-    "web/core/viewer/view-models/oncology-mcode.ts",
-    "web/core/viewer/view-models/pgx-cpic.ts",
   ];
 
   const cardFiles = [
     "web/components/cards/IpsSummaryCard.tsx",
     "web/components/cards/FhirGenericCard.tsx",
-    "web/components/cards/OncologyMcodeCard.tsx",
-    "web/components/cards/PgxCpicCard.tsx",
   ];
 
   test("ViewModels have zero React, DOM, HTML, or node:* dependencies", () => {

@@ -1,0 +1,238 @@
+{
+  "metadata": {
+    "encoder": "c52b6c52525e2429ad0e96faadf995dc48cbe18f89d5419775e81ee3c724dc6f",
+    "decoder": "512e179c71423e2c56d369eaae228459defaa73028873fd1a9b7ffaa02c92d44",
+    "encoderBytes": 1038533,
+    "decoderBytes": 870920,
+    "decoderBr": 274515,
+    "storeBytes": 8337851,
+    "packBytes": {
+      "a0_baseline": 1088716,
+      "bp-smbp": 7564904,
+      "cgm-agp": 6492725,
+      "cycle-log": 8179320,
+      "dental-chart": 1097013,
+      "ecg-strip": 6493321,
+      "eye-exam": 6496688,
+      "growth-chart": 6493318,
+      "insurance-card": 1108740,
+      "ips": 8285675,
+      "ips_eu": 8287570
+    },
+    "manifests": {
+      "a0_baseline": "1efa525a284c2870b22003b1cbd7692f3d81b9fe58a182ab2d7965dd7ced7b8e",
+      "bp-smbp": "3de60f0865c8d51d12a5186030844bdb22e72a31eb7537403d64f95f2ec2bc6b",
+      "cgm-agp": "23da36f3cd9af8aa4c2bc2a70b66969ee9506b790c2739f01745353ad2b2d672",
+      "cycle-log": "4d463265031c5772b067ce02ab5ceb946521f9f4d8719b2791724b6fc04ef698",
+      "dental-chart": "0cbcabf27a67291f81a574ecc66fd587c88e7f30849dc8c1d0e6f8580ea830da",
+      "ecg-strip": "74ece52d1d082bcf583d93bb0f279e120089034dd07ae12bcfe68c88c787a73d",
+      "eye-exam": "e2718d651791eca0b66ccd9d14be11390b42b5c6b530986400ed977cf046bf67",
+      "growth-chart": "4611169a0b6ecfd805c6aa3e45e8c3978376cefe29a7d332ce7e659c2bcf8c69",
+      "insurance-card": "e04793b464d6aaa8937d0ce25720f42e6b46cff027daf6dc1f82bacab156e3c2",
+      "ips": "3a0fb0ccbed2d5e1244bdb3d7026381e3e66df02abd49aab2007e770afee3e4b",
+      "ips_eu": "b2a5f33926a1a0c9bad986900cdb96e6b387ef6fbd975611313d006f36d81acc"
+    }
+  },
+  "rows": [
+    {
+      "family": "a0-baseline",
+      "name": "bp-smbp+ecg-strip",
+      "sha256": "14184575f34c096b0995e08de0846f0092c170af7832c600f6c9039bd34ec8dc",
+      "breakdown": {
+        "headerBytes": 5,
+        "arithBytes": 2137,
+        "textBytes": 862,
+        "rawBytes": 0,
+        "totalBytes": 3004,
+        "predictionHits": 0,
+        "predictionMisses": 0,
+        "predictionBits": 0,
+        "escapeBits": 0
+      },
+      "input": 138927,
+      "size": 3007,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "bp-smbp",
+      "name": "bp-smbp+ecg-strip",
+      "sha256": "14184575f34c096b0995e08de0846f0092c170af7832c600f6c9039bd34ec8dc",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 2011,
+        "textBytes": 456,
+        "rawBytes": 0,
+        "totalBytes": 2503,
+        "predictionHits": 470,
+        "predictionMisses": 79,
+        "predictionBits": 97.8955447692246,
+        "escapeBits": 60.296929796482026
+      },
+      "input": 138927,
+      "size": 2506,
+      "qr": 38,
+      "qr40": 38
+    },
+    {
+      "family": "ecg-strip",
+      "name": "bp-smbp+ecg-strip",
+      "sha256": "14184575f34c096b0995e08de0846f0092c170af7832c600f6c9039bd34ec8dc",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 2142,
+        "textBytes": 607,
+        "rawBytes": 0,
+        "totalBytes": 2785,
+        "predictionHits": 198,
+        "predictionMisses": 142,
+        "predictionBits": 67.31823845283067,
+        "escapeBits": 46.67077145433364
+      },
+      "input": 138927,
+      "size": 2788,
+      "qr": 40,
+      "qr40": 40
+    },
+    {
+      "family": "a0-baseline",
+      "name": "eye-exam+insurance-card",
+      "sha256": "2cbec546e3ac9c0dc9385dbb7aa381276592b50e81bde825d97c54e7c6f8354c",
+      "breakdown": {
+        "headerBytes": 5,
+        "arithBytes": 630,
+        "textBytes": 1393,
+        "rawBytes": 0,
+        "totalBytes": 2028,
+        "predictionHits": 0,
+        "predictionMisses": 0,
+        "predictionBits": 0,
+        "escapeBits": 0
+      },
+      "input": 37430,
+      "size": 2031,
+      "qr": 34,
+      "qr40": 34
+    },
+    {
+      "family": "eye-exam",
+      "name": "eye-exam+insurance-card",
+      "sha256": "2cbec546e3ac9c0dc9385dbb7aa381276592b50e81bde825d97c54e7c6f8354c",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 563,
+        "textBytes": 1028,
+        "rawBytes": 0,
+        "totalBytes": 1627,
+        "predictionHits": 123,
+        "predictionMisses": 19,
+        "predictionBits": 104.67703724369063,
+        "escapeBits": 26.515775540268447
+      },
+      "input": 37430,
+      "size": 1630,
+      "qr": 30,
+      "qr40": 30
+    },
+    {
+      "family": "insurance-card",
+      "name": "eye-exam+insurance-card",
+      "sha256": "2cbec546e3ac9c0dc9385dbb7aa381276592b50e81bde825d97c54e7c6f8354c",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 547,
+        "textBytes": 866,
+        "rawBytes": 0,
+        "totalBytes": 1449,
+        "predictionHits": 35,
+        "predictionMisses": 19,
+        "predictionBits": 46.691695285138806,
+        "escapeBits": 31.727590858245346
+      },
+      "input": 37430,
+      "size": 1452,
+      "qr": 28,
+      "qr40": 29
+    },
+    {
+      "family": "a0-baseline",
+      "name": "growth-chart+dental-chart+bp-smbp",
+      "sha256": "2c61e4820aadf843e8d8c11b4f1c938142ee28c6b03990caaecbd5ba01782ec4",
+      "breakdown": {
+        "headerBytes": 5,
+        "arithBytes": 1746,
+        "textBytes": 1886,
+        "rawBytes": 0,
+        "totalBytes": 3637,
+        "predictionHits": 0,
+        "predictionMisses": 0,
+        "predictionBits": 0,
+        "escapeBits": 0
+      },
+      "input": 348334,
+      "size": 3640,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "growth-chart",
+      "name": "growth-chart+dental-chart+bp-smbp",
+      "sha256": "2c61e4820aadf843e8d8c11b4f1c938142ee28c6b03990caaecbd5ba01782ec4",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1731,
+        "textBytes": 1424,
+        "rawBytes": 0,
+        "totalBytes": 3191,
+        "predictionHits": 665,
+        "predictionMisses": 524,
+        "predictionBits": 606.8435762455194,
+        "escapeBits": 499.2316146746424
+      },
+      "input": 348334,
+      "size": 3194,
+      "qr": null,
+      "qr40": null
+    },
+    {
+      "family": "dental-chart",
+      "name": "growth-chart+dental-chart+bp-smbp",
+      "sha256": "2c61e4820aadf843e8d8c11b4f1c938142ee28c6b03990caaecbd5ba01782ec4",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1219,
+        "textBytes": 995,
+        "rawBytes": 0,
+        "totalBytes": 2250,
+        "predictionHits": 266,
+        "predictionMisses": 539,
+        "predictionBits": 238.25742685315976,
+        "escapeBits": 209.04294527505766
+      },
+      "input": 348334,
+      "size": 2253,
+      "qr": 36,
+      "qr40": 36
+    },
+    {
+      "family": "bp-smbp",
+      "name": "growth-chart+dental-chart+bp-smbp",
+      "sha256": "2c61e4820aadf843e8d8c11b4f1c938142ee28c6b03990caaecbd5ba01782ec4",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1661,
+        "textBytes": 1283,
+        "rawBytes": 0,
+        "totalBytes": 2980,
+        "predictionHits": 692,
+        "predictionMisses": 845,
+        "predictionBits": 540.0228671840568,
+        "escapeBits": 420.4207442963206
+      },
+      "input": 348334,
+      "size": 2983,
+      "qr": null,
+      "qr40": null
+    }
+  ]
+}

@@ -6,7 +6,6 @@ import {
   formatTransferBytes,
   formatTransferRatio,
   sourceFromLocation,
-  type LegacyUpgradeInfo,
   type LoadProgress,
   type LoadStage,
   type MerkleDecodeTelemetry,
@@ -315,25 +314,6 @@ function LoadingProgressCard({ progress }: { progress: LoadProgress | null }) {
   );
 }
 
-function LegacyUpgradeBanner({ upgrade }: { upgrade: LegacyUpgradeInfo }) {
-  return (
-    <section
-      className="legacy-upgrade-bar"
-      role="note"
-      aria-label="Legacy v0 demo QR compatibility notice"
-      data-legacy-upgrade=""
-    >
-      <span className="legacy-upgrade-badge">Legacy v0 Demo QR</span>
-      <span className="legacy-upgrade-text">
-        Legacy v0 demo QR recognized (<code>{upgrade.legacyCodec}</code> / <code>{upgrade.sampleName}</code>) →
-        decoded via equivalent FHIR Codec card · old{" "}
-        <strong>{count.format(upgrade.legacyBytes)} B</strong> → new{" "}
-        <strong>{count.format(upgrade.merkleBytes)} B</strong>
-      </span>
-    </section>
-  );
-}
-
 function MerkleTelemetryBar({ telemetry }: { telemetry: MerkleDecodeTelemetry }) {
   const [open, setOpen] = useState(false);
   const rawLabel = telemetry.manifestId ?? "Base";
@@ -380,7 +360,7 @@ function MerkleTelemetryBar({ telemetry }: { telemetry: MerkleDecodeTelemetry })
         <div className="merkle-tele-drawer">
           <span>
             {isBase || !telemetry.manifestHash ? (
-              <>This card names the Base Pack with a single <code>0x00</code> byte in its header.</>
+              <>The Base Pack is implicit in the four-byte SH2 header.</>
             ) : (
               <>
                 This card names its Pack in its header by the SHA-256 of the Pack manifest:{" "}
@@ -770,9 +750,6 @@ export function ViewerApp() {
               </header>
 
               <ProvenanceBar state={active} onTamper={handleTamper} bundle={null} />
-              {!viewModel.isRemote && active.record.legacyUpgrade && (
-                <LegacyUpgradeBanner upgrade={active.record.legacyUpgrade} />
-              )}
 
               {viewModel.isRemote && viewModel.file?.decodeError && (
                 <div className="error" role="alert">
@@ -896,9 +873,6 @@ export function ViewerApp() {
                 bundle={viewModel.activeBundle}
                 skipSubsetted={viewModel.resolution.hasReducedNote}
               />
-              {!viewModel.isRemote && active.record.legacyUpgrade && (
-                <LegacyUpgradeBanner upgrade={active.record.legacyUpgrade} />
-              )}
               {!viewModel.isRemote && viewModel.card?.merkle && (
                 <MerkleTelemetryBar telemetry={viewModel.card.merkle} />
               )}

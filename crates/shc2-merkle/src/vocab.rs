@@ -152,7 +152,6 @@ pub struct VocabObj {
     pub url_prefixes: Vec<String>,
     pub systems: Vec<VocabSystem>,
     pub hot_weights: BTreeMap<String, BTreeMap<String, u16>>,
-    pub hot_lists: BTreeMap<String, Vec<String>>,
 }
 
 impl VocabObj {
@@ -180,10 +179,6 @@ impl VocabObj {
                 (CborVal::Text(s.clone()), CborVal::Map(w.iter().map(|(c, &v)| (CborVal::Text(c.clone()), CborVal::Int(v as i128))).collect()))
             }).collect();
             root.push((CborVal::Text("hot_weights".into()), CborVal::Map(m)));
-        }
-        if !self.hot_lists.is_empty() {
-            let m = self.hot_lists.iter().map(|(s, l)| (CborVal::Text(s.clone()), str_arr(l))).collect();
-            root.push((CborVal::Text("hot_lists".into()), CborVal::Map(m)));
         }
         to_cbor_bytes(&CborVal::Map(root))
     }
@@ -226,9 +221,6 @@ impl VocabObj {
                         obj.hot_weights.insert(sys, m);
                     }
                 },
-                ("hot_lists", CborVal::Map(hl)) => for (sk, sv) in hl {
-                    if let (CborVal::Text(sys), CborVal::Array(a)) = (sk, sv) { obj.hot_lists.insert(sys, pull_strs(a)); }
-                },
                 _ => {}
             }
         }
@@ -240,8 +232,7 @@ impl VocabObj {
 pub struct VocabSegment {
     pub release_version: Option<String>,
     pub edition: Option<String>,
-    pub base_ordinal: u32,
-    pub concepts: Vec<VocabConcept>,
+    pub concepts: std::sync::Arc<Vec<VocabConcept>>,
 }
 impl VocabSegment {
     pub fn find_code(&self, code: &str) -> Option<usize> {
@@ -255,10 +246,8 @@ pub struct CompiledSystem {
     /// Alias URIs of this system (all stacked pieces, first listing first; SPEC §3.3).
     pub aliases: Vec<String>,
     pub segments: Vec<VocabSegment>,
-    pub hot_tier0: Vec<(u16, u32, u16)>,
-    pub hot_tier0_lookup: BTreeMap<String, usize>,
-    pub hot_tier1: Vec<(u16, u32)>,
-    pub hot_tier1_lookup: BTreeMap<String, usize>,
+    pub weighted: Vec<(u16, u32, u16)>,
+    pub weighted_lookup: BTreeMap<String, usize>,
 }
 
 impl CompiledSystem {
@@ -275,20 +264,7 @@ impl CompiledSystem {
         self.segments.get(seg_idx as usize).and_then(|s| s.release_version.as_deref())
     }
     pub fn total_count(&self) -> u32 {
-        self.segments.last().map_or(0, |s| s.base_ordinal.saturating_add(s.concepts.len() as u32))
-    }
-    pub fn global_ordinal(&self, seg_idx: u16, local_ord: u32) -> Option<u32> {
-        let seg = self.segments.get(seg_idx as usize)?;
-        if (local_ord as usize) < seg.concepts.len() { Some(seg.base_ordinal + local_ord) } else { None }
-    }
-    pub fn resolve_global_ordinal(&self, global_ord: u32) -> Option<(u16, u32)> {
-        for (si, seg) in self.segments.iter().enumerate() {
-            let end = seg.base_ordinal.saturating_add(seg.concepts.len() as u32);
-            if global_ord >= seg.base_ordinal && global_ord < end {
-                return Some((si as u16, global_ord - seg.base_ordinal));
-            }
-        }
-        None
+        self.segments.iter().map(|s| s.concepts.len() as u32).sum()
     }
 }
 
@@ -303,11 +279,29 @@ pub struct CompiledVocab {
     pub alias_idx: BTreeMap<String, (usize, usize)>,
 }
 
+/// Decoded once per verified vocabulary object. Pack-specific indexes and weights
+/// refer to these immutable segments even when the stacking order differs.
+#[derive(Clone, Debug)]
+pub(crate) struct LoadedVocab {
+    metadata: VocabObj,
+    segments: Vec<std::sync::Arc<Vec<VocabConcept>>>,
+}
+
+impl LoadedVocab {
+    pub(crate) fn load(mut metadata: VocabObj) -> Result<Self> {
+        let mut segments = Vec::new();
+        for system in &mut metadata.systems {
+            segments.push(std::sync::Arc::new(system.decode_concepts()?));
+            system.data = Vec::new();
+        }
+        Ok(Self { metadata, segments })
+    }
+}
+
 impl CompiledVocab {
-    pub fn compile(
-        packs: &[VocabObj],
+    pub(crate) fn compile(
+        packs: &[&LoadedVocab],
         schema_prefixes: &[String],
-        prior_hot_ordinals: &BTreeMap<String, Vec<u32>>,
     ) -> Result<Self> {
         let (mut exact_uris, mut exact_uri_idx) = (Vec::new(), BTreeMap::new());
         let (mut url_prefixes, mut pseen) = (Vec::new(), BTreeMap::new());
@@ -315,31 +309,27 @@ impl CompiledVocab {
         let mut sys_segs: BTreeMap<String, Vec<VocabSegment>> = BTreeMap::new();
         let mut sys_order = Vec::new();
         let mut m_hw: BTreeMap<String, BTreeMap<String, u16>> = BTreeMap::new();
-        let mut m_hl: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut m_al: BTreeMap<String, Vec<String>> = BTreeMap::new();
 
-        for pack in packs {
+        for loaded in packs {
+            let pack = &loaded.metadata;
             for u in &pack.exact_uris { if !exact_uri_idx.contains_key(u) { exact_uri_idx.insert(u.clone(), exact_uris.len()); exact_uris.push(u.clone()); } }
             for p in &pack.url_prefixes { if pseen.insert(p.clone(), ()).is_none() { url_prefixes.push(p.clone()); } }
-            for sys in &pack.systems {
+            for (sys, concepts) in pack.systems.iter().zip(&loaded.segments) {
                 if !exact_uri_idx.contains_key(&sys.uri) { exact_uri_idx.insert(sys.uri.clone(), exact_uris.len()); exact_uris.push(sys.uri.clone()); }
                 if !sys_segs.contains_key(&sys.uri) && !sys_order.contains(&sys.uri) { sys_order.push(sys.uri.clone()); }
                 let al = m_al.entry(sys.uri.clone()).or_default();
                 for a in &sys.aliases { if !al.contains(a) { al.push(a.clone()); } }
-                let concepts = sys.decode_concepts()?;
                 if !concepts.is_empty() {
                     let entry = sys_segs.entry(sys.uri.clone()).or_default();
-                    let base_ordinal = entry.last().map_or(0, |prev| prev.base_ordinal.saturating_add(prev.concepts.len() as u32));
                     entry.push(VocabSegment {
                         release_version: sys.release_version.clone(),
                         edition: sys.edition.clone(),
-                        base_ordinal,
-                        concepts,
+                        concepts: concepts.clone(),
                     });
                 }
             }
             for (s, wm) in &pack.hot_weights { m_hw.entry(s.clone()).or_default().extend(wm.iter().map(|(k, &v)| (k.clone(), v))); }
-            for (s, l) in &pack.hot_lists { m_hl.entry(s.clone()).or_default().extend(l.iter().cloned()); }
         }
         url_prefixes.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
 
@@ -347,35 +337,15 @@ impl CompiledVocab {
         for uri in sys_order {
             let mut cs = CompiledSystem {
                 uri: uri.clone(), aliases: Vec::new(), segments: sys_segs.remove(&uri).unwrap_or_default(),
-                hot_tier0: Vec::new(), hot_tier0_lookup: BTreeMap::new(),
-                hot_tier1: Vec::new(), hot_tier1_lookup: BTreeMap::new(),
+                weighted: Vec::new(), weighted_lookup: BTreeMap::new(),
             };
             if let Some(wm) = m_hw.get(&uri) {
                 let mut pairs: Vec<_> = wm.iter().map(|(c, &w)| (c, w)).collect();
                 pairs.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
                 for (code, w) in pairs.into_iter().take(510) {
                     if let Some((si, ord, _)) = cs.lookup(code) {
-                        cs.hot_tier0_lookup.insert(code.clone(), cs.hot_tier0.len());
-                        cs.hot_tier0.push((si, ord, w.max(1)));
-                    }
-                }
-            }
-            if let Some(list) = m_hl.get(&uri) {
-                for code in list {
-                    if cs.hot_tier0_lookup.contains_key(code) || cs.hot_tier1_lookup.contains_key(code) { continue; }
-                    if let Some((si, ord, _)) = cs.lookup(code) {
-                        cs.hot_tier1_lookup.insert(code.clone(), cs.hot_tier1.len());
-                        cs.hot_tier1.push((si, ord));
-                    }
-                }
-            }
-            if let Some(ords) = prior_hot_ordinals.get(&uri) {
-                for &gord in ords {
-                    if let Some((si, local_ord)) = cs.resolve_global_ordinal(gord) {
-                        let code = cs.segments[si as usize].concepts[local_ord as usize].code.clone();
-                        if cs.hot_tier0_lookup.contains_key(&code) || cs.hot_tier1_lookup.contains_key(&code) { continue; }
-                        cs.hot_tier1_lookup.insert(code, cs.hot_tier1.len());
-                        cs.hot_tier1.push((si, local_ord));
+                        cs.weighted_lookup.insert(code.clone(), cs.weighted.len());
+                        cs.weighted.push((si, ord, w.max(1)));
                     }
                 }
             }
@@ -577,46 +547,4 @@ pub fn read_uvarint(buf: &[u8], pos: &mut usize) -> Result<u64> {
         if (b & 0x80) == 0 { return Ok(out); }
         shift += 7;
     }
-}
-
-/// Compact delta-uvarint encoding for `PriorObj.hot_ordinals`:
-/// byte 0 = `0` (sorted ascending deltas: `ord[0], ord[i] - ord[i-1]`) or `1` (raw ranked uvarints).
-pub fn encode_ordinal_list(ords: &[u32]) -> Vec<u8> {
-    let is_sorted = ords.windows(2).all(|w| w[1] >= w[0]);
-    let mut out = Vec::with_capacity(2 + ords.len() * 2);
-    out.push(if is_sorted { 0 } else { 1 });
-    write_uvarint(ords.len() as u64, &mut out);
-    if is_sorted {
-        let mut prev = 0u32;
-        for &o in ords {
-            write_uvarint((o - prev) as u64, &mut out);
-            prev = o;
-        }
-    } else {
-        for &o in ords { write_uvarint(o as u64, &mut out); }
-    }
-    out
-}
-
-pub fn decode_ordinal_list(buf: &[u8]) -> Result<Vec<u32>> {
-    if buf.is_empty() { return Ok(Vec::new()); }
-    let mode = buf[0];
-    let mut pos = 1usize;
-    let len = read_uvarint(buf, &mut pos)? as usize;
-    let mut out = Vec::with_capacity(len.min(1_048_576));
-    match mode {
-        0 => {
-            let mut cur = 0u32;
-            for _ in 0..len {
-                let d = read_uvarint(buf, &mut pos)? as u32;
-                cur = cur.checked_add(d).ok_or_else(|| Error::Format("ordinal overflow".into()))?;
-                out.push(cur);
-            }
-        }
-        1 => {
-            for _ in 0..len { out.push(read_uvarint(buf, &mut pos)? as u32); }
-        }
-        _ => return Err(Error::Format(format!("bad ordinal_list mode {mode}"))),
-    }
-    Ok(out)
 }

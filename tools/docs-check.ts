@@ -9,16 +9,16 @@
 // Enforces:
 //   1. registry.json pins: built-in `raw` (id: 1) + unified `shc2-merkle` (id: 3) whose
 //      decoder & encoder WASMs match their pinned SHA-256 digests and pass static WASM audit
-//      with 0 violations; 15 Merkle v1 domain manifests match measurements/merkle-v1.json and
+//      with 0 violations; 10 Merkle v1 domain manifests match measurements/proposal-bench/candidate-samples.json and
 //      web/generated/packs/manifests.json (when present).
-//   2. Normative spec/merkle-v1/ files exist and are linked from README.md & spec/overview.md;
-//      measurements/merkle-v1.json passes structural & 14/14 benchmark invariants.
+//   2. Normative spec/fhir-codec/ files exist and are linked from README.md & spec/overview.md;
+//      measurements/proposal-bench/candidate-samples.json passes structural & catalog benchmark invariants.
 //   3. Every <!-- gen:... -->...<!-- /gen --> block in README.md, spec/*.md, docs/*.md, and
 //      codecs/*/{README,FORMAT}.md matches disk byte-for-byte.
 //   4. Retired-terms check (checkSpecRetiredTerms) passes with 0 hits across src/, verify/,
 //      web/, registry.json, spec/, docs/, and codecs/*/{README,FORMAT}.md.
 //   5. All spec/vectors/*.json transport, framing, auth, signature, and built-in raw vectors
-//      verify cleanly, AND python3 -B spec/merkle-v1/check_vectors.py passes.
+//      verify cleanly, AND python3 -B spec/fhir-codec/check_vectors.py passes.
 //   6. Live smoke check: built-in `raw` shlink round-trip + unified `shc2-merkle` encode/decode
 //      round-trip against the local content-addressed MKV1 pack store.
 //   7. Coding.display gate: every Pack's examples/*.json have 0 clinical Coding objects
@@ -53,7 +53,6 @@ const MERKLE_DECODE_EXPORTS = new Set([
   "shc2_inspect_header",
   "shc2_inspect_manifest",
   "shc2_put_object",
-  "shc2_register_alias",
   "shc2_result_len",
   "shc2_result_ptr",
   "shc2_set_a0_baseline",
@@ -62,7 +61,7 @@ const MERKLE_DECODE_EXPORTS = new Set([
 const MERKLE_ENCODE_EXPORTS = new Set([
   ...MERKLE_DECODE_EXPORTS,
   "shc2_encode",
-  "shc2_prepare",
+  "shc2_last_breakdown",
 ]);
 
 /** Audits a unified Merkle v1 WASM binary for zero imports, safe opcodes, valid memory, and exact ABI exports. */
@@ -378,7 +377,7 @@ async function checkLiveSmoke(
           },
         ],
       };
-      const encoded = encoder.encodeCard(sampleBundle, { hashMode: 0 });
+      const encoded = encoder.encodeCard(sampleBundle);
       const decoded = decoder.decodeCard(encoded.bytes);
       if (canonicalJson(decoded.doc) !== canonicalJson(sampleBundle)) {
         errors.push("shc2-merkle: live encode/decode round-trip mismatch");
@@ -484,13 +483,13 @@ async function main() {
   const failures: string[] = [];
 
   // -------------------------------------------------------------------------
-  // 1. Registry pins, unified Merkle v1 WASMs, and 15 domain manifests
+  // 1. Registry pins, unified Merkle v1 WASMs, and 10 domain manifests
   // -------------------------------------------------------------------------
   const registryFile = loadRegistryFile(REPO_ROOT);
   const registry = registryFile.codecs;
 
   const hasRaw = registry.some((r) => r.name === "raw" && r.id === 1 && r.builtin === true);
-  const merkleEntry = registry.find((r) => (r.name === "fhir" || r.name === "shc2-merkle") && r.id === 2 && !r.builtin);
+  const merkleEntry = registry.find((r) => r.name === "fhir" && r.id === 2 && !r.builtin);
   if (registry.length !== 2 || !hasRaw || !merkleEntry) {
     failures.push(
       `registry.json: expected 2 registered codecs (raw:1 builtin, fhir:2), found ${registry.length} (${registry.map((r) => `${r.name}:${r.id}`).join(", ")})`,
@@ -538,15 +537,14 @@ async function main() {
   }
 
   const merkleManifests = registryFile.merkle?.manifests ?? [];
-  if (merkleManifests.length !== 15) {
-    failures.push(`registry.json: expected 15 Merkle v1 domain manifests (aliases 1..15), found ${merkleManifests.length}`);
+  if (merkleManifests.length !== 10) {
+    failures.push(`registry.json: expected 10 Merkle v1 domain manifests, found ${merkleManifests.length}`);
   }
 
   // Cross-check generated packs/manifests.json when present on disk
   const genManifestsPath = join(REPO_ROOT, "web", "generated", "packs", "manifests.json");
   if (existsSync(genManifestsPath)) {
     const genMan = JSON.parse(readFileSync(genManifestsPath, "utf8")) as {
-      aliases: Record<string, number>;
       manifests: Record<string, string>;
     };
     if (
@@ -571,14 +569,14 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // 2. Normative spec/fhir-codec/ files, links, and measurements/merkle-v1.json
+  // 2. Normative spec/fhir-codec/ files, links, and measurements/proposal-bench/candidate-samples.json
   // -------------------------------------------------------------------------
   for (const rel of [
     "spec/fhir-codec/SPEC.md",
     "spec/fhir-codec/EXTENDING.md",
     "spec/fhir-codec/VECTORS.md",
     "spec/fhir-codec/check_vectors.py",
-    "measurements/merkle-v1.json",
+    "measurements/proposal-bench/candidate-samples.json",
   ]) {
     if (!existsSync(join(REPO_ROOT, rel))) {
       failures.push(`missing required FHIR Codec artifact: ${rel}`);
@@ -598,7 +596,7 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // 3. Generated markdown markers & measurements/merkle-v1.json invariants
+  // 3. Generated markdown markers & measurements/proposal-bench/candidate-samples.json invariants
   // -------------------------------------------------------------------------
   const genCheck = await runGenDocs("check", REPO_ROOT);
   for (const diff of genCheck.diffs) {
@@ -606,24 +604,20 @@ async function main() {
   }
 
   const mm = genCheck.merkleMeasurements;
-  if (mm.domains_benchmarked !== 14 || mm.domains.length !== 14) {
-    failures.push(`measurements/merkle-v1.json: expected 14 benchmarked domains, found ${mm.domains_benchmarked}/${mm.domains.length}`);
-  }
-  if (mm.bundles_verified < 91) {
-    failures.push(`measurements/merkle-v1.json: expected >= 91 verified bundles, found ${mm.bundles_verified}`);
-  }
-  const beatsFg = mm.domains.filter((d) => d.median_a4_32 < d.median_fg_v3_bytes).length;
-  if (beatsFg !== 14) {
-    failures.push(`measurements/merkle-v1.json: expected 14/14 domains beating fg-v3, found ${beatsFg}/14`);
-  }
+  if (mm.domains.length !== 10 || mm.bundlesVerified !== 69)
+    failures.push("Expected all 69 benchmark cases across 10 Packs and Base");
+  if (mm.metadata.decoder !== registryFile.merkle?.decoderSha256 ||
+      mm.metadata.encoder !== registryFile.merkle?.encoderSha256 ||
+      mm.metadata.manifests.a0_baseline !== registryFile.merkle?.a0Baseline)
+    failures.push("Candidate measurements use a different encoder, decoder or Base");
   const regByKey = new Map(merkleManifests.map((m) => [m.key, m]));
   for (const d of mm.domains) {
-    const rm = regByKey.get(d.manifest_key);
+    const rm = regByKey.get(d.manifestKey);
     if (!rm) {
-      failures.push(`registry.json: missing merkle manifest entry for "${d.manifest_key}"`);
-    } else if (rm.sha256 !== d.manifest_hash) {
+      failures.push(`registry.json: missing merkle manifest entry for "${d.manifestKey}"`);
+    } else if (rm.sha256 !== d.manifestHash) {
       failures.push(
-        `registry.json vs measurements/merkle-v1.json hash mismatch for "${d.manifest_key}": ${rm.sha256} !== ${d.manifest_hash}`,
+        `registry.json vs measurements/proposal-bench/candidate-samples.json hash mismatch for "${d.manifestKey}": ${rm.sha256} !== ${d.manifestHash}`,
       );
     }
   }
@@ -675,7 +669,7 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // 5. Test vectors (spec/vectors/*.json + spec/merkle-v1/check_vectors.py)
+  // 5. Test vectors (spec/vectors/*.json + spec/fhir-codec/check_vectors.py)
   // -------------------------------------------------------------------------
   const vecRes = await checkSpecVectors(REPO_ROOT);
   for (const err of vecRes.errors) {
@@ -715,7 +709,7 @@ async function main() {
     `  - registry.json: ${registry.length} pinned registered codecs (${registry.map((r) => `${r.name}:${r.id}`).join(", ")}) + ${merkleManifests.length} Merkle v1 domain manifests verified`,
   );
   console.log(
-    `  - merkle-v1: ${mm.domains_benchmarked}/14 domains beat fg-v3, ${mm.bundles_verified} bundles, ${mm.objects_verified} MKV1 objects, decode+encode WASMs audited`,
+    `  - ${mm.domains.length} Packs and Base, ${mm.bundlesVerified} bundles, decode+encode WASMs audited`,
   );
   console.log(`  - markdown markers: ${genCheck.markersChecked} marker block(s) verified`);
   console.log(
@@ -723,7 +717,7 @@ async function main() {
       (skippedLegacyCodecDocs > 0 ? ` (${skippedLegacyCodecDocs} skipped)` : ""),
   );
   console.log(
-    `  - test vectors: ${vecRes.vectorCount} spec vector(s) across ${vecRes.fileCount - 1} JSON file(s) + spec/merkle-v1/check_vectors.py verified`,
+    `  - test vectors: ${vecRes.vectorCount} spec vector(s) across ${vecRes.fileCount - 1} JSON file(s) + spec/fhir-codec/check_vectors.py verified`,
   );
   console.log(`  - live smoke: ${smoke.checked.join(", ")} verified`);
   console.log(

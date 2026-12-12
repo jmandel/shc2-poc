@@ -9,7 +9,6 @@ import { type QrEcLevel } from "./qr.ts";
 import { qrVersionForBytes } from "./transport.ts";
 import {
   prepareBundle,
-  type MerklePrepareCapable,
   type PreparePolicy,
   type ThinningChangeItem,
   type ThinningReport,
@@ -442,7 +441,6 @@ export function createPrepareBudgetStep<M = any>(
     id?: string;
     label?: string;
     description?: string;
-    wasmEncoder?: MerklePrepareCapable;
   },
 ): BudgetStep<M> {
   return {
@@ -455,9 +453,7 @@ export function createPrepareBudgetStep<M = any>(
     clinicalRisk: "none",
     setsSubsetted: false,
     apply(model: M): BudgetStepResult<M> {
-      const { bundle, thinningReport } = prepareBundle(model, policy, {
-        wasmEncoder: opts?.wasmEncoder,
-      });
+      const { bundle, thinningReport } = prepareBundle(model, policy);
       return {
         model: bundle,
         changed: thinningReport.changed,
@@ -473,8 +469,6 @@ export function createPrepareBudgetStep<M = any>(
 export interface FitBundleWithPreparationOptions<M = any> {
   /** Optional issuer-side preparation policy run before `shc2-merkle` encode (default: verbatim if omitted). */
   preparePolicy?: PreparePolicy;
-  /** Optional `shc2-merkle-encode.wasm` instance for WASM-backed `shc2_prepare`. */
-  wasmEncoder?: MerklePrepareCapable;
   /** Optional ordered domain thinning `BudgetStep`s evaluated if prepared bundle still exceeds target QR budget. */
   domainSteps?: readonly BudgetStep<M>[];
   /** Encodes a bundle/model into final packed card bytes (e.g. `shc2-merkle` encode). */
@@ -499,7 +493,7 @@ export async function fitBundleWithPreparation<M = any>(
   opts: FitBundleWithPreparationOptions<M>,
 ): Promise<FitBundleWithPreparationResult<M>> {
   const effectivePolicy: PreparePolicy = opts.preparePolicy ?? { mode: "verbatim" };
-  const prepared = prepareBundle(bundle, effectivePolicy, { wasmEncoder: opts.wasmEncoder });
+  const prepared = prepareBundle(bundle, effectivePolicy);
 
   const steps = opts.domainSteps ?? [];
   const measurement = await fitToBudget(

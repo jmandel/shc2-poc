@@ -1,0 +1,1540 @@
+{
+  "id": "dental-chart",
+  "roles": {"patient": "Patient","practitioner": "Practitioner"},
+  "predict": {
+    "Bundle.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-bundle"]],
+    "Bundle.type": ["collection"],
+    "Observation.category": [
+      [{"coding": [{"code": "exam","display": "Exam","system": "http://terminology.hl7.org/CodeSystem/observation-category"}]}]
+    ],
+    "Observation.id": ["perio-summary"],
+    "Observation.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio-summary"]],
+    "Observation.performer": [[{"$ref": "practitioner"}]],
+    "Observation.status": ["final"],
+    "Observation.subject": [{"$ref": "patient"}],
+    "Patient.id": [{"$entryIndexStr": true}],
+    "Patient.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-patient"]],
+    "Practitioner.id": [{"$entryIndexStr": true}],
+    "Practitioner.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-practitioner"]]
+  },
+  "indexedTables": [
+    {
+      "id": "dental_32_table",
+      "keys": ["1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32"],
+      "layers": [
+        {
+          "columns": [{"bits": 0,"defaultValue": "present","kind": "enum","name": "value","optional": false,"path": "valueCodeableConcept.coding.code","scale": 0,"table": "dental_statuses","values": ["present","missing","implant","unerupted","root-tip"]}],
+          "id": "tooth_status",
+          "keyExtract": {
+            "path": "bodySite.coding[@system=http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem].code"
+          },
+          "selector": {
+            "code": "tooth-status",
+            "resourceType": "Observation",
+            "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+          },
+          "sites": 0,
+          "sparse": false,
+          "template": {
+            "bodySite": {
+              "coding": [{"code": "{{row.sctid}}","display": "{{row.snomed_display}}","system": "http://snomed.info/sct"},{"code": "{{row.fdi}}","display": "{{row.fdi}}","system": "http://terminology.hl7.org/CodeSystem/ex-tooth"},{"code": "{{row.universal}}","display": "{{row.ada_display}}","system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem"}],
+              "text": "{{row.text}}"
+            },
+            "category": [{"coding": [{"code": "exam","display": "Exam","system": "http://terminology.hl7.org/CodeSystem/observation-category"}]}],
+            "code": {
+              "coding": [{"code": "tooth-status","display": "Tooth status","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}],
+              "text": "Tooth status"
+            },
+            "effectiveDateTime": "{{effectiveDateTime}}",
+            "id": "tooth-{{key}}",
+            "meta": {"profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status"]},
+            "performer": {"$copyVar": "performer"},
+            "resourceType": "Observation",
+            "status": "final",
+            "subject": {"$copyVar": "subject"},
+            "valueCodeableConcept": {
+              "coding": [{"code": "{{value_row.code}}","display": "{{value_row.display}}","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}],
+              "text": "{{value_row.display}}"
+            }
+          }
+        },
+        {
+          "columns": [
+            {
+              "bits": 0,
+              "defaultValue": 2,
+              "kind": "int_matrix",
+              "name": "probing_depth",
+              "optional": true,
+              "path": "valueQuantity.value",
+              "scale": 1,
+              "siteCodes": ["probing-MB","probing-B","probing-DB","probing-ML","probing-L","probing-DL"]
+            },
+            {
+              "bits": 0,
+              "defaultValue": 0,
+              "kind": "int_matrix",
+              "name": "gingival_margin",
+              "optional": true,
+              "path": "valueQuantity.value",
+              "scale": 1,
+              "siteCodes": ["margin-MB","margin-B","margin-DB","margin-ML","margin-L","margin-DL"]
+            },
+            {
+              "bits": 0,
+              "defaultValue": false,
+              "kind": "bool_matrix",
+              "name": "bop",
+              "optional": true,
+              "path": "valueBoolean",
+              "scale": 1,
+              "siteCodes": ["bop-MB","bop-B","bop-DB","bop-ML","bop-L","bop-DL"]
+            },
+            {
+              "bits": 0,
+              "componentCode": "mobility",
+              "kind": "int_scalar",
+              "name": "mobility",
+              "optional": false,
+              "path": "valueInteger",
+              "scale": 1
+            },
+            {
+              "bits": 0,
+              "componentCode": "furcation",
+              "kind": "int_scalar",
+              "name": "furcation",
+              "optional": false,
+              "path": "valueInteger",
+              "scale": 1
+            }
+          ],
+          "id": "perio_sites",
+          "keyExtract": {
+            "path": "bodySite.coding[@system=http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem].code"
+          },
+          "selector": {"code": "286546002","resourceType": "Observation","system": "http://snomed.info/sct"},
+          "sites": 6,
+          "sparse": false,
+          "template": {
+            "bodySite": {
+              "coding": [{"code": "{{row.sctid}}","display": "{{row.snomed_display}}","system": "http://snomed.info/sct"},{"code": "{{row.fdi}}","display": "{{row.fdi}}","system": "http://terminology.hl7.org/CodeSystem/ex-tooth"},{"code": "{{row.universal}}","display": "{{row.ada_display}}","system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem"}],
+              "text": "{{row.text}}"
+            },
+            "category": [{"coding": [{"code": "exam","display": "Exam","system": "http://terminology.hl7.org/CodeSystem/observation-category"}]}],
+            "code": {
+              "coding": [{"code": "286546002","display": "Depth of periodontal pocket","system": "http://snomed.info/sct"}],
+              "text": "Periodontal examination"
+            },
+            "component": [
+              {
+                "$if": "col_present.probing_depth",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "probing-MB","display": "Periodontal pocket depth - Mesio-buccal (MB)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueQuantity": {
+                    "code": "mm",
+                    "system": "http://unitsofmeasure.org",
+                    "unit": "mm",
+                    "value": "{{sites.0.probing_depth}}"
+                  }
+                }
+              },
+              {
+                "$if": "col_present.probing_depth",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "probing-B","display": "Periodontal pocket depth - Mid-buccal (B)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueQuantity": {
+                    "code": "mm",
+                    "system": "http://unitsofmeasure.org",
+                    "unit": "mm",
+                    "value": "{{sites.1.probing_depth}}"
+                  }
+                }
+              },
+              {
+                "$if": "col_present.probing_depth",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "probing-DB","display": "Periodontal pocket depth - Disto-buccal (DB)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueQuantity": {
+                    "code": "mm",
+                    "system": "http://unitsofmeasure.org",
+                    "unit": "mm",
+                    "value": "{{sites.2.probing_depth}}"
+                  }
+                }
+              },
+              {
+                "$if": "col_present.probing_depth",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "probing-ML","display": "Periodontal pocket depth - Mesio-lingual (ML)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueQuantity": {
+                    "code": "mm",
+                    "system": "http://unitsofmeasure.org",
+                    "unit": "mm",
+                    "value": "{{sites.3.probing_depth}}"
+                  }
+                }
+              },
+              {
+                "$if": "col_present.probing_depth",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "probing-L","display": "Periodontal pocket depth - Mid-lingual (L)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueQuantity": {
+                    "code": "mm",
+                    "system": "http://unitsofmeasure.org",
+                    "unit": "mm",
+                    "value": "{{sites.4.probing_depth}}"
+                  }
+                }
+              },
+              {
+                "$if": "col_present.probing_depth",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "probing-DL","display": "Periodontal pocket depth - Disto-lingual (DL)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueQuantity": {
+                    "code": "mm",
+                    "system": "http://unitsofmeasure.org",
+                    "unit": "mm",
+                    "value": "{{sites.5.probing_depth}}"
+                  }
+                }
+              },
+              {
+                "$if": "col_present.gingival_margin",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "margin-MB","display": "Gingival margin - Mesio-buccal (MB)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueQuantity": {
+                    "code": "mm",
+                    "system": "http://unitsofmeasure.org",
+                    "unit": "mm",
+                    "value": "{{sites.0.gingival_margin}}"
+                  }
+                }
+              },
+              {
+                "$if": "col_present.gingival_margin",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "margin-B","display": "Gingival margin - Mid-buccal (B)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueQuantity": {
+                    "code": "mm",
+                    "system": "http://unitsofmeasure.org",
+                    "unit": "mm",
+                    "value": "{{sites.1.gingival_margin}}"
+                  }
+                }
+              },
+              {
+                "$if": "col_present.gingival_margin",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "margin-DB","display": "Gingival margin - Disto-buccal (DB)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueQuantity": {
+                    "code": "mm",
+                    "system": "http://unitsofmeasure.org",
+                    "unit": "mm",
+                    "value": "{{sites.2.gingival_margin}}"
+                  }
+                }
+              },
+              {
+                "$if": "col_present.gingival_margin",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "margin-ML","display": "Gingival margin - Mesio-lingual (ML)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueQuantity": {
+                    "code": "mm",
+                    "system": "http://unitsofmeasure.org",
+                    "unit": "mm",
+                    "value": "{{sites.3.gingival_margin}}"
+                  }
+                }
+              },
+              {
+                "$if": "col_present.gingival_margin",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "margin-L","display": "Gingival margin - Mid-lingual (L)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueQuantity": {
+                    "code": "mm",
+                    "system": "http://unitsofmeasure.org",
+                    "unit": "mm",
+                    "value": "{{sites.4.gingival_margin}}"
+                  }
+                }
+              },
+              {
+                "$if": "col_present.gingival_margin",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "margin-DL","display": "Gingival margin - Disto-lingual (DL)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueQuantity": {
+                    "code": "mm",
+                    "system": "http://unitsofmeasure.org",
+                    "unit": "mm",
+                    "value": "{{sites.5.gingival_margin}}"
+                  }
+                }
+              },
+              {
+                "$if": "col_present.bop",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "bop-MB","display": "Bleeding on probing - Mesio-buccal (MB)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueBoolean": "{{sites.0.bop}}"
+                }
+              },
+              {
+                "$if": "col_present.bop",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "bop-B","display": "Bleeding on probing - Mid-buccal (B)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueBoolean": "{{sites.1.bop}}"
+                }
+              },
+              {
+                "$if": "col_present.bop",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "bop-DB","display": "Bleeding on probing - Disto-buccal (DB)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueBoolean": "{{sites.2.bop}}"
+                }
+              },
+              {
+                "$if": "col_present.bop",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "bop-ML","display": "Bleeding on probing - Mesio-lingual (ML)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueBoolean": "{{sites.3.bop}}"
+                }
+              },
+              {
+                "$if": "col_present.bop",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "bop-L","display": "Bleeding on probing - Mid-lingual (L)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueBoolean": "{{sites.4.bop}}"
+                }
+              },
+              {
+                "$if": "col_present.bop",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "bop-DL","display": "Bleeding on probing - Disto-lingual (DL)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueBoolean": "{{sites.5.bop}}"
+                }
+              },
+              {
+                "$if": "scalars.mobility",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "mobility","display": "Tooth mobility (Miller grade)","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueInteger": "{{scalars.mobility}}"
+                }
+              },
+              {
+                "$if": "scalars.furcation",
+                "then": {
+                  "code": {
+                    "coding": [{"code": "furcation","display": "Furcation involvement grade","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+                  },
+                  "valueInteger": "{{scalars.furcation}}"
+                }
+              }
+            ],
+            "effectiveDateTime": "{{effectiveDateTime}}",
+            "id": "perio-{{key}}",
+            "meta": {"profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio"]},
+            "performer": {"$copyVar": "performer"},
+            "resourceType": "Observation",
+            "status": "final",
+            "subject": {"$copyVar": "subject"}
+          }
+        },
+        {
+          "columns": [{"bits": 8,"kind": "bit_mask","name": "mask","optional": false,"path": "valueCodeableConcept.coding","scale": 0,"table": "dental_surfaces_8"}],
+          "id": "caries",
+          "keyExtract": {
+            "path": "bodySite.coding[@system=http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem].code"
+          },
+          "selector": {"code": "80967001","resourceType": "Observation","system": "http://snomed.info/sct"},
+          "sites": 0,
+          "sparse": true,
+          "template": {
+            "bodySite": {
+              "coding": [{"code": "{{row.sctid}}","display": "{{row.snomed_display}}","system": "http://snomed.info/sct"},{"code": "{{row.fdi}}","display": "{{row.fdi}}","system": "http://terminology.hl7.org/CodeSystem/ex-tooth"},{"code": "{{row.universal}}","display": "{{row.ada_display}}","system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem"}],
+              "text": "{{row.text}}"
+            },
+            "category": [{"coding": [{"code": "exam","display": "Exam","system": "http://terminology.hl7.org/CodeSystem/observation-category"}]}],
+            "code": {
+              "coding": [{"code": "80967001","display": "Dental caries","system": "http://snomed.info/sct"}],
+              "text": "Active dental caries"
+            },
+            "effectiveDateTime": "{{effectiveDateTime}}",
+            "id": "caries-{{key}}",
+            "meta": {"profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-caries"]},
+            "performer": {"$copyVar": "performer"},
+            "resourceType": "Observation",
+            "status": "final",
+            "subject": {"$copyVar": "subject"},
+            "valueCodeableConcept": {
+              "coding": [{"$forEach": {"as": "item","body": {"code": "{{item.code}}","display": "{{item.display}}","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"},"in": "mask_rows"}}],
+              "text": "{{mask_text}}"
+            }
+          }
+        },
+        {
+          "columns": [{"bits": 0,"kind": "enum","name": "kind","optional": false,"path": "code.coding.code","scale": 0,"table": "dental_restorations_7"},{"bits": 8,"kind": "bit_mask","name": "mask","optional": false,"path": "valueCodeableConcept.coding","scale": 0,"table": "dental_surfaces_8"}],
+          "id": "restoration",
+          "keyExtract": {
+            "path": "bodySite.coding[@system=http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem].code"
+          },
+          "selector": {
+            "codeIn": ["restoration-amalgam","restoration-composite","restoration-crown","restoration-veneer","restoration-pontic","restoration-root-canal","restoration-sealant"],
+            "resourceType": "Observation",
+            "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+          },
+          "sites": 0,
+          "sparse": true,
+          "template": {
+            "bodySite": {
+              "coding": [{"code": "{{row.sctid}}","display": "{{row.snomed_display}}","system": "http://snomed.info/sct"},{"code": "{{row.fdi}}","display": "{{row.fdi}}","system": "http://terminology.hl7.org/CodeSystem/ex-tooth"},{"code": "{{row.universal}}","display": "{{row.ada_display}}","system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem"}],
+              "text": "{{row.text}}"
+            },
+            "category": [{"coding": [{"code": "exam","display": "Exam","system": "http://terminology.hl7.org/CodeSystem/observation-category"}]}],
+            "code": {
+              "coding": [{"code": "{{kind_row.code}}","display": "{{kind_row.display}}","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}],
+              "text": "{{kind_row.display}}"
+            },
+            "effectiveDateTime": "{{effectiveDateTime}}",
+            "id": "restoration-{{key}}-0",
+            "meta": {"profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-restoration"]},
+            "performer": {"$copyVar": "performer"},
+            "resourceType": "Observation",
+            "status": "final",
+            "subject": {"$copyVar": "subject"},
+            "valueCodeableConcept": {
+              "coding": [{"$forEach": {"as": "item","body": {"code": "{{item.code}}","display": "{{item.display}}","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"},"in": "mask_rows"}},{"$if": "mask","else": {"code": "full-tooth","display": "Whole tooth / unspecified surfaces","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}}],
+              "text": "{{mask_text}}"
+            }
+          }
+        }
+      ],
+      "sharedFields": [{"name": "effectiveDateTime","path": "effectiveDateTime"},{"name": "performer","path": "performer"},{"name": "subject","path": "subject"}],
+      "table": "permanent_teeth_32"
+    }
+  ],
+  "phrases": [
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-bundle",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio",
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio-summary",
+    "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+    "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+    "http://terminology.hl7.org/CodeSystem/ex-tooth",
+    "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+    "Periodontal examination summary Tooth status Active dental caries Whole tooth",
+    "Periodontal pocket depth Gingival margin Bleeding on probing",
+    "Structure of permanent maxillary mandibular right left molar premolar canine incisor tooth",
+    "perio-summary tooth- perio- caries- restoration- codec-derived",
+    ""
+  ],
+  "prior": {
+    "enum_weights": {
+      "Bundle.type": {"collection": 64,"document": 2},
+      "Observation.status": {"amended": 2,"final": 64,"preliminary": 2}
+    },
+    "neighbor_predictors": [
+      {
+        "id": "dental_arch_walk_probing_192",
+        "length": 192,
+        "matrix_name": "probing_depth",
+        "order_perm": [
+          2,
+          1,
+          0,
+          8,
+          7,
+          6,
+          14,
+          13,
+          12,
+          20,
+          19,
+          18,
+          26,
+          25,
+          24,
+          32,
+          31,
+          30,
+          38,
+          37,
+          36,
+          44,
+          43,
+          42,
+          48,
+          49,
+          50,
+          54,
+          55,
+          56,
+          60,
+          61,
+          62,
+          66,
+          67,
+          68,
+          72,
+          73,
+          74,
+          78,
+          79,
+          80,
+          84,
+          85,
+          86,
+          90,
+          91,
+          92,
+          95,
+          94,
+          93,
+          89,
+          88,
+          87,
+          83,
+          82,
+          81,
+          77,
+          76,
+          75,
+          71,
+          70,
+          69,
+          65,
+          64,
+          63,
+          59,
+          58,
+          57,
+          53,
+          52,
+          51,
+          45,
+          46,
+          47,
+          39,
+          40,
+          41,
+          33,
+          34,
+          35,
+          27,
+          28,
+          29,
+          21,
+          22,
+          23,
+          15,
+          16,
+          17,
+          9,
+          10,
+          11,
+          3,
+          4,
+          5,
+          98,
+          97,
+          96,
+          104,
+          103,
+          102,
+          110,
+          109,
+          108,
+          116,
+          115,
+          114,
+          122,
+          121,
+          120,
+          128,
+          127,
+          126,
+          134,
+          133,
+          132,
+          140,
+          139,
+          138,
+          144,
+          145,
+          146,
+          150,
+          151,
+          152,
+          156,
+          157,
+          158,
+          162,
+          163,
+          164,
+          168,
+          169,
+          170,
+          174,
+          175,
+          176,
+          180,
+          181,
+          182,
+          186,
+          187,
+          188,
+          191,
+          190,
+          189,
+          185,
+          184,
+          183,
+          179,
+          178,
+          177,
+          173,
+          172,
+          171,
+          167,
+          166,
+          165,
+          161,
+          160,
+          159,
+          155,
+          154,
+          153,
+          149,
+          148,
+          147,
+          141,
+          142,
+          143,
+          135,
+          136,
+          137,
+          129,
+          130,
+          131,
+          123,
+          124,
+          125,
+          117,
+          118,
+          119,
+          111,
+          112,
+          113,
+          105,
+          106,
+          107,
+          99,
+          100,
+          101
+        ],
+        "reset_indices": [0,96]
+      },
+      {
+        "id": "dental_arch_walk_margin_192",
+        "length": 192,
+        "matrix_name": "gingival_margin",
+        "order_perm": [
+          2,
+          1,
+          0,
+          8,
+          7,
+          6,
+          14,
+          13,
+          12,
+          20,
+          19,
+          18,
+          26,
+          25,
+          24,
+          32,
+          31,
+          30,
+          38,
+          37,
+          36,
+          44,
+          43,
+          42,
+          48,
+          49,
+          50,
+          54,
+          55,
+          56,
+          60,
+          61,
+          62,
+          66,
+          67,
+          68,
+          72,
+          73,
+          74,
+          78,
+          79,
+          80,
+          84,
+          85,
+          86,
+          90,
+          91,
+          92,
+          95,
+          94,
+          93,
+          89,
+          88,
+          87,
+          83,
+          82,
+          81,
+          77,
+          76,
+          75,
+          71,
+          70,
+          69,
+          65,
+          64,
+          63,
+          59,
+          58,
+          57,
+          53,
+          52,
+          51,
+          45,
+          46,
+          47,
+          39,
+          40,
+          41,
+          33,
+          34,
+          35,
+          27,
+          28,
+          29,
+          21,
+          22,
+          23,
+          15,
+          16,
+          17,
+          9,
+          10,
+          11,
+          3,
+          4,
+          5,
+          98,
+          97,
+          96,
+          104,
+          103,
+          102,
+          110,
+          109,
+          108,
+          116,
+          115,
+          114,
+          122,
+          121,
+          120,
+          128,
+          127,
+          126,
+          134,
+          133,
+          132,
+          140,
+          139,
+          138,
+          144,
+          145,
+          146,
+          150,
+          151,
+          152,
+          156,
+          157,
+          158,
+          162,
+          163,
+          164,
+          168,
+          169,
+          170,
+          174,
+          175,
+          176,
+          180,
+          181,
+          182,
+          186,
+          187,
+          188,
+          191,
+          190,
+          189,
+          185,
+          184,
+          183,
+          179,
+          178,
+          177,
+          173,
+          172,
+          171,
+          167,
+          166,
+          165,
+          161,
+          160,
+          159,
+          155,
+          154,
+          153,
+          149,
+          148,
+          147,
+          141,
+          142,
+          143,
+          135,
+          136,
+          137,
+          129,
+          130,
+          131,
+          123,
+          124,
+          125,
+          117,
+          118,
+          119,
+          111,
+          112,
+          113,
+          105,
+          106,
+          107,
+          99,
+          100,
+          101
+        ],
+        "reset_indices": [0,96]
+      },
+      {
+        "cond_col_ge": {"matrix": "probing_depth","threshold": 4},
+        "id": "dental_arch_walk_bop_192",
+        "length": 192,
+        "matrix_name": "bop",
+        "order_perm": [
+          2,
+          1,
+          0,
+          8,
+          7,
+          6,
+          14,
+          13,
+          12,
+          20,
+          19,
+          18,
+          26,
+          25,
+          24,
+          32,
+          31,
+          30,
+          38,
+          37,
+          36,
+          44,
+          43,
+          42,
+          48,
+          49,
+          50,
+          54,
+          55,
+          56,
+          60,
+          61,
+          62,
+          66,
+          67,
+          68,
+          72,
+          73,
+          74,
+          78,
+          79,
+          80,
+          84,
+          85,
+          86,
+          90,
+          91,
+          92,
+          95,
+          94,
+          93,
+          89,
+          88,
+          87,
+          83,
+          82,
+          81,
+          77,
+          76,
+          75,
+          71,
+          70,
+          69,
+          65,
+          64,
+          63,
+          59,
+          58,
+          57,
+          53,
+          52,
+          51,
+          45,
+          46,
+          47,
+          39,
+          40,
+          41,
+          33,
+          34,
+          35,
+          27,
+          28,
+          29,
+          21,
+          22,
+          23,
+          15,
+          16,
+          17,
+          9,
+          10,
+          11,
+          3,
+          4,
+          5,
+          98,
+          97,
+          96,
+          104,
+          103,
+          102,
+          110,
+          109,
+          108,
+          116,
+          115,
+          114,
+          122,
+          121,
+          120,
+          128,
+          127,
+          126,
+          134,
+          133,
+          132,
+          140,
+          139,
+          138,
+          144,
+          145,
+          146,
+          150,
+          151,
+          152,
+          156,
+          157,
+          158,
+          162,
+          163,
+          164,
+          168,
+          169,
+          170,
+          174,
+          175,
+          176,
+          180,
+          181,
+          182,
+          186,
+          187,
+          188,
+          191,
+          190,
+          189,
+          185,
+          184,
+          183,
+          179,
+          178,
+          177,
+          173,
+          172,
+          171,
+          167,
+          166,
+          165,
+          161,
+          160,
+          159,
+          155,
+          154,
+          153,
+          149,
+          148,
+          147,
+          141,
+          142,
+          143,
+          135,
+          136,
+          137,
+          129,
+          130,
+          131,
+          123,
+          124,
+          125,
+          117,
+          118,
+          119,
+          111,
+          112,
+          113,
+          105,
+          106,
+          107,
+          99,
+          100,
+          101
+        ],
+        "reset_indices": [0,96]
+      }
+    ],
+    "presence_p0": {
+      "any:Observation.bodySite": 2048,
+      "any:Observation.category": 512,
+      "any:Observation.code": 512,
+      "any:Observation.component": 16384,
+      "any:Observation.effective": 512,
+      "any:Observation.note": 60000,
+      "any:Observation.performer": 16384,
+      "any:Observation.status": 512,
+      "any:Observation.subject": 512,
+      "any:Observation.value": 16384,
+      "any:Patient.active": 56000,
+      "any:Patient.address": 64500,
+      "any:Patient.birthDate": 8192,
+      "any:Patient.name": 8192,
+      "any:Patient.telecom": 64500,
+      "any:Practitioner.name": 1024,
+      "p:Bundle.entry": 256,
+      "p:Bundle.meta": 1024,
+      "p:Bundle.type": 512
+    }
+  },
+  "urls": [
+    "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+    "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+    "http://terminology.hl7.org/CodeSystem/ex-tooth",
+    "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+    "http://www.ada.org/cdt",
+    "http://snomed.info/sct",
+    "http://unitsofmeasure.org",
+    "http://terminology.hl7.org/CodeSystem/observation-category"
+  ],
+  "prefixes": [
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-",
+    "https://lab.smarthealth.cards/CodeSystem/"
+  ],
+  "concepts": [
+    {
+      "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+      "terms": [
+        ["active-caries-teeth","Teeth with active caries"],
+        ["bop-B","Bleeding on probing - Mid-buccal (B)"],
+        ["bop-DB","Bleeding on probing - Disto-buccal (DB)"],
+        ["bop-DL","Bleeding on probing - Disto-lingual (DL)"],
+        ["bop-L","Bleeding on probing - Mid-lingual (L)"],
+        ["bop-MB","Bleeding on probing - Mesio-buccal (MB)"],
+        ["bop-ML","Bleeding on probing - Mesio-lingual (ML)"],
+        ["bop-percent","Bleeding on probing percentage"],
+        ["full-tooth","Whole tooth / unspecified surfaces"],
+        ["furcation","Furcation involvement grade"],
+        ["implant","Dental implant"],
+        ["margin-B","Gingival margin - Mid-buccal (B)"],
+        ["margin-DB","Gingival margin - Disto-buccal (DB)"],
+        ["margin-DL","Gingival margin - Disto-lingual (DL)"],
+        ["margin-L","Gingival margin - Mid-lingual (L)"],
+        ["margin-MB","Gingival margin - Mesio-buccal (MB)"],
+        ["margin-ML","Gingival margin - Mesio-lingual (ML)"],
+        ["max-probing-depth","Maximum probing depth"],
+        ["missing","Missing"],
+        ["mobility","Tooth mobility (Miller grade)"],
+        ["perio-summary","Periodontal examination summary"],
+        ["present","Present"],
+        ["probing-B","Periodontal pocket depth - Mid-buccal (B)"],
+        ["probing-DB","Periodontal pocket depth - Disto-buccal (DB)"],
+        ["probing-DL","Periodontal pocket depth - Disto-lingual (DL)"],
+        ["probing-L","Periodontal pocket depth - Mid-lingual (L)"],
+        ["probing-MB","Periodontal pocket depth - Mesio-buccal (MB)"],
+        ["probing-ML","Periodontal pocket depth - Mesio-lingual (ML)"],
+        ["restoration-amalgam","Amalgam restoration"],
+        ["restoration-composite","Composite restoration"],
+        ["restoration-crown","Dental crown"],
+        ["restoration-pontic","Bridge pontic"],
+        ["restoration-root-canal","Root canal therapy"],
+        ["restoration-sealant","Dental sealant"],
+        ["restoration-veneer","Dental veneer"],
+        ["root-tip","Retained root tip"],
+        ["sites-ge-4mm","Probing sites >= 4 mm"],
+        ["sites-ge-6mm","Probing sites >= 6 mm"],
+        ["sites-probed","Periodontal sites probed"],
+        ["surface-B","Buccal"],
+        ["surface-D","Distal"],
+        ["surface-F","Facial/Labial"],
+        ["surface-I","Incisal"],
+        ["surface-L","Lingual/Palatal"],
+        ["surface-M","Mesial"],
+        ["surface-O","Occlusal"],
+        ["surface-R","Root/Cervical"],
+        ["teeth-implants","Dental implants"],
+        ["teeth-missing","Teeth missing"],
+        ["teeth-present","Teeth present"],
+        ["tooth-status","Tooth status"],
+        ["unerupted","Unerupted"]
+      ]
+    },
+    {
+      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+      "terms": [["codec-derived","Computed by the sender's software from charted tooth findings"]]
+    },
+    {
+      "system": "http://snomed.info/sct",
+      "terms": [
+        ["23226009","Structure of permanent maxillary left second premolar tooth"],
+        ["2400006","Structure of permanent mandibular left first premolar tooth"],
+        ["24573005","Structure of permanent mandibular left second premolar tooth"],
+        ["286546002","Depth of periodontal pocket"],
+        ["36492000","Structure of permanent maxillary right second premolar tooth"],
+        ["38994002","Structure of permanent mandibular right third molar tooth"],
+        ["422653006","Structure of permanent maxillary right central incisor tooth"],
+        ["423185002","Structure of permanent maxillary left lateral incisor tooth"],
+        ["423331005","Structure of permanent mandibular left lateral incisor tooth"],
+        ["423937004","Structure of permanent mandibular right lateral incisor tooth"],
+        ["424399000","Structure of permanent maxillary left central incisor tooth"],
+        ["424575004","Structure of permanent mandibular right central incisor tooth"],
+        ["424877001","Structure of permanent maxillary right lateral incisor tooth"],
+        ["425106001","Structure of permanent mandibular left central incisor tooth"],
+        ["57826002","Structure of permanent maxillary right first premolar tooth"],
+        ["61897005","Structure of permanent maxillary left first premolar tooth"],
+        ["68085002","Structure of permanent maxillary right third molar tooth"],
+        ["74344005","Structure of permanent mandibular left third molar tooth"],
+        ["80140008","Structure of permanent mandibular right first premolar tooth"],
+        ["80967001","Dental caries"],
+        ["860767006","Structure of permanent maxillary right canine tooth"],
+        ["860780009","Structure of permanent maxillary left canine tooth"],
+        ["860782001","Structure of permanent mandibular left canine tooth"],
+        ["860785004","Structure of permanent mandibular right canine tooth"],
+        ["863898000","Structure of permanent mandibular left second molar tooth"],
+        ["863899008","Structure of permanent mandibular right second molar tooth"],
+        ["863901004","Structure of permanent maxillary left second molar tooth"],
+        ["863902006","Structure of permanent maxillary right second molar tooth"],
+        ["865988009","Structure of permanent maxillary left first molar tooth"],
+        ["865995000","Structure of permanent maxillary right first molar tooth"],
+        ["866005003","Structure of permanent mandibular right first molar tooth"],
+        ["866006002","Structure of permanent mandibular left first molar tooth"],
+        ["87704003","Structure of permanent maxillary left third molar tooth"],
+        ["8873007","Structure of permanent mandibular right second premolar tooth"]
+      ]
+    },
+    {
+      "system": "http://terminology.hl7.org/CodeSystem/ex-tooth",
+      "terms": [["11","11"],["12","12"],["13","13"],["14","14"],["15","15"],["16","16"],["17","17"],["18","18"],["21","21"],["22","22"],["23","23"],["24","24"],["25","25"],["26","26"],["27","27"],["28","28"],["31","31"],["32","32"],["33","33"],["34","34"],["35","35"],["36","36"],["37","37"],["38","38"],["41","41"],["42","42"],["43","43"],["44","44"],["45","45"],["46","46"],["47","47"],["48","48"]]
+    },
+    {
+      "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+      "terms": [
+        ["1","Permanent maxillary right third molar tooth"],
+        ["10","Permanent maxillary left lateral incisor tooth"],
+        ["11","Permanent maxillary left canine tooth"],
+        ["12","Permanent maxillary left first premolar tooth"],
+        ["13","Permanent maxillary left second premolar tooth"],
+        ["14","Permanent maxillary left first molar tooth"],
+        ["15","Permanent maxillary left second molar tooth"],
+        ["16","Permanent maxillary left third molar tooth"],
+        ["17","Permanent mandibular left third molar tooth"],
+        ["18","Permanent mandibular left second molar tooth"],
+        ["19","Permanent mandibular left second molar tooth"],
+        ["2","Permanent maxillary right second molar tooth"],
+        ["20","Permanent mandibular left second premolar tooth"],
+        ["21","Permanent mandibular lower left first premolar tooth"],
+        ["22","Permanent mandibular left canine tooth"],
+        ["23","Permanent mandibular left lateral incisor tooth"],
+        ["24","Permanent mandibular left central incisor tooth"],
+        ["25","Permanent mandibular right central incisor tooth"],
+        ["26","Permanent mandibular right lateral incisor tooth"],
+        ["27","Permanent mandibular right canine tooth"],
+        ["28","Permanent mandibular right first premolar tooth"],
+        ["29","Permanent mandibular right second premolar tooth"],
+        ["3","Permanent maxillary right first molar tooth"],
+        ["30","Permanent mandibular right first molar tooth"],
+        ["31","Permanent mandibular right second molar tooth"],
+        ["32","Permanent mandibular right third molar tooth"],
+        ["4","Permanent maxillary right second premolar tooth"],
+        ["5","Permanent maxillary right first premolar tooth"],
+        ["6","Permanent maxillary right canine tooth"],
+        ["7","Permanent maxillary right lateral incisor tooth"],
+        ["8","Permanent maxillary right central incisor tooth"],
+        ["9","Permanent maxillary left central incisor tooth"]
+      ]
+    },
+    {
+      "system": "http://unitsofmeasure.org",
+      "terms": [["%","%"],["mm","mm"],["{sites}","{sites}"],["{teeth}","{teeth}"]]
+    },
+    {"system": "http://terminology.hl7.org/CodeSystem/observation-category","terms": [["exam","Exam"]]}
+  ],
+  "weights": {
+    "http://snomed.info/sct": {
+      "23226009": 512,
+      "2400006": 512,
+      "24573005": 512,
+      "286546002": 4096,
+      "36492000": 512,
+      "38994002": 512,
+      "422653006": 512,
+      "423185002": 512,
+      "423331005": 512,
+      "423937004": 512,
+      "424399000": 512,
+      "424575004": 512,
+      "424877001": 512,
+      "425106001": 512,
+      "57826002": 512,
+      "61897005": 512,
+      "68085002": 512,
+      "74344005": 512,
+      "80140008": 512,
+      "80967001": 1024,
+      "860767006": 512,
+      "860780009": 512,
+      "860782001": 512,
+      "860785004": 512,
+      "863898000": 512,
+      "863899008": 512,
+      "863901004": 512,
+      "863902006": 512,
+      "865988009": 512,
+      "865995000": 512,
+      "866005003": 512,
+      "866006002": 512,
+      "87704003": 512,
+      "8873007": 512
+    },
+    "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem": {
+      "1": 512,
+      "10": 512,
+      "11": 512,
+      "12": 512,
+      "13": 512,
+      "14": 512,
+      "15": 512,
+      "16": 512,
+      "17": 512,
+      "18": 512,
+      "19": 512,
+      "2": 512,
+      "20": 512,
+      "21": 512,
+      "22": 512,
+      "23": 512,
+      "24": 512,
+      "25": 512,
+      "26": 512,
+      "27": 512,
+      "28": 512,
+      "29": 512,
+      "3": 512,
+      "30": 512,
+      "31": 512,
+      "32": 512,
+      "4": 512,
+      "5": 512,
+      "6": 512,
+      "7": 512,
+      "8": 512,
+      "9": 512
+    },
+    "http://terminology.hl7.org/CodeSystem/ex-tooth": {
+      "11": 512,
+      "12": 512,
+      "13": 512,
+      "14": 512,
+      "15": 512,
+      "16": 512,
+      "17": 512,
+      "18": 512,
+      "21": 512,
+      "22": 512,
+      "23": 512,
+      "24": 512,
+      "25": 512,
+      "26": 512,
+      "27": 512,
+      "28": 512,
+      "31": 512,
+      "32": 512,
+      "33": 512,
+      "34": 512,
+      "35": 512,
+      "36": 512,
+      "37": 512,
+      "38": 512,
+      "41": 512,
+      "42": 512,
+      "43": 512,
+      "44": 512,
+      "45": 512,
+      "46": 512,
+      "47": 512,
+      "48": 512
+    },
+    "http://terminology.hl7.org/CodeSystem/observation-category": {"exam": 8192},
+    "http://unitsofmeasure.org": {"%": 512,"mm": 8192,"{sites}": 1024,"{teeth}": 1024},
+    "https://lab.smarthealth.cards/CodeSystem/codec-provenance": {"codec-derived": 2048},
+    "https://lab.smarthealth.cards/CodeSystem/dental-chart": {
+      "bop-B": 2048,
+      "bop-DB": 2048,
+      "bop-DL": 2048,
+      "bop-L": 2048,
+      "bop-MB": 2048,
+      "bop-ML": 2048,
+      "full-tooth": 512,
+      "implant": 512,
+      "margin-B": 2048,
+      "margin-DB": 2048,
+      "margin-DL": 2048,
+      "margin-L": 2048,
+      "margin-MB": 2048,
+      "margin-ML": 2048,
+      "missing": 2048,
+      "perio-summary": 1024,
+      "present": 4096,
+      "probing-B": 2048,
+      "probing-DB": 2048,
+      "probing-DL": 2048,
+      "probing-L": 2048,
+      "probing-MB": 2048,
+      "probing-ML": 2048,
+      "restoration-amalgam": 512,
+      "restoration-composite": 512,
+      "restoration-crown": 512,
+      "restoration-pontic": 512,
+      "restoration-root-canal": 512,
+      "restoration-sealant": 512,
+      "restoration-veneer": 512,
+      "surface-B": 512,
+      "surface-D": 512,
+      "surface-F": 512,
+      "surface-I": 512,
+      "surface-L": 512,
+      "surface-M": 512,
+      "surface-O": 512,
+      "surface-R": 512,
+      "tooth-status": 4096
+    }
+  },
+  "tables": {
+    "permanent_teeth_32": {
+      "type": "CodeableConcept",
+      "template": {
+        "coding": [{"code": "{{sctid}}","display": "{{snomed_display}}","system": "http://snomed.info/sct"},{"code": "{{fdi}}","display": "{{fdi}}","system": "http://terminology.hl7.org/CodeSystem/ex-tooth"},{"code": "{{universal}}","display": "{{ada_display}}","system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem"}],
+        "text": "{{text}}"
+      },
+      "columns": ["ada_display","fdi","sctid","snomed_display","text","universal"],
+      "rows": [
+        ["1","Permanent maxillary right third molar tooth","18","68085002","Structure of permanent maxillary right third molar tooth","Tooth #1 (FDI 18)","1"],
+        ["2","Permanent maxillary right second molar tooth","17","863902006","Structure of permanent maxillary right second molar tooth","Tooth #2 (FDI 17)","2"],
+        ["3","Permanent maxillary right first molar tooth","16","865995000","Structure of permanent maxillary right first molar tooth","Tooth #3 (FDI 16)","3"],
+        ["4","Permanent maxillary right second premolar tooth","15","36492000","Structure of permanent maxillary right second premolar tooth","Tooth #4 (FDI 15)","4"],
+        ["5","Permanent maxillary right first premolar tooth","14","57826002","Structure of permanent maxillary right first premolar tooth","Tooth #5 (FDI 14)","5"],
+        ["6","Permanent maxillary right canine tooth","13","860767006","Structure of permanent maxillary right canine tooth","Tooth #6 (FDI 13)","6"],
+        ["7","Permanent maxillary right lateral incisor tooth","12","424877001","Structure of permanent maxillary right lateral incisor tooth","Tooth #7 (FDI 12)","7"],
+        ["8","Permanent maxillary right central incisor tooth","11","422653006","Structure of permanent maxillary right central incisor tooth","Tooth #8 (FDI 11)","8"],
+        ["9","Permanent maxillary left central incisor tooth","21","424399000","Structure of permanent maxillary left central incisor tooth","Tooth #9 (FDI 21)","9"],
+        ["10","Permanent maxillary left lateral incisor tooth","22","423185002","Structure of permanent maxillary left lateral incisor tooth","Tooth #10 (FDI 22)","10"],
+        ["11","Permanent maxillary left canine tooth","23","860780009","Structure of permanent maxillary left canine tooth","Tooth #11 (FDI 23)","11"],
+        ["12","Permanent maxillary left first premolar tooth","24","61897005","Structure of permanent maxillary left first premolar tooth","Tooth #12 (FDI 24)","12"],
+        ["13","Permanent maxillary left second premolar tooth","25","23226009","Structure of permanent maxillary left second premolar tooth","Tooth #13 (FDI 25)","13"],
+        ["14","Permanent maxillary left first molar tooth","26","865988009","Structure of permanent maxillary left first molar tooth","Tooth #14 (FDI 26)","14"],
+        ["15","Permanent maxillary left second molar tooth","27","863901004","Structure of permanent maxillary left second molar tooth","Tooth #15 (FDI 27)","15"],
+        ["16","Permanent maxillary left third molar tooth","28","87704003","Structure of permanent maxillary left third molar tooth","Tooth #16 (FDI 28)","16"],
+        ["17","Permanent mandibular left third molar tooth","38","74344005","Structure of permanent mandibular left third molar tooth","Tooth #17 (FDI 38)","17"],
+        ["18","Permanent mandibular left second molar tooth","37","863898000","Structure of permanent mandibular left second molar tooth","Tooth #18 (FDI 37)","18"],
+        ["19","Permanent mandibular left second molar tooth","36","866006002","Structure of permanent mandibular left first molar tooth","Tooth #19 (FDI 36)","19"],
+        ["20","Permanent mandibular left second premolar tooth","35","24573005","Structure of permanent mandibular left second premolar tooth","Tooth #20 (FDI 35)","20"],
+        ["21","Permanent mandibular lower left first premolar tooth","34","2400006","Structure of permanent mandibular left first premolar tooth","Tooth #21 (FDI 34)","21"],
+        ["22","Permanent mandibular left canine tooth","33","860782001","Structure of permanent mandibular left canine tooth","Tooth #22 (FDI 33)","22"],
+        ["23","Permanent mandibular left lateral incisor tooth","32","423331005","Structure of permanent mandibular left lateral incisor tooth","Tooth #23 (FDI 32)","23"],
+        ["24","Permanent mandibular left central incisor tooth","31","425106001","Structure of permanent mandibular left central incisor tooth","Tooth #24 (FDI 31)","24"],
+        ["25","Permanent mandibular right central incisor tooth","41","424575004","Structure of permanent mandibular right central incisor tooth","Tooth #25 (FDI 41)","25"],
+        ["26","Permanent mandibular right lateral incisor tooth","42","423937004","Structure of permanent mandibular right lateral incisor tooth","Tooth #26 (FDI 42)","26"],
+        ["27","Permanent mandibular right canine tooth","43","860785004","Structure of permanent mandibular right canine tooth","Tooth #27 (FDI 43)","27"],
+        ["28","Permanent mandibular right first premolar tooth","44","80140008","Structure of permanent mandibular right first premolar tooth","Tooth #28 (FDI 44)","28"],
+        ["29","Permanent mandibular right second premolar tooth","45","8873007","Structure of permanent mandibular right second premolar tooth","Tooth #29 (FDI 45)","29"],
+        ["30","Permanent mandibular right first molar tooth","46","866005003","Structure of permanent mandibular right first molar tooth","Tooth #30 (FDI 46)","30"],
+        ["31","Permanent mandibular right second molar tooth","47","863899008","Structure of permanent mandibular right second molar tooth","Tooth #31 (FDI 47)","31"],
+        ["32","Permanent mandibular right third molar tooth","48","38994002","Structure of permanent mandibular right third molar tooth","Tooth #32 (FDI 48)","32"]
+      ]
+    },
+    "dental_statuses": {
+      "type": "CodeableConcept",
+      "template": {
+        "coding": [{"code": "{{code}}","display": "{{display}}","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}],
+        "text": "{{display}}"
+      },
+      "columns": ["code","display"],
+      "rows": [["present","present","Present"],["missing","missing","Missing"],["implant","implant","Dental implant"],["unerupted","unerupted","Unerupted"],["root-tip","root-tip","Retained root tip"]]
+    },
+    "dental_restorations_7": {
+      "type": "CodeableConcept",
+      "template": {
+        "coding": [{"code": "{{code}}","display": "{{display}}","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}],
+        "text": "{{display}}"
+      },
+      "columns": ["code","display"],
+      "rows": [
+        ["restoration-amalgam","restoration-amalgam","Amalgam restoration"],
+        ["restoration-composite","restoration-composite","Composite restoration"],
+        ["restoration-crown","restoration-crown","Dental crown"],
+        ["restoration-veneer","restoration-veneer","Dental veneer"],
+        ["restoration-pontic","restoration-pontic","Bridge pontic"],
+        ["restoration-root-canal","restoration-root-canal","Root canal therapy"],
+        ["restoration-sealant","restoration-sealant","Dental sealant"]
+      ]
+    },
+    "dental_obs_codes": {
+      "type": "CodeableConcept",
+      "template": {"coding": [{"code": "{{code}}","display": "{{display}}","system": "{{system}}"}],"text": "{{text}}"},
+      "columns": ["code","display","system","text"],
+      "rows": [
+        ["tooth-status","tooth-status","Tooth status","https://lab.smarthealth.cards/CodeSystem/dental-chart","Tooth status"],
+        ["286546002","286546002","Depth of periodontal pocket","http://snomed.info/sct","Periodontal examination"],
+        ["80967001","80967001","Dental caries","http://snomed.info/sct","Active dental caries"],
+        ["perio-summary","perio-summary","Periodontal examination summary","https://lab.smarthealth.cards/CodeSystem/dental-chart","Periodontal examination summary"]
+      ]
+    },
+    "dental_comp_codes": {
+      "type": "CodeableConcept",
+      "template": {
+        "coding": [{"code": "{{code}}","display": "{{display}}","system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"}]
+      },
+      "columns": ["code","display"],
+      "rows": [
+        ["active-caries-teeth","active-caries-teeth","Teeth with active caries"],
+        ["bop-B","bop-B","Bleeding on probing - Mid-buccal (B)"],
+        ["bop-DB","bop-DB","Bleeding on probing - Disto-buccal (DB)"],
+        ["bop-DL","bop-DL","Bleeding on probing - Disto-lingual (DL)"],
+        ["bop-L","bop-L","Bleeding on probing - Mid-lingual (L)"],
+        ["bop-MB","bop-MB","Bleeding on probing - Mesio-buccal (MB)"],
+        ["bop-ML","bop-ML","Bleeding on probing - Mesio-lingual (ML)"],
+        ["bop-percent","bop-percent","Bleeding on probing percentage"],
+        ["furcation","furcation","Furcation involvement grade"],
+        ["margin-B","margin-B","Gingival margin - Mid-buccal (B)"],
+        ["margin-DB","margin-DB","Gingival margin - Disto-buccal (DB)"],
+        ["margin-DL","margin-DL","Gingival margin - Disto-lingual (DL)"],
+        ["margin-L","margin-L","Gingival margin - Mid-lingual (L)"],
+        ["margin-MB","margin-MB","Gingival margin - Mesio-buccal (MB)"],
+        ["margin-ML","margin-ML","Gingival margin - Mesio-lingual (ML)"],
+        ["max-probing-depth","max-probing-depth","Maximum probing depth"],
+        ["mobility","mobility","Tooth mobility (Miller grade)"],
+        ["probing-B","probing-B","Periodontal pocket depth - Mid-buccal (B)"],
+        ["probing-DB","probing-DB","Periodontal pocket depth - Disto-buccal (DB)"],
+        ["probing-DL","probing-DL","Periodontal pocket depth - Disto-lingual (DL)"],
+        ["probing-L","probing-L","Periodontal pocket depth - Mid-lingual (L)"],
+        ["probing-MB","probing-MB","Periodontal pocket depth - Mesio-buccal (MB)"],
+        ["probing-ML","probing-ML","Periodontal pocket depth - Mesio-lingual (ML)"],
+        ["sites-ge-4mm","sites-ge-4mm","Probing sites >= 4 mm"],
+        ["sites-ge-6mm","sites-ge-6mm","Probing sites >= 6 mm"],
+        ["sites-probed","sites-probed","Periodontal sites probed"],
+        ["teeth-implants","teeth-implants","Dental implants"],
+        ["teeth-missing","teeth-missing","Teeth missing"],
+        ["teeth-present","teeth-present","Teeth present"]
+      ]
+    },
+    "dental_exam_cat": {
+      "type": "CodeableConcept",
+      "template": {
+        "coding": [{"code": "{{code}}","display": "{{display}}","system": "http://terminology.hl7.org/CodeSystem/observation-category"}]
+      },
+      "rows": [["exam",{"code": "exam","display": "Exam"}]]
+    },
+    "dental_surfaces_8": {
+      "columns": ["bit","code","display","short"],
+      "rows": [["surface-B",3,"surface-B","Buccal","B"],["surface-D",2,"surface-D","Distal","D"],["surface-F",6,"surface-F","Facial/Labial","F"],["surface-I",5,"surface-I","Incisal","I"],["surface-L",4,"surface-L","Lingual/Palatal","L"],["surface-M",0,"surface-M","Mesial","M"],["surface-O",1,"surface-O","Occlusal","O"],["surface-R",7,"surface-R","Root/Cervical","R"]]
+    }
+  }
+}

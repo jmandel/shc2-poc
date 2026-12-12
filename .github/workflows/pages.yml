@@ -37,7 +37,7 @@ jobs:
       - name: Build unified Merkle v1 WASMs (decode + encode)
         run: bash tools/build-wasm.sh
       - name: Build content-addressed MKV1 packs
-        run: cargo run --manifest-path crates/shc2-merkle/Cargo.toml --release --features pack-builder --bin build_packs -- web/generated/packs .
+        run: bun run packs:build
       - name: Verify normative Merkle v1 test vectors
         run: python3 -B spec/fhir-codec/check_vectors.py
       - name: Build static site (with /packs/, /.well-known/shc2-packs/, and /wasm/)
@@ -48,8 +48,7 @@ jobs:
           test -f web/dist/wasm/shc2-merkle-encode.wasm
           test -f web/dist/packs/catalog.json
           test -f web/dist/.well-known/shc2-packs/catalog.json
-          test "$(find web/dist/packs -maxdepth 1 -name '*.bin' | wc -l)" -ge 90
-          test "$(find web/dist/.well-known/shc2-packs -maxdepth 1 -name '*.bin' | wc -l)" -ge 90
+          bun tools/check-packs.ts --site
       - name: Check docs, registry pins and vectors
         run: bun run docs:check
       - name: Typecheck repository

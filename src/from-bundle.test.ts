@@ -413,13 +413,13 @@ describe("shared from-bundle helpers", () => {
     };
     let caught: unknown;
     try {
-      checkSafetyExtensions(withRootMod, { codecName: "adi-polst", entryIndex: 2 });
+      checkSafetyExtensions(withRootMod, { codecName: "ips-full", entryIndex: 2 });
     } catch (err) {
       caught = err;
     }
     expect(caught).toBeInstanceOf(FromBundleSafetyError);
     const safetyErr = caught as FromBundleSafetyError;
-    expect(safetyErr.codecName).toBe("adi-polst");
+    expect(safetyErr.codecName).toBe("ips-full");
     expect(safetyErr.findings).toHaveLength(1);
     expect(safetyErr.findings[0]).toMatchObject({
       kind: "modifierExtension",

@@ -5,7 +5,6 @@
 import { createElement, Fragment, type ReactNode } from "react";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { REPO, renderStaticPageHtml } from "../../components/SiteLayout.tsx";
 import { enhanceCodeBlocks } from "../../site/highlight.ts";
@@ -15,7 +14,7 @@ import { ownPieceBytes, PackAnatomy, PackContentsSection } from "./PackParts.tsx
 import { capacity } from "../../site/shared/qrfit.ts";
 import { CHECK_BYTES } from "../../../src/card.ts";
 import { toLinkText } from "../../../src/transport.ts";
-import type { BudgetStep } from "../../../src/budget.ts";
+import { recipes } from "../../../tools/cards/recipes.ts";
 import { slugify, type Doc } from "../../site/docs.ts";
 import type { PersonaRow } from "./HomePage.tsx";
 import type { SignedSampleCard } from "../../site/demo-issuer.ts";
@@ -209,12 +208,12 @@ export function renderCodecReadme(md: string, opts: { name: string; localFiles?:
     const clean = rawPath.replace(/^\.\//, "");
     const suffix = frag ? `#${frag}` : "";
     if (!clean) return m;
-    if (
-      (clean === "budget.ts" || clean === "from-bundle.ts") &&
-      existsSync(join(REPO_ROOT, "codecs", name, clean))
-    ) {
-      return anchorOpenTag(`${clean}.txt${suffix}`);
-    }
+    const source = /^\.\.\/\.\.\/packs\/([a-z0-9_-]+\.json)$/.exec(clean);
+    if (source) return anchorOpenTag(`../../packs/source/${source[1]}`);
+    if (clean === `../../cards/${name}.json`) return anchorOpenTag(clean);
+    if (clean === "../../tools/cards/recipes.ts") return anchorOpenTag("../../build/codec/card-shapes/#issuer-control");
+    if (clean === "examples/") return anchorOpenTag(`${REPO}/tree/main/codecs/${name}/examples`);
+    if (clean === "CodeSystem-cycle-log.json") return anchorOpenTag("../../CodeSystem/cycle-log.json");
     if (clean === "FORMAT.md") return anchorOpenTag("format/");
     if (clean === "NOTES.md" && name === "cycle-log") return anchorOpenTag("notes/");
     if ((clean === "profiles/" || clean === "profiles/README.md") && hasFshProfiles(name)) {
@@ -495,7 +494,7 @@ export function codecsDirectoryPage(opts: {
     return {
       name: s.name,
       title: s.title,
-      cardBytes: s.zstdDefaultCardBytes,
+      cardBytes: s.cardBytes,
       qrL: s.qrL,
       href: signed ? `../view/${toLinkText(signed.cardRaw, "#")}` : `../view/${s.linkHash}`,
     };
@@ -514,9 +513,10 @@ export function codecsDirectoryPage(opts: {
         <div className="pagehead">
           <h1>Packs</h1>
           <p className="lede">
-            A Pack is the reference data that lets one shared FHIR Codec squeeze a kind of clinical record into a
-            QR code: code lists, typical values, and the rules of its FHIR profiles. A card carries only the
-            record and the hash of its Pack; the reader supplies the rest.
+            A Pack helps the FHIR Codec predict common codes, values and structures.
+            Preload Base and the shared Packs for your use cases. A card using a specialty Pack
+            carries its 32-byte hash. The <a href="../profiles/">card profiles</a> define
+            clinical requirements separately.
           </p>
         </div>
         {"\n"}
@@ -525,8 +525,10 @@ export function codecsDirectoryPage(opts: {
         <section id="hash-addressed">
           <h2>The Packs ({packs.length})</h2>
           <p className="prose">
-            Each Pack below lists its sample cards. Open one to see the record decoded on your device; the name
-            above it leads to the Pack&apos;s page, with its pieces, FHIR profiles and size measurements.
+            Each Pack below lists its sample cards. Open one to decode it on your device.
+            The Pack name leads to source files, reference profiles and size measurements.
+            Selecting the optional <a href="inspector/#ips-eu">ips-eu</a> Pack also installs
+            ips-full. Readers with ips-full alone need that extra Pack for cards encoded with ips-eu.
           </p>
           {CLINICAL_CODEC_GROUPS.map((group) => {
             const items = group.codecs.map((n) => byName.get(n)).filter((p): p is PackListing => p !== undefined);
@@ -558,8 +560,8 @@ export function codecsDirectoryPage(opts: {
         <section id="authoring">
           <h2>Making a Pack</h2>
           <p className="prose">
-            A new Pack needs no new code: closed FHIR profiles for the record, then a small set of pieces built
-            from them and from sample records, published under their SHA-256. Start with{" "}
+            A new card type can use Base. Where measurements show a benefit, publish shared predictions
+            and vocabulary as a Pack. Start with{" "}
             <a href="../build/codec/">Author a Pack</a> and the <a href="../spec/fhir-codec/extending/">Pack spec</a>.
             To see every piece of every Pack by hash and check it in your browser, use the{" "}
             <a href="inspector/">{PAGE_NAMES.inspector}</a>.
@@ -572,60 +574,12 @@ export function codecsDirectoryPage(opts: {
 
 
 function OptionalMachineLinks({ name }: { name: string }) {
-  const hasBudget = existsSync(join(REPO_ROOT, "codecs", name, "budget.ts"));
-  const hasFromBundle = existsSync(join(REPO_ROOT, "codecs", name, "from-bundle.ts"));
-  const hasProfiles = hasFshProfiles(name);
   return (
     <>
-      {hasBudget && (
-        <>
-          {" "}
-          ·{" "}
-          <a href="budget.ts.txt">
-            <code>budget.ts</code>
-          </a>
-        </>
-      )}
-      {hasFromBundle && (
-        <>
-          {" "}
-          ·{" "}
-          <a href="from-bundle.ts.txt">
-            <code>from-bundle.ts</code>
-          </a>
-        </>
-      )}
-      {hasProfiles && (
-        <>
-          {" "}
-          ·{" "}
-          <a href="profiles/">
-            <code>profiles/</code>
-          </a>{" "}
-          ·{" "}
-          <a href="profiles/profiles.json">
-            <code>profiles.json</code>
-          </a>
-        </>
-      )}
+      {" · "}<a href={`../../cards/${name}.json`}>Card shape</a>
+      {" · "}<a href={`../../StructureDefinition/card-${name}-open.json`}>Open profile</a>
+      {" · "}<a href={`../../StructureDefinition/card-${name}-strict.json`}>Strict profile</a>
     </>
-  );
-}
-
-function FromBundleFactRow({ name }: { name: string }) {
-  if (!existsSync(join(REPO_ROOT, "codecs", name, "from-bundle.ts"))) return null;
-  return (
-    <div>
-      <dt>FHIR Bundle projection</dt>
-      <dd>
-        <a href="from-bundle.ts.txt">
-          <code>from-bundle.ts</code>
-        </a>{" "}
-        — optional IG-aware adapter that maps any FHIR Bundle onto this Pack&apos;s closed profiles and returns the
-        projected card contents, with every left-out entry listed (<code>clinicalUnmapped[]</code>,{" "}
-        <code>structuralIgnored[]</code>; paste a FHIR Bundle in <a href="../../compose/">Compose</a> to try)
-      </dd>
-    </div>
   );
 }
 
@@ -633,104 +587,36 @@ function ClosedProfilesFactRow({ name }: { name: string }) {
   if (!hasFshProfiles(name)) return null;
   return (
     <div>
-      <dt>Closed FHIR profiles</dt>
+      <dt>Reference examples</dt>
       <dd>
         <a href="profiles/">Browse compiled StructureDefinitions, ValueSets &amp; FSH sources</a> ·{" "}
         <a href="profiles/profiles.json">
           <code>profiles.json</code>
         </a>{" "}
-        · <a href="../../profiles/">All closed profiles</a>
+        · <a href={`../../profiles/#${name}`}>Open and strict issuer profiles</a>
       </dd>
     </div>
   );
 }
 
-export async function loadCodecBudgetSteps(
-  name: string,
-): Promise<readonly BudgetStep<unknown>[] | null> {
-  const p = join(REPO_ROOT, "codecs", name, "budget.ts");
-  if (!existsSync(p)) return null;
-  const mod = (await import(pathToFileURL(p).href)) as {
-    BUDGET_STEPS?: readonly BudgetStep<unknown>[];
-  };
-  return Array.isArray(mod.BUDGET_STEPS) && mod.BUDGET_STEPS.length > 0 ? mod.BUDGET_STEPS : null;
-}
-
-function lossKindPillLabel(step: BudgetStep<unknown>): string {
-  if (step.lossKind === "lossless-semantic") return "Lossless";
-  if (step.lossKind === "omission-only") {
-    if (step.id.includes("note")) return "Drop notes";
-    return /text|narrative/.test(step.id) ? "Drop text" : "Filter / trim";
-  }
-  if (step.lossKind === "coarsening") return "Reduce detail";
-  return "Link offload";
-}
-
-function CodecBudgetDetails({
-  name,
-  steps,
-}: {
-  name: string;
-  steps: readonly BudgetStep<unknown>[] | null;
-}) {
-  if (!steps?.length) return null;
-  const seenKinds = new Set<string>();
-  for (const s of steps) seenKinds.add(lossKindPillLabel(s));
-  const distinctLossKinds = [...seenKinds].join(", ");
+function RecipeDetails({ name }: { name: string }) {
+  const options = recipes[name];
+  if (!options?.length) return null;
   return (
     <details className="codec-budget-details">
-      <summary>
-        QR size trimming (<code>fitToBudget</code>) — {steps.length} ordered{" "}
-        {steps.length === 1 ? "step" : "steps"} ({distinctLossKinds})
-      </summary>
+      <summary>Optional thinning in Compose</summary>
       <div className="codec-budget-body">
-        <p className="note">
-          <a href={`../../compose/?codec=${name}`}>Try interactively in Card Composer →</a> ·
-          Source:{" "}
-          <a href="budget.ts.txt">
-            <code>budget.ts</code>
-          </a>
+        <p>
+          The issuer chooses one option before encoding. These demo recipes require strict input
+          and can remove or change clinical data. Review the receipt and resulting Bundle.
         </p>
-        <div
-          className="tablewrap"
-          tabIndex={0}
-          role="region"
-          aria-label={`${name} QR size trimming steps`}
-        >
-          <table className="codec-budget-table">
-            <thead>
-              <tr>
-                <th>Step</th>
-                <th>Effect</th>
-                <th>What it does</th>
-              </tr>
-            </thead>
-            <tbody>
-              {steps.map((step) => (
-                <tr key={step.id}>
-                  <th scope="row">
-                    {step.label}
-                    <span className="note" style={{ display: "block", fontWeight: 400 }}>
-                      <code>{step.id}</code>
-                    </span>
-                  </th>
-                  <td>
-                    <span className="budget-pills">
-                      <span className="tag">{lossKindPillLabel(step)}</span>
-                      {step.setsSubsetted && (
-                        <>
-                          {" "}
-                          <span className="tag budget-subsetted">SUBSETTED</span>
-                        </>
-                      )}
-                    </span>
-                  </td>
-                  <td>{step.description}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul>
+          {options.map((steps) => {
+            const ids = steps.map((step) => step.id).join(" → ");
+            return <li key={ids}><code>{ids}</code></li>;
+          })}
+        </ul>
+        <a href={`../../compose/?codec=${name}`}>Open in Compose →</a>
       </div>
     </details>
   );
@@ -744,7 +630,6 @@ export async function extensionCodecHubPage(opts: {
 }): Promise<string> {
   const { ext, readmeHtml, signedSamples } = opts;
   const manifest = loadCodecManifest(ext.name);
-  const budgetSteps = await loadCodecBudgetSteps(ext.name);
   const featured = ext.samples.find((s) => s.name === ext.featuredSample) ?? ext.samples[0]!;
   const signedFor = (sampleName: string) => signedSamples?.[`${ext.name}/${sampleName}`];
   const featuredCardRaw = signedFor(featured.name)?.cardRaw ?? featured.cardRaw;
@@ -881,10 +766,9 @@ export async function extensionCodecHubPage(opts: {
                 · <a href={`${REPO}/tree/main/codecs/${ext.name}`}>Source on GitHub</a>
               </dd>
             </div>
-            <FromBundleFactRow name={ext.name} />
             <ClosedProfilesFactRow name={ext.name} />
           </dl>
-          <CodecBudgetDetails name={ext.name} steps={budgetSteps} />
+          <RecipeDetails name={ext.name} />
         </div>
 
         <AboutPackSection name={ext.name} readmeHtml={readmeHtml} />
@@ -1341,7 +1225,6 @@ export async function cycleLogHubPage(opts: {
 }): Promise<string> {
   const { codec, readmeHtml, docs, rows, profileCount, valueSetCount, codeSystem } = opts;
   const manifest = loadCodecManifest("cycle-log");
-  const budgetSteps = await loadCodecBudgetSteps("cycle-log");
   const minCard = Math.min(...rows.map((r) => r.cardBytes));
   const maxCard = Math.max(...rows.map((r) => r.cardBytes));
   const maxRatio = Math.max(...rows.map((r) => Math.round(r.bundleBytes / r.cardBytes)));
@@ -1529,9 +1412,8 @@ export async function cycleLogHubPage(opts: {
                 <OptionalMachineLinks name="cycle-log" />
               </dd>
             </div>
-            <FromBundleFactRow name="cycle-log" />
           </dl>
-          <CodecBudgetDetails name="cycle-log" steps={budgetSteps} />
+          <RecipeDetails name="cycle-log" />
         </div>
 
         <AboutPackSection name="cycle-log" readmeHtml={readmeHtml} />

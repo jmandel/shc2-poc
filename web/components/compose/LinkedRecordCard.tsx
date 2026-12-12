@@ -24,15 +24,11 @@ export function LinkedRecordCard() {
 
   const qrLabel =
     out?.qrL !== null && out?.qrL !== undefined ? `Version ${out.qrL}-L QR` : ">Version 40 link";
-  const offlineTitle = out
-    ? linkMode === "link-only"
-      ? `No inline health data + ${countFmt.format(out.shlinkBytes)} B link`
-      : `${out.offlineSummary} + ${countFmt.format(out.shlinkBytes)} B link`
-    : "";
+  const offlineTitle = out?.offlineSummary ?? "";
   const offlineMeta = out
     ? linkMode === "link-only"
       ? `${countFmt.format(out.cardBytes.length)} B total · ${qrLabel}`
-      : `${countFmt.format(out.payloadBytes)} B inline payload + ${countFmt.format(out.shlinkBytes)} B link · ${countFmt.format(out.cardBytes.length)} B total (${qrLabel})${
+      : `${countFmt.format(out.payloadBytes)} B combined payload · ${countFmt.format(out.cardBytes.length)} B total (${qrLabel})${
           out.origFhirBytes > 0
             ? ` · expands offline to ${fmtBytes(out.origFhirBytes)} FHIR (${countFmt.format(out.entries)} ${out.entries === 1 ? "entry" : "entries"})`
             : ""
@@ -40,12 +36,7 @@ export function LinkedRecordCard() {
     : "";
   const lr = out?.linkedRecord;
 
-  const shlTagText =
-    linkMode === "off"
-      ? "Optional · +0 B"
-      : state.bindLocalShl
-        ? `AES-256 · Bound${out && out.shlinkBytes > 0 ? ` · +${countFmt.format(out.shlinkBytes)} B` : ""}`
-        : `Static demo${out && out.shlinkBytes > 0 ? ` · +${countFmt.format(out.shlinkBytes)} B` : ""}`;
+  const shlTagText = linkMode === "off" ? "Optional" : state.bindLocalShl ? "AES-256 · Bound" : "Static demo";
 
   return (
     <div className="step3-shl" aria-labelledby="step2-h">
@@ -156,7 +147,7 @@ export function LinkedRecordCard() {
                   <span className="toggle-telemetry is-muted">
                     {lr && out ? (
                       <span id="shl-wire-note">
-                        +{countFmt.format(out.shlinkBytes)} B wire overhead · AES-256-GCM
+                        Link included in compressed payload · AES-256-GCM
                         {lr.mode === "bound-local" && lr.remoteCardBytes !== null
                           ? ` · ${countFmt.format(lr.remoteCardBytes)} B signed ${lr.remoteCodecName}`
                           : ""}

@@ -15,6 +15,8 @@
 use crate::{Error, Result};
 use serde_json::{Map, Number, Value};
 
+pub(crate) const MAX_JSON_DEPTH: usize = 128;
+
 const NUM_MARK: &str = "\u{1F}#";
 
 /// Parses JSON text into a `Value`, keeping every number's source spelling (see module docs).
@@ -40,7 +42,12 @@ pub fn to_json_exact(v: &Value) -> String {
 fn write(v: &Value, out: &mut String) {
     match v {
         Value::String(s) => {
-            if let Some(num) = s.strip_prefix(NUM_MARK) {
+            // Decoded strings can originate outside parse_json_exact. Only a
+            // complete JSON number may bypass string quoting.
+            if let Some(num) = s.strip_prefix(NUM_MARK).filter(|n| {
+                let mut parser = Parser { b: n.as_bytes(), s: n, i: 0 };
+                parser.number().is_ok() && parser.i == n.len()
+            }) {
                 out.push_str(num);
             } else {
                 let real = if s.starts_with("\u{1F}\u{1F}") { &s[1..] } else { s.as_str() };
@@ -87,7 +94,7 @@ impl Parser<'_> {
     }
 
     fn value(&mut self, depth: usize) -> Result<Value> {
-        if depth > 128 {
+        if depth > MAX_JSON_DEPTH {
             return Err(self.err("nesting too deep"));
         }
         match self.b.get(self.i) {
@@ -196,6 +203,16 @@ impl Parser<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn number_marker_cannot_emit_other_json() {
+        for suffix in ["", "null", "1,2", "01", "1e", " 1", "2 ", "{}", "1.2.3"] {
+            let value = Value::String(format!("{NUM_MARK}{suffix}"));
+            assert_eq!(serde_json::from_str::<Value>(&to_json_exact(&value)).unwrap(), value);
+        }
+        let value = Value::String(format!("{NUM_MARK}-1.0E+2"));
+        assert_eq!(to_json_exact(&value), "-1.0E+2");
+    }
 
     #[test]
     fn exact_text_round_trip() {

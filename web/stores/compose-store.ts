@@ -6,40 +6,29 @@
  */
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
-import { SCHEME } from "../../src/transport.ts";
+import { bundleJson } from "../core/bundle-json.ts";
+import type { Mode } from "../../src/card-shape.ts";
 import {
   clearDemoStorage,
   countDemoStorage,
   type ComposeHandoffPayload,
 } from "../site/shared/demo-store.ts";
-import { getBudgetStepsForCodec, type BudgetTarget } from "../core/compose/budget.ts";
+import { createSelectionClient } from "../core/compose/selection-client.ts";
+import { composeCard, ComposePipelineError } from "../core/compose/pipeline.ts";
 import {
-  applyBudgetFit,
-  composeCard,
-  ComposePipelineError,
-  FROM_BUNDLE_PROCESSORS,
-} from "../core/compose/pipeline.ts";
-import { DOMAIN_PRESETS } from "../core/compose/presets.ts";
-import {
-  activeCodecName,
+  setUse,
+  effectiveLinkMode,
   applyEmbeddedShlinkToState,
   applyHandoffToState,
   applyPresetSelection,
-  applyProjectionResult,
-  clearBudgetFields,
   computeJsonDirty,
   createInitialState,
-  effectiveLinkMode,
   findDomainPreset,
   findShlTarget,
-  isBudgetActive,
-  maybeSyncDefaultTargetForPreset,
   resetCurrentPreset,
-  revertProjectionToFhir,
   type CardAuthType,
   type ComposerState,
   type LinkMode,
-  type PrepareMode,
 } from "../core/compose/state.ts";
 
 export interface ComposeRuntimeEnv {
@@ -71,31 +60,22 @@ export interface ComposeStoreState extends ComposerState {
   }) => Promise<void>;
   selectPreset: (presetId: string) => void;
   setMerkleManifestDomain: (domain: string) => void;
-  setPrepareMode: (mode: PrepareMode) => void;
-  setPreserveIds: (preserveIds: boolean) => void;
-  setStripEmptyMeta: (strip: boolean) => void;
-  setStripGeneratedNarratives: (strip: boolean) => void;
+  setCardUse: (use: string) => void;
+  setMode: (mode: Mode) => void;
+  setRecipe: (recipe: number | null) => void;
   setJsonText: (jsonText: string, immediate?: boolean) => void;
   setJsonOpen: (open: boolean) => void;
   resetPreset: () => void;
-  projectToDomain: (codecName: string) => void;
-  revertProjection: () => void;
-  setBudgetTarget: (target: BudgetTarget) => void;
-  toggleBudgetStep: (stepId: string, checked: boolean) => void;
-  resetBudget: () => void;
-  setBudgetStepsOpen: (open: boolean) => void;
   setLinkMode: (mode: LinkMode) => void;
   setShlTargetId: (targetId: string) => void;
   setShlLabel: (label: string, immediate?: boolean) => void;
   setBindLocalShl: (bind: boolean) => void;
-  attachShlinkForBudget: () => void;
   setAuthType: (authType: CardAuthType) => void;
   setHashListRevoked: (revoked: boolean) => void;
   rotateHashListSalt: () => void;
   dismissHandoff: () => void;
   clearLocalDemoStorage: () => void;
   setCopyFeedback: (msg: string) => void;
-  applyBudgetAndRecompute: () => Promise<void>;
   recompute: () => Promise<void>;
 }
 
@@ -117,21 +97,12 @@ function cloneComposerFields(s: ComposerState): ComposerState {
   return {
     presetId: s.presetId,
     merkleManifestDomain: s.merkleManifestDomain,
-    prepareMode: s.prepareMode,
-    preserveIds: s.preserveIds,
-    stripEmptyMeta: s.stripEmptyMeta,
-    stripGeneratedNarratives: s.stripGeneratedNarratives,
-    originalJsonText: s.originalJsonText,
+    cardUse: s.cardUse,
+    mode: s.mode,
+    recipe: s.recipe,
     jsonText: s.jsonText,
     jsonDirty: s.jsonDirty,
     jsonError: s.jsonError,
-    budgetTarget: s.budgetTarget,
-    budgetMode: s.budgetMode,
-    budgetManualStepIds: [...s.budgetManualStepIds],
-    budgetResult: s.budgetResult,
-    budgetBusy: s.budgetBusy,
-    budgetError: s.budgetError,
-    budgetStepsOpen: s.budgetStepsOpen,
     linkMode: s.linkMode,
     shlTargetId: s.shlTargetId,
     shlTargetCustomized: s.shlTargetCustomized,
@@ -148,8 +119,6 @@ function cloneComposerFields(s: ComposerState): ComposerState {
     handoffBanner: s.handoffBanner,
     loadedExternalSample: s.loadedExternalSample,
     pendingExternalSample: s.pendingExternalSample,
-    projectionResult: s.projectionResult,
-    projectedFromFhirJson: s.projectedFromFhirJson,
     openJsonOnMount: s.openJsonOnMount,
     output: s.output,
   };
@@ -157,7 +126,7 @@ function cloneComposerFields(s: ComposerState): ComposerState {
 
 export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
   const env: ComposeRuntimeEnv = { ...defaultEnv, ...envOverrides };
-  let budgetSeq = 0;
+  const selection = createSelectionClient();
   let recomputeSeq = 0;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -177,18 +146,13 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
 
   return createStore<ComposeStoreState>((set, get) => {
     const triggerRecompute = (delayMs = 0) => {
-      if (isBudgetActive(get())) {
-        scheduleRecompute(() => get().applyBudgetAndRecompute(), delayMs);
-      } else {
-        scheduleRecompute(() => get().recompute(), delayMs);
-      }
+      scheduleRecompute(() => get().recompute(), delayMs);
     };
 
     const hydratePendingExternalSample = async () => {
       const cur = get();
       const req = cur.pendingExternalSample;
       if (!req) return;
-      set({ pendingExternalSample: null });
       const dom = findDomainPreset(cur.presetId);
       if (!dom || dom.codecName !== req.codec) return;
 
@@ -201,25 +165,25 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
           ).href,
         );
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const parsed = await res.json();
-        if (findDomainPreset(get().presetId)?.codecName !== req.codec) return;
+        const text = await res.text();
+        const parsed = JSON.parse(text);
+        if (get().pendingExternalSample !== req) return;
         const next = cloneComposerFields(get());
-        const pretty = JSON.stringify(parsed, null, 2);
-        next.originalJsonText = pretty;
-        next.jsonText = pretty;
+        next.jsonText = bundleJson(text, true);
         next.jsonDirty = true;
         next.loadedExternalSample = req;
+        next.pendingExternalSample = null;
         if (parsed?.shlink?.url) {
           applyEmbeddedShlinkToState(next, parsed.shlink);
         }
         next.handoffBanner = `Loaded from Viewer: ${req.title || req.sample} (${req.codec}) — ready to edit, trim to fit a QR code, link a record, or sign.`;
-        budgetSeq++;
-        clearBudgetFields(next, false);
+        next.recipe = null;
         set(next);
         if (env.autoRecompute) await get().recompute();
       } catch {
-        if (findDomainPreset(get().presetId)?.codecName !== req.codec) return;
+        if (get().pendingExternalSample !== req) return;
         set({
+          pendingExternalSample: null,
           handoffBanner: `Opened ${dom.codecName} (${dom.sampleName}) from Viewer — edit the JSON, attach a linked record, or sign locally.`,
         });
       }
@@ -243,7 +207,6 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
       },
 
       selectPreset: (presetId) => {
-        budgetSeq++;
         const next = cloneComposerFields(get());
         const { openJson } = applyPresetSelection(next, presetId);
         set({ ...next, jsonOpen: openJson });
@@ -255,57 +218,37 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
         triggerRecompute(0);
       },
 
-      setPrepareMode: (prepareMode) => {
-        set({
-          prepareMode,
-          preserveIds: prepareMode === "verbatim",
-          stripEmptyMeta: prepareMode === "prepared",
-          stripGeneratedNarratives: prepareMode === "prepared",
-        });
-        triggerRecompute(0);
+      setCardUse: (use) => {
+        const next = cloneComposerFields(get());
+        setUse(next, use);
+        set(next);
+        triggerRecompute();
       },
-
-      setPreserveIds: (preserveIds) => {
-        set((s) => ({
-          preserveIds,
-          prepareMode:
-            preserveIds && !s.stripEmptyMeta && !s.stripGeneratedNarratives
-              ? "verbatim"
-              : !preserveIds
-                ? "prepared"
-                : s.prepareMode,
-        }));
-        triggerRecompute(0);
+      setMode: (mode) => {
+        set({ mode });
+        triggerRecompute();
       },
-
-      setStripEmptyMeta: (stripEmptyMeta) => {
-        set((s) => ({
-          stripEmptyMeta,
-          prepareMode:
-            !stripEmptyMeta && s.preserveIds && !s.stripGeneratedNarratives
-              ? "verbatim"
-              : "prepared",
-        }));
-        triggerRecompute(0);
-      },
-
-      setStripGeneratedNarratives: (stripGeneratedNarratives) => {
-        set((s) => ({
-          stripGeneratedNarratives,
-          prepareMode:
-            !stripGeneratedNarratives && s.preserveIds && !s.stripEmptyMeta
-              ? "verbatim"
-              : "prepared",
-        }));
-        triggerRecompute(0);
+      setRecipe: (recipe) => {
+        set({ recipe });
+        triggerRecompute();
       },
 
       setJsonText: (jsonText, immediate = false) => {
-        budgetSeq++;
         const next = cloneComposerFields(get());
         next.jsonText = jsonText;
-        next.originalJsonText = jsonText;
-        clearBudgetFields(next, false);
+        // A sample arriving from Viewer must never overwrite an issuer edit.
+        if (next.pendingExternalSample) {
+          next.pendingExternalSample = null;
+          next.handoffBanner = null;
+        }
+        // A pending encode must never republish an old QR during the edit debounce.
+        recomputeSeq++;
+        selection.clear();
+        next.output = null;
+        next.jsonError = null;
+        next.codecBusy = null;
+        next.signingBusy = false;
+        next.recipe = null;
         next.jsonDirty = computeJsonDirty(next.presetId, next.jsonText);
         set(next);
         scheduleRecompute(() => get().recompute(), immediate ? 0 : 180);
@@ -314,102 +257,15 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
       setJsonOpen: (open) => set({ jsonOpen: open }),
 
       resetPreset: () => {
-        budgetSeq++;
         const next = cloneComposerFields(get());
         if (!resetCurrentPreset(next)) return;
         set(next);
         scheduleRecompute(() => get().recompute(), 0);
       },
 
-      projectToDomain: (codecName) => {
-        const proc = FROM_BUNDLE_PROCESSORS.find((p) => p.codecName === codecName);
-        const domPreset = DOMAIN_PRESETS.find((d) => d.codecName === codecName);
-        if (!proc || !domPreset) return;
-        try {
-          const cur = get();
-          const sourceFhir = cur.originalJsonText || cur.jsonText;
-          const result = proc.fromBundle(JSON.parse(sourceFhir));
-          budgetSeq++;
-          const next = cloneComposerFields(cur);
-          applyProjectionResult(next, domPreset, result, sourceFhir);
-          set({ ...next, jsonOpen: false });
-          scheduleRecompute(() => get().recompute(), 0);
-        } catch (err) {
-          set({ jsonError: `Could not convert FHIR Bundle: ${(err as Error).message}` });
-        }
-      },
-
-      revertProjection: () => {
-        budgetSeq++;
-        const next = cloneComposerFields(get());
-        if (!revertProjectionToFhir(next)) return;
-        set({ ...next, jsonOpen: true });
-        scheduleRecompute(() => get().recompute(), 0);
-      },
-
-      setBudgetTarget: (target) => {
-        if (target === "off") {
-          get().resetBudget();
-          return;
-        }
-        set({
-          budgetTarget: target,
-          budgetMode: "auto",
-          budgetManualStepIds: [],
-        });
-        scheduleRecompute(() => get().applyBudgetAndRecompute(), 0);
-      },
-
-      toggleBudgetStep: (stepId, checked) => {
-        const cur = get();
-        const selected = new Set<string>(
-          cur.budgetMode === "manual"
-            ? cur.budgetManualStepIds
-            : (cur.budgetResult?.active.appliedStepIds ?? []),
-        );
-        if (checked) selected.add(stepId);
-        else selected.delete(stepId);
-
-        if (selected.size === 0 && cur.budgetTarget === "off") {
-          budgetSeq++;
-          const next = cloneComposerFields(cur);
-          clearBudgetFields(next, true);
-          next.budgetStepsOpen = true;
-          set(next);
-          scheduleRecompute(() => get().recompute(), 0);
-        } else {
-          set({
-            budgetStepsOpen: true,
-            budgetMode: "manual",
-            budgetManualStepIds: [...selected],
-          });
-          scheduleRecompute(() => get().applyBudgetAndRecompute(), 40);
-        }
-      },
-
-      resetBudget: () => {
-        budgetSeq++;
-        const next = cloneComposerFields(get());
-        clearBudgetFields(next, true);
-        set(next);
-        scheduleRecompute(() => get().recompute(), 0);
-      },
-
-      setBudgetStepsOpen: (open) => set({ budgetStepsOpen: open }),
-
       setLinkMode: (mode) => {
-        if (get().linkMode === mode) return;
-        if (mode === "link-only") {
-          budgetSeq++;
-          const next = cloneComposerFields(get());
-          next.linkMode = mode;
-          clearBudgetFields(next, true);
-          set(next);
-          scheduleRecompute(() => get().recompute(), 0);
-        } else {
-          set({ linkMode: mode });
-          triggerRecompute(0);
-        }
+        set({ linkMode: mode });
+        triggerRecompute();
       },
 
       setShlTargetId: (targetId) => {
@@ -436,17 +292,6 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
 
       setBindLocalShl: (bind) => {
         set({ bindLocalShl: bind });
-        triggerRecompute(0);
-      },
-
-      attachShlinkForBudget: () => {
-        const next = cloneComposerFields(get());
-        const dom = findDomainPreset(next.presetId);
-        next.linkMode = "summary-with-link";
-        if (dom?.defaultShlTargetId) {
-          maybeSyncDefaultTargetForPreset(next, dom, true);
-        }
-        set(next);
         triggerRecompute(0);
       },
 
@@ -500,89 +345,21 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
         }
       },
 
-      applyBudgetAndRecompute: async () => {
-        const bSeq = ++budgetSeq;
-        const cur = get();
-        const steps = getBudgetStepsForCodec(activeCodecName(cur));
-        const linkMode = effectiveLinkMode(cur);
-
-        if (
-          !steps ||
-          linkMode === "link-only" ||
-          (cur.budgetMode === "auto" && cur.budgetTarget === "off")
-        ) {
-          set({
-            budgetResult: null,
-            budgetBusy: false,
-            budgetError: null,
-            jsonText: cur.originalJsonText,
-            jsonDirty: computeJsonDirty(cur.presetId, cur.originalJsonText),
-          });
-          await get().recompute();
-          return;
-        }
-
-        set({ budgetError: null, budgetBusy: true });
-
-        try {
-          const analysis = await applyBudgetFit({
-            state: get(),
-            qrPrefix: env.siteRootUrl() + "#" + SCHEME,
-            baseHref: env.baseHref(),
-            isStale: () => bSeq !== budgetSeq,
-            onCodecBusy: (msg) => set({ codecBusy: msg }),
-          });
-          if (!analysis || bSeq !== budgetSeq) return;
-
-          if (analysis.appliedSteps.length > 0) {
-            set((s) => {
-              const compact = JSON.stringify(analysis.active.model);
-              const nextJson =
-                !s.jsonOpen && compact.length > 40_000
-                  ? compact
-                  : JSON.stringify(analysis.active.model, null, 2);
-              return {
-                budgetResult: analysis,
-                budgetBusy: false,
-                jsonText: nextJson,
-                jsonDirty: true,
-                budgetStepsOpen: s.budgetMode === "auto" ? true : s.budgetStepsOpen,
-              };
-            });
-          } else {
-            set((s) => ({
-              budgetResult: analysis,
-              budgetBusy: false,
-              jsonText: s.originalJsonText,
-              jsonDirty: computeJsonDirty(s.presetId, s.originalJsonText),
-            }));
-          }
-        } catch (e) {
-          if (bSeq !== budgetSeq) return;
-          set({
-            budgetBusy: false,
-            codecBusy: null,
-            budgetError: (e as Error).message,
-          });
-          return;
-        }
-
-        await get().recompute();
-      },
-
       recompute: async () => {
         const seq = ++recomputeSeq;
-        set({ jsonError: null, signingError: null, clearMessage: null });
+        if (effectiveLinkMode(get()) === "link-only") selection.clear();
+        set({ output: null, jsonError: null, signingError: null, clearMessage: null });
 
         try {
           const output = await composeCard({
+            check: selection.check,
             state: get(),
             siteRootUrl: env.siteRootUrl(),
             viewRootUrl: env.viewRootUrl(),
             baseHref: env.baseHref(),
             isStale: () => seq !== recomputeSeq,
-            onCodecBusy: (msg) => set({ codecBusy: msg }),
-            onSigningStart: () => set({ signingBusy: true }),
+            onCodecBusy: (msg) => { if (seq === recomputeSeq) set({ codecBusy: msg }); },
+            onSigningStart: () => { if (seq === recomputeSeq) set({ signingBusy: true }); },
           });
           if (!output || seq !== recomputeSeq) return;
           set({

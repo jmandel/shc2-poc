@@ -207,8 +207,8 @@ impl BitModel {
     #[inline] pub fn update(&mut self, bit: bool) {
         if !bit { self.c0 = self.c0.saturating_add(2); } else { self.c1 = self.c1.saturating_add(2); }
         if self.c0 as u32 + self.c1 as u32 >= 4096 {
-            self.c0 = ((self.c0 + 1) >> 1).max(1);
-            self.c1 = ((self.c1 + 1) >> 1).max(1);
+            self.c0 = self.c0.div_ceil(2).max(1);
+            self.c1 = self.c1.div_ceil(2).max(1);
         }
     }
     #[cfg(feature = "encode")]
@@ -240,11 +240,18 @@ impl HierKt {
 pub struct AdaptiveModel { freqs: Vec<u16>, total: u32, step: u16 }
 
 impl AdaptiveModel {
+    #[cfg(feature = "encode")]
+    pub(crate) fn bits(&self, sym: usize) -> f64 {
+        (self.total as f64 / self.freqs[sym] as f64).log2()
+    }
+
     pub fn uniform(size: usize, step: u16) -> Self {
         let n = size.max(1);
         Self { freqs: vec![1; n], total: n as u32, step }
     }
     pub fn from_weights(weights: &[u16], step: u16) -> Self {
+        // A positive count per symbol cannot be rescaled below the alphabet size.
+        if weights.len() > 32768 { return Self::uniform(weights.len(), 0); }
         let freqs: Vec<u16> = if weights.is_empty() { vec![1] } else { weights.iter().map(|&w| w.max(1)).collect() };
         let total: u32 = freqs.iter().map(|&f| f as u32).sum();
         let mut m = Self { freqs, total, step };
@@ -253,7 +260,7 @@ impl AdaptiveModel {
     }
     fn rescale(&mut self) {
         self.total = 0;
-        for f in &mut self.freqs { *f = ((*f + 1) >> 1).max(1); self.total += *f as u32; }
+        for f in &mut self.freqs { *f = (*f).div_ceil(2).max(1); self.total += *f as u32; }
     }
     fn bump(&mut self, sym: usize) {
         if self.step > 0 {
@@ -265,12 +272,14 @@ impl AdaptiveModel {
     #[cfg(feature = "encode")]
     pub fn enc(&mut self, enc: &mut RangeEncoder, sym: usize) {
         if self.freqs.len() <= 1 { return; }
+        if self.freqs.len() > 32768 { return enc.enc_uniform(sym as u32, self.freqs.len() as u32); }
         let cum: u32 = self.freqs[..sym].iter().map(|&f| f as u32).sum();
         enc.enc_freq(cum, self.freqs[sym] as u32, self.total);
         self.bump(sym);
     }
     pub fn dec(&mut self, dec: &mut RangeDecoder<'_>) -> usize {
         if self.freqs.len() <= 1 { return 0; }
+        if self.freqs.len() > 32768 { return dec.dec_uniform(self.freqs.len() as u32) as usize; }
         let (target, step) = dec.dec_freq_target(self.total);
         let (mut cum, mut sym) = (0u32, self.freqs.len() - 1);
         for (i, &f) in self.freqs.iter().enumerate() {
@@ -344,6 +353,19 @@ pub fn ctx_hash(s: &str) -> u64 {
 #[cfg(all(test, feature = "encode"))]
 mod tests {
     use super::*;
+    #[test]
+    fn large_weights_and_alphabets_round_trip() {
+        for weights in [vec![u16::MAX, 1, 700], vec![1; 65537]] {
+            let mut model = AdaptiveModel::from_weights(&weights, 8);
+            let mut decoder_model = model.clone();
+            let mut enc = RangeEncoder::new();
+            for i in [0, weights.len() - 1, 1] { model.enc(&mut enc, i); }
+            let bytes = enc.finish();
+            let mut dec = RangeDecoder::new(&bytes).unwrap();
+            for i in [0, weights.len() - 1, 1] { assert_eq!(decoder_model.dec(&mut dec), i); }
+        }
+    }
+
     #[test]
     fn roundtrip_all_models() {
         let mut enc = RangeEncoder::new();

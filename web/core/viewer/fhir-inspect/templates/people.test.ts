@@ -51,55 +51,11 @@ describe("people templates", () => {
     return detailFor(x.model, x.key)!;
   };
 
-  test("Patient: age, US Core race/birthsex, MRN identifier table", () => {
-    const d = find("demo-mcode-jenny-m-bundle", "Patient/cancer-patient-jenny-m");
-    expect(d.summary.title).toBe("Jenny M");
-    expect(d.summary.headline).toBe("Medical Record Number: MRN1234");
-    expect(factText(d.facts, "Birth date")).toMatch(/^Jan 1, 1965 \(age \d+\)$/);
-    expect(factText(d.facts, "Race")).toBe("White");
-    expect(factText(d.facts, "Birth sex")).toBe("F");
-    const ids = section(d, "Identifiers")!.table!;
-    expect(ids.columns.slice(0, 2)).toEqual(["Type", "Value"]);
-    expect(ids.rows[0]!.map(factValueText)).toContain("MRN1234");
-  });
-
-  test("Patient: pedigree extensions become a Pedigree section; partial DOB gives ~age", () => {
-    const d = find("genetic-pedigree/examples/brca1-hboc-3gen", "Patient/0");
-    expect(d.summary.headline).toBe("Proband · P0");
-    expect(d.summary.subtitle).toMatch(/~\d+y · DOB 1989$/);
-    const ped = section(d, "Pedigree")!;
-    expect(factText(ped.facts!, "Pedigree label")).toBe("Proband");
-    expect(factText(ped.facts!, "Mother index")).toBe("1");
-    expect(d.extensions).toEqual([]);
-  });
-
-  test("Practitioner: NPI fact + qualification table", () => {
-    const d = find("adi-polst/examples/dnr-comfort-polst", "Practitioner/17");
-    expect(d.summary.headline).toBe("NPI 1487923451");
-    expect(factText(d.facts, "NPI")).toBe("1487923451");
-    const q = section(d, "Qualifications")!.table!;
-    expect(q.rows.map((r) => factValueText(r[0]!))).toEqual(["MD/DO"]);
-  });
-
-  test("RelatedPerson: patient pill resolves; telecom values are tel: links", () => {
-    const d = find("adi-polst/examples/dnr-comfort-polst", "RelatedPerson/2");
-    const patient = d.facts.find((f) => f.label === "Patient")!;
-    expect(patient.value.kind === "ref" && patient.value.ref.targetKey).toBeTruthy();
-    const tel = section(d, "Contact points")!.table!;
-    const valueCol = tel.columns.indexOf("Value");
-    expect(tel.rows[0]![valueCol]).toEqual({ kind: "link", text: "+1-617-555-0142", href: "tel:+1-617-555-0142" });
-  });
-
-  test("Organization: contact table by purpose; Group: pedigree facts + member pills", () => {
+  test("Organization: contact table by purpose", () => {
     const org = find("insurance-card/examples/c4dic-hybrid-shl", "Organization/1");
     const contacts = section(org, "Contacts")!.table!;
     expect(contacts.columns[0]).toBe("Purpose");
     expect(contacts.rows.length).toBe(6);
     expect(factValueText(contacts.rows[0]![0]!)).toBe("Patient");
-    const g = find("genetic-pedigree/examples/brca1-hboc-3gen", "Group/pedigree");
-    expect(g.summary.headline).toBe("18 members");
-    const proband = g.facts.find((f) => f.label === "Proband")!;
-    expect(proband.value.kind === "ref" && proband.value.ref.targetKey).toBeTruthy();
-    expect(section(g, "Members")!.table!.rows[0]![0]!.kind).toBe("ref");
   });
 });

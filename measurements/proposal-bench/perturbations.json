@@ -1,0 +1,568 @@
+{
+  "historical": "08f6fa6fbc8a6ef6707320770dba810551ca45c8",
+  "seed": 20261211,
+  "mutations": 83,
+  "pairedSizeSha256": "78e0f5bc8f0492cce322df56c6a43a642cceb436f0e8935b5e3015c7c9dd4694",
+  "slots": 6693,
+  "exact": 4282,
+  "inapplicable": {
+    "test": 2025,
+    "control": 386
+  },
+  "all": {
+    "n": 4282,
+    "v2": 6447680,
+    "candidate": 6230528,
+    "smaller": 1974,
+    "larger": 1920
+  },
+  "allUnsigned": {
+    "smaller": 527,
+    "larger": 302,
+    "bothOversize": 185,
+    "thresholds": {
+      "25": {
+        "v2": 2780,
+        "candidate": 2777,
+        "lost": 11,
+        "gained": 8,
+        "largerWithinV2Cohort": 239
+      },
+      "35": {
+        "v2": 4027,
+        "candidate": 4029,
+        "lost": 9,
+        "gained": 11,
+        "largerWithinV2Cohort": 296
+      },
+      "40": {
+        "v2": 4097,
+        "candidate": 4093,
+        "lost": 4,
+        "gained": 0,
+        "largerWithinV2Cohort": 302
+      }
+    }
+  },
+  "tests": {
+    "n": 3702,
+    "v2": 5890797,
+    "candidate": 5676005,
+    "smaller": 1721,
+    "larger": 1645
+  },
+  "unsigned": {
+    "smaller": 460,
+    "larger": 265,
+    "bothOversize": 185,
+    "thresholds": {
+      "25": {
+        "v2": 2373,
+        "candidate": 2371,
+        "lost": 10,
+        "gained": 8,
+        "largerWithinV2Cohort": 206
+      },
+      "35": {
+        "v2": 3451,
+        "candidate": 3453,
+        "lost": 9,
+        "gained": 11,
+        "largerWithinV2Cohort": 259
+      },
+      "40": {
+        "v2": 3517,
+        "candidate": 3513,
+        "lost": 4,
+        "gained": 0,
+        "largerWithinV2Cohort": 265
+      }
+    }
+  },
+  "plus40": {
+    "smaller": 407,
+    "larger": 253,
+    "bothOversize": 188,
+    "thresholds": {
+      "25": {
+        "v2": 2348,
+        "candidate": 2345,
+        "lost": 12,
+        "gained": 9,
+        "largerWithinV2Cohort": 205
+      },
+      "35": {
+        "v2": 3421,
+        "candidate": 3438,
+        "lost": 6,
+        "gained": 23,
+        "largerWithinV2Cohort": 248
+      },
+      "40": {
+        "v2": 3513,
+        "candidate": 3511,
+        "lost": 3,
+        "gained": 1,
+        "largerWithinV2Cohort": 253
+      }
+    }
+  },
+  "testMinusControl": {
+    "n": 511,
+    "v2": 777,
+    "candidate": 883,
+    "smaller": 90,
+    "larger": 145
+  },
+  "exceptIdsUuid": {
+    "n": 3633,
+    "v2": 5052799,
+    "candidate": 5050613,
+    "smaller": 1652,
+    "larger": 1645
+  },
+  "v2FitsPlus40": {
+    "n": 3513,
+    "v2": 3494311,
+    "candidate": 3470929,
+    "smaller": 1597,
+    "larger": 1590
+  },
+  "v2FitsPlus40LargestIncreases": [
+    {
+      "pack": "ecg-strip",
+      "sample": "wearable-6lead-limb",
+      "test": "fraction-ms",
+      "v2": 1325,
+      "candidate": 1785,
+      "qr40": [
+        27,
+        32
+      ]
+    },
+    {
+      "pack": "ecg-strip",
+      "sample": "wearable-6lead-limb",
+      "test": "tz-mixed",
+      "v2": 1317,
+      "candidate": 1776,
+      "qr40": [
+        27,
+        32
+      ]
+    },
+    {
+      "pack": "cycle-log",
+      "sample": "med-doses",
+      "test": "entries-shuffled",
+      "v2": 2697,
+      "candidate": 2923,
+      "qr40": [
+        39,
+        41
+      ]
+    },
+    {
+      "pack": "cycle-log",
+      "sample": "perimenopause",
+      "test": "entries-shuffled",
+      "v2": 2676,
+      "candidate": 2900,
+      "qr40": [
+        39,
+        41
+      ]
+    },
+    {
+      "pack": "cycle-log",
+      "sample": "copper-iud",
+      "test": "entries-shuffled",
+      "v2": 1254,
+      "candidate": 1447,
+      "qr40": [
+        26,
+        29
+      ]
+    }
+  ],
+  "selectedTests": {
+    "ids-uuid": {
+      "n": 69,
+      "v2": 837998,
+      "candidate": 625392,
+      "smaller": 69,
+      "larger": 0
+    },
+    "element-ids": {
+      "n": 69,
+      "v2": 226294,
+      "candidate": 229942,
+      "smaller": 25,
+      "larger": 39
+    },
+    "entries-shuffled": {
+      "n": 69,
+      "v2": 104734,
+      "candidate": 107878,
+      "smaller": 18,
+      "larger": 49
+    },
+    "refs-relative": {
+      "n": 69,
+      "v2": 111812,
+      "candidate": 112639,
+      "smaller": 45,
+      "larger": 21
+    },
+    "refs-urn-uuid": {
+      "n": 69,
+      "v2": 600137,
+      "candidate": 601289,
+      "smaller": 20,
+      "larger": 45
+    }
+  },
+  "packs": {
+    "a0-baseline": {
+      "n": 253,
+      "v2": 133415,
+      "candidate": 132673,
+      "smaller": 35,
+      "larger": 57
+    },
+    "bp-smbp": {
+      "n": 238,
+      "v2": 204603,
+      "candidate": 203593,
+      "smaller": 23,
+      "larger": 211
+    },
+    "cgm-agp": {
+      "n": 265,
+      "v2": 1080565,
+      "candidate": 1018483,
+      "smaller": 126,
+      "larger": 46
+    },
+    "cycle-log": {
+      "n": 958,
+      "v2": 2470630,
+      "candidate": 2339274,
+      "smaller": 812,
+      "larger": 127
+    },
+    "dental-chart": {
+      "n": 216,
+      "v2": 147382,
+      "candidate": 145652,
+      "smaller": 174,
+      "larger": 34
+    },
+    "ecg-strip": {
+      "n": 499,
+      "v2": 906570,
+      "candidate": 907855,
+      "smaller": 65,
+      "larger": 397
+    },
+    "eye-exam": {
+      "n": 345,
+      "v2": 225884,
+      "candidate": 227361,
+      "smaller": 32,
+      "larger": 307
+    },
+    "growth-chart": {
+      "n": 208,
+      "v2": 94993,
+      "candidate": 94566,
+      "smaller": 20,
+      "larger": 186
+    },
+    "insurance-card": {
+      "n": 279,
+      "v2": 167166,
+      "candidate": 168856,
+      "smaller": 16,
+      "larger": 262
+    },
+    "ips-eu": {
+      "n": 63,
+      "v2": 108983,
+      "candidate": 104101,
+      "smaller": 61,
+      "larger": 2
+    },
+    "ips-full": {
+      "n": 378,
+      "v2": 350606,
+      "candidate": 333591,
+      "smaller": 357,
+      "larger": 16
+    }
+  },
+  "groups": {
+    "array-order": {
+      "n": 251,
+      "v2": 225108,
+      "candidate": 223205,
+      "smaller": 106,
+      "larger": 131
+    },
+    "bundle": {
+      "n": 414,
+      "v2": 387133,
+      "candidate": 384176,
+      "smaller": 208,
+      "larger": 168
+    },
+    "coding": {
+      "n": 809,
+      "v2": 801992,
+      "candidate": 801291,
+      "smaller": 336,
+      "larger": 386
+    },
+    "dates": {
+      "n": 304,
+      "v2": 332251,
+      "candidate": 330950,
+      "smaller": 121,
+      "larger": 149
+    },
+    "entry-order": {
+      "n": 215,
+      "v2": 242246,
+      "candidate": 247100,
+      "smaller": 55,
+      "larger": 149
+    },
+    "extensions": {
+      "n": 345,
+      "v2": 492175,
+      "candidate": 494544,
+      "smaller": 162,
+      "larger": 146
+    },
+    "ids-meta": {
+      "n": 530,
+      "v2": 1924293,
+      "candidate": 1709983,
+      "smaller": 325,
+      "larger": 159
+    },
+    "narrative": {
+      "n": 138,
+      "v2": 149455,
+      "candidate": 149009,
+      "smaller": 75,
+      "larger": 50
+    },
+    "numbers": {
+      "n": 312,
+      "v2": 337615,
+      "candidate": 335737,
+      "smaller": 144,
+      "larger": 142
+    },
+    "references": {
+      "n": 294,
+      "v2": 909929,
+      "candidate": 911745,
+      "smaller": 155,
+      "larger": 117
+    },
+    "text": {
+      "n": 90,
+      "v2": 88600,
+      "candidate": 88265,
+      "smaller": 34,
+      "larger": 48
+    }
+  },
+  "numbers": {
+    "decimal-trailing-zero": {
+      "n": 61,
+      "v2": 68377,
+      "candidate": 67963,
+      "smaller": 28,
+      "larger": 29
+    },
+    "decimal-extra-digit": {
+      "n": 61,
+      "v2": 71971,
+      "candidate": 71876,
+      "smaller": 26,
+      "larger": 32
+    },
+    "decimal-exponent": {
+      "n": 52,
+      "v2": 71109,
+      "candidate": 70646,
+      "smaller": 28,
+      "larger": 21
+    }
+  },
+  "largestSavings": [
+    {
+      "pack": "cgm-agp",
+      "sample": "libre-14d",
+      "test": "ids-uuid",
+      "v2": 88732,
+      "candidate": 66538,
+      "qr40": [
+        41,
+        41
+      ]
+    },
+    {
+      "pack": "cgm-agp",
+      "sample": "t1d-variable-14d",
+      "test": "ids-uuid",
+      "v2": 83137,
+      "candidate": 62443,
+      "qr40": [
+        41,
+        41
+      ]
+    },
+    {
+      "pack": "cycle-log",
+      "sample": "power-tracker",
+      "test": "ids-uuid",
+      "v2": 62903,
+      "candidate": 47351,
+      "qr40": [
+        41,
+        41
+      ]
+    },
+    {
+      "pack": "cycle-log",
+      "sample": "wellness-diary",
+      "test": "ids-uuid",
+      "v2": 54253,
+      "candidate": 40897,
+      "qr40": [
+        41,
+        41
+      ]
+    },
+    {
+      "pack": "cycle-log",
+      "sample": "own-vocabulary",
+      "test": "ids-uuid",
+      "v2": 50137,
+      "candidate": 37632,
+      "qr40": [
+        41,
+        41
+      ]
+    }
+  ],
+  "largestIncreases": [
+    {
+      "pack": "cgm-agp",
+      "sample": "libre-14d",
+      "test": "element-ids",
+      "v2": 18279,
+      "candidate": 19319,
+      "qr40": [
+        41,
+        41
+      ]
+    },
+    {
+      "pack": "cgm-agp",
+      "sample": "t1d-variable-14d",
+      "test": "element-ids",
+      "v2": 16938,
+      "candidate": 17915,
+      "qr40": [
+        41,
+        41
+      ]
+    },
+    {
+      "pack": "cycle-log",
+      "sample": "power-tracker",
+      "test": "entries-shuffled",
+      "v2": 5349,
+      "candidate": 6008,
+      "qr40": [
+        41,
+        41
+      ]
+    },
+    {
+      "pack": "cgm-agp",
+      "sample": "libre-7d-exact",
+      "test": "element-ids",
+      "v2": 10113,
+      "candidate": 10637,
+      "qr40": [
+        41,
+        41
+      ]
+    },
+    {
+      "pack": "cycle-log",
+      "sample": "power-tracker",
+      "test": "refs-relative",
+      "v2": 7098,
+      "candidate": 7564,
+      "qr40": [
+        41,
+        41
+      ]
+    }
+  ],
+  "lostFit": [
+    {
+      "pack": "cycle-log",
+      "sample": "med-doses",
+      "test": "entries-shuffled",
+      "v2": 2697,
+      "candidate": 2923,
+      "qr40": [
+        39,
+        41
+      ]
+    },
+    {
+      "pack": "cycle-log",
+      "sample": "perimenopause",
+      "test": "entries-shuffled",
+      "v2": 2676,
+      "candidate": 2900,
+      "qr40": [
+        39,
+        41
+      ]
+    },
+    {
+      "pack": "eye-exam",
+      "sample": "poag-glaucoma-3yr",
+      "test": "refs-urn-uuid",
+      "v2": 2839,
+      "candidate": 2867,
+      "qr40": [
+        40,
+        41
+      ]
+    }
+  ],
+  "gainedFit": [
+    {
+      "pack": "growth-chart",
+      "sample": "full-childhood-0-to-18y",
+      "test": "ids-uuid",
+      "v2": 2842,
+      "candidate": 1987,
+      "qr40": [
+        41,
+        34
+      ]
+    }
+  ]
+}

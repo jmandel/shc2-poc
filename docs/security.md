@@ -11,12 +11,12 @@ A common mistake in credential systems is treating a cryptographic signature as 
 Therefore, **the defense against hostile bytes is the codec sandbox**, not the signature:
 
 - **Static WASM audit before compilation:** Every codec module is verified for protocol sandbox invariants — zero imports, no start section, no exception tags, WebAssembly 1.0 numeric value types and opcodes only (plus sign-extension, saturating float-to-int truncations, and memory-only bulk ops; no SIMD, no threads, no reference types or table bulk-memory ops), allowed ABI exports only, and a single unshared 32-bit linear memory. Module-size, static/live memory, output-size, and timeout ceilings are host-configured runtime policies (for example, `LIMITS` on untrusted QR readers), not hardcoded protocol limits.
-- **Fresh instance per card:** Zero state persists between invocations.
-- **Worker isolation with hard timeout:** In browsers, every codec execution runs in a dedicated Web Worker that is forcibly terminated if it exceeds the host's wall-clock budget.
+- The registered FHIR engine reuses a WASM instance and verified objects. Adaptive coding state resets for each card.
+- The browser reader uses a Worker where available. A FHIR decode exceeding 30 seconds including queue time terminates the Worker and rejects pending requests. Direct in-process calls need their own isolation and timeout policy.
 - **Mandatory SHA-256 pinning:** Registered codecs are checked against their pinned `registry.json` `sha256`; hash-addressed codecs are checked against the 32-byte digest carried in the card body; fallback verifier modules (`VERIFY-ABI v0.1`) are checked against their policy-pinned SHA-256.
 - **Bounded inflation:** Any `zip: "DEF"` linked payload is stream-inflated with a hard byte ceiling (`maxInflateBytes`), and `zip: "DEF"` is rejected outright on `application/shc2`.
 
-Because the sandbox isolates untrusted input safely, a reader can check authentication first and still decode and display failed cards under loud untrusted treatment without exposing the host to parser compromise.
+A reader that displays a failed card for diagnosis must clearly identify the data as untrusted. The host must also treat decoded strings as untrusted input.
 
 ## 2. Integrity check vs. cryptographic authentication
 

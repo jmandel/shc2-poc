@@ -42,8 +42,8 @@ async function cycleLogSamples(): Promise<Sample[]> {
 }
 
 const SAME_NAME = [
-  "adi-polst", "bp-smbp", "cgm-agp", "cied-implant", "dental-chart", "ecg-strip", "eye-exam",
-  "genetic-pedigree", "growth-chart", "insurance-card", "oncology-mcode", "pgx-cpic",
+  "bp-smbp", "cgm-agp", "dental-chart", "ecg-strip", "eye-exam",
+  "growth-chart", "insurance-card",
 ];
 
 export const TARGETS: Target[] = [

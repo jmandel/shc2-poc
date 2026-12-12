@@ -8,16 +8,16 @@
  *  2. Copy all immutable `<sha256>.bin` MKV1 blobs into `web/generated/packs/objects/`.
  *  3. Decode every MKV1 binary envelope (`magic="MKV1"`, `ver=1`, `kind=1..7`, `encoding=0|1`)
  *     and canonical RFC 8949 CBOR payload to emit a rich, verified `catalog.json` covering
- *     all 15 domain manifests + `a0_baseline`, exact flat child-object DAGs, cross-domain
+ *     all domain manifests + `a0_baseline`, exact flat child-object DAGs, cross-domain
  *     sharing counts, and deduplication statistics.
- *  4. Load `measurements/merkle-v1.json` into
+ *  4. Load `measurements/proposal-bench/` into
  *     typed `MerkleV1SiteData` for `EvidencePage`, `HomePage`, and the `/packs/` Explorer.
  */
-import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { buildPacks } from "../../tools/build-packs.ts";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as zlib from "node:zlib";
-import { qrVersionForBytes } from "../../src/transport.ts";
+import { packResults } from "../../tools/pack-results.ts";
 import { REPO_ROOT } from "../../tools/codec-catalog.ts";
 import type {
   ManifestChildRef,
@@ -61,26 +61,21 @@ const DOMAIN_METADATA: Record<string, { title: string; description: string; grou
   "ips-full": {
     title: "International Patient Summary (IPS)",
     description: "Core HL7 IPS summary over shared SNOMED GPS, LOINC, RxNorm, CVX, and UCUM atomic vocabularies.",
-    groupId: "summaries-directives",
+    groupId: "summaries-coverage",
   },
   "ips-eu": {
     title: "EU Regional IPS Overlay",
     description: "Thin regional delta manifest layering European IPS profile & coding priors onto shared IPS objects.",
-    groupId: "summaries-directives",
-  },
-  "adi-polst": {
-    title: "Advance Directives & POLST (PACIO ADI)",
-    description: "Portable medical orders, resuscitation preferences, and healthcare proxy roles.",
-    groupId: "summaries-directives",
+    groupId: "summaries-coverage",
   },
   "insurance-card": {
     title: "CARIN Digital Insurance Card (C4DIC)",
     description: "Coverage routing, RxBIN/PCN identifiers, and multi-tier benefit cost-sharing tables.",
-    groupId: "summaries-directives",
+    groupId: "summaries-coverage",
   },
   "cycle-log": {
     title: "Menstrual Cycle & Fertility Log",
-    description: "Daily calendar-grid priors, symptom set matrices, BBT numeric hints, and closed/open views.",
+    description: "Daily calendar-grid priors, symptom set matrices, temperature series and companion entries.",
     groupId: "logs-waveforms",
   },
   "cgm-agp": {
@@ -103,35 +98,15 @@ const DOMAIN_METADATA: Record<string, { title: string; description: string; grou
     description: "Longitudinal height, weight, head-circumference, and BMI visit profiles.",
     groupId: "logs-waveforms",
   },
-  "oncology-mcode": {
-    title: "HL7 mCODE Oncology Passport",
-    description: "TNM staging, biomarkers, tumor genomics, and cancer treatment summary views.",
-    groupId: "specialty-genomics",
-  },
-  "cied-implant": {
-    title: "Cardiac Implantable Device (CIED)",
-    description: "Pacemaker/ICD UDI, implanted leads, MRI conditional safety flags, and telemetry priors.",
-    groupId: "specialty-genomics",
-  },
-  "pgx-cpic": {
-    title: "Pharmacogenomics Panel (CPIC)",
-    description: "14-gene CPIC diplotype/phenotype lookup tables and actionable drug-gene alert templates.",
-    groupId: "specialty-genomics",
-  },
-  "genetic-pedigree": {
-    title: "Multi-Generation Genetic Pedigree",
-    description: "FamilyMemberHistory trees, variant inheritance codes, and kinship relationships.",
-    groupId: "specialty-genomics",
-  },
   "eye-exam": {
     title: "Ophthalmology & Glaucoma Exam",
-    description: "IOP, visual acuity, refraction prescriptions, and Eyes on FHIR view profiles.",
-    groupId: "specialty-genomics",
+    description: "IOP, visual acuity, refraction prescriptions, and Eyes on FHIR predictions.",
+    groupId: "eye-dental",
   },
   "dental-chart": {
     title: "Periodontal & Dental Chart",
     description: "32-tooth spatial odontogram and 6-site probing/BOP neighbor-conditioned matrices.",
-    groupId: "specialty-genomics",
+    groupId: "eye-dental",
   },
   "a0-baseline": {
     title: "A0 Universal Baseline (Zero Domain Overlay)",
@@ -278,11 +253,9 @@ function extractObjectDetails(
       return {
         presencePriorCount: countKeys(cbor.presence_p0),
         enumWeightCount: countKeys(cbor.enum_weights),
-        numericHintCount: countKeys(cbor.numeric_hints),
         seriesPredictorCount: countArr(cbor.series_predictors),
         neighborPredictorCount: countArr(cbor.neighbor_predictors),
         hasCalendarGrid: Boolean(cbor.calendar_grid),
-        hotOrdinalSystems: countKeys(cbor.hot_ordinals),
         textDictChunkCount: countArr(cbor.text_dict_chunks),
       };
     }
@@ -303,20 +276,10 @@ function extractObjectDetails(
       return { tableNames, tableRowCount, tableRuleCount };
     }
     case "view": {
-      const profiles = Array.isArray(cbor.profiles) ? cbor.profiles : [];
-      const profileIds: string[] = [];
-      let indexedTableCount = 0;
-      let resourceRuleCount = 0;
-      for (const p of profiles) {
-        if (p && typeof p === "object") {
-          const rec = p as Record<string, unknown>;
-          if (typeof rec.id === "string") profileIds.push(rec.id);
-          // View profiles use camelCase section names on the wire (SPEC §3.6).
-          if (Array.isArray(rec.indexedTables)) indexedTableCount += rec.indexedTables.length;
-          if (Array.isArray(rec.resourceRules)) resourceRuleCount += rec.resourceRules.length;
-        }
-      }
-      return { profileIds, indexedTableCount, resourceRuleCount };
+      return {
+        predictionCount: Array.isArray(cbor.predictions) ? cbor.predictions.length : 0,
+        indexedTableCount: Array.isArray(cbor.indexedTables) ? cbor.indexedTables.length : 0,
+      };
     }
     default:
       return undefined;
@@ -385,136 +348,19 @@ export function locateMerkleWasms(): MerkleWasmArtifacts {
   };
 }
 
-/* ---------- Measurements Loader (measurements/merkle-v1.json) ---------- */
-
-interface RawMerkleMeasurementDomain {
-  alias: number;
-  domain: string;
-  manifest_key: string;
-  manifest_hash: string;
-  n: number;
-  overlay_bytes: number;
-  overlay_kb: number;
-  median_fhir_bytes: number;
-  median_deflate_bytes: number;
-  median_fg_v3_bytes: number;
-  median_bespoke_card_bytes: number;
-  median_bespoke_decode_ms: number;
-  median_a0: number;
-  median_a4_32: number;
-  median_a4_16: number;
-  median_a4_1: number;
-  median_a4_payload: number;
-  enc_ms_median: number;
-  dec_ms_median: number;
-  ratio_a4_32_vs_bespoke: number;
-  ratio_a4_32_vs_fg_v3: number;
-}
-
-interface RawMerkleMeasurementsFile {
-  bundles_verified?: number;
-  cross_domain_checks?: number;
-  domains?: RawMerkleMeasurementDomain[];
-  open_world?: {
-    domain: string;
-    n: number;
-    median_fhir_bytes: number;
-    median_fg_v3_bytes: number;
-    median_a0: number;
-    enc_ms_median: number;
-    dec_ms_median: number;
-  };
-  store?: {
-    shared_bytes?: number;
-    overlay_total_bytes?: number;
-    unique_objects?: number;
-  };
-  timing?: {
-    enc_ms_median?: number;
-    enc_ms_p95?: number;
-    dec_ms_median?: number;
-    dec_ms_p95?: number;
-  };
-}
-
 export function loadMerkleV1Benchmarks(): MerkleV1SiteData {
-  const merklePath = join(REPO_ROOT, "measurements/merkle-v1.json");
-  const raw = JSON.parse(readFileSync(merklePath, "utf8")) as RawMerkleMeasurementsFile;
+  const {domains, bundlesVerified, totals} = packResults(REPO_ROOT);
   const wasms = locateMerkleWasms();
-
-  const domains: MerkleDomainBenchmark[] = (raw.domains ?? [])
-    .map((d) => {
-      const a4_32 = Math.round(d.median_a4_32);
-      const a4_1 = Math.round(d.median_a4_1);
-      const besp = Math.round(d.median_bespoke_card_bytes);
-      const fgv3 = Math.round(d.median_fg_v3_bytes);
-      return {
-        domain: d.domain,
-        manifestKey: d.manifest_key,
-        alias: d.alias,
-        manifestHash: d.manifest_hash,
-        sampleCount: d.n,
-        overlayBytes: d.overlay_bytes,
-        overlayKb: d.overlay_kb,
-        medianFhirBytes: Math.round(d.median_fhir_bytes),
-        medianDeflateBytes: Math.round(d.median_deflate_bytes),
-        medianFgV3Bytes: fgv3,
-        medianBespokeCardBytes: besp,
-        medianBespokeDecodeMs: d.median_bespoke_decode_ms,
-        medianA0Bytes: Math.round(d.median_a0),
-        medianA4_32Bytes: a4_32,
-        medianA4_16Bytes: Math.round(d.median_a4_16),
-        medianA4_1Bytes: a4_1,
-        medianA4PayloadBytes: Math.round(d.median_a4_payload),
-        encMsMedian: d.enc_ms_median,
-        decMsMedian: d.dec_ms_median,
-        ratioA4_32VsBespoke: d.ratio_a4_32_vs_bespoke,
-        ratioA4_32VsFgV3: d.ratio_a4_32_vs_fg_v3,
-        qrVersionA4_32: qrVersionForBytes(a4_32, { ecLevel: "L" }),
-        qrVersionA4_1: qrVersionForBytes(a4_1, { ecLevel: "L" }),
-        qrVersionBespoke: qrVersionForBytes(besp, { ecLevel: "L" }),
-        qrVersionFgV3: qrVersionForBytes(fgv3, { ecLevel: "L" }),
-      };
-    })
-    .sort((a, b) => domainCodecRank(a.domain) - domainCodecRank(b.domain) || a.alias - b.alias);
-
-  const encMedians = domains.map((d) => d.encMsMedian).sort((a, b) => a - b);
-  const decMedians = domains.map((d) => d.decMsMedian).sort((a, b) => a - b);
-  const mid = (arr: number[]) => (arr.length ? arr[Math.floor(arr.length / 2)]! : 0);
-
   return {
-    generatedAt: new Date().toISOString(),
-    bundlesVerified: raw.bundles_verified ?? 91,
-    crossDomainChecks: raw.cross_domain_checks ?? 70,
+    bundlesVerified,
+    domains,
     totals: {
-      encMsMedian: raw.timing?.enc_ms_median ?? mid(encMedians),
-      encMsP95: raw.timing?.enc_ms_p95 ?? (encMedians.at(-1) ?? 0),
-      decMsMedian: raw.timing?.dec_ms_median ?? mid(decMedians),
-      decMsP95: raw.timing?.dec_ms_p95 ?? (decMedians.at(-1) ?? 0),
-      sharedAtomicBytes: raw.store?.shared_bytes ?? 8_416_256,
-      combinedOverlayBytes:
-        raw.store?.overlay_total_bytes ??
-        domains.reduce((acc, d) => acc + d.overlayBytes, 0),
-      uniqueObjects: raw.store?.unique_objects ?? 90,
+      ...totals,
       decoderWasmBytes: wasms.decodeWasmBytes,
       decoderWasmBrotliBytes: wasms.decodeWasmBrotliBytes,
       encoderWasmBytes: wasms.encodeWasmBytes,
       encoderWasmBrotliBytes: wasms.encodeWasmBrotliBytes,
     },
-    domains,
-    ...(raw.open_world
-      ? {
-          openWorld: {
-            domain: raw.open_world.domain,
-            sampleCount: raw.open_world.n,
-            medianFhirBytes: Math.round(raw.open_world.median_fhir_bytes),
-            medianFgV3Bytes: Math.round(raw.open_world.median_fg_v3_bytes),
-            medianA0Bytes: Math.round(raw.open_world.median_a0),
-            encMsMedian: raw.open_world.enc_ms_median,
-            decMsMedian: raw.open_world.dec_ms_median,
-          },
-        }
-      : {}),
   };
 }
 
@@ -525,7 +371,6 @@ interface BuildPacksManifestsJson {
   shared_bytes: number;
   shared_kb: number;
   manifests: Record<string, string>;
-  aliases: Record<string, number>;
   overlays: Record<
     string,
     {
@@ -544,7 +389,7 @@ function newestMtimeMs(dir: string): number {
     const st = statSync(full);
     if (st.isDirectory()) {
       newest = Math.max(newest, newestMtimeMs(full));
-    } else if (entry.endsWith(".rs") || entry === "Cargo.toml") {
+    } else {
       newest = Math.max(newest, st.mtimeMs);
     }
   }
@@ -553,7 +398,6 @@ function newestMtimeMs(dir: string): number {
 
 export interface EnsurePacksOptions {
   outDir?: string;
-  fallbackStoreDir?: string;
   forceRebuild?: boolean;
   /** When true, reuse existing packs even if Rust sources were edited more recently (for fast unit tests). */
   allowStale?: boolean;
@@ -562,7 +406,7 @@ export interface EnsurePacksOptions {
 /**
  * Ensures all MKV1 `.bin` objects and `manifests.json` are present and up-to-date in
  * `web/generated/packs/`, invoking `cargo run --release ... --bin build_packs` when needed
- * or copying from an already up-to-date store dir (e.g. `/tmp/shc2-merkle-store`).
+ * for this checkout.
  */
 export function ensureMerklePackStore(opts: EnsurePacksOptions = {}): {
   packsDir: string;
@@ -573,15 +417,17 @@ export function ensureMerklePackStore(opts: EnsurePacksOptions = {}): {
   const packsDir = opts.outDir ?? join(REPO_ROOT, "web/generated/packs");
   const objectsDir = join(packsDir, "objects");
   const manifestsJsonPath = join(packsDir, "manifests.json");
-  const fallbackStoreDir = opts.fallbackStoreDir ?? "/tmp/shc2-merkle-store";
-  const srcNewest = newestMtimeMs(join(REPO_ROOT, "crates/shc2-merkle"));
+  const srcNewest = Math.max(
+    ...["crates/shc2-merkle/src", "packs", "assets/merkle-inputs"].map(dir => newestMtimeMs(join(REPO_ROOT, dir))),
+    ...["Cargo.toml", "Cargo.lock"].map(name => statSync(join(REPO_ROOT, "crates/shc2-merkle", name)).mtimeMs),
+  );
 
   const isPresent = (dir: string): boolean => {
     const idx = join(dir, "manifests.json");
     const objs = join(dir, "objects");
     if (!existsSync(idx) || !existsSync(objs)) return false;
-    const binFiles = readdirSync(objs).filter((f) => f.endsWith(".bin"));
-    return binFiles.length >= 20;
+    const index = JSON.parse(readFileSync(idx, "utf8"));
+    return Object.values(index.manifests).every((hash) => existsSync(join(objs, hash + ".bin")));
   };
 
   const isFresh = (dir: string): boolean => {
@@ -595,50 +441,13 @@ export function ensureMerklePackStore(opts: EnsurePacksOptions = {}): {
     return { packsDir, objectsDir, manifestsJsonPath, rebuilt: false };
   }
 
-  mkdirSync(objectsDir, { recursive: true });
-
-  if (!opts.forceRebuild && isFresh(fallbackStoreDir)) {
-    cpSync(join(fallbackStoreDir, "objects"), objectsDir, { recursive: true });
-    cpSync(join(fallbackStoreDir, "manifests.json"), manifestsJsonPath);
-    return { packsDir, objectsDir, manifestsJsonPath, rebuilt: false };
-  }
-
-  const cargoTargetDir = process.env.CARGO_TARGET_DIR || "/tmp/shc2-cargo-target";
-  const res = spawnSync(
-    "cargo",
-    [
-      "run",
-      "--release",
-      "--manifest-path",
-      join(REPO_ROOT, "crates/shc2-merkle/Cargo.toml"),
-      "--features",
-      "pack-builder",
-      "--bin",
-      "build_packs",
-      "--",
-      packsDir,
-      REPO_ROOT,
-    ],
-    {
-      cwd: REPO_ROOT,
-      env: { ...process.env, CARGO_TARGET_DIR: cargoTargetDir },
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
-
-  if (res.status !== 0) {
-    throw new Error(
-      `build_packs failed (exit ${res.status}):\n${res.stderr || res.stdout}`,
-    );
-  }
-
+  buildPacks(packsDir);
   return { packsDir, objectsDir, manifestsJsonPath, rebuilt: true };
 }
 
 /**
  * Compiles `catalog.json` by decoding every MKV1 binary blob in `objectsDir` and cross-linking
- * all 15 domain manifests + `a0_baseline`, sharing counts, overlay sizes, and benchmark stats.
+ * all domain manifests + `a0_baseline`, sharing counts, overlay sizes, and benchmark stats.
  */
 export function buildPackCatalog(opts: {
   packsDir: string;
@@ -771,11 +580,10 @@ export function buildPackCatalog(opts: {
   // Build final Manifest entries
   const manifests: PackManifestEntry[] = parsedManifests.map((pm) => {
     const mObj = objectEntries[pm.sha256]!;
-    const alias = buildIndex.aliases[pm.manifestKey] ?? null;
     const meta = DOMAIN_METADATA[pm.domain] ?? {
       title: pm.domain,
       description: `Flat Merkle-v1 manifest for ${pm.domain}.`,
-      groupId: clinicalGroupForCodec(pm.domain)?.id ?? "specialty-genomics",
+      groupId: clinicalGroupForCodec(pm.domain)?.id ?? "eye-dental",
     };
 
     const counts = { schema: 0, dict: 0, text_model: 0, vocab: 0, prior: 0, table: 0, view: 0 };
@@ -818,7 +626,6 @@ export function buildPackCatalog(opts: {
       domain: pm.domain,
       manifestKey: pm.manifestKey,
       id: typeof pm.cbor.id === "string" ? pm.cbor.id : pm.domain,
-      alias,
       groupId: meta.groupId,
       title: meta.title,
       description: meta.description,
@@ -833,13 +640,13 @@ export function buildPackCatalog(opts: {
     };
   });
 
-  // Sort manifests: canonical clinical order (ips-full, ips-eu, adi-polst, ...), a0-baseline last
+  // Sort manifests: canonical clinical order (ips-full, ips-eu, insurance-card, ...), a0-baseline last
   manifests.sort((a, b) => {
     if (a.manifestKey === "a0_baseline") return 1;
     if (b.manifestKey === "a0_baseline") return -1;
     const rankA = a.domain === "ips-eu" ? domainCodecRank("ips-full") + 0.5 : domainCodecRank(a.domain);
     const rankB = b.domain === "ips-eu" ? domainCodecRank("ips-full") + 0.5 : domainCodecRank(b.domain);
-    return rankA - rankB || (a.alias ?? 99) - (b.alias ?? 99);
+    return rankA - rankB || a.domain.localeCompare(b.domain);
   });
 
   const domainManifests = manifests.filter((m) => m.manifestKey !== "a0_baseline");
@@ -855,7 +662,6 @@ export function buildPackCatalog(opts: {
 
   const catalog: PackCatalog = {
     schemaVersion: 1,
-    generatedAt: new Date().toISOString(),
     a0BaselineHash: (buildIndex.manifests.a0_baseline ?? "").toLowerCase(),
     summary: {
       manifestCount: manifests.length,

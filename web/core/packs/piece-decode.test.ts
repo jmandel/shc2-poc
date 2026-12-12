@@ -6,17 +6,13 @@ import { REPO_ROOT } from "../../../tools/codec-catalog.ts";
 import { ensureMerklePackStore } from "../../site/merkle-packs.ts";
 import { decodeCbor } from "./cbor.ts";
 import {
-  decodeOrdinalList,
   decodePiece,
   loadBrotliDecompress,
-  mergeHotOrdinals,
   parseMkv1Envelope,
   readTextModelSummary,
   SNOMED_TAGS,
   stackVocabSystem,
   type DecodedPiece,
-  type ManifestPiece,
-  type PriorPiece,
   type VocabPiece,
 } from "./piece-decode.ts";
 
@@ -193,34 +189,10 @@ describe("web/core/packs/piece-decode.ts", () => {
     expect(snomed.searchDisplay("no such display xyzzy", 5)).toEqual({ total: 0, rows: [] });
   });
 
-  test("hot_ordinals decode and resolve to codes in each manifest's stacked vocab", () => {
-    const manifests = [...pieces.values()].filter((p): p is ManifestPiece => p.kind === "manifest");
-    let resolved = 0;
-    for (const m of manifests) {
-      const vocabInput = (m.obj.vocab ?? []).map((sha) => ({ piece: pieces.get(sha) as VocabPiece, sha256: sha }));
-      expect(vocabInput.every((v) => v.piece?.kind === "vocab")).toBe(true);
-      const priors = (m.obj.prior ?? []).map((sha) => pieces.get(sha) as PriorPiece);
-      const uris = new Set(priors.flatMap((p) => Object.keys(p.hotOrdinals)));
-      for (const uri of uris) {
-        const stacked = stackVocabSystem(uri, vocabInput);
-        const merged = mergeHotOrdinals(priors, uri);
-        for (const p of priors) {
-          const list = p.hotOrdinals[uri];
-          if (list?.mode === "sorted") {
-            for (let i = 1; i < list.ordinals.length; i++) expect(list.ordinals[i]!).toBeGreaterThanOrEqual(list.ordinals[i - 1]!);
-          }
-        }
-        for (const hit of stacked.resolveOrdinals(merged)) {
-          if (!hit) throw new Error(`${m.id}: ${uri} ordinal out of range (total ${stacked.totalCount})`);
-          const seg = stacked.segments[hit.segmentIndex]!;
-          expect(hit.globalOrdinal).toBe(seg.baseOrdinal + hit.localOrdinal);
-          // Round trip: the code looks up to the same (first-segment) position.
-          expect(stacked.lookup(hit.concept.code)?.globalOrdinal).toBe(hit.globalOrdinal);
-          resolved++;
-        }
-      }
-    }
-    expect(resolved).toBeGreaterThan(1000);
+  test("published views expose predictions from Packs", () => {
+    const predictions = [...pieces.values()].flatMap((piece) => piece.kind === "view" ? piece.obj.predictions ?? [] : []);
+    expect(predictions.some((p) => p.resourceType === "Observation" && p.member === "subject")).toBe(true);
+    expect(predictions.some((p) => p.member === "status" && p.value === "final")).toBe(true);
   });
 
   test("stacking: segments in manifest order, cumulative base ordinals, repeated pieces once", () => {
@@ -241,10 +213,7 @@ describe("web/core/packs/piece-decode.ts", () => {
     expect(stacked.resolveOrdinal(0)?.concept.code).toBe("1-8");
   });
 
-  test("ordinal list modes and envelope errors", () => {
-    expect([...decodeOrdinalList(new Uint8Array([0, 3, 5, 1, 130, 1])).ordinals]).toEqual([5, 6, 136]);
-    expect(decodeOrdinalList(new Uint8Array([1, 2, 9, 3]))).toEqual({ mode: "ranked", ordinals: new Uint32Array([9, 3]) });
-    expect(() => decodeOrdinalList(new Uint8Array([2, 0]))).toThrow("mode");
+  test("envelope errors", () => {
     expect(() => parseMkv1Envelope(new Uint8Array([1, 2, 3, 4, 5, 6, 7]))).toThrow("magic");
     expect(() => parseMkv1Envelope(new Uint8Array([0x4d, 0x4b, 0x56, 0x31, 1, 9, 0]))).toThrow("kind");
     expect(() => readTextModelSummary(new Uint8Array([1, 2, 3, 4]))).toThrow("TM01");

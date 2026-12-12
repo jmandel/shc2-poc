@@ -13,7 +13,7 @@
  *     --editions-dir <dir> \
  *     --support-dir <dir> \
  *     [--state-dir <dir>] \
- *     [--out codecs/ips-full/rust/core/src/termpack.tpk] \
+ *     [--out .scratch/termpack.tpk] \
  *     [--block-size 256]
  *
  * Environment variables (overridden by CLI flags):
@@ -64,7 +64,7 @@ function parseArgs(argv: string[]): CliConfig {
   const fromJsonPath = flags.get("from-json") ?? process.env.SHC2_TERMPACK_JSON ?? "";
   const exportJsonPath = flags.get("export-json") ?? "";
   const tpkInPath = resolve(
-    flags.get("tpk") ?? "codecs/ips-full/rust/core/src/termpack.tpk",
+    flags.get("tpk") ?? ".scratch/termpack.tpk",
   );
   const txDir = flags.get("tx-dir") ?? process.env.SHC2_TX_DIR ?? "";
   const editionsDir = flags.get("editions-dir") ?? process.env.SHC2_EDITIONS_DIR ?? txDir;
@@ -76,7 +76,7 @@ function parseArgs(argv: string[]): CliConfig {
   const outPath = resolve(
     flags.get("out") ??
       process.env.SHC2_TERMPACK_OUT ??
-      "codecs/ips-full/rust/core/src/termpack.tpk",
+      ".scratch/termpack.tpk",
   );
   const blockSize = Number(flags.get("block-size") ?? "384");
 
@@ -107,12 +107,12 @@ function printUsage(): void {
   console.log(`Usage: bun tools/build-termpack.ts [options]
   --from-json <file>     Compile TPK1 directly from minimal canonical NDJSON lookup tables (env: SHC2_TERMPACK_JSON)
   --export-json <file>   Export an existing TPK1 file (--tpk) into minimal canonical NDJSON lookup tables
-  --tpk <file>           Input TPK1 path for --export-json (default: codecs/ips-full/rust/core/src/termpack.tpk)
+  --tpk <file>           Input TPK1 path for --export-json (default: .scratch/termpack.tpk)
   --tx-dir <dir>         Directory with loinc-2.83.db, rxnorm-*.db (env: SHC2_TX_DIR)
   --editions-dir <dir>   Directory with sct-us-20260901.db or sct-us-*.db (env: SHC2_EDITIONS_DIR)
   --support-dir <dir>    Directory with fhir.tx.support CodeSystem-*.json (env: SHC2_SUPPORT_DIR)
   --state-dir <dir>      Optional directory with CodeSystem-atc-2025.json, ucum-common-stu3.json (env: SHC2_STATE_DIR)
-  --out <path>           Output TPK1 file path (default: codecs/ips-full/rust/core/src/termpack.tpk)
+  --out <path>           Output TPK1 file path (default: .scratch/termpack.tpk)
   --block-size <n>       Entries per compressed block (default: 384)`);
 }
 

@@ -52,7 +52,7 @@ export function renderSpecIndexHtml({
           <h1>Spec</h1>
           <p className="lede">
             {normativeSpecs.length} normative protocol specifications — led by the shared FHIR Codec
-            &amp; Pack specs — paired with closed FHIR R4 profiles, executable test vectors, and
+            &amp; Pack specs — paired with open and strict R4 profiles, executable test vectors, and
             domain schemas.
           </p>
           <p className="actions">
@@ -111,9 +111,9 @@ export function renderSpecIndexHtml({
           <p className="prose">
             The two registered codecs appear first (<code>raw</code> id <code>1</code> and{" "}
             <code>fhir</code> id <code>2</code>), followed by all clinical Packs in alphabetical
-            order. All clinical Packs share the single <a href="fhir-codec/">FHIR Codec wire format</a>;
-            each Pack publishes its closed FHIR R4 <a href="../profiles/">FSH profiles</a>, a README
-            describing the records it is for, and verifiable <a href="../packs/">Pack pieces</a>:
+            order. All clinical Packs share the <a href="fhir-codec/">FHIR Codec wire format</a>.
+            Browse the <a href="../profiles/">open and strict card profiles</a> for clinical
+            requirements and the <a href="../packs/">Pack pieces</a> for compression data.
           </p>
           <div
             className="tablewrap stacks"

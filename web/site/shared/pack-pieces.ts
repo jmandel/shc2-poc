@@ -35,8 +35,8 @@ export const PIECE_KINDS: readonly { kind: PieceKind; name: string; does: string
   },
   {
     kind: "view",
-    name: "Profile rules",
-    does: "What the Pack's FHIR profiles fix — profile URLs, ids, references, section scaffolding — so the decoder rebuilds it.",
+    name: "Predictions",
+    does: "Likely values, references and recurring structures. Unexpected values still travel with the card.",
   },
 ];
 

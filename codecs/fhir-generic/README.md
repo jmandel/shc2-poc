@@ -1,11 +1,9 @@
-# `fhir-generic`: Base Pack samples and helpers
+# Generic FHIR with Base
 
-This folder no longer holds a codec. Any FHIR Bundle (R4 to R6) that fits no clinical Pack is encoded by the shared FHIR Codec (`fhir`, registry ID 2, [spec](../../spec/fhir-codec/SPEC.md)) with the Base Pack, whose pieces are listed at <https://lab.smarthealth.cards/packs/inspector/#a0-baseline>. The old `/codecs/fhir-generic/` page redirects to the Packs page.
+Use generic FHIR to share a Bundle without a specialty claim. This is also the starting point for a new card type whose author has published a shape but has no shared compression Pack yet. A new type can still apply its own issuer checks before encoding with Base.
 
-What is still here, and who uses it:
+The shared [FHIR Codec](../../spec/fhir-codec/SPEC.md) uses registry ID `2`. Its Base form carries no manifest hash. Readers preload Base and the decoder for the catalog release. [Inspect Base](https://lab.smarthealth.cards/packs/inspector/#a0-baseline) to see the shared data.
 
-- [`examples/`](examples/): six Base Pack sample cards (`{ bundle?, shlink? }`): childhood immunizations, a 4-dose immunization record, a BMP + CBC lab panel, an R5 medication summary, an IPS with external URLs, and a link-only card. `tools/codec-catalog.ts` measures them for the Packs page, Viewer, Compose and Evidence page.
-- [`prepare.ts`](prepare.ts): `prepareBundle()`, which rewrites internal references to `resource:N`, drops the then-redundant resource ids, and can strip generated narratives. Used by the site data generator, the demo issuer and tests; Compose uses the equivalent `src/prepare.ts`.
-- [`budget.ts`](budget.ts): Compose trimming steps for Bundles with no clinical Pack: strip generated XHTML narratives, then strip server `meta` timestamps and versions. Both remove content the decoder does not restore, so neither is labelled lossless.
-- [`types.ts`](types.ts): internal TypeScript types for these helpers.
-- [`codec.json`](codec.json): FHIR version and Bundle type (`any` / `any`).
+[Compose](https://lab.smarthealth.cards/compose/) preserves the supplied Bundle, including resource IDs, reference strings, narratives, extensions and decimal precision. To change content, make an explicit issuer decision before encoding. Exceeding a QR target does not trigger automatic edits.
+
+The [examples](examples/) include two immunization records, a lab panel, an R5 medication summary, an IPS with external URLs and a link-only card. The last example has no inline Bundle. The reader needs a connection to retrieve the linked record.

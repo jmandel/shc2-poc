@@ -1,3 +1,4 @@
+import { bundleJson as extractBundleJson } from "../bundle-json.ts";
 /**
  * web/core/viewer/state.ts — Pure viewer state derivation, safety alert extraction,
  * 1-bit tamper demo generator, QR calculation, and Compose handoff builder.
@@ -298,7 +299,7 @@ export function buildComposeHandoff(
   }
 
   const bundleJson = activeBundle
-    ? JSON.stringify(activeBundle, null, 2)
+    ? activeText ? extractBundleJson(activeText) : JSON.stringify(activeBundle, null, 2)
     : activeText && activeText.trim().startsWith("{")
       ? activeText
       : undefined;

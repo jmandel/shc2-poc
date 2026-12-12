@@ -10,8 +10,8 @@ use shc2_merkle::schema::{
 };
 use shc2_merkle::vocab::{classify_display, reconstruct_display};
 use shc2_merkle::{
-    apply_patch, canon_eq, hex_encode, sha256_bytes, structural_diff, AblationConfig,
-    DisplayTransform, Error, FhirElemDef, FhirTypeDef, HashMode, ManifestObj, MerkleEngine,
+    apply_patch, canon_eq, hex_encode, sha256_bytes, structural_diff,
+    DisplayTransform, Error, FhirElemDef, FhirTypeDef, ManifestObj, MerkleEngine,
     MerkleStore, PriorObj, SchemaObj, TableObj, TableRule, ValueSetDef, ViewObj, VocabConcept,
     VocabObj, VocabSystem,
 };
@@ -351,7 +351,6 @@ fn vocab_front_coding_and_all_display_transforms() {
         url_prefixes: vec!["http://".into()],
         systems: vec![sys],
         hot_weights: BTreeMap::new(),
-        hot_lists: BTreeMap::new(),
     };
     let bytes = vocab.to_canonical_cbor().unwrap();
     let rt = VocabObj::from_canonical_cbor(&bytes).unwrap();
@@ -436,13 +435,11 @@ fn merkle_store_flat_manifest_cold_disk_tamper_and_versioned_stacking() {
     let vb_h = store.put_vocab(&v_base).unwrap();
     let vd_h = store.put_vocab(&v_delta).unwrap();
 
-    // Prior with compact ordinal `hot_ordinals` (both sorted & ranked)
     let mut prior = PriorObj {
         id: "flat-prior".into(),
         ..Default::default()
     };
     prior.text_dict_chunks.push("Observation".into());
-    prior.hot_ordinals.insert("http://loinc.org".into(), vec![0, 2]);
     let prior_h = store.put_prior(&prior).unwrap();
 
     // Flat single-hop runtime ManifestObj (no `inherits`)
@@ -460,21 +457,16 @@ fn merkle_store_flat_manifest_cold_disk_tamper_and_versioned_stacking() {
     let resolved = cold.resolve_manifest(flat_h).unwrap();
     assert_eq!(resolved.manifest_id, "flat-domain-v1");
     assert_eq!(resolved.prior.text_dict_chunks, vec!["Observation"]);
-    assert_eq!(resolved.prior.hot_ordinals.get("http://loinc.org"), Some(&vec![0, 2]));
 
     let sys_idx = *resolved.vocab.system_idx.get("http://loinc.org").unwrap();
     let sys = &resolved.vocab.systems[sys_idx];
     assert_eq!(sys.total_count(), 3);
     // Base chunk ordinals 0..2 MUST NOT shift when delta appends ordinal 2
     assert_eq!(sys.lookup("8310-5").map(|(s, o, _)| (s, o)), Some((0, 0)));
-    assert_eq!(sys.global_ordinal(0, 0), Some(0));
     assert_eq!(sys.segment_version(0), Some("2.78"));
     assert_eq!(sys.lookup("8867-4").map(|(s, o, _)| (s, o)), Some((0, 1)));
-    assert_eq!(sys.global_ordinal(0, 1), Some(1));
     assert_eq!(sys.lookup("9279-1").map(|(s, o, _)| (s, o)), Some((1, 0)));
-    assert_eq!(sys.global_ordinal(1, 0), Some(2));
     assert_eq!(sys.segment_version(1), Some("2.79"));
-    assert_eq!(sys.resolve_global_ordinal(2), Some((1, 0)));
 
     // Verify MKV1 envelope magic on disk
     let obj_path = dir.join(format!("{}.bin", hex_encode(&schema_h)));
@@ -510,7 +502,7 @@ fn merkle_store_flat_manifest_cold_disk_tamper_and_versioned_stacking() {
 }
 
 #[test]
-fn engine_roundtrip_all_hash_modes_ablations_and_open_world() {
+fn engine_roundtrip_base_and_manifest_open_world() {
     let dir = temp_dir("engine_rt");
     let mut store = MerkleStore::open_dir(&dir).unwrap();
     let schema_h = store.put_schema(&mini_schema()).unwrap();
@@ -543,7 +535,6 @@ fn engine_roundtrip_all_hash_modes_ablations_and_open_world() {
             "http://loinc.org".into(),
             BTreeMap::from([("8310-5".into(), 100u16), ("8867-4".into(), 80u16)]),
         )]),
-        hot_lists: BTreeMap::new(),
     };
     let vocab_h = store.put_vocab(&vocab).unwrap();
 
@@ -552,7 +543,6 @@ fn engine_roundtrip_all_hash_modes_ablations_and_open_world() {
         ..Default::default()
     };
     prior.text_dict_chunks.push("Cel".into());
-    prior.hot_ordinals.insert("http://loinc.org".into(), vec![0, 1]);
     let prior_h = store.put_prior(&prior).unwrap();
 
     let mut tbl_rows = BTreeMap::new();
@@ -591,7 +581,6 @@ fn engine_roundtrip_all_hash_modes_ablations_and_open_world() {
         ..Default::default()
     };
     let full_h = store.put_manifest(&full_manifest).unwrap();
-    store.register_alias(7, full_h).unwrap();
 
     // Test bundle containing known FHIR resources + unknown open-world resource & unknown fields
     let bundle = json!({
@@ -642,28 +631,16 @@ fn engine_roundtrip_all_hash_modes_ablations_and_open_world() {
         ]
     });
 
-    let configs = [
-        ("A0", None, AblationConfig::a0_flat()),
-        ("A1-32B", Some(full_h), AblationConfig::a1_vocab(HashMode::Full32)),
-        ("A2-32B", Some(full_h), AblationConfig::a2_prior(HashMode::Full32)),
-        ("A3-32B", Some(full_h), AblationConfig::a3_table(HashMode::Full32)),
-        ("A4-32B", Some(full_h), AblationConfig::a4_with_mode(HashMode::Full32)),
-        ("A4-16B", Some(full_h), AblationConfig::a4_with_mode(HashMode::Prefix16)),
-        ("A4-1B", Some(full_h), AblationConfig::a4_with_mode(HashMode::Alias1)),
-    ];
-
     let mut enc_engine = MerkleEngine::new(store);
     enc_engine.set_a0_baseline(a0_h);
 
-    for (label, mh, cfg) in configs {
-        let card = enc_engine.encode_card(&bundle, mh, &cfg).unwrap();
+    for (label, mh, frame) in [("Base", None, 0x04), ("manifest", Some(full_h), 0xf7)] {
+        let card = enc_engine.encode_card(&bundle, mh).unwrap();
+        assert_eq!(card[3], frame);
         assert_eq!(&card[..3], b"SH2", "{label}: missing SH2 magic");
 
         // Cold-disk decode from fresh store
-        let mut cold_store = MerkleStore::open_dir(&dir).unwrap();
-        if cfg.hash_mode == HashMode::Alias1 {
-            cold_store.register_alias(7, full_h).unwrap();
-        }
+        let cold_store = MerkleStore::open_dir(&dir).unwrap();
         let mut dec_engine = MerkleEngine::new(cold_store);
         dec_engine.set_a0_baseline(a0_h);
         let decoded = dec_engine.decode_card(&card).unwrap();
@@ -706,15 +683,10 @@ fn audit_zero_domain_branches_in_core_engine() {
         "cycle-log",
         "ecg-strip",
         "cgm-agp",
-        "pgx-cpic",
         "bp-smbp",
-        "cied-implant",
-        "adi-polst",
         "insurance-card",
         "eye-exam",
-        "oncology-mcode",
         "growth-chart",
-        "genetic-pedigree",
         "periodont",
         "menstru",
         "ovulat",
@@ -756,8 +728,7 @@ fn audit_zero_leakage_in_pack_builder() {
     let src_dir = crate_src_dir();
     let pack_files = [
         src_dir.join("pack_builder.rs"),
-        src_dir.join("packs_signal.rs"),
-        src_dir.join("packs_clinical.rs"),
+        src_dir.join("assets.rs"),
         src_dir.join("bin").join("build_packs.rs"),
     ];
     let forbidden = [
@@ -878,7 +849,6 @@ fn signal_fast_paths_and_header_manifest_inspection() {
         ..Default::default()
     };
     let manifest_h = store.put_manifest(&manifest_obj).unwrap();
-    store.register_alias(9, manifest_h).unwrap();
 
     // Verify inspect_manifest_bytes directly on raw MKV1 bytes
     let raw_manifest = store.get_raw(&manifest_h).unwrap();
@@ -917,24 +887,12 @@ fn signal_fast_paths_and_header_manifest_inspection() {
     let doc = json!({ "resourceType": "Bundle", "type": "collection", "entry": entries });
 
     let mut engine = MerkleEngine::new(store);
-    for (hm, expect_name) in [
-        (HashMode::Full32, "full32"),
-        (HashMode::Prefix16, "prefix16"),
-        (HashMode::Alias1, "alias1"),
-    ] {
-        let cfg = AblationConfig::a4_with_mode(hm);
-        let card = engine.encode_card(&doc, Some(manifest_h), &cfg).unwrap();
-        let hdr = inspect_card_header(&card).unwrap();
-        assert_eq!(hdr.magic, "SH2");
-        assert_eq!(hdr.version, 1);
-        assert_eq!(hdr.hash_mode_name, expect_name);
-        match hm {
-            HashMode::Full32 => assert_eq!(hdr.manifest_hash.as_deref(), Some(hex_encode(&manifest_h).as_str())),
-            HashMode::Prefix16 => assert_eq!(hdr.manifest_prefix16.as_deref(), Some(&hex_encode(&manifest_h)[..32])),
-            HashMode::Alias1 => assert_eq!(hdr.manifest_alias, Some(9)),
-            HashMode::None0 => {}
-        }
-        let dec = engine.decode_card(&card).unwrap();
-        assert!(canon_eq(&dec, &doc), "round-trip mismatch for {expect_name}");
-    }
+    let card = engine.encode_card(&doc, Some(manifest_h)).unwrap();
+    let hdr = inspect_card_header(&card).unwrap();
+    assert_eq!(hdr.magic, "SH2");
+    assert_eq!(hdr.version, 1);
+    assert_eq!(hdr.hash_mode_name, "full32");
+    assert_eq!(hdr.manifest_hash.as_deref(), Some(hex_encode(&manifest_h).as_str()));
+    let dec = engine.decode_card(&card).unwrap();
+    assert!(canon_eq(&dec, &doc));
 }

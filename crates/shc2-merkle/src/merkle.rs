@@ -1,15 +1,14 @@
 //! Content-addressed SHA-256 Merkle Object Store (`MKV1`), flat `ManifestObj`, `PriorObj`, `TableObj`,
 //! single-hop resolution, and unified pure-Rust Brotli helpers.
 
-use crate::cbor::{cbor_to_json, decode_canonical, decode_cbor, CborVal};
+use crate::cbor::decode_canonical;
 #[cfg(feature = "encode")]
-use crate::cbor::{encode_canonical, json_to_cbor, to_cbor_bytes};
+use crate::cbor::encode_canonical;
 use crate::schema::{CompiledSchema, SchemaObj};
 use crate::text_ppm::StaticTextModel;
 use crate::view::ViewObj;
-#[cfg(feature = "encode")]
-use crate::vocab::encode_ordinal_list;
-use crate::vocab::{decode_ordinal_list, CompiledVocab, VocabObj};
+use crate::vocab::{CompiledVocab, LoadedVocab, VocabObj};
+use std::sync::Arc;
 use crate::{Error, Result};
 #[cfg(feature = "brotli-enc")]
 use brotli::enc::{BrotliAlloc, BrotliCompressCustomIoCustomDict, BrotliEncoderParams};
@@ -62,13 +61,9 @@ pub struct ManifestObj {
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub view: Vec<String>,
 }
 
-fn one_i64() -> i64 { 1 }
 fn one_i32() -> i32 { 1 }
 fn trunc_zero() -> String { "trunc_zero".to_owned() }
 fn max_span_def() -> u32 { 10_000 }
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub struct NumericHint { pub lo: i64, pub hi: i64, #[serde(default = "one_i64")] pub grid: i64 }
 
 /// A `series_predictors` term's sibling (SPEC §3.4): a position among the earlier series
 /// (`>= 0` from the oldest, `< 0` from the newest) or the `"{system}|{code}"` key of the series.
@@ -125,68 +120,10 @@ pub struct PriorObj {
     pub id: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")] pub presence_p0: BTreeMap<String, u16>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")] pub enum_weights: BTreeMap<String, BTreeMap<String, u16>>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")] pub markov_2level: BTreeMap<String, BTreeMap<String, [u16; 2]>>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")] pub numeric_hints: BTreeMap<String, NumericHint>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub series_predictors: Vec<SeriesPredictorSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub calendar_grid: Option<CalendarGridPrior>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub neighbor_predictors: Vec<NeighborPredictor>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub text_dict_chunks: Vec<String>,
-    /// Compact Tier-1 hot-list stored as delta-uvarint `CborVal::Bytes` per system URI in canonical CBOR.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")] pub hot_ordinals: BTreeMap<String, Vec<u32>>,
-}
-
-impl PriorObj {
-    #[cfg(feature = "encode")]
-    pub fn to_canonical_cbor(&self) -> Result<Vec<u8>> {
-        let mut clone_no_ho = self.clone();
-        clone_no_ho.hot_ordinals.clear();
-        let jv = serde_json::to_value(&clone_no_ho).map_err(|e| Error::Cbor(e.to_string()))?;
-        let mut root = match json_to_cbor(&jv) {
-            CborVal::Map(m) => m,
-            _ => return Err(Error::Cbor("PriorObj must serialize as map".into())),
-        };
-        if !self.hot_ordinals.is_empty() {
-            let hm = self.hot_ordinals.iter()
-                .map(|(sys, ords)| (CborVal::Text(sys.clone()), CborVal::Bytes(encode_ordinal_list(ords))))
-                .collect();
-            root.push((CborVal::Text("hot_ordinals".into()), CborVal::Map(hm)));
-        }
-        to_cbor_bytes(&CborVal::Map(root))
-    }
-
-    pub fn from_canonical_cbor(bytes: &[u8]) -> Result<Self> {
-        let CborVal::Map(pairs) = decode_cbor(bytes)? else {
-            return Err(Error::Cbor("PriorObj must be CBOR map".into()));
-        };
-        let mut hot_ordinals: BTreeMap<String, Vec<u32>> = BTreeMap::new();
-        let mut rest = Vec::with_capacity(pairs.len());
-        for (k, v) in pairs {
-            if let CborVal::Text(ref ks) = k {
-                if ks == "hot_ordinals" {
-                    if let CborVal::Map(hm) = v {
-                        for (sk, sv) in hm {
-                            if let CborVal::Text(sys) = sk {
-                                match sv {
-                                    CborVal::Bytes(b) => { hot_ordinals.insert(sys, decode_ordinal_list(&b)?); }
-                                    CborVal::Array(a) => {
-                                        let ords: Vec<u32> = a.into_iter().filter_map(|x| match x { CborVal::Int(n) => Some(n as u32), _ => None }).collect();
-                                        hot_ordinals.insert(sys, ords);
-                                    }
-                                    _ => {}
-                                }
-                            }
-                        }
-                    }
-                    continue;
-                }
-            }
-            rest.push((k, v));
-        }
-        let jv = cbor_to_json(&CborVal::Map(rest))?;
-        let mut obj: PriorObj = serde_json::from_value(jv).map_err(|e| Error::Cbor(e.to_string()))?;
-        obj.hot_ordinals = hot_ordinals;
-        Ok(obj)
-    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -203,7 +140,7 @@ pub struct TableObj {
 pub struct ResolvedManifest {
     pub root_hash: Sha256Hash,
     pub manifest_id: String,
-    pub schema: CompiledSchema,
+    pub schema: Arc<CompiledSchema>,
     pub vocab: CompiledVocab,
     pub prior: PriorObj,
     pub tables: BTreeMap<String, BTreeMap<String, Value>>,
@@ -216,8 +153,9 @@ pub struct ResolvedManifest {
 #[derive(Clone, Debug, Default)]
 pub struct MerkleStore {
     objects: BTreeMap<Sha256Hash, Vec<u8>>,
-    aliases: BTreeMap<u8, Sha256Hash>,
-    rev_aliases: BTreeMap<Sha256Hash, u8>,
+    schemas: BTreeMap<Sha256Hash, Arc<CompiledSchema>>,
+    models: BTreeMap<Sha256Hash, Arc<StaticTextModel>>,
+    vocabs: BTreeMap<Sha256Hash, LoadedVocab>,
     #[cfg(feature = "fs")]
     objects_dir: Option<PathBuf>,
 }
@@ -229,36 +167,10 @@ impl MerkleStore {
     pub fn open_dir(dir: impl AsRef<Path>) -> Result<Self> {
         let p = dir.as_ref().to_path_buf();
         std::fs::create_dir_all(&p).map_err(|e| Error::Io(e.to_string()))?;
-        Ok(Self { objects: BTreeMap::new(), aliases: BTreeMap::new(), rev_aliases: BTreeMap::new(), objects_dir: Some(p) })
+        Ok(Self { objects_dir: Some(p), ..Self::default() })
     }
 
-    pub fn register_alias(&mut self, alias: u8, hash: Sha256Hash) -> Result<()> {
-        if alias == 0 { return Err(Error::Format("alias 0 reserved for A0".into())); }
-        self.aliases.insert(alias, hash);
-        self.rev_aliases.insert(hash, alias);
-        Ok(())
-    }
-    pub fn resolve_alias(&self, alias: u8) -> Option<Sha256Hash> { self.aliases.get(&alias).copied() }
-    pub fn alias_for(&self, hash: &Sha256Hash) -> Option<u8> { self.rev_aliases.get(hash).copied() }
     pub fn contains(&self, hash: &Sha256Hash) -> bool { self.objects.contains_key(hash) }
-
-    pub fn resolve_prefix16(&mut self, prefix: &[u8; 16]) -> Result<Sha256Hash> {
-        for &h in self.objects.keys() { if &h[..16] == prefix { return Ok(h); } }
-        #[cfg(feature = "fs")]
-        if let Some(dir) = &self.objects_dir {
-            let phex = hex_encode(prefix);
-            for ent in std::fs::read_dir(dir).map_err(|e| Error::Io(e.to_string()))?.flatten() {
-                if let Some(stem) = ent.file_name().to_str().and_then(|n| n.strip_suffix(".bin")) {
-                    if stem.len() == 64 && stem.starts_with(&phex) {
-                        let h = hex_decode_hash(stem)?;
-                        let _ = self.get_raw(&h)?;
-                        return Ok(h);
-                    }
-                }
-            }
-        }
-        Err(Error::NotFound(format!("prefix {} not found", hex_encode(prefix))))
-    }
 
     pub fn put_raw(&mut self, raw: Vec<u8>) -> Result<Sha256Hash> {
         if raw.len() < MKV1_HEADER_LEN || &raw[..4] != MKV1_MAGIC || raw[4] != MKV1_VERSION {
@@ -300,7 +212,7 @@ impl MerkleStore {
     #[cfg(feature = "encode")]
     pub fn put_vocab(&mut self, obj: &VocabObj) -> Result<Sha256Hash> { self.put_env(ObjectKind::Vocab, &obj.to_canonical_cbor()?) }
     #[cfg(feature = "encode")]
-    pub fn put_prior(&mut self, obj: &PriorObj) -> Result<Sha256Hash> { self.put_env(ObjectKind::Prior, &obj.to_canonical_cbor()?) }
+    pub fn put_prior(&mut self, obj: &PriorObj) -> Result<Sha256Hash> { self.put_env(ObjectKind::Prior, &encode_canonical(obj)?) }
     #[cfg(feature = "encode")]
     pub fn put_table(&mut self, obj: &TableObj) -> Result<Sha256Hash> { self.put_env(ObjectKind::Table, &encode_canonical(obj)?) }
     #[cfg(feature = "encode")]
@@ -313,7 +225,7 @@ impl MerkleStore {
     pub fn get_manifest(&mut self, h: &Sha256Hash) -> Result<ManifestObj> { decode_canonical(&self.get_env(h, ObjectKind::Manifest)?) }
     pub fn get_schema(&mut self, h: &Sha256Hash) -> Result<SchemaObj> { decode_canonical(&self.get_env(h, ObjectKind::Schema)?) }
     pub fn get_vocab(&mut self, h: &Sha256Hash) -> Result<VocabObj> { VocabObj::from_canonical_cbor(&self.get_env(h, ObjectKind::Vocab)?) }
-    pub fn get_prior(&mut self, h: &Sha256Hash) -> Result<PriorObj> { PriorObj::from_canonical_cbor(&self.get_env(h, ObjectKind::Prior)?) }
+    pub fn get_prior(&mut self, h: &Sha256Hash) -> Result<PriorObj> { decode_canonical(&self.get_env(h, ObjectKind::Prior)?) }
     pub fn get_table(&mut self, h: &Sha256Hash) -> Result<TableObj> { decode_canonical(&self.get_env(h, ObjectKind::Table)?) }
     pub fn get_view(&mut self, h: &Sha256Hash) -> Result<ViewObj> { decode_canonical(&self.get_env(h, ObjectKind::View)?) }
     pub fn get_dict(&mut self, h: &Sha256Hash) -> Result<Vec<u8>> { self.get_env(h, ObjectKind::Dict) }
@@ -359,11 +271,23 @@ impl MerkleStore {
         let table_h: Vec<Sha256Hash> = m.table.iter().map(|t| hex_decode_hash(t)).collect::<Result<_>>()?;
         let view_h: Vec<Sha256Hash> = m.view.iter().map(|w| hex_decode_hash(w)).collect::<Result<_>>()?;
 
-        let schema = CompiledSchema::compile(match schema_h { Some(h) => self.get_schema(&h)?, None => SchemaObj::default() });
+        let schema = if let Some(h) = schema_h {
+            if !self.schemas.contains_key(&h) {
+                let schema = CompiledSchema::compile(self.get_schema(&h)?);
+                self.schemas.insert(h, Arc::new(schema));
+            }
+            self.schemas[&h].clone()
+        } else { Arc::new(CompiledSchema::compile(SchemaObj::default())) };
         let mut prior = PriorObj::default();
         for h in &prior_h { merge_prior(&mut prior, self.get_prior(h)?); }
-        let vocab_objs: Vec<_> = vocab_h.iter().map(|h| self.get_vocab(h)).collect::<Result<_>>()?;
-        let vocab = CompiledVocab::compile(&vocab_objs, &schema.obj.url_prefixes, &prior.hot_ordinals)?;
+        for h in &vocab_h {
+            if !self.vocabs.contains_key(h) {
+                let loaded = LoadedVocab::load(self.get_vocab(h)?)?;
+                self.vocabs.insert(*h, loaded);
+            }
+        }
+        let vocab_objs: Vec<_> = vocab_h.iter().map(|h| &self.vocabs[h]).collect();
+        let vocab = CompiledVocab::compile(&vocab_objs, &schema.obj.url_prefixes)?;
         let (mut tables, mut rmap, mut rord) = (BTreeMap::new(), BTreeMap::new(), Vec::new());
         for h in &table_h {
             let t = self.get_table(h)?;
@@ -376,7 +300,13 @@ impl MerkleStore {
             let v = self.get_view(h)?;
             match view.as_mut() { Some(ex) => ex.merge_from(v), None => view = Some(v) }
         }
-        let text_model = match tm_h { Some(h) => Some(std::sync::Arc::new(self.get_text_model(&h)?)), None => None };
+        let text_model = if let Some(h) = tm_h {
+            if !self.models.contains_key(&h) {
+                let model = self.get_text_model(&h)?;
+                self.models.insert(h, Arc::new(model));
+            }
+            Some(self.models[&h].clone())
+        } else { None };
         Ok(ResolvedManifest { root_hash, manifest_id: m.id, schema, vocab, prior, tables, table_rules, view, text_model })
     }
 }
@@ -385,8 +315,6 @@ fn merge_prior(dst: &mut PriorObj, src: PriorObj) {
     if !src.id.is_empty() { dst.id = src.id; }
     dst.presence_p0.extend(src.presence_p0);
     dst.enum_weights.extend(src.enum_weights);
-    dst.markov_2level.extend(src.markov_2level);
-    dst.numeric_hints.extend(src.numeric_hints);
     for sp in src.series_predictors { if !dst.series_predictors.iter().any(|x| x.name == sp.name) { dst.series_predictors.push(sp); } }
     if let Some(cg) = src.calendar_grid {
         if let Some(ex) = &mut dst.calendar_grid {
@@ -399,10 +327,6 @@ fn merge_prior(dst: &mut PriorObj, src: PriorObj) {
     }
     for np in src.neighbor_predictors { if !dst.neighbor_predictors.iter().any(|x| x.id == np.id) { dst.neighbor_predictors.push(np); } }
     for c in src.text_dict_chunks { if !dst.text_dict_chunks.contains(&c) { dst.text_dict_chunks.push(c); } }
-    for (sys, ords) in src.hot_ordinals {
-        let e = dst.hot_ordinals.entry(sys).or_default();
-        for o in ords { if !e.contains(&o) { e.push(o); } }
-    }
 }
 
 pub fn sha256_bytes(data: &[u8]) -> Sha256Hash { Sha256::digest(data).into() }

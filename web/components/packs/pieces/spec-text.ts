@@ -39,16 +39,6 @@ export const PRIOR_TEXT = {
       "Starting frequencies for coded fields bound to a value set. Values not listed start at the lowest weight, and a value " +
       "outside the value set is still possible: it is spelled out.",
   },
-  numeric: {
-    title: "Number ranges",
-    note: "Listed in this piece but not read by the current coder: they change nothing on a card.",
-  },
-  hot: {
-    title: "Most used codes",
-    note:
-      "Codes this kind of record uses most. Each costs one bit plus its place in this list, instead of its place among every code " +
-      "of the system, so the list's order is part of the coding.",
-  },
   calendar: {
     title: "Day-by-day series",
     note:
@@ -72,10 +62,6 @@ export const PRIOR_TEXT = {
   neighbors: {
     title: "Neighbouring values",
     note: "For grids of measurements (teeth, sites): the order cells are visited in, and which neighbours predict each one.",
-  },
-  markov: {
-    title: "Yes/no patterns",
-    note: "Starting counts for yes/no fields, given the two values before. Keys that name a field the coder never sees have no effect.",
   },
   phrases: {
     title: "Expected phrases",

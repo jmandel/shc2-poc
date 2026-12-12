@@ -1,21 +1,16 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { RenderContext, RenderedView } from "../../core/viewer/renderers.ts";
-import { adiPolstCard } from "./AdiPolstCard.tsx";
 import { bpSmbpCard } from "./BpSmbpCard.tsx";
 import { cgmAgpCard } from "./CgmAgpCard.tsx";
-import { ciedImplantCard } from "./CiedImplantCard.tsx";
 import { cycleLogCard } from "./CycleLogCard.tsx";
 import { dentalChartCard } from "./DentalChartCard.tsx";
 import { ecgStripCard } from "./EcgStripCard.tsx";
 import { eyeExamCard } from "./EyeExamCard.tsx";
 import { fhirGenericCard } from "./FhirGenericCard.tsx";
-import { geneticPedigreeCard } from "./GeneticPedigreeCard.tsx";
 import { growthChartCard } from "./GrowthChartCard.tsx";
 import { insuranceCard } from "./InsuranceCard.tsx";
 import { ipsSummaryCard } from "./IpsSummaryCard.tsx";
-import { oncologyMcodeCard } from "./OncologyMcodeCard.tsx";
-import { pgxCpicCard } from "./PgxCpicCard.tsx";
 import {
   allReactCards,
   getReactCard,
@@ -26,21 +21,16 @@ import {
 import { visionRxCard } from "./VisionRxCard.tsx";
 
 export {
-  adiPolstCard,
   bpSmbpCard,
   cgmAgpCard,
-  ciedImplantCard,
   cycleLogCard,
   dentalChartCard,
   ecgStripCard,
   eyeExamCard,
   fhirGenericCard,
-  geneticPedigreeCard,
   growthChartCard,
   insuranceCard,
   ipsSummaryCard,
-  oncologyMcodeCard,
-  pgxCpicCard,
   visionRxCard,
   allReactCards,
   getReactCard,
@@ -54,15 +44,10 @@ export const ALL_REACT_CARDS: readonly ReactCardPlugin[] = [
   ipsSummaryCard,
   cgmAgpCard,
   ecgStripCard,
-  adiPolstCard,
   insuranceCard,
   bpSmbpCard,
   eyeExamCard,
   visionRxCard,
-  oncologyMcodeCard,
-  ciedImplantCard,
-  pgxCpicCard,
-  geneticPedigreeCard,
   growthChartCard,
   dentalChartCard,
   fhirGenericCard,
@@ -91,14 +76,9 @@ const CODEC_TO_CARD_ID: Record<string, string> = {
   "ips-full": "ips-summary",
   "cgm-agp": "cgm-agp",
   "ecg-strip": "ecg-strip",
-  "adi-polst": "adi-polst",
   "insurance-card": "insurance-card",
   "bp-smbp": "bp-smbp",
   "eye-exam": "eye-exam",
-  "oncology-mcode": "oncology-mcode",
-  "cied-implant": "cied-implant",
-  "pgx-cpic": "pgx-cpic",
-  "genetic-pedigree": "genetic-pedigree",
   "growth-chart": "growth-chart",
   "dental-chart": "dental-chart",
 };

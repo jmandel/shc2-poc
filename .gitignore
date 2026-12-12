@@ -6,6 +6,5 @@ web/generated/packs/
 web/generated/wasm/
 web/generated/**/*.bin
 .claude/
-crates/shc2-fhir-engine/assets/**/*.tpk
-crates/shc2-fhir-engine/assets/**/*.dict
+tools/rigidity/results/
 web/generated/card-profiles/

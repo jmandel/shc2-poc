@@ -3,6 +3,7 @@
  *   - /profiles/                     Platform hub featuring all discovered FSH closed-profile codecs
  *   - /codecs/<name>/profiles/       Auto-discovered FSH closed profile suites (StructureDefinitions + ValueSets + FSH)
  */
+import { recommendedPack } from "../../../src/pack-catalog.ts";
 import { Fragment } from "react";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -60,7 +61,6 @@ export interface DiscoveredFshProfileCodec {
   baseIgs: string[];
   baseIgLabel: string;
   bundleType: string;
-  hasFromBundle: boolean;
   fshFiles: FshSourceFile[];
   structureDefinitions: ParsedStructureDefinition[];
   valueSets: ParsedValueSet[];
@@ -182,7 +182,6 @@ export function discoverFshProfileCodecs(rootDir: string = REPO_ROOT): Discovere
     const closedBundleId = bundleSd?.id ?? shortBaseName(manifest.closedBundleProfile);
     const codecMeta = loadCodecManifest(codec);
     const bundleType = manifest.expectedBundleType ?? codecMeta?.bundleType ?? "collection";
-    const hasFromBundle = existsSync(join(codecsDir, codec, "from-bundle.ts"));
     const datatypeProfileCount = structureDefinitions.filter(
       (sd) => sd.kind === "complex-type",
     ).length;
@@ -196,7 +195,6 @@ export function discoverFshProfileCodecs(rootDir: string = REPO_ROOT): Discovere
       baseIgs,
       baseIgLabel,
       bundleType,
-      hasFromBundle,
       fshFiles,
       structureDefinitions,
       valueSets,
@@ -322,7 +320,6 @@ export function FshProfilesContent({ discovered }: { discovered: DiscoveredFshPr
     baseIgs,
     baseIgLabel,
     bundleType,
-    hasFromBundle,
     fshFiles,
     structureDefinitions: sds,
     valueSets: vss,
@@ -348,7 +345,7 @@ export function FshProfilesContent({ discovered }: { discovered: DiscoveredFshPr
     })
     .filter((g) => g.items.length > 0);
 
-  const checkCommands = `# 5-stage design-time gate: SUSHI -> Validator >= 7.0 defs -> pos/neg fixtures -> strict fromBundle -> WASM round-trip
+  const checkCommands = `# Check the reference fixtures
 FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun run profiles:check ${codec}
 
 # Full compile + offline + live tx.fhir.org check (${baseIgLabel})
@@ -390,19 +387,9 @@ FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts ${code
           <code>{codec}</code> FHIR Profiles
         </h1>
         <p className="lede">
-          {baseIgs.length > 0 ? (
-            <>
-              Closed FHIR R4 profiles derived from <JoinedCodeList items={baseIgs} sep=" and " />.
-              They specify the exact {bundleKindLabel(bundleType)} fields that cards made with the{" "}
-              <code>{codec}</code> Pack carry.
-            </>
-          ) : (
-            <>
-              Closed FHIR R4 profiles built on base FHIR {manifest.fhirVersion}. They specify the
-              exact {bundleKindLabel(bundleType)} fields that cards made with the <code>{codec}</code> Pack
-              carry.
-            </>
-          )}
+          Reference FHIR R4 profiles for the {bundleKindLabel(bundleType)} examples.
+          See the <a href={`../../../profiles/#${codec}`}>open and strict issuer profiles</a>{" "}
+          for the rules applied in Compose.
         </p>
         <dl className="facts">
           <div>
@@ -462,7 +449,7 @@ FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts ${code
               Also featured on the <a href="../../../profiles/">platform FHIR profiles directory</a>{" "}
               · see{" "}
               <a href="../../../build/codec/#closed-profiles">
-                closed-profile authoring methodology
+                card shape authoring guide
               </a>
             </dd>
           </div>
@@ -470,82 +457,12 @@ FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts ${code
       </div>
 
       <section id="contract">
-        <h2>The closed-profile contract</h2>
-        <div className="prose">
-          <p>
-            Any FHIR R4 {bundleKindLabel(bundleType)} conforming to{" "}
-            <code>{manifest.closedBundleProfile}</code> is guaranteed to:
-          </p>
-          <ol className="dense">
-            <li>
-              {manifest.baseBundleProfile ? (
-                <>
-                  Conform simultaneously to upstream <code>{manifest.baseBundleProfile}</code>
-                  {baseIgs.length > 0 && (
-                    <>
-                      {" "}
-                      (<JoinedCodeList items={baseIgs} sep=", " />)
-                    </>
-                  )}
-                  .
-                </>
-              ) : baseIgs.length > 0 ? (
-                <>
-                  Conform simultaneously to FHIR {manifest.fhirVersion} and the upstream resource
-                  profiles from <JoinedCodeList items={baseIgs} sep=" and " />.
-                </>
-              ) : (
-                <>
-                  Conform cleanly to base FHIR R4 (<code>{manifest.fhirVersion}</code>) with zero
-                  unmodeled elements or unwhitelisted extensions.
-                </>
-              )}
-            </li>
-            <li>
-              {hasFromBundle ? (
-                <>
-                  Project through{" "}
-                  <a href="../from-bundle.ts.txt">
-                    <code>from-bundle.ts</code>
-                  </a>{" "}
-                  with{" "}
-                  <strong>
-                    zero <code>clinicalUnmapped[]</code> items
-                  </strong>{" "}
-                  under hybrid opt-in (automatic when <code>Bundle.meta.profile</code> declares{" "}
-                  <code>{closedBundleId}</code>, or via <code>{"{ strict: true }"}</code>).
-                </>
-              ) : (
-                <>
-                  Match the exact FHIR R4 surface of the <code>{codec}</code> Pack&apos;s cards with
-                  zero unmodeled clinical fields.
-                </>
-              )}
-            </li>
-            <li>
-              Round-trip losslessly through the shared FHIR Codec with the <code>{codec}</code> Pack and
-              validate against both{" "}
-              <code>{bundleSd?.name ?? closedBundleId}</code> (offline <code>-tx n/a</code>) and{" "}
-              {manifest.baseBundleProfile ? (
-                <>
-                  base <code>{shortBaseName(manifest.baseBundleProfile)}</code>
-                </>
-              ) : baseIgs.length > 0 ? (
-                <>
-                  upstream <JoinedCodeList items={baseIgs} sep=" + " />
-                </>
-              ) : (
-                "base FHIR R4"
-              )}{" "}
-              (live <code>tx.fhir.org</code>).
-            </li>
-          </ol>
-          <p>
-            Addressing (<code>Resource.id</code> and <code>Bundle.entry.fullUrl</code>) stays open
-            so both external EHR <code>urn:uuid:</code> inputs and decoded <code>resource:N</code>{" "}
-            outputs conform identically.
-          </p>
-        </div>
+        <h2>Checking these examples</h2>
+        <p className="prose">
+          These FSH definitions describe a constrained reference dataset. Run the suite to test
+          its fixtures and inspect the additional restrictions below. The same compression Pack
+          also carries records with fields outside this suite.
+        </p>
         <CodeBlock code={checkCommands} lang="bash" filename="Terminal" />
       </section>
 
@@ -774,50 +691,71 @@ export function profilesHubPage(opts: { fshCodecs: DiscoveredFshProfileCodec[] }
   const totalSuites = fshCodecs.length;
   const totalProfiles = fshCodecs.reduce((sum, c) => sum + c.profileCount, 0);
   const totalValueSets = fshCodecs.reduce((sum, c) => sum + c.valueSetCount, 0);
-  const suiteNames = fshCodecs.map((c) => c.codec).join(", ");
-  const kpiMethodDetail = `${fshCodecs.length} FSH / SUSHI (all domain codecs)`;
-
+  const uses = readdirSync(join(REPO_ROOT, "cards"))
+    .filter((file) => file.endsWith(".json"))
+    .sort()
+    .map((file) => file.slice(0, -5))
+    .map((id) => ({ id, preferred: recommendedPack(id) ?? "a0-baseline" }));
   return renderStaticPageHtml({
     title: `${PAGE_NAMES.profiles}: SMART Health Cards Lab`,
-    description: `Closed FHIR R4 profile suites for ${totalSuites} codecs (${suiteNames}), with ${totalProfiles} canonical StructureDefinitions, ${totalValueSets} ValueSets, FSH sources, and design-time validation.`,
+    description: `Compare open and strict issuer profiles for ${uses.length} card types and browse reference FSH suites.`,
     current: "spec",
     root: "../",
     mainClass: "docpage",
     children: (
       <>
         <div className="pagehead">
-          <p className="eyebrow">SMART Health Cards Lab · Closed FHIR Profiles</p>
-          <h1>Closed FHIR R4 Profiles</h1>
+          <p className="eyebrow">SMART Health Cards Lab · FHIR R4</p>
+          <h1>Card shapes and profiles</h1>
           <p className="lede">
-            Strict FHIR R4 profiles that specify the exact clinical fields each domain codec
-            preserves losslessly. Every profile is a valid subset of its upstream HL7 Implementation
-            Guide and is tested to prevent silent data loss.
+            Each author maintains one shape. The open profile requires its core facts and permits
+            additions such as local codings. The strict profile inherits the core and adds the
+            author’s closure rules. Both use the same recommended compression Pack.
           </p>
-          <div className="kpi-strip">
-            <div className="kpi-tile">
-              <span className="k">Suites</span>
-              <span className="v">{totalSuites}</span>
-              <span className="d">{kpiMethodDetail}</span>
-            </div>
-            <div className="kpi-tile">
-              <span className="k">Profiles</span>
-              <span className="v">{totalProfiles}</span>
-              <span className="d">FSH-compiled JSON</span>
-            </div>
-            <div className="kpi-tile">
-              <span className="k">ValueSets</span>
-              <span className="v">{totalValueSets}</span>
-              <span className="d">Closed bindings</span>
-            </div>
-          </div>
         </div>
+        <section id="shapes">
+          <h2>Issuer profiles ({uses.length} card types)</h2>
+          <p className="prose">
+            These draft Bundle profiles assume valid FHIR R4 data. Inspect each source and its two
+            generated StructureDefinitions, then try the same checks in Compose.
+          </p>
+          <div className="tablewrap stacks" tabIndex={0} role="region" aria-label="Issuer profiles">
+            <table>
+              <thead>
+                <tr>
+                  <th>Card type</th>
+                  <th>Source</th>
+                  <th>Profiles</th>
+                  <th>Preferred Pack</th>
+                  <th>Try it</th>
+                </tr>
+              </thead>
+              <tbody>
+                {uses.map(({ id, preferred }) => (
+                  <tr id={id} key={id}>
+                    <th scope="row"><code>{id}</code></th>
+                    <td data-label="Source"><a href={`../cards/${id}.json`}>Shape JSON</a></td>
+                    <td data-label="Profiles">
+                      <a href={`../StructureDefinition/card-${id}-open.json`}>Open</a>{" · "}
+                      <a href={`../StructureDefinition/card-${id}-strict.json`}>Strict</a>
+                    </td>
+                    <td data-label="Preferred Pack">
+                      <a href={`../packs/inspector/#${preferred}`}>{preferred === "a0-baseline" ? "Base" : preferred}</a>
+                    </td>
+                    <td data-label="Try it"><a href={`../compose/?codec=${id}`}>Compose →</a></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
 
         <section id="suites">
-          <h2>Published closed-profile suites ({totalSuites} codecs)</h2>
+          <h2>Reference FSH suites ({totalSuites})</h2>
           <p className="prose">
-            All {totalSuites} specialty domain codecs author closed FSH / SUSHI suites compiled to
-            canonical <code>StructureDefinition</code> and <code>ValueSet</code> JSON and verified
-            against HL7 FHIR Validator 7.0+ and WASM round-trips:
+            The original example datasets have separate, closed reference profiles.
+            These {totalProfiles} StructureDefinitions and {totalValueSets} ValueSets
+            document their more specific modeling choices.
           </p>
           <div
             className="tablewrap stacks"
@@ -828,7 +766,7 @@ export function profilesHubPage(opts: { fshCodecs: DiscoveredFshProfileCodec[] }
             <table>
               <thead>
                 <tr>
-                  <th>Codec</th>
+                  <th>Dataset</th>
                   <th>Upstream IG</th>
                   <th>Bundle</th>
                   <th className="n">Profiles</th>
@@ -887,39 +825,18 @@ export function profilesHubPage(opts: { fshCodecs: DiscoveredFshProfileCodec[] }
         </section>
 
         <section id="methodology">
-          <h2>Why closed profiles matter</h2>
+          <h2>What happens during issuance?</h2>
           <div className="prose">
             <p>
-              Domain codecs achieve high QR compression by knowing the exact shape of a clinical
-              record. Closed profiles turn that contract into machine-checkable FHIR rules:
+              If you choose a thinning step, Compose applies it to the Bundle first and reports
+              the changes. It checks the resulting record against the selected profile.
+              A missing core fact blocks issuance in both modes. You can still choose generic
+              FHIR without making a specialty claim.
             </p>
-            <ul className="dense">
-              <li>
-                <b>Compatible with upstream HL7 IGs:</b> Each profile derives from its upstream
-                Implementation Guide (<code>Parent: &lt;UpstreamProfile&gt;</code>) and closes
-                unused fields to <code>0..0</code>, so any card bundle validates cleanly against
-                both the codec profile and the standard HL7 IG.
-              </li>
-              <li>
-                <b>No silent data drops:</b> Standard FHIR Bundles still project best-effort with an
-                explicit <code>clinicalUnmapped[]</code> report. Declaring the closed profile URL in{" "}
-                <code>Bundle.meta.profile</code> (or passing <code>{"{ strict: true }"}</code>)
-                enforces zero unmapped clinical fields.
-              </li>
-              <li>
-                <b>Verified end-to-end before release:</b> Running{" "}
-                <code>bun run profiles:check</code> compiles the FSH sources with SUSHI, checks
-                positive and negative fixtures in the HL7 FHIR Validator, and verifies round-trip
-                encode/decode through the codec WASM.
-              </li>
-            </ul>
-            <p className="actions">
-              <a className="button primary" href="../build/codec/#closed-profiles">
-                Read the closed-profile methodology
-              </a>{" "}
-              <a className="button" href="../codecs/">
-                Browse all codecs
-              </a>
+            <p>
+              Compression preserves the selected content, including unexpected values.
+              QR fit depends on the final card size and is reported separately. A reader
+              cannot infer profile conformance from the Pack identifier.
             </p>
           </div>
         </section>

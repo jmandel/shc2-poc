@@ -54,25 +54,6 @@ describe("clinical templates", () => {
     expect(x.summary.status?.text).toBe("Active · Unconfirmed");
   });
 
-  test("Condition: mCODE histology + stage table", () => {
-    const x = find("Condition", (r) => r.extension?.some((e: any) => e.url.endsWith("mcode-histology-morphology-behavior")) && r.stage);
-    expect(factText(x.detail, "Histology / morphology")).toContain("carcinoma");
-    const stage = x.detail.sections.find((s) => s.title.startsWith("Stage"))!;
-    expect(stage.table!.columns.slice(0, 1)).toEqual(["Summary"]);
-    expect(x.detail.extensions.some((f) => f.url?.endsWith("mcode-histology-morphology-behavior"))).toBe(false);
-    expect(x.summary.group?.key).toContain("http://snomed.info/sct|");
-  });
-
-  test("FamilyMemberHistory: pedigree variant fact + condition table with onset age", () => {
-    const x = find("FamilyMemberHistory", (r) => r.extension?.some((e: any) => e.url.endsWith("pedigree-genetic-variant")) && r.condition?.some((c: any) => c.onsetAge));
-    expect(x.detail.facts.find((f) => f.label === "Genetic variant")?.value.kind).toBe("struct");
-    expect(factText(x.detail, "Relationship")).toBeTruthy();
-    const conds = x.detail.sections.find((s) => s.title.startsWith("Conditions"))!;
-    expect(conds.table!.columns).toContain("Onset");
-    expect(x.detail.sections.find((s) => s.title === "Pedigree")!.facts!.some((f) => f.label === "Member index")).toBe(true);
-    expect(x.detail.extensions.filter((f) => f.url?.includes("/pedigree-"))).toEqual([]);
-  });
-
   test("Goal: target table renders measure and comparator detail", () => {
     const x = find("Goal", (r) => r.target?.some((t: any) => t.detailQuantity?.comparator === "<" && t.measure?.coding?.[0]?.code === "8480-6"));
     const sec = x.detail.sections.find((s) => s.title.startsWith("Targets"))!;

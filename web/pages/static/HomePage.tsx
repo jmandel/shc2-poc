@@ -366,12 +366,12 @@ async function measureGenericChildhoodVaccines(fhirGenericId: number): Promise<S
     detail: `${entries - 1} doses incl. COVID-19 · any R4–R6 Bundle`,
     addressing: "universal",
     addressBadge: `id ${fhirGenericId} · baseline`,
-    cardBytes: s.zstdDefaultCardBytes,
+    cardBytes: s.cardBytes,
     fhirBytes,
     deflateBytes,
     deflateQr,
     qrL: s.qrL,
-    ratio: Math.round(fhirBytes / s.zstdDefaultCardBytes),
+    ratio: Math.round(fhirBytes / s.cardBytes),
     viewHref: `view/${s.linkHash}`,
   };
 }
@@ -387,16 +387,6 @@ const DOMAIN_META: Record<string, { domain: string; sample: string; detail: (ent
     sample: "stage2-90d",
     detail: (e) => `${e} resources · 180 readings over 90 days`,
   },
-  "cied-implant": {
-    domain: "Cardiac Device (CIED) Card",
-    sample: "icd-abandoned-lead-mri-unsafe",
-    detail: (e) => `${e} resources · UDI, leads & MRI safety`,
-  },
-  "adi-polst": {
-    domain: "Advance Directive & POLST",
-    sample: "dnr-comfort-polst",
-    detail: (e) => `${e} resources · DNR orders & 2 proxies`,
-  },
   "insurance-card": {
     domain: "Digital Insurance Card",
     sample: "family-ppo-full",
@@ -407,20 +397,10 @@ const DOMAIN_META: Record<string, { domain: string; sample: string; detail: (ent
     sample: "poag-glaucoma-3yr",
     detail: (e) => `${e} resources · 3-yr IOP, RNFL & glasses Rx`,
   },
-  "oncology-mcode": {
-    domain: "Oncology & Biomarker Card",
-    sample: "nsclc-egfr-targeted",
-    detail: (e) => `${e} resources · staging, 5 biomarkers & therapy`,
-  },
   "growth-chart": {
     domain: "Pediatric Growth Chart",
     sample: "full-childhood-0-to-18y",
     detail: (e) => `${e} resources · 30 visits (birth–18 yr)`,
-  },
-  "genetic-pedigree": {
-    domain: "Genetic Family Pedigree",
-    sample: "lynch-syndrome-4gen",
-    detail: (e) => `${e} resources · 4 generations, 22 relatives`,
   },
   "ecg-strip": {
     domain: "10-Second ECG Rhythm Strip",
@@ -436,11 +416,6 @@ const DOMAIN_META: Record<string, { domain: string; sample: string; detail: (ent
     domain: "32-Tooth Dental & Perio Chart",
     sample: "stage3-periodontitis",
     detail: (e) => `${e} resources · 32 teeth × 6 probing sites`,
-  },
-  "pgx-cpic": {
-    domain: "14-Gene PGx Panel (CPIC)",
-    sample: "high-risk-multi",
-    detail: (e) => `${e} resources · 16 actionable drug alerts`,
   },
 };
 
@@ -697,7 +672,7 @@ function PipelineDiagram({
   const alt =
     `Verification and decode pipeline: 1. Scan QR or Open File (shc2:/ numeric QR or .shc2 file / #shc2:/b/ inline URL with 2-byte integrity check), ` +
     `2. Check Trust First (QR: +${hashOverhead} B post-quantum hash list or +${es384Overhead} B classical ES384; file or URL: +${num.format(inlineOverhead)} B inline ML-DSA-65; verified before decode with a clear alert if tampered), ` +
-    `3. Run Shared FHIR Codec (fhir id ${fhirGenericId}, one 226 KiB Brotli decoder + read-only Packs in an isolated Web Worker), ` +
+    `3. Run Shared FHIR Codec (fhir id ${fhirGenericId}, one decoder + read-only Packs in an isolated Web Worker), ` +
     `4. Standard FHIR Output (offline FHIR R4–R6 Bundle plus optional SMART Health Link chart fetch).`;
 
   return (
@@ -780,7 +755,7 @@ function PipelineDiagram({
           FHIR Codec
         </text>
         <text x="508" y="88" fill="#334155" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
-          fhir (id {fhirGenericId} · 226 KiB)
+          fhir (id {fhirGenericId})
         </text>
         <text x="508" y="108" fill="#334155" fontFamily="JetBrains Mono, monospace" fontSize="11.5">
           + read-only Packs
@@ -840,7 +815,7 @@ function PipelineDiagram({
           <span className="pm-step">Step 3 · Decode</span>
           <strong>FHIR Codec</strong>
           <span className="pm-detail">
-            <code>fhir</code> (<code>id {fhirGenericId}</code>, 226 KiB Brotli) + read-only <b>Packs</b> · zero custom
+            <code>fhir</code> (<code>id {fhirGenericId}</code>) + read-only <b>Packs</b> · zero custom
             code per card, isolated Web Worker
           </span>
         </li>
@@ -991,7 +966,6 @@ export async function homePage(opts: {
     makeExtSlide("ecg-strip", "afib", "10-Second ECG Rhythm Strip"),
     makeExtSlide("cgm-agp", "libre-14d", "14-Day CGM Glucose Trace"),
     makeExtSlide("dental-chart", "stage3-periodontitis", "32-Tooth Dental & Perio Chart"),
-    makeExtSlide("pgx-cpic", "high-risk-multi", "14-Gene PGx Panel (CPIC)"),
   ].filter((x): x is HeroSlide => x !== null);
   const firstSlide = heroSlides[0] ?? cycleSlide;
 
@@ -1043,9 +1017,8 @@ export async function homePage(opts: {
             <p className="eyebrow">Client-Side Clinical Records · Zero Server Storage</p>
             <h1>Rich clinical records in one scannable QR code</h1>
             <p className="lede">
-              Scan a single QR code to decode a complete, standard HL7 FHIR Bundle offline — 10× to{" "}
-              {num.format(maxRatioAcrossCodecs)}× smaller than JSON via one shared FHIR Codec and read-only Packs, with
-              optional post-quantum signatures and encrypted SMART Health Links.
+              Try a sample card or compose your own from a FHIR Bundle. Preload the shared
+              decoder and Packs to read cards offline. Add a signature or an encrypted link to a larger record.
             </p>
             <p className="actions">
               <a className="button primary" href={firstSlide.viewHref}>
@@ -1169,7 +1142,7 @@ export async function homePage(opts: {
           <p className="prose">
             Standard DEFLATE compression hits a wall on rich clinical records — an emergency IPS summary, advance
             directive, full year of daily health logs, 14-day CGM glucose trace, or 10-second ECG strip simply will not
-            fit in a QR code. This lab pairs <b>one shared FHIR Codec</b> (226 KiB compressed, downloaded once) with
+            fit in a QR code. This lab pairs <b>one shared FHIR Codec</b> (downloaded once) with
             read-only <b>Packs</b> for {domainCodecs} clinical specialties — small specialty additions (~8.5 KiB avg)
             layered on shared medical vocabularies fetched on demand (try the{" "}
             <a href="scan-test/">scan test</a> on your own phone).
@@ -1199,7 +1172,7 @@ export async function homePage(opts: {
               <p>
                 Scan with any phone camera to get a complete, standard FHIR Bundle offline — no server holds your data.
                 Works across clinical summaries, vaccines, ECG strips, 14-day glucose traces, dental charts,
-                pharmacogenomics, and more.
+                and more.
               </p>
               <a className="idea-jump" href="#how-it-works">
                 See the decode pipeline ↓
@@ -1207,11 +1180,11 @@ export async function homePage(opts: {
             </article>
             <article className="idea-card">
               <span className="idea-num">ONE CODEC + PACKS</span>
-              <h3>10×–{num.format(maxRatioAcrossCodecs)}× smaller</h3>
+              <h3>How much fits?</h3>
               <p>
-                Records shrink 10×–{num.format(maxRatioAcrossCodecs)}× compared to plain FHIR JSON — and 2–50× smaller
-                than DEFLATE. One shared <b>FHIR Codec</b> opens every clinical card; anyone can publish a read-only{" "}
-                <b>Pack</b> for a specialty without writing code or waiting for central approval.
+                Our most compressible example is {num.format(maxRatioAcrossCodecs)}× smaller than its
+                FHIR JSON. Results vary with the record. Compare each example with DEFLATE and see
+                which ones fit in a QR code.
               </p>
               <a className="idea-jump" href="#idea-codecs">
                 See what fits in one QR ↓
