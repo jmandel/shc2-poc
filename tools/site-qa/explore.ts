@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { examples } from "../../web/pages/explore/data.ts";
+import { cardBytesFromText } from "../../src/transport.ts";
+import { decodeLocalMerkle } from "../../src/merkle-local.ts";
 import { launch } from "./cdp.ts";
 import { serveSite } from "./serve.ts";
 
@@ -26,7 +28,30 @@ async function select(name: string) {
 }
 try {
   await page.viewport(1200, 16);
-  await page.goto("http://localhost:" + server.port + "/", ready, 30000);
+  await page.goto(
+    "http://localhost:" + server.port + "/",
+    'document.querySelector(".gallery img")?.naturalWidth'
+  );
+  for (const width of [1200, 375]) {
+    await page.viewport(width, 16);
+    await page.shot(profile + "/gallery-" + width + ".png", { full: true });
+    for (const expected of [...examples.map((x) => x[0]), "link", "hybrid"]) {
+      const slide = await page.ev(
+        '(()=>{const el=document.querySelector("[data-card]:not([hidden])");return [el.dataset.card,el.querySelector(".scan-example").href,document.documentElement.scrollWidth <= innerWidth]})()'
+      );
+      assert.equal(slide[0], expected);
+      assert.ok(slide[2], expected);
+      if (width === 1200) {
+        const doc = JSON.parse((await decodeLocalMerkle(cardBytesFromText(slide[1]))).text);
+        assert.equal(!!doc.bundle, expected !== "link");
+        assert.equal(!!doc.shlink, ["link", "hybrid", "insurance-card"].includes(expected));
+      }
+      await page.ev('document.querySelector(".gallery-nav button:last-child").click()');
+    }
+  }
+  await page.viewport(1200, 16);
+  await page.ev('document.querySelector("[data-card]:not([hidden]) .gallery-links a").click()');
+  await page.waitFor(ready, 30000);
   assert.equal(await check(), "416 B");
   await page.shot(profile + "/desktop.png", { viewport: true });
   await page.viewport(375, 16);

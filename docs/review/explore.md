@@ -1,6 +1,6 @@
 # Find a QR boundary
 
-Run `bun run build`, then `bun run serve 4173`. Open [the local lab](http://localhost:4173/). The browser downloads public example files, a pinned encoder and shared Pack objects. It runs the comparisons locally. These are experiments with supplied examples. Use Compose to check the clinical shape and sign a record.
+Run `bun run build`, then `bun run serve 4173`. Open [the local lab](http://localhost:4173/explore/). The browser downloads public example files, a pinned encoder and shared Pack objects. It runs the comparisons locally. These are experiments with supplied examples. Use Compose to check the clinical shape and sign a record.
 
 1. Start with **Blood pressure**. The supplied week has 14 timed readings and 21 entries overall. Open **View FHIR** to inspect the patient, device, summary observations and timed readings. The unsigned card is 416 bytes. **Open in reader** passes that exact card in the URL fragment.
 2. Open **Where the bytes went**. The same input takes 732 bytes with Base alone. A specialty Pack saves 316 bytes after carrying its digest. The 39 bytes of framing include the outer card and the compression header. The rest is a single coded stream. Field estimates allocate shared bit costs. Removing a field can also change predictions for later fields.

@@ -1,3 +1,4 @@
+import { preloadChecks } from "./ClinicalChecks.tsx";
 import { useState } from "react";
 import { catalog, release, selectPacks } from "../../../src/pack-catalog.ts";
 import { currentReader, installReader, removeReader } from "../../core/viewer/load.ts";
@@ -17,6 +18,7 @@ export function OfflineReader() {
     setBusy(true);
     setError("");
     try {
+      await preloadChecks();
       setReader(await installReader(selected));
     } catch (e) {
       setError((e as Error).message);
@@ -31,7 +33,7 @@ export function OfflineReader() {
         {reader ? "Base + " + reader.packs.length + " shared Packs ready" : "Choose Packs to preload"}
       </summary>
       <p className="note">
-        Preload the decoder and verified Pack files for this tab. The reader will use only those files until
+        Preload the decoder and verified Pack files and clinical definitions for this tab. The reader will use only those files until
         you turn off offline decoding or reload. Issuer checks and linked records may still need a connection.
       </p>
       <fieldset disabled={busy}>

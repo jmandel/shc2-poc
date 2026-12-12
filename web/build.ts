@@ -37,7 +37,7 @@ import {
 } from "./pages/static/CodecsPage.tsx";
 import { renderDocPageHtml } from "./pages/static/DocPage.tsx";
 import { evidencePage } from "./pages/static/EvidencePage.tsx";
-import { homePage } from "./pages/static/HomePage.tsx";
+import { explorePage, homePage } from "./pages/static/HomePage.tsx";
 import { learnPages } from "./pages/static/LearnPages.tsx";
 import { discoverFshProfileCodecs, fshProfilesPage, profilesHubPage } from "./pages/static/ProfilesPage.tsx";
 import { renderSpecIndexHtml } from "./pages/static/SpecIndexPage.tsx";
@@ -73,6 +73,8 @@ writeFileSync(join(OUT, "CNAME"), "lab.smarthealth.cards\n");
 
 /* ---- 2. Idiomatic Bun HTML entrypoint builds for all 6 React + Zustand interactive apps ---- */
 const INTERACTIVE_APPS: readonly { entry: string; outSubdir: string }[] = [
+  { entry: "web/pages/view/checks.ts", outSubdir: "clinical" },
+  { entry: "web/pages/gallery/main.ts", outSubdir: "gallery" },
   { entry: "web/pages/explore/main.tsx", outSubdir: "explore" },
   { entry: "web/pages/compose/index.html", outSubdir: "compose" },
   { entry: "web/pages/view/index.html", outSubdir: "view" },
@@ -91,7 +93,7 @@ for (const app of INTERACTIVE_APPS) {
     sourcemap: "linked",
     publicPath: "./",
     // Dynamic imports (the Pack inspector's lazy piece decoder and Brotli) become separate chunks.
-    splitting: true,
+    splitting: app.outSubdir !== "clinical",
   });
   if (!built.success) {
     throw new AggregateError(built.logs, `${app.entry} build failed`);
@@ -327,6 +329,8 @@ for (const f of demo.files) write(f.path, f.content);
 /* ---- 9. Home, Learn, Build, Spec, Docs, Codecs Directory, Evidence, llms.txt ---- */
 const home = await homePage({ extensions, demo });
 write("index.html", home.html);
+for (const [path, svg] of home.images) write(path, svg);
+write("explore/index.html", explorePage());
 cpSync(join(REPO_ROOT, "web/styles/home.css"), join(OUT, "home.css"));
 
 {

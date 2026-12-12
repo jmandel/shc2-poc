@@ -46,6 +46,7 @@ export const SITE_LINKS: { page: SitePage; label: string; href: string }[] = [
 ];
 
 export const MENU_LEARN_LINKS: { label: string; href: string }[] = [
+  { label: "Explore capacity", href: "explore/" },
   { label: "How it works", href: "learn/" },
   { label: "Card anatomy", href: "learn/anatomy/" },
   { label: "Trust & security", href: "learn/trust/" },
@@ -161,6 +162,7 @@ export function siteFooter(root = ""): string {
 <div class="foot-cols">
 ${col("Explore", [
     { label: PAGE_NAMES.home, href: "" },
+    { label: "Explore capacity", href: "explore/" },
     { label: "How it works", href: "learn/" },
     { label: PAGE_NAMES.packs, href: "packs/" },
     { label: "Trust & security", href: "learn/trust/" },

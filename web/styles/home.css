@@ -141,8 +141,6 @@ table.compare thead th:not(:first-child) { color: var(--fg-1); }
 .home .intro h1 { font: 600 clamp(2rem,4vw,3.35rem)/1.08 var(--font-serif); letter-spacing:-.035em; margin:.5rem 0 1rem; }
 .home .intro p { max-width: 46rem; margin:0; color:#38506a; }
 .home .eyebrow { text-transform:uppercase; font-size:.75rem; font-weight:700; letter-spacing:.11em; }
-.fallback { display:flex; gap:1.5rem; align-items:center; }
-.fallback a { width:14rem; }
 #explorer { border-block:1px solid #ccd7de; }
 .choose-record { display:flex; flex-wrap:wrap; gap:.35rem; padding:1rem 0; }
 .choose-record button { font:600 .875rem var(--font-sans); cursor:pointer; color:#17405b; background:white; padding:.65rem .78rem; border:1px solid #b6c7d3; border-radius:2rem; }
@@ -177,16 +175,13 @@ table.compare thead th:not(:first-child) { color: var(--fg-1); }
 .record-details dl div:nth-child(4):before, .byte-bar span:nth-child(4) { background:#866196; }
 .record-details pre { max-height:26rem; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
 .record-details code { overflow-wrap:anywhere; }
-.field-guide { display:grid; grid-template-columns:1fr 1fr; gap:1rem 2rem; }
-.field-guide h3 { margin:0 0 .5rem; }
-.source-list { display:flex; flex-wrap:wrap; list-style:none; padding:0; gap:.35rem 1rem; }
 @media(max-width:58rem) {
   .record-workspace { grid-template-columns:minmax(0,1fr); gap:.7rem; }
   .record-input { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:1rem; }
   .record-input h2 { grid-column:1/-1; }
 }
 @media(max-width:40rem) {
-  .record-input,.field-guide { display:block; }
+  .record-input { display:block; }
   .record-input { padding:1rem; }
   .record-input label { margin-bottom:.55rem; }
   .record-output { display:block; padding-top:0; }
@@ -197,3 +192,43 @@ table.compare thead th:not(:first-child) { color: var(--fg-1); }
 }
 .bp-plot { font-size:.84rem; color:#17405b; }
 .bp-plot svg { display:block; width:100%; max-height:5.5rem; }
+
+/* A manual gallery so the card stays still during a scan. */
+.showcase { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); align-items:center; gap:clamp(1.5rem,5vw,5rem); margin:2rem 0; }
+.showcase .intro { padding:0; }
+.showcase .intro h1 { font-size:clamp(2.5rem,5.1vw,4.4rem); max-width:15ch; }
+.showcase .intro > p:not(.eyebrow) { font-size:1.18rem; max-width:39ch; }
+.showcase ul { padding:0; list-style:none; max-width:31rem; }
+.showcase li { margin-bottom:.65rem; font-size:.97rem; color:#334758; }
+.flow { display:flex; align-items:center; gap:.55rem; justify-content:space-between; margin:1.5rem 0; max-width:28rem; }
+.flow div { font-size:.85rem; font-weight:650; text-align:center; color:#133b50; }
+.flow svg { margin:0 auto .4rem; display:block; width:3.3rem; height:3.3rem; fill:none; stroke:#087369; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+.flow span { font-size:1.5rem; color:#43706f; padding-bottom:1rem; }
+.gallery { text-align:center; border:1px solid #cedce3; border-radius:1.3rem; background:white; box-shadow:0 10px 32px #2041560d; padding:1.25rem 1.75rem .7rem; }
+.gallery-nav, .gallery-dots { display:flex; align-items:center; justify-content:space-between; }
+.gallery button { color:#133b50; background:#edf5f6; cursor:pointer; border:none; border-radius:50%; font-size:1.55rem; width:2.8rem; height:2.8rem; }
+.gallery button:hover { background:#d7e8ed; }
+.gallery #position, .gallery .gallery-size { font:500 .84rem var(--font-mono); color:#465e72; }
+.gallery h2 { font-size:1.55rem; margin:0 0 .4rem; }
+.gallery p { margin:.65rem auto; max-width:36ch; }
+.gallery article[hidden] { display:none; }
+.scan-example { display:block; font-weight:600; }
+.scan-example img { display:block; width:min(100%,18rem); height:auto; margin:auto; }
+.gallery-links { font-size:.89rem; }
+.gallery-dots { margin:.6rem auto 0; justify-content:center; }
+.gallery-dots button { width:1.8rem; height:2.5rem; background:transparent; padding:0; }
+.gallery-dots button:after { content:""; display:block; margin:auto; width:.55rem; height:.55rem; border-radius:50%; background:#879baa; }
+.gallery-dots button[aria-pressed=true]:after { background:#006e64; width:.8rem; height:.8rem; }
+.next-links { display:flex; flex-wrap:wrap; gap:.75rem 2rem; font-weight:600; padding:1.5rem 0; border-top:1px solid #d0dce4; }
+.home #status { font-size:.85rem; color:#455b6f; }
+@media(max-width:51rem) {
+  .showcase { display:block; max-width:34rem; margin:1.25rem auto; }
+  .showcase .intro h1 { font-size:2.25rem; max-width:none; }
+  .showcase .intro > p:not(.eyebrow) { font-size:1rem; }
+  .showcase ul { margin:.65rem 0; }
+  .showcase li { font-size:.88rem; margin-bottom:.35rem; }
+  .gallery { margin-top:1rem; padding:.8rem .8rem .3rem; }
+  .flow { margin:1rem 0; }
+  .flow div { font-size:.75rem; }
+  .flow svg { width:2.4rem; height:2.4rem; }
+}

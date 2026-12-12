@@ -10,7 +10,7 @@ import { capacity, qrFor } from "../../site/shared/qrfit.ts";
 import { QrSvg } from "../../components/QrSvg.tsx";
 import { addCodings, examples, pressureSeries, sourceUrl } from "./data.ts";
 
-const fetcher = new MerkleObjectFetcher({ mirrors: [new URL("packs", location.href).href] });
+const fetcher = new MerkleObjectFetcher({ mirrors: [new URL("../packs", location.href).href] });
 const number = (n: number) => n.toLocaleString("en-US");
 async function measure(text: string, type: string) {
   const hash = catalog.packs.find((p) => p.name === type)?.hash;
@@ -101,7 +101,7 @@ function Output({ result, budget }: { result: Result; budget: number }) {
       <PressurePlot text={text} />
       <aside className="record-qr">
         {qr ? (
-          <a href={toLinkText(bytes, "view/#")} aria-label="Open this unsigned card in the reader">
+          <a href={toLinkText(bytes, "../view/#")} aria-label="Open this unsigned card in the reader">
             <QrSvg qr={qr} />
             Open in reader →
           </a>
@@ -158,9 +158,10 @@ function Output({ result, budget }: { result: Result; budget: number }) {
 }
 
 function Explore() {
-  const [index, choose] = useState(0);
+  const request = new URLSearchParams(location.search);
+  const [index, choose] = useState(Math.max(0,examples.findIndex(([type])=>type===request.get("type"))));
   const [type, title, first, description, ...others] = examples[index];
-  const [sample, change] = useState<string>(first);
+  const [sample, change] = useState<string>(others.find(s => s === request.get("sample")) ?? first);
   const [readings, setReadings] = useState(180);
   const [count, edit] = useState(0);
   const [version, target] = useState(25);
@@ -176,7 +177,7 @@ function Explore() {
         let source: string;
         if (generated) source = pressureSeries(readings);
         else {
-          const response = await fetch(sourceUrl(type, sample));
+          const response = await fetch("../" + sourceUrl(type, sample));
           if (!response.ok) throw Error("Example unavailable");
           source = await response.text();
         }

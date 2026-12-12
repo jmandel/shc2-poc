@@ -41,14 +41,16 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     const { html, rows } = await homePage({ extensions, demo });
     expect(rows.length).toBe(measured.rows.length);
     assertCleanStaticPage(html, "HomePage (/)", [
-      "main", "explorer", "how-it-works", "idea-codecs", "idea-trust", "idea-hybrid", "doors", "status",
+      "main", "position", "how-it-works", "idea-codecs", "idea-trust", "idea-hybrid", "doors", "status",
     ]);
     const head = html.slice(0, html.indexOf("</head>"));
     expect(head).toContain('location.replace("view/"+h)');
     expect(head).toContain('href="common.css"');
     expect(head).toContain('href="home.css"');
-    expect(html).toContain('shape-rendering="crispEdges"');
-    expect(html).toContain('src="explore/main.js"');
+    expect((html.match(/data-card=/g) ?? []).length).toBe(11);
+    expect(html).toContain('src="gallery/main.js"');
+    expect(html).toContain('data-card="link"');
+    expect(html).toContain('data-card="hybrid"');
     for (const type of DOMAIN_CODECS_ORDERED)
       expect(html).toContain('href="codecs/' + type + '/examples/');
     const bp = extensions.find(e => e.name === "bp-smbp")!.samples.find(s => s.name === "minimal-7d")!;

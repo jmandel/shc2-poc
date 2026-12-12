@@ -1,3 +1,4 @@
+import { ClinicalChecks } from "./ClinicalChecks.tsx";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { writeComposeHandoff } from "../../site/shared/demo-store.ts";
 import type { QrCode } from "../../../src/qr.ts";
@@ -714,6 +715,7 @@ export function ViewerApp() {
                     {viewModel.codecName && <span className="tag">{viewModel.codecName}</span>}
                   </p>
                   <h1 tabIndex={-1}>{viewModel.shlink.label ?? "Embedded SMART Health Link"}</h1>
+                  <p>This card carries a link only. Clinical checks apply once you open a linked Bundle.</p>
                   <p className="meta">
                     {viewModel.isRemote && viewModel.file?.decodeError
                       ? `Linked record could not be decoded: ${viewModel.file.decodeError}`
@@ -882,6 +884,7 @@ export function ViewerApp() {
                 skipDenyConsents={viewModel.resolution.handlesDenyConsents}
                 directivesHref={viewModel.resolution.hasIpsDirectives ? "#ips-directives" : undefined}
               />
+              <ClinicalChecks bundle={viewModel.activeBundle} />
               {onGeneric && pluginTabs}
             </>
           );

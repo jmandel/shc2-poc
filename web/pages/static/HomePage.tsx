@@ -12,7 +12,7 @@ import { sampleTitle } from "../../site/shared/terms.ts";
 import type { DemoIssuerBundle } from "../../site/demo-issuer.ts";
 import { cachedMerkleRoundTrip, FHIR_GENERIC_EXAMPLES, type MeasuredExtensionCodec } from "../../../tools/codec-catalog.ts";
 import { buildRootRedirectScript, collectRootRedirectAliases } from "../../core/viewer/alias-keys.ts";
-import { QrSvg } from "../../components/QrSvg.tsx";
+import { qrToSvg } from "../../../src/qr.ts";
 import { renderStaticPageHtml } from "../../components/SiteLayout.tsx";
 
 const utf8 = new TextEncoder();
@@ -102,7 +102,7 @@ export async function measure(): Promise<{
 export async function homePage(opts: {
   extensions: MeasuredExtensionCodec[];
   demo: DemoIssuerBundle;
-}): Promise<{ html: string; rows: PersonaRow[] }> {
+}): Promise<{ html: string; rows: PersonaRow[]; images: Map<string,string> }> {
   const { extensions, demo } = opts;
   const { rows } = await measure();
   const rootRedirectScript = buildRootRedirectScript(
@@ -113,41 +113,110 @@ export async function homePage(opts: {
       demoIds: demo.cards.map((c) => c.id),
     }),
   );
-  const bp = extensions.find(e => e.name === "bp-smbp")!.samples.find(s => s.name === "minimal-7d")!;
+  const images = new Map<string,string>();
+  const slides: Array<{id:string; title:string; sample:string; fact:string; reason:string; bytes:Uint8Array; image:string; version:number}> = examples.map(([id, title, first]) => {
+    const [name, fact, reason] = stories[id];
+    const sample = name || first;
+    const bytes = id === "cycle-log" ? rows.find(r=>r.name===sample)!.firstBytes :
+      extensions.find(e => e.name===id)!.samples.find(s=>s.name===sample)!.cardRaw;
+    const qr = toViewerQr(bytes);
+    const image = "examples/" + id + ".svg";
+    images.set(image, qrToSvg(qr));
+    return {id,title,sample,fact,reason,bytes,image,version:qr.version};
+  });
+  for (const [id,title,sample,fact,reason] of [
+    ["link","Health Link","shlink-only-compact","Just the link.","The QR carries access details. Opening the encrypted patient summary needs a connection."],
+    ["hybrid","Summary + Health Link","hybrid-ips-with-shlink","Two ways to read.","Open the summary offline, then follow the link for more detail when connected."],
+  ]) {
+    const bytes = extensions.find(e=>e.name==="ips-full")!.samples.find(s=>s.name===sample)!.cardRaw;
+    const qr = toViewerQr(bytes);
+    const image = "examples/" + id + ".svg";
+    images.set(image, qrToSvg(qr));
+    slides.push({id,title,sample,fact,reason,bytes,image,version:qr.version});
+  }
   const html = renderStaticPageHtml({
-    title: "SMART Health Cards Lab · How much fits in a QR?",
-    description: "Explore a working health card, change its contents and measure what fits. Follow the same FHIR record from issuance to an offline scan.",
-    current: "home", root: "", css: "home.css", mainClass: "home",
-    headExtra: <><script dangerouslySetInnerHTML={{ __html: rootRedirectScript }} />
-      <script type="module" src="explore/main.js" /></>,
-    children: <>
-      <div className="intro">
-        <p className="eyebrow">SHC2 · Experimental format</p>
-        <h1>How much health data fits in a QR?</h1>
-        <p>Start with a week of blood pressure readings. Change the example or add local codes to see how the whole FHIR record travels in a single scan.</p>
-      </div>
-      <div id="explorer">
-        <div className="fallback">
-          <a href={toLinkText(bp.cardRaw,"view/#")} aria-label="Open blood pressure example"><QrSvg qr={toViewerQr(bp.cardRaw)}/></a>
-          <p>Seven days of blood pressure readings · {bp.cardBytes} bytes unsigned. Enable JavaScript to change the example.</p>
+    title: "SMART Health Cards Lab · Health data in a QR code",
+    description: "Scan example health cards and see what a reader can recover offline.",
+    current:"home",root:"",css:"home.css",mainClass:"home",
+    headExtra:<><script dangerouslySetInnerHTML={{ __html: rootRedirectScript }}/>
+      <script type="module" src="gallery/main.js"/></>,
+    children:<>
+      <div className="showcase">
+        <div className="intro">
+          <p className="eyebrow">SHC2 · Experimental format</p>
+          <h1>Health data in a QR code</h1>
+          <p>A card can carry a FHIR record, a SMART Health Link, or both.</p>
+          <div id="how-it-works">
+            <div className="flow" aria-label="From issuer to reader">
+              <div><svg viewBox="0 0 48 48"><path d="M10 4h19l9 9v31H10zM28 5v10h9M17 22h14M17 28h14M17 34h9"/></svg>Record or link</div>
+              <span aria-hidden="true">→</span>
+              <div><svg viewBox="0 0 48 48"><path d="M5 5h14v14H5zM29 5h14v14H29zM5 29h14v14H5zM29 29h7v7h7v7M28 42h3M42 28v2M11 12h2M35 12h2M11 36h2"/></svg>Compact QR</div>
+              <span aria-hidden="true">→</span>
+              <div><svg viewBox="0 0 48 48"><rect x="10" y="3" width="28" height="42" rx="5"/><path d="M17 24l5 5 10-12M22 39h4"/></svg>Reader</div>
+            </div>
+            <ul id="four-ideas">
+              <li id="idea-codecs"><b>Share once.</b> Readers preload common codes and patterns in Packs.</li>
+              <li><b>Read offline.</b> Recover what’s on the card. Following a link may require a connection.</li>
+              <li id="idea-trust"><b>Check the source.</b> A trusted issuer key lets a reader verify an inline signature.</li>
+            </ul>
+          </div>
+          <a href="learn/">How it works →</a>
+        </div>
+        <div className="gallery" role="region" aria-roledescription="carousel" aria-label="Example health cards">
+          <div className="gallery-nav">
+            <button type="button" aria-label="Previous example" data-move="-1">←</button>
+            <span id="position">1 of {slides.length}</span>
+            <button type="button" aria-label="Next example" data-move="1">→</button>
+          </div>
+          <div aria-live="polite" aria-atomic="true">
+            {slides.map(({id,title,sample,fact,reason,bytes,image,version},i)=>
+              <article key={id} hidden={i!==0} data-card={id} aria-label={title}>
+                <h2>{title}</h2>
+                <a className="scan-example" href={toLinkText(bytes,"view/#")}>
+                  <img width="272" height="272" src={image} alt={title+" example QR"} />
+                  Scan or open in reader ↗
+                </a>
+                <p className="gallery-size">{bytes.length} bytes · V{version}-L · unsigned</p>
+                <p><strong>{fact}</strong> {reason}</p>
+                <div className="gallery-links">{id==="link" || id==="hybrid" ? <a href={sourceUrl("ips-full",sample)}>Inspect card JSON</a> : <><a href={"explore/?type="+id+"&sample="+sample}>Change the example</a> · <a href={sourceUrl(id,sample)}>View FHIR</a></>}</div>
+              </article>)}
+          </div>
+          <div className="gallery-dots">{slides.map(({id,title},i)=>
+            <button key={id} type="button" aria-label={"Show "+title} aria-pressed={i===0} title={title} />)}</div>
         </div>
       </div>
-      <section id="how-it-works">
-        <h2>What travels with the patient?</h2>
-        <div id="four-ideas" className="field-guide">
-          <div id="idea-codecs"><h3>One record</h3><p>The issuer selects a FHIR Bundle. The encoder preserves numbers, order, local codes and extensions. <a href="compose/">Prepare and sign a card</a>.</p></div>
-          <div><h3>Shared knowledge</h3><p>Before scanning, a reader installs common FHIR data and a Pack for each use case. Each specialty card names its Pack by digest. <a href="packs/inspector/">Inspect a Pack</a>.</p></div>
-          <div id="idea-trust"><h3>Offline reading</h3><p>The reader reconstructs the record. A signature can be checked locally with an existing issuer key. <a href="view/">Try the reader</a>.</p></div>
-          <div id="idea-hybrid"><h3>Longer records</h3><p>Some documents need more space. An issuer can select a smaller summary and link to the full record. <a href="learn/capacity/">See what fits</a>.</p></div>
-        </div>
-      </section>
-      <section id="doors"><h2>Inspect the original FHIR</h2>
-        <ul className="source-list">{examples.map(([type, title, first]) =>
-          <li key={type}><a href={sourceUrl(type, first)}>{title}</a></li>)}</ul>
-        <p><a href="build/">Implementation guides</a> · <a href="spec/">Specifications</a> · <a href="evidence/">Measurements</a> · <a href="scan-test/">Test scanning</a></p>
-      </section>
-      <section id="status"><h2>Research prototype</h2><p>This format is under review. Use example data only. The demo signing key is public. QR capacity estimates do not guarantee that a particular camera can read a printed card.</p></section>
+      <div id="doors" className="next-links">
+        <a href="explore/">Explore capacity</a><a href="compose/">Compose a card</a>
+        <a href="build/">Build a reader</a><a href="evidence/">See measurements</a>
+      </div>
+      <p id="idea-hybrid">Too much for one QR? <a href="learn/capacity/">Compare shorter summaries and linked records</a>.</p>
+      <p id="status">Research prototype. Use example data only. Demo signing keys are public.</p>
     </>,
   });
-  return { html, rows };
+  return { html, rows, images };
+}
+
+const stories: Record<typeof examples[number][0], [string,string,string]> = {
+  "bp-smbp":["","14 readings in one week.","Bring morning and evening values, timing and device details to the next visit."],
+  "ips-full":["","28 connected entries.","A transfer summary keeps allergies, conditions and medicines together, even across systems."],
+  "insurance-card":["family-ppo-full","Family coverage.","Scan once to see how a patient, subscriber, insurer and plan relate."],
+  "dental-chart":["","A tooth-by-tooth chart.","Repeated findings compress together while each observation keeps its location."],
+  "cycle-log":["","A portable calendar.","Move a history of recorded dates between apps without sharing an account."],
+  "ecg-strip":["wearable-6lead-limb","15,000 signal values.","Carry a six-lead recording that a reader can plot again from the original samples."],
+  "cgm-agp":["","864 glucose observations.","Three days of readings retain the shape of the curve between daily averages."],
+  "growth-chart":["full-childhood-0-to-18y","Birth to age 18.","Bring years of measurements to a new practice and redraw the growth chart."],
+  "eye-exam":["glasses-and-contacts-rx","Glasses and contact lenses.","Carry the details for each eye in a form another application can read."],
+};
+
+export function explorePage() {
+  return renderStaticPageHtml({
+    title:"Explore QR capacity · SMART Health Cards Lab",description:"Measure changes to a FHIR record with a live encoder.",
+    current:"learn",root:"../",css:"../home.css",mainClass:"home",
+    headExtra:<script type="module" src="main.js"/>,
+    children:<><div className="intro"><p className="eyebrow">Compression lab</p>
+      <h1>How much fits in a QR?</h1>
+      <p>Choose a record, change its contents and compare the actual size with and without shared compression data.</p></div>
+      <div id="explorer"><p>Enable JavaScript to run the encoder.</p></div>
+      <p><a href="../learn/capacity/">Read the capacity study</a> · <a href="../compose/">Prepare and sign a card</a></p></>,
+  });
 }

@@ -6,7 +6,7 @@
 | --- | --- |
 | Branch | `codex/shc2-public-review`, starting at `codex/shc2-next` · `cdd1db7` |
 | Phase | Architecture and public workflows. Baselines verified. |
-| Next action | A2 and B1 — clarify what a reader can infer from a Pack, a profile and a signature. |
+| Next action | B1–B3 and E6 — document publication and installation decisions and make the vaccination workflow accessible from the lab. |
 | Waiting on | Nothing |
 | Last update | 2026-12-12 |
 
@@ -48,9 +48,9 @@ Begin with A1 and a reproducible baseline in C1 and G1. Use the same worked exam
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
 | B1 | Planned | Map author, Pack publisher, issuer, reader, implementer and reviewer workflows. Specify inputs, outputs, responsibility and failure recovery at each handoff. | [Ecosystem notes](docs/card-ecosystem.md) |
-| B2 | Planned | Define the published artifacts for a core shape and its reviewed open and strict forms. Show how independent authoring paths converge. Test missing core data, local codings, extensions and explicit generic issuance. | Separate clinical claims from compression choices. |
+| B2 | Done | Define the published artifacts for a core shape and its reviewed open and strict forms. Show how independent authoring paths converge. Test missing core data, local codings, extensions and explicit generic issuance. | [Profile checks](tools/cards/example/README.md) |
 | B3 | Planned | Walk through publication, discovery, versioning, dependencies, governance, offline installation, update, rollback and old-card reading. Test absent, unknown and corrupt content. | Identify who can change what and how a reader learns about it. |
-| B4 | Planned | Develop a new card type outside the nine using only public tooling and documentation. Publish a test release, measure it on unseen data, issue a card and read it offline in a clean client. Record every point that required insider help. | Keep this exercise separate from the default catalog. |
+| B4 | Done | Develop a new card type outside the nine using only public tooling and documentation. Publish a test release, measure it on unseen data, issue a card and read it offline in a clean client. Record every point that required insider help. | [Independent publication](tools/cards/example/README.md) |
 
 ### C. Useful capacity and compression research
 
@@ -75,7 +75,7 @@ Begin with A1 and a reproducible baseline in C1 and G1. Use the same worked exam
 
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
-| E1 | Review | Explore examples through clinical summaries, source FHIR, actual QR images and capacity. Make the first useful action obvious to a new visitor. | [Browser exercise](docs/review/explore.md) |
+| E1 | Done | Explore examples through clinical summaries, source FHIR, actual QR images and capacity. Make the first useful action obvious to a new visitor. | [Gallery and editor](tools/site-qa/explore.ts) |
 | E2 | Planned | Compose and issue. Edit FHIR, select a use case, inspect conformance, preview preparation changes, reassess fit and sign. | Verify no implicit edits on overflow. |
 | E3 | Done | Explain structure, shared knowledge, repetition, terminology, numeric series and residuals. Compare adding a coding and using Base. Distinguish estimated field costs from measured changes after re-encoding. | [Browser exercise](docs/review/explore.md) |
 | E4 | Done | Explore capacity with meaningful controls for clinical loads, QR budgets and signing choices. Reproduce a measured fit boundary and show what remains in the card. | [Browser exercise](docs/review/explore.md) |
@@ -125,6 +125,9 @@ Record consequential decisions here as they arise. Link detailed rationale, alte
 
 | Date | Items | Question and outcome | Evidence / revisit when |
 | --- | --- | --- | --- |
+| 2026-12-12 | D1, E1 | Lead with a short diagram, three talking points and a manually controlled QR carousel. Place editing on its own page. | User decision. Include Bundle, Health Link and hybrid examples. |
+| 2026-12-12 | A2, B2 | Check trusted shapes locally. Top-level profile declarations are optional hints. Never infer conformance from a Pack or try a Bundle check on a bare link. | User decision. [Reader tests](src/clinical.test.ts) |
+| 2026-12-12 | B4, E6 | Use repeated vaccinations and mixed terminology for the author exercise. | User decision. [Worked example](tools/cards/example/README.md) |
 | 2026-12-12 | B4 | Use a separate authoring exercise to test extensibility while keeping the nine-type launch catalog stable. | Revisit if the exercise exposes a missing catalog capability. |
 
 ## Work notes
@@ -135,6 +138,9 @@ Append dated entries with item IDs, findings, changed artifacts, checks and the 
 - **2026-12-12 · A1, C1, G1** — Replayed two signed QR images with ZBar and an offline reader. Reproduced all six archived result files and counted both repository trees. Four upstream external records differ on decode. The prior proposal recovers all 42.
 
 - **2026-12-12 · E1, E3, E4** — Replaced the static homepage showcase with a live browser comparison. Checked 20 examples, the keyboard coding control and a V25 crossing at 566→567 readings. Clinical summaries beyond BP need another pass.
+
+- **2026-12-12 · B2, B4** — Published vaccination test artifacts without registration. Base won on every eligible example. An external validator exposed an accidental exclusion of optional Bundle metadata. Fixed draft generation and confirmed all eight outcomes.
+- **2026-12-12 · E1, E5** — Moved the editor to /explore/ following user feedback. Checked eleven carousel examples including link-only and hybrid cards. Tested nine local definitions with the browser offline and cache cleared.
 
 ## Completion review
 
