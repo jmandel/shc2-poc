@@ -1,13 +1,12 @@
 /**
  * tools/codec-catalog.ts — the list of codecs and Packs, their metadata, current per-sample
  * numbers, and the memoized build-time measurement of every sample through the shared FHIR Codec
- * (the Base Pack showcase in `fhir-generic`, `cycle-log`, and the 13 other clinical Packs).
+ * (the Base showcase and the nine card types).
  *
  * Shared across `tools/gen-docs.ts`, `tools/docs-check.ts`, `site/build.ts`, `site/codecs-page.ts`,
  * `site/evidence-page.ts`, `site/home.ts`, `viewer/build.ts`, and `compose/build.ts`.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as zlib from "node:zlib";
 import { MERKLE_CODEC_ID, pack } from "../src/card.ts";
@@ -27,7 +26,7 @@ import { versionFor } from "../web/site/shared/qrfit.ts";
 export const REPO_ROOT = join(import.meta.dir, "..");
 
 const utf8 = new TextEncoder();
-const MEASURE_CACHE_DIR = join(tmpdir(), "shc2-measure-cache-v2");
+const MEASURE_CACHE_DIR = join(REPO_ROOT, ".scratch", "measure-cache");
 
 function measureCacheEnabled(): boolean {
   return process.env.SHC2_NO_MEASURE_CACHE !== "1";

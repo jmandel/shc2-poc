@@ -41,7 +41,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT_REAL="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 
 OPT_LEVEL="-Oz"
-TARGET_DIR="${CARGO_TARGET_DIR:-/tmp/shc2-cargo-target}"
+TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_ROOT/.scratch/wasm-target}"
 STRICT_TOOLCHAIN=0
 ALLOW_NO_WASM_OPT=0
 MERKLE_MODE=""
