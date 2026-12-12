@@ -44,7 +44,7 @@ Offset  Size  Field     Description
 | `5` | `table` | Canonical RFC 8949 CBOR map (`TableObj`) |
 | `6` | `view` | Canonical RFC 8949 CBOR map (`ViewObj`) |
 | `7` | `dict` | Legacy raw dictionary bytes (reserved; superseded by `text_model`) |
-| `8` | `text_model` | Immutable public-lexicon Order-0..3 PPM prior (`TM01` binary format, `StaticTextModel`) |
+| `8` | `text_model` | Immutable public-lexicon Order-0..3 PPM prior (`TM01` binary format, `StaticTextModel`, §3.8) |
 
 Decoders MUST verify `SHA-256(raw_bytes) == expected_hash` before trusting any object loaded from disk or network.
 
@@ -108,8 +108,8 @@ Append-only terminology pack with front-coded sorted concept tables and optional
 - `exact_uris`: ordered list of full system/profile URIs.
 - `url_prefixes`: ordered list of URI prefixes.
 - `systems`: list of versioned `VocabSystem` CBOR maps (`{ "uri": text, "release_version"?: text, "edition"?: text, "count": uint, "data": bytes }`):
-  - `release_version` (optional): canonical terminology release version string (e.g., `"2.78"`, `"http://snomed.info/sct/900000000000207008/version/20250101"`).
-  - `edition` (optional): terminology edition identifier (e.g., `"intl"`, `"us"`, `"gps"`).
+  - `release_version` (optional): canonical terminology release version string (e.g., `"2.78"` in `cs-loinc-v1`, `"7.5.0"` in `hl7-tho-7.5.0`, `"http://snomed.info/sct/900000000000207008/version/20260101"` in `cs-snomed-ct-int-v1`).
+  - `edition` (optional): terminology edition identifier (free text; the reference pieces use e.g. `"SNOMED CT International"`, `"LOINC International"`, `"HL7 THO"`, `"US-NLM"`, `"WHOCC"`).
   - `data` is a deterministic front-coded sorted byte stream:
     `[uvarint count]` followed by `count` entries sorted bytewise by `code`, each:
     `[uvarint prefix_len][uvarint suffix_len][suffix utf8 bytes][uvarint pt_len][pt utf8 bytes][u8 fsn_mode][fsn data]`
@@ -120,56 +120,558 @@ Append-only terminology pack with front-coded sorted concept tables and optional
 - `hot_weights`: map `system_uri -> { code -> u16 weight }` (up to 510 hottest codes per system coded via static Tier-0 cumulative frequencies, ~5–9 bits/code).
 - `hot_lists`: map `system_uri -> [code, ...]` (optional string-keyed Tier-1 Zipf overflow list; for large Tier-1 lists prefer compact ordinal `PriorObj.hot_ordinals` below).
 
-**Append-Only Multi-Chunk Stacking**: When multiple `vocab` objects in `manifest.vocab[]` define concepts for the same `system_uri` (e.g., `[snomed-gps, snomed-int-delta]` or `[rxnorm-base, rxnorm-delta]`), segments stack in manifest order with cumulative `base_ordinal` (`segment[0]` owns global ordinals `0..N0-1`, `segment[1]` owns `N0..N0+N1-1`, etc.). Appending a delta chunk NEVER shifts existing base ordinals. A code lookup returns `(segment_idx, in_segment_ordinal)`.
+**Append-Only Multi-Chunk Stacking**: When multiple `vocab` objects in `manifest.vocab[]` define concepts for the same `system_uri` (e.g., `[snomed-gps, snomed-int-delta]` or `[rxnorm-base, rxnorm-delta]`), segments stack in manifest order with cumulative `base_ordinal` (`segment[0]` owns global ordinals `0..N0-1`, `segment[1]` owns `N0..N0+N1-1`, etc.). Appending a delta chunk NEVER shifts existing base ordinals. A `VocabSystem` whose `data` decodes to zero concepts creates no segment and owns no ordinals; its URI is still added to the exact-URI list. (Reference-decoder caveat: if such an empty entry for a URI precedes the first non-empty segment of the same URI, the reference loader registers the URI twice and the second, empty registration replaces the first, so codes of that system are then not found in the vocab. No reference piece contains an empty system.) Segment indices count only non-empty segments. A code lookup returns `(segment_idx, in_segment_ordinal)` of the **first** segment (in stacking order) that contains the code; later segments containing the same code are never selected by lookup, although their ordinals still exist and can be addressed by a coded `(segment_idx, ordinal)` pair.
 
 **Reversible Display Transforms & `Coding.version` (`version_mode`)**:
 Each `Coding` fast-path emits `display_mode` (`0..8`) followed by `version_mode` (adaptive 3-symbol model initialized `[500, 16, 4]`):
 - `display_mode`: `0` absent, `1` exact `pt`, `2` lowercase `pt`, `3` cap-first `pt`, `4` lower-first `pt`, `5` exact `fsn`, `6` `pt + " (" + SNOMED_TAGS[tag_idx] + ")"`, `7` case-flip bitmask, `8` literal string in `sText`.
 - `version_mode`: `0` = `Coding.version` omitted, `1` = `Coding.version` equals the matched chunk's `release_version` (**0 extra bytes**), `2` = explicit custom `Coding.version` string in `sText`.
 
-### 3.4 `prior` (`kind = 4`, Pure Inert Statistics)
+### 3.4 `prior` (`kind = 4`, Coding Statistics)
 
-Removing, altering, or ignoring a `prior` object **NEVER** changes decoded JSON — it affects only compressed bitrate.
-- `id`: string identifier.
-- `presence_p0`: map `ctx_key -> u16` (`[64..=65472]`, initial `P(bit=0)` in fixed-point `/ 65536`).
-- `enum_weights`: map `path -> { value_str -> u16 weight }`.
-- `markov_2level`: map `ctx_key -> { "00"|"01"|"10"|"11" -> [c0: u16, c1: u16] }`.
-- `numeric_hints`: map `path -> { lo: i64, hi: i64, grid: i64 }`.
-- `series_predictors`: list of `{ name, terms: [(ref_idx, weight)], divisor, rounding }` for multi-column linear prediction (`mcol_linear`).
-- `calendar_grid`: optional `CalendarGridPrior` (`enabled`, `max_span_days`, `periodic_lag`, `periodic_window`, `cohort_priors` with `cond_on_cohort`, `kt_init`, `daily_set_mode`).
-- `neighbor_predictors`: list of `NeighborPredictor` (`id`, `matrix_name`, `length`, `order_perm`, `reset_indices`, `neighbors`, `cond_col_ge`, `kt_init`).
-- `text_dict_chunks`: list of UTF-8 dictionary strings appended to the Brotli preset dictionary.
-- `hot_ordinals`: map `system_uri -> bytes` encoding ranked/sorted global `u32` ordinals in `CompiledVocab` for compact Tier-1 hot-lists (~2–10 KiB instead of 80+ KiB of ASCII code strings):
-  - Byte `0` = `mode` (`0` = sorted ascending delta-uvarints `ord[0], ord[i] - ord[i-1]`, `1` = raw ranked uvarints), followed by `[uvarint len]` and `len` uvarints.
+A `PriorObj` holds statistics that seed or steer the adaptive models of the card coder. Encoder and decoder MUST use the identical resolved prior, which the manifest digest pins. Given that, the content of a prior only changes how many bits a card needs: no prior value can make a document unencodable or change the JSON a conformant decoder outputs for a card produced against the same prior. A decoder that substitutes, drops or edits a prior does not decode the card correctly, because the prior determines model state and, for `series_predictors`, the meaning of a coded index.
 
-### 3.5 `table` (`kind = 5`, Pure Static Relational Maps)
+Prior statistics are applied only when the card header flag `has_prior` (`frame_flags` bit 6) is set, with two exceptions: `hot_ordinals` is applied whenever `has_vocab_zipf` (bit 7) is set, and `calendar_grid.cohort_priors` is read whenever a column is coded through the calendar-grid bitmap (the reference encoder takes that path only when `has_prior` is set).
 
-- `id`: string identifier.
-- `tables`: map `table_name -> { key_str -> JSON value (row object or scalar) }`.
-- `table_rules`: list of bijective substitution rules (`id`, `target_type` e.g. `"CodeableConcept"` / `"Coding"`, `table`, `key_order`, `template` with `{{field}}` interpolation). When active (`A3`/`A4`), matching FHIR objects encode as a 1-bit hit + table row index in `sArith`.
+**Context keys.** Several prior maps are keyed by a context string. A model context is the 64-bit FNV-1a hash `ctx_hash(s)` of the UTF-8 bytes of `s` (offset basis `0xcbf29ce484222325`, prime `0x100000001b3`, wrapping multiplication). Element paths have the form `{T}.{e}`, where `T` is a schema type name exactly as in `SchemaObj.types[].name` (for example `Observation`, `Bundle.entry`, `Quantity`, `Observation.component`) and `e` is the schema element name (for a choice element, the stem: `Observation.value`, never `Observation.valueBoolean`). A key whose string never occurs as a context has no effect.
 
-### 3.6 `view` (`kind = 6`, Pure Static Declarative Projection — Zero Expression Language)
+| Field | CBOR type | Default | Used for |
+|---|---|---|---|
+| `id` | text | required | Informational. |
+| `presence_p0` | map text → uint (u16) | `{}` | Initial probability that an element is absent. |
+| `enum_weights` | map text → (map text → uint (u16)) | `{}` | Initial frequencies of value-set-bound `code` elements. |
+| `markov_2level` | map text → (map text → [uint, uint]) | `{}` | Initial counts for boolean columns. |
+| `numeric_hints` | map text → `{lo, hi, grid}` | `{}` | Not read by the reference coder (see below). |
+| `series_predictors` | array of struct | `[]` | Candidate cross-column linear predictors (`McolLinear`). |
+| `calendar_grid` | struct | absent | Calendar-grid date coding. |
+| `neighbor_predictors` | array of struct | `[]` | Walk order and neighbours for `indexedTables` matrices. |
+| `text_dict_chunks` | array of text | `[]` | Warm-up text for the Pass-2 PPM text model. |
+| `hot_ordinals` | map text → bytes | `{}` | Tier-1 hot code lists per code system. |
 
-A `ViewObj` contains `profiles: Vec<ViewProfile>`. At encode time (informative), the encoder selects the first matching profile (or none), emits its 1-based index (or `0` for none) in `sArith`, and runs `view_strip`. At decode time (normative), the decoder reads the profile index and runs the deterministic inverse `view_reconstruct`.
+#### `presence_p0`
 
-Each `ViewProfile` supports only pure static declarative primitives (zero expression language or DAG evaluator):
-- `id`: profile identifier.
-- `match_rule`: match by `bundle_profile`, `any_entry_profile`, `any_entry_code`, or `always`.
-- `roles`: named resource roles (`patient`, `composition`, `device`, etc.) with `resource_type` and `default_ref`.
-- `entry_sort`: canonical deterministic entry sorting (`rt_buckets`, `date_paths`, `rank_table`, `date_prefix_len`, `code_tie_table`, `numeric_code_systems`, `time_before_code_types`). Small bundles (`<= 32` entries) may store an explicit `entry_perm`; larger bundles use lossless Canonical Order Elision (`order_mode` 1..6) verified via `canon_eq` in `engine.rs`. When `view_strip` strips entries from a `resource:0..N-1` bundle with empty `entry_perm`, it sets `renumbered_full_urls = true`, renumbers remaining entries to `resource:0..M-1` for compact coding, and restores `resource:0..N-1` on `view_reconstruct`.
-- `indexedTables` (`IndexedTableDef`): ONE unified indexed table/matrix projection over a finite ordered key list (`table`, `keys`, `sharedFields`, `layers: Vec<IndexedLayerDef>`). Each `IndexedLayerDef` specifies `selector`, `keyExtract`, `sparse: bool` (false = dense key-presence bitmap over `keys`, true = sparse `(key_idx, col values)` rows), `sites: usize` (number of sites per key for matrix columns), `template`, and `columns: Vec<TableColDef>`, where each column has one of 5 uniform kinds:
-  - `"enum"`: finite categorical value per row (from `values` or `table` keys, optional `defaultValue`), binding `{{name}}`, `{{name}_code}`, and `{{name}_row}`.
-  - `"int_matrix"`: `keys.len() × sites` integer matrix (`siteCodes`, `componentCode`, `scale`, `optional`) coded via `code_spatial_int_matrix` (using optional `neighbor_predictor`), binding `sites[s][name]` and `{{name}_{s}}`.
-  - `"bool_matrix"`: `keys.len() × sites` boolean matrix (`siteCodes`, `componentCode`, `optional`) coded via `code_spatial_bool_matrix` (optionally conditioned on a paired `int_matrix` via `cond_col_ge`), binding `sites[s][name]` and `{{name}_{s}}`.
-  - `"int_scalar"`: one integer scalar per present key (`path`, `scale`) coded via `IntModel` in `sArith`, binding `scalars[name]`.
-  - `"bit_mask"`: bitmask of `bits <= 64` flags per present key (`path`, `table`, `values`, optional `defaultValue`), binding `{{name}}`, `{{name}_rows}`, and `{{name}_text}`.
-  Every reconstructed entry is backed by a deduplicated typed-FHIR or `structural_diff` patch.
-- `companion_views`: per-entry table-driven derived companion resources joined by a path (`mode = 0` all `ti = si + 1`, `mode = 1` all `ti = si - 1`, `mode = 2` explicit delta-coded pairs).
-- `section_templates`: deterministic Composition section scaffolding & narrative generation (coded as compact 4-bit `section_flags` in `sArith`).
-- `bundle_defaults` & `resource_rules`: declarative default `meta.profile`, `id` patterns, role/relative references (including array-wrapped `[{"$ref": ...}]`), copied sibling/role fields, table lookups, and pure-static `slice_defaults` & `nested_defaults` (matching dotted object paths and `arr[]` wildcards against leaf default objects using the same per-entry `u32` `rule_field_masks`). Per-entry `rule_field_masks` are applied when `entries.len() <= 64` or rules strip `meta`/`id` (otherwise cohort `all_equal` elides constant fields in 1 bit). Plain-object `bundle_default_diffs` and indexed patches without `$set`/`$d`/`$arr` sentinels are coded via schema `code_typed_obj` in `sArith` (keeping `sRaw` empty in the common case).
+Key syntax: `any:{T}.{e}` or `p:{T}.{e}`. Value: the probability that the coded presence bit is `0` (absent), as a fraction of `65536`. Presence bits are `1` when the element is present. The coder emits these bits:
 
-**Lossless `structural_diff` / `apply_patch`**:
-Sentinel keys (`$set`, `$d`, `$arr`) represent arbitrary JSON edits between `predicted` and `actual`. If `actual == predicted` (canonically, preserving int vs float distinction), diff is `null` (0 bytes). Otherwise `apply_patch(predicted, structural_diff(actual, predicted)) == actual` holds unconditionally for all JSON values. Only `apply_patch` is required in decoder-only builds.
+- Single object (`m = 1`) of type `T`: one bit per schema element `e` under context `p:{T}.{e}` (skipped when the singleton key-mask cache supplies presence, §4).
+- Cohort of `m >= 2` objects of type `T`: one bit under `any:{T}.{e}` (1 = at least one object has `e`); if it is `1`, one bit under `p:{T}.{e}` (1 = every object has `e`); if that is `0`, one bit per object under the context hash `ctx_hash("p:{T}.{e}") XOR 1`, which no `presence_p0` key can seed.
+
+Seeding: for each key, the local model of context `ctx_hash(key)` starts as `BitModel::from_p0(value, 32)`: `c0 = clamp((value * 32 + 32768) >> 16, 1, 31)`, `c1 = max(32 - c0, 1)`. All presence contexts share one `HierKt` (§5.3) whose global model starts as `from_p0(54000, 32)`; an unseeded local starts at `(0, 0)`. The blended probability is `p0 = clamp(((3*l.c0 + g.c0) << 16) / max(3*(l.c0 + l.c1) + g.c0 + g.c1, 2), 1, 65535)`. Every value of a u16 is accepted.
+
+Example (`ips-prior-v1`): `"any:Device.url": 61440` — in a cohort of `Device` resources, `url` is absent from all of them with initial probability 61440/65536 ≈ 0.94. The reference pieces use `any:` keys only; for resource types that occur once per card (such as `Bundle`) only the `p:` key would ever match.
+
+#### `enum_weights`
+
+Key: element path `{T}.{e}` of a primitive `code` element that has a value-set binding (`vs_idx`, §3.2). Value: map from code string to a relative weight (no fixed scale; the reference pieces use `64` for the expected value and `2`–`8` for rare ones). On first use in a card, the model for the path is an `AdaptiveModel` (step 8) over `N + 1` symbols: symbol `i < N` is the `i`-th code of the bound value set in schema order with initial frequency `max(weight, 1)` (weight `1` when the code is not in the map); symbol `N` is the escape ("code not in the value set", followed by the literal string) with frequency `1`. While the total exceeds `32768` all frequencies are halved (`(f + 1) >> 1`, minimum 1). Without an entry the model is uniform. Map entries for codes outside the value set are ignored.
+
+Example: `"Bundle.type": {"document": 2, "collection": 64}`.
+
+#### `markov_2level`
+
+Key: element path `{T}.{e}` of a `boolean` element. Used when a boolean column of a cohort is coded with the boolean fast path: value `i` is coded with model `s = (b[i-2] << 1) | b[i-1]` (missing predecessors count as `0`). Value: map with keys `"00"`, `"01"`, `"10"`, `"11"` — first character `b[i-2]`, second character `b[i-1]` — to `[c0, c1]`, the initial counts for `false` and `true` (each at least 1). Unlisted states start at `(1, 1)`. The models are shared by every column with the same path in the card.
+
+The reference piece `cycle-log-prior-v1` uses the key `bool:Observation.valueBoolean`, which never matches a context (the path is `Observation.value`), so that entry has no effect.
+
+#### `numeric_hints`
+
+Key: element path; value `{ "lo": int, "hi": int, "grid": int (default 1) }`, all required except `grid`. The reference encoder and decoder parse this map but never read it; it has no effect on any card. It is reserved for range-bounded numeric coding.
+
+#### `series_predictors`
+
+Array of `{ "name": text, "terms": [[ref: int, weight: int], ...], "divisor": int (default 1), "rounding": text (default "trunc_zero") }`; `name` and `terms` are required. The whole resolved array is the candidate list for integer-series predictor mode `5` (`McolLinear`, §6). When a series selects mode 5, the card codes `uniform(index, max(len, 1))` into this array, so order matters.
+
+Siblings: for a `Quantity`-family column, the integer series of every quantity column coded earlier in the card, in coding order; for `SampledData.data`, the earlier `SampledData` series with the same number of numeric values (at most 32 kept), rescaled to the current decimal scale. `ref >= 0` indexes siblings from the oldest (`0` = first coded); `ref < 0` counts from the newest (`-1` = most recently coded). The prediction for position `i` is `acc = Σ weight × sibling[ref][i]` (saturating; a `ref` out of range or a shorter sibling contributes 0), then with `d = max(divisor, 1)`:
+
+| `rounding` | Result |
+|---|---|
+| `"floor"` | `floor(acc / d)` (Euclidean division) |
+| `"round"` | `sign(acc) × floor((abs(acc) + floor(d / 2)) / d)` (half away from zero; `sign(0) = +1`) |
+| anything else, including `"trunc_zero"` | `acc / d` truncated toward zero |
+
+Example (`ecg-strip-prior-v1`): `{"name": "einthoven_iii", "terms": [[1, 1], [0, -1]], "divisor": 1, "rounding": "trunc_zero"}` predicts lead III as lead II (sibling 1) minus lead I (sibling 0).
+
+#### `calendar_grid`
+
+| Field | CBOR type | Default | Meaning |
+|---|---|---|---|
+| `enabled` | bool | `false` | Encoder gate: calendar-grid coding may be chosen only when true. Not read by the decoder. |
+| `max_span_days` | uint | `10000` | Encoder gate: maximum days between the first and last date of a column. Not read by the decoder. |
+| `periodic_lag` | uint (u16) | `0` | At this level, not read by the reference coder (only the per-cohort value below is used). |
+| `periodic_window` | uint (u16) | `0` | As `periodic_lag`. |
+| `cohort_priors` | map text → `CohortCalendarPrior` | `{}` | Per-cohort settings. |
+
+`cohort_priors` keys: when a date-like column (`np >= 4`) of a cohort is coded, the cohort's code key `"{system}|{code}"` (from `coding[0]` of `code`, `medicationCodeableConcept` or `vaccineCode` of the cohort's first object; a missing part is the empty string) is looked up first, then the type name `T` (for example `MedicationStatement`).
+
+`CohortCalendarPrior`:
+
+| Field | CBOR type | Default | Meaning |
+|---|---|---|---|
+| `periodic_lag` | uint (u16) | `0` | Period `L` in days; `0` disables the periodic context. |
+| `periodic_window` | uint (u16) | `0` | Tolerance `W` in days around the period. |
+| `cond_on_cohort` | text | absent | Key of an earlier-coded cohort (`"{system}\|{code}"` or a type name) to condition on. |
+| `kt_init` | map text → [uint, uint] | `{}` | Initial counts of the active-day bit models. |
+| `daily_set_mode` | bool | `false` | Enables the daily-set coding paths (§6). |
+
+In the calendar-grid bitmap each day `d` of the column's span carries an "active" bit coded with model `kt[(cond_hit << 2) | (lag_hit << 1) | prev]`:
+- `prev`: day `d - 1` was active.
+- `lag_hit`: `L > 0`, `d >= L`, and some day `k` with `max(d - L - W, 0) <= k <= min(d + W - L, d - 1)` was active.
+- `cond_hit`: the cohort named by `cond_on_cohort` was active on the same calendar day. Only cohorts coded earlier in the same card can be referenced; otherwise `cond_hit` is always 0.
+
+`kt_init` keys are two characters `"XY"`, `X` = `lag_hit`, `Y` = `prev`; the value `[c0, c1]` gives the initial counts for inactive and active (each at least 1). Each listed key seeds `kt[XY]`, and also `kt[XY + 4]` unless a conditioning cohort is present, in which case `kt[XY + 4]` starts at `(2, 2)`. Unlisted models start at `(1, 1)`.
+
+`daily_set_mode`: when the cohort prior found under the type name `T` (not under a code key) has it set and the cohort has `m >= 2` objects, the cohort's date-like elements are coded before its other elements. When the cohort prior found for a column (code key first, then `T`) has it set, every object has the element, and the cohort's day list is known, the decoder reads one bit that selects the daily-set coding for that column (§6).
+
+Example (`cycle-log-prior-v1`): `"https://lab.smarthealth.cards/CodeSystem/cycle-log|symptom": {"kt_init": {"00": [16, 3], "01": [6, 8], "10": [12, 3], "11": [5, 10]}, "periodic_lag": 28, "periodic_window": 3, "cond_on_cohort": "https://lab.smarthealth.cards/CodeSystem/cycle-log|menstrual-flow", "daily_set_mode": true}`.
+
+#### `neighbor_predictors`
+
+Array of:
+
+| Field | CBOR type | Default | Meaning |
+|---|---|---|---|
+| `id` | text | required | Identifier (merge key). |
+| `matrix_name` | text | absent | Name of the `int_matrix` / `bool_matrix` column this applies to. |
+| `length` | uint | `0` | Cell count (`rows × sites`) this applies to; `0` = any length (only with `matrix_name`). |
+| `order_perm` | array of uint | `[]` | Cell visit order; used only when its length equals the cell count, otherwise cells are visited in index order. |
+| `reset_indices` | array of uint | `[]` | Walk steps (positions in the visit order, not cell indices) at which prediction restarts. |
+| `neighbors` | array of `[cell, neighbor_cell, weight]` (uint) | `[]` | Integer-matrix neighbours. |
+| `cond_col_ge` | `{ "matrix": text, "threshold": int }` | absent | Boolean-matrix conditioning on an integer matrix of the same layer. |
+| `kt_init` | map text → [uint, uint] | `{}` | Initial counts of the boolean-matrix bit models. |
+
+Selection for a matrix column named `N` with `n` cells: the first entry with `matrix_name == N` and (`length == 0` or `length == n`); otherwise the first entry without `matrix_name` and with `length == n`; otherwise none.
+
+Integer matrix: at walk step 0 and at reset steps the prediction is `0`. Otherwise, if the cell has `neighbors` entries of which at least one neighbour cell is already decoded, the prediction is `(Σ v×w + Σw / 2) / Σw` over the decoded neighbours (integer division truncating toward zero); otherwise it is the value of the previously visited cell.
+
+Boolean matrix: each cell is coded with model `(cond << 1) | prev`, where `prev` is the previously visited cell's bit (false at step 0 and at reset steps) and `cond` is `paired[cell] >= threshold` for the integer matrix named by `cond_col_ge.matrix` (coded earlier in the same layer; `cond = 0` without `cond_col_ge`). `kt_init` keys are the decimal model indices `"0"`–`"3"`.
+
+Example (`dental-chart-prior-v1`): `{"id": "dental_arch_walk_bop_192", "matrix_name": "bop", "length": 192, "order_perm": [2, 1, 0, 8, 7, 6, ...], "reset_indices": [0, 96], "cond_col_ge": {"matrix": "probing_depth", "threshold": 4}}`.
+
+#### `text_dict_chunks`
+
+Array of text. The Pass-2 PPM text model is warmed with step 1 first with every `schema.url_prefixes` entry (one line each) and then, when `has_prior` is set, with each chunk in order. Within a chunk `\n` or NUL ends a line: the end-of-string symbol is updated and the contexts reset.
+
+#### `hot_ordinals`
+
+Map from code-system URI to a CBOR byte string. The reference loader also accepts a CBOR array of unsigned integers (the ordinals themselves, no mode byte); the reference pieces use byte strings. Byte string layout: byte 0 is the mode, then `uvarint count`, then `count` uvarints (unsigned LEB128). Mode `0`: the values are deltas (`ord[0]`, `ord[i] - ord[i-1]`) and the ordinals are their running sums. Mode `1`: the values are the ordinals. Any other mode is an error.
+
+A global ordinal addresses the concatenation of the system's vocab segments in resolved manifest order (§3.3): segment `k` holds global ordinals `base_k .. base_k + size_k - 1`, where `base_k` is the total size of the earlier non-empty segments for the same URI and concepts keep their stored order (sorted bytewise by code). Ordinals outside every segment are skipped. Ordinals are resolved against the vocab stack of the manifest that uses the prior, at manifest resolution time: the same prior object listed by two manifests with different vocab stacks names different codes in each.
+
+The Tier-1 list of a system is: the `hot_lists` codes of its vocab objects, then the codes of `hot_ordinals` in list order, skipping any code that is in Tier-0 (`hot_weights`) or already in Tier-1. A Tier-1 code is coded as a hit bit plus `uniform(index, tier1_len)`, so the list order is part of the coding.
+
+#### Merging several priors
+
+`manifest.prior` objects are merged left to right:
+
+| Field | Rule |
+|---|---|
+| `id` | replaced by each later non-empty `id` |
+| `presence_p0`, `enum_weights`, `markov_2level`, `numeric_hints` | per key, last wins (an inner map is replaced whole) |
+| `series_predictors` | append each entry whose `name` is not yet present (first wins) |
+| `neighbor_predictors` | append each entry whose `id` is not yet present (first wins) |
+| `text_dict_chunks` | append each chunk not already present |
+| `hot_ordinals` | per system, append each ordinal not already present |
+| `calendar_grid` | taken whole if none yet; otherwise `enabled` is OR-ed, `max_span_days`, `periodic_lag`, `periodic_window` are replaced when the later value is non-zero (an omitted `max_span_days` decodes as `10000` and therefore replaces), and `cohort_priors` merges per key, last wins |
+
+### 3.5 `table` (`kind = 5`, Static Lookup Tables)
+
+A `TableObj` provides named lookup tables and table rules. Both are normative: they determine decoded output.
+
+| Field | CBOR type | Default | Meaning |
+|---|---|---|---|
+| `id` | text | required | Informational. |
+| `tables` | map text → (map text → any) | `{}` | Table name → key → row. A row is any JSON value: object, string, number, boolean or array. |
+| `table_rules` | array of `TableRule` | `[]` | Whole-object substitution rules. |
+
+**Merging.** `manifest.table` objects are merged left to right into one namespace: a later table with the same name replaces the earlier table whole (rows are not merged); a later rule with the same `id` replaces the earlier rule but keeps the earlier rule's position. A reference to a table name that does not exist makes the referring feature inactive (the rule is skipped, the lookup is unresolved, the enum domain is empty, and so on).
+
+**Key order.** Wherever an ordered list of a table's keys is needed (an `enum` column's domain), keys are sorted by bytewise comparison of their UTF-8 bytes. This is not the canonical CBOR map order, which puts shorter keys first.
+
+**Where tables are read** (the row shape each use expects):
+
+| Referenced by | Key | Row used as |
+|---|---|---|
+| `table_rules[].table` | each `key_order` entry | template variables (§3.7.3) |
+| `entrySort.rankTable` | `"{resourceType}\|{system}\|{code}"`, then `"{resourceType}"` | integer rank |
+| `entrySort.codeTieTable` | code (encoder only) | integer |
+| `indexedTables[].table` | each entry of `keys` | variable `row` |
+| `enum` column `table` | code | domain (sorted keys, when `values` is empty) and variable `{name}_row` |
+| `bit_mask` column `table` | code | object with integer `bit` (0–31) and text `short` or `code` |
+| `companionViews[].table` | text of the source's `keyPath` value | variable `row` |
+| `$tableLookup.table` | text of the resource's `keyPath` value | the default value, or its `field` |
+
+Keys built from JSON values use `val_str` (§3.7.1): `valueQuantity.value` `0.3` looks up key `"0.3"`, `valueInteger` `2` looks up `"2"`.
+
+#### `TableRule`
+
+| Field | CBOR type | Meaning |
+|---|---|---|
+| `id` | text | Merge key. |
+| `target_type` | text | Schema type name of the objects the rule replaces (for example `CodeableConcept`, `Coding`, `Observation.component`). |
+| `table` | text | Table providing the rows. |
+| `key_order` | array of text | Table keys, in row-index order. |
+| `template` | any | Template (§3.7.3) rendered once per key. |
+
+All five fields are required. **Compilation** (once per resolved manifest): for each rule in resolved order whose table exists, row `i` is `render(template, vars)` with `vars` = `{ "key": key_order[i] }`, plus every field of the table row when the row is an object (a field named `key` overrides the key), plus `"row"` = the whole row (when the key exists in the table). Rules with an empty `key_order` are dropped. Rules are grouped by `target_type`, keeping their order.
+
+**Use** (only when card flag `has_table`, bit 5, is set): whenever the decoder codes a single object (`m = 1`) of a type that has rules, it first reads one bit (`p0 = 48000`); if it is `1`, it reads `ri = uniform(rule_count_for_type)` and `row = uniform(row_count_of_rule_ri)`, and the object is the compiled row (when that row is an object). The encoder sets the bit when the object equals a compiled row under `canon_eq` (§3.7.1). While `has_table` is set, columns and arrays of a complex type that has rules are not shredded column-wise, so their objects reach the single-object path.
+
+Example (`dental-chart-table-v1`): rule `dental_status_vcc`, `target_type` `CodeableConcept`, table `dental_statuses`, `key_order` `["present", "missing", "implant", ...]`, template `{"text": "{{display}}", "coding": [{"code": "{{code}}", "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart", "display": "{{display}}"}]}`. Rule `bp_std_cc_rule` in `bp-smbp-tables-v1` uses the template `"{{row}}"`, so each row object is used as is.
+
+### 3.6 `view` (`kind = 6`, Declarative Projection, No Expression Language)
+
+A `ViewObj` describes how the encoder removes predictable parts of a Bundle and how the decoder puts them back. Everything a decoder does with a view is normative.
+
+| Field | CBOR type | Default | Meaning |
+|---|---|---|---|
+| `id` | text | required | Informational. |
+| `profiles` | array of `ViewProfile` | `[]` | Projection profiles. |
+
+**Merging.** The profiles of all `manifest.view` objects form one ordered list, in order of first appearance of each profile `id`. A later profile with an `id` already present merges into it: `match` is replaced unless the later one is the default (all fields absent or false); `roles` merges per role name (last wins); `entrySort` is replaced if present; `indexedTables` and `companionViews` are replaced if non-empty; `sectionTemplates` and `bundleDefaults` merge per top-level key (last wins); `resourceRules` are appended. Because the first matching rule wins (§3.6.8), appended rules apply only to resources that no earlier rule matches.
+
+**On the card.** When card flag `has_view` (bit 4) is set and at least one profile is resolved, the card codes the profile number `uniform(p, profile_count + 1)`: `0` = no profile, `p >= 1` = profile `p - 1` of the resolved list. For `p >= 1` the card then carries the strip data in this order: the full-URL renumbering flag; the `bundleDefaults` patch; section flags as (section index, 4-bit flags) pairs; companion records; the explicit entry permutation; indexed-table data; stripped-entry positions; and the resource-rule masks. The Bundle with the stripped parts removed follows, and the decoder then runs the reconstruction of §3.6.10.
+
+#### `ViewProfile`
+
+| Field | CBOR type | Default | Section |
+|---|---|---|---|
+| `id` | text | required | Merge key. |
+| `match` | struct | all absent | §3.6.1 (encoder only) |
+| `roles` | map text → `RoleDef` | `{}` | §3.6.2 |
+| `entrySort` | struct | absent | §3.6.3 |
+| `indexedTables` | array of `IndexedTableDef` | `[]` | §3.6.4 |
+| `companionViews` | array of `CompanionViewDef` | `[]` | §3.6.5 |
+| `sectionTemplates` | map | `{}` | §3.6.6 |
+| `bundleDefaults` | map text → any | `{}` | §3.6.7 |
+| `resourceRules` | array of `ResourceRule` | `[]` | §3.6.8 |
+
+Empty fields are omitted from the canonical CBOR, except `match`, which is always present.
+
+#### 3.6.1 `match` (encoder only)
+
+| Field | CBOR type | Meaning |
+|---|---|---|
+| `bundleProfile` | text | Bundle `meta.profile` contains this URL, or this URL followed by `\|` and a version. |
+| `anyEntryProfile` | text | Some entry's `resource.meta.profile` matches the same way. |
+| `anyEntryCode` | `{ "resourceType"?: text, "system"?: text, "code": text }` | Some entry's resource matches the selector built from these fields (§3.7.2). |
+| `always` | bool (default `false`) | Always matches. |
+
+The reference encoder uses the first profile, in resolved order, for which any listed condition holds. Decoders never evaluate `match`; the profile number is on the card.
+
+#### 3.6.2 `roles`
+
+Map from role name to `{ "resourceType": text (required), "defaultRef": text (optional) }`. A role resolves, against the document as it stands at the step that uses it, to `{"reference": R}`, where `R` is the `fullUrl` of the first entry whose `resource.resourceType` equals `resourceType`. If there is no such entry, or that first entry has no string `fullUrl`, `R` is `defaultRef`; with no `defaultRef` the role is unresolved. Roles are used by `$ref`, `$copyFromRole` (§3.6.8) and the `$roles` template variable (§3.6.5).
+
+Example (`ips-view-v1`): `"patient": {"resourceType": "Patient", "defaultRef": "resource:1"}`.
+
+#### 3.6.3 `entrySort`
+
+| Field | CBOR type | Default | Read by |
+|---|---|---|---|
+| `enabled` | bool | `false` | encoder (explicit permutation) |
+| `rtBuckets` | map resourceType → int | `{}` | decoder and encoder |
+| `datePaths` | array of path text | `[]` | decoder and encoder |
+| `rankTable` | text | absent | decoder and encoder |
+| `datePrefixLen` | uint | absent | decoder and encoder |
+| `codeTieTable` | text | absent | encoder only |
+| `numericCodeSystems` | array of text | `[]` | encoder only |
+| `timeBeforeCodeTypes` | array of resourceType | `[]` | decoder and encoder |
+
+**Decoder.** `entrySort` is read only by Canonical Order Elision `order_mode` 2–4 (§4), which the card may use only when the active profile has `entrySort` (regardless of `enabled`). For each candidate `(gi, sg, r)` — `gi` the resource-type group index and `sg` the code subgroup index as coded on the card, `r` the resource — the decoder computes:
+- `bucket` = `rtBuckets[r.resourceType]`, else `99`;
+- `rank` = the integer at `"{rt}|{system}|{code}"` (from `r.code.coding[0]`, missing parts empty), else at `"{rt}"`, in `rankTable`, else `999`;
+- `raw_date` = the first `datePaths` entry whose value in `r` is a string, else `""`;
+- `date_pfx` = the first `datePrefixLen` bytes of `raw_date` (all of it without `datePrefixLen`);
+- `tbc` = `r.resourceType` is in `timeBeforeCodeTypes`.
+
+and stable-sorts the candidates by the tuple (strings compared bytewise):
+
+| `order_mode` | Sort key |
+|---|---|
+| 2 | `(bucket, rank, tbc ? raw_date : date_pfx, gi, sg)` |
+| 3 | `(bucket, date_pfx, rank, (gi << 16) \| sg)` |
+| 4 | `(bucket, raw_date, rank, (gi << 16) \| sg)` |
+
+Ranks are expected to be non-negative (modes 3 and 4 compare the rank as an unsigned value).
+
+**Encoder (informative).** When `enabled` is true and the Bundle has at most 32 entries, the reference encoder sorts entries by a key that also uses `codeTieTable` (tie rank of the value or primary code, default `9999`) and `numericCodeSystems` (codes of these systems compared as integers) and, if the order changed, sends the permutation explicitly; the decoder only applies it (§3.6.10, step 6).
+
+Example (`cycle-log-view-v1`): `{"enabled": true, "rtBuckets": {"Patient": 0, "Device": 1, "Condition": 2, "Procedure": 3, "Observation": 4, "MedicationStatement": 4}, "datePaths": ["effectiveDateTime", "effectivePeriod.start", "performedDateTime"], "rankTable": "cohort_rank", "datePrefixLen": 10, "codeTieTable": "code_tie_rank", "numericCodeSystems": ["http://snomed.info/sct"], "timeBeforeCodeTypes": ["MedicationStatement"]}`.
+
+#### 3.6.4 `indexedTables`
+
+An indexed table replaces a family of entries, each tied to one key of a fixed key list, with a compact per-key table of column values; the decoder renders each entry from a template.
+
+`IndexedTableDef`:
+
+| Field | CBOR type | Default | Meaning |
+|---|---|---|---|
+| `id` | text | required | Identifier. |
+| `table` | text | required | Table whose row for each key is the variable `row`. |
+| `keys` | array of text | required | The ordered key axis (`K` keys). |
+| `sharedFields` | array of `{ "name": text, "path": text }` | `[]` | Values shared by all rows; `path` is read by the encoder from the first matching resource. |
+| `layers` | array of `IndexedLayerDef` | `[]` | Entry families over the key axis. |
+
+`IndexedLayerDef`:
+
+| Field | CBOR type | Default | Meaning |
+|---|---|---|---|
+| `id` | text | required | Identifier. |
+| `selector` | `Selector` | required | Encoder: which resources belong to the layer. Decoder: `selector.resourceType` types the coded patches. |
+| `keyExtract` | `{ "path": text, "system"?: text }` | required | Encoder: the key of a resource — the string at `path`, or, if `path` holds an array, the `code` of the first element whose `system` equals `system` (any element without `system`). |
+| `sparse` | bool | `false` | `false`: at most one row per key, coded as a presence bitmap over `keys`. `true`: any number of rows, each with a key index. |
+| `sites` | uint | `0` | Sites per row for matrix columns; `0` is treated as 1. |
+| `columns` | array of `TableColDef` | `[]` | Typed columns. |
+| `template` | any | required | Template (§3.7.3) for each row. |
+
+`TableColDef`:
+
+| Field | CBOR type | Default | Meaning |
+|---|---|---|---|
+| `name` | text | required | Column name; prefix of its template variables. |
+| `kind` | text | required | `"enum"`, `"int_matrix"`, `"bool_matrix"`, `"int_scalar"` or `"bit_mask"` (any other value behaves as `"bit_mask"`). |
+| `path` | text | absent | Encoder: where the value is read (within the resource, or within the matching `component`). |
+| `table` | text | absent | `enum`: domain source and `{name}_row`; `bit_mask`: bit table. |
+| `values` | array of text | `[]` | `enum`: explicit domain. |
+| `defaultValue` | any | absent | Encoder: value assumed for rows without one. Decoder: `bit_mask` text when no bit is set. |
+| `siteCodes` | array of text | `[]` | Encoder: component code for each site of a matrix column. |
+| `componentCode` | text | absent | Encoder: component code of an `int_scalar`, or of the repeated component of a matrix without `siteCodes`. |
+| `optional` | bool | `false` | Matrix columns: a per-row "column present" bit is coded. |
+| `scale` | int | `1` | Encoder: decimal values are multiplied by `scale` and rounded. The decoder exposes the coded integer unscaled; a template divides with a format suffix (§3.7.3). |
+| `bits` | uint | `0` | `bit_mask`: number of coded bits, `0` meaning 8, at most 32. |
+
+**Decoding the table data.** For each indexed table in profile order: one presence bit; if set, for each shared field a presence bit and value; for each layer a presence bit, then the row set (dense: a presence bit per key; sparse: a row count and one `uniform(index, K)` key index per row), the column data in column order, and per-row patches.
+
+**Template variables for one row** (key `k`, row slot `s`):
+- each shared field by its `name`, and `shared` = the map of all shared fields;
+- `key` = `k`; `row` = `tables[table][k]` when present;
+- per column, by `kind`:
+  - `enum`: the domain is `values` if non-empty, else the sorted keys of the column's `table` (§3.5). The coded index selects code `c` (`""` if out of range). Variables `{name}` = `{name}_code` = `c`, and `{name}_row` = the column table's row for `c` when present.
+  - `int_matrix`: for each site `j` in `0..max(sites, 1)`: `sites[j].{name}` and `{name}_{j}` = the integer. If `optional`: `col_present.{name}` = the row's presence bit.
+  - `bool_matrix`: as `int_matrix`, with booleans.
+  - `int_scalar`: `scalars.{name}` = the value, when the row has one (an integer, or any JSON value coded raw).
+  - `bit_mask`: `{name}` = the mask as an integer. If `table` is set: `{name}_rows` = the rows of that table that have an integer `bit` whose bit is set in the mask, ordered by `bit`; `{name}_text` = their `short` (else `code`) values joined with `,`, or the string `defaultValue` (else `""`) when none is set.
+
+  `sites` is defined only when the layer has a matrix column; `col_present` and `scalars` only when non-empty.
+
+**Building the entries.** For each row the decoder renders the layer `template`. If the template has a top-level `resourceType` member, the entry is `{"fullUrl": "resource:{ei}", "resource": <rendered>}`; otherwise the rendered value is the whole entry. The row's patch, if any, is then applied with `apply_patch` (§3.7.4). `ei` is the original entry position: the `n`-th row of a layer takes the `n`-th stripped position recorded for that layer (falling back to the row's key index when fewer positions were recorded).
+
+**Re-inserting the entries.** Stripped positions are coded as runs `(tag, sub, start, length)`; tag `1` marks indexed-table entries and `sub = (t << 8) | l`, with `l` the layer's index in `layers`. With `kept` entries in the document and `P` stripped positions, the decoder makes `kept + P` slots, puts each reconstructed entry at its recorded position, and fills the remaining slots with the kept entries in order. The reference decoder takes `t` as the table's position among the indexed tables present on the card, while the reference encoder writes its position in `indexedTables`; the two agree only when no earlier indexed table of the profile is absent from the card. Current profiles have at most one indexed table.
+
+Example (`dental-chart-view-v1`, layer `tooth_status`): `keys` are the universal tooth numbers `"1"`–`"32"`, `table` `permanent_teeth_32`, one `enum` column `{"name": "value", "kind": "enum", "path": "valueCodeableConcept.coding.0.code", "table": "dental_statuses", "values": ["present", "missing", "implant", "unerupted", "root-tip"], "defaultValue": "present"}`. The template contains `"bodySite": {"text": "{{row.text}}", ...}`, `"valueCodeableConcept": {"text": "{{value_row.display}}", ...}`, `"effectiveDateTime": "{{effectiveDateTime}}"` (a shared field) and `"subject": {"$copyVar": "subject"}`.
+
+#### 3.6.5 `companionViews`
+
+A companion view removes entries that are fully determined by another entry plus a table row.
+
+| Field | CBOR type | Meaning |
+|---|---|---|
+| `id` | text | Identifier. |
+| `sourceSelector` | `Selector` | Entries that produce a companion. |
+| `targetSelector` | `Selector` | Encoder: candidate companion entries. |
+| `joinPath` | path text | Encoder: source and target must have equal text at this path. |
+| `keyPath` | path text | Text of this value in the source is the table key. |
+| `table` | text | Table of rows. |
+| `template` | any | Template (§3.7.3) of the companion resource. |
+
+All fields are required. The card carries companion records `(cv, mode, pairs)`, where `cv` indexes `companionViews`. The decoder processes the records in reverse order, each against the document as it stands. **Sources** are the entries whose resource matches `sourceSelector` and whose `keyPath` text is a key of `table`, in document order.
+- `mode 0`: the `k`-th source (0-based) at index `si` produces a companion at index `si + k + 1`, with `fullUrl` `resource:{ti}`.
+- `mode 1`: the companion goes to `si + k`, with `fullUrl` `resource:{ti}`.
+- `mode 2`: explicit `(ti, si, fullUrl)` triples; the `fullUrl` is `resource:{ti}` by default, may be absent, or may be an explicit string.
+
+The companion resource is `render(template, vars)` with `source` = the source resource, `row` = the table row (or null), `key` = the key text, and `$roles` = the map of resolved roles (§3.6.2). Companions are inserted into slots the same way as indexed-table entries.
+
+Example (`cycle-log-view-v1`, `flow_to_bleeding`): a `menstrual-flow` observation whose `valueCodeableConcept.coding.0.code` is a key of `flow_to_bleeding_map` (for example `"flow-heavy": {"bleeding": true}`) produces a `menstrual-bleeding` observation with `"valueBoolean": "{{row.bleeding}}"`, `"subject": {"$copySource": "subject"}` and `"effectiveDateTime": {"$copySource": "effectiveDateTime"}`.
+
+#### 3.6.6 `sectionTemplates`
+
+| Key | CBOR type | Meaning |
+|---|---|---|
+| `system` | text | Encoder: section codes must use this system. |
+| `sections` | array of `{ "code": text, "title"?: text, "display"?: text, "emptyNoun"?: text }` | Section definitions, matched by code. |
+| `emptyTextPrefixByCode` | map text → text | `emptyReason` code → narrative prefix. |
+
+Sections are those of `entry[0].resource.section`; the definition of a section is the `sections` element whose `code` equals the section's `code.coding[0].code`. The card carries 4-bit flags per section index. The decoder applies them in this order:
+- `4`: if the section has `entry` references and every referenced entry (looked up by `fullUrl` among the document's current entries) has a label, set `text` to `{"status": "generated", "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>L1</li>...<li>Ln</li></ul></div>"}`, where each label is XML-escaped (`&`, `<`, `>`).
+- `8`: with a definition, its `emptyNoun`, and the prefix `emptyTextPrefixByCode[section.emptyReason.coding[0].code]`, set `text` to `{"status": "generated", "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">{prefix}{emptyNoun}</div>"}`.
+- `1`: set `code.coding[0].display` to the definition's `display`.
+- `2`: set `title` to the definition's `title`.
+
+**Entry label** of a resource: the first of `code`, `medicationCodeableConcept`, `vaccineCode`, `type`, `substance`, `category.0` that is present and has a string `text`, `coding.0.display` or `coding.0.code` (tried in that order); otherwise the label of the entry referenced by the first present string `medicationReference.reference`, `device.reference` or `itemReference.reference` that has one; otherwise the first string among `deviceName.0.name`, `title`, `name`, `description`.
+
+Example (`ips-view-v1`): `{"code": "48765-2", "title": "Allergies and Intolerances", "display": "Allergies and adverse reactions Document", "emptyNoun": "allergies"}` with `"emptyTextPrefixByCode": {"nilknown": "No known ", ...}` restores the narrative `No known allergies`.
+
+#### 3.6.7 `bundleDefaults`
+
+Map from key to value. Two keys are special:
+- `metaProfile` (text): predicts `meta` = `{"profile": [value]}`.
+- `timestampCopyFrom` (`{ "entryIndex": uint, "path": text }`): predicts `timestamp` = the value at `entry.{entryIndex}.resource.{path}` of the document at this step (no prediction if absent).
+
+Any other key predicts the top-level Bundle member of the same name, with the value verbatim (no template or operator processing). The decoder builds the predicted object, applies the card's patch to it (`apply_patch`, §3.7.4; a null patch when the card has none) and sets every member of the result on the Bundle.
+
+Example (`ips-view-v1`): `{"type": "document", "metaProfile": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle", "timestampCopyFrom": {"entryIndex": 0, "path": "date"}}`.
+
+#### 3.6.8 `resourceRules`
+
+`ResourceRule`:
+
+| Field | CBOR type | Default | Meaning |
+|---|---|---|---|
+| `selector` | `Selector` | required | Resources the rule applies to. |
+| `defaultMetaProfile` | text | absent | Predicts `meta` = `{"profile": [value]}`. |
+| `defaultIdPattern` | text | absent | Predicts `id` = `render(pattern, {"entry_idx": ei})`. |
+| `defaults` | map text → default spec | `{}` | Predicts top-level members of the resource. |
+| `sliceDefaults` | map target path → (map text → default spec) | `{}` | Predicts members of nested objects. |
+| `nestedDefaults` | map target path → (map text → default spec) | `{}` | Same semantics as `sliceDefaults`; its bits follow. |
+
+`defaultIdPattern` `"{{entry_idx}}"` renders to the number `ei`, not a string (§3.7.3), so it never equals a FHIR `id`; a pattern with surrounding text, or `defaults: {"id": {"$entryIndexStr": true}}`, gives a string.
+
+**Masks.** The card carries one 32-bit mask per entry of the stripped document. For an entry `ei` with a non-zero mask, the decoder uses the first rule (in `resourceRules` order) whose selector matches the entry's resource as it stands in the stripped document, and:
+1. Builds the predicted map: `meta` from `defaultMetaProfile`, `id` from `defaultIdPattern`, then each `defaults` member whose spec resolves (a `meta` or `id` member of `defaults` overrides the two above; members that do not resolve are left out). The map's keys are sorted bytewise; for the `i`-th key with `i < 32`, if bit `i` is set, the resource member of that name is set to the predicted value.
+2. Continues the bit index at `b` = the number of predicted keys. For each entry of `sliceDefaults` and then of `nestedDefaults` (each in bytewise order of target path) whose value is an object — other values are ignored and use no bits — and for each sub-key of that object in bytewise order while `b < 32`: if bit `b` is set and the sub-spec resolves, the sub-key is set to the value on every object the target path addresses; `b` increases by one whether or not the spec resolves.
+
+Default specs are resolved against snapshots taken before this step: `res` = the entry's resource, `entries` = all entries, roles resolved on the document (§3.6.2).
+
+**Target paths** (`sliceDefaults` / `nestedDefaults` keys): dot-separated segments starting at the resource. `name[]` addresses every element of the array member `name`; a decimal segment addresses that array index; any other segment addresses the object member; the empty path addresses the resource. Only objects are targets; a missing step yields no targets. Examples: `"meta"`, `"identifier.0"`, `"target[].detailQuantity"`, `"component[].valueQuantity"`.
+
+**Default specs.** An array resolves element-wise and is unresolved if any element is. An object with exactly one member that is one of the operators below resolves as listed. Any other value — including objects with several members or with unknown `$` keys — resolves to itself verbatim; operators nested inside such a value are not evaluated.
+
+| Operator | Argument | Result |
+|---|---|---|
+| `$ref` | role name | The role's value `{"reference": R}`; unresolved if the role is unresolved. |
+| `$relRef` | int `d` | `{"reference": "resource:{ei+d}"}` if `0 <= ei + d < entry_count`, else unresolved. |
+| `$relRefIfType` | `{ "delta"?: int (default 1), "resourceType": text }` | `{"reference": "resource:{ei+delta}"}` if that entry exists and its resource has that `resourceType`, else unresolved. |
+| `$copyFromRole` | `{ "role": text, "path": text }` | The role's reference must be `resource:N`; the value at `path` in entry `N`'s resource. Unresolved otherwise. |
+| `$copySelf` | path text | The value at that path in `res`. |
+| `$allEntriesOfType` | resourceType | Array of `{"reference": "resource:{i}"}` for every entry `i` whose resource has that type (possibly empty). |
+| `$entryIndexStr` | any value (ignored) | The string form of `ei`. |
+| `$tableLookup` | `{ "table": text, "keyPath": text, "field"?: text }` | Row `tables[table][val_str(value at keyPath in res)]`; with `field`, the value at path `field` in that row. Unresolved if any step is missing. |
+
+Examples: `"subject": {"$ref": "patient"}`; `"medicationReference": {"$relRefIfType": {"delta": 1, "resourceType": "Medication"}}` (`ips-view-v1`); `"effectiveDateTime": {"$copyFromRole": {"role": "patient", "path": "birthDate"}}` (`growth-chart-view-v1`); `"created": {"$copySelf": "dateWritten"}` (`eye-exam-view-v1`); `"result": {"$allEntriesOfType": "Observation"}` and `"id": {"$tableLookup": {"table": "pgx_diplotype_geno", "keyPath": "valueCodeableConcept.coding.0.code", "field": "geno_id"}}` (`pgx-cpic-view-v1`); `"sliceDefaults": {"identifier.0": {"system": "https://lab.smarthealth.cards/sid/member-id", ...}}` (`insurance-card-view-v1`).
+
+`growth-chart-view-v1` contains `"nestedDefaults": {"valueQuantity.code": "wk", ...}`; those values are strings, not objects, so they are ignored.
+
+**Encoder (informative).** The reference encoder strips resource rules only when the stripped Bundle has at most 64 entries or some rule has `defaultMetaProfile` or `defaultIdPattern`; it sets a bit only when the resource member equals the prediction under `canon_eq`.
+
+#### 3.6.9 Selector, template and patch definitions
+
+Selectors, paths, templates and patches are defined in §3.7.
+
+#### 3.6.10 Reconstruction order
+
+Given the profile and the decoded strip data, the decoder transforms the decoded (stripped) Bundle in this order. Each step sees the document as left by the previous step.
+
+1. `resourceRules` (§3.6.8), if any mask is non-zero.
+2. `bundleDefaults` (§3.6.7), if the profile has any.
+3. `sectionTemplates` (§3.6.6), if the card has section flags.
+4. Indexed-table entries (§3.6.4) are rendered and re-inserted.
+5. Companion entries (§3.6.5) are rendered and inserted, records in reverse order.
+6. If an explicit permutation is present and its length equals the entry count, entry `i` moves to position `perm[i]`.
+7. If the renumbering flag is set, every entry's `fullUrl` is set to `resource:{i}` (`i` = final position). The reference encoder sets this flag when every original entry had `fullUrl` `resource:{i}`, entries were stripped, and no explicit permutation was sent.
+
+The reference encoder strips in the opposite order: entry sort, companions, indexed tables, full-URL renumbering, sections, bundle defaults, resource rules.
+
+### 3.7 Paths, Selectors, Templates and Patches
+
+These definitions are shared by `table` (§3.5) and `view` (§3.6) and are normative.
+
+#### 3.7.1 JSON values, paths, text form, equality
+
+The decoder's JSON objects keep their members sorted by bytewise key order; "in order" for object members always means that order.
+
+**Path.** A path is a string of `.`-separated segments, evaluated from a starting value: an object steps to the member named by the segment; an array steps to the element whose index is the segment parsed as a decimal integer; anything else, or a missing member or index, makes the path undefined. The empty path is the starting value itself. Example: `code.coding.0.code`.
+
+**`val_str`** (text form): a string is itself; null is `""`; any other value is its compact JSON text (`2` → `"2"`, `0.3` → `"0.3"`, `true` → `"true"`).
+
+**`canon_eq`**: null, booleans and strings compare by value; two integers compare by value; two floats compare by their IEEE 754 bit patterns; an integer never equals a float; arrays compare element-wise with equal length; objects are equal when they have the same member names and equal members.
+
+#### 3.7.2 `Selector`
+
+All present fields must hold; absent fields impose nothing. A non-object resource never matches.
+
+| Field | CBOR type | Condition |
+|---|---|---|
+| `resourceType` | text | `resourceType` equals this. |
+| `resourceTypeIn` | array of text | `resourceType` is one of these (when non-empty). |
+| `profile` | text | `meta.profile` contains this URL, or this URL followed by `\|` and a version. |
+| `code` | text | Some element of `code.coding` has this `code` and, if `system` is set, that `system`. |
+| `codeIn` | array of text | Some element of `code.coding` has one of these codes and, if `system` is set, that `system` (when non-empty). |
+| `system` | text | Qualifies `code` / `codeIn` only; alone it imposes nothing. |
+| `when` | map path → condition | For every member: see below. |
+
+`when` conditions: an object with an array member `$in` holds when the value at the path is defined and `canon_eq` to one of the array elements; otherwise an object with a boolean member `$exists` holds when the path's definedness equals that boolean; any other value holds when the value at the path is defined and `canon_eq` to it.
+
+Examples: `{"resourceType": "Observation", "when": {"category.0.coding.0.code": "laboratory"}}`; `{"resourceType": "Observation", "when": {"code.coding.0.code": {"$in": ["11778-8", "11779-6", "11780-4"]}}}` (`ips-view-v1`); `{"resourceType": "Observation", "when": {"derivedFrom": {"$exists": true}}}` (`bp-smbp-view-v1`).
+
+#### 3.7.3 Templates
+
+`render(T, vars)` turns a template `T` (any JSON value) into a value, given variables `vars` (name → JSON value).
+
+**Variable expressions** (inside `{{ }}` and as operator arguments): `name(.segment)*(:format)?`. The expression is split at the first `:`. The first segment names a variable; the remaining segments are path steps (§3.7.1) into it. Formats:
+
+| Format | Input | Result |
+|---|---|---|
+| `dec1`, `fmt_tenths` | integer `n` | string with one decimal: `n / 10` (`123` → `"12.3"`, `-5` → `"-0.5"`) |
+| `dec2` | integer `n` | string with two decimals (`123` → `"1.23"`) |
+| `num1` | integer `n` | JSON number `n / 10.0` |
+| `xml` | any | `val_str` of the value with `&`, `<`, `>` escaped |
+| other | any | the value unchanged |
+
+For `dec1`, `dec2` and `num1` a non-integer value leaves the expression unresolved.
+
+**Rendering rules:**
+- **String.** If the whole string is one placeholder (`{{` at the start, `}}` at the end, no other `{{` inside) and the expression resolves, the result is the resolved value with its JSON type (`"{{row.bleeding}}"` → `true`; `"{{entry_idx}}"` → a number). Otherwise every `{{expr}}` is replaced by `val_str` of its value, or by nothing if unresolved; an unterminated `{{` is copied literally. The result is a string, possibly `""`.
+- **Array.** Items are processed in order and null results are dropped. An item that is an object with an object member `$forEach` expands: `{"$forEach": {"in": expr, "as"?: name (default "item"), "index"?: name (default "idx"), "body": T}}` — if `in` resolves to an array, `body` is rendered once per element with `as` bound to the element and `index` to its 0-based position, and the non-null results are appended. Otherwise an item that is an object with a string member `$if` is conditional: `{"$if": expr, "then"?: T, "else"?: T}` renders `then` when the expression resolves to a truthy value and `else` otherwise; a missing branch contributes nothing. Other members of these items are ignored. Any other item is rendered normally.
+- **Object.** An object with exactly one member that is one of these operators renders as listed: `{"$copyVar": expr}` → the resolved value, or null; `{"$copySource": path}` → the value of `source.{path}`, or null; `{"$ref_role": name}` → the value of `$roles.{name}`, or null. Any other object renders each member and drops members whose result is null. Member names are kept as they are, including names that start with `$` (so `$if` outside an array is an ordinary member).
+- **Other values** (numbers, booleans, null) are returned unchanged.
+
+**Truthiness** (`$if`): null and `false` are false; an integer is false when it is 0; any other number is true; a string, array or object is false when empty; an unresolved expression is false.
+
+**Variables available:**
+
+| Context | Variables |
+|---|---|
+| `table_rules[].template` | `key`, `row`, and every field of the row object |
+| `indexedTables[].layers[].template` | shared fields, `shared`, `key`, `row`, column variables (§3.6.4) |
+| `companionViews[].template` | `source`, `row`, `key`, `$roles` |
+| `defaultIdPattern` | `entry_idx` |
+
+Examples: `"{{row.text}}"` and `{"$copyVar": "subject"}` (`dental-chart-view-v1`); `{"$copySource": "effectiveDateTime"}` (`cycle-log-view-v1`); `{"$forEach": {"as": "item", "in": "mask_rows", "body": {"code": "{{item.code}}", ...}}}` and `{"$if": "col_present.probing_depth", "then": {...}}` (`dental-chart-view-v1`).
+
+#### 3.7.4 Patches (`apply_patch`, `structural_diff`)
+
+A patch describes the difference between a predicted value and the actual value using three sentinel keys: `$set` (replace), `$d` (delete members) and `$arr` (patch array elements). A null patch means "equal" and costs no bytes. `apply_patch(pred, patch)` is defined as:
+
+1. If `patch` is null, the result is `pred`.
+2. If `patch` is an object with the single member `$set`, the result is that member's value.
+3. If `patch` is an object with the single member `$arr` holding an array, and `pred` is an array: copy `pred`; for each element `[i, sub]` (a two-element array with a non-negative integer `i` below the length), replace element `i` by `apply_patch(element_i, sub)`; the result is the copy.
+4. If `patch` and `pred` are both objects: copy `pred`; if `patch.$d` is an array, remove each named member; then for every other member `(k, v)` of `patch`: if the copy has `k` and either `v` is an object containing `$set`, `$d` or `$arr`, or both the existing value and `v` are objects, set `k` to `apply_patch(existing, v)`; else if the copy lacks `k` and `v` is an object with the single member `$set`, set `k` to that value; otherwise set `k` to `v`.
+5. Otherwise the result is `patch`.
+
+`structural_diff(actual, predicted)` (encoder only, informative) produces a patch with `apply_patch(predicted, structural_diff(actual, predicted)) == actual` for all JSON values; it returns null exactly when `canon_eq(actual, predicted)`.
+
+Patches occur as the `bundleDefaults` patch and as per-row indexed-table patches; patches without sentinel keys are coded through the typed schema coder (`Bundle`, or the layer's `selector.resourceType`).
+
+### 3.8 `text_model` (`kind = 8`, `TM01` Static Text Prior)
+
+A `TextModelObj` is a static byte n-gram prior (`StaticTextModel`) that the Pass-2 PPM text coder blends into cold contexts when the card's `payload_codec` is `1` (§4). Its payload (after the optional Brotli layer of §2.1) is a binary stream, not CBOR. `uvarint` is unsigned LEB128 (§3.4 `hot_ordinals`).
+
+```text
+magic      4 bytes   ASCII "TM01"
+o0         256 × uvarint          order-0 weight of byte value 0..255 (stored as u16; higher bits are dropped)
+o1_len     256 × uvarint          number of order-1 pairs for previous byte b0 = 0..255
+o1_pairs   Σo1_len × (u8 sym, u8 weight)   pairs of b0 = 0, then b0 = 1, ...
+n2         uvarint                number of order-2 contexts
+o2_keys    n2 × uvarint           deltas of the ascending 16-bit keys (b1 << 8) | b0; key[i] = Σ deltas[0..=i]
+o2_len     n2 × uvarint           pairs per order-2 context
+o2_pairs   Σo2_len × (u8 sym, u8 weight)
+n3         uvarint                number of order-3 contexts
+o3_keys    n3 × uvarint           deltas of the ascending 24-bit keys (b2 << 16) | (b1 << 8) | b0
+o3_len     n3 × uvarint           pairs per order-3 context
+o3_pairs   Σo3_len × (u8 sym, u8 weight)
+```
+
+`b0` is the byte just before the symbol being coded, `b1` the one before it, `b2` the one before that. A context lookup returns the pairs of its key in stored order (an absent key returns none); a truncated pair array is an error, trailing bytes are ignored. Order-1..3 lookups are made only when all bytes of the context are real bytes (not the string-start marker), so the model never predicts the first byte of a string from orders 1–3.
+
+Blending (reference `TextPpm::code_sym`, given here so the fields can be interpreted): at orders 3, 2, 1 the static pairs are used only while the dynamic weight of the context is below 8. Dynamic weights are then multiplied by 6 (capped at 16384), and each non-excluded static pair contributes `clamp(round(max(weight, 1) × B / S), 1, 28)`, added to the symbol's dynamic weight if it has one, where `S` is the sum of `max(weight, 1)` over the non-excluded static pairs and `B` is 28 when the context has no dynamic observations and 14 otherwise; the escape weight becomes `clamp(6 × dyn_unique + max(2 × static_only_symbols, 4 if any), 1, 256)`. At order 0 each byte's weight is `min(4 × dynamic + ((o0 + 3) >> 2), 16384)`. Orders 4 and 5 never use the static model.
 
 ---
 
@@ -326,10 +828,10 @@ A publisher creates only the minimal delta objects needed for their domain, stor
 Clients that already hold `ips-full-v1` deduplicate every shared child SHA-256 automatically and download **only the 2–5 KiB regional delta objects** in a single hop.
 
 Concrete domain plug-ins (all zero-engine-change, zero expression language):
-- **`ecg-strip`**: Reuses base `tho` objects in a flat manifest; adds `prior.series_predictors` (Einthoven lead III = II − I, Goldberger augmented leads aVR/aVL/aVF) + `view.resource_rules` for shared device/patient/lead scaffolding.
-- **`cgm-agp`**: Reuses base `tho` objects; adds `prior.calendar_grid` / `prior.numeric_hints` (5-minute glucose series) + `view.resource_rules` for shared sensor metadata.
-- **`pgx-cpic`**: Reuses base `tho` objects; adds `vocab` (CPIC/PharmVar alleles, HGNC genes) + `table` (diplotype -> phenotype -> clinical recommendation lookup) + `view.companion_views` for companion recommendations.
-- **`bp-smbp`**: Reuses base `cycle-log` or `tho` objects; adds `prior.calendar_grid` (twice-daily AM/PM slot priors) + `view.resource_rules`.
+- **`ecg-strip`**: Reuses base `tho` objects in a flat manifest; adds `prior.series_predictors` (Einthoven lead III = II − I, Goldberger augmented leads aVR/aVL/aVF) + `view.resourceRules` for shared device/patient/lead scaffolding.
+- **`cgm-agp`**: Reuses base `tho` objects; adds `prior.calendar_grid` / `prior.numeric_hints` (5-minute glucose series) + `view.resourceRules` for shared sensor metadata.
+- **`pgx-cpic`**: Reuses base `tho` objects; adds `vocab` (CPIC/PharmVar alleles, HGNC genes) + `table` (diplotype -> phenotype -> clinical recommendation lookup) + `view.resourceRules` whose `$tableLookup` / `$allEntriesOfType` defaults rebuild genotype ids and report results.
+- **`bp-smbp`**: Reuses base `cycle-log` or `tho` objects; adds `prior.calendar_grid` (twice-daily AM/PM slot priors) + `view.resourceRules`.
 - **Regional Drug Formularies (e.g., NHS dm+d, French CIP13, German PZN)**: Publish a single append-only `vocab` object + 1-line flat `manifest` appending that hash after the shared `ips-full-v1` object hashes.
 
 ### 7.2 Decentralized Resolution & Caching
