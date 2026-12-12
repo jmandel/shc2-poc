@@ -1194,6 +1194,32 @@ describe("codecs/growth-chart/budget.ts", () => {
     expect(keptDates[0]).toBe(origDates[0]);
     expect(keptDates.slice(-6)).toEqual(origDates.slice(-6));
   });
+
+  test("keep-key-age-checkpoints drops a derived BMI exactly when a measurement it derives from is dropped", () => {
+    const full18 = loadExample<Shc2GrowthChartCardContents>("growth-chart", "full-childhood-0-to-18y.json");
+    const isBmi = (r: { code?: { coding?: { code: string }[] } }) =>
+      (r.code?.coding ?? []).some((c) => c.code === "39156-5");
+    const res = GROWTH_STEPS.find((s) => s.id === "keep-key-age-checkpoints")!.apply(full18);
+    expect(res.changed).toBe(true);
+
+    const keptUrls = new Set(res.model.bundle.entry.map((e) => e.fullUrl));
+    const expectedBmis = full18.bundle.entry.filter(
+      (e) =>
+        e.resource.resourceType === "Observation" &&
+        isBmi(e.resource) &&
+        (e.resource.derivedFrom ?? []).every((r) =>
+          res.model.bundle.entry.some((k) => k.fullUrl === r.reference),
+        ),
+    );
+    const keptBmis = res.model.bundle.entry.filter((e) => e.resource.resourceType === "Observation" && isBmi(e.resource));
+    expect(keptBmis.map((e) => e.fullUrl)).toEqual(expectedBmis.map((e) => e.fullUrl));
+    expect(keptBmis.length).toBeGreaterThan(0);
+    for (const e of res.model.bundle.entry) {
+      if (e.resource.resourceType !== "Observation") continue;
+      for (const r of e.resource.derivedFrom ?? []) expect(keptUrls.has(r.reference)).toBe(true);
+    }
+    expect(res.receipt).toMatch(/derived BMI Observation\(s\) computed from them/);
+  });
 });
 
 describe("codecs/genetic-pedigree/budget.ts", () => {

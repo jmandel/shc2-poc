@@ -28,16 +28,6 @@ function isDirectVisitObs(
   return obsCodes(r).some((c) => DIRECT_VISIT_LOINC_CODES.has(c));
 }
 
-function isDerivedBmiObs(
-  entry: Shc2GrowthChartBundleEntry,
-): entry is Shc2GrowthChartBundleEntry & {
-  resource: Shc2GrowthChartObservation & { effectiveDateTime: string };
-} {
-  const r = entry.resource;
-  if (r.resourceType !== "Observation" || typeof r.effectiveDateTime !== "string") return false;
-  return obsCodes(r).includes("39156-5");
-}
-
 function entryMatchesRef(entry: Shc2GrowthChartBundleEntry, ref: string): boolean {
   if (entry.fullUrl === ref) return true;
   const r = entry.resource;
@@ -77,7 +67,7 @@ export const BUDGET_STEPS: readonly BudgetStep<Shc2GrowthChartCardContents>[] = 
     id: "keep-key-age-checkpoints",
     label: "Keep key age checkpoints",
     description:
-      "When more than 12 visit dates exist, retain the first visit, the last 6 visits, and 1 visit per calendar year in between (dropping stale derived BMI Observations for pruned visits).",
+      "When more than 12 visit dates exist, keep the first visit, the last 6 visits, and 1 visit per calendar year in between. Drops the other visits' measurements and the derived BMI Observations whose derivedFrom points at a dropped measurement.",
     lossKind: "omission-only",
     clinicalRisk: "low",
     setsSubsetted: true,
@@ -128,31 +118,36 @@ export const BUDGET_STEPS: readonly BudgetStep<Shc2GrowthChartCardContents>[] = 
         };
       }
 
-      // First keep non-BMI entries (header resources + direct observations for kept dates)
-      const keptNonBmi = next.bundle.entry.filter((e) => {
-        if (isDerivedBmiObs(e)) return false;
-        if (isDirectVisitObs(e)) return keptDates.has(e.resource.effectiveDateTime);
-        return true;
-      });
-
-      // Keep derived BMI Observations only for kept dates whose derivedFrom targets survived
+      // Drop the measurements of pruned visits, then any entry whose derivedFrom points at a dropped
+      // measurement (the derived BMI), so no reference dangles. Derived entries are not dropped otherwise.
+      const droppedMeasurements = next.bundle.entry.filter(
+        (e) => isDirectVisitObs(e) && !keptDates.has(e.resource.effectiveDateTime),
+      );
+      const derivesFromDropped = (e: Shc2GrowthChartBundleEntry): boolean => {
+        if (e.resource.resourceType !== "Observation") return false;
+        return (e.resource.derivedFrom ?? []).some((ref) =>
+          droppedMeasurements.some((d) => entryMatchesRef(d, ref.reference)),
+        );
+      };
+      const before = next.bundle.entry.length;
+      let droppedDerived = 0;
       next.bundle.entry = next.bundle.entry.filter((e) => {
-        if (isDirectVisitObs(e)) {
-          return keptDates.has(e.resource.effectiveDateTime);
-        }
-        if (isDerivedBmiObs(e)) {
-          if (!keptDates.has(e.resource.effectiveDateTime)) return false;
-          const refs = e.resource.derivedFrom ?? [];
-          if (refs.length !== 2) return false;
-          return refs.every((ref) => keptNonBmi.some((k) => entryMatchesRef(k, ref.reference)));
+        if (isDirectVisitObs(e)) return keptDates.has(e.resource.effectiveDateTime);
+        if (derivesFromDropped(e)) {
+          droppedDerived++;
+          return false;
         }
         return true;
       });
+      const droppedMeasured = before - next.bundle.entry.length - droppedDerived;
 
       return {
         model: next,
         changed: true,
-        receipt: `Retained ${keptDates.size} key age checkpoint visit(s) (first, last 6, and 1/calendar year; dropped ${droppedDates})`,
+        receipt:
+          `Retained ${keptDates.size} key age checkpoint visit(s) (first, last 6, and 1/calendar year); ` +
+          `dropped ${droppedDates} visit(s): ${droppedMeasured} measurement(s)` +
+          (droppedDerived > 0 ? ` and ${droppedDerived} derived BMI Observation(s) computed from them` : ""),
       };
     },
   },

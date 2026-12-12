@@ -13,10 +13,10 @@ import {
   checkPatientSafetyFields,
   checkResourceNarrative,
   checkResourceSubject,
+  CODEC_PROVENANCE_SYSTEM,
   codeableConceptLabel,
   extractHumanName,
   extractIsoDate,
-  hasCodecProvenanceTag,
   hasCoding,
   isFhirBundle,
   isRecord,
@@ -71,6 +71,8 @@ const SHC2_GROWTH_CHART_HC_PROFILE =
   "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference";
 const SHC2_GROWTH_CHART_BONE_AGE_PROFILE =
   "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bone-age";
+const SHC2_GROWTH_CHART_BMI_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bmi";
 
 const LOINC_SYSTEM = "http://loinc.org";
 const UCUM_SYSTEM = "http://unitsofmeasure.org";
@@ -238,13 +240,6 @@ function diffDays(birthDate: string, visitDate: string): number | undefined {
   const v = parseCalendarEpochDays(visitDate);
   if (b === undefined || v === undefined) return undefined;
   return v - b;
-}
-
-/** Exact integer BMI in tenths of kg/m2 matching `growth-chart/rust/core/src/model.rs::compute_bmi_tenths`. */
-function computeBmiTenths(weightDag: number, heightMm: number): number {
-  const denom = heightMm * heightMm;
-  if (denom === 0) return 0;
-  return Math.floor((weightDag * 100_000 + Math.floor(denom / 2)) / denom);
 }
 
 /** Checks whether a finite non-negative JS number has at most `scale` non-zero decimal digits. */
@@ -1038,6 +1033,24 @@ function checkStrictClosedProfile(
         allowedKeys = STRICT_BMI_KEYS;
         expectedCategory = "vital-signs";
         isDerivedBmi = true;
+        const codings = isRecord(res.code) && Array.isArray(res.code.coding) ? res.code.coding : [];
+        if (codings.length !== 1 || !hasCoding(res.code, ["39156-5"], LOINC_SYSTEM)) {
+          clinicalUnmapped.push({
+            entryIndex: e.entryIndex,
+            resourceType: "Observation",
+            path: "code",
+            reason: "BMI Observation must carry only LOINC 39156-5 in closed SHC2 growth-chart profile",
+          });
+        }
+        const tags = isRecord(res.meta) && Array.isArray(res.meta.tag) ? res.meta.tag : [];
+        if (tags.length !== 1) {
+          clinicalUnmapped.push({
+            entryIndex: e.entryIndex,
+            resourceType: "Observation",
+            path: "meta.tag",
+            reason: "BMI Observation must carry exactly one meta.tag (codec-provenance#codec-derived) in closed SHC2 growth-chart profile",
+          });
+        }
       }
 
       if (expectedCategory) {
@@ -1124,17 +1137,43 @@ interface VisitBucket {
   boneAge?: { entryIndex: number; resource: FhirResource; months: number; note?: string };
 }
 
+interface ProvenanceTag {
+  system: string;
+  code: string;
+  display?: string;
+}
+
 interface PendingBmiObs {
   entry: IndexedBundleEntry;
   date: string;
   ageDays: number;
   bmiTenths: number;
-  hasCodecDerivedTag: boolean;
+  rounded: boolean;
+  hadTimeOfDay: boolean;
+  tag?: ProvenanceTag;
+}
+
+interface KeptBmi {
+  entryIndex: number;
+  bmiTenths: number;
+  tag: ProvenanceTag;
+}
+
+/** Returns the input's `codec-provenance#codec-derived` tag (system, code, display), if present. */
+function extractCodecDerivedTag(res: FhirResource): ProvenanceTag | undefined {
+  if (!isRecord(res.meta) || !Array.isArray(res.meta.tag)) return undefined;
+  const t = res.meta.tag.find(
+    (x) => isRecord(x) && x.system === CODEC_PROVENANCE_SYSTEM && x.code === "codec-derived",
+  );
+  if (!isRecord(t)) return undefined;
+  const display = sanitizeText(t.display, { maxBytes: 256, stripControlChars: true });
+  return { system: CODEC_PROVENANCE_SYSTEM, code: "codec-derived", ...(display ? { display } : {}) };
 }
 
 /**
  * Projects a FHIR R4 Bundle (closed `shc2-growth-chart-bundle` or upstream US Core / FHIR R4 pediatric
- * anthropometry Bundle) into closed `Shc2GrowthChartCardContents` accepted by `growth-chart.wasm`.
+ * anthropometry Bundle) into closed `Shc2GrowthChartCardContents` that fit the growth-chart profiles.
+ * Derived BMI Observations in the input are carried when they fit the closed BMI profile; nothing is computed here.
  */
 export function fromBundle(
   bundle: unknown,
@@ -1161,7 +1200,6 @@ export function fromBundle(
   const structuralIgnored: FromBundleIgnoredItem[] = [];
   const mappedEntries = new Set<number>();
   const skippedEntries = new Set<number>();
-  const derivedEntries = new Set<number>();
 
   // 1. Patient (required 1..1 with birthDate and gender)
   const pRes = patEntry.resource;
@@ -1413,7 +1451,7 @@ export function fromBundle(
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: "Observation",
-        reason: "Pediatric percentile Observation not stored in growth-chart wire model (viewer computes WHO/CDC percentiles from raw measurements)",
+        reason: "Pediatric percentile Observation not carried by the closed growth-chart profile (the viewer computes WHO/CDC percentiles from raw measurements)",
         summary: summarizeResource(res),
       });
       continue;
@@ -1550,7 +1588,6 @@ export function fromBundle(
     }
 
     if (kind === "bmi") {
-      const hasTag = hasCodecProvenanceTag(res, "codec-derived");
       const checked = validateQuantity(res.valueQuantity, {
         label: "BMI",
         allowedUnits: BMI_UNITS,
@@ -1568,12 +1605,15 @@ export function fromBundle(
         });
         continue;
       }
+      const tag = extractCodecDerivedTag(res);
       pendingBmis.push({
         entry: e,
         date: dateInfo.date,
         ageDays,
         bmiTenths: Math.round(checked.value * 10),
-        hasCodecDerivedTag: hasTag,
+        rounded: !fitsExactScale(checked.value, 1),
+        hadTimeOfDay: dateInfo.hadTimeOfDay,
+        ...(tag ? { tag } : {}),
       });
       continue;
     }
@@ -1845,99 +1885,73 @@ export function fromBundle(
     }
   }
 
-  // 4. Verify & classify pending BMI Observations
-  const seenDerivedBmiDates = new Set<string>();
+  // 4. Carry derived BMI Observations that fit the closed BMI profile (codec-derived tag, age >= 24 months,
+  //    derivedFrom exactly that visit's kept height and weight). The value is carried as given (rounded to
+  //    0.1 kg/m2 if finer); nothing is recomputed. Anything else is reported as unmapped.
+  const keptBmiByDate = new Map<string, KeptBmi>();
   for (const bmi of pendingBmis) {
     const e = bmi.entry;
     const res = e.resource;
     const visit = keptVisitsByDate.get(bmi.date);
-    const hasBothHw = Boolean(visit?.height && visit?.weight);
-    const computedTenths =
-      visit?.height && visit?.weight ? computeBmiTenths(visit.weight.dag, visit.height.mm) : undefined;
 
-    if (strict) {
-      let strictErr: string | undefined;
-      if (!bmi.hasCodecDerivedTag) {
-        strictErr = "BMI Observation must carry codec-derived meta.tag in closed SHC2 growth-chart profile";
-      } else if (bmi.ageDays < AGE_24_MONTHS_DAYS) {
-        strictErr = `Derived BMI Observation at age ${bmi.ageDays} days is below minimum 730 days (24 months)`;
-      } else if (!visit || !visit.height || !visit.weight || computedTenths === undefined) {
-        strictErr = `Derived BMI Observation on ${bmi.date} has no matching same-visit height and weight Observations`;
-      } else if (seenDerivedBmiDates.has(bmi.date)) {
-        strictErr = `Duplicate derived BMI Observation on ${bmi.date}`;
-      } else if (bmi.bmiTenths !== computedTenths) {
-        strictErr = `Derived BMI value ${roundToScale(bmi.bmiTenths, 1)} kg/m2 does not match exact pure-integer formula (${roundToScale(computedTenths, 1)} kg/m2)`;
-      } else {
-        const df = Array.isArray(res.derivedFrom) ? res.derivedFrom : [];
-        if (df.length !== 2) {
-          strictErr = "Derived BMI Observation must have exactly 2 derivedFrom references";
-        } else {
-          const r0 = refMap.resolve(df[0], res);
-          const r1 = refMap.resolve(df[1], res);
-          const hIdx = visit.height.entryIndex;
-          const wIdx = visit.weight.entryIndex;
-          const ok =
-            r0 &&
-            r1 &&
-            ((r0.entryIndex === hIdx && r1.entryIndex === wIdx) ||
-              (r0.entryIndex === wIdx && r1.entryIndex === hIdx));
-          if (!ok) {
-            strictErr = "Derived BMI derivedFrom must reference that visit's height and weight Observations";
-          }
-        }
+    let why: string | undefined;
+    if (!bmi.tag) {
+      why =
+        "BMI Observation without the codec-derived meta.tag does not fit the closed growth-chart BMI profile (which holds only derived BMI linked to height and weight); not carried";
+    } else if (bmi.ageDays < AGE_24_MONTHS_DAYS) {
+      why = `Derived BMI Observation at age ${bmi.ageDays} days is below the closed growth-chart BMI profile minimum of 730 days (24 months); not carried`;
+    } else if (!visit || !visit.height || !visit.weight) {
+      why = `Derived BMI Observation on ${bmi.date} has no carried same-visit height and weight Observations to derive from; not carried`;
+    } else if (keptBmiByDate.has(bmi.date)) {
+      why = `Duplicate derived BMI Observation on ${bmi.date}; not carried`;
+    } else {
+      const df = Array.isArray(res.derivedFrom) ? res.derivedFrom : [];
+      const targets = df.map((ref) => refMap.resolve(ref, res)?.entryIndex);
+      const hIdx = visit.height.entryIndex;
+      const wIdx = visit.weight.entryIndex;
+      if (df.length !== 2 || !targets.includes(hIdx) || !targets.includes(wIdx)) {
+        why =
+          "Derived BMI Observation.derivedFrom must reference exactly that visit's height and weight Observations; not carried";
       }
-
-      if (strictErr) {
-        skippedEntries.add(e.entryIndex);
-        clinicalUnmapped.push({
-          entryIndex: e.entryIndex,
-          resourceType: "Observation",
-          reason: strictErr,
-          summary: summarizeResource(res),
-        });
-      } else {
-        seenDerivedBmiDates.add(bmi.date);
-        derivedEntries.add(e.entryIndex);
-        checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
-        structuralIgnored.push({
-          entryIndex: e.entryIndex,
-          resourceType: "Observation",
-          reason: "Derived BMI Observation ignored (deterministically re-synthesized by growth-chart codec)",
-        });
-      }
-      continue;
     }
 
-    // Non-strict mode: treat matching >=24m BMI as re-synthesized; log standalone/discordant/under-24m as clinicalUnmapped
-    if (
-      hasBothHw &&
-      bmi.ageDays >= AGE_24_MONTHS_DAYS &&
-      computedTenths !== undefined &&
-      Math.abs(bmi.bmiTenths - computedTenths) <= 1 &&
-      !seenDerivedBmiDates.has(bmi.date)
-    ) {
-      seenDerivedBmiDates.add(bmi.date);
-      derivedEntries.add(e.entryIndex);
-      checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
-      structuralIgnored.push({
-        entryIndex: e.entryIndex,
-        resourceType: "Observation",
-        reason: "BMI Observation re-synthesized deterministically by growth-chart codec from same-visit height and weight",
-      });
-    } else {
+    if (why) {
       skippedEntries.add(e.entryIndex);
       checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
-      const why =
-        bmi.ageDays < AGE_24_MONTHS_DAYS
-          ? "BMI Observation at age < 24 months (< 730 days) is not emitted by growth-chart"
-          : !hasBothHw
-            ? "Standalone BMI Observation without same-date height and weight cannot be represented by growth-chart"
-            : `BMI Observation (${roundToScale(bmi.bmiTenths, 1)} kg/m2) differs from formula BMI (${roundToScale(computedTenths!, 1)} kg/m2) or is duplicate`;
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: "Observation",
         reason: why,
         summary: summarizeResource(res),
+      });
+      continue;
+    }
+
+    mappedEntries.add(e.entryIndex);
+    keptBmiByDate.set(bmi.date, { entryIndex: e.entryIndex, bmiTenths: bmi.bmiTenths, tag: bmi.tag! });
+    auditMappedObsExtras(res, e.entryIndex, false);
+    if (bmi.rounded) {
+      structuralIgnored.push({
+        entryIndex: e.entryIndex,
+        resourceType: "Observation",
+        path: "valueQuantity",
+        reason: `BMI rounded to 0.1 kg/m2 precision (${roundToScale(bmi.bmiTenths, 1)} kg/m2)`,
+      });
+    }
+    if (bmi.hadTimeOfDay && !strict) {
+      structuralIgnored.push({
+        entryIndex: e.entryIndex,
+        resourceType: "Observation",
+        path: "effectiveDateTime",
+        reason: `Timestamp normalized to calendar date ${bmi.date} (growth-chart encodes calendar dates)`,
+      });
+    }
+    if (!strict && Array.isArray(res.performer) && res.performer.length > 0) {
+      structuralIgnored.push({
+        entryIndex: e.entryIndex,
+        resourceType: "Observation",
+        path: "performer",
+        reason: "Derived BMI performer dropped (closed BMI profile has no performer; the visit's height and weight carry it)",
       });
     }
   }
@@ -2012,7 +2026,6 @@ export function fromBundle(
     if (
       mappedEntries.has(e.entryIndex) ||
       skippedEntries.has(e.entryIndex) ||
-      derivedEntries.has(e.entryIndex) ||
       ignoredEntryIndices.has(e.entryIndex) ||
       reportedUnmappedIndices.has(e.entryIndex)
     ) {
@@ -2033,7 +2046,7 @@ export function fromBundle(
     if (
       clinicalUnmapped.length > 0 ||
       skippedEntries.size > 0 ||
-      mappedEntries.size + derivedEntries.size < sourceEntries
+      mappedEntries.size < sourceEntries
     ) {
       const preview = clinicalUnmapped
         .slice(0, 5)
@@ -2041,7 +2054,7 @@ export function fromBundle(
         .join("; ");
       const reason =
         preview ||
-        `${sourceEntries - mappedEntries.size - derivedEntries.size} of ${sourceEntries} Bundle entries could not be mapped`;
+        `${sourceEntries - mappedEntries.size} of ${sourceEntries} Bundle entries could not be mapped`;
       throw new FromBundleStrictError(
         `Strict SHC2 growth-chart projection refused (${clinicalUnmapped.length} unmapped item(s), ${mappedEntries.size}/${sourceEntries} entries mapped): ${reason}`,
         clinicalUnmapped,
@@ -2160,6 +2173,8 @@ export function fromBundle(
   // Per-visit Observations in chronological order
   for (let i = 0; i < keptVisits.length; i++) {
     const v = keptVisits[i]!;
+    let heightUrl: string | undefined;
+    let weightUrl: string | undefined;
 
     if (v.height) {
       const hOut: Shc2GrowthChartObservation = {
@@ -2189,7 +2204,8 @@ export function fromBundle(
         },
         ...(v.height.note ? { note: [{ text: v.height.note }] } : {}),
       };
-      entries.push({ fullUrl: `resource:${nextIdx++}`, resource: hOut });
+      heightUrl = `resource:${nextIdx++}`;
+      entries.push({ fullUrl: heightUrl, resource: hOut });
     }
 
     if (v.weight) {
@@ -2213,7 +2229,32 @@ export function fromBundle(
         },
         ...(v.weight.note ? { note: [{ text: v.weight.note }] } : {}),
       };
-      entries.push({ fullUrl: `resource:${nextIdx++}`, resource: wOut });
+      weightUrl = `resource:${nextIdx++}`;
+      entries.push({ fullUrl: weightUrl, resource: wOut });
+    }
+
+    const bmi = keptBmiByDate.get(v.date);
+    if (bmi && heightUrl && weightUrl) {
+      const bmiOut: Shc2GrowthChartObservation = {
+        resourceType: "Observation",
+        id: `v-${i}-bmi`,
+        meta: { profile: [SHC2_GROWTH_CHART_BMI_PROFILE], tag: [bmi.tag] },
+        status: "final",
+        category: vitalSignsCat,
+        code: {
+          coding: [{ system: LOINC_SYSTEM, code: "39156-5", display: "Body mass index (BMI) [Ratio]" }],
+        },
+        subject: { reference: "resource:0" },
+        effectiveDateTime: v.date,
+        valueQuantity: {
+          value: roundToScale(bmi.bmiTenths, 1),
+          unit: "kg/m2",
+          system: UCUM_SYSTEM,
+          code: "kg/m2",
+        },
+        derivedFrom: [{ reference: heightUrl }, { reference: weightUrl }],
+      };
+      entries.push({ fullUrl: `resource:${nextIdx++}`, resource: bmiOut });
     }
 
     if (v.hc) {

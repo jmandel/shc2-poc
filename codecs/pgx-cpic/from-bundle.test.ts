@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { makeMerkleTestCodec } from "../../src/merkle-local.ts";
+import { makeMerkleTestCodec, roundTripLocalMerkle } from "../../src/merkle-local.ts";
 import {
   canProject,
   fromBundle,
@@ -13,6 +13,9 @@ import {
 const CODEC_DIR = new URL(".", import.meta.url).pathname;
 const POS_DIR = join(CODEC_DIR, "profiles", "fixtures", "positive");
 const NEG_DIR = join(CODEC_DIR, "profiles", "fixtures", "negative");
+const EXAMPLES_DIR = join(CODEC_DIR, "examples");
+const CODEC_DERIVED = (r: any) =>
+  Array.isArray(r?.meta?.tag) && r.meta.tag.some((t: any) => t.code === "codec-derived");
 const { wasmMod, callCodecExport, encodeCodec, runCodec } = makeMerkleTestCodec("pgx-cpic");
 
 function loadJson(path: string): any {
@@ -370,6 +373,19 @@ describe("pgx-cpic fromBundle — upstream Genomics Reporting 3.0.0 & honest cli
     }
   });
 
+  test("lab-authored (untagged) phenotype is reported against meta.tag and not carried", () => {
+    const sample = loadJson(join(EXAMPLES_DIR, "cardio-warfarin.json")).bundle;
+    const raw = deepClone(sample);
+    delete raw.meta;
+    delete raw.entry[4].resource.meta.tag; // pheno-cyp2c19
+    const res = fromBundle(raw);
+    const item = res.clinicalUnmapped.find((u) => u.entryIndex === 4);
+    expect(item?.path).toBe("meta.tag");
+    expect(item?.reason).toMatch(/requires that tag\); not carried/);
+    expect(res.model.bundle.entry.some((e) => e.resource.id === "pheno-cyp2c19")).toBe(false);
+    expect(() => fromBundle(raw, { strict: true })).toThrow(FromBundleStrictError);
+  });
+
   test("strict mode refuses tampered closed fixture with extension or non-generated narrative", () => {
     const base = loadJson(join(POS_DIR, "02-minimal-primary-urn-uuid.json"));
     const withExt = deepClone(base);
@@ -379,5 +395,132 @@ describe("pgx-cpic fromBundle — upstream Genomics Reporting 3.0.0 & honest cli
 
     const nonStrict = fromBundle(withExt, { strict: false });
     expect(nonStrict.clinicalUnmapped.length).toBeGreaterThan(0);
+  });
+});
+
+describe("pgx-cpic fromBundle — codec-derived Phenotypes & Therapeutic Implications are carried", () => {
+  const exampleFiles = readdirSync(EXAMPLES_DIR)
+    .filter((f) => f.endsWith(".json"))
+    .sort();
+
+  test("discovers all samples", () => {
+    expect(exampleFiles.length).toBeGreaterThanOrEqual(5);
+  });
+
+  for (const file of exampleFiles) {
+    test(`sample ${file}: fromBundle keeps every derived entry and round-trips through the shared codec`, async () => {
+      const sample = loadJson(join(EXAMPLES_DIR, file)).bundle;
+      const res = fromBundle(sample);
+      expect(res.clinicalUnmapped).toEqual([]);
+      expect(res.mappedEntries).toBe(res.sourceEntries);
+
+      const out = res.model.bundle;
+      const derivedIn = sample.entry.filter((e: any) => CODEC_DERIVED(e.resource));
+      const derivedOut = out.entry.filter((e) => CODEC_DERIVED(e.resource));
+      expect(derivedIn.length).toBeGreaterThan(0);
+      expect(derivedOut.length).toBe(derivedIn.length);
+
+      // Same shape as the sample: ids, tags, derivedFrom, result listing every Observation, conclusion
+      expect(out).toEqual(sample);
+      const report = out.entry.find((e) => e.resource.resourceType === "DiagnosticReport")!.resource as any;
+      const obsUrls = out.entry.filter((e) => e.resource.resourceType === "Observation").map((e) => e.fullUrl);
+      expect(report.result.map((r: any) => r.reference)).toEqual(obsUrls);
+
+      // Strict (sample declares the closed profile) accepts it, counting only entries that are in the output
+      const strictRes = fromBundle(sample, { strict: true });
+      expect(strictRes.mappedEntries).toBe(out.entry.length);
+
+      const rt = await roundTripLocalMerkle(res.model, "pgx-cpic");
+      expect(rt.doc).toEqual(res.model);
+    });
+  }
+
+  test("upstream urn:uuid bundle: derived entries are re-linked to the carried Genotype and keep their data", () => {
+    const sample = loadJson(join(EXAMPLES_DIR, "cardio-warfarin.json")).bundle;
+    const raw = deepClone(sample);
+    delete raw.meta;
+    const urlMap = new Map<string, string>();
+    for (const e of raw.entry) {
+      const u = `urn:uuid:${e.resource.id}-x`;
+      urlMap.set(e.fullUrl, u);
+      e.fullUrl = u;
+      delete e.resource.meta.profile;
+      if (Object.keys(e.resource.meta).length === 0) delete e.resource.meta;
+    }
+    const remap = (n: any): void => {
+      if (Array.isArray(n)) return n.forEach(remap);
+      if (n && typeof n === "object") {
+        if (typeof n.reference === "string" && urlMap.has(n.reference)) n.reference = urlMap.get(n.reference);
+        Object.values(n).forEach(remap);
+      }
+    };
+    remap(raw.entry);
+    // Phenotypes listed last in the input still land right after their Genotype in the output
+    const isPheno = (e: any) => String(e.resource.id).startsWith("pheno-");
+    raw.entry = [...raw.entry.filter((e: any) => !isPheno(e)), ...raw.entry.filter(isPheno)];
+
+    const res = fromBundle(raw);
+    expect(res.clinicalUnmapped).toEqual([]);
+    expect(res.model.bundle).toEqual(sample);
+  });
+
+  test("custom DiagnosticReport.conclusion is carried verbatim", () => {
+    const raw = deepClone(loadJson(join(EXAMPLES_DIR, "oncology-immuno.json")).bundle);
+    raw.entry[2].resource.conclusion = "Lab narrative: reduced DPYD function; see attached counselling note.";
+    const res = fromBundle(raw);
+    const report = res.model.bundle.entry[2]!.resource as any;
+    expect(report.conclusion).toBe("Lab narrative: reduced DPYD function; see attached counselling note.");
+    expect(res.clinicalUnmapped).toEqual([]);
+  });
+
+  test("derived entry missing a required part is not carried, is reported, and leaves no dangling reference", () => {
+    const sample = loadJson(join(EXAMPLES_DIR, "cardio-warfarin.json")).bundle;
+    const raw = deepClone(sample);
+    delete raw.entry[4].resource.interpretation; // pheno-cyp2c19
+    delete raw.entry[11].resource.note; // implication-1
+
+    expect(() => fromBundle(raw, { strict: true })).toThrow(FromBundleStrictError);
+
+    const res = fromBundle(raw, { strict: false });
+    const reported = res.clinicalUnmapped.filter((u) => u.entryIndex === 4 || u.entryIndex === 11);
+    expect(reported.map((u) => u.path).sort()).toEqual(["interpretation", "note"]);
+    expect(reported.every((u) => /not carried/.test(u.reason))).toBe(true);
+
+    const out = res.model.bundle;
+    expect(out.entry.length).toBe(sample.entry.length - 2);
+    expect(out.entry.some((e) => e.resource.id === "pheno-cyp2c19")).toBe(false);
+    const urls = new Set(out.entry.map((e) => e.fullUrl));
+    const report = out.entry[2]!.resource as any;
+    expect(report.result.every((r: any) => urls.has(r.reference))).toBe(true);
+    for (const e of out.entry) {
+      for (const d of (e.resource as any).derivedFrom ?? []) expect(urls.has(d.reference)).toBe(true);
+    }
+    expect(out.entry.filter((e) => String(e.resource.id).startsWith("implication-")).length).toBe(10);
+  });
+
+  test("parts the closed profile cannot hold are reported while the entry is carried", () => {
+    const raw = deepClone(loadJson(join(EXAMPLES_DIR, "cardio-warfarin.json")).bundle);
+    delete raw.meta; // non-strict
+    raw.entry[4].resource.note = [{ text: "Phenotype assigned by lab director" }];
+    raw.entry[11].resource.note.push({ text: "Third note" });
+    const res = fromBundle(raw);
+    const paths = res.clinicalUnmapped.map((u) => `${u.entryIndex}:${u.path}`).sort();
+    expect(paths).toEqual(["11:note", "4:note"]);
+    const pheno = res.model.bundle.entry.find((e) => e.resource.id === "pheno-cyp2c19")!.resource as any;
+    expect(pheno.note).toBeUndefined();
+    expect(CODEC_DERIVED(pheno)).toBe(true);
+  });
+
+  test("derived entries whose Genotype is not carried are reported, not silently dropped", () => {
+    const raw = deepClone(loadJson(join(EXAMPLES_DIR, "cardio-warfarin.json")).bundle);
+    delete raw.meta;
+    raw.entry[9].resource.status = "entered-in-error"; // geno-slco1b1 -> pheno-slco1b1, implication-10/11
+    const res = fromBundle(raw);
+    for (const idx of [10, 20, 21]) {
+      const u = res.clinicalUnmapped.find((x) => x.entryIndex === idx);
+      expect(u?.path).toBe("derivedFrom");
+      expect(u?.reason).toMatch(/not carried/);
+    }
+    expect(res.model.bundle.entry.length).toBe(raw.entry.length - 4);
   });
 });

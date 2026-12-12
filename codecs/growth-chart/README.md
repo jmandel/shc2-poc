@@ -44,15 +44,15 @@ When a FHIR Bundle is pasted into Compose, [`from-bundle.ts`](from-bundle.ts) cl
 - accepts the alternative LOINC codes for each measure (for example `3137-7` and `8308-9` for height, `3141-9` and `8339-4` for weight, `8287-5` for head circumference, `37362-1` for bone age) and converts units to `cm`, `kg`, `mo` and `wk`/`d` (from m, mm, inches, g, pounds, ounces, years);
 - groups measurements into visits by date and keeps the newest 128 visits;
 - keeps the first note per measurement (truncated to 160 UTF-8 bytes);
-- leaves BMI Observations out: ones matching the same-visit height and weight are reported as ignored, others (under 24 months, without height and weight, or with a different value) as unmapped;
+- carries BMI Observations tagged `codec-derived` at age 24 months or more whose `derivedFrom` is that visit's carried height and weight, placed after the visit's weight. The value is carried as sent (rounded to 0.1 kg/m2 if finer), not recomputed. Other BMI Observations are listed as unmapped: untagged ones (the closed BMI profile requires the tag, and adding it would misstate an issuer-recorded value), ones under 24 months, ones without a carried same-visit height and weight, duplicates, and ones whose `derivedFrom` points elsewhere;
 - reports percentile Observations, and other resources and fields, as unmapped.
 
-If the pasted Bundle declares the closed Bundle profile, projection is strict and refuses rather than drop anything.
+If the pasted Bundle declares the closed Bundle profile, projection is strict: it refuses unless every entry is in the output.
 
 [`budget.ts`](budget.ts) trimming steps, in order:
 
 1. **Drop visit notes** — removes notes from all Observations.
-2. **Keep key age checkpoints** — when there are more than 12 visit dates, keeps the first visit, the last 6, and the earliest visit of each calendar year not already covered, with the BMI Observations of the kept visits.
+2. **Keep key age checkpoints** — when there are more than 12 visit dates, keeps the first visit, the last 6, and the earliest visit of each calendar year not already covered. It drops the other visits' measurements and any BMI whose `derivedFrom` points at a dropped measurement, so no reference dangles; it drops no derived entry for any other reason.
 
 ## Files
 

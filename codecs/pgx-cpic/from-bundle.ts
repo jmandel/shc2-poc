@@ -33,6 +33,7 @@ import {
   type IndexedBundleEntry,
 } from "../../src/from-bundle.ts";
 import type {
+  Shc2PgxCpicAnnotation,
   Shc2PgxCpicBundle,
   Shc2PgxCpicBundleEntry,
   Shc2PgxCpicCardContents,
@@ -40,8 +41,17 @@ import type {
   Shc2PgxCpicGenomicReport,
   Shc2PgxCpicGenotype,
   Shc2PgxCpicHumanName,
+  Shc2PgxCpicMedicationAssessedComponent,
   Shc2PgxCpicOrganization,
   Shc2PgxCpicPatient,
+  Shc2PgxCpicPhenotype,
+  Shc2PgxCpicPhenotypeInterpretation,
+  Shc2PgxCpicPhenotypeValue,
+  Shc2PgxCpicPredictedImplicationComponent,
+  Shc2PgxCpicProvenanceTag,
+  Shc2PgxCpicSeverityInterpretation,
+  Shc2PgxCpicTherapeuticImplication,
+  Shc2PgxCpicTherapeuticImplicationComponent,
 } from "./types.ts";
 
 /** Canonical URL of the closed SHC2 PGx-CPIC Bundle profile that enables strict zero-loss projection opt-in. */
@@ -610,7 +620,7 @@ export function canProject(bundle: unknown): number {
   // Reject transplant / histocompatibility HLA typing bundles that lack PGx-specific signals
   if (isHlaTransplantReport && pgxGenotypes === 0) return 0;
 
-  // Must have at least 1 extractable PGx Genotype Observation (`pgx-cpic.wasm` requires >= 1 Genotype)
+  // Must have at least 1 extractable PGx Genotype Observation (the closed Bundle profile requires >= 1 Genotype)
   if (pgxGenotypes === 0) return 0;
 
   if (hasIpsComp) return 15;
@@ -623,7 +633,7 @@ export function canProject(bundle: unknown): number {
 }
 
 // ---------------------------------------------------------------------------
-// Strict Closed-Profile Audit (matches codecs/pgx-cpic/profiles/input/fsh/* & json.rs)
+// Strict Closed-Profile Audit (matches codecs/pgx-cpic/profiles/input/fsh/*)
 // ---------------------------------------------------------------------------
 const STRICT_ALLOWED_FIELDS: Record<string, ReadonlySet<string>> = {
   Patient: new Set(["resourceType", "id", "meta", "name", "birthDate"]),
@@ -932,6 +942,291 @@ function logUnexpectedExtensions(
   }
 }
 
+// ---------------------------------------------------------------------------
+// Derived (codec-derived) Phenotype & Therapeutic Implication projection
+//
+// These entries are data the sender provided. They are carried as given (fitted to the closed
+// shc2-pgx-cpic-phenotype / -therapeutic-implication profiles); nothing is computed or checked against
+// CPIC tables here. Parts the profile cannot hold are reported as unmapped; an entry that lacks a part
+// the profile requires is not carried and is reported as unmapped.
+// ---------------------------------------------------------------------------
+const SYS_OBS_INTERP = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation";
+const SYS_RXNORM = "http://www.nlm.nih.gov/research/umls/rxnorm";
+const SHC2_PGX_CPIC_PHENOTYPE_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-phenotype";
+const SHC2_PGX_CPIC_IMPLICATION_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-therapeutic-implication";
+const CODEC_PROVENANCE_SYS = "https://lab.smarthealth.cards/CodeSystem/codec-provenance";
+const PHENOTYPE_VALUE_CODES = new Set<string>([
+  "LA25391-6",
+  "LA10317-8",
+  "LA9657-3",
+  "LA25390-8",
+  "LA10315-2",
+  "LA25393-2",
+  "LA25395-7",
+  "LA25394-0",
+  "LA25392-4",
+  "LA19542-2",
+  "LA19541-4",
+  "LA11884-6",
+]);
+const PHENOTYPE_INTERP_CODES = new Set<string>(["N", "A", "H", "NEG", "POS", "IND"]);
+const SEVERITY_INTERP_CODES = new Set<string>(["AA", "A"]);
+const MAX_CC_TEXT_BYTES = 512;
+
+interface PendingDerived {
+  entry: IndexedBundleEntry;
+  kind: "phenotype" | "implication";
+}
+
+interface ProjectedDerivedBase {
+  entryIndex: number;
+  /** Bundle entry index of the carried Genotype this entry derives from. */
+  genoEntryIndex: number;
+  tag: Shc2PgxCpicProvenanceTag;
+  effectiveDate?: string;
+}
+
+interface ProjectedPhenotype extends ProjectedDerivedBase {
+  kind: "phenotype";
+  value: Shc2PgxCpicPhenotypeValue;
+  interpretation: Shc2PgxCpicPhenotypeInterpretation;
+  geneStudied: Shc2PgxCpicCodeableConcept;
+}
+
+interface ProjectedImplication extends ProjectedDerivedBase {
+  kind: "implication";
+  codeText?: string;
+  interpretation: Shc2PgxCpicSeverityInterpretation;
+  notes: Shc2PgxCpicAnnotation[];
+  components: Shc2PgxCpicTherapeuticImplicationComponent[];
+}
+
+type ProjectedDerived = ProjectedPhenotype | ProjectedImplication;
+
+type PlainCoding = { system: string; code: string; display?: string };
+
+function codingsOf(cc: unknown): Record<string, unknown>[] {
+  return isRecord(cc) && Array.isArray(cc.coding) ? cc.coding.filter(isRecord) : [];
+}
+
+/** First coding of `cc` with `system` (and a code in `codes`, when given), as plain system/code/display. */
+function pickCoding(cc: unknown, system: string, codes?: ReadonlySet<string>): PlainCoding | undefined {
+  for (const c of codingsOf(cc)) {
+    if (c.system !== system || typeof c.code !== "string") continue;
+    if (codes && !codes.has(c.code)) continue;
+    const display = sanitizeText(c.display, { maxBytes: 128, stripControlChars: true });
+    return { system, code: c.code, ...(display ? { display } : {}) };
+  }
+  return undefined;
+}
+
+function projectDerivedObservation(
+  p: PendingDerived,
+  refMap: BundleRefMap,
+  carriedGenotypes: ReadonlySet<number>,
+  strict: boolean,
+  clinicalUnmapped: FromBundleUnmappedItem[],
+): ProjectedDerived | undefined {
+  const obs = p.entry.resource;
+  const entryIndex = p.entry.entryIndex;
+  const label = p.kind === "phenotype" ? "Derived phenotype Observation" : "Derived therapeutic-implication Observation";
+  const lost = (path: string, reason: string) =>
+    clinicalUnmapped.push({ entryIndex, resourceType: "Observation", path, reason: `${label}: ${reason}` });
+  const fail = (path: string, reason: string): undefined => {
+    clinicalUnmapped.push({
+      entryIndex,
+      resourceType: "Observation",
+      path,
+      reason: `${label} not carried: ${reason}`,
+      summary: summarizeResource(obs),
+    });
+    return undefined;
+  };
+  const freeText = (raw: unknown, path: string, maxBytes?: number): string | undefined => {
+    const t = sanitizeText(raw);
+    if (t && maxBytes !== undefined && utf8ByteLength(t) > maxBytes) {
+      lost(path, `text exceeds ${maxBytes} UTF-8 bytes allowed by the closed profile and was truncated`);
+      return truncateUtf8(t, maxBytes).trim();
+    }
+    return t;
+  };
+
+  // derivedFrom: exactly 1 reference to a carried Genotype
+  const df = Array.isArray(obs.derivedFrom) ? obs.derivedFrom : [];
+  if (df.length !== 1) {
+    return fail("derivedFrom", `closed profile requires exactly 1 derivedFrom Genotype reference (found ${df.length})`);
+  }
+  const target = refMap.resolve(df[0], obs);
+  if (!target || target.entryIndex < 0 || !carriedGenotypes.has(target.entryIndex)) {
+    return fail("derivedFrom", "derivedFrom does not reference a carried Genotype Observation");
+  }
+
+  // meta.tag: exactly one codec-provenance#codec-derived coding
+  const tags = isRecord(obs.meta) && Array.isArray(obs.meta.tag) ? obs.meta.tag.filter(isRecord) : [];
+  const tagRaw = tags.find((t) => t.system === CODEC_PROVENANCE_SYS && t.code === "codec-derived")!;
+  const tagDisplay = sanitizeText(tagRaw.display, { maxBytes: 128, stripControlChars: true });
+  const tag: Shc2PgxCpicProvenanceTag = {
+    system: CODEC_PROVENANCE_SYS,
+    code: "codec-derived",
+    ...(tagDisplay ? { display: tagDisplay } : {}),
+  };
+  if (tags.length > 1) lost("meta.tag", `${tags.length - 1} additional meta.tag coding(s) not carried (closed profile allows 1)`);
+
+  const effectiveDate = extractPgxDate(obs.effectiveDateTime) ?? extractPgxDate(obs.issued);
+  const base = { entryIndex, genoEntryIndex: target.entryIndex, tag, ...(effectiveDate ? { effectiveDate } : {}) };
+
+  // Non-strict: report top-level elements the closed profile has no place for (strict audit reports these itself)
+  if (!strict) {
+    const allowed = STRICT_ALLOWED_FIELDS[p.kind === "phenotype" ? "Phenotype" : "TherapeuticImplication"]!;
+    for (const k of Object.keys(obs)) {
+      if (allowed.has(k) || k === "text" || k === "extension" || k === "issued") continue;
+      lost(k, `${k} not carried by the closed profile`);
+    }
+  }
+
+  const interps = Array.isArray(obs.interpretation) ? obs.interpretation.filter(isRecord) : [];
+  if (interps.length > 1) lost("interpretation", `${interps.length - 1} additional interpretation(s) not carried (closed profile allows 1)`);
+
+  if (p.kind === "phenotype") {
+    const vcc = obs.valueCodeableConcept;
+    const valueCoding = pickCoding(vcc, SYS_LOINC, PHENOTYPE_VALUE_CODES);
+    if (!valueCoding) {
+      return fail("valueCodeableConcept", "closed profile requires a LOINC phenotype answer code (shc2-pgx-cpic-phenotype-vs)");
+    }
+    const valueText = isRecord(vcc) ? freeText(vcc.text, "valueCodeableConcept.text", MAX_CC_TEXT_BYTES) : undefined;
+    if (!valueText) return fail("valueCodeableConcept.text", "closed profile requires valueCodeableConcept.text");
+    if (codingsOf(vcc).length > 1) lost("valueCodeableConcept.coding", "additional codings not carried (closed profile allows 1)");
+
+    const interpCoding = pickCoding(interps[0], SYS_OBS_INTERP, PHENOTYPE_INTERP_CODES);
+    if (!interpCoding) {
+      return fail("interpretation", "closed profile requires 1 interpretation coded from shc2-pgx-cpic-phenotype-interp-vs");
+    }
+    if (codingsOf(interps[0]).length > 1) lost("interpretation.coding", "additional codings not carried (closed profile allows 1)");
+    if (isRecord(interps[0]) && interps[0].text !== undefined) lost("interpretation.text", "interpretation.text not carried by the closed phenotype profile");
+
+    const geneComps = findGeneStudiedComponents(obs);
+    const geneStudied = geneComps[0] ? extractCodeableConcept(geneComps[0].valueCodeableConcept, PGX_CC_OPTS) : undefined;
+    if (!geneStudied) return fail("component", "closed profile requires 1 gene-studied (LOINC 48018-6) component");
+    const compCount = Array.isArray(obs.component) ? obs.component.length : 0;
+    if (compCount > 1) lost("component", `${compCount - 1} additional component(s) not carried (closed profile allows only gene-studied)`);
+
+    return {
+      kind: "phenotype",
+      ...base,
+      value: { coding: [valueCoding as Shc2PgxCpicPhenotypeValue["coding"][0]], text: valueText },
+      interpretation: { coding: [interpCoding as Shc2PgxCpicPhenotypeInterpretation["coding"][0]] },
+      geneStudied,
+    };
+  }
+
+  // Therapeutic implication
+  const codeText = isRecord(obs.code) ? freeText(obs.code.text, "code.text", MAX_CC_TEXT_BYTES) : undefined;
+  if (codingsOf(obs.code).length > 1) lost("code.coding", "additional codings not carried (closed profile allows 1)");
+
+  const sevCoding = pickCoding(interps[0], SYS_OBS_INTERP, SEVERITY_INTERP_CODES);
+  const sevText = isRecord(interps[0]) ? freeText(interps[0].text, "interpretation.text", MAX_CC_TEXT_BYTES) : undefined;
+  if (!sevCoding || !sevText) {
+    return fail(
+      "interpretation",
+      "closed profile requires 1 interpretation coded from shc2-pgx-cpic-severity-interp-vs with text (severity)",
+    );
+  }
+  if (codingsOf(interps[0]).length > 1) lost("interpretation.coding", "additional codings not carried (closed profile allows 1)");
+
+  const rawNotes = Array.isArray(obs.note) ? obs.note.filter(isRecord) : [];
+  const notes: Shc2PgxCpicAnnotation[] = [];
+  for (const n of rawNotes) {
+    const t = sanitizeText(n.text);
+    if (!t) continue;
+    if (notes.length >= 2) {
+      lost("note", "note beyond the 2 allowed by the closed profile not carried");
+      continue;
+    }
+    notes.push({ text: t });
+    if (Object.keys(n).some((k) => k !== "text")) lost("note", "Annotation author/time not carried (closed profile carries note text only)");
+  }
+  if (notes.length === 0) return fail("note", "closed profile requires 1..2 note texts");
+
+  const comps = Array.isArray(obs.component) ? obs.component.filter(isRecord) : [];
+  const predComp = comps.find((c) => hasCoding(c.code, ["therapeutic-implication"], SYS_TBD_CS));
+  const medComp = comps.find((c) => hasCoding(c.code, ["51963-7"], SYS_LOINC));
+  const conclComp = comps.find((c) => hasCoding(c.code, ["conclusion-string"], SYS_TBD_CS));
+
+  const predCoding = predComp ? codingsOf(predComp.valueCodeableConcept)[0] : undefined;
+  const predCodingOut =
+    predCoding && typeof predCoding.code === "string" && typeof predCoding.system === "string"
+      ? pickCoding(predComp!.valueCodeableConcept, predCoding.system)
+      : undefined;
+  const predText =
+    predComp && isRecord(predComp.valueCodeableConcept)
+      ? freeText(predComp.valueCodeableConcept.text, "component[therapeutic-implication].valueCodeableConcept.text", MAX_CC_TEXT_BYTES)
+      : undefined;
+  if (!predCodingOut || !predText) {
+    return fail("component", "closed profile requires a therapeutic-implication component with 1 coding and text");
+  }
+  const medCoding = medComp ? pickCoding(medComp.valueCodeableConcept, SYS_RXNORM) : undefined;
+  const medText =
+    medComp && isRecord(medComp.valueCodeableConcept)
+      ? freeText(medComp.valueCodeableConcept.text, "component[medication-assessed].valueCodeableConcept.text", MAX_CC_TEXT_BYTES)
+      : undefined;
+  if (!medCoding || !medText) {
+    return fail("component", "closed profile requires a medication-assessed (LOINC 51963-7) component with 1 RxNorm coding and text");
+  }
+  const conclText = conclComp ? sanitizeText(conclComp.valueString) : undefined;
+  if (!conclText) return fail("component", "closed profile requires a conclusion-string component with valueString");
+
+  for (const [c, name] of [
+    [predComp, "therapeutic-implication"],
+    [medComp, "medication-assessed"],
+  ] as const) {
+    if (codingsOf(c!.valueCodeableConcept).length > 1) {
+      lost(`component[${name}].valueCodeableConcept.coding`, "additional codings not carried (closed profile allows 1)");
+    }
+  }
+  const extraComps = comps.filter((c) => c !== predComp && c !== medComp && c !== conclComp);
+  if (extraComps.length > 0) {
+    lost(
+      "component",
+      `${extraComps.length} additional component(s) not carried (closed profile allows therapeutic-implication, medication-assessed, conclusion-string)`,
+    );
+  }
+
+  const components: Shc2PgxCpicTherapeuticImplicationComponent[] = [
+    {
+      code: { coding: [{ system: SYS_TBD_CS, code: "therapeutic-implication", display: "Therapeutic Implication" }] },
+      valueCodeableConcept: {
+        coding: [predCodingOut as Shc2PgxCpicPredictedImplicationComponent["valueCodeableConcept"]["coding"][0]],
+        text: predText,
+      },
+    },
+    {
+      code: { coding: [{ system: SYS_LOINC, code: "51963-7", display: "Medication assessed [ID]" }] },
+      valueCodeableConcept: {
+        coding: [medCoding as Shc2PgxCpicMedicationAssessedComponent["valueCodeableConcept"]["coding"][0]],
+        text: medText,
+      },
+    },
+    {
+      code: { coding: [{ system: SYS_TBD_CS, code: "conclusion-string", display: "Conclusion Text" }] },
+      valueString: conclText,
+    },
+  ];
+
+  return {
+    kind: "implication",
+    ...base,
+    ...(codeText ? { codeText } : {}),
+    interpretation: {
+      coding: [sevCoding as Shc2PgxCpicSeverityInterpretation["coding"][0]],
+      text: sevText as Shc2PgxCpicSeverityInterpretation["text"],
+    },
+    notes,
+    components,
+  };
+}
+
 interface ExtractedGenotype {
   entryIndex: number;
   isBuiltinGene: boolean;
@@ -962,7 +1257,7 @@ export function fromBundle(
   const structuralIgnored: FromBundleIgnoredItem[] = [];
   const mappedEntries = new Set<number>();
   const skippedEntries = new Set<number>();
-  const derivedEntries = new Set<number>();
+  const pendingDerived: PendingDerived[] = [];
 
   recordStructuralMeta(bundle, undefined, structuralIgnored);
 
@@ -1046,21 +1341,12 @@ export function fromBundle(
           reason: "DiagnosticReport.presentedForm attachment is not carried inline by pgx-cpic (use shlink)",
         });
       }
-      if (
-        !strict &&
-        typeof re.resource.conclusion === "string" &&
-        re.resource.conclusion.trim() &&
-        !/^\d+ CPIC pharmacogenes analyzed; \d+ actionable CPIC drug-gene therapeutic implications/.test(
-          re.resource.conclusion.trim(),
-        )
-      ) {
+      if (re.resource.conclusion !== undefined && typeof re.resource.conclusion !== "string") {
         clinicalUnmapped.push({
           entryIndex: re.entryIndex,
           resourceType: "DiagnosticReport",
           path: "conclusion",
-          reason:
-            "Custom DiagnosticReport.conclusion text not carried verbatim (pgx-cpic synthesizes deterministic CPIC summary)",
-          summary: truncateUtf8(re.resource.conclusion.trim(), 140),
+          reason: "DiagnosticReport.conclusion is not a string; not carried",
         });
       }
     } else {
@@ -1135,7 +1421,8 @@ export function fromBundle(
     if (e.resourceType !== "Observation") continue;
     const obs = e.resource;
 
-    // Codec-derived Phenotype or TherapeuticImplication -> verified & re-synthesized by WASM
+    // Codec-derived Phenotype or TherapeuticImplication -> carried (projected in step 5b once the
+    // Genotypes they derive from are known)
     if (isPhenotypeObs(obs) || isTherapeuticImplicationObs(obs)) {
       if (hasCodecProvenanceTag(obs, "codec-derived")) {
         const subOk = checkResourceSubject(obs, e.entryIndex, refMap, scope, clinicalUnmapped);
@@ -1144,27 +1431,21 @@ export function fromBundle(
           skippedEntries.add(e.entryIndex);
           continue;
         }
-        derivedEntries.add(e.entryIndex);
-        checkResourceNarrative(obs, e.entryIndex, clinicalUnmapped, structuralIgnored);
-        structuralIgnored.push({
-          entryIndex: e.entryIndex,
-          resourceType: "Observation",
-          reason: isPhenotypeObs(obs)
-            ? "Codec-derived CPIC phenotype Observation ignored (deterministically re-synthesized by pgx-cpic)"
-            : "Codec-derived CPIC therapeutic-implication Observation ignored (deterministically re-synthesized by pgx-cpic)",
-        });
+        pendingDerived.push({ entry: e, kind: isPhenotypeObs(obs) ? "phenotype" : "implication" });
         continue;
       }
 
-      // Non-codec-derived (upstream laboratory-authored) Phenotype or TherapeuticImplication -> MUST report honestly!
+      // Lab-authored (untagged) Phenotype or TherapeuticImplication: the closed profiles require the
+      // codec-derived tag, and adding it would misstate where the entry came from, so it is not carried.
       skippedEntries.add(e.entryIndex);
       checkResourceNarrative(obs, e.entryIndex, clinicalUnmapped, structuralIgnored);
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: "Observation",
+        path: "meta.tag",
         reason: isPhenotypeObs(obs)
-          ? "Upstream lab-authored phenotype Observation (53040-2) lacks codec-derived tag; pgx-cpic derives phenotypes deterministically from primary Genotype calls"
-          : "Upstream lab-authored therapeutic-implication Observation lacks codec-derived tag; pgx-cpic derives CPIC 2026-03 drug-gene implications deterministically from primary Genotype calls",
+          ? "Lab-authored phenotype Observation (53040-2) without the codec-derived tag does not fit the closed pgx-cpic phenotype profile (which requires that tag); not carried"
+          : "Lab-authored therapeutic-implication Observation without the codec-derived tag does not fit the closed pgx-cpic therapeutic-implication profile (which requires that tag); not carried",
         summary: summarizeResource(obs),
       });
       continue;
@@ -1331,7 +1612,7 @@ export function fromBundle(
         resourceType: "Observation",
         path: "valueCodeableConcept.coding",
         reason:
-          "Non-CPIC diplotype coding (e.g. PharmVar/ClinVar) not preserved on wire; diplotype call carried as text",
+          "Non-CPIC diplotype coding (e.g. PharmVar/ClinVar) not carried by the closed pgx-cpic genotype profile; diplotype call carried as text",
         ...(dipInfo.codingSummary ? { summary: truncateUtf8(dipInfo.codingSummary, 140) } : {}),
       });
     }
@@ -1495,6 +1776,31 @@ export function fromBundle(
     }
   }
 
+  // 5b. Carry codec-derived Phenotypes / Therapeutic Implications that fit the closed profiles
+  const carriedGenotypes = new Set(orderedGenotypes.map((g) => g.entryIndex));
+  const projectedDerived: ProjectedDerived[] = [];
+  for (const p of pendingDerived) {
+    const proj = projectDerivedObservation(p, refMap, carriedGenotypes, strict, clinicalUnmapped);
+    if (!proj) {
+      skippedEntries.add(p.entry.entryIndex);
+      checkResourceNarrative(p.entry.resource, p.entry.entryIndex, clinicalUnmapped, structuralIgnored);
+      continue;
+    }
+    mappedEntries.add(p.entry.entryIndex);
+    checkResourceNarrative(p.entry.resource, p.entry.entryIndex, clinicalUnmapped, structuralIgnored);
+    recordStructuralMeta(p.entry.resource, p.entry.entryIndex, structuralIgnored);
+    logUnexpectedExtensions(p.entry.resource, p.entry.entryIndex, clinicalUnmapped);
+    if (testDate && proj.effectiveDate && proj.effectiveDate !== testDate) {
+      clinicalUnmapped.push({
+        entryIndex: p.entry.entryIndex,
+        resourceType: "Observation",
+        path: "effectiveDateTime",
+        reason: `Derived Observation date (${proj.effectiveDate}) differs from report testDate (${testDate}); normalized to report testDate`,
+      });
+    }
+    projectedDerived.push(proj);
+  }
+
   // 6. Sweep remaining unmapped entries honestly into clinicalUnmapped[]
   const ignoredEntryIndices = new Set(
     structuralIgnored.filter((i) => i.entryIndex !== undefined && !i.path).map((i) => i.entryIndex!),
@@ -1506,7 +1812,6 @@ export function fromBundle(
   for (const e of refMap.entries) {
     if (
       mappedEntries.has(e.entryIndex) ||
-      derivedEntries.has(e.entryIndex) ||
       skippedEntries.has(e.entryIndex) ||
       ignoredEntryIndices.has(e.entryIndex) ||
       reportedUnmappedIndices.has(e.entryIndex)
@@ -1528,9 +1833,9 @@ export function fromBundle(
         reason = `Observation (${codeableConceptLabel(e.resource.code) ?? "unrecognized code"}) is not supported by pgx-cpic compact model`;
       }
     } else if (e.resourceType === "Task") {
-      reason = "Medication recommendation / follow-up Task is not carried by pgx-cpic compact model (CPIC recommendations are synthesized deterministically on decode)";
+      reason = "Medication recommendation / follow-up Task is not carried by the closed pgx-cpic profile";
     } else if (e.resourceType === "DetectedIssue") {
-      reason = "DetectedIssue alert is not carried by pgx-cpic compact model (CPIC therapeutic-implication Observations are synthesized deterministically on decode)";
+      reason = "DetectedIssue alert is not carried by the closed pgx-cpic profile (drug-gene guidance travels as codec-derived therapeutic-implication Observations)";
     } else if (e.resourceType === "Specimen" || e.resourceType === "ServiceRequest" || e.resourceType === "MolecularSequence" || e.resourceType === "Procedure") {
       reason = `Genomic workflow/raw-sequence ${e.resourceType} resource is not carried by pgx-cpic compact model`;
     }
@@ -1548,7 +1853,7 @@ export function fromBundle(
     if (
       clinicalUnmapped.length > 0 ||
       skippedEntries.size > 0 ||
-      mappedEntries.size + derivedEntries.size < sourceEntries
+      mappedEntries.size < sourceEntries
     ) {
       const preview = clinicalUnmapped
         .slice(0, 5)
@@ -1557,7 +1862,7 @@ export function fromBundle(
       const count = clinicalUnmapped.length;
       const reason =
         preview ||
-        `${sourceEntries - mappedEntries.size - derivedEntries.size} of ${sourceEntries} Bundle entries could not be mapped`;
+        `${sourceEntries - mappedEntries.size} of ${sourceEntries} Bundle entries could not be mapped`;
       throw new FromBundleStrictError(
         `Strict SHC2 PGx-CPIC projection refused (${count} unmapped item(s), ${mappedEntries.size}/${sourceEntries} entries mapped): ${reason}`,
         clinicalUnmapped,
@@ -1574,7 +1879,8 @@ export function fromBundle(
     throw new Error("Bundle lacks a valid YYYY-MM-DD test date (1900-01-01..=2079-06-06) for pgx-cpic");
   }
 
-  // 8. Build canonical closed Shc2PgxCpicBundle (primary resources; WASM codec expands derived Phenotypes & Implications)
+  // 8. Build canonical closed Shc2PgxCpicBundle: Patient, Organization, DiagnosticReport, each Genotype followed by
+  //    its carried Phenotype(s), then carried Therapeutic Implications (grouped by Genotype order).
   const entries: Shc2PgxCpicBundleEntry[] = [];
   let nextIdx = 0;
 
@@ -1602,13 +1908,30 @@ export function fromBundle(
   }
 
   const reportRef = `resource:${nextIdx++}`;
-  const genoRefs: string[] = [];
-  const genoEntriesToPush: Shc2PgxCpicBundleEntry[] = [];
+  const resultRefs: string[] = [];
+  const obsEntriesToPush: Shc2PgxCpicBundleEntry[] = [];
+  const genoOutByEntryIndex = new Map<number, { ref: string; id: string; order: number }>();
+  const perfOut = orgRef ? { performer: [{ reference: orgRef }] as [{ reference: string }] } : {};
+  const usedIds = new Set<string>();
+  const uniqueId = (base: string): string => {
+    let id = base;
+    for (let n = 2; usedIds.has(id); n++) id = `${base}-${n}`;
+    usedIds.add(id);
+    return id;
+  };
+  const pushObs = (resource: Shc2PgxCpicBundleEntry["resource"]): string => {
+    const ref = `resource:${nextIdx++}`;
+    resultRefs.push(ref);
+    obsEntriesToPush.push({ fullUrl: ref, resource });
+    return ref;
+  };
+  const derivedCategory: Shc2PgxCpicPhenotype["category"] = [
+    { coding: [{ system: SYS_OBS_CAT, code: "laboratory", display: "Laboratory" }] },
+    { coding: [{ system: SYS_V2_0074, code: "GE", display: "Genetics" }] },
+  ];
 
   let customCounter = 0;
   for (const g of orderedGenotypes) {
-    const gRef = `resource:${nextIdx++}`;
-    genoRefs.push(gRef);
 
     let genoId: string;
     let geneStudiedVcc: Shc2PgxCpicCodeableConcept;
@@ -1659,8 +1982,69 @@ export function fromBundle(
       ],
     };
 
-    genoEntriesToPush.push({ fullUrl: gRef, resource: genoRes });
+    usedIds.add(genoId);
+    const gRef = pushObs(genoRes);
+    genoOutByEntryIndex.set(g.entryIndex, { ref: gRef, id: genoId, order: genoOutByEntryIndex.size });
+
+    for (const ph of projectedDerived) {
+      if (ph.kind !== "phenotype" || ph.genoEntryIndex !== g.entryIndex) continue;
+      const phRes: Shc2PgxCpicPhenotype = {
+        resourceType: "Observation",
+        id: uniqueId(genoId.replace(/^geno-/, "pheno-")),
+        meta: { profile: [SHC2_PGX_CPIC_PHENOTYPE_PROFILE], tag: [ph.tag] },
+        status: "final",
+        category: derivedCategory,
+        code: {
+          coding: [{ system: SYS_LOINC, code: "53040-2", display: "Genetic variation's effect on drug metabolism" }],
+        },
+        subject: { reference: "resource:0" },
+        effectiveDateTime: testDate,
+        ...perfOut,
+        valueCodeableConcept: ph.value,
+        interpretation: [ph.interpretation],
+        derivedFrom: [{ reference: gRef }],
+        component: [
+          {
+            code: { coding: [{ system: SYS_LOINC, code: "48018-6", display: "Gene studied [ID]" }] },
+            valueCodeableConcept: ph.geneStudied,
+          },
+        ],
+      };
+      pushObs(phRes);
+    }
   }
+
+  const implications = projectedDerived
+    .filter((d): d is ProjectedImplication => d.kind === "implication")
+    .map((d, inputOrder) => ({ d, inputOrder, genoOrder: genoOutByEntryIndex.get(d.genoEntryIndex)!.order }))
+    .sort((a, b) => a.genoOrder - b.genoOrder || a.inputOrder - b.inputOrder);
+  let implCounter = 0;
+  for (const { d } of implications) {
+    const imRes: Shc2PgxCpicTherapeuticImplication = {
+      resourceType: "Observation",
+      id: uniqueId(`implication-${++implCounter}`),
+      meta: { profile: [SHC2_PGX_CPIC_IMPLICATION_PROFILE], tag: [d.tag] },
+      status: "final",
+      category: derivedCategory,
+      code: {
+        coding: [{ system: SYS_TBD_CS, code: "therapeutic-implication", display: "Therapeutic Implication" }],
+        ...(d.codeText ? { text: d.codeText } : {}),
+      },
+      subject: { reference: "resource:0" },
+      effectiveDateTime: testDate,
+      ...perfOut,
+      interpretation: [d.interpretation],
+      note: d.notes,
+      derivedFrom: [{ reference: genoOutByEntryIndex.get(d.genoEntryIndex)!.ref }],
+      component: d.components,
+    };
+    pushObs(imRes);
+  }
+
+  const conclusion =
+    primaryReportEntry && typeof primaryReportEntry.resource.conclusion === "string"
+      ? sanitizeText(primaryReportEntry.resource.conclusion)
+      : undefined;
 
   const reportRes: Shc2PgxCpicGenomicReport = {
     resourceType: "DiagnosticReport",
@@ -1675,10 +2059,11 @@ export function fromBundle(
     subject: { reference: "resource:0" },
     effectiveDateTime: testDate,
     ...(orgRef ? { performer: [{ reference: orgRef }] } : {}),
-    result: genoRefs.map((reference) => ({ reference })),
+    result: resultRefs.map((reference) => ({ reference })),
+    ...(conclusion ? { conclusion } : {}),
   };
   entries.push({ fullUrl: reportRef, resource: reportRes });
-  entries.push(...genoEntriesToPush);
+  entries.push(...obsEntriesToPush);
 
   const closedBundle: Shc2PgxCpicBundle = {
     resourceType: "Bundle",
