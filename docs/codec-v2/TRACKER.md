@@ -4,13 +4,14 @@
 |---|---|---|---|
 | Baseline measurements (harness) | done | merged (a59049c, b9d8b50) | `tools/rigidity/results/77781f1/`; findings H1–H8 in PLAN.md |
 | A1 One code path | done | merged c12947d (61d9b99, 320c38a, 3765b31) | A1/A2/A4/A6/H1/H3/H6 fixed; samples −0.5%…+0.07%; decoder .br 231→258 KB (+11%, unexplained) |
-| A2 Coding/order/reference robustness | review | worktree branch (not pushed) | residual codings, aliases, display fold, consulting coding, Canonical Order + permutations, sorted date columns, keyed series, entry identity + folding forms, entry extras via `Bundle.entry` (H2), typed primitive extensions (H8), typed sentinel patches, identity map, search with/without rules per profile; harness run `a2`: 0 failures, samples vs b-final −2.1…+0.4% per Pack, dominance vs 77781f1: 71 one-version crossings, none larger; decoder .br ~265 KB |
+| A2 Coding/order/reference robustness | done | merged 086fb08 | residual codings, aliases, display fold, consulting coding, Canonical Order + permutations, sorted date columns, keyed series, entry identity + folding forms, entry extras via `Bundle.entry` (H2), typed primitive extensions (H8), typed sentinel patches, identity map, search with/without rules per profile; harness run `a2`: 0 failures, samples vs b-final −2.1…+0.4% per Pack, dominance vs 77781f1: 71 one-version crossings, none larger; decoder .br ~265 KB |
 | B Profile rules and tables | done | merged 8a378ea (23 commits) | 0 failures in full harness (was 336); Pack>Base cases 116→8; compact < verbatim; samples −0.5…−12.8% (cycle-log +0.4%); encode search: median 4→24 ms, p95 →1.1 s |
-| C Pack data | waiting on A2, B | — | |
+| C Pack data | running | — | from codec-v2 086fb08 |
 | D Evidence + PROPOSAL.md | waiting | — | |
 | Stale per-Pack files cleanup | done | main 944c887 (merged into codec-v2) | Compose keeps derived entries; lossless labels tested |
 
 ## Open questions / follow-ups
+- From A2: absolute fullUrls not predicted from type+id (refs-absolute ≈ +96% on Base Pack samples; needs a deferred identity slot); rule-slot per-field residual patches need view.rs (engine side ready, code_typed_patch mode 3); cycle-log's remaining few-percent cost from B's view coding untraced; serde_json arbitrary_precision = 12 KB of the decoder (decoder .br 231 → ~266 KB overall); encode search p95 ≈ 1 s (max 2 s on thousands-of-entries cards); `Hint<T>` type-level separation not done (≈120 functions) — property tests + fuzz are the guard.
 - Package C: open-world profile for every Pack; move whole-`meta` `defaults` (bp, cgm, pgx, growth) to `sliceDefaults`.
 - profiles:check Stage 5 reported failing on B's branch (looked for per-codec WASMs); recheck on codec-v2.
 - B's encoder falls back to profile 0 if a full reconstruction check fails — a backstop; the proposal should say whether it ever fires (count it in D).
