@@ -97,6 +97,21 @@ async function sha256HexBrowser(bytes: Uint8Array): Promise<string> {
   return out;
 }
 
+/**
+ * The inspector's address: `#<pack>` selects a Pack, `#<pack>/<piece id>` also opens one of its
+ * pieces. The Pack part may also be a manifest id, key or (prefix of a) manifest SHA-256.
+ */
+export function resolveRoute(catalog: PackCatalog, hash?: string): { domain: string; pieceSha256: string | null } {
+  const [packPart = "", piecePart = ""] = (hash ?? "").replace(/^#/, "").trim().split("/");
+  const domain = resolveInitialManifest(catalog, packPart);
+  const manifest = catalog.manifests.find((m) => m.domain === domain);
+  const want = decodeURIComponent(piecePart).toLowerCase();
+  const child = want
+    ? manifest?.children.find((c) => c.id.toLowerCase() === want || c.sha256.toLowerCase() === want)
+    : undefined;
+  return { domain, pieceSha256: child?.sha256 ?? null };
+}
+
 function resolveInitialManifest(catalog: PackCatalog, initialHash?: string): string {
   const clean = (initialHash ?? "").replace(/^#/, "").trim().toLowerCase();
   if (clean) {
@@ -175,12 +190,13 @@ export function createPacksStore(deps: PacksRuntimeDeps = {}) {
     stackedVocab: {},
 
     setCatalogDirect: (catalog, initialHash) => {
-      const domain = resolveInitialManifest(catalog, initialHash);
+      const { domain, pieceSha256 } = resolveRoute(catalog, initialHash);
       set({
         status: "ready",
         error: null,
         catalog,
         selectedDomain: domain,
+        selectedObjectSha256: pieceSha256,
       });
     },
 
@@ -193,12 +209,13 @@ export function createPacksStore(deps: PacksRuntimeDeps = {}) {
           throw new Error(`Failed to fetch pack catalog (${catalogUrl}): HTTP ${res.status}`);
         }
         const catalog = (await res.json()) as PackCatalog;
-        const domain = resolveInitialManifest(catalog, initialHash);
+        const { domain, pieceSha256 } = resolveRoute(catalog, initialHash);
         set({
           status: "ready",
           error: null,
           catalog,
           selectedDomain: domain,
+          selectedObjectSha256: pieceSha256,
         });
       } catch (e) {
         set({
@@ -213,12 +230,18 @@ export function createPacksStore(deps: PacksRuntimeDeps = {}) {
     selectManifest: (domainOrHash) => {
       const cat = get().catalog;
       if (!cat) return;
-      const domain = resolveInitialManifest(cat, domainOrHash);
-      set({ selectedDomain: domain, selectedObjectSha256: null });
-      deps.onHashChange?.(`#${domain}`);
+      const { domain, pieceSha256 } = resolveRoute(cat, domainOrHash);
+      set({ selectedDomain: domain, selectedObjectSha256: pieceSha256, activeTab: "dag" });
+      const piece = pieceSha256 && cat.manifests.find((m) => m.domain === domain)?.children.find((c) => c.sha256 === pieceSha256);
+      deps.onHashChange?.(piece ? `#${domain}/${encodeURIComponent(piece.id)}` : `#${domain}`);
     },
 
-    selectObject: (sha256) => set({ selectedObjectSha256: sha256 }),
+    selectObject: (sha256) => {
+      const { catalog: cat, selectedDomain } = get();
+      const piece = sha256 && cat?.manifests.find((m) => m.domain === selectedDomain)?.children.find((c) => c.sha256 === sha256);
+      set({ selectedObjectSha256: piece ? sha256 : null });
+      deps.onHashChange?.(piece ? `#${selectedDomain}/${encodeURIComponent(piece.id)}` : `#${selectedDomain}`);
+    },
 
     verifyObjectInBrowser: async (sha256) => {
       const norm = sha256.toLowerCase();
@@ -323,10 +346,11 @@ export const packsStore = createPacksStore({
   // The inspector is served at /packs/inspector/; the catalog and piece files sit in /packs/.
   catalogUrl: "../catalog.json",
   baseUrl: "../../",
+  // A new history entry per Pack or piece, so Back returns from a piece to its Pack.
   onHashChange: (hash) => {
     if (typeof history !== "undefined" && typeof location !== "undefined") {
       if (location.hash !== hash) {
-        history.replaceState(history.state, "", hash);
+        history.pushState(history.state, "", hash);
       }
     }
   },

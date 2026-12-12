@@ -16,7 +16,7 @@ export const PIECE_KINDS: readonly { kind: PieceKind; name: string; does: string
   {
     kind: "text_model",
     name: "Text model",
-    does: "Letter and word statistics from public FHIR and terminology text, so free text compresses well.",
+    does: "Which letters tend to follow which, counted over public FHIR and terminology text, so free text compresses well.",
   },
   {
     kind: "vocab",

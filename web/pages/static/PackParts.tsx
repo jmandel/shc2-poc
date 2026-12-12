@@ -65,6 +65,20 @@ function size(bytes: number): string {
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
+/** The inspector's page for one piece of a Pack; `root` reaches the site root. */
+const pieceHref = (root: string, domain: string, pieceId: string) =>
+  `${root}packs/inspector/#${domain}/${encodeURIComponent(pieceId)}`;
+
+/** One piece of each kind to open from the Packs page (IPS's own pieces where it has them). */
+const EXAMPLE_PIECES: Record<string, string> = {
+  schema: "fhir-r4-core-v1",
+  text_model: "public-lexicon-v1",
+  vocab: "cs-loinc-v1",
+  prior: "ips-prior-v1",
+  table: "ips-tables-v1",
+  view: "ips-view-v1",
+};
+
 /** Pack-specific bytes of one Pack: its manifest plus the pieces no other Pack's base shares. */
 export function ownPieceBytes(name: string): number | null {
   const m = packManifest(name);
@@ -137,6 +151,7 @@ export function PackAnatomy() {
               <th>Piece</th>
               <th>What it does</th>
               <th className="n">On this site</th>
+              <th>Open one</th>
             </tr>
           </thead>
           <tbody>
@@ -161,6 +176,13 @@ export function PackAnatomy() {
                       {size(sum(list.map((c) => c.wireBytes)))}
                     </span>
                   </td>
+                  <td>
+                    {ips?.children.some((c) => c.id === EXAMPLE_PIECES[k.kind]) && (
+                      <a href={pieceHref("../", "ips-full", EXAMPLE_PIECES[k.kind]!)}>
+                        <code>{EXAMPLE_PIECES[k.kind]}</code>
+                      </a>
+                    )}
+                  </td>
                 </tr>
               );
             })}
@@ -169,8 +191,9 @@ export function PackAnatomy() {
       </div>
       <p className="note">
         Every clinical Pack here has the same shape: the shared schema, text model and the terminologies it needs,
-        plus one vocabulary, prior, table and set of profile rules of its own. The{" "}
-        <a href="inspector/">{PAGE_NAMES.inspector}</a> lists every piece with its hash and lets you check it.
+        plus one vocabulary, prior, table and set of profile rules of its own. Open any piece to see what is in it,
+        decoded in your browser from bytes checked against its SHA-256; the{" "}
+        <a href="inspector/">{PAGE_NAMES.inspector}</a> lists them all.
       </p>
     </section>
   );
@@ -225,7 +248,8 @@ export function PackContentsSection({ name, root }: { name: string; root: string
             <code>{m.sha256.slice(0, 12)}…</code>. To decode one, a reader loads that{" "}
             {num.format(m.manifestWireBytes)} B manifest and the {m.children.length} pieces it lists, checking each
             by SHA-256. {own.length} {own.length === 1 ? "piece" : "pieces"} ({size(ownBytes)}) belong to this Pack;
-            the other {shared.length} ({size(sharedBytes)}) are shared with other Packs and download once.
+            the other {shared.length} ({size(sharedBytes)}) are shared with other Packs and download once. Open a piece to
+            see what is in it.
           </>
         )}
       </p>
@@ -243,7 +267,7 @@ export function PackContentsSection({ name, root }: { name: string; root: string
             {rows.map((c) => (
               <tr key={c.sha256}>
                 <th scope="row">
-                  <a href={`${root}packs/${c.sha256}.bin`} download={`${c.id}-${c.sha256.slice(0, 8)}.mkv1.bin`}>
+                  <a href={pieceHref(root, m.domain, c.id)}>
                     <code>{c.id}</code>
                   </a>
                 </th>

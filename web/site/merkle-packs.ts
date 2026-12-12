@@ -311,9 +311,9 @@ function extractObjectDetails(
         if (p && typeof p === "object") {
           const rec = p as Record<string, unknown>;
           if (typeof rec.id === "string") profileIds.push(rec.id);
-          if (Array.isArray(rec.indexed_tables)) indexedTableCount += rec.indexed_tables.length;
+          // View profiles use camelCase section names on the wire (SPEC §3.6).
           if (Array.isArray(rec.indexedTables)) indexedTableCount += rec.indexedTables.length;
-          if (Array.isArray(rec.resource_rules)) resourceRuleCount += rec.resource_rules.length;
+          if (Array.isArray(rec.resourceRules)) resourceRuleCount += rec.resourceRules.length;
         }
       }
       return { profileIds, indexedTableCount, resourceRuleCount };

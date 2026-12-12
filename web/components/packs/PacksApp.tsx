@@ -11,6 +11,7 @@ import {
   type ObjectVerifyState,
 } from "../../stores/packs-store.ts";
 import { SiteLayout } from "../SiteLayout.tsx";
+import { PieceView } from "./PieceView.tsx";
 
 const countFmt = new Intl.NumberFormat("en-US");
 
@@ -190,7 +191,9 @@ function PieceRows({
         return (
           <tr key={`${c.role}-${c.order}-${c.sha256}`}>
             <th scope="row">
-              <code className="pi-id">{c.id}</code>
+              <a className="pi-piece-link" href={`#${self}/${encodeURIComponent(c.id)}`}>
+                <code className="pi-id">{c.id}</code>
+              </a>
               <span className="pi-sub">
                 <span title={c.sha256}>{c.sha256.slice(0, 12)}…</span>
                 {details.length > 0 && ` · ${details.join(" · ")}`}
@@ -246,14 +249,22 @@ export function PacksApp() {
         packsStore.getState().selectManifest(location.hash);
       }
     };
+    // Links and Back/Forward change the hash; pushState entries come back through popstate.
     window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    window.addEventListener("popstate", onHash);
+    return () => {
+      window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("popstate", onHash);
+    };
   }, []);
 
   const selected: PackManifestEntry | null = useMemo(
     () => getSelectedManifest({ catalog, selectedDomain }),
     [catalog, selectedDomain],
   );
+  const selectedPieceSha = usePacksStore((s) => s.selectedObjectSha256);
+  const selectObject = usePacksStore((s) => s.selectObject);
+  const pieceChild = selected?.children.find((c) => c.sha256 === selectedPieceSha) ?? null;
 
   const sharedRanked = useMemo(() => getSharedObjectsRanked(catalog), [catalog]);
 
@@ -292,9 +303,9 @@ export function PacksApp() {
         </nav>
         <h1 className="pi-title">{PAGE_NAMES.inspector}</h1>
         <p className="pi-lede">
-          Every piece of every Pack, by SHA-256. Choose a Pack to see the pieces its manifest lists; <b>Check</b>{" "}
-          fetches a piece and confirms its bytes match the hash. What each kind of piece does is on the{" "}
-          <a href="../#anatomy">Packs page</a>.
+          Every piece of every Pack, by SHA-256. Choose a Pack to see the pieces its manifest lists, and open a piece
+          to see what is in it, decoded here from bytes checked against its hash. What each kind of piece is for is on
+          the <a href="../#anatomy">Packs page</a>.
         </p>
 
         {status === "loading" && <p role="status">Loading the pack catalog…</p>}
@@ -354,6 +365,15 @@ export function PacksApp() {
                   ))}
                 </div>
 
+                {pieceChild ? (
+                  <PieceView
+                    catalog={catalog}
+                    manifest={selected}
+                    child={pieceChild}
+                    onSelectPack={(d) => selectManifest(d)}
+                    onBack={() => selectObject(null)}
+                  />
+                ) : (
                 <section className="pi-pack" aria-label={`Pack ${selected.domain}`}>
                   <h2>
                     {selected.domain === BASE ? "Base Pack" : selected.title}{" "}
@@ -400,7 +420,7 @@ export function PacksApp() {
                   </p>
 
                   <div className="pi-tablewrap" tabIndex={0} role="region" aria-label={`Pieces of ${selected.id}`}>
-                    <table className="pi-table">
+                    <table className="pi-table pi-stack">
                       <thead>
                         <tr>
                           <th>Piece</th>
@@ -432,6 +452,7 @@ export function PacksApp() {
                     </table>
                   </div>
                 </section>
+                )}
               </>
             )}
 
@@ -443,7 +464,7 @@ export function PacksApp() {
                   Packs would take {fmtBytes(catalog.summary.unsharedNaiveBytes)}.
                 </p>
                 <div className="pi-tablewrap" tabIndex={0} role="region" aria-label="Shared pieces">
-                  <table className="pi-table">
+                  <table className="pi-table pi-stack">
                     <thead>
                       <tr>
                         <th>Piece</th>
@@ -459,7 +480,9 @@ export function PacksApp() {
                       {sharedRanked.map((obj) => (
                         <tr key={obj.sha256}>
                           <th scope="row">
-                            <code className="pi-id">{obj.id}</code>
+                            <a className="pi-piece-link" href={`#${obj.sharedBy[0] ?? ""}/${encodeURIComponent(obj.id)}`}>
+                              <code className="pi-id">{obj.id}</code>
+                            </a>
                             <span className="pi-sub">
                               <span title={obj.sha256}>{obj.sha256.slice(0, 12)}…</span>
                               {pieceDetails(obj).length > 0 && ` · ${pieceDetails(obj).join(" · ")}`}
@@ -488,7 +511,7 @@ export function PacksApp() {
                   record as FHIR JSON and as DEFLATE-compressed JSON.
                 </p>
                 <div className="pi-tablewrap" tabIndex={0} role="region" aria-label="Card sizes by Pack">
-                  <table className="pi-table">
+                  <table className="pi-table pi-stack">
                     <thead>
                       <tr>
                         <th>Pack</th>
