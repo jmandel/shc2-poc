@@ -101,7 +101,7 @@ fn check_view(errs: &mut Vec<String>, id: &str, view: &ViewObj, r: &ResolvedMani
     }
     if let Some(es) = &view.entry_sort {
         for p in &es.date_paths { check_path(errs, &what("entrySort"), p); }
-        for t in es.rank_table.iter().chain(&es.code_tie_table) {
+        if let Some(t) = &es.rank_table {
             if !r.tables.contains_key(t) { errs.push(format!("{}: unknown table {t:?}", what("entrySort"))); }
         }
     }

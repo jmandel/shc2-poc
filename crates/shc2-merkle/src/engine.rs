@@ -931,43 +931,15 @@ impl<'a> State<'a> {
         } else {
             strip.section_flags.clear();
         }
-        if !prof.companion_views.is_empty() && w.bit(!strip.companion_records.is_empty(), 32768) {
-            let n = { let n_ = w.u64(&mut self.im, strip.companion_records.len() as u64, 0); self.count(n_) };
-            strip.companion_records.resize(n, CompanionRecord::default());
-            for rec in &mut strip.companion_records {
-                rec.cv_idx = w.uniform(rec.cv_idx as u32, prof.companion_views.len() as u32) as usize;
-                rec.mode = w.uniform(rec.mode as u32, 3) as u8;
-                if rec.mode == 2 {
-                    let pn = { let n_ = w.u64(&mut self.im, rec.pairs.len() as u64, 0); self.count(n_) };
-                    rec.pairs.resize(pn, (0, 0, None));
-                    let (mut pti, mut psi) = (-1i64, -1i64);
-                    let any_fu = w.bit(rec.pairs.iter().any(|x| x.2.is_some()), 60000);
-                    for (ti, si, fu) in &mut rec.pairs {
-                        let dti = w.int(&mut self.im, *ti as i64 - pti - 1, 0);
-                        pti = pti + 1 + dti;
-                        *ti = pti as usize;
-                        let dsi = w.int(&mut self.im, *si as i64 - psi - 1, 0);
-                        psi = psi + 1 + dsi;
-                        *si = psi as usize;
-                        if any_fu && w.bit(fu.is_some(), 32768) {
-                            let mut s = fu.clone().unwrap_or_default();
-                            self.code_uri(w, &mut s);
-                            *fu = Some(s);
-                        } else { *fu = None; }
-                    }
-                } else {
-                    rec.pairs.clear();
-                }
+        // One optional adjacency prediction per definition, in Pack order.
+        let records = std::mem::take(&mut strip.companion_records);
+        let mut next = records.into_iter().peekable();
+        for cv_idx in 0..prof.companion_views.len() {
+            let rec = next.next_if(|r| r.cv_idx == cv_idx);
+            if w.bit(rec.is_some(), 32768) {
+                let before = w.bit(rec.is_some_and(|r| r.before), 32768);
+                strip.companion_records.push(CompanionRecord { cv_idx, before });
             }
-        } else {
-            strip.companion_records.clear();
-        }
-        if w.bit(!strip.entry_perm.is_empty(), 56000) {
-            let n = { let n_ = w.u64(&mut self.im, strip.entry_perm.len() as u64, 0); self.count(n_) };
-            // The view's entry permutation (§3.6.3), coded as a permutation (§4.5).
-            w.trace("Bundle.entry", "view permutation", |w| code_permutation(w, &mut strip.entry_perm, n));
-        } else {
-            strip.entry_perm.clear();
         }
 
         // Unified IndexedTable coding
@@ -1679,6 +1651,12 @@ impl<'a> State<'a> {
         }
         let cond_targets: Vec<&str> = self.resolved.prior.calendar_grid.as_ref()
             .map(|cg| cg.cohort_priors.values().filter_map(|p| p.cond_on_cohort.as_deref()).collect()).unwrap_or_default();
+        // Encode channels used by other channels first. A timestamp sort must
+        // not make a Pack's linear predictors unavailable to dependent rows.
+        let inputs: BTreeSet<&str> = self.resolved.prior.series_predictors.iter()
+            .flat_map(|spec| spec.terms.iter())
+            .filter_map(|(r, _)| match r { SeriesRef::Key(k) => Some(k.as_str()), _ => None })
+            .collect();
         let mut out = Vec::with_capacity(order.len());
         for rt in order {
             let mut idxs = groups.remove(&rt).unwrap_or_default();
@@ -1690,10 +1668,15 @@ impl<'a> State<'a> {
             if dates.iter().all(Option::is_some) && dates.windows(2).any(|d| d[1] < d[0]) {
                 idxs.sort_by_key(|&i| dkey(i));
             }
+            if !inputs.is_empty() {
+                idxs.sort_by_cached_key(|&i| entries[i]["resource"].as_object().is_none_or(|o| {
+                    !inputs.contains(primary_code_key(&self.resolved.vocab, o).as_str())
+                }));
+            }
             let objs: Vec<Map<String, Value>> = idxs.iter().map(|&i| entries[i]["resource"].as_object().cloned().unwrap_or_default()).collect();
             let ko = if should_subgroup(schema, &self.resolved.vocab, tidx, &objs) {
                 let mut ko = compute_topo_korder(schema, &self.resolved.vocab, &objs, &idxs, entries);
-                ko.sort_by_key(|k| !cond_targets.contains(&k.as_str()));
+                ko.sort_by_key(|k| (!inputs.contains(k.as_str()), !cond_targets.contains(&k.as_str())));
                 Some(ko)
             } else { None };
             out.push((rt, idxs, ko));
@@ -2747,13 +2730,6 @@ fn subst_strip(sp: &mut ViewStripResult, pools: &Pools<'_>) {
             }
         }
     }
-    for cr in &mut sp.companion_records {
-        for (_, _, opt) in &mut cr.pairs {
-            if let Some(ref mut s) = opt {
-                if let Some(rep) = subst_slots_str(s, pools) { *s = rep; }
-            }
-        }
-    }
 }
 
 /// Count structure and byte payloads separately before copying a shared value.
@@ -3141,6 +3117,33 @@ mod tests {
             assert!(inspect_card_header(&card).is_err());
             assert!(eng.decode_card(&card).is_err());
         }
+    }
+
+    #[test]
+    fn series_inputs_precede_dependents_without_reordering_the_bundle() {
+        let mut store = MerkleStore::new_memory();
+        let sh = store.put_schema(&sample_schema()).unwrap();
+        let ph = store.put_prior(&PriorObj {
+            id: "cross-channel".into(),
+            series_predictors: vec![SeriesPredictorSpec {
+                name: "copy".into(), terms: vec![(SeriesRef::Key("urn:test|source".into()), 1)],
+                divisor: 1, rounding: "trunc_zero".into(),
+            }], ..Default::default()
+        }).unwrap();
+        let mh = store.put_manifest(&ManifestObj {
+            id: "test".into(), schema: Some(hex_encode(&sh)), prior: vec![hex_encode(&ph)], ..Default::default()
+        }).unwrap();
+        let mut engine = MerkleEngine::new(store);
+        let entries: Vec<Value> = ["derived", "source"].iter().enumerate().map(|(i, code)| serde_json::json!({
+            "resource":{"resourceType":"Observation","effectiveDateTime":format!("2026-07-12T00:00:00.{i}Z"),
+                "code":{"coding":[{"system":"urn:test","code":code}]}}
+        })).collect();
+        let cached = engine.resolve_cached(Some(mh)).unwrap();
+        let plan = State::new(&cached).plan_canonical(&entries);
+        assert_eq!(plan.groups[0].1, vec![1, 0]);
+        let doc = serde_json::json!({"bundle":{"resourceType":"Bundle","entry":entries}});
+        let bytes = engine.encode_card(&doc, Some(mh)).unwrap();
+        assert_eq!(engine.decode_card(&bytes).unwrap(), doc);
     }
 
     #[test]

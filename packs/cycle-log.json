@@ -45,11 +45,8 @@
     }
   ],
   "entrySort": {
-    "codeTieTable": "code_tie_rank",
     "datePaths": ["effectiveDateTime","effectivePeriod.start","performedDateTime"],
     "datePrefixLen": 10,
-    "enabled": true,
-    "numericCodeSystems": ["http://snomed.info/sct"],
     "rankTable": "cohort_rank",
     "rtBuckets": {"Condition": 2,"Device": 1,"MedicationStatement": 4,"Observation": 4,"Patient": 0,"Procedure": 3},
     "timeBeforeCodeTypes": ["MedicationStatement"]
@@ -834,9 +831,6 @@
     }
   },
   "tables": {
-    "code_tie_rank": {
-      "rows": [["109006003",4],["11847009",1],["30729008",5],["34364009",3],["38268001",0],["6247001",6],["90332006",2]]
-    },
     "cohort_rank": {
       "rows": [
         ["MedicationStatement",19],

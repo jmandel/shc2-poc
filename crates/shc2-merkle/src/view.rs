@@ -5,15 +5,15 @@
 //!   reference, a copy of another member, a table lookup, the entry's index). They are not applied
 //!   here: the card coder offers them as candidates in each member's context (`predict.rs`), so a
 //!   wrong prediction costs a fraction of a bit and a right one about the same.
-//! - **Structural steps**: indexed tables, companion entries, the entry sort, section templates.
+//! - **Structural steps**: indexed tables, companion entries, section templates.
 //!   They remove whole entries or rebuild generated narrative; reconstruction ([`view_reconstruct`])
 //!   is one pure function of the decoded stripped Bundle, the Pack pieces and the strip data on the
 //!   card. The encoder ([`view_strip`]) removes an entry or member only when the reconstruction
 //!   reproduces it.
 //!
 //! Decoder order (the encoder strips in the reverse order):
-//! 1. indexed-table entries re-inserted, 2. companion entries re-inserted, 3. explicit entry
-//! permutation undone, 4. section templates, 5. positional `fullUrl`s written back
+//! 1. indexed-table entries re-inserted, 2. companion entries re-inserted, 3. section
+//! templates, 4. positional `fullUrl`s written back
 //! (`fullUrlMode` 1).
 //!
 //! Entry identity (codec-wide convention): entry `i` of a Bundle is named by its `fullUrl` when it
@@ -76,13 +76,10 @@ pub struct RoleDef {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct EntrySortDef {
-    #[serde(default)] pub enabled: bool,
     #[serde(default, rename = "rtBuckets")] pub rt_buckets: BTreeMap<String, i32>,
     #[serde(default, rename = "datePaths")] pub date_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "rankTable")] pub rank_table: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "datePrefixLen")] pub date_prefix_len: Option<usize>,
-    #[serde(default, skip_serializing_if = "Option::is_none", rename = "codeTieTable")] pub code_tie_table: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty", rename = "numericCodeSystems")] pub numeric_code_systems: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty", rename = "timeBeforeCodeTypes")] pub time_before_code_types: Vec<String>,
 }
 
@@ -196,10 +193,7 @@ pub struct IndexedTableData {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct CompanionRecord {
     pub cv_idx: usize,
-    /// `0` = the `k`-th source at `si` has its companion at `si + k + 1`; `1` = at `si + k`;
-    /// `2` = explicit `(ti, si, fullUrl)` triples.
-    pub mode: u8,
-    pub pairs: Vec<(usize, usize, Option<String>)>,
+    pub before: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -209,7 +203,6 @@ pub struct ViewStripResult {
     /// `2` = no entry had a `fullUrl`. In modes 1 and 2 the stripped document's entries carry
     /// `resource:{j}` (`j` = position in the stripped document) for the card coder only.
     pub full_url_mode: u8,
-    pub entry_perm: Vec<usize>,
     pub table_data: Vec<IndexedTableData>,
     pub companion_records: Vec<CompanionRecord>,
     pub section_flags: Vec<(usize, u8)>,
@@ -609,42 +602,6 @@ pub fn entry_date<'a>(res: &'a Value, es: &EntrySortDef) -> &'a str {
     es.date_paths.iter().find_map(|p| path::value_at(res, p).and_then(Value::as_str)).unwrap_or("")
 }
 
-#[cfg(feature = "encode")]
-pub fn entry_sort_key_mode(
-    entry: &Value, es: &EntrySortDef,
-    rank_tbl: Option<&BTreeMap<String, Value>>, tie_tbl: Option<&BTreeMap<String, Value>>,
-    mode: u8,
-) -> (i32, i64, String, i64, i64, String, String) {
-    let res = entry.get("resource").unwrap_or(entry);
-    let rt = res.get("resourceType").and_then(Value::as_str).unwrap_or("");
-    let bucket = es.rt_buckets.get(rt).copied().unwrap_or(99);
-    let rank = entry_rank(res, rank_tbl);
-    let raw_date = entry_date(res, es);
-    let date_pfx = es.date_prefix_len.map_or(raw_date, |n| raw_date.get(..raw_date.len().min(n)).unwrap_or(raw_date)).to_owned();
-    let mut val_codings = path::items_at(res, "valueCodeableConcept.coding");
-    val_codings.extend(primary_codings(res));
-    let tie_coding = val_codings.iter().copied().find(|c| c.get("code").and_then(Value::as_str).is_some_and(|k| tie_tbl.is_some_and(|t| t.contains_key(k))))
-        .or_else(|| val_codings.first().copied());
-    let vsys = tie_coding.and_then(|x| x.get("system")).and_then(Value::as_str).unwrap_or("");
-    let vcode = tie_coding.and_then(|x| x.get("code")).and_then(Value::as_str).unwrap_or("");
-    let pc = primary_codings(res);
-    let code = pc.first().and_then(|x| x.get("code")).and_then(Value::as_str).unwrap_or("");
-    let tie = tie_tbl.and_then(|t| t.get(vcode)).and_then(Value::as_i64).unwrap_or(9999);
-    let sys = pc.first().and_then(|x| x.get("system")).and_then(Value::as_str).unwrap_or("");
-    let num_code = if es.numeric_code_systems.iter().any(|s| s == vsys) { vcode.parse().unwrap_or(i64::MAX) }
-        else if es.numeric_code_systems.iter().any(|s| s == sys) { code.parse().unwrap_or(i64::MAX) }
-        else { 0 };
-    let tbc = es.time_before_code_types.iter().any(|x| x == rt);
-    match mode {
-        1 => (bucket, 0, date_pfx, rank, tie, vcode.to_owned(), raw_date.to_owned()),
-        2 => (bucket, rank, raw_date.to_owned(), tie, num_code, vcode.to_owned(), code.to_owned()),
-        _ => {
-            if tbc { (bucket, rank, raw_date.to_owned(), tie, num_code, vcode.to_owned(), code.to_owned()) }
-            else { (bucket, rank, date_pfx, tie, num_code, vcode.to_owned(), raw_date.to_owned()) }
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Table keys, patch sizing
 // ---------------------------------------------------------------------------
@@ -829,75 +786,59 @@ fn is_companion_source(r: &Value, cv: &CompanionViewDef, tbl: &BTreeMap<String, 
     matches_selector(r, &cv.source_selector) && table_key(r, &cv.key_path, |k| tbl.contains_key(k)).is_some()
 }
 
-fn insert_companions(doc: &mut Value, cv: &CompanionViewDef, rec: &CompanionRecord, tbl: &BTreeMap<String, Value>) {
-    let Some(kept) = doc.get_mut("entry").and_then(Value::as_array_mut) else { return; };
-    let pairs: Vec<(usize, usize, Option<String>)> = match rec.mode {
-        0 | 1 => {
-            let src: Vec<usize> = kept.iter().enumerate().filter(|(_, e)| is_companion_source(entry_res(e), cv, tbl)).map(|(i, _)| i).collect();
-            src.iter().enumerate().map(|(k, &si)| (if rec.mode == 0 { si + k + 1 } else { si + k }, si, None)).collect()
-        }
-        _ => rec.pairs.clone(),
-    };
-    let total = kept.len() + pairs.len();
-    let mut slots: Vec<Option<Value>> = vec![None; total];
-    for (ti, si, fu) in pairs {
-        let Some(vars) = kept.get(si).and_then(|e| companion_vars(entry_res(e), cv, tbl)) else { continue; };
-        let mut em = Map::new();
-        if let Some(fu) = fu { em.insert("fullUrl".into(), Value::String(fu)); }
-        em.insert("resource".into(), render_template(&cv.template, &vars));
-        if ti < total && slots[ti].is_none() { slots[ti] = Some(Value::Object(em)); }
-    }
-    let mut it = kept.drain(..);
-    for s in &mut slots { if s.is_none() { *s = it.next(); } }
-    let rest: Vec<Value> = it.collect();
-    *kept = slots.into_iter().flatten().chain(rest).collect();
+fn companion_entry(src: &Value, cv: &CompanionViewDef, tbl: &BTreeMap<String, Value>) -> Option<Value> {
+    let vars = companion_vars(src, cv, tbl)?;
+    let mut entry = Map::new();
+    entry.insert("resource".into(), render_template(&cv.template, &vars));
+    Some(Value::Object(entry))
 }
 
+fn insert_companions(doc: &mut Value, cv: &CompanionViewDef, rec: &CompanionRecord, tbl: &BTreeMap<String, Value>) {
+    let Some(entries) = doc.get_mut("entry").and_then(Value::as_array_mut) else { return; };
+    for e in std::mem::take(entries) {
+        let r = entry_res(&e);
+        let companion = if is_companion_source(r, cv, tbl) { companion_entry(r, cv, tbl) } else { None };
+        match companion {
+            Some(c) if rec.before => entries.extend([c, e]),
+            Some(c) => entries.extend([e, c]),
+            None => entries.push(e),
+        }
+    }
+}
+
+/// Only predict adjacent companions. Nonadjacent pairs already have an
+/// efficient order code in the resource stream. Sending position pairs
+/// separately duplicates that work and breaks shared time columns.
 #[cfg(feature = "encode")]
 fn strip_companions(doc: &mut Value, profile: &ViewObj, tables: &BTreeMap<String, BTreeMap<String, Value>>) -> Vec<CompanionRecord> {
     let mut out = Vec::new();
+    let Some(entries) = doc.get_mut("entry").and_then(Value::as_array_mut) else { return out; };
     for (cv_idx, cv) in profile.companion_views.iter().enumerate() {
         let Some(tbl) = tables.get(&cv.table) else { continue; };
-        let entries = entries_of(doc).to_vec();
-        let mut by_join: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-        for (i, e) in entries.iter().enumerate() {
-            let r = entry_res(e);
-            if is_companion_source(r, cv, tbl) {
-                if let Some(jv) = path::value_at(r, &cv.join_path) { by_join.entry(val_str(jv)).or_default().push(i); }
+        let sources: Vec<usize> = entries.iter().enumerate()
+            .filter_map(|(i, e)| is_companion_source(entry_res(e), cv, tbl).then_some(i)).collect();
+        if sources.is_empty() { continue; }
+        for before in [false, true] {
+            let target = |i: usize| if before { i.wrapping_sub(1) } else { i + 1 };
+            let exact = sources.iter().all(|&i| {
+                let Some(e) = entries.get(target(i)) else { return false; };
+                let (src, dst) = (entry_res(&entries[i]), entry_res(e));
+                matches_selector(dst, &cv.target_selector)
+                    && path::value_at(src, &cv.join_path).is_some_and(|v| path::value_at(dst, &cv.join_path) == Some(v))
+                    && companion_entry(src, cv, tbl).is_some_and(|c| canon_eq(e, &c))
+            });
+            if exact {
+                let mut targets = sources.iter().copied().map(target).peekable();
+                let mut i = 0;
+                entries.retain(|_| {
+                    let remove = targets.next_if_eq(&i).is_some();
+                    i += 1;
+                    !remove
+                });
+                out.push(CompanionRecord { cv_idx, before });
+                break;
             }
         }
-        let mut matched: Vec<(usize, usize, Option<String>)> = Vec::new();
-        let mut used_src = BTreeSet::new();
-        for (ti, e) in entries.iter().enumerate() {
-            let tr = entry_res(e);
-            if used_src.contains(&ti) || !matches_selector(tr, &cv.target_selector) { continue; }
-            let Some(jv) = path::value_at(tr, &cv.join_path).map(val_str) else { continue; };
-            let Some(cands) = by_join.get(&jv) else { continue; };
-            for &si in cands {
-                if used_src.contains(&si) || si == ti || matched.iter().any(|m| m.0 == si) { continue; }
-                let Some(vars) = companion_vars(entry_res(&entries[si]), cv, tbl) else { continue; };
-                let fu_ok = e.as_object().is_some_and(|m| m.keys().all(|k| k == "resource" || k == "fullUrl"));
-                if fu_ok && canon_eq(tr, &render_template(&cv.template, &vars)) {
-                    used_src.insert(si);
-                    matched.push((ti, si, e.get("fullUrl").and_then(Value::as_str).map(ToOwned::to_owned)));
-                    break;
-                }
-            }
-        }
-        if matched.is_empty() { continue; }
-        let rem: BTreeSet<usize> = matched.iter().map(|x| x.0).collect();
-        let mut after = doc.clone();
-        if let Some(es) = after.get_mut("entry").and_then(Value::as_array_mut) {
-            *es = es.drain(..).enumerate().filter(|(i, _)| !rem.contains(i)).map(|(_, e)| e).collect();
-        }
-        let explicit = CompanionRecord { cv_idx, mode: 2, pairs: matched.iter().map(|(ti, si, fu)| (*ti, *si - rem.range(..*si).count(), fu.clone())).collect() };
-        // Analysis by synthesis: the cheapest record whose reconstruction reproduces the entries.
-        let chosen = [0u8, 1].into_iter().map(|m| CompanionRecord { cv_idx, mode: m, pairs: Vec::new() }).chain([explicit]).find(|rec| {
-            let mut t = after.clone();
-            insert_companions(&mut t, cv, rec, tbl);
-            canon_eq(&t, doc)
-        });
-        if let Some(rec) = chosen { *doc = after; out.push(rec); }
     }
     out
 }
@@ -1323,41 +1264,27 @@ pub fn view_strip(doc: &Value, view: &ViewObj, tables: &BTreeMap<String, BTreeMa
     let mut w = doc.clone();
     let mut res = ViewStripResult::default();
 
-    // 5 → 4. Positional full-URL forms are dropped; identity is the position.
+    // 4. Positional full-URL forms are dropped; identity is the position.
     res.full_url_mode = full_url_mode(&w);
     if res.full_url_mode != 0 { set_full_urls(&mut w, false); }
-    // 4. Section templates.
+    // 3. Section templates.
     if !view.section_templates.is_empty() { res.section_flags = strip_sections(&mut w, &view.section_templates, &view.roles); }
-    // The entries before any is moved or removed: entry `i` here is entry `i` of the Bundle.
+    // The entries before any is removed: entry `i` here is entry `i` of the Bundle.
     let pre_entries: Vec<Value> = if res.full_url_mode != 0 { entries_of(&w).to_vec() } else { Vec::new() };
-    // 3. Explicit entry permutation (small Bundles; larger sorted Bundles use the card's order modes).
-    if let Some(es) = view.entry_sort.as_ref().filter(|e| e.enabled) {
-        if let Some(entries) = w.get_mut("entry").and_then(Value::as_array_mut) {
-            let mut order: Vec<usize> = (0..entries.len()).collect();
-            let rank_tbl = es.rank_table.as_deref().and_then(|t| tables.get(t));
-            let tie_tbl = es.code_tie_table.as_deref().and_then(|t| tables.get(t));
-            order.sort_by_key(|&i| entry_sort_key_mode(&entries[i], es, rank_tbl, tie_tbl, 0));
-            if order.iter().enumerate().any(|(i, &o)| i != o) && entries.len() <= 32 {
-                *entries = order.iter().map(|&i| entries[i].clone()).collect();
-                res.entry_perm = order;
-            }
-        }
-    }
     // 2. Companion entries.
     res.companion_records = strip_companions(&mut w, view, tables);
     // 1. Indexed-table entries.
     strip_tables(&mut w, view, tables, &mut res);
     // For the card coder: each remaining entry carries its identity in the Bundle, `resource:{i}`
     // with `i` its final position (SPEC §4.5), so references fold across removed entries. Found by
-    // matching the remaining entries, in order, against the entries before steps 3–1 (permuted);
+    // matching the remaining entries, in order, against the entries before steps 2–1;
     // a mismatch (identical entries) only costs bits: reconstruction drops these fullUrls.
     if res.full_url_mode != 0 {
-        let order: Vec<usize> = if res.entry_perm.is_empty() { (0..pre_entries.len()).collect() } else { res.entry_perm.clone() };
         let mut origs: Vec<usize> = Vec::new();
         let mut k = 0usize;
         for (j, e) in entries_of(&w).iter().enumerate() {
-            let hit = order.iter().skip(k).position(|&o| pre_entries.get(o).is_some_and(|p| canon_eq(p, e)));
-            origs.push(match hit { Some(d) => { let o = order[k + d]; k += d + 1; o } None => j });
+            let hit = pre_entries[k..].iter().position(|p| canon_eq(p, e));
+            origs.push(match hit { Some(d) => { k += d + 1; k - 1 } None => j });
         }
         // Positions alone (`resource:{j}`, free to code) when no reference names an entry at or
         // after the first one whose position moved; the identities cost a gap per removed entry.
@@ -1390,19 +1317,9 @@ pub fn view_reconstruct(strip: &ViewStripResult, view: &ViewObj, tables: &BTreeM
         let Some(tbl) = tables.get(&cv.table) else { continue; };
         insert_companions(&mut doc, cv, rec, tbl);
     }
-    // 3. Explicit permutation.
-    if !strip.entry_perm.is_empty() {
-        if let Some(es) = doc.get_mut("entry").and_then(Value::as_array_mut) {
-            if strip.entry_perm.len() == es.len() {
-                let mut orig = vec![Value::Null; es.len()];
-                for (si, &oi) in strip.entry_perm.iter().enumerate() { if oi < orig.len() { orig[oi] = es[si].clone(); } }
-                *es = orig;
-            }
-        }
-    }
-    // 4. Section templates.
+    // 3. Section templates.
     if !strip.section_flags.is_empty() { restore_sections(&mut doc, &view.section_templates, &view.roles, &strip.section_flags); }
-    // 5. Positional fullUrls.
+    // 4. Positional fullUrls.
     if strip.full_url_mode == 1 { set_full_urls(&mut doc, true); }
     doc
 }
@@ -1427,6 +1344,31 @@ mod tests {
         let s = view_strip(doc, view, &tables());
         assert!(canon_eq(&view_reconstruct(&s, view, &tables()), doc));
         s
+    }
+
+    #[test]
+    fn companion_requires_complete_adjacent_matches_on_one_side() {
+        let view: ViewObj = serde_json::from_value(json!({
+            "id":"paired", "companionViews":[{
+                "id":"copy","joinPath":"day","keyPath":"key","table":"t",
+                "sourceSelector":{"resourceType":"A"},"targetSelector":{"resourceType":"B"},
+                "template":{"resourceType":"B","day":{"$copySource":"day"}}
+            }]
+        })).unwrap();
+        let tables = BTreeMap::from([("t".into(), BTreeMap::from([("x".into(), json!({}))]))]);
+        let a = json!({"resource":{"resourceType":"A","key":"x","day":"2026-02-01"}});
+        let b = json!({"resource":{"resourceType":"B","day":"2026-02-01"}});
+        let mut edited = b.clone();
+        edited["resource"]["extra"] = json!("keep");
+        for (entries, side) in [
+            (json!([a,b,a,b]), Some(false)), (json!([b,a,b,a]), Some(true)),
+            (json!([a,a,b,b]), None), (json!([a,b,a,edited]), None), (json!([a,b,a]), None),
+        ] {
+            let bundle = json!({"resourceType":"Bundle","entry":entries});
+            let strip = view_strip(&bundle, &view, &tables);
+            assert_eq!(strip.companion_records.first().map(|r| r.before), side);
+            assert_eq!(view_reconstruct(&strip, &view, &tables), bundle);
+        }
     }
 
     #[test]
