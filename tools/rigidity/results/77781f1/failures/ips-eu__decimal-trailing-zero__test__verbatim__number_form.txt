@@ -1,0 +1,22 @@
+sample: mikko-virtanen-eu-ips
+status: number_form
+error: bundle.entry[53].resource.valueQuantity.value: 0.20 -> 0.2; bundle.entry[54].resource.valueQuantity.value: 18.10 -> 18.1; bundle.entry[57].resource.valueQuantity.value: 5.20 -> 5.2
+repro: bun tools/rigidity/run.ts --label repro --packs ips-eu --samples mikko-virtanen-eu-ips --perturbations decimal-trailing-zero --modes verbatim
+
+bundle.entry[53].resource.valueQuantity.value: expected 0.20, decoded 0.2 (same number, different spelling)
+bundle.entry[54].resource.valueQuantity.value: expected 18.10, decoded 18.1 (same number, different spelling)
+bundle.entry[57].resource.valueQuantity.value: expected 5.20, decoded 5.2 (same number, different spelling)
+bundle.entry[60].resource.valueQuantity.value: expected 0.470, decoded 0.47 (same number, different spelling)
+bundle.entry[61].resource.valueQuantity.value: expected 4.90, decoded 4.9 (same number, different spelling)
+bundle.entry[66].resource.valueQuantity.value: expected 4.10, decoded 4.1 (same number, different spelling)
+bundle.entry[68].resource.valueQuantity.value: expected 1.280, decoded 1.28 (same number, different spelling)
+bundle.entry[69].resource.valueQuantity.value: expected 1.30, decoded 1.3 (same number, different spelling)
+bundle.entry[72].resource.valueQuantity.value: expected 0.880, decoded 0.88 (same number, different spelling)
+bundle.entry[74].resource.valueQuantity.value: expected 12.10, decoded 12.1 (same number, different spelling)
+bundle.entry[75].resource.valueQuantity.value: expected 2.50, decoded 2.5 (same number, different spelling)
+bundle.entry[79].resource.valueQuantity.value: expected 12.40, decoded 12.4 (same number, different spelling)
+bundle.entry[80].resource.valueQuantity.value: expected 0.20, decoded 0.2 (same number, different spelling)
+bundle.entry[87].resource.valueQuantity.value: expected 1.040, decoded 1.04 (same number, different spelling)
+bundle.entry[88].resource.valueQuantity.value: expected 0.940, decoded 0.94 (same number, different spelling)
+bundle.entry[91].resource.valueQuantity.value: expected 1.10, decoded 1.1 (same number, different spelling)
+bundle.entry[109].resource.valueQuantity.value: expected 0.050, decoded 0.05 (same number, different spelling)

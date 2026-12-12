@@ -1,0 +1,7 @@
+sample: c4dic-hybrid-shl
+status: mismatch
+error: bundle.entry[0].resource.meta.lastUpdated: "2026-01-01T00:00:00Z" -> (absent); bundle.entry[1].resource.meta.lastUpdated: "2026-01-01T00:00:00Z" -> (absent)
+repro: bun tools/rigidity/run.ts --label repro --packs insurance-card --samples c4dic-hybrid-shl --perturbations patient-last --modes compact
+
+bundle.entry[0].resource.meta.lastUpdated: expected "2026-01-01T00:00:00Z", decoded (absent)
+bundle.entry[1].resource.meta.lastUpdated: expected "2026-01-01T00:00:00Z", decoded (absent)

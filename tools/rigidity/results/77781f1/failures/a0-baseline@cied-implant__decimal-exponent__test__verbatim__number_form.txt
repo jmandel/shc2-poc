@@ -1,0 +1,24 @@
+sample: crt-d-heart-failure
+status: number_form
+error: bundle.entry[7].resource.component[0].valueQuantity.value: 1.5e+0 -> 1.5; bundle.entry[7].resource.component[2].valueQuantity.value: 2e+0 -> 2.0; bundle.entry[8].resource.component[0].valueQuantity.value: 6e+1 -> 60.0
+repro: bun tools/rigidity/run.ts --label repro --packs a0-baseline --samples crt-d-heart-failure --perturbations decimal-exponent --modes verbatim
+
+bundle.entry[7].resource.component[0].valueQuantity.value: expected 1.5e+0, decoded 1.5 (same number, different spelling)
+bundle.entry[7].resource.component[2].valueQuantity.value: expected 2e+0, decoded 2.0 (same number, different spelling)
+bundle.entry[8].resource.component[0].valueQuantity.value: expected 6e+1, decoded 60.0 (same number, different spelling)
+bundle.entry[8].resource.component[1].valueQuantity.value: expected 1.3e+2, decoded 130.0 (same number, different spelling)
+bundle.entry[8].resource.component[2].valueQuantity.value: expected 1.3e+2, decoded 130.0 (same number, different spelling)
+bundle.entry[8].resource.component[3].valueQuantity.value: expected 1.71e+2, decoded 171.0 (same number, different spelling)
+bundle.entry[8].resource.component[4].valueQuantity.value: expected 2.07e+2, decoded 207.0 (same number, different spelling)
+bundle.entry[10].resource.component[0].valueQuantity.value: expected 8.4e+1, decoded 84.0 (same number, different spelling)
+bundle.entry[10].resource.component[1].valueQuantity.value: expected 7.8e+0, decoded 7.8 (same number, different spelling)
+bundle.entry[10].resource.component[2].valueQuantity.value: expected 4e+0, decoded 4.0 (same number, different spelling)
+bundle.entry[11].resource.component[0].valueQuantity.value: expected 4.6e+2, decoded 460.0 (same number, different spelling)
+bundle.entry[11].resource.component[1].valueQuantity.value: expected 7e-1, decoded 0.7 (same number, different spelling)
+bundle.entry[11].resource.component[2].valueQuantity.value: expected 2.8e+0, decoded 2.8 (same number, different spelling)
+bundle.entry[12].resource.component[0].valueQuantity.value: expected 5.4e+2, decoded 540.0 (same number, different spelling)
+bundle.entry[12].resource.component[1].valueQuantity.value: expected 9e-1, decoded 0.9 (same number, different spelling)
+bundle.entry[12].resource.component[2].valueQuantity.value: expected 1.36e+1, decoded 13.6 (same number, different spelling)
+bundle.entry[13].resource.component[0].valueQuantity.value: expected 7.1e+2, decoded 710.0 (same number, different spelling)
+bundle.entry[13].resource.component[1].valueQuantity.value: expected 1.2e+0, decoded 1.2 (same number, different spelling)
+bundle.entry[13].resource.component[2].valueQuantity.value: expected 1.52e+1, decoded 15.2 (same number, different spelling)

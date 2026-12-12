@@ -1,0 +1,30 @@
+sample: caries-recall
+status: number_form
+error: bundle.entry[2].resource.component[0].valueQuantity.value: 2.8e+1 -> 28.0; bundle.entry[2].resource.component[1].valueQuantity.value: 4e+0 -> 4.0; bundle.entry[2].resource.component[3].valueQuantity.value: 1.68e+2 -> 168.0
+repro: bun tools/rigidity/run.ts --label repro --packs dental-chart --samples caries-recall --perturbations decimal-exponent --modes verbatim
+
+bundle.entry[2].resource.component[0].valueQuantity.value: expected 2.8e+1, decoded 28.0 (same number, different spelling)
+bundle.entry[2].resource.component[1].valueQuantity.value: expected 4e+0, decoded 4.0 (same number, different spelling)
+bundle.entry[2].resource.component[3].valueQuantity.value: expected 1.68e+2, decoded 168.0 (same number, different spelling)
+bundle.entry[2].resource.component[4].valueQuantity.value: expected 2.38e+1, decoded 23.8 (same number, different spelling)
+bundle.entry[2].resource.component[5].valueQuantity.value: expected 4.5e+1, decoded 45.0 (same number, different spelling)
+bundle.entry[2].resource.component[7].valueQuantity.value: expected 4e+0, decoded 4.0 (same number, different spelling)
+bundle.entry[2].resource.component[8].valueQuantity.value: expected 7e+0, decoded 7.0 (same number, different spelling)
+bundle.entry[5].resource.component[0].valueQuantity.value: expected 4e+0, decoded 4.0 (same number, different spelling)
+bundle.entry[5].resource.component[1].valueQuantity.value: expected 3e+0, decoded 3.0 (same number, different spelling)
+bundle.entry[5].resource.component[2].valueQuantity.value: expected 4e+0, decoded 4.0 (same number, different spelling)
+bundle.entry[5].resource.component[3].valueQuantity.value: expected 4e+0, decoded 4.0 (same number, different spelling)
+bundle.entry[5].resource.component[4].valueQuantity.value: expected 3e+0, decoded 3.0 (same number, different spelling)
+bundle.entry[5].resource.component[5].valueQuantity.value: expected 4e+0, decoded 4.0 (same number, different spelling)
+bundle.entry[8].resource.component[0].valueQuantity.value: expected 4e+0, decoded 4.0 (same number, different spelling)
+bundle.entry[8].resource.component[1].valueQuantity.value: expected 3e+0, decoded 3.0 (same number, different spelling)
+bundle.entry[8].resource.component[2].valueQuantity.value: expected 4e+0, decoded 4.0 (same number, different spelling)
+bundle.entry[8].resource.component[3].valueQuantity.value: expected 4e+0, decoded 4.0 (same number, different spelling)
+bundle.entry[8].resource.component[4].valueQuantity.value: expected 3e+0, decoded 3.0 (same number, different spelling)
+bundle.entry[8].resource.component[5].valueQuantity.value: expected 4e+0, decoded 4.0 (same number, different spelling)
+bundle.entry[11].resource.component[0].valueQuantity.value: expected 4e+0, decoded 4.0 (same number, different spelling)
+bundle.entry[11].resource.component[1].valueQuantity.value: expected 3e+0, decoded 3.0 (same number, different spelling)
+bundle.entry[11].resource.component[2].valueQuantity.value: expected 4e+0, decoded 4.0 (same number, different spelling)
+bundle.entry[11].resource.component[3].valueQuantity.value: expected 4e+0, decoded 4.0 (same number, different spelling)
+bundle.entry[11].resource.component[4].valueQuantity.value: expected 3e+0, decoded 3.0 (same number, different spelling)
+bundle.entry[11].resource.component[5].valueQuantity.value: expected 3e+0, decoded 3.0 (same number, different spelling)

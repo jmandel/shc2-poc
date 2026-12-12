@@ -1,0 +1,9 @@
+sample: ed-trauma-transfer
+status: number_form
+error: bundle.entry[13].resource.valueQuantity.value: 3.80 -> 3.8; bundle.entry[14].resource.valueQuantity.value: 7.310 -> 7.31; bundle.entry[17].resource.valueQuantity.value: 9.40 -> 9.4
+repro: bun tools/rigidity/run.ts --label repro --packs a0-baseline --samples ed-trauma-transfer --perturbations decimal-trailing-zero --modes verbatim
+
+bundle.entry[13].resource.valueQuantity.value: expected 3.80, decoded 3.8 (same number, different spelling)
+bundle.entry[14].resource.valueQuantity.value: expected 7.310, decoded 7.31 (same number, different spelling)
+bundle.entry[17].resource.valueQuantity.value: expected 9.40, decoded 9.4 (same number, different spelling)
+bundle.entry[19].resource.valueQuantity.value: expected 1.40, decoded 1.4 (same number, different spelling)
