@@ -195,6 +195,8 @@ pub struct IndexedLayerData {
     pub present: Vec<bool>,
     pub row_keys: Vec<usize>,
     pub cols: Vec<(String, ColData)>,
+    /// Patch applied to every rendered row before the row's own patch (null: none).
+    #[serde(default)] pub common: Value,
     pub patches: Vec<(usize, Value)>,
 }
 
@@ -294,7 +296,8 @@ pub fn structural_diff(actual: &Value, predicted: &Value) -> Value {
                 .filter(|(_, (av, pv))| !canon_eq(av, pv))
                 .map(|(i, (av, pv))| Value::Array(vec![Value::Number(i.into()), structural_diff(av, pv)]))
                 .collect();
-            if diffs.len() * 2 <= aa.len() { return serde_json::json!({"$arr": diffs}); }
+            let member_wise = aa.iter().zip(pa).all(|(av, pv)| canon_eq(av, pv) || (av.is_object() && pv.is_object()));
+            if diffs.len() * 2 <= aa.len() || member_wise { return serde_json::json!({"$arr": diffs}); }
         }
     }
     serde_json::json!({"$set": actual})
@@ -1154,6 +1157,7 @@ fn reconstruct_layer(
     layer_rows(layer, data, keys.len()).into_iter().filter_map(|(slot, k)| {
         let key = keys.get(k)?;
         let base = wrap_entry(&layer.template, render_layer(layer, key, slot, &data.cols, shared, table_rows, all_tables));
+        let base = if data.common.is_null() { base } else { apply_patch(&base, &data.common) };
         Some(pmap.get(&slot).map_or(base.clone(), |p| apply_patch(&base, p)))
     }).collect()
 }
@@ -1346,15 +1350,38 @@ fn strip_layer(
         }
     }
 
+    let preds: Vec<Value> = rows.iter().map(|&(slot, pos, _)| wrap_entry(&layer.template, render_layer(layer, &keys[pos], slot, &cols, shared, table_rows, all_tables))).collect();
+    // A deviation every row shares (a dropped display, an added member) is sent once, as the
+    // layer's common patch; each row's patch then holds only what is its own.
+    let diffs: Vec<Value> = rows.iter().zip(&preds).map(|(&(_, _, ei), pred)| structural_diff(&entries[ei], pred)).collect();
+    let common = if rows.len() >= 2 { common_patch(&diffs) } else { Value::Null };
     let mut patches = Vec::new();
-    for &(slot, pos, ei) in &rows {
-        let pred = wrap_entry(&layer.template, render_layer(layer, &keys[pos], slot, &cols, shared, table_rows, all_tables));
-        let df = structural_diff(&entries[ei], &pred);
+    for (&(slot, _, ei), pred) in rows.iter().zip(&preds) {
+        let df = if common.is_null() { structural_diff(&entries[ei], pred) } else { structural_diff(&entries[ei], &apply_patch(pred, &common)) };
         if !df.is_null() { patches.push((slot, df)); }
     }
     patches.sort_by_key(|x| x.0);
     let hit_eidxs = rows.iter().map(|x| x.2).collect();
-    Some((IndexedLayerData { id: layer.id.clone(), present, row_keys, cols, patches }, hit_eidxs))
+    Some((IndexedLayerData { id: layer.id.clone(), present, row_keys, cols, common, patches }, hit_eidxs))
+}
+
+/// The part of a set of patches they all share: the patch itself when all are equal; for plain
+/// objects (no sentinel keys) the members all have, each reduced the same way; else null.
+#[cfg(feature = "encode")]
+fn common_patch(ps: &[Value]) -> Value {
+    let Some(first) = ps.first() else { return Value::Null; };
+    if ps.iter().all(|p| canon_eq(p, first)) { return first.clone(); }
+    let plain = |v: &Value| v.as_object().is_some_and(|m| !m.keys().any(|k| k.starts_with('$')));
+    if !ps.iter().all(plain) { return Value::Null; }
+    let mut out = Map::new();
+    for k in first.as_object().unwrap().keys() {
+        let subs: Option<Vec<Value>> = ps.iter().map(|p| p.get(k).cloned()).collect();
+        if let Some(subs) = subs {
+            let c = common_patch(&subs);
+            if !c.is_null() { out.insert(k.clone(), c); }
+        }
+    }
+    if out.is_empty() { Value::Null } else { Value::Object(out) }
 }
 
 fn render_layer(
@@ -1463,8 +1490,14 @@ fn set_full_urls(doc: &mut Value, present: bool) {
 /// `canon_eq` to `doc` is replaced by "no profile".
 #[cfg(feature = "encode")]
 pub fn view_strip(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<String, BTreeMap<String, Value>>) -> ViewStripResult {
+    view_strip_as(doc, profiles, tables, select_profile(doc, profiles).map_or(0, |p| p + 1))
+}
+
+/// Encoder: strip with profile number `pnum` (`0` = no profile, `p` = profile `p - 1`).
+#[cfg(feature = "encode")]
+pub fn view_strip_as(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<String, BTreeMap<String, Value>>, pnum: usize) -> ViewStripResult {
     let none = ViewStripResult { profile_idx: 0, stripped_doc: doc.clone(), ..Default::default() };
-    let Some(pidx) = select_profile(doc, profiles) else { return none; };
+    let Some(pidx) = pnum.checked_sub(1).filter(|&p| p < profiles.len()) else { return none; };
     let profile = &profiles[pidx];
     let mut w = doc.clone();
     let mut res = ViewStripResult { profile_idx: pidx + 1, ..Default::default() };
@@ -1686,6 +1719,28 @@ mod tests {
         let s = rt(&doc, &prof);
         assert_eq!(s.stripped_doc["entry"].as_array().unwrap().len(), 1);
         assert_eq!(s.table_data[0].layers[0].row_keys, vec![1]);
+    }
+
+    #[test]
+    fn a_deviation_every_row_shares_is_sent_once() {
+        // H4: every row drops the template's `display`; the layer's common patch carries that once
+        // and the rows carry only their own `id`.
+        let layer = IndexedLayerDef {
+            id: "l".into(),
+            selector: Selector { resource_type: Some("Observation".into()), ..Default::default() },
+            key_extract: KeyExtractDef { path: "kk".into() },
+            sparse: false, sites: 0, columns: vec![],
+            template: json!({"resourceType": "Observation", "kk": "{{key}}", "code": {"coding": [{"system": "urn:s", "code": "c", "display": "C"}]}}),
+        };
+        let it = IndexedTableDef { id: "t".into(), table: "none".into(), keys: (1..=3).map(|k| k.to_string()).collect(), shared_fields: vec![], layers: vec![layer] };
+        let mut prof = profile(vec![]);
+        prof.indexed_tables = vec![it];
+        let ob = |k: u32| json!({"resource": {"resourceType": "Observation", "id": format!("o{k}"), "kk": k.to_string(), "code": {"coding": [{"system": "urn:s", "code": "c"}]}}});
+        let doc = json!({"resourceType": "Bundle", "entry": [ob(1), ob(2), ob(3)]});
+        let s = rt(&doc, &prof);
+        let ld = &s.table_data[0].layers[0];
+        assert_eq!(ld.common, json!({"resource": {"code": {"coding": {"$arr": [[0, {"$d": ["display"]}]]}}}}));
+        assert!(ld.patches.iter().all(|(_, p)| p.get("resource").and_then(|r| r.as_object()).is_some_and(|m| m.len() == 1 && m.contains_key("id"))));
     }
 
     #[test]

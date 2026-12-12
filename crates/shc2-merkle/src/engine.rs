@@ -23,7 +23,7 @@ use crate::schema::CompiledSchema;
 use crate::table::TableIndex;
 use crate::text_ppm::TextPpm;
 #[cfg(feature = "encode")]
-use crate::view::view_strip;
+use crate::view::view_strip_as;
 use crate::view::{
     canon_eq, col_enum_domain, view_reconstruct, ColData, CompanionRecord,
     IndexedLayerData, IndexedTableData, ViewProfile, ViewStripResult,
@@ -263,11 +263,44 @@ impl MerkleEngine {
     }
 
     #[cfg(feature = "encode")]
+    /// Encoder search (SPEC §3.6.1, informative): the profile `match` selects, then every other
+    /// view profile and no profile, then the best of those without table rules; the smallest card
+    /// is kept (ties keep the earlier), so a Pack's view or tables never make a card bigger than
+    /// coding it without them.
     pub fn encode_card_with_breakdown(
         &mut self,
         doc: &Value,
         manifest_hash: Option<Sha256Hash>,
         cfg: &AblationConfig,
+    ) -> Result<(Vec<u8>, CardBreakdown)> {
+        let cached = self.resolve_cached(manifest_hash)?;
+        let profiles = &cached.resolved.view_profiles;
+        let mut cands: Vec<usize> = Vec::new();
+        if cfg.use_view && !profiles.is_empty() {
+            let inner = doc.get("bundle").filter(|_| doc.get("resourceType").is_none()).unwrap_or(doc);
+            cands.push(crate::view::select_profile(inner, profiles).map_or(0, |p| p + 1));
+            for p in 0..=profiles.len() { if !cands.contains(&p) { cands.push(p); } }
+        } else { cands.push(0); }
+        let mut best: Option<(Vec<u8>, CardBreakdown, usize)> = None;
+        for pnum in cands {
+            let r = self.encode_card_once(doc, manifest_hash, cfg, pnum)?;
+            if best.as_ref().is_none_or(|b| r.0.len() < b.0.len()) { best = Some((r.0, r.1, pnum)); }
+        }
+        let (mut card, mut bd, pnum) = best.unwrap();
+        if cfg.use_table {
+            let no_table = AblationConfig { use_table: false, ..*cfg };
+            let r = self.encode_card_once(doc, manifest_hash, &no_table, pnum)?;
+            if r.0.len() < card.len() { card = r.0; bd = r.1; }
+        }
+        Ok((card, bd))
+    }
+
+    fn encode_card_once(
+        &mut self,
+        doc: &Value,
+        manifest_hash: Option<Sha256Hash>,
+        cfg: &AblationConfig,
+        pnum: usize,
     ) -> Result<(Vec<u8>, CardBreakdown)> {
         let cached = self.resolve_cached(manifest_hash)?;
         let empty_tidx = TableIndex::default();
@@ -302,7 +335,7 @@ impl MerkleEngine {
             } else { doc };
 
             let mut working = if cfg.use_view && !cached.resolved.view_profiles.is_empty() {
-                let mut strip = view_strip(inner_doc, &cached.resolved.view_profiles, &cached.resolved.tables);
+                let mut strip = view_strip_as(inner_doc, &cached.resolved.view_profiles, &cached.resolved.tables, pnum);
                 let pi = w.uniform(strip.profile_idx as u32, (cached.resolved.view_profiles.len() + 1) as u32) as usize;
                 st.active_profile_idx = pi;
                 if pi > 0 { st.code_view_strip(&mut w, &mut strip, &cached.resolved.view_profiles[pi - 1])?; }
@@ -933,6 +966,7 @@ impl<'a> State<'a> {
                     }
                 }
                 let lrt = ldef.selector.resource_type.as_deref();
+                if w.bit(!ld.common.is_null(), 56000) { self.code_typed_patch(w, &mut ld.common, lrt)?; }
                 self.code_idx_patches(w, &mut ld.patches, n_rows.max(1), lrt)?;
                 if !w.is_enc() { td.layers.push(ld); }
             }
@@ -2026,6 +2060,7 @@ fn subst_slots_strip(sp: &mut ViewStripResult, pool: &[String]) {
     for td in &mut sp.table_data {
         for v in td.shared.values_mut() { subst_slots_val(v, pool); }
         for lay in &mut td.layers {
+            subst_slots_val(&mut lay.common, pool);
             for (_, v) in &mut lay.patches { subst_slots_val(v, pool); }
             for (_, col) in &mut lay.cols {
                 if let ColData::IntScalar(pairs) = col { for (_, v) in pairs { subst_slots_val(v, pool); } }
