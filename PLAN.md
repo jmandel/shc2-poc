@@ -5,8 +5,8 @@
 | Current position | Details |
 | --- | --- |
 | Branch | `codex/shc2-public-review`, starting at `codex/shc2-next` · `cdd1db7` |
-| Phase | Architecture and public workflows. Baselines verified. |
-| Next action | F1–F3 and H1 — extend independent decoding and test the public journeys from clean environments. |
+| Phase | Review complete. Recommend a proposal merge. Defer the production release. |
+| Next action | Review the [recommendation](docs/review/assessment.md) and choose whether to merge. |
 | Waiting on | Nothing |
 | Last update | 2026-12-12 |
 
@@ -41,7 +41,7 @@ Begin with A1 and a reproducible baseline in C1 and G1. Use the same worked exam
 | --- | --- | --- | --- |
 | A1 | Done | Draw the end-to-end flow and inventory every concept, artifact and handoff. Explain what each party needs to know and what they can ignore. | [Signed journeys](docs/review/journey.md) |
 | A2 | Done | Test simpler boundaries among card types, profiles, Packs, catalogs, codecs, authentication and transport. Show which distinctions survive concrete counterexamples. | [Boundaries](docs/card-ecosystem.md) |
-| A3 | Active | Review each wire mechanism against measured benefit, complexity and failure behavior. Prototype high-payoff alternatives. Record keep, replace or remove decisions with comparisons. | Look for assumptions that break across independent publishers or releases. |
+| A3 | Done | Review each wire mechanism against measured benefit, complexity and failure behavior. Prototype high-payoff alternatives. Record keep, replace or remove decisions with comparisons. | [Mechanism review](docs/review/capacity.md#decisions-for-protocol-review) |
 
 ### B. Ecosystem and publication
 
@@ -57,55 +57,55 @@ Begin with A1 and a reproducible baseline in C1 and G1. Use the same worked exam
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
 | C1 | Done | Pin upstream main and the prior proposal, inputs, toolchains, QR levels, prefixes and authentication budgets. Reproduce baseline results and document any differences. | [Reproduced baselines](docs/review/baseline.md) |
-| C2 | Active | Define clinically meaningful loads and target capacities for BP, IPS, insurance, dental, cycle tracking, ECG, CGM, growth and eye care. Explain why each load matters before optimizing it. | [Earlier load study](measurements/next/loads.md) |
-| C3 | Active | Attribute gaps to information content, representation and codec overhead. Vary order, identifiers, references, codings, extensions, narrative and combinations. Show compact IPS mapping alongside verbatim full documents. | Measure retained facts, readings, days and channels. |
-| C4 | Active | Experiment on high-payoff gaps. Compare identical input, issuer-approved ordering and issuer-selected thinning separately. Measure Pack choice, interactions, regressions and reader costs on held-out sources. | Preserve failing examples and rejected results. Remove losing code. |
-| C5 | Active | Publish reproducible comparisons against main and the prior branch, including exact recovery, fit crossings in both directions, remaining headroom and concise FHIR guidance. | Explain where the evidence is too narrow to generalize. |
+| C2 | Done | Define clinically meaningful loads and target capacities for BP, IPS, insurance, dental, cycle tracking, ECG, CGM, growth and eye care. Explain why each load matters before optimizing it. | [Nine targets](docs/review/capacity.md) |
+| C3 | Done | Attribute gaps to information content, representation and codec overhead. Vary order, identifiers, references, codings, extensions, narrative and combinations. Show compact IPS mapping alongside verbatim full documents. | [Mapping, timing and order](docs/review/capacity.md#patient-summaries-need-an-explicit-mapping) |
+| C4 | Done | Experiment on high-payoff gaps. Compare identical input, issuer-approved ordering and issuer-selected thinning separately. Measure Pack choice, interactions, regressions and reader costs on held-out sources. | [Paired interventions](measurements/review/capacity.csv) and [tradeoffs](docs/review/capacity.md) |
+| C5 | Done | Publish reproducible comparisons against main and the prior branch, including exact recovery, fit crossings in both directions, remaining headroom and concise FHIR guidance. | [Comparison](docs/review/capacity.md#evidence-against-both-baselines) and [baseline reproduction](docs/review/baseline.md) |
 
 ### D. Public documentation
 
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
-| D1 | Review | Rewrite the repository entry point, overview and conceptual explainer. A newcomer can explain the purpose, offline assumptions and boundaries in ten minutes. | Use one vocabulary across docs, UI and code. |
+| D1 | Done | Rewrite the repository entry point, overview and conceptual explainer. A newcomer can explain the purpose, offline assumptions and boundaries in ten minutes. | [Start here](README.md) and [cold read](docs/review/trials.md) |
 | D2 | Done | Follow one understandable Bundle through preparation, encoding, signing, QR transport, reading and verification. Publish reproducible intermediate artifacts. | [Signed walkthrough](docs/review/journey.md) |
-| D3 | Review | Write issuer, reader and card author guides. Run every command in clean environments. Include failures and recovery, with a route to B4. | Record prerequisites and time to first success. |
-| D4 | Planned | Explain compression visually with concrete byte costs. Link to live examples, research methods, rejected alternatives, limitations, design rationale and open questions. | Check links and claims against the measured release. |
+| D3 | Done | Write issuer, reader and card author guides. Run every command in clean environments. Include failures and recovery, with a route to B4. | [CLI](docs/review/quickstart.md), [author](tools/cards/example/README.md) and [trials](docs/review/trials.md) |
+| D4 | Done | Explain compression visually with concrete byte costs. Link to live examples, research methods, rejected alternatives, limitations, design rationale and open questions. | [Byte diagram](docs/review/capacity.md#where-do-the-bytes-go) and [interactive walkthrough](docs/review/explore.md) |
 
 ### E. Interactive lab
 
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
 | E1 | Done | Explore examples through clinical summaries, source FHIR, actual QR images and capacity. Make the first useful action obvious to a new visitor. | [Gallery and editor](tools/site-qa/explore.ts) |
-| E2 | Active | Compose and issue. Edit FHIR, select a use case, inspect conformance, preview preparation changes, reassess fit and sign. | Verify no implicit edits on overflow. |
+| E2 | Done | Compose and issue. Edit FHIR, select a use case, inspect conformance, preview preparation changes, reassess fit and sign. | [Issuer browser test](tools/site-qa/check-issuer.ts) |
 | E3 | Done | Explain structure, shared knowledge, repetition, terminology, numeric series and residuals. Compare adding a coding and using Base. Distinguish estimated field costs from measured changes after re-encoding. | [Browser exercise](docs/review/explore.md) |
 | E4 | Done | Explore capacity with meaningful controls for clinical loads, QR budgets and signing choices. Reproduce a measured fit boundary and show what remains in the card. | [Browser exercise](docs/review/explore.md) |
-| E5 | Active | Scan and verify online and offline. Demonstrate missing Packs, unsupported content and authentication failures. Show what the reader can establish in each case. | Check against an independently generated card. |
+| E5 | Done | Scan and verify online and offline. Demonstrate missing Packs, unsupported content and authentication failures. Show what the reader can establish in each case. | [Independent signed scan and network consent](tools/site-qa/evidence.ts), [missing support](tools/site-qa/check-issuer.ts) and [failures](web/test/viewer/card.test.ts) |
 | E6 | Done | Guide a developer from constrained shape to measured card definition. Reproduce the independent author exercise through the lab. | [Workshop QA](tools/site-qa/author.ts) |
-| E7 | Active | Review navigation, visual consistency, keyboard and screen-reader access, narrow screens, performance and errors across all six journeys. Save evidence of browser and device coverage. | Clearly identify simulated tests. |
+| E7 | Done | Review navigation, visual consistency, keyboard and screen-reader access, narrow screens, performance and errors across all six journeys. Save evidence of browser and device coverage. | [Browser measurements](docs/review/compose.md) and [accessibility tree checks](tools/site-qa/access.ts) |
 
 ### F. Specification and interoperability
 
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
-| F1 | Planned | Separate normative rules, recommended practices and experiments. Specify encoding, decoding, arithmetic, update order, limits and errors. Trace requirements to tests. | [Current specification](spec/overview.md) |
-| F2 | Active | Publish annotated wire examples, machine-readable vectors, intermediate states and malformed cases. Check that examples match released bytes. | [Existing vectors](spec/vectors/) |
-| F3 | Active | Build an independent implementation from the written specification. Exercise complete published cards and malformed inputs without the reference engine. Track coverage, resolve ambiguities and record any gaps explicitly. | Prior Python checks cover only a subset. |
+| F1 | Done | Separate normative rules, recommended practices and experiments. Specify encoding, decoding, arithmetic, update order, limits and errors. Trace requirements to tests. | [Conformance map](spec/conformance.md) |
+| F2 | Done | Publish annotated wire examples, machine-readable vectors, intermediate states and malformed cases. Check that examples match released bytes. | [Annotated vectors](spec/vectors/README.md) |
+| F3 | Done | Build an independent implementation from the written specification. Exercise complete published cards and malformed inputs without the reference engine. Track coverage, resolve ambiguities and record any gaps explicitly. | [Independent Python reader](spec/fhir-codec/test_reader.py) and [limits](spec/vectors/README.md). Specialty decoding remains a launch gap. |
 
 ### G. Repository and contributor experience
 
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
 | G1 | Done | Inventory public libraries, reference code, author tools, research, generated assets and web apps. Establish comparable counts for source, generated material, dependencies and concepts against both baselines. | [Reproduced baselines](docs/review/baseline.md) |
-| G2 | Planned | Remove obsolete code, duplication, abandoned experiments and needless infrastructure. Rebuild components where cleaner. Preserve reproducible research separately from the public entry paths. | Record deletions and rerun capability checks. |
-| G3 | Planned | Simplify naming, layout, commands and contributor onboarding. Rebuild generated artifacts from documented inputs, verify pins and repeat the inventory. | Check a fresh checkout. |
+| G2 | Done | Remove obsolete code, duplication, abandoned experiments and needless infrastructure. Rebuild components where cleaner. Preserve reproducible research separately from the public entry paths. | [Removed paths and retests](docs/review/assessment.md#simplification-and-its-cost) |
+| G3 | Done | Simplify naming, layout, commands and contributor onboarding. Rebuild generated artifacts from documented inputs, verify pins and repeat the inventory. | [Build](CONTRIBUTING.md), [counts](docs/review/baseline.md) and [verification](docs/review/assessment.md#verification-record) |
 
 ### H. Review and merge recommendation
 
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
-| H1 | Active | Run the outsider exercises below from clean environments. Record observed time, assistance, failures, fixes and retests. | Distinguish self-tests from independent feedback. |
-| H2 | Planned | Audit the candidate commit. Verify builds, tests, examples, docs, site, offline flows, interoperability, measurements and outstanding release issues. | Attach commands, versions, results and known gaps. |
-| H3 | Planned | Deliver the clean committed branch and final assessment below. Review every tracker row against current evidence. | Give separate recommendations for merging and public use. |
+| H1 | Done | Run the outsider exercises below from clean environments. Record observed time, assistance, failures, fixes and retests. | [Simulated exercises](docs/review/trials.md). No human study. |
+| H2 | Done | Audit the candidate commit. Verify builds, tests, examples, docs, site, offline flows, interoperability, measurements and outstanding release issues. | [Verification](docs/review/assessment.md#verification-record) |
+| H3 | Done | Deliver the clean committed branch and final assessment below. Review every tracker row against current evidence. | [Review and recommendation](docs/review/assessment.md) |
 
 ## Outsider exercises
 
@@ -147,9 +147,14 @@ Append dated entries with item IDs, findings, changed artifacts, checks and the 
 
 - **2026-12-12 · E5, F2, F3** — Verified an externally generated ES384 card in Chromium. Exercised a hash-listed Health Link with preloaded, declined and approved evidence. The independent decoder exposed acceptance of surplus arithmetic bytes. Testing a strict finish check.
 
+- **2026-12-12 · C2–C5, A3, D4** — Kept the current representation after testing clock models and two UUID dictionaries. Seven target loads meet the selected sizes. Larger summaries need a separately reviewed clinical mapping.
+- **2026-12-12 · D1–D3, E2, E5, E7, H1** — Recorded the seven simulated trials. Added independent publication to the shared CLI, split dose failures, fixed skip-link navigation and repeated issuer, reader and workshop commands. Human and physical trials remain open.
+- **2026-12-12 · F1–F3, G2–G3** — Replaced stale vectors and old route scripts. Both implementations check exact range termination. Rebuilt the signature modules without old paths and checked pins for installed and ordinary reader use. The candidate release begins `61208534`.
+- **2026-12-12 · H2–H3** — The clean implementation snapshot passed 900 Bun tests. Rechecked the static guides, browser scenarios, verified objects, shape reports and signed scans. See the [technical assessment](docs/review/assessment.md).
+
 ## Completion review
 
-The branch should let unfamiliar readers understand, explore, implement and critically evaluate SHC2. A passing test suite covers only part of that standard. Link the final assessment here and answer all seven questions with evidence.
+The [technical assessment](docs/review/assessment.md) answers these questions for the tested branch. Acceptance here means the technical review is ready. Deployment remains a separate decision.
 
 1. What changed relative to upstream main and to `cdd1db7`?
 2. Which decisions have strong supporting evidence?
