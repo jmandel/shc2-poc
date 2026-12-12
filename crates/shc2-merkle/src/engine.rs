@@ -587,6 +587,23 @@ fn finalize(view: Pass1View, st: &State<'_>, cached: &CachedManifest) -> Result<
     if let Some(oe) = &st.order_elision {
         apply_order_elision(&mut working, oe, &cached.resolved, st.active_profile_idx);
     }
+    if st.deferred_bases.iter().any(Option::is_some) {
+        // Deferred identities (SPEC §4.5 kind 4): `{base}{resourceType}/{id}` of the decoded
+        // resource in that entry; then every slot naming one (fullUrls, folded references).
+        let es = working.get("entry").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+        let deferred: Vec<String> = st.deferred_bases.iter().enumerate().map(|(i, b)| {
+            let Some(b) = b else { return String::new(); };
+            let base = subst_slots_str(b, &pools).unwrap_or_else(|| b.clone());
+            let res = es.get(i).and_then(|e| e.get("resource"));
+            let field = |k: &str| res.and_then(|r| r.get(k)).and_then(Value::as_str).unwrap_or("").to_owned();
+            format!("{base}{}/{}", field("resourceType"), field("id"))
+        }).collect();
+        let dpools = Pools::new(&[], &[], CARD_ITEM_BUDGET).with_deferred(&deferred);
+        subst_val(&mut working, &dpools);
+        for m in entry_extras.iter_mut().flatten() { subst_map(m, &dpools); }
+        if let Some(sp) = strip.as_mut() { subst_strip(sp, &dpools); }
+        if dpools.overflow.get() { return Err(Error::Format("corrupt card: filled slots exceed the card item budget".into())); }
+    }
     let mut inner = if let Some(mut s) = strip.take() {
         s.stripped_doc = working;
         view_reconstruct(&s, &cached.resolved.view_profiles, &cached.resolved.tables)
@@ -685,6 +702,11 @@ pub(crate) struct State<'a> {
     /// Per entry: the `Type/id` tail of an absolute `http(s)` fullUrl (a tail slot when the
     /// fullUrl view holds a text slot).
     pub(crate) bundle_tails: Vec<Option<String>>,
+    /// Per entry: the base of a fullUrl coded as `{base}{resourceType}/{id}` (SPEC §4.5 kind 4),
+    /// as a Pass-1 string; the view holds the entry's deferred identity slot instead of the URL.
+    pub(crate) deferred_bases: Vec<Option<String>>,
+    /// Encoder only: the input fullUrl each deferred identity slot stands for.
+    pub(crate) deferred_actual: Vec<String>,
     pub(crate) last_ref: Option<usize>,
     pub(crate) ref_form_m: BitModel,
     pub(crate) perm_id_m: BitModel,
@@ -765,6 +787,7 @@ impl<'a> State<'a> {
             cc_text_mode_m: AdaptiveModel::from_weights(&[200, 220, 16, 12, 8, 4], 8),
             pass1_warmup: Vec::with_capacity(512),
             raw_items: Vec::new(), raw_pos: 0, bundle_refs: Vec::new(), bundle_tails: Vec::new(),
+            deferred_bases: Vec::new(), deferred_actual: Vec::new(),
             ref_form_m: BitModel::from_p0(32768, 32), perm_id_m: BitModel::from_p0(40000, 32), date_sorted_m: BitModel::from_p0(62000, 32), uuid_v4_m: BitModel::from_p0(16000, 32),
             last_ref: None, cal: CalSharedState::new(), mcol_hist: Vec::new(),
             sampled_hist: Vec::new(), row_keys: None, cur_key: None,
@@ -821,7 +844,7 @@ impl<'a> State<'a> {
     /// coded so far).
     pub(crate) fn resolve_str<'s>(&self, v: &'s str) -> std::borrow::Cow<'s, str> {
         if !v.as_bytes().contains(&0x1F) { return std::borrow::Cow::Borrowed(v); }
-        let pools = Pools::new(&self.text_pool, &self.raw_items, usize::MAX);
+        let pools = Pools::new(&self.text_pool, &self.raw_items, usize::MAX).with_deferred(&self.deferred_actual);
         std::borrow::Cow::Owned(subst_slots_str(v, &pools).unwrap_or_else(|| v.to_owned()))
     }
 
@@ -834,7 +857,7 @@ impl<'a> State<'a> {
     /// Encoder only: the final value of a Pass-1 view value.
     pub(crate) fn resolve_val(&self, v: &Value) -> Value {
         let mut out = v.clone();
-        subst_val(&mut out, &Pools::new(&self.text_pool, &self.raw_items, usize::MAX));
+        subst_val(&mut out, &Pools::new(&self.text_pool, &self.raw_items, usize::MAX).with_deferred(&self.deferred_actual));
         out
     }
 
@@ -1680,22 +1703,32 @@ impl<'a> State<'a> {
             else if urls_in.iter().enumerate().all(|(i, u)| u.as_deref().and_then(res_idx) == Some(i as i64)) { 1 }
             else { 2 };
         let mut out: Vec<Option<String>> = vec![None; n];
+        // Deferred identities belong to the card's own Bundle (the first coded), not to a Bundle
+        // nested in a resource.
+        let top = self.deferred_bases.is_empty();
+        if top { self.deferred_bases = vec![None; n]; self.deferred_actual = vec![String::new(); n]; }
         match w.uniform(mode_in, 3) {
             0 => {}
             1 => for (i, slot) in out.iter_mut().enumerate() { *slot = Some(format!("resource:{i}")); },
             _ => {
-                let mut kind_m = [AdaptiveModel::from_weights(&[8, 8, 2, 8], 16), AdaptiveModel::from_weights(&[8, 8, 2, 8], 16)];
+                let mut kind_m = [AdaptiveModel::from_weights(&[8, 8, 2, 8, 8], 16), AdaptiveModel::from_weights(&[8, 8, 2, 8, 8], 16)];
                 let mut prev = 0usize;
                 // The last `resource:{k}` number, so `k` is coded as a gap from it.
                 let mut last_k = -1i64;
                 for (i, slot) in out.iter_mut().enumerate() {
                     let u_in = urls_in.get(i).cloned().flatten();
+                    // Kind 4: `{base}{resourceType}/{id}` of this entry's own resource.
+                    let base_in = u_in.as_deref().filter(|_| top).and_then(|u| {
+                        let r = entries.get(i)?.get("resource")?;
+                        let tail = format!("{}/{}", r.get("resourceType")?.as_str()?, r.get("id")?.as_str()?);
+                        u.strip_suffix(tail.as_str()).map(ToOwned::to_owned)
+                    });
                     let k_in = match u_in.as_deref() {
                         None => 0,
-                        Some(u) => match res_idx(u) { Some(k) if k == i as i64 => 1, Some(_) => 2, None => 3 },
+                        Some(u) => match res_idx(u) { Some(k) if k == i as i64 => 1, Some(_) => 2, None => if base_in.is_some() { 4 } else { 3 } },
                     };
                     let kind = w.sym(&mut kind_m[prev], k_in);
-                    prev = usize::from(kind == 3);
+                    prev = usize::from(kind >= 3);
                     *slot = match kind {
                         0 => None,
                         1 => { last_k = i as i64; Some(format!("resource:{i}")) }
@@ -1704,10 +1737,19 @@ impl<'a> State<'a> {
                             last_k = last_k.saturating_add(1).saturating_add(d).max(0);
                             Some(format!("resource:{last_k}"))
                         }
-                        _ => {
+                        3 => {
                             let mut s = u_in.unwrap_or_default();
                             self.code_uri(w, &mut s);
                             Some(s)
+                        }
+                        _ => {
+                            let mut b = base_in.unwrap_or_default();
+                            self.code_uri(w, &mut b);
+                            if top {
+                                self.deferred_bases[i] = Some(b);
+                                if let Some(u) = u_in { self.deferred_actual[i] = u; }
+                            }
+                            Some(deferred_slot(i))
                         }
                     };
                 }
@@ -2701,6 +2743,9 @@ fn extract_http_tail(u: &str) -> Option<String> {
 
 /// The `i`-th literal of the text pool.
 pub(crate) fn text_slot(i: usize) -> String { format!("\x1F\x02{i}\x1F\x03") }
+/// The identity of entry `i` whose fullUrl is `{base}{resourceType}/{id}` (SPEC §4.5 kind 4),
+/// known once the resource is decoded.
+pub(crate) fn deferred_slot(i: usize) -> String { format!("\x1F\x09{i}\x1F\x03") }
 /// A whole value: the `i`-th item of the raw pool.
 pub(crate) fn raw_slot(i: usize) -> String { format!("\x1F\x07{i}\x1F\x03") }
 /// An object member whose name stands for the members of the `i`-th raw item (an object).
@@ -2725,6 +2770,8 @@ fn cc_text_from_display(disp: &str, mode: usize) -> String {
 pub(crate) struct Pools<'p> {
     pub(crate) texts: &'p [String],
     pub(crate) raws: &'p [Value],
+    /// Deferred entry identities (SPEC §4.5 kind 4), once known; empty leaves their slots as is.
+    pub(crate) deferred: &'p [String],
     /// Output a substitution may still add (bytes / value weight); a slot that would exceed it
     /// is left unfilled and `overflow` is set (a corrupt card).
     left: std::cell::Cell<usize>,
@@ -2733,8 +2780,9 @@ pub(crate) struct Pools<'p> {
 
 impl<'p> Pools<'p> {
     pub(crate) fn new(texts: &'p [String], raws: &'p [Value], budget: usize) -> Self {
-        Self { texts, raws, left: std::cell::Cell::new(budget), overflow: std::cell::Cell::new(false) }
+        Self { texts, raws, deferred: &[], left: std::cell::Cell::new(budget), overflow: std::cell::Cell::new(false) }
     }
+    pub(crate) fn with_deferred(mut self, deferred: &'p [String]) -> Self { self.deferred = deferred; self }
     fn take(&self, n: usize) -> bool {
         if n <= self.left.get() { self.left.set(self.left.get() - n); true } else { self.overflow.set(true); self.left.set(0); false }
     }
@@ -2758,10 +2806,25 @@ fn subst_slots_str(s: &str, pools: &Pools<'_>) -> Option<String> {
             if let Some(end) = end_opt {
                 let inner_raw = &s[i + 2..end];
                 let inner = subst_slots_str(inner_raw, pools).unwrap_or_else(|| inner_raw.to_owned());
-                if let Some(tail) = extract_http_tail(&inner) { out.push_str(&tail); }
+                if inner.contains("\x1F\x09") {
+                    // A deferred identity not yet known: the tail is taken once it is.
+                    out.push_str("\x1F\x05"); out.push_str(&inner); out.push_str("\x1F\x06");
+                } else if let Some(tail) = extract_http_tail(&inner) { out.push_str(&tail); }
                 else { out.push_str(&inner); }
                 i = end + 2;
                 continue;
+            }
+        }
+        if bytes[i] == 0x1F && i + 2 < bytes.len() && bytes[i + 1] == 0x09 && !pools.deferred.is_empty() {
+            if let Some(rel_end) = bytes[i + 2..].iter().position(|&b| b == 0x1F) {
+                let end = i + 2 + rel_end;
+                if bytes.get(end + 1) == Some(&0x03) {
+                    if let Some(rep) = std::str::from_utf8(&bytes[i + 2..end]).ok().and_then(|d| d.parse::<usize>().ok()).and_then(|k| pools.deferred.get(k)) {
+                        if pools.take(rep.len()) { out.push_str(rep); }
+                        i = end + 2;
+                        continue;
+                    }
+                }
             }
         }
         if bytes[i] == 0x1F && i + 2 < bytes.len() && (bytes[i + 1] == 0x02 || bytes[i + 1] == 0x04) {
@@ -3342,6 +3405,25 @@ mod tests {
         let card_http = eng.encode_card(&http_ref_doc, Some(mh), &AblationConfig::a4_full()).unwrap();
         let rt_http = eng.decode_card(&card_http).unwrap();
         assert!(canon_eq(&http_ref_doc, &rt_http), "HTTP fullUrl + relative ref roundtrip mismatch");
+
+        // Deferred identities (SPEC §4.5 kind 4): absolute and relative fullUrls predicted from
+        // the entry's own type and id, an absolute reference to one, a fullUrl whose id does not
+        // match, and a Bundle nested in a resource with fullUrls of its own.
+        let deferred_doc = serde_json::json!({
+            "resourceType": "Bundle", "type": "collection",
+            "entry": [
+                {"fullUrl": "https://ehr.example.org/fhir/Patient/pat-42", "resource": {"resourceType": "Patient", "id": "pat-42"}},
+                {"fullUrl": "Observation/obs-1", "resource": {"resourceType": "Observation", "id": "obs-1", "status": "final",
+                    "subject": {"reference": "https://ehr.example.org/fhir/Patient/pat-42"}, "hasMember": [{"reference": "Observation/obs-1"}]}},
+                {"fullUrl": "https://ehr.example.org/fhir/Observation/other", "resource": {"resourceType": "Observation", "id": "obs-2", "status": "final"}},
+                {"fullUrl": "https://ehr.example.org/fhir/Bundle/b1", "resource": {"resourceType": "Bundle", "id": "b1", "type": "collection",
+                    "entry": [{"fullUrl": "https://other.example/Patient/q", "resource": {"resourceType": "Patient", "id": "q"}}]}}
+            ]
+        });
+        for cfg in [AblationConfig::a4_full(), AblationConfig::a1_vocab(HashMode::Full32)] {
+            let card = eng.encode_card(&deferred_doc, Some(mh), &cfg).unwrap();
+            assert!(canon_eq(&deferred_doc, &eng.decode_card(&card).unwrap()), "deferred identity round trip ({cfg:?})");
+        }
 
         let tricky = serde_json::json!({
             "resourceType": "Bundle", "type": "collection",
