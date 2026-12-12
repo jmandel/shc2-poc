@@ -126,7 +126,7 @@ def _decode_cbor_item(buf: bytes, pos: int) -> tuple[Any, int]:
         value, pos = _decode_cbor_item(buf, pos)
         if tag != 280 or not isinstance(value, str):
             raise ValueError("unknown CBOR tag")
-        return value, pos
+        return ("number", value), pos
     if major == 7:
         if ai == 20:
             return False, pos
@@ -499,10 +499,10 @@ def check_card(card, store, base):
     assert manifest["text_model"]
     # These miniature inputs are envelopes without a link, extra envelope
     # members or extra entry members. Only the specialty view strips fullUrls.
-    doc = json.loads(card["input_json"], parse_float=str)
+    doc = json.loads(card["input_json"], parse_float=lambda token: ("number", token))
     resources = [e["resource"] for e in doc["bundle"].get("entry", [])]
     if len(resources) > 1:
-        assert resources[1]["valueQuantity"]["value"] == "36.800"
+        assert resources[1]["valueQuantity"]["value"] == ("number", "36.800")
     assert [dec.dec_bit(p) for p in (16000, 56000, 63000, 60000)] == [1, 0, 0, 0]
     hits = misses = 0
     for view in manifest.get("view", []):
@@ -532,7 +532,7 @@ def check_card(card, store, base):
         assert patient_bundle(dec, store[manifest["schema"]][1], store[manifest["text_model"]][1]) == doc
         return
     if misses:
-        assert resources[1]["extension"][0]["valueDecimal"] == "0.0100"
+        assert resources[1]["extension"][0]["valueDecimal"] == ("number", "0.0100")
         assert resources[1]["code"]["coding"][0]["code"] == "TEMP"
 
 

@@ -71,7 +71,7 @@ def main():
     assert read_columns(RangeDecoder(wire), 8, 16) == [
         (2*i, {"new": [{"code": "local-"+chr(97+i),
                         "common": {"reference": "resource:18446744073709551615"},
-                        "measure": f"0.{i}00"}]})
+                        "measure": ("number", f"0.{i}00")}]})
         for i in range(8)
     ]
     print("Nested residuals, sparse indices and exact decimals verified.")
