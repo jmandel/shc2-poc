@@ -1691,8 +1691,8 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                     (<strong>+1 QR version</strong>)
                   </td>
                   <td data-label="Trust &amp; revocation">
-                    Post-quantum (<code>ML-DSA-65</code>) authenticity via signed 4-hex prefix
-                    bucket + immediate revocation by omission.
+                    Post-quantum (<code>ML-DSA-65</code>) authenticity via a signed list.
+                    Revocations take effect when readers refresh the list.
                   </td>
                 </tr>
                 <tr>

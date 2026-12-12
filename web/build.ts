@@ -75,6 +75,7 @@ writeFileSync(join(OUT, "CNAME"), "lab.smarthealth.cards\n");
 const INTERACTIVE_APPS: readonly { entry: string; outSubdir: string }[] = [
   { entry: "web/pages/view/checks.ts", outSubdir: "clinical" },
   { entry: "web/pages/author/index.html", outSubdir: "author" },
+  { entry: "web/pages/privacy/main.ts", outSubdir: "learn/trust" },
   { entry: "web/pages/gallery/main.ts", outSubdir: "gallery" },
   { entry: "web/pages/explore/main.tsx", outSubdir: "explore" },
   { entry: "web/pages/compose/index.html", outSubdir: "compose" },

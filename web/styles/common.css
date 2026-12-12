@@ -2173,3 +2173,10 @@ main.app-main { min-height: 100vh; }
 
 /* The developer example's status: "Running…" then one short result, both inside the same two lines. */
 #status.note { min-height: 2lh; }
+
+/* Signed list comparison on /learn/trust/ */
+.privacy-fields { display: flex; flex-wrap: wrap; gap: 1rem; }
+.privacy-fields label { flex: 1 1 13rem; font-weight: 600; }
+.privacy-fields input { display: block; width: 100%; margin-top: .35rem; padding: .6rem; border: 1px solid var(--border-strong); border-radius: var(--radius-md); font: inherit; }
+#list-privacy [role=status] { font-weight: 650; color: var(--fg-1); }
+#list-privacy table[hidden] { display: none; }

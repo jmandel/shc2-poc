@@ -119,6 +119,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     assertCleanStaticPage(out.trust, "LearnPages (/learn/trust/)", [
       "auth-patterns",
       "live-demos",
+      "list-privacy",
       "trust-states",
       "check-order",
     ]);
@@ -254,7 +255,8 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
 
     // 3. SpecIndexPage lists baselines first, then domain Packs in alphabetical order
     const normativeSpecs = docs.filter((d) => d.group === "spec" && d.standing === "Normative");
-    expect(normativeSpecs).toHaveLength(9);
+    expect(normativeSpecs).toHaveLength(11);
+    expect(normativeSpecs.map(d => d.src)).toEqual(expect.arrayContaining(["spec/evidence.md", "spec/compact-ips.md"]));
     const rawNames = ["raw", "fhir-generic", "cycle-log", "ecg-strip", "ips-full"];
     const specHtml = renderSpecIndexHtml({
       normativeSpecs,

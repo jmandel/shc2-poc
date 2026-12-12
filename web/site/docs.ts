@@ -129,6 +129,22 @@ export function docList(): Doc[] {
       line: "Hash-listed cards, inline ML-DSA-65 and classical transitional ES384 signed cards, key references, mixed AKP/EC JWKS, hash lists, revocation, and VERIFY-ABI.",
     },
     {
+      src: "spec/evidence.md",
+      out: "spec/evidence/",
+      label: "Offline verification lists",
+      group: "spec",
+      standing: "Normative",
+      line: "Publish signed binary snapshots, apply incremental updates and verify hash-listed cards offline.",
+    },
+    {
+      src: "spec/compact-ips.md",
+      out: "spec/compact-ips/",
+      label: "Compact patient summaries",
+      group: "spec",
+      standing: "Normative",
+      line: "Prepare compact IPS content before encoding and review changes to narratives and references.",
+    },
+    {
       src: "spec/linked-records.md",
       out: "spec/linked-records/",
       label: "Linked records & application/shc2",

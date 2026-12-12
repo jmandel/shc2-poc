@@ -3,7 +3,7 @@
  *   /build/               Hub introducing the 4 role guides
  *   /build/read/          Reader guide (parse, check-then-show order, Worker sandbox, linked records, trust UI)
  *   /build/make/          App developer guide (+ runnable /build/make/example/)
- *   /build/issue/         Issuer guide (AKP JWKS, 4-hex hash lists, signed cards, application/shc2, revocation)
+ *   /build/issue/         Issuer guide (AKP JWKS, signed lists, signed cards, application/shc2, revocation)
  *   /build/codec/         Codec author roadmap linking the 3 authoring playbooks and closed-profile suites
  */
 import { readFileSync } from "node:fs";
@@ -359,7 +359,7 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
                   <b>
                     Hash-listed (<code>0x80 0x00 0x01</code>):
                   </b>{" "}
-                  compute the salted hash locally. Check installed evidence first. Before any issuer contact,
+                  compute the salted hash locally. Check installed evidence first. <a href="../../learn/trust/#list-privacy">Compare list sizes and disclosure</a>. Before any issuer contact,
                   explain the disclosure and apply reader policy. Verify the <code>ML-DSA-65</code> signature, required claims, expiry, revocation, and
                   membership (
                   <a href="../../spec/auth/">
@@ -929,7 +929,7 @@ document.body.dataset.ready = "1";
   const issue = renderStaticPageHtml({
     title: "Issue signed cards: SMART Health Cards Lab",
     description:
-      "Issuer guide: mixed AKP (ML-DSA-65) and EC P-384 (ES384) JWKS, 4-hex ML-DSA-65 hash lists, inline signed QR cards and files/URLs, self-hosted application/shc2 linked records, and revocation.",
+      "Issuer guide: mixed AKP (ML-DSA-65) and EC P-384 (ES384) JWKS, ML-DSA-65 hash lists, inline signed QR cards and files/URLs, self-hosted application/shc2 linked records, and revocation.",
     current: "build",
     root: "../../",
     mainClass: "docpage",
@@ -1011,7 +1011,7 @@ document.body.dataset.ready = "1";
                     Hash-listed card (<code>0x80 0x00 0x01</code>, <code>ML-DSA-65</code> PQ)
                   </th>
                   <td data-label="Overhead">~41 bytes</td>
-                  <td data-label="Offline?">No (bucket lookup)</td>
+                  <td data-label="Offline?">Yes, with fresh evidence</td>
                   <td data-label="Revocable?">Yes</td>
                   <td data-label="Best for">
                     Post-quantum QR-sized authenticated cards with signed revocation updates and no linked-record server.
@@ -1060,10 +1060,10 @@ document.body.dataset.ready = "1";
                     Hash-listed link-only card (<code>ML-DSA-65</code> PQ)
                   </th>
                   <td data-label="Overhead">~41 bytes + link</td>
-                  <td data-label="Offline?">No</td>
+                  <td data-label="Offline?">Verify offline with fresh evidence, connect to open</td>
                   <td data-label="Revocable?">Yes (hash list &amp; link)</td>
                   <td data-label="Best for">
-                    Zero-PHI QR codes whose link URL and key are authenticated before any HTTP fetch.
+                    Authenticate the link and its key before contacting the record host.
                   </td>
                 </tr>
               </tbody>
@@ -1082,8 +1082,12 @@ document.body.dataset.ready = "1";
           <div className="prose">
             <p>
               For each hash-listed card, pick a fresh random 16-byte <code>salt</code>, compute{" "}
-              <code>{'SHA-256("shc2-hash-v1\\0" || salt || card_body)'}</code>, and add the lowercase hex digest to the
-              signed list under <code>/.well-known/shc2-hashes/</code> (with{" "}
+              <code>{'SHA-256("shc2-hash-v1\\0" || salt || card_body)'}</code>, and publish it in a
+              <a href="../../spec/evidence/"> signed binary snapshot</a>. Readers can download a snapshot
+              before use and receive updates on a schedule. A mirror can distribute the same signed evidence.
+            </p>
+            <p>
+              For JSON delivery, add the lowercase hex digest to the signed list under <code>/.well-known/shc2-hashes/</code> (with{" "}
               <code>typ: &quot;shc2-hash-bucket+jwt&quot;</code> and required claims <code>iss</code>,{" "}
               <code>prefix</code>, <code>iat</code>, <code>hashes</code>). Agree on <code>all.json</code> or a two- or four-digit prefix with readers in advance. Requests for small lists may identify individual cards (
               <a href="../../learn/security/">Security &amp; privacy model</a>).

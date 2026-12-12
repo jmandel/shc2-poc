@@ -5,6 +5,7 @@
  *   /learn/trust/      Trust & verification walkthrough + 11-state reader trust table + live demo cards
  *   /learn/codecs/     Baseline (fhir-generic) vs canonical domain codecs, closed FHIR profiles, shared strpool
  */
+import { ListPrivacy } from "../privacy/ListPrivacy.tsx";
 import { Fragment } from "react";
 import { packAuthHashCheck, packInnerBody, parse, parseEnvelope } from "../../../src/card.ts";
 import { sha256 } from "../../../src/host.ts";
@@ -969,6 +970,9 @@ export async function learnPages(opts: {
                   <a href="#nist-pq-guidance">NIST post-quantum guidance</a>
                 </li>
                 <li>
+                  <a href="#list-privacy">List privacy calculator</a>
+                </li>
+                <li>
                   <a href="#live-demos">Interactive tamper testbench</a>
                 </li>
                 <li>
@@ -1058,7 +1062,7 @@ export async function learnPages(opts: {
                           <div className="overhead-meter">
                             <div className="overhead-top">
                               <span>+41 B</span>
-                              <span className="overhead-ceil-lbl">Instant revocation</span>
+                              <span className="overhead-ceil-lbl">Revocation at refresh</span>
                             </div>
                             <div className="overhead-track" aria-hidden="true">
                               <span className="overhead-fill" style={{ width: `${overheadPct(41)}%` }} />
@@ -1188,6 +1192,7 @@ export async function learnPages(opts: {
               </aside>
             </section>
 
+        <ListPrivacy />
         <section id="live-demos">
           <h2>Try live trust states in the Viewer</h2>
           <p className="prose">
