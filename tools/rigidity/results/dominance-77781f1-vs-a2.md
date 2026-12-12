@@ -1,0 +1,77 @@
+# Dominance: a2 vs 77781f1 (cards at QR Version ≤ 35 in 77781f1)
+
+**FAIL**: 71 of 10409 cards need a bigger QR code (or fail) in a2.
+
+| Pack | Sample | Perturbation | Mode | Bytes | QR version | Why |
+|---|---|---|---|---|---|---|
+| a0-baseline | ips-with-urls | coding-duplicate | verbatim | 539 → 542 | 16 → 17 | bigger |
+| a0-baseline | ips-with-urls | coding-local-first | verbatim | 597 → 601 | 17 → 18 | bigger |
+| a0-baseline | ips-with-urls | meta-profile-us-core | compact | 472 → 482 | 15 → 16 | bigger |
+| a0-baseline | immunization-4doses | meta-source | verbatim | 414 → 417 | 14 → 15 | bigger |
+| a0-baseline | ips-with-urls | modifier-extension | verbatim | 539 → 542 | 16 → 17 | bigger |
+| a0-baseline | ips-with-urls | narrative-additional | compact | 540 → 549 | 16 → 17 | bigger |
+| a0-baseline | r5-medication-summary | refs-display | verbatim | 380 → 382 | 13 → 14 | bigger |
+| cycle-log | perimenopause | (none) | verbatim | 1025 → 1042 | 23 → 24 | bigger |
+| cycle-log | smart-cup-hmb | (none) | verbatim | 536 → 553 | 16 → 17 | bigger |
+| cycle-log | vitals-follow-up | (none) | verbatim | 870 → 893 | 21 → 22 | bigger |
+| cycle-log | perimenopause | bundle-meta-lastUpdated | verbatim | 1037 → 1050 | 23 → 24 | bigger |
+| cycle-log | offline-displays | bundle-meta-lastUpdated | verbatim | 805 → 815 | 20 → 21 | bigger |
+| cycle-log | own-vocabulary | bundle-signature | verbatim | 1884 → 1903 | 32 → 33 | bigger |
+| cycle-log | perimenopause | bundle-type-swap | verbatim | 1027 → 1043 | 23 → 24 | bigger |
+| cycle-log | smart-cup-hmb | bundle-type-swap | verbatim | 538 → 554 | 16 → 17 | bigger |
+| cycle-log | vitals-follow-up | bundle-type-swap | verbatim | 873 → 896 | 21 → 22 | bigger |
+| cycle-log | pcos | coding-version | verbatim | 529 → 543 | 16 → 17 | bigger |
+| cycle-log | own-vocabulary | coding-version | verbatim | 1880 → 1904 | 32 → 33 | bigger |
+| cycle-log | own-vocabulary | date-to-datetime | verbatim | 1878 → 1894 | 32 → 33 | bigger |
+| cycle-log | bp-twice-daily | datetime-to-date | verbatim | 1203 → 1220 | 25 → 26 | bigger |
+| cycle-log | own-vocabulary | decimal-extra-digit | verbatim | 2109 → 2132 | 34 → 35 | bigger |
+| cycle-log | smart-cup-hmb | decimal-extra-digit | verbatim | 590 → 606 | 17 → 18 | bigger |
+| cycle-log | vitals-follow-up | decimal-extra-digit | verbatim | 1205 → 1228 | 25 → 26 | bigger |
+| cycle-log | own-vocabulary | display-lowercase | verbatim | 1890 → 1891 | 32 → 33 | bigger |
+| cycle-log | perimenopause | extra-name-first | verbatim | 1031 → 1046 | 23 → 24 | bigger |
+| cycle-log | perimenopause | extra-name-first | verbatim | 1031 → 1048 | 23 → 24 | bigger |
+| cycle-log | smart-cup-hmb | extra-name-first | verbatim | 541 → 558 | 16 → 17 | bigger |
+| cycle-log | smart-cup-hmb | extra-name-first | verbatim | 541 → 558 | 16 → 17 | bigger |
+| cycle-log | vitals-follow-up | extra-name-first | verbatim | 876 → 899 | 21 → 22 | bigger |
+| cycle-log | vitals-follow-up | extra-name-first | verbatim | 876 → 899 | 21 → 22 | bigger |
+| cycle-log | offline-displays | extra-name-first | verbatim | 798 → 811 | 20 → 21 | bigger |
+| cycle-log | offline-displays | extra-name-first | verbatim | 798 → 812 | 20 → 21 | bigger |
+| cycle-log | perimenopause | keys-reversed | verbatim | 1025 → 1042 | 23 → 24 | bigger |
+| cycle-log | smart-cup-hmb | keys-reversed | verbatim | 536 → 553 | 16 → 17 | bigger |
+| cycle-log | vitals-follow-up | keys-reversed | verbatim | 870 → 893 | 21 → 22 | bigger |
+| cycle-log | pcos | meta-versionId | verbatim | 808 → 810 | 20 → 21 | bigger |
+| cycle-log | perimenopause | pretty-printed | verbatim | 1025 → 1042 | 23 → 24 | bigger |
+| cycle-log | smart-cup-hmb | pretty-printed | verbatim | 536 → 553 | 16 → 17 | bigger |
+| cycle-log | vitals-follow-up | pretty-printed | verbatim | 870 → 893 | 21 → 22 | bigger |
+| cycle-log | perimenopause | refs-display | verbatim | 1035 → 1050 | 23 → 24 | bigger |
+| cycle-log | combined-pill | refs-display | verbatim | 413 → 417 | 14 → 15 | bigger |
+| cycle-log | offline-displays | refs-display | verbatim | 808 → 820 | 20 → 21 | bigger |
+| cycle-log | vitals-follow-up | reverse-component | verbatim | 870 → 893 | 21 → 22 | bigger |
+| cycle-log | perimenopause | unicode-names | verbatim | 1027 → 1044 | 23 → 24 | bigger |
+| cycle-log | smart-cup-hmb | unicode-names | verbatim | 538 → 555 | 16 → 17 | bigger |
+| cycle-log | vitals-follow-up | unicode-names | verbatim | 873 → 897 | 21 → 22 | bigger |
+| dental-chart | caries-recall | coding-reversed | verbatim | 971 → 1050 | 23 → 24 | bigger |
+| dental-chart | healthy-adult | coding-reversed | verbatim | 831 → 883 | 21 → 22 | bigger |
+| dental-chart | restorative-implants | coding-reversed | verbatim | 1016 → 1107 | 23 → 24 | bigger |
+| dental-chart | stage3-periodontitis | coding-reversed | verbatim | 1043 → 1131 | 24 → 25 | bigger |
+| ecg-strip | stemi | cc-text-absent | compact | 1311 → 1313 | 26 → 27 | bigger |
+| ecg-strip | paced | coding-duplicate | compact | 2122 → 2125 | 34 → 35 | bigger |
+| ecg-strip | av-block | ids-uuid | verbatim | 1889 → 1892 | 32 → 33 | bigger |
+| ecg-strip | vtach | narrative-additional | compact | 2004 → 2006 | 33 → 34 | bigger |
+| ecg-strip | bigeminy | note-escapes | compact | 2005 → 2007 | 33 → 34 | bigger |
+| insurance-card | minimal-pharmacy-card | bundle-type-swap | compact | 147 → 153 | 8 → 9 | bigger |
+| insurance-card | minimal-pharmacy-card | cc-text-absent | compact | 150 → 155 | 8 → 9 | bigger |
+| insurance-card | minimal-pharmacy-card | coding-reversed | compact | 150 → 156 | 8 → 9 | bigger |
+| insurance-card | minimal-pharmacy-card | extra-identifier-first | compact | 187 → 193 | 9 → 10 | bigger |
+| insurance-card | minimal-pharmacy-card | extra-name-first | compact | 151 → 157 | 8 → 9 | bigger |
+| insurance-card | minimal-pharmacy-card | fraction-zero | compact | 150 → 152 | 8 → 9 | bigger |
+| insurance-card | hdhp-hsa-individual | meta-profile-versioned | compact | 539 → 545 | 16 → 17 | bigger |
+| insurance-card | minimal-pharmacy-card | meta-versionId | compact | 151 → 159 | 8 → 9 | bigger |
+| insurance-card | minimal-pharmacy-card | narrative-additional | verbatim | 229 → 231 | 10 → 11 | bigger |
+| insurance-card | minimal-pharmacy-card | narrative-additional | compact | 224 → 231 | 10 → 11 | bigger |
+| insurance-card | minimal-pharmacy-card | narrative-generated | verbatim | 229 → 231 | 10 → 11 | bigger |
+| insurance-card | minimal-pharmacy-card | tz-z-to-plus00 | compact | 150 → 152 | 8 → 9 | bigger |
+| insurance-card | minimal-pharmacy-card | unicode-names | compact | 147 → 153 | 8 → 9 | bigger |
+| pgx-cpic | cardio-warfarin | coding-version | verbatim | 734 → 748 | 19 → 20 | bigger |
+| pgx-cpic | high-risk-multi | coding-version | verbatim | 1024 → 1049 | 23 → 24 | bigger |
+| pgx-cpic | high-risk-multi | coding-version | compact | 1028 → 1041 | 23 → 24 | bigger |
