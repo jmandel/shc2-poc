@@ -200,6 +200,7 @@ impl<'a> State<'a> {
         objs: &mut [Map<String, Value>],
         skip: &[&str],
     ) -> Result<()> {
+        w.check_input()?;
         // Once a card is known corrupt nothing more is decoded; the result is an error.
         let rt_flag = !std::mem::take(&mut self.patch_no_rt);
         let row_keys = self.row_keys.take();
@@ -502,6 +503,7 @@ impl<'a> State<'a> {
                 (pres_is, all_p, ctis, vals)
             };
 
+            w.check_input()?;
             // Every coded cell draws on the card budget (rows x present elements is the walk's work).
             self.count(pres_is.len() as u64);
             if self.corrupt { return Ok(()); }
