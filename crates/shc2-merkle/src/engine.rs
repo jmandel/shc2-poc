@@ -2866,9 +2866,10 @@ fn parse_sampled_data(s: &str) -> Option<(usize, u32, u8, Vec<(usize, u8)>, Vec<
             _ => { let (m, sc) = parse_sd_token(tok)?; max_sc = max_sc.max(sc); raw_nums.push((m, sc)); }
         }
     }
-    if raw_nums.len() < 4 || !series_safe(&raw_nums.iter().map(|x| x.0).collect::<Vec<_>>()) { return None; }
+    if raw_nums.len() < 4 { return None; }
     let mut svec = Vec::with_capacity(raw_nums.len());
     for &(m, sc) in &raw_nums { svec.push(m.checked_mul(10i64.pow((max_sc - sc) as u32))?); }
+    if !series_safe(&svec) { return None; }
     for &fm in if max_sc == 0 { &[0u32][..] } else { &[1u32, 2u32][..] } {
         if format_sampled_data(toks.len(), fm, max_sc, &specials, &svec) == s {
             return Some((toks.len(), fm, max_sc, specials, svec));
@@ -3140,6 +3141,14 @@ mod tests {
             assert!(inspect_card_header(&card).is_err());
             assert!(eng.decode_card(&card).is_err());
         }
+    }
+
+    #[test]
+    fn sampled_data_checks_the_scaled_integer_range() {
+        // An integer smaller than 2^50 may exceed the bound once
+        // aligned with its fractional neighbors. Keep it as literal text.
+        assert!(parse_sampled_data("1000000000000 0.0001 2 3").is_none());
+        assert!(parse_sampled_data("100000 0.0001 2 3").is_some());
     }
 
     #[test]

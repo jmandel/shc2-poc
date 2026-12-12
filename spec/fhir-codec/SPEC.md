@@ -941,25 +941,38 @@ A plain bit uses the given p0 directly. Adaptive bit models have strength 32 unl
 
 #### Integer series
 
-For an empty series stop immediately. Otherwise read a uniform predictor mode over seven symbols. Add each decoded residual to its prediction to reconstruct the next value.
+For an empty series stop immediately. Otherwise read a uniform predictor mode over six symbols. Start a fresh integer model. Read the stride in context 0 for mode 3 or a uniform index over the available Pack sibling specifications for mode 4. An empty list in mode 4 implies no index bits and a zero prediction.
 
-   - `0 = Const`: `pred = v[0]`
-   - `1 = Delta1`: `pred = v[i-1]`
-   - `2 = DampedD2`: `pred = v[i-1] + ((v[i-1] - v[i-2]) * 3) / 4` (trunc-zero)
-   - `3 = Ar2Lms` uses weights initially (1024,0). For i ≥ 2 take the last two first differences d1 and d2, newest first, repeating d1 at i = 2. Predict `v[i−1] + ((w0*d1+w1*d2) >> 10)`. Add `(clamp(error,−64,64)*sign(d)) >> 2` to each corresponding weight and clamp to [−2048,2048].
-   - `4 = ModalStride`: `pred = v[i-1] + modal_delta`
-   - `5 = McolLinear`: linear combination of previously encoded sibling columns defined by `prior.series_predictors`
-   - `6 = EmaQ8`: mean-reverting Q8 exponential moving average (`pred = (ema_q8 + 128) >> 8`, `ema_q8 += ((val << 8) - ema_q8) >> 2`)
+Let `x[i]` be the reconstructed values. Predict zero at i = 0 except for mode 4. Subsequent predictions are as follows.
 
-Start a local integer model. Transmit the stride in context 0 for mode 4, or the predictor index uniformly over the available sibling specifications for mode 5. Mode 5 also predicts the first sample. Other modes predict zero initially. Modes 2 and 3 predict the first value for the second. Initialize mode 6 from the first value shifted left by eight.
+| Mode | Prediction |
+|---|---|
+| 0 | First value `x[0]` |
+| 1 | Last value `x[i−1]` |
+| 2 | Last value plus the previous first difference (zero for i = 1) plus the adaptive correction below |
+| 3 | Last value plus the transmitted stride |
+| 4 | Pack linear predictor applied to sibling series at position i (§3.4), including i = 0 |
+| 5 | `(ema + 128) >> 8`. Start with `ema = x[0] << 8`. After each subsequent value add `((x[i] << 8) − ema) >> 2` to ema. |
 
-   - Code the first residual with integer context 0. For two or more values, a bit (24000) selects a tight interval. If selected, code the minimum residual of the remaining values with integer context 0 and the range width uniformly over 31. Code offsets with unit counts over width plus one symbols, increment 8. Width zero implies all remaining values.
-   - Otherwise another bit (24000) selects a 32-symbol escape model or integer coding. Escape models use unit counts and increment 8. Residuals −15 through 15 map to symbols 0 through 30. Symbol 31 precedes an integer in context 1. Use a single model for length below 64, otherwise three models by absolute preceding residual (initially zero, 1 through 3, or ≥ 4). In integer-only coding the context is the preceding run length of nonzero residuals capped at three, starting at zero.
+Read the first residual with the series integer model in context 0. Each value equals its prediction plus the corresponding residual. Use two's-complement wrapping for signed 64-bit value arithmetic, including differences, shifts and residual sums. Compute the next prediction only after updating any prediction state.
+
+**Mode 2.** Start with six zero differences D, two banks of six zero weights and zero activity A. Do not update on i = 0. Each later step uses bank 1 when A > 768 and bank 0 otherwise. The correction is `(2048 + sum(W[j] * D[j])) >> 12`. After decoding the value:
+
+1. Clip the signed residual to [−32767,32767] to obtain e. Set `norm = 32 + sum(D[j] * D[j])`.
+2. For each weight of the selected bank add `(128 * e * D[j]) / norm`, truncating toward zero, then clamp it to [−8192,8192].
+3. Set `A = A + ((256 * abs(e) − A) >> 2)`. Prepend the actual first difference, clipped to [−32767,32767], to D and discard the oldest entry.
+
+**Residuals after the first.** For length ≥ 2 read an interval flag (24000). There are two representations.
+
+* **Interval, flag one.** Read low using integer context 0. Read width uniformly over 16. Symbol 15 instead takes the entire width as an unsigned count in context 0, capped at 65535. Step defaults to one. For positive width a bit (60000) on one supplies step in integer context 0, clamped to at least one. Let `shift = max(0, floor(log₂(max(1,width))) − 3)`. Initialize unit counts over `1 + (width >> shift)` groups, increment 2. For each residual decode group g, set `base = g << shift` and read a uniform offset over `min(2^shift, width + 1 − base)`. Output `low + step * (base + offset)`. A zero-width interval costs no symbols per value.
+* **Activity, flag zero.** Use seven independent 16-symbol models of unit counts and seven sign models of counts [4,4]. Share a single 64-symbol unit-count model for excess lengths. Symbol models increment by 8. Initially set previous residual p to zero, excluding the first residual. For each step let d equal the predicted value minus the previous actual value and choose context `floor(log₂(1 + min(63,abs(d)) + min(63,abs(p))))`. Read magnitude in the context's 16-symbol model. Symbol 15 signals a length L from the excess model. Read L bits (32768), most significant first, to obtain u. Magnitude is then `14 + 2^L + u`. For nonzero magnitude read the context's adaptive sign bit. The residual is negative exactly when the bit differs from `d < 0`. Set p to the signed residual.
+
+The reference encoder estimates residual costs for the Pack and generic predictors and retains at most three candidates. It scores their residual streams locally. An interval may factor out the exact greatest common divisor of all distances from its minimum. No sample is rescaled approximately.
 
 #### Quantity, SampledData and sequential text
 
 - **Quantity.** Read a hit bit (32768). On a hit, read one object containing the shared members except `value`, using the Quantity subtype, falling back to Quantity or raw members if unavailable. Read maximum decimal scale S uniformly over 5, then an integer series of scaled values with Quantity siblings (§3.4). A uniform symbol over 4 selects how to render decimal places. Mode 0 carries one shared scale uniformly over 5. Modes 1 and 2 remove trailing fractional zeroes down to zero or one fractional places respectively. Mode 3 carries one scale per row uniformly over 5. Bound each scale by S. Divide the scaled integer by the omitted power of ten before rendering. Add the original integer series and its key to the sibling history.
-- **SampledData.** Only at `SampledData.data` read a hit bit (16000) before literal text. On a hit read token count, then uniform format over 3 (integer, fixed, minimal). Noninteger formats read scale as 1 plus a uniform symbol over 4. A bit (62000) introduces a counted list of specials. Each has a zero-based position as an unsigned gap from the previous position plus one (previous initially −1) and a uniform symbol over 3 for `E`, `L`, `U`. Read an integer series of the remaining length using SampledData siblings (§3.4). Merge tokens at their positions with single ASCII spaces, removing trailing fractional zeroes and any orphan decimal point only for minimal format. Store the first 32 successful series, with their scales and keys.
+- **SampledData.** Only at `SampledData.data` read a hit bit (16000) before literal text. On a hit read token count, then uniform format over 3 (integer, fixed, minimal). Noninteger formats read scale as 1 plus a uniform symbol over 4. The reference encoder requires every scaled integer to have magnitude below 2⁵⁰, otherwise it falls back to literal text. A bit (62000) introduces a counted list of specials. Each has a zero-based position as an unsigned gap from the previous position plus one (previous initially −1) and a uniform symbol over 3 for `E`, `L`, `U`. Read an integer series of the remaining length using SampledData siblings (§3.4). Merge tokens at their positions with single ASCII spaces, removing trailing fractional zeroes and any orphan decimal point only for minimal format. Store the first 32 successful series, with their scales and keys.
 - **Sequential text.** On a hit (48000) read prefix and suffix via `code_text`, zero-padding width uniformly over 19 and one integer series without siblings. Insert each decimal integer between prefix and suffix, with the specified minimum width.
 
 #### Single dates, fractions and offsets

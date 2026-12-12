@@ -11,13 +11,13 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
-pub enum SeriesPredMode { Const = 0, Delta1 = 1, DampedD2 = 2, Ar2Lms = 3, ModalStride = 4, McolLinear = 5, EmaQ8 = 6 }
+pub enum SeriesPredMode { Const = 0, Delta1 = 1, Adaptive = 2, ModalStride = 3, McolLinear = 4, EmaQ8 = 5 }
 
 impl SeriesPredMode {
     fn from_u32(v: u32) -> Self {
         match v {
-            0 => Self::Const, 1 => Self::Delta1, 2 => Self::DampedD2, 3 => Self::Ar2Lms,
-            4 => Self::ModalStride, 5 => Self::McolLinear, _ => Self::EmaQ8,
+            0 => Self::Const, 1 => Self::Delta1, 2 => Self::Adaptive,
+            3 => Self::ModalStride, 4 => Self::McolLinear, _ => Self::EmaQ8,
         }
     }
 }
@@ -38,115 +38,271 @@ fn eval_mcol(spec: &SeriesPredictorSpec, sibs: &[&[i64]], idx: usize) -> i64 {
     let d = spec.divisor.max(1) as i64;
     match spec.rounding.as_str() {
         "floor" => acc.div_euclid(d),
-        "round" => (if acc < 0 { -1 } else { 1 }) * ((acc.unsigned_abs() + d as u64 / 2) / d as u64) as i64,
+        "round" => {
+            let mag = ((acc.unsigned_abs() + d as u64 / 2) / d as u64) as i64;
+            if acc < 0 { mag.wrapping_neg() } else { mag }
+        }
         _ => acc / d,
     }
 }
 
-/// Forward (`encode=true`) or inverse (`encode=false`) residual transform for any `SeriesPredMode`.
-fn transform_series(
-    input: &[i64],
-    mode: SeriesPredMode,
-    stride: i64,
-    mcol: Option<(&SeriesPredictorSpec, &[&[i64]])>,
-    encode: bool,
-) -> Vec<i64> {
-    let n = input.len();
-    let mut out = Vec::with_capacity(n);
-    let (mut w0, mut w1, mut ema_q8) = (1024i64, 0i64, 0i64);
-    for i in 0..n {
-        let vals = if encode { input } else { &out };
-        let pred = match mode {
-            SeriesPredMode::Const => if i == 0 { 0 } else { vals[0] },
-            SeriesPredMode::Delta1 => if i == 0 { 0 } else { vals[i - 1] },
-            SeriesPredMode::DampedD2 => match i {
-                0 => 0,
-                1 => vals[0],
-                _ => vals[i - 1] + ((vals[i - 1] - vals[i - 2]) * 3) / 4,
-            },
-            SeriesPredMode::Ar2Lms => match i {
-                0 => 0,
-                1 => vals[0],
-                _ => {
-                    let d1 = vals[i - 1] - vals[i - 2];
-                    let d2 = if i >= 3 { vals[i - 2] - vals[i - 3] } else { d1 };
-                    vals[i - 1] + ((w0 * d1 + w1 * d2) >> 10)
-                }
-            },
-            SeriesPredMode::ModalStride => if i == 0 { 0 } else { vals[i - 1] + stride },
-            SeriesPredMode::McolLinear => mcol.map_or(0, |(sp, sb)| eval_mcol(sp, sb, i)),
-            SeriesPredMode::EmaQ8 => if i == 0 { 0 } else { (ema_q8 + 128) >> 8 },
-        };
-        let (val, err) = if encode { (input[i], input[i] - pred) } else { (pred + input[i], input[i]) };
-        if mode == SeriesPredMode::Ar2Lms && i >= 2 {
-            let d1 = vals[i - 1] - vals[i - 2];
-            let d2 = if i >= 3 { vals[i - 2] - vals[i - 3] } else { d1 };
-            let step = err.clamp(-64, 64);
-            w0 = (w0 + ((step * d1.signum()) >> 2)).clamp(-2048, 2048);
-            w1 = (w1 + ((step * d2.signum()) >> 2)).clamp(-2048, 2048);
-        }
-        if mode == SeriesPredMode::EmaQ8 {
-            if i == 0 { ema_q8 = val << 8; } else { ema_q8 += ((val << 8) - ema_q8) >> 2; }
-        }
-        out.push(if encode { err } else { val });
+/// Normalized least-mean-squares predictor for differences. The identity
+/// tap starts at one so a ramp needs no training. Separate weight sets for
+/// quiet and active regions keep an abrupt change from overwriting the
+/// small-signal model. Both history and updates have explicit bounds.
+#[derive(Default)]
+struct AdaptiveSlope {
+    history: [i64; 6],
+    weights: [[i64; 6]; 2],
+    energy: i64,
+}
+
+impl AdaptiveSlope {
+    fn bank(&self) -> usize { usize::from(self.energy > 3 * 256) }
+
+    fn correction(&self) -> i64 {
+        let sum = self.history.iter().zip(self.weights[self.bank()]).map(|(x, w)| x * w).sum::<i64>();
+        (sum + 2048) >> 12
     }
-    out
-}
 
-#[cfg(feature = "encode")]
-fn res_cost(res: &[i64]) -> u64 {
-    res.iter().map(|&r| if r == 0 { 1 } else { 4 + (64 - (r.unsigned_abs() - 1).leading_zeros() as u64) }).sum()
-}
-
-#[cfg(feature = "encode")]
-fn exact_series_cost(res: &[i64], len: usize) -> usize {
-    if len <= 1 { return 0; }
-    let min_r = res[1..].iter().copied().min().unwrap_or(0);
-    let max_r = res[1..].iter().copied().max().unwrap_or(0);
-    let tight_ok = max_r.saturating_sub(min_r) <= 30 && (-64..=64).contains(&min_r);
-    if tight_ok {
-        let span = (max_r - min_r) as usize + 1;
-        if span == 1 { return 1; }
-        let mut e = RangeEncoder::new();
-        let mut sm = AdaptiveModel::uniform(span, 8);
-        let mut w = Wire::Enc(&mut e);
-        for &r in &res[1..] { w.sym(&mut sm, (r - min_r) as usize); }
-        return e.finish().len();
-    }
-    let c_esc = {
-        let mut e = RangeEncoder::new();
-        let n_ctx = if len >= 64 { 3 } else { 1 };
-        let mut sms = vec![AdaptiveModel::uniform(32, 8); n_ctx];
-        let mut lim = IntModel::new();
-        let mut w = Wire::Enc(&mut e);
-        let mut prev_abs = 0u64;
-        for &r in &res[1..] {
-            let ctx = if n_ctx == 1 { 0 } else if prev_abs == 0 { 0 } else if prev_abs <= 3 { 1 } else { 2 };
-            if (-15..=15).contains(&r) { w.sym(&mut sms[ctx], (r + 15) as usize); }
-            else { w.sym(&mut sms[ctx], 31); w.int(&mut lim, r, 1); }
-            prev_abs = r.unsigned_abs();
+    fn update(&mut self, delta: i64, error: i64) {
+        let norm = 32 + self.history.iter().map(|x| x * x).sum::<i64>();
+        let error = error.clamp(-32767, 32767);
+        let step = error * 128;
+        for (w, x) in self.weights[self.bank()].iter_mut().zip(self.history) {
+            *w = (*w + step * x / norm).clamp(-8192, 8192);
         }
-        e.finish().len()
-    };
-    let c_im = {
-        let mut e = RangeEncoder::new();
-        let mut lim = IntModel::new();
-        let mut w = Wire::Enc(&mut e);
-        let mut pnz = 0usize;
-        for &r in &res[1..] { w.int(&mut lim, r, pnz.min(3)); pnz = if r == 0 { 0 } else { (pnz + 1).min(3) }; }
-        e.finish().len()
-    };
-    c_esc.min(c_im)
+        self.energy += (error.abs() * 256 - self.energy) >> 2;
+        self.history.rotate_right(1);
+        self.history[0] = delta.clamp(-32767, 32767);
+    }
 }
 
-/// Whether a series may go through `code_int_series`: every predictor's intermediate arithmetic
-/// stays inside `i64` when all values satisfy `|v| < 2^50`. Larger values are coded one by one.
+/// Predict a sample from the reconstructed prefix. The same code drives
+/// candidate scoring and reconstruction, including the weight updates.
+#[derive(Default)]
+struct History {
+    first: i64,
+    last: i64,
+    delta: i64,
+    ema: i64,
+    slope: AdaptiveSlope,
+}
+
+impl History {
+    fn predict(&self, mode: SeriesPredMode, stride: i64, mcol: Option<(&SeriesPredictorSpec, &[&[i64]])>, i: usize) -> i64 {
+        use SeriesPredMode::*;
+        match mode {
+            McolLinear => mcol.map_or(0, |(sp, sb)| eval_mcol(sp, sb, i)),
+            _ if i == 0 => 0,
+            Const => self.first,
+            Delta1 => self.last,
+            Adaptive => self.last.wrapping_add(self.delta).wrapping_add(self.slope.correction()),
+            ModalStride => self.last.wrapping_add(stride),
+            EmaQ8 => self.ema.wrapping_add(128) >> 8,
+        }
+    }
+
+    fn observe(&mut self, mode: SeriesPredMode, val: i64, err: i64, i: usize) {
+        if i == 0 {
+            self.first = val;
+            self.ema = val << 8;
+        } else {
+            self.delta = val.wrapping_sub(self.last);
+            if mode == SeriesPredMode::Adaptive { self.slope.update(self.delta, err); }
+            if mode == SeriesPredMode::EmaQ8 {
+                self.ema = self.ema.wrapping_add((val << 8).wrapping_sub(self.ema) >> 2);
+            }
+        }
+        self.last = val;
+    }
+}
+
+/// Every predictor's intermediate arithmetic stays inside i64 with
+/// |v| < 2^50 (linear sibling predictions saturate, residuals wrap).
 pub fn series_safe(vals: &[i64]) -> bool {
     vals.iter().all(|v| v.unsigned_abs() < 1 << 50)
 }
 
-/// Symmetric encode/decode of a 1D integer series selecting best of 7 unified predictors (incl. Q8 EMA),
-/// using tight `[lo..=hi]` `AdaptiveModel`, dry-run gated volatility-context `[-15..=15]+escape`, or local `IntModel`.
+#[derive(Clone, Copy, Debug)]
+struct Interval {
+    low: i64,
+    step: i64,
+    width: usize,
+}
+
+/// Condition magnitude on the predicted movement and previous error.
+/// Fold the sign with the direction of the predicted movement.
+struct Activity {
+    mags: [AdaptiveModel; 7],
+    signs: [BitModel; 7],
+    excess: AdaptiveModel,
+}
+
+impl Activity {
+    fn new() -> Self {
+        Self {
+            mags: std::array::from_fn(|_| AdaptiveModel::uniform(16, 8)),
+            signs: [BitModel::from_counts(4, 4); 7],
+            excess: AdaptiveModel::uniform(64, 8),
+        }
+    }
+
+    fn code(&mut self, w: &mut Wire<'_, '_>, delta: i64, prev: i64, error: i64) -> i64 {
+        let activity = 1 + delta.unsigned_abs().min(63) + prev.unsigned_abs().min(63);
+        let ctx = activity.ilog2() as usize;
+        let mag = error.unsigned_abs();
+        let mut value = w.sym(&mut self.mags[ctx], mag.min(15) as usize) as u64;
+        if value == 0 { return 0; }
+        if value == 15 {
+            let tail = mag.saturating_sub(14).max(1);
+            let bits = w.sym(&mut self.excess, tail.ilog2() as usize);
+            let mut tail_out = 1u64;
+            for i in (0..bits).rev() {
+                tail_out = (tail_out << 1) | u64::from(w.bit((tail >> i) & 1 != 0, 32768));
+            }
+            value = tail_out.wrapping_add(14);
+        }
+        let neg = w.bm(&mut self.signs[ctx], (error < 0) ^ (delta < 0)) ^ (delta < 0);
+        if neg { (value as i64).wrapping_neg() } else { value as i64 }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct SeriesPlan {
+    mode: SeriesPredMode,
+    stride: i64,
+    sibling: usize,
+    tail: Option<Interval>,
+}
+
+impl Default for SeriesPlan {
+    fn default() -> Self {
+        Self { mode: SeriesPredMode::Delta1, stride: 0, sibling: 0, tail: None }
+    }
+}
+
+#[cfg(feature = "encode")]
+fn interval(tail: &[i64]) -> Option<Interval> {
+    let low = *tail.iter().min()?;
+    let high = *tail.iter().max()?;
+    let span = high.checked_sub(low)?;
+    let mut step = 1;
+    if span >= 16 && tail.len() >= 16 {
+        step = span;
+        for r in tail {
+            let mut d = *r - low;
+            while d != 0 { (step, d) = (d, step % d); }
+            if step == 1 { break; }
+        }
+    }
+    let width = usize::try_from(span / step).ok()?;
+    (width <= 65535 && (width <= 30 || tail.len() >= 16)).then_some(Interval { low, step, width })
+}
+
+/// Score only a bounded set of local candidates. Residual scoring uses
+/// the same coding procedure as writing, without re-encoding any resource.
+#[cfg(feature = "encode")]
+fn choose_series(vals: &[i64], specs: &[SeriesPredictorSpec], siblings: &[&[i64]]) -> SeriesPlan {
+    use SeriesPredMode::*;
+    let mut counts = BTreeMap::new();
+    for pair in vals.windows(2) { *counts.entry(pair[1] - pair[0]).or_insert(0usize) += 1; }
+    let stride = counts.into_iter().max_by_key(|&(_, c)| c).map_or(0, |(d, _)| d);
+    let mut shortlist = Vec::new();
+    let mut visit = |mode, sibling| {
+        let mut history = History::default();
+        let mut score = if mode == ModalStride { 16 } else if mode == McolLinear { 8 } else { 0 };
+        let mut errors = Vec::with_capacity(vals.len());
+        let mcol = specs.get(sibling).map(|spec| (spec, siblings));
+        for (i, &v) in vals.iter().enumerate() {
+            let r = v.wrapping_sub(history.predict(mode, stride, mcol, i));
+            history.observe(mode, v, r, i);
+            score += if r == 0 { 1u64 } else { 4 + (64 - (r.unsigned_abs() - 1).leading_zeros() as u64) };
+            errors.push(r);
+        }
+        let plan = SeriesPlan { mode, stride, sibling, tail: None };
+        shortlist.push((score, plan, errors));
+        shortlist.sort_by_key(|t| t.0);
+        shortlist.truncate(3);
+    };
+    for mode in [Delta1, Const, Adaptive, ModalStride, EmaQ8] {
+        if mode != ModalStride || stride != 0 { visit(mode, 0); }
+    }
+    if !siblings.is_empty() {
+        for i in 0..specs.len() { visit(McolLinear, i); }
+    }
+    let mut best = (usize::MAX, SeriesPlan::default());
+    for (_, plan, errors) in shortlist {
+        let compact = interval(&errors[1..]);
+        if vals.len() < 12 {
+            return SeriesPlan { tail: compact, ..plan };
+        }
+        for tail in compact.map(Some).into_iter().chain([None]) {
+            let candidate = SeriesPlan { tail, ..plan };
+            let mut enc = RangeEncoder::new();
+            let mut w = Wire::Enc(&mut enc);
+            let mut im = IntModel::new();
+            if plan.mode == ModalStride { w.int(&mut im, stride, 0); }
+            if plan.mode == McolLinear { w.uniform(plan.sibling as u32, specs.len() as u32); }
+            let (_, mut coder) = ResidualCoder::begin(&mut w, &mut im, errors[0], tail, vals.len());
+            for i in 1..vals.len() {
+                let delta = vals[i].wrapping_sub(errors[i]).wrapping_sub(vals[i - 1]);
+                coder.code(&mut w, delta, errors[i]);
+            }
+            if enc.byte_len() < best.0 { best = (enc.byte_len(), candidate); }
+            if tail.is_some_and(|i| i.width == 0) { break; }
+        }
+    }
+    best.1
+}
+
+/// Split the interval into at most 16 groups. Only the leading bits
+/// need an adaptive model. The last group may be shorter than the rest.
+fn group_shift(width: usize) -> u32 {
+    width.max(1).ilog2().saturating_sub(3)
+}
+
+enum ResidualCoder {
+    Interval { low: i64, step: i64, width: usize, symbols: AdaptiveModel },
+    Activity { previous: i64, model: Activity },
+}
+
+impl ResidualCoder {
+    fn begin(w: &mut Wire<'_, '_>, im: &mut IntModel, initial: i64, tail: Option<Interval>, len: usize) -> (i64, Self) {
+        let first = w.int(im, initial, 0);
+        let coder = if len > 1 && w.bit(tail.is_some(), 24000) {
+            let Interval { low, step, width } = tail.unwrap_or(Interval { low: 0, step: 1, width: 0 });
+            let low = w.int(im, low, 0);
+            let small = w.uniform(width.min(15) as u32, 16) as usize;
+            let width = if small < 15 { small } else { w.u64(im, width as u64, 0).min(65535) as usize };
+            let step = if width > 0 && w.bit(step > 1, 60000) { w.int(im, step, 0).max(1) } else { 1 };
+            let symbols = AdaptiveModel::uniform(1 + (width >> group_shift(width)), 2);
+            Self::Interval { low, step, width, symbols }
+        } else {
+            Self::Activity { previous: 0, model: Activity::new() }
+        };
+        (first, coder)
+    }
+
+    fn code(&mut self, w: &mut Wire<'_, '_>, delta: i64, value: i64) -> i64 {
+        match self {
+            Self::Interval { low, step, width, symbols } => {
+                let (low, step, width) = (*low, *step, *width);
+                let sym = if w.is_enc() { ((value - low) / step) as usize } else { 0 };
+                let shift = group_shift(width);
+                let base = w.sym(symbols, sym >> shift) << shift;
+                let span = (1 << shift).min(width + 1 - base);
+                let pos = base + w.uniform(sym.saturating_sub(base) as u32, span as u32) as usize;
+                low.wrapping_add(step.wrapping_mul(pos as i64))
+            }
+            Self::Activity { previous, model } => {
+                *previous = model.code(w, delta, *previous, value);
+                *previous
+            }
+        }
+    }
+}
+
 pub fn code_int_series(
     w: &mut Wire<'_, '_>,
     _im: &mut IntModel,
@@ -157,121 +313,28 @@ pub fn code_int_series(
 ) {
     if len == 0 { return; }
     #[cfg(feature = "encode")]
-    let (mut mode, mut stride, mut mcol_idx, mut res) = (SeriesPredMode::Delta1, 0i64, 0usize, Vec::new());
+    let plan = if w.is_enc() { choose_series(vals, mcol_specs, siblings) } else { SeriesPlan::default() };
     #[cfg(not(feature = "encode"))]
-    let (mut mode, mut stride, mut mcol_idx, res): (SeriesPredMode, i64, usize, Vec<i64>) = (SeriesPredMode::Delta1, 0, 0, Vec::new());
-    #[cfg(feature = "encode")]
-    if w.is_enc() {
-        let mut counts = BTreeMap::new();
-        for win in vals.windows(2) { *counts.entry(win[1] - win[0]).or_insert(0usize) += 1; }
-        stride = counts.into_iter().max_by_key(|&(_, c)| c).map_or(0, |(d, _)| d);
-        let mut cands: Vec<(u64, SeriesPredMode, usize, Vec<i64>)> = Vec::with_capacity(6 + mcol_specs.len());
-        for cand in [SeriesPredMode::Delta1, SeriesPredMode::Const, SeriesPredMode::DampedD2, SeriesPredMode::Ar2Lms, SeriesPredMode::ModalStride, SeriesPredMode::EmaQ8] {
-            let r = transform_series(vals, cand, stride, None, true);
-            let c = res_cost(&r) + if cand == SeriesPredMode::ModalStride { 16 } else { 0 };
-            cands.push((c, cand, 0, r));
-        }
-        if !siblings.is_empty() {
-            for (mi, sp) in mcol_specs.iter().enumerate() {
-                let r = transform_series(vals, SeriesPredMode::McolLinear, 0, Some((sp, siblings)), true);
-                let c = res_cost(&r) + 8;
-                cands.push((c, SeriesPredMode::McolLinear, mi, r));
-            }
-        }
-        cands.sort_by_key(|x| x.0);
-        if len >= 32 {
-            let top = cands.len().min(3);
-            let mut best_i = 0usize;
-            let mut best_bytes = usize::MAX;
-            for i in 0..top {
-                let extra = if cands[i].1 == SeriesPredMode::ModalStride { 2 } else { 0 };
-                let b = exact_series_cost(&cands[i].3, len) + extra;
-                if b < best_bytes { best_bytes = b; best_i = i; }
-            }
-            let (_, m, mi, r) = cands.swap_remove(best_i);
-            mode = m; mcol_idx = mi; res = r;
-        } else {
-            let (_, m, mi, r) = cands.swap_remove(0);
-            mode = m; mcol_idx = mi; res = r;
-        }
+    let plan = SeriesPlan::default();
+    let mut im = IntModel::new();
+    let mode = SeriesPredMode::from_u32(w.uniform(plan.mode as u32, 6));
+    let stride = if mode == SeriesPredMode::ModalStride { w.int(&mut im, plan.stride, 0) } else { 0 };
+    let mcol = if mode == SeriesPredMode::McolLinear {
+        let index = w.uniform(plan.sibling as u32, mcol_specs.len().max(1) as u32) as usize;
+        mcol_specs.get(index).map(|s| (s, siblings))
+    } else { None };
+    vals.resize(len, 0);
+    let mut history = History::default();
+    let initial = vals[0].wrapping_sub(history.predict(mode, stride, mcol, 0));
+    let (first, mut coder) = ResidualCoder::begin(w, &mut im, initial, plan.tail, len);
+    for (i, v) in vals.iter_mut().enumerate() {
+        let pred = history.predict(mode, stride, mcol, i);
+        let err = if i == 0 { first } else {
+            coder.code(w, pred.wrapping_sub(history.last), v.wrapping_sub(pred))
+        };
+        *v = pred.wrapping_add(err);
+        history.observe(mode, *v, err, i);
     }
-    let mut local_im = IntModel::new();
-    mode = SeriesPredMode::from_u32(w.uniform(mode as u32, 7));
-    if mode == SeriesPredMode::ModalStride { stride = w.int(&mut local_im, stride, 0); }
-    if mode == SeriesPredMode::McolLinear { mcol_idx = w.uniform(mcol_idx as u32, mcol_specs.len().max(1) as u32) as usize; }
-
-    let mut coded_res = Vec::with_capacity(len);
-    let r0 = w.int(&mut local_im, if w.is_enc() { res[0] } else { 0 }, 0);
-    coded_res.push(r0);
-    if len > 1 {
-        let (min_r, max_r) = if w.is_enc() {
-            (res[1..].iter().copied().min().unwrap_or(0), res[1..].iter().copied().max().unwrap_or(0))
-        } else { (0, 0) };
-        let tight_ok = w.is_enc() && max_r.saturating_sub(min_r) <= 30 && (-64..=64).contains(&min_r);
-        if w.bit(tight_ok, 24000) {
-            let lo = w.int(&mut local_im, min_r, 0);
-            let span = w.uniform((max_r - min_r) as u32, 31) as usize + 1;
-            if span == 1 {
-                for _ in 1..len { coded_res.push(lo); }
-            } else {
-                let mut sm = AdaptiveModel::uniform(span, 8);
-                for i in 1..len {
-                    let sym = w.sym(&mut sm, if w.is_enc() { (res[i] - lo) as usize } else { 0 });
-                    coded_res.push(lo + sym as i64);
-                }
-            }
-        } else {
-            // Exact dry-run comparison between volatility-context [-15..=15]+escape AdaptiveModel(32) vs local IntModel
-            let n_ctx = if len >= 64 { 3 } else { 1 };
-            #[cfg(feature = "encode")]
-            let use_esc_in = if w.is_enc() {
-                let mut e_esc = RangeEncoder::new();
-                {
-                    let mut sms = vec![AdaptiveModel::uniform(32, 8); n_ctx];
-                    let mut lim = local_im.clone();
-                    let mut we = Wire::Enc(&mut e_esc);
-                    let mut prev_abs = 0u64;
-                    for &r in &res[1..] {
-                        let ctx = if n_ctx == 1 { 0 } else if prev_abs == 0 { 0 } else if prev_abs <= 3 { 1 } else { 2 };
-                        if (-15..=15).contains(&r) { we.sym(&mut sms[ctx], (r + 15) as usize); }
-                        else { we.sym(&mut sms[ctx], 31); we.int(&mut lim, r, 1); }
-                        prev_abs = r.unsigned_abs();
-                    }
-                }
-                let mut e_im = RangeEncoder::new();
-                {
-                    let mut lim = local_im.clone();
-                    let mut wi = Wire::Enc(&mut e_im);
-                    let mut pnz = 0usize;
-                    for &r in &res[1..] { wi.int(&mut lim, r, pnz.min(3)); pnz = if r == 0 { 0 } else { (pnz + 1).min(3) }; }
-                }
-                e_esc.finish().len() < e_im.finish().len()
-            } else { false };
-            #[cfg(not(feature = "encode"))]
-            let use_esc_in = false;
-            if w.bit(use_esc_in, 24000) {
-                let mut sms = vec![AdaptiveModel::uniform(32, 8); n_ctx];
-                let mut prev_abs = 0u64;
-                for i in 1..len {
-                    let ctx = if n_ctx == 1 { 0 } else if prev_abs == 0 { 0 } else if prev_abs <= 3 { 1 } else { 2 };
-                    let in_rng = w.is_enc() && (-15..=15).contains(&res[i]);
-                    let sym = w.sym(&mut sms[ctx], if in_rng { (res[i] + 15) as usize } else { 31 });
-                    let r = if sym < 31 { sym as i64 - 15 } else { w.int(&mut local_im, if w.is_enc() { res[i] } else { 0 }, 1) };
-                    coded_res.push(r);
-                    prev_abs = r.unsigned_abs();
-                }
-            } else {
-                let mut prev_nz = 0usize;
-                for i in 1..len {
-                    let r = w.int(&mut local_im, if w.is_enc() { res[i] } else { 0 }, prev_nz.min(3));
-                    coded_res.push(r);
-                    prev_nz = if r == 0 { 0 } else { (prev_nz + 1).min(3) };
-                }
-            }
-        }
-    }
-    let mcol = if mode == SeriesPredMode::McolLinear { mcol_specs.get(mcol_idx).map(|s| (s, siblings)) } else { None };
-    *vals = transform_series(&coded_res, mode, stride, mcol, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -1190,6 +1253,40 @@ pub fn code_daily_set_row_fixed_k(w: &mut Wire<'_, '_>, row: &mut Vec<bool>, n: 
 mod tests {
     use super::*;
     use crate::range::RangeDecoder;
+
+    #[test]
+    fn integer_series_cover_noise_steps_clipping_ties_and_spikes() {
+        let mut noise = 0x5eeda35u32;
+        let random: Vec<i64> = (0..4096).map(|_| {
+            noise ^= noise << 13;
+            noise ^= noise >> 17;
+            noise ^= noise << 5;
+            i64::from(noise) - (1 << 31)
+        }).collect();
+        let wave: Vec<i64> = (0..4096).map(|i| {
+            let x = (i as i64 % 113 - 56).abs() - 20;
+            if i % 227 < 31 { 0 } else { (x * x * x / 64 + random[i] % 3).clamp(-40, 70) }
+        }).collect();
+        let large = (1i64 << 50) - 1;
+        for values in [
+            vec![42; 2048], vec![1], vec![], vec![large, -large, large, -large, 0],
+            (0..100).map(|i| if i % 5 == 0 { large } else { 0 }).collect(),
+            (0..240).map(|i| (i % 21) * 15).collect(),
+            (0..1024).map(|i| i * 300 + (i / 173) * 2400).collect(),
+            wave, random,
+        ] {
+            let mut encoder = RangeEncoder::new();
+            let mut encoded = values.clone();
+            code_int_series(&mut Wire::Enc(&mut encoder), &mut IntModel::new(), &mut encoded, values.len(), &[], &[]);
+            let stream = encoder.finish();
+            let mut decoder = RangeDecoder::new(&stream).unwrap();
+            let mut decoded = vec![];
+            code_int_series(&mut Wire::Dec(&mut decoder), &mut IntModel::new(), &mut decoded, values.len(), &[], &[]);
+            assert_eq!(encoded, values);
+            assert_eq!(decoded, values);
+            assert!(!decoder.overran());
+        }
+    }
 
     #[test]
     fn sparse_and_repeated_instants_retain_local_offset_and_fraction_spelling() {
