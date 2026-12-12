@@ -8,10 +8,12 @@ export interface CodecSpecRow {
   hubHref?: string;
   formatHref?: string;
   formatLabel?: string;
-  mappingHref?: string;
-  mappingLabel?: string;
-  modelHref?: string | null;
-  modelLabel?: string;
+  /** About page or guide; defaults to the Pack page's README section. */
+  aboutHref?: string;
+  aboutLabel?: string;
+  /** Where the pieces can be inspected; defaults to the Pack inspector, null for none. */
+  piecesHref?: string | null;
+  piecesLabel?: string;
 }
 
 function isBaselineCodec(c: CodecSpecRow): boolean {
@@ -110,9 +112,8 @@ export function renderSpecIndexHtml({
             The two registered codecs appear first (<code>raw</code> id <code>1</code> and{" "}
             <code>fhir</code> id <code>2</code>), followed by all clinical Packs in alphabetical
             order. All clinical Packs share the single <a href="fhir-codec/">FHIR Codec wire format</a>;
-            each Pack publishes its closed FHIR R4 <a href="../profiles/">FSH profiles</a>,
-            TypeScript card-contents contract (<code>model.d.ts</code>), <code>MAPPING.md</code>,
-            and verifiable <a href="../packs/">Pack pieces</a>:
+            each Pack publishes its closed FHIR R4 <a href="../profiles/">FSH profiles</a>, a README
+            describing the records it is for, and verifiable <a href="../packs/">Pack pieces</a>:
           </p>
           <div
             className="tablewrap stacks"
@@ -126,8 +127,8 @@ export function renderSpecIndexHtml({
                   <th>Codec / Pack</th>
                   <th>Addressing</th>
                   <th>Wire format</th>
-                  <th>Mapping / Guide</th>
-                  <th>Model</th>
+                  <th>About / Guide</th>
+                  <th>Pieces</th>
                   <th>{PAGE_NAMES.profiles}</th>
                 </tr>
               </thead>
@@ -139,10 +140,11 @@ export function renderSpecIndexHtml({
                     c.formatHref ?? (c.name === "raw" ? "../codecs/raw/format/" : "fhir-codec/");
                   const formatLabel =
                     c.formatLabel ?? (c.name === "raw" ? "FORMAT.md" : "fhir (SPEC.md)");
-                  const mappingHref = c.mappingHref ?? `../codecs/${c.name}/mapping/`;
-                  const mappingLabel = c.mappingLabel ?? "MAPPING.md";
-                  const modelHref = c.modelHref === undefined ? `../codecs/${c.name}/model.d.ts.txt` : c.modelHref;
-                  const modelLabel = c.modelLabel ?? "model.d.ts";
+                  const aboutHref = c.aboutHref ?? `../codecs/${c.name}/#about`;
+                  const aboutLabel = c.aboutLabel ?? "README.md";
+                  const piecesHref =
+                    c.piecesHref === undefined ? `../packs/inspector/#${c.name}` : c.piecesHref;
+                  const piecesLabel = c.piecesLabel ?? PAGE_NAMES.inspector;
                   return (
                     <tr key={c.name}>
                       <th scope="row">
@@ -156,16 +158,14 @@ export function renderSpecIndexHtml({
                           <code>{formatLabel}</code>
                         </a>
                       </td>
-                      <td data-label="Mapping / Guide">
-                        <a href={mappingHref}>
-                          <code>{mappingLabel}</code>
+                      <td data-label="About / Guide">
+                        <a href={aboutHref}>
+                          <code>{aboutLabel}</code>
                         </a>
                       </td>
-                      <td data-label="Model">
-                        {modelHref ? (
-                          <a href={modelHref}>
-                            <code>{modelLabel}</code>
-                          </a>
+                      <td data-label="Pieces">
+                        {piecesHref ? (
+                          <a href={piecesHref}>{piecesLabel}</a>
                         ) : (
                           <span className="note">—</span>
                         )}

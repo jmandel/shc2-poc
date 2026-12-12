@@ -15,7 +15,7 @@ import type {
   Shc2CgmIdentifier,
   Shc2CgmUdiCarrier,
   ShlInput,
-} from "./model.d.ts";
+} from "./types.ts";
 
 export type {
   AdministrativeGender,
@@ -30,7 +30,7 @@ export type {
   Shc2CgmUdiCarrier,
   ShLink,
   ShlInput,
-} from "./model.d.ts";
+} from "./types.ts";
 
 export const MAX_READINGS = 16_384;
 export const MIN_MGDL = 20;

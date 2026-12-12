@@ -1,74 +1,73 @@
-# `eye-exam` — Comprehensive Eye Care Exam & Vision Prescription Codec
+# eye-exam: Eye Exam & Vision Prescription
 
-> Standing: Explanation · Codec overview
+For eye-care records: glasses and contact-lens prescriptions, and glaucoma follow-up with intraocular pressure, visual acuity, cup-to-disc ratio, visual fields, OCT nerve-fibre thickness and refraction over a series of visits, plus the diagnosis, drop regimen and target pressures.
 
-`eye-exam` is a hash-addressed, canonical, closed-FHIR WebAssembly codec conforming to CODEC-ABI v0.2 and base FHIR R4 (`4.0.1`). It encodes closed FHIR R4 card contents (`{ "bundle": Shc2EyeExamBundle, "shlink"?: ShlInput }`) — longitudinal glaucoma and ophthalmic exam visits (`0..=64` visits across OD and OS with clinic timezone-offset diurnal intraocular pressure, tonometry method with custom `CodeableConcept` escape, uncorrected and best-corrected LogMAR visual acuity with derived Snellen equivalents, vertical cup-to-disc ratio, automated perimetry visual field MD/PSD, OCT peripapillary RNFL thickness, baseline pachymetry, target IOP goals, ophthalmic diagnosis, and topical drop regimen), optical eyeglasses and contact lens prescriptions (`0..=4` `VisionPrescription`s with `1..1` `prescriber`, `shc2-eye-exam-rx-expiration`, sphere/cylinder/axis/add/prism, contact lens base curve/diameter/duration, and `LOINC#8639-7` pupillary distance), and an optional embedded SMART Health Link (`shlink`) — into a compact QR code with bit-for-bit idempotent decoding (`shc_encode(shc_decode(wire)) === wire`).
+## Profiles
 
-- **Input & output contract:** [`model.d.ts`](./model.d.ts) ([`model.schema.json`](./model.schema.json))
-- **Closed FHIR R4 profiles:** [`profiles/`](./profiles/) (`https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle`)
-- **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
-- **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)
-- **Sample records:** [`examples/`](./examples/)
-- **Checked test vectors:** [`vectors/`](./vectors/)
+Cards use the closed Bundle profile `https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle` (a `collection` Bundle). Its entries use the `shc2-eye-exam-*` profiles under the same base URL: `patient`, `practitioner`, `organization`, `body-structure`, `condition`, `medication-statement`, `target-iop-goal`, `vision-prescription`, and the Observation profiles `pachymetry-obs`, `iop-obs`, `va-obs`, `cup-disc-obs`, `vf-obs`, `rnfl-obs`, `refraction-obs` and `pd-obs`. BodyStructure, Condition and the exam Observations derive from HL7 Eyes on FHIR (`hl7.fhir.uv.eyecare#0.1.0`: `body-structure-eye`, `condition-base`, `observation-base`, `observation-iop`). FSH sources, generated StructureDefinitions and validation fixtures are in [`profiles/`](profiles/).
 
-## Codec Identity
+## Pieces
 
-<!-- gen:codec-identity:eye-exam -->
-| Field | Value |
-|---|---|
-| Name | `eye-exam` |
-| Addressing | hash-addressed (`0x00 || sha256`) |
-| Module | `codecs/eye-exam/eye-exam.wasm` |
-| SHA-256 | `88714a507b16ce2b376a0a5241ba820c2b6b874e30d53e71411ace14053f895d` |
-| Module size | `2,429,321` B (`1,736,562` B brotli) |
-| Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | unbounded |
-| Canonical | `false` |
-| FHIR version / Bundle type | `4.0.1` / `collection` |
-| ABI | `0.2` (codec version `3.0.0`) |
-| Preserve original IDs | `true` (baseline opt-out exception) |
-| Samples | `6` |
-<!-- /gen -->
+The full list, including the shared pieces, is under [What's in this Pack](https://lab.smarthealth.cards/codecs/eye-exam/#contents). The Pack's own pieces:
 
-The Rust core (`eye_exam_core`) is `#![no_std]` and `#![forbid(unsafe_code)]`, with zero floating-point instructions, zero host imports, zero `table.*` opcodes, and a link-time zero-panic guard.
+- [`eye-exam-vocab-v1`](https://lab.smarthealth.cards/packs/inspector/#eye-exam/eye-exam-vocab-v1) — vocabulary: the Pack's code system `https://lab.smarthealth.cards/CodeSystem/eye-exam` (`vf-mean-deviation`, `vf-pattern-std-dev`, `oct-rnfl-avg-thickness`, `other-tonometry`), the prescription products `lens` and `contact`, 11 LOINC and 25 SNOMED CT eye codes (eye laterality, tonometry methods, glaucoma diagnoses, refraction), the profile and extension URLs, and the UCUM units the cards use (`mm[Hg]`, `{LogMAR}`, `{ratio}`, `dB`, `um`, `[diop]`, `deg`, `mm`, and `d`/`wk`/`mo`/`a` for durations).
+- [`eye-exam-prior-v1`](https://lab.smarthealth.cards/packs/inspector/#eye-exam/eye-exam-prior-v1) — prior: which elements are usually present or absent, usual status values (`final`, `active`) and lens `eye`, the likely LOINC and SNOMED codes, and warm-up text of the Pack's URLs and phrases (LogMAR labels, common Snellen fractions).
+- [`eye-exam-tables-v1`](https://lab.smarthealth.cards/packs/inspector/#eye-exam/eye-exam-tables-v1) — lookup tables: 33 common CodeableConcepts (diagnoses, eye sides, tonometry methods, measurement codes, condition statuses, route), the 5 visual-acuity codes with their `text`, the OD/OS intraocular-pressure codes (LOINC plus SNOMED `41633001`), and a LogMAR → Snellen table used to rebuild the Snellen-equivalent component.
+- [`eye-exam-view-v1`](https://lab.smarthealth.cards/packs/inspector/#eye-exam/eye-exam-view-v1) — profile rules. For Bundles that declare the closed Bundle profile: `type: collection` and the Bundle `meta.profile`; every resource's `id` and `meta.profile`; Observation `status: final`, `subject`, `performer`, category `exam`, and the usual unit for each measurement (`um`, `mm[Hg]`, `{LogMAR}`, `{ratio}`, `dB`, `mm`); on visual-acuity Observations, the `Snellen equivalent (derived)` component looked up from the LogMAR value; BodyStructure `patient` and location `Entire eye`; Condition `subject`, category `problem-list-item`, `active` and `confirmed`; MedicationStatement `status: active`, `subject` and ophthalmic route; Goal `subject` and `lifecycleStatus: active`; VisionPrescription `status: active`, `patient`, `prescriber` and `created` = `dateWritten`. A second, open-world profile fills a smaller set of these for any other Bundle.
 
-## Scope & Design Notes
+## FHIR mapping
 
-- **Closed FHIR R4 in & out:** `shc_encode` directly parses closed FHIR R4 `Shc2EyeExamCardContents` (`{ "bundle": Shc2EyeExamBundle, "shlink"?: ShlInput }`) using `shc2-codec-kit::fhir_bundle`, enforcing every closed profile rule (`1..1` `VisionPrescription.prescriber`, authorized `shc2-eye-exam-rx-expiration` extension, explicit clinic UTC offsets on timed visits, separate `Practitioner` and `Organization` resources, zero `contained` resources, zero `entered-in-error` statuses, zero dangling references) and guaranteeing `shc_encode(shc_decode(wire)) === wire` bit-for-bit.
-- **Longitudinal delta compression across OD and OS:** Each eye maintains an independent last-seen predictor state across visits. Unchanged follow-up measurements compress to 1 bit; small clinical shifts (`|delta| <= 16` fixed-point units) pack into 7 bits via canonical zigzag coding; visit dates use tiered day-delta coding and timed visits predict 15-minute clinic UTC offsets in 1 bit when unchanged.
-- **Exact pure-integer clinical & optical arithmetic:** All IOP readings (`0.1` mmHg), LogMAR visual acuities (`0.01` LogMAR, with deterministic integer Snellen equivalents `20/10`–`NLP`), C/D ratios (`0.1`), VF MD/PSD (`0.1` dB), OCT RNFL / pachymetry (`1` um), optical powers & prism (`0.25` D), axis (`1` deg), base curve (`0.01` mm), diameter (`0.1` mm), and pupillary distance (`0.5` mm) are parsed, packed, and formatted in pure integer arithmetic with zero floating-point instructions.
-- **Natural escape hatches & shared clinical string pool:** `Condition.code`, IOP `Observation.method`, and `VisionPrescription.lensSpecification.product` pack common SNOMED CT / HL7 concepts into compact codes while preserving lossless custom FHIR `CodeableConcept` escapes. Strings compress jointly via `shc2-codec-kit::strpool` (`Deflate8k`).
+Entries appear in this order in the samples, with references written as `resource:N`:
 
-## Showcase Samples & Measurements
+| Entry | Profile | Content |
+|---|---|---|
+| Patient | `shc2-eye-exam-patient` | optional name, gender, birthDate |
+| Practitioner | `shc2-eye-exam-practitioner` | 0..5; optional US NPI, name text, phone |
+| Organization | `shc2-eye-exam-organization` | 0..1; clinic name and phone |
+| BodyStructure | `shc2-eye-exam-body-structure` | OD and/or OS: SNOMED `244486005` Entire eye, qualifier `24028007` Right or `7771000` Left |
+| Condition | `shc2-eye-exam-condition` | 0..1; e.g. `77075001` POAG, `50485007` normal-tension glaucoma, `833278008` glaucoma suspect (provisional), refuted `23986001` for "No glaucoma" |
+| MedicationStatement | `shc2-eye-exam-medication-statement` | 0..1; drop regimen as text, ophthalmic route `54485002` |
+| Goal | `shc2-eye-exam-target-iop-goal` | 0..2; target IOP, measure LOINC `79892-6` (OD) / `79893-4` (OS), `detailRange.high` in `mm[Hg]` |
+| Observation | `shc2-eye-exam-pachymetry-obs` | 0..2; central corneal thickness, LOINC `79825-6` / `79826-4`, `um` |
+| Observations per visit, OD then OS | see below | IOP, VA, cup-to-disc, visual field, RNFL, refraction |
+| VisionPrescription | `shc2-eye-exam-vision-prescription` | 0..4; `lensSpecification` for `lens` or `contact`; optional expiry extension `shc2-eye-exam-rx-expiration`; each optionally followed by its pupillary-distance Observation (LOINC `8639-7`, `mm`) |
 
-Five sample records live in [`examples/`](./examples/):
+Per-visit Observations, each with `bodySite` SNOMED `1290032005` (right eye) or `1290031003` (left eye) plus a `bodySite` extension referencing the matching BodyStructure:
 
-- `poag-glaucoma-3yr`: 12-visit, 3-year primary open-angle glaucoma trajectory with Pacific Time diurnal IOP curve, Goldmann/iCare tonometry, pachymetry, C/D progression, Humphrey VF MD/PSD, OCT RNFL, target IOP 15/16 mmHg, drop regimen, and active progressive eyeglasses `VisionPrescription` with prism & binocular PD (`64.5` mm).
-- `normal-tension-glaucoma`: 6-visit bilateral normal-tension glaucoma record with thin corneas (`486`/`491` um), low target IOP (`11` mmHg OU), Goldmann/Perkins tonometry, VF MD/PSD, OCT RNFL stabilization, and updated progressive eyeglasses Rx written by a separate optometrist.
-- `post-cataract-va-recovery`: 4-visit cataract surgery recovery trajectory tracking visual acuity improvement from `20/80` (`0.60` LogMAR) to `20/20` (`0.00` LogMAR) alongside refuted glaucoma `Condition`, stable IOP, and post-op reading/computer progressive glasses Rx.
-- `glasses-and-contacts-rx`: Pure optical prescription card carrying progressive eyeglasses with astigmatism, vertical prism, and monocular PD (`31.5`/`32` mm, `LOINC#8639-7`) plus a 1-year daily toric contact lens prescription.
-- `minimal-screening`: Single bilateral screening visit carrying iCare rebound IOP and `20/20` best-corrected visual acuity.
+| Measurement | Code | Unit |
+|---|---|---|
+| Intraocular pressure | LOINC `79892-6` / `79893-4` + SNOMED `41633001`; optional tonometry `method` | `mm[Hg]` |
+| Visual acuity uncorrected / best corrected | LOINC `79882-7` / `79883-5`, `79880-1` / `79881-9` | `{LogMAR}` |
+| Visual acuity habitual corrected | SNOMED `397536007` | `{LogMAR}` |
+| Cup-to-disc ratio | LOINC `71485-7` / `71484-0` | `{ratio}` |
+| Visual field MD / PSD | `eye-exam#vf-mean-deviation`, `eye-exam#vf-pattern-std-dev` | `dB` |
+| OCT RNFL average thickness | `eye-exam#oct-rnfl-avg-thickness` | `um` |
+| Clinical refraction | SNOMED `251794006`; components sphere `251795007`, cylinder `251797004` (`[diop]`), axis `251799001` (`deg`) | |
 
-<!-- gen:sizes:eye-exam -->
-| Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
-|---|---:|---:|---:|---|---:|---:|---:|---|
-| `eyecare-glaucoma-hybrid-shl` | 18 | 16,684 | 1,614 | Version 30-L | 297 | 332 | 50.3× | Version 13-L / Version 15-M |
-| `poag-glaucoma-3yr` | 113 | 108,618 | 4,206 | > Version 40 | 598 | 633 | 171.6× | Version 18-L / Version 21-M |
-| `normal-tension-glaucoma` | 70 | 63,734 | 3,151 | > Version 40 | 472 | 507 | 125.7× | Version 16-L / Version 18-M |
-| `post-cataract-va-recovery` | 30 | 26,971 | 2,109 | Version 34-L | 391 | 426 | 63.3× | Version 15-L / Version 17-M |
-| `glasses-and-contacts-rx` | 6 | 4,231 | 1,074 | Version 24-L | 269 | 304 | 13.9× | Version 12-L / Version 14-M |
-| `minimal-screening` | 7 | 5,357 | 897 | Version 22-L | 64 | 99 | 54.1× | Version 7-L / Version 8-M |
-<!-- /gen -->
+Each visual-acuity Observation has a component `{"code": {"text": "Snellen equivalent (derived)"}, "valueString": "20/50"}`. The view fills it in from the LogMAR value using the LogMAR → Snellen table, so a matching component is not sent on the card. No resource is tagged `codec-provenance`.
 
-## Build & Test
+## Compose: fitting and trimming
 
-```bash
-# Rebuild eye-exam.wasm (requires rustup stable + wasm32-unknown-unknown target)
-bash codecs/eye-exam/rust/build.sh
+When a FHIR Bundle is pasted into Compose, [`from-bundle.ts`](from-bundle.ts) claims it if it is about one patient and holds eye-care content (VisionPrescriptions, eye Observations, IOP Goals, glaucoma Conditions, ophthalmic MedicationStatements); Bundles with an IPS Composition are not claimed. It builds the closed Bundle above:
 
-# Run full audit, round-trip, canonicality, fuzz, vector, budget, and profile tests
-bun test codecs/eye-exam/
+- reads laterality from `bodySite` codings or the Eyes on FHIR BodyStructure extension and drops Observations without a clear OD/OS side, or whose LOINC side disagrees with the body site; adds the OD/OS BodyStructure entries;
+- groups exam Observations into visits by `effectiveDateTime` (at most 64), one value per eye per measurement per visit; rounds values to their step (IOP 0.1 mmHg, LogMAR 0.01, cup-to-disc 0.1, field 0.1 dB, RNFL 1 um, lens powers 0.25 D) and reports each rounding; replaces a missing or wrong Snellen component with the derived one;
+- keeps one Condition, one MedicationStatement (as text), OD/OS target-IOP Goals (upper bound only, whole mmHg), up to 4 VisionPrescriptions with up to 4 lens specifications each, and pairs pupillary-distance Observations with their prescription; a prescription without a resolvable prescriber gets `data-absent-reason: unknown`;
+- uses one performer for all exam Observations and keeps one note per visit (160 bytes).
 
-# Compile FSH profiles and run SUSHI + HL7 FHIR Validator + tx.fhir.org conformance checks
-FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts eye-exam --compile --tx online
-```
+Everything else is listed as unmapped. If the pasted Bundle declares the closed Bundle profile, projection is strict and refuses rather than drop content.
+
+[`budget.ts`](budget.ts) has three trimming steps, which Compose applies in this order, one at a time, until the card fits the chosen QR size (or which the user picks by hand):
+
+1. `drop-visit-and-rx-notes` — remove notes on visit Observations and on lens specifications.
+2. `keep-last-3-visits` — keep the 3 most recent visits; prescriptions and baseline values stay.
+3. `keep-latest-visit-and-rx` — keep only the most recent visit and the most recent prescription (with its pupillary distance).
+
+After dropping entries, Practitioners and BodyStructures that nothing references any more are removed too.
+
+## Files
+
+- [`examples/`](examples/) — sample card contents (minimal screening, glasses and contacts, glaucoma series, post-cataract recovery, one with an embedded SMART Health Link).
+- [`profiles/`](profiles/) — FSH profiles, generated StructureDefinitions, fixtures and their test.
+- [`from-bundle.ts`](from-bundle.ts) — Compose projection; tested by `from-bundle.test.ts` (helpers in `test-helpers.ts`).
+- [`budget.ts`](budget.ts) — trimming steps.

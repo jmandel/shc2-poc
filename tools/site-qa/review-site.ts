@@ -186,7 +186,7 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
   /* ---- landmarks and headings ---- */
   {
     const bad: string[] = [];
-    for (const pg of ["", "learn/", "learn/trust/", "build/", "build/make/", "spec/", "spec/overview/", "evidence/", "codecs/", "codecs/cycle-log/", "codecs/cycle-log/mapping/", "codecs/cycle-log/lab/", "codecs/cycle-log/explain/", "scan-test/"]) {
+    for (const pg of ["", "learn/", "learn/trust/", "build/", "build/make/", "spec/", "spec/overview/", "evidence/", "codecs/", "codecs/cycle-log/", "codecs/cycle-log/lab/", "codecs/cycle-log/explain/", "scan-test/"]) {
       await go(pg);
       const dup = await p.ev<string>(`(() => { const m = new Map(); for (const e of document.querySelectorAll('[role=region], nav, aside, main, header, footer, form[aria-label], section[aria-label], section[aria-labelledby]')) { if (!e.getClientRects().length) continue; if ((e.tagName === 'HEADER' || e.tagName === 'FOOTER') && e.parentElement.closest('main, article, aside, nav, section')) continue; const role = e.getAttribute('role') || ({ NAV: 'navigation', ASIDE: 'complementary', MAIN: 'main', HEADER: 'banner', FOOTER: 'contentinfo' })[e.tagName] || 'region'; const name = e.getAttribute('aria-label') || (e.getAttribute('aria-labelledby') || '').split(' ').map((id) => document.getElementById(id)?.textContent || '').join(' ').trim(); const k = role + ': ' + name; m.set(k, (m.get(k) || 0) + 1); } return [...m].filter(([, n]) => n > 1).map(([k, n]) => k + ' ×' + n).join('; '); })()`);
       if (dup) bad.push(`${pg || "(home)"}: ${dup}`);

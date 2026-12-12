@@ -2,7 +2,7 @@
 
 > Standing: Normative · Closed FHIR R4 profile IG for `growth-chart`
 
-This directory defines the closed FHIR R4 Implementation Guide (FSH source + compiled StructureDefinitions, CodeSystems, ValueSets, and conformance fixtures) for `growth-chart.wasm`.
+This directory defines the closed FHIR R4 Implementation Guide (FSH source + compiled StructureDefinitions, CodeSystems, ValueSets, and conformance fixtures) for this Pack's cards.
 
 ## Profile Hierarchy
 

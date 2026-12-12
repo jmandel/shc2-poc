@@ -6,8 +6,6 @@
 export function CycleLogToolNav() {
   const tabs: { id: string; label: string; href: string }[] = [
     { id: "overview", label: "Overview", href: "../" },
-    { id: "model", label: "Model", href: "../model.d.ts.txt" },
-    { id: "mapping", label: "FHIR Mapping", href: "../mapping/" },
     { id: "examples", label: "Examples", href: "../#sample-files" },
     { id: "tools", label: "Tools", href: "../#tools" },
     { id: "profiles", label: "Profiles", href: "../profiles/" },

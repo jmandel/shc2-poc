@@ -2,11 +2,11 @@
 
 > Standing: Normative · Closed FHIR R4 profile IG for `cycle-log`
 
-Strictly closed FHIR R4 `collection` Bundle and resource profiles defining the exact FHIR R4 surface supported losslessly by `cycle-log.wasm`.
+Strictly closed FHIR R4 `collection` Bundle and resource profiles defining the exact FHIR R4 surface that cards made with this Pack carry.
 
 Any FHIR R4 `collection` `Bundle` conforming to `https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-bundle` is guaranteed to:
 1. Conform to FHIR R4 `4.0.1`, the R4 Vital Signs profiles where applicable, and verified LOINC / SNOMED CT / RxNorm / UCUM / `CodeSystem/cycle-log` terminology (`tx.fhir.org`).
-2. Encode directly through `cycle-log.wasm` (`shc_encode` on `{ "bundle": Bundle, "shlink"?: ShlInput }`) and decode back via `shc_decode` with bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`).
+2. Encode `{ "bundle": Bundle, "shlink"?: ShlInput }` with the shared FHIR Codec and this Pack, and decode it back losslessly.
 3. Validate against `Shc2CycleLogBundle` (offline `-tx n/a`) and FHIR R4 core + `tx.fhir.org` (online).
 
 ## Directory Layout
@@ -18,7 +18,7 @@ Any FHIR R4 `collection` `Bundle` conforming to `https://lab.smarthealth.cards/S
   - `resources.fsh` — 6 closed resource profiles: `Patient`, `Device` (optional source app), `Condition`, `Procedure`, `MedicationStatement`, and `Observation`.
   - `bundle.fsh` — Closed `Shc2CycleLogBundle` (`type = #collection`, optional `timestamp` and `SUBSETTED` tag, closed entry slicing, and 4 Bundle-level FHIRPath invariants).
 - `fsh-generated/resources/` — Compiled FHIR R4 artifacts: **15 StructureDefinitions**, **2 ValueSets**, and **1 CodeSystem** (`CodeSystem-cycle-log.json`).
-- `generated/` — Model-generated per-fact differential profile catalog (`cycle-log-bundle` + 37 per-fact profiles and 22 ValueSets, also accepted by `fromBundle` and `shc_encode`).
+- `generated/` — Model-generated per-fact differential profile catalog (`cycle-log-bundle` + 37 per-fact profiles and 22 ValueSets, also accepted by `fromBundle`).
 - `fixtures/` — **4 positive** FHIR R4 Bundle fixtures (`fixtures/positive/`) and **10 negative** mutation fixtures (`fixtures/negative/`).
 - `fsh-profiles.test.ts` & `profiles.test.ts` — Fast CI conformance test suites (no Java/SUSHI required).
 

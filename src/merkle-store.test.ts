@@ -620,7 +620,7 @@ describe("src/prepare.ts, src/budget.ts & src/from-bundle.ts — PreparePolicy &
 
     // Budget step contract
     const step = createPrepareBudgetStep(COMPACT_PREPARE_POLICY);
-    expect(step.lossKind).toBe("lossless-semantic");
+    expect(step.lossKind).toBe("omission-only");
     expect(step.clinicalRisk).toBe("none");
     expect(step.setsSubsetted).toBe(false);
     const stepOut = step.apply(makeRichSampleBundle());

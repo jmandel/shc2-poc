@@ -14,7 +14,7 @@ import type {
   Shc2DentalChartObsComponent,
   Shc2DentalChartSurfaceCC,
   ShlInput,
-} from "./model.d.ts";
+} from "./types.ts";
 
 export const CODE_SYSTEM = "https://lab.smarthealth.cards/CodeSystem/dental-chart";
 export const CODEC_PROVENANCE_SYSTEM = "https://lab.smarthealth.cards/CodeSystem/codec-provenance";

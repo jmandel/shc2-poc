@@ -43,7 +43,7 @@ import type {
   Shc2DentalChartPractitioner,
   Shc2DentalChartSurfaceCC,
   Shc2DentalChartToothBodySite,
-} from "./model.d.ts";
+} from "./types.ts";
 
 /** Canonical URL of the closed SHC2 Dental Chart Bundle profile that enables strict zero-loss projection opt-in. */
 export const SHC2_DENTAL_CHART_BUNDLE_PROFILE =
@@ -1047,7 +1047,7 @@ export function fromBundle(
           entryIndex: e.entryIndex,
           resourceType: "Observation",
           path: "meta.tag",
-          reason: "Derived perio-summary provenance tag re-synthesized by dental-chart codec",
+          reason: "Derived perio-summary provenance tag is written again on the projected summary",
         });
       }
       recordExamDate(res.effectiveDateTime, e.entryIndex, "Observation", "effectiveDateTime");

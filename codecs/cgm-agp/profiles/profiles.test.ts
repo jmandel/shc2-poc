@@ -100,10 +100,8 @@ describe("codecs/cgm-agp/profiles fast CI conformance suite (no Java/SUSHI requi
       // 4. Re-projecting decoded Bundle under strict mode is 0-unmapped
       const proj2 = fromBundle(decodedEnvelope.bundle, { strict: true });
       expect(proj2.clinicalUnmapped).toEqual([]);
-      const ignoredSummaries = proj2.structuralIgnored.filter((i) =>
-        i.reason.includes("Derived CGM/AGP summary"),
-      );
-      expect(proj2.mappedEntries + ignoredSummaries.length).toBe(proj2.sourceEntries);
+      // Every entry, including supplied summary Observations, is carried.
+      expect(proj2.mappedEntries).toBe(proj2.sourceEntries);
     }
   }, 180_000);
 
@@ -154,11 +152,7 @@ describe("codecs/cgm-agp/profiles fast CI conformance suite (no Java/SUSHI requi
 
       const proj = fromBundle(decoded.bundle, { strict: true });
       expect(proj.clinicalUnmapped).toEqual([]);
-      const ignoredSummaries = proj.structuralIgnored.filter((i) =>
-        i.reason.includes("Derived CGM/AGP summary"),
-      );
-      expect(ignoredSummaries.length).toBeGreaterThanOrEqual(0);
-      expect(proj.mappedEntries + ignoredSummaries.length).toBe(proj.sourceEntries);
+      expect(proj.mappedEntries).toBe(proj.sourceEntries);
     }
   }, 180_000);
 });

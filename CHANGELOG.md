@@ -4,6 +4,14 @@ Standing: Reference (History)
 
 All notable changes to the card protocol, unified Merkle v1 engine (`SH2` / `MKV1`), `CODEC-ABI`, `VERIFY-ABI`, codec registry, input models, and reference reader are recorded here. Normative specifications under [`spec/`](spec/) describe only the current state.
 
+## 2026-12-11 — Per-Pack files from the retired codecs removed
+
+- **One `README.md` per Pack ("About this Pack"):** Each `codecs/<pack>/README.md` now says what records the Pack is for, which closed profiles it uses, what its pieces hold (linked to the Pack inspector), which FHIR entries its cards carry, and what Compose's `from-bundle.ts` and `budget.ts` do. It is rendered on the Pack page. `MAPPING.md` and the `/codecs/<pack>/mapping/` pages are gone; the old URLs redirect to the Pack page.
+- **No published per-Pack model:** `model.d.ts`, `model.schema.json` and the Pack page "Model" tab are gone; the closed profiles are the contract. Types the Compose helpers and tests use moved to internal `codecs/<pack>/types.ts`. `tools/gen-schema.ts`, `tools/enum-lint.ts`, `docs/model-dts-guide.md` and the `schemas:gen` / `schemas:check` scripts were removed.
+- **Old wire-format test vectors removed:** `codecs/<pack>/vectors/` (unchecked since the per-Pack WASMs were retired). `codecs/raw/vectors/` stays.
+- **`codec.json` reduced to `name`, `fhirVersion` and `bundleType`;** pages no longer show the retired per-Pack WASM sizes, exports, memory limits or "Canonical / Non-canonical" tags. `tools/check-profiles.ts` Stage 5 now round-trips through the shared FHIR Codec with the Pack.
+- **Removed unused leftovers:** the `fhir-generic` Zstd dictionary and its trainer, and the cycle-log WASM-only helpers (`golden.*`, `wasm-count.ts`, `node-decode.mjs`, `make-schema.ts`, `json-schema-lite.ts`).
+
 ## 2026-12-11 — Unified Merkle v1 Architecture (`SH2` / `MKV1`) and Legacy Per-Codec WASM Retirement
 
 - **One fixed `~212 KiB` (Brotli) lossless decoder WASM + pure-data `MKV1` packs:** Replaced the 15 legacy per-domain Rust/WASM codec binaries (`codecs/*/*.wasm` and `codecs/*/rust/`) with the unified domain-agnostic Merkle v1 engine (`crates/shc2-merkle/`, registered `id: 3`, `SH2` magic): `shc2-merkle-decode.wasm` (`726,060 B` raw / `216,757 B` Brotli-11) for readers and optional `shc2-merkle-encode.wasm` (`1,654,278 B` raw / `582,348 B` Brotli-11) for issuers. Readers execute zero arbitrary per-card WASM.

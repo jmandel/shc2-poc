@@ -12,7 +12,7 @@
  *  - malformed entries (no date, no value) are kept in `otherEntries` too.
  *
  * It reads only Bundles the codec writes (contract.ts checks this first). Medications are MedicationStatements, procedures Procedures, reported
- * conditions Conditions and the source app a Device (MAPPING.md §1). Procedures dated
+ * conditions Conditions and the source app a Device (README.md, FHIR mapping). Procedures dated
  * before the recorded span are surgical history, not facts in the span.
  */
 import {

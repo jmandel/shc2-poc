@@ -122,7 +122,7 @@ Every SHC2 codec (whether `fhir`, built-in `raw`, or a custom hash-addressed cod
 
 Where a domain or legacy custom codec declares `canonical: true` in `registry.json` (or `shc_info()` under legacy `CODEC-ABI v0.2`):
 
-- **Closed FHIR R4 derivative profiles:** Publishes closed FHIR R4 FSH `StructureDefinition` profiles mirrored 1:1 in `model.d.ts` and `model.schema.json`.
+- **Closed FHIR R4 derivative profiles:** Publishes closed FHIR R4 FSH `StructureDefinition` profiles (under `codecs/<name>/profiles/` in this repository).
 - **Bit-for-bit idempotent round-trip:** Every representable dataset has one canonical wire encoding; non-canonical inputs are rejected rather than approximated.
 - **Verified `codec-derived` summaries:** Derived clinical summaries carry `https://lab.smarthealth.cards/CodeSystem/codec-provenance|codec-derived`.
 

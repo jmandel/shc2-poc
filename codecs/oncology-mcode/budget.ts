@@ -7,7 +7,7 @@ import type {
   Shc2OncologyMcodeCardContents,
   Shc2OncologyMcodeImmunotherapyFlag,
   Shc2OncologyMcodeMedicationStatement,
-} from "./model.d.ts";
+} from "./types.ts";
 
 function cloneCard(model: Shc2OncologyMcodeCardContents): Shc2OncologyMcodeCardContents {
   return structuredClone(model);

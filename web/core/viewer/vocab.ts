@@ -2,7 +2,7 @@
  * vocab.ts — the codes this viewer recognises and the labels it shows.
  *
  * The viewer is a receiver of Bundles: it keeps its own table of the codes of
- * the cycle-log mapping (codecs/cycle-log/MAPPING.md) and reads exactly that
+ * the cycle-log mapping (codecs/cycle-log/to-bundle.ts, described in its README.md) and reads exactly that
  * mapping. The code system URLs come from codecs/cycle-log/vocab.ts (a module
  * with no imports of its own), so each is spelled out in one place in the
  * repository. test/transform.test.ts checks that every sample Bundle is read with
@@ -199,7 +199,7 @@ export const MENOPAUSAL_CONDITIONS = new Set([sct("161541000119104"), sct("76498
 
 /**
  * The seven questions. Answer labels are the LOINC answer displays, as looked up on tx.fhir.org and
- * listed in codecs/cycle-log/codes-verified.json and MAPPING.md (checked 2026-12-03). Question labels
+ * listed in codecs/cycle-log/codes-verified.json (checked 2026-12-03). Question labels
  * are short forms; the page also gives the LOINC code.
  */
 export interface QuestionDef { id: string; code: string; label: string; unit?: string; answers?: Map<string, { id: string; label: string }> }

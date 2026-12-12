@@ -335,7 +335,7 @@ export const RESERVED_SERIES_CODES = new Set([...Object.values(OBS).map((c) => k
  * Publisher 3.0.9 jar (org/hl7/fhir/validation/instance/advisor/
  * BasePolicyAdvisorForFullValidation). Intervals may not use them; a custom
  * series with one of them is a vital sign and is written with category
- * vital-signs (MAPPING.md §1).
+ * vital-signs (README.md, FHIR mapping).
  */
 export const R4_VITAL_SIGN_CODES = new Set([
   // vitalspanel, resprate
@@ -359,7 +359,7 @@ export const R4_VITAL_SIGN_CODES = new Set([
  * units. A custom series with the code must have that shape. Codes absent here (the
  * validator's related codes, the panel 85353-1) get the category only. The
  * bp profile also needs both components in every reading; a reading without
- * one is carried but does not conform (MAPPING.md §1).
+ * one is carried but does not conform (README.md, FHIR mapping).
  */
 export const VITAL_SIGN_PROFILES: Record<ConceptKey, { profile: string; units?: readonly string[]; components?: Record<ConceptKey, readonly string[]> }> = {
   [k(SYS.loinc, "8310-5")]: { profile: "bodytemp", units: ["Cel", "[degF]"] },

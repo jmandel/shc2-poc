@@ -1,75 +1,90 @@
-# `oncology-mcode` — Cancer Treatment, Biomarker & Survivorship Passport Codec
+# oncology-mcode: Oncology & Biomarker Passport (mCODE)
 
-> Standing: Explanation · Codec overview
+For a cancer patient's treatment summary: the primary cancer and its staging, metastases, disease status, performance status, biomarkers and genomic variants, systemic therapy, radiotherapy and surgery. A card can carry the Bundle, a SMART Health Link to the full record, or both.
 
-`oncology-mcode` is a hash-addressed, canonical WebAssembly codec conforming to CODEC-ABI v0.2 with direct closed FHIR R4 input and output. `shc_encode` accepts a closed `{ "bundle": Shc2OncologyMcodeBundle, "shlink"?: ShlInput }` envelope — encoding a portable oncology summary covering primary cancer diagnosis, AJCC TNM staging (`hasMember[]` T/N/M Observations), metastatic sites, performance status (ECOG/Karnofsky), somatic genomic variants and tumor markers, systemic therapy regimens (with cumulative cardiotoxic notes and immune checkpoint inhibitor alerts), radiation therapy courses (with `BodyStructure` target volumes), and cancer surgeries — and `shc_decode` deterministically expands the compact binary wire payload back into `{"bundle":<Bundle>}` or `{"bundle":<Bundle>,"shlink":<ShLink>}` conforming to **HL7 US mCODE STU4** (`hl7.fhir.us.mcode#4.0.0`), **HL7 US Core 6.1.0**, **HL7 Genomics Reporting 2.0.0**, and the closed derivative profile `https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle`, guaranteeing bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`).
+## Profiles
 
-Whenever a systemic therapy regimen carries an active immune checkpoint inhibitor alert, `shc_decode` deterministically emits an emergency FHIR `Flag` resource for immune-related adverse event (irAE) triage tagged `codec-derived`.
+Cards made with this Pack use closed profiles derived from HL7 mCODE STU4 (`hl7.fhir.us.mcode#4.0.0`). The Bundle profile is `https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle` (a `collection` Bundle). The main resource profiles are `shc2-oncology-mcode-`:
 
-- **Input/output model:** [`model.d.ts`](./model.d.ts) ([`model.schema.json`](./model.schema.json))
-- **Closed FHIR R4 profiles (FSH + compiled IG):** [`profiles/`](./profiles/)
-- **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
-- **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)
-- **Sample records:** [`examples/`](./examples/)
-- **Checked test vectors:** [`vectors/`](./vectors/)
+- `patient`, `practitioner`, `organization`;
+- `primary-cancer-condition`, `secondary-cancer-condition`;
+- `tnm-stage-group`, `tnm-primary-tumor`, `tnm-regional-nodes`, `tnm-distant-metastases`, `cancer-stage`;
+- `cancer-disease-status`, `ecog-performance-status`, `karnofsky-performance-status`;
+- `genomic-variant`, `tumor-marker-test`;
+- `medication-statement`, `immunotherapy-flag`;
+- `radiotherapy-volume`, `radiotherapy-course-summary`, `surgical-procedure`.
 
-## Codec Identity
+The FSH sources, compiled StructureDefinitions and test fixtures are in [`profiles/`](profiles/).
 
-<!-- gen:codec-identity:oncology-mcode -->
-| Field | Value |
-|---|---|
-| Name | `oncology-mcode` |
-| Addressing | hash-addressed (`0x00 || sha256`) |
-| Module | `codecs/oncology-mcode/oncology-mcode.wasm` |
-| SHA-256 | `492201fb281ecb1ba2e0043bc7e959fc6db1cdf667c77e319492c0b5920ad386` |
-| Module size | `2,431,989` B (`1,736,686` B brotli) |
-| Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | unbounded |
-| Canonical | `false` |
-| FHIR version / Bundle type | `4.0.1` / `collection` |
-| ABI | `0.2` (codec version `3.0.0`) |
-| Preserve original IDs | `true` (baseline opt-out exception) |
-| Samples | `5` |
-<!-- /gen -->
+## Pieces
 
-The Rust core (`oncology_mcode_core`) is `#![no_std]` and `#![forbid(unsafe_code)]`, with zero floating-point instructions, zero host imports, and a link-time zero-panic guard.
+The Pack uses the shared FHIR schema, text model, LOINC, SNOMED CT, ICD-10-CM, RxNorm, UCUM and HL7 terminology pieces. It has four pieces of its own:
 
-## Embedded Clinical Tables
+- [`oncology-mcode-vocab-v1`](https://lab.smarthealth.cards/packs/inspector/#oncology-mcode/oncology-mcode-vocab-v1): the codes oncology cards use, each weighted as likely:
+  - 119 SNOMED CT codes (staging values, histology, sites, intents, outcomes);
+  - 19 LOINC codes (tumor markers, variant and performance-status codes and answers);
+  - 14 HGNC genes;
+  - 8 ICD-10-CM cancer codes;
+  - `condition-clinical` statuses.
 
-- **24 Primary Cancer Sites + `CodeableConcept` Escape** (`5`-bit code): 23 major solid and hematologic malignancies (`breast`, `lung-nsclc`, `lung-sclc`, `colorectal`, `prostate`, `melanoma`, `pancreatic`, `ovarian`, `endometrial`, `bladder`, `renal`, `thyroid`, `lymphoma-dlbcl`, `lymphoma-hodgkin`, `leukemia-aml`, `leukemia-cll`, `myeloma`, `glioblastoma`, `head-neck`, `gastric`, `esophageal`, `hepatocellular`, `sarcoma`), `"other"`, or a lossless FHIR R4 `CodeableConcept` escape, hydrating verified SNOMED CT, ICD-10-CM, and body-structure codes automatically.
-- **mCODE 4.0.0 Staging & Clinical ValueSets:** Emits `mcode-tnm-stage-group` with `hasMember[]` referencing individual `mcode-tnm-primary-tumor-category`, `mcode-tnm-regional-nodes-category`, and `mcode-tnm-distant-metastases-category` Observations using AJCC 8th-edition SNOMED CT codes. Covers all 6 `condition-clinical` statuses, all 7 non-erroneous `medication-statement-status` codes (`entered-in-error` excluded by profile), `mcode-laterality-qualifier-vs`, and lossless `CodeableConcept` escapes (`{ coding?, text? }`) on diagnosis, body site, stage group, T/N/M categories, staging method, tumor marker status, therapy intent, status reason, radiotherapy modality/technique, and surgical margins.
-- **20 Somatic & Molecular Biomarkers** (`5`-bit code + custom escape): Cleanly partitioned into `mcode-genomic-variant` (`LOINC#69548-6`, `LL1971-2` value, `gene-studied` `LOINC#48018-6` HGNC gene ID, variant annotation in `note[0].text`) for `EGFR`, `ALK`, `KRAS`, `BRAF`, `BRCA1`, `BRCA2`, `NTRK`, `ROS1`, `RET`, `MET`, `PIK3CA`, `TP53`, `IDH1`, `MGMT`, and `mcode-tumor-marker-test` (`LOINC#85337-4` ER, `85339-0` PR, `48676-1` HER2, `85147-7` PD-L1, `81695-9` MSI, `94076-7` TMB).
-- **9 Built-in Metastatic Sites** (`4`-bit code + custom escape): `bone`, `liver`, `brain`, `lung`, `adrenal`, `lymph-node`, `pleura`, `peritoneum`, and `skin`, hydrating secondary neoplasm ICD-10-CM and SNOMED CT body-site codings.
-- **Exact Integer Radiation Dosimetry:** Radiation total doses are stored as exact integer centigray (`1..=50000` cGy), emitted in `UCUM#cGy` on `mcode-radiotherapy-dose-delivered-to-volume` per `hl7.fhir.us.mcode#4.0.0`'s `patternQuantity`, paired with a `mcode-radiotherapy-volume` `BodyStructure` and formatted deterministically into decimal `Gy` in `Procedure.note` without floating-point arithmetic.
+  It also lists the mCODE extension and `shc2-oncology-mcode-*` profile URLs and other systems the Pack uses (ICD-O-3, NCI Thesaurus, GTR, `codec-provenance`).
+- [`oncology-mcode-prior-v1`](https://lab.smarthealth.cards/packs/inspector/#oncology-mcode/oncology-mcode-prior-v1): usual values for this record type:
+  - how likely each element is to be present;
+  - usual statuses and intents;
+  - the Pack's codes as a short list that costs fewer bits;
+  - a dictionary of recurring text (mCODE extension names, "Malignant neoplasm of ", "Cycles completed: ", the AJCC 8th edition method display).
+- [`oncology-mcode-tables-v1`](https://lab.smarthealth.cards/packs/inspector/#oncology-mcode/oncology-mcode-tables-v1): 62 whole CodeableConcepts a card can name by row number. They cover clinical statuses, disease-status values, treatment intents, laterality, surgical margins, radiotherapy modalities, observation categories, and the AJCC method. It also has the ECOG 0–4 interpretations and the `codec-derived` tag coding.
+- [`oncology-mcode-view-v1`](https://lab.smarthealth.cards/packs/inspector/#oncology-mcode/oncology-mcode-view-v1): profile rules in two sets:
+  - Bundles that declare `shc2-oncology-mcode-bundle`: `type` is `collection` and the profile is filled in. Resources get their profile by type and code; for example, `128462008` marks a secondary cancer, the TNM SNOMED codes mark staging, and `1217123003` marks a radiotherapy course. Usual values are filled in: `subject` pointing at the Patient, `focus`/`reasonReference` pointing at the primary cancer, the AJCC 8th edition `method` on TNM Observations, and confirmed/active Condition statuses. Observation and Procedure categories are filled in too, and the ECOG interpretation is looked up from the score. On an immunotherapy Flag, the view fills in its profile, the `codec-derived` tag, the `drug` category and the author.
+  - Any other Bundle: patient references and usual statuses only.
 
-## Showcase Samples & Measurements
+The full list, including shared pieces, is under [What's in this Pack](https://lab.smarthealth.cards/codecs/oncology-mcode/#contents).
 
-Four showcase sample records live in [`examples/`](./examples/) as closed `{ "bundle", "shlink"? }` envelopes:
+## FHIR mapping
 
-- `nsclc-egfr-targeted`: Stage IVA EGFR `p.L858R` lung adenocarcinoma with `hasMember[]` clinical TNM staging, brain/bone metastases, active osimertinib, prior chemo-immunotherapy (with emergency irAE `Flag`), and cranial SBRT (`27 Gy` / `2700 cGy` in 3 fx + `BodyStructure` volume).
-- `breast-cancer-survivorship`: Stage IIA ER+/PR+/HER2- invasive ductal carcinoma in remission, left lumpectomy (`R0`), completed AC-T with cumulative doxorubicin `240 mg/m2` cardiotoxicity note, whole-breast IMRT (`50 Gy` / `5000 cGy` in 25 fx + `BodyStructure` volume), and active adjuvant letrozole.
-- `colorectal-msi-h-immunotherapy`: Stage IIIB MSI-H / BRAF `p.V600E` right-sided colon adenocarcinoma, laparoscopic right hemicolectomy (`R0`), prior FOLFOX stopped for toxicity, and active pembrolizumab with an emergency irAE `Flag`.
-- `minimal-early-prostate`: Minimal Stage IA prostate adenocarcinoma (`cT1c cN0 cM0`) with ECOG 0 on active surveillance.
+The sample cards in [`examples/`](examples/) are closed `collection` Bundles that use `fullUrl` `resource:N`, in this order:
 
-<!-- gen:sizes:oncology-mcode -->
-| Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
-|---|---:|---:|---:|---|---:|---:|---:|---|
-| `mcode-jenny-m-hybrid-shl` | 24 | 20,166 | 3,017 | > Version 40 | 760 | 795 | 25.4× | Version 20-L / Version 23-M |
-| `nsclc-egfr-targeted` | 22 | 18,644 | 3,112 | > Version 40 | 491 | 526 | 35.4× | Version 16-L / Version 19-M |
-| `breast-cancer-survivorship` | 19 | 15,083 | 2,701 | Version 39-L | 536 | 571 | 26.4× | Version 17-L / Version 19-M |
-| `colorectal-msi-h-immunotherapy` | 17 | 13,182 | 2,556 | Version 38-L | 456 | 491 | 26.8× | Version 16-L / Version 18-M |
-| `minimal-early-prostate` | 7 | 5,769 | 1,172 | Version 25-L | 155 | 190 | 30.4× | Version 10-L / Version 11-M |
-<!-- /gen -->
+| Order | Resource | Notes |
+|---|---|---|
+| `resource:0` | Patient | |
+| optional | Practitioner, Organization | |
+| next | Condition (primary cancer) | |
+| optional | Observation: TNM stage group, then T, N and M | stage group code `399537006` (clinical) or `399588009` (pathologic); `hasMember` points to T/N/M; method `897275008` |
+| up to 8 | Condition (secondary) | `128462008` |
+| optional | Observation: disease status `97509-4`, ECOG `89247-1`, Karnofsky `89243-0` | ECOG interpretation `LA9622-7`…`LA9626-8` |
+| up to 24 | Observation: genomic variant `69548-6`, tumor markers | markers such as ER `85337-4`, PR `85339-0`, HER2 `48676-1`, PD-L1 `85147-7`, MSI `81695-9`, TMB `94076-7` |
+| up to 12 | MedicationStatement, each optionally followed by an immunotherapy Flag | `reasonReference` points to the primary cancer |
+| up to 6 pairs | BodyStructure + Procedure (radiotherapy course `1217123003`) | category `108290001` |
+| up to 6 | Procedure (surgery) | category `387713003` |
 
-## Build & Test
+- **Radiotherapy courses** carry the mCODE sessions, dose-delivered-to-volume and modality-and-technique extensions, plus a note such as "Total dose: 50 Gy (5000 cGy) in 25 fractions".
+- **Immunotherapy Flags** (code `76334006`, an "IMMUNOTHERAPY ALERT (irAE risk)" text naming the regimen, period from the regimen) are the only resources tagged `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived`. Two samples contain one. The Pack carries them like any other entry; the tag says they were derived from the regimen when the card's Bundle was made.
 
-```bash
-# Rebuild oncology-mcode.wasm (requires rustup stable + wasm32-unknown-unknown target)
-bash codecs/oncology-mcode/rust/build.sh
+## Compose: fitting and trimming
 
-# Run full audit, round-trip, clinical mapping, budget, viewer XSS, vector, profile, and fuzz suites
-bun test codecs/oncology-mcode/
+Compose offers this Pack when a pasted single-patient Bundle has a named Patient with a birth date and a primary cancer Condition. The Condition is recognised by mCODE profile, cancer SNOMED CT or ICD-10-CM code, or wording. Staging, marker, variant, radiotherapy or surgery resources raise the match.
 
-# Full HL7 Validator >= 7.0 conformance check (offline closed profiles + online tx.fhir.org mCODE 4.0.0)
-FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts oncology-mcode --compile --tx online
-```
+[`from-bundle.ts`](from-bundle.ts) rebuilds the Bundle as a closed `shc2-oncology-mcode-bundle` collection:
+
+- It picks one primary cancer and classifies Observations by profile or code.
+- It renumbers entries `resource:N` in the order above and stamps every profile.
+- It writes radiotherapy course text and dose notes.
+- Outside strict mode, it folds cancer-related MedicationRequest and MedicationAdministration into MedicationStatements.
+- It keeps an immunotherapy Flag only when it matches a kept regimen.
+- Concepts keep up to 4 codings, and text is capped (for example, 256 bytes for concept text).
+
+Unsupported fields and resources, an unconfirmed primary cancer, substituted onset dates, truncated times, items over the limits, and Flags with no matching regimen are listed as unmapped. Ids, `meta`, narratives and the Bundle type are listed as ignored. A `modifierExtension` or negation stops the conversion. A Bundle that declares `shc2-oncology-mcode-bundle` is checked strictly and fails if anything would be unmapped.
+
+[`budget.ts`](budget.ts) has two steps. Compose applies them in this order and stops once the card fits the chosen QR size. You can also tick them by hand.
+
+1. Drop the regimen cycle-count notes ("Cycles: X/Y", "Cycles completed: N", "Cycles planned: N"). Drug names, dates, statuses, Flags and cardiotoxic-dose notes stay.
+2. If there are more than 3 regimens, keep the active, on-hold and intended ones plus the most recent completed or stopped one, and drop the rest and their Flags.
+
+Both steps count as a subset: once either one is applied, Compose recommends attaching a SMART Health Link to the full record. They add no tag to the Bundle.
+
+## Files
+
+- [`examples/`](examples/): sample card contents, including an mCODE sample with a link to the full record.
+- [`profiles/`](profiles/): FSH profiles, compiled StructureDefinitions and validation fixtures.
+- [`from-bundle.ts`](from-bundle.ts), [`from-bundle.test.ts`](from-bundle.test.ts): projection of pasted mCODE Bundles for Compose, and its tests.
+- [`budget.ts`](budget.ts): trimming steps for Compose.

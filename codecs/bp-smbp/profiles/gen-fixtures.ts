@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { callCodecExport } from "../../../src/host.ts";
-import type { Shc2BpSmbpBundle, Shc2BpSmbpCardContents } from "../model.d.ts";
+import type { Shc2BpSmbpBundle, Shc2BpSmbpCardContents } from "../types.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CODEC_DIR = dirname(HERE);

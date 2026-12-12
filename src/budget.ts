@@ -431,7 +431,8 @@ export async function applyBudgetSteps<M>(
 
 /**
  * Creates a pure, idempotent, zero-clinical-risk `BudgetStep` wrapping `prepareBundle()`
- * (`lossKind: "lossless-semantic"`, `clinicalRisk: "none"`, `setsSubsetted: false`).
+ * (`lossKind: "omission-only"`, `clinicalRisk: "none"`, `setsSubsetted: false`): it rewrites
+ * references and drops ids, empty meta and generated narratives, which the decoder does not restore.
  * Runs before any domain omission/coarsening steps to reclaim bytes from verbose UUID refs,
  * top-level resource IDs, empty `meta: {}`, and auto-generated FHIR narratives.
  */
@@ -449,8 +450,8 @@ export function createPrepareBudgetStep<M = any>(
     label: opts?.label ?? "Compact internal references & generated scaffolding",
     description:
       opts?.description ??
-      "Rewrites internal entry references to resource:0..N-1, strips redundant top-level IDs, empty meta objects, and auto-generated FHIR narratives while preserving all clinical data.",
-    lossKind: "lossless-semantic",
+      "Rewrites internal entry references to resource:0..N-1 and strips redundant top-level IDs, empty meta objects, and auto-generated FHIR narratives. Clinical data is kept; the original ids, references and generated narratives are not restored on decode.",
+    lossKind: "omission-only",
     clinicalRisk: "none",
     setsSubsetted: false,
     apply(model: M): BudgetStepResult<M> {

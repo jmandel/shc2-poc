@@ -1,73 +1,54 @@
-# `dental-chart` — Adult Periodontal & Restorative Dental Exam Codec
+# dental-chart: Dental & Periodontal Exam
 
-> Standing: Explanation · Codec overview
+For a dental chart from one examination of the 32 permanent teeth: the status of each tooth, a six-site periodontal exam (probing depth, gingival margin, bleeding on probing) with mobility and furcation, active caries surfaces, existing restorations, and a periodontal summary.
 
-`dental-chart` is a hash-addressed, canonical WebAssembly codec conforming to CODEC-ABI v0.2. It encodes a closed FHIR R4 `collection` `Bundle` representing a complete 32-tooth adult periodontal and restorative dental examination — including 6-site probing depths, 6-site gingival margins, 6-site bleeding on probing (BOP), Miller mobility grades, furcation grades, active caries surfaces, and restorative/endodontic findings — into a compact QR code and expands it deterministically back into a closed FHIR R4 `collection` `Bundle` with SNOMED CT, HL7 THO `ex-tooth` (FDI), and HL7 THO `ADAUniversalToothDesignationSystem` tooth codings plus a `codec-derived` `perio-summary` `Observation`.
+## Profiles
 
-- **Card-contents contract:** [`model.d.ts`](./model.d.ts) ([`model.schema.json`](./model.schema.json))
-- **Closed FHIR R4 profiles:** [`profiles/`](./profiles/)
-- **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
-- **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)
-- **Sample records:** [`examples/`](./examples/)
-- **Checked test vectors:** [`vectors/`](./vectors/)
+Cards use the closed Bundle profile `https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-bundle` (a `collection` Bundle). Its entries use the `shc2-dental-chart-*` profiles under the same base URL: `patient`, `practitioner`, `perio-summary`, `tooth-status`, `perio`, `caries` and `restoration`; each tooth's `bodySite` follows `shc2-dental-chart-tooth-body-site`. The profiles derive directly from base FHIR R4 (no upstream IG); tooth codes come from SNOMED CT and the HL7 terminology FDI (`ex-tooth`) and ADA Universal tooth code systems. FSH sources, generated StructureDefinitions and validation fixtures are in [`profiles/`](profiles/).
 
-## Codec Identity
+## Pieces
 
-<!-- gen:codec-identity:dental-chart -->
-| Field | Value |
-|---|---|
-| Name | `dental-chart` |
-| Addressing | hash-addressed (`0x00 || sha256`) |
-| Module | `codecs/dental-chart/dental-chart.wasm` |
-| SHA-256 | `038de3fd4b24f0029e73b65905902a64c6406cef0e7cdedde80c921da75148e3` |
-| Module size | `2,375,769` B (`1,720,529` B brotli) |
-| Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | unbounded |
-| Canonical | `false` |
-| FHIR version / Bundle type | `4.0.1` / `collection` |
-| ABI | `0.2` (codec version `3.0.0`) |
-| Preserve original IDs | `true` (baseline opt-out exception) |
-| Samples | `4` |
-<!-- /gen -->
+The full list, including the shared pieces, is under [What's in this Pack](https://lab.smarthealth.cards/codecs/dental-chart/#contents). The Pack's own pieces:
 
-The Rust core (`dental_chart_core`) is `#![no_std]` and `#![forbid(unsafe_code)]`, with zero floating-point instructions, zero host imports, and a link-time zero-panic guard.
+- [`dental-chart-vocab-v1`](https://lab.smarthealth.cards/packs/inspector/#dental-chart/dental-chart-vocab-v1) — vocabulary: the Pack's code system `https://lab.smarthealth.cards/CodeSystem/dental-chart` (52 codes: tooth statuses, site components such as `probing-MB` or `bop-DL`, surfaces, restoration kinds, summary metrics), the `codec-provenance` code, 34 SNOMED CT codes (32 permanent tooth structures plus pocket depth and caries), the 32 FDI and 32 ADA Universal tooth codes, UCUM `mm`, `%`, `{teeth}`, `{sites}`, and the observation category `exam`.
+- [`dental-chart-prior-v1`](https://lab.smarthealth.cards/packs/inspector/#dental-chart/dental-chart-prior-v1) — prior: which elements are usually present or absent, usual `Bundle.type` and `Observation.status`, warm-up text of the Pack's URLs and phrases, and the walk order for the 32 × 6 periodontal sites around each arch so each site is predicted from its neighbour (bleeding on probing is also conditioned on whether that site's depth is 4 mm or more).
+- [`dental-chart-table-v1`](https://lab.smarthealth.cards/packs/inspector/#dental-chart/dental-chart-table-v1) — lookup tables: the 32 permanent teeth with their SNOMED, FDI and ADA Universal codes and labels; the 5 tooth statuses; 7 restoration kinds; 8 tooth surfaces; 29 component codes; the 4 Observation codes; and the `exam` category. Table rules let a matching CodeableConcept (a tooth `bodySite`, a status, a restoration code) be sent as a row number.
+- [`dental-chart-view-v1`](https://lab.smarthealth.cards/packs/inspector/#dental-chart/dental-chart-view-v1) — profile rules for Bundles that declare the closed Bundle profile: `type: collection` and the Bundle `meta.profile`; `meta.profile` on Patient and Practitioner; `status: final`, `subject`, `performer`, category `exam` and `meta.profile` on the perio-summary. Per-tooth Observations are held as one table keyed by ADA Universal tooth number 1–32: the card carries only each tooth's status (default `present`), the six-site depth / margin / bleeding values with mobility and furcation, a caries surface mask, and each restoration's kind and surface mask. The decoder rebuilds each Observation from a template (code, profile, category, triple-coded `bodySite`, value codings, `mm` quantities) and copies the shared `subject`, `performer` and `effectiveDateTime`.
 
-## Scope & Design Notes
+## FHIR mapping
 
-- **Direct closed FHIR R4 input & output:** `shc_encode` accepts ONLY `{ "bundle": Shc2DentalChartBundle, "shlink"?: ShlInput }` or link-only `{ "shlink": ShlInput }`, enforcing the closed `shc2-dental-chart-*` FHIR R4 profile family directly in WASM with bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`).
-- **2D spatial arch differential coding:** Probing depths (`0..15` mm) and gingival margins (`-10..+10` mm) traverse anatomically contiguous arch sweeps (maxillary buccal/lingual and mandibular buccal/lingual), coding deltas in exact truncated legal ranges conditioned on interproximal/mid-surface transitions.
-- **Depth- and space-conditioned BOP:** Bleeding on probing bits follow the same continuous arch walk, conditioned on the site's probing-depth bucket (`<=3`, `4–5`, `>=6` mm) and the immediately preceding site's BOP bit.
-- **Anatomy-aware adaptive models:** Tooth status splits wisdom vs. non-wisdom contexts; furcation splits single- vs. multi-rooted teeth; restoration kinds condition on tooth status (e.g., pontics on missing teeth); surface bitmasks omit the final surface bit when the first four bits are zero.
-- **Verified `codec-derived` summary:** `perio-summary` (`meta.tag`: `codec-provenance#codec-derived`) is optional on `shc_encode` input when at least one tooth `Observation` is present and no exam `note` is recorded; whenever present, all 9 derived metrics are mathematically verified against the charted tooth `Observation`s.
-- **Shared clinical string pool:** All free-text metadata (`Patient.name`, `Practitioner.name`, `perio-summary.note`, custom `CodeableConcept` strings, and `shlink` text) is packed through `shc2-codec-kit::strpool` (`Deflate8k`).
+Entries appear in this order in the samples, with references written as `resource:N`:
 
-## Showcase Samples & Measurements
+| Entry | Profile | Content |
+|---|---|---|
+| Patient | `shc2-dental-chart-patient` | optional name and birthDate |
+| Practitioner | `shc2-dental-chart-practitioner` | optional; examining clinician as `name.text`, referenced by every Observation `performer` |
+| Observation `dental-chart#perio-summary` | `shc2-dental-chart-perio-summary` | 9 components: `teeth-present`, `teeth-missing`, `teeth-implants` (`{teeth}`), `sites-probed`, `sites-ge-4mm`, `sites-ge-6mm` (`{sites}`), `bop-percent` (`%`), `max-probing-depth` (`mm`), `active-caries-teeth` (`{teeth}`); optional note |
+| Observation `dental-chart#tooth-status` | `shc2-dental-chart-tooth-status` | per charted tooth: `present`, `missing`, `implant`, `unerupted` or `root-tip` |
+| Observation SNOMED `286546002` | `shc2-dental-chart-perio` | per tooth with perio data: `probing-<site>` and `margin-<site>` in `mm`, `bop-<site>` boolean, for sites MB, B, DB, ML, L, DL; `mobility` and `furcation` as integers |
+| Observation SNOMED `80967001` | `shc2-dental-chart-caries` | per tooth with active caries: one `surface-<S>` coding per surface (M, O, D, B, L, I, F, R) |
+| Observation `dental-chart#restoration-<kind>` | `shc2-dental-chart-restoration` | amalgam, composite, crown, veneer, pontic, root-canal or sealant; surfaces, or `full-tooth` when none are given |
 
-Four clinical showcase records live in [`examples/`](./examples/):
+Per-tooth entries come in ascending tooth order. Every Observation has `status: final`, category `exam`, `subject` = Patient and one `effectiveDateTime` shared by the whole chart. Each per-tooth `bodySite` carries three codings — SNOMED CT tooth structure, FDI (`11`–`48`) and ADA Universal (`1`–`32`) — and `text` such as `Tooth #3 (FDI 16)`.
 
-- `stage3-periodontitis`: Advanced periodontal disease with deep pockets, recession, widespread BOP, mobility, and furcation involvement.
-- `restorative-implants`: Mixed restorative dentition including implants, crowns, pontics, root canals, and multi-surface fillings.
-- `caries-recall`: Recall exam with active multi-surface caries and prior restorations.
-- `healthy-adult`: Complete 32-tooth exam with healthy periodontal probing contours.
+The perio-summary in the samples carries `meta.tag` `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived`. Compose computes those values and adds the tag (see below); the codec itself carries the summary as ordinary data and does not recompute it.
 
-<!-- gen:sizes:dental-chart -->
-| Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
-|---|---:|---:|---:|---|---:|---:|---:|---|
-| `stage3-periodontitis` | 72 | 205,430 | 5,442 | > Version 40 | 406 | 441 | 465.8× | Version 15-L / Version 17-M |
-| `restorative-implants` | 75 | 195,200 | 5,092 | > Version 40 | 289 | 324 | 602.5× | Version 12-L / Version 15-M |
-| `caries-recall` | 74 | 155,711 | 4,515 | > Version 40 | 269 | 304 | 512.2× | Version 12-L / Version 14-M |
-| `healthy-adult` | 66 | 146,110 | 4,159 | > Version 40 | 199 | 234 | 624.4× | Version 11-L / Version 12-M |
-<!-- /gen -->
+## Compose: fitting and trimming
 
-## Build & Test
+When a FHIR Bundle is pasted into Compose, [`from-bundle.ts`](from-bundle.ts) claims it if it is about one patient and holds dental chart Observations (the codes above, or exam Observations on a resolvable permanent tooth), tooth-scoped caries Conditions or restorative ADA CDT Procedures; Bundles with an IPS Composition are not claimed. It then:
 
-```bash
-# Rebuild dental-chart.wasm (requires rustup stable + wasm32-unknown-unknown target; uses wasm-opt if on PATH)
-bash codecs/dental-chart/rust/build.sh
+- keeps the Patient's first name and birthDate, and the Practitioner's name as text;
+- maps each Observation's `bodySite` (SNOMED, FDI or ADA Universal; all supplied codings must agree) to a tooth 1–32 and builds canonical tooth-status, perio, caries and restoration Observations; perio values need all six sites, depth 0–15 mm, margin −10..10 mm, mobility and furcation 0–3; up to 6 restorations per tooth;
+- projects active caries Conditions into caries Observations and completed CDT restorative Procedures (restorative, root canal, pontic, sealant) into restoration Observations;
+- uses one exam date for the chart and reports findings dated otherwise;
+- computes the 9 perio-summary components from the charted teeth, keeps the summary's first note (truncated to 128 UTF-8 bytes), and tags it `codec-derived`.
 
-# Run full audit, round-trip, canonicality, fuzz, and benchmark suite
-bun test codecs/dental-chart/
+Other resource types, per-tooth notes, encounters and unknown components are listed as unmapped. If the pasted Bundle declares the closed Bundle profile, projection is strict: it refuses rather than drop anything, and it checks a supplied perio-summary against the charted teeth.
 
-# Run SUSHI + HL7 FHIR Validator & tx.fhir.org profile conformance check
-FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts dental-chart --compile --tx online
-```
+This Pack has no `budget.ts`, so there are no trimming steps.
+
+## Files
+
+- [`examples/`](examples/) — sample card contents (healthy adult, caries recall, restorations and implants, stage III periodontitis).
+- [`profiles/`](profiles/) — FSH profiles, generated StructureDefinitions, fixtures and their test.
+- [`from-bundle.ts`](from-bundle.ts) — Compose projection; tested by `from-bundle.test.ts` (helpers in `test-helpers.ts`).

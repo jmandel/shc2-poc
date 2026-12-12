@@ -59,7 +59,6 @@ export interface ExtensionSampleEntry {
 export interface ExtensionCodecEntry {
   name: string;
   title: string;
-  paradigm: string;
   summary: string;
   featuredSample: string;
   sha256: string;

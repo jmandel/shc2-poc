@@ -66,7 +66,7 @@ import type {
   Shc2GeneticPedigreeVariantComponent,
   Shc2GeneticPedigreeVariantSubExtension,
   VariantStatusCode,
-} from "./model.d.ts";
+} from "./types.ts";
 
 /** Canonical URL of the closed SHC2 Genetic Pedigree Bundle profile that enables strict zero-loss projection opt-in. */
 export const SHC2_GENETIC_PEDIGREE_BUNDLE_PROFILE =
@@ -1521,7 +1521,7 @@ interface ExtractedRelative {
 
 /**
  * Projects a FHIR R4 Bundle (closed `shc2-genetic-pedigree-bundle` or upstream FHIR R4 / mCODE /
- * Genomics Reporting Bundle) into closed `Shc2GeneticPedigreeCardContents` accepted by `genetic-pedigree.wasm`.
+ * Genomics Reporting Bundle) into closed `Shc2GeneticPedigreeCardContents` conforming to the closed genetic-pedigree profiles.
  */
 export function fromBundle(
   bundle: unknown,

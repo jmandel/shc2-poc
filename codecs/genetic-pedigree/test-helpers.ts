@@ -26,7 +26,7 @@ import type {
   Shc2GeneticPedigreeVariantSubExtension,
   ShlInput,
   VariantStatusCode,
-} from "./model.d.ts";
+} from "./types.ts";
 
 export const EXT_BASE = "https://lab.smarthealth.cards/StructureDefinition/";
 export const P_BUNDLE = `${EXT_BASE}shc2-genetic-pedigree-bundle`;

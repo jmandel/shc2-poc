@@ -476,7 +476,6 @@ async function main(): Promise<void> {
     "tools/gen-spec-dict.ts",
     "tools/gen-std-packs.ts",
     "tools/build-termpack.ts",
-    "tools/train-fhir-dict.ts",
     "tools/build-strpool-tables.ts",
   ];
   for (const rel of scriptsToAudit) {

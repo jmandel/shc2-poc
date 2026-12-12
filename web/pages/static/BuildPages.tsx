@@ -270,10 +270,7 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
               <p className="note" style={{ margin: "0 0 var(--space-2)" }}>
                 <b>Guides:</b> <a href="../spec/fhir-codec/extending/">Authoring Packs</a> ·{" "}
                 <a href="codec/making-a-codec/">Pack playbook</a> ·{" "}
-                <a href="codec/schema-guide/">
-                  Schema guide (<code>model.d.ts</code>)
-                </a>{" "}
-                · <a href="codec/visualization-guide/">Visualization guide</a>
+                <a href="codec/visualization-guide/">Visualization guide</a>
               </p>
               <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
                 <a className="button small primary" href="codec/">
@@ -598,8 +595,8 @@ export async function readUnsignedCard(scannedText) {
               </p>
               <ul className="dense">
                 <li>
-                  <b>Build a conformant FHIR R4 Bundle directly</b> from <code>model.d.ts</code> and the domain&apos;s
-                  FSH profiles, or pass any existing EHR Bundle straight to <code>fhir</code> — extra fields and
+                  <b>Build a conformant FHIR R4 Bundle directly</b> from the Pack&apos;s closed FSH profiles, or
+                  pass any existing EHR Bundle straight to <code>fhir</code> — extra fields and
                   extensions never fail because every declarative <code>ViewObj</code> falls back to lossless{" "}
                   <code>structural_diff</code>.
                 </li>
@@ -612,13 +609,10 @@ export async function readUnsignedCard(scannedText) {
               </ul>
             </aside>
             <p>
-              The domain contract is documented in{" "}
-              <a href="../../codecs/cycle-log/model.d.ts" download>
-                <code>model.d.ts</code>
-              </a>{" "}
-              (<a href="../../codecs/cycle-log/model.d.ts.txt">view as text</a>), derived{" "}
-              <a href="../../codecs/cycle-log/model.schema.json">JSON Schema</a>, and closed{" "}
-              <a href="../../codecs/cycle-log/profiles/">FSH FHIR R4 profiles</a>. The smallest teaching card (
+              What a cycle-log Bundle may hold is set by its closed{" "}
+              <a href="../../codecs/cycle-log/profiles/">FSH FHIR R4 profiles</a>; the{" "}
+              <a href="../../codecs/cycle-log/#about">Pack page</a> describes the resources it uses. The smallest
+              teaching card (
               <a href={`../../${EXAMPLE_CARD_PATH}`}>
                 <code>minimal-teaching.card.json</code>
               </a>
@@ -1283,23 +1277,6 @@ document.body.dataset.ready = "1";
             </article>
             <article className="card-tile">
               <h3>
-                <a href="schema-guide/">
-                  TypeScript <code>model.d.ts</code> guide
-                </a>{" "}
-                <span className="tag">Schema</span>
-              </h3>
-              <p>
-                Write a 1:1 TypeScript contract for <code>{"{ bundle?, shlink? }"}</code> with clear bounds, UCUM units,
-                code bindings, and verified derived summaries.
-              </p>
-              <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                <a className="button small primary" href="schema-guide/">
-                  Read schema guide
-                </a>
-              </p>
-            </article>
-            <article className="card-tile">
-              <h3>
                 <a href="visualization-guide/">FHIR-native visualization guide</a> <span className="tag">Viewer</span>
               </h3>
               <p>
@@ -1327,13 +1304,11 @@ document.body.dataset.ready = "1";
               directly.
             </li>
             <li>
-              <b>
-                Define clinical profiles &amp; mirror 1:1 in <code>model.d.ts</code>:
-              </b>{" "}
-              Derive FSH/SUSHI profiles in <code>codecs/&lt;name&gt;/profiles/</code> (from a pinned upstream HL7 IG
-              where one exists, or base FHIR R4) and mirror them in <code>model.d.ts</code> inside the universal{" "}
-              <code>{'{ "bundle"?: FhirBundle, "shlink"?: EmbeddedLink }'}</code> contract. Browse all 14 published
-              suites on <a href="../../profiles/">Closed FHIR profiles</a>.
+              <b>Define closed clinical profiles:</b> Derive FSH/SUSHI profiles in{" "}
+              <code>codecs/&lt;name&gt;/profiles/</code> (from a pinned upstream HL7 IG where one exists, or base FHIR
+              R4). Cards carry <code>{'{ "bundle"?: FhirBundle, "shlink"?: EmbeddedLink }'}</code>; the profiles say
+              what the Bundle may hold. Browse all 14 published suites on{" "}
+              <a href="../../profiles/">Closed FHIR profiles</a>.
             </li>
             <li>
               <b>
@@ -1351,8 +1326,8 @@ document.body.dataset.ready = "1";
               ).
             </li>
             <li>
-              <b>Verify all gates:</b> Run <code>bun run docs:gen &amp;&amp; bun run docs:check</code> (14-domain
-              round-trip verification, static <code>auditWasm</code>, enum lint, JSON Schema freshness,{" "}
+              <b>Verify all gates:</b> Run <code>bun run docs:gen &amp;&amp; bun run docs:check</code> (registry and
+              Pack manifest pins, static <code>auditWasm</code>, a live encode/decode round trip,{" "}
               <code>spec/fhir-codec/check_vectors.py</code>) and{" "}
               <code>bun tools/check-profiles.ts &lt;name&gt; --compile --tx online</code> (SUSHI + HL7 FHIR Validator).
             </li>

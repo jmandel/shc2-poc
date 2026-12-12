@@ -18,7 +18,7 @@ import type {
   Shc2InsuranceCardSpecificCost,
   ShlInput,
   SubscriberRelationship,
-} from "./model.d.ts";
+} from "./types.ts";
 
 export const SHC2_BUNDLE_PROFILE =
   "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle";

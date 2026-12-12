@@ -1,39 +1,5 @@
 {
   "name": "oncology-mcode",
-  "addressing": "hash-addressed",
-  "id": null,
-  "module": "codecs/oncology-mcode/oncology-mcode.wasm",
-  "sha256": "492201fb281ecb1ba2e0043bc7e959fc6db1cdf667c77e319492c0b5920ad386",
-  "wasmBytes": 2431989,
-  "brotliBytes": 1736686,
-  "exports": [
-    "memory",
-    "shc_alloc",
-    "shc_decode",
-    "shc_encode",
-    "shc_info"
-  ],
-  "declaredMaxMemoryPages": null,
-  "canonical": false,
   "fhirVersion": "4.0.1",
-  "bundleType": "collection",
-  "hasEncode": true,
-  "preserveOriginalIds": true,
-  "shcInfo": {
-    "abi": "0.2",
-    "name": "oncology-mcode",
-    "version": "3.0.0",
-    "fhirVersion": "4.0.1",
-    "bundleType": "collection",
-    "canonical": false,
-    "preserveOriginalIds": true,
-    "profileHints": [
-      "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle",
-      "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-primary-cancer-condition",
-      "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-genomic-variant"
-    ],
-    "hasEncode": true,
-    "maxMemoryPages": 1024
-  },
-  "sampleCount": 5
+  "bundleType": "collection"
 }
