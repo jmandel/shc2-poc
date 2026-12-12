@@ -81,3 +81,24 @@ java -Xmx3g -jar "$FHIR_VALIDATOR_JAR" web/generated/card-profiles \
 ```
 
 The benchmark compares the Base Pack, specialty Packs, richer inputs, and authorized demonstration alternatives. See the [results](../docs/card-qr-results.md) and [individual measurements](../measurements/card-shapes.json). The example set informed the draft closures, so these numbers demonstrate representation on this corpus. Independent held-out data would be needed to estimate generalization.
+
+## Check issuer, reader and profile behavior
+
+After building the site, run these independent integration checks. Install Chromium, ZBar (`zbarimg`) and the HL7 Validator first. The Validator reads its local R4 package cache and `FHIR_VALIDATOR_JAR`. Set `KEEP_VALIDATOR_FILES=1` to retain the large OperationOutcome reports. The display comparison reads the local baseline commit.
+
+```sh
+bun tools/cards/validate-pairs.ts
+bun tools/site-qa/compare-display.ts
+bun tools/site-qa/check-issuer.ts
+bun tools/site-qa/scan-signed.ts
+```
+
+The generated constraints and complete FHIR conformance have separate outcomes. The profile check selects the smallest example in each family, a second insurance example and a synthetic control. Temporary copies declare the profile under test in Bundle.meta.profile. The script tests the original, a local Patient extension and a second Patient under both modes. The local checks and HL7 Validator 7.0.6 agreed on the named profile constraints in all 66 cases using FHIR 4.0.1 with `-tx n/a -extension any`. The extension passed open mode and failed strict mode. The second patient failed both. A separate run without the extension override rejected the unregistered local extension in all 11 open-profile examples. An issuer can publish the extension definition or configure an appropriate validation policy. Permitting all extensions was an experimental control.
+
+Two insurance records also triggered errors outside those constraints. With C4DIC 2.0.0-ballot installed, the minimal pharmacy example claims a Patient profile requiring gender and omits it. A synthetic copy with gender set to unknown passed. The HDHP example had unresolved C4DIC code-system URLs and organization profile errors. The benchmark records remain unchanged. Inspect the full validator result before claiming conformance to other profiles. An offline run without a terminology server cannot establish full terminology conformance.
+
+The BP and IPS projection pilot retained all 9,935 previous output values across ten example Bundles. The views now expose source entry indices. Unsupported modifiers and ambiguous patient scopes direct readers to inspect the source.
+
+The Chromium check uses a 375 px viewport. It forces a validation timeout and retry, checks author guidance and explicit order and thinning review, and rejects corrupt Pack objects and a mismatched decoder. With networking disabled, an IPS-only reader reported the unavailable European Pack. A reader configured for European IPS decoded the same card with zero requests.
+
+The signed scan check rasterizes the actual level-L matrix with a four-module quiet zone at six pixels per module. ZBar 0.23.95 recovered the exact viewer text, including prefix, for all 69 original suite cases and all 16 Compose presets. Each scan reproduced the signed bytes, verified the demo ES384 signature using the locally published key and decoded back to the selected data including JSON number spellings. The two sets overlap. These are ideal digital images. Camera performance, printed cards, low-memory phone behavior and real issuer trust still require independent testing.
