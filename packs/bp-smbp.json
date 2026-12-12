@@ -36,6 +36,12 @@
         "coding": [{"code": "acc-aha-2017-bp-category","display": "ACC/AHA 2017 Blood Pressure Category","system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp"}]
       }
     ],
+    "Observation.component.code": [
+      {"coding": [{"code":"8480-6","system":"http://loinc.org"}]},
+      {"coding": [{"code":"8462-4","system":"http://loinc.org"}]}
+    ],
+    "Observation.component.valueQuantity.code": ["mm[Hg]"],
+    "Observation.component.valueQuantity.system": ["http://unitsofmeasure.org"],
     "Observation.device": [{"$ref": "device"}],
     "Observation.id": ["bp-category"],
     "Observation.issued": [{"$copySelf": "effectiveDateTime"},{"$copySelf": "effectivePeriod.end"}],
