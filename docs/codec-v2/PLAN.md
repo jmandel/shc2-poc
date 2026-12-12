@@ -90,3 +90,25 @@ harness (`tools/rigidity/`, perturbation × Pack card sizes and round-trip check
 - Zero round-trip failures over the harness catalogue and every repro in `repros/`.
 - Unperturbed sample cards: report per-Pack size change against the baseline; a regression over 1% on
   any Pack needs a stated reason.
+
+## Findings added by the measurement harness (tools/rigidity, run `results/77781f1/`)
+Run `bun tools/rigidity/run.ts --label <name>`; compare with `bun tools/rigidity/run.ts compare 77781f1 <name>`;
+replay minimal repros with `bun tools/rigidity/repros.ts` (`tools/rigidity/repros/`).
+- **H1 (A1/A2): contained resources lose `resourceType`** in every Pack and the Base Pack once ≥3 containers
+  hold differently shaped contained resources (`repros/contained-resourceType-dropped.json`).
+- **H2 (A2): cycle-log drops `entry.search`** on some entries of a searchset export.
+- **H3 (A1): a trap leaves the WASM instance unusable**; the host must make a failed decode recoverable
+  (and with A1's design, valid cards must not trap at all; malformed cards must fail cleanly).
+- **H4 (B + C): a Pack must never be worse than the Base Pack.** Today one deviation from a Pack template
+  (display case, duplicate coding, `userSelected`, urn:oid system, reversed codings/components) sends
+  dental-chart/pgx-cpic to paths up to 3.4× the Base Pack's card. Predict per field and code only what
+  differs; a Pack's fallback builds on the Base Pack's priors.
+- **H5 (B): an absent value the Pack predicts should cost about as little as a present one.** Compact mode
+  is bigger than verbatim on ips-full (+25%), ips-eu (+27%), cycle-log (+13%) because prepare strips ids the
+  Pack predicts.
+- **H6 (A1): timestamp series fall back entirely** on `.000`, real milliseconds or mixed offsets (cgm
+  +146–500%): carry fraction digits and offsets as side streams.
+- **H7 (A2): entry order** costs far more than its information (shuffle ≈2× log2(n!)); code order as a
+  permutation against the predicted order; never tie predictions to entry index.
+- **H8 (A2): primitive extensions** (`_status`, `_birthDate`) cost 3–86% more than the same extension as a
+  normal `extension`.
