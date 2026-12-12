@@ -8,6 +8,7 @@
 import { asBufferSource, hex, type FetchLike } from "./encoding.ts";
 import {
   MerkleObjectFetcher,
+  computeSha256Hex,
   normalizeManifestObject,
   normalizeSha256Hex,
   parseManifestObject,
@@ -244,10 +245,11 @@ async function instantiatePureWasm(
 ): Promise<{ instance: WebAssembly.Instance; module: WebAssembly.Module }> {
   let module: WebAssembly.Module;
   if (opts.module) {
+    if (opts.sha256) throw Error("Supply bytes to verify a WASM digest");
     module = opts.module;
   } else {
     const bytes =
-      opts.wasmBytes ??
+      (opts.wasmBytes && new Uint8Array(opts.wasmBytes)) ??
       (await fetchWasmBytes(
         {
           url: opts.url ?? defaults.url,
@@ -259,6 +261,8 @@ async function instantiatePureWasm(
         opts.fetchFn,
         opts.onProgress,
       ));
+    if (opts.wasmBytes && opts.sha256 && await computeSha256Hex(bytes) !== normalizeSha256Hex(opts.sha256))
+      throw Error("WASM SHA-256 verification failed");
     module = await WebAssembly.compile(asBufferSource(bytes));
   }
 
@@ -566,7 +570,9 @@ export class MerkleWasmEncoder extends MerkleWasmDecoder {
 
 /* ---------- Lazy Singletons (Zero Per-Card WASM Instantiation) ---------- */
 
+let decoderPin: string | undefined;
 let decoderSingleton: Promise<MerkleWasmDecoder> | null = null;
+let encoderPin: string | undefined;
 let encoderSingleton: Promise<MerkleWasmEncoder> | null = null;
 
 /**
@@ -578,7 +584,10 @@ export function getMerkleDecoder(opts?: MerkleWasmLoadOptions): Promise<MerkleWa
   if (opts?.wasmBytes || opts?.module) {
     return MerkleWasmDecoder.create(opts);
   }
+  if (decoderSingleton && opts?.sha256 && opts.sha256 !== decoderPin)
+    return Promise.reject(Error("Cached engine digest changed. Reset the engine before switching releases."));
   if (!decoderSingleton) {
+    decoderPin = opts?.sha256;
     decoderSingleton = MerkleWasmDecoder.create(opts).catch((err) => {
       decoderSingleton = null;
       throw err;
@@ -595,7 +604,10 @@ export function getMerkleEncoder(opts?: MerkleWasmLoadOptions): Promise<MerkleWa
   if (opts?.wasmBytes || opts?.module) {
     return MerkleWasmEncoder.create(opts);
   }
+  if (encoderSingleton && opts?.sha256 && opts.sha256 !== encoderPin)
+    return Promise.reject(Error("Cached engine digest changed. Reset the engine before switching releases."));
   if (!encoderSingleton) {
+    encoderPin = opts?.sha256;
     encoderSingleton = MerkleWasmEncoder.create(opts).catch((err) => {
       encoderSingleton = null;
       throw err;

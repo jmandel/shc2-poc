@@ -12,7 +12,7 @@ import { evidenceFetch } from "./evidence.ts";
  * The optional offline reader is scoped to this tab. Authentication
  * remains in the normal envelope pipeline before either decode route.
  */
-import { prepareOfflineReader, selectPacks } from "../../../src/pack-catalog.ts";
+import { catalog, prepareOfflineReader, selectPacks } from "../../../src/pack-catalog.ts";
 import { SAMPLES } from "./data.ts";
 import { CODEC_PINS, CODECS } from "./data.ts";
 import { CARDS } from "./data.ts";
@@ -411,6 +411,7 @@ export async function preloadMerkleDecoder(
         ? { url: resolveMerkleDecoderUrl() }
         : { localPath: "web/generated/wasm/shc2-merkle-decode.wasm" }),
       ...opts,
+      sha256: catalog.decoder,
     });
     return client;
   }
@@ -419,6 +420,7 @@ export async function preloadMerkleDecoder(
       ? { url: resolveMerkleDecoderUrl(), fetchFn: demoFetch }
       : { localPath: "web/generated/wasm/shc2-merkle-decode.wasm" }),
     ...opts,
+    sha256: catalog.decoder,
   });
 }
 
@@ -768,9 +770,10 @@ export async function decodeInnerCard(
         decoderOpts: isBrowserHttp()
           ? {
               url: resolveMerkleDecoderUrl(),
+              sha256: catalog.decoder,
               ...(opts.hasCustomFetch ? { fetchFn: opts.fetchFn } : {}),
             }
-          : { localPath: "web/generated/wasm/shc2-merkle-decode.wasm" },
+          : { localPath: "web/generated/wasm/shc2-merkle-decode.wasm", sha256: catalog.decoder },
         onWorkerProgress,
       });
 

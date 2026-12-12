@@ -139,3 +139,18 @@ test("A failed update leaves old cards usable, and a retained release can be reo
   expect(restored.release).toBe(old.release);
   expect((await restored.decode(fixture.bytes)).doc).toEqual(sample);
 });
+
+test("decoder pins apply to caller bytes and warm workers", async () => {
+  const { MerkleWasmDecoder } = await import("./merkle-wasm.ts");
+  const { decodeWasmBytes: wasmBytes } = await getLocalMerkleRuntime();
+  const wrong = { wasmBytes, sha256: "0".repeat(64) };
+  await expect(MerkleWasmDecoder.create(wrong)).rejects.toThrow(/SHA-256/);
+  const worker = new MerkleWorkerClient();
+  try {
+    await expect(worker.init("decode", wrong)).rejects.toThrow(/SHA-256/);
+    await worker.init("decode", { wasmBytes, sha256: catalog.decoder });
+    await expect(worker.init("decode", wrong)).rejects.toThrow(/digest changed/);
+  } finally {
+    worker.dispose();
+  }
+});

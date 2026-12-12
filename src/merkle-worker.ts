@@ -12,6 +12,7 @@
 
 import {
   MerkleObjectFetcher,
+  computeSha256Hex,
   normalizeManifestObject,
   normalizeSha256Hex,
   type FetchedMerkleObject,
@@ -332,7 +333,7 @@ async function ensureEngine(engineName, reqId, opts) {
           }
           bytes = await fetchWasmInWorker(engineName, opts.url, opts.expectedBytes);
         }
-        if (opts.sha256 && globalThis.crypto && globalThis.crypto.subtle) {
+        if (opts.sha256) {
           const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", bytes));
           const actual = toHex(digest);
           const expected = String(opts.sha256).trim().toLowerCase();
@@ -597,6 +598,7 @@ export class MerkleWorkerClient {
   private nextId = 1;
   private readonly pending = new Map<number, PendingRequest>();
 
+  private readonly pins: Partial<Record<MerkleWorkerEngine, string>> = {};
   private readonly engineReady: Record<MerkleWorkerEngine, boolean> = {
     decode: false,
     encode: false,
@@ -740,6 +742,12 @@ export class MerkleWorkerClient {
     opts: MerkleWorkerInitOptions = {},
     onProgress?: MerkleWorkerProgressCallback,
   ): Promise<{ fromCache: boolean; memoryBytes: number }> {
+    const pin = opts.sha256 ? normalizeSha256Hex(opts.sha256) : undefined;
+    if (this.engineReady[engine] || this.initPromises[engine]) {
+      if (pin && pin !== this.pins[engine]) throw Error("Worker engine digest changed. Start a fresh worker.");
+    } else {
+      this.pins[engine] = pin;
+    }
     if (this.engineReady[engine] && this.worker) {
       onProgress?.({
         stage: "wasm-compile",
@@ -791,10 +799,11 @@ export class MerkleWorkerClient {
       let workerUrl: string | undefined;
 
       if (opts.wasmBytes) {
-        wasmBytesCopy = opts.wasmBytes.slice();
+        wasmBytesCopy = new Uint8Array(opts.wasmBytes);
+        if (pin && await computeSha256Hex(wasmBytesCopy) !== pin) throw Error("WASM SHA-256 verification failed");
       } else {
         const absUrl = resolveAbsoluteUrl(opts.url ?? defaults.url);
-        const canWorkerFetchDirectly = Boolean(absUrl) && !opts.fetchFn && isBrowserHttp();
+        const canWorkerFetchDirectly = Boolean(absUrl) && !opts.fetchFn && isBrowserHttp() && (!pin || !!globalThis.crypto?.subtle);
         if (canWorkerFetchDirectly) {
           workerUrl = absUrl!;
         } else {
@@ -832,7 +841,7 @@ export class MerkleWorkerClient {
           engine,
           ...(workerUrl ? { url: workerUrl } : {}),
           ...(wasmBytesCopy ? { wasmBytes: wasmBytesCopy } : {}),
-          ...(opts.sha256 ? { sha256: opts.sha256 } : {}),
+          ...(workerUrl && pin ? { sha256: pin } : {}),
           ...(opts.expectedBytes ? { expectedBytes: opts.expectedBytes } : {}),
         },
         transfer,

@@ -1,3 +1,4 @@
+import registry from "../../../registry.json";
 /** One explicit FHIR selection, one Pack lookup and one live encode. */
 import { issuerPack } from "../../../tools/cards/release.ts";
 import { catalog } from "../../../src/pack-catalog.ts";
@@ -444,7 +445,7 @@ export function encodeWithPack(
   fetcher.resetTelemetry();
   return encodeMerkleCardInWorker(inputJson, hash, fetcher, {
     a0BaselineHash: catalog.base,
-    encoderOpts: resolveComposeEncoderOpts(baseHref),
+    encoderOpts: { ...resolveComposeEncoderOpts(baseHref), sha256: registry.merkle.encoderSha256 },
     onWorkerProgress,
   });
 }
