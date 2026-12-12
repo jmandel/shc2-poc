@@ -16,15 +16,15 @@
       "format": "spec/fhir-codec/SPEC.md",
       "canonical": false,
       "summary": "Shared lossless FHIR codec (~226 KiB Brotli decoder WASM) tuned by read-only content-addressed Packs (Schema, Vocabularies, Text model, Priors, Tables, Profile rules) — zero custom code per card.",
-      "sha256": "5d163ef2bc626bb769365d3aeda7930896cf167da3df7483e830aeec99ecd156"
+      "sha256": "326c2427400554fc10e18cf18135569350f80677eaea30bcec0db8829d570582"
     }
   ],
   "merkle": {
     "spec": "spec/fhir-codec/SPEC.md",
     "decoderModule": "web/generated/wasm/shc2-merkle-decode.wasm",
-    "decoderSha256": "5d163ef2bc626bb769365d3aeda7930896cf167da3df7483e830aeec99ecd156",
+    "decoderSha256": "326c2427400554fc10e18cf18135569350f80677eaea30bcec0db8829d570582",
     "encoderModule": "web/generated/wasm/shc2-merkle-encode.wasm",
-    "encoderSha256": "d6e57a5251dcac6954e438188a80e7c11d3e7ff00bd537fca343fa9c8d58470d",
+    "encoderSha256": "9855708cb67e78f2100d0ba0365df2a97ad861dad3a771ffed941c4939e6c0ec",
     "packEndpoints": [
       "/.well-known/shc2-packs/<sha256>.bin",
       "/packs/<sha256>.bin"
