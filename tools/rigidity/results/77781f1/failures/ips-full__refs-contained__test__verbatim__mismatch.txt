@@ -1,0 +1,9 @@
+sample: hybrid-ips-with-shlink
+status: mismatch
+error: bundle.entry[6].resource.contained[0].resourceType: "Medication" -> (absent); bundle.entry[7].resource.contained[0].resourceType: "Medication" -> (absent); bundle.entry[8].resource.contained[0].resourceType: "Medication" -> (absent)
+repro: bun tools/rigidity/run.ts --label repro --packs ips-full --samples hybrid-ips-with-shlink --perturbations refs-contained --modes verbatim
+
+bundle.entry[6].resource.contained[0].resourceType: expected "Medication", decoded (absent)
+bundle.entry[7].resource.contained[0].resourceType: expected "Medication", decoded (absent)
+bundle.entry[8].resource.contained[0].resourceType: expected "Medication", decoded (absent)
+bundle.entry[9].resource.contained[0].resourceType: expected "Medication", decoded (absent)

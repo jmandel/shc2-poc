@@ -1,0 +1,46 @@
+{
+ "what": "Any Pack incl. Base: 3+ resources each containing one resource, with differing shapes -> every contained resourceType is dropped on decode",
+ "pack": "a0-baseline",
+ "prepare": "verbatim",
+ "doc": {
+  "bundle": {
+   "resourceType": "Bundle",
+   "type": "collection",
+   "entry": [
+    {
+     "resource": {
+      "resourceType": "MedicationStatement",
+      "contained": [
+       {
+        "resourceType": "Medication"
+       }
+      ]
+     }
+    },
+    {
+     "resource": {
+      "resourceType": "MedicationStatement",
+      "contained": [
+       {
+        "resourceType": "Medication"
+       }
+      ]
+     }
+    },
+    {
+     "resource": {
+      "resourceType": "MedicationStatement",
+      "contained": [
+       {
+        "resourceType": "Medication",
+        "code": {
+         "text": "x"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}
