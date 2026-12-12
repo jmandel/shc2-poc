@@ -283,7 +283,8 @@ impl MerkleEngine {
         cfg: &AblationConfig,
     ) -> Result<(Vec<u8>, CardBreakdown)> {
         // Encoder search (SPEC §3.6.1, informative): the profile `match` selects, then every other
-        // view profile and no profile, then the best of those without table rules; the smallest
+        // view profile and no profile, each with and without resource-rule stripping, then the
+        // best of those without table rules; the smallest
         // card is kept (ties keep the earlier), so a Pack's view or tables never make a card bigger
         // than coding it without them.
         let cached = self.resolve_cached(manifest_hash)?;
@@ -294,20 +295,20 @@ impl MerkleEngine {
             cands.push(crate::view::select_profile(inner, profiles).map_or(0, |p| p + 1));
             for p in 0..=profiles.len() { if !cands.contains(&p) { cands.push(p); } }
         } else { cands.push(0); }
-        let mut best: Option<(Vec<u8>, CardBreakdown, usize)> = None;
+        // Each profile with and without resource-rule stripping: whether the rule masks pay for
+        // themselves depends on the Bundle, not on which profile wins with them.
+        let mut best: Option<(Vec<u8>, CardBreakdown, usize, bool)> = None;
         for pnum in cands {
-            match self.encode_card_once(doc, manifest_hash, cfg, pnum) {
-                Ok(r) => { if best.as_ref().is_none_or(|b| r.0.len() < b.0.len()) { best = Some((r.0, r.1, pnum)); } }
-                Err(e) => { if best.is_none() && pnum == 0 { return Err(e); } }
+            for rules in [true, false] {
+                if !rules && pnum == 0 { continue; }
+                let rr = self.encode_card_once_with(doc, manifest_hash, cfg, pnum, rules);
+                match rr {
+                    Ok(r) => { if best.as_ref().is_none_or(|b| r.0.len() < b.0.len()) { best = Some((r.0, r.1, pnum, rules)); } }
+                    Err(e) => { if best.is_none() && pnum == 0 { return Err(e); } }
+                }
             }
         }
-        let (mut card, mut bd, pnum) = best.ok_or_else(|| Error::Format("no candidate encoding".into()))?;
-        let mut rules = true;
-        if pnum > 0 {
-            if let Ok(r) = self.encode_card_once_with(doc, manifest_hash, cfg, pnum, false) {
-                if r.0.len() < card.len() { card = r.0; bd = r.1; rules = false; }
-            }
-        }
+        let (mut card, mut bd, pnum, rules) = best.ok_or_else(|| Error::Format("no candidate encoding".into()))?;
         if cfg.use_table {
             let no_table = AblationConfig { use_table: false, ..*cfg };
             if let Ok(r) = self.encode_card_once_with(doc, manifest_hash, &no_table, pnum, rules) {
@@ -315,11 +316,6 @@ impl MerkleEngine {
             }
         }
         Ok((card, bd))
-    }
-
-    #[cfg(feature = "encode")]
-    fn encode_card_once(&mut self, doc: &Value, manifest_hash: Option<Sha256Hash>, cfg: &AblationConfig, pnum: usize) -> Result<(Vec<u8>, CardBreakdown)> {
-        self.encode_card_once_with(doc, manifest_hash, cfg, pnum, true)
     }
 
     #[cfg(feature = "encode")]
