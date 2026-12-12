@@ -69,20 +69,24 @@ impl RangeEncoder {
 }
 
 #[derive(Clone, Debug)]
-pub struct RangeDecoder<'a> { buf: &'a [u8], pos: usize, low: u32, range: u32, code: u32 }
+pub struct RangeDecoder<'a> { buf: &'a [u8], pos: usize, low: u32, range: u32, code: u32, past_end: bool }
 
 impl<'a> RangeDecoder<'a> {
     pub fn new(buf: &'a [u8]) -> Result<Self> {
         if buf.len() < 4 { return Err(Error::Format("range stream < 4 bytes".into())); }
-        Ok(Self { buf, pos: 4, low: 0, range: u32::MAX, code: u32::from_be_bytes(buf[..4].try_into().unwrap()) })
+        Ok(Self { buf, pos: 4, low: 0, range: u32::MAX, code: u32::from_be_bytes(buf[..4].try_into().unwrap()), past_end: false })
     }
+
+    /// True once the decoder needed a byte beyond the stream. A valid stream never does (the
+    /// encoder flushes every byte the decoder reads), so the card is truncated or malformed.
+    pub fn read_past_end(&self) -> bool { self.past_end }
 
     #[inline]
     fn renorm(&mut self) {
         while (self.low ^ self.low.wrapping_add(self.range)) < TOP
             || (self.range < BOT && { self.range = self.low.wrapping_neg() & (BOT - 1); true })
         {
-            let b = if self.pos < self.buf.len() { let x = self.buf[self.pos]; self.pos += 1; x } else { 0 };
+            let b = if self.pos < self.buf.len() { let x = self.buf[self.pos]; self.pos += 1; x } else { self.past_end = true; 0 };
             self.code = (self.code << 8) | b as u32;
             self.range <<= 8;
             self.low <<= 8;

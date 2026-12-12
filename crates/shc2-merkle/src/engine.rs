@@ -461,6 +461,7 @@ impl MerkleEngine {
             let CborVal::Array(a) = decode_cbor(&raw_bytes)? else { return Err(Error::Format("sRaw must be array".into())); };
             a.iter().map(cbor_to_json).collect::<Result<Vec<_>>>()?
         } else { Vec::new() };
+        if dec.read_past_end() { return Err(Error::Format("card stream truncated or malformed".into())); }
 
         if has_ctrl || n_raw > 0 {
             // Exact fallback for rare cards containing `\x1F` or `sRaw`: re-run Pass 1 with materialized pools
