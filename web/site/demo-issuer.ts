@@ -29,7 +29,7 @@ import { hex, sha256 } from "../../src/host.ts";
 import { b64uEncode, encryptShlJwe } from "../../src/shl.ts";
 import { bytesToDigits, digitsToBytes, qrVersionForBytes, toLinkText } from "../../src/transport.ts";
 import { buildFullLongitudinalIpsBundle } from "./demo-ips-full-bundle.ts";
-import { measureExtensions, type MeasuredExtensionCodec } from "./extensions.ts";
+import { measureExtensions, type MeasuredExtensionCodec } from "../../tools/codec-catalog.ts";
 import { cachedMerkleEncode, measureFhirGenericSamples } from "../../tools/codec-catalog.ts";
 
 export const DEMO_ISSUER = "lab.smarthealth.cards";

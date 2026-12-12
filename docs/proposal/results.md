@@ -1,6 +1,6 @@
 # How much clinical information fits?
 
-**Adopt this branch for the pilot. Keep the public format open for review.** The integrated changes save 3,363 bytes across the 69 original cards, with no increase on any of them. All 69 fit V40-L as supplied. One more fits V25-L. For a dense recording the practical question is how many measurements the issuer can carry, with their timing and precision intact.
+**Adopt this branch for the pilot. Keep the public format open for review.** Against the earlier pilot `835ef8f`, the integrated changes save 3,363 bytes across the 69 original cards, with no increase on any of them. All 69 fit V40-L as supplied. One more fits V25-L. For a dense recording the practical question is how many measurements the issuer can carry, with their timing and precision intact.
 
 This evaluates the [research plan](next.md) against `835ef8f`. Bytes include the unsigned outer card. Fits include the viewer prefix and 40 additional bytes for the example hash-list envelope. V25-L leaves **1,179 unsigned bytes** and V40-L leaves **2,839**. See the [paired measurements](../../measurements/next/README.md) for other authentication choices. Every comparison in the first table uses identical input on both sides. Keep the populations separate.
 

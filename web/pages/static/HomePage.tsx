@@ -3,8 +3,6 @@ import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
 import { normalize } from "../../../codecs/cycle-log/model-lib.ts";
 import { stringify, stringifyCardContents, toBundle } from "../../../codecs/cycle-log/to-bundle.ts";
 import { MERKLE_CODEC_ID, pack } from "../../../src/card.ts";
-import { hexToBytes } from "../../../src/host.ts";
-import { getLocalMerkleRuntime } from "../../../src/merkle-local.ts";
 import { bytesToDigits, qrVersionForBytes, toLinkText, toViewerQr } from "../../../src/transport.ts";
 import { versionFor } from "../../site/shared/qrfit.ts";
 import { OUT_OF_VOCABULARY } from "../../../tools/gen-site-data.ts";
@@ -41,21 +39,7 @@ export interface PersonaRow {
   bundleText: string;
 }
 
-export async function measure(): Promise<{
-  rows: PersonaRow[];
-  cycleLogSha256: string;
-  cycleLogSha256Bytes: Uint8Array;
-  fhirGenericId: number;
-  fhirGenericBytes: number;
-  moduleBytes: number;
-  exports: string[];
-  imports: number;
-}> {
-  const merkleRt = await getLocalMerkleRuntime();
-  const cycleLogSha256 = merkleRt.manifestHashForDomain("cycle-log")!;
-  const cycleLogSha256Bytes = hexToBytes(cycleLogSha256);
-  const fhirGenericId = MERKLE_CODEC_ID;
-  const fhirGenericBytes = merkleRt.decodeWasmBytes.length;
+export async function measure(): Promise<{rows: PersonaRow[]}> {
   const rows: PersonaRow[] = await Promise.all(
     SAMPLES.map(async (s) => {
       const model = JSON.stringify(normalize(s.model));
@@ -92,16 +76,7 @@ export async function measure(): Promise<{
       };
     }),
   );
-  return {
-    rows,
-    cycleLogSha256,
-    cycleLogSha256Bytes,
-    fhirGenericId,
-    fhirGenericBytes,
-    moduleBytes: merkleRt.decodeWasmBytes.length,
-    exports: WebAssembly.Module.exports(merkleRt.decoder.module).map((e) => e.name),
-    imports: WebAssembly.Module.imports(merkleRt.decoder.module).length,
-  };
+  return { rows };
 }
 
 export async function homePage(opts: {

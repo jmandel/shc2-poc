@@ -22,7 +22,7 @@ import {
   type PublishedCodecEntry,
 } from "./CodecsPage.tsx";
 import { DEMO_ISSUER, type DemoIssuerBundle } from "../../site/demo-issuer.ts";
-import type { MeasuredExtensionCodec } from "../../site/extensions.ts";
+import type { MeasuredExtensionCodec } from "../../../tools/codec-catalog.ts";
 import { domainCodecRank } from "../../site/shared/codec-groups.ts";
 import { capacity } from "../../site/shared/qrfit.ts";
 import { qrVersionText } from "../../site/shared/terms.ts";
@@ -1227,9 +1227,9 @@ export async function learnPages(opts: {
                   <span>Hash-listed card</span> <span className="treat treat-pos">Positive · PQ</span>
                 </h3>
                 <p>
-                  {hashListedCard.title} ({num.format(hashListedCard.cardBytes)} B). Looked up in{" "}
-                  <code>.well-known/shc2-hashes/{hashListedCard.hashPrefix ?? ""}.json</code>; shows{" "}
-                  <em>&quot;Hash-listed by {DEMO_ISSUER}&quot;</em>.
+                  {hashListedCard.title} ({num.format(hashListedCard.cardBytes)} B). This lab includes the signed list
+                  and test key in the viewer. A real issuer lookup can disclose the scan time and a
+                  card-specific hash prefix. <a href="../security/">Compare list sizes and privacy</a>.
                 </p>
                 <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
                   <a className="button small primary" href={`../../view/${hashListedCard.viewerHash}`}>

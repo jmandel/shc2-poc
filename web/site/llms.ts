@@ -10,7 +10,7 @@ import { domainCodecRank } from "./shared/codec-groups.ts";
 import { capacity } from "./shared/qrfit.ts";
 import { VIEWER, SCHEME } from "../../src/transport.ts";
 import { docList } from "./docs.ts";
-import { measureExtensions, type MeasuredExtensionCodec } from "./extensions.ts";
+import { measureExtensions, type MeasuredExtensionCodec } from "../../tools/codec-catalog.ts";
 import { buildDemoIssuer, type DemoIssuerBundle } from "./demo-issuer.ts";
 import {
   formatWasmSize,

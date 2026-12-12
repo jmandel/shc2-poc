@@ -1,12 +1,4 @@
-/**
- * terms.ts — one name for each concept the pages show, and the names they no longer use.
- *
- * Labels on the pages take their names from here where practical (the header, the cycle-log record's
- * categories, the byte breakdown's categories, the home page's list of pages). RETIRED lists the
- * other names a concept has had; tools/site-qa/review-site.ts checks that the built pages do
- * not show them. No DOM and no Node imports: browser code imports this too.
- */
-
+// Shared browser labels and terminology checks.
 /** Page names: the header, the page's h1 and the home page's links all use these. */
 export const PAGE_NAMES = {
   home: "Home",

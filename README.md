@@ -2,7 +2,7 @@
 
 **What can someone carry to their next visit in a single QR code?** In this experimental format a week of home blood pressure readings fits in 416 bytes before signing. A six-lead ECG with 15,000 values takes 1,048 bytes. A card can also carry a SMART Health Link by itself, or a short summary and a link together.
 
-[Open the hosted lab](https://lab.smarthealth.cards/) · [Follow one scan](docs/review/journey.md) · [Explore capacity](docs/review/explore.md) · [Review the evidence](docs/proposal/results.md)
+[Open the hosted lab](https://lab.smarthealth.cards/) · [Follow one scan](docs/review/journey.md) · [Explore capacity](docs/review/explore.md) · [Review the evidence](docs/review/capacity.md)
 
 The hosted site may run a different revision. This branch is a proposal for technical review. Use fictional data. All demo signing keys are public.
 
@@ -32,8 +32,8 @@ A clinical definition answers a separate question. Does the record contain the f
 | See what fits | Browse the nine clinical examples plus link-only and hybrid cards in the gallery. [Reproduce a QR boundary](docs/review/explore.md). |
 | Issue or read a first card | [Run the CLI walkthrough](docs/review/quickstart.md) or [sign and scan two examples](docs/review/journey.md). |
 | Define a new card | [Publish vaccination histories](tools/cards/example/README.md), with repeated doses, local codes and an independent test catalog. |
-| Build an implementation | Start with the [protocol map](spec/overview.md), [FHIR encoding](spec/fhir-codec/SPEC.md), [Pack authoring](spec/fhir-codec/EXTENDING.md) and [test vectors](spec/fhir-codec/VECTORS.md). |
-| Review the proposal | Read the [ecosystem](docs/card-ecosystem.md), [comparison with main](docs/review/baseline.md), [capacity results](docs/proposal/results.md), [limits](docs/decisions.md) and [active review](PLAN.md). |
+| Build an implementation | Start with the [protocol map](spec/overview.md), [FHIR encoding](spec/fhir-codec/SPEC.md), [Pack authoring](spec/fhir-codec/EXTENDING.md) and [independent wire examples](spec/vectors/README.md). |
+| Review the proposal | Read the [ecosystem](docs/card-ecosystem.md), [comparison with main](docs/review/baseline.md), [capacity results](docs/review/capacity.md), [limits](docs/decisions.md) and [active review](PLAN.md). |
 
 ## Quick start
 

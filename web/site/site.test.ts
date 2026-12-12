@@ -17,9 +17,6 @@ import { baseIgList, formatBaseIgLabel } from "../../tools/check-profiles.ts";
 import { discoverFshProfileCodecs, fshProfilesPage, profilesHubPage } from "../pages/static/ProfilesPage.tsx";
 import { measure } from "../pages/static/HomePage.tsx";
 import { checkSpecRetiredTerms, retiredTerms } from "./shared/terms.ts";
-import * as extensionsShim from "./extensions.ts";
-import * as catalogShim from "./catalog.ts";
-
 describe("tools/codec-catalog.ts unified catalog & measurement engine", () => {
   test("exports all codecs, 6 fhir-generic examples, 8 extension specs, and CYCLE_LOG_META", () => {
     expect(ALL_CODECS).toHaveLength(11);
@@ -29,12 +26,6 @@ describe("tools/codec-catalog.ts unified catalog & measurement engine", () => {
       new Set<string>(["raw", "fhir-generic", CYCLE_LOG_META.name, ...EXTENSION_SPECS.map((e) => e.name)]),
     );
     expect(CYCLE_LOG_META.title).toBe("Menstrual Cycle & Health Log");
-  });
-
-  test("site/extensions.ts and site/catalog.ts re-export the canonical symbols", () => {
-    expect(extensionsShim.EXTENSION_SPECS).toBe(EXTENSION_SPECS);
-    expect(extensionsShim.measureExtensions).toBe(measureExtensions);
-    expect(catalogShim.FHIR_GENERIC_EXAMPLES).toBe(FHIR_GENERIC_EXAMPLES);
   });
 
   test("loadCodecManifest covers all codecs; currentSampleNumbers measures every codec and Pack", async () => {
@@ -81,20 +72,6 @@ describe("tools/codec-catalog.ts unified catalog & measurement engine", () => {
     expect(exts).toHaveLength(8);
   }, 180_000);
 
-  test("site QA scripts moved from site/shared/scripts/ to tools/site-qa/", () => {
-    expect(existsSync(join(REPO_ROOT, "site/shared/scripts"))).toBe(false);
-    for (const f of [
-      "cdp.ts",
-      "check-site.ts",
-      "review-site.ts",
-      "review-viewer.ts",
-      "review-fit-import.ts",
-      "align-check.js",
-      "serve.ts",
-    ]) {
-      expect(existsSync(join(REPO_ROOT, "tools/site-qa", f))).toBe(true);
-    }
-  });
 });
 
 describe("closed FHIR profiles auto-discovery and check-profiles helpers", () => {

@@ -44,6 +44,8 @@ jobs:
         run: python3 -B spec/fhir-codec/check_vectors.py
       - name: Build static site (with /packs/, /.well-known/shc2-packs/, and /wasm/)
         run: bun run build
+      - name: Check local site links and Pack inspector routes
+        run: bun tools/site-qa/check-site.ts
       - name: Typecheck repository
         run: bun run typecheck
       - name: Run unit and integration tests

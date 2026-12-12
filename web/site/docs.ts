@@ -39,7 +39,15 @@ const repo = join(import.meta.dir, "../..");
 
 export function docList(): Doc[] {
   const docs: Doc[] = [
-    /* ---- 11 Normative Specifications (spec/fhir-codec/*.md & spec/*.md -> spec/<slug>/) ---- */
+    {
+      src: "spec/vectors/README.md",
+      out: "spec/protocol-vectors/",
+      label: "Read a 55-byte card",
+      group: "spec",
+      standing: "Guide",
+      line: "Trace a complete card and verify issuer signatures independently.",
+    },
+    /* ---- Protocol and implementation documents (spec/fhir-codec/*.md & spec/*.md -> spec/<slug>/) ---- */
     {
       src: "spec/fhir-codec/SPEC.md",
       out: "spec/fhir-codec/",
@@ -53,7 +61,7 @@ export function docList(): Doc[] {
       out: "spec/fhir-codec/extending/",
       label: "Authoring Packs",
       group: "spec",
-      standing: "Normative",
+      standing: "Guide",
       line: "Define predictions, compile a Pack and measure it against Base.",
     },
     {
@@ -101,7 +109,7 @@ export function docList(): Doc[] {
       out: "spec/codec-kit/",
       label: "Pack Authoring & Inputs",
       group: "spec",
-      standing: "Normative",
+      standing: "Guide",
       line: "Shared FHIR Codec engine, Pack sources and compiled objects.",
     },
     {
@@ -162,7 +170,30 @@ export function docList(): Doc[] {
       standing: "Explanation",
       line: "What the pilot assumes about clinical conformance, shared Packs and offline installation, and what remains before release.",
     },
-    /* ---- 3 Pack & Domain Authoring Guides (docs/*.md -> build/codec/<slug>/) ---- */
+    {
+      src: "docs/review/capacity.md",
+      out: "learn/capacity/",
+      label: "Which clinical loads fit?",
+      group: "learn",
+      standing: "Guide",
+      line: "Compare retained facts and byte costs across all nine types and two earlier builds.",
+    },
+    {
+      src: "docs/review/compose.md",
+      out: "learn/browser-tests/",
+      label: "Test the issuer and reader",
+      group: "learn",
+      standing: "Guide",
+      line: "Check keyboard flows, size limits and what the browser can establish.",
+    },
+    {
+      src: "docs/review/baseline.md",
+      out: "learn/baseline/",
+      label: "Reproduce the baselines",
+      group: "learn",
+      standing: "Guide",
+      line: "Pin both earlier branches and replay the same inputs.",
+    },
     {
       src: "docs/review/explore.md",
       out: "learn/experiment/",

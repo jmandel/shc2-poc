@@ -13,7 +13,7 @@
 import { profiles, type Shape } from "../src/card-shape.ts";
 import { catalogText, release } from "../src/pack-catalog.ts";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { stringifyCardContents } from "../codecs/cycle-log/to-bundle.ts";
 import { docList, renderDocs } from "./site/docs.ts";
 import { buildLlms } from "./site/llms.ts";
@@ -367,7 +367,7 @@ const rendered = renderDocs(docs);
 for (const r of rendered) write(`${r.doc.out}index.html`, renderDocPageHtml(r));
 
 {
-  const normativeSpecs = docs.filter((d) => d.group === "spec");
+  const normativeSpecs = docs.filter((d) => d.group === "spec" && d.standing === "Normative");
   const domainNames = [cycleLogPublished.name, ...extensions.map((e) => e.name)];
   const codecRows = [
     {
@@ -478,6 +478,21 @@ write(
       packCatalog,
     }),
   );
+}
+
+// Serve referenced files from the same revision as the built documentation.
+// Limit the snapshot to public source directories and safe filenames.
+for (const file of new Bun.Glob("**/*.html").scanSync(OUT)) {
+  const html = readFileSync(join(OUT, file), "utf8");
+  const local = html.replace(/href="https:\/\/github\.com\/jmandel\/shc2-poc\/blob\/main\/([a-zA-Z0-9_./-]+)(?:#[^"]*)?"/g, (original, path: string) => {
+    if (!/^(?:CONTRIBUTING.md|LICENSE|README.md|registry.json|demo.ts|(?:cards|codecs|crates|docs|measurements|packs|research|spec|src|tools|verify|web)\/.+)$/.test(path)
+        || path.split("/").some(part => part.startsWith("."))) return original;
+    const source = join(REPO_ROOT,path);
+    const destination = "source/" + path + (/\.(json|csv|wasm)$/.test(path) ? "" : ".txt");
+    if(!existsSync(join(OUT,destination))) write(destination,readFileSync(source));
+    return 'href="'+relative(dirname(file),destination)+'"';
+  });
+  if(local!==html) write(file,local);
 }
 
 /* ---- 10. Chrome verification ---- */

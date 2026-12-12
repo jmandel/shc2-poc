@@ -68,7 +68,7 @@ export function renderSpecIndexHtml({
             <a className="button" href="../profiles/">
               {PAGE_NAMES.profiles}
             </a>{" "}
-            <a className="button" href={`${REPO}/tree/main/spec/vectors`}>
+            <a className="button" href="protocol-vectors/">
               Executable test vectors (GitHub)
             </a>
           </p>
@@ -192,7 +192,7 @@ export function renderSpecIndexHtml({
           <dl className="facts">
             <div>
               <dt>
-                <a href={`${REPO}/tree/main/spec/fhir-codec/check_vectors.py`}>
+                <a href={`${REPO}/blob/main/spec/fhir-codec/check_vectors.py`}>
                   FHIR Codec vector verifier
                 </a>
               </dt>
@@ -204,7 +204,7 @@ export function renderSpecIndexHtml({
             </div>
             <div>
               <dt>
-                <a href={`${REPO}/tree/main/spec/vectors`}>Protocol test vectors</a>
+                <a href="protocol-vectors/">Protocol test vectors</a>
               </dt>
               <dd>
                 Executable JSON vectors in <code>spec/vectors/</code> verified against the real

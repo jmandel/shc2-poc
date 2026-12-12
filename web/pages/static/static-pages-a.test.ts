@@ -35,8 +35,6 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
 
     const measured = await measure();
     expect(measured.rows.length).toBeGreaterThan(0);
-    expect(measured.cycleLogSha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(measured.fhirGenericId).toBe(2);
 
     const { html, rows } = await homePage({ extensions, demo });
     expect(rows.length).toBe(measured.rows.length);
@@ -213,7 +211,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
   }, 180_000);
 
   test("Nav, SpecIndexPage, DocPage, ProfilesPage, llms.ts, and docs satisfy UX & retired-term invariants", async () => {
-    // 1. Footer DOC_LINKS includes all 11 normative specs + profiles/; Menu shows the streamlined core specs
+    // 1. Footer DOC_LINKS includes the protocol and implementation pages + profiles/; Menu shows the streamlined core specs
     const expectedSpecHrefs = [
       "spec/fhir-codec/",
       "spec/fhir-codec/extending/",
@@ -255,8 +253,8 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     }
 
     // 3. SpecIndexPage lists baselines first, then domain Packs in alphabetical order
-    const normativeSpecs = docs.filter((d) => d.group === "spec");
-    expect(normativeSpecs).toHaveLength(11);
+    const normativeSpecs = docs.filter((d) => d.group === "spec" && d.standing === "Normative");
+    expect(normativeSpecs).toHaveLength(9);
     const rawNames = ["raw", "fhir-generic", "cycle-log", "ecg-strip", "ips-full"];
     const specHtml = renderSpecIndexHtml({
       normativeSpecs,
