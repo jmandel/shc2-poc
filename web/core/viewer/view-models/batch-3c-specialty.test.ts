@@ -45,10 +45,9 @@ function renderCard(card: typeof bpSmbpCard, bundle: any, overrides: Partial<Ren
 }
 
 describe("Batch 3C — Home Blood Pressure (BP SMBP)", () => {
-  test("extracts real vector bundles and renders declarative SVG trend chart", async () => {
-    const vecFile = await readJson("codecs/bp-smbp/vectors/minimal-and-controlled.json");
-    const minimalBundle = vecFile.vectors[0].expectedBundle;
-    const controlledBundle = vecFile.vectors[1].expectedBundle;
+  test("extracts sample bundles and renders declarative SVG trend chart", async () => {
+    const minimalBundle = (await readJson("codecs/bp-smbp/examples/minimal-7d.json")).bundle;
+    const controlledBundle = (await readJson("codecs/bp-smbp/examples/controlled-30d.json")).bundle;
 
     expect(scoreBpSmbp(minimalBundle)).toBe(100);
     expect(scoreBpSmbp(controlledBundle)).toBe(100);

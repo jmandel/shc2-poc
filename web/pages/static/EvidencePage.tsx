@@ -4,7 +4,7 @@
  * Every benchmark figure, compression ratio, decode time, WASM audit result, QR capacity,
  * auth byte overhead, and conformance vector count is computed live from committed repository
  * files (measurements/codecs.json, codecs/*\/codec.json, spec/vectors/*.json,
- * codecs/*\/vectors/*.json, verify/*.wasm, demo-issuer, and site/shared/qrfit.ts).
+ * codecs/raw/vectors/*.json, verify/*.wasm, demo-issuer, and site/shared/qrfit.ts).
  */
 import { Fragment } from "react";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
