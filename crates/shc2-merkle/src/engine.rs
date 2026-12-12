@@ -10,7 +10,7 @@ use crate::cbor::{cbor_to_json, decode_cbor, CborVal};
 use crate::cbor::{json_to_cbor, to_cbor_bytes};
 use crate::dremel::{compute_topo_korder, extract_generic_date, primary_code_key, should_subgroup};
 use crate::merkle::{
-    hex_encode, MerkleStore, NeighborPredictor, ResolvedManifest, Sha256Hash, TableRule,
+    hex_encode, MerkleStore, NeighborPredictor, ResolvedManifest, Sha256Hash,
 };
 use crate::numeric::{
     code_calendar_grid, code_int_series, code_spatial_bool_matrix, code_spatial_int_matrix,
@@ -20,11 +20,12 @@ use crate::numeric::{
 use crate::range::RangeEncoder;
 use crate::range::{ctx_hash, AdaptiveModel, BitModel, HierKt, IntModel, RangeDecoder, Wire};
 use crate::schema::CompiledSchema;
+use crate::table::TableIndex;
 use crate::text_ppm::TextPpm;
 #[cfg(feature = "encode")]
 use crate::view::view_strip;
 use crate::view::{
-    canon_eq, col_enum_domain, render_template, view_reconstruct, ColData, CompanionRecord,
+    canon_eq, col_enum_domain, view_reconstruct, ColData, CompanionRecord,
     IndexedLayerData, IndexedTableData, ViewProfile, ViewStripResult,
 };
 #[cfg(feature = "encode")]
@@ -205,40 +206,6 @@ pub fn inspect_card_header(card: &[u8]) -> Result<CardHeaderInfo> {
         text_len: 0,
         raw_len: 0,
     })
-}
-
-#[derive(Clone, Debug, Default)]
-pub(crate) struct TableIndex {
-    pub(crate) by_type: BTreeMap<String, Vec<Vec<Value>>>,
-}
-
-impl TableIndex {
-    fn compile(rules: &[TableRule], tables: &BTreeMap<String, BTreeMap<String, Value>>) -> Self {
-        let mut by_type: BTreeMap<String, Vec<Vec<Value>>> = BTreeMap::new();
-        for r in rules {
-            let Some(tbl) = tables.get(&r.table) else { continue; };
-            let rows: Vec<Value> = r.key_order.iter().map(|k| {
-                let mut vars = BTreeMap::new();
-                vars.insert("key".into(), Value::String(k.clone()));
-                if let Some(row) = tbl.get(k) {
-                    if let Some(rm) = row.as_object() {
-                        for (rk, rv) in rm { vars.insert(rk.clone(), rv.clone()); }
-                    }
-                    vars.insert("row".into(), row.clone());
-                }
-                render_template(&r.template, &vars)
-            }).collect();
-            if !rows.is_empty() { by_type.entry(r.target_type.clone()).or_default().push(rows); }
-        }
-        Self { by_type }
-    }
-
-    pub(crate) fn find(&self, tt: &str, obj: &Value) -> Option<(usize, usize)> {
-        for (ri, rows) in self.by_type.get(tt)?.iter().enumerate() {
-            if let Some(row_i) = rows.iter().position(|c| canon_eq(obj, c)) { return Some((ri, row_i)); }
-        }
-        None
-    }
 }
 
 struct CachedManifest {
@@ -588,6 +555,8 @@ pub(crate) struct State<'a> {
     pub(crate) recent_code_hit: BitModel,
     pub(crate) recent_uris: Vec<usize>,
     pub(crate) recent_uri_hit: BitModel,
+    /// True while a table-rule residual is coded (table rules are not consulted inside it).
+    pub(crate) in_table_residual: bool,
 }
 
 impl<'a> State<'a> {
@@ -629,6 +598,7 @@ impl<'a> State<'a> {
             recent_sys: Vec::new(), recent_sys_hit: BitModel::from_p0(8000, 32),
             recent_codes: BTreeMap::new(), recent_code_hit: BitModel::from_p0(24000, 32),
             recent_uris: Vec::new(), recent_uri_hit: BitModel::from_p0(16000, 32),
+            in_table_residual: false,
         }
     }
 
@@ -808,7 +778,10 @@ impl<'a> State<'a> {
     }
 
     fn code_view_strip(&mut self, w: &mut Wire<'_, '_>, strip: &mut ViewStripResult, prof: &ViewProfile) -> Result<()> {
-        strip.renumbered_full_urls = w.bit(strip.renumbered_full_urls, 56000);
+        // fullUrl form: 0 = as carried, 1 = all `resource:{i}`, 2 = none (positional identity).
+        if w.bit(strip.full_url_mode != 0, 32768) {
+            strip.full_url_mode = if w.bit(strip.full_url_mode == 2, 32768) { 2 } else { 1 };
+        } else { strip.full_url_mode = 0; }
         if w.bit(!strip.bundle_default_diffs.is_null(), 56000) {
             self.code_typed_patch(w, &mut strip.bundle_default_diffs, Some("Bundle"))?;
         }
@@ -833,21 +806,18 @@ impl<'a> State<'a> {
                     let pn = w.u64(&mut self.im, rec.pairs.len() as u64, 0) as usize;
                     if !w.is_enc() { rec.pairs.resize(pn, (0, 0, None)); }
                     let (mut pti, mut psi) = (-1i64, -1i64);
-                    let any_nd = w.bit(rec.pairs.iter().any(|x| x.2.is_some()), 60000);
-                    for (ti, si, nd) in &mut rec.pairs {
+                    let any_fu = w.bit(rec.pairs.iter().any(|x| x.2.is_some()), 60000);
+                    for (ti, si, fu) in &mut rec.pairs {
                         let dti = w.int(&mut self.im, *ti as i64 - pti - 1, 0);
                         pti = pti + 1 + dti;
                         *ti = pti as usize;
                         let dsi = w.int(&mut self.im, *si as i64 - psi - 1, 0);
                         psi = psi + 1 + dsi;
                         *si = psi as usize;
-                        if any_nd && w.bit(nd.is_some(), 60000) {
-                            let fu = nd.clone().flatten();
-                            if w.bit(fu.is_some(), 32768) {
-                                let mut s = fu.unwrap_or_default();
-                                self.code_uri(w, &mut s);
-                                if !w.is_enc() { *nd = Some(Some(s)); }
-                            } else if !w.is_enc() { *nd = Some(None); }
+                        if any_fu && w.bit(fu.is_some(), 32768) {
+                            let mut s = fu.clone().unwrap_or_default();
+                            self.code_uri(w, &mut s);
+                            if !w.is_enc() { *fu = Some(s); }
                         }
                     }
                 }
@@ -878,8 +848,15 @@ impl<'a> State<'a> {
                 let sites = ldef.sites.max(1);
                 let mut ld = if let Some(p) = lpos { td.layers[p].clone() } else { IndexedLayerData { id: ldef.id.clone(), ..Default::default() } };
                 let n_rows = if !ldef.sparse {
-                    code_bool_vec(w, &mut ld.present, klen);
-                    klen
+                    // Presence bit per key, then extra rows (repeated keys) with their key indexes.
+                    let mut head: Vec<bool> = ld.present.iter().copied().take(klen).collect();
+                    code_bool_vec(w, &mut head, klen);
+                    let nx = w.u64(&mut self.im, ld.row_keys.len() as u64, 0) as usize;
+                    if !w.is_enc() { ld.row_keys.resize(nx, 0); }
+                    for rk in &mut ld.row_keys { *rk = w.uniform(*rk as u32, klen.max(1) as u32) as usize; }
+                    head.extend(std::iter::repeat_n(true, nx));
+                    ld.present = head;
+                    klen + nx
                 } else {
                     let n = w.u64(&mut self.im, ld.row_keys.len() as u64, 0) as usize;
                     if !w.is_enc() { ld.row_keys.resize(n, 0); }
@@ -943,7 +920,7 @@ impl<'a> State<'a> {
                             }
                         }
                         ColData::BitMask(masks) => {
-                            let nbits = usize::from(if cdef.bits == 0 { 8 } else { cdef.bits }).min(32);
+                            let nbits = cdef.mask_bits() as usize;
                             let mut bm = vec![BitModel::default(); nbits];
                             for i in 0..n_rows {
                                 if ldef.sparse || ld.present[i] {
@@ -990,34 +967,34 @@ impl<'a> State<'a> {
                 }
             }
         }
-        if w.bit(strip.rule_field_masks.iter().any(|&m| m != 0), 56000) {
-            let n = w.u64(&mut self.im, strip.rule_field_masks.len() as u64, 0) as usize;
-            if !w.is_enc() { strip.rule_field_masks.resize(n, 0); }
-            let mut uniq: Vec<u32> = Vec::new();
+        if w.bit(strip.rule_masks.iter().any(|&m| m != 0), 56000) {
+            let n = w.u64(&mut self.im, strip.rule_masks.len() as u64, 0) as usize;
+            if !w.is_enc() { strip.rule_masks.resize(n, 0); }
+            let mut uniq: Vec<u64> = Vec::new();
             if w.is_enc() {
-                for &m in &strip.rule_field_masks { if !uniq.contains(&m) { uniq.push(m); } }
+                for &m in &strip.rule_masks { if !uniq.contains(&m) { uniq.push(m); } }
             }
             let k = w.u64(&mut self.im, uniq.len() as u64, 0) as usize;
             if !w.is_enc() { uniq.resize(k, 0); }
-            for u in &mut uniq { *u = w.u64(&mut self.im, *u as u64, 1) as u32; }
+            for u in &mut uniq { *u = w.u64(&mut self.im, *u, 1) & ((1u64 << crate::view::MAX_RULE_SLOTS) - 1); }
             if k == 1 {
-                strip.rule_field_masks.fill(uniq[0]);
+                strip.rule_masks.fill(uniq[0]);
             } else if k > 1 {
                 let mut same_m = BitModel::from_p0(8000, 32);
                 let mut am = AdaptiveModel::uniform(k, 8);
                 let mut prev_idx = 0usize;
                 for i in 0..n {
-                    let idx_in = if w.is_enc() { uniq.iter().position(|&u| u == strip.rule_field_masks[i]).unwrap_or(0) } else { 0 };
+                    let idx_in = if w.is_enc() { uniq.iter().position(|&u| u == strip.rule_masks[i]).unwrap_or(0) } else { 0 };
                     let idx = if i > 0 && w.bm(&mut same_m, idx_in == prev_idx) { prev_idx } else { w.sym(&mut am, idx_in) };
                     prev_idx = idx;
-                    if !w.is_enc() { strip.rule_field_masks[i] = uniq[idx]; }
+                    if !w.is_enc() { strip.rule_masks[i] = uniq[idx]; }
                 }
             }
         }
         Ok(())
     }
 
-    fn code_typed_patch(&mut self, w: &mut Wire<'_, '_>, val: &mut Value, target_rt: Option<&str>) -> Result<()> {
+    pub(crate) fn code_typed_patch(&mut self, w: &mut Wire<'_, '_>, val: &mut Value, target_rt: Option<&str>) -> Result<()> {
         let Some(tidx) = target_rt.and_then(|rt| self.resolved.schema.type_by_name.get(rt).copied()) else {
             self.code_raw(w, val);
             return Ok(());
@@ -1376,14 +1353,8 @@ impl<'a> State<'a> {
                         items.sort_by_key(|(gi, sg, r)| {
                             let rt = r.get("resourceType").and_then(Value::as_str).unwrap_or("");
                             let bucket = es.rt_buckets.get(rt).copied().unwrap_or(99);
-                            let c0 = r.get("code").and_then(|c| c.get("coding")).and_then(Value::as_array).and_then(|a| a.first());
-                            let sys = c0.and_then(|x| x.get("system")).and_then(Value::as_str).unwrap_or("");
-                            let code = c0.and_then(|x| x.get("code")).and_then(Value::as_str).unwrap_or("");
-                            let rank = rank_tbl
-                                .and_then(|t| t.get(&format!("{rt}|{sys}|{code}")).or_else(|| t.get(rt)))
-                                .and_then(Value::as_i64)
-                                .unwrap_or(999);
-                            let raw_date = es.date_paths.iter().find_map(|p| get_dotted_str(r, p)).unwrap_or("");
+                            let rank = crate::view::entry_rank(r, rank_tbl);
+                            let raw_date = crate::view::entry_date(r, es);
                             let date_pfx = es.date_prefix_len.map_or(raw_date, |n| &raw_date[..raw_date.len().min(n)]).to_owned();
                             let tbc = es.time_before_code_types.iter().any(|x| x == rt);
                             match mode {
@@ -2063,7 +2034,7 @@ fn subst_slots_strip(sp: &mut ViewStripResult, pool: &[String]) {
     }
     for cr in &mut sp.companion_records {
         for (_, _, opt) in &mut cr.pairs {
-            if let Some(Some(ref mut s)) = opt {
+            if let Some(ref mut s) = opt {
                 if let Some(rep) = subst_slots_str(s, pool) { *s = rep; }
             }
         }
@@ -2072,14 +2043,6 @@ fn subst_slots_strip(sp: &mut ViewStripResult, pool: &[String]) {
 
 fn has_patch_sentinels(m: &Map<String, Value>) -> bool {
     m.keys().any(|k| matches!(k.as_str(), "$set" | "$d" | "$arr"))
-}
-
-fn get_dotted_str<'a>(val: &'a Value, path: &str) -> Option<&'a str> {
-    let mut cur = val;
-    for part in path.split('.') {
-        cur = if let Ok(i) = part.parse::<usize>() { cur.get(i)? } else { cur.get(part)? };
-    }
-    cur.as_str()
 }
 
 pub(crate) fn parse_num(v: &Value) -> Option<(i64, u8, bool)> {
@@ -2478,7 +2441,7 @@ mod tests {
                     layers: vec![IndexedLayerDef {
                         id: "c1".into(),
                         selector: Selector { resource_type: Some("Observation".into()), code: Some("8867-4".into()), ..Default::default() },
-                        key_extract: KeyExtractDef { path: "id".into(), system: None },
+                        key_extract: KeyExtractDef { path: "id".into() },
                         sparse: false,
                         sites: 0,
                         columns: vec![TableColDef {

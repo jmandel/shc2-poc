@@ -5,10 +5,12 @@ pub mod dremel;
 pub mod engine;
 pub mod merkle;
 pub mod numeric;
+pub mod path;
 #[cfg(feature = "encode")]
 pub mod prepare;
 pub mod range;
 pub mod schema;
+pub mod table;
 pub mod text_ppm;
 pub mod view;
 pub mod vocab;
