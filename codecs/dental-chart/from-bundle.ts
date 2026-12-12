@@ -1766,7 +1766,7 @@ export function fromBundle(
         {
           system: CODEC_PROVENANCE_SYSTEM,
           code: "codec-derived",
-          display: "Computed deterministically by WASM codec from charted tooth findings",
+          display: "Computed by the sender's software from charted tooth findings",
         },
       ],
     },

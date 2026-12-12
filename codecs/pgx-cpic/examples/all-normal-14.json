@@ -269,7 +269,7 @@
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
                 "code": "codec-derived",
-                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+                "display": "Derived by the sender's software from a CPIC guideline snapshot"
               }
             ]
           },
@@ -460,7 +460,7 @@
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
                 "code": "codec-derived",
-                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+                "display": "Derived by the sender's software from a CPIC guideline snapshot"
               }
             ]
           },
@@ -651,7 +651,7 @@
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
                 "code": "codec-derived",
-                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+                "display": "Derived by the sender's software from a CPIC guideline snapshot"
               }
             ]
           },
@@ -842,7 +842,7 @@
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
                 "code": "codec-derived",
-                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+                "display": "Derived by the sender's software from a CPIC guideline snapshot"
               }
             ]
           },
@@ -1033,7 +1033,7 @@
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
                 "code": "codec-derived",
-                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+                "display": "Derived by the sender's software from a CPIC guideline snapshot"
               }
             ]
           },
@@ -1224,7 +1224,7 @@
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
                 "code": "codec-derived",
-                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+                "display": "Derived by the sender's software from a CPIC guideline snapshot"
               }
             ]
           },
@@ -1415,7 +1415,7 @@
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
                 "code": "codec-derived",
-                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+                "display": "Derived by the sender's software from a CPIC guideline snapshot"
               }
             ]
           },
@@ -1606,7 +1606,7 @@
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
                 "code": "codec-derived",
-                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+                "display": "Derived by the sender's software from a CPIC guideline snapshot"
               }
             ]
           },
@@ -1797,7 +1797,7 @@
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
                 "code": "codec-derived",
-                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+                "display": "Derived by the sender's software from a CPIC guideline snapshot"
               }
             ]
           },
@@ -1988,7 +1988,7 @@
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
                 "code": "codec-derived",
-                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+                "display": "Derived by the sender's software from a CPIC guideline snapshot"
               }
             ]
           },
@@ -2179,7 +2179,7 @@
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
                 "code": "codec-derived",
-                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+                "display": "Derived by the sender's software from a CPIC guideline snapshot"
               }
             ]
           },
@@ -2370,7 +2370,7 @@
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
                 "code": "codec-derived",
-                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+                "display": "Derived by the sender's software from a CPIC guideline snapshot"
               }
             ]
           },
@@ -2561,7 +2561,7 @@
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
                 "code": "codec-derived",
-                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+                "display": "Derived by the sender's software from a CPIC guideline snapshot"
               }
             ]
           },
@@ -2752,7 +2752,7 @@
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
                 "code": "codec-derived",
-                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+                "display": "Derived by the sender's software from a CPIC guideline snapshot"
               }
             ]
           },

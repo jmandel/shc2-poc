@@ -4280,7 +4280,7 @@ export function fromBundle(
             {
               system: CODEC_PROV_SYS,
               code: "codec-derived",
-              display: "Synthesized by deterministic WASM codec for immune checkpoint inhibitor safety",
+              display: "Derived by the sender's software for immune checkpoint inhibitor safety",
             },
           ],
         },

@@ -66,7 +66,7 @@ All four examples below plug straight into the stock `shc2-merkle` engine using 
    {
      "id": "ecg-strip-prior-v1",
      "presence_p0": {
-       "any:Observation.valueSampledData": 512,
+       "any:Observation.value": 512,
        "any:SampledData.origin": 512,
        "any:SampledData.period": 512,
        "any:SampledData.factor": 512,
@@ -330,6 +330,7 @@ Before publishing any `vocab`, `prior`, `table`, or `view` object, verify:
 - [ ] **Zero Patient / Corpus Leakage**: Never train `hot_weights`, `hot_ordinals`, `presence_p0`, `enum_weights`, or `text_dict_chunks` on patient records or evaluation bundles.
 - [ ] **Open-World Losslessness**: Verify round-trip bit-for-bit JSON equality (`canon_eq`) across both closed-profile bundles AND unrelated open-world FHIR bundles loaded from a **cold-disk** `MerkleStore`.
 - [ ] **Pure Static Data Views**: Confirm every `view` object uses only pure static data primitives (`indexedTables`, `companionViews`, `sectionTemplates`, `bundleDefaults`, `resourceRules`, `entrySort`) with zero executable logic.
+- [ ] **Every key can take effect**: prior keys name real schema elements (choice elements by their stem, `Observation.value`, never `Observation.valueQuantity`), no rule default or template holds a literal `resource:{i}` (use a role), `meta` is predicted member-wise (`defaultMetaProfile`, `sliceDefaults.meta`), and the view has an open-world (`match.always`) profile. The reference builder (`pack_check.rs`) rejects a Pack that breaks any of these (SPEC §3.4, §3.6.8).
 
 ---
 

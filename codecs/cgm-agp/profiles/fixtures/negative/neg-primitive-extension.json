@@ -95,7 +95,7 @@
             {
               "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
               "code": "codec-derived",
-              "display": "Computed deterministically by WASM codec from raw CGM readings"
+              "display": "Computed by the sender's software from raw CGM readings"
             }
           ]
         },
@@ -162,7 +162,7 @@
             {
               "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
               "code": "codec-derived",
-              "display": "Computed deterministically by WASM codec from raw CGM readings"
+              "display": "Computed by the sender's software from raw CGM readings"
             }
           ]
         },
@@ -215,7 +215,7 @@
             {
               "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
               "code": "codec-derived",
-              "display": "Computed deterministically by WASM codec from raw CGM readings"
+              "display": "Computed by the sender's software from raw CGM readings"
             }
           ]
         },
@@ -349,7 +349,7 @@
             {
               "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
               "code": "codec-derived",
-              "display": "Computed deterministically by WASM codec from raw CGM readings"
+              "display": "Computed by the sender's software from raw CGM readings"
             }
           ]
         },
@@ -402,7 +402,7 @@
             {
               "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
               "code": "codec-derived",
-              "display": "Computed deterministically by WASM codec from raw CGM readings"
+              "display": "Computed by the sender's software from raw CGM readings"
             }
           ]
         },
@@ -455,7 +455,7 @@
             {
               "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
               "code": "codec-derived",
-              "display": "Computed deterministically by WASM codec from raw CGM readings"
+              "display": "Computed by the sender's software from raw CGM readings"
             }
           ]
         },
@@ -508,7 +508,7 @@
             {
               "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
               "code": "codec-derived",
-              "display": "Computed deterministically by WASM codec from raw CGM readings"
+              "display": "Computed by the sender's software from raw CGM readings"
             }
           ]
         },

@@ -13,12 +13,12 @@ Alias: $CODEC-PROV   = https://lab.smarthealth.cards/CodeSystem/codec-provenance
 CodeSystem: Shc2CodecProvenanceCS
 Id: codec-provenance
 Title: "SHC2 Codec Provenance"
-Description: "Provenance tags distinguishing deterministically codec-synthesized limb lead Observations (III, aVR, aVL, aVF) from wire-encoded ECG leads."
+Description: "Provenance tags marking limb lead Observations (III, aVR, aVL, aVF) that the sender's software derived from wire-encoded ECG leads."
 * ^url = $CODEC-PROV
 * ^content = #complete
 * ^caseSensitive = true
 * ^experimental = false
-* #codec-derived "Derived by codec from leads I and II via Einthoven/Goldberger equations"
+* #codec-derived "Derived by the sender's software from leads I and II via Einthoven/Goldberger equations"
 
 // ---------------------------------------------------------------------------
 // RuleSets: close standard Resource + DomainResource envelope fields

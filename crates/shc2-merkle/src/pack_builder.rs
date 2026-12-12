@@ -22,7 +22,7 @@ use crate::schema::{
     TYPE_KIND_RESOURCE,
 };
 use crate::view::{
-    CompanionViewDef, EntryCodeMatch, EntrySortDef, IndexedLayerDef, IndexedTableDef,
+    CompanionViewDef, EntrySortDef, IndexedLayerDef, IndexedTableDef,
     KeyExtractDef, MatchRule, ResourceRule, RoleDef, Selector, SharedFieldDef, TableColDef,
     ViewObj, ViewProfile,
 };
@@ -727,6 +727,18 @@ const IPS_SECTIONS: &[(&str, &str, &str, Option<&str>)] = &[
     ("18776-5", "Plan of care note", "Plan of Care", None),
 ];
 
+/// Completes a Pack prior: every `any:{T}.{e}` presence key also seeds `p:{T}.{e}` (unless the
+/// Pack sets it), so the same expectation applies to a single object of the type (which codes the
+/// `p:` bit only) and, within a cohort, to "every object has it" (SPEC §3.4 `presence_p0`).
+pub fn finish_prior(mut p: PriorObj) -> PriorObj {
+    let mirrored: Vec<(String, u16)> = p.presence_p0.iter()
+        .filter_map(|(k, &v)| k.strip_prefix("any:").map(|b| (format!("p:{b}"), v)))
+        .filter(|(k, _)| !p.presence_p0.contains_key(k))
+        .collect();
+    p.presence_p0.extend(mirrored);
+    p
+}
+
 pub fn u16_map(pairs: &[(&str, u16)]) -> BTreeMap<String, u16> {
     pairs.iter().map(|&(k, v)| (k.to_owned(), v)).collect()
 }
@@ -943,9 +955,9 @@ fn build_ips_hot_ordinals(
 
 fn build_ips_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     let mut presence_p0 = u16_map(&[
-        ("any:Bundle.entry", 1024),
+        ("p:Bundle.entry", 1024),
         ("any:Bundle.entry.resource", 1024),
-        ("any:Bundle.identifier", 8192),
+        ("p:Bundle.identifier", 8192),
         ("any:Composition.date", 2048),
         ("any:Composition.section", 2048),
         ("any:Composition.section.code", 2048),
@@ -1013,7 +1025,8 @@ fn build_ips_prior(hot_ordinals: BTreeMap<String, Vec<u32>>) -> PriorObj {
     ];
     for &(td, els) in closed_zero {
         for &el in els {
-            presence_p0.insert(format!("any:{td}.{el}"), 61440);
+            // The card's Bundle is one object: only its `p:` bit is ever coded.
+            presence_p0.insert(format!("{}:{td}.{el}", if td == "Bundle" { "p" } else { "any" }), 61440);
         }
     }
 
@@ -1256,6 +1269,25 @@ fn ips_roles() -> BTreeMap<String, RoleDef> {
     roles
 }
 
+/// The structural open-world twin of a closed profile (SPEC §3.6.1): matches always, and predicts
+/// nothing that only the lab's own exports carry — no Bundle or resource `meta.profile`, no
+/// template `meta`, no rule or layer chosen by `meta.profile`.
+pub fn open_world_profile(closed: &ViewProfile, id: &str) -> ViewProfile {
+    let mut p = closed.clone();
+    p.id = id.into();
+    p.match_rule = MatchRule { always: true, ..Default::default() };
+    p.bundle_defaults.remove("metaProfile");
+    p.resource_rules.retain(|r| r.selector.profile.is_none());
+    for r in &mut p.resource_rules { r.default_meta_profile = None; r.slice_defaults.remove("meta"); }
+    let drop_meta = |t: &mut Value| { if let Some(m) = t.as_object_mut() { m.remove("meta"); } };
+    for it in &mut p.indexed_tables {
+        it.layers.retain(|l| l.selector.profile.is_none());
+        for l in &mut it.layers { drop_meta(&mut l.template); }
+    }
+    for cv in &mut p.companion_views { drop_meta(&mut cv.template); }
+    p
+}
+
 pub fn rt_rule(
     rt: &str,
     when: BTreeMap<String, Value>,
@@ -1409,14 +1441,7 @@ fn build_ips_view() -> ViewObj {
 
     let open_world_ips = ViewProfile {
         id: "hl7-ips-open-world-v1".into(),
-        match_rule: MatchRule {
-            any_entry_code: Some(EntryCodeMatch {
-                resource_type: Some("Composition".into()),
-                system: Some(SYS_LOINC.into()),
-                code: "60591-5".into(),
-            }),
-            ..Default::default()
-        },
+        match_rule: MatchRule { always: true, ..Default::default() },
         roles: ips_roles(),
         section_templates: ips_section_templates(16),
         bundle_defaults: ow_bundle_defaults,
@@ -1604,7 +1629,7 @@ const CS_PROVENANCE: &str = "https://lab.smarthealth.cards/CodeSystem/codec-prov
 const CS_EX_TOOTH: &str = "http://terminology.hl7.org/CodeSystem/ex-tooth";
 const CS_ADA_UNIV: &str = "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem";
 const CS_ADA_CDT: &str = "http://www.ada.org/cdt";
-const DISP_DENTAL_DERIVED: &str = "Computed deterministically by WASM codec from charted tooth findings";
+const DISP_DENTAL_DERIVED: &str = "Computed by the sender's software from charted tooth findings";
 
 // Official 32 Permanent Adult Dentition Metadata: (universal, fdi, sctid)
 // Source: ISO 3950 (FDI), ADA Universal Numbering System, SNOMED CT permanent tooth structures
@@ -1822,14 +1847,14 @@ fn build_dental_prior() -> PriorObj {
     PriorObj {
         id: "dental-chart-prior-v1".into(),
         presence_p0: u16_map(&[
-            ("any:Bundle.type", 512), ("any:Bundle.entry", 256), ("any:Bundle.meta", 1024),
+            ("p:Bundle.type", 512), ("p:Bundle.entry", 256), ("p:Bundle.meta", 1024),
             ("any:Patient.name", 8192), ("any:Patient.birthDate", 8192),
             ("any:Patient.active", 56000), ("any:Patient.telecom", 64500), ("any:Patient.address", 64500),
             ("any:Practitioner.name", 1024),
             ("any:Observation.status", 512), ("any:Observation.category", 512),
             ("any:Observation.code", 512), ("any:Observation.subject", 512),
-            ("any:Observation.performer", 16384), ("any:Observation.effectiveDateTime", 512),
-            ("any:Observation.bodySite", 2048), ("any:Observation.valueCodeableConcept", 16384),
+            ("any:Observation.performer", 16384), ("any:Observation.effective", 512),
+            ("any:Observation.bodySite", 2048), ("any:Observation.value", 16384),
             ("any:Observation.component", 16384), ("any:Observation.note", 60000),
         ]),
         enum_weights,
@@ -2120,6 +2145,7 @@ fn build_dental_view() -> ViewObj {
                 }],
                 template: json!({
                     "resourceType": "Observation",
+                    "id": "tooth-{{key}}",
                     "meta": { "profile": [PROF_DENTAL_STATUS] },
                     "status": "final",
                     "category": dental_exam_category(),
@@ -2198,6 +2224,7 @@ fn build_dental_view() -> ViewObj {
                 ],
                 template: json!({
                     "resourceType": "Observation",
+                    "id": "perio-{{key}}",
                     "meta": { "profile": [PROF_DENTAL_PERIO] },
                     "status": "final",
                     "category": dental_exam_category(),
@@ -2233,6 +2260,7 @@ fn build_dental_view() -> ViewObj {
                 }],
                 template: json!({
                     "resourceType": "Observation",
+                    "id": "caries-{{key}}",
                     "meta": { "profile": [PROF_DENTAL_CARIES] },
                     "status": "final",
                     "category": dental_exam_category(),
@@ -2252,7 +2280,8 @@ fn build_dental_view() -> ViewObj {
                 id: "restoration".into(),
                 selector: Selector {
                     resource_type: Some("Observation".into()),
-                    profile: Some(PROF_DENTAL_REST.into()),
+                    system: Some(CS_DENTAL.into()),
+                    code_in: RESTORATION_SPEC.iter().map(|&(c, _)| c.into()).collect(),
                     ..Default::default()
                 },
                 key_extract: KeyExtractDef {
@@ -2279,6 +2308,7 @@ fn build_dental_view() -> ViewObj {
                 ],
                 template: json!({
                     "resourceType": "Observation",
+                    "id": "restoration-{{key}}-0",
                     "meta": { "profile": [PROF_DENTAL_REST] },
                     "status": "final",
                     "category": dental_exam_category(),
@@ -2311,9 +2341,7 @@ fn build_dental_view() -> ViewObj {
         ],
     };
 
-    ViewObj {
-        id: "dental-chart-view-v1".into(),
-        profiles: vec![ViewProfile {
+    let closed = ViewProfile {
             id: "shc2-dental-chart-closed-v1".into(),
             match_rule: MatchRule {
                 bundle_profile: Some(PROF_DENTAL_BUNDLE.into()),
@@ -2323,9 +2351,10 @@ fn build_dental_view() -> ViewObj {
             bundle_defaults,
             indexed_tables: vec![indexed_table],
             resource_rules: vec![
-                rt_rule("Patient", BTreeMap::new(), Some(PROF_DENTAL_PATIENT.into()), vec![]),
-                rt_rule("Practitioner", BTreeMap::new(), Some(PROF_DENTAL_PRAC.into()), vec![]),
+                rt_rule("Patient", BTreeMap::new(), Some(PROF_DENTAL_PATIENT.into()), vec![("id", json!({ "$entryIndexStr": true }))]),
+                rt_rule("Practitioner", BTreeMap::new(), Some(PROF_DENTAL_PRAC.into()), vec![("id", json!({ "$entryIndexStr": true }))]),
                 rt_rule("Observation", when_eq(&[("code", json!("perio-summary"))]), Some(PROF_DENTAL_SUMMARY.into()), vec![
+                    ("id", json!("perio-summary")),
                     ("status", json!("final")),
                     ("category", dental_exam_category()),
                     ("subject", json!({ "$ref": "patient" })),
@@ -2333,8 +2362,9 @@ fn build_dental_view() -> ViewObj {
                 ]),
             ],
             ..Default::default()
-        }],
-    }
+    };
+    let open = open_world_profile(&closed, "dental-chart-open-v1");
+    ViewObj { id: "dental-chart-view-v1".into(), profiles: vec![closed, open] }
 }
 
 // ---------------------------------------------------------------------------
@@ -2674,7 +2704,7 @@ fn build_cycle_prior(cs_concepts: &[(String, String)]) -> PriorObj {
     enum_weights.insert("Device.deviceName.type".into(), u16_map(&[("user-friendly-name", 128)]));
 
     let mut markov_2level = BTreeMap::new();
-    markov_2level.insert("bool:Observation.valueBoolean".into(), kt4([16, 4], [4, 12], [12, 4], [3, 20]));
+    markov_2level.insert("Observation.value".into(), kt4([16, 4], [4, 12], [12, 4], [3, 20]));
 
     let mut numeric_hints = BTreeMap::new();
     numeric_hints.insert("Quantity.value".into(), NumericHint { lo: 0, hi: 1440, grid: 1 });
@@ -2683,14 +2713,14 @@ fn build_cycle_prior(cs_concepts: &[(String, String)]) -> PriorObj {
         id: "cycle-log-prior-v1".into(),
         presence_p0: u16_map(&[
             ("any:Observation.status", 128), ("any:Observation.code", 128),
-            ("any:Observation.subject", 128), ("any:Observation.effectiveDateTime", 2048),
+            ("any:Observation.subject", 128), ("any:Observation.effective", 2048),
             ("any:Observation.device", 8192),
-            ("any:MedicationStatement.status", 128), ("any:MedicationStatement.medicationCodeableConcept", 128),
-            ("any:MedicationStatement.subject", 128), ("any:MedicationStatement.effectiveDateTime", 512),
+            ("any:MedicationStatement.status", 128), ("any:MedicationStatement.medication", 128),
+            ("any:MedicationStatement.subject", 128), ("any:MedicationStatement.effective", 512),
             ("any:Procedure.status", 128), ("any:Procedure.code", 128),
-            ("any:Procedure.subject", 128), ("any:Procedure.performedDateTime", 512),
+            ("any:Procedure.subject", 128), ("any:Procedure.performed", 512),
             ("any:Condition.code", 128), ("any:Condition.subject", 128),
-            ("any:Condition.asserter", 512), ("bool:Observation.valueBoolean", 22000),
+            ("any:Condition.asserter", 512),
         ]),
         enum_weights,
         markov_2level,
@@ -2967,7 +2997,7 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
     ips_vocab_hashes.push(hex_encode(&ips_v_local));
 
     let ips_hot_ords = build_ips_hot_ordinals(&tho_vocab_obj, &ips_vocab_objs, &schema_obj.url_prefixes)?;
-    let ips_prior = store.put_prior(&build_ips_prior(ips_hot_ords))?;
+    let ips_prior = store.put_prior(&crate::pack_builder::finish_prior(build_ips_prior(ips_hot_ords)))?;
     let ips_table = store.put_table(&build_ips_tables())?;
     let ips_view = store.put_view(&build_ips_view())?;
     let ips_manifest = store.put_manifest(&ManifestObj {
@@ -2994,7 +3024,7 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
     // Appends eu-nordic vocab chunk at the end so all base SNOMED/LOINC ordinals remain identical,
     // reusing `ips-prior-v1` (with hot_ordinals) and every atomic CodeSystem SHA-256 verbatim!
     let eu_vocab = store.put_vocab(&build_eu_nordic_vocab())?;
-    let eu_prior = store.put_prior(&build_eu_nordic_prior())?;
+    let eu_prior = store.put_prior(&crate::pack_builder::finish_prior(build_eu_nordic_prior()))?;
     let eu_table = store.put_table(&build_eu_nordic_tables())?;
     let eu_view = store.put_view(&build_eu_nordic_view())?;
     let mut eu_vocab_hashes = ips_vocab_hashes;
@@ -3021,7 +3051,7 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
 
     // 3c. Domain: `dental-chart` (flat manifest — only THO + dental-chart vocab, ZERO Big-4!)
     let dental_vocab = store.put_vocab(&build_dental_vocab())?;
-    let dental_prior = store.put_prior(&build_dental_prior())?;
+    let dental_prior = store.put_prior(&crate::pack_builder::finish_prior(build_dental_prior()))?;
     let dental_table = store.put_table(&build_dental_tables())?;
     let dental_view = store.put_view(&build_dental_view())?;
     let dental_manifest = store.put_manifest(&ManifestObj {
@@ -3051,7 +3081,7 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
     // 3d. Domain: `cycle-log` (flat manifest selecting only relevant atomic CodeSystems — no HCPCS/EDQM/CVX/MDC!)
     let cycle_cs = load_cycle_codesystem(repo_root)?;
     let cycle_vocab = store.put_vocab(&build_cycle_vocab(&cycle_cs))?;
-    let cycle_prior = store.put_prior(&build_cycle_prior(&cycle_cs))?;
+    let cycle_prior = store.put_prior(&crate::pack_builder::finish_prior(build_cycle_prior(&cycle_cs)))?;
     let cycle_table = store.put_table(&build_cycle_tables())?;
     let cycle_view = store.put_view(&build_cycle_view())?;
     let cycle_cs_slugs = ["loinc", "ucum", "icd-10-cm", "rxnorm", "who-atc", "snomed-ct-int"];
@@ -3116,6 +3146,15 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
                 store.register_alias(alias, h)?;
             }
         }
+    }
+
+    // Every key, path and name the pieces declare must be able to take effect (SPEC §3.4, §3.6).
+    let mut problems = Vec::new();
+    for h in manifests.values() {
+        problems.extend(crate::pack_check::check_manifest(&store.resolve_manifest(*h)?));
+    }
+    if !problems.is_empty() {
+        return Err(Error::Format(format!("{} Pack check problems:\n{}", problems.len(), problems.join("\n"))));
     }
 
     Ok(BuiltPacks {

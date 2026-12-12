@@ -28,12 +28,12 @@ Description: "Supplemental pediatric growth reference codes emitted by the growt
 CodeSystem: Shc2CodecProvenanceCS
 Id: codec-provenance
 Title: "SHC2 Codec Provenance"
-Description: "Provenance tags distinguishing deterministically codec-synthesized summary resources from raw clinical inputs."
+Description: "Provenance tags marking summary resources that the sender's software derived from raw clinical inputs."
 * ^url = $CODEC-PROV-CS
 * ^content = #complete
 * ^caseSensitive = true
 * ^experimental = false
-* #codec-derived "Computed deterministically by WASM codec from height and weight"
+* #codec-derived "Computed by the sender's software from height and weight"
 
 // ---------------------------------------------------------------------------
 // RuleSets: close standard Resource + DomainResource envelope fields

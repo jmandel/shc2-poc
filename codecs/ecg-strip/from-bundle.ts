@@ -1390,7 +1390,7 @@ export function fromBundle(
             {
               system: CODEC_PROVENANCE_SYSTEM,
               code: "codec-derived",
-              display: "Derived by codec from leads I and II via Einthoven/Goldberger equations",
+              display: "Derived by the sender's software from leads I and II via Einthoven/Goldberger equations",
             },
           ],
         },

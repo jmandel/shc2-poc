@@ -194,7 +194,7 @@
             {
               "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
               "code": "codec-derived",
-              "display": "Derived by codec from leads I and II via Einthoven/Goldberger equations"
+              "display": "Derived by the sender's software from leads I and II via Einthoven/Goldberger equations"
             }
           ]
         },
@@ -274,7 +274,7 @@
             {
               "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
               "code": "codec-derived",
-              "display": "Derived by codec from leads I and II via Einthoven/Goldberger equations"
+              "display": "Derived by the sender's software from leads I and II via Einthoven/Goldberger equations"
             }
           ]
         },
@@ -354,7 +354,7 @@
             {
               "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
               "code": "codec-derived",
-              "display": "Derived by codec from leads I and II via Einthoven/Goldberger equations"
+              "display": "Derived by the sender's software from leads I and II via Einthoven/Goldberger equations"
             }
           ]
         },
@@ -434,7 +434,7 @@
             {
               "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
               "code": "codec-derived",
-              "display": "Derived by codec from leads I and II via Einthoven/Goldberger equations"
+              "display": "Derived by the sender's software from leads I and II via Einthoven/Goldberger equations"
             }
           ]
         },

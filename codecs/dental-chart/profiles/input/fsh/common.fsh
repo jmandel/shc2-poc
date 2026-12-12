@@ -92,12 +92,12 @@ Description: "Supplemental dental charting codes for periodontal summary metrics
 CodeSystem: Shc2CodecProvenanceCS
 Id: codec-provenance
 Title: "SHC2 Codec Provenance"
-Description: "Provenance tags distinguishing deterministically codec-synthesized summary resources from primary clinical observations."
+Description: "Provenance tags marking summary resources that the sender's software derived from primary clinical observations."
 * ^url = $CODEC-PROV-CS
 * ^content = #complete
 * ^caseSensitive = true
 * ^experimental = false
-* #codec-derived "Computed deterministically by WASM codec from charted tooth findings"
+* #codec-derived "Computed by the sender's software from charted tooth findings"
 
 // ---------------------------------------------------------------------------
 // RuleSets: close standard Resource + DomainResource + Reference fields

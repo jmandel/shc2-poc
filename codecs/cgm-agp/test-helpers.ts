@@ -45,7 +45,7 @@ export const CODEC_PROVENANCE_SYSTEM = "https://lab.smarthealth.cards/CodeSystem
 export const CGM_PROVENANCE_TAG = {
   system: CODEC_PROVENANCE_SYSTEM,
   code: "codec-derived",
-  display: "Computed deterministically by WASM codec from raw CGM readings",
+  display: "Computed by the sender's software from raw CGM readings",
 } as const;
 
 export const SHC2_CGM_PROFILES = {
