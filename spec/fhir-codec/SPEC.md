@@ -937,6 +937,8 @@ The alphabet consists of bytes 0 through 255 and EOS = 256. Context holds the la
 
 A plain bit uses the given p0 directly. Adaptive bit models have strength 32 unless otherwise stated. Integer operations use signed 64-bit values with arithmetic right shifts and division truncating toward zero unless specified. Day zero is 1970-01-01 on the proleptic Gregorian calendar. One card shares date, offset and fraction state. Each integer series has a fresh integer model.
 
+[Rust sequence fixtures](sequence-vectors.json) include selected modes, interval parameters and final adaptive weight and activity states. Run `python3 -B spec/fhir-codec/check_sequences.py` to decode these streams in [independent Python](check_sequences.py), including the permutation and shared timestamp procedures. The sibling fixture uses one declared predictor, twice sibling 0 with divisor 1. Each fixture starts a fresh stream and the timestamp fixture shares its calendar across columns.
+
 ### 6.1 Numeric procedures
 
 #### Integer series

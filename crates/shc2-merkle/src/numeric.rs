@@ -1317,4 +1317,46 @@ mod tests {
         }
         assert!(!dec.overran());
     }
+
+    // The same streams are read independently by check_sequences.py.
+    #[test]
+    fn sequence_vectors() {
+        let cases: Vec<Value> = serde_json::from_str(include_str!("../../../spec/fhir-codec/sequence-vectors.json")).unwrap();
+        for case in cases {
+            let values = case["values"].clone();
+            let mut enc = RangeEncoder::new();
+            let mut w = Wire::Enc(&mut enc);
+            let mut im = IntModel::new();
+            match case["kind"].as_str().unwrap() {
+                "series" => {
+                    let mut v: Vec<i64> = serde_json::from_value(values).unwrap();
+                    let n = v.len();
+                    if let Some(sibling) = case.get("sibling") {
+                        let sib: Vec<i64> = serde_json::from_value(sibling.clone()).unwrap();
+                        let spec = SeriesPredictorSpec { name: "double".into(), terms: vec![(0.into(), 2)],
+                            divisor: 1, rounding: "trunc_zero".into() };
+                        code_int_series(&mut w, &mut im, &mut v, n, &[spec], &[&sib]);
+                    } else {
+                        code_int_series(&mut w, &mut im, &mut v, n, &[], &[]);
+                    }
+                }
+                "order" => {
+                    let mut v: Vec<usize> = serde_json::from_value(values).unwrap();
+                    let n = v.len();
+                    crate::engine::code_permutation(&mut w, &mut v, n);
+                }
+                "timestamps" => {
+                    let mut cal = CalSharedState::new();
+                    for column in values.as_array().unwrap() {
+                        let mut v: Vec<_> = column.as_array().unwrap().iter()
+                            .map(|s| parse_iso_date(s.as_str().unwrap()).unwrap()).collect();
+                        let n = v.len();
+                        code_timestamp_series(&mut w, &mut im, &mut v, n, &mut cal);
+                    }
+                }
+                _ => panic!("unrecognized sequence fixture"),
+            }
+            assert_eq!(case["hex"], crate::hex_encode(&enc.finish()), "{}", case["name"]);
+        }
+    }
 }
