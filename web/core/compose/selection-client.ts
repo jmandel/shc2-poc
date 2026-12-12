@@ -14,11 +14,13 @@ export function createSelectionClient() {
   }
 
   let worker: Worker | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: ((error: Error) => void) | undefined;
   let last: { json: string; selection: Selection; selected: SelectedContent } | undefined;
 
   function clear() {
     last = undefined;
+    clearTimeout(timer);
     if (pending) {
       worker?.terminate();
       worker = undefined;
@@ -27,33 +29,42 @@ export function createSelectionClient() {
     }
   }
 
-  async function check({ jsonText: json, cardUse, recipe, mode }: Request): Promise<SelectedContent> {
+  async function check({ jsonText: json, cardUse, recipe, order, mode }: Request): Promise<SelectedContent> {
     if (typeof window === "undefined" || typeof Worker === "undefined")
-      return selectContent(json, { cardUse, recipe, mode });
+      return selectContent(json, { cardUse, recipe, order, mode });
 
     // A strict match passes either mode. Open-only content must be checked
     // again if the issuer requests strict mode.
-    if (last && last.json === json && last.selection.cardUse === cardUse &&
-        last.selection.recipe === recipe &&
-        (last.selection.mode === mode || last.selected.assessment?.match === "strict")) {
+    if (
+      last &&
+      last.json === json &&
+      last.selection.cardUse === cardUse &&
+      last.selection.recipe === recipe &&
+      last.selection.order === order &&
+      (last.selection.mode === mode || last.selected.stages.every((s) => s.assessment.match === "strict"))
+    ) {
       return last.selected;
     }
 
     clear();
-    const selection = { cardUse, recipe, mode };
-    const current = worker ??= startWorker();
+    const selection = { cardUse, recipe, order, mode };
+    const current = (worker ??= startWorker());
     return new Promise((resolve, reject) => {
       pending = reject;
-      current.onerror = current.onmessageerror = () => {
+      const fail = (message: string) => {
         if (worker !== current) return;
+        clearTimeout(timer);
         current.terminate();
         worker = undefined;
         pending = undefined;
-        reject(Error("Could not run the local card checks. Reload Compose and try again."));
+        reject(Error(message));
       };
+      current.onerror = current.onmessageerror = () => fail("Local card checks failed. Try again.");
+      timer = setTimeout(() => fail("Local card checks timed out. Try again."), 90_000);
       current.onmessage = ({ data }: MessageEvent<Reply>) => {
         if (worker !== current) return;
         pending = undefined;
+        clearTimeout(timer);
         current.onmessage = null;
         current.onerror = current.onmessageerror = null;
         if ("error" in data) reject(Error(data.error));

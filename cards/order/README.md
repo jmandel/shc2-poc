@@ -37,3 +37,19 @@ Run `bun tools/cards/order-study.ts` against the installed baseline WASM and cyc
 The pilots reproduce [the exploratory study](../../docs/proposal/next.md). Only the final row uses authorization and inverse checks. Across 21,848 entries the recipe moved 21,831, verified 32,666 references and rewrote 53,460 address paths. An earlier rank-only attempt took 20,046 B. Sorting same-day doses and bleeding pairs by time and using the producer's medication and symptom tie rules brought the total within 17 B of the producer. Fifteen examples match producer size. Four grow by 2–9 B and one shrinks by 3 B. Medication doses fall from 2,923 to 1,313 B and perimenopause from 2,900 to 1,023 B. These gains require newly selected input. They earn no verbatim codec credit.
 
 These are in-sample results on synthetic data with one shuffle seed. Keep an existing compact producer order unless there is a reason to change it. Do not trial multiple orders at issuance.
+
+## Try the issuer workflow
+
+From the repository root with local Packs and WASM installed, run the following commands on the fixture. Each command that creates a file refuses to overwrite it.
+
+```sh
+work=$(mktemp -d)
+shape=cards/cycle-log.json
+source=cards/order/cycle-log-v1.fixture.json
+bun run card check "$shape" open "$source"
+bun run card order "$shape" "$source" "$work/ordered.json" incidental resource-index
+bun run card check "$shape" open "$work/ordered.json"
+bun run card encode "$shape" open "$work/ordered.json" "$work/ordered.bin"
+```
+
+The order command checks in open mode and reports strict status as well. It writes a Bundle envelope and prints the receipt, including every zero-based source index and rewritten output path. For a stable-address collection substitute `stable` for `resource-index`. The demo thinning recipes require strict input and refuse any number spelling that a JavaScript object round trip would change. This fixture intentionally retains an open-only field and exact decimal precision. For a separate generic claim, use `fhir-generic` in place of the shape in check or encode.

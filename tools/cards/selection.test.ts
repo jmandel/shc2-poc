@@ -1,0 +1,70 @@
+import { test, expect } from "bun:test";
+import { readFileSync } from "node:fs";
+import { compileShape } from "../../src/card-shape.ts";
+import { reviewSelection } from "./selection.ts";
+import { issuerPack } from "./release.ts";
+import { catalog, release } from "../../src/pack-catalog.ts";
+import cycle from "../../cards/cycle-log.json";
+
+const source = readFileSync(new URL("../../cards/order/cycle-log-v1.fixture.json", import.meta.url), "utf8");
+const policy = { cardUse: cycle.id, assess: compileShape(cycle), mode: "open" as const };
+const order = { incidental: true, addresses: "resource-index" } as const;
+test("ordered open preview reassesses after the exact-token transform", () => {
+  const result = reviewSelection(source, { ...policy, order });
+  expect(result.stages.map((s) => [s.step, s.assessment.match])).toEqual([
+    ["source", "open"],
+    ["cycle-log/v1", "open"],
+  ]);
+  expect(result.changes).toHaveLength(0);
+  expect(result.text).toContain("1.50");
+  expect(() => reviewSelection(source, { ...policy, order, mode: "strict" })).toThrow("Cannot issue");
+  expect(() => reviewSelection(source, { ...policy, order, cardUse: "ips-full" })).toThrow(
+    "No ordering recipe",
+  );
+  expect(() => reviewSelection(source, { ...policy, order, cardUse: "fhir-generic" })).toThrow(
+    "Generic issuance",
+  );
+});
+test("an invalid intermediate cannot be laundered by a later repair", () => {
+  const strict = {
+    ...policy,
+    assess: (b: any) => ({
+      match: b.entry.length ? ("strict" as const) : ("neither" as const),
+      coreIssues: [],
+      strictIssues: [],
+    }),
+  };
+  let reached = false;
+  expect(() =>
+    reviewSelection(source.replace("1.50", "1.5"), {
+      ...strict,
+      steps: [
+        {
+          id: "bad",
+          apply(bundle) {
+            bundle.entry.length = 0;
+            return { bundle, receipt: "clear" };
+          },
+        },
+        {
+          id: "repair",
+          apply() {
+            reached = true;
+            return { bundle: JSON.parse(source), receipt: "restore" };
+          },
+        },
+      ],
+    }),
+  ).toThrow("Cannot issue");
+  expect(reached).toBe(false);
+});
+test("issuer pins bind the decoder, Base and specialty digest", () => {
+  const bp = catalog.packs.find((p) => p.name === "bp-smbp")!;
+  const current = { base: catalog.base, decoder: catalog.decoder, hash: bp.hash };
+  expect(issuerPack(bp.name, bp.name, current).offlineRelease).toBe(release);
+  for (const key of ["base", "decoder", "hash"])
+    expect(() => issuerPack(bp.name, bp.name, { ...current, [key]: "stale" })).toThrow("differs");
+  expect(issuerPack("ips-full", "ips-eu").offlineRelease).toBeNull();
+  expect(issuerPack("ips-full").offlineRelease).toBe(release);
+  expect(issuerPack("fhir-generic").hash).toBeNull();
+});

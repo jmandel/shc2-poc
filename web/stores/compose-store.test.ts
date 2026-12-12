@@ -76,6 +76,22 @@ describe("web/stores/compose-store.ts (headless Zustand store)", () => {
     expect(selectContent(numeric, state()).text).toContain("1.500");
   });
 
+  test("cycle ordering requires separate consent, and editing clears all selections", () => {
+    const state = createComposeStore({ autoRecompute: false }).getState;
+    state().selectPreset(DOMAIN_PRESETS.find((d) => d.codecName === "cycle-log")!.id);
+    const source=state().jsonText;
+    expect(state().order).toBeNull();
+    state().setOrder({incidental:true, addresses:"resource-index"});
+    state().setRecipe(0);
+    const result=selectContent(source,state());
+    expect(result.stages.map(s=>s.step)).toEqual(["source","cycle-log/v1","cycle-last-180-calendar-days"]);
+    expect(result.ordering?.referencesChecked).toBeGreaterThan(0);
+    expect(state().jsonText).toBe(source);
+    state().setJsonText(source+" ");
+    expect(state().order).toBeNull();
+    expect(state().recipe).toBeNull();
+  });
+
   test("a late Viewer sample cannot replace an issuer edit", async () => {
     const fetchImpl = async () => new Response('{"resourceType":"Bundle","entry":[]}');
     const state = createComposeStore({ autoRecompute: false, fetchImpl: Object.assign(fetchImpl, { preconnect: fetch.preconnect }) }).getState;

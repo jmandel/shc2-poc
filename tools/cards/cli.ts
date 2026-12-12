@@ -2,9 +2,15 @@ import { publishProfiles as publish } from "./publication.ts";
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { compileShape, proposeClosure, type Shape } from "../../src/card-shape.ts";
-import { issue, preview } from "../../src/card-issuer.ts";
-import { REPO_ROOT, getLocalMerkleRuntime, encodeLocalMerkle, decodeLocalMerkle } from "../../src/merkle-local.ts";
-import { catalog, recommendedPack, release } from "../../src/pack-catalog.ts";
+import { GENERIC, reviewSelection } from "./selection.ts";
+import { writeLex } from "../../src/bundle-json.ts";
+import {
+  REPO_ROOT,
+  getLocalMerkleRuntime,
+  encodeLocalMerkle,
+  decodeLocalMerkle,
+} from "../../src/merkle-local.ts";
+import { BASE, issuerPack, packFor } from "./release.ts";
 import { qrVersionForBytes } from "../../src/transport.ts";
 import { diffLex, parseLex } from "../rigidity/json-lex.ts";
 
@@ -15,7 +21,7 @@ function load(path: string) {
   const text = read(path);
   const value = JSON.parse(text);
   const bundle = value.resourceType === "Bundle" ? value : value.bundle;
-  if (bundle?.resourceType !== "Bundle" || !Array.isArray(bundle.entry)) throw Error("Expected a Bundle: " + path);
+  if (bundle?.resourceType !== "Bundle") throw Error("Expected a Bundle: " + path);
   return { bundle, text: value === bundle ? '{"bundle":' + text + "}" : text };
 }
 
@@ -37,63 +43,90 @@ async function main() {
     return;
   }
   if (cmd === "publish" && file && args.length === 1) return publish(json(file), args[0]!);
-  if (cmd === "thin" && file && args.length >= 3) {
+  if ((cmd === "order" || cmd === "thin") && file && args.length >= 3) {
     const [input, output, ...ids] = args;
     const shape: Shape = json(file);
-    const { recipes } = await import("./recipes.ts");
-    const steps = recipes[shape.id]?.flat() ?? [];
-    const chosen = ids.map((id) => {
-      const step = steps.find((s) => s.id === id);
-      if (!step) throw Error("Unknown recipe " + id + " for " + shape.id);
-      return step;
-    });
-    const { bundle, text } = load(input!);
-    const doc = JSON.parse(text);
-    if (diffLex(parseLex(text), parseLex(JSON.stringify(doc))).length)
-      throw Error("This object-based recipe cannot preserve the input number spellings");
-    const assess = compileShape(shape);
-    if (assess(bundle).match !== "strict") throw Error("Lab recipes expect strict input");
-    const candidate = preview(bundle, assess, chosen);
-    const { changes, assessment, issues } = candidate;
-    console.log(JSON.stringify({ changes, assessment, issues }, null, 2));
-    if (issues.length || assessment.match === "neither") throw Error("Candidate failed review");
-    const selected = { ...doc, bundle: candidate.bundle };
-    writeFileSync(output!, JSON.stringify(selected, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+    const { text } = load(input!);
+    const doc = parseLex(text);
+    if (doc.k !== "obj" || [...doc.v.keys()].some((k) => k !== "bundle" && k !== "shlink"))
+      throw Error("Expected an unsigned Bundle or Bundle with link");
+    const policy = { cardUse: shape.id, assess: compileShape(shape), mode: "open" as const };
+    const preview = async () => {
+      if (cmd === "order") {
+        const [confirmation, addresses] = ids;
+        if (
+          confirmation !== "incidental" ||
+          !["stable", "resource-index"].includes(addresses ?? "") ||
+          ids.length !== 2
+        )
+          throw Error("Confirm incidental order and declare stable or resource-index addresses");
+        return reviewSelection(text, {
+          ...policy,
+          order: { incidental: true, addresses: addresses as "stable" | "resource-index" },
+        });
+      }
+      const { recipes } = await import("./recipes.ts");
+      const steps = recipes[shape.id]?.flat() ?? [];
+      const chosen = ids.map((id) => {
+        const step = steps.find((s) => s.id === id);
+        if (!step) throw Error("Unknown recipe " + id + " for " + shape.id);
+        return step;
+      });
+      return reviewSelection(text, { ...policy, steps: chosen });
+    };
+    const selected = await preview();
+    const { changes, ordering, stages, assessment } = selected;
+    doc.v.set("bundle", parseLex(selected.text));
+    writeFileSync(output!, writeLex(doc, "") + "\n", { flag: "wx", mode: 0o600 });
+    console.log(JSON.stringify({ changes, ordering, stages, assessment }, null, 2));
     return;
   }
   if ((cmd === "check" || cmd === "encode") && file && args.length >= 2) {
     const [mode, input, output, override] = args;
     if (mode !== "strict" && mode !== "open") throw Error("Expected strict or open");
     if (cmd === "encode" && !output) throw Error("Missing output path");
-    const { text, bundle } = load(input!);
-    const shape: Shape = json(file);
-    const assess = compileShape(shape);
-    const pack = override === "base" ? null : (override ?? recommendedPack(shape.id));
-    // No transforms here. Use the original JSON for the encoder to preserve decimals.
-    const { candidate, result } = await issue(bundle, assess, mode, [], async () => {
+    const { text } = load(input!);
+    const shape: Shape | undefined = file === GENERIC ? undefined : json(file);
+    const cardUse = shape?.id ?? GENERIC;
+    const candidate = reviewSelection(text, {
+      cardUse,
+      mode,
+      assess: shape ? compileShape(shape) : undefined,
+    });
+    const pack = override === "base" ? BASE : (override ?? packFor(cardUse));
+    // The checked envelope goes straight to the encoder, including original number tokens.
+    async function encode() {
       if (cmd === "check") return;
       const runtime = await getLocalMerkleRuntime();
-      if (runtime.a0BaselineHash !== catalog.base) throw Error("Installed Base Pack differs from catalog");
-      const { cardRaw, manifestHash } = await encodeLocalMerkle(text, pack);
-      const expected = pack ? catalog.packs.find((p) => p.name === pack)?.hash : null;
-      if (expected !== undefined && manifestHash !== expected) throw Error("Installed Pack differs from catalog");
-      const offline = !pack || (pack === recommendedPack(shape.id) && manifestHash === expected);
+      const { offlineRelease } = issuerPack(cardUse, pack, {
+        base: runtime.a0BaselineHash,
+        decoder: runtime.decodeWasmSha256,
+        hash: runtime.manifestHashForDomain(pack),
+      });
+      const { cardRaw } = await encodeLocalMerkle(text, pack);
       const decoded = await decodeLocalMerkle(cardRaw);
       if (diffLex(parseLex(text), parseLex(decoded.text)).length) throw Error("Lossless check failed");
       writeFileSync(output!, cardRaw, { flag: "wx", mode: 0o600 });
       return {
         bytes: cardRaw.length,
         viewerL: qrVersionForBytes(cardRaw.length),
-        pack: pack ?? "base",
+        pack: pack === BASE ? "base" : pack,
         auth: "unsigned",
-        offlineRelease: offline ? release : null,
+        offlineRelease,
       };
-    });
-    console.log(JSON.stringify({ ...candidate.assessment, ...result }, null, 2));
+    }
+    const result = await encode();
+    console.log(
+      JSON.stringify(
+        { ...(candidate.assessment ?? { claim: "generic" }), guidance: candidate.guidance, ...result },
+        null,
+        2,
+      ),
+    );
     return;
   }
   throw Error(
-    "Usage: draft CORE.json EXAMPLE... | publish SHAPE.json DIR | publish-all DIR | thin SHAPE.json INPUT OUTPUT STEP... | check SHAPE.json strict|open INPUT | encode SHAPE.json strict|open INPUT OUTPUT [PACK]",
+    "Usage: draft CORE.json EXAMPLE... | publish SHAPE.json DIR | publish-all DIR | order SHAPE.json INPUT OUTPUT incidental resource-index|stable | thin SHAPE.json INPUT OUTPUT STEP... | check SHAPE.json|fhir-generic strict|open INPUT | encode SHAPE.json|fhir-generic strict|open INPUT OUTPUT [PACK]",
   );
 }
 main().catch((e) => {

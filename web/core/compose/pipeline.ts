@@ -1,4 +1,5 @@
 /** One explicit FHIR selection, one Pack lookup and one live encode. */
+import { issuerPack } from "../../../tools/cards/release.ts";
 import { catalog } from "../../../src/pack-catalog.ts";
 import { BASE, selectContent, type SelectedContent } from "./issuer.ts";
 import {
@@ -380,8 +381,7 @@ async function buildInnerPayload(
     state, content, findShlTarget(state.shlTargetId), mode, state.shlLabel.trim().slice(0, 128),
   );
   const domain = selected ? state.merkleManifestDomain : BASE;
-  const pack = catalog.packs.find((p) => p.name === domain);
-  if (domain !== BASE && !pack) throw Error("Unknown Pack " + domain);
+  const pack=issuerPack(state.cardUse,domain);
   const fields: string[] = [];
   if (selected) fields.push('"bundle":' + selected.text);
   if (activeShlink) fields.push('"shlink":' + JSON.stringify(activeShlink));
@@ -389,10 +389,10 @@ async function buildInnerPayload(
   const report = (message: string | null) => {
     if (!isStale?.()) onCodecBusy?.(message);
   };
-  report("Encoding with " + (pack?.name ?? "Base") + "…");
+  report("Encoding with " + (domain === BASE ? "Base" : domain) + "…");
   let result: EncodedMerkleCardResult;
   try {
-    result = await encodeWithPack(inputJson, pack?.hash ?? null, baseHref,
+    result = await encodeWithPack(inputJson, pack.hash, baseHref,
       (ev) => report(formatComposeWorkerProgress(domain, ev)));
   } finally {
     report(null);
@@ -415,7 +415,7 @@ async function buildInnerPayload(
       headerBytes: header.headerBytes,
       manifestDomain: domain,
       manifestId: manifest?.id ?? null,
-      manifestHash: pack?.hash ?? catalog.base,
+      manifestHash: pack.hash ?? catalog.base,
       hashModeName: header.hashModeName,
       cacheHits: telemetry.cacheHits,
       networkFetches: telemetry.networkFetches,

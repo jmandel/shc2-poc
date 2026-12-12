@@ -62,6 +62,7 @@ export interface ComposeStoreState extends ComposerState {
   setMerkleManifestDomain: (domain: string) => void;
   setCardUse: (use: string) => void;
   setMode: (mode: Mode) => void;
+  setOrder: (order: ComposerState["order"]) => void;
   setRecipe: (recipe: number | null) => void;
   setJsonText: (jsonText: string, immediate?: boolean) => void;
   setJsonOpen: (open: boolean) => void;
@@ -100,6 +101,7 @@ function cloneComposerFields(s: ComposerState): ComposerState {
     cardUse: s.cardUse,
     mode: s.mode,
     recipe: s.recipe,
+    order: s.order,
     jsonText: s.jsonText,
     jsonDirty: s.jsonDirty,
     jsonError: s.jsonError,
@@ -178,6 +180,7 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
         }
         next.handoffBanner = `Loaded from Viewer: ${req.title || req.sample} (${req.codec}) — ready to edit, trim to fit a QR code, link a record, or sign.`;
         next.recipe = null;
+        next.order = null;
         set(next);
         if (env.autoRecompute) await get().recompute();
       } catch {
@@ -228,6 +231,10 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
         set({ mode });
         triggerRecompute();
       },
+      setOrder: (order) => {
+        set({ order, recipe: null });
+        triggerRecompute();
+      },
       setRecipe: (recipe) => {
         set({ recipe });
         triggerRecompute();
@@ -249,6 +256,7 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
         next.codecBusy = null;
         next.signingBusy = false;
         next.recipe = null;
+        next.order = null;
         next.jsonDirty = computeJsonDirty(next.presetId, next.jsonText);
         set(next);
         scheduleRecompute(() => get().recompute(), immediate ? 0 : 180);

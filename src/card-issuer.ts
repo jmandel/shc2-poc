@@ -55,24 +55,54 @@ export type AssessmentFn = (bundle: Bundle) => Assessment;
 export interface Candidate {
   bundle: Bundle;
   changes: { step: string; receipt: string }[];
+  stages: { step: string; entries: number; assessment: Assessment; issues: string[] }[];
   assessment: Assessment;
   issues: string[];
 }
 
 // Preview one explicit issuer selection. No retry, automatic mode switch, or
 // implicit selection based on byte count. Validation always sees final content.
-export function preview(source: Bundle, assess: AssessmentFn, steps: readonly ThinningStep[] = []): Candidate {
+export function preview(
+  source: Bundle,
+  assess: AssessmentFn,
+  steps: readonly ThinningStep[] = [],
+  { mode = "open", beforeThinning }: { mode?: Mode; beforeThinning?: (assessment: Assessment) => void } = {},
+): Candidate {
   let bundle = structuredClone(source);
   const changes: Candidate["changes"] = [];
+  const stages: Candidate["stages"] = [];
+  function review(step: string) {
+    const assessment = assess(bundle);
+    const issues = referenceIssues(bundle, source);
+    stages.push({ step, entries: bundle.entry.length, assessment, issues });
+    return { assessment, issues };
+  }
+  let result = review("source");
+  if (steps.length) beforeThinning?.(result.assessment);
   for (const step of steps) {
+    if (!accepts(result.assessment, mode) || result.issues.length) break;
     const before = JSON.stringify(bundle);
-    const result = step.apply(bundle);
-    bundle = result.bundle;
+    const applied = step.apply(bundle);
+    bundle = applied.bundle;
     if (bundle?.resourceType !== "Bundle" || !Array.isArray(bundle.entry))
       throw Error("Invalid result from " + step.id);
-    if (JSON.stringify(bundle) !== before) changes.push({ step: step.id, receipt: result.receipt });
+    if (JSON.stringify(bundle) !== before) changes.push({ step: step.id, receipt: applied.receipt });
+    result = review(step.id);
   }
-  return { bundle, changes, assessment: assess(bundle), issues: referenceIssues(bundle, source) };
+  return { bundle, changes, stages, ...result };
+}
+
+export function requireMatch(candidate: Candidate, mode: Mode, cardUse = "") {
+  const { assessment, issues } = candidate;
+  if (accepts(assessment, mode) && !issues.length) return;
+  const reasons = [
+    ...assessment.coreIssues,
+    ...(mode === "strict" ? assessment.strictIssues : []),
+    ...issues,
+  ];
+  throw Error(
+    "Cannot issue " + (cardUse ? cardUse + " " : "") + "in " + mode + " mode. " + reasons.join(". "),
+  );
 }
 
 export async function issue<T>(
@@ -82,14 +112,7 @@ export async function issue<T>(
   steps: readonly ThinningStep[],
   encode: (selected: Bundle) => Promise<T>,
 ) {
-  const candidate = preview(source, assess, steps);
-  const { assessment, issues } = candidate;
-  if (!accepts(assessment, mode) || issues.length)
-    throw Error(
-      "Cannot issue in " +
-        mode +
-        " mode: " +
-        [...assessment.coreIssues, ...assessment.strictIssues, ...issues].join(", "),
-    );
+  const candidate = preview(source, assess, steps, { mode });
+  requireMatch(candidate, mode);
   return { candidate, result: await encode(candidate.bundle) };
 }

@@ -135,17 +135,72 @@ export function RecordCodecCard() {
             )}
             {use !== GENERIC && <a href={`../profiles/#${use}`}> Review both profiles →</a>}
           </p>
+          {!!selected?.guidance.length && (
+            <aside id="compact-guidance" className="issuer-changes">
+              <strong>Suggestions for the source mapping</strong>
+              {selected.guidance.map((hint) => (
+                <p key={hint.id}>{hint.message}</p>
+              ))}
+              <p className="note">Advisory only. No changes applied.</p>
+            </aside>
+          )}
+          {use === "cycle-log" && (
+            <>
+              <label className="field-label" htmlFor="issuer-order">
+                Entry order before thinning
+              </label>
+              <select
+                id="issuer-order"
+                value={state.order?.addresses ?? ""}
+                onChange={(e) =>
+                  state.setOrder(
+                    e.target.value === ""
+                      ? null
+                      : {
+                          incidental: true,
+                          addresses: e.target.value === "stable" ? "stable" : "resource-index",
+                        },
+                  )
+                }
+              >
+                <option value="">Keep original order</option>
+                <option value="resource-index">Order a copy · resource:N by position</option>
+                <option value="stable">Order a copy · stable absolute URLs</option>
+              </select>
+              <p className="note">
+                Choose a copy only if this unsigned collection has incidental order and you know its
+                addressing convention. <a href="../cards/order/README.md">Cycle order v1</a>
+              </p>
+              {selected?.ordering && (
+                <div className="issuer-changes" id="ordering-receipt">
+                  <strong>
+                    {selected.ordering.moves} entries moved · {selected.ordering.rewrites.length} addresses
+                    rewritten
+                  </strong>
+                  <p>Verified {selected.ordering.referencesChecked} references. All entries kept.</p>
+                  <details className="quiet-disclosure">
+                    <summary>Inspect moves and address changes</summary>
+                    <pre>{JSON.stringify(selected.ordering, null, 2)}</pre>
+                  </details>
+                  <details className="quiet-disclosure">
+                    <summary>Inspect ordered Bundle</summary>
+                    <pre>{bundleJson(selected.orderedText!, true)}</pre>
+                  </details>
+                </div>
+              )}
+            </>
+          )}
           {recipes.length > 0 && (
             <>
               <label className="field-label" htmlFor="issuer-recipe">
-                Content before encoding
+                Optional thinning
               </label>
               <select
                 id="issuer-recipe"
                 value={state.recipe ?? ""}
                 onChange={(e) => state.setRecipe(e.target.value === "" ? null : Number(e.target.value))}
               >
-                <option value="">Keep full Bundle</option>
+                <option value="">Keep all content</option>
                 {recipes.map((steps, i) => (
                   <option key={i} value={i} disabled={state.recipe === null && assessment?.match === "open"}>
                     {steps.map((step) => step.id.replaceAll("-", " ")).join(" + ")}
@@ -179,6 +234,16 @@ export function RecordCodecCard() {
       {state.jsonError && (
         <div id="json-error" className="inline-error" role="alert">
           {state.jsonError}
+          {(state.order || state.recipe !== null) && (
+            <button className="small" onClick={() => state.setOrder(null)}>
+              Keep original Bundle
+            </button>
+          )}
+          {state.jsonError.includes("Try again.") && (
+            <button className="small" onClick={() => void state.recompute()}>
+              Retry checks
+            </button>
+          )}
           {use !== GENERIC && (
             <button className="small" onClick={() => state.setCardUse(GENERIC)}>
               Use generic FHIR
@@ -196,8 +261,10 @@ export function RecordCodecCard() {
                 (linkMode === "link-only"
                   ? "The inline Bundle is excluded."
                   : state.jsonError
-                  ? "Card withheld"
-                  : "Source Bundle · " + packName + " Pack")}
+                    ? "Card withheld"
+                    : (state.order || state.recipe !== null ? "Selected copy · " : "Source Bundle · ") +
+                      packName +
+                      " Pack")}
             </span>
             <button
               type="button"

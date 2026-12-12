@@ -205,6 +205,9 @@ write("CodeSystem/cycle-log.json", codeSystemText);
 write("CodeSystem/cycle-log", codeSystemText);
 
 /* ---- 5. Issuer shapes, open and strict profiles, and reference FSH suites ---- */
+for (const file of readdirSync(join(REPO_ROOT, "cards/order"))) {
+  write("cards/order/" + file, readFileSync(join(REPO_ROOT, "cards/order", file), "utf8"));
+}
 for (const filename of readdirSync(join(REPO_ROOT, "cards")).filter((file) => file.endsWith(".json"))) {
   const name = filename.slice(0, -5);
   const text = readFileSync(join(REPO_ROOT, "cards", name + ".json"), "utf8");

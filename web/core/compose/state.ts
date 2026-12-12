@@ -186,6 +186,7 @@ export function createInitialState(): ComposerState {
     cardUse: GENERIC,
     mode: "open",
     recipe: null,
+    order: null,
     jsonText: gen.rawJson,
     jsonDirty: false,
     jsonError: null,
@@ -324,6 +325,7 @@ export function selectCodecAndSample(
 export function setUse(state: ComposerState, use: string) {
   state.cardUse = use;
   state.recipe = null;
+  state.order = null;
   state.mode = "open";
   state.merkleManifestDomain = packFor(use);
 }
@@ -373,6 +375,7 @@ export function resetCurrentPreset(state: ComposerState): boolean {
     return false;
   }
   state.recipe = null;
+  state.order = null;
   state.loadedExternalSample = null;
   state.handoffBanner = null;
   state.jsonDirty = false;
