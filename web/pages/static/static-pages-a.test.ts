@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { hex, sha256 } from "../../../src/host.ts";
-import { CYCLE_LOG_META, measureExtensions, measureFhirGenericSamples, REPO_ROOT } from "../../../tools/codec-catalog.ts";
+import { CYCLE_LOG_META, measureExtensions, REPO_ROOT } from "../../../tools/codec-catalog.ts";
 import { buildDemoIssuer } from "../../site/demo-issuer.ts";
 import { docList, renderDocs } from "../../site/docs.ts";
 import { buildLlms } from "../../site/llms.ts";
@@ -11,7 +11,7 @@ import { DOMAIN_CODECS_ORDERED } from "../../site/shared/codec-groups.ts";
 import type { HashAddressedCodecEntry, PublishedCodecEntry } from "./CodecsPage.tsx";
 import { checkSpecRetiredTerms, retiredTerms } from "../../site/shared/terms.ts";
 import { renderDocPageHtml } from "./DocPage.tsx";
-import { homePage, measure, resultsSection } from "./HomePage.tsx";
+import { homePage, measure } from "./HomePage.tsx";
 import { learnPages } from "./LearnPages.tsx";
 import { buildPages, EXAMPLE_MODEL } from "./BuildPages.tsx";
 import { discoverFshProfileCodecs, profilesHubPage } from "./ProfilesPage.tsx";
@@ -29,7 +29,7 @@ function assertCleanStaticPage(html: string, label: string, expectedIds: string[
 }
 
 describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages)", () => {
-  test("HomePage renders home, measure, and resultsSection cleanly", async () => {
+  test("HomePage offers nine examples with a working static QR fallback", async () => {
     const extensions = await measureExtensions();
     const demo = await buildDemoIssuer(extensions);
 
@@ -38,57 +38,21 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     expect(measured.cycleLogSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(measured.fhirGenericId).toBe(2);
 
-    const { html, rows, summary } = await homePage({ extensions, demo });
+    const { html, rows } = await homePage({ extensions, demo });
     expect(rows.length).toBe(measured.rows.length);
-    expect(summary).toHaveProperty("hero");
-    expect(summary).toHaveProperty("rows");
-
     assertCleanStaticPage(html, "HomePage (/)", [
-      "main",
-      "four-ideas",
-      "how-it-works",
-      "idea-codecs",
-      "idea-trust",
-      "idea-hybrid",
-      "doors",
-      "status",
+      "main", "explorer", "how-it-works", "idea-codecs", "idea-trust", "idea-hybrid", "doors", "status",
     ]);
-
-    // Root #shc2:/ redirect script in <head> before stylesheets
-    const headHtml = html.slice(0, html.indexOf("</head>"));
-    expect(headHtml).toContain('location.replace("view/"+h)');
-    expect(headHtml).toContain('href="common.css"');
-    expect(headHtml).toContain('href="home.css"');
-
-    // Declarative <QrSvg /> and pipeline SVG
-    expect(html).toContain('class="pipeline-svg"');
+    const head = html.slice(0, html.indexOf("</head>"));
+    expect(head).toContain('location.replace("view/"+h)');
+    expect(head).toContain('href="common.css"');
+    expect(head).toContain('href="home.css"');
     expect(html).toContain('shape-rendering="crispEdges"');
-    expect(html).toContain('class="qr-link"');
-
-    // Canonical clinical codec ordering in #idea-codecs (fhir-generic first, then DOMAIN_CODECS_ORDERED)
-    const ideaSection = html.slice(html.indexOf('id="idea-codecs"'), html.indexOf('id="idea-trust"'));
-    const tileOrder = ["fhir-generic", ...DOMAIN_CODECS_ORDERED];
-    let lastPos = -1;
-    for (const codecName of tileOrder) {
-      const pos = ideaSection.indexOf(`<code>${codecName}</code>`);
-      expect(pos, `#idea-codecs includes ${codecName} in canonical order`).toBeGreaterThan(lastPos);
-      lastPos = pos;
-    }
-
-    const { samples } = await measureFhirGenericSamples(measured.fhirGenericId);
-    const vaccines = samples.find((s) => s.name === "childhood-immunizations-2020")!;
-    const measuredRatio = Math.round(Buffer.byteLength(vaccines.decodedText) / vaccines.cardBytes);
-    expect(ideaSection).toContain(`<b>${measuredRatio}×</b> smaller`);
-    expect(html).not.toContain("trade offline speed for full clinical depth");
-    expect(html).toContain("offline resilience");
-
-    // ResultsSection compatibility helper
-    const resultsHtml = resultsSection(rows, "../../");
-    expect(resultsHtml).toContain('id="results"');
-    expect(resultsHtml).toContain('id="plot-cap"');
-    expect(resultsHtml).toContain('id="results-cap"');
-    expect(retiredTerms(resultsHtml)).toEqual([]);
-    expect(checkSpecRetiredTerms(resultsHtml)).toEqual([]);
+    expect(html).toContain('src="explore/main.js"');
+    for (const type of DOMAIN_CODECS_ORDERED)
+      expect(html).toContain('href="codecs/' + type + '/examples/');
+    const bp = extensions.find(e => e.name === "bp-smbp")!.samples.find(s => s.name === "minimal-7d")!;
+    expect(html).toContain(bp.cardBytes + " bytes");
   }, 180_000);
 
   test("LearnPages renders /learn/, /learn/anatomy/, /learn/trust/, and /learn/codecs/", async () => {

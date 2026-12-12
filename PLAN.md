@@ -75,10 +75,10 @@ Begin with A1 and a reproducible baseline in C1 and G1. Use the same worked exam
 
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
-| E1 | Planned | Explore examples through clinical summaries, source FHIR, actual QR images and capacity. Make the first useful action obvious to a new visitor. | Cover all nine use cases. |
+| E1 | Review | Explore examples through clinical summaries, source FHIR, actual QR images and capacity. Make the first useful action obvious to a new visitor. | [Browser exercise](docs/review/explore.md) |
 | E2 | Planned | Compose and issue. Edit FHIR, select a use case, inspect conformance, preview preparation changes, reassess fit and sign. | Verify no implicit edits on overflow. |
-| E3 | Planned | Explain structure, shared knowledge, repetition, terminology, numeric series and residuals. Compare adding a coding and using Base. Distinguish estimated field costs from measured changes after re-encoding. | Use real codec outputs. |
-| E4 | Planned | Explore capacity with meaningful controls for clinical loads, QR budgets and signing choices. Reproduce a measured fit boundary and show what remains in the card. | Connect to C2 and C5. |
+| E3 | Done | Explain structure, shared knowledge, repetition, terminology, numeric series and residuals. Compare adding a coding and using Base. Distinguish estimated field costs from measured changes after re-encoding. | [Browser exercise](docs/review/explore.md) |
+| E4 | Done | Explore capacity with meaningful controls for clinical loads, QR budgets and signing choices. Reproduce a measured fit boundary and show what remains in the card. | [Browser exercise](docs/review/explore.md) |
 | E5 | Planned | Scan and verify online and offline. Demonstrate missing Packs, unsupported content and authentication failures. Show what the reader can establish in each case. | Check against an independently generated card. |
 | E6 | Planned | Guide a developer from constrained shape to measured card definition. Reproduce the independent author exercise through the lab. | Reuse B4 artifacts. |
 | E7 | Planned | Review navigation, visual consistency, keyboard and screen-reader access, narrow screens, performance and errors across all six journeys. Save evidence of browser and device coverage. | Clearly identify simulated tests. |
@@ -133,6 +133,8 @@ Append dated entries with item IDs, findings, changed artifacts, checks and the 
 
 - **2026-12-12 · Planning** — Created this tracker from the public-review goal. Preserved the previous research plan and its results. All work items began as planned.
 - **2026-12-12 · A1, C1, G1** — Replayed two signed QR images with ZBar and an offline reader. Reproduced all six archived result files and counted both repository trees. Four upstream external records differ on decode. The prior proposal recovers all 42.
+
+- **2026-12-12 · E1, E3, E4** — Replaced the static homepage showcase with a live browser comparison. Checked 20 examples, the keyboard coding control and a V25 crossing at 566→567 readings. Clinical summaries beyond BP need another pass.
 
 ## Completion review
 

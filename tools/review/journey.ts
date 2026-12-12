@@ -30,7 +30,10 @@ const shape = (id: string) => compileShape(JSON.parse(read("cards/" + id + ".jso
 
 async function issue() {
   mkdirSync(dir);
-  const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-384" }, true, ["sign", "verify"]);
+  const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-384" }, true, [
+    "sign",
+    "verify",
+  ]);
   const jwk = await exportEcJwk(kp.publicKey);
   save("issuer.json", JSON.stringify({ keys: [jwk] }));
   const runtime = await getLocalMerkleRuntime();
@@ -39,17 +42,24 @@ async function issue() {
     let text = read("codecs/" + id + "/examples/" + example + ".json");
     if (mode === "open") {
       // Insert one synthetic local extension without reserializing other numbers.
-      text = text.replace('"resourceType": "Patient",',
-        '$& "extension":[{"url":"https://example.org/local","valueDecimal":1.2500}],');
+      text = text.replace(
+        '"resourceType": "Patient",',
+        '$& "extension":[{"url":"https://example.org/local","valueDecimal":1.2500}],'
+      );
     }
     const selected = reviewSelection(text, { cardUse: id, mode, assess: shape(id) });
     assert.equal(selected.assessment?.match, mode);
     const pack = packFor(id);
-    issuerPack(id, pack, { base: runtime.a0BaselineHash, decoder: runtime.decodeWasmSha256,
-      hash: runtime.manifestHashForDomain(pack) });
+    issuerPack(id, pack, {
+      base: runtime.a0BaselineHash,
+      decoder: runtime.decodeWasmSha256,
+      hash: runtime.manifestHashForDomain(pack),
+    });
     const encoded = await encodeLocalMerkle(text, pack);
     const signed = await signCardInline({
-      card: parse(encoded.cardRaw), algId: AUTH_ALG.ES384, privateKey: kp.privateKey,
+      card: parse(encoded.cardRaw),
+      algId: AUTH_ALG.ES384,
+      privateKey: kp.privateKey,
       keyRef: { kind: "iss-kid", iss, kidPrefix: await kidPrefix8(jwk.kid!) },
     });
     const qr = toViewerQr(signed);
@@ -61,8 +71,17 @@ async function issue() {
     save(id + ".svg", qrToSvg(qr));
     save(id + ".txt", scanned);
     const { costs, ...sections } = encoded.breakdown!;
-    const report = { id, mode, entries: selected.entries, receipt, pack: encoded.manifestHash, sections,
-      unsigned: encoded.cardRaw.length, signed: signed.length, version: qr.version };
+    const report = {
+      id,
+      mode,
+      entries: selected.entries,
+      receipt,
+      pack: encoded.manifestHash,
+      sections,
+      unsigned: encoded.cardRaw.length,
+      signed: signed.length,
+      version: qr.version,
+    };
     save(id + ".report.json", JSON.stringify(report, null, 2));
     console.log(JSON.stringify(report));
   }
@@ -84,7 +103,10 @@ async function replay() {
     const changed = bytes.slice();
     changed[changed.length - 1] ^= 1;
     assert.throws(() => parseEnvelope(changed), /card check failed/);
-    assert.equal((await verifyCardInline(parsed, { ...policy, jwksIssuer: "other.example.org" })).valid, false);
+    assert.equal(
+      (await verifyCardInline(parsed, { ...policy, jwksIssuer: "other.example.org" })).valid,
+      false
+    );
     if (id === "ips-full") {
       const bp = await openInstallation(join(dir, "bp-smbp"), release);
       await assert.rejects(bp.decode(input), /Pack unavailable offline/);
@@ -93,10 +115,13 @@ async function replay() {
 }
 if (action === "read") {
   const requests: string[] = [];
-  globalThis.fetch = Object.assign(async (url: unknown): Promise<never> => {
-    requests.push(String(url));
-    throw Error("Network disabled");
-  }, { preconnect: () => {} });
+  globalThis.fetch = Object.assign(
+    async (url: unknown): Promise<never> => {
+      requests.push(String(url));
+      throw Error("Network disabled");
+    },
+    { preconnect: () => {} }
+  );
   await replay();
   assert.deepEqual(requests, []);
 } else {
