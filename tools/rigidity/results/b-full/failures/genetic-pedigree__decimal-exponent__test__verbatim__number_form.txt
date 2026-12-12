@@ -1,0 +1,30 @@
+sample: brca1-hboc-3gen
+status: number_form
+error: bundle.entry[0].resource.extension[7].valueQuantity.value: 3.7e+1 -> 37.0; bundle.entry[4].resource.onsetAge.value: 3.5e+1 -> 35.0; bundle.entry[7].resource.condition[0].onsetAge.value: 4.4e+1 -> 44.0
+repro: bun tools/rigidity/run.ts --label repro --packs genetic-pedigree --samples brca1-hboc-3gen --perturbations decimal-exponent --modes verbatim
+
+bundle.entry[0].resource.extension[7].valueQuantity.value: expected 3.7e+1, decoded 37.0 (same number, different spelling)
+bundle.entry[4].resource.onsetAge.value: expected 3.5e+1, decoded 35.0 (same number, different spelling)
+bundle.entry[7].resource.condition[0].onsetAge.value: expected 4.4e+1, decoded 44.0 (same number, different spelling)
+bundle.entry[7].resource.condition[1].onsetAge.value: expected 5.6e+1, decoded 56.0 (same number, different spelling)
+bundle.entry[7].resource.extension[5].valueQuantity.value: expected 6.5e+1, decoded 65.0 (same number, different spelling)
+bundle.entry[8].resource.condition[0].onsetAge.value: expected 5.4e+1, decoded 54.0 (same number, different spelling)
+bundle.entry[8].resource.extension[5].valueQuantity.value: expected 6.7e+1, decoded 67.0 (same number, different spelling)
+bundle.entry[9].resource.extension[7].valueQuantity.value: expected 3.7e+1, decoded 37.0 (same number, different spelling)
+bundle.entry[10].resource.extension[5].valueQuantity.value: expected 3.3e+1, decoded 33.0 (same number, different spelling)
+bundle.entry[11].resource.extension[3].valueQuantity.value: expected 3.8e+1, decoded 38.0 (same number, different spelling)
+bundle.entry[12].resource.extension[5].valueQuantity.value: expected 8e+0, decoded 8.0 (same number, different spelling)
+bundle.entry[13].resource.extension[5].valueQuantity.value: expected 5e+0, decoded 5.0 (same number, different spelling)
+bundle.entry[14].resource.condition[0].onsetAge.value: expected 5.1e+1, decoded 51.0 (same number, different spelling)
+bundle.entry[14].resource.deceasedAge.value: expected 5.4e+1, decoded 54.0 (same number, different spelling)
+bundle.entry[15].resource.condition[0].onsetAge.value: expected 7e+1, decoded 70.0 (same number, different spelling)
+bundle.entry[15].resource.condition[1].onsetAge.value: expected 8.2e+1, decoded 82.0 (same number, different spelling)
+bundle.entry[15].resource.deceasedAge.value: expected 8.2e+1, decoded 82.0 (same number, different spelling)
+bundle.entry[16].resource.condition[0].onsetAge.value: expected 7.2e+1, decoded 72.0 (same number, different spelling)
+bundle.entry[16].resource.extension[3].valueQuantity.value: expected 9.1e+1, decoded 91.0 (same number, different spelling)
+bundle.entry[17].resource.condition[0].onsetAge.value: expected 7.6e+1, decoded 76.0 (same number, different spelling)
+bundle.entry[17].resource.deceasedAge.value: expected 8.4e+1, decoded 84.0 (same number, different spelling)
+bundle.entry[18].resource.condition[0].onsetAge.value: expected 4.1e+1, decoded 41.0 (same number, different spelling)
+bundle.entry[18].resource.deceasedAge.value: expected 4.7e+1, decoded 47.0 (same number, different spelling)
+bundle.entry[19].resource.condition[0].onsetAge.value: expected 5.9e+1, decoded 59.0 (same number, different spelling)
+bundle.entry[19].resource.extension[5].valueQuantity.value: expected 6.1e+1, decoded 61.0 (same number, different spelling)

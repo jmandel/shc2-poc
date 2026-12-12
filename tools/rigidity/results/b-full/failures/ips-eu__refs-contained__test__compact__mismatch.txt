@@ -1,0 +1,17 @@
+sample: mikko-virtanen-eu-ips
+status: mismatch
+error: bundle.entry[7].resource.contained[0].resourceType: "Medication" -> (absent); bundle.entry[8].resource.contained[0].resourceType: "Medication" -> (absent); bundle.entry[9].resource.contained[0].resourceType: "Medication" -> (absent)
+repro: bun tools/rigidity/run.ts --label repro --packs ips-eu --samples mikko-virtanen-eu-ips --perturbations refs-contained --modes compact
+
+bundle.entry[7].resource.contained[0].resourceType: expected "Medication", decoded (absent)
+bundle.entry[8].resource.contained[0].resourceType: expected "Medication", decoded (absent)
+bundle.entry[9].resource.contained[0].resourceType: expected "Medication", decoded (absent)
+bundle.entry[10].resource.contained[0].resourceType: expected "Medication", decoded (absent)
+bundle.entry[11].resource.contained[0].resourceType: expected "Medication", decoded (absent)
+bundle.entry[12].resource.contained[0].resourceType: expected "Medication", decoded (absent)
+bundle.entry[13].resource.contained[0].resourceType: expected "Medication", decoded (absent)
+bundle.entry[91].resource.contained[0].resourceType: expected "Device", decoded (absent)
+bundle.entry[92].resource.contained[0].resourceType: expected "Device", decoded (absent)
+bundle.entry[93].resource.contained[0].resourceType: expected "Device", decoded (absent)
+bundle.entry[94].resource.contained[0].resourceType: expected "Device", decoded (absent)
+bundle.entry[95].resource.contained[0].resourceType: expected "Device", decoded (absent)
