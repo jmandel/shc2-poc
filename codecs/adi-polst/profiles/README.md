@@ -1,10 +1,10 @@
 # SHC2 ADI/POLST Closed Profiles (`adi-polst`)
 
-Strictly closed FHIR R4 document Bundle and resource profiles derived directly from **HL7 PACIO ADI 2.0** (`hl7.fhir.us.pacio-adi#2.0.0-ballot`), **US Core 8.0.0** (`hl7.fhir.us.core#8.0.0`), and **National POLST** (`LOINC 100821-8`) that define the exact FHIR R4 `document` `Bundle` surface supported losslessly by `adi-polst.wasm`.
+Strictly closed FHIR R4 document Bundle and resource profiles derived directly from **HL7 PACIO ADI 2.0** (`hl7.fhir.us.pacio-adi#2.0.0-ballot`), **US Core 8.0.0** (`hl7.fhir.us.core#8.0.0`), and **National POLST** (`LOINC 100821-8`) that define the exact FHIR R4 `document` `Bundle` surface that cards made with this Pack carry.
 
 Any FHIR R4 `document` `Bundle` conforming to `https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle` is guaranteed to:
 1. Conform to FHIR R4 `4.0.1` Document Bundle invariants (`bdl-9` `Bundle.identifier`, `bdl-10` `Bundle.timestamp`, `bdl-11` first entry `Composition`), Consent invariants (`ppc-1` `Consent.policyRule`), US Core 8.0.0 `Patient`, PACIO ADI 2.0.0-ballot `ADI-HealthcareAgentParticipant`, `ADI-CareExperiencePreference`, and `ADI-PersonalGoal`, and verified HL7 THO / LOINC / SNOMED CT terminology (`tx.fhir.org`).
-2. Encode directly through `adi-polst.wasm` (`shc_encode` on `{ "bundle": Bundle, "shlink"?: ShlInput }`) and decode back via `shc_decode` with bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`).
+2. Encode `{ "bundle": Bundle, "shlink"?: ShlInput }` with the shared FHIR Codec and this Pack, and decode it back losslessly.
 3. Validate against both `Shc2AdiPolstBundle` (offline `-tx n/a`) and FHIR R4 + `hl7.fhir.us.pacio-adi#2.0.0-ballot` + `hl7.fhir.us.core#8.0.0`.
 
 ## Directory Layout

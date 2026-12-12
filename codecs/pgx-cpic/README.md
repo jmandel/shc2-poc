@@ -1,86 +1,48 @@
-# `pgx-cpic` — Pharmacogenomics Diplotype Panel & CPIC Therapeutic Implication Codec
+# pgx-cpic: Pharmacogenomics (CPIC Panel)
 
-> Standing: Explanation · Codec overview
+For a pharmacogenomic test result: the patient's diplotype for each tested pharmacogene, the predicted phenotype (for example "Poor Metabolizer"), and the drug–gene therapeutic implications and dosing recommendations from CPIC guidelines.
 
-`pgx-cpic` is a hash-addressed, canonical WebAssembly codec conforming to CODEC-ABI v0.2 and **HL7 FHIR Genomics Reporting STU3 (`hl7.fhir.uv.genomics-reporting#3.0.0`)**. It encodes a patient's closed FHIR R4 pharmacogenomics card contents (`{ "bundle": Shc2PgxCpicBundle, "shlink"?: ShlInput }`) into a compact QR code and expands them deterministically — using an immutable embedded CPIC 2026-03 clinical knowledge table — into a closed FHIR R4 Genomics Reporting `collection` `Bundle` (`shc2-pgx-cpic-bundle`) with predicted phenotype (`LOINC#53040-2`) and actionable CPIC `therapeutic-implication` (`tbd-codes-cs#therapeutic-implication`) `Observation` resources at zero extra QR bytes.
+## Profiles
 
-`pgx-cpic` always emits the canonical card-contents envelope `{"bundle":<Bundle>}` (or `{"bundle":<Bundle>,"shlink":<ShLink>}` for summary-with-link cards) and guarantees bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`). Optional `codec-derived` phenotype and therapeutic-implication Observations may be omitted on primary-only inputs or included verbatim on decoded re-encode (where they are verified against the deterministic CPIC 2026-03 table).
+Cards use the closed Bundle profile `https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-bundle` (a `collection` Bundle). Its entries use the `shc2-pgx-cpic-*` profiles under the same base URL: `patient`, `organization`, `genomic-report`, `genotype`, `phenotype` and `therapeutic-implication`. The report and the three Observation profiles derive from the HL7 Genomics Reporting IG (`hl7.fhir.uv.genomics-reporting#3.0.0`: `genomic-report`, `genotype`, `finding`, `therapeutic-implication`). FSH sources, generated StructureDefinitions and validation fixtures are in [`profiles/`](profiles/).
 
-- **Input/output contract:** [`model.d.ts`](./model.d.ts) and [`model.schema.json`](./model.schema.json)
-- **Closed FHIR R4 profiles:** [`profiles/`](./profiles/) (`hl7.fhir.uv.genomics-reporting#3.0.0` derivatives)
-- **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
-- **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)
-- **Sample records:** [`examples/`](./examples/)
-- **Checked test vectors:** [`vectors/`](./vectors/)
+## Pieces
 
-## Codec Identity
+The full list, including the shared pieces, is under [What's in this Pack](https://lab.smarthealth.cards/codecs/pgx-cpic/#contents). The Pack's own pieces:
 
-<!-- gen:codec-identity:pgx-cpic -->
-| Field | Value |
-|---|---|
-| Name | `pgx-cpic` |
-| Addressing | hash-addressed (`0x00 || sha256`) |
-| Module | `codecs/pgx-cpic/pgx-cpic.wasm` |
-| SHA-256 | `de560212c360ca16c2ace218dee4c70bbd75eeb7d667a86b0b51d821f0b94650` |
-| Module size | `2,378,952` B (`1,719,224` B brotli) |
-| Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | unbounded |
-| Canonical | `false` |
-| FHIR version / Bundle type | `4.0.1` / `collection` |
-| ABI | `0.2` (codec version `3.0.0`) |
-| Preserve original IDs | `true` (baseline opt-out exception) |
-| Samples | `5` |
-<!-- /gen -->
+- [`pgx-cpic-vocab-v1`](https://lab.smarthealth.cards/packs/inspector/#pgx-cpic/pgx-cpic-vocab-v1) — vocabulary: 139 CPIC diplotypes (`https://cpicpgx.org/diplotype`, e.g. `CYP2C19 *1/*17`), the HGNC ids of the pharmacogenes, 32 RxNorm drug ingredients, 17 LOINC codes and answers (report, genotype, phenotype, gene, medication, metabolizer statuses), the Genomics Reporting `therapeutic-implication` and `conclusion-string` codes, the `codec-provenance` code, observation interpretation codes, and the profile URLs.
+- [`pgx-cpic-prior-v1`](https://lab.smarthealth.cards/packs/inspector/#pgx-cpic/pgx-cpic-prior-v1) — prior: usual `Bundle.type`, `Observation.status` and `DiagnosticReport.status`, the likely codes in each system, and warm-up text of the Pack's URLs and recurring phrases ("Recommendation: ", "CPIC Drug-Gene Implication: ", the guideline snapshot label).
+- [`pgx-cpic-tables-v1`](https://lab.smarthealth.cards/packs/inspector/#pgx-cpic/pgx-cpic-tables-v1) — tables built from a CPIC guideline snapshot (2026-03): for each of the 139 diplotypes, the genotype id and gene-studied component; per gene, the phenotype id; per phenotype, its interpretation; per recommendation, the two notes (recommendation text and guideline URL) and the high / moderate / low interpretation; and whole-component rows for the 14 genes, 32 medications, 335 implication texts with their LOINC answer, and 66 recommendation texts, plus 256 common CodeableConcepts and the `codec-derived` tag coding.
+- [`pgx-cpic-view-v1`](https://lab.smarthealth.cards/packs/inspector/#pgx-cpic/pgx-cpic-view-v1) — profile rules. For Bundles that declare the closed Bundle profile: `type: collection` and the Bundle `meta.profile`; Patient and Organization `id` and `meta.profile`; the report's `id: pgx-report`, code LOINC `51969-4` with text, `status`, `subject`, `performer`, category `GE` and `result` = every Observation; genotype `id`, code `84413-4`, categories, `performer`, `effectiveDateTime` (copied from the report) and gene component, looked up from the diplotype; phenotype `id`, code `53040-2`, `meta.tag` `codec-derived`, profile and `interpretation`, looked up from the gene and phenotype; implication `meta.tag`, profile, `note` and `interpretation`, looked up from the recommendation text. A second, open-world profile fills status, subject, categories and date for any other Bundle.
 
-The Rust core (`pgx_cpic_core`) is `#![no_std]` and `#![forbid(unsafe_code)]`, with zero floating-point instructions, zero host imports, and a link-time zero-panic guard.
+## FHIR mapping
 
-## Embedded 14-Gene CPIC Clinical Table
+Entries appear in this order, with references written as `resource:N`:
 
-| # | Gene | HGNC ID | Bit Width | Clinical Drugs Covered (RxNorm) |
-|---:|---|---|---|---|
-| 0 | `CYP2C19` | `HGNC:2621` | 4 bits (15 + escape) | clopidogrel (`32968`), voriconazole (`121243`), citalopram (`2556`), escitalopram (`321988`), sertraline (`36437`), omeprazole (`7646`) |
-| 1 | `CYP2D6` | `HGNC:2625` | 5 bits (31 + escape) | codeine (`2670`), tramadol (`10689`), tamoxifen (`10324`), ondansetron (`26225`), amitriptyline (`704`) |
-| 2 | `CYP2C9` | `HGNC:2623` | 4 bits (15 + escape) | warfarin (`11289`), phenytoin (`8183`), celecoxib (`140587`), siponimod (`2121085`) |
-| 3 | `VKORC1` | `HGNC:23663` | 2 bits (3 + escape) | warfarin (`11289`) — `-1639G>A` (`G/G`, `G/A`, `A/A`) |
-| 4 | `SLCO1B1` | `HGNC:10959` | 4 bits (15 + escape) | simvastatin (`36567`), atorvastatin (`83367`), rosuvastatin (`301542`) |
-| 5 | `DPYD` | `HGNC:3012` | 4 bits (15 + escape) | fluorouracil (`4492`), capecitabine (`194000`) |
-| 6 | `TPMT` | `HGNC:12014` | 4 bits (15 + escape) | azathioprine (`1256`), mercaptopurine (`103`), thioguanine (`10485`) |
-| 7 | `NUDT15` | `HGNC:23063` | 3 bits (7 + escape) | azathioprine (`1256`), mercaptopurine (`103`) |
-| 8 | `UGT1A1` | `HGNC:12530` | 3 bits (7 + escape) | irinotecan (`51499`), atazanavir (`343047`) |
-| 9 | `CYP3A5` | `HGNC:2638` | 3 bits (7 + escape) | tacrolimus (`42316`) |
-| 10 | `HLA-B*57:01` | `HGNC:4932` | 2 bits (2 + escape) | abacavir (`190521`) — hypersensitivity reaction |
-| 11 | `HLA-B*58:01` | `HGNC:4932` | 2 bits (2 + escape) | allopurinol (`519`) — SJS/TEN |
-| 12 | `HLA-B*15:02` | `HGNC:4932` | 2 bits (2 + escape) | carbamazepine (`2002`), oxcarbazepine (`32624`) — SJS/TEN |
-| 13 | `G6PD` | `HGNC:4057` | 2 bits (3 + escape) | rasburicase (`283821`), primaquine (`8687`) — acute hemolytic anemia |
+| Entry | Profile | `id` in samples | Content |
+|---|---|---|---|
+| Patient | `shc2-pgx-cpic-patient` | `0` | optional name and birthDate |
+| Organization | `shc2-pgx-cpic-organization` | `1` | optional testing laboratory |
+| DiagnosticReport | `shc2-pgx-cpic-genomic-report` | `pgx-report` | LOINC `51969-4`, text "CPIC Pharmacogenomics Diplotype Panel", category `GE`, test date, `result` listing every Observation, `conclusion` summary text |
+| Observation (genotype) | `shc2-pgx-cpic-genotype` | `geno-<gene>` | LOINC `84413-4`; value coded in `https://cpicpgx.org/diplotype` (e.g. `CYP2C19 *1/*17`) with the diplotype as text; component gene studied `48018-6` with HGNC id |
+| Observation (phenotype) | `shc2-pgx-cpic-phenotype` | `pheno-<gene>` | follows its genotype; LOINC `53040-2`; value a LOINC metabolizer / function answer; interpretation; `derivedFrom` the genotype |
+| Observation (implication) | `shc2-pgx-cpic-therapeutic-implication` | `implication-N` | after all genes; code `therapeutic-implication`; interpretation `AA` or `A` with text high / moderate / low; notes with the recommendation and CPIC guideline URL; `derivedFrom` the genotype; components therapeutic implication (LOINC answer), medication assessed `51963-7` (RxNorm) and `conclusion-string` |
 
-Any diplotype outside a gene's built-in table (or any custom pharmacogene `CodeableConcept`, up to 16 per panel) is preserved losslessly through the escape path and the shared clinical string pool (`shc2-codec-kit::strpool`, `Deflate8k`), decoding to phenotype `Indeterminate` (`LOINC#LA11884-6`) with zero speculative therapeutic implications. Every synthesized phenotype and therapeutic-implication `Observation` carries the `codec-derived` provenance tag.
+Every Observation has `status: final` and the categories `laboratory` and `GE` (v2-0074). Phenotype and implication Observations carry `meta.tag` `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived` ("Synthesized by deterministic WASM codec from CPIC guideline snapshot"); the first implication note ends with `[CPIC guideline snapshot 2026-03 (immutable codec table)]`. These entries are on the card: the shared codec does not create phenotypes or implications from the genotypes. The view only fills in their tag, profile, ids, interpretations and notes from the tables, so those parts need not be sent when they match. The report's `conclusion` is sent as written.
 
-## Showcase Samples & Measurements
+## Compose: fitting and trimming
 
-Five showcase panels live in [`examples/`](./examples/):
+When a FHIR Bundle is pasted into Compose, [`from-bundle.ts`](from-bundle.ts) claims it if it is about one patient and has at least one pharmacogene genotype Observation (CPIC or PharmVar diplotype coding, or a star-allele call on a known gene); HLA transplant typing reports without PGx genotypes and Bundles with an IPS Composition are not claimed. It then builds a Bundle with:
 
-- `high-risk-multi`: 5-gene high-risk panel expanding 16 actionable CPIC therapeutic implications.
-- `cardio-warfarin`: 4-gene cardiovascular/anticoagulation panel (`CYP2C19`, `CYP2C9`, `VKORC1`, `SLCO1B1`).
-- `oncology-immuno`: 5-gene oncology/immunosuppressant panel (`DPYD`, `TPMT`, `NUDT15`, `UGT1A1`, `CYP3A5`).
-- `all-normal-14`: Complete 14-gene normal panel expanding zero actionable therapeutic implications.
-- `high-risk-hybrid-shl`: 14-gene high-risk panel carrying an embedded SMART Health Link (summary-with-link card) pointing to a full remote report.
+- the Patient's name and birthDate, one laboratory Organization (preferring the report's performer), and one DiagnosticReport whose date becomes the test date for every genotype;
+- one genotype per built-in gene (in a fixed gene order) plus up to 16 other genes, each with its diplotype (64 bytes max) and one gene-studied component; the report's `result` lists the genotypes.
 
-<!-- gen:sizes:pgx-cpic -->
-| Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
-|---|---:|---:|---:|---|---:|---:|---:|---|
-| `high-risk-multi` | 29 | 54,670 | 4,061 | > Version 40 | 82 | 117 | 467.3× | Version 8-L / Version 9-M |
-| `cardio-warfarin` | 22 | 38,860 | 3,102 | > Version 40 | 83 | 118 | 329.3× | Version 8-L / Version 9-M |
-| `oncology-immuno` | 23 | 38,717 | 2,916 | > Version 40 | 84 | 119 | 325.4× | Version 8-L / Version 9-M |
-| `all-normal-14` | 31 | 36,849 | 1,993 | Version 33-L | 100 | 135 | 273.0× | Version 8-L / Version 9-M |
-| `high-risk-hybrid-shl` | 62 | 114,968 | 6,994 | > Version 40 | 235 | 270 | 425.8× | Version 11-L / Version 13-M |
-<!-- /gen -->
+It does not carry phenotype or therapeutic-implication Observations: ones tagged `codec-derived` are dropped as derivable, and lab-authored ones, DetectedIssue alerts, Tasks, a custom `conclusion`, specimens, `derivedFrom` haplotype links and genotype notes are listed as unmapped. The projected card therefore holds the genotypes only. If the pasted Bundle declares the closed Bundle profile, projection is strict and refuses when entries other than these cannot be mapped.
 
-## Build & Test
+This Pack has no `budget.ts`, so there are no trimming steps.
 
-```bash
-# Rebuild pgx-cpic.wasm (requires rustup stable + wasm32-unknown-unknown target)
-bash codecs/pgx-cpic/rust/build.sh
+## Files
 
-# Run full audit, round-trip, clinical expansion, embedded-link, anti-tamper, canonicality, fuzz, and benchmark suite
-bun test codecs/pgx-cpic/
-```
+- [`examples/`](examples/) — sample card contents (all-normal 14-gene panel, cardiology / warfarin, oncology and transplant, high-risk multi-gene, one with an embedded SMART Health Link).
+- [`profiles/`](profiles/) — FSH profiles, generated StructureDefinitions, fixtures and their test.
+- [`from-bundle.ts`](from-bundle.ts) — Compose projection; tested by `from-bundle.test.ts` (helpers in `test-helpers.ts`).

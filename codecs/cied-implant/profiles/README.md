@@ -1,6 +1,6 @@
 # `cied-implant` Closed FHIR R4 Profiles
 
-This directory contains the closed derivative FHIR R4 profiles (authored in FHIR Shorthand and compiled with SUSHI) defining the exact FHIR `Bundle` accepted by `shc_encode` and emitted by `shc_decode` in `cied-implant.wasm`.
+This directory contains the closed derivative FHIR R4 profiles (authored in FHIR Shorthand and compiled with SUSHI) defining the exact FHIR `Bundle` that cards made with this Pack carry.
 
 ## Upstream Dependencies
 

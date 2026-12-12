@@ -1,72 +1,55 @@
-# `cied-implant` — Cardiac Implantable Electronic Device (CIED) Wallet Card Codec
+# cied-implant: Cardiac Implantable Device (CIED)
 
-> Standing: Explanation · Codec overview
+For wallet cards that describe a patient's cardiac implantable electronic device: pacemaker, ICD, CRT-D, CRT-P, leadless pacemaker, subcutaneous ICD or implantable loop recorder. A card lists the pulse generator and its leads, the MRI safety status, and optionally the programmed settings, pacemaker dependence, the last interrogation (battery) and per-chamber lead measurements.
 
-`cied-implant` is a hash-addressed, canonical WebAssembly codec conforming to CODEC-ABI v0.2. It accepts and emits a closed FHIR R4 `collection` `Bundle` under `{ "bundle": Shc2CiedImplantBundle, "shlink"?: ShlInput }` derived from HL7 US Core STU7 (`hl7.fhir.us.core#7.0.0`: `us-core-implantable-device`, `us-core-patient`, `us-core-organization`) and aligned with ISO/IEEE 11073-10101 (`MDC_IDC_*`) and SNOMED CT (`http://hl7.org/fhir/ValueSet/device-kind`), packing life-critical pacemaker, ICD, CRT-D, CRT-P, leadless pacemaker, S-ICD, and ILR wallet cards into a dense QR code with bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`).
+## Profiles
 
-- **Card-contents contract & JSON Schema:** [`model.d.ts`](./model.d.ts) · [`model.schema.json`](./model.schema.json)
-- **Closed FHIR R4 profiles:** [`profiles/`](./profiles/)
-- **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
-- **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)
-- **Sample records:** [`examples/`](./examples/)
-- **Checked test vectors:** [`vectors/`](./vectors/)
+Cards use the closed Bundle profile `https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle` (a `collection` Bundle). Its entries use the `shc2-cied-implant-*` profiles under the same base URL: `patient`, `generator`, `lead`, `organization`, `practitioner`, `mri-safety`, `settings`, `pacemaker-dependence`, `battery` and `lead-measurement`. Patient, generator, lead and organization derive from US Core 8.0.0 (`us-core-patient`, `us-core-implantable-device`, `us-core-organization`); codes follow ISO/IEEE 11073-10101 (MDC IDC) and SNOMED CT. FSH sources, generated StructureDefinitions and validation fixtures are in [`profiles/`](profiles/).
 
-## Codec Identity
+## Pieces
 
-<!-- gen:codec-identity:cied-implant -->
-| Field | Value |
-|---|---|
-| Name | `cied-implant` |
-| Addressing | hash-addressed (`0x00 || sha256`) |
-| Module | `codecs/cied-implant/cied-implant.wasm` |
-| SHA-256 | `59f0890fc3a18e005c70fcb18e8c826c4584336ce2909fa21accdf39ce3eb757` |
-| Module size | `2,401,726` B (`1,727,263` B brotli) |
-| Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | unbounded |
-| Canonical | `false` |
-| FHIR version / Bundle type | `4.0.1` / `collection` |
-| ABI | `0.2` (codec version `3.0.0`) |
-| Preserve original IDs | `true` (baseline opt-out exception) |
-| Samples | `4` |
-<!-- /gen -->
+The full list, including the shared pieces, is under [What's in this Pack](https://lab.smarthealth.cards/codecs/cied-implant/#contents). The Pack's own pieces:
 
-The Rust core (`cied_implant_core`) is `#![no_std]` and `#![forbid(unsafe_code)]`, with zero floating-point instructions, zero host imports, zero `table.*` opcodes, and a link-time zero-panic guard.
+- [`cied-implant-vocab-v1`](https://lab.smarthealth.cards/packs/inspector/#cied-implant/cied-implant-vocab-v1) — vocabulary: the Pack's code system `https://lab.smarthealth.cards/CodeSystem/cied-implant` (36 codes: MRI safety items, chambers, lead statuses, magnet responses, implant sites, pacing modes), 48 MDC IDC codes, 13 SNOMED CT device and body-site codes and 3 LOINC codes; the profile and code system URLs the cards use; and the codes treated as likely (MDC, SNOMED, the Pack codes, UCUM units such as `/min`, `Ohm`, `V`, `mV`, `T`, `W/kg`, `a`).
+- [`cied-implant-prior-v1`](https://lab.smarthealth.cards/packs/inspector/#cied-implant/cied-implant-prior-v1) — prior: which elements are usually present or absent (for example `Device.serialNumber` usually present, `Patient.telecom` usually absent), usual values of `Bundle.type`, `Device.status`, `Patient.gender` and `Observation.status`, and a warm-up text with common URLs and phrases ("MR Conditional", "Right ventricle (RV)").
+- [`cied-implant-tables-v1`](https://lab.smarthealth.cards/packs/inspector/#cied-implant/cied-implant-tables-v1) — lookup tables of whole CodeableConcepts, so a common concept is sent as a row number: 28 plain concepts (MDC IDC property and measurement codes, the Pack's MRI and rate-zone codes, observation categories) and 30 concepts that also carry `text` (device types, lead types, MRI statuses, chambers, lead statuses, polarities, pacing modes).
+- [`cied-implant-view-v1`](https://lab.smarthealth.cards/packs/inspector/#cied-implant/cied-implant-view-v1) — profile rules. For Bundles that declare the closed Bundle profile: `type: collection` and the Bundle `meta.profile`; per resource, `id` and `meta.profile`; Device `patient`, and for leads `parent` (the generator) and `status: active`; generator `owner` (the Organization); Observation `status: final`, `subject` (Patient), `device` (generator), `performer` (Practitioner), `category: exam` on pacemaker dependence, and the UCUM system on component quantities. A second, open-world profile fills Device `status`/`patient`, Observation `status`/`subject`/`device` and Organization `active` for any other Bundle.
 
-## Scope & Design Notes
+## FHIR mapping
 
-- **Closed US Core + MDC IDC FHIR contract:** `shc_encode` directly parses closed FHIR R4 `Bundle` card contents (`{ "bundle": Shc2CiedImplantBundle, "shlink"?: ShlInput }`) and strictly rejects bare `Bundle`s, unknown keys, `contained`, extensions, primitive extensions (`_*`), `entered-in-error` statuses, and dangling references.
-- **Emergency MRI & arrhythmia safety first:** Dedicated 3-state encoding distinguishes omitted safety flags from explicit `false` for whole-body MRI eligibility, MRI mode requirement, abandoned leads present, and pacemaker dependence. Abandoned or capped leads decode as `status: "inactive"` without a `Device.parent` link so downstream viewers and MRI screening workflows immediately surface MR Unsafe hazards.
-- **Exact decimal & integer telemetry:** Magnetic field strength (`T`), whole-body SAR (`W/kg`), battery longevity (`a`), pacing capture thresholds (`V`), and intrinsic sensing amplitudes (`mV`) parse and format exact JSON decimals (`0.1` resolution) with pure integer arithmetic (zero floats).
-- **Manufacturer table + clinical string pool:** The five major CIED manufacturers (`Medtronic`, `Abbott`, `Boston Scientific`, `Biotronik`, `MicroPort`) pack into 3 bits with a lossless string-pool escape for any other manufacturer; free-text names, models, serials, UDI strings, clinic details, and MRI notes compress through `shc2-codec-kit::strpool` (`Deflate8k`).
-- **Optional embedded SMART Health Link (`shlink`):** Cards can carry a compact embedded link (via `shc2_codec_kit::shlink`) pointing to the full clinic interrogation PDF, intracardiac electrograms, or longitudinal cardiology EHR record.
+Entries appear in this order, with `fullUrl` `resource:N` and references written as `resource:N`:
 
-## Showcase Samples & Measurements
+| Entry | Profile | Count | Content |
+|---|---|---|---|
+| Patient | `shc2-cied-implant-patient` | 1 | identifier, name, birthDate, optional gender |
+| Device (generator) | `shc2-cied-implant-generator` | 1 | SNOMED type: `14106009` pacemaker, `72506001` ICD, `704707009` CRT-D, `704708004` CRT-P, `1204291003` leadless, `1236894001` S-ICD, `470646006` ILR; manufacturer, model, serial, optional UDI; properties for implant date (MDC `720901`), implant site (SNOMED `363698007` with a body structure plus a `cied-implant#site-*` code) and MRI safety status |
+| Device (lead) | `shc2-cied-implant-lead` | 0..6 | SNOMED `360129009` pacing lead or `705939002` defibrillation lead; properties for chamber (MDC `720966`), lead status (MDC `720970`), implant date (`720964`), polarity (`720965`). Connected leads have `status: active` and `parent` = generator; abandoned or capped leads have `status: inactive` and no `parent` |
+| Organization | `shc2-cied-implant-organization` | 0..1 | implanting center, referenced by generator `owner` |
+| Practitioner | `shc2-cied-implant-practitioner` | 0..1 | electrophysiologist, referenced by every Observation `performer` |
+| Observation | `shc2-cied-implant-mri-safety` | 1 | `cied-implant#mri-safety-status`; value `mr-conditional`, `mr-unsafe`, `mr-safe` or `mri-safety-unknown`; optional note; components for max static field (`T`), whole-body SAR (`W/kg`), whole-body scan allowed, MRI mode required, abandoned leads present |
+| Observation | `shc2-cied-implant-settings` | 0..1 | MDC `730752` brady mode; components lower rate `730880`, upper tracking `731136`, upper sensor `731200`, VT/VF zone rates (all `/min`), magnet response `729472` |
+| Observation | `shc2-cied-implant-pacemaker-dependence` | 0..1 | `cied-implant#pacemaker-dependent`, `valueBoolean`, category `exam` |
+| Observation | `shc2-cied-implant-battery` | 0..1 | MDC `721280` battery status; components battery % (`721536`), longevity (`721472`, `a`), AT/AF burden (`737696`, `%`), recent shocks (`737824`, `1`) |
+| Observation | `shc2-cied-implant-lead-measurement` | 0..6 | `cied-implant#lead-channel-measurements`, one per chamber, `bodySite` chamber, `device` = the lead; components coded with the chamber's MDC code plus `lead-impedance` (`Ohm`), `lead-pacing-threshold` (`V`) or `lead-sensing-amplitude` (`mV`) |
 
-Four showcase CIED wallet cards live in [`examples/`](./examples/):
+The view adds no derived, implied or `codec-provenance`-tagged entries: the decoded Bundle has exactly the entries that were encoded.
 
-- `dual-chamber-pacemaker`: MR Conditional (1.5 T / 3.0 T) dual-chamber DDD pacemaker with two active transvenous leads, UDI, clinic contact, and full interrogation telemetry.
-- `crt-d-heart-failure`: Flagship biventricular CRT-D defibrillator with three active leads (RA, RV defibrillation, LV coronary sinus), UDI DI/HRF, VT/VF shock zones, pacemaker dependence, 1.5 T MR Conditional limits, and full interrogation.
-- `icd-abandoned-lead-mri-unsafe`: Single-chamber ICD with an abandoned prior defibrillation lead triggering an MR Unsafe red-alert classification (`cied-implant#mr-unsafe`) and inactive unparented lead resource.
-- `leadless-micra`: Minimal intracardiac leadless pacemaker (`VVIR`, 0 transvenous leads, 3.0 T MR Conditional).
+## Compose: fitting and trimming
 
-<!-- gen:sizes:cied-implant -->
-| Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
-|---|---:|---:|---:|---|---:|---:|---:|---|
-| `crt-d-heart-failure` | 14 | 20,800 | 2,985 | > Version 40 | 485 | 520 | 40.0× | Version 16-L / Version 19-M |
-| `dual-chamber-pacemaker` | 12 | 15,822 | 2,534 | Version 38-L | 373 | 408 | 38.8× | Version 14-L / Version 17-M |
-| `icd-abandoned-lead-mri-unsafe` | 11 | 13,345 | 2,455 | Version 37-L | 391 | 426 | 31.3× | Version 15-L / Version 17-M |
-| `leadless-micra` | 5 | 6,194 | 1,384 | Version 27-L | 147 | 182 | 34.0× | Version 9-L / Version 11-M |
-<!-- /gen -->
+When a FHIR Bundle is pasted into Compose, [`from-bundle.ts`](from-bundle.ts) claims it if it is about one patient and holds a CIED generator Device (SNOMED device-kind or MDC device-type code) or CIED Observations (the codes above or HL7 CardX IDCO observations); Bundles with an IPS Composition are not claimed. It then builds the closed Bundle above:
 
-## Build & Test
+- keeps one Patient identifier and name (family plus 1–4 given names), gender and birthDate;
+- keeps one generator (extra generators are reported), up to 6 leads with manufacturer, model and serial, the Organization referenced by the generator's `owner`, and a Practitioner's name text and one work phone;
+- keeps the MRI safety, settings, pacemaker dependence, battery and up to 6 lead-measurement Observations; if no MRI safety status is present it adds one with "MRI Safety Information Unknown" and reports it; pacemaker dependence is dropped without settings, lead measurements without a battery Observation;
+- reads FHIR R5 / CardX input: implant date and status from `DeviceAssociation`, generator type from MDC device-type codes (mapped to SNOMED), IDCO observation values, with battery longevity in months converted to years;
+- truncates an MRI note longer than 160 UTF-8 bytes and keeps only the first note.
 
-```bash
-# Rebuild cied-implant.wasm (requires rustup stable + wasm32-unknown-unknown target)
-bash codecs/cied-implant/rust/build.sh
+Everything else (other resource types, extra identifiers and UDI carriers, unknown properties, components, extensions) is listed as unmapped. If the pasted Bundle itself declares the closed Bundle profile, projection is strict: it refuses with the list of unmapped items instead of dropping them.
 
-# Run full audit, round-trip, canonicality, fuzz, vector, and profile suite
-bun test codecs/cied-implant/
+This Pack has no `budget.ts`, so there are no trimming steps.
 
-# Strict TypeScript check on model.d.ts
-bunx tsc --noEmit --skipLibCheck --strict codecs/cied-implant/model.d.ts
-```
+## Files
+
+- [`examples/`](examples/) — sample card contents (CRT-D, dual-chamber pacemaker, ICD with an abandoned lead, leadless pacemaker).
+- [`profiles/`](profiles/) — FSH profiles, generated StructureDefinitions, fixtures and their test.
+- [`from-bundle.ts`](from-bundle.ts) — Compose projection; tested by `from-bundle.test.ts`.

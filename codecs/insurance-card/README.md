@@ -1,83 +1,75 @@
-# `insurance-card` — Digital Health Insurance & Benefit Cost-Sharing Card Codec
+# insurance-card: Health Insurance & Benefit Card
 
-> Standing: Explanation · Codec overview
+For a health plan member card: member and payer identity, group and plan, pharmacy routing (RxBIN, PCN, Rx group, Rx ID), payer contact numbers, and cost-sharing amounts. A card can carry the Bundle, a SMART Health Link to the full digital card, or both.
 
-`insurance-card` (v3) is a hash-addressed, composable 3-Hook Pocket Card WebAssembly codec built on `shc2-fhir-engine` conforming to CODEC-ABI v0.2. It supports a **dual-mode contract** for `{ "bundle"?: Bundle, "shlink"?: ShlInput }`:
+## Profiles
 
-- **Closed-Profile Mode** (`Bundle.meta.profile` declares `https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle`): Enforces strict closed-profile validation aligned with **CARIN Digital Insurance Card STU1.1 (`hl7.fhir.us.insurance-card#1.1.0`)** (`C4DIC-Patient`, `C4DIC-Organization`, `C4DIC-Coverage`, plus optional closed `RelatedPerson` subscriber, `Practitioner` PCP, and SBC `InsurancePlan`), rejecting invalid statuses, `Patient.telecom`, missing/mismatched `meta.lastUpdated`, unauthorized extensions, contained resources, dangling references, or mismatched `Coverage.costToBeneficiary`/`InsurancePlan` schedules, while collapsing the 4-level `InsurancePlan` cost tree into a single columnarizable flat-tuple table.
-- **Open-World Lossless Mode** (`Bundle.meta.profile` does not declare `shc2-insurance-card-bundle`): Runs 100% zero-coercion lossless FHIR encoding/decoding for real upstream CARIN C4DIC 1.1 and 2.0 SBC bundles — preserving `C4DIC-ColorPalette-extension`, logos, barcodes, extra members, and arbitrary resources bit-for-bit while still leveraging the CARIN C4DIC Tier-3 `TPK2` Domain Pack.
+Cards made with this Pack use closed profiles derived from the CARIN Digital Insurance Card IG 1.1.0 (`hl7.fhir.us.insurance-card#1.1.0`). The Bundle profile is `https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle` (a `collection` Bundle). Patient, Organization and Coverage carry both their `shc2-insurance-card-*` profile and the matching `C4DIC-Patient`, `C4DIC-Organization` or `C4DIC-Coverage` profile. The optional resources use `shc2-insurance-card-subscriber` (RelatedPerson), `-pcp` (Practitioner) and `-plan` (InsurancePlan). The FSH sources, compiled StructureDefinitions and test fixtures are in [`profiles/`](profiles/).
 
-- **Input & output contract:** [`model.d.ts`](./model.d.ts) ([`model.schema.json`](./model.schema.json))
-- **Closed FHIR R4 profiles (FSH + compiled IG):** [`profiles/`](./profiles/)
-- **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
-- **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)
-- **Sample records:** [`examples/`](./examples/)
-- **Checked test vectors:** [`vectors/`](./vectors/)
+## Pieces
 
-## Codec Identity
+The Pack uses the shared FHIR schema, text model, UCUM and HL7 terminology pieces. It has four pieces of its own:
 
-<!-- gen:codec-identity:insurance-card -->
-| Field | Value |
-|---|---|
-| Name | `insurance-card` |
-| Addressing | hash-addressed (`0x00 || sha256`) |
-| Module | `codecs/insurance-card/insurance-card.wasm` |
-| SHA-256 | `0b5fdf2f4bce1a8760c758cc411ebe49b32a4a0fe15144b316e359f30e717bb9` |
-| Module size | `2,371,412` B (`1,718,148` B brotli) |
-| Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | unbounded |
-| Canonical | `false` |
-| FHIR version / Bundle type | `4.0.1` / `collection` |
-| ABI | `0.2` (codec version `3.0.0`) |
-| Preserve original IDs | `true` (baseline opt-out exception) |
-| Samples | `5` |
-<!-- /gen -->
+- [`insurance-card-vocab-v1`](https://lab.smarthealth.cards/packs/inspector/#insurance-card/insurance-card-vocab-v1): the codes insurance cards use, each weighted as likely:
+  - C4DIC identifier, contact and copay types; Da Vinci drug tiers;
+  - coverage classes, copay types, applicability and subscriber relationships;
+  - v3 ActCode plan types and ISO 4217 `USD`;
+  - the lab's own plan-type, benefit-type, benefit-category, cost-kind and contact-purpose codes.
 
-The Rust core (`insurance_card_core`) is `#![no_std]` + `alloc` and `#![forbid(unsafe_code)]`, with zero host imports, zero SIMD, and bounded 64 MiB linear memory.
+  It also lists the C4DIC extension and profile URLs and the `shc2-insurance-card-*` profiles.
+- [`insurance-card-prior-v1`](https://lab.smarthealth.cards/packs/inspector/#insurance-card/insurance-card-prior-v1): usual values for this record type:
+  - how likely each element is to be present;
+  - usual statuses, contact-point systems and uses, and gender;
+  - the Pack's codes as a short list that costs fewer bits;
+  - a dictionary of recurring text ("In Network", "after deductible", "Out of Pocket Maximum", profile and extension URLs).
+- [`insurance-card-tables-v1`](https://lab.smarthealth.cards/packs/inspector/#insurance-card/insurance-card-tables-v1): 51 whole CodeableConcepts a card can name by row number (network applicability, benefit categories, cost kinds, coverage classes, copay types, contact types). It also has 10 plan-type concepts, each pairing the v3 ActCode with the lab plan-type code.
+- [`insurance-card-view-v1`](https://lab.smarthealth.cards/packs/inspector/#insurance-card/insurance-card-view-v1): profile rules in two sets:
+  - Bundles that declare `shc2-insurance-card-bundle`: `type` is `collection`, and `meta.profile` is filled in. For Patient, Organization and Coverage, the view fills in both profiles and copies `meta.lastUpdated` from the Patient. It fills the member-ID identifier type and system, Coverage `assigner`, Organization payer type and `active`, and the group/plan/RxBIN/PCN class types. Coverage `status`, `payor`, `subscriber`, `beneficiary` and `self` relationship are filled in too. InsurancePlan name, type and period are copied from the Coverage.
+  - Any other Bundle: Coverage status and beneficiary, Organization `active` and RelatedPerson patient, with no profile URLs.
 
-## Scope & Design Notes
+The full list, including shared pieces, is under [What's in this Pack](https://lab.smarthealth.cards/codecs/insurance-card/#contents).
 
-- **Zero custom binary formats (v3 3-Hook Architecture):** Replaces monolithic bitpacking with a thin wrapper over `shc2-fhir-engine`:
-  - **Hook 1 (`InsuranceInvariantHook`):** Exact-match FHIR-to-FHIR `strip()`/`hydrate()` for profile-fixed headers, uniform `meta.lastUpdated`, duplicate `Patient`/`Coverage`/`InsurancePlan` fields, deterministic `Coverage.costToBeneficiary` elision from `InsurancePlan`, plus **Canonical Flat-Tuple Projection** collapsing matching 4-level `plan[0].{generalCost[], specificCost[].benefit[].cost[]}` rows into ONE 1-level `cost[]` table so `shc2-fhir-engine`'s `minLen >= 8` nested columnarizer compresses all cost rows together (with 100% open-world fallback for custom benefits or unexpected extensions).
-  - **Hook 2 (`InsuranceTermHook`):** ~1.7 KiB Br11 Tier-3 CARIN C4DIC `TPK2` Domain Pack (100 concepts at 1-byte ordinals `0..99`) + 23 `C4DIC-*-extension` & local CodeSystem URIs stacked ahead of Tier-1 HL7 Core + THO 7.5.0.
-- **Exact decimal financial arithmetic:** Preserves exact USD decimals (`$20.50`, `$45.05`, `$0.99`) and integer coinsurance percentages with zero floating-point formatting in `InsuranceInvariantHook`.
-- **Entropy & Schema Engine:** Runs `shc2-fhir-engine` `encode_best()` across FHIR R4/R5 schema streams, `Hybrid-B` templates, `minLen >= 8` nested columnarization (`0x29`), and `Brotli-11` / `LZMA1(lc=0) + SpecDict-2M`.
+## FHIR mapping
 
-## Showcase Samples & Measurements
+The sample cards in [`examples/`](examples/) are closed `collection` Bundles that use `fullUrl` `resource:N`:
 
-Five showcase sample records live in [`examples/`](./examples/):
+| Entries | Resource | Notes |
+|---|---|---|
+| `resource:0` | Patient | member ID (`v2-0203#MB`), name, birth date, optional PCP reference |
+| `resource:1` | Organization | payer: `organization-type#pay`, optional `payerid`, contacts |
+| `resource:2` | Coverage | member ID, plan type, subscriber, period, classes, cost to beneficiary |
+| next, optional | RelatedPerson | subscriber, when it isn't the patient |
+| next, optional | Practitioner | primary care provider |
+| next, optional | InsurancePlan | the same cost rows as a benefit summary |
 
-- `c4dic-hybrid-shl`: CARIN Digital Insurance Card summary (`6` C4DIC FHIR entries) with an embedded SMART Health Link to the full card (logo, barcode, 4-member roster, and SBC).
-- `family-ppo-full`: Full family PPO card with `RxBIN`/`RxPCN`/`RxGroup`/`RxId`, PBM (`OptumRx`), C4DIC payer contact directory, claims address, non-self subscriber `RelatedPerson`, and 15 in-network and out-of-network cost-sharing rows.
-- `hdhp-hsa-individual`: Individual HSA-eligible high-deductible health plan with deductible-then-coinsurance tiers and `$0` ACA preventive care.
-- `medicare-advantage-hmo`: Medicare Advantage HMO card with assigned PCP `Practitioner`, low copays, and Part D pharmacy routing.
-- `minimal-pharmacy-card`: Minimal medical and pharmacy routing card without a cost-sharing schedule (`3` C4DIC FHIR resources).
+- **Coverage plan type**: coded twice, as v3 ActCode and the lab plan-type code (for example `PPO` + `ppo`, `HIP` + `hdhp`, `MCPOL` + `medicare-advantage`).
+- **Coverage classes**: `group` and `plan`, plus `rxbin`, `rxpcn`, `rxgroup` and `rxid` when present.
+- **Card note**: carried in `C4DIC-AdditionalCardInformation-extension`.
+- **Cost rows**: pair a CARIN or HL7 copay type with a lab benefit type (for example `gpvisit` + `pcp`). The amount is a plain USD `valueMoney`, or a `C4DIC-BeneficiaryCostString-extension` string such as "20% after deductible".
+- **Organization contacts**: member services `PATINF`, provider, pharmacy, behavioral health, nurse line (`virtual`) and claims address (`PAYOR`).
+- **InsurancePlan**: puts deductibles and out-of-pocket maximums in `generalCost`, and the other rows in `specificCost`, grouped `medical` / `pharmacy` / `other`.
 
-<!-- gen:sizes:insurance-card -->
-| Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
-|---|---:|---:|---:|---|---:|---:|---:|---|
-| `c4dic-hybrid-shl` | 6 | 21,477 | 2,831 | Version 40-L | 708 | 743 | 28.9× | Version 19-L / Version 23-M |
-| `family-ppo-full` | 5 | 20,093 | 2,621 | Version 38-L | 554 | 589 | 34.1× | Version 17-L / Version 20-M |
-| `hdhp-hsa-individual` | 4 | 12,932 | 1,925 | Version 33-L | 326 | 361 | 35.8× | Version 13-L / Version 15-M |
-| `medicare-advantage-hmo` | 5 | 12,208 | 1,950 | Version 33-L | 351 | 386 | 31.6× | Version 14-L / Version 16-M |
-| `minimal-pharmacy-card` | 3 | 3,029 | 767 | Version 20-L | 122 | 157 | 19.3× | Version 9-L / Version 10-M |
-<!-- /gen -->
+These are the only two extensions allowed. No resource is derived by the Pack.
 
-## Build & Test
+## Compose: fitting and trimming
 
-```bash
-# Regenerate Tier-3 CARIN C4DIC TPK2 domain pack (optional; checked into rust/core/assets/)
-bun codecs/insurance-card/rust/gen-domain-pack.ts
+Compose offers this Pack when a pasted Bundle has a usable Coverage: status active, draft or cancelled, with a start date and a payer. The Coverage's beneficiary must be a named Patient with a birth date. CARIN profiles, Coverage classes, cost rows or an InsurancePlan raise the match.
 
-# Rebuild insurance-card.wasm (requires rustup stable + wasm32-unknown-unknown target)
-CARGO_TARGET_DIR=/tmp/shc2-cargo-target bash codecs/insurance-card/rust/build.sh
+[`from-bundle.ts`](from-bundle.ts) rebuilds the Bundle as a closed `shc2-insurance-card-bundle` collection:
 
-# Run Rust core unit tests
-CARGO_TARGET_DIR=/tmp/shc2-cargo-target cargo test --manifest-path codecs/insurance-card/rust/Cargo.toml -p insurance_card_core
+- It orders the entries Patient, Organization, Coverage, then optional subscriber, PCP and InsurancePlan, renumbers them `resource:N`, and stamps both profile sets.
+- It requires a member ID and the group and plan classes. RxBIN must be 6 digits, and Rx classes are kept only when both RxBIN and PCN are present.
+- It keeps up to 16 cost rows and builds the InsurancePlan from them.
+- It maps payer contacts by purpose.
+- It caps text lengths; for example, the card note is capped at 200 bytes.
+- If a second Patient is only the subscriber, it becomes a RelatedPerson.
 
-# Run full audit, round-trip, closed-profile, open-world, fuzz, and viewer tests
-bun test codecs/insurance-card/
+Patient telecom, `Coverage.dependent`, unknown contact purposes or classes, other Coverage extensions (such as card issue date or logo), extra Coverages or Organizations, and truncated text are listed as unmapped. Resource ids, `meta` and the Bundle type are listed as ignored. A Bundle that declares `shc2-insurance-card-bundle` is checked strictly and fails if anything would be unmapped.
 
-# Run HL7 FHIR Validator >= 7.0 gate
-FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts insurance-card
-```
+There is no `budget.ts`, so Compose has no trimming steps for this Pack.
+
+## Files
+
+- [`examples/`](examples/): sample card contents, including a CARIN sample with a link to the full digital card.
+- [`profiles/`](profiles/): FSH profiles, compiled StructureDefinitions and validation fixtures.
+- [`from-bundle.ts`](from-bundle.ts), [`from-bundle.test.ts`](from-bundle.test.ts): projection of pasted insurance Bundles for Compose, and its tests.

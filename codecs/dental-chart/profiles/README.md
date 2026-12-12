@@ -8,7 +8,7 @@ Closed base-FHIR R4 (`4.0.1`) StructureDefinitions, CodeSystems, and ValueSets f
 - **`input/fsh/resources.fsh`** — Closed resource profiles for `Patient`, `Practitioner`, `codec-derived` Periodontal Summary `Observation`, Tooth Status `Observation`, Periodontal Examination `Observation` (`SNOMED#286546002`), Active Dental Caries `Observation` (`SNOMED#80967001`), and Restoration `Observation`.
 - **`input/fsh/bundle.fsh`** — Closed `collection` `Bundle` profile (`shc2-dental-chart-bundle`) with closed `#profile` entry slicing and FHIRPath invariants (unique `fullUrl`, no `contained`, no extensions or `modifierExtension`, all internal references resolve, at least one `Observation`).
 - **`fsh-generated/resources/`** — SUSHI-compiled FHIR R4 JSON definitions checked into the repository.
-- **`fixtures/positive/`** & **`fixtures/negative/`** — Positive and negative conformance fixtures validated by both HL7 FHIR Validator and `dental-chart.wasm`.
+- **`fixtures/positive/`** & **`fixtures/negative/`** — Positive and negative conformance fixtures validated by the HL7 FHIR Validator.
 
 ## Commands
 

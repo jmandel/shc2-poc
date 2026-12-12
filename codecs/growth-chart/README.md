@@ -1,70 +1,62 @@
-# `growth-chart` — Pediatric Growth Curves & Child Health Passport Codec
+# growth-chart: Pediatric Growth Curves
 
-> Standing: Explanation · Codec overview
+For a child's growth record: height or length, weight, BMI, head circumference and bone age at each visit, with gestational age at birth, mid-parental target height and the measuring clinician and organization. A viewer plots these against growth curves; percentiles are not carried.
 
-`growth-chart` is a hash-addressed, canonical WebAssembly codec conforming to CODEC-ABI v0.2. It encodes and decodes a closed FHIR R4 `collection` `Bundle` card-contents envelope (`{ "bundle": Shc2GrowthChartBundle, "shlink"?: ShlInput }`) representing a longitudinal pediatric anthropometric curve (`1..=128` well-child and specialty visits from birth through age 21), aligned with FHIR R4 Vital Signs (`bodyheight`, `bodyweight`, `bmi`, `headcircum`) plus Gestational Age at Birth, Mid-Parental Target Height, and Greulich-Pyle radiographic Bone Age.
+## Profiles
 
-`growth-chart` supports **summary-with-link** cards via an optional embedded SMART Health Link (`shlink`), always returning `{"bundle":<Bundle>}` or `{"bundle":<Bundle>,"shlink":<ShLink>}` with bit-for-bit round-trip idempotence (`shc_encode(shc_decode(wire)) === wire`).
+Cards use the closed Bundle profile `https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bundle` (a `collection` Bundle). Its entries use the `shc2-growth-chart-*` profiles under the same base URL: `patient`, `practitioner`, `organization`, `gestational-age`, `mid-parental-height`, `height`, `weight`, `bmi`, `head-circumference` and `bone-age`. `height`, `weight`, `bmi` and `head-circumference` derive from the FHIR R4 vital signs profiles `bodyheight`, `bodyweight`, `bmi` and `headcircum`; the rest derive from base FHIR R4 (no upstream IG). FSH sources, generated StructureDefinitions and validation fixtures are in [`profiles/`](profiles/).
 
-- **Input & output contract:** [`model.d.ts`](./model.d.ts) and [`model.schema.json`](./model.schema.json)
-- **Closed FHIR R4 profiles:** [`profiles/`](./profiles/)
-- **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
-- **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)
-- **Sample records:** [`examples/`](./examples/)
-- **Checked test vectors:** [`vectors/`](./vectors/)
+## Pieces
 
-## Codec Identity
+The full list, including the shared pieces, is under [What's in this Pack](https://lab.smarthealth.cards/codecs/growth-chart/#contents). The Pack's own pieces:
 
-<!-- gen:codec-identity:growth-chart -->
-| Field | Value |
-|---|---|
-| Name | `growth-chart` |
-| Addressing | hash-addressed (`0x00 || sha256`) |
-| Module | `codecs/growth-chart/growth-chart.wasm` |
-| SHA-256 | `724612d5a94b394a8e55e5c37c2208e51e469b83c937eca3c342a79e7b8f4631` |
-| Module size | `2,376,187` B (`1,717,379` B brotli) |
-| Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | unbounded |
-| Canonical | `false` |
-| FHIR version / Bundle type | `4.0.1` / `collection` |
-| ABI | `0.2` (codec version `3.0.0`) |
-| Preserve original IDs | `true` (baseline opt-out exception) |
-| Samples | `4` |
-<!-- /gen -->
+- [`growth-chart-vocab-v1`](https://lab.smarthealth.cards/packs/inspector/#growth-chart/growth-chart-vocab-v1) — vocabulary: 25 LOINC anthropometric codes (body height standing, lying, measured, stated and at birth; body and birth weight; BMI and BMI percentile; head, chest, waist and arm circumference; gestational age; bone age; body surface area; the vital signs panel), 8 SNOMED CT equivalents, the Pack's code system `https://lab.smarthealth.cards/CodeSystem/growth-chart` (`mid-parental-height`) and `codec-provenance#codec-derived`. It also lists the Pack's profile URLs and weights these codes, the categories `vital-signs`, `exam` and `imaging`, and 13 UCUM units (`cm`, `kg`, `kg/m2`, `wk`, `d`, `mo`, `[in_i]`, `[lb_av]` …).
+- [`growth-chart-prior-v1`](https://lab.smarthealth.cards/packs/inspector/#growth-chart/growth-chart-prior-v1) — prior: which Patient and Observation elements are usually present or absent, usual values (`Bundle.type` `collection`, `Observation.status` `final`, `Patient.gender` mostly `male`/`female`), warm-up text with the Pack's URLs and ids (`v-0-height`, `-weight`, `-bmi`, `-head-circ`, `-bone-age`, `gestational-age`, `mid-parental-height`), and two candidate predictors (`prev`, `linear2`) that predict a quantity value series from series coded earlier in the card.
+- [`growth-chart-tables-v1`](https://lab.smarthealth.cards/packs/inspector/#growth-chart/growth-chart-tables-v1) — lookup tables: the three categories and the height, weight, BMI, head circumference and bone age codes as CodeableConcepts; the two dual-LOINC codes (recumbent length `8302-2` + `8306-3`, gestational age `76516-4` + `18185-9`); the mid-parental height code with its `text`; and the `codec-derived` tag Coding. A matching value is sent as a row number.
+- [`growth-chart-view-v1`](https://lab.smarthealth.cards/packs/inspector/#growth-chart/growth-chart-view-v1) — profile rules. For Bundles that declare the closed Bundle profile, the decoder fills in, when the card says they match: `type: collection` and the Bundle `meta.profile`; `meta.profile` on Patient, Practitioner and Organization; on each Observation, chosen by its code, status `final`, `subject` = Patient, its category and its profile; the ids `gestational-age` and `mid-parental-height`; the gestational age `effectiveDateTime` copied from `Patient.birthDate`; and on BMI the profile with the `codec-derived` tag. For any other Bundle, a second rule set fills in status and subject on Observations.
 
-The Rust core (`growth_chart_core`) is `#![no_std]` and `#![forbid(unsafe_code)]`, with zero floating-point instructions, zero host imports, and a link-time zero-panic guard.
+## FHIR mapping
 
-## Scope & Design Notes
+Entries appear in this order in the samples, with references written as `resource:N`:
 
-- **Closed FHIR R4 profiles:** `shc_encode` directly validates `{ "bundle": Shc2GrowthChartBundle, "shlink"?: ShlInput }` against the closed `shc2-growth-chart-*` profile family (`Patient`, optional `Practitioner` / `Organization`, optional `gestational-age`, optional coded `mid-parental-height`, dual-coded recumbent length `[LOINC#8302-2, LOINC#8306-3]`, standing height `LOINC#8302-2`, weight `LOINC#29463-7`, head circumference `LOINC#9843-4`, radiographic bone age `LOINC#85151-9`, per-observation `note[]`, and optional `codec-derived` BMI `LOINC#39156-5`).
-- **Clinical anthropometric precision:** Exact JSON decimal quantities in UCUM units — height/recumbent length (`20.0..=230.0` cm, `0.1` cm precision), body weight (`0.30..=250.00` kg, `0.01` kg precision), head occipital-frontal circumference (`20.0..=70.0` cm, `0.1` cm precision), mid-parental target height (`120.0..=210.0` cm, `0.1` cm precision), gestational age (`22..=44` wk or `154..=314` d), and Greulich-Pyle radiographic bone age (`0..=240` mo) across `1..=128` distinct visit dates (`0..=7670` days from `Patient.birthDate`).
-- **Zero-byte derived BMI (`>= 24` months):** Whenever a visit at age `>= 730` days records both height and weight, `shc_decode` deterministically synthesizes a BMI `Observation` (`LOINC#39156-5`, `kg/m2` to 1 decimal place) using pure 64-bit integer math, links it via `derivedFrom`, and tags it `codec-derived`. Optional on `shc_encode` input; when present, strictly verified against the exact formula and `derivedFrom` links.
-- **Longitudinal delta + zigzag coding & shared clinical string pool:** Age-in-days deltas use ULEB128; consecutive height, weight, head-circumference, and bone-age deltas use zigzag-encoded ULEB128. Free-text names, clinic metadata, per-observation notes, and embedded link text are compressed through `shc2-codec-kit::strpool` (`Deflate8k`), while the 32-byte link decryption key remains outside the pool.
+| Entry | Profile | Content |
+|---|---|---|
+| Patient (`resource:0`) | `shc2-growth-chart-patient` | optional name; gender; birthDate `YYYY-MM-DD` |
+| Practitioner | `shc2-growth-chart-practitioner` | optional; `name.text` |
+| Organization | `shc2-growth-chart-organization` | optional; `name` |
+| Observation `gestational-age` | `shc2-growth-chart-gestational-age` | optional; LOINC `76516-4` + `18185-9`; category `exam`; `effectiveDateTime` = birthDate; value in `wk` or `d` |
+| Observation `mid-parental-height` | `shc2-growth-chart-mid-parental-height` | optional; `growth-chart#mid-parental-height` with `text`; category `exam`; value in `cm` |
+| Observation `v-<i>-height` | `shc2-growth-chart-height` | LOINC `8302-2` (standing) or `8302-2` + `8306-3` (recumbent length); `cm` |
+| Observation `v-<i>-weight` | `shc2-growth-chart-weight` | LOINC `29463-7`; `kg` |
+| Observation `v-<i>-bmi` | `shc2-growth-chart-bmi` | LOINC `39156-5`; `kg/m2`; `derivedFrom` that visit's height and weight; `meta.tag` `codec-provenance#codec-derived` |
+| Observation `v-<i>-head-circ` | `shc2-growth-chart-head-circumference` | LOINC `9843-4`; `cm` |
+| Observation `v-<i>-bone-age` | `shc2-growth-chart-bone-age` | LOINC `85151-9`; category `imaging`; `mo` |
 
-## Showcase Samples & Measurements
+Visit Observations are grouped by visit `i` in date order and share that visit's `effectiveDateTime`. Height, weight, BMI and head circumference use category `vital-signs`. Measured Observations reference the Practitioner and Organization in `performer` when those exist and may carry a note; gestational age, mid-parental height and BMI do not. Every Observation has `status: final` and `subject` = Patient.
 
-All showcase records in [`examples/`](./examples/) use fictional patient identities:
+The BMI values in the samples equal weight in kg divided by height in m squared, rounded to one decimal. The codec carries BMI Observations as ordinary data; it does not recompute them.
 
-- `full-childhood-0-to-18y`: 30 well-child visits from birth through age 18 (full length/height, weight, head circumference 0–3 years, and 19 derived BMI observations tracking the ~60th percentile).
-- `preterm-catchup-0-to-3y`: Preterm infant born at 31w4d gestation (`221` days) with 14 infant/toddler catch-up visits and clinical notes.
-- `short-stature-endocrine-workup`: 10 visits from ages 2 to 11 showing height velocity deceleration, delayed radiographic bone age (`LOINC#85151-9`), coded mid-parental target height, and per-observation endocrinology notes.
-- `minimal-newborn-6m`: Minimal 4-visit newborn-to-6-month curve with no optional provider or link metadata.
+## Compose: fitting and trimming
 
-<!-- gen:sizes:growth-chart -->
-| Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
-|---|---:|---:|---:|---|---:|---:|---:|---|
-| `full-childhood-0-to-18y` | 98 | 69,325 | 2,638 | Version 39-L | 223 | 258 | 268.7× | Version 11-L / Version 13-M |
-| `preterm-catchup-0-to-3y` | 48 | 32,983 | 1,820 | Version 32-L | 306 | 341 | 96.7× | Version 13-L / Version 15-M |
-| `short-stature-endocrine-workup` | 39 | 27,162 | 1,770 | Version 31-L | 297 | 332 | 81.8× | Version 13-L / Version 15-M |
-| `minimal-newborn-6m` | 13 | 8,044 | 731 | Version 19-L | 97 | 132 | 60.9× | Version 8-L / Version 9-M |
-<!-- /gen -->
+When a FHIR Bundle is pasted into Compose, [`from-bundle.ts`](from-bundle.ts) claims it if it is about one patient with a birthDate and holds height, weight, head circumference or bone age Observations; Bundles with an IPS Composition are not claimed. It then:
 
-## Build & Test
+- keeps the Patient's first name, gender (defaulting to `unknown`) and birthDate, and one Practitioner and one Organization by name;
+- accepts the alternative LOINC codes for each measure (for example `3137-7` and `8308-9` for height, `3141-9` and `8339-4` for weight, `8287-5` for head circumference, `37362-1` for bone age) and converts units to `cm`, `kg`, `mo` and `wk`/`d` (from m, mm, inches, g, pounds, ounces, years);
+- groups measurements into visits by date and keeps the newest 128 visits;
+- keeps the first note per measurement (truncated to 160 UTF-8 bytes);
+- leaves BMI Observations out: ones matching the same-visit height and weight are reported as ignored, others (under 24 months, without height and weight, or with a different value) as unmapped;
+- reports percentile Observations, and other resources and fields, as unmapped.
 
-```bash
-# Rebuild growth-chart.wasm (requires rustup stable + wasm32-unknown-unknown target)
-bash codecs/growth-chart/rust/build.sh
+If the pasted Bundle declares the closed Bundle profile, projection is strict and refuses rather than drop anything.
 
-# Run full audit, round-trip, BMI math, embedded-link, canonicality, budget, vector, profile, and fuzz suites
-bun test codecs/growth-chart/
-```
+[`budget.ts`](budget.ts) trimming steps, in order:
+
+1. **Drop visit notes** — removes notes from all Observations.
+2. **Keep key age checkpoints** — when there are more than 12 visit dates, keeps the first visit, the last 6, and the earliest visit of each calendar year not already covered, with the BMI Observations of the kept visits.
+
+## Files
+
+- [`examples/`](examples/) — sample card contents (newborn to 6 months, preterm catch-up to 3 years, full childhood to 18 years, short-stature endocrine workup with bone ages).
+- [`profiles/`](profiles/) — FSH profiles, generated StructureDefinitions, fixtures and their test.
+- [`from-bundle.ts`](from-bundle.ts) — Compose projection; tested by `from-bundle.test.ts`.
+- [`budget.ts`](budget.ts) — Compose trimming steps.

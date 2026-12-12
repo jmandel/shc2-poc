@@ -4,7 +4,7 @@ Strictly closed derivative FHIR R4 profiles on top of **HL7 IPS 2.0.1** (`hl7.fh
 
 Any FHIR R4 Document `Bundle` conforming to `https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle` is guaranteed to:
 1. Conform to upstream HL7 IPS 2.0.1 (`http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips`).
-2. Encode directly through `ips-full.wasm` (`shc_encode` on `{ "bundle": Bundle, "shlink"?: ShlInput }`) and decode back via `shc_decode` with bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`), validating against both `Shc2IpsBundle` and base `Bundle-uv-ips`.
+2. Encode `{ "bundle": Bundle, "shlink"?: ShlInput }` with the shared FHIR Codec and this Pack, and decode it back losslessly, validating against both `Shc2IpsBundle` and base `Bundle-uv-ips`.
 3. Optionally project through `codecs/ips-full/from-bundle.ts` with zero `clinicalUnmapped[]` items under `{ strict: true }` (when normalizing arbitrary upstream HL7 IPS 2.0.1 Bundles).
 
 ## Directory Layout
