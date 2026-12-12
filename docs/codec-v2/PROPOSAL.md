@@ -112,9 +112,11 @@ expected form, else against the unvaried sample):
 - **Decoder size:** `shc2-merkle-decode.wasm.br` 231 → 280 KB (+21%); encoder 282 → 347 KB. About 12 KB is exact-number
   parsing (serde_json `arbitrary_precision`); the rest is the shared coder, the date/permutation/patch coders and
   display folding. Carrying number text without `arbitrary_precision` would recover the 12 KB.
-- **Encode time:** the encoder tries every profile with and without rules (and the best again without slot patches)
-  and keeps the smallest card: median ≈ 60 ms, slowest 5% ≈ 1 s, worst ≈ 2 s on cards with thousands of entries
-  (native). Sharing Pass-1 work across candidates, or estimating instead of encoding, would cut this.
+- **Encode time is about 9× main's.** On the 92 sample records (Bun, WASM, fastest of 3): median 4 → 43 ms,
+  slowest 10% above 85 → 800 ms, worst 202 → 1,650 ms (cgm-agp 14-day, 2.7 MB of JSON); 2.2 → 20.7 s for all 92.
+  The encoder encodes the whole card once per candidate (every profile, with and without rules, then the best again
+  without slot patches) and keeps the smallest. Sharing Pass-1 work across candidates, or picking the profile before
+  encoding, would cut this.
 - **Type-level separation of encoder input** (`Hint<T>`) is not done (~120 coding functions); the guard is property
   tests that compare the two sides' Pass-1 views and reconstruction, plus a malformed-card fuzz test. The alias scope
   is a thread-local set per encode/decode; an explicit context parameter would be cleaner.
