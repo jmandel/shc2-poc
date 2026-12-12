@@ -56,6 +56,8 @@ After transport and integrity checks, apply the reader’s authentication policy
 
 ## Evidence
 
+See the [next research plan](next.md) for the order pilot, compression targets and proposed experiments.
+
 The [comparison](../../measurements/proposal-bench/report.md) separates original examples, external data, mixed inputs, all-Pack ranking and removal experiments. The [QR report](../card-qr-results.md) measures explicit issuer selections. The [offline audit](../../measurements/pack-catalog.json) accounts for deduplication. See the [decision record](../decisions.md) for remaining release questions.
 
 ## What got simpler
