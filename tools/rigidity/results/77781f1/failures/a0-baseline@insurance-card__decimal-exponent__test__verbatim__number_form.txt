@@ -1,0 +1,14 @@
+sample: c4dic-hybrid-shl
+status: number_form
+error: bundle.entry[5].resource.plan[0].specificCost[0].benefit[0].cost[0].value.value: 2.5e+1 -> 25.0; bundle.entry[5].resource.plan[0].specificCost[0].benefit[1].cost[0].value.value: 5e+1 -> 50.0; bundle.entry[5].resource.plan[0].specificCost[0].benefit[2].cost[0].value.value: 6e+1 -> 60.0
+repro: bun tools/rigidity/run.ts --label repro --packs a0-baseline --samples c4dic-hybrid-shl --perturbations decimal-exponent --modes verbatim
+
+bundle.entry[5].resource.plan[0].specificCost[0].benefit[0].cost[0].value.value: expected 2.5e+1, decoded 25.0 (same number, different spelling)
+bundle.entry[5].resource.plan[0].specificCost[0].benefit[1].cost[0].value.value: expected 5e+1, decoded 50.0 (same number, different spelling)
+bundle.entry[5].resource.plan[0].specificCost[0].benefit[2].cost[0].value.value: expected 6e+1, decoded 60.0 (same number, different spelling)
+bundle.entry[5].resource.plan[0].specificCost[0].benefit[3].cost[0].value.value: expected 2.5e+2, decoded 250.0 (same number, different spelling)
+bundle.entry[5].resource.plan[0].specificCost[0].benefit[4].cost[0].value.value: expected 2e+1, decoded 20.0 (same number, different spelling)
+bundle.entry[5].resource.plan[0].specificCost[0].benefit[6].cost[0].value.value: expected 2.5e+1, decoded 25.0 (same number, different spelling)
+bundle.entry[5].resource.plan[0].specificCost[1].benefit[0].cost[0].value.value: expected 1e+1, decoded 10.0 (same number, different spelling)
+bundle.entry[5].resource.plan[0].specificCost[1].benefit[1].cost[0].value.value: expected 3.5e+1, decoded 35.0 (same number, different spelling)
+bundle.entry[5].resource.plan[0].specificCost[1].benefit[2].cost[0].value.value: expected 2.5e+1, decoded 25.0 (same number, different spelling)

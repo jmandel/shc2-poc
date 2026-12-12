@@ -1,0 +1,13 @@
+sample: crt-d-heart-failure
+status: number_form
+error: bundle.entry[7].resource.component[0].valueQuantity.value: 1.50 -> 1.5; bundle.entry[10].resource.component[1].valueQuantity.value: 7.80 -> 7.8; bundle.entry[11].resource.component[1].valueQuantity.value: 0.70 -> 0.7
+repro: bun tools/rigidity/run.ts --label repro --packs a0-baseline --samples crt-d-heart-failure --perturbations decimal-trailing-zero --modes verbatim
+
+bundle.entry[7].resource.component[0].valueQuantity.value: expected 1.50, decoded 1.5 (same number, different spelling)
+bundle.entry[10].resource.component[1].valueQuantity.value: expected 7.80, decoded 7.8 (same number, different spelling)
+bundle.entry[11].resource.component[1].valueQuantity.value: expected 0.70, decoded 0.7 (same number, different spelling)
+bundle.entry[11].resource.component[2].valueQuantity.value: expected 2.80, decoded 2.8 (same number, different spelling)
+bundle.entry[12].resource.component[1].valueQuantity.value: expected 0.90, decoded 0.9 (same number, different spelling)
+bundle.entry[12].resource.component[2].valueQuantity.value: expected 13.60, decoded 13.6 (same number, different spelling)
+bundle.entry[13].resource.component[1].valueQuantity.value: expected 1.20, decoded 1.2 (same number, different spelling)
+bundle.entry[13].resource.component[2].valueQuantity.value: expected 15.20, decoded 15.2 (same number, different spelling)

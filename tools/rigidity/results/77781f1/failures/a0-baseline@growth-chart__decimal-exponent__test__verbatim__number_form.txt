@@ -1,0 +1,30 @@
+sample: full-childhood-0-to-18y
+status: number_form
+error: bundle.entry[3].resource.valueQuantity.value: 2.77e+2 -> 277.0; bundle.entry[4].resource.valueQuantity.value: 1.775e+2 -> 177.5; bundle.entry[5].resource.valueQuantity.value: 5.04e+1 -> 50.4
+repro: bun tools/rigidity/run.ts --label repro --packs a0-baseline --samples full-childhood-0-to-18y --perturbations decimal-exponent --modes verbatim
+
+bundle.entry[3].resource.valueQuantity.value: expected 2.77e+2, decoded 277.0 (same number, different spelling)
+bundle.entry[4].resource.valueQuantity.value: expected 1.775e+2, decoded 177.5 (same number, different spelling)
+bundle.entry[5].resource.valueQuantity.value: expected 5.04e+1, decoded 50.4 (same number, different spelling)
+bundle.entry[6].resource.valueQuantity.value: expected 3.48e+0, decoded 3.48 (same number, different spelling)
+bundle.entry[7].resource.valueQuantity.value: expected 3.48e+1, decoded 34.8 (same number, different spelling)
+bundle.entry[8].resource.valueQuantity.value: expected 5.05e+1, decoded 50.5 (same number, different spelling)
+bundle.entry[9].resource.valueQuantity.value: expected 3.31e+0, decoded 3.31 (same number, different spelling)
+bundle.entry[10].resource.valueQuantity.value: expected 3.49e+1, decoded 34.9 (same number, different spelling)
+bundle.entry[11].resource.valueQuantity.value: expected 5.14e+1, decoded 51.4 (same number, different spelling)
+bundle.entry[12].resource.valueQuantity.value: expected 3.65e+0, decoded 3.65 (same number, different spelling)
+bundle.entry[13].resource.valueQuantity.value: expected 3.56e+1, decoded 35.6 (same number, different spelling)
+bundle.entry[14].resource.valueQuantity.value: expected 5.52e+1, decoded 55.2 (same number, different spelling)
+bundle.entry[15].resource.valueQuantity.value: expected 4.62e+0, decoded 4.62 (same number, different spelling)
+bundle.entry[16].resource.valueQuantity.value: expected 3.76e+1, decoded 37.6 (same number, different spelling)
+bundle.entry[17].resource.valueQuantity.value: expected 5.89e+1, decoded 58.9 (same number, different spelling)
+bundle.entry[18].resource.valueQuantity.value: expected 5.74e+0, decoded 5.74 (same number, different spelling)
+bundle.entry[19].resource.valueQuantity.value: expected 3.94e+1, decoded 39.4 (same number, different spelling)
+bundle.entry[20].resource.valueQuantity.value: expected 6.45e+1, decoded 64.5 (same number, different spelling)
+bundle.entry[21].resource.valueQuantity.value: expected 7.2e+0, decoded 7.2 (same number, different spelling)
+bundle.entry[22].resource.valueQuantity.value: expected 4.19e+1, decoded 41.9 (same number, different spelling)
+bundle.entry[23].resource.valueQuantity.value: expected 6.82e+1, decoded 68.2 (same number, different spelling)
+bundle.entry[24].resource.valueQuantity.value: expected 8.15e+0, decoded 8.15 (same number, different spelling)
+bundle.entry[25].resource.valueQuantity.value: expected 4.36e+1, decoded 43.6 (same number, different spelling)
+bundle.entry[26].resource.valueQuantity.value: expected 7.25e+1, decoded 72.5 (same number, different spelling)
+bundle.entry[27].resource.valueQuantity.value: expected 9.18e+0, decoded 9.18 (same number, different spelling)

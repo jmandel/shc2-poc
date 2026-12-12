@@ -2,7 +2,7 @@
 
 | Package | State | Branch / commits | Notes |
 |---|---|---|---|
-| Baseline measurements (harness) | running | — | `tools/rigidity/`; baseline on main 77781f1 |
+| Baseline measurements (harness) | done | merged (a59049c, b9d8b50) | `tools/rigidity/results/77781f1/`; findings H1–H8 in PLAN.md |
 | A1 One code path | starting | — | parallel with B |
 | A2 Coding/order/reference robustness | waiting on A1 | — | |
 | B Profile rules and tables | starting | — | parallel with A1 |

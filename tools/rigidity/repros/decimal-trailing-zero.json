@@ -1,0 +1,6 @@
+{
+ "what": "Base Pack: Quantity.value 5.40 decodes as 5.4 (FHIR decimals carry precision). Input is JSON text so the lexeme survives parsing.",
+ "pack": "a0-baseline",
+ "prepare": "verbatim",
+ "text": "{\"bundle\":{\"resourceType\":\"Bundle\",\"type\":\"collection\",\"entry\":[{\"resource\":{\"resourceType\":\"Observation\",\"status\":\"final\",\"code\":{\"text\":\"x\"},\"valueQuantity\":{\"value\":5.40,\"unit\":\"mmol/L\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"mmol/L\"}}}]}}"
+}

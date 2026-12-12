@@ -1,0 +1,9 @@
+sample: hdhp-hsa-individual
+status: mismatch
+error: bundle.entry[0].resource.plan[0].generalCost[0].cost.currency: "USD" -> (absent); bundle.entry[0].resource.plan[0].generalCost[1].cost.currency: "USD" -> (absent); bundle.entry[0].resource.plan[0].generalCost[2].cost.currency: "USD" -> (absent)
+repro: bun tools/rigidity/run.ts --label repro --packs insurance-card --samples hdhp-hsa-individual --perturbations entries-reversed --modes compact
+
+bundle.entry[0].resource.plan[0].generalCost[0].cost.currency: expected "USD", decoded (absent)
+bundle.entry[0].resource.plan[0].generalCost[1].cost.currency: expected "USD", decoded (absent)
+bundle.entry[0].resource.plan[0].generalCost[2].cost.currency: expected "USD", decoded (absent)
+bundle.entry[0].resource.plan[0].specificCost[0].benefit[3].cost[0].value.system: expected "urn:iso:std:iso:4217", decoded "http://unitsofmeasure.org"
