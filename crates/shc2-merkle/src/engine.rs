@@ -3214,13 +3214,15 @@ mod tests {
         let cached = eng.resolve_cached(Some(mh)).unwrap();
         let mut source = State::new(&cached);
         let mut patches: Vec<_> = (0..8).map(|i| (i * 2, serde_json::json!({
-            "new": [{"code": format!("local-{i}"), "common": {"reference":"resource:18446744073709551615"},
+            "new": [{"code": format!("local-{}", (b'a'+i as u8) as char), "common": {"reference":"resource:18446744073709551615"},
                      "measure": crate::json_text::parse_json_exact(&format!("0.{i}00")).unwrap()}]
         }))).collect();
         let original = patches.clone();
         let mut enc = RangeEncoder::new();
         assert!(source.patch_columns(&mut Wire::Enc(&mut enc), &mut patches, 16).unwrap());
+        code_pass2(&mut source, &mut Wire::Enc(&mut enc), &cached, usize::MAX).unwrap();
         let bytes = enc.finish();
+        assert_eq!(crate::hex_encode(&bytes), include_str!("../../../spec/fhir-codec/columns.hex").trim());
         for budget in [7, CARD_ITEM_BUDGET] {
             let mut dest = State::new(&cached);
             dest.budget = budget;
@@ -3229,8 +3231,8 @@ mod tests {
             let ok = dest.patch_columns(&mut Wire::Dec(&mut dec), &mut out, 16);
             if budget == 7 { assert!(ok.is_err()); continue; }
             assert!(ok.unwrap() && !dec.overran());
-            dest.text_pool = source.text_pool.clone();
-            dest.raw_items = source.raw_items.clone();
+            code_pass2(&mut dest, &mut Wire::Dec(&mut dec), &cached, usize::MAX).unwrap();
+            assert!(!dec.overran());
             for ((i, value), (j, expected)) in out.iter().zip(&original) {
                 assert_eq!(i, j);
                 assert!(canon_eq(&dest.resolve_val(value), expected));

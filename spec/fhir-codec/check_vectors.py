@@ -638,6 +638,9 @@ def main():
         f"Verified CBOR, range and prediction streams, {len(store)} objects, "
         "3 complete Bundles including Patient, 3 miniature prefixes, 2 published headers and 9 rejected inputs."
     )
+    import check_columns, check_sequences
+    check_columns.main()
+    check_sequences.main()
     if args.wasm:
         wasm_replay(data, args.root.resolve())
 
