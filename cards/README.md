@@ -1,0 +1,62 @@
+# Author a card from one FHIR shape
+
+This is an experimental issuer workflow. The [14 lab shapes](.) are new, small R4 Bundle contracts over the existing synthetic examples. Each JSON file is the single editable source for a card type. Two derived FHIR StructureDefinitions describe the open and strict modes. Both use the ordinary FHIR codec. The [QR report](../docs/card-qr-results.md) shows the effect of the existing Packs and optional content selection.
+
+## Try a card outside the catalog
+
+Use Bun with the dependencies installed. Encoding needs the generated WASM and Pack files from the [repository setup](../README.md#quick-start). Drafting and validation work without building the codec. Run from the repository root.
+
+```sh
+work=$(mktemp -d)
+sample=tools/cards/example/plan.json
+bun run card draft tools/cards/example/core.json "$sample" > "$work/shape.json"
+bun run card check "$work/shape.json" strict "$sample"
+bun run card publish "$work/shape.json" "$work/profiles"
+bun run card encode "$work/shape.json" strict "$sample" "$work/plan.bin"
+```
+
+The fictional society in this example supplied a [minimal definition](../tools/cards/example/core.json) and an [illustrative Bundle](../tools/cards/example/plan.json). It uses a placeholder activity and local terminology. The result is useful as a software test only. No registration or specialty Pack is needed. The publish command writes files locally. The encode command writes an unsigned binary card, verifies the round trip, and reports viewer QR size at level L. A null size means it exceeds V40.
+
+## Author and review
+
+1. Give the card an id, canonical URL base, version, and Bundle type. In `requires`, name each essential fact and supply a Boolean FHIRPath expression. An empty result fails. Select required codings by system and code anywhere in the array.
+2. Pass one or more synthetic strict examples to `draft`. It proposes a closure from their union. Review the list before adopting it. Remove incidental features and add legitimate optional fields absent from the samples. Treat the resulting shape as the maintained source. New issuer inputs cannot expand it.
+3. Review the generated open profile and the strict profile that inherits it. Automatic closure covers the Bundle and entry resource types, their direct fields and choice types, ordinary extension URLs and CodeableConcept coding systems. Add `closure.rules` for stricter FHIRPath checks such as a specific nested cardinality. For instance, `entry.resource.ofType(CarePlan).category.coding.count() = 1` allows exactly one category coding across the plans. Additional codings using an already allowed system otherwise remain possible.
+4. Test strict examples, open examples with additions, and examples missing each required fact. Include a dense case and records from independent producers when possible. Review raw and framed sizes. Publish both profiles and examples together with any useful measurements, reusable thinning recipes and optional Pack references.
+
+Authors can generate the same JSON from other modeling tools. This prototype includes an example-driven draft path and direct shape editing. It does not convert arbitrary implementation guides or infer clinical requirements. Use trusted author input. The local checker assumes base-valid R4 and executes the generated Bundle invariants. Run a FHIR validator and any required terminology or IG checks separately. The new profiles have distinct canonicals from the lab's older FSH profiles. Matching a shape does not establish conformance to those other profiles. No profile claim is added to the payload automatically.
+
+## Issuer control
+
+`strict` requires all checks. `open` accepts additional information while requiring the same core. Failure stops issuance. To send unrelated data, use the existing generic FHIR encoder separately. A Pack affects the size of a record independently of either mode. Supply the Pack name as the last argument to `encode` to try one of the locally installed Packs.
+
+Thinning is a separate, explicit step. For example, this synthetic CGM experiment changes the sampling cadence. Inspect the receipt and the resulting FHIR before choosing whether to encode it.
+
+```sh
+work=$(mktemp -d)
+input=codecs/cgm-agp/examples/libre-14d.json
+bun run card thin cards/cgm-agp.json "$input" "$work/selected.json" thin-15m-uniform
+bun run card check cards/cgm-agp.json strict "$work/selected.json"
+bun run card encode cards/cgm-agp.json strict "$work/selected.json" "$work/cgm.bin" cgm-agp
+```
+
+The [demo recipes](../tools/cards/recipes.ts) use strict lab input. Each [issuer-defined step](../src/card-issuer.ts) receives a copy of a FHIR Bundle and returns the selected Bundle and a receipt. The CLI keeps the surrounding envelope and link. It refuses object-based thinning if parsing and reserializing would change number spelling. Encoding the original text preserves decimal spelling. An oversized card never triggers automatic edits in the CLI.
+
+The preview checks local entry identity collisions, missing resource-index references and loss of previously resolved full URLs, including relative references with a REST base. It cannot establish general FHIR graph equivalence, evaluate clinical implications or validate every prior profile claim. Review any identifiers, attestations, narratives, summaries, time ranges and metadata affected by editing. Authorizing changes, tagging subsets where applicable and signing the final result belong to the issuer.
+
+## Reproduce the catalog
+
+```sh
+bun run cards:profiles
+bun test src/card-shape.test.ts
+bun run cards:bench
+```
+
+The first command emits 28 files in `web/generated/card-profiles/`. To validate those artifacts with an installed HL7 Validator, run the following with its path in `FHIR_VALIDATOR_JAR`.
+
+```sh
+java -Xmx3g -jar "$FHIR_VALIDATOR_JAR" web/generated/card-profiles \
+  -ig web/generated/card-profiles -version 4.0.1 -tx n/a
+```
+
+The benchmark compares the Base Pack, specialty Packs, richer inputs, and authorized demonstration alternatives. See the [results](../docs/card-qr-results.md) and [individual measurements](../measurements/card-shapes.json). The example set informed the draft closures, so these numbers demonstrate representation on this corpus. Independent held-out data would be needed to estimate generalization.

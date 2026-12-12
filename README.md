@@ -8,6 +8,10 @@ A QR code carries compact bytes in decimal numeric mode (`shc2:/<digits>`). On t
 
 > **Status:** Experimental prototype — not a production standard. All sample records are synthetic and demo signing keys are public test keys.
 
+## Card authoring experiment
+
+[Start with a core shape and FHIR example](cards/README.md) to generate open and strict profiles, check issuer inputs and test optional Bundle thinning. The [QR report](docs/card-qr-results.md) compares all 14 specialty families, regional IPS and generic controls. It uses the current branch and full viewer framing. The historical Merkle v1 measurements below describe an earlier build.
+
 ## Unified Merkle v1 Architecture (`SH2` / `MKV1`)
 
 - **One fixed, auditable single-coder decoder (`~226 KiB` Brotli, zero Brotli on cards):** `shc2-merkle-decode.wasm` (`767,512 B` raw / `231,302 B` Brotli-11; full `shc2-merkle-encode.wasm` is `940,423 B` raw / `281,620 B` Brotli-11) unifies Dremel columnar shredding, numeric/calendar/spatial predictors, and Pass-1-warmed Order-0..5 PPMD in ONE 32-bit range coder with **zero domain-specific branches, clinical constants, or IG URLs**. Every card carries a 32-byte SHA-256 manifest digest (or short alias) referencing immutable pure-data `MKV1` objects.

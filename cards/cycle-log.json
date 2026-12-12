@@ -1,0 +1,82 @@
+{
+  "id": "cycle-log",
+  "version": "0.1.0",
+  "canonical": "https://lab.smarthealth.cards",
+  "type": "collection",
+  "requires": {
+    "One patient": "entry.resource.ofType(Patient).count() = 1",
+    "Unique full URLs": "entry.fullUrl.isDistinct()",
+    "Identifiable or anonymous patient": "entry.resource.ofType(Patient).where(id.exists() or name.exists() or birthDate.exists()).exists()",
+    "Recorded observation": "entry.resource.ofType(Observation).where(code.exists() and subject.exists()).exists()"
+  },
+  "closure": {
+    "fields": {
+      "Bundle": [
+        "entry",
+        "meta",
+        "resourceType",
+        "timestamp",
+        "type"
+      ],
+      "Condition": [
+        "asserter",
+        "clinicalStatus",
+        "code",
+        "onsetDateTime",
+        "resourceType",
+        "subject"
+      ],
+      "Device": [
+        "deviceName",
+        "resourceType",
+        "version"
+      ],
+      "MedicationStatement": [
+        "dosage",
+        "effectiveDateTime",
+        "medicationCodeableConcept",
+        "resourceType",
+        "status",
+        "subject"
+      ],
+      "Observation": [
+        "category",
+        "code",
+        "component",
+        "device",
+        "effectiveDateTime",
+        "effectivePeriod",
+        "resourceType",
+        "status",
+        "subject",
+        "valueBoolean",
+        "valueCodeableConcept",
+        "valueQuantity"
+      ],
+      "Patient": [
+        "birthDate",
+        "id",
+        "name",
+        "resourceType"
+      ],
+      "Procedure": [
+        "code",
+        "performedDateTime",
+        "resourceType",
+        "status",
+        "subject"
+      ]
+    },
+    "systems": [
+      "http://loinc.org",
+      "http://snomed.info/sct",
+      "http://terminology.hl7.org/CodeSystem/condition-clinical",
+      "http://terminology.hl7.org/CodeSystem/observation-category",
+      "http://www.nlm.nih.gov/research/umls/rxnorm",
+      "https://diary.invalid/codes",
+      "https://flowly.invalid/fhir/CodeSystem/flowly",
+      "https://lab.smarthealth.cards/CodeSystem/cycle-log"
+    ],
+    "extensions": []
+  }
+}

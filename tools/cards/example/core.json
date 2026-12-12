@@ -1,0 +1,10 @@
+{
+  "id": "asthma-plan",
+  "canonical": "https://society.example/fhir",
+  "version": "0.1.0",
+  "type": "collection",
+  "requires": {
+    "One patient": "entry.resource.ofType(Patient).count() = 1",
+    "Plan for this patient with activity details": "entry.resource.ofType(CarePlan).where(category.coding.where(system = 'https://society.example/kinds' and code = 'asthma').exists() and subject.reference = %rootResource.entry.where(resource is Patient).fullUrl and activity.detail.description.exists()).count() = 1"
+  }
+}

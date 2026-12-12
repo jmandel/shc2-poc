@@ -1,0 +1,157 @@
+{
+  "id": "oncology-mcode",
+  "version": "0.1.0",
+  "canonical": "https://lab.smarthealth.cards",
+  "type": "collection",
+  "requires": {
+    "One patient": "entry.resource.ofType(Patient).count() = 1",
+    "Patient name": "entry.resource.ofType(Patient).name.exists()",
+    "Unique full URLs": "entry.fullUrl.isDistinct()",
+    "Primary cancer condition": "entry.resource.ofType(Condition).where(meta.profile.where($this = 'https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-primary-cancer-condition').exists() and code.exists() and subject.exists()).exists()"
+  },
+  "closure": {
+    "fields": {
+      "BodyStructure": [
+        "description",
+        "id",
+        "meta",
+        "patient",
+        "resourceType"
+      ],
+      "Bundle": [
+        "entry",
+        "meta",
+        "resourceType",
+        "type"
+      ],
+      "Condition": [
+        "bodySite",
+        "category",
+        "clinicalStatus",
+        "code",
+        "extension",
+        "id",
+        "meta",
+        "onsetDateTime",
+        "recorder",
+        "resourceType",
+        "stage",
+        "subject",
+        "verificationStatus"
+      ],
+      "Flag": [
+        "author",
+        "category",
+        "code",
+        "id",
+        "meta",
+        "period",
+        "resourceType",
+        "status",
+        "subject"
+      ],
+      "MedicationStatement": [
+        "effectivePeriod",
+        "extension",
+        "id",
+        "medicationCodeableConcept",
+        "meta",
+        "note",
+        "reasonReference",
+        "resourceType",
+        "status",
+        "statusReason",
+        "subject"
+      ],
+      "Observation": [
+        "category",
+        "code",
+        "component",
+        "effectiveDateTime",
+        "extension",
+        "focus",
+        "hasMember",
+        "id",
+        "interpretation",
+        "meta",
+        "method",
+        "note",
+        "resourceType",
+        "status",
+        "subject",
+        "valueCodeableConcept",
+        "valueInteger",
+        "valueQuantity"
+      ],
+      "Organization": [
+        "id",
+        "meta",
+        "name",
+        "resourceType",
+        "telecom"
+      ],
+      "Patient": [
+        "birthDate",
+        "gender",
+        "id",
+        "identifier",
+        "managingOrganization",
+        "meta",
+        "name",
+        "resourceType"
+      ],
+      "Practitioner": [
+        "id",
+        "meta",
+        "name",
+        "resourceType"
+      ],
+      "Procedure": [
+        "bodySite",
+        "category",
+        "code",
+        "extension",
+        "id",
+        "meta",
+        "note",
+        "outcome",
+        "performedDateTime",
+        "performedPeriod",
+        "reasonReference",
+        "resourceType",
+        "status",
+        "subject"
+      ]
+    },
+    "systems": [
+      "http://hl7.org/fhir/sid/icd-10-cm",
+      "http://loinc.org",
+      "http://snomed.info/sct",
+      "http://terminology.hl7.org/CodeSystem/condition-category",
+      "http://terminology.hl7.org/CodeSystem/condition-clinical",
+      "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+      "http://terminology.hl7.org/CodeSystem/flag-category",
+      "http://terminology.hl7.org/CodeSystem/observation-category",
+      "http://terminology.hl7.org/CodeSystem/v3-NullFlavor",
+      "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+      "http://www.genenames.org",
+      "http://www.ncbi.nlm.nih.gov/gtr",
+      "http://www.nlm.nih.gov/research/umls/rxnorm"
+    ],
+    "extensions": [
+      "fractionsDelivered",
+      "http://hl7.org/fhir/StructureDefinition/condition-related",
+      "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-disease-status-evidence-type",
+      "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-histology-morphology-behavior",
+      "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier",
+      "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent",
+      "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-dose-delivered-to-volume",
+      "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality",
+      "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality-and-technique",
+      "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-sessions",
+      "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-technique",
+      "totalDoseDelivered",
+      "volume"
+    ]
+  }
+}

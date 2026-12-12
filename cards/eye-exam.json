@@ -1,0 +1,122 @@
+{
+  "id": "eye-exam",
+  "version": "0.1.0",
+  "canonical": "https://lab.smarthealth.cards",
+  "type": "collection",
+  "requires": {
+    "One patient": "entry.resource.ofType(Patient).count() = 1",
+    "Patient name": "entry.resource.ofType(Patient).name.exists()",
+    "Unique full URLs": "entry.fullUrl.isDistinct()",
+    "Prescription or observation with body site and time": "entry.resource.ofType(VisionPrescription).exists() or entry.resource.ofType(Observation).where(effective.exists() and bodySite.exists()).exists()"
+  },
+  "closure": {
+    "fields": {
+      "BodyStructure": [
+        "id",
+        "location",
+        "locationQualifier",
+        "meta",
+        "patient",
+        "resourceType"
+      ],
+      "Bundle": [
+        "entry",
+        "meta",
+        "resourceType",
+        "type"
+      ],
+      "Condition": [
+        "category",
+        "clinicalStatus",
+        "code",
+        "id",
+        "meta",
+        "resourceType",
+        "subject",
+        "verificationStatus"
+      ],
+      "Goal": [
+        "description",
+        "id",
+        "lifecycleStatus",
+        "meta",
+        "resourceType",
+        "subject",
+        "target"
+      ],
+      "MedicationStatement": [
+        "dosage",
+        "id",
+        "medicationCodeableConcept",
+        "meta",
+        "resourceType",
+        "status",
+        "subject"
+      ],
+      "Observation": [
+        "bodySite",
+        "category",
+        "code",
+        "component",
+        "effectiveDateTime",
+        "id",
+        "meta",
+        "method",
+        "note",
+        "performer",
+        "resourceType",
+        "status",
+        "subject",
+        "valueQuantity"
+      ],
+      "Organization": [
+        "id",
+        "meta",
+        "name",
+        "resourceType",
+        "telecom"
+      ],
+      "Patient": [
+        "birthDate",
+        "gender",
+        "id",
+        "meta",
+        "name",
+        "resourceType"
+      ],
+      "Practitioner": [
+        "id",
+        "identifier",
+        "meta",
+        "name",
+        "resourceType"
+      ],
+      "VisionPrescription": [
+        "created",
+        "dateWritten",
+        "extension",
+        "id",
+        "lensSpecification",
+        "meta",
+        "patient",
+        "prescriber",
+        "resourceType",
+        "status"
+      ]
+    },
+    "systems": [
+      "http://loinc.org",
+      "http://snomed.info/sct",
+      "http://terminology.hl7.org/CodeSystem/condition-category",
+      "http://terminology.hl7.org/CodeSystem/condition-clinical",
+      "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+      "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct",
+      "http://terminology.hl7.org/CodeSystem/observation-category",
+      "https://lab.smarthealth.cards/CodeSystem/eye-exam"
+    ],
+    "extensions": [
+      "http://hl7.org/fhir/StructureDefinition/bodySite",
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration"
+    ]
+  }
+}

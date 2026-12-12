@@ -1,0 +1,2784 @@
+[
+  {
+    "pack": "a0-baseline",
+    "name": "childhood-immunizations-2020",
+    "base": {
+      "unsigned": 918,
+      "bytes": 958,
+      "version": 23
+    },
+    "original": {
+      "unsigned": 918,
+      "bytes": 958,
+      "version": 23
+    },
+    "selected": {
+      "unsigned": 918,
+      "bytes": 958,
+      "version": 23
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "a0-baseline",
+    "name": "immunization-4doses",
+    "base": {
+      "unsigned": 320,
+      "bytes": 360,
+      "version": 13
+    },
+    "original": {
+      "unsigned": 320,
+      "bytes": 360,
+      "version": 13
+    },
+    "selected": {
+      "unsigned": 320,
+      "bytes": 360,
+      "version": 13
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "a0-baseline",
+    "name": "ips-with-urls",
+    "base": {
+      "unsigned": 466,
+      "bytes": 506,
+      "version": 16
+    },
+    "original": {
+      "unsigned": 466,
+      "bytes": 506,
+      "version": 16
+    },
+    "selected": {
+      "unsigned": 466,
+      "bytes": 506,
+      "version": 16
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "a0-baseline",
+    "name": "lab-bmp-cbc",
+    "base": {
+      "unsigned": 457,
+      "bytes": 497,
+      "version": 16
+    },
+    "original": {
+      "unsigned": 457,
+      "bytes": 497,
+      "version": 16
+    },
+    "selected": {
+      "unsigned": 457,
+      "bytes": 497,
+      "version": 16
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "a0-baseline",
+    "name": "r5-medication-summary",
+    "base": {
+      "unsigned": 331,
+      "bytes": 371,
+      "version": 13
+    },
+    "original": {
+      "unsigned": 331,
+      "bytes": 371,
+      "version": 13
+    },
+    "selected": {
+      "unsigned": 331,
+      "bytes": 371,
+      "version": 13
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "ips-full",
+    "name": "ed-trauma-transfer",
+    "base": {
+      "unsigned": 1549,
+      "bytes": 1589,
+      "version": 30
+    },
+    "original": {
+      "unsigned": 570,
+      "bytes": 610,
+      "version": 18
+    },
+    "open": {
+      "unsigned": 597,
+      "bytes": 637,
+      "version": 18
+    },
+    "selected": {
+      "unsigned": 570,
+      "bytes": 610,
+      "version": 18
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "ips-full",
+    "name": "epatient-dave",
+    "base": {
+      "unsigned": 1610,
+      "bytes": 1650,
+      "version": 30
+    },
+    "original": {
+      "unsigned": 719,
+      "bytes": 759,
+      "version": 20
+    },
+    "open": {
+      "unsigned": 749,
+      "bytes": 789,
+      "version": 20
+    },
+    "selected": {
+      "unsigned": 719,
+      "bytes": 759,
+      "version": 20
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "ips-full",
+    "name": "hybrid-ips-with-shlink",
+    "base": {
+      "unsigned": 2028,
+      "bytes": 2068,
+      "version": 34
+    },
+    "original": {
+      "unsigned": 819,
+      "bytes": 859,
+      "version": 21
+    },
+    "open": {
+      "unsigned": 848,
+      "bytes": 888,
+      "version": 22
+    },
+    "selected": {
+      "unsigned": 819,
+      "bytes": 859,
+      "version": 21
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "ips-full",
+    "name": "mikko-virtanen-eu-ips",
+    "base": {
+      "unsigned": 3557,
+      "bytes": 3597,
+      "version": null
+    },
+    "original": {
+      "unsigned": 1447,
+      "bytes": 1487,
+      "version": 29
+    },
+    "open": {
+      "unsigned": 1480,
+      "bytes": 1520,
+      "version": 29
+    },
+    "selected": {
+      "unsigned": 1105,
+      "bytes": 1145,
+      "version": 25
+    },
+    "steps": [
+      {
+        "step": "keep-latest-per-vaccine",
+        "receipt": "Kept 9 latest vaccine dose(s), dropped 11 earlier repeat dose(s)"
+      },
+      {
+        "step": "keep-latest-lab-day",
+        "receipt": "Dropped 38 laboratory result(s) older than the latest calendar day (4 recent/non-lab retained)"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "keep-latest-lab-day"
+        ],
+        "unsigned": 1184,
+        "bytes": 1224,
+        "version": 26
+      },
+      {
+        "applied": [
+          "keep-latest-per-vaccine",
+          "keep-latest-lab-day"
+        ],
+        "unsigned": 1105,
+        "bytes": 1145,
+        "version": 25
+      }
+    ]
+  },
+  {
+    "pack": "ips-full",
+    "name": "oncology-traveler",
+    "base": {
+      "unsigned": 1166,
+      "bytes": 1206,
+      "version": 25
+    },
+    "original": {
+      "unsigned": 466,
+      "bytes": 506,
+      "version": 16
+    },
+    "open": {
+      "unsigned": 494,
+      "bytes": 534,
+      "version": 16
+    },
+    "selected": {
+      "unsigned": 466,
+      "bytes": 506,
+      "version": 16
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "ips-full",
+    "name": "us-polypharmacy-ips",
+    "base": {
+      "unsigned": 1909,
+      "bytes": 1949,
+      "version": 33
+    },
+    "original": {
+      "unsigned": 700,
+      "bytes": 740,
+      "version": 19
+    },
+    "open": {
+      "unsigned": 730,
+      "bytes": 770,
+      "version": 20
+    },
+    "selected": {
+      "unsigned": 700,
+      "bytes": 740,
+      "version": 19
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "ips-eu",
+    "name": "mikko-virtanen-eu-ips",
+    "base": {
+      "unsigned": 3557,
+      "bytes": 3597,
+      "version": null
+    },
+    "original": {
+      "unsigned": 1443,
+      "bytes": 1483,
+      "version": 29
+    },
+    "open": {
+      "unsigned": 1476,
+      "bytes": 1516,
+      "version": 29
+    },
+    "selected": {
+      "unsigned": 1173,
+      "bytes": 1213,
+      "version": 25
+    },
+    "steps": [
+      {
+        "step": "keep-latest-lab-day",
+        "receipt": "Dropped 38 laboratory result(s) older than the latest calendar day (4 recent/non-lab retained)"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "keep-latest-lab-day"
+        ],
+        "unsigned": 1173,
+        "bytes": 1213,
+        "version": 25
+      }
+    ]
+  },
+  {
+    "pack": "adi-polst",
+    "name": "dnr-comfort-polst",
+    "base": {
+      "unsigned": 1694,
+      "bytes": 1734,
+      "version": 31
+    },
+    "original": {
+      "unsigned": 1042,
+      "bytes": 1082,
+      "version": 24
+    },
+    "open": {
+      "unsigned": 1067,
+      "bytes": 1107,
+      "version": 24
+    },
+    "selected": {
+      "unsigned": 1042,
+      "bytes": 1082,
+      "version": 24
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "adi-polst",
+    "name": "full-code-advance-directive",
+    "base": {
+      "unsigned": 1424,
+      "bytes": 1464,
+      "version": 28
+    },
+    "original": {
+      "unsigned": 851,
+      "bytes": 891,
+      "version": 22
+    },
+    "open": {
+      "unsigned": 877,
+      "bytes": 917,
+      "version": 22
+    },
+    "selected": {
+      "unsigned": 851,
+      "bytes": 891,
+      "version": 22
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "adi-polst",
+    "name": "minimal-proxy-only",
+    "base": {
+      "unsigned": 377,
+      "bytes": 417,
+      "version": 15
+    },
+    "original": {
+      "unsigned": 236,
+      "bytes": 276,
+      "version": 11
+    },
+    "open": {
+      "unsigned": 265,
+      "bytes": 305,
+      "version": 12
+    },
+    "selected": {
+      "unsigned": 236,
+      "bytes": 276,
+      "version": 11
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "adi-polst",
+    "name": "pacio-adi-pmo-hybrid-shl",
+    "base": {
+      "unsigned": 783,
+      "bytes": 823,
+      "version": 21
+    },
+    "original": {
+      "unsigned": 537,
+      "bytes": 577,
+      "version": 17
+    },
+    "open": {
+      "unsigned": 564,
+      "bytes": 604,
+      "version": 18
+    },
+    "selected": {
+      "unsigned": 537,
+      "bytes": 577,
+      "version": 17
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "adi-polst",
+    "name": "selective-treatment-polst",
+    "base": {
+      "unsigned": 1046,
+      "bytes": 1086,
+      "version": 24
+    },
+    "original": {
+      "unsigned": 656,
+      "bytes": 696,
+      "version": 19
+    },
+    "open": {
+      "unsigned": 687,
+      "bytes": 727,
+      "version": 19
+    },
+    "selected": {
+      "unsigned": 656,
+      "bytes": 696,
+      "version": 19
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "bp-smbp",
+    "name": "controlled-30d",
+    "base": {
+      "unsigned": 1208,
+      "bytes": 1248,
+      "version": 26
+    },
+    "original": {
+      "unsigned": 669,
+      "bytes": 709,
+      "version": 19
+    },
+    "open": {
+      "unsigned": 702,
+      "bytes": 742,
+      "version": 19
+    },
+    "selected": {
+      "unsigned": 669,
+      "bytes": 709,
+      "version": 19
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "bp-smbp",
+    "name": "minimal-7d",
+    "base": {
+      "unsigned": 869,
+      "bytes": 909,
+      "version": 22
+    },
+    "original": {
+      "unsigned": 434,
+      "bytes": 474,
+      "version": 15
+    },
+    "open": {
+      "unsigned": 467,
+      "bytes": 507,
+      "version": 16
+    },
+    "selected": {
+      "unsigned": 434,
+      "bytes": 474,
+      "version": 15
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "bp-smbp",
+    "name": "pregnancy-preeclampsia-watch",
+    "base": {
+      "unsigned": 1161,
+      "bytes": 1201,
+      "version": 25
+    },
+    "original": {
+      "unsigned": 657,
+      "bytes": 697,
+      "version": 19
+    },
+    "open": {
+      "unsigned": 688,
+      "bytes": 728,
+      "version": 19
+    },
+    "selected": {
+      "unsigned": 657,
+      "bytes": 697,
+      "version": 19
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "bp-smbp",
+    "name": "stage2-90d",
+    "base": {
+      "unsigned": 1697,
+      "bytes": 1737,
+      "version": 31
+    },
+    "original": {
+      "unsigned": 1010,
+      "bytes": 1050,
+      "version": 24
+    },
+    "open": {
+      "unsigned": 1043,
+      "bytes": 1083,
+      "version": 24
+    },
+    "selected": {
+      "unsigned": 1010,
+      "bytes": 1050,
+      "version": 24
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cgm-agp",
+    "name": "clinic-3d-compact",
+    "base": {
+      "unsigned": 635,
+      "bytes": 675,
+      "version": 19
+    },
+    "original": {
+      "unsigned": 567,
+      "bytes": 607,
+      "version": 18
+    },
+    "open": {
+      "unsigned": 613,
+      "bytes": 653,
+      "version": 18
+    },
+    "selected": {
+      "unsigned": 567,
+      "bytes": 607,
+      "version": 18
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cgm-agp",
+    "name": "clinic-3d-hybrid-shl",
+    "base": {
+      "unsigned": 725,
+      "bytes": 765,
+      "version": 20
+    },
+    "original": {
+      "unsigned": 654,
+      "bytes": 694,
+      "version": 19
+    },
+    "open": {
+      "unsigned": 699,
+      "bytes": 739,
+      "version": 19
+    },
+    "selected": {
+      "unsigned": 654,
+      "bytes": 694,
+      "version": 19
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cgm-agp",
+    "name": "libre-14d",
+    "base": {
+      "unsigned": 2032,
+      "bytes": 2072,
+      "version": 34
+    },
+    "original": {
+      "unsigned": 1965,
+      "bytes": 2005,
+      "version": 33
+    },
+    "open": {
+      "unsigned": 2009,
+      "bytes": 2049,
+      "version": 34
+    },
+    "selected": {
+      "unsigned": 1016,
+      "bytes": 1056,
+      "version": 24
+    },
+    "steps": [
+      {
+        "step": "thin-15m-uniform",
+        "receipt": "Dropped 2678 readings so kept readings are at least 15 minutes apart (1341 kept)"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "thin-15m-uniform"
+        ],
+        "unsigned": 1016,
+        "bytes": 1056,
+        "version": 24
+      }
+    ]
+  },
+  {
+    "pack": "cgm-agp",
+    "name": "libre-7d-exact",
+    "base": {
+      "unsigned": 1725,
+      "bytes": 1765,
+      "version": 31
+    },
+    "original": {
+      "unsigned": 1658,
+      "bytes": 1698,
+      "version": 31
+    },
+    "open": {
+      "unsigned": 1703,
+      "bytes": 1743,
+      "version": 31
+    },
+    "selected": {
+      "unsigned": 1041,
+      "bytes": 1081,
+      "version": 24
+    },
+    "steps": [
+      {
+        "step": "thin-15m-uniform",
+        "receipt": "Dropped 1422 readings so kept readings are at least 15 minutes apart (594 kept)"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "thin-15m-uniform"
+        ],
+        "unsigned": 1041,
+        "bytes": 1081,
+        "version": 24
+      }
+    ]
+  },
+  {
+    "pack": "cgm-agp",
+    "name": "t1d-variable-14d",
+    "base": {
+      "unsigned": 1583,
+      "bytes": 1623,
+      "version": 30
+    },
+    "original": {
+      "unsigned": 1516,
+      "bytes": 1556,
+      "version": 29
+    },
+    "open": {
+      "unsigned": 1561,
+      "bytes": 1601,
+      "version": 30
+    },
+    "selected": {
+      "unsigned": 993,
+      "bytes": 1033,
+      "version": 23
+    },
+    "steps": [
+      {
+        "step": "thin-15m-uniform",
+        "receipt": "Dropped 2524 readings so kept readings are at least 15 minutes apart (1268 kept)"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "thin-15m-uniform"
+        ],
+        "unsigned": 993,
+        "bytes": 1033,
+        "version": 23
+      }
+    ]
+  },
+  {
+    "pack": "cied-implant",
+    "name": "crt-d-heart-failure",
+    "base": {
+      "unsigned": 1904,
+      "bytes": 1944,
+      "version": 33
+    },
+    "original": {
+      "unsigned": 818,
+      "bytes": 858,
+      "version": 21
+    },
+    "open": {
+      "unsigned": 858,
+      "bytes": 898,
+      "version": 22
+    },
+    "selected": {
+      "unsigned": 818,
+      "bytes": 858,
+      "version": 21
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cied-implant",
+    "name": "dual-chamber-pacemaker",
+    "base": {
+      "unsigned": 1506,
+      "bytes": 1546,
+      "version": 29
+    },
+    "original": {
+      "unsigned": 640,
+      "bytes": 680,
+      "version": 19
+    },
+    "open": {
+      "unsigned": 669,
+      "bytes": 709,
+      "version": 19
+    },
+    "selected": {
+      "unsigned": 640,
+      "bytes": 680,
+      "version": 19
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cied-implant",
+    "name": "icd-abandoned-lead-mri-unsafe",
+    "base": {
+      "unsigned": 1467,
+      "bytes": 1507,
+      "version": 29
+    },
+    "original": {
+      "unsigned": 634,
+      "bytes": 674,
+      "version": 19
+    },
+    "open": {
+      "unsigned": 676,
+      "bytes": 716,
+      "version": 19
+    },
+    "selected": {
+      "unsigned": 634,
+      "bytes": 674,
+      "version": 19
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cied-implant",
+    "name": "leadless-micra",
+    "base": {
+      "unsigned": 683,
+      "bytes": 723,
+      "version": 19
+    },
+    "original": {
+      "unsigned": 278,
+      "bytes": 318,
+      "version": 12
+    },
+    "open": {
+      "unsigned": 310,
+      "bytes": 350,
+      "version": 13
+    },
+    "selected": {
+      "unsigned": 278,
+      "bytes": 318,
+      "version": 12
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "dental-chart",
+    "name": "caries-recall",
+    "base": {
+      "unsigned": 1744,
+      "bytes": 1784,
+      "version": 32
+    },
+    "original": {
+      "unsigned": 370,
+      "bytes": 410,
+      "version": 14
+    },
+    "open": {
+      "unsigned": 402,
+      "bytes": 442,
+      "version": 15
+    },
+    "selected": {
+      "unsigned": 370,
+      "bytes": 410,
+      "version": 14
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "dental-chart",
+    "name": "healthy-adult",
+    "base": {
+      "unsigned": 1549,
+      "bytes": 1589,
+      "version": 30
+    },
+    "original": {
+      "unsigned": 309,
+      "bytes": 349,
+      "version": 13
+    },
+    "open": {
+      "unsigned": 342,
+      "bytes": 382,
+      "version": 14
+    },
+    "selected": {
+      "unsigned": 309,
+      "bytes": 349,
+      "version": 13
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "dental-chart",
+    "name": "restorative-implants",
+    "base": {
+      "unsigned": 2212,
+      "bytes": 2252,
+      "version": 36
+    },
+    "original": {
+      "unsigned": 421,
+      "bytes": 461,
+      "version": 15
+    },
+    "open": {
+      "unsigned": 452,
+      "bytes": 492,
+      "version": 16
+    },
+    "selected": {
+      "unsigned": 421,
+      "bytes": 461,
+      "version": 15
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "dental-chart",
+    "name": "stage3-periodontitis",
+    "base": {
+      "unsigned": 2311,
+      "bytes": 2351,
+      "version": 36
+    },
+    "original": {
+      "unsigned": 461,
+      "bytes": 501,
+      "version": 16
+    },
+    "open": {
+      "unsigned": 491,
+      "bytes": 531,
+      "version": 16
+    },
+    "selected": {
+      "unsigned": 461,
+      "bytes": 501,
+      "version": 16
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "ecg-strip",
+    "name": "afib",
+    "base": {
+      "unsigned": 1869,
+      "bytes": 1909,
+      "version": 33
+    },
+    "original": {
+      "unsigned": 1785,
+      "bytes": 1825,
+      "version": 32
+    },
+    "open": {
+      "unsigned": 1817,
+      "bytes": 1857,
+      "version": 32
+    },
+    "selected": {
+      "unsigned": 1134,
+      "bytes": 1174,
+      "version": 25
+    },
+    "steps": [
+      {
+        "step": "downsample-to-250hz",
+        "receipt": "Anti-aliased 2x downsample (2x total) across 1 lead(s) from 360 Hz to 180 Hz (3600 -> 1800 samples/lead)"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "downsample-to-250hz"
+        ],
+        "unsigned": 1134,
+        "bytes": 1174,
+        "version": 25
+      }
+    ]
+  },
+  {
+    "pack": "ecg-strip",
+    "name": "av-block",
+    "base": {
+      "unsigned": 1877,
+      "bytes": 1917,
+      "version": 33
+    },
+    "original": {
+      "unsigned": 1785,
+      "bytes": 1825,
+      "version": 32
+    },
+    "open": {
+      "unsigned": 1818,
+      "bytes": 1858,
+      "version": 32
+    },
+    "selected": {
+      "unsigned": 1063,
+      "bytes": 1103,
+      "version": 24
+    },
+    "steps": [
+      {
+        "step": "downsample-to-250hz",
+        "receipt": "Anti-aliased 2x downsample (2x total) across 1 lead(s) from 360 Hz to 180 Hz (3600 -> 1800 samples/lead)"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "downsample-to-250hz"
+        ],
+        "unsigned": 1063,
+        "bytes": 1103,
+        "version": 24
+      }
+    ]
+  },
+  {
+    "pack": "ecg-strip",
+    "name": "bigeminy",
+    "base": {
+      "unsigned": 2072,
+      "bytes": 2112,
+      "version": 34
+    },
+    "original": {
+      "unsigned": 1984,
+      "bytes": 2024,
+      "version": 34
+    },
+    "open": {
+      "unsigned": 2018,
+      "bytes": 2058,
+      "version": 34
+    },
+    "selected": {
+      "unsigned": 1021,
+      "bytes": 1061,
+      "version": 24
+    },
+    "steps": [
+      {
+        "step": "quantize-10uv",
+        "receipt": "Rescaled 3600 samples across 1 lead(s) from 5 µV/unit to 10 µV/unit"
+      },
+      {
+        "step": "downsample-to-250hz",
+        "receipt": "Anti-aliased 2x downsample (2x total) across 1 lead(s) from 360 Hz to 180 Hz (3600 -> 1800 samples/lead)"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "downsample-to-250hz"
+        ],
+        "unsigned": 1246,
+        "bytes": 1286,
+        "version": 26
+      },
+      {
+        "applied": [
+          "downsample-half-rate"
+        ],
+        "unsigned": 1246,
+        "bytes": 1286,
+        "version": 26
+      },
+      {
+        "applied": [
+          "quantize-10uv",
+          "downsample-to-250hz"
+        ],
+        "unsigned": 1021,
+        "bytes": 1061,
+        "version": 24
+      }
+    ]
+  },
+  {
+    "pack": "ecg-strip",
+    "name": "lbbb",
+    "base": {
+      "unsigned": 2104,
+      "bytes": 2144,
+      "version": 35
+    },
+    "original": {
+      "unsigned": 2027,
+      "bytes": 2067,
+      "version": 34
+    },
+    "open": {
+      "unsigned": 2063,
+      "bytes": 2103,
+      "version": 34
+    },
+    "selected": {
+      "unsigned": 1095,
+      "bytes": 1135,
+      "version": 25
+    },
+    "steps": [
+      {
+        "step": "quantize-10uv",
+        "receipt": "Rescaled 3600 samples across 1 lead(s) from 5 µV/unit to 10 µV/unit"
+      },
+      {
+        "step": "downsample-to-250hz",
+        "receipt": "Anti-aliased 2x downsample (2x total) across 1 lead(s) from 360 Hz to 180 Hz (3600 -> 1800 samples/lead)"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "downsample-to-250hz"
+        ],
+        "unsigned": 1325,
+        "bytes": 1365,
+        "version": 27
+      },
+      {
+        "applied": [
+          "downsample-half-rate"
+        ],
+        "unsigned": 1325,
+        "bytes": 1365,
+        "version": 27
+      },
+      {
+        "applied": [
+          "quantize-10uv",
+          "downsample-to-250hz"
+        ],
+        "unsigned": 1095,
+        "bytes": 1135,
+        "version": 25
+      }
+    ]
+  },
+  {
+    "pack": "ecg-strip",
+    "name": "nsr",
+    "base": {
+      "unsigned": 1934,
+      "bytes": 1974,
+      "version": 33
+    },
+    "original": {
+      "unsigned": 1846,
+      "bytes": 1886,
+      "version": 32
+    },
+    "open": {
+      "unsigned": 1878,
+      "bytes": 1918,
+      "version": 33
+    },
+    "selected": {
+      "unsigned": 1096,
+      "bytes": 1136,
+      "version": 25
+    },
+    "steps": [
+      {
+        "step": "downsample-to-250hz",
+        "receipt": "Anti-aliased 2x downsample (2x total) across 1 lead(s) from 360 Hz to 180 Hz (3600 -> 1800 samples/lead)"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "downsample-to-250hz"
+        ],
+        "unsigned": 1096,
+        "bytes": 1136,
+        "version": 25
+      }
+    ]
+  },
+  {
+    "pack": "ecg-strip",
+    "name": "paced",
+    "base": {
+      "unsigned": 2207,
+      "bytes": 2247,
+      "version": 36
+    },
+    "original": {
+      "unsigned": 2116,
+      "bytes": 2156,
+      "version": 35
+    },
+    "open": {
+      "unsigned": 2148,
+      "bytes": 2188,
+      "version": 35
+    },
+    "selected": {
+      "unsigned": 1142,
+      "bytes": 1182,
+      "version": 25
+    },
+    "steps": [
+      {
+        "step": "quantize-10uv",
+        "receipt": "Rescaled 3600 samples across 1 lead(s) from 5 µV/unit to 10 µV/unit"
+      },
+      {
+        "step": "downsample-to-250hz",
+        "receipt": "Anti-aliased 2x downsample (2x total) across 1 lead(s) from 360 Hz to 180 Hz (3600 -> 1800 samples/lead)"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "downsample-to-250hz"
+        ],
+        "unsigned": 1362,
+        "bytes": 1402,
+        "version": 27
+      },
+      {
+        "applied": [
+          "downsample-half-rate"
+        ],
+        "unsigned": 1362,
+        "bytes": 1402,
+        "version": 27
+      },
+      {
+        "applied": [
+          "quantize-10uv",
+          "downsample-to-250hz"
+        ],
+        "unsigned": 1142,
+        "bytes": 1182,
+        "version": 25
+      }
+    ]
+  },
+  {
+    "pack": "ecg-strip",
+    "name": "stemi",
+    "base": {
+      "unsigned": 1435,
+      "bytes": 1475,
+      "version": 29
+    },
+    "original": {
+      "unsigned": 1351,
+      "bytes": 1391,
+      "version": 27
+    },
+    "open": {
+      "unsigned": 1385,
+      "bytes": 1425,
+      "version": 28
+    },
+    "selected": {
+      "unsigned": 796,
+      "bytes": 836,
+      "version": 21
+    },
+    "steps": [
+      {
+        "step": "downsample-half-rate",
+        "receipt": "Anti-aliased 2x downsample (2x total) across 1 lead(s) from 250 Hz to 125 Hz (2500 -> 1250 samples/lead)"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "downsample-half-rate"
+        ],
+        "unsigned": 796,
+        "bytes": 836,
+        "version": 21
+      }
+    ]
+  },
+  {
+    "pack": "ecg-strip",
+    "name": "vtach",
+    "base": {
+      "unsigned": 2022,
+      "bytes": 2062,
+      "version": 34
+    },
+    "original": {
+      "unsigned": 1934,
+      "bytes": 1974,
+      "version": 33
+    },
+    "open": {
+      "unsigned": 1967,
+      "bytes": 2007,
+      "version": 34
+    },
+    "selected": {
+      "unsigned": 1028,
+      "bytes": 1068,
+      "version": 24
+    },
+    "steps": [
+      {
+        "step": "quantize-10uv",
+        "receipt": "Rescaled 3600 samples across 1 lead(s) from 5 µV/unit to 10 µV/unit"
+      },
+      {
+        "step": "downsample-to-250hz",
+        "receipt": "Anti-aliased 2x downsample (2x total) across 1 lead(s) from 360 Hz to 180 Hz (3600 -> 1800 samples/lead)"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "downsample-to-250hz"
+        ],
+        "unsigned": 1246,
+        "bytes": 1286,
+        "version": 26
+      },
+      {
+        "applied": [
+          "downsample-half-rate"
+        ],
+        "unsigned": 1246,
+        "bytes": 1286,
+        "version": 26
+      },
+      {
+        "applied": [
+          "quantize-10uv",
+          "downsample-to-250hz"
+        ],
+        "unsigned": 1028,
+        "bytes": 1068,
+        "version": 24
+      }
+    ]
+  },
+  {
+    "pack": "ecg-strip",
+    "name": "wearable-6lead-limb",
+    "base": {
+      "unsigned": 3487,
+      "bytes": 3527,
+      "version": null
+    },
+    "original": {
+      "unsigned": 1313,
+      "bytes": 1353,
+      "version": 27
+    },
+    "open": {
+      "unsigned": 1345,
+      "bytes": 1385,
+      "version": 27
+    },
+    "selected": {
+      "unsigned": 916,
+      "bytes": 956,
+      "version": 23
+    },
+    "steps": [
+      {
+        "step": "downsample-half-rate",
+        "receipt": "Anti-aliased 2x downsample (2x total) across 2 lead(s) from 250 Hz to 125 Hz (2500 -> 1250 samples/lead)"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "downsample-half-rate"
+        ],
+        "unsigned": 916,
+        "bytes": 956,
+        "version": 23
+      }
+    ]
+  },
+  {
+    "pack": "eye-exam",
+    "name": "eyecare-glaucoma-hybrid-shl",
+    "base": {
+      "unsigned": 762,
+      "bytes": 802,
+      "version": 20
+    },
+    "original": {
+      "unsigned": 334,
+      "bytes": 374,
+      "version": 13
+    },
+    "open": {
+      "unsigned": 364,
+      "bytes": 404,
+      "version": 14
+    },
+    "selected": {
+      "unsigned": 334,
+      "bytes": 374,
+      "version": 13
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "eye-exam",
+    "name": "glasses-and-contacts-rx",
+    "base": {
+      "unsigned": 399,
+      "bytes": 439,
+      "version": 15
+    },
+    "original": {
+      "unsigned": 311,
+      "bytes": 351,
+      "version": 13
+    },
+    "open": {
+      "unsigned": 340,
+      "bytes": 380,
+      "version": 13
+    },
+    "selected": {
+      "unsigned": 311,
+      "bytes": 351,
+      "version": 13
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "eye-exam",
+    "name": "minimal-screening",
+    "base": {
+      "unsigned": 374,
+      "bytes": 414,
+      "version": 14
+    },
+    "original": {
+      "unsigned": 128,
+      "bytes": 168,
+      "version": 9
+    },
+    "open": {
+      "unsigned": 159,
+      "bytes": 199,
+      "version": 10
+    },
+    "selected": {
+      "unsigned": 128,
+      "bytes": 168,
+      "version": 9
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "eye-exam",
+    "name": "normal-tension-glaucoma",
+    "base": {
+      "unsigned": 1534,
+      "bytes": 1574,
+      "version": 30
+    },
+    "original": {
+      "unsigned": 832,
+      "bytes": 872,
+      "version": 21
+    },
+    "open": {
+      "unsigned": 861,
+      "bytes": 901,
+      "version": 22
+    },
+    "selected": {
+      "unsigned": 832,
+      "bytes": 872,
+      "version": 21
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "eye-exam",
+    "name": "poag-glaucoma-3yr",
+    "base": {
+      "unsigned": 1861,
+      "bytes": 1901,
+      "version": 33
+    },
+    "original": {
+      "unsigned": 1094,
+      "bytes": 1134,
+      "version": 25
+    },
+    "open": {
+      "unsigned": 1123,
+      "bytes": 1163,
+      "version": 25
+    },
+    "selected": {
+      "unsigned": 1094,
+      "bytes": 1134,
+      "version": 25
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "eye-exam",
+    "name": "post-cataract-va-recovery",
+    "base": {
+      "unsigned": 1061,
+      "bytes": 1101,
+      "version": 24
+    },
+    "original": {
+      "unsigned": 524,
+      "bytes": 564,
+      "version": 17
+    },
+    "open": {
+      "unsigned": 553,
+      "bytes": 593,
+      "version": 17
+    },
+    "selected": {
+      "unsigned": 524,
+      "bytes": 564,
+      "version": 17
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "genetic-pedigree",
+    "name": "brca1-hboc-3gen",
+    "base": {
+      "unsigned": 1214,
+      "bytes": 1254,
+      "version": 26
+    },
+    "original": {
+      "unsigned": 788,
+      "bytes": 828,
+      "version": 21
+    },
+    "open": {
+      "unsigned": 816,
+      "bytes": 856,
+      "version": 21
+    },
+    "selected": {
+      "unsigned": 788,
+      "bytes": 828,
+      "version": 21
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "genetic-pedigree",
+    "name": "hcm-cardiomyopathy-family",
+    "base": {
+      "unsigned": 1089,
+      "bytes": 1129,
+      "version": 25
+    },
+    "original": {
+      "unsigned": 744,
+      "bytes": 784,
+      "version": 20
+    },
+    "open": {
+      "unsigned": 771,
+      "bytes": 811,
+      "version": 21
+    },
+    "selected": {
+      "unsigned": 744,
+      "bytes": 784,
+      "version": 20
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "genetic-pedigree",
+    "name": "lynch-syndrome-4gen",
+    "base": {
+      "unsigned": 1232,
+      "bytes": 1272,
+      "version": 26
+    },
+    "original": {
+      "unsigned": 861,
+      "bytes": 901,
+      "version": 22
+    },
+    "open": {
+      "unsigned": 889,
+      "bytes": 929,
+      "version": 22
+    },
+    "selected": {
+      "unsigned": 861,
+      "bytes": 901,
+      "version": 22
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "genetic-pedigree",
+    "name": "minimal-nuclear-trio",
+    "base": {
+      "unsigned": 325,
+      "bytes": 365,
+      "version": 13
+    },
+    "original": {
+      "unsigned": 217,
+      "bytes": 257,
+      "version": 11
+    },
+    "open": {
+      "unsigned": 229,
+      "bytes": 269,
+      "version": 11
+    },
+    "selected": {
+      "unsigned": 217,
+      "bytes": 257,
+      "version": 11
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "growth-chart",
+    "name": "full-childhood-0-to-18y",
+    "base": {
+      "unsigned": 709,
+      "bytes": 749,
+      "version": 20
+    },
+    "original": {
+      "unsigned": 427,
+      "bytes": 467,
+      "version": 15
+    },
+    "open": {
+      "unsigned": 460,
+      "bytes": 500,
+      "version": 16
+    },
+    "selected": {
+      "unsigned": 427,
+      "bytes": 467,
+      "version": 15
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "growth-chart",
+    "name": "minimal-newborn-6m",
+    "base": {
+      "unsigned": 251,
+      "bytes": 291,
+      "version": 12
+    },
+    "original": {
+      "unsigned": 140,
+      "bytes": 180,
+      "version": 9
+    },
+    "open": {
+      "unsigned": 176,
+      "bytes": 216,
+      "version": 10
+    },
+    "selected": {
+      "unsigned": 140,
+      "bytes": 180,
+      "version": 9
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "growth-chart",
+    "name": "preterm-catchup-0-to-3y",
+    "base": {
+      "unsigned": 668,
+      "bytes": 708,
+      "version": 19
+    },
+    "original": {
+      "unsigned": 417,
+      "bytes": 457,
+      "version": 15
+    },
+    "open": {
+      "unsigned": 450,
+      "bytes": 490,
+      "version": 16
+    },
+    "selected": {
+      "unsigned": 417,
+      "bytes": 457,
+      "version": 15
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "growth-chart",
+    "name": "short-stature-endocrine-workup",
+    "base": {
+      "unsigned": 724,
+      "bytes": 764,
+      "version": 20
+    },
+    "original": {
+      "unsigned": 422,
+      "bytes": 462,
+      "version": 15
+    },
+    "open": {
+      "unsigned": 455,
+      "bytes": 495,
+      "version": 16
+    },
+    "selected": {
+      "unsigned": 422,
+      "bytes": 462,
+      "version": 15
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "insurance-card",
+    "name": "c4dic-hybrid-shl",
+    "base": {
+      "unsigned": 1514,
+      "bytes": 1554,
+      "version": 29
+    },
+    "original": {
+      "unsigned": 903,
+      "bytes": 943,
+      "version": 22
+    },
+    "open": {
+      "unsigned": 936,
+      "bytes": 976,
+      "version": 23
+    },
+    "selected": {
+      "unsigned": 903,
+      "bytes": 943,
+      "version": 22
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "insurance-card",
+    "name": "family-ppo-full",
+    "base": {
+      "unsigned": 1359,
+      "bytes": 1399,
+      "version": 27
+    },
+    "original": {
+      "unsigned": 757,
+      "bytes": 797,
+      "version": 20
+    },
+    "open": {
+      "unsigned": 789,
+      "bytes": 829,
+      "version": 21
+    },
+    "selected": {
+      "unsigned": 757,
+      "bytes": 797,
+      "version": 20
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "insurance-card",
+    "name": "hdhp-hsa-individual",
+    "base": {
+      "unsigned": 928,
+      "bytes": 968,
+      "version": 23
+    },
+    "original": {
+      "unsigned": 469,
+      "bytes": 509,
+      "version": 16
+    },
+    "open": {
+      "unsigned": 501,
+      "bytes": 541,
+      "version": 16
+    },
+    "selected": {
+      "unsigned": 469,
+      "bytes": 509,
+      "version": 16
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "insurance-card",
+    "name": "medicare-advantage-hmo",
+    "base": {
+      "unsigned": 901,
+      "bytes": 941,
+      "version": 22
+    },
+    "original": {
+      "unsigned": 450,
+      "bytes": 490,
+      "version": 16
+    },
+    "open": {
+      "unsigned": 484,
+      "bytes": 524,
+      "version": 16
+    },
+    "selected": {
+      "unsigned": 450,
+      "bytes": 490,
+      "version": 16
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "insurance-card",
+    "name": "minimal-pharmacy-card",
+    "base": {
+      "unsigned": 257,
+      "bytes": 297,
+      "version": 12
+    },
+    "original": {
+      "unsigned": 150,
+      "bytes": 190,
+      "version": 10
+    },
+    "open": {
+      "unsigned": 182,
+      "bytes": 222,
+      "version": 10
+    },
+    "selected": {
+      "unsigned": 150,
+      "bytes": 190,
+      "version": 10
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "oncology-mcode",
+    "name": "breast-cancer-survivorship",
+    "base": {
+      "unsigned": 1390,
+      "bytes": 1430,
+      "version": 28
+    },
+    "original": {
+      "unsigned": 660,
+      "bytes": 700,
+      "version": 19
+    },
+    "open": {
+      "unsigned": 688,
+      "bytes": 728,
+      "version": 19
+    },
+    "selected": {
+      "unsigned": 660,
+      "bytes": 700,
+      "version": 19
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "oncology-mcode",
+    "name": "colorectal-msi-h-immunotherapy",
+    "base": {
+      "unsigned": 1307,
+      "bytes": 1347,
+      "version": 27
+    },
+    "original": {
+      "unsigned": 584,
+      "bytes": 624,
+      "version": 18
+    },
+    "open": {
+      "unsigned": 611,
+      "bytes": 651,
+      "version": 18
+    },
+    "selected": {
+      "unsigned": 584,
+      "bytes": 624,
+      "version": 18
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "oncology-mcode",
+    "name": "mcode-jenny-m-hybrid-shl",
+    "base": {
+      "unsigned": 1609,
+      "bytes": 1649,
+      "version": 30
+    },
+    "original": {
+      "unsigned": 866,
+      "bytes": 906,
+      "version": 22
+    },
+    "open": {
+      "unsigned": 895,
+      "bytes": 935,
+      "version": 22
+    },
+    "selected": {
+      "unsigned": 866,
+      "bytes": 906,
+      "version": 22
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "oncology-mcode",
+    "name": "minimal-early-prostate",
+    "base": {
+      "unsigned": 493,
+      "bytes": 533,
+      "version": 16
+    },
+    "original": {
+      "unsigned": 202,
+      "bytes": 242,
+      "version": 11
+    },
+    "open": {
+      "unsigned": 229,
+      "bytes": 269,
+      "version": 11
+    },
+    "selected": {
+      "unsigned": 202,
+      "bytes": 242,
+      "version": 11
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "oncology-mcode",
+    "name": "nsclc-egfr-targeted",
+    "base": {
+      "unsigned": 1631,
+      "bytes": 1671,
+      "version": 30
+    },
+    "original": {
+      "unsigned": 757,
+      "bytes": 797,
+      "version": 20
+    },
+    "open": {
+      "unsigned": 784,
+      "bytes": 824,
+      "version": 21
+    },
+    "selected": {
+      "unsigned": 757,
+      "bytes": 797,
+      "version": 20
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "pgx-cpic",
+    "name": "all-normal-14",
+    "base": {
+      "unsigned": 894,
+      "bytes": 934,
+      "version": 22
+    },
+    "original": {
+      "unsigned": 208,
+      "bytes": 248,
+      "version": 11
+    },
+    "open": {
+      "unsigned": 245,
+      "bytes": 285,
+      "version": 12
+    },
+    "selected": {
+      "unsigned": 208,
+      "bytes": 248,
+      "version": 11
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "pgx-cpic",
+    "name": "cardio-warfarin",
+    "base": {
+      "unsigned": 2091,
+      "bytes": 2131,
+      "version": 35
+    },
+    "original": {
+      "unsigned": 252,
+      "bytes": 292,
+      "version": 12
+    },
+    "open": {
+      "unsigned": 290,
+      "bytes": 330,
+      "version": 13
+    },
+    "selected": {
+      "unsigned": 252,
+      "bytes": 292,
+      "version": 12
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "pgx-cpic",
+    "name": "high-risk-hybrid-shl",
+    "base": {
+      "unsigned": 4515,
+      "bytes": 4555,
+      "version": null
+    },
+    "original": {
+      "unsigned": 520,
+      "bytes": 560,
+      "version": 17
+    },
+    "open": {
+      "unsigned": 558,
+      "bytes": 598,
+      "version": 17
+    },
+    "selected": {
+      "unsigned": 520,
+      "bytes": 560,
+      "version": 17
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "pgx-cpic",
+    "name": "high-risk-multi",
+    "base": {
+      "unsigned": 2710,
+      "bytes": 2750,
+      "version": 40
+    },
+    "original": {
+      "unsigned": 290,
+      "bytes": 330,
+      "version": 13
+    },
+    "open": {
+      "unsigned": 327,
+      "bytes": 367,
+      "version": 13
+    },
+    "selected": {
+      "unsigned": 290,
+      "bytes": 330,
+      "version": 13
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "pgx-cpic",
+    "name": "oncology-immuno",
+    "base": {
+      "unsigned": 1865,
+      "bytes": 1905,
+      "version": 33
+    },
+    "original": {
+      "unsigned": 254,
+      "bytes": 294,
+      "version": 12
+    },
+    "open": {
+      "unsigned": 292,
+      "bytes": 332,
+      "version": 13
+    },
+    "selected": {
+      "unsigned": 254,
+      "bytes": 294,
+      "version": 12
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cycle-log",
+    "name": "power-tracker",
+    "base": {
+      "unsigned": 3047,
+      "bytes": 3087,
+      "version": null
+    },
+    "original": {
+      "unsigned": 1733,
+      "bytes": 1773,
+      "version": 31
+    },
+    "open": {
+      "unsigned": 1762,
+      "bytes": 1802,
+      "version": 32
+    },
+    "selected": {
+      "unsigned": 1079,
+      "bytes": 1119,
+      "version": 24
+    },
+    "steps": [
+      {
+        "step": "cycle-last-180-calendar-days",
+        "receipt": "Omitted 1378 dated observations or medication statements before 2026-06-04"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "cycle-last-180-calendar-days"
+        ],
+        "unsigned": 1079,
+        "bytes": 1119,
+        "version": 24
+      }
+    ]
+  },
+  {
+    "pack": "cycle-log",
+    "name": "copper-iud",
+    "base": {
+      "unsigned": 1107,
+      "bytes": 1147,
+      "version": 25
+    },
+    "original": {
+      "unsigned": 501,
+      "bytes": 541,
+      "version": 16
+    },
+    "open": {
+      "unsigned": 531,
+      "bytes": 571,
+      "version": 17
+    },
+    "selected": {
+      "unsigned": 501,
+      "bytes": 541,
+      "version": 16
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cycle-log",
+    "name": "pcos",
+    "base": {
+      "unsigned": 962,
+      "bytes": 1002,
+      "version": 23
+    },
+    "original": {
+      "unsigned": 490,
+      "bytes": 530,
+      "version": 16
+    },
+    "open": {
+      "unsigned": 520,
+      "bytes": 560,
+      "version": 17
+    },
+    "selected": {
+      "unsigned": 490,
+      "bytes": 530,
+      "version": 16
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cycle-log",
+    "name": "minimal",
+    "base": {
+      "unsigned": 111,
+      "bytes": 151,
+      "version": 8
+    },
+    "original": {
+      "unsigned": 90,
+      "bytes": 130,
+      "version": 8
+    },
+    "open": {
+      "unsigned": 120,
+      "bytes": 160,
+      "version": 9
+    },
+    "selected": {
+      "unsigned": 90,
+      "bytes": 130,
+      "version": 8
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cycle-log",
+    "name": "perimenopause",
+    "base": {
+      "unsigned": 1722,
+      "bytes": 1762,
+      "version": 31
+    },
+    "original": {
+      "unsigned": 1037,
+      "bytes": 1077,
+      "version": 24
+    },
+    "open": {
+      "unsigned": 1067,
+      "bytes": 1107,
+      "version": 24
+    },
+    "selected": {
+      "unsigned": 1037,
+      "bytes": 1077,
+      "version": 24
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cycle-log",
+    "name": "combined-pill",
+    "base": {
+      "unsigned": 875,
+      "bytes": 915,
+      "version": 22
+    },
+    "original": {
+      "unsigned": 402,
+      "bytes": 442,
+      "version": 15
+    },
+    "open": {
+      "unsigned": 432,
+      "bytes": 472,
+      "version": 15
+    },
+    "selected": {
+      "unsigned": 402,
+      "bytes": 442,
+      "version": 15
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cycle-log",
+    "name": "near-empty",
+    "base": {
+      "unsigned": 223,
+      "bytes": 263,
+      "version": 11
+    },
+    "original": {
+      "unsigned": 96,
+      "bytes": 136,
+      "version": 8
+    },
+    "open": {
+      "unsigned": 124,
+      "bytes": 164,
+      "version": 9
+    },
+    "selected": {
+      "unsigned": 96,
+      "bytes": 136,
+      "version": 8
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cycle-log",
+    "name": "own-vocabulary",
+    "base": {
+      "unsigned": 2694,
+      "bytes": 2734,
+      "version": 39
+    },
+    "original": {
+      "unsigned": 1840,
+      "bytes": 1880,
+      "version": 32
+    },
+    "open": {
+      "unsigned": 1873,
+      "bytes": 1913,
+      "version": 33
+    },
+    "selected": {
+      "unsigned": 914,
+      "bytes": 954,
+      "version": 23
+    },
+    "steps": [
+      {
+        "step": "cycle-last-90-calendar-days",
+        "receipt": "Omitted 1677 dated observations or medication statements before 2026-11-03"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "cycle-last-180-calendar-days"
+        ],
+        "unsigned": 1244,
+        "bytes": 1284,
+        "version": 26
+      },
+      {
+        "applied": [
+          "cycle-last-90-calendar-days"
+        ],
+        "unsigned": 914,
+        "bytes": 954,
+        "version": 23
+      }
+    ]
+  },
+  {
+    "pack": "cycle-log",
+    "name": "wellness-diary",
+    "base": {
+      "unsigned": 3496,
+      "bytes": 3536,
+      "version": null
+    },
+    "original": {
+      "unsigned": 2082,
+      "bytes": 2122,
+      "version": 34
+    },
+    "open": {
+      "unsigned": 2117,
+      "bytes": 2157,
+      "version": 35
+    },
+    "selected": {
+      "unsigned": 838,
+      "bytes": 878,
+      "version": 21
+    },
+    "steps": [
+      {
+        "step": "cycle-last-90-calendar-days",
+        "receipt": "Omitted 1791 dated observations or medication statements before 2026-10-12"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "cycle-last-180-calendar-days"
+        ],
+        "unsigned": 1299,
+        "bytes": 1339,
+        "version": 27
+      },
+      {
+        "applied": [
+          "cycle-last-90-calendar-days"
+        ],
+        "unsigned": 838,
+        "bytes": 878,
+        "version": 21
+      }
+    ]
+  },
+  {
+    "pack": "cycle-log",
+    "name": "calendar-only",
+    "base": {
+      "unsigned": 262,
+      "bytes": 302,
+      "version": 12
+    },
+    "original": {
+      "unsigned": 144,
+      "bytes": 184,
+      "version": 9
+    },
+    "open": {
+      "unsigned": 173,
+      "bytes": 213,
+      "version": 10
+    },
+    "selected": {
+      "unsigned": 144,
+      "bytes": 184,
+      "version": 9
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cycle-log",
+    "name": "smart-cup-hmb",
+    "base": {
+      "unsigned": 996,
+      "bytes": 1036,
+      "version": 23
+    },
+    "original": {
+      "unsigned": 548,
+      "bytes": 588,
+      "version": 17
+    },
+    "open": {
+      "unsigned": 578,
+      "bytes": 618,
+      "version": 18
+    },
+    "selected": {
+      "unsigned": 548,
+      "bytes": 588,
+      "version": 17
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cycle-log",
+    "name": "wearable",
+    "base": {
+      "unsigned": 1027,
+      "bytes": 1067,
+      "version": 24
+    },
+    "original": {
+      "unsigned": 812,
+      "bytes": 852,
+      "version": 21
+    },
+    "open": {
+      "unsigned": 842,
+      "bytes": 882,
+      "version": 22
+    },
+    "selected": {
+      "unsigned": 812,
+      "bytes": 852,
+      "version": 21
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cycle-log",
+    "name": "post-ablation",
+    "base": {
+      "unsigned": 1042,
+      "bytes": 1082,
+      "version": 24
+    },
+    "original": {
+      "unsigned": 614,
+      "bytes": 654,
+      "version": 18
+    },
+    "open": {
+      "unsigned": 645,
+      "bytes": 685,
+      "version": 19
+    },
+    "selected": {
+      "unsigned": 614,
+      "bytes": 654,
+      "version": 18
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cycle-log",
+    "name": "vitals-follow-up",
+    "base": {
+      "unsigned": 1372,
+      "bytes": 1412,
+      "version": 28
+    },
+    "original": {
+      "unsigned": 890,
+      "bytes": 930,
+      "version": 22
+    },
+    "open": {
+      "unsigned": 921,
+      "bytes": 961,
+      "version": 23
+    },
+    "selected": {
+      "unsigned": 890,
+      "bytes": 930,
+      "version": 22
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cycle-log",
+    "name": "timestamped",
+    "base": {
+      "unsigned": 3440,
+      "bytes": 3480,
+      "version": null
+    },
+    "original": {
+      "unsigned": 2216,
+      "bytes": 2256,
+      "version": 36
+    },
+    "open": {
+      "unsigned": 2245,
+      "bytes": 2285,
+      "version": 36
+    },
+    "selected": {
+      "unsigned": 879,
+      "bytes": 919,
+      "version": 22
+    },
+    "steps": [
+      {
+        "step": "cycle-last-90-calendar-days",
+        "receipt": "Omitted 970 dated observations or medication statements before 2026-10-14"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "cycle-last-180-calendar-days"
+        ],
+        "unsigned": 1268,
+        "bytes": 1308,
+        "version": 26
+      },
+      {
+        "applied": [
+          "cycle-last-90-calendar-days"
+        ],
+        "unsigned": 879,
+        "bytes": 919,
+        "version": 22
+      }
+    ]
+  },
+  {
+    "pack": "cycle-log",
+    "name": "bp-twice-daily",
+    "base": {
+      "unsigned": 2757,
+      "bytes": 2797,
+      "version": 40
+    },
+    "original": {
+      "unsigned": 2017,
+      "bytes": 2057,
+      "version": 34
+    },
+    "open": {
+      "unsigned": 2048,
+      "bytes": 2088,
+      "version": 34
+    },
+    "selected": {
+      "unsigned": 1179,
+      "bytes": 1219,
+      "version": 25
+    },
+    "steps": [
+      {
+        "step": "cycle-last-180-calendar-days",
+        "receipt": "Omitted 673 dated observations or medication statements before 2026-08-06"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "cycle-last-180-calendar-days"
+        ],
+        "unsigned": 1179,
+        "bytes": 1219,
+        "version": 25
+      }
+    ]
+  },
+  {
+    "pack": "cycle-log",
+    "name": "med-doses",
+    "base": {
+      "unsigned": 1810,
+      "bytes": 1850,
+      "version": 32
+    },
+    "original": {
+      "unsigned": 1339,
+      "bytes": 1379,
+      "version": 27
+    },
+    "open": {
+      "unsigned": 1370,
+      "bytes": 1410,
+      "version": 28
+    },
+    "selected": {
+      "unsigned": 912,
+      "bytes": 952,
+      "version": 22
+    },
+    "steps": [
+      {
+        "step": "cycle-last-180-calendar-days",
+        "receipt": "Omitted 588 dated observations or medication statements before 2026-07-05"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "cycle-last-180-calendar-days"
+        ],
+        "unsigned": 912,
+        "bytes": 952,
+        "version": 22
+      }
+    ]
+  },
+  {
+    "pack": "cycle-log",
+    "name": "bbt-exclusions-and-fever",
+    "base": {
+      "unsigned": 1324,
+      "bytes": 1364,
+      "version": 27
+    },
+    "original": {
+      "unsigned": 799,
+      "bytes": 839,
+      "version": 21
+    },
+    "open": {
+      "unsigned": 859,
+      "bytes": 899,
+      "version": 22
+    },
+    "selected": {
+      "unsigned": 799,
+      "bytes": 839,
+      "version": 21
+    },
+    "steps": [],
+    "attempts": []
+  },
+  {
+    "pack": "cycle-log",
+    "name": "text-tags",
+    "base": {
+      "unsigned": 2610,
+      "bytes": 2650,
+      "version": 39
+    },
+    "original": {
+      "unsigned": 1781,
+      "bytes": 1821,
+      "version": 32
+    },
+    "open": {
+      "unsigned": 1813,
+      "bytes": 1853,
+      "version": 32
+    },
+    "selected": {
+      "unsigned": 1104,
+      "bytes": 1144,
+      "version": 25
+    },
+    "steps": [
+      {
+        "step": "cycle-last-180-calendar-days",
+        "receipt": "Omitted 1138 dated observations or medication statements before 2026-08-05"
+      }
+    ],
+    "attempts": [
+      {
+        "applied": [
+          "cycle-last-180-calendar-days"
+        ],
+        "unsigned": 1104,
+        "bytes": 1144,
+        "version": 25
+      }
+    ]
+  },
+  {
+    "pack": "cycle-log",
+    "name": "offline-displays",
+    "base": {
+      "unsigned": 1420,
+      "bytes": 1460,
+      "version": 28
+    },
+    "original": {
+      "unsigned": 802,
+      "bytes": 842,
+      "version": 21
+    },
+    "open": {
+      "unsigned": 831,
+      "bytes": 871,
+      "version": 21
+    },
+    "selected": {
+      "unsigned": 802,
+      "bytes": 842,
+      "version": 21
+    },
+    "steps": [],
+    "attempts": []
+  }
+]

@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "card": "bun tools/cards/cli.ts",
+    "cards:bench": "bun tools/cards/bench.ts && bun tools/cards/report.ts",
+    "cards:profiles": "bun tools/cards/cli.ts publish-all web/generated/card-profiles",
     "dev": "bun web/dev.ts",
     "build": "bun web/build.ts",
     "test": "bun test",
@@ -26,6 +29,7 @@
   },
   "dependencies": {
     "brotli": "^2.2.0",
+    "fhirpath": "4.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zustand": "^5.1.0"

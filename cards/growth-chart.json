@@ -1,0 +1,62 @@
+{
+  "id": "growth-chart",
+  "version": "0.1.0",
+  "canonical": "https://lab.smarthealth.cards",
+  "type": "collection",
+  "requires": {
+    "One patient": "entry.resource.ofType(Patient).count() = 1",
+    "Patient name": "entry.resource.ofType(Patient).name.exists()",
+    "Unique full URLs": "entry.fullUrl.isDistinct()",
+    "Growth measurement": "entry.resource.ofType(Observation).where((code.coding.where(system = 'http://loinc.org' and code = '8302-2').exists() or code.coding.where(system = 'http://loinc.org' and code = '29463-7').exists() or code.coding.where(system = 'http://loinc.org' and code = '9843-4').exists() or code.coding.where(system = 'http://loinc.org' and code = '85151-9').exists()) and value.ofType(Quantity).value.exists()).exists()"
+  },
+  "closure": {
+    "fields": {
+      "Bundle": [
+        "entry",
+        "meta",
+        "resourceType",
+        "type"
+      ],
+      "Observation": [
+        "category",
+        "code",
+        "derivedFrom",
+        "effectiveDateTime",
+        "id",
+        "meta",
+        "note",
+        "performer",
+        "resourceType",
+        "status",
+        "subject",
+        "valueQuantity"
+      ],
+      "Organization": [
+        "id",
+        "meta",
+        "name",
+        "resourceType"
+      ],
+      "Patient": [
+        "birthDate",
+        "gender",
+        "id",
+        "meta",
+        "name",
+        "resourceType"
+      ],
+      "Practitioner": [
+        "id",
+        "meta",
+        "name",
+        "resourceType"
+      ]
+    },
+    "systems": [
+      "http://loinc.org",
+      "http://terminology.hl7.org/CodeSystem/observation-category",
+      "https://lab.smarthealth.cards/CodeSystem/growth-chart"
+    ],
+    "extensions": []
+  }
+}

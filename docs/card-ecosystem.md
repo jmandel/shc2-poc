@@ -1,6 +1,6 @@
 # Proposing a new card type
 
-Working design notes for discussion
+Working design notes for discussion. See the [runnable authoring example](../cards/README.md) and [QR results](card-qr-results.md) for the implemented subset.
 
 ## What an author should be able to do
 
@@ -37,7 +37,7 @@ Both modes use the same lossless decoder. A strict failure should never cause th
 
 A strictly conformant plan with a long instruction can exceed its target QR size. It remains valid. Report the measured size and available options to the issuer. A size target alone never authorizes content changes.
 
-A proposed simplification is to check the input once and report the strongest match: strict, core only, or neither. The issuer selects the minimum acceptable match. Strict issuance requires strict. Open-world issuance accepts either strict or core only. Generic FHIR encoding makes no card type claim.
+The issuer checks the input once and reports the strongest match as strict, core only, or neither. The issuer selects the minimum acceptable match. Strict issuance requires strict. Open-world issuance accepts either strict or core only. Generic FHIR encoding makes no card type claim.
 
 Measure the whole card including the chosen authentication and QR transport. Distinguish exceeding the preferred size from exceeding the largest possible symbol. Try a more efficient lossless encoding first. If the target is still exceeded, show a larger symbol when possible or offer another delivery method. A revised summary requires issuer authorization and a fresh conformance check.
 

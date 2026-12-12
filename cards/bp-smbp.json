@@ -1,0 +1,82 @@
+{
+  "id": "bp-smbp",
+  "version": "0.1.0",
+  "canonical": "https://lab.smarthealth.cards",
+  "type": "collection",
+  "requires": {
+    "One patient": "entry.resource.ofType(Patient).count() = 1",
+    "Patient name": "entry.resource.ofType(Patient).name.exists()",
+    "Unique full URLs": "entry.fullUrl.isDistinct()",
+    "BP panel with systolic and diastolic components": "entry.resource.ofType(Observation).where((code.coding.where(system = 'http://loinc.org' and code = '85354-9').exists() or code.coding.where(system = 'http://loinc.org' and code = '96607-7').exists()) and component.where(code.coding.where(system = 'http://loinc.org' and code = '8480-6').exists() and value.ofType(Quantity).where(code = 'mm[Hg]' and value.exists()).exists()).exists() and component.where(code.coding.where(system = 'http://loinc.org' and code = '8462-4').exists() and value.ofType(Quantity).where(code = 'mm[Hg]' and value.exists()).exists()).exists()).exists()"
+  },
+  "closure": {
+    "fields": {
+      "Bundle": [
+        "entry",
+        "meta",
+        "resourceType",
+        "type"
+      ],
+      "Device": [
+        "deviceName",
+        "id",
+        "manufacturer",
+        "meta",
+        "modelNumber",
+        "resourceType",
+        "serialNumber",
+        "type",
+        "udiCarrier"
+      ],
+      "Goal": [
+        "description",
+        "id",
+        "lifecycleStatus",
+        "meta",
+        "resourceType",
+        "subject",
+        "target"
+      ],
+      "Observation": [
+        "bodySite",
+        "category",
+        "code",
+        "component",
+        "derivedFrom",
+        "device",
+        "effectiveDateTime",
+        "effectivePeriod",
+        "extension",
+        "id",
+        "interpretation",
+        "issued",
+        "meta",
+        "note",
+        "performer",
+        "resourceType",
+        "status",
+        "subject",
+        "valueCodeableConcept"
+      ],
+      "Patient": [
+        "birthDate",
+        "gender",
+        "id",
+        "meta",
+        "name",
+        "resourceType"
+      ]
+    },
+    "systems": [
+      "http://loinc.org",
+      "http://snomed.info/sct",
+      "http://terminology.hl7.org/CodeSystem/observation-category",
+      "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+      "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+      "urn:iso:std:iso:11073:10101"
+    ],
+    "extensions": [
+      "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt"
+    ]
+  }
+}

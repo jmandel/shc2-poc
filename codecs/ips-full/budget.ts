@@ -785,79 +785,7 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
       };
     },
   },
-  {
-    id: "keep-recent-labs-12m",
-    label: "Keep labs within 12 months",
-    description:
-      "Retain laboratory observations within 12 months of the latest lab date while preserving all imaging/radiology observations.",
-    lossKind: "omission-only",
-    clinicalRisk: "moderate",
-    setsSubsetted: true,
-    apply(model) {
-      const next = cloneModel(model);
-      const bundle = getBundle(next);
-      if (!bundle) {
-        return { model: next, changed: false, receipt: "No older laboratory results (>12 months) present" };
-      }
-      const comp = findComposition(bundle);
-      const sec = comp ? findSection(comp, "30954-2") : undefined;
-      if (!sec || !sec.entry || sec.entry.length <= 1) {
-        return { model: next, changed: false, receipt: "No older laboratory results (>12 months) present" };
-      }
-
-      let latestLabTs = -Infinity;
-      for (const ref of sec.entry) {
-        const idx = resolveEntryIndex(bundle.entry, ref.reference);
-        const res = idx >= 0 ? bundle.entry[idx]!.resource : undefined;
-        if (res && res.resourceType === "Observation" && isLaboratoryObservation(res)) {
-          const ts = parseSortableDate(res.effectiveDateTime);
-          if (ts > latestLabTs) latestLabTs = ts;
-        }
-      }
-      if (!Number.isFinite(latestLabTs)) {
-        return { model: next, changed: false, receipt: "No dated laboratory observations present" };
-      }
-
-      const latestDate = new Date(latestLabTs);
-      const cutoffTs = Date.UTC(
-        latestDate.getUTCFullYear() - 1,
-        latestDate.getUTCMonth(),
-        latestDate.getUTCDate(),
-      );
-
-      const dropEntryIndices = new Set<number>();
-      const keptRefs = [];
-      for (const ref of sec.entry) {
-        const idx = resolveEntryIndex(bundle.entry, ref.reference);
-        const res = idx >= 0 ? bundle.entry[idx]!.resource : undefined;
-        if (!res || res.resourceType !== "Observation" || !isLaboratoryObservation(res)) {
-          keptRefs.push(ref);
-          continue;
-        }
-        const ts = parseSortableDate(res.effectiveDateTime);
-        if (!Number.isFinite(ts) || ts >= cutoffTs) {
-          keptRefs.push(ref);
-        } else {
-          dropEntryIndices.add(idx);
-        }
-      }
-
-      const dropped = dropEntryIndices.size;
-      if (dropped === 0) {
-        return { model: next, changed: false, receipt: "All laboratory results are already within 12 months" };
-      }
-
-      sec.entry = keptRefs;
-      bundle.entry = bundle.entry.filter((_, i) => !dropEntryIndices.has(i));
-      stampSubsettedTag(bundle);
-      clearDerivedUuidV5Identifier(bundle);
-      return {
-        model: next,
-        changed: true,
-        receipt: `Dropped ${dropped} laboratory result(s) older than 12 months (${keptRefs.length} recent/non-lab retained)`,
-      };
-    },
-  },
+  labWindow(false),
   {
     id: "keep-active-problems-only",
     label: "Keep active problems only",
@@ -996,3 +924,80 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
     },
   },
 ];
+
+// The latest-day option is an explicit extra recipe outside the default budget.
+export function labWindow(latestOnly: boolean): BudgetStep<IpsFullModel> {
+  return {
+    id: latestOnly ? "keep-latest-lab-day" : "keep-recent-labs-12m",
+    label: latestOnly ? "Keep only the latest calendar lab day" : "Keep labs within 12 months",
+    description: latestOnly ? "Keep dated labs from the latest calendar day, undated labs and non-lab results." :
+      "Retain laboratory observations within 12 months of the latest lab date while preserving all imaging/radiology observations.",
+    lossKind: "omission-only",
+    clinicalRisk: latestOnly ? "high" : "moderate",
+    setsSubsetted: true,
+    apply(model) {
+      const next = cloneModel(model);
+      const bundle = getBundle(next);
+      if (!bundle) {
+        return { model: next, changed: false, receipt: latestOnly ? "No earlier lab day" : "No older laboratory results (>12 months) present" };
+      }
+      const comp = findComposition(bundle);
+      const sec = comp ? findSection(comp, "30954-2") : undefined;
+      if (!sec || !sec.entry || sec.entry.length <= 1) {
+        return { model: next, changed: false, receipt: latestOnly ? "No earlier lab day" : "No older laboratory results (>12 months) present" };
+      }
+
+      let latestLabTs = -Infinity;
+      for (const ref of sec.entry) {
+        const idx = resolveEntryIndex(bundle.entry, ref.reference);
+        const res = idx >= 0 ? bundle.entry[idx]!.resource : undefined;
+        if (res && res.resourceType === "Observation" && isLaboratoryObservation(res)) {
+          const ts = latestOnly && !/^\d{4}-\d{2}-\d{2}/.test(res.effectiveDateTime) ? -Infinity : parseSortableDate(res.effectiveDateTime);
+          if (ts > latestLabTs) latestLabTs = ts;
+        }
+      }
+      if (!Number.isFinite(latestLabTs)) {
+        return { model: next, changed: false, receipt: "No dated laboratory observations present" };
+      }
+
+      const latestDate = new Date(latestLabTs);
+      const cutoffTs = Date.UTC(
+        latestDate.getUTCFullYear() - (latestOnly ? 0 : 1),
+        latestDate.getUTCMonth(),
+        latestDate.getUTCDate(),
+      );
+
+      const dropEntryIndices = new Set<number>();
+      const keptRefs = [];
+      for (const ref of sec.entry) {
+        const idx = resolveEntryIndex(bundle.entry, ref.reference);
+        const res = idx >= 0 ? bundle.entry[idx]!.resource : undefined;
+        if (!res || res.resourceType !== "Observation" || !isLaboratoryObservation(res)) {
+          keptRefs.push(ref);
+          continue;
+        }
+        const ts = latestOnly && !/^\d{4}-\d{2}-\d{2}/.test(res.effectiveDateTime) ? -Infinity : parseSortableDate(res.effectiveDateTime);
+        if (!Number.isFinite(ts) || ts >= cutoffTs) {
+          keptRefs.push(ref);
+        } else {
+          dropEntryIndices.add(idx);
+        }
+      }
+
+      const dropped = dropEntryIndices.size;
+      if (dropped === 0) {
+        return { model: next, changed: false, receipt: latestOnly ? "No earlier lab day" : "All laboratory results are already within 12 months" };
+      }
+
+      sec.entry = keptRefs;
+      bundle.entry = bundle.entry.filter((_, i) => !dropEntryIndices.has(i));
+      stampSubsettedTag(bundle);
+      clearDerivedUuidV5Identifier(bundle);
+      return {
+        model: next,
+        changed: true,
+        receipt: `Dropped ${dropped} laboratory result(s) older than ${latestOnly ? "the latest calendar day" : "12 months"} (${keptRefs.length} recent/non-lab retained)`,
+      };
+    },
+  };
+}

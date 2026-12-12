@@ -1,0 +1,108 @@
+{
+  "id": "insurance-card",
+  "version": "0.1.0",
+  "canonical": "https://lab.smarthealth.cards",
+  "type": "collection",
+  "requires": {
+    "One patient": "entry.resource.ofType(Patient).count() = 1",
+    "Patient name": "entry.resource.ofType(Patient).name.exists()",
+    "Unique full URLs": "entry.fullUrl.isDistinct()",
+    "Coverage with payor and beneficiary": "entry.resource.ofType(Coverage).where(beneficiary.exists() and payor.exists()).count() = 1",
+    "Organization": "entry.resource.ofType(Organization).exists()"
+  },
+  "closure": {
+    "fields": {
+      "Bundle": [
+        "entry",
+        "meta",
+        "resourceType",
+        "type"
+      ],
+      "Coverage": [
+        "beneficiary",
+        "class",
+        "costToBeneficiary",
+        "extension",
+        "id",
+        "identifier",
+        "meta",
+        "payor",
+        "period",
+        "relationship",
+        "resourceType",
+        "status",
+        "subscriber",
+        "subscriberId",
+        "type"
+      ],
+      "InsurancePlan": [
+        "id",
+        "meta",
+        "name",
+        "ownedBy",
+        "period",
+        "plan",
+        "resourceType",
+        "status",
+        "type"
+      ],
+      "Organization": [
+        "active",
+        "contact",
+        "id",
+        "identifier",
+        "meta",
+        "name",
+        "resourceType",
+        "type"
+      ],
+      "Patient": [
+        "birthDate",
+        "gender",
+        "generalPractitioner",
+        "id",
+        "identifier",
+        "meta",
+        "name",
+        "resourceType"
+      ],
+      "Practitioner": [
+        "id",
+        "meta",
+        "name",
+        "resourceType",
+        "telecom"
+      ],
+      "RelatedPerson": [
+        "id",
+        "meta",
+        "name",
+        "patient",
+        "resourceType"
+      ]
+    },
+    "systems": [
+      "http://hl7.org/fhir/us/davinci-drug-formulary/CodeSystem/usdf-DrugTierCS-TEMPORARY-TRIAL-USE",
+      "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS",
+      "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+      "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICIdentifierType",
+      "http://terminology.hl7.org/CodeSystem/applicability",
+      "http://terminology.hl7.org/CodeSystem/contactentity-type",
+      "http://terminology.hl7.org/CodeSystem/coverage-class",
+      "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+      "http://terminology.hl7.org/CodeSystem/organization-type",
+      "http://terminology.hl7.org/CodeSystem/subscriber-relationship",
+      "http://terminology.hl7.org/CodeSystem/v2-0203",
+      "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+      "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category",
+      "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+      "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-contact-purpose",
+      "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+      "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type"
+    ],
+    "extensions": [
+      "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-AdditionalCardInformation-extension",
+      "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension"
+    ]
+  }
+}

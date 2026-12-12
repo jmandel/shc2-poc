@@ -1,0 +1,57 @@
+{
+  "id": "ecg-strip",
+  "version": "0.1.0",
+  "canonical": "https://lab.smarthealth.cards",
+  "type": "collection",
+  "requires": {
+    "One patient": "entry.resource.ofType(Patient).count() = 1",
+    "Patient name": "entry.resource.ofType(Patient).name.exists()",
+    "Unique full URLs": "entry.fullUrl.isDistinct()",
+    "ECG lead with sampled data": "entry.resource.ofType(Observation).where(code.coding.where(system = 'urn:iso:std:iso:11073:10101' and code.startsWith('131')).exists() and value.ofType(SampledData).data.exists()).exists()"
+  },
+  "closure": {
+    "fields": {
+      "Bundle": [
+        "entry",
+        "meta",
+        "resourceType",
+        "type"
+      ],
+      "Device": [
+        "deviceName",
+        "id",
+        "meta",
+        "resourceType",
+        "version"
+      ],
+      "Observation": [
+        "category",
+        "code",
+        "derivedFrom",
+        "device",
+        "effectiveDateTime",
+        "id",
+        "interpretation",
+        "meta",
+        "note",
+        "resourceType",
+        "status",
+        "subject",
+        "valueSampledData"
+      ],
+      "Patient": [
+        "birthDate",
+        "id",
+        "meta",
+        "name",
+        "resourceType"
+      ]
+    },
+    "systems": [
+      "http://snomed.info/sct",
+      "http://terminology.hl7.org/CodeSystem/observation-category",
+      "urn:iso:std:iso:11073:10101"
+    ],
+    "extensions": []
+  }
+}

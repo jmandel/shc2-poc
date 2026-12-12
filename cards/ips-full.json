@@ -1,0 +1,212 @@
+{
+  "id": "ips-full",
+  "version": "0.1.0",
+  "canonical": "https://lab.smarthealth.cards",
+  "type": "document",
+  "requires": {
+    "One patient": "entry.resource.ofType(Patient).count() = 1",
+    "Patient name": "entry.resource.ofType(Patient).name.exists()",
+    "Unique full URLs": "entry.fullUrl.isDistinct()",
+    "IPS composition with sections and subject": "entry.first().resource.ofType(Composition).where(type.coding.where(system = 'http://loinc.org' and code = '60591-5').exists() and section.exists() and subject.exists()).exists()",
+    "Organization": "entry.resource.ofType(Organization).exists()"
+  },
+  "closure": {
+    "fields": {
+      "AllergyIntolerance": [
+        "category",
+        "clinicalStatus",
+        "code",
+        "criticality",
+        "id",
+        "meta",
+        "onsetDateTime",
+        "patient",
+        "reaction",
+        "resourceType",
+        "type",
+        "verificationStatus"
+      ],
+      "Bundle": [
+        "entry",
+        "identifier",
+        "meta",
+        "resourceType",
+        "timestamp",
+        "type"
+      ],
+      "Composition": [
+        "author",
+        "custodian",
+        "date",
+        "id",
+        "meta",
+        "resourceType",
+        "section",
+        "status",
+        "subject",
+        "title",
+        "type"
+      ],
+      "Condition": [
+        "abatementDateTime",
+        "category",
+        "clinicalStatus",
+        "code",
+        "id",
+        "meta",
+        "onsetDateTime",
+        "recordedDate",
+        "resourceType",
+        "severity",
+        "subject",
+        "verificationStatus"
+      ],
+      "Consent": [
+        "category",
+        "dateTime",
+        "id",
+        "meta",
+        "patient",
+        "policyRule",
+        "provision",
+        "resourceType",
+        "scope",
+        "status"
+      ],
+      "Device": [
+        "id",
+        "meta",
+        "patient",
+        "resourceType",
+        "type"
+      ],
+      "DeviceUseStatement": [
+        "device",
+        "id",
+        "meta",
+        "resourceType",
+        "status",
+        "subject",
+        "timingPeriod"
+      ],
+      "Flag": [
+        "code",
+        "id",
+        "meta",
+        "period",
+        "resourceType",
+        "status",
+        "subject"
+      ],
+      "Immunization": [
+        "id",
+        "lotNumber",
+        "meta",
+        "occurrenceDateTime",
+        "patient",
+        "resourceType",
+        "status",
+        "vaccineCode"
+      ],
+      "Medication": [
+        "code",
+        "form",
+        "id",
+        "meta",
+        "resourceType"
+      ],
+      "MedicationRequest": [
+        "authoredOn",
+        "dosageInstruction",
+        "id",
+        "intent",
+        "medicationReference",
+        "meta",
+        "resourceType",
+        "status",
+        "subject"
+      ],
+      "MedicationStatement": [
+        "_effectiveDateTime",
+        "dosage",
+        "effectiveDateTime",
+        "effectivePeriod",
+        "id",
+        "medicationCodeableConcept",
+        "medicationReference",
+        "meta",
+        "note",
+        "resourceType",
+        "status",
+        "subject"
+      ],
+      "Observation": [
+        "category",
+        "code",
+        "component",
+        "effectiveDateTime",
+        "id",
+        "interpretation",
+        "meta",
+        "performer",
+        "referenceRange",
+        "resourceType",
+        "status",
+        "subject",
+        "valueCodeableConcept",
+        "valueQuantity",
+        "valueString"
+      ],
+      "Organization": [
+        "address",
+        "id",
+        "meta",
+        "name",
+        "resourceType"
+      ],
+      "Patient": [
+        "birthDate",
+        "gender",
+        "id",
+        "identifier",
+        "meta",
+        "name",
+        "resourceType"
+      ],
+      "Procedure": [
+        "code",
+        "id",
+        "meta",
+        "performedDateTime",
+        "resourceType",
+        "status",
+        "subject"
+      ]
+    },
+    "systems": [
+      "http://hl7.org/fhir/sid/cvx",
+      "http://hl7.org/fhir/sid/icd-10-cm",
+      "http://loinc.org",
+      "http://snomed.info/sct",
+      "http://standardterms.edqm.eu",
+      "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical",
+      "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification",
+      "http://terminology.hl7.org/CodeSystem/condition-category",
+      "http://terminology.hl7.org/CodeSystem/condition-clinical",
+      "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+      "http://terminology.hl7.org/CodeSystem/consentaction",
+      "http://terminology.hl7.org/CodeSystem/consentcategorycodes",
+      "http://terminology.hl7.org/CodeSystem/consentscope",
+      "http://terminology.hl7.org/CodeSystem/list-empty-reason",
+      "http://terminology.hl7.org/CodeSystem/observation-category",
+      "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+      "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+      "http://www.cms.gov/Medicare/Coding/HCPCSReleaseCodeSets",
+      "http://www.nlm.nih.gov/research/umls/rxnorm",
+      "http://www.whocc.no/atc"
+    ],
+    "extensions": [
+      "http://hl7.org/fhir/StructureDefinition/data-absent-reason"
+    ]
+  }
+}

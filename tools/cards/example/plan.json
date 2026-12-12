@@ -1,0 +1,22 @@
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "https://society.example/fhir/Patient/p1",
+      "resource": {"resourceType": "Patient", "id": "p1", "name": [{"family": "Example"}]}
+    },
+    {
+      "fullUrl": "https://society.example/fhir/CarePlan/a1",
+      "resource": {
+        "resourceType": "CarePlan",
+        "id": "a1",
+        "status": "draft",
+        "intent": "plan",
+        "category": [{"coding": [{"system": "https://society.example/kinds", "code": "asthma"}]}],
+        "subject": {"reference": "https://society.example/fhir/Patient/p1"},
+        "activity": [{"detail": {"status": "not-started", "description": "Synthetic test activity"}}]
+      }
+    }
+  ]
+}

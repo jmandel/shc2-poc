@@ -1,0 +1,58 @@
+{
+  "id": "dental-chart",
+  "version": "0.1.0",
+  "canonical": "https://lab.smarthealth.cards",
+  "type": "collection",
+  "requires": {
+    "One patient": "entry.resource.ofType(Patient).count() = 1",
+    "Patient name": "entry.resource.ofType(Patient).name.exists()",
+    "Unique full URLs": "entry.fullUrl.isDistinct()",
+    "Dental observation": "entry.resource.ofType(Observation).where(code.coding.where(system = 'https://lab.smarthealth.cards/CodeSystem/dental-chart').exists() and subject.exists()).exists()"
+  },
+  "closure": {
+    "fields": {
+      "Bundle": [
+        "entry",
+        "meta",
+        "resourceType",
+        "type"
+      ],
+      "Observation": [
+        "bodySite",
+        "category",
+        "code",
+        "component",
+        "effectiveDateTime",
+        "id",
+        "meta",
+        "note",
+        "performer",
+        "resourceType",
+        "status",
+        "subject",
+        "valueCodeableConcept"
+      ],
+      "Patient": [
+        "birthDate",
+        "id",
+        "meta",
+        "name",
+        "resourceType"
+      ],
+      "Practitioner": [
+        "id",
+        "meta",
+        "name",
+        "resourceType"
+      ]
+    },
+    "systems": [
+      "http://snomed.info/sct",
+      "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+      "http://terminology.hl7.org/CodeSystem/ex-tooth",
+      "http://terminology.hl7.org/CodeSystem/observation-category",
+      "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+    ],
+    "extensions": []
+  }
+}
