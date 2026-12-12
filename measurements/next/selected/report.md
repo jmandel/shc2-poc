@@ -227,10 +227,10 @@ Sizes are bytes, enc and dec are warm thread CPU p90 milliseconds on originals. 
 
 | Measure | Baseline | Measured | Ratio |
 | --- | --- | --- | --- |
-| decoderBr | 274515 | 278125 | 1.01× |
+| decoderBr | 274515 | 278569 | 1.01× |
 | storeBytes | 8337851 | 8338448 | 1.00× |
-| enc | 276.333 | 190.1 | 0.69× |
-| dec | 38.745 | 58.071 | 1.50× |
+| enc | 276.333 | 180.65 | 0.65× |
+| dec | 38.745 | 55.499 | 1.43× |
 | peakDecoderBytes | 150863872 | 155189248 | 1.03× |
 
 ## Required tradeoff review

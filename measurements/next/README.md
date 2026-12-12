@@ -64,7 +64,7 @@ The guide packages declare CC0-1.0. No private issuer exports were used. The exp
 multiple languages, public templates and recordings. It cannot establish behavior on unseen production
 EHR vendors or other sensor families. Freeze another source before tuning on these evaluation results.
 
-## What to recommend
+## Baseline recommendations
 
 The [complete research ranking](base/rank.json) checks every reachable shared Pack. Excluding regional
 IPS, the designated Pack wins or ties on 63/63 ordinary original cases and 6/6 withheld Austrian
@@ -128,9 +128,16 @@ the CSV for actual byte counts. The path estimates partition the stream and can 
 experiments. They cannot predict an intervention's savings without accounting for other
 model decisions.
 
-The measured revision is `68a3c93` with module digests in [assets.json](selected/assets.json).
-For exact historical artifacts substitute this revision in the archive commands. The timings
-apply to those modules. A subsequent decoder hardening change needs its own performance run.
+The final [modules](selected/assets.json) are pinned at `1d232eb`, encoder `4ea1d52d`
+and decoder `8a2152e1`. The integrated comparison at `68a3c93` preceded the early failure
+checks for truncated inputs. Repeating all 4,176 inputs on the final modules reproduced
+every input hash, stream length and card size. The exhaustive Pack rankings and sample cost
+traces also matched byte for byte. The separate 4,282-case historical audit used the earlier build.
+
+On the originals, [warm p90 thread CPU time](selected/performance.json) went from 276.3 to
+180.7 ms for encoding and from 38.7 to 55.5 ms for decoding versus the frozen baseline.
+Full-catalog peak decoder linear memory rose from 150.9 to 155.2 MB. Check both decode time
+and memory on target devices before release.
 
 ### Decisions against the frozen build
 
