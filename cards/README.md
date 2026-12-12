@@ -1,6 +1,6 @@
 # Author a card from one FHIR shape
 
-This is an experimental issuer workflow. The [nine lab shapes](.) are new, small R4 Bundle contracts over the existing synthetic examples. Each JSON file is the single editable source for a card type. Two derived FHIR StructureDefinitions describe the open and strict modes. Both use the ordinary FHIR codec. The [QR report](../docs/card-qr-results.md) shows the effect of the existing Packs and optional content selection.
+This is an experimental issuer workflow. The [nine lab shapes](.) are small R4 Bundle contracts over the existing synthetic examples. Each JSON file is the single editable source for a card type. Two derived FHIR StructureDefinitions describe the open and strict modes. Both use the ordinary FHIR codec. The [QR report](../docs/card-qr-results.md) shows the effect of the existing Packs and optional content selection.
 
 An optional issuer ordering convention can accompany a shape. [Cycle log order v1](order/README.md) includes the rule, addresses, tie handling, refusal conditions and test vector. Publishing that individual shape copies the convention beside its profiles. The decoder never uses these files.
 
@@ -12,20 +12,20 @@ Use Bun with the dependencies installed. Encoding needs the generated WASM and P
 
 ```sh
 work=$(mktemp -d)
-sample=tools/cards/example/plan.json
+sample=tools/cards/example/doses.json
 bun run card draft tools/cards/example/core.json "$sample" > "$work/shape.json"
 bun run card check "$work/shape.json" strict "$sample"
 bun run card publish "$work/shape.json" "$work/profiles"
-bun run card encode "$work/shape.json" strict "$sample" "$work/plan.bin"
+bun run card encode "$work/shape.json" strict "$sample" "$work/doses.bin"
 ```
 
-The fictional society in this example supplied a [minimal definition](../tools/cards/example/core.json) and an [illustrative Bundle](../tools/cards/example/plan.json). It uses a placeholder activity and local terminology. The result is useful as a software test only. No registration or specialty Pack is needed. The publish command writes files locally. The encode command writes an unsigned binary card, verifies the round trip, and reports viewer QR size at level L. A null size means it exceeds V40.
+The fictional society in this example supplied a [minimal definition](../tools/cards/example/core.json) and an [illustrative Bundle](../tools/cards/example/doses.json). It uses repeated vaccine doses with both CVX and local codes. The result is useful as a software test only. No registration or specialty Pack is needed. The publish command writes files locally. The encode command writes an unsigned binary card, verifies the round trip, and reports viewer QR size at level L. A null size means it exceeds V40.
 
 ## Author and review
 
 1. Give the card an id, canonical URL base, version, and Bundle type. In `requires`, name each essential fact and supply a Boolean FHIRPath expression. An empty result fails. Select required codings by system and code anywhere in the array.
 2. Pass one or more synthetic strict examples to `draft`. It proposes a closure from their union. Review the list before adopting it. Remove incidental features and add legitimate optional fields absent from the samples. Treat the resulting shape as the maintained source. New issuer inputs cannot expand it.
-3. Review the generated open profile and the strict profile that inherits it. Automatic closure covers the Bundle and entry resource types, their direct fields and choice types, ordinary extension URLs and CodeableConcept coding systems. Add `closure.rules` for stricter FHIRPath checks such as a specific nested cardinality. For instance, `entry.resource.ofType(CarePlan).category.coding.count() = 1` allows exactly one category coding across the plans. Additional codings using an already allowed system otherwise remain possible.
+3. Review the generated open profile and the strict profile that inherits it. Automatic closure covers the Bundle and entry resource types, their direct fields and choice types, ordinary extension URLs and CodeableConcept coding systems. Add `closure.rules` for stricter FHIRPath checks such as a specific nested cardinality. For instance, `entry.resource.ofType(Immunization).all(vaccineCode.coding.count() <= 2)` allows up to two codings per dose. Additional codings using an already allowed system otherwise remain possible.
 4. Test strict examples, open examples with additions, and examples missing each required fact. Include a dense case and records from independent producers when possible. Review raw and framed sizes. Publish both profiles and examples together with any useful measurements, reusable thinning recipes and optional Pack references.
 
 Authors can generate the same JSON from other modeling tools. This prototype includes an example-driven draft path and direct shape editing. It does not convert arbitrary implementation guides or infer clinical requirements. Use trusted author input. The local checker assumes base-valid R4 and executes the generated Bundle invariants. Run a FHIR validator and any required terminology or IG checks separately. The new profiles have distinct canonicals from the lab's older FSH profiles. Matching a shape does not establish conformance to those other profiles. No profile claim is added to the payload automatically.

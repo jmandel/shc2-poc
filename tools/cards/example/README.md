@@ -1,46 +1,47 @@
-# Publish a card type independently
+# Publish a vaccination history
 
-This fictional specialty society publishes a software example. It carries a placeholder activity and makes no treatment recommendation. The exercise leaves the shared registry and catalog untouched.
+A fictional society wants to carry repeated doses, dates and mixed terminology. It starts with a [core definition](core.json) and [four doses](doses.json) adapted from the lab’s generic example. Two records share a CVX code and one has an additional local code. The society can publish the definition without changing the nine shared defaults.
 
-From the repository root, install the dependencies and build the WASMs as in the [quick start](../../../README.md#quick-start). Then run
+## Draft the clinical contract
+
+From the repository root after the [local build](../../../README.md#quick-start), run the following. These commands write only into a fresh work directory.
 
 ```sh
+mkdir -p .scratch/tmp
+export TMPDIR="$PWD/.scratch/tmp"
 work=$(mktemp -d)
-bun run card:example "$work/demo"
-pin=$(bun -e 'console.log(require(process.argv[1]).release)' "$work/demo/report.json")
-bun run card:offline decode "$work/demo/publication" "$work/demo/open.bin" "$pin"
+ex=tools/cards/example
+bun run card draft "$ex/core.json" "$ex/doses.json" > "$work/shape.json"
+bun run card check "$work/shape.json" strict "$ex/doses.json"
+bun run card publish "$work/shape.json" "$work/profiles"
+bun run card encode "$work/shape.json" strict "$ex/doses.json" "$work/doses.bin" base
 ```
 
-The [script](run.ts) drafts the closure from [plan.json](plan.json) and [core.json](core.json). It uses a public [CarePlan differential](CarePlan.json) and [expanded ValueSet](kinds.json) to propose the Pack. Review adds a patient reference and a category prediction. The example obtains the pin from the local build report. Distribute that pin through a trusted channel independently of the card and downloaded files.
+Read the two generated StructureDefinitions. The open definition requires one named patient and at least one completed dose. Each dose must reference that patient and have a date and a vaccine identified by a system and code. A local coding can come first. No particular CVX concept is required. Strict mode adds the reviewed field, extension and coding-system constraints. It still allows several codings from the permitted systems. The draft permits Bundle metadata so declaring a profile remains optional. Review the generated restrictions before publishing, especially when an example contains unusual fields.
 
-Inspect `publication/` for the reviewed shape, open and strict StructureDefinitions, Pack source, release, selected dependencies, decoder and immutable objects. The release hash pins the decoding catalog. Manage the clinical artifact version and trust separately. The sibling files are test materials, including the original suggestions, input JSON, three unsigned cards and a size report.
+## Test a proposed Pack independently
 
-To try a different authoring tool or review the suggestions by hand, run these stages independently.
+Use the [Immunization differential](Immunization.json) and the [small example expansion](kinds.json) to suggest predictions. The [publisher](run.ts) reviews those suggestions and adds the patient relationship. It builds a test catalog, then compares the proposed Pack with Base. The second input is the separate [42-dose history](../../../codecs/fhir-generic/examples/childhood-immunizations-2020.json). Neither its fields nor its strings were used to draft the definition. Both inputs are lab examples. This exercise tests independence from the central build, with no claim of independent clinical evaluation.
 
 ```sh
-ex=tools/cards/example
-bun run card draft "$ex/core.json" "$ex/plan.json" > "$work/shape.json"
-bun run card:suggest "$work/shape.json" "$ex/CarePlan.json" "$ex/kinds.json" > "$work/draft.json"
-# Edit the draft, or use the reviewed example from the earlier run.
-bun run card:publish "$work/shape.json" "$work/demo/publication/pack.json" "$work/reviewed"
+bun run card:suggest "$work/shape.json" "$ex/Immunization.json" "$ex/kinds.json" > "$work/draft.json"
+bun run card:example "$work/demo"
+bun run card:publish "$work/shape.json" "$work/demo/publication/pack.json" "$work/replica"
+pin=$(bun -e 'console.log(require(process.argv[1]).release)' "$work/demo/report.json")
+bun run card:offline decode "$work/replica" "$work/demo/open.bin" "$pin"
 ```
 
-The publisher uses the native compiler with the supplied source as its entire input catalog. It verifies the compiled Base against the pinned Base and exports only reachable objects. No registration, Rust changes or reader-specific aliases are involved.
+Inspect `publication/` for the reviewed shape, both profiles, Pack source, release, decoder and reachable objects. The pin identifies the exact decoding release. Distribute it independently of the files and the card. The script checks exact decoding, a wrong pin, both issuance modes and separate generic issuance. The compiler receives only this society's Pack source. No central registry, shared Pack or reader code changes are needed.
 
-## What this example proves
-
-| Input | Independent Pack | Base | Result |
+| Test input | Test Pack | Base | Outcome |
 |---|---:|---:|---|
-| Original | 91 B | 77 B | Strict issuance succeeds |
-| Local coding first and an extension | 120 B | 102 B | Strict fails, open succeeds and preserves `1.2500` |
-| Missing activity | Refused | 89 B | Open fails, generic issuance is an explicit separate operation |
+| Four doses | 244 B | 185 B | Strict and open |
+| Separate childhood history | 875 B | 711 B | Open, additional patient fields |
+| Local code first and decimal extension | 273 B | 209 B | Open, preserves `1.2500` |
+| One date replaced by “Date unknown” | Refused | 217 B | Neither mode, generic operation only |
 
-These are unsigned card sizes. The script checks exact decoding, rejects a mismatched release pin and also reports QR versions with 40 bytes reserved. It compares Base only for publication research.
+**Publish the shape and use Base.** The proposed Pack loses on all three eligible inputs. The full digest adds 31 bytes relative to Base, and this small Pack also lacks some shared knowledge. Asking readers to install it would increase both card and installation size. Collect more independent evidence before proposing a shared Pack.
 
-**Use Base for this example.** The new Pack saves payload bytes, but the full manifest digest costs more than those savings. A society can publish its clinical definition today and gain evidence from independent records before asking anyone to install another Pack.
+## Check the profiles separately
 
-## Cross-check the clinical claim
-
-Use the unwrapped `bundle` from each output JSON file. Load both generated StructureDefinitions, `CarePlan.json` and `kinds.json` as the implementation guide. With HL7 validator 7.0.6, FHIR 4.0.1 and `-tx n/a -extension any`, the open profile accepts the original and enriched Bundles and rejects the missing activity. The strict profile rejects both changed Bundles. The validator also reports narrative and terminology warnings. This checks profile behavior without external terminology validation.
-
-The validator's default extension policy can independently reject the fictional local extension. For interoperability testing, supply the extension definition or explicitly allow it. A reader still has to understand any modifier that affects clinical interpretation.
+Set `FHIR_VALIDATOR_JAR` to an installed HL7 validator and run `python3 tools/cards/example/validate.py "$work/demo"`. Version 7.0.6 agreed with all eight expected profile outcomes on R4 4.0.1 with terminology service disabled and extension policy set to allow the example URL. The validator adds profile declarations to temporary copies only. Its default extension policy can reject an unregistered local URL independently. Resolve the extension definition before exchanging real records.

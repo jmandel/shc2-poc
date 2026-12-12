@@ -54,6 +54,9 @@ export function proposeClosure(examples: Bundle[]): Shape["closure"] {
     for (const v of Object.values(obj)) visit(v);
   }
   examples.forEach(visit);
+  // A publisher or external validator may explicitly declare a profile later.
+  // Permit Bundle.meta even if the example has none. Authors can narrow it at review.
+  fields.get("Bundle")?.add("meta");
   return {
     fields: Object.fromEntries([...fields.keys()].sort().map((k) => [k, [...fields.get(k)!].sort()])),
     systems: [...systems].sort(),

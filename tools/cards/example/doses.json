@@ -1,0 +1,144 @@
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "timestamp": "2026-03-10T14:30:00Z",
+  "entry": [
+    {
+      "fullUrl": "https://society.example/fhir/Patient/0",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "0",
+        "name": [
+          {
+            "family": "Anyperson",
+            "given": [
+              "John",
+              "B."
+            ]
+          }
+        ],
+        "birthDate": "1951-01-20"
+      }
+    },
+    {
+      "fullUrl": "https://society.example/fhir/Immunization/1",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "1",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "207",
+              "display": "COVID-19, mRNA, LNP-S, PF, 100 mcg/0.5mL dose"
+            }
+          ]
+        },
+        "patient": {
+          "reference": "https://society.example/fhir/Patient/0"
+        },
+        "occurrenceDateTime": "2021-01-01",
+        "lotNumber": "0000001",
+        "performer": [
+          {
+            "actor": {
+              "display": "ABC General Hospital"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://society.example/fhir/Immunization/2",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "2",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "207",
+              "display": "COVID-19, mRNA, LNP-S, PF, 100 mcg/0.5mL dose"
+            },
+            {
+              "system": "https://society.example/vaccines",
+              "code": "X2"
+            }
+          ]
+        },
+        "patient": {
+          "reference": "https://society.example/fhir/Patient/0"
+        },
+        "occurrenceDateTime": "2021-01-29",
+        "lotNumber": "0000007",
+        "performer": [
+          {
+            "actor": {
+              "display": "ABC General Hospital"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://society.example/fhir/Immunization/3",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "3",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "197",
+              "display": "influenza, high-dose, quadrivalent"
+            }
+          ]
+        },
+        "patient": {
+          "reference": "https://society.example/fhir/Patient/0"
+        },
+        "occurrenceDateTime": "2025-10-14",
+        "lotNumber": "FL25-4419",
+        "performer": [
+          {
+            "actor": {
+              "display": "Community Pharmacy #42"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://society.example/fhir/Immunization/4",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "4",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "303",
+              "display": "RSV, recombinant, protein subunit RSVpreF, adjuvant reconstituted, 0.5 mL, PF"
+            }
+          ]
+        },
+        "patient": {
+          "reference": "https://society.example/fhir/Patient/0"
+        },
+        "occurrenceDateTime": "2025-10-14",
+        "lotNumber": "RSV25-882",
+        "performer": [
+          {
+            "actor": {
+              "display": "Community Pharmacy #42"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

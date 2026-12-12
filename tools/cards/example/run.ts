@@ -20,10 +20,10 @@ const out = process.argv[2];
 if (!out) throw Error("Usage: bun run card:example NEW_DIRECTORY");
 mkdirSync(out);
 const read = (name: string) => JSON.parse(readFileSync(join(import.meta.dir, name + ".json"), "utf8"));
-const example: Bundle = read("plan");
+const example: Bundle = read("doses");
 const shape = { ...core, closure: proposeClosure([example]) };
 const assess = compileShape(shape);
-const { source, warnings } = suggest(shape, [read("CarePlan"), read("kinds")]);
+const { source, warnings } = suggest(shape, [read("Immunization"), read("kinds")]);
 assert.deepEqual(warnings, []);
 writeFileSync(join(out, "suggested.json"), JSON.stringify(source, null, 2) + "\n");
 // Review step. The society adds relationships and common public constants.
@@ -33,8 +33,7 @@ const reviewed = {
   roles: { patient: "Patient" },
   predict: {
     ...source.predict,
-    "CarePlan.subject": [{ $ref: "patient" }],
-    "CarePlan.category": [[{ coding: [{ system: "https://society.example/kinds", code: "asthma" }] }]],
+    "Immunization.patient": [{ $ref: "patient" }],
   },
 };
 const dir = join(out, "publication");
@@ -55,19 +54,23 @@ async function encode(text: string, hash: string | null) {
   return card;
 }
 const extra: Bundle = structuredClone(example);
-extra.entry[1]!.resource.category[0].coding.unshift({system: "https://other.example/local", code: "A1"});
+extra.entry[1]!.resource.vaccineCode.coding.unshift({system: "https://other.example/local", code: "A1"});
 extra.entry[1]!.resource.extension = [{url: "https://other.example/score", valueDecimal: 1.25}];
 const missing: Bundle = structuredClone(extra);
-delete missing.entry[1]!.resource.activity;
+delete missing.entry[1]!.resource.occurrenceDateTime;
+missing.entry[1]!.resource.occurrenceString = "Date unknown";
+const second: Bundle = JSON.parse(readFileSync(join(REPO_ROOT,
+  "codecs/fhir-generic/examples/childhood-immunizations-2020.json"), "utf8")).bundle;
+assert.notEqual(assess(second).match, "neither");
 const reject = async () => { throw Error("Unexpected encode"); };
 await assert.rejects(issue(extra, assess, "strict", [], reject), /Cannot issue/);
 await assert.rejects(issue(missing, assess, "open", [], reject), /Cannot issue/);
 const rows = [];
-for (const [mode, bundle] of [["strict", example], ["open", extra], ["generic", missing]] as const) {
+for (const [mode, bundle] of [["strict", example], ["second", second], ["open", extra], ["generic", missing]] as const) {
   const text = JSON.stringify({bundle}).replace('"valueDecimal":1.25', '"valueDecimal":1.2500');
   const base = await encode(text, null); // publication measurement only
   const card = mode === "generic" ? base :
-    (await issue(bundle, assess, mode, [], () => encode(text, receipt.hash))).result;
+    (await issue(bundle, assess, mode === "second" ? "open" : mode, [], () => encode(text, receipt.hash))).result;
   writeFileSync(join(out, mode + ".bin"), card);
   writeFileSync(join(out, mode + ".json"), text + "\n");
   rows.push({ mode, unsigned: card.length, base: base.length, viewerLWith40Bytes: qrVersionForBytes(card.length + 40) });

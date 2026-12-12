@@ -1,10 +1,11 @@
 {
-  "id": "asthma-plan",
+  "id": "vaccination-history",
   "canonical": "https://society.example/fhir",
   "version": "0.1.0",
   "type": "collection",
   "requires": {
-    "One patient": "entry.resource.ofType(Patient).count() = 1",
-    "Plan for this patient with activity details": "entry.resource.ofType(CarePlan).where(category.coding.where(system = 'https://society.example/kinds' and code = 'asthma').exists() and subject.reference = %rootResource.entry.where(resource is Patient).fullUrl and activity.detail.description.exists()).count() = 1"
+    "One named patient": "entry.resource.ofType(Patient).count() = 1 and entry.resource.ofType(Patient).name.exists()",
+    "At least one recorded dose": "entry.resource.ofType(Immunization).exists()",
+    "Every dose has a date, coded vaccine and the same patient": "entry.resource.ofType(Immunization).all(status = 'completed' and occurrence.ofType(dateTime).exists() and vaccineCode.coding.where(system.exists() and code.exists()).exists() and patient.reference = %rootResource.entry.where(resource is Patient).fullUrl)"
   }
 }

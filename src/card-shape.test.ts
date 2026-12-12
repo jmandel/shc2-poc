@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { compileShape, proposeClosure, profiles, type Bundle } from "./card-shape.ts";
 import { issue, preview, referenceIssues } from "./card-issuer.ts";
-import plan from "../tools/cards/example/plan.json";
+import plan from "../tools/cards/example/doses.json";
 import core from "../tools/cards/example/core.json";
 import { cycleWindow } from "../tools/cards/recipes.ts";
 import { measure } from "../tools/cards/measure.ts";
@@ -37,10 +37,10 @@ describe("Independent card author", () => {
       const extension = [{ url: "https://other.example/extra", valueString: "retain" }];
       if (variant === "extension" || variant === "combined") cp.extension = extension;
       if (variant === "extra coding first" || variant === "combined")
-        cp.category[0].coding.unshift({ system: "urn:local", code: "A" });
+        cp.vaccineCode.coding.unshift({ system: "urn:local", code: "A" });
       if (variant === "extra resource")
         b.entry.push({ resource: { resourceType: "Organization", name: "Example" } });
-      if (variant === "extra field") cp.title = "My plan";
+      if (variant === "extra field") cp.expirationDate = "2026-01-01";
       if (variant === "primitive extension") cp._status = { extension };
       expect(assess(b).match).toBe("open");
       await expect(issue(b, assess, "strict", [], encode)).rejects.toThrow("Cannot issue");
@@ -50,14 +50,15 @@ describe("Independent card author", () => {
   }
   test("missing required facts stop both modes before encoding", async () => {
     const b = clone();
-    delete b.entry[1]!.resource.activity;
+    delete b.entry[1]!.resource.occurrenceDateTime;
+    b.entry[1]!.resource.occurrenceString = "Date unknown";
     let invoked = false;
     for (const mode of ["strict", "open"] as const)
       await expect(
         issue(b, assess, mode, [], async () => {
           invoked = true;
         }),
-      ).rejects.toThrow("activity details");
+      ).rejects.toThrow("Every dose");
     expect(invoked).toBe(false);
   });
   test("a destructive recipe is isolated and reassessed", async () => {
@@ -71,8 +72,8 @@ describe("Independent card author", () => {
           {
             id: "bad",
             apply(x) {
-              x.entry.pop();
-              return { bundle: x, receipt: "removed plan" };
+              x.entry.splice(1);
+              return { bundle: x, receipt: "removed all doses" };
             },
           },
         ],
@@ -81,10 +82,10 @@ describe("Independent card author", () => {
     ).rejects.toThrow("Cannot issue");
     expect(b).toEqual(original);
   });
-  test("a long instruction still validates", async () => {
+  test("a long lot number still validates", async () => {
     const b = clone();
     let n = 123456;
-    b.entry[1]!.resource.activity[0].detail.description = Array.from({ length: 9000 }, () =>
+    b.entry[1]!.resource.lotNumber = Array.from({ length: 9000 }, () =>
       String.fromCharCode(65 + (((n = (Math.imul(n, 1664525) + 1013904223) >>> 0) >>> 24) % 26)),
     ).join("");
     const { result } = await issue(b, assess, "strict", [], encode);
@@ -118,11 +119,11 @@ test("window keeps the cutoff date, partial dates and non-series resources", () 
     b.entry.push({ resource: { resourceType: "Observation", effectiveDateTime } });
   const p = preview(b, assess, [cycleWindow(2)]);
   expect(p.changes).toHaveLength(1);
-  expect(p.bundle.entry.slice(2).map((e) => e.resource.effectiveDateTime)).toEqual([
+  expect(p.bundle.entry.slice(original.entry.length).map((e) => e.resource.effectiveDateTime)).toEqual([
     "2025-11",
     "2025-12-31",
     "2026-01-01",
   ]);
   expect(p.bundle.meta.tag[0].code).toBe("SUBSETTED");
-  expect(b.entry).toHaveLength(6);
+  expect(b.entry).toHaveLength(original.entry.length + 4);
 });

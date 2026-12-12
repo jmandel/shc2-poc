@@ -1,14 +1,22 @@
 {
   "resourceType": "ValueSet",
-  "url": "https://society.example/fhir/ValueSet/plan-kinds",
+  "url": "https://society.example/fhir/ValueSet/local-vaccines",
   "version": "1",
   "status": "draft",
   "expansion": {
     "timestamp": "2026-01-01T00:00:00Z",
     "total": 2,
     "contains": [
-      {"system": "https://society.example/kinds", "code": "asthma", "display": "Asthma plan"},
-      {"system": "https://society.example/kinds", "code": "other", "display": "Other plan"}
+      {
+        "system": "https://society.example/vaccines",
+        "code": "X1",
+        "display": "Example 1"
+      },
+      {
+        "system": "https://society.example/vaccines",
+        "code": "X2",
+        "display": "Example 2"
+      }
     ]
   }
 }

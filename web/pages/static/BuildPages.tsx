@@ -1239,10 +1239,10 @@ document.body.dataset.ready = "1";
           <ol className="dense prose">
             <li>
               Define core requirements over an R4 Bundle. Use examples to draft closure rules and review
-              both generated profiles. Follow the <a href="card-shapes/">independent asthma plan example</a>
+              both generated profiles. Follow the <a href="card-shapes/">independent vaccination history example</a>
               {" "}from drafting through publication and encoding.
               <pre><code>{`work=$(mktemp -d)
-sample=tools/cards/example/plan.json
+sample=tools/cards/example/doses.json
 bun run card draft tools/cards/example/core.json "$sample" > "$work/shape.json"
 bun run card check "$work/shape.json" strict "$sample"
 bun run card publish "$work/shape.json" "$work/profiles"`}</code></pre>
