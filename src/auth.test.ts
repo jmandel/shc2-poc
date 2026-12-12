@@ -423,7 +423,7 @@ describe("Signed cards — Inline ML-DSA-65 signature (verified BEFORE decode)",
   });
 });
 
-describe("Hash-listed cards — k-Anonymous ML-DSA-65-signed static hash buckets", () => {
+describe("Hash-listed cards — ML-DSA-65-signed static hash buckets", () => {
   test("defaults to 4-hex prefix and handles valid, tampered, revoked, expired, unlisted, unreachable, and 2-hex override", async () => {
     const issuer = await generateIssuer("hospital.example.org");
     const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -486,6 +486,26 @@ describe("Hash-listed cards — k-Anonymous ML-DSA-65-signed static hash buckets
     expect(okPrefix2.valid).toBe(true);
     expect(okPrefix2.status).toBe("ok");
     expect(okPrefix2.prefix).toBe(prefix2);
+
+    const whole = await signHashBucket({ ...bucketPayload, prefix: "" }, issuer.kp.privateKey, issuer.kid);
+    const requests: string[] = [];
+    const localList = async (url: RequestInfo | URL, init?: RequestInit) => {
+      requests.push(String(url));
+      expect(init).toMatchObject({ credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
+      return new Response(whole);
+    };
+    const offline = { fetchFn: localList, jwks: issuer.jwks, jwksIssuer: issuer.iss, prefixLen: 0 };
+    expect((await verifyCardOnlineHashBucket(packed, offline)).valid).toBe(true);
+    for (const prefixLen of [64, -1, 3, 1.5, NaN]) {
+      await expect(verifyCardOnlineHashBucket(packed, { ...offline, prefixLen })).rejects.toThrow(/prefixLen/);
+    }
+    expect((await verifyCardOnlineHashBucket(packed, { ...offline, allowedBucketAlgs: [] })).status).toBe("unsupported-alg");
+    expect(requests).toEqual([`https://${issuer.iss}/.well-known/shc2-hashes/all.json`]);
+    expect((await verifyHashBucket(whole, issuer.jwks, hashHex, { now: bucketPayload.iat - 1 })).valid).toBe(false);
+    expect((await verifyHashBucket(whole, issuer.jwks, hashHex, { now: bucketPayload.exp })).expired).toBe(true);
+    expect((await verifyHashBucket(whole, issuer.jwks, hashHex, { expectedPrefix: prefix2 })).valid).toBe(false);
+    const malformed = await signHashBucket({ ...bucketPayload, revoked: ["bad"] }, issuer.kp.privateKey, issuer.kid);
+    expect((await verifyHashBucket(malformed, issuer.jwks, hashHex)).valid).toBe(false);
 
     // Valid (forced WASM)
     const okWasm = await verifyCardOnlineHashBucket(packed, {

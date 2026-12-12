@@ -412,6 +412,10 @@ export async function generateSiteData(): Promise<SiteDataResult> {
     demoIssuerKid: demoIssuer.kid,
     demoIssuerEs384Kid: demoIssuer.es384Kid,
     demoJwks: JSON.parse(demoIssuer.jwksJson),
+    demoLists: Object.fromEntries(demoIssuer.files.flatMap(({ path, content }) => {
+      const match = /^\.well-known\/shc2-hashes\/(.+)\.json$/.exec(path);
+      return match ? [[match[1], content]] : [];
+    })),
     demoShlPaths,
     demoCards: demoIssuer.cards,
     merkle: {

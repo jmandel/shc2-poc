@@ -34,16 +34,21 @@ Three rules resolve that tension cleanly:
 - **Refuse damage and reserved framing outright:** Truncated cards, failed 2-byte checks, malformed wrappers, reserved structural tags, failed WASM audits, and exceeded host limits never reach display.
 - **Show authentication failures loudly:** Revoked cards, unlisted cards, invalid signatures, and unbound linked records are shown with a non-dismissible failure banner, untrusted styling, zero positive trust wording anywhere on the page, and no automatic fetch of embedded links (requiring an explicit, repeated-warning click).
 
-## 4. Hash-list anonymity sets (honest analysis)
+## 4. What a list lookup reveals
 
-Hash-listed cards (`0x80 0x00 0x01`) avoid transmitting a card's full 256-bit digest by requesting a static bucket file indexed by a hex prefix (`/.well-known/shc2-hashes/<prefix>.json`). Each card also carries a 16-byte random `salt`, preventing offline dictionary probing of published buckets or cross-card correlation of identical records.
+The issuer signs a snapshot of salted card hashes. A reader can compare a card against that snapshot locally. Anyone who has the card can do the same. Fresh random 16-byte salts make guessing from the clinical facts alone impractical. Protect the card, including its salt.
 
-However, **the anonymity set of a hash-bucket lookup depends directly on issuer population size and prefix length:**
+A download can disclose the reader’s IP, time, issuer and the requested digest prefix to the server or CDN. The issuer may already know which person got each card. Even a key request can be revealing, especially if the issuer URL contains a unique path. Only use issuer endpoints allowed by reader policy. Check local evidence first. Avoid cookies, redirects and referrers. Refresh shared lists on a schedule independent of scans where feasible.
 
-- With the default **4-hex prefix** (`65,536` buckets), an issuer with `1,000,000` active cards averages ~15 cards per bucket (meaningful k-anonymity).
-- An issuer with only `100` or `1,000` active cards using a 4-hex prefix will have **at most 1 card in nearly every populated bucket**. In that regime, the CDN or static host observing a request for `/a3f9.json` learns which specific card was checked, along with the verifier's IP address and timestamp.
-- **Mitigation:** Issuers with small active card populations should choose a shorter prefix — such as **2 hex characters (`256` buckets)** — or pad buckets with synthetic decoy hashes, balancing bucket download size against anonymity set size. Readers query 4-hex first and fall back to 2-hex on HTTP `404`.
-- **What buckets never reveal:** Because each digest is `SHA-256("shc2-hash-v1\0" || salt || card_body)` with a 128-bit random salt, published buckets reveal zero clinical content and cannot be inverted to guess patient data even by someone who knows the clinical values.
+For `N` real cards uniformly distributed over `B` lists, a particular card is alone with probability `(1 − 1/B)^(N − 1)`. Count the card itself when estimating download size. These estimates assume 10,000 active cards and no revoked entries.
+
+| Digest digits disclosed | Lists | Mean entries in the card’s list | Chance it is alone | Approximate signed download |
+| --- | ---: | ---: | ---: | ---: |
+| None | 1 | 10,000 | 0 | 898 kB |
+| 2 | 256 | 40.06 | under 0.001% | 8.3 kB |
+| 4 | 65,536 | 1.15 | 85.85% | 4.8 kB |
+
+Each quoted hex digest with separator costs about 67 JSON bytes before base64url expansion. The signature alone adds 4,412 base64url characters. These are uncompressed decimal estimates. Padding with fake entries cannot hide a known assignment from the issuer. A large list cannot prevent correlation with other logs. Removing the prefix from a second request cannot undo an earlier disclosure.
 
 ## 5. Linked-record and URL privacy
 
@@ -61,6 +66,5 @@ However, **the anonymity set of a hash-bucket lookup depends directly on issuer 
 ## 7. Post-quantum readiness and `ES384` transitional status
 
 - **Post-quantum default (`ML-DSA-65`, `alg_id = 1`):** Hash-list bucket JWSs (`0x80 0x00 0x01`), link-text signed cards (`shc2:/b/`), and signed `application/shc2` linked records use FIPS 204 `ML-DSA-65`. Hash-listed buckets are always server-hosted and remain strictly `ML-DSA-65` only.
-- **Classical transitional inline-QR option (`ES384`, `alg_id = 4`):** Because `ML-DSA-65` signatures (`3,309` B) exceed single-symbol QR Version 40-L capacity, `ES384` (ECDSA P-384 / SHA-384, 96-byte raw `r || s` signature, ~134 B total wrapper overhead) is provided as an explicitly labelled **classical transitional** algorithm for offline inline-QR signatures. It uses native WebCrypto on NIST P-384 (CNSA 2.0 / NIST Category 3 classical security) and exercises live `alg_id` agility today.
-- **Honest trade-off:** `ES384` is **not** post-quantum. Unlike confidentiality, signature forgery requires a cryptographically relevant quantum computer (CRQC) *at or before verification time*, so short-lived offline QR verification today is practical — but long-lived credentials verified years later (or under strict post-quantum mandates) should use `ML-DSA-65` (via hash-listed QR cards, `shc2:/b/` link text, or bound `application/shc2` linked records). Readers label `ES384` distinctly from post-quantum `ML-DSA-65` (`postQuantum: false`), and strict post-quantum-only readers can set `allowedAlgs: [AUTH_ALG.ML_DSA_65]` to treat `ES384` cards as `unsupported-alg` (caution state).
-- **Forward migration (`alg_id 5+`):** Once NIST finalizes compact post-quantum signature standards (such as FN-DSA-512 / FIPS 206 or Round-3 additional signature schemes under ~700 B), a new `alg_id` enables offline post-quantum signed cards inside a single QR symbol under the exact same wrapper format and reader policy model.
+- **Transitional ES384** adds a 96-byte signature and wrapper fields. [NIST IR 8547, Table 2](https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf#page=22) schedules ECDSA for deprecation after 2030 and disallowance after 2035. Migrate before 2031 where this guidance applies. Set a shorter deadline if cards will circulate for years. [FIPS 204, Table 2](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf#page=26) specifies 3,309 bytes for an ML-DSA-65 signature alone.
+- **Policy** can require post-quantum signatures with `allowedAlgs: [AUTH_ALG.ML_DSA_65]` for inline verification. Enforce the requirement for a successful check separately before using any content. A party can always repackage public data as unsigned. A verified signature establishes control of a key. An independent trust decision connects that key to a qualified issuer. The demo key is public test material.

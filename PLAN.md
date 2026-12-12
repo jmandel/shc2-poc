@@ -41,7 +41,7 @@ Begin with A1 and a reproducible baseline in C1 and G1. Use the same worked exam
 | --- | --- | --- | --- |
 | A1 | Done | Draw the end-to-end flow and inventory every concept, artifact and handoff. Explain what each party needs to know and what they can ignore. | [Signed journeys](docs/review/journey.md) |
 | A2 | Done | Test simpler boundaries among card types, profiles, Packs, catalogs, codecs, authentication and transport. Show which distinctions survive concrete counterexamples. | [Boundaries](docs/card-ecosystem.md) |
-| A3 | Planned | Review each wire mechanism against measured benefit, complexity and failure behavior. Prototype high-payoff alternatives. Record keep, replace or remove decisions with comparisons. | Look for assumptions that break across independent publishers or releases. |
+| A3 | Active | Review each wire mechanism against measured benefit, complexity and failure behavior. Prototype high-payoff alternatives. Record keep, replace or remove decisions with comparisons. | Look for assumptions that break across independent publishers or releases. |
 
 ### B. Ecosystem and publication
 
@@ -57,10 +57,10 @@ Begin with A1 and a reproducible baseline in C1 and G1. Use the same worked exam
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
 | C1 | Done | Pin upstream main and the prior proposal, inputs, toolchains, QR levels, prefixes and authentication budgets. Reproduce baseline results and document any differences. | [Reproduced baselines](docs/review/baseline.md) |
-| C2 | Planned | Define clinically meaningful loads and target capacities for BP, IPS, insurance, dental, cycle tracking, ECG, CGM, growth and eye care. Explain why each load matters before optimizing it. | [Earlier load study](measurements/next/loads.md) |
-| C3 | Planned | Attribute gaps to information content, representation and codec overhead. Vary order, identifiers, references, codings, extensions, narrative and combinations. Show compact IPS mapping alongside verbatim full documents. | Measure retained facts, readings, days and channels. |
-| C4 | Planned | Experiment on high-payoff gaps. Compare identical input, issuer-approved ordering and issuer-selected thinning separately. Measure Pack choice, interactions, regressions and reader costs on held-out sources. | Preserve failing examples and rejected results. Remove losing code. |
-| C5 | Planned | Publish reproducible comparisons against main and the prior branch, including exact recovery, fit crossings in both directions, remaining headroom and concise FHIR guidance. | Explain where the evidence is too narrow to generalize. |
+| C2 | Active | Define clinically meaningful loads and target capacities for BP, IPS, insurance, dental, cycle tracking, ECG, CGM, growth and eye care. Explain why each load matters before optimizing it. | [Earlier load study](measurements/next/loads.md) |
+| C3 | Active | Attribute gaps to information content, representation and codec overhead. Vary order, identifiers, references, codings, extensions, narrative and combinations. Show compact IPS mapping alongside verbatim full documents. | Measure retained facts, readings, days and channels. |
+| C4 | Active | Experiment on high-payoff gaps. Compare identical input, issuer-approved ordering and issuer-selected thinning separately. Measure Pack choice, interactions, regressions and reader costs on held-out sources. | Preserve failing examples and rejected results. Remove losing code. |
+| C5 | Active | Publish reproducible comparisons against main and the prior branch, including exact recovery, fit crossings in both directions, remaining headroom and concise FHIR guidance. | Explain where the evidence is too narrow to generalize. |
 
 ### D. Public documentation
 
@@ -76,19 +76,19 @@ Begin with A1 and a reproducible baseline in C1 and G1. Use the same worked exam
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
 | E1 | Done | Explore examples through clinical summaries, source FHIR, actual QR images and capacity. Make the first useful action obvious to a new visitor. | [Gallery and editor](tools/site-qa/explore.ts) |
-| E2 | Planned | Compose and issue. Edit FHIR, select a use case, inspect conformance, preview preparation changes, reassess fit and sign. | Verify no implicit edits on overflow. |
+| E2 | Active | Compose and issue. Edit FHIR, select a use case, inspect conformance, preview preparation changes, reassess fit and sign. | Verify no implicit edits on overflow. |
 | E3 | Done | Explain structure, shared knowledge, repetition, terminology, numeric series and residuals. Compare adding a coding and using Base. Distinguish estimated field costs from measured changes after re-encoding. | [Browser exercise](docs/review/explore.md) |
 | E4 | Done | Explore capacity with meaningful controls for clinical loads, QR budgets and signing choices. Reproduce a measured fit boundary and show what remains in the card. | [Browser exercise](docs/review/explore.md) |
-| E5 | Review | Scan and verify online and offline. Demonstrate missing Packs, unsupported content and authentication failures. Show what the reader can establish in each case. | Check against an independently generated card. |
+| E5 | Active | Scan and verify online and offline. Demonstrate missing Packs, unsupported content and authentication failures. Show what the reader can establish in each case. | Check against an independently generated card. |
 | E6 | Done | Guide a developer from constrained shape to measured card definition. Reproduce the independent author exercise through the lab. | [Workshop QA](tools/site-qa/author.ts) |
-| E7 | Planned | Review navigation, visual consistency, keyboard and screen-reader access, narrow screens, performance and errors across all six journeys. Save evidence of browser and device coverage. | Clearly identify simulated tests. |
+| E7 | Active | Review navigation, visual consistency, keyboard and screen-reader access, narrow screens, performance and errors across all six journeys. Save evidence of browser and device coverage. | Clearly identify simulated tests. |
 
 ### F. Specification and interoperability
 
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
 | F1 | Planned | Separate normative rules, recommended practices and experiments. Specify encoding, decoding, arithmetic, update order, limits and errors. Trace requirements to tests. | [Current specification](spec/overview.md) |
-| F2 | Planned | Publish annotated wire examples, machine-readable vectors, intermediate states and malformed cases. Check that examples match released bytes. | [Existing vectors](spec/vectors/) |
+| F2 | Active | Publish annotated wire examples, machine-readable vectors, intermediate states and malformed cases. Check that examples match released bytes. | [Existing vectors](spec/vectors/) |
 | F3 | Active | Build an independent implementation from the written specification. Exercise complete published cards and malformed inputs without the reference engine. Track coverage, resolve ambiguities and record any gaps explicitly. | Prior Python checks cover only a subset. |
 
 ### G. Repository and contributor experience
@@ -129,6 +129,7 @@ Record consequential decisions here as they arise. Link detailed rationale, alte
 | 2026-12-12 | A2, B2 | Check trusted shapes locally. Top-level profile declarations are optional hints. Never infer conformance from a Pack or try a Bundle check on a bare link. | User decision. [Reader tests](src/clinical.test.ts) |
 | 2026-12-12 | B4, E6 | Use repeated vaccinations and mixed terminology for the author exercise. | User decision. [Worked example](tools/cards/example/README.md) |
 | 2026-12-12 | B4 | Use a separate authoring exercise to test extensibility while keeping the nine-type launch catalog stable. | Revisit if the exercise exposes a missing catalog capability. |
+| 2026-12-12 | A3, E5, F1 | Preserve unsigned operation. Use transitional ES384 for compact offline signatures and ML-DSA-65 for shared lists and files. Trial local evidence first with a prompt before new disclosures. | [Privacy model](docs/security.md) and [browser test](tools/site-qa/evidence.ts). List layout policy remains provisional. |
 
 ## Work notes
 
@@ -143,6 +144,8 @@ Append dated entries with item IDs, findings, changed artifacts, checks and the 
 - **2026-12-12 · E1, E5** — Moved the editor to /explore/ following user feedback. Checked eleven carousel examples including link-only and hybrid cards. Tested nine local definitions with the browser offline and cache cleared.
 
 - **2026-12-12 · A2, B1, B3, D2, E6** — Added the workshop and compared its exported artifacts with CLI profiles. Verified failed update, rollback and optional declaration. The user approved fresh agent walkthroughs.
+
+- **2026-12-12 · E5, F2, F3** — Verified an externally generated ES384 card in Chromium. Exercised a hash-listed Health Link with preloaded, declined and approved evidence. The independent decoder exposed acceptance of surplus arithmetic bytes. Testing a strict finish check.
 
 ## Completion review
 

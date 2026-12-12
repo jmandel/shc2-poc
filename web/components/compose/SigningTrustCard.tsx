@@ -29,7 +29,7 @@ export function SigningTrustCard() {
       value: "unsigned",
       label: "Unsigned",
       cost: "+0 B",
-      chipText: "Patient-held · CRC-16",
+      chipText: "Unsigned · 2-byte check",
       chipClass: "crypto-chip is-neutral",
       desc: "Smallest possible QR payload with a 2-byte integrity check (no issuer signature).",
     },
@@ -39,7 +39,7 @@ export function SigningTrustCard() {
       cost: `+${countFmt.format(hashListBytes)} B`,
       chipText: "ML-DSA-65 · Post-Quantum",
       chipClass: "crypto-chip is-pq",
-      desc: "Fits easily in a QR code with instant revocation — verifies against the issuer's post-quantum signed hash list.",
+      desc: "A short QR points to a signed list. A lookup can identify this card. Revocation depends on list freshness.",
     },
     {
       value: "signed-es384",
@@ -47,7 +47,7 @@ export function SigningTrustCard() {
       cost: `+${countFmt.format(signedEs384Bytes)} B`,
       chipText: "ES384 · Transitional",
       chipClass: "crypto-chip is-transitional",
-      desc: "Verifies 100% offline from a single QR scan using a compact 96-byte P-384 ECDSA classical signature.",
+      desc: "96-byte signature. Verify offline with a trusted key. Plan to migrate before 2031 under NIST guidance.",
     },
     {
       value: "signed",

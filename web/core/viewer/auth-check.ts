@@ -20,6 +20,7 @@ import {
   DEFAULT_ALLOWED_INLINE_ALGS,
   DEFAULT_ALLOWED_LINKED_ALGS,
   DEFAULT_HASH_BUCKET_PREFIX_LEN,
+  listFilename,
   normalizeIssUrl,
   verifyCardInline,
   verifyCardOnlineHashBucket,
@@ -52,10 +53,10 @@ export type VerifyEngine = "Browser WebCrypto" | "Built-in WASM verifier";
 export type TrustLevel = "positive" | "neutral" | "caution" | "loud";
 
 export const ES384_VERIFIED_DETAIL =
-  "Verified offline with ECDSA P-384 (96-byte signature). Uses classical cryptography (not quantum-safe) so the signature fits in a single QR code.";
+  "Signature verified with ECDSA P-384 (96-byte signature). Uses classical cryptography (not quantum-safe) so the signature fits in a single QR code.";
 
 export const ML_DSA_65_VERIFIED_DETAIL =
-  "Verified offline with ML-DSA-65 (FIPS 204 post-quantum signature).";
+  "Signature verified with ML-DSA-65 (FIPS 204 post-quantum signature).";
 
 /** The message for a card whose 2-byte check fails: cut short or changed on the way (D3 refusal). */
 export const CHECK_FAILED =
@@ -359,8 +360,8 @@ export function signedVerifiedDetail(algId: number, algName: string, postQuantum
   if (algId === AUTH_ALG.ES384) return ES384_VERIFIED_DETAIL;
   if (algId === AUTH_ALG.ML_DSA_65) return ML_DSA_65_VERIFIED_DETAIL;
   return postQuantum
-    ? `Verified offline with ${algName} (post-quantum signature).`
-    : `Verified offline with ${algName} (classical signature — not quantum-safe).`;
+    ? `Signature verified with ${algName} (post-quantum signature).`
+    : `Signature verified with ${algName} (classical signature — not quantum-safe).`;
 }
 
 export function formatSignedOkLabel(opts: {
@@ -845,6 +846,7 @@ export async function checkLinkedInlineEnvelope(
 }
 
 export interface HashListCheckOptions {
+  prefixLen?: 0 | 2 | 4;
   fetchFn: typeof fetch;
   jwks?: Jwks;
   jwksIssuer?: string;
@@ -867,7 +869,7 @@ export async function checkHashListedEnvelope(
   const { iss, salt } = envelope.auth;
   const saltHex = hex(salt);
   const expectedHashHex = hex(await computeSaltedCardHash(salt, envelope.inner.rawBody));
-  const expectedPrefix = expectedHashHex.slice(0, DEFAULT_HASH_BUCKET_PREFIX_LEN);
+  const expectedPrefix = expectedHashHex.slice(0, opts.prefixLen ?? DEFAULT_HASH_BUCKET_PREFIX_LEN);
   const baseIssUrl = normalizeIssUrl(iss);
   const issLabel = displayIssuer(iss);
   const allowedBucketAlgs = opts.allowedBucketAlgs ?? DEFAULT_ALLOWED_BUCKET_ALGS;
@@ -884,7 +886,7 @@ export async function checkHashListedEnvelope(
     if (r.headers?.get("X-SHC2-Demo-Bucket") === "localStorage") {
       usedLocalDemoBucket = true;
     }
-    if (/\/\.well-known\/shc2-hashes\/[0-9a-fA-F]{2,4}\.json(?:\?|$)/.test(urlStr)) {
+    if (/\/\.well-known\/shc2-hashes\/(?:all|[0-9a-fA-F]{2,4})\.json(?:\?|$)/.test(urlStr)) {
       if (r.ok && typeof r.clone === "function") {
         try {
           const bodyText = await r.clone().text();
@@ -926,7 +928,7 @@ export async function checkHashListedEnvelope(
         saltHex,
         prefix: expectedPrefix,
         hashHex: expectedHashHex,
-        bucketUrl: `${baseIssUrl}/.well-known/shc2-hashes/${expectedPrefix}.json`,
+        bucketUrl: `${baseIssUrl}/.well-known/shc2-hashes/${listFilename(expectedPrefix)}`,
         reason: (e as Error).message,
       };
     }
@@ -936,31 +938,13 @@ export async function checkHashListedEnvelope(
   try {
     res = await verifyCardOnlineHashBucket(envelope, {
       fetchFn: trackingFetch,
-      prefixLen: DEFAULT_HASH_BUCKET_PREFIX_LEN,
+      prefixLen: opts.prefixLen,
       jwks: opts.jwks,
       jwksIssuer: opts.jwksIssuer,
       allowedBucketAlgs,
       wasmBytes: verCfg.wasmBytes,
       forceWasm: opts.forceWasm,
     });
-    // Optional fallback to 2-hex bucket layout if issuer returned HTTP 404 on 4-hex prefix
-    if (res.status === "not-listed" && res.reason?.includes("HTTP 404")) {
-      const fallback = await verifyCardOnlineHashBucket(envelope, {
-        fetchFn: trackingFetch,
-        prefixLen: 2,
-        jwks: opts.jwks,
-        jwksIssuer: opts.jwksIssuer,
-        allowedBucketAlgs,
-        wasmBytes: verCfg.wasmBytes,
-        forceWasm: opts.forceWasm,
-      });
-      if (
-        fallback.status !== "unreachable" &&
-        !(fallback.status === "not-listed" && fallback.reason?.includes("HTTP 404"))
-      ) {
-        res = fallback;
-      }
-    }
   } catch (e) {
     return {
       kind: "hash-listed-offline",
@@ -976,7 +960,7 @@ export async function checkHashListedEnvelope(
       saltHex,
       prefix: expectedPrefix,
       hashHex: expectedHashHex,
-      bucketUrl: `${baseIssUrl}/.well-known/shc2-hashes/${expectedPrefix}.json`,
+      bucketUrl: `${baseIssUrl}/.well-known/shc2-hashes/${listFilename(expectedPrefix)}`,
       reason: (e as Error).message,
     };
   }
@@ -985,7 +969,7 @@ export async function checkHashListedEnvelope(
   const finalHashHex = res.hashHex || expectedHashHex;
   const finalIssuer = res.iss ?? iss;
   const finalIssLabel = displayIssuer(finalIssuer);
-  const bucketUrl = capturedBucketUrl ?? `${baseIssUrl}/.well-known/shc2-hashes/${finalPrefix}.json`;
+  const bucketUrl = capturedBucketUrl ?? `${baseIssUrl}/.well-known/shc2-hashes/${listFilename(finalPrefix)}`;
   const bucketPayload = res.payload ?? capturedBucketPayload;
   const capturedAlg = typeof capturedBucketJwsHeader?.alg === "string" ? capturedBucketJwsHeader.alg : undefined;
   const algName = capturedAlg ?? "ML-DSA-65";
@@ -1025,7 +1009,7 @@ export async function checkHashListedEnvelope(
       kind: "hash-listed-offline",
       trustLevel: "caution",
       loud: false,
-      label: `Couldn't reach ${finalIssLabel} to verify this card.`,
+      label: `Could not verify this card with ${finalIssLabel}.`,
       status: "unreachable",
       reason: res.reason ?? `Couldn't reach ${finalIssLabel}`,
       ...baseMeta,

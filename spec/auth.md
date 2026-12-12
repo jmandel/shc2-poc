@@ -6,11 +6,11 @@ This specification defines issuer authentication for cards: post-quantum hash-li
 
 ## 1. Orthogonality to codecs
 
-Every authentication wrapper operates on the exact `card_body` (`codec_ref || codec_input`, excluding the trailing 2-byte check). Codecs never see signatures, salts, issuer domains, or keys. Authentication checks ALWAYS run **before** any codec WebAssembly module executes ([`spec/reader.md`](reader.md#1-fixed-check-order)).
+Authentication is optional for Bundles, Health Links and combinations. Requiring evidence for a particular use is a reader decision. Every authentication wrapper operates on the exact `card_body` (`codec_ref || codec_input`, excluding the trailing 2-byte check). Codecs never see signatures, salts, issuer domains, or keys. Authentication checks ALWAYS run **before** any codec WebAssembly module executes ([`spec/reader.md`](reader.md#1-fixed-check-order)).
 
 ## 2. Hash-listed cards (`0x80 0x00 0x01`)
 
-A hash-listed card adds issuer authentication and live revocation to a QR-sized card (`20 + len(iss_utf8)` bytes of wrapper overhead) using static, CDN-cacheable signed hash buckets.
+A hash-listed card adds issuer authentication and signed revocation updates to a QR-sized card (`20 + len(iss_utf8)` bytes of wrapper overhead) using static, CDN-cacheable signed hash buckets.
 
 ### 2.1 Wire layout
 
@@ -46,8 +46,13 @@ The issuer partitions active card digests into static files indexed by a lowerca
 https://<iss>/.well-known/shc2-hashes/<prefix>.json
 ```
 
-- The **default prefix length is 4 lowercase hexadecimal characters** (16 bits = 65,536 buckets, `DEFAULT_HASH_BUCKET_PREFIX_LEN = 4`).
-- Issuers with smaller active card populations MAY choose a shorter prefix (such as 2 hexadecimal characters = 256 buckets) to widen the per-bucket anonymity set ([`docs/security.md`](../docs/security.md#4-hash-list-anonymity-sets-honest-analysis)). Readers query the 4-hex URL first and MAY fall back to a 2-hex URL on HTTP `404`.
+Readers MUST choose one layout before contacting the issuer. The choice comes from local configuration for that issuer, independent of the card. The reference API assumes four digits unless configured otherwise. A failed request MUST NOT cause a probe with a different prefix length. See the [privacy estimates](../docs/security.md#4-what-a-list-lookup-reveals).
+
+| Configured digits | Filename | Signed `prefix` claim |
+| --- | --- | --- |
+| 0 | `all.json` | empty string |
+| 2 | first two hex digits plus `.json` | first two digits |
+| 4 | first four hex digits plus `.json` | first four digits |
 
 ### 2.4 Signed bucket file format
 
@@ -72,17 +77,17 @@ Each bucket file is a UTF-8 JSON object `{ "jws": "<compact-jws>" }` (readers al
 | Claim | Type | Required | Verification rule |
 |---|---|---|---|
 | `iss` | `string` | **Yes** | Non-empty string; MUST match the card wrapper's `iss` after stripping leading `https://` and trailing `/`. |
-| `prefix` | `string` | **Yes** | Non-empty hexadecimal string; MUST match the requested bucket prefix (case-insensitively) AND `digest_hex` MUST start with `prefix.toLowerCase()`. |
-| `iat` | `integer` | **Yes** | Finite integer Unix timestamp (seconds). |
+| `prefix` | `string` | **Yes** | Zero, two or four hexadecimal digits. MUST match the requested bucket prefix (case-insensitively) AND `digest_hex` MUST start with `prefix.toLowerCase()`. |
+| `iat` | `integer` | **Yes** | Integer Unix timestamp (seconds) no later than the verification time. |
 | `hashes` | `string[]` | **Yes** | Array of active 64-character lowercase hex card digests in this bucket. |
-| `exp` | `number` | No | Optional finite Unix timestamp (seconds); if present and `now > exp`, verification MUST fail (`bad-list-sig`, `expired: true`). |
+| `exp` | `number` | No | Optional finite Unix timestamp (seconds); if present and `now >= exp`, verification MUST fail (`bad-list-sig`, `expired: true`). |
 | `revoked` | `string[]` | No | Optional array of explicitly revoked 64-character lowercase hex card digests. |
 
 ### 2.5 Verification & revocation rules
 
 1. Compute `digest_hex = hex(SHA-256("shc2-hash-v1\0" || salt || card_body))`.
 2. If the caller supplies a pre-fetched or pinned JWKS along with `jwksIssuer`, verify `jwksIssuer` matches the card's `iss` (normalized); reject on mismatch.
-3. Fetch `https://<iss>/.well-known/shc2-hashes/<prefix>.json` and `https://<iss>/.well-known/jwks.json` (unless supplied). Network failures or non-404 HTTP errors yield `unreachable`; HTTP `404` yields `not-listed`.
+3. Use preloaded evidence if available. Before sending a request, apply reader policy to the issuer URL, disclosure and list age. If permitted, fetch the selected file and any missing public keys from `https://<iss>/.well-known/jwks.json` without redirects, credentials or referrer. Recheck signatures, times and membership on cached evidence. Report the snapshot time. Only a trusted issuer key and sufficiently recent evidence can meet a deployment’s authentication policy. Network failures or non-404 HTTP errors yield `unreachable`; HTTP `404` yields `not-listed`.
 4. Parse the compact JWS protected header and enforce the `allowedBucketAlgs` policy (Section 2.4). Then verify `typ === "shc2-hash-bucket+jwt"` and the post-quantum JWS signature over `ASCII(header_b64u + "." + payload_b64u)` using the matched eligible `AKP` public key.
 5. Validate required claims (`iss`, `prefix`, `iat`, `hashes`), `iss` match, `prefix` match, and optional `exp`. Failure of `typ`, signature verification, or claim validation yields `bad-list-sig`.
 6. **Revocation check (takes precedence over `hashes`):** If `digest_hex` appears in `payload.revoked`, verification MUST fail with status `revoked` even if `digest_hex` also appears in `hashes`.
@@ -121,7 +126,7 @@ A signed card carries an inline issuer signature and an optional cryptographic b
 The 1-byte `alg_id` and variable-length `sig_len` provide wire-level algorithm agility without changing wrapper framing:
 
 - **Post-quantum default (`alg_id = 1`, `ML-DSA-65`):** Because `ML-DSA-65` signatures (3,309 B) exceed single-symbol QR Version 40-L capacity (2,910 B bare / 2,879 B viewer-prefixed), `ML-DSA-65` signed cards travel over link text (`shc2:/b/`) or as `application/shc2` linked records. Hash-listed buckets (`0x80 0x00 0x01`) also remain strictly `ML-DSA-65`.
-- **Classical transitional inline-QR option (`alg_id = 4`, `ES384`):** ECDSA over NIST P-384 with SHA-384 (CNSA 2.0 / NIST Category 3 classical curve, supported natively in WebCrypto across browsers and runtimes) produces a fixed 96-byte raw IEEE P1363 `r || s` signature (~134 B total wrapper overhead for a typical 20-byte issuer domain). `ES384` is strictly a classical transitional option for QR-sized inline cards that exercises live `alg_id` agility while NIST finalizes compact post-quantum signature standards (`alg_id 5+`, such as `FN-DSA-512` / FIPS 206 with sub-kilobyte signatures). Readers MUST reject any `ES384` signature whose length is not 96 bytes (`bad-sig`) and MUST clearly distinguish classical transitional `ES384` from post-quantum `ML-DSA-65` in trust indicators (`postQuantum: false`).
+- **Classical transitional inline-QR option (`alg_id = 4`, `ES384`)** uses ECDSA over P-384 with SHA-384. Readers MUST reject any signature other than 96 bytes (IEEE P1363 `r || s`) as `bad-sig` and MUST distinguish it from post-quantum authentication. Under [NIST IR 8547 §4.1.1, Table 2](https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf#page=22), ECDSA at this strength is deprecated after 2030 and disallowed after 2035. Deployments targeting this schedule should migrate before deprecation. The wire identifier does not confer approval.
 - **Reader algorithm policies (`allowedAlgs` & `allowedLinkedAlgs`):**
   - For QR-sized / standalone inline signed cards, verifiers accept `[1, 4]` (`[AUTH_ALG.ML_DSA_65, AUTH_ALG.ES384]`) by default; strict post-quantum-only readers MAY restrict `allowedAlgs` to `[AUTH_ALG.ML_DSA_65]`.
   - For **linked `application/shc2` records** (which have no QR size constraint), readers SHOULD default to a post-quantum-only policy (`allowedLinkedAlgs: [AUTH_ALG.ML_DSA_65]`).

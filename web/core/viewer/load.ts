@@ -1,3 +1,4 @@
+import { evidenceFetch } from "./evidence.ts";
 /**
  * load.ts — Top-level input coordinator for the SHC vNext viewer (Protocol v0.2).
  *
@@ -243,6 +244,7 @@ export interface LoadOptions {
   publicKeyBytes?: Uint8Array;
   allowedAlgs?: readonly number[];
   allowedBucketAlgs?: readonly string[];
+  prefixLen?: 0 | 2 | 4;
   wasmBytes?: Uint8Array;
   forceWasm?: boolean;
   useWorker?: boolean;
@@ -1049,6 +1051,7 @@ export async function loadFromBytes(
 
   const envelope = parseEnvelopeChecked(bytes);
   const fetchFn = opts.fetchFn ?? demoFetch;
+  const issuerFetch = typeof window !== "undefined" && fetchFn === demoFetch ? evidenceFetch(fetchFn) : fetchFn;
   const hasAuth = envelope.auth.kind !== "none";
   let authStatus: AuthStatus = UNSIGNED_AUTH;
 
@@ -1063,7 +1066,7 @@ export async function loadFromBytes(
       percent: 10,
     });
     authStatus = await checkInlineSignedEnvelope(envelope, {
-      fetchFn,
+      fetchFn: issuerFetch,
       jwks: opts.jwks,
       jwksIssuer: opts.jwksIssuer,
       publicKeyBytes: opts.publicKeyBytes,
@@ -1075,15 +1078,16 @@ export async function loadFromBytes(
     opts.onProgress?.({
       stage: "verifying-auth",
       label: "Verifying issuer hash-list",
-      detail: `Checking ${displayIssuer(envelope.auth.iss)} k-anonymous status bucket`,
+      detail: `Checking ${displayIssuer(envelope.auth.iss)} status bucket`,
       cardBytes: bytes.length,
       hasAuth: true,
       percent: 10,
     });
     authStatus = await checkHashListedEnvelope(envelope, {
-      fetchFn,
+      fetchFn: issuerFetch,
       jwks: opts.jwks,
       jwksIssuer: opts.jwksIssuer,
+      prefixLen: opts.prefixLen,
       allowedBucketAlgs: opts.allowedBucketAlgs,
       wasmBytes: opts.wasmBytes,
       forceWasm: opts.forceWasm,

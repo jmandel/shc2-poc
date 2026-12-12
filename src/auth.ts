@@ -5,7 +5,7 @@
 //                ECDSA P-384 / SHA-384 classical transitional inline-QR option), standalone
 //                or bound to another card's body (`bind_kind`), verified BEFORE codec decode —
 //                used directly or hosted as `application/shc2` via an embedded SMART Health Link.
-// - Hash-listed card: k-anonymous ML-DSA-65-signed static hash buckets (`/.well-known/shc2-hashes/<4-hex>.json`).
+// - Hash-listed card: ML-DSA-65-signed static hash buckets (`/.well-known/shc2-hashes/<4-hex>.json`).
 
 import {
   AUTH_ALG,
@@ -268,7 +268,7 @@ export async function keyHint8(pubKeyBytes: Uint8Array): Promise<Uint8Array> {
 }
 
 async function fetchJwksFromUrl(url: string, fetchFn: FetchLike = fetch): Promise<Jwks> {
-  const res = await fetchFn(url, { method: "GET" });
+  const res = await fetchFn(url, { method: "GET", credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
   if (!res.ok) {
     throw new Error(`failed to fetch JWKS from ${url}: HTTP ${res.status}`);
   }
@@ -627,7 +627,7 @@ export async function verifyCardInline(
 }
 
 // ---------------------------------------------------------------------------
-// Hash-Listed Cards — k-Anonymous ML-DSA-65-Signed Static Hash Buckets
+// Hash-Listed Cards — ML-DSA-65-Signed Static Hash Buckets
 // ---------------------------------------------------------------------------
 
 export interface HashBucketPayload {
@@ -685,12 +685,17 @@ export async function signHashBucket(
   return `${headerB64u}.${payloadB64u}.${b64uEncode(sig)}`;
 }
 
-const HEX_RE = /^[0-9a-fA-F]+$/;
+const LIST_PREFIX = /^(?:[0-9a-f]{2}|[0-9a-f]{4})?$/i;
+
+export function listFilename(prefix: string): string {
+  if (!LIST_PREFIX.test(prefix)) throw new Error("Expected zero, two or four hex digits");
+  return (prefix.toLowerCase() || "all") + ".json";
+}
 
 /**
  * Verifies a signed hash bucket:
  * 1. Verifies the bucket's JWS header (`alg === "ML-DSA-65"`, `typ === "shc2-hash-bucket+jwt"`) and signature against `jwks`.
- * 2. Requires `iss` (non-empty string), `prefix` (non-empty hex), `iat` (finite integer), and `hashes` (array).
+ * 2. Requires `iss` (non-empty string), `prefix` (zero, two or four hex digits), `iat` (finite integer), and `hashes` (array).
  * 3. Enforces `expectedIss` and `expectedPrefix` when provided, optional `exp`, `revoked` list, and membership in `hashes`.
  */
 export async function verifyHashBucket(
@@ -824,7 +829,7 @@ export async function verifyHashBucket(
       reason: `bucket payload iss "${payload.iss}" is not a valid HTTPS issuer`,
     };
   }
-  if (typeof payload.prefix !== "string" || !HEX_RE.test(payload.prefix)) {
+  if (typeof payload.prefix !== "string" || !LIST_PREFIX.test(payload.prefix)) {
     return {
       valid: false,
       status: "bad-list-sig",
@@ -855,6 +860,15 @@ export async function verifyHashBucket(
   }
 
   const typedPayload = payload as HashBucketPayload;
+  if (!Number.isSafeInteger(now) || typedPayload.iat > now) {
+    return { valid: false, status: "bad-list-sig", reason: "invalid clock or future bucket iat" };
+  }
+  const inList = (h: unknown) => typeof h === "string" && /^[0-9a-f]{64}$/.test(h)
+    && h.startsWith(typedPayload.prefix.toLowerCase());
+  if (!typedPayload.hashes.every(inList) || (typedPayload.revoked !== undefined &&
+      (!Array.isArray(typedPayload.revoked) || !typedPayload.revoked.every(inList)))) {
+    return { valid: false, status: "bad-list-sig", reason: "invalid digest in hashes or revoked" };
+  }
 
   if (typedPayload.exp !== undefined) {
     if (typeof typedPayload.exp !== "number" || !Number.isFinite(typedPayload.exp)) {
@@ -868,7 +882,7 @@ export async function verifyHashBucket(
         payload: typedPayload,
       };
     }
-    if (now > typedPayload.exp) {
+    if (now >= typedPayload.exp) {
       return {
         valid: false,
         status: "bad-list-sig",
@@ -997,6 +1011,7 @@ export async function verifyCardOnlineHashBucket(
   const hashBytes = await computeSaltedCardHash(salt, envelope.inner.rawBody);
   const hashHex = hex(hashBytes);
   const prefixLen = opts.prefixLen ?? DEFAULT_HASH_BUCKET_PREFIX_LEN;
+  if (![0, 2, 4].includes(prefixLen)) throw new Error("Expected prefixLen 0, 2 or 4");
   const prefix = hashHex.slice(0, prefixLen);
 
   if (opts.jwks && opts.jwksIssuer !== undefined && !issMatches(opts.jwksIssuer, iss)) {
@@ -1010,15 +1025,18 @@ export async function verifyCardOnlineHashBucket(
     };
   }
 
+  if (opts.allowedBucketAlgs && !opts.allowedBucketAlgs.includes("ML-DSA-65")) {
+    return { valid: false, status: "unsupported-alg", iss, hashHex, prefix, reason: "ML-DSA-65 disabled" };
+  }
   const fetchImpl = opts.fetchFn ?? fetch;
   const base = opts.baseUrl ? opts.baseUrl.replace(/\/+$/, "") : normalizeIssUrl(iss);
-  const bucketUrl = `${base}/.well-known/shc2-hashes/${prefix}.json`;
+  const bucketUrl = `${base}/.well-known/shc2-hashes/${listFilename(prefix)}`;
 
   let bucketRes: Response;
   let jwks: Jwks;
   try {
     [bucketRes, jwks] = await Promise.all([
-      fetchImpl(bucketUrl, { method: "GET" }),
+      fetchImpl(bucketUrl, { method: "GET", credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" }),
       opts.jwks
         ? Promise.resolve(opts.jwks)
         : opts.baseUrl

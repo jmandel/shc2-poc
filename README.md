@@ -9,17 +9,19 @@ The hosted site may run a different revision. This branch is a proposal for tech
 ## How it works
 
 ```text
-                Shared in advance
-       decoder + Base + selected Packs
-                         │
-                         ▼
+                          Installed before scanning
+                     decoder + Base + selected Packs
+                                       │
+                                       ▼
  Record, link   ──►   QR code   ──►   Reader
-    or both         or file          ├─ recover inline data
-                                     ├─ inspect any link
-                                     └─ check evidence and clinical requirements
+    or both           or file          ├─ check any authentication evidence
+                                       ├─ recover inline data and inspect links
+                                       └─ check clinical requirements locally
 ```
 
 The issuer chooses what to include. A Pack helps a single FHIR codec predict recurring structures, codes and units. The reader installs the same data before scanning. The card carries the information needed to recover the selected content, including local additions and exact numeric spellings. Following a link or checking current issuer status may require a connection.
+
+[Signing is optional](docs/security.md). Unsigned cards have a damage check only. For offline verification with a trusted key, a transitional ES384 signature fits many QR codes. ML-DSA-65 fits in a file or signs a shared list. A list request at scan time can identify the card.
 
 A clinical definition answers a separate question. Does the record contain the facts required for this use? Both **open** and **strict** require the core. Strict adds reviewed limits. A reader can check either without a profile declaration. A large record can pass every check and exceed one QR. Only an issuer can authorize a smaller selection before encoding.
 

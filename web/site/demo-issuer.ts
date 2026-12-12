@@ -581,7 +581,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       modeBadge: "Hash-listed QR · ML-DSA-65",
       title: "ePatient Dave Real-World IPS",
       subtitle: () =>
-        "37 conditions, 13 medications, and 54 FHIR entries checked against the issuer's post-quantum signed hash list. Supports instant revocation without needing a separate link server.",
+        "37 conditions, 13 medications, and 54 FHIR entries checked against the issuer's post-quantum signed hash list. Revocations appear when the reader gets an updated list.",
     });
 
     // 3c. Unsigned offline summary + bound ML-DSA-65 SHL

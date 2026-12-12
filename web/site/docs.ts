@@ -136,7 +136,7 @@ export function docList(): Doc[] {
       label: "Security & privacy model",
       group: "learn",
       standing: "Explanation",
-      line: "Threat model, the WebAssembly sandbox boundary, check-then-show, honest hash-list anonymity sets, link privacy, and revocation limits.",
+      line: "Threat model, the WebAssembly sandbox boundary, check-then-show, hash-list privacy sets, link privacy, and revocation limits.",
     },
     {
       src: "docs/proposal/results.md",

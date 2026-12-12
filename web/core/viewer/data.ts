@@ -42,6 +42,7 @@ export const DEMO_ISSUER: string = data.demoIssuer;
 export const DEMO_ISSUER_URL: string = data.demoIssuerUrl;
 export const DEMO_ISSUER_KID: string = data.demoIssuerKid;
 export const DEMO_ISSUER_ES384_KID: string = data.demoIssuerEs384Kid;
+export const DEMO_LISTS = data.demoLists ?? {};
 export const DEMO_JWKS: Jwks = data.demoJwks;
 export const DEMO_SHL_PATHS: string[] = data.demoShlPaths;
 export const DEMO_CARDS: DemoCardItem[] = data.demoCards;

@@ -1,3 +1,4 @@
+import { evidenceFetch } from "./evidence.ts";
 /**
  * shl-resolve.ts — Embedded SMART Health Link manifest fetching, passcode handling,
  * AES-256-GCM decryption, linked `application/shc2` verification, and demo-origin-aware
@@ -166,6 +167,7 @@ export interface ResolveAndVerifyShlinkOptions {
   jwksIssuer?: string;
   allowedLinkedAlgs?: readonly number[];
   allowedBucketAlgs?: readonly string[];
+  prefixLen?: 0 | 2 | 4;
   allowInsecureHttp?: boolean;
   innerRawBody?: Uint8Array | null;
   expectedBindsSha256?: Uint8Array;
@@ -238,10 +240,12 @@ export async function resolveAndVerifyShlink(
       let hashListAuth: HashListedAuthStatus | undefined;
       let engine: VerifyEngine | null = null;
 
+      const issuerFetch = typeof window !== "undefined" && baseFetchFn === demoFetch
+        ? evidenceFetch(trackingFetch) : trackingFetch;
       // Step 2 (D1): Run auth & binding checks BEFORE decoding codec WASM!
       if (env.auth.kind === "inline-sig") {
         const inlineRes = await checkLinkedInlineEnvelope(env, shc2File.cardBytes.length, {
-          fetchFn: trackingFetch,
+          fetchFn: issuerFetch,
           jwks: opts.jwks,
           jwksIssuer: opts.jwksIssuer,
           allowedLinkedAlgs: opts.allowedLinkedAlgs,
@@ -256,9 +260,10 @@ export async function resolveAndVerifyShlink(
         engine = inlineRes.engine;
       } else if (env.auth.kind === "hash-bucket") {
         hashListAuth = await checkHashListedEnvelope(env, {
-          fetchFn: trackingFetch,
+          fetchFn: issuerFetch,
           jwks: opts.jwks,
           jwksIssuer: opts.jwksIssuer,
+          prefixLen: opts.prefixLen,
           allowedBucketAlgs: opts.allowedBucketAlgs,
           wasmBytes: opts.wasmBytes,
           forceWasm: opts.forceWasm,

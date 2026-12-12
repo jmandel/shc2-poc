@@ -100,6 +100,7 @@ export interface ViewerData {
   demoIssuerKid: string;
   demoIssuerEs384Kid: string;
   demoJwks: Jwks;
+  demoLists: Record<string, string>;
   demoShlPaths: string[];
   demoCards: DemoCardItem[];
   merkle?: {

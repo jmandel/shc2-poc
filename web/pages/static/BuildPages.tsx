@@ -1024,7 +1024,7 @@ document.body.dataset.ready = "1";
                   <td data-label="Offline?">No (bucket lookup)</td>
                   <td data-label="Revocable?">Yes</td>
                   <td data-label="Best for">
-                    Post-quantum QR-sized authenticated cards with instant revocation and no linked-record server.
+                    Post-quantum QR-sized authenticated cards with signed revocation updates and no linked-record server.
                   </td>
                 </tr>
                 <tr>
@@ -1096,7 +1096,7 @@ document.body.dataset.ready = "1";
               signed bucket file at <code>/.well-known/shc2-hashes/&lt;4-hex&gt;.json</code> (with{" "}
               <code>typ: &quot;shc2-hash-bucket+jwt&quot;</code> and required claims <code>iss</code>,{" "}
               <code>prefix</code>, <code>iat</code>, <code>hashes</code>). Issuers with smaller active card populations
-              may choose a shorter prefix (such as 2 hex characters = 256 buckets) to widen per-bucket anonymity sets (
+              can share a full list or choose a shorter prefix. Requests for small lists may identify individual cards (
               <a href="../../learn/security/">Security &amp; privacy model</a>).
             </p>
             <p>

@@ -1049,7 +1049,7 @@ export async function learnPages(opts: {
                       <tr>
                         <th scope="row">
                           <span className="trust-pattern-name">Hash-Listed QR</span>
-                          <span className="trust-pattern-sub">(ML-DSA-65 · k-anonymous)</span>
+                          <span className="trust-pattern-sub">(ML-DSA-65 · signed list)</span>
                         </th>
                         <td data-label="Wrapper">
                           <code>0x80 0x00 0x01</code>
@@ -1178,13 +1178,12 @@ export async function learnPages(opts: {
                   <circle cx="9" cy="5.5" r="0.8" fill="currentColor" stroke="none" />
                 </svg>
                 <p>
-                  <b>NIST Post-Quantum Guidance &amp; Algorithm Agility</b> — Aligning with NIST’s accelerated
-                  post-quantum transition timeline, ECDSA P-384 (<code>ES384</code>, <code>alg_id = 4</code>) is clearly
-                  labeled <b>Classical · Transitional</b> (not quantum-safe) for offline QR signatures via built-in
-                  WebCrypto today, while the 1-byte <code>alg_id</code> envelope (<code>0x80 0x00 0x02</code>) reserves
-                  space for future compact <code>FN-DSA</code> / <code>FALCON-512</code> inline QR signatures and lets
-                  post-quantum-only readers restrict <code>allowedAlgs</code> (falling into caution state #7:{" "}
-                  <em>&quot;Signed, but the signature could not be checked.&quot;</em>).
+                  <b>When should I sign?</b> Unsigned cards carry a damage check only. With a trusted key,
+                  ES384 fits many offline QRs. The{" "}
+                  <a href="https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf#page=22">NIST transition schedule</a>{" "}
+                  deprecates ECDSA after 2030 and disallows it after 2035. For post-quantum authentication,
+                  use ML-DSA-65 on a file or on a list shared by many cards. A fresh list can be downloaded ahead
+                  of time. A request during a scan can reveal which card you saw.
                 </p>
               </aside>
             </section>

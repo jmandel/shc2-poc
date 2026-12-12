@@ -296,7 +296,7 @@ function HashListInspectBody({
         <div>
           <dt>Bucket URL</dt>
           <dd>
-            <code>{auth.bucketUrl}</code> (prefix <code>0x{auth.prefix}</code>)
+            <code>{auth.bucketUrl}</code> {auth.prefix ? "(prefix 0x" + auth.prefix + ")" : "(full list)"}
           </dd>
         </div>
         <div>
@@ -731,12 +731,12 @@ export function CardAuthBanner({
     return (
       <TrustRow
         tone="verified"
-        pill="Verified issuer"
+        pill="Signature verified"
         pillShort="Verified"
         srTitle={stripPostureSuffix(auth.label, auth.algName)}
         issuer={displayIssuer(auth.issuer)}
         chip={<AlgPostureBadge algName={auth.algName} postQuantum={auth.postQuantum} />}
-        meta={<>Signed inline · {auth.engine}</>}
+        meta={<>Signed inline · {auth.engine} · Check issuer trust separately</>}
         note={auth.detail}
         inspect={<SignedCardInspect auth={auth} />}
         actions={<TamperButton onTamper={onTamper} />}
@@ -784,14 +784,15 @@ export function CardAuthBanner({
     return (
       <TrustRow
         tone="verified"
-        pill="Verified issuer"
+        pill="Signature verified"
         pillShort="Verified"
         srTitle={auth.label}
         issuer={displayIssuer(auth.issuer)}
         chip={<AlgPostureBadge algName={auth.algName} postQuantum={auth.postQuantum} />}
         meta={
           <>
-            Hash-listed · {auth.engine}
+            Hash-listed · {auth.engine} · Check issuer trust separately
+            {auth.bucketPayload && <> · Snapshot {new Date(auth.bucketPayload.iat * 1000).toUTCString()}. Later revocations may be missing.</>}
             {auth.localDemoBucket ? " · local browser demo list" : ""}
           </>
         }
@@ -810,7 +811,7 @@ export function CardAuthBanner({
     return (
       <TrustRow
         tone="warn"
-        pill={auth.kind === "hash-listed-offline" ? "Issuer unreachable" : "Not verified"}
+        pill="Not verified"
         title={auth.label}
         meta={
           <>

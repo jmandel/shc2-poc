@@ -14,7 +14,7 @@ For every card (scanned QR text, pasted link text, or decrypted `application/shc
 2. **Integrity check & wrapper framing:** verify and strip the trailing 2-byte SHA-256 check, dispatch the optional `0x80 0x00` authentication wrapper, and structurally parse the inner `card_body` ([`spec/card.md`](card.md#7-exact-parse-order)).
 3. **Cryptographic & online authentication checks (BEFORE decode):**
    - **Unsigned card:** record neutral unsigned state.
-   - **Hash-listed card (`0x80 0x00 0x01`):** compute salted digest, fetch issuer bucket and JWKS, enforce `allowedBucketAlgs` (yielding caution state `unsupported-alg` if unsupported or disallowed), and verify the post-quantum bucket signature, required claims, expiry, revocation, and membership ([`spec/auth.md`](auth.md#25-verification--revocation-rules)).
+   - **Hash-listed card (`0x80 0x00 0x01`):** compute salted digest, check installed evidence first, apply reader disclosure policy before any issuer contact, enforce `allowedBucketAlgs` (yielding caution state `unsupported-alg` if unsupported or disallowed), and verify the post-quantum bucket signature, required claims, expiry, revocation, and membership ([`spec/auth.md`](auth.md#25-verification--revocation-rules)).
    - **Signed card (`0x80 0x00 0x02`):** resolve issuer key by strict `key_ref` kind, enforce `allowedAlgs` / `allowedLinkedAlgs`, verify inline signature over `sig_input`, and — for linked records — verify `bind_kind === 0x01` and `binds_sha256 === SHA-256(scanned_card_body)` ([`spec/auth.md`](auth.md#3-signed-cards-0x80-0x00-0x02), [`spec/linked-records.md`](linked-records.md#4-card-binding-binds_sha256)).
 4. **Decoder resolution & `MKV1` pure-Pack hydration:**
    - **Built-in `raw` (`id: 1`):** decode directly in host code with zero WASM.
@@ -31,15 +31,15 @@ The security boundary against hostile bytes is the zero-import, statically audit
 
 ## 2. Trust states and label wording
 
-A reader MUST classify every displayed card or linked record into the exact trust state matching the outcome of Step 3 and present the corresponding treatment and label wording:
+A reader MUST classify every displayed card or linked record into the exact trust state matching the outcome of Step 3 and present the corresponding treatment. Suggested labels below illustrate meaning. Readers may adapt wording for language and context. Distinguish a valid signature from independent trust in an issuer. A reader MUST NOT imply verification if a user declined a required lookup.
 
-| # | Situation | Shown? | Treatment | Required label wording |
+| # | Situation | Shown? | Treatment | Example label |
 |---:|---|---|---|---|
 | 1 | Unsigned card | Yes | Neutral | `Unsigned. No issuer has vouched for this card.` |
 | 2 | Hash list: card is on the issuer's list | Yes | Positive | `Hash-listed by <iss>` |
-| 3 | Hash list: list unreachable (offline / network error) | Yes | Caution | `Could not reach issuer <iss> to check this card.` |
+| 3 | Hash list: list unavailable (offline, declined or network error) | Yes | Caution | `Could not check this card with <iss>.` |
 | 4 | Hash list: bucket JWS `alg` unsupported or disallowed by `allowedBucketAlgs` (`unsupported-alg`) | Yes | Caution | `Hash-listed by <iss>, but the bucket signature algorithm is not supported by this reader.` |
-| 5 | Hash list: card not on the list, or the list's signature is invalid / expired / missing required claims | Yes | **Loud** | `Issuer <iss> does not list this card` |
+| 5 | Hash list: card not on the list, or the list's signature is invalid / expired / missing required claims | Yes | **Loud** | `List verification failed for <iss>.` |
 | 6 | Hash list: card revoked | Yes | **Loud** | `Revoked by issuer <iss>` |
 | 7 | Signed card: signature invalid | Yes | **Loud** | `Signature does not match. This card may have been altered or forged.` |
 | 8 | Signed card: key not found, algorithm unsupported or disallowed by reader policy (`unsupported-alg`), or verifier/JWKS unreachable | Yes | Caution | `Signed, but the signature could not be checked.` |
