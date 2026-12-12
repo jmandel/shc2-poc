@@ -139,12 +139,28 @@ export function docList(): Doc[] {
       line: "Threat model, the WebAssembly sandbox boundary, check-then-show, honest hash-list anonymity sets, link privacy, and revocation limits.",
     },
     {
+      src: "docs/proposal/results.md",
+      out: "learn/capacity/",
+      label: "How much fits in one QR?",
+      group: "learn",
+      standing: "Explanation",
+      line: "Compare complete cards and issuer-selected alternatives by readings, samples, dates and QR version.",
+    },
+    {
+      src: "docs/proposal/design.md",
+      out: "learn/card-design/",
+      label: "From a FHIR shape to an offline card",
+      group: "learn",
+      standing: "Explanation",
+      line: "Follow the roles of authors, issuers and readers through the nine card types and optional European IPS Pack.",
+    },
+    {
       src: "docs/decisions.md",
       out: "learn/decisions/",
       label: "Design decisions & open questions",
       group: "learn",
       standing: "Explanation",
-      line: "Goals, non-goals, settled architectural trade-offs across transport, sandboxing, closed FHIR profiles, and post-quantum auth, plus open questions.",
+      line: "What the pilot assumes about clinical conformance, shared Packs and offline installation, and what remains before release.",
     },
     /* ---- 3 Pack & Domain Authoring Guides (docs/*.md -> build/codec/<slug>/) ---- */
     {

@@ -31,9 +31,9 @@ The publisher uses the native compiler with the supplied source as its entire in
 
 | Input | Independent Pack | Base | Result |
 |---|---:|---:|---|
-| Original | 94 B | 80 B | Strict issuance succeeds |
-| Local coding first and an extension | 123 B | 106 B | Strict fails, open succeeds and preserves `1.2500` |
-| Missing activity | Refused | 93 B | Open fails, generic issuance is an explicit separate operation |
+| Original | 91 B | 77 B | Strict issuance succeeds |
+| Local coding first and an extension | 120 B | 102 B | Strict fails, open succeeds and preserves `1.2500` |
+| Missing activity | Refused | 89 B | Open fails, generic issuance is an explicit separate operation |
 
 These are unsigned card sizes. The script checks exact decoding, rejects a mismatched release pin and also reports QR versions with 40 bytes reserved. It compares Base only for publication research.
 

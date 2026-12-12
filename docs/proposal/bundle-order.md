@@ -1,5 +1,7 @@
 # Finding: Bundle entry order can determine QR fit
 
+The measurements below describe the earlier proposal. See the [implemented cycle recipe and current measurements](../../cards/order/README.md).
+
 **Proposal for issuer tooling.** Publish an optional, reproducible entry order with a card type when order is incidental. Let issuers normalize a Bundle before considering any thinning. Keep the codec lossless for whatever Bundle the issuer actually supplies.
 
 ## What we observed

@@ -6,6 +6,8 @@ Standing: Reference (History)
 
 Nine card types share a universal encoder and decoder. The catalog provides one default Pack per type and optional European IPS. The wire format uses implicit Base or a full SHA-256 manifest digest. Experimental id 2 is reused. See the [design](docs/proposal/design.md), [benchmark](measurements/proposal-bench/report.md) and [offline reader workflow](docs/card-ecosystem.md).
 
+The [capacity study](docs/proposal/results.md) compares the same records against `835ef8f`. It covers shared time axes, integer prediction, adaptive text, columnar residuals, ordering and issuer-authorized changes. This experimental wire revision requires matching modules and catalog pins. Explain now shows path costs. The issuer can preview the optional cycle order and named thinning steps separately.
+
 All notable changes to the card protocol, unified Merkle v1 engine (`SH2` / `MKV1`), `CODEC-ABI`, `VERIFY-ABI`, codec registry, input models, and reference reader are recorded here. Normative specifications under [`spec/`](spec/) describe only the current state.
 
 ## 2026-12-11 — Per-Pack files from the retired codecs removed

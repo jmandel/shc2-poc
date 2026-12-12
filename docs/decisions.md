@@ -1,6 +1,6 @@
 # Decisions before the first release
 
-This is a proposal for review. The [design](proposal/design.md) describes the architecture and the [measurement report](../measurements/proposal-bench/report.md) records the tradeoffs.
+This is a proposal for review. Start with the [capacity review](proposal/results.md). The [design](proposal/design.md) describes the architecture and the [measurement report](../measurements/proposal-bench/report.md) records the tradeoffs.
 
 ## Settled for the pilot
 
@@ -12,9 +12,9 @@ This is a proposal for review. The [design](proposal/design.md) describes the ar
 
 ## Before a public launch
 
-1. Obtain independent implementations of the range coder, Pack loader and decoder. The vector checker and WASM replay exercise different checks but still rely on the reference engine for full decoding.
-2. Validate with independent issuers and readers. The 42 external inputs cost 0.54% more in aggregate than v2. [Perturbations](proposal/perturbations.md) saved almost nothing outside the UUID cases and lost two V40 fits on balance. Test irregular timestamps, longer documents, additional clinical systems and real equipment exports. Review thinning safety separately with each community.
-3. Agree on FHIR validation policy, particularly unknown extensions and modifier semantics. The lab checks declared constraints and assumes valid underlying FHIR. Compression predictions never authorize a clinical claim.
-4. Resolve terminology redistribution rights and document upstream sourcing. The build starts from [pinned assets](../tools/assets-manifest.json). The insurance vocabulary is a binary input. Regenerating the text dictionaries from different distributions of the R4 package can change the bytes.
-5. Exercise device memory, worst-case timing and recovery on low-end hardware. The catalog occupies 8.34 MB on disk. The measured decoder reached about 118 MB of linear memory after opening every Pack. A tab installation is temporary. Production clients need durable storage, authenticated release updates, rollback and a retention policy for older digests.
+1. Obtain a complete second decoder. [Independent Python checks](../spec/fhir-codec/check_vectors.py) cover primitive streams, the object graph, 18 sequence vectors, nested residual columns and three complete miniature Bundles including a Patient. Published cards across the full schema still use the reference engine.
+2. Validate with independent issuers and readers. The [held-out evaluation](../measurements/next/README.md) includes unfamiliar guides and device traces. Most long documents still overflow V40. Test the [ordering recipe](../cards/order/README.md) with other producers and review the clinical consequences of each optional thinning step separately.
+3. Resolve extension and modifier policy. The [external validation runs](../cards/README.md) distinguish card-specific constraints from underlying FHIR and IG validation. Fix the two recorded insurance example issues before claiming C4DIC conformance. Keep the original cases frozen for comparison.
+4. Resolve terminology redistribution rights. The offline build now regenerates both dictionaries and the insurance vocabulary from [documented inputs](../tools/repro/README.md) and compares them with the committed bytes.
+5. Exercise memory, timing, eviction and recovery on low-end devices and scan physical prints. The measured full catalog occupies 8.34 MB. WASM linear memory reached 118.5 MB after opening all Packs on a tiny Bundle and 155.2 MB over the examples. These figures exclude the host. The browser lab uses a temporary installation. Production clients need authenticated updates, durable storage, rollback and a retention policy for older digests.
 6. Review [reader trust decisions](../spec/reader.md), [sandbox limits](security.md) and [linked records](../spec/linked-records.md) independently. A disconnected reader can decompress an installed card without knowing its latest revocation status.

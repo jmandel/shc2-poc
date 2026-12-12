@@ -37,10 +37,10 @@ The Pack compiler turns reviewed JSON and pinned public inputs into a flat manif
 
 The encoder and decoder traverse the same typed columns, coding presence separately from values. Use the ordinary FHIR representation when no specialized mechanism applies.
 
-- **Vocabulary and text.** Resolve system and code together. Common terms and display transformations avoid repeating strings. Unknown codes and unusual displays have literal paths. The static text model comes from public material. Per-card adaptation resets before the next record.
+- **Vocabulary and text.** Resolve system and code together. Common terms and display transformations avoid repeating strings. Unknown codes and unusual displays have literal paths. The static text model comes from public material. The [text model](text-experiments.md) learns escape probabilities and reuses long matching substrings within a card. Adaptation resets before the next record.
 - **Member predictions.** A present member can equal a known value, a role reference, a value elsewhere in the resource, a table lookup, or a value bound after entry order is known. Only an exact match gets a hit. An escape uses ordinary coding including any extra fields. Separate adaptive hit and choice symbols keep misses cheap. See [model order and costs](predictions.md).
-- **Structure.** An indexed table can represent a fixed grid. Companion records can describe repeated relationships between resources. A section template can represent recurring document structure. The encoder checks reconstruction before omitting anything. Deviations are retained as patches or ordinary FHIR. These operations change representation only.
-- **Numbers and time.** Repeated quantities and calendar positions admit small differences from a predictor. Precision and lexical form must survive, including trailing zeroes. A waveform can still be too large for QR even when predicted well.
+- **Structure.** An indexed table can represent a fixed grid. Companion records can describe repeated relationships between resources. A section template can represent recurring document structure. The encoder checks reconstruction before omitting anything. Deviations are retained as patches or ordinary FHIR. When many slots have distinct edits, [residual columns](../../crates/shc2-merkle/src/columns.rs) share paths and encode varying leaves together. These operations change representation only.
+- **Numbers and time.** Repeated quantities and calendar positions admit small differences from a predictor. Precision and lexical form must survive, including trailing zeroes. An exact shared clock and adaptive integer residuals help related channels. See the [measured recording limits](sequences.md).
 
 There is one range-coded stream. The first pass handles structure and typed values. The second handles deferred text and raw values. These are stages of one encoding. The issuer performs no trials across Packs or alternative complete streams. The Explain view attributes bytes to stream sections and reports prediction outcomes. Ideal symbol costs overlap with stream bytes and must not be added to them.
 
@@ -56,12 +56,15 @@ After transport and integrity checks, apply the reader’s authentication policy
 
 ## Evidence
 
-See the [next research plan](next.md) for the order pilot, compression targets and proposed experiments.
+The [implementation review](results.md) compares information retained at fixed QR budgets. The [order recipe](../../cards/order/README.md) is optional. Authorize it separately from all thinning.
 
 The [comparison](../../measurements/proposal-bench/report.md) separates original examples, external data, mixed inputs, all-Pack ranking and removal experiments. The [QR report](../card-qr-results.md) measures explicit issuer selections. The [offline audit](../../measurements/pack-catalog.json) accounts for deduplication. See the [decision record](../decisions.md) for remaining release questions.
 
 ## What got simpler
 
-Compared with codec-v2 at `08f6fa6`, the Rust library under `crates/shc2-merkle/src` excluding binaries went from about 23,600 to 13,800 lines. The Pack compiler and asset modules went from about 10,200 to 1,100 lines. These figures reflect a smaller example catalog as well as the move to around 255 KB of declarative sources. The project retains the tested range coder, FHIR traversal and transport infrastructure. The new compiler and catalog replace the per-domain Rust builders.
+Compared with codec-v2 at `08f6fa6`, the Rust library under `crates/shc2-merkle/src` excluding binaries went from about 23,600 to about 14,450 lines. The Pack compiler and asset modules went from about 10,200 to 1,100 lines. These figures reflect a smaller example catalog as well as the move to around 255 KB of declarative sources. The project retains the tested range coder, FHIR traversal and transport infrastructure. The new compiler and catalog replace the per-domain Rust builders.
 
-Implementers handle two manifest forms instead of four. There is no alias table, truncated digest, second vocabulary preference tier or Markov prior. The [removal experiments](bench-method.md) explain those choices. The wire specification remains around 131 KB, about the same length as v2. Explicit field ordering, escape behavior and limits take space even after reducing the number of decisions. An independent decoder is the most useful remaining test of simplicity.
+Implementers handle two manifest forms instead of four. There is no alias table, truncated digest, second vocabulary preference tier or Markov prior. The [removal experiments](bench-method.md) explain those choices. The wire specification remains around 137 KB, about the same length as v2. Explicit field ordering, escape behavior and limits take space even after reducing the number of decisions. An independent decoder is the most useful remaining test of simplicity.
+
+
+Compared directly with `835ef8f`, Rust library sources grew from 13,753 to 14,449 lines including inline tests. TypeScript and TSX in `src`, `web` and `codecs` combined fell from 120,358 to 120,109 lines, excluding filenames containing `.test.` and binaries. The new code includes measurement and conformance tools outside those directories. The [published evidence](../../measurements/next/README.md) is deliberately separate from the reader.

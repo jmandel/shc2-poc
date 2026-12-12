@@ -114,22 +114,37 @@ try {
     await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
     console.log(stale ? "Wrong decoder rejected" : "Corrupt Pack rejected");
   }
+  // Exercise the reader with a cold browser cache and slower main thread.
+  // This does not model physical phone memory or simulate camera capture.
+  await page.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   for (const name of ["ips-full", "ips-eu"]) {
+    await page.send("Network.clearBrowserCache");
     await page.goto(base + "view/?offline=" + name);
     await wait('document.getElementById("install-reader")');
+    const start = performance.now();
     await click("#install-reader");
     await wait('document.getElementById("reader-ready")');
+    console.log(name, "cold installation ms", Math.round(performance.now() - start));
     const summary = await text("reader-ready");
     assert.ok(summary.includes("ips-full"));
     assert.equal(summary.includes("ips-eu"), name === "ips-eu");
+    await page.send("Network.clearBrowserCache");
     await network(true);
     const n = page.requests.length;
-    await ev("location.hash=" + JSON.stringify(hash));
-    await wait(
-      name === "ips-full"
-        ? 'document.body.innerText.includes("Pack unavailable offline")'
-        : 'document.getElementById("pivot-compose")',
-    );
+    for (let attempt = 0; attempt < (name === "ips-full" ? 1 : 3); attempt++) {
+      if (attempt) {
+        await ev('location.hash=""');
+        await wait('!document.getElementById("pivot-compose")');
+      }
+      const scan = performance.now();
+      await ev("location.hash=" + JSON.stringify(hash));
+      await wait(
+        name === "ips-full"
+          ? 'document.body.innerText.includes("Pack unavailable offline")'
+          : 'document.getElementById("pivot-compose")',
+      );
+      console.log(name, "offline result ms", Math.round(performance.now() - scan));
+    }
     assert.deepEqual(page.requests.slice(n), []);
     console.log(name, name === "ips-full" ? "missing Pack" : "decoded", "without network requests");
     await network(false);

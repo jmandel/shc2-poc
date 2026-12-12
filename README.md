@@ -4,7 +4,7 @@ Experimental workbench for **unified Merkle-object FHIR QR compression** (`merkl
 
 The [hosted lab](https://lab.smarthealth.cards/) may run a different revision. Build this proposal locally to inspect its results.
 
-Start with the [design](docs/proposal/design.md) and [release decisions](docs/decisions.md). Explore the [comparison against main and v2](measurements/proposal-bench/report.md), [variation study](docs/proposal/perturbations.md) and [reproduction method](docs/proposal/bench-method.md). To add a card type, try the [independent authoring example](tools/cards/example/README.md).
+Start with [what fits and why](docs/proposal/results.md), the [design](docs/proposal/design.md) and [release decisions](docs/decisions.md). Explore the [comparison against main and v2](measurements/proposal-bench/report.md), [variation study](docs/proposal/perturbations.md) and [reproduction method](docs/proposal/bench-method.md). To add a card type, try the [independent authoring example](tools/cards/example/README.md).
 
 This experimental catalog supports **blood pressure, patient summaries (IPS), insurance, dental charts, cycle tracking, ECG, continuous glucose monitoring, growth charts and eye exams**. Demo signing keys are public test keys.
 
@@ -28,6 +28,8 @@ bun run typecheck                                                              #
 bun run docs:check                                                             # verify registry pins, manifests, measurements, markers, terms & vectors
 bun run dev                                                                    # HMR dev server for all web apps + web/dist/
 ```
+
+Complete the site build before testing. The viewer and issuer import generated module digests. The persistent WASM build cache and sample measurement cache live under the ignored `.scratch/` directory. To keep temporary test and benchmark output off a RAM-backed `/tmp`, run `mkdir -p .scratch/tmp` and `export TMPDIR="$PWD/.scratch/tmp"` in the project root.
 
 ## Documentation map
 

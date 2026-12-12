@@ -1,6 +1,6 @@
 # More clinical information per QR
 
-Proposed research and implementation plan after `835ef8f`. The [current design](design.md) remains the baseline. The first question for every change is how much smaller the **same record** becomes in an actual card. The second is how often that lets an issuer retain more information at a given QR size.
+This is the original research plan after `835ef8f`. Read the [implementation review](results.md) for measured results and decisions, and the [design](design.md) for the current proposal. The first question for every change is how much smaller the **same record** becomes in an actual card. The second is how often that lets an issuer retain more information at a given QR size.
 
 I would spend roughly 70% of the effort on compression experiments, 20% on authoring, issuance and verification, and 10% on deleting superseded machinery. I would accept a larger shared model or decoder for consistent card savings. I would retire the previous line-count and installation-size targets as optimization objectives.
 
