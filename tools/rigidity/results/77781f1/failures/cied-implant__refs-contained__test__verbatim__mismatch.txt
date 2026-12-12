@@ -1,0 +1,8 @@
+sample: crt-d-heart-failure
+status: mismatch
+error: bundle.entry[7].resource.contained[0].resourceType: "Device" -> (absent); bundle.entry[8].resource.contained[0].resourceType: "Device" -> (absent); bundle.entry[9].resource.contained[0].resourceType: "Device" -> (absent)
+repro: bun tools/rigidity/run.ts --label repro --packs cied-implant --samples crt-d-heart-failure --perturbations refs-contained --modes verbatim
+
+bundle.entry[7].resource.contained[0].resourceType: expected "Device", decoded (absent)
+bundle.entry[8].resource.contained[0].resourceType: expected "Device", decoded (absent)
+bundle.entry[9].resource.contained[0].resourceType: expected "Device", decoded (absent)

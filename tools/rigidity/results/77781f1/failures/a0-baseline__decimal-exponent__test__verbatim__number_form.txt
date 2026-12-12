@@ -1,0 +1,26 @@
+sample: lab-bmp-cbc
+status: number_form
+error: bundle.entry[2].resource.referenceRange[0].high.value: 1.45e+2 -> 145.0; bundle.entry[2].resource.referenceRange[0].low.value: 1.36e+2 -> 136.0; bundle.entry[2].resource.valueQuantity.value: 1.4e+2 -> 140.0
+repro: bun tools/rigidity/run.ts --label repro --packs a0-baseline --samples lab-bmp-cbc --perturbations decimal-exponent --modes verbatim
+
+bundle.entry[2].resource.referenceRange[0].high.value: expected 1.45e+2, decoded 145.0 (same number, different spelling)
+bundle.entry[2].resource.referenceRange[0].low.value: expected 1.36e+2, decoded 136.0 (same number, different spelling)
+bundle.entry[2].resource.valueQuantity.value: expected 1.4e+2, decoded 140.0 (same number, different spelling)
+bundle.entry[3].resource.referenceRange[0].high.value: expected 5.1e+0, decoded 5.1 (same number, different spelling)
+bundle.entry[3].resource.referenceRange[0].low.value: expected 3.5e+0, decoded 3.5 (same number, different spelling)
+bundle.entry[3].resource.valueQuantity.value: expected 4.2e+0, decoded 4.2 (same number, different spelling)
+bundle.entry[4].resource.referenceRange[0].high.value: expected 1.07e+2, decoded 107.0 (same number, different spelling)
+bundle.entry[4].resource.referenceRange[0].low.value: expected 9.8e+1, decoded 98.0 (same number, different spelling)
+bundle.entry[4].resource.valueQuantity.value: expected 1.02e+2, decoded 102.0 (same number, different spelling)
+bundle.entry[5].resource.referenceRange[0].high.value: expected 9.9e+1, decoded 99.0 (same number, different spelling)
+bundle.entry[5].resource.referenceRange[0].low.value: expected 7e+1, decoded 70.0 (same number, different spelling)
+bundle.entry[5].resource.valueQuantity.value: expected 9.4e+1, decoded 94.0 (same number, different spelling)
+bundle.entry[6].resource.referenceRange[0].high.value: expected 1.1e+0, decoded 1.1 (same number, different spelling)
+bundle.entry[6].resource.referenceRange[0].low.value: expected 6e-1, decoded 0.6 (same number, different spelling)
+bundle.entry[6].resource.valueQuantity.value: expected 8.4e-1, decoded 0.84 (same number, different spelling)
+bundle.entry[7].resource.referenceRange[0].high.value: expected 1.55e+1, decoded 15.5 (same number, different spelling)
+bundle.entry[7].resource.referenceRange[0].low.value: expected 1.2e+1, decoded 12.0 (same number, different spelling)
+bundle.entry[7].resource.valueQuantity.value: expected 1.34e+1, decoded 13.4 (same number, different spelling)
+bundle.entry[8].resource.referenceRange[0].high.value: expected 1.1e+1, decoded 11.0 (same number, different spelling)
+bundle.entry[8].resource.referenceRange[0].low.value: expected 4.5e+0, decoded 4.5 (same number, different spelling)
+bundle.entry[8].resource.valueQuantity.value: expected 6.8e+0, decoded 6.8 (same number, different spelling)
