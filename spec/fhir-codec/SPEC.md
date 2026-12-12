@@ -354,7 +354,7 @@ A `ViewObj` describes how the encoder removes predictable parts of a Bundle and 
 7. stripped-entry positions;
 8. the resource-rule masks: presence bit; mask count `n`; the number `k` of distinct masks and each distinct mask (an unsigned integer below `2^63`); then, for `k > 1`, per entry a `k`-symbol index with an adaptive model chosen by the previous two indexes (order-2 context; before the first entries the context index is `k`).
 
-The stripped Bundle follows, and the decoder then runs §3.6.10. In `fullUrlMode` 1 and 2 the stripped Bundle's entries carry `fullUrl` `resource:{j}` (`j` = position in the stripped Bundle) for the card coder only; reconstruction discards them first.
+The stripped Bundle follows, and the decoder then runs §3.6.10. In `fullUrlMode` 1 and 2 the stripped Bundle's entries carry `fullUrl` `resource:{i}` with `i` their final position in the Bundle, for the card coder only; reconstruction discards them first.
 
 #### `ViewProfile`
 
@@ -597,9 +597,9 @@ Given the profile and the decoded strip data, the decoder transforms the decoded
 7. `bundleDefaults` (§3.6.7), if the profile has any.
 8. If `fullUrlMode` is 1, every entry gets `fullUrl` `resource:{i}` (`i` = final position).
 
-The encoder strips in the opposite order: it notes `fullUrlMode` (1: every entry had `fullUrl` `resource:{i}`; 2: no entry had a `fullUrl`; else 0) and in modes 1–2 removes the `fullUrl`s; then bundle defaults, sections, resource rules, the entry permutation, companions, indexed tables; in modes 1–2 it finally gives the kept entries `resource:{j}`. As a backstop it may check that the whole reconstruction reproduces the input and otherwise send profile 0.
+The encoder strips in the opposite order: it notes `fullUrlMode` (1: every entry had `fullUrl` `resource:{i}`; 2: no entry had a `fullUrl`; else 0) and in modes 1–2 removes the `fullUrl`s; then bundle defaults, sections, resource rules, the entry permutation, companions, indexed tables; in modes 1–2 it finally gives each kept entry `resource:{i}`, `i` its position in the input (informative: found by matching the kept entries in order against the entries before the permutation, companion and table steps; a wrong match, possible only between identical entries, costs bits but not correctness, since reconstruction drops these `fullUrl`s). As a backstop it may check that the whole reconstruction reproduces the input and otherwise send profile 0.
 
-**Codec convention for the card coder.** Engine steps that need entry identities (reference folding, §4) see the stripped Bundle. In `fullUrlMode` 1–2 its `fullUrl`s are `resource:{j}`, positions in the stripped Bundle, which equal the original positions up to the first stripped entry; an entry without `fullUrl` in the stripped Bundle is, by the convention above, `resource:{j}` as well.
+**Codec convention for the card coder.** Engine steps that need entry identities (reference folding, §4) see the stripped Bundle. In `fullUrlMode` 1–2 its `fullUrl`s are `resource:{i}` with `i` the entry's final position, so references fold across stripped entries (§4.5); they are coded by the fullUrl column like any other (`resource:{k}` with a gap from the previous one).
 
 ### 3.7 Paths, Selectors, Templates and Patches
 
