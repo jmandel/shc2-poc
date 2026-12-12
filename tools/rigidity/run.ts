@@ -5,6 +5,9 @@
 //                             [--modes verbatim,compact] [--base] [--seed N] [--max-json-bytes N]
 //   bun tools/rigidity/run.ts compare <labelA> <labelB>
 //   bun tools/rigidity/run.ts report <label>        (rewrite summary.md from rows.csv)
+//   bun tools/rigidity/run.ts dominance <baseline> <candidate> [--limit 35]
+//                                                   (exit 1 if any card at QR Version ≤ limit in the
+//                                                    baseline needs a bigger QR code, or fails, in the candidate)
 //
 // A run writes tools/rigidity/results/<label>/{rows.csv,summary.md,run.json,failures/}. Runs are
 // deterministic (seeded); rows.csv has fixed columns so two runs (before/after a codec or Pack
@@ -18,6 +21,7 @@ import { execSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CSV_COLUMNS, sweep, type Failure, type Mode, type Row } from "./harness.ts";
+import { dominance, dominanceReport } from "./dominance.ts";
 import { findPerturbations, PERTURBATIONS } from "./perturbations.ts";
 import { targetLabel, TARGETS, type Target } from "./samples.ts";
 
@@ -294,6 +298,19 @@ async function main() {
     writeFileSync(outPath, text);
     console.log(text);
     console.error(`wrote ${outPath}`);
+    return;
+  }
+  if (pos[0] === "dominance") {
+    const [a, b] = [pos[1], pos[2]];
+    if (!a || !b) throw new Error("usage: run.ts dominance <baseline> <candidate> [--limit 35]");
+    const limit = o.limit ? Number(o.limit) : 35;
+    const res = dominance(readCsv(join(RESULTS, a, "rows.csv")), readCsv(join(RESULTS, b, "rows.csv")), limit);
+    const text = dominanceReport(a, b, limit, res);
+    const outPath = join(RESULTS, `dominance-${safe(a)}-vs-${safe(b)}.md`);
+    writeFileSync(outPath, text);
+    console.log(text);
+    console.error(`wrote ${outPath}`);
+    if (res.violations.length) process.exitCode = 1;
     return;
   }
   if (pos[0] === "report") {

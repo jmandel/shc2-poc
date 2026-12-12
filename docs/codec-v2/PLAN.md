@@ -85,6 +85,9 @@ harness (`tools/rigidity/`, perturbation × Pack card sizes and round-trip check
 - `docs/codec-v2/PROPOSAL.md`: the design, the spec diff summary, measured effects, open questions.
 
 ## Acceptance for every package
+- **Strict dominance over the old codec:** `bun tools/rigidity/run.ts dominance 77781f1 <your-run>` passes — every card
+  the old codec (main 77781f1) produced at QR Version ≤ 35 decodes correctly and needs the same QR version or a smaller
+  one. Cards the old codec decoded wrongly are exempt. A full harness run (all Packs, both modes) is the input.
 - `cargo test` (crates/shc2-merkle, `--features pack-builder`), `bun run typecheck`, the full `bun test`,
   `bun run docs:check` pass; the WASMs and pieces are rebuilt (`bun run wasm:build`, `bun run packs:build`).
 - Zero round-trip failures over the harness catalogue and every repro in `repros/`.
