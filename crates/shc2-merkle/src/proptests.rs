@@ -538,6 +538,50 @@ fn pack_samples_exact_and_same_view() {
     assert!(n > 40, "expected the Pack samples, found {n}");
 }
 
+/// Every Pack sample with element ids on its codings, identifiers and names (literal text inside
+/// what tables, templates and rules predict, so patches carry text slots): exact round trip
+/// through the encoder search and the real card bytes.
+#[test]
+fn pack_samples_with_element_ids_round_trip() {
+    let Some((mut eng, manifests)) = load_packs() else { return };
+    fn add_ids(v: &mut Value, k: &mut usize, parent_key: Option<&str>) {
+        match v {
+            Value::Object(m) => {
+                if matches!(parent_key, Some("coding" | "identifier" | "name")) && !m.contains_key("id") {
+                    m.insert("id".into(), Value::String(format!("e{k}")));
+                    *k += 1;
+                }
+                for (key, x) in m.iter_mut() { add_ids(x, k, Some(key.as_str())); }
+            }
+            Value::Array(a) => for x in a { add_ids(x, k, parent_key); },
+            _ => {}
+        }
+    }
+    let codecs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../codecs");
+    let mut failures = Vec::new();
+    for dir in std::fs::read_dir(&codecs).unwrap().flatten() {
+        let name = dir.file_name().to_string_lossy().into_owned();
+        let key = if name == "ips-full" { "ips".to_owned() } else { name.clone() };
+        let Some((_, mh)) = manifests.iter().find(|(k, _)| *k == key) else { continue };
+        let Ok(files) = std::fs::read_dir(dir.path().join("examples")) else { continue };
+        for f in files.flatten() {
+            let fname = f.file_name().to_string_lossy().into_owned();
+            if !fname.ends_with(".json") || fname.ends_with(".model.json") { continue; }
+            let mut v: Value = match parse_json_exact(&std::fs::read_to_string(f.path()).unwrap()) { Ok(v) => v, Err(_) => continue };
+            let Some(b) = v.get_mut("bundle") else { continue };
+            if b.to_string().len() > 200_000 { continue; }
+            let mut k = 0;
+            for e in b.get_mut("entry").and_then(Value::as_array_mut).into_iter().flatten() {
+                if let Some(r) = e.get_mut("resource") { add_ids(r, &mut k, None); }
+            }
+            if let Some(problem) = check_case(&mut eng, &to_json_exact(&v), Some(*mh), &AblationConfig::a4_full()) {
+                failures.push(format!("{name}/{fname}: {problem}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
+}
+
 /// Explains one card-content file (`SHC2_EXPLAIN_FILE`, Pack `SHC2_EXPLAIN_PACK`): the card size
 /// under every profile with and without rule stripping, and the strip data of the smallest.
 #[test]
@@ -557,6 +601,27 @@ fn explain_card_file() {
         }
     }
     if let Ok(f) = std::env::var("SHC2_EXPLAIN_P") { best.1 = f.parse().unwrap(); }
+    // The exact round trip of every candidate.
+    let want = to_json_exact(&doc);
+    for pnum in 0..=n {
+        for rules in [2u8, 1, 0] {
+            let Ok((card, _)) = eng.encode_card_once_with(&doc, Some(mh), &cfg, pnum, rules) else { continue };
+            let got = eng.decode_card(&card).map(|d| to_json_exact(&d)).unwrap_or_default();
+            if got != want {
+                if let Ok((ev, ed, dv, _)) = eng.encode_decode_views_as(&doc, Some(mh), &cfg, Some((pnum, rules))) {
+                    let (a, b) = (to_json_exact(&ev), to_json_exact(&dv));
+                    let j = a.bytes().zip(b.bytes()).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));
+                    let e = to_json_exact(&ed); let k = e.bytes().zip(want.bytes()).position(|(x, y)| x != y).unwrap_or(0);
+                    eprintln!("ENCDOC diff at {k}: want …{} enc …{}", want.get(k.saturating_sub(150)..(k + 60).min(want.len())).unwrap_or(""), e.get(k.saturating_sub(150)..(k + 60).min(e.len())).unwrap_or(""));
+                    eprintln!("DECODED rule_patches {} masks {} prof {}", dv["strip"]["rule_patches"], dv["strip"]["rule_masks"], dv["strip"]["profile_idx"]);
+                    eprintln!("VIEWS equal={} enc_doc_ok={} first diff at {j}: enc …{} dec …{}", a == b, to_json_exact(&ed) == want, a.get(j.saturating_sub(80)..(j + 80).min(a.len())).unwrap_or(""), b.get(j.saturating_sub(80)..(j + 80).min(b.len())).unwrap_or(""));
+                }
+                let i = got.bytes().zip(want.bytes()).position(|(a, b)| a != b).unwrap_or(got.len().min(want.len()));
+                let lo = i.saturating_sub(100);
+                eprintln!("MISMATCH profile {pnum} rules {rules} at {i}:\n  want …{}\n  got  …{}", want.get(lo..(i + 100).min(want.len())).unwrap_or(""), got.get(lo..(i + 100).min(got.len())).unwrap_or(""));
+            }
+        }
+    }
     let cached = eng.resolve_cached(Some(mh)).unwrap();
     let inner = doc.get("bundle").unwrap_or(&doc);
     let mut s = crate::view::view_strip_opts(inner, &cached.resolved.view_profiles, &cached.resolved.tables, best.1, best.2);

@@ -14,6 +14,12 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, Default)]
 pub struct TableIndex {
     pub by_type: BTreeMap<String, Vec<Vec<Value>>>,
+    /// Encoder: per type, each row's JSON text → its first `(rule, row)`.
+    #[cfg(feature = "encode")]
+    exact: BTreeMap<String, BTreeMap<String, (usize, usize)>>,
+    /// Encoder: per type, each Coding key `(system, code)` a row holds → the rows holding it.
+    #[cfg(feature = "encode")]
+    by_key: BTreeMap<String, BTreeMap<(String, String), Vec<(usize, usize)>>>,
 }
 
 /// `(system, code)` of a Coding, or of every coding of a CodeableConcept.
@@ -59,31 +65,54 @@ impl TableIndex {
             }).collect();
             if !rows.is_empty() { by_type.entry(r.target_type.clone()).or_default().push(rows); }
         }
+        #[cfg(feature = "encode")]
+        {
+            let mut exact: BTreeMap<String, BTreeMap<String, (usize, usize)>> = BTreeMap::new();
+            let mut by_key: BTreeMap<String, BTreeMap<(String, String), Vec<(usize, usize)>>> = BTreeMap::new();
+            for (tt, rules) in &by_type {
+                let (ex, bk) = (exact.entry(tt.clone()).or_default(), by_key.entry(tt.clone()).or_default());
+                for (ri, rows) in rules.iter().enumerate() {
+                    for (row_i, row) in rows.iter().enumerate() {
+                        ex.entry(row.to_string()).or_insert((ri, row_i));
+                        if !row.is_object() { continue; }
+                        for (sys, code) in coding_keys(row) {
+                            let v = bk.entry((sys, code.to_owned())).or_default();
+                            if v.last() != Some(&(ri, row_i)) { v.push((ri, row_i)); }
+                        }
+                    }
+                }
+            }
+            Self { by_type, exact, by_key }
+        }
+        #[cfg(not(feature = "encode"))]
         Self { by_type }
     }
 
     /// Encoder: `(rule, row, residual)` for an object of schema type `tt`; the residual (a patch,
     /// §3.7.4) is null for an exact row. Otherwise an object row that shares a coding key with the
     /// object, whose patch carries no literal text and is less than half the object's JSON text;
-    /// among several, the shortest patch.
-    #[cfg(feature = "encode")]
+    /// among several, the shortest patch (the first in rule and row order on a tie).
     /// `predictable(obj)`: the ordinary coder rebuilds the object from the vocabulary (every coding
     /// known, displays and text its preferred terms up to letter case), so it takes only an exact
     /// row.
+    #[cfg(feature = "encode")]
     pub fn find(&self, tt: &str, obj: &Value, predictable: impl Fn(&Value) -> bool) -> Option<(usize, usize, Value)> {
         let rules = self.by_type.get(tt)?;
-        for (ri, rows) in rules.iter().enumerate() {
-            if let Some(row_i) = rows.iter().position(|c| crate::view::canon_eq(obj, c)) { return Some((ri, row_i, Value::Null)); }
-        }
+        // JSON text equality is `canon_eq` (members sorted, number texts kept).
+        if let Some(&(ri, row_i)) = self.exact.get(tt).and_then(|m| m.get(&obj.to_string())) { return Some((ri, row_i, Value::Null)); }
         let have = coding_keys(obj);
         if have.is_empty() || predictable(obj) { return None; }
+        let bk = self.by_key.get(tt)?;
+        let mut cands: Vec<(usize, usize)> = have.iter().filter_map(|(s, c)| bk.get(&(s.clone(), (*c).to_owned()))).flatten().copied().collect();
+        cands.sort_unstable();
+        cands.dedup();
         let mut best: Option<(usize, usize, Value, usize)> = None;
-        for (ri, rows) in rules.iter().enumerate() {
-            for (row_i, row) in rows.iter().enumerate() {
-                if !row.is_object() || !coding_keys(row).iter().any(|k| have.contains(k)) { continue; }
+        for (ri, row_i) in cands {
+            {
+                let row = &rules[ri][row_i];
                 let res = crate::view::structural_diff(obj, row);
                 // Small patches only: a large one is cheaper through the ordinary coder.
-                if !crate::view::patch_pays(&res) || res.to_string().len() * 2 >= obj.to_string().len() { continue; }
+                if !crate::view::patch_pays(&res, true) || res.to_string().len() * 2 >= obj.to_string().len() { continue; }
                 let len = res.to_string().len();
                 if best.as_ref().is_none_or(|b| len < b.3) { best = Some((ri, row_i, res, len)); }
             }

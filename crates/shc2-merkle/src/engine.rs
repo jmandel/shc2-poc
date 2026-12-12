@@ -372,8 +372,14 @@ impl MerkleEngine {
     /// identical by construction; tests use this to show it.
     #[cfg(all(test, feature = "encode"))]
     pub(crate) fn encode_decode_views(&mut self, doc: &Value, manifest_hash: Option<Sha256Hash>, cfg: &AblationConfig) -> Result<(Value, Value, Value, Value)> {
+        self.encode_decode_views_as(doc, manifest_hash, cfg, None)
+    }
+
+    /// As `encode_decode_views`, with the profile and rule mode the encoder search would try.
+    #[cfg(all(test, feature = "encode"))]
+    pub(crate) fn encode_decode_views_as(&mut self, doc: &Value, manifest_hash: Option<Sha256Hash>, cfg: &AblationConfig, pnum: Option<(usize, u8)>) -> Result<(Value, Value, Value, Value)> {
         let cached = self.resolve_cached(manifest_hash)?;
-        let (stream, _, codec, enc_side) = encode_stream(&cached, doc, cfg, None)?;
+        let (stream, _, codec, enc_side) = encode_stream(&cached, doc, cfg, pnum)?;
         let (enc_view, enc_doc) = enc_side;
         let (dec_view, dec_doc) = decode_stream(&cached, &stream, *cfg, codec)?;
         Ok((enc_view, enc_doc, dec_view, dec_doc))
@@ -1254,12 +1260,16 @@ impl<'a> State<'a> {
             let same = |a: &State, b: &State| a.0 == b.0 && a.1 == b.1 && a.2.len() == b.2.len() && a.2.iter().zip(&b.2).all(|(x, y)| x.0 == y.0 && canon_eq(&x.1, &y.1));
             let mut uniq: Vec<State> = Vec::new();
             for st in &states_in { if !uniq.iter().any(|u| same(u, st)) { uniq.push(st.clone()); } }
+            // Encoder: each entry's palette index, taken before coding turns the palette into its Pass-1 view.
+            let idx_of: Vec<usize> = states_in.iter().map(|st| uniq.iter().position(|u| same(u, st)).unwrap_or(0)).collect();
             let k = { let n_ = w.u64(&mut self.im, uniq.len() as u64, 0); self.count(n_) };
             uniq.resize(k, (0, 0, Vec::new()));
             let nr = prof.resource_rules.len().max(1);
+            // Slot patches are rare: one bit says whether any state has them.
+            let any_patch = w.bit(uniq.iter().any(|u| !u.2.is_empty()), 60000);
             for u in &mut uniq {
                 u.0 = w.u64(&mut self.im, u.0, 1) & ((1u64 << crate::view::MAX_RULE_SLOTS) - 1);
-                let np = { let n_ = w.u64(&mut self.im, u.2.len() as u64, 0); self.count(n_) };
+                let np = if any_patch { let n_ = w.u64(&mut self.im, u.2.len() as u64, 0); self.count(n_) } else { 0 };
                 u.2.resize(np, (0, Value::Null));
                 if np > 0 {
                     u.1 = w.uniform(u.1 as u32, nr as u32) as usize;
@@ -1277,7 +1287,7 @@ impl<'a> State<'a> {
                 let mut models: BTreeMap<(usize, usize), AdaptiveModel> = BTreeMap::new();
                 let (mut p1, mut p2) = (k, k);
                 for (i, slot) in idxs.iter_mut().enumerate() {
-                    let idx_in = if w.is_enc() { states_in.get(i).and_then(|st| uniq.iter().position(|u| same(u, st))).unwrap_or(0) } else { 0 };
+                    let idx_in = idx_of.get(i).copied().unwrap_or(0);
                     let am = models.entry((p1, p2)).or_insert_with(|| AdaptiveModel::uniform(k, 16));
                     let idx = w.sym(am, idx_in);
                     (p2, p1) = (p1, idx);

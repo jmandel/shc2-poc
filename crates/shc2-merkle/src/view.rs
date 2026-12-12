@@ -733,18 +733,21 @@ pub fn rule_slot_shapes(rule: &ResourceRule) -> Vec<Option<(Vec<String>, String)
 
 /// Encoder: whether a patch may stand in for the member itself — it is not a `$set` and carries no
 /// literal text outside `$d` (display and text cost less through the ordinary coder, which
-/// predicts them from the vocabulary): structure, `$fold`, indices, numbers and booleans only.
+/// predicts them from the vocabulary): structure, `$fold`, indices, numbers, booleans and `system`
+/// URIs (an alias costs a URI) only. With `ids`, element `id` strings too: a table row's residual
+/// pays the same id text the ordinary coder would, and saves the rest of the row; a rule slot's
+/// per-entry ids would make every entry state distinct, where the column coder carries them for
+/// less.
 #[cfg(feature = "encode")]
-pub fn patch_pays(patch: &Value) -> bool {
-    // A `system` string is a URI the coder knows (or an alias of one), not prose.
-    fn carries_text(v: &Value) -> bool {
+pub fn patch_pays(patch: &Value, ids: bool) -> bool {
+    fn carries_text(v: &Value, ids: bool) -> bool {
         match v {
-            Value::Object(m) => m.iter().any(|(k, x)| k != "$d" && ((x.is_string() && k != "system") || carries_text(x))),
-            Value::Array(a) => a.iter().any(carries_text),
+            Value::Object(m) => m.iter().any(|(k, x)| k != "$d" && ((x.is_string() && k != "system" && !(ids && k == "id")) || carries_text(x, ids))),
+            Value::Array(a) => a.iter().any(|x| carries_text(x, ids)),
             _ => false,
         }
     }
-    patch.is_object() && patch.get("$set").is_none() && !carries_text(patch)
+    patch.is_object() && patch.get("$set").is_none() && !carries_text(patch, ids)
 }
 
 /// What predictions read: the snapshot's entries, its resolved roles and the tables.
@@ -893,7 +896,7 @@ fn strip_rules(doc: &mut Value, profile: &ViewProfile, tables: &BTreeMap<String,
                     // One target whose member differs from the prediction only a little (a folded
                     // display, a reordered or extra coding): the slot carries a patch.
                     let d = structural_diff(v, &pv);
-                    if !patches || !patch_pays(&d) { continue; }
+                    if !patches || !patch_pays(&d, false) { continue; }
                     (v.clone(), d)
                 } else { continue; };
                 for t in &targets { remove_member(r, t, slot.key, p.is_plain()); }
