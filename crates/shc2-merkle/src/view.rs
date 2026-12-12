@@ -1735,12 +1735,12 @@ mod tests {
             selector: Selector { resource_type: Some("Observation".into()), ..Default::default() },
             key_extract: KeyExtractDef { path: "kk".into() },
             sparse: false, sites: 0, columns: vec![],
-            template: json!({"resourceType": "Observation", "kk": "{{key}}", "code": {"coding": [{"system": "urn:s", "code": "c", "display": "C"}]}}),
+            template: json!({"resourceType": "Observation", "kk": "{{key}}", "code": {"coding": [{"system": "http://loinc.org", "code": "8867-4", "display": "Heart rate"}]}}),
         };
         let it = IndexedTableDef { id: "t".into(), table: "none".into(), keys: (1..=3).map(|k| k.to_string()).collect(), shared_fields: vec![], layers: vec![layer] };
         let mut prof = profile(vec![]);
         prof.indexed_tables = vec![it];
-        let ob = |k: u32| json!({"resource": {"resourceType": "Observation", "id": format!("o{k}"), "kk": k.to_string(), "code": {"coding": [{"system": "urn:s", "code": "c"}]}}});
+        let ob = |k: u32| json!({"resource": {"resourceType": "Observation", "id": format!("o{k}"), "kk": k.to_string(), "code": {"coding": [{"system": "http://loinc.org", "code": "8867-4"}]}}});
         let doc = json!({"resourceType": "Bundle", "entry": [ob(1), ob(2), ob(3)]});
         let s = rt(&doc, &prof);
         let ld = &s.table_data[0].layers[0];
