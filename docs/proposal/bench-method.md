@@ -4,6 +4,12 @@ The [report](../../measurements/proposal-bench/report.md) compares one designate
 ranking and removal experiments inform Pack authors. An issuer can use the published choice in one call. The
 benchmark never edits content to meet a QR target.
 
+The candidate performance and intervention measurements use the integrated build at `68a3c93`,
+encoder `ddbca8f7` and decoder `884dc864`. Those timings apply to that measured revision.
+[The expanded comparison](../../measurements/next/README.md) pairs the same assets with
+`835ef8f` and covers more public sources, waveform recordings and QR boundaries. It times
+a separate set of three warm repeats, so its CPU quantiles can differ slightly.
+
 ## Inputs
 
 - **Original.** The 69 cases in [TARGETS](../../tools/rigidity/samples.ts) use the codec-v2 examples. This
@@ -118,7 +124,8 @@ new hashes. It changes one group at a time and leaves the wire framing constant.
 operator. Computed predictions contain at least one operator. Structural steps cover entry sorting, indexed
 tables, companion views and section templates. Removing all tables affects both matching and prediction lookup.
 Numeric interventions remove the Pack's numeric, calendar, neighbor and series hints present in that build. Text
-interventions remove the shared model or Pack training phrases while the adaptive coder remains active. A zero
+interventions remove the shared model or all Pack training phrases, including the shared fragments,
+while the adaptive coder remains active. A zero
 delta on these cases does not establish that a mechanism is useless elsewhere.
 
 An attempted prototype run without the schema hit the declared item budget on the 14-day Libre case. The

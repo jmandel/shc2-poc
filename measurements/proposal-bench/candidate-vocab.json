@@ -3,287 +3,287 @@
     "family": "a0-baseline",
     "name": "childhood-immunizations-2020",
     "sizes": {
-      "a0-baseline": 899
+      "a0-baseline": 852
     }
   },
   {
     "family": "a0-baseline",
     "name": "immunization-4doses",
     "sizes": {
-      "a0-baseline": 319
+      "a0-baseline": 301
     }
   },
   {
     "family": "a0-baseline",
     "name": "ips-with-urls",
     "sizes": {
-      "a0-baseline": 593
+      "a0-baseline": 557
     }
   },
   {
     "family": "a0-baseline",
     "name": "lab-bmp-cbc",
     "sizes": {
-      "a0-baseline": 495
+      "a0-baseline": 468
     }
   },
   {
     "family": "a0-baseline",
     "name": "r5-medication-summary",
     "sizes": {
-      "a0-baseline": 391
+      "a0-baseline": 366
     }
   },
   {
     "family": "ips-full",
     "name": "ed-trauma-transfer",
     "sizes": {
-      "ips-full": 1133
+      "ips-full": 1051
     }
   },
   {
     "family": "ips-full",
     "name": "epatient-dave",
     "sizes": {
-      "ips-full": 1263
+      "ips-full": 1199
     }
   },
   {
     "family": "ips-full",
     "name": "hybrid-ips-with-shlink",
     "sizes": {
-      "ips-full": 1554
+      "ips-full": 1460
     }
   },
   {
     "family": "ips-full",
     "name": "mikko-virtanen-eu-ips",
     "sizes": {
-      "ips-full": 2979
+      "ips-full": 2770
     }
   },
   {
     "family": "ips-full",
     "name": "oncology-traveler",
     "sizes": {
-      "ips-full": 872
+      "ips-full": 831
     }
   },
   {
     "family": "ips-full",
     "name": "us-polypharmacy-ips",
     "sizes": {
-      "ips-full": 1436
+      "ips-full": 1347
     }
   },
   {
     "family": "ips-eu",
     "name": "mikko-virtanen-eu-ips",
     "sizes": {
-      "ips-eu": 2980
+      "ips-eu": 2777
     }
   },
   {
     "family": "bp-smbp",
     "name": "controlled-30d",
     "sizes": {
-      "bp-smbp": 758
+      "bp-smbp": 711
     }
   },
   {
     "family": "bp-smbp",
     "name": "minimal-7d",
     "sizes": {
-      "bp-smbp": 518
+      "bp-smbp": 479
     }
   },
   {
     "family": "bp-smbp",
     "name": "pregnancy-preeclampsia-watch",
     "sizes": {
-      "bp-smbp": 747
+      "bp-smbp": 689
     }
   },
   {
     "family": "bp-smbp",
     "name": "stage2-90d",
     "sizes": {
-      "bp-smbp": 1107
+      "bp-smbp": 1045
     }
   },
   {
     "family": "cgm-agp",
     "name": "clinic-3d-compact",
     "sizes": {
-      "cgm-agp": 567
+      "cgm-agp": 557
     }
   },
   {
     "family": "cgm-agp",
     "name": "clinic-3d-hybrid-shl",
     "sizes": {
-      "cgm-agp": 653
+      "cgm-agp": 640
     }
   },
   {
     "family": "cgm-agp",
     "name": "libre-14d",
     "sizes": {
-      "cgm-agp": 1965
+      "cgm-agp": 1894
     }
   },
   {
     "family": "cgm-agp",
     "name": "libre-7d-exact",
     "sizes": {
-      "cgm-agp": 1659
+      "cgm-agp": 1614
     }
   },
   {
     "family": "cgm-agp",
     "name": "t1d-variable-14d",
     "sizes": {
-      "cgm-agp": 1515
+      "cgm-agp": 1399
     }
   },
   {
     "family": "dental-chart",
     "name": "caries-recall",
     "sizes": {
-      "dental-chart": 413
+      "dental-chart": 403
     }
   },
   {
     "family": "dental-chart",
     "name": "healthy-adult",
     "sizes": {
-      "dental-chart": 352
+      "dental-chart": 344
     }
   },
   {
     "family": "dental-chart",
     "name": "restorative-implants",
     "sizes": {
-      "dental-chart": 465
+      "dental-chart": 453
     }
   },
   {
     "family": "dental-chart",
     "name": "stage3-periodontitis",
     "sizes": {
-      "dental-chart": 503
+      "dental-chart": 493
     }
   },
   {
     "family": "ecg-strip",
     "name": "afib",
     "sizes": {
-      "ecg-strip": 1814
+      "ecg-strip": 1670
     }
   },
   {
     "family": "ecg-strip",
     "name": "av-block",
     "sizes": {
-      "ecg-strip": 1821
+      "ecg-strip": 1719
     }
   },
   {
     "family": "ecg-strip",
     "name": "bigeminy",
     "sizes": {
-      "ecg-strip": 2015
+      "ecg-strip": 1875
     }
   },
   {
     "family": "ecg-strip",
     "name": "lbbb",
     "sizes": {
-      "ecg-strip": 2047
+      "ecg-strip": 1963
     }
   },
   {
     "family": "ecg-strip",
     "name": "nsr",
     "sizes": {
-      "ecg-strip": 1873
+      "ecg-strip": 1738
     }
   },
   {
     "family": "ecg-strip",
     "name": "paced",
     "sizes": {
-      "ecg-strip": 2147
+      "ecg-strip": 2000
     }
   },
   {
     "family": "ecg-strip",
     "name": "stemi",
     "sizes": {
-      "ecg-strip": 1376
+      "ecg-strip": 1346
     }
   },
   {
     "family": "ecg-strip",
     "name": "vtach",
     "sizes": {
-      "ecg-strip": 1966
+      "ecg-strip": 1896
     }
   },
   {
     "family": "ecg-strip",
     "name": "wearable-6lead-limb",
     "sizes": {
-      "ecg-strip": 1343
+      "ecg-strip": 1073
     }
   },
   {
     "family": "eye-exam",
     "name": "eyecare-glaucoma-hybrid-shl",
     "sizes": {
-      "eye-exam": 474
+      "eye-exam": 452
     }
   },
   {
     "family": "eye-exam",
     "name": "glasses-and-contacts-rx",
     "sizes": {
-      "eye-exam": 343
+      "eye-exam": 327
     }
   },
   {
     "family": "eye-exam",
     "name": "minimal-screening",
     "sizes": {
-      "eye-exam": 213
+      "eye-exam": 203
     }
   },
   {
     "family": "eye-exam",
     "name": "normal-tension-glaucoma",
     "sizes": {
-      "eye-exam": 1083
+      "eye-exam": 922
     }
   },
   {
     "family": "eye-exam",
     "name": "poag-glaucoma-3yr",
     "sizes": {
-      "eye-exam": 1348
+      "eye-exam": 1103
     }
   },
   {
     "family": "eye-exam",
     "name": "post-cataract-va-recovery",
     "sizes": {
-      "eye-exam": 720
+      "eye-exam": 682
     }
   },
   {
     "family": "growth-chart",
     "name": "full-childhood-0-to-18y",
     "sizes": {
-      "growth-chart": 433
+      "growth-chart": 420
     }
   },
   {
@@ -297,189 +297,189 @@
     "family": "growth-chart",
     "name": "preterm-catchup-0-to-3y",
     "sizes": {
-      "growth-chart": 425
+      "growth-chart": 409
     }
   },
   {
     "family": "growth-chart",
     "name": "short-stature-endocrine-workup",
     "sizes": {
-      "growth-chart": 435
+      "growth-chart": 425
     }
   },
   {
     "family": "insurance-card",
     "name": "c4dic-hybrid-shl",
     "sizes": {
-      "insurance-card": 1324
+      "insurance-card": 1257
     }
   },
   {
     "family": "insurance-card",
     "name": "family-ppo-full",
     "sizes": {
-      "insurance-card": 1178
+      "insurance-card": 1113
     }
   },
   {
     "family": "insurance-card",
     "name": "hdhp-hsa-individual",
     "sizes": {
-      "insurance-card": 782
+      "insurance-card": 739
     }
   },
   {
     "family": "insurance-card",
     "name": "medicare-advantage-hmo",
     "sizes": {
-      "insurance-card": 729
+      "insurance-card": 691
     }
   },
   {
     "family": "insurance-card",
     "name": "minimal-pharmacy-card",
     "sizes": {
-      "insurance-card": 163
+      "insurance-card": 158
     }
   },
   {
     "family": "cycle-log",
     "name": "power-tracker",
     "sizes": {
-      "cycle-log": 2233
+      "cycle-log": 2012
     }
   },
   {
     "family": "cycle-log",
     "name": "copper-iud",
     "sizes": {
-      "cycle-log": 805
+      "cycle-log": 759
     }
   },
   {
     "family": "cycle-log",
     "name": "pcos",
     "sizes": {
-      "cycle-log": 764
+      "cycle-log": 716
     }
   },
   {
     "family": "cycle-log",
     "name": "minimal",
     "sizes": {
-      "cycle-log": 118
+      "cycle-log": 120
     }
   },
   {
     "family": "cycle-log",
     "name": "perimenopause",
     "sizes": {
-      "cycle-log": 1310
+      "cycle-log": 1169
     }
   },
   {
     "family": "cycle-log",
     "name": "combined-pill",
     "sizes": {
-      "cycle-log": 632
+      "cycle-log": 606
     }
   },
   {
     "family": "cycle-log",
     "name": "near-empty",
     "sizes": {
-      "cycle-log": 188
+      "cycle-log": 171
     }
   },
   {
     "family": "cycle-log",
     "name": "own-vocabulary",
     "sizes": {
-      "cycle-log": 2052
+      "cycle-log": 2003
     }
   },
   {
     "family": "cycle-log",
     "name": "wellness-diary",
     "sizes": {
-      "cycle-log": 2226
+      "cycle-log": 2107
     }
   },
   {
     "family": "cycle-log",
     "name": "calendar-only",
     "sizes": {
-      "cycle-log": 235
+      "cycle-log": 228
     }
   },
   {
     "family": "cycle-log",
     "name": "smart-cup-hmb",
     "sizes": {
-      "cycle-log": 747
+      "cycle-log": 713
     }
   },
   {
     "family": "cycle-log",
     "name": "wearable",
     "sizes": {
-      "cycle-log": 900
+      "cycle-log": 880
     }
   },
   {
     "family": "cycle-log",
     "name": "post-ablation",
     "sizes": {
-      "cycle-log": 846
+      "cycle-log": 811
     }
   },
   {
     "family": "cycle-log",
     "name": "vitals-follow-up",
     "sizes": {
-      "cycle-log": 1108
+      "cycle-log": 1069
     }
   },
   {
     "family": "cycle-log",
     "name": "timestamped",
     "sizes": {
-      "cycle-log": 2525
+      "cycle-log": 2455
     }
   },
   {
     "family": "cycle-log",
     "name": "bp-twice-daily",
     "sizes": {
-      "cycle-log": 2213
+      "cycle-log": 2176
     }
   },
   {
     "family": "cycle-log",
     "name": "med-doses",
     "sizes": {
-      "cycle-log": 1561
+      "cycle-log": 1525
     }
   },
   {
     "family": "cycle-log",
     "name": "bbt-exclusions-and-fever",
     "sizes": {
-      "cycle-log": 1110
+      "cycle-log": 1076
     }
   },
   {
     "family": "cycle-log",
     "name": "text-tags",
     "sizes": {
-      "cycle-log": 1937
+      "cycle-log": 1906
     }
   },
   {
     "family": "cycle-log",
     "name": "offline-displays",
     "sizes": {
-      "cycle-log": 1076
+      "cycle-log": 1036
     }
   }
 ]

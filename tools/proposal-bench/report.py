@@ -74,6 +74,9 @@ lines.extend(
         "The same 69 original unthinned cases round-trip exactly in all four builds. "
         "The [perturbation study](../../docs/proposal/perturbations.md) measures variation within those cases.",
         "",
+        f"Measured candidate modules begin `{data['candidate']['metadata']['encoder'][:8]}` (encoder) "
+        f"and `{data['candidate']['metadata']['decoder'][:8]}` (decoder).",
+        "",
         "## Original examples",
         "",
         f"The candidate uses {total(candidate):,} B, {total(candidate)-total(v2):+,} B "

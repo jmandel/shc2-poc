@@ -1,36 +1,36 @@
 {
   "metadata": {
-    "encoder": "c52b6c52525e2429ad0e96faadf995dc48cbe18f89d5419775e81ee3c724dc6f",
-    "decoder": "512e179c71423e2c56d369eaae228459defaa73028873fd1a9b7ffaa02c92d44",
-    "encoderBytes": 1038533,
-    "decoderBytes": 870920,
-    "decoderBr": 274515,
-    "storeBytes": 8337851,
+    "encoder": "ddbca8f74930f53a03884ae12decc199af53ad41624ea6701d72d2d83511487e",
+    "decoder": "884dc86421f0f32d9ab90b69e1bd5aaba5d2dcf558ef5b6a650d18c83d12fa7e",
+    "encoderBytes": 1065286,
+    "decoderBytes": 883961,
+    "decoderBr": 278125,
+    "storeBytes": 8338448,
     "packBytes": {
-      "a0_baseline": 1088716,
-      "bp-smbp": 7564904,
-      "cgm-agp": 6492725,
-      "cycle-log": 8179320,
-      "dental-chart": 1097013,
-      "ecg-strip": 6493321,
-      "eye-exam": 6496688,
-      "growth-chart": 6493318,
-      "insurance-card": 1108740,
-      "ips": 8285675,
-      "ips_eu": 8287570
+      "a0_baseline": 2210962,
+      "bp-smbp": 7565146,
+      "cgm-agp": 6492923,
+      "cycle-log": 8179410,
+      "dental-chart": 1097208,
+      "ecg-strip": 6493519,
+      "eye-exam": 6496886,
+      "growth-chart": 6493511,
+      "insurance-card": 1108938,
+      "ips": 8285872,
+      "ips_eu": 8287767
     },
     "manifests": {
-      "a0_baseline": "1efa525a284c2870b22003b1cbd7692f3d81b9fe58a182ab2d7965dd7ced7b8e",
-      "bp-smbp": "3de60f0865c8d51d12a5186030844bdb22e72a31eb7537403d64f95f2ec2bc6b",
-      "cgm-agp": "23da36f3cd9af8aa4c2bc2a70b66969ee9506b790c2739f01745353ad2b2d672",
-      "cycle-log": "4d463265031c5772b067ce02ab5ceb946521f9f4d8719b2791724b6fc04ef698",
-      "dental-chart": "0cbcabf27a67291f81a574ecc66fd587c88e7f30849dc8c1d0e6f8580ea830da",
-      "ecg-strip": "74ece52d1d082bcf583d93bb0f279e120089034dd07ae12bcfe68c88c787a73d",
-      "eye-exam": "e2718d651791eca0b66ccd9d14be11390b42b5c6b530986400ed977cf046bf67",
-      "growth-chart": "4611169a0b6ecfd805c6aa3e45e8c3978376cefe29a7d332ce7e659c2bcf8c69",
-      "insurance-card": "e04793b464d6aaa8937d0ce25720f42e6b46cff027daf6dc1f82bacab156e3c2",
-      "ips": "3a0fb0ccbed2d5e1244bdb3d7026381e3e66df02abd49aab2007e770afee3e4b",
-      "ips_eu": "b2a5f33926a1a0c9bad986900cdb96e6b387ef6fbd975611313d006f36d81acc"
+      "a0_baseline": "5d565d8924840e290d2b5642c447ae1e77f6c38f435637d791130d953bc3935b",
+      "bp-smbp": "46b4ff334ddbb629af3dc4a2a3c016222627c5eb32df0ac5bf9715c3365e5e15",
+      "cgm-agp": "fc1ce4f7f712cde62ed090983d8e6d2a297d74d58f0f12c8aca565e06ceaad52",
+      "cycle-log": "4c2bbf8ce98b64433490366443cddeb805302f7722ba4cccf32ff86c526e528d",
+      "dental-chart": "5a3ad538e83f5062ffd05475527be8f4aa42c0d0bfa8b8ae7e808ac599af4b87",
+      "ecg-strip": "7e497b363441086d89f89ff1e87ef6b1b65514e83b759d193108988b71b878c1",
+      "eye-exam": "5ff6dfb3a57e4999b19ada725a530d262f277124d4f22d330582eb8dc4b1464d",
+      "growth-chart": "388df0cbfd05974c8c9e3b8806e8eedd27ce924f7e57d8c99129f11985c87e9b",
+      "insurance-card": "b7897984574d37d525af9bd27c25c1ef2c09958f5ab6a6b642cbcbc09d07c3d0",
+      "ips": "0d43f990fbc0ed589d5c18cef72d52043e5354adbc5d3ec5b05c7d2ae0c13844",
+      "ips_eu": "6eae3ffd934d8508e6a4aaddd74997d1f2916d2b95c29cb3708959d7c40f0d0b"
     }
   },
   "rows": [
@@ -40,19 +40,19 @@
       "sha256": "482376f4f4ffc952d88a0e23b0e896d36b956b66e1ae391708ab1ba1db963511",
       "breakdown": {
         "headerBytes": 5,
-        "arithBytes": 257,
-        "textBytes": 653,
+        "arithBytes": 264,
+        "textBytes": 439,
         "rawBytes": 0,
-        "totalBytes": 915,
+        "totalBytes": 708,
         "predictionHits": 0,
         "predictionMisses": 0,
         "predictionBits": 0,
         "escapeBits": 0
       },
       "input": 19922,
-      "size": 918,
-      "qr": 22,
-      "qr40": 23
+      "size": 711,
+      "qr": 19,
+      "qr40": 20
     },
     {
       "family": "a0-baseline",
@@ -60,19 +60,19 @@
       "sha256": "df9fabee7efd968e692e61361fb7ce5062a0ce4877df9a2a951b05ba5eeb53b5",
       "breakdown": {
         "headerBytes": 5,
-        "arithBytes": 48,
-        "textBytes": 264,
+        "arithBytes": 50,
+        "textBytes": 195,
         "rawBytes": 0,
-        "totalBytes": 317,
+        "totalBytes": 250,
         "predictionHits": 0,
         "predictionMisses": 0,
         "predictionBits": 0,
         "escapeBits": 0
       },
       "input": 2519,
-      "size": 320,
-      "qr": 12,
-      "qr40": 13
+      "size": 253,
+      "qr": 11,
+      "qr40": 12
     },
     {
       "family": "a0-baseline",
@@ -80,19 +80,19 @@
       "sha256": "c27bc2fed75b41b01328cce95f50ce0e7b61adecc128c1886d9070cec6b30fd4",
       "breakdown": {
         "headerBytes": 5,
-        "arithBytes": 118,
-        "textBytes": 340,
+        "arithBytes": 119,
+        "textBytes": 292,
         "rawBytes": 0,
-        "totalBytes": 463,
+        "totalBytes": 416,
         "predictionHits": 0,
         "predictionMisses": 0,
         "predictionBits": 0,
         "escapeBits": 0
       },
       "input": 4221,
-      "size": 466,
+      "size": 419,
       "qr": 15,
-      "qr40": 16
+      "qr40": 15
     },
     {
       "family": "a0-baseline",
@@ -100,19 +100,19 @@
       "sha256": "9830ec10966a0923f310de534c13d581e43ba2d74a49141cdb886520faa9e96b",
       "breakdown": {
         "headerBytes": 5,
-        "arithBytes": 256,
-        "textBytes": 194,
+        "arithBytes": 270,
+        "textBytes": 63,
         "rawBytes": 0,
-        "totalBytes": 455,
+        "totalBytes": 338,
         "predictionHits": 0,
         "predictionMisses": 0,
         "predictionBits": 0,
         "escapeBits": 0
       },
       "input": 6027,
-      "size": 458,
-      "qr": 15,
-      "qr40": 16
+      "size": 341,
+      "qr": 13,
+      "qr40": 13
     },
     {
       "family": "a0-baseline",
@@ -121,17 +121,17 @@
       "breakdown": {
         "headerBytes": 5,
         "arithBytes": 66,
-        "textBytes": 133,
-        "rawBytes": 124,
-        "totalBytes": 328,
+        "textBytes": 124,
+        "rawBytes": 109,
+        "totalBytes": 304,
         "predictionHits": 0,
         "predictionMisses": 0,
         "predictionBits": 0,
         "escapeBits": 0
       },
       "input": 2456,
-      "size": 331,
-      "qr": 13,
+      "size": 307,
+      "qr": 12,
       "qr40": 13
     },
     {
@@ -140,17 +140,17 @@
       "sha256": "766843c91b7758f6259c7ae2aea649d05bea8e53c8fff2fa2aa1a9bed1ba8dc0",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 317,
-        "textBytes": 173,
+        "arithBytes": 315,
+        "textBytes": 157,
         "rawBytes": 0,
-        "totalBytes": 526,
+        "totalBytes": 508,
         "predictionHits": 125,
         "predictionMisses": 14,
         "predictionBits": 65.41748951716072,
         "escapeBits": 26.88885226308443
       },
       "input": 24004,
-      "size": 529,
+      "size": 511,
       "qr": 16,
       "qr40": 17
     },
@@ -160,19 +160,19 @@
       "sha256": "4158ffdd57b2f92cb081ea4804fdf8d0ebc118d061fb508c571f7db099d83ad4",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 265,
-        "textBytes": 406,
+        "arithBytes": 268,
+        "textBytes": 390,
         "rawBytes": 0,
-        "totalBytes": 707,
+        "totalBytes": 694,
         "predictionHits": 199,
         "predictionMisses": 4,
         "predictionBits": 32.026535327718506,
         "escapeBits": 17.49436319422268
       },
       "input": 34541,
-      "size": 710,
+      "size": 697,
       "qr": 19,
-      "qr40": 20
+      "qr40": 19
     },
     {
       "family": "ips-full",
@@ -180,19 +180,19 @@
       "sha256": "1914455343a30fa1cb0b83ce53dbfb17b9d0d0c3b4574bee036552e6ba0432fe",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 475,
-        "textBytes": 259,
+        "arithBytes": 474,
+        "textBytes": 238,
         "rawBytes": 0,
-        "totalBytes": 770,
+        "totalBytes": 748,
         "predictionHits": 154,
         "predictionMisses": 8,
         "predictionBits": 64.98710702126017,
         "escapeBits": 23.536119668649306
       },
       "input": 30392,
-      "size": 773,
+      "size": 751,
       "qr": 20,
-      "qr40": 21
+      "qr40": 20
     },
     {
       "family": "ips-full",
@@ -200,19 +200,19 @@
       "sha256": "20e01f34e745875fecb317a16978b2adbc5f4ed3f6ef036d455ae4c3262f858f",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 931,
-        "textBytes": 413,
+        "arithBytes": 914,
+        "textBytes": 375,
         "rawBytes": 0,
-        "totalBytes": 1380,
+        "totalBytes": 1325,
         "predictionHits": 498,
         "predictionMisses": 22,
         "predictionBits": 107.35157095999823,
         "escapeBits": 58.349822358865325
       },
       "input": 93329,
-      "size": 1383,
+      "size": 1328,
       "qr": 27,
-      "qr40": 28
+      "qr40": 27
     },
     {
       "family": "ips-full",
@@ -221,18 +221,18 @@
       "breakdown": {
         "headerBytes": 36,
         "arithBytes": 274,
-        "textBytes": 129,
+        "textBytes": 120,
         "rawBytes": 0,
-        "totalBytes": 439,
+        "totalBytes": 430,
         "predictionHits": 83,
         "predictionMisses": 5,
         "predictionBits": 33.93921039481282,
         "escapeBits": 9.314443469271973
       },
       "input": 16376,
-      "size": 442,
+      "size": 433,
       "qr": 15,
-      "qr40": 16
+      "qr40": 15
     },
     {
       "family": "ips-full",
@@ -241,16 +241,16 @@
       "breakdown": {
         "headerBytes": 36,
         "arithBytes": 435,
-        "textBytes": 181,
+        "textBytes": 166,
         "rawBytes": 0,
-        "totalBytes": 652,
+        "totalBytes": 637,
         "predictionHits": 154,
         "predictionMisses": 8,
         "predictionBits": 64.98710702126017,
         "escapeBits": 23.536119668649306
       },
       "input": 30147,
-      "size": 655,
+      "size": 640,
       "qr": 18,
       "qr40": 19
     },
@@ -260,19 +260,19 @@
       "sha256": "20e01f34e745875fecb317a16978b2adbc5f4ed3f6ef036d455ae4c3262f858f",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 937,
-        "textBytes": 405,
+        "arithBytes": 922,
+        "textBytes": 365,
         "rawBytes": 0,
-        "totalBytes": 1378,
+        "totalBytes": 1323,
         "predictionHits": 498,
         "predictionMisses": 22,
         "predictionBits": 117.79671751500652,
         "escapeBits": 58.349822358865325
       },
       "input": 93329,
-      "size": 1381,
+      "size": 1326,
       "qr": 27,
-      "qr40": 28
+      "qr40": 27
     },
     {
       "family": "bp-smbp",
@@ -280,18 +280,18 @@
       "sha256": "f613f6a2f72884feed29d3aac91f92e1049852619680efcf13ad03eeb4bb1804",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 354,
-        "textBytes": 285,
+        "arithBytes": 345,
+        "textBytes": 265,
         "rawBytes": 0,
-        "totalBytes": 675,
-        "predictionHits": 470,
-        "predictionMisses": 69,
-        "predictionBits": 44.59970138950087,
-        "escapeBits": 10.82131820805204
+        "totalBytes": 646,
+        "predictionHits": 480,
+        "predictionMisses": 383,
+        "predictionBits": 58.491299547432384,
+        "escapeBits": 22.857057099172636
       },
       "input": 123206,
-      "size": 678,
-      "qr": 19,
+      "size": 649,
+      "qr": 18,
       "qr40": 19
     },
     {
@@ -300,19 +300,19 @@
       "sha256": "a07cf5ee7c4047078e8af07bca1bfea98e7d91897aa510997e6413f38f134b82",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 214,
-        "textBytes": 186,
+        "arithBytes": 205,
+        "textBytes": 172,
         "rawBytes": 0,
-        "totalBytes": 436,
-        "predictionHits": 135,
-        "predictionMisses": 23,
-        "predictionBits": 37.76400324870005,
-        "escapeBits": 8.54701930854569
+        "totalBytes": 413,
+        "predictionHits": 145,
+        "predictionMisses": 107,
+        "predictionBits": 51.172625107453236,
+        "escapeBits": 20.099781900487873
       },
       "input": 35940,
-      "size": 439,
+      "size": 416,
       "qr": 15,
-      "qr40": 16
+      "qr40": 15
     },
     {
       "family": "bp-smbp",
@@ -320,19 +320,19 @@
       "sha256": "fe88a1c94e6307e7fbade48c335428dd166853c277f84c4f873ee0621a4f778f",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 269,
-        "textBytes": 356,
+        "arithBytes": 257,
+        "textBytes": 325,
         "rawBytes": 0,
-        "totalBytes": 661,
-        "predictionHits": 246,
-        "predictionMisses": 37,
-        "predictionBits": 42.62273695692678,
-        "escapeBits": 9.576547867281704
+        "totalBytes": 618,
+        "predictionHits": 256,
+        "predictionMisses": 191,
+        "predictionBits": 56.25458605851807,
+        "escapeBits": 21.35253770206202
       },
       "input": 63429,
-      "size": 664,
+      "size": 621,
       "qr": 18,
-      "qr40": 19
+      "qr40": 18
     },
     {
       "family": "bp-smbp",
@@ -340,19 +340,19 @@
       "sha256": "c2bfb87ee4abbe86862e46620195f664e10b42154fe5802b476c06a5d432d18d",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 678,
-        "textBytes": 303,
+        "arithBytes": 653,
+        "textBytes": 284,
         "rawBytes": 0,
-        "totalBytes": 1017,
-        "predictionHits": 1310,
-        "predictionMisses": 189,
-        "predictionBits": 47.575079586647504,
-        "escapeBits": 12.722340819300523
+        "totalBytes": 973,
+        "predictionHits": 1320,
+        "predictionMisses": 1106,
+        "predictionBits": 61.85497227580393,
+        "escapeBits": 25.146374241645958
       },
       "input": 347764,
-      "size": 1020,
+      "size": 976,
       "qr": 23,
-      "qr40": 24
+      "qr40": 23
     },
     {
       "family": "cgm-agp",
@@ -360,19 +360,19 @@
       "sha256": "6955ec4fb6a09872919d18b67ff6e8f876fbf55167efef2bc0082d07572adcb3",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 468,
-        "textBytes": 60,
+        "arithBytes": 459,
+        "textBytes": 58,
         "rawBytes": 0,
-        "totalBytes": 564,
+        "totalBytes": 553,
         "predictionHits": 4330,
         "predictionMisses": 864,
         "predictionBits": 19.005148331098955,
         "escapeBits": 4.871959582470578
       },
       "input": 589413,
-      "size": 567,
+      "size": 556,
       "qr": 17,
-      "qr40": 18
+      "qr40": 17
     },
     {
       "family": "cgm-agp",
@@ -380,17 +380,17 @@
       "sha256": "73c66620a6eb9789926ca8b3a736b5b9bdfbbc844829aa6a62ee251073e5c1ad",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 507,
-        "textBytes": 108,
+        "arithBytes": 498,
+        "textBytes": 104,
         "rawBytes": 0,
-        "totalBytes": 651,
+        "totalBytes": 638,
         "predictionHits": 4330,
         "predictionMisses": 864,
         "predictionBits": 19.005148331098955,
         "escapeBits": 4.871959582470578
       },
       "input": 589618,
-      "size": 654,
+      "size": 641,
       "qr": 18,
       "qr40": 19
     },
@@ -400,17 +400,17 @@
       "sha256": "a4672ef984682ec2943d832ea31e7b9a63e2b755671a17f26e6f3bf59bd1eb87",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1869,
-        "textBytes": 57,
+        "arithBytes": 1800,
+        "textBytes": 56,
         "rawBytes": 0,
-        "totalBytes": 1962,
+        "totalBytes": 1892,
         "predictionHits": 20105,
         "predictionMisses": 4019,
         "predictionBits": 20.252815354644838,
         "escapeBits": 5.426495334535827
       },
       "input": 2746043,
-      "size": 1965,
+      "size": 1895,
       "qr": 33,
       "qr40": 33
     },
@@ -420,19 +420,19 @@
       "sha256": "472d123432e4d55b3f7ddccd15f832ae0d62220a6a9bdad37033d862ce09de64",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1562,
-        "textBytes": 58,
+        "arithBytes": 1518,
+        "textBytes": 57,
         "rawBytes": 0,
-        "totalBytes": 1656,
+        "totalBytes": 1611,
         "predictionHits": 10090,
         "predictionMisses": 2016,
         "predictionBits": 19.692883833296648,
         "escapeBits": 5.1776322356636335
       },
       "input": 1376715,
-      "size": 1659,
+      "size": 1614,
       "qr": 30,
-      "qr40": 31
+      "qr40": 30
     },
     {
       "family": "cgm-agp",
@@ -440,19 +440,19 @@
       "sha256": "8effc2852487bf77eebd6c40c57e42899968a1624dc219d09840c9dc8dd89858",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1422,
-        "textBytes": 55,
+        "arithBytes": 1306,
+        "textBytes": 53,
         "rawBytes": 0,
-        "totalBytes": 1513,
+        "totalBytes": 1395,
         "predictionHits": 18970,
         "predictionMisses": 3792,
         "predictionBits": 20.205631049488545,
         "escapeBits": 5.405524252398996
       },
       "input": 2591875,
-      "size": 1516,
-      "qr": 29,
-      "qr40": 29
+      "size": 1398,
+      "qr": 27,
+      "qr40": 28
     },
     {
       "family": "dental-chart",
@@ -460,17 +460,17 @@
       "sha256": "0f026608c5e5eef07feadb222b938277a97829c8904b8ed38d844895bed6c9f9",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 225,
-        "textBytes": 104,
+        "arithBytes": 226,
+        "textBytes": 96,
         "rawBytes": 0,
-        "totalBytes": 365,
+        "totalBytes": 358,
         "predictionHits": 12,
         "predictionMisses": 0,
         "predictionBits": 3.8631371386483475,
         "escapeBits": 0
       },
       "input": 155704,
-      "size": 368,
+      "size": 361,
       "qr": 13,
       "qr40": 14
     },
@@ -481,16 +481,16 @@
       "breakdown": {
         "headerBytes": 36,
         "arithBytes": 183,
-        "textBytes": 85,
+        "textBytes": 78,
         "rawBytes": 0,
-        "totalBytes": 304,
+        "totalBytes": 297,
         "predictionHits": 12,
         "predictionMisses": 0,
         "predictionBits": 3.8631371386483475,
         "escapeBits": 0
       },
       "input": 146103,
-      "size": 307,
+      "size": 300,
       "qr": 12,
       "qr40": 13
     },
@@ -500,18 +500,18 @@
       "sha256": "ba34e559354cacc0d5b4994bd96f3a6d3765f34de3ca13cbe8d1dda20e595557",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 260,
-        "textBytes": 121,
+        "arithBytes": 259,
+        "textBytes": 113,
         "rawBytes": 0,
-        "totalBytes": 417,
+        "totalBytes": 408,
         "predictionHits": 12,
         "predictionMisses": 0,
         "predictionBits": 3.8631371386483475,
         "escapeBits": 0
       },
       "input": 195193,
-      "size": 420,
-      "qr": 15,
+      "size": 411,
+      "qr": 14,
       "qr40": 15
     },
     {
@@ -520,17 +520,17 @@
       "sha256": "52732d9b103f5c71a0c90d835113afb08b2a0e69d7b2add994aeddda01c89ed2",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 308,
-        "textBytes": 111,
+        "arithBytes": 309,
+        "textBytes": 103,
         "rawBytes": 0,
-        "totalBytes": 455,
+        "totalBytes": 448,
         "predictionHits": 12,
         "predictionMisses": 0,
         "predictionBits": 3.8631371386483475,
         "escapeBits": 0
       },
       "input": 205423,
-      "size": 458,
+      "size": 451,
       "qr": 15,
       "qr40": 16
     },
@@ -540,19 +540,19 @@
       "sha256": "5139cd5b90b92adb8b905f8e42f2fcbb8c64410a7c5ad242c0ee86b71aa30e80",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1647,
-        "textBytes": 102,
+        "arithBytes": 1513,
+        "textBytes": 92,
         "rawBytes": 0,
-        "totalBytes": 1785,
+        "totalBytes": 1641,
         "predictionHits": 12,
         "predictionMisses": 0,
         "predictionBits": 4.863137138648348,
         "escapeBits": 0
       },
       "input": 15970,
-      "size": 1788,
-      "qr": 32,
-      "qr40": 32
+      "size": 1644,
+      "qr": 30,
+      "qr40": 31
     },
     {
       "family": "ecg-strip",
@@ -560,19 +560,19 @@
       "sha256": "99514f88dd42f3eaf7d8ed9ef229a25bc9bca22d8489279cad32e98ea672eb82",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1633,
-        "textBytes": 115,
+        "arithBytes": 1540,
+        "textBytes": 107,
         "rawBytes": 0,
-        "totalBytes": 1784,
+        "totalBytes": 1683,
         "predictionHits": 12,
         "predictionMisses": 0,
         "predictionBits": 4.863137138648348,
         "escapeBits": 0
       },
       "input": 15830,
-      "size": 1787,
-      "qr": 32,
-      "qr40": 32
+      "size": 1686,
+      "qr": 31,
+      "qr40": 31
     },
     {
       "family": "ecg-strip",
@@ -580,19 +580,19 @@
       "sha256": "e361f417f5fdff804dfe519df8a296e2af283f35f7278b1efe8c5c4ee7784bc7",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1839,
-        "textBytes": 107,
+        "arithBytes": 1709,
+        "textBytes": 98,
         "rawBytes": 0,
-        "totalBytes": 1982,
+        "totalBytes": 1843,
         "predictionHits": 12,
         "predictionMisses": 0,
         "predictionBits": 4.863137138648348,
         "escapeBits": 0
       },
       "input": 15859,
-      "size": 1985,
-      "qr": 33,
-      "qr40": 34
+      "size": 1846,
+      "qr": 32,
+      "qr40": 32
     },
     {
       "family": "ecg-strip",
@@ -600,19 +600,19 @@
       "sha256": "cbb8f7f642ab412a6409b3709451b89c8acd17ba0545b432fa5bb9c2690b453a",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1873,
-        "textBytes": 118,
+        "arithBytes": 1801,
+        "textBytes": 106,
         "rawBytes": 0,
-        "totalBytes": 2027,
+        "totalBytes": 1943,
         "predictionHits": 12,
         "predictionMisses": 0,
         "predictionBits": 4.863137138648348,
         "escapeBits": 0
       },
       "input": 17106,
-      "size": 2030,
-      "qr": 34,
-      "qr40": 34
+      "size": 1946,
+      "qr": 33,
+      "qr40": 33
     },
     {
       "family": "ecg-strip",
@@ -620,19 +620,19 @@
       "sha256": "00eb66e1592d47665b5941ac57b5116d796ade0b994b26fa3d71df29faad25bb",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1712,
-        "textBytes": 98,
+        "arithBytes": 1585,
+        "textBytes": 89,
         "rawBytes": 0,
-        "totalBytes": 1846,
+        "totalBytes": 1710,
         "predictionHits": 12,
         "predictionMisses": 0,
         "predictionBits": 4.863137138648348,
         "escapeBits": 0
       },
       "input": 16063,
-      "size": 1849,
-      "qr": 32,
-      "qr40": 32
+      "size": 1713,
+      "qr": 31,
+      "qr40": 31
     },
     {
       "family": "ecg-strip",
@@ -640,19 +640,19 @@
       "sha256": "83922f0ad7d8e3f7347497869c2fc6b80e17d3fc77f9a1b225de4e3c5a93399c",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1974,
-        "textBytes": 104,
+        "arithBytes": 1836,
+        "textBytes": 96,
         "rawBytes": 0,
-        "totalBytes": 2114,
+        "totalBytes": 1968,
         "predictionHits": 12,
         "predictionMisses": 0,
         "predictionBits": 4.863137138648348,
         "escapeBits": 0
       },
       "input": 17087,
-      "size": 2117,
-      "qr": 34,
-      "qr40": 35
+      "size": 1971,
+      "qr": 33,
+      "qr40": 34
     },
     {
       "family": "ecg-strip",
@@ -660,17 +660,17 @@
       "sha256": "d515b25d80cc5d5764eda439d5900abe69c80165789a56736007c43581a0a425",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1204,
-        "textBytes": 110,
+        "arithBytes": 1182,
+        "textBytes": 102,
         "rawBytes": 0,
-        "totalBytes": 1350,
+        "totalBytes": 1320,
         "predictionHits": 12,
         "predictionMisses": 0,
         "predictionBits": 4.863137138648348,
         "escapeBits": 0
       },
       "input": 11702,
-      "size": 1353,
+      "size": 1323,
       "qr": 27,
       "qr40": 27
     },
@@ -680,18 +680,18 @@
       "sha256": "aaf3d8b9b218d33f914e4a996e5ecbc8c6475882ab46feda44a08f18447c3e09",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1798,
-        "textBytes": 101,
+        "arithBytes": 1741,
+        "textBytes": 89,
         "rawBytes": 0,
-        "totalBytes": 1935,
+        "totalBytes": 1866,
         "predictionHits": 12,
         "predictionMisses": 0,
         "predictionBits": 4.863137138648348,
         "escapeBits": 0
       },
       "input": 15353,
-      "size": 1938,
-      "qr": 33,
+      "size": 1869,
+      "qr": 32,
       "qr40": 33
     },
     {
@@ -700,19 +700,19 @@
       "sha256": "d9673761e0240bdf00484cc383fb37c91baa16ce29394efa89e2417118acd419",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1172,
-        "textBytes": 107,
+        "arithBytes": 906,
+        "textBytes": 103,
         "rawBytes": 0,
-        "totalBytes": 1315,
+        "totalBytes": 1045,
         "predictionHits": 39,
         "predictionMisses": 0,
         "predictionBits": 9.455050443249036,
         "escapeBits": 0
       },
       "input": 44482,
-      "size": 1318,
-      "qr": 27,
-      "qr40": 27
+      "size": 1048,
+      "qr": 24,
+      "qr40": 24
     },
     {
       "family": "eye-exam",
@@ -720,17 +720,17 @@
       "sha256": "b63b51fceec76c79bcfeba3d0666988ee2877e8d794423066f135bfbfa2aac35",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 188,
-        "textBytes": 113,
+        "arithBytes": 187,
+        "textBytes": 104,
         "rawBytes": 0,
-        "totalBytes": 337,
+        "totalBytes": 327,
         "predictionHits": 124,
         "predictionMisses": 13,
         "predictionBits": 86.92661811347105,
         "escapeBits": 8.443428315161484
       },
       "input": 16684,
-      "size": 340,
+      "size": 330,
       "qr": 13,
       "qr40": 13
     },
@@ -740,17 +740,17 @@
       "sha256": "f9d78c09022e4e17fc7cbdcbc5bd1a0d301e4fd9493090a2735d5c9cafa58ef3",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 121,
-        "textBytes": 163,
+        "arithBytes": 120,
+        "textBytes": 150,
         "rawBytes": 0,
-        "totalBytes": 320,
+        "totalBytes": 306,
         "predictionHits": 31,
         "predictionMisses": 0,
         "predictionBits": 10.967460805540522,
         "escapeBits": 0
       },
       "input": 4231,
-      "size": 323,
+      "size": 309,
       "qr": 12,
       "qr40": 13
     },
@@ -760,17 +760,17 @@
       "sha256": "a4aedf02ab7e18d5d3c0d31fa74699f7a27072e538f863ee8bd7f5117232e8d8",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 62,
-        "textBytes": 29,
+        "arithBytes": 63,
+        "textBytes": 26,
         "rawBytes": 0,
-        "totalBytes": 127,
+        "totalBytes": 125,
         "predictionHits": 43,
         "predictionMisses": 0,
         "predictionBits": 31.72484227593262,
         "escapeBits": 0
       },
       "input": 5357,
-      "size": 130,
+      "size": 128,
       "qr": 8,
       "qr40": 9
     },
@@ -780,19 +780,19 @@
       "sha256": "b5832a7129a28ffc9ad27f33194cdaf4746118d5ac711220c4455c296fe3249e",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 514,
-        "textBytes": 309,
+        "arithBytes": 399,
+        "textBytes": 276,
         "rawBytes": 0,
-        "totalBytes": 859,
+        "totalBytes": 711,
         "predictionHits": 391,
         "predictionMisses": 4,
         "predictionBits": 166.65289727942522,
         "escapeBits": 21.575045195512764
       },
       "input": 63734,
-      "size": 862,
-      "qr": 21,
-      "qr40": 22
+      "size": 714,
+      "qr": 19,
+      "qr40": 20
     },
     {
       "family": "eye-exam",
@@ -800,19 +800,19 @@
       "sha256": "4bd4e5c871d53ee42ebea1a47c46f95c6a99938ee74a8e1c070d942fc43af34a",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 683,
-        "textBytes": 400,
+        "arithBytes": 494,
+        "textBytes": 355,
         "rawBytes": 0,
-        "totalBytes": 1119,
+        "totalBytes": 885,
         "predictionHits": 634,
         "predictionMisses": 2,
         "predictionBits": 169.3390587958484,
         "escapeBits": 9.943979914343739
       },
       "input": 108618,
-      "size": 1122,
-      "qr": 25,
-      "qr40": 25
+      "size": 888,
+      "qr": 22,
+      "qr40": 22
     },
     {
       "family": "eye-exam",
@@ -821,17 +821,17 @@
       "breakdown": {
         "headerBytes": 36,
         "arithBytes": 258,
-        "textBytes": 249,
+        "textBytes": 230,
         "rawBytes": 0,
-        "totalBytes": 543,
+        "totalBytes": 524,
         "predictionHits": 185,
         "predictionMisses": 3,
         "predictionBits": 95.79868051287785,
         "escapeBits": 10.832750427783626
       },
       "input": 26971,
-      "size": 546,
-      "qr": 17,
+      "size": 527,
+      "qr": 16,
       "qr40": 17
     },
     {
@@ -840,17 +840,17 @@
       "sha256": "e752db30dc2dba9d3a62ceb10caf899637cc54ea499f062a28469d5368f88143",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 335,
-        "textBytes": 59,
+        "arithBytes": 326,
+        "textBytes": 55,
         "rawBytes": 0,
-        "totalBytes": 430,
+        "totalBytes": 417,
         "predictionHits": 392,
         "predictionMisses": 95,
         "predictionBits": 110.60854537828828,
         "escapeBits": 23.09993173697277
       },
       "input": 69157,
-      "size": 433,
+      "size": 420,
       "qr": 15,
       "qr40": 15
     },
@@ -860,8 +860,8 @@
       "sha256": "a2765d7a9270a8584a188e06743f325c4e0b074eab1b20bd6395d894b2053643",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 89,
-        "textBytes": 19,
+        "arithBytes": 88,
+        "textBytes": 20,
         "rawBytes": 0,
         "totalBytes": 144,
         "predictionHits": 52,
@@ -880,18 +880,18 @@
       "sha256": "bad3486cd8bbe49df51ed53199829e139c45876b3c449cd4e1d98c09a4f229c8",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 209,
-        "textBytes": 177,
+        "arithBytes": 205,
+        "textBytes": 165,
         "rawBytes": 0,
-        "totalBytes": 422,
+        "totalBytes": 406,
         "predictionHits": 208,
         "predictionMisses": 46,
         "predictionBits": 93.14497051885013,
         "escapeBits": 15.587232618242501
       },
       "input": 32958,
-      "size": 425,
-      "qr": 15,
+      "size": 409,
+      "qr": 14,
       "qr40": 15
     },
     {
@@ -901,16 +901,16 @@
       "breakdown": {
         "headerBytes": 36,
         "arithBytes": 213,
-        "textBytes": 183,
+        "textBytes": 173,
         "rawBytes": 0,
-        "totalBytes": 432,
+        "totalBytes": 422,
         "predictionHits": 171,
         "predictionMisses": 34,
         "predictionBits": 130.01182291430808,
         "escapeBits": 15.230439820855608
       },
       "input": 27078,
-      "size": 435,
+      "size": 425,
       "qr": 15,
       "qr40": 15
     },
@@ -921,17 +921,17 @@
       "breakdown": {
         "headerBytes": 36,
         "arithBytes": 356,
-        "textBytes": 516,
+        "textBytes": 466,
         "rawBytes": 0,
-        "totalBytes": 908,
+        "totalBytes": 858,
         "predictionHits": 43,
         "predictionMisses": 10,
         "predictionBits": 24.228988534468648,
         "escapeBits": 8.759848676367689
       },
       "input": 21477,
-      "size": 911,
-      "qr": 22,
+      "size": 861,
+      "qr": 21,
       "qr40": 22
     },
     {
@@ -941,17 +941,17 @@
       "breakdown": {
         "headerBytes": 36,
         "arithBytes": 338,
-        "textBytes": 389,
+        "textBytes": 345,
         "rawBytes": 0,
-        "totalBytes": 763,
+        "totalBytes": 719,
         "predictionHits": 38,
         "predictionMisses": 10,
         "predictionBits": 23.238137945694092,
         "escapeBits": 8.759848676367689
       },
       "input": 20093,
-      "size": 766,
-      "qr": 20,
+      "size": 722,
+      "qr": 19,
       "qr40": 20
     },
     {
@@ -961,17 +961,17 @@
       "breakdown": {
         "headerBytes": 36,
         "arithBytes": 190,
-        "textBytes": 250,
+        "textBytes": 227,
         "rawBytes": 0,
-        "totalBytes": 476,
+        "totalBytes": 453,
         "predictionHits": 27,
         "predictionMisses": 1,
         "predictionBits": 12.58209616519839,
         "escapeBits": 4.392317422778761
       },
       "input": 12932,
-      "size": 479,
-      "qr": 16,
+      "size": 456,
+      "qr": 15,
       "qr40": 16
     },
     {
@@ -980,17 +980,17 @@
       "sha256": "d4a1b5768953402fb9452f02bd85f9444dabacd4b07ecf4536b1f6ddc1c8c067",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 188,
-        "textBytes": 234,
+        "arithBytes": 187,
+        "textBytes": 211,
         "rawBytes": 0,
-        "totalBytes": 458,
+        "totalBytes": 434,
         "predictionHits": 28,
         "predictionMisses": 3,
         "predictionBits": 10.676576244010947,
         "escapeBits": 2.7918419226862796
       },
       "input": 12208,
-      "size": 461,
+      "size": 437,
       "qr": 15,
       "qr40": 16
     },
@@ -1000,17 +1000,17 @@
       "sha256": "2b4c03904e2dc41d6b36b69dd6209e6ddbd68d4359f1a3044b6689708392f5fc",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 48,
-        "textBytes": 70,
+        "arithBytes": 47,
+        "textBytes": 66,
         "rawBytes": 0,
-        "totalBytes": 154,
+        "totalBytes": 149,
         "predictionHits": 15,
         "predictionMisses": 0,
         "predictionBits": 4.828921423310435,
         "escapeBits": 0
       },
       "input": 3029,
-      "size": 157,
+      "size": 152,
       "qr": 9,
       "qr40": 10
     },
@@ -1020,19 +1020,19 @@
       "sha256": "0be15407b74e65cf96baf3b03465226ba9ba2311804d594bc54f1c6a522a9b2c",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1615,
+        "arithBytes": 1487,
         "textBytes": 39,
         "rawBytes": 0,
-        "totalBytes": 1690,
+        "totalBytes": 1562,
         "predictionHits": 7392,
         "predictionMisses": 12,
         "predictionBits": 72.92209272976116,
         "escapeBits": 58.63658550746335
       },
       "input": 1233463,
-      "size": 1693,
-      "qr": 31,
-      "qr40": 31
+      "size": 1565,
+      "qr": 29,
+      "qr40": 30
     },
     {
       "family": "cycle-log",
@@ -1040,17 +1040,17 @@
       "sha256": "c87918ed74295cf16f5e4a0b534ae38c5529be8c883323e3ac54037dee0001dd",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 432,
+        "arithBytes": 425,
         "textBytes": 22,
         "rawBytes": 0,
-        "totalBytes": 490,
+        "totalBytes": 483,
         "predictionHits": 1203,
         "predictionMisses": 0,
         "predictionBits": 3.8435785030458525,
         "escapeBits": 0
       },
       "input": 261287,
-      "size": 493,
+      "size": 486,
       "qr": 16,
       "qr40": 16
     },
@@ -1060,17 +1060,17 @@
       "sha256": "7a2de80fceba58f55c3e24ee1bb9d707df4d3c9a89422dcdf54dcbfe07ee7c0c",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 407,
-        "textBytes": 27,
+        "arithBytes": 398,
+        "textBytes": 24,
         "rawBytes": 0,
-        "totalBytes": 470,
+        "totalBytes": 458,
         "predictionHits": 913,
         "predictionMisses": 0,
         "predictionBits": 4.916492995611904,
         "escapeBits": 0
       },
       "input": 175762,
-      "size": 473,
+      "size": 461,
       "qr": 15,
       "qr40": 16
     },
@@ -1100,19 +1100,19 @@
       "sha256": "001302f24dfb6c8f6ee202601840952908269d599970392fc28481a7b2b1861c",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 948,
-        "textBytes": 27,
+        "arithBytes": 841,
+        "textBytes": 25,
         "rawBytes": 0,
-        "totalBytes": 1011,
+        "totalBytes": 902,
         "predictionHits": 2739,
         "predictionMisses": 0,
         "predictionBits": 4.5634018798644815,
         "escapeBits": 0
       },
       "input": 536527,
-      "size": 1014,
-      "qr": 23,
-      "qr40": 24
+      "size": 905,
+      "qr": 22,
+      "qr40": 22
     },
     {
       "family": "cycle-log",
@@ -1120,17 +1120,17 @@
       "sha256": "67c61e433a12f51f1ba916613f64c4de3d899c95d8983272c35bfd0c6d18a186",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 343,
+        "arithBytes": 341,
         "textBytes": 19,
         "rawBytes": 0,
-        "totalBytes": 398,
+        "totalBytes": 396,
         "predictionHits": 1151,
         "predictionMisses": 0,
         "predictionBits": 2.14606460180919,
         "escapeBits": 0
       },
       "input": 243183,
-      "size": 401,
+      "size": 399,
       "qr": 14,
       "qr40": 15
     },
@@ -1140,17 +1140,17 @@
       "sha256": "559397cf8e1414d23ec6918631ff5f30d4d5042215d84746ff956218efdaf9d7",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 48,
+        "arithBytes": 40,
         "textBytes": 6,
         "rawBytes": 0,
-        "totalBytes": 90,
+        "totalBytes": 82,
         "predictionHits": 11,
         "predictionMisses": 0,
         "predictionBits": 1.2827043727180307,
         "escapeBits": 0
       },
       "input": 3289,
-      "size": 93,
+      "size": 85,
       "qr": 6,
       "qr40": 8
     },
@@ -1160,17 +1160,17 @@
       "sha256": "5de4a0748181fa42da9a2ce9c3a2869f0afa2b2f9a276831c06064a701258845",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1520,
-        "textBytes": 251,
+        "arithBytes": 1497,
+        "textBytes": 248,
         "rawBytes": 0,
-        "totalBytes": 1807,
+        "totalBytes": 1781,
         "predictionHits": 4030,
         "predictionMisses": 1,
         "predictionBits": 12.415709904393312,
         "escapeBits": 7.622051819456376
       },
       "input": 893993,
-      "size": 1810,
+      "size": 1784,
       "qr": 32,
       "qr40": 32
     },
@@ -1180,19 +1180,19 @@
       "sha256": "f6807aa9ef0c5868278ec1a35fe8665da6d006500906158856c0e01d564001f0",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1885,
-        "textBytes": 153,
+        "arithBytes": 1778,
+        "textBytes": 147,
         "rawBytes": 0,
-        "totalBytes": 2074,
+        "totalBytes": 1961,
         "predictionHits": 4788,
         "predictionMisses": 43,
         "predictionBits": 232.63963922946166,
         "escapeBits": 160.22526764593036
       },
       "input": 822478,
-      "size": 2077,
-      "qr": 34,
-      "qr40": 34
+      "size": 1964,
+      "qr": 33,
+      "qr40": 33
     },
     {
       "family": "cycle-log",
@@ -1200,17 +1200,17 @@
       "sha256": "52e219ef37851b5e14f477c1b9b4a2079a4450f6c5636bab2a5aafe9507afff5",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 85,
+        "arithBytes": 84,
         "textBytes": 17,
         "rawBytes": 0,
-        "totalBytes": 138,
+        "totalBytes": 137,
         "predictionHits": 181,
         "predictionMisses": 0,
         "predictionBits": 2.4459019566766615,
         "escapeBits": 0
       },
       "input": 25121,
-      "size": 141,
+      "size": 140,
       "qr": 8,
       "qr40": 9
     },
@@ -1220,17 +1220,17 @@
       "sha256": "d03e8a4f07caa8331ce3167b436b0674f3e0a031f7c7c0aaa22211a4d95c10c9",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 430,
-        "textBytes": 47,
+        "arithBytes": 423,
+        "textBytes": 42,
         "rawBytes": 0,
-        "totalBytes": 513,
+        "totalBytes": 501,
         "predictionHits": 1841,
         "predictionMisses": 16,
         "predictionBits": 101.81079503332482,
         "escapeBits": 74.59637209463156
       },
       "input": 302645,
-      "size": 516,
+      "size": 504,
       "qr": 16,
       "qr40": 17
     },
@@ -1240,17 +1240,17 @@
       "sha256": "8717d103b427f6f2332834c40ecdda252adad02a04e4ad9634767d00f005eb3f",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 733,
-        "textBytes": 37,
+        "arithBytes": 714,
+        "textBytes": 36,
         "rawBytes": 0,
-        "totalBytes": 806,
+        "totalBytes": 786,
         "predictionHits": 2227,
         "predictionMisses": 0,
         "predictionBits": 3.1271292418886367,
         "escapeBits": 0
       },
       "input": 317420,
-      "size": 809,
+      "size": 789,
       "qr": 20,
       "qr40": 21
     },
@@ -1260,17 +1260,17 @@
       "sha256": "e18e92e9635086ce0690c14d426243bb15aa741ecbcfb7675ef4e2d536114757",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 555,
-        "textBytes": 17,
+        "arithBytes": 546,
+        "textBytes": 18,
         "rawBytes": 0,
-        "totalBytes": 608,
+        "totalBytes": 600,
         "predictionHits": 1221,
         "predictionMisses": 0,
         "predictionBits": 3.4438443749992476,
         "escapeBits": 0
       },
       "input": 249669,
-      "size": 611,
+      "size": 603,
       "qr": 18,
       "qr40": 18
     },
@@ -1280,19 +1280,19 @@
       "sha256": "c7a3301accd8c495d761716833bb2249c48023c0db82614431ec3f36e2c420f1",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 766,
-        "textBytes": 47,
+        "arithBytes": 751,
+        "textBytes": 40,
         "rawBytes": 0,
-        "totalBytes": 849,
+        "totalBytes": 827,
         "predictionHits": 3164,
         "predictionMisses": 17,
         "predictionBits": 106.68532466521245,
         "escapeBits": 76.59077882151178
       },
       "input": 535812,
-      "size": 852,
+      "size": 830,
       "qr": 21,
-      "qr40": 22
+      "qr40": 21
     },
     {
       "family": "cycle-log",
@@ -1300,17 +1300,17 @@
       "sha256": "2e0019bcde99844bddd25d1073bd8a7beb0d62b41de8424638cee57eb4a0003c",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 2066,
-        "textBytes": 38,
+        "arithBytes": 2054,
+        "textBytes": 36,
         "rawBytes": 0,
-        "totalBytes": 2140,
+        "totalBytes": 2126,
         "predictionHits": 3604,
         "predictionMisses": 0,
         "predictionBits": 5.315308309355899,
         "escapeBits": 0
       },
       "input": 605108,
-      "size": 2143,
+      "size": 2129,
       "qr": 35,
       "qr40": 35
     },
@@ -1320,19 +1320,19 @@
       "sha256": "e5b6196dc8e0d2d696802c55988994e49734ea1a389411a8eeab887a6fdea1bc",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1909,
-        "textBytes": 36,
+        "arithBytes": 1889,
+        "textBytes": 31,
         "rawBytes": 0,
-        "totalBytes": 1981,
+        "totalBytes": 1956,
         "predictionHits": 4296,
         "predictionMisses": 8,
         "predictionBits": 64.93285353582225,
         "escapeBits": 49.321218102571805
       },
       "input": 824383,
-      "size": 1984,
+      "size": 1959,
       "qr": 33,
-      "qr40": 34
+      "qr40": 33
     },
     {
       "family": "cycle-log",
@@ -1340,18 +1340,18 @@
       "sha256": "f6a89f3e2272c84c7ce0c6d4f6d2c32cb6614e4995904b3bb2de27b11913b7a5",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1202,
-        "textBytes": 72,
+        "arithBytes": 1186,
+        "textBytes": 69,
         "rawBytes": 0,
-        "totalBytes": 1310,
+        "totalBytes": 1291,
         "predictionHits": 2798,
         "predictionMisses": 16,
         "predictionBits": 115.11069464948848,
         "escapeBits": 102.17875979143872
       },
       "input": 544110,
-      "size": 1313,
-      "qr": 27,
+      "size": 1294,
+      "qr": 26,
       "qr40": 27
     },
     {
@@ -1360,8 +1360,8 @@
       "sha256": "7ff184155b35288a5d0905472e1424a56100775890b4d65c6ee7ec0337133199",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 684,
-        "textBytes": 70,
+        "arithBytes": 687,
+        "textBytes": 67,
         "rawBytes": 0,
         "totalBytes": 790,
         "predictionHits": 1941,
@@ -1380,17 +1380,17 @@
       "sha256": "71e9efdbbc7ca72c82632d68aa78211c2f4719456eec9a8549333b0d57291980",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1589,
-        "textBytes": 140,
+        "arithBytes": 1572,
+        "textBytes": 142,
         "rawBytes": 0,
-        "totalBytes": 1765,
+        "totalBytes": 1750,
         "predictionHits": 5890,
         "predictionMisses": 0,
         "predictionBits": 4.4596978421097,
         "escapeBits": 0
       },
       "input": 784234,
-      "size": 1768,
+      "size": 1753,
       "qr": 31,
       "qr40": 32
     },
@@ -1400,19 +1400,19 @@
       "sha256": "df9fd36c98cc7c3568f274fef5fcda3e7104542f70e1ba73a2727adeddcf0082",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 662,
-        "textBytes": 69,
+        "arithBytes": 651,
+        "textBytes": 64,
         "rawBytes": 0,
-        "totalBytes": 767,
+        "totalBytes": 751,
         "predictionHits": 2433,
         "predictionMisses": 17,
         "predictionBits": 123.72862402598824,
         "escapeBits": 110.32627660009965
       },
       "input": 493618,
-      "size": 770,
+      "size": 754,
       "qr": 20,
-      "qr40": 21
+      "qr40": 20
     }
   ]
 }

@@ -49,7 +49,9 @@ for (const { family, name, text } of inputs) {
     name,
     ...(diff.length ? { mismatch: diff.map((d) => d.path) } : {}),
     sha256: createHash("sha256").update(text).digest("hex"),
-    breakdown,
+    // The next benchmark verifies and optionally saves per-path cost traces.
+    // Keep the historical summary numeric so it stays comparable across engines.
+    breakdown: breakdown && Object.fromEntries(Object.entries(breakdown).filter(([k]) => k !== "costs")),
     input: Buffer.byteLength(text),
     size,
     qr: qrVersionForBytes(size),

@@ -1,36 +1,36 @@
 {
   "metadata": {
-    "encoder": "c52b6c52525e2429ad0e96faadf995dc48cbe18f89d5419775e81ee3c724dc6f",
-    "decoder": "512e179c71423e2c56d369eaae228459defaa73028873fd1a9b7ffaa02c92d44",
-    "encoderBytes": 1038533,
-    "decoderBytes": 870920,
-    "decoderBr": 274515,
-    "storeBytes": 8337851,
+    "encoder": "ddbca8f74930f53a03884ae12decc199af53ad41624ea6701d72d2d83511487e",
+    "decoder": "884dc86421f0f32d9ab90b69e1bd5aaba5d2dcf558ef5b6a650d18c83d12fa7e",
+    "encoderBytes": 1065286,
+    "decoderBytes": 883961,
+    "decoderBr": 278125,
+    "storeBytes": 8338448,
     "packBytes": {
-      "a0_baseline": 1088716,
-      "bp-smbp": 7564904,
-      "cgm-agp": 6492725,
-      "cycle-log": 8179320,
-      "dental-chart": 1097013,
-      "ecg-strip": 6493321,
-      "eye-exam": 6496688,
-      "growth-chart": 6493318,
-      "insurance-card": 1108740,
-      "ips": 8285675,
-      "ips_eu": 8287570
+      "a0_baseline": 2210962,
+      "bp-smbp": 7565146,
+      "cgm-agp": 6492923,
+      "cycle-log": 8179410,
+      "dental-chart": 1097208,
+      "ecg-strip": 6493519,
+      "eye-exam": 6496886,
+      "growth-chart": 6493511,
+      "insurance-card": 1108938,
+      "ips": 8285872,
+      "ips_eu": 8287767
     },
     "manifests": {
-      "a0_baseline": "1efa525a284c2870b22003b1cbd7692f3d81b9fe58a182ab2d7965dd7ced7b8e",
-      "bp-smbp": "3de60f0865c8d51d12a5186030844bdb22e72a31eb7537403d64f95f2ec2bc6b",
-      "cgm-agp": "23da36f3cd9af8aa4c2bc2a70b66969ee9506b790c2739f01745353ad2b2d672",
-      "cycle-log": "4d463265031c5772b067ce02ab5ceb946521f9f4d8719b2791724b6fc04ef698",
-      "dental-chart": "0cbcabf27a67291f81a574ecc66fd587c88e7f30849dc8c1d0e6f8580ea830da",
-      "ecg-strip": "74ece52d1d082bcf583d93bb0f279e120089034dd07ae12bcfe68c88c787a73d",
-      "eye-exam": "e2718d651791eca0b66ccd9d14be11390b42b5c6b530986400ed977cf046bf67",
-      "growth-chart": "4611169a0b6ecfd805c6aa3e45e8c3978376cefe29a7d332ce7e659c2bcf8c69",
-      "insurance-card": "e04793b464d6aaa8937d0ce25720f42e6b46cff027daf6dc1f82bacab156e3c2",
-      "ips": "3a0fb0ccbed2d5e1244bdb3d7026381e3e66df02abd49aab2007e770afee3e4b",
-      "ips_eu": "b2a5f33926a1a0c9bad986900cdb96e6b387ef6fbd975611313d006f36d81acc"
+      "a0_baseline": "5d565d8924840e290d2b5642c447ae1e77f6c38f435637d791130d953bc3935b",
+      "bp-smbp": "46b4ff334ddbb629af3dc4a2a3c016222627c5eb32df0ac5bf9715c3365e5e15",
+      "cgm-agp": "fc1ce4f7f712cde62ed090983d8e6d2a297d74d58f0f12c8aca565e06ceaad52",
+      "cycle-log": "4c2bbf8ce98b64433490366443cddeb805302f7722ba4cccf32ff86c526e528d",
+      "dental-chart": "5a3ad538e83f5062ffd05475527be8f4aa42c0d0bfa8b8ae7e808ac599af4b87",
+      "ecg-strip": "7e497b363441086d89f89ff1e87ef6b1b65514e83b759d193108988b71b878c1",
+      "eye-exam": "5ff6dfb3a57e4999b19ada725a530d262f277124d4f22d330582eb8dc4b1464d",
+      "growth-chart": "388df0cbfd05974c8c9e3b8806e8eedd27ce924f7e57d8c99129f11985c87e9b",
+      "insurance-card": "b7897984574d37d525af9bd27c25c1ef2c09958f5ab6a6b642cbcbc09d07c3d0",
+      "ips": "0d43f990fbc0ed589d5c18cef72d52043e5354adbc5d3ec5b05c7d2ae0c13844",
+      "ips_eu": "6eae3ffd934d8508e6a4aaddd74997d1f2916d2b95c29cb3708959d7c40f0d0b"
     }
   },
   "rows": [
@@ -40,19 +40,19 @@
       "sha256": "14184575f34c096b0995e08de0846f0092c170af7832c600f6c9039bd34ec8dc",
       "breakdown": {
         "headerBytes": 5,
-        "arithBytes": 2137,
-        "textBytes": 862,
+        "arithBytes": 1930,
+        "textBytes": 724,
         "rawBytes": 0,
-        "totalBytes": 3004,
+        "totalBytes": 2659,
         "predictionHits": 0,
         "predictionMisses": 0,
         "predictionBits": 0,
         "escapeBits": 0
       },
       "input": 138927,
-      "size": 3007,
-      "qr": null,
-      "qr40": null
+      "size": 2662,
+      "qr": 39,
+      "qr40": 39
     },
     {
       "family": "bp-smbp",
@@ -60,19 +60,19 @@
       "sha256": "14184575f34c096b0995e08de0846f0092c170af7832c600f6c9039bd34ec8dc",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 2011,
-        "textBytes": 456,
+        "arithBytes": 1868,
+        "textBytes": 423,
         "rawBytes": 0,
-        "totalBytes": 2503,
-        "predictionHits": 470,
-        "predictionMisses": 79,
-        "predictionBits": 97.8955447692246,
-        "escapeBits": 60.296929796482026
+        "totalBytes": 2327,
+        "predictionHits": 480,
+        "predictionMisses": 393,
+        "predictionBits": 111.78714292715615,
+        "escapeBits": 72.33266868760258
       },
       "input": 138927,
-      "size": 2506,
-      "qr": 38,
-      "qr40": 38
+      "size": 2330,
+      "qr": 36,
+      "qr40": 37
     },
     {
       "family": "ecg-strip",
@@ -80,19 +80,19 @@
       "sha256": "14184575f34c096b0995e08de0846f0092c170af7832c600f6c9039bd34ec8dc",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 2142,
-        "textBytes": 607,
+        "arithBytes": 1928,
+        "textBytes": 558,
         "rawBytes": 0,
-        "totalBytes": 2785,
+        "totalBytes": 2522,
         "predictionHits": 198,
         "predictionMisses": 142,
-        "predictionBits": 67.31823845283067,
-        "escapeBits": 46.67077145433364
+        "predictionBits": 67.3182384528307,
+        "escapeBits": 42.4843067767414
       },
       "input": 138927,
-      "size": 2788,
-      "qr": 40,
-      "qr40": 40
+      "size": 2525,
+      "qr": 38,
+      "qr40": 38
     },
     {
       "family": "a0-baseline",
@@ -100,19 +100,19 @@
       "sha256": "2cbec546e3ac9c0dc9385dbb7aa381276592b50e81bde825d97c54e7c6f8354c",
       "breakdown": {
         "headerBytes": 5,
-        "arithBytes": 630,
-        "textBytes": 1393,
+        "arithBytes": 641,
+        "textBytes": 1205,
         "rawBytes": 0,
-        "totalBytes": 2028,
+        "totalBytes": 1851,
         "predictionHits": 0,
         "predictionMisses": 0,
         "predictionBits": 0,
         "escapeBits": 0
       },
       "input": 37430,
-      "size": 2031,
-      "qr": 34,
-      "qr40": 34
+      "size": 1854,
+      "qr": 32,
+      "qr40": 33
     },
     {
       "family": "eye-exam",
@@ -120,18 +120,18 @@
       "sha256": "2cbec546e3ac9c0dc9385dbb7aa381276592b50e81bde825d97c54e7c6f8354c",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 563,
-        "textBytes": 1028,
+        "arithBytes": 564,
+        "textBytes": 960,
         "rawBytes": 0,
-        "totalBytes": 1627,
+        "totalBytes": 1560,
         "predictionHits": 123,
         "predictionMisses": 19,
         "predictionBits": 104.67703724369063,
         "escapeBits": 26.515775540268447
       },
       "input": 37430,
-      "size": 1630,
-      "qr": 30,
+      "size": 1563,
+      "qr": 29,
       "qr40": 30
     },
     {
@@ -140,19 +140,19 @@
       "sha256": "2cbec546e3ac9c0dc9385dbb7aa381276592b50e81bde825d97c54e7c6f8354c",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 547,
-        "textBytes": 866,
+        "arithBytes": 549,
+        "textBytes": 783,
         "rawBytes": 0,
-        "totalBytes": 1449,
+        "totalBytes": 1368,
         "predictionHits": 35,
         "predictionMisses": 19,
         "predictionBits": 46.691695285138806,
         "escapeBits": 31.727590858245346
       },
       "input": 37430,
-      "size": 1452,
-      "qr": 28,
-      "qr40": 29
+      "size": 1371,
+      "qr": 27,
+      "qr40": 28
     },
     {
       "family": "a0-baseline",
@@ -160,17 +160,17 @@
       "sha256": "2c61e4820aadf843e8d8c11b4f1c938142ee28c6b03990caaecbd5ba01782ec4",
       "breakdown": {
         "headerBytes": 5,
-        "arithBytes": 1746,
-        "textBytes": 1886,
+        "arithBytes": 1634,
+        "textBytes": 1567,
         "rawBytes": 0,
-        "totalBytes": 3637,
+        "totalBytes": 3206,
         "predictionHits": 0,
         "predictionMisses": 0,
         "predictionBits": 0,
         "escapeBits": 0
       },
       "input": 348334,
-      "size": 3640,
+      "size": 3209,
       "qr": null,
       "qr40": null
     },
@@ -180,17 +180,17 @@
       "sha256": "2c61e4820aadf843e8d8c11b4f1c938142ee28c6b03990caaecbd5ba01782ec4",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1731,
-        "textBytes": 1424,
+        "arithBytes": 1608,
+        "textBytes": 1250,
         "rawBytes": 0,
-        "totalBytes": 3191,
+        "totalBytes": 2894,
         "predictionHits": 665,
         "predictionMisses": 524,
         "predictionBits": 606.8435762455194,
         "escapeBits": 499.2316146746424
       },
       "input": 348334,
-      "size": 3194,
+      "size": 2897,
       "qr": null,
       "qr40": null
     },
@@ -200,19 +200,19 @@
       "sha256": "2c61e4820aadf843e8d8c11b4f1c938142ee28c6b03990caaecbd5ba01782ec4",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1219,
-        "textBytes": 995,
+        "arithBytes": 1072,
+        "textBytes": 907,
         "rawBytes": 0,
-        "totalBytes": 2250,
+        "totalBytes": 2015,
         "predictionHits": 266,
         "predictionMisses": 539,
         "predictionBits": 238.25742685315976,
         "escapeBits": 209.04294527505766
       },
       "input": 348334,
-      "size": 2253,
-      "qr": 36,
-      "qr40": 36
+      "size": 2018,
+      "qr": 34,
+      "qr40": 34
     },
     {
       "family": "bp-smbp",
@@ -220,19 +220,19 @@
       "sha256": "2c61e4820aadf843e8d8c11b4f1c938142ee28c6b03990caaecbd5ba01782ec4",
       "breakdown": {
         "headerBytes": 36,
-        "arithBytes": 1661,
-        "textBytes": 1283,
+        "arithBytes": 1608,
+        "textBytes": 1140,
         "rawBytes": 0,
-        "totalBytes": 2980,
-        "predictionHits": 692,
-        "predictionMisses": 845,
-        "predictionBits": 540.0228671840568,
-        "escapeBits": 420.4207442963206
+        "totalBytes": 2784,
+        "predictionHits": 717,
+        "predictionMisses": 1519,
+        "predictionBits": 564.5892822650583,
+        "escapeBits": 429.1359651358576
       },
       "input": 348334,
-      "size": 2983,
-      "qr": null,
-      "qr40": null
+      "size": 2787,
+      "qr": 40,
+      "qr40": 40
     }
   ]
 }
