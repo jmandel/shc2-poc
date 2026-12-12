@@ -1,0 +1,982 @@
+{
+  "sources": [
+    "hl7.fhir.r4.core#4.0.1 (CC0-1.0)",
+    "hl7.fhir.us.core#8.0.1 (CC0-1.0)",
+    "Pack roles and synthetic records (MIT)"
+  ],
+  "pilots": {
+    "bp-smbp": {
+      "trainingSha256": "a07cf5ee7c4047078e8af07bca1bfea98e7d91897aa510997e6413f38f134b82",
+      "patches": {
+        "role": {
+          "remove": {
+            "Observation.subject": [
+              {
+                "$ref": "patient"
+              }
+            ]
+          }
+        },
+        "pattern-Observation.code": {
+          "predict": {
+            "Observation.code": [
+              {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "85354-9"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "pattern-Observation.component.code": {
+          "predict": {
+            "Observation.component.code": [
+              {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "8480-6"
+                  }
+                ]
+              },
+              {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "8462-4"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "units": {
+          "predict": {
+            "Observation.component.valueQuantity.system": [
+              "http://unitsofmeasure.org"
+            ],
+            "Observation.component.valueQuantity.code": [
+              "mm[Hg]"
+            ]
+          }
+        },
+        "presence": {
+          "prior": {
+            "presence_p0": {
+              "any:Observation.meta": 1638,
+              "any:Observation.implicitRules": 63897,
+              "any:Observation.language": 63897,
+              "any:Observation.text": 63897,
+              "any:Observation.contained": 63897,
+              "any:Observation.extension": 50790,
+              "any:Observation.modifierExtension": 63897,
+              "any:Observation.basedOn": 63897,
+              "any:Observation.partOf": 63897,
+              "any:Observation.category": 1638,
+              "any:Observation.subject": 1638,
+              "any:Observation.focus": 63897,
+              "any:Observation.encounter": 63897,
+              "any:Observation.effective": 1638,
+              "any:Observation.issued": 4915,
+              "any:Observation.performer": 1638,
+              "any:Observation.value": 60620,
+              "any:Observation.dataAbsentReason": 63897,
+              "any:Observation.interpretation": 57343,
+              "any:Observation.note": 50790,
+              "any:Observation.bodySite": 18022,
+              "any:Observation.method": 63897,
+              "any:Observation.specimen": 63897,
+              "any:Observation.device": 18022,
+              "any:Observation.referenceRange": 63897,
+              "any:Observation.hasMember": 63897,
+              "any:Observation.derivedFrom": 60620,
+              "any:Observation.component": 4915
+            }
+          }
+        },
+        "status": {
+          "prior": {
+            "enum_weights": {
+              "Observation.status": {
+                "registered": 1,
+                "preliminary": 1,
+                "final": 20,
+                "amended": 1,
+                "corrected": 1,
+                "cancelled": 1,
+                "entered-in-error": 1,
+                "unknown": 1
+              }
+            }
+          }
+        }
+      },
+      "sources": {
+        "role": "R4 Observation.subject + reviewed Pack roles",
+        "pattern-Observation.code": "US Core blood-pressure",
+        "pattern-Observation.component.code": "US Core blood-pressure",
+        "units": "R4 bp component fixed system and code",
+        "presence": "R4 Observation optional fields + training counts",
+        "status": "R4 required observation-status binding + training counts"
+      },
+      "controls": {
+        "displays": {
+          "predict": {
+            "Observation.component.code": [
+              {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "8480-6",
+                    "display": "Systolic blood pressure"
+                  }
+                ]
+              },
+              {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "8462-4",
+                    "display": "Diastolic blood pressure"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "expanded": {
+          "predict": {
+            "Observation.component.valueQuantity.unit": [
+              "mmHg"
+            ]
+          }
+        },
+        "negative": {
+          "predict": {
+            "Observation.component.valueQuantity.code": [
+              "[in_i]"
+            ]
+          }
+        }
+      },
+      "delta": {
+        "role": {
+          "related": {
+            "n": 3,
+            "size": 5,
+            "hits": -283,
+            "misses": 0,
+            "pred": -2.179,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": 1,
+            "hits": -19,
+            "misses": 0,
+            "pred": -0.604,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "independent": {
+            "n": 1,
+            "size": -1,
+            "hits": 0,
+            "misses": -29,
+            "pred": -3.644,
+            "escape": -3.644,
+            "gains": 0,
+            "losses": 0
+          },
+          "boundary": {
+            "n": 30,
+            "size": 28,
+            "hits": -9138,
+            "misses": 0,
+            "pred": -25.182,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          }
+        },
+        "pattern-Observation.code": {
+          "related": {
+            "n": 3,
+            "size": 1,
+            "hits": 0,
+            "misses": 0,
+            "pred": 4.768,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": 0,
+            "hits": 0,
+            "misses": 0,
+            "pred": 1.296,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "independent": {
+            "n": 1,
+            "size": 0,
+            "hits": 0,
+            "misses": 0,
+            "pred": 1.428,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "boundary": {
+            "n": 30,
+            "size": 0,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          }
+        },
+        "pattern-Observation.component.code": {
+          "related": {
+            "n": 3,
+            "size": 2,
+            "hits": 0,
+            "misses": 1379,
+            "pred": 13.642,
+            "escape": 13.642,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": 0,
+            "hits": 0,
+            "misses": 82,
+            "pred": 4.021,
+            "escape": 4.021,
+            "gains": 0,
+            "losses": 0
+          },
+          "independent": {
+            "n": 1,
+            "size": -3,
+            "hits": 56,
+            "misses": 2,
+            "pred": 16.13,
+            "escape": 2.627,
+            "gains": 0,
+            "losses": 0
+          },
+          "boundary": {
+            "n": 30,
+            "size": -74,
+            "hits": 18276,
+            "misses": 0,
+            "pred": 315.053,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          }
+        },
+        "units": {
+          "related": {
+            "n": 3,
+            "size": -20,
+            "hits": 30,
+            "misses": 6,
+            "pred": 28.162,
+            "escape": 22.594,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": -6,
+            "hits": 10,
+            "misses": 2,
+            "pred": 9.387,
+            "escape": 7.531,
+            "gains": 0,
+            "losses": 0
+          },
+          "independent": {
+            "n": 1,
+            "size": -7,
+            "hits": 8,
+            "misses": 0,
+            "pred": 0.919,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "boundary": {
+            "n": 30,
+            "size": -147,
+            "hits": 120,
+            "misses": 0,
+            "pred": 23.539,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          }
+        },
+        "presence": {
+          "related": {
+            "n": 3,
+            "size": -6,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": -3,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "independent": {
+            "n": 1,
+            "size": -2,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "boundary": {
+            "n": 30,
+            "size": -12,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          }
+        },
+        "status": {
+          "related": {
+            "n": 3,
+            "size": 0,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": 0,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "independent": {
+            "n": 1,
+            "size": 0,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "boundary": {
+            "n": 30,
+            "size": 0,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          }
+        },
+        "joint": {
+          "related": {
+            "n": 3,
+            "size": -24,
+            "hits": 30,
+            "misses": 1385,
+            "pred": 46.571,
+            "escape": 36.236,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": -8,
+            "hits": 10,
+            "misses": 84,
+            "pred": 14.705,
+            "escape": 11.553,
+            "gains": 0,
+            "losses": 0
+          },
+          "independent": {
+            "n": 1,
+            "size": -12,
+            "hits": 64,
+            "misses": 2,
+            "pred": 18.477,
+            "escape": 2.627,
+            "gains": 0,
+            "losses": 0
+          },
+          "boundary": {
+            "n": 30,
+            "size": -246,
+            "hits": 18396,
+            "misses": 0,
+            "pred": 338.592,
+            "escape": 0.0,
+            "gains": 1,
+            "losses": 0
+          }
+        },
+        "compact": {
+          "related": {
+            "n": 3,
+            "size": -19,
+            "hits": 30,
+            "misses": 1385,
+            "pred": 41.803,
+            "escape": 36.236,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": -6,
+            "hits": 10,
+            "misses": 84,
+            "pred": 13.409,
+            "escape": 11.553,
+            "gains": 0,
+            "losses": 0
+          },
+          "independent": {
+            "n": 1,
+            "size": -9,
+            "hits": 64,
+            "misses": 2,
+            "pred": 17.049,
+            "escape": 2.627,
+            "gains": 0,
+            "losses": 0
+          },
+          "boundary": {
+            "n": 30,
+            "size": -226,
+            "hits": 18396,
+            "misses": 0,
+            "pred": 338.592,
+            "escape": 0.0,
+            "gains": 1,
+            "losses": 0
+          }
+        },
+        "displays": {
+          "related": {
+            "n": 3,
+            "size": -13,
+            "hits": 566,
+            "misses": 849,
+            "pred": 140.086,
+            "escape": 60.257,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": -4,
+            "hits": 38,
+            "misses": 56,
+            "pred": 40.146,
+            "escape": 15.597,
+            "gains": 0,
+            "losses": 0
+          },
+          "independent": {
+            "n": 1,
+            "size": -10,
+            "hits": 64,
+            "misses": 2,
+            "pred": 22.751,
+            "escape": 2.627,
+            "gains": 0,
+            "losses": 0
+          },
+          "boundary": {
+            "n": 30,
+            "size": -196,
+            "hits": 18396,
+            "misses": 0,
+            "pred": 558.403,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          }
+        },
+        "expanded": {
+          "related": {
+            "n": 3,
+            "size": -18,
+            "hits": 578,
+            "misses": 855,
+            "pred": 166.756,
+            "escape": 82.851,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": -6,
+            "hits": 42,
+            "misses": 58,
+            "pred": 49.036,
+            "escape": 23.129,
+            "gains": 0,
+            "losses": 0
+          },
+          "independent": {
+            "n": 1,
+            "size": -9,
+            "hits": 64,
+            "misses": 6,
+            "pred": 25.656,
+            "escape": 5.532,
+            "gains": 0,
+            "losses": 0
+          },
+          "boundary": {
+            "n": 30,
+            "size": -185,
+            "hits": 18396,
+            "misses": 60,
+            "pred": 637.206,
+            "escape": 78.803,
+            "gains": 0,
+            "losses": 0
+          }
+        },
+        "rotated": {
+          "related": {
+            "n": 3,
+            "size": -2,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": -1,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "independent": {
+            "n": 1,
+            "size": -1,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "boundary": {
+            "n": 30,
+            "size": 9,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          }
+        },
+        "negative": {
+          "related": {
+            "n": 3,
+            "size": 1,
+            "hits": 0,
+            "misses": 18,
+            "pred": 9.182,
+            "escape": 9.182,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": 0,
+            "hits": 0,
+            "misses": 6,
+            "pred": 3.061,
+            "escape": 3.061,
+            "gains": 0,
+            "losses": 0
+          },
+          "independent": {
+            "n": 1,
+            "size": 0,
+            "hits": 0,
+            "misses": 4,
+            "pred": 2.905,
+            "escape": 2.905,
+            "gains": 0,
+            "losses": 0
+          },
+          "boundary": {
+            "n": 30,
+            "size": 17,
+            "hits": 0,
+            "misses": 60,
+            "pred": 78.803,
+            "escape": 78.803,
+            "gains": 0,
+            "losses": 0
+          }
+        },
+        "compactAfterCommon": {
+          "related": {
+            "n": 3,
+            "size": -16,
+            "hits": 30,
+            "misses": 1385,
+            "pred": 41.803,
+            "escape": 36.236,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": -6,
+            "hits": 10,
+            "misses": 84,
+            "pred": 13.409,
+            "escape": 11.553,
+            "gains": 0,
+            "losses": 0
+          },
+          "independent": {
+            "n": 1,
+            "size": -10,
+            "hits": 64,
+            "misses": 2,
+            "pred": 17.049,
+            "escape": 2.627,
+            "gains": 0,
+            "losses": 0
+          },
+          "boundary": {
+            "n": 30,
+            "size": -217,
+            "hits": 18396,
+            "misses": 0,
+            "pred": 338.592,
+            "escape": 0.0,
+            "gains": 5,
+            "losses": 0
+          },
+          "coding": {
+            "n": 24,
+            "size": -174,
+            "hits": 240,
+            "misses": 12012,
+            "pred": 332.262,
+            "escape": 287.722,
+            "gains": 0,
+            "losses": 0
+          }
+        }
+      }
+    },
+    "growth-chart": {
+      "trainingSha256": "a2765d7a9270a8584a188e06743f325c4e0b074eab1b20bd6395d894b2053643",
+      "patches": {
+        "role": {
+          "remove": {
+            "Observation.subject": [
+              {
+                "$ref": "patient"
+              }
+            ]
+          }
+        },
+        "pattern-Observation.code": {
+          "predict": {
+            "Observation.code": [
+              {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "8302-2"
+                  }
+                ]
+              },
+              {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "29463-7"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "presence": {
+          "prior": {
+            "presence_p0": {
+              "any:Observation.meta": 2521,
+              "any:Observation.implicitRules": 63014,
+              "any:Observation.language": 63014,
+              "any:Observation.text": 63014,
+              "any:Observation.contained": 63014,
+              "any:Observation.extension": 63014,
+              "any:Observation.modifierExtension": 63014,
+              "any:Observation.basedOn": 63014,
+              "any:Observation.partOf": 63014,
+              "any:Observation.category": 2521,
+              "any:Observation.subject": 2521,
+              "any:Observation.focus": 63014,
+              "any:Observation.encounter": 63014,
+              "any:Observation.effective": 2521,
+              "any:Observation.issued": 63014,
+              "any:Observation.performer": 63014,
+              "any:Observation.value": 2521,
+              "any:Observation.dataAbsentReason": 63014,
+              "any:Observation.interpretation": 63014,
+              "any:Observation.note": 63014,
+              "any:Observation.bodySite": 63014,
+              "any:Observation.method": 63014,
+              "any:Observation.specimen": 63014,
+              "any:Observation.device": 63014,
+              "any:Observation.referenceRange": 63014,
+              "any:Observation.hasMember": 63014,
+              "any:Observation.derivedFrom": 63014,
+              "any:Observation.component": 63014
+            }
+          }
+        },
+        "status": {
+          "prior": {
+            "enum_weights": {
+              "Observation.status": {
+                "registered": 1,
+                "preliminary": 1,
+                "final": 13,
+                "amended": 1,
+                "corrected": 1,
+                "cancelled": 1,
+                "entered-in-error": 1,
+                "unknown": 1
+              }
+            }
+          }
+        }
+      },
+      "sources": {
+        "role": "R4 Observation.subject + reviewed Pack roles",
+        "pattern-Observation.code": "US Core body-height, body-weight",
+        "presence": "R4 Observation optional fields + training counts",
+        "status": "R4 required observation-status binding + training counts"
+      },
+      "controls": {
+        "negative": {
+          "predict": {
+            "Observation.valueQuantity.code": [
+              "[in_i]"
+            ]
+          }
+        }
+      },
+      "delta": {
+        "role": {
+          "related": {
+            "n": 3,
+            "size": 6,
+            "hits": -176,
+            "misses": 0,
+            "pred": -2.093,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": 1,
+            "hits": -12,
+            "misses": 0,
+            "pred": -0.562,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          }
+        },
+        "pattern-Observation.code": {
+          "related": {
+            "n": 3,
+            "size": 0,
+            "hits": 0,
+            "misses": 176,
+            "pred": 11.601,
+            "escape": 11.601,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": 0,
+            "hits": 0,
+            "misses": 12,
+            "pred": 3.32,
+            "escape": 3.32,
+            "gains": 0,
+            "losses": 0
+          }
+        },
+        "presence": {
+          "related": {
+            "n": 3,
+            "size": -3,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": -1,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          }
+        },
+        "status": {
+          "related": {
+            "n": 3,
+            "size": 0,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": 0,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          }
+        },
+        "joint": {
+          "related": {
+            "n": 3,
+            "size": -2,
+            "hits": 0,
+            "misses": 176,
+            "pred": 11.601,
+            "escape": 11.601,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": -1,
+            "hits": 0,
+            "misses": 12,
+            "pred": 3.32,
+            "escape": 3.32,
+            "gains": 0,
+            "losses": 0
+          }
+        },
+        "rotated": {
+          "related": {
+            "n": 3,
+            "size": 9,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": 3,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.0,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          }
+        },
+        "negative": {
+          "related": {
+            "n": 3,
+            "size": 0,
+            "hits": 0,
+            "misses": 0,
+            "pred": 1.632,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          },
+          "training": {
+            "n": 1,
+            "size": 0,
+            "hits": 0,
+            "misses": 0,
+            "pred": 0.437,
+            "escape": 0.0,
+            "gains": 0,
+            "losses": 0
+          }
+        }
+      }
+    }
+  }
+}
