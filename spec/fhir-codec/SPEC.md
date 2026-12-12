@@ -279,24 +279,26 @@ A `TableObj` provides named lookup tables and table rules. Both are normative: t
 |---|---|---|---|
 | `id` | text | required | Informational. |
 | `tables` | map text → (map text → any) | `{}` | Table name → key → row. A row is any JSON value: object, string, number, boolean or array. |
-| `table_rules` | array of `TableRule` | `[]` | Whole-object substitution rules. |
+| `table_rules` | array of `TableRule` | `[]` | Rows that whole objects of a schema type are coded against. |
 
 **Merging.** `manifest.table` objects are merged left to right into one namespace: a later table with the same name replaces the earlier table whole (rows are not merged); a later rule with the same `id` replaces the earlier rule but keeps the earlier rule's position. A reference to a table name that does not exist makes the referring feature inactive (the rule is skipped, the lookup is unresolved, the enum domain is empty, and so on).
 
 **Key order.** Wherever an ordered list of a table's keys is needed (an `enum` column's domain), keys are sorted by bytewise comparison of their UTF-8 bytes. This is not the canonical CBOR map order, which puts shorter keys first.
+
+**Table keys from a resource.** Where a feature reads its key at a path (§3.7.1), the key is the text form (`val_str`) of the **first item the path reaches whose text is a key of the consulting table** (for an indexed table: one of its `keys`; for an `enum` column: its domain). Which coding of a CodeableConcept, or which element of an array, holds the key therefore does not matter: `relationship.coding.code` finds the coding whose code the table knows wherever it sits.
 
 **Where tables are read** (the row shape each use expects):
 
 | Referenced by | Key | Row used as |
 |---|---|---|
 | `table_rules[].table` | each `key_order` entry | template variables (§3.7.3) |
-| `entrySort.rankTable` | `"{resourceType}\|{system}\|{code}"`, then `"{resourceType}"` | integer rank |
+| `entrySort.rankTable` | `"{resourceType}\|{system}\|{code}"` for the first coding that has such a key, then `"{resourceType}"` | integer rank |
 | `entrySort.codeTieTable` | code (encoder only) | integer |
 | `indexedTables[].table` | each entry of `keys` | variable `row` |
 | `enum` column `table` | code | domain (sorted keys, when `values` is empty) and variable `{name}_row` |
-| `bit_mask` column `table` | code | object with integer `bit` (0–31) and text `short` or `code` |
-| `companionViews[].table` | text of the source's `keyPath` value | variable `row` |
-| `$tableLookup.table` | text of the resource's `keyPath` value | the default value, or its `field` |
+| `bit_mask` column `table` | code | object with integer `bit` and text `short` or `code` |
+| `companionViews[].table` | table key at the source's `keyPath` | variable `row` |
+| `$tableLookup.table` | table key at the resource's `keyPath` | the default value, or its `field` |
 
 Keys built from JSON values use `val_str` (§3.7.1): `valueQuantity.value` `0.3` looks up key `"0.3"`, `valueInteger` `2` looks up `"2"`.
 
@@ -305,20 +307,28 @@ Keys built from JSON values use `val_str` (§3.7.1): `valueQuantity.value` `0.3`
 | Field | CBOR type | Meaning |
 |---|---|---|
 | `id` | text | Merge key. |
-| `target_type` | text | Schema type name of the objects the rule replaces (for example `CodeableConcept`, `Coding`, `Observation.component`). |
+| `target_type` | text | Schema type name of the objects the rule codes (for example `CodeableConcept`, `Coding`, `Observation.component`). |
 | `table` | text | Table providing the rows. |
 | `key_order` | array of text | Table keys, in row-index order. |
 | `template` | any | Template (§3.7.3) rendered once per key. |
 
 All five fields are required. **Compilation** (once per resolved manifest): for each rule in resolved order whose table exists, row `i` is `render(template, vars)` with `vars` = `{ "key": key_order[i] }`, plus every field of the table row when the row is an object (a field named `key` overrides the key), plus `"row"` = the whole row (when the key exists in the table). Rules with an empty `key_order` are dropped. Rules are grouped by `target_type`, keeping their order.
 
-**Use** (only when card flag `has_table`, bit 5, is set): whenever the decoder codes a single object (`m = 1`) of a type that has rules, it first reads one bit (`p0 = 48000`); if it is `1`, it reads `ri = uniform(rule_count_for_type)` and `row = uniform(row_count_of_rule_ri)`, and the object is the compiled row (when that row is an object). The encoder sets the bit when the object equals a compiled row under `canon_eq` (§3.7.1). While `has_table` is set, columns and arrays of a complex type that has rules are not shredded column-wise, so their objects reach the single-object path.
+**Use** (only when card flag `has_table`, bit 5, is set): whenever the decoder codes a single object (`m = 1`) of a type that has rules, outside a residual (below), it first reads one bit (`p0 = 48000`). If it is `1`, it reads `ri = uniform(rule_count_for_type)`, `row = uniform(row_count_of_rule_ri)` and a residual-present bit (`p0 = 60000`); if that bit is `1`, a residual is coded the way patches are (§3.7.4) with the rule's `target_type`, and while it is coded no table rule is consulted. The object is `apply_residual(compiled_row, residual)` (the compiled row itself when there is no residual; only object rows apply). While `has_table` is set, columns and arrays of a complex type that has rules are not shredded column-wise, so their objects reach the single-object path.
+
+**`apply_residual(row, r)`**: if `r` is an object whose only member is `$set`, the result is that member's value; if `row` and `r` are both objects, copy `row`, remove each member named in `r.$d` (an array of strings), and set every other member `k` of `r` to `apply_residual(row.k, r.k)` (`row.k` null when absent); if both are arrays of the same length, the result is the element-wise `apply_residual`; otherwise the result is `r`. So `{"coding": [{"userSelected": true}]}` adds `userSelected` to the row's only coding, and `{"coding": [{"$d": ["display"]}]}` removes its `display`.
+
+**Encoder (informative).** The decoder's object is defined by the row and the residual alone, so the row choice never affects correctness. The reference encoder uses an exact row (`canon_eq`) when one exists; otherwise a row matched by **coding membership**: every `system` + `code` pair of the row's codings (a CodeableConcept's `coding`, or the Coding itself) occurs among the object's, with the same number of codings and the same `text`, so `userSelected`, a Coding `id` or `extension`, or a missing or other `display` costs only a small residual; among several, the shortest residual. A different `text` or an extra coding is cheaper through the ordinary coder and gets no row.
 
 Example (`dental-chart-table-v1`): rule `dental_status_vcc`, `target_type` `CodeableConcept`, table `dental_statuses`, `key_order` `["present", "missing", "implant", ...]`, template `{"text": "{{display}}", "coding": [{"code": "{{code}}", "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart", "display": "{{display}}"}]}`. Rule `bp_std_cc_rule` in `bp-smbp-tables-v1` uses the template `"{{row}}"`, so each row object is used as is.
 
 ### 3.6 `view` (`kind = 6`, Declarative Projection, No Expression Language)
 
 A `ViewObj` describes how the encoder removes predictable parts of a Bundle and how the decoder puts them back. Everything a decoder does with a view is normative.
+
+**Reconstruction is one pure function** of what the decoder holds: the decoded stripped Bundle, the Pack pieces and the strip data on the card. Each step of §3.6.10 reads only the document as the previous step left it, and every prediction, default, lookup and role is computed from that document. The encoder works **by analysis and synthesis**: for each step it computes, on the document the decoder will hold at that step, exactly what that step will produce, and removes a member (or an entry) only when the result equals the input. A wrong prediction therefore costs bytes and never changes decoded output. Nothing depends on array or entry order for meaning; order only makes some predictions hit more often.
+
+**Entry identity (codec-wide).** Entry `i` of a Bundle is named by its `fullUrl` when it has a string `fullUrl`, otherwise by `resource:{i}`, where `i` is its position in that Bundle. Roles, `$ref`, `$nextOfType`, `$allEntriesOfType` and section entry lookups use this identity. View steps that read identities run after every entry is back at its final position, so `i` is always the position in the decoded Bundle. `prepare()` (§8) relies on the same convention: it drops a `fullUrl` only when every reference to the entry is rewritten to `resource:{i}`.
 
 | Field | CBOR type | Default | Meaning |
 |---|---|---|---|
@@ -327,7 +337,17 @@ A `ViewObj` describes how the encoder removes predictable parts of a Bundle and 
 
 **Merging.** The profiles of all `manifest.view` objects form one ordered list, in order of first appearance of each profile `id`. A later profile with an `id` already present merges into it: `match` is replaced unless the later one is the default (all fields absent or false); `roles` merges per role name (last wins); `entrySort` is replaced if present; `indexedTables` and `companionViews` are replaced if non-empty; `sectionTemplates` and `bundleDefaults` merge per top-level key (last wins); `resourceRules` are appended. Because the first matching rule wins (§3.6.8), appended rules apply only to resources that no earlier rule matches.
 
-**On the card.** When card flag `has_view` (bit 4) is set and at least one profile is resolved, the card codes the profile number `uniform(p, profile_count + 1)`: `0` = no profile, `p >= 1` = profile `p - 1` of the resolved list. For `p >= 1` the card then carries the strip data in this order: the full-URL renumbering flag; the `bundleDefaults` patch; section flags as (section index, 4-bit flags) pairs; companion records; the explicit entry permutation; indexed-table data; stripped-entry positions; and the resource-rule masks. The Bundle with the stripped parts removed follows, and the decoder then runs the reconstruction of §3.6.10.
+**On the card.** When card flag `has_view` (bit 4) is set and at least one profile is resolved, the card codes the profile number `uniform(p, profile_count + 1)`: `0` = no profile, `p >= 1` = profile `p - 1` of the resolved list. For `p >= 1` the card then carries the strip data in this order:
+1. `fullUrlMode`: a bit (`p0 = 32768`); if set, a second bit (`p0 = 32768`) selects mode `2`, else mode `1`; if clear, mode `0` (§3.6.10, steps 4 and 8);
+2. the `bundleDefaults` patch (presence bit, then a typed patch with type `Bundle`);
+3. section flags as (section index, 4-bit flags) pairs;
+4. companion records;
+5. the explicit entry permutation;
+6. indexed-table data;
+7. stripped-entry positions;
+8. the resource-rule masks: presence bit; mask count `n`; the number `k` of distinct masks and each distinct mask (an unsigned integer below `2^63`); then, for `k > 1`, per entry a "same as previous" bit or a `k`-symbol index.
+
+The stripped Bundle follows, and the decoder then runs §3.6.10. In `fullUrlMode` 1 and 2 the stripped Bundle's entries carry `fullUrl` `resource:{j}` (`j` = position in the stripped Bundle) for the card coder only; reconstruction discards them first.
 
 #### `ViewProfile`
 
@@ -354,13 +374,13 @@ Empty fields are omitted from the canonical CBOR, except `match`, which is alway
 | `anyEntryCode` | `{ "resourceType"?: text, "system"?: text, "code": text }` | Some entry's resource matches the selector built from these fields (§3.7.2). |
 | `always` | bool (default `false`) | Always matches. |
 
-The reference encoder uses the first profile, in resolved order, for which any listed condition holds. Decoders never evaluate `match`; the profile number is on the card.
+The reference encoder uses the first profile, in resolved order, for which any listed condition holds. Decoders never evaluate `match`; the profile number is on the card. Every Pack ends its list with a **structural open-world profile** (`always`, or a condition on resource types and codes) so that a real-world Bundle without the lab's `meta.profile` still gets a profile.
 
 #### 3.6.2 `roles`
 
-Map from role name to `{ "resourceType": text (required), "defaultRef": text (optional) }`. A role resolves, against the document as it stands at the step that uses it, to `{"reference": R}`, where `R` is the `fullUrl` of the first entry whose `resource.resourceType` equals `resourceType`. If there is no such entry, or that first entry has no string `fullUrl`, `R` is `defaultRef`; with no `defaultRef` the role is unresolved. Roles are used by `$ref`, `$copyFromRole` (§3.6.8) and the `$roles` template variable (§3.6.5).
+Map from role name to `RoleDef` = `{ "resourceType": text (required) }`. A role resolves, on the document as the step that uses it holds it, to the **first entry (document order) whose resource has that `resourceType`**, and as a reference to `{"reference": identity}` of that entry (entry identity above). With no such entry the role is unresolved. No role ever names a fixed position. Roles are used by `$ref` and `$copyFromRole` (§3.6.8), `timestampCopyFrom` (§3.6.7) and `sectionTemplates.role` (§3.6.6).
 
-Example (`ips-view-v1`): `"patient": {"resourceType": "Patient", "defaultRef": "resource:1"}`.
+Example (`ips-view-v1`): `"patient": {"resourceType": "Patient"}`, `"composition": {"resourceType": "Composition"}`.
 
 #### 3.6.3 `entrySort`
 
@@ -377,8 +397,8 @@ Example (`ips-view-v1`): `"patient": {"resourceType": "Patient", "defaultRef": "
 
 **Decoder.** `entrySort` is read only by Canonical Order Elision `order_mode` 2–4 (§4), which the card may use only when the active profile has `entrySort` (regardless of `enabled`). For each candidate `(gi, sg, r)` — `gi` the resource-type group index and `sg` the code subgroup index as coded on the card, `r` the resource — the decoder computes:
 - `bucket` = `rtBuckets[r.resourceType]`, else `99`;
-- `rank` = the integer at `"{rt}|{system}|{code}"` (from `r.code.coding[0]`, missing parts empty), else at `"{rt}"`, in `rankTable`, else `999`;
-- `raw_date` = the first `datePaths` entry whose value in `r` is a string, else `""`;
+- `rank` = the integer in `rankTable` at `"{rt}|{system}|{code}"` (missing parts empty) for the **first coding of `r.code`, then of `r.medicationCodeableConcept`, that has such a key**, else at `"{rt}"`, else `999`;
+- `raw_date` = the first `datePaths` entry whose value (§3.7.1) in `r` is a string, else `""`;
 - `date_pfx` = the first `datePrefixLen` bytes of `raw_date` (all of it without `datePrefixLen`);
 - `tbc` = `r.resourceType` is in `timeBeforeCodeTypes`.
 
@@ -392,7 +412,7 @@ and stable-sorts the candidates by the tuple (strings compared bytewise):
 
 Ranks are expected to be non-negative (modes 3 and 4 compare the rank as an unsigned value).
 
-**Encoder (informative).** When `enabled` is true and the Bundle has at most 32 entries, the reference encoder sorts entries by a key that also uses `codeTieTable` (tie rank of the value or primary code, default `9999`) and `numericCodeSystems` (codes of these systems compared as integers) and, if the order changed, sends the permutation explicitly; the decoder only applies it (§3.6.10, step 6).
+**Encoder (informative).** When `enabled` is true and the Bundle has at most 32 entries, the reference encoder sorts entries by a key that also uses `codeTieTable` (tie rank of the first value or primary coding the table knows, default `9999`) and `numericCodeSystems` (codes of these systems compared as integers) and, if the order changed, sends the permutation explicitly; the decoder only applies it (§3.6.10, step 3).
 
 Example (`cycle-log-view-v1`): `{"enabled": true, "rtBuckets": {"Patient": 0, "Device": 1, "Condition": 2, "Procedure": 3, "Observation": 4, "MedicationStatement": 4}, "datePaths": ["effectiveDateTime", "effectivePeriod.start", "performedDateTime"], "rankTable": "cohort_rank", "datePrefixLen": 10, "codeTieTable": "code_tie_rank", "numericCodeSystems": ["http://snomed.info/sct"], "timeBeforeCodeTypes": ["MedicationStatement"]}`.
 
@@ -407,7 +427,7 @@ An indexed table replaces a family of entries, each tied to one key of a fixed k
 | `id` | text | required | Identifier. |
 | `table` | text | required | Table whose row for each key is the variable `row`. |
 | `keys` | array of text | required | The ordered key axis (`K` keys). |
-| `sharedFields` | array of `{ "name": text, "path": text }` | `[]` | Values shared by all rows; `path` is read by the encoder from the first matching resource. |
+| `sharedFields` | array of `{ "name": text, "path": text }` | `[]` | Values shared by all rows; `path` is read by the encoder (§3.7.1 `value`) from the first matching resource. |
 | `layers` | array of `IndexedLayerDef` | `[]` | Entry families over the key axis. |
 
 `IndexedLayerDef`:
@@ -416,8 +436,8 @@ An indexed table replaces a family of entries, each tied to one key of a fixed k
 |---|---|---|---|
 | `id` | text | required | Identifier. |
 | `selector` | `Selector` | required | Encoder: which resources belong to the layer. Decoder: `selector.resourceType` types the coded patches. |
-| `keyExtract` | `{ "path": text, "system"?: text }` | required | Encoder: the key of a resource — the string at `path`, or, if `path` holds an array, the `code` of the first element whose `system` equals `system` (any element without `system`). |
-| `sparse` | bool | `false` | `false`: at most one row per key, coded as a presence bitmap over `keys`. `true`: any number of rows, each with a key index. |
+| `keyExtract` | `{ "path": text }` | required | Encoder: the key of a resource — the table key (§3.5) at `path` among `keys`. Example: `bodySite.coding[@system=http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem].code`. |
+| `sparse` | bool | `false` | `false` (dense): a presence bit per key, plus **extra rows** for keys that occur more than once. `true`: any number of rows, each with a key index. |
 | `sites` | uint | `0` | Sites per row for matrix columns; `0` is treated as 1. |
 | `columns` | array of `TableColDef` | `[]` | Typed columns. |
 | `template` | any | required | Template (§3.7.3) for each row. |
@@ -428,7 +448,7 @@ An indexed table replaces a family of entries, each tied to one key of a fixed k
 |---|---|---|---|
 | `name` | text | required | Column name; prefix of its template variables. |
 | `kind` | text | required | `"enum"`, `"int_matrix"`, `"bool_matrix"`, `"int_scalar"` or `"bit_mask"` (any other value behaves as `"bit_mask"`). |
-| `path` | text | absent | Encoder: where the value is read (within the resource, or within the matching `component`). |
+| `path` | text | absent | Encoder: where the value is read (§3.7.1), within the resource or within the matching `component`; for `enum`, the table key at `path` among the domain; for `bit_mask`, every item `path` reaches. |
 | `table` | text | absent | `enum`: domain source and `{name}_row`; `bit_mask`: bit table. |
 | `values` | array of text | `[]` | `enum`: explicit domain. |
 | `defaultValue` | any | absent | Encoder: value assumed for rows without one. Decoder: `bit_mask` text when no bit is set. |
@@ -436,11 +456,13 @@ An indexed table replaces a family of entries, each tied to one key of a fixed k
 | `componentCode` | text | absent | Encoder: component code of an `int_scalar`, or of the repeated component of a matrix without `siteCodes`. |
 | `optional` | bool | `false` | Matrix columns: a per-row "column present" bit is coded. |
 | `scale` | int | `1` | Encoder: decimal values are multiplied by `scale` and rounded. The decoder exposes the coded integer unscaled; a template divides with a format suffix (§3.7.3). |
-| `bits` | uint | `0` | `bit_mask`: number of coded bits, `0` meaning 8, at most 32. |
+| `bits` | uint | `0` | `bit_mask`: number of coded bits `B`, `0` meaning 8, at most 32. Only table rows with an integer `bit < B` take part, on both sides. |
 
-**Decoding the table data.** For each indexed table in profile order: one presence bit; if set, for each shared field a presence bit and value; for each layer a presence bit, then the row set (dense: a presence bit per key; sparse: a row count and one `uniform(index, K)` key index per row), the column data in column order, and per-row patches.
+**Rows and slots.** Dense layer: `present` holds one bit per key; key `k` with its bit set is row slot `k`; then `X` extra rows, extra row `x` (key index `xk[x]`) is slot `K + x`. The decoder's rows, in order, are the set keys ascending, then the extra rows in order. Sparse layer: row `r` (key index `rk[r]`) is slot `r`. `n_rows` = `K + X` (dense) or the row count (sparse); column data has one value (or one per site) per slot, and a dense slot `k < K` without its presence bit carries no coded value.
 
-**Template variables for one row** (key `k`, row slot `s`):
+**Decoding the table data.** For each indexed table in profile order: one presence bit; if set, for each shared field a presence bit and value; for each layer a presence bit, then the row set (dense: a presence bit per key, then `X` and `X` key indexes `uniform(K)`; sparse: a row count and one `uniform(K)` key index per row), the column data in column order, and per-slot patches.
+
+**Template variables for one row** (key `k`, slot `s`):
 - each shared field by its `name`, and `shared` = the map of all shared fields;
 - `key` = `k`; `row` = `tables[table][k]` when present;
 - per column, by `kind`:
@@ -448,15 +470,17 @@ An indexed table replaces a family of entries, each tied to one key of a fixed k
   - `int_matrix`: for each site `j` in `0..max(sites, 1)`: `sites[j].{name}` and `{name}_{j}` = the integer. If `optional`: `col_present.{name}` = the row's presence bit.
   - `bool_matrix`: as `int_matrix`, with booleans.
   - `int_scalar`: `scalars.{name}` = the value, when the row has one (an integer, or any JSON value coded raw).
-  - `bit_mask`: `{name}` = the mask as an integer. If `table` is set: `{name}_rows` = the rows of that table that have an integer `bit` whose bit is set in the mask, ordered by `bit`; `{name}_text` = their `short` (else `code`) values joined with `,`, or the string `defaultValue` (else `""`) when none is set.
+  - `bit_mask`: `{name}` = the mask as an integer. If `table` is set: `{name}_rows` = the rows of that table that have an integer `bit` below `B` whose bit is set in the mask, ordered by `bit`; `{name}_text` = their `short` (else `code`) values joined with `,`, or the string `defaultValue` (else `""`) when none is set.
 
   `sites` is defined only when the layer has a matrix column; `col_present` and `scalars` only when non-empty.
 
-**Building the entries.** For each row the decoder renders the layer `template`. If the template has a top-level `resourceType` member, the entry is `{"fullUrl": "resource:{ei}", "resource": <rendered>}`; otherwise the rendered value is the whole entry. The row's patch, if any, is then applied with `apply_patch` (§3.7.4). `ei` is the original entry position: the `n`-th row of a layer takes the `n`-th stripped position recorded for that layer (falling back to the row's key index when fewer positions were recorded).
+**Building the entries.** For each row the decoder renders the layer `template`. If the template has a top-level `resourceType` member, the entry is `{"resource": <rendered>}`; otherwise the rendered value is the whole entry. The slot's patch, if any, is then applied with `apply_patch` (§3.7.4); a `fullUrl` or any other entry member travels in the patch.
 
-**Re-inserting the entries.** Stripped positions are coded as runs `(tag, sub, start, length)`; tag `1` marks indexed-table entries and `sub = (t << 8) | l`, with `l` the layer's index in `layers`. With `kept` entries in the document and `P` stripped positions, the decoder makes `kept + P` slots, puts each reconstructed entry at its recorded position, and fills the remaining slots with the kept entries in order. The reference decoder takes `t` as the table's position among the indexed tables present on the card, while the reference encoder writes its position in `indexedTables`; the two agree only when no earlier indexed table of the profile is absent from the card. Current profiles have at most one indexed table.
+**Re-inserting the entries.** Stripped positions are coded as runs `(tag, sub, start, length)`; tag `1` marks indexed-table entries and `sub` is the **layer ordinal**: layers counted over all `indexedTables` of the profile in order (the second layer of the second table, after a first table with three layers, is ordinal 4), whether or not a table is present on the card. The `n`-th row of a layer takes the `n`-th position recorded for its ordinal. With `kept` entries in the document and `P` stripped positions, the decoder makes `kept + P` slots, puts each reconstructed entry at its recorded position (a position already taken or out of range is ignored), and fills the remaining slots with the kept entries in order.
 
-Example (`dental-chart-view-v1`, layer `tooth_status`): `keys` are the universal tooth numbers `"1"`–`"32"`, `table` `permanent_teeth_32`, one `enum` column `{"name": "value", "kind": "enum", "path": "valueCodeableConcept.coding.0.code", "table": "dental_statuses", "values": ["present", "missing", "implant", "unerupted", "root-tip"], "defaultValue": "present"}`. The template contains `"bodySite": {"text": "{{row.text}}", ...}`, `"valueCodeableConcept": {"text": "{{value_row.display}}", ...}`, `"effectiveDateTime": "{{effectiveDateTime}}"` (a shared field) and `"subject": {"$copyVar": "subject"}`.
+**Encoder (informative).** A layer is stripped only when re-rendering its rows reproduces each of its entries exactly; a repeated key in a dense layer becomes an extra row instead of disabling the layer.
+
+Example (`dental-chart-view-v1`, layer `tooth_status`): `keys` are the universal tooth numbers `"1"`–`"32"`, `table` `permanent_teeth_32`, one `enum` column `{"name": "value", "kind": "enum", "path": "valueCodeableConcept.coding.code", "table": "dental_statuses", "values": ["present", "missing", "implant", "unerupted", "root-tip"], "defaultValue": "present"}`. The template contains `"bodySite": {"text": "{{row.text}}", ...}`, `"valueCodeableConcept": {"text": "{{value_row.display}}", ...}`, `"effectiveDateTime": "{{effectiveDateTime}}"` (a shared field) and `"subject": {"$copyVar": "subject"}`.
 
 #### 3.6.5 `companionViews`
 
@@ -468,46 +492,51 @@ A companion view removes entries that are fully determined by another entry plus
 | `sourceSelector` | `Selector` | Entries that produce a companion. |
 | `targetSelector` | `Selector` | Encoder: candidate companion entries. |
 | `joinPath` | path text | Encoder: source and target must have equal text at this path. |
-| `keyPath` | path text | Text of this value in the source is the table key. |
+| `keyPath` | path text | The table key (§3.5) at this path in the source. |
 | `table` | text | Table of rows. |
 | `template` | any | Template (§3.7.3) of the companion resource. |
 
-All fields are required. The card carries companion records `(cv, mode, pairs)`, where `cv` indexes `companionViews`. The decoder processes the records in reverse order, each against the document as it stands. **Sources** are the entries whose resource matches `sourceSelector` and whose `keyPath` text is a key of `table`, in document order.
-- `mode 0`: the `k`-th source (0-based) at index `si` produces a companion at index `si + k + 1`, with `fullUrl` `resource:{ti}`.
-- `mode 1`: the companion goes to `si + k`, with `fullUrl` `resource:{ti}`.
-- `mode 2`: explicit `(ti, si, fullUrl)` triples; the `fullUrl` is `resource:{ti}` by default, may be absent, or may be an explicit string.
+All fields are required. The card carries companion records `(cv, mode, pairs)`, where `cv` indexes `companionViews`. The decoder processes the records in reverse order, each against the document as it stands. **Sources** are the entries whose resource matches `sourceSelector` and has a table key at `keyPath`, in document order.
+- `mode 0`: the `k`-th source (0-based) at index `si` produces a companion at index `si + k + 1`;
+- `mode 1`: the companion goes to `si + k`;
+- `mode 2`: explicit `(ti, si, fullUrl?)` triples (`si` indexes the document before insertion).
 
-The companion resource is `render(template, vars)` with `source` = the source resource, `row` = the table row (or null), `key` = the key text, and `$roles` = the map of resolved roles (§3.6.2). Companions are inserted into slots the same way as indexed-table entries.
+The companion entry is `{"fullUrl"?: …, "resource": render(template, vars)}` with `source` = the source resource, `row` = the table row and `key` = the key text; only mode 2 can carry a `fullUrl`. Companions are inserted into slots the same way as indexed-table entries. Because resource rules (step 5) run after companions are inserted, the template describes the companion as it stands **before** rules restore their members: members that a rule predicts are left out of the template.
 
-Example (`cycle-log-view-v1`, `flow_to_bleeding`): a `menstrual-flow` observation whose `valueCodeableConcept.coding.0.code` is a key of `flow_to_bleeding_map` (for example `"flow-heavy": {"bleeding": true}`) produces a `menstrual-bleeding` observation with `"valueBoolean": "{{row.bleeding}}"`, `"subject": {"$copySource": "subject"}` and `"effectiveDateTime": {"$copySource": "effectiveDateTime"}`.
+**Encoder (informative).** A record is sent only when inserting it into the stripped document reproduces the document; the encoder tries modes 0, 1 and 2 in that order.
+
+Example (`cycle-log-view-v1`, `flow_to_bleeding`): a `menstrual-flow` observation whose `valueCodeableConcept.coding.code` is a key of `flow_to_bleeding_map` (for example `"flow-heavy": {"bleeding": true}`) produces a `menstrual-bleeding` observation with `"valueBoolean": "{{row.bleeding}}"`, `"subject": {"$copySource": "subject"}` and `"effectiveDateTime": {"$copySource": "effectiveDateTime"}`; its `status` and `category` come back through the Observation rule.
 
 #### 3.6.6 `sectionTemplates`
 
 | Key | CBOR type | Meaning |
 |---|---|---|
-| `system` | text | Encoder: section codes must use this system. |
+| `role` | text (default `"composition"`) | The role (§3.6.2) whose resource holds the sections. |
+| `system` | text | Section codes use this system. |
 | `sections` | array of `{ "code": text, "title"?: text, "display"?: text, "emptyNoun"?: text }` | Section definitions, matched by code. |
 | `emptyTextPrefixByCode` | map text → text | `emptyReason` code → narrative prefix. |
 
-Sections are those of `entry[0].resource.section`; the definition of a section is the `sections` element whose `code` equals the section's `code.coding[0].code`. The card carries 4-bit flags per section index. The decoder applies them in this order:
-- `4`: if the section has `entry` references and every referenced entry (looked up by `fullUrl` among the document's current entries) has a label, set `text` to `{"status": "generated", "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>L1</li>...<li>Ln</li></ul></div>"}`, where each label is XML-escaped (`&`, `<`, `>`).
-- `8`: with a definition, its `emptyNoun`, and the prefix `emptyTextPrefixByCode[section.emptyReason.coding[0].code]`, set `text` to `{"status": "generated", "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">{prefix}{emptyNoun}</div>"}`.
-- `1`: set `code.coding[0].display` to the definition's `display`.
+Sections are those of the role's resource (`section`); with the role unresolved there are none. The **definition** of a section is the `sections` element whose `code` equals the code of the **first coding of the section's `code` that has `system` = `system` and a defined code**; that coding is the section's *defined coding*. The card carries 4-bit flags per section index. The decoder applies them in this order, reading entries by identity among the document's current entries:
+- `4`: if the section has `entry` references and every referenced entry has a label, set `text` to `{"status": "generated", "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>L1</li>...<li>Ln</li></ul></div>"}`, where each label is XML-escaped (`&`, `<`, `>`).
+- `8`: with a definition, its `emptyNoun`, and the prefix `emptyTextPrefixByCode[c]`, where `c` is the first `code` among `emptyReason.coding`, set `text` to `{"status": "generated", "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">{prefix}{emptyNoun}</div>"}`.
+- `1`: set the defined coding's `display` to the definition's `display`.
 - `2`: set `title` to the definition's `title`.
 
-**Entry label** of a resource: the first of `code`, `medicationCodeableConcept`, `vaccineCode`, `type`, `substance`, `category.0` that is present and has a string `text`, `coding.0.display` or `coding.0.code` (tried in that order); otherwise the label of the entry referenced by the first present string `medicationReference.reference`, `device.reference` or `itemReference.reference` that has one; otherwise the first string among `deviceName.0.name`, `title`, `name`, `description`.
+**Entry label** of a resource: for the first of `code`, `medicationCodeableConcept`, `vaccineCode`, `type`, `substance`, `category` (every item each reaches, in order) that has one: its `text`, else the first coding `display`, else the first coding `code`; otherwise the label of the entry named by the first present string `medicationReference.reference`, `device.reference` or `itemReference.reference` that has one (at most four such hops); otherwise the first string among the items of `deviceName.name`, `title`, `name`, `description`.
+
+**Encoder (informative).** A section's flags are sent only when restoring them reproduces the section.
 
 Example (`ips-view-v1`): `{"code": "48765-2", "title": "Allergies and Intolerances", "display": "Allergies and adverse reactions Document", "emptyNoun": "allergies"}` with `"emptyTextPrefixByCode": {"nilknown": "No known ", ...}` restores the narrative `No known allergies`.
 
 #### 3.6.7 `bundleDefaults`
 
 Map from key to value. Two keys are special:
-- `metaProfile` (text): predicts `meta` = `{"profile": [value]}`.
-- `timestampCopyFrom` (`{ "entryIndex": uint, "path": text }`): predicts `timestamp` = the value at `entry.{entryIndex}.resource.{path}` of the document at this step (no prediction if absent).
+- `metaProfile` (text): predicts `meta` = `{"profile": [value]}`. The patch is member-wise, so an added `meta.lastUpdated` costs only that member.
+- `timestampCopyFrom` (`{ "role": text, "path": text }`): predicts `timestamp` = the value (§3.7.1) at `path` in the role's resource (no prediction if unresolved).
 
-Any other key predicts the top-level Bundle member of the same name, with the value verbatim (no template or operator processing). The decoder builds the predicted object, applies the card's patch to it (`apply_patch`, §3.7.4; a null patch when the card has none) and sets every member of the result on the Bundle.
+Any other key predicts the top-level Bundle member of the same name, with the value verbatim (no template or operator processing). The decoder builds the predicted object on the document as it stands, applies the card's patch to it (`apply_patch`, §3.7.4; a null patch when the card has none) and sets every member of the result on the Bundle.
 
-Example (`ips-view-v1`): `{"type": "document", "metaProfile": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle", "timestampCopyFrom": {"entryIndex": 0, "path": "date"}}`.
+Example (`ips-view-v1`): `{"type": "document", "metaProfile": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle", "timestampCopyFrom": {"role": "composition", "path": "date"}}`.
 
 #### 3.6.8 `resourceRules`
 
@@ -516,40 +545,33 @@ Example (`ips-view-v1`): `{"type": "document", "metaProfile": "https://lab.smart
 | Field | CBOR type | Default | Meaning |
 |---|---|---|---|
 | `selector` | `Selector` | required | Resources the rule applies to. |
-| `defaultMetaProfile` | text | absent | Predicts `meta` = `{"profile": [value]}`. |
-| `defaultIdPattern` | text | absent | Predicts `id` = `render(pattern, {"entry_idx": ei})`. |
-| `defaults` | map text → default spec | `{}` | Predicts top-level members of the resource. |
-| `sliceDefaults` | map target path → (map text → default spec) | `{}` | Predicts members of nested objects. |
-| `nestedDefaults` | map target path → (map text → default spec) | `{}` | Same semantics as `sliceDefaults`; its bits follow. |
+| `defaultMetaProfile` | text | absent | Declares slot `meta.profile` = `[value]` (member-wise). |
+| `defaultIdPattern` | text | absent | Declares slot `id` = the **string** `val_str(render(pattern, {"entry_idx": ei}))`; `"{{entry_idx}}"` gives `"3"`. |
+| `defaults` | map text → default spec | `{}` | Declares one slot per top-level member. |
+| `sliceDefaults` | map target path → (map text → default spec) | `{}` | Declares one slot per member of the objects a target path addresses. |
+| `nestedDefaults` | map target path → (map text → default spec) | `{}` | Same as `sliceDefaults`; its slots follow. |
 
-`defaultIdPattern` `"{{entry_idx}}"` renders to the number `ei`, not a string (§3.7.3), so it never equals a FHIR `id`; a pattern with surrounding text, or `defaults: {"id": {"$entryIndexStr": true}}`, gives a string.
+**Declared slots.** A rule's slots, in bit order, are: `defaultMetaProfile` (target path `meta`, member `profile`), unless `defaults` has `meta`; `defaultIdPattern` (the resource, member `id`), unless `defaults` has `id`; each `defaults` member, by name; then each `sliceDefaults` and then each `nestedDefaults` entry by target path, and within it each member by name. A target-path entry whose value is not an object declares no slots. Slot `b` uses mask bit `b`; at most 63 slots carry bits (`b < 63`), later slots are never set. **Bits are numbered over the declared slots, whether or not a slot resolves**: a default that fails to resolve still owns its bit.
 
-**Masks.** The card carries one 32-bit mask per entry of the stripped document. For an entry `ei` with a non-zero mask, the decoder uses the first rule (in `resourceRules` order) whose selector matches the entry's resource as it stands in the stripped document, and:
-1. Builds the predicted map: `meta` from `defaultMetaProfile`, `id` from `defaultIdPattern`, then each `defaults` member whose spec resolves (a `meta` or `id` member of `defaults` overrides the two above; members that do not resolve are left out). The map's keys are sorted bytewise; for the `i`-th key with `i < 32`, if bit `i` is set, the resource member of that name is set to the predicted value.
-2. Continues the bit index at `b` = the number of predicted keys. For each entry of `sliceDefaults` and then of `nestedDefaults` (each in bytewise order of target path) whose value is an object — other values are ignored and use no bits — and for each sub-key of that object in bytewise order while `b < 32`: if bit `b` is set and the sub-spec resolves, the sub-key is set to the value on every object the target path addresses; `b` increases by one whether or not the spec resolves.
+**Target paths** are paths (§3.7.1) from the resource; the empty path is the resource. A slot's **targets** in a resource are the locations of the objects its path reaches (every element of every array on the way, filtered by selection steps); when there are none and the path is plain (member steps only, no selection), the one location the path names, which reconstruction creates (as empty objects along the way) if needed. Examples: `"meta"`, `"identifier[@type=MB]"`, `"target.detailQuantity"`, `"component.valueQuantity"`, `"plan.specificCost.benefit.cost.value"`.
 
-Default specs are resolved against snapshots taken before this step: `res` = the entry's resource, `entries` = all entries, roles resolved on the document (§3.6.2).
-
-**Target paths** (`sliceDefaults` / `nestedDefaults` keys): dot-separated segments starting at the resource. `name[]` addresses every element of the array member `name`; a decimal segment addresses that array index; any other segment addresses the object member; the empty path addresses the resource. Only objects are targets; a missing step yields no targets. Examples: `"meta"`, `"identifier.0"`, `"target[].detailQuantity"`, `"component[].valueQuantity"`.
+**Masks and reconstruction (step 5).** The card carries one 63-bit mask per entry. Let `S` be the document as it stands at step 5 (the snapshot). For every entry `ei` with a non-zero mask, the decoder takes the first rule (in `resourceRules` order) whose selector matches the entry's resource **in `S`**, and for every slot `b` whose bit is set computes the slot's value from `S` (default specs below; `res` = the entry's resource in `S`, `ei` = its position) and its targets in `res`. A slot whose value is unresolved does nothing. Only after all entries are planned does it write: each value is set as the slot's member on each target. Predictions never see each other's writes.
 
 **Default specs.** An array resolves element-wise and is unresolved if any element is. An object with exactly one member that is one of the operators below resolves as listed. Any other value — including objects with several members or with unknown `$` keys — resolves to itself verbatim; operators nested inside such a value are not evaluated.
 
 | Operator | Argument | Result |
 |---|---|---|
-| `$ref` | role name | The role's value `{"reference": R}`; unresolved if the role is unresolved. |
-| `$relRef` | int `d` | `{"reference": "resource:{ei+d}"}` if `0 <= ei + d < entry_count`, else unresolved. |
-| `$relRefIfType` | `{ "delta"?: int (default 1), "resourceType": text }` | `{"reference": "resource:{ei+delta}"}` if that entry exists and its resource has that `resourceType`, else unresolved. |
-| `$copyFromRole` | `{ "role": text, "path": text }` | The role's reference must be `resource:N`; the value at `path` in entry `N`'s resource. Unresolved otherwise. |
+| `$ref` | role name | `{"reference": identity}` of the role's entry; unresolved if the role is unresolved. |
+| `$nextOfType` | resourceType | `{"reference": identity}` of the first entry after `ei` whose resource has that type; unresolved if none. |
+| `$copyFromRole` | `{ "role": text, "path": text }` | The value (§3.7.1) at `path` in the role entry's resource; unresolved if the role or the value is missing. |
 | `$copySelf` | path text | The value at that path in `res`. |
-| `$allEntriesOfType` | resourceType | Array of `{"reference": "resource:{i}"}` for every entry `i` whose resource has that type (possibly empty). |
+| `$allEntriesOfType` | resourceType | Array of `{"reference": identity}` for every entry whose resource has that type, in order (possibly empty). |
 | `$entryIndexStr` | any value (ignored) | The string form of `ei`. |
-| `$tableLookup` | `{ "table": text, "keyPath": text, "field"?: text }` | Row `tables[table][val_str(value at keyPath in res)]`; with `field`, the value at path `field` in that row. Unresolved if any step is missing. |
+| `$tableLookup` | `{ "table": text, "keyPath": text, "field"?: text }` | Row `tables[table][k]`, `k` the table key (§3.5) at `keyPath` in `res`; with `field`, the value at path `field` in that row. Unresolved if any step is missing. |
 
-Examples: `"subject": {"$ref": "patient"}`; `"medicationReference": {"$relRefIfType": {"delta": 1, "resourceType": "Medication"}}` (`ips-view-v1`); `"effectiveDateTime": {"$copyFromRole": {"role": "patient", "path": "birthDate"}}` (`growth-chart-view-v1`); `"created": {"$copySelf": "dateWritten"}` (`eye-exam-view-v1`); `"result": {"$allEntriesOfType": "Observation"}` and `"id": {"$tableLookup": {"table": "pgx_diplotype_geno", "keyPath": "valueCodeableConcept.coding.0.code", "field": "geno_id"}}` (`pgx-cpic-view-v1`); `"sliceDefaults": {"identifier.0": {"system": "https://lab.smarthealth.cards/sid/member-id", ...}}` (`insurance-card-view-v1`).
+Examples: `"subject": {"$ref": "patient"}`; `"medicationReference": {"$nextOfType": "Medication"}` (`ips-view-v1`); `"effectiveDateTime": {"$copyFromRole": {"role": "patient", "path": "birthDate"}}` (`growth-chart-view-v1`); `"name": {"$copyFromRole": {"role": "coverage", "path": "class[@type=plan].value"}}` (`insurance-card-view-v1`); `"created": {"$copySelf": "dateWritten"}` (`eye-exam-view-v1`); `"result": {"$allEntriesOfType": "Observation"}` and `"id": {"$tableLookup": {"table": "pgx_diplotype_geno", "keyPath": "valueCodeableConcept.coding.code", "field": "geno_id"}}` (`pgx-cpic-view-v1`); `"sliceDefaults": {"identifier[@type=MB]": {"system": "https://lab.smarthealth.cards/sid/member-id"}}` (`insurance-card-view-v1`).
 
-`growth-chart-view-v1` contains `"nestedDefaults": {"valueQuantity.code": "wk", ...}`; those values are strings, not objects, so they are ignored.
-
-**Encoder (informative).** The reference encoder strips resource rules only when the stripped Bundle has at most 64 entries or some rule has `defaultMetaProfile` or `defaultIdPattern`; it sets a bit only when the resource member equals the prediction under `canon_eq`.
+**Encoder (informative).** The reference encoder strips rules as a fixed point that always ends in a state reconstruction reproduces: it first removes every declared slot member whose value equals its prediction on the unstripped document, from all of the slot's targets (an object left empty on a plain member path is removed with it); then it repeatedly recomputes, on the stripped document, each entry's matching rule, each removed slot's prediction and its targets, and puts back every removal whose reconstruction would differ (for an entry that now matches another rule, one removal at a time until it matches again). Removals only shrink, so this terminates. Consequences: a selector may read a member a rule strips, a default may read a member another default predicts, and a slice may select by a member it predicts — such members simply stay explicit when they would not come back.
 
 #### 3.6.9 Selector, template and patch definitions
 
@@ -559,15 +581,18 @@ Selectors, paths, templates and patches are defined in §3.7.
 
 Given the profile and the decoded strip data, the decoder transforms the decoded (stripped) Bundle in this order. Each step sees the document as left by the previous step.
 
-1. `resourceRules` (§3.6.8), if any mask is non-zero.
-2. `bundleDefaults` (§3.6.7), if the profile has any.
-3. `sectionTemplates` (§3.6.6), if the card has section flags.
-4. Indexed-table entries (§3.6.4) are rendered and re-inserted.
-5. Companion entries (§3.6.5) are rendered and inserted, records in reverse order.
-6. If an explicit permutation is present and its length equals the entry count, entry `i` moves to position `perm[i]`.
-7. If the renumbering flag is set, every entry's `fullUrl` is set to `resource:{i}` (`i` = final position). The reference encoder sets this flag when every original entry had `fullUrl` `resource:{i}`, entries were stripped, and no explicit permutation was sent.
+1. Indexed-table entries (§3.6.4) are rendered and re-inserted.
+2. Companion entries (§3.6.5) are rendered and inserted, records in reverse order.
+3. If an explicit permutation is present and its length equals the entry count, entry `i` moves to position `perm[i]`.
+4. If `fullUrlMode` is 1 or 2, every entry's `fullUrl` is removed (entry identity is now the position).
+5. `resourceRules` (§3.6.8), if the card has masks.
+6. `sectionTemplates` (§3.6.6), if the card has section flags.
+7. `bundleDefaults` (§3.6.7), if the profile has any.
+8. If `fullUrlMode` is 1, every entry gets `fullUrl` `resource:{i}` (`i` = final position).
 
-The reference encoder strips in the opposite order: entry sort, companions, indexed tables, full-URL renumbering, sections, bundle defaults, resource rules.
+The encoder strips in the opposite order: it notes `fullUrlMode` (1: every entry had `fullUrl` `resource:{i}`; 2: no entry had a `fullUrl`; else 0) and in modes 1–2 removes the `fullUrl`s; then bundle defaults, sections, resource rules, the entry permutation, companions, indexed tables; in modes 1–2 it finally gives the kept entries `resource:{j}`. As a backstop it may check that the whole reconstruction reproduces the input and otherwise send profile 0.
+
+**Codec convention for the card coder.** Engine steps that need entry identities (reference folding, §4) see the stripped Bundle. In `fullUrlMode` 1–2 its `fullUrl`s are `resource:{j}`, positions in the stripped Bundle, which equal the original positions up to the first stripped entry; an entry without `fullUrl` in the stripped Bundle is, by the convention above, `resource:{j}` as well.
 
 ### 3.7 Paths, Selectors, Templates and Patches
 
@@ -577,7 +602,27 @@ These definitions are shared by `table` (§3.5) and `view` (§3.6) and are norma
 
 The decoder's JSON objects keep their members sorted by bytewise key order; "in order" for object members always means that order.
 
-**Path.** A path is a string of `.`-separated segments, evaluated from a starting value: an object steps to the member named by the segment; an array steps to the element whose index is the segment parsed as a decimal integer; anything else, or a missing member or index, makes the path undefined. The empty path is the starting value itself. Example: `code.coding.0.code`.
+**Path.** A path is a string of `.`-separated steps, evaluated from a starting value; the empty path is the starting value itself. Grammar:
+
+```text
+path      = "" | step *( "." step )
+step      = name *selection
+selection = "[@" rel "=" token "]"
+rel       = name *( "." name )
+name      = 1*( any character except "." "[" "]" "@" "=" ), not all decimal digits
+token     = 1*( any character except "]" )
+```
+
+There are **no positional steps**: a step that is all decimal digits (`coding.0`) makes the path ill-formed, and an ill-formed path reaches nothing. `.` inside a selection belongs to the token (`[@system=http://loinc.org]`).
+
+**Items.** `items(path, v)` is a sequence of values: start with `[v]`; a step `name` replaces each object item by its member `name`, splicing in the elements when that member is an array (other items, and items without the member, drop out); each selection then keeps only the items that satisfy it. A selection `[@rel=token]` holds for an element `e` when some item of `items(rel, e)` **matches** `token`:
+- a string, number or boolean whose text (`val_str`) is `token`;
+- an object with a string `code` equal to `token`, or, when `token` contains `|`, whose `system` and `code` are the parts of `token` before and after its first `|` (a Coding);
+- an object whose `coding` array has an element matching in that way (a CodeableConcept).
+
+Several selections on one step must all hold. Examples: `code.coding[@system=http://loinc.org].code`; `class[@type=plan].value` (Coverage.class whose `type` has code `plan`); `component[@code=http://loinc.org|8480-6].valueQuantity`.
+
+**Value.** Where one value is needed, `value(path, v)` applies the last step to the items of the other steps in order and returns the first result: for a plain last step, the member itself (an array member stays an array); with selections, the first element that satisfies them. For a path without arrays on the way, `value` is the item. Selection steps make a value independent of the order of the elements it selects among; a plain step through an array (`coding.code`) takes the first element that has the member, and table keys (§3.5) take the first item the consulting table knows.
 
 **`val_str`** (text form): a string is itself; null is `""`; any other value is its compact JSON text (`2` → `"2"`, `0.3` → `"0.3"`, `true` → `"true"`).
 
@@ -585,7 +630,7 @@ The decoder's JSON objects keep their members sorted by bytewise key order; "in 
 
 #### 3.7.2 `Selector`
 
-All present fields must hold; absent fields impose nothing. A non-object resource never matches.
+All present fields must hold; absent fields impose nothing. A non-object resource never matches. No field reads a position.
 
 | Field | CBOR type | Condition |
 |---|---|---|
@@ -597,15 +642,15 @@ All present fields must hold; absent fields impose nothing. A non-object resourc
 | `system` | text | Qualifies `code` / `codeIn` only; alone it imposes nothing. |
 | `when` | map path → condition | For every member: see below. |
 
-`when` conditions: an object with an array member `$in` holds when the value at the path is defined and `canon_eq` to one of the array elements; otherwise an object with a boolean member `$exists` holds when the path's definedness equals that boolean; any other value holds when the value at the path is defined and `canon_eq` to it.
+`when` conditions, on `items(path, resource)`: an object with an array member `$in` holds when some element of it holds as a condition; otherwise an object with a boolean member `$exists` holds when "some item exists" equals that boolean; a string holds when some item matches it as a token (§3.7.1), so `"category": "laboratory"` holds for any category CodeableConcept with a coding `laboratory`; any other value holds when some item is `canon_eq` to it.
 
-Examples: `{"resourceType": "Observation", "when": {"category.0.coding.0.code": "laboratory"}}`; `{"resourceType": "Observation", "when": {"code.coding.0.code": {"$in": ["11778-8", "11779-6", "11780-4"]}}}` (`ips-view-v1`); `{"resourceType": "Observation", "when": {"derivedFrom": {"$exists": true}}}` (`bp-smbp-view-v1`).
+Examples: `{"resourceType": "Observation", "when": {"category": "laboratory"}}`; `{"resourceType": "Observation", "when": {"code": {"$in": ["11778-8", "11779-6", "11780-4"]}}}` (`ips-view-v1`); `{"resourceType": "Observation", "when": {"derivedFrom": {"$exists": true}}}` (`bp-smbp-view-v1`).
 
 #### 3.7.3 Templates
 
 `render(T, vars)` turns a template `T` (any JSON value) into a value, given variables `vars` (name → JSON value).
 
-**Variable expressions** (inside `{{ }}` and as operator arguments): `name(.segment)*(:format)?`. The expression is split at the first `:`. The first segment names a variable; the remaining segments are path steps (§3.7.1) into it. Formats:
+**Variable expressions** (inside `{{ }}` and as operator arguments): `name(.step)*(:format)?`. The expression ends in `:format` only when the text after its last `:` is one of the formats below (so a selection token may contain `:`). The first step names a variable; the remaining steps are a path (§3.7.1) into it; when that path is ill-formed because a step is all decimal digits, the steps are instead walked one by one with a decimal step indexing an array (`sites.2.bop` — variables such as `sites` are arrays the codec builds, not FHIR data). Formats:
 
 | Format | Input | Result |
 |---|---|---|
@@ -613,14 +658,13 @@ Examples: `{"resourceType": "Observation", "when": {"category.0.coding.0.code": 
 | `dec2` | integer `n` | string with two decimals (`123` → `"1.23"`) |
 | `num1` | integer `n` | JSON number `n / 10.0` |
 | `xml` | any | `val_str` of the value with `&`, `<`, `>` escaped |
-| other | any | the value unchanged |
 
 For `dec1`, `dec2` and `num1` a non-integer value leaves the expression unresolved.
 
 **Rendering rules:**
-- **String.** If the whole string is one placeholder (`{{` at the start, `}}` at the end, no other `{{` inside) and the expression resolves, the result is the resolved value with its JSON type (`"{{row.bleeding}}"` → `true`; `"{{entry_idx}}"` → a number). Otherwise every `{{expr}}` is replaced by `val_str` of its value, or by nothing if unresolved; an unterminated `{{` is copied literally. The result is a string, possibly `""`.
+- **String.** If the whole string is one placeholder (`{{` at the start, `}}` at the end, no other `{{` inside) and the expression resolves, the result is the resolved value with its JSON type (`"{{row.bleeding}}"` → `true`). Otherwise every `{{expr}}` is replaced by `val_str` of its value, or by nothing if unresolved; an unterminated `{{` is copied literally. The result is a string, possibly `""`.
 - **Array.** Items are processed in order and null results are dropped. An item that is an object with an object member `$forEach` expands: `{"$forEach": {"in": expr, "as"?: name (default "item"), "index"?: name (default "idx"), "body": T}}` — if `in` resolves to an array, `body` is rendered once per element with `as` bound to the element and `index` to its 0-based position, and the non-null results are appended. Otherwise an item that is an object with a string member `$if` is conditional: `{"$if": expr, "then"?: T, "else"?: T}` renders `then` when the expression resolves to a truthy value and `else` otherwise; a missing branch contributes nothing. Other members of these items are ignored. Any other item is rendered normally.
-- **Object.** An object with exactly one member that is one of these operators renders as listed: `{"$copyVar": expr}` → the resolved value, or null; `{"$copySource": path}` → the value of `source.{path}`, or null; `{"$ref_role": name}` → the value of `$roles.{name}`, or null. Any other object renders each member and drops members whose result is null. Member names are kept as they are, including names that start with `$` (so `$if` outside an array is an ordinary member).
+- **Object.** An object with exactly one member that is one of these operators renders as listed: `{"$copyVar": expr}` → the resolved value, or null; `{"$copySource": path}` → the value (§3.7.1) at `path` in the variable `source`, or null. Any other object renders each member and drops members whose result is null. Member names are kept as they are, including names that start with `$` (so `$if` outside an array is an ordinary member).
 - **Other values** (numbers, booleans, null) are returned unchanged.
 
 **Truthiness** (`$if`): null and `false` are false; an integer is false when it is 0; any other number is true; a string, array or object is false when empty; an unresolved expression is false.
@@ -631,7 +675,7 @@ For `dec1`, `dec2` and `num1` a non-integer value leaves the expression unresolv
 |---|---|
 | `table_rules[].template` | `key`, `row`, and every field of the row object |
 | `indexedTables[].layers[].template` | shared fields, `shared`, `key`, `row`, column variables (§3.6.4) |
-| `companionViews[].template` | `source`, `row`, `key`, `$roles` |
+| `companionViews[].template` | `source`, `row`, `key` |
 | `defaultIdPattern` | `entry_idx` |
 
 Examples: `"{{row.text}}"` and `{"$copyVar": "subject"}` (`dental-chart-view-v1`); `{"$copySource": "effectiveDateTime"}` (`cycle-log-view-v1`); `{"$forEach": {"as": "item", "in": "mask_rows", "body": {"code": "{{item.code}}", ...}}}` and `{"$if": "col_present.probing_depth", "then": {...}}` (`dental-chart-view-v1`).
@@ -648,7 +692,7 @@ A patch describes the difference between a predicted value and the actual value 
 
 `structural_diff(actual, predicted)` (encoder only, informative) produces a patch with `apply_patch(predicted, structural_diff(actual, predicted)) == actual` for all JSON values; it returns null exactly when `canon_eq(actual, predicted)`.
 
-Patches occur as the `bundleDefaults` patch and as per-row indexed-table patches; patches without sentinel keys are coded through the typed schema coder (`Bundle`, or the layer's `selector.resourceType`).
+Patches occur as the `bundleDefaults` patch and as per-slot indexed-table patches; patches (and table-rule residuals, §3.5) without sentinel keys at the top level are coded through the typed schema coder (`Bundle`, the layer's `selector.resourceType`, or the rule's `target_type`), others as raw CBOR.
 
 ### 3.8 `text_model` (`kind = 8`, `TM01` Static Text Prior)
 
@@ -830,7 +874,8 @@ Clients that already hold `ips-full-v1` deduplicate every shared child SHA-256 a
 Concrete domain plug-ins (all zero-engine-change, zero expression language):
 - **`ecg-strip`**: Reuses base `tho` objects in a flat manifest; adds `prior.series_predictors` (Einthoven lead III = II − I, Goldberger augmented leads aVR/aVL/aVF) + `view.resourceRules` for shared device/patient/lead scaffolding.
 - **`cgm-agp`**: Reuses base `tho` objects; adds `prior.calendar_grid` / `prior.numeric_hints` (5-minute glucose series) + `view.resourceRules` for shared sensor metadata.
-- **`pgx-cpic`**: Reuses base `tho` objects; adds `vocab` (CPIC/PharmVar alleles, HGNC genes) + `table` (diplotype -> phenotype -> clinical recommendation lookup) + `view.resourceRules` whose `$tableLookup` / `$allEntriesOfType` defaults rebuild genotype ids and report results.
+- **`pgx-cpic`**: Reuses base `tho` objects; adds `vocab` (CPIC/PharmVar alleles, HGNC genes) + `table` (diplotype -> phenotype -> clinical recommendation lookup) + `view.resourceRules` whose `$tableLookup` / `$allEntriesOfType` defaults rebuild genotype ids and report results, keyed by selection paths such as `component[@code=conclusion-string].valueString` so component order does not matter.
+- **`insurance-card`**: roles by resource type (`"coverage": {"resourceType": "Coverage"}`) feed `$copyFromRole {"role": "coverage", "path": "class[@type=plan].value"}`; `sliceDefaults` on `identifier[@type=MB]` predict the member-id `system`, and the class and identifier types themselves come from table rules, so neither class order nor entry order affects the card.
 - **`bp-smbp`**: Reuses base `cycle-log` or `tho` objects; adds `prior.calendar_grid` (twice-daily AM/PM slot priors) + `view.resourceRules`.
 - **Regional Drug Formularies (e.g., NHS dm+d, French CIP13, German PZN)**: Publish a single append-only `vocab` object + 1-line flat `manifest` appending that hash after the shared `ips-full-v1` object hashes.
 
@@ -851,10 +896,10 @@ The `shc2-merkle` wire format and decoder are **strictly verbatim-lossless**: ev
 1. **Deterministic Structural Preparation (`prepare(bundle, PreparePolicy)`, gated behind `encode`)**:
    - Decoder-only builds (`--no-default-features --features wasm`) exclude `prepare.rs` completely (`0 B` decoder overhead).
    - Operates on either a bare FHIR `Bundle` or an SHC2 `{"bundle": ..., "shlink"?: ...}` envelope, with policy fields:
-     - `refs`: `"preserve"` (no-op) | `"resourceIndex"` (rewrites internal `urn:uuid:*`, `http(s)://.../Type/id`, and `Type/id` `Reference.reference` values to `resource:0`..`resource:N-1` and drops rewritten `entry.fullUrl` fields; external and `#contained` references are untouched).
-     - `stripIds: bool` (strips `resource.id` on entries unless `resourceType` is listed in `keepIdsFor`; when `refs == "preserve"`, IDs still referenced via `Type/id` are automatically preserved to guarantee reference integrity).
+     - `refs`: `"preserve"` (no-op) | `"resourceIndex"`: rewrites every internal `Reference.reference` that names an entry — by its `fullUrl`, the `Type/id` tail of an `http(s)` `fullUrl`, or `Type/id` (first entry with that name), or `Type/id/_history/V` when `V` is that entry's `meta.versionId` — to `resource:{i}` (`i` = the entry's position) and drops that entry's `fullUrl`. This is the codec-wide entry identity (§3.6): an entry without `fullUrl` *is* `resource:{i}`, so positional identity is kept rather than lost with the `fullUrl`. An entry that some reference names in a form that is not rewritten (for example `Patient/p1/_history/3` with another or no `versionId`) keeps its `fullUrl` and `id`, and references to it are left as they are. External and `#contained` references are untouched.
+     - `stripIds: bool` (strips `resource.id` on entries unless `resourceType` is listed in `keepIdsFor`; an `id` that any reference left after rewriting still names, as `Type/id`, `Type/id/_history/V` or an `http(s)` URL ending in `Type/id`, is kept, as is the `id` of an entry protected above).
      - `keepIdsFor: string[]` (explicit `resourceType` allowlist whose `resource.id` is retained).
      - `stripEmptyMeta: bool` (removes empty `meta: {}` objects).
      - `stripGeneratedNarratives: bool` (removes `resource.text` strictly when `text.status == "generated"`, preserving `"additional"` and `"extensions"` narratives).
-   - **Invariants**: `prepare()` is strictly **idempotent** (`prepare(prepare(b, p), p) == prepare(b, p)`) and **reference-integrity preserving**.
+   - **Invariants**: `prepare()` is strictly **idempotent** (`prepare(prepare(b, p), p) == prepare(b, p)`) and **reference-integrity preserving**: after it, every internal reference resolves to the same entry as before, and none dangles.
 2. **Use-Case Budget Thinning**: Higher-level issuer hosts (e.g., `src/budget.ts` / `src/from-bundle.ts`) may run `prepare()` and optional domain-aware thinning steps before calling `encode_card`, returning a transparent thinning report to the issuer showing exactly what was rewritten or omitted while `shc2-merkle` encodes the resulting bundle 100% losslessly.
