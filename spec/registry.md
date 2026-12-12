@@ -81,7 +81,7 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 | ID | Name | Canonical | Module | Size (B) | Brotli (B) | Max memory | SHA-256 |
 |---:|---|---|---|---|---:|---|---|
 | `1` | `raw` | `false` | built-in (no WASM) | 0 | 0 | 0 B (built-in) | — |
-| `2` | `fhir` | `false` | `web/generated/wasm/shc2-merkle-decode.wasm` | 883,961 | 278,125 | unbounded | `884dc86421f0f32d9ab90b69e1bd5aaba5d2dcf558ef5b6a650d18c83d12fa7e` |
+| `2` | `fhir` | `false` | `web/generated/wasm/shc2-merkle-decode.wasm` | 884,467 | 278,569 | unbounded | `8a2152e1c78f65a09664529d7163224cd36fb4ca85837d2068c810ae1fc3bf7a` |
 <!-- /gen -->
 
 ### 6.2 Shipped Merkle v1 domain manifests (`MKV1` pure-data overlays)
@@ -89,14 +89,14 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 <!-- gen:all-codecs -->
 | Domain | Manifest Key | Overlay `.br` (KB) | Median card | Median Base | Manifest SHA-256 |
 |---|---|---:|---:|---:|---|
-| `bp-smbp` | `bp-smbp` | 5.50 | 671 B | 1,186 B | `46b4ff334ddbb629af3dc4a2a3c016222627c5eb32df0ac5bf9715c3365e5e15` |
-| `cgm-agp` | `cgm-agp` | 3.45 | 1,516 B | 1,584 B | `fc1ce4f7f712cde62ed090983d8e6d2a297d74d58f0f12c8aca565e06ceaad52` |
-| `cycle-log` | `cycle-log` | 9.09 | 801 B | 1,351 B | `4c2bbf8ce98b64433490366443cddeb805302f7722ba4cccf32ff86c526e528d` |
-| `dental-chart` | `dental-chart` | 8.34 | 394 B | 1,993 B | `5a3ad538e83f5062ffd05475527be8f4aa42c0d0bfa8b8ae7e808ac599af4b87` |
-| `ecg-strip` | `ecg-strip` | 3.75 | 1,849 B | 2,022 B | `7e497b363441086d89f89ff1e87ef6b1b65514e83b759d193108988b71b878c1` |
-| `eye-exam` | `eye-exam` | 7.32 | 443 B | 911 B | `5ff6dfb3a57e4999b19ada725a530d262f277124d4f22d330582eb8dc4b1464d` |
-| `growth-chart` | `growth-chart` | 4.02 | 429 B | 688.5 B | `388df0cbfd05974c8c9e3b8806e8eedd27ce924f7e57d8c99129f11985c87e9b` |
-| `insurance-card` | `insurance-card` | 6.69 | 479 B | 928 B | `b7897984574d37d525af9bd27c25c1ef2c09958f5ab6a6b642cbcbc09d07c3d0` |
-| `ips-full` | `ips` | 9.77 | 682.5 B | 1,766.5 B | `0d43f990fbc0ed589d5c18cef72d52043e5354adbc5d3ec5b05c7d2ae0c13844` |
-| `ips-eu` | `ips_eu` | 2.55 | 1,381 B | 3,599 B | `6eae3ffd934d8508e6a4aaddd74997d1f2916d2b95c29cb3708959d7c40f0d0b` |
+| `bp-smbp` | `bp-smbp` | 5.50 | 635 B | 1,002 B | `46b4ff334ddbb629af3dc4a2a3c016222627c5eb32df0ac5bf9715c3365e5e15` |
+| `cgm-agp` | `cgm-agp` | 3.45 | 1,398 B | 1,436 B | `fc1ce4f7f712cde62ed090983d8e6d2a297d74d58f0f12c8aca565e06ceaad52` |
+| `cycle-log` | `cycle-log` | 9.09 | 791 B | 1,301 B | `4c2bbf8ce98b64433490366443cddeb805302f7722ba4cccf32ff86c526e528d` |
+| `dental-chart` | `dental-chart` | 8.34 | 386 B | 1,887 B | `5a3ad538e83f5062ffd05475527be8f4aa42c0d0bfa8b8ae7e808ac599af4b87` |
+| `ecg-strip` | `ecg-strip` | 3.75 | 1,713 B | 1,926 B | `7e497b363441086d89f89ff1e87ef6b1b65514e83b759d193108988b71b878c1` |
+| `eye-exam` | `eye-exam` | 7.32 | 428.5 B | 775.5 B | `5ff6dfb3a57e4999b19ada725a530d262f277124d4f22d330582eb8dc4b1464d` |
+| `growth-chart` | `growth-chart` | 4.02 | 414.5 B | 607.5 B | `388df0cbfd05974c8c9e3b8806e8eedd27ce924f7e57d8c99129f11985c87e9b` |
+| `insurance-card` | `insurance-card` | 6.69 | 456 B | 887 B | `b7897984574d37d525af9bd27c25c1ef2c09958f5ab6a6b642cbcbc09d07c3d0` |
+| `ips-full` | `ips` | 9.77 | 668.5 B | 1,487.5 B | `0d43f990fbc0ed589d5c18cef72d52043e5354adbc5d3ec5b05c7d2ae0c13844` |
+| `ips-eu` | `ips_eu` | 2.55 | 1,326 B | 2,701 B | `6eae3ffd934d8508e6a4aaddd74997d1f2916d2b95c29cb3708959d7c40f0d0b` |
 <!-- /gen -->
