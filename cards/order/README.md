@@ -53,3 +53,17 @@ bun run card encode "$shape" open "$work/ordered.json" "$work/ordered.bin"
 ```
 
 The order command checks in open mode and reports strict status as well. It writes a Bundle envelope and prints the receipt, including every zero-based source index and rewritten output path. For a stable-address collection substitute `stable` for `resource-index`. The demo thinning recipes require strict input and refuse any number spelling that a JavaScript object round trip would change. This fixture intentionally retains an open-only field and exact decimal precision. For a separate generic claim, use `fhir-generic` in place of the shape in check or encode.
+
+## Integrated candidate
+
+The [candidate run](../../measurements/issuer-order/candidate.json) repeats the experiment with the updated encoder and Pack. Changes in supplied order and changes to the codec have separate effects.
+
+| Order | Unsigned B | V25-L fits | V40-L fits |
+|---|---:|---:|---:|
+| Producer | 19,286 | 13 | 20 |
+| Seeded shuffle | 44,598 | 5 | 14 |
+| Pilot day first | 21,507 | 12 | 20 |
+| Pilot type first | 20,105 | 13 | 20 |
+| Shuffled then cycle-log/v1 | 19,303 | 13 | 20 |
+
+The codec alone recovers two of eight shuffled losses, including medication doses (2,647 B) and perimenopause (2,553 B). Explicit ordering recovers the other six. Each ordered input beats its shuffled counterpart, but the original producer retains a 17 B aggregate advantage. For a new producer, generate stable day groups before assigning addresses. Issuers with similarly compact source records can keep their existing order.
