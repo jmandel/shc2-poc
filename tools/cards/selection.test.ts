@@ -85,3 +85,22 @@ test("the cycle issuer release includes both profiles, the ranked recipe and the
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+import { declareProfile } from "./declaration.ts";
+import { clinicalReader } from "../../src/clinical.ts";
+test("Optional profile declaration preserves decimal precision, other hints and clinical checks", () => {
+  const b = JSON.parse(source);
+  const wrapped = !!b.bundle;
+  const declared = declareProfile(source, cycle, "open");
+  const value = JSON.parse(declared);
+  const bundle = wrapped ? value.bundle : value;
+  expect(declared).toContain("1.50");
+  expect(declareProfile(declared, cycle, "open")).toBe(declared);
+  expect(bundle.meta.profile.slice(0, -1)).toEqual((wrapped ? b.bundle : b).meta?.profile ?? []);
+  const report = clinicalReader([cycle])({ bundle });
+  if (report.kind === "link") throw Error();
+  expect(report.checks[0].declared).toEqual(["open"]);
+  expect(report.checks[0].failed).toEqual([]);
+  expect(() => declareProfile(source, cycle, "strict")).toThrow();
+  expect(() => declareProfile(JSON.stringify({ ...bundle, signature: {} }), cycle, "open")).toThrow();
+});

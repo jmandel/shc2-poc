@@ -3,6 +3,8 @@ import { publishProfiles, publishShape } from "./publication.ts";
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { compileShape, proposeClosure, type Shape } from "../../src/card-shape.ts";
+import { declareProfile } from "./declaration.ts";
+import { parseDecodedOutput } from "../../src/host.ts";
 import { GENERIC, reviewSelection } from "./selection.ts";
 import { writeLex } from "../../src/bundle-json.ts";
 import {
@@ -18,10 +20,16 @@ import { diffLex, parseLex } from "../rigidity/json-lex.ts";
 const [cmd, file, ...args] = process.argv.slice(2);
 const read = (path: string) => readFileSync(path, "utf8");
 const json = (path: string) => JSON.parse(read(path));
-function load(path: string) {
+function load(path: string, allowLink = false) {
   const text = read(path);
   const value = JSON.parse(text);
   const bundle = value.resourceType === "Bundle" ? value : value.bundle;
+  if (allowLink && !bundle && value.shlink) {
+    parseLex(text);
+    const { shlink } = parseDecodedOutput(text);
+    if (!shlink || !/^[A-Za-z0-9_-]{43}$/.test(shlink.key)) throw Error("Expected an unpadded 32-byte key");
+    return { bundle: undefined, text };
+  }
   if (bundle?.resourceType !== "Bundle") throw Error("Expected a Bundle: " + path);
   return { bundle, text: value === bundle ? '{"bundle":' + text + "}" : text };
 }
@@ -54,7 +62,8 @@ async function main() {
     const policy = { cardUse: shape.id, assess: compileShape(shape), mode: "open" as const };
     const preview = async () => {
       if (cmd === "order") {
-        if (shape.ordering !== cycleOrderId) throw Error("Shape does not declare the supported ordering recipe");
+        if (shape.ordering !== cycleOrderId)
+          throw Error("Shape does not declare the supported ordering recipe");
         const [confirmation, addresses] = ids;
         if (
           confirmation !== "incidental" ||
@@ -83,18 +92,29 @@ async function main() {
     console.log(JSON.stringify({ changes, ordering, stages, assessment }, null, 2));
     return;
   }
+  if (cmd === "declare" && file && args.length === 3) {
+    const [mode, input, output] = args;
+    if (mode !== "open" && mode !== "strict") throw Error("Expected strict or open");
+    writeFileSync(output!, declareProfile(read(input!), json(file), mode) + "\n", {
+      flag: "wx",
+      mode: 0o600,
+    });
+    return;
+  }
   if ((cmd === "check" || cmd === "encode") && file && args.length >= 2) {
     const [mode, input, output, override] = args;
     if (mode !== "strict" && mode !== "open") throw Error("Expected strict or open");
     if (cmd === "encode" && !output) throw Error("Missing output path");
-    const { text } = load(input!);
+    const { text, bundle } = load(input!, file === GENERIC);
     const shape: Shape | undefined = file === GENERIC ? undefined : json(file);
     const cardUse = shape?.id ?? GENERIC;
-    const candidate = reviewSelection(text, {
-      cardUse,
-      mode,
-      assess: shape ? compileShape(shape) : undefined,
-    });
+    const candidate = bundle
+      ? reviewSelection(text, {
+          cardUse,
+          mode,
+          assess: shape ? compileShape(shape) : undefined,
+        })
+      : { assessment: undefined, guidance: [] };
     const pack = override === "base" ? BASE : (override ?? packFor(cardUse));
     // The checked envelope goes straight to the encoder, including original number tokens.
     async function encode() {
@@ -120,7 +140,11 @@ async function main() {
     const result = await encode();
     console.log(
       JSON.stringify(
-        { ...(candidate.assessment ?? { claim: "generic" }), guidance: candidate.guidance, ...result },
+        {
+          ...(candidate.assessment ?? { claim: bundle ? "generic" : "link-only" }),
+          guidance: candidate.guidance,
+          ...result,
+        },
         null,
         2,
       ),
@@ -128,7 +152,7 @@ async function main() {
     return;
   }
   throw Error(
-    "Usage: draft CORE.json EXAMPLE... | publish SHAPE.json DIR | publish-all DIR | order SHAPE.json INPUT OUTPUT incidental resource-index|stable | thin SHAPE.json INPUT OUTPUT STEP... | check SHAPE.json|fhir-generic strict|open INPUT | encode SHAPE.json|fhir-generic strict|open INPUT OUTPUT [PACK]",
+    "Usage: declare SHAPE.json strict|open INPUT OUTPUT | draft CORE.json EXAMPLE... | publish SHAPE.json DIR | publish-all DIR | order SHAPE.json INPUT OUTPUT incidental resource-index|stable | thin SHAPE.json INPUT OUTPUT STEP... | check SHAPE.json|fhir-generic strict|open INPUT | encode SHAPE.json|fhir-generic strict|open INPUT OUTPUT [PACK]",
   );
 }
 main().catch((e) => {

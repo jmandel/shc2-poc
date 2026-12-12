@@ -1,0 +1,38 @@
+.author {
+  padding-block: 2rem;
+}
+.author .inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 1.5rem;
+}
+.author textarea {
+  font: 0.875rem/1.5 var(--font-mono);
+  width: 100%;
+  min-height: 17rem;
+  padding: 1rem;
+  border: 1px solid #879cae;
+  border-radius: 0.5rem;
+  color: #15334a;
+}
+.author label {
+  font-weight: 650;
+}
+.author .tools {
+  display: flex;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0.75rem 0;
+}
+.author pre {
+  max-height: 23rem;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.author .verdict {
+  padding: 1.2rem;
+  background: #e4f3f3;
+  color: #123c47;
+  border-left: 4px solid #017b78;
+}

@@ -71,10 +71,10 @@ export function ClinicalChecks({ bundle }: { bundle: unknown }) {
                 {assessment?.match === "strict"
                   ? "strict and open match"
                   : assessment?.match === "open"
-                  ? "open match only"
-                  : assessment
-                  ? "no match"
-                  : "check unavailable"}
+                    ? "open match only"
+                    : assessment
+                      ? "no match"
+                      : "check unavailable"}
                 {declared.length > 0 && <> · declared {declared.join(", ")}</>}
                 {failed.length > 0 && <strong> · failed declaration ({failed.join(", ")})</strong>}
                 {assessment && (failed.length > 0 || assessment.match === "open") && (

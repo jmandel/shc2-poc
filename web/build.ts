@@ -74,6 +74,7 @@ writeFileSync(join(OUT, "CNAME"), "lab.smarthealth.cards\n");
 /* ---- 2. Idiomatic Bun HTML entrypoint builds for all 6 React + Zustand interactive apps ---- */
 const INTERACTIVE_APPS: readonly { entry: string; outSubdir: string }[] = [
   { entry: "web/pages/view/checks.ts", outSubdir: "clinical" },
+  { entry: "web/pages/author/index.html", outSubdir: "author" },
   { entry: "web/pages/gallery/main.ts", outSubdir: "gallery" },
   { entry: "web/pages/explore/main.tsx", outSubdir: "explore" },
   { entry: "web/pages/compose/index.html", outSubdir: "compose" },
@@ -86,6 +87,7 @@ for (const app of INTERACTIVE_APPS) {
   const built = await Bun.build({
     entrypoints: [
       join(REPO_ROOT, app.entry),
+      ...(app.outSubdir === "author" ? [join(REPO_ROOT, "web/pages/author/validate.ts")] : []),
       ...(app.outSubdir === "compose" ? [join(REPO_ROOT, "web/pages/compose/issuer-worker.ts")] : []),
     ],
     outdir: join(OUT, app.outSubdir),

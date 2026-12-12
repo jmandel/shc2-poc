@@ -3,13 +3,15 @@
 Install Bun 1.4 or later, the [pinned Rust toolchain](rust-toolchain.toml) with its WebAssembly target, Binaryen 133 (`wasm-opt`), Python 3 and the Brotli CLI. The optional scan tests use `zbarimg`. Build the generated modules and Pack store before running integration tests.
 
 ```sh
+mkdir -p .scratch/tmp
+export TMPDIR="$PWD/.scratch/tmp"
 bun install --frozen-lockfile
 bun run wasm:build
 bun run packs:build
+bun run build
 bun run typecheck
 cargo test --release --locked --manifest-path crates/shc2-merkle/Cargo.toml --features pack-builder
-bun test
-bun run build
+bun test --timeout 600000
 bun tools/check-packs.ts --site
 bun run docs:check
 ```

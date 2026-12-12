@@ -6,7 +6,7 @@
 | --- | --- |
 | Branch | `codex/shc2-public-review`, starting at `codex/shc2-next` · `cdd1db7` |
 | Phase | Architecture and public workflows. Baselines verified. |
-| Next action | B1–B3 and E6 — document publication and installation decisions and make the vaccination workflow accessible from the lab. |
+| Next action | F1–F3 and H1 — extend independent decoding and test the public journeys from clean environments. |
 | Waiting on | Nothing |
 | Last update | 2026-12-12 |
 
@@ -40,16 +40,16 @@ Begin with A1 and a reproducible baseline in C1 and G1. Use the same worked exam
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
 | A1 | Done | Draw the end-to-end flow and inventory every concept, artifact and handoff. Explain what each party needs to know and what they can ignore. | [Signed journeys](docs/review/journey.md) |
-| A2 | Planned | Test simpler boundaries among card types, profiles, Packs, catalogs, codecs, authentication and transport. Show which distinctions survive concrete counterexamples. | Include generic FHIR and missing support. |
+| A2 | Done | Test simpler boundaries among card types, profiles, Packs, catalogs, codecs, authentication and transport. Show which distinctions survive concrete counterexamples. | [Boundaries](docs/card-ecosystem.md) |
 | A3 | Planned | Review each wire mechanism against measured benefit, complexity and failure behavior. Prototype high-payoff alternatives. Record keep, replace or remove decisions with comparisons. | Look for assumptions that break across independent publishers or releases. |
 
 ### B. Ecosystem and publication
 
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
-| B1 | Planned | Map author, Pack publisher, issuer, reader, implementer and reviewer workflows. Specify inputs, outputs, responsibility and failure recovery at each handoff. | [Ecosystem notes](docs/card-ecosystem.md) |
+| B1 | Done | Map author, Pack publisher, issuer, reader, implementer and reviewer workflows. Specify inputs, outputs, responsibility and failure recovery at each handoff. | [Participant handoffs](docs/card-ecosystem.md) |
 | B2 | Done | Define the published artifacts for a core shape and its reviewed open and strict forms. Show how independent authoring paths converge. Test missing core data, local codings, extensions and explicit generic issuance. | [Profile checks](tools/cards/example/README.md) |
-| B3 | Planned | Walk through publication, discovery, versioning, dependencies, governance, offline installation, update, rollback and old-card reading. Test absent, unknown and corrupt content. | Identify who can change what and how a reader learns about it. |
+| B3 | Done | Walk through publication, discovery, versioning, dependencies, governance, offline installation, update, rollback and old-card reading. Test absent, unknown and corrupt content. | [Release lifecycle](docs/card-ecosystem.md) and [transition test](src/pack-catalog.test.ts) |
 | B4 | Done | Develop a new card type outside the nine using only public tooling and documentation. Publish a test release, measure it on unseen data, issue a card and read it offline in a clean client. Record every point that required insider help. | [Independent publication](tools/cards/example/README.md) |
 
 ### C. Useful capacity and compression research
@@ -66,9 +66,9 @@ Begin with A1 and a reproducible baseline in C1 and G1. Use the same worked exam
 
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
-| D1 | Planned | Rewrite the repository entry point, overview and conceptual explainer. A newcomer can explain the purpose, offline assumptions and boundaries in ten minutes. | Use one vocabulary across docs, UI and code. |
-| D2 | Planned | Follow one understandable Bundle through preparation, encoding, signing, QR transport, reading and verification. Publish reproducible intermediate artifacts. | Reuse A1 and F2. |
-| D3 | Planned | Write issuer, reader and card author guides. Run every command in clean environments. Include failures and recovery, with a route to B4. | Record prerequisites and time to first success. |
+| D1 | Review | Rewrite the repository entry point, overview and conceptual explainer. A newcomer can explain the purpose, offline assumptions and boundaries in ten minutes. | Use one vocabulary across docs, UI and code. |
+| D2 | Done | Follow one understandable Bundle through preparation, encoding, signing, QR transport, reading and verification. Publish reproducible intermediate artifacts. | [Signed walkthrough](docs/review/journey.md) |
+| D3 | Review | Write issuer, reader and card author guides. Run every command in clean environments. Include failures and recovery, with a route to B4. | Record prerequisites and time to first success. |
 | D4 | Planned | Explain compression visually with concrete byte costs. Link to live examples, research methods, rejected alternatives, limitations, design rationale and open questions. | Check links and claims against the measured release. |
 
 ### E. Interactive lab
@@ -79,8 +79,8 @@ Begin with A1 and a reproducible baseline in C1 and G1. Use the same worked exam
 | E2 | Planned | Compose and issue. Edit FHIR, select a use case, inspect conformance, preview preparation changes, reassess fit and sign. | Verify no implicit edits on overflow. |
 | E3 | Done | Explain structure, shared knowledge, repetition, terminology, numeric series and residuals. Compare adding a coding and using Base. Distinguish estimated field costs from measured changes after re-encoding. | [Browser exercise](docs/review/explore.md) |
 | E4 | Done | Explore capacity with meaningful controls for clinical loads, QR budgets and signing choices. Reproduce a measured fit boundary and show what remains in the card. | [Browser exercise](docs/review/explore.md) |
-| E5 | Planned | Scan and verify online and offline. Demonstrate missing Packs, unsupported content and authentication failures. Show what the reader can establish in each case. | Check against an independently generated card. |
-| E6 | Planned | Guide a developer from constrained shape to measured card definition. Reproduce the independent author exercise through the lab. | Reuse B4 artifacts. |
+| E5 | Review | Scan and verify online and offline. Demonstrate missing Packs, unsupported content and authentication failures. Show what the reader can establish in each case. | Check against an independently generated card. |
+| E6 | Done | Guide a developer from constrained shape to measured card definition. Reproduce the independent author exercise through the lab. | [Workshop QA](tools/site-qa/author.ts) |
 | E7 | Planned | Review navigation, visual consistency, keyboard and screen-reader access, narrow screens, performance and errors across all six journeys. Save evidence of browser and device coverage. | Clearly identify simulated tests. |
 
 ### F. Specification and interoperability
@@ -89,7 +89,7 @@ Begin with A1 and a reproducible baseline in C1 and G1. Use the same worked exam
 | --- | --- | --- | --- |
 | F1 | Planned | Separate normative rules, recommended practices and experiments. Specify encoding, decoding, arithmetic, update order, limits and errors. Trace requirements to tests. | [Current specification](spec/overview.md) |
 | F2 | Planned | Publish annotated wire examples, machine-readable vectors, intermediate states and malformed cases. Check that examples match released bytes. | [Existing vectors](spec/vectors/) |
-| F3 | Planned | Build an independent implementation from the written specification. Exercise complete published cards and malformed inputs without the reference engine. Track coverage, resolve ambiguities and record any gaps explicitly. | Prior Python checks cover only a subset. |
+| F3 | Active | Build an independent implementation from the written specification. Exercise complete published cards and malformed inputs without the reference engine. Track coverage, resolve ambiguities and record any gaps explicitly. | Prior Python checks cover only a subset. |
 
 ### G. Repository and contributor experience
 
@@ -103,7 +103,7 @@ Begin with A1 and a reproducible baseline in C1 and G1. Use the same worked exam
 
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
-| H1 | Planned | Run the outsider exercises below from clean environments. Record observed time, assistance, failures, fixes and retests. | Distinguish self-tests from independent feedback. |
+| H1 | Active | Run the outsider exercises below from clean environments. Record observed time, assistance, failures, fixes and retests. | Distinguish self-tests from independent feedback. |
 | H2 | Planned | Audit the candidate commit. Verify builds, tests, examples, docs, site, offline flows, interoperability, measurements and outstanding release issues. | Attach commands, versions, results and known gaps. |
 | H3 | Planned | Deliver the clean committed branch and final assessment below. Review every tracker row against current evidence. | Give separate recommendations for merging and public use. |
 
@@ -141,6 +141,8 @@ Append dated entries with item IDs, findings, changed artifacts, checks and the 
 
 - **2026-12-12 · B2, B4** — Published vaccination test artifacts without registration. Base won on every eligible example. An external validator exposed an accidental exclusion of optional Bundle metadata. Fixed draft generation and confirmed all eight outcomes.
 - **2026-12-12 · E1, E5** — Moved the editor to /explore/ following user feedback. Checked eleven carousel examples including link-only and hybrid cards. Tested nine local definitions with the browser offline and cache cleared.
+
+- **2026-12-12 · A2, B1, B3, D2, E6** — Added the workshop and compared its exported artifacts with CLI profiles. Verified failed update, rollback and optional declaration. The user approved fresh agent walkthroughs.
 
 ## Completion review
 

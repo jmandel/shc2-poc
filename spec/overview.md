@@ -8,7 +8,11 @@ This document defines the roles, canonical structure names, conformance rules, v
 
 The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHALL NOT**, **SHOULD**, **SHOULD NOT**, **RECOMMENDED**, **MAY**, and **OPTIONAL** in all documents under `spec/` are to be interpreted as described in BCP 14 (RFC 2119 and RFC 8174) when, and only when, they appear in all capitals.
 
-## 2. Choose a card type
+## 2. Choose the contents
+
+A card carries a Bundle, a SMART Health Link, or both, as defined by the [card contents contract](codec-abi.md). A reader MUST NOT treat recovery of a link as recovery of a linked record. Clinical requirements apply to an available Bundle. Evaluate inline and retrieved Bundles separately.
+
+An issuer MAY declare clinical profiles in top-level Bundle.meta.profile. A reader assessing a supported card definition MUST evaluate the content against that definition. A declaration alone MUST NOT establish a match. The presence or absence of a Pack or declaration does not change the definition's requirements. A reader MAY use recognized declarations to prioritize local checks.
 
 An issuer selects a card type such as blood pressure. Its definition describes the required FHIR content. The strict profile adds constraints to the open profile. A matching Bundle can be compressed using the recommended Pack, a collection of read-only data that helps a single FHIR codec predict common values. A Pack digest alone establishes no clinical claim.
 

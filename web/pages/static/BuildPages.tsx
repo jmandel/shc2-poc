@@ -1239,7 +1239,7 @@ document.body.dataset.ready = "1";
           <ol className="dense prose">
             <li>
               Define core requirements over an R4 Bundle. Use examples to draft closure rules and review
-              both generated profiles. Follow the <a href="card-shapes/">independent vaccination history example</a>
+              both generated profiles. Try the <a href="../../author/">vaccination workshop</a> and the <a href="card-shapes/">publication example</a>
               {" "}from drafting through publication and encoding.
               <pre><code>{`work=$(mktemp -d)
 sample=tools/cards/example/doses.json

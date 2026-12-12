@@ -1,12 +1,46 @@
-# Proposing a new card type
+# Who publishes what?
 
-A society can publish its clinical definition and issue generic Base-compressed data before anyone installs specialty compression data. Start with the [independent example](../tools/cards/example/README.md). The shared catalog needs no edits for this exercise.
+A card can carry a FHIR Bundle, a SMART Health Link or both. The reader can recover the inline content while disconnected if it already has the required decoding support. A link provides access details. Retrieving and checking a linked record is a separate operation.
 
-1. **Describe the smallest useful record.** Start with profiles, a model or a generator. Publish the resulting FHIR constraints and examples. Review the open form and its generated strict closure. Include a missing-core counterexample, a conformant minimal record and a richer record with extra codings and extensions.
-2. **Test the claim.** Run both forms against valid FHIR. Document which paths close, which extensions readers understand and how to handle unknown modifiers. Keep the claim separate from the Pack used to encode the data.
-3. **Measure Base first.** Draft predictions from fixed values, patterns and small reviewed bindings. Add relationships that follow from the use case. Keep private examples and patient-specific values out of shared data. Compare on independent records with all header costs included.
-4. **Publish when useful.** Ship the declarative source, immutable compiled objects, digest-pinned release and round-trip evidence. Ask for a shared default when savings justify installation across the intended population. An independent release can serve consenting readers in the meantime.
-5. **Provision before scanning.** A reader selects supported types from a trusted release. Issuers can rely on Base and the listed default for each installed type. Additional choices require explicit agreement.
-6. **Issue from the Bundle.** Choose strict or open mode. If the core fails, correct the input or explicitly choose generic FHIR. Report actual transport size. Authors may publish named selection steps, and issuers control their use and can add their own. Keep the original and reassess the result.
+## Four questions at a handoff
 
-See the [architecture](proposal/design.md), [clinical tooling](../cards/README.md) and [release decisions](decisions.md).
+| Question | Where the answer comes from | Why the distinction matters |
+|---|---|---|
+| Can I recover these bytes? | The codec and any Pack named in the card | A reader with BP support can still lack the IPS Pack. |
+| What clinical facts are present? | Local checks against the decoded Bundle | A perfectly good vaccination history can use Base. A BP Pack can compress unrelated records. |
+| Who vouched for this content? | Authentication evidence and reader trust policy | A successful signature check can accompany a failed clinical requirement. |
+| Will the card scan here? | The final envelope, carrier, print and camera | A strict record can contain enough free text to exceed the largest QR. |
+
+These are the reasons to keep those responsibilities distinct. We can still simplify the common path. The issuer chooses a use case and sees one recommended Pack. The reader chooses the use cases it supports in advance. Neither participant needs to search combinations.
+
+## From an idea to a working card
+
+| Participant | Handoff | What to do when it fails |
+|---|---|---|
+| Clinical author | Give implementers versioned open and strict profiles, examples, a negative control and the meaning of optional preparation steps. | If examples disagree with a validator, resolve the constraint, underlying FHIR or terminology issue before promising conformance. |
+| Pack author | Measure Base. Propose reusable public predictions and publish source, rights, provenance, compiled objects and comparative results. | If the digest and misses outweigh the savings, keep using Base. |
+| Catalog publisher | Bind names to exact digests and identify decoder and Base. Publish a release document and immutable files. | Leave unsupported experimental data outside shared defaults. Retain previous objects while readers need them. |
+| Issuer | Select clinical content, run checks and authorize each edit. Encode once, apply authentication and measure the final carrier. | On a missing core, decline that type. Generic issuance is an explicit separate choice. On overflow, offer a larger carrier, link or reviewed smaller input. |
+| Reader implementer | Provision trusted decoder data, clinical definitions and issuer keys. Test offline success and missing dependencies. | Report the specific unavailable result. Never substitute Base for an unknown Pack. |
+| Reader | Parse and assess authentication, recover available content, then evaluate the applicable local clinical rules. | Distinguish unsupported, unverifiable and invalid. Show a link as a link until a record has actually been retrieved. |
+| Reviewer | Reproduce the [worked scan](review/journey.md), [author exercise](../tools/cards/example/README.md) and [measurements](review/baseline.md). | Report the exact revision, input, release and first differing field or byte count. Keep patient data out of public reports. |
+
+## A clinical change
+
+The society can maintain a minimal model, write profiles directly or use a generator. Agree on published FHIR artifacts and test records. The lab uses a [shape file](../cards/README.md) to generate the pair. Both modes require the same core. Strict adds the reviewed limits. A generator can propose those limits from examples. Only the author can decide, for example, whether two vaccine codings are legitimate and ten are excessive.
+
+If the required facts change, publish a new clinical version and examples. Install it as a separate local policy. A clinical update need not change the compression data. In the opposite direction, adding a better prediction need not change the clinical version.
+
+An issuer may include one or more canonical URLs in top-level `Bundle.meta.profile` before encoding. The lab accepts a matching version suffix such as `|0.1.0` or an unversioned canonical. No declaration is required. The [reader](../src/clinical.ts) checks every locally supported definition, presents recognized declarations first and identifies failed or unchecked declarations. It never fetches rules from a card. Unversioned hints are evaluated against the displayed local version. Multiple matches can coexist. They describe the content, without implying the issuer requested a particular mode.
+
+For a Health Link alone there is no inline clinical match. For a hybrid, assess the preview and any retrieved Bundle separately. Trust in one does not transfer to the other automatically. Check the [binding rules](../spec/linked-records.md).
+
+## A compression change
+
+1. Publish under a full digest. The reader obtains its expected release digest through a trusted distribution path. A file mirror can supply bytes, while the reader checks their hashes. The card cannot nominate a new release.
+2. Resolve the requested names. Include implicit Base and the selected shared Packs. European IPS adds ordinary IPS. Verify the pinned decoder and all reachable objects before switching. Deduplicate by digest.
+3. Stage a candidate release separately. Test known fixtures offline. On a failed verification, keep the working installation. Promote only after the candidate is usable. Keep previous installations addressable by release while supported cards circulate.
+4. On a scan, use an installed release supporting the exact digest and codec. A changed default name mapping cannot reinterpret existing cards. Report missing support for digest-only historical cards whose data has been retired. For rollback, select the retained verified release and repeat the fixture check.
+5. Treat the decoder and implicit Base as part of the codec contract. A release must not introduce incompatible meanings under an already deployed ID. The lab reuses ID 2 before publication, so experimental installations must be paired with their builds.
+
+Try the [installation transition tests](../src/pack-catalog.test.ts). The browser retains a selection only for a tab. The CLI can keep multiple directories. Production update authorization, persistent lifecycle management and retention periods are still deployment decisions. No registry approval is required to test a private catalog. For a shared recommendation reviewers need a concrete use case, stable terms, independent records, savings after all headers, exact round trips, installation cost and a named maintainer.

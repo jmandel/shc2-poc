@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { compileShape, proposeClosure, type Bundle } from "../../../src/card-shape.ts";
+import { compileShape, proposeClosure } from "../../../src/card-shape.ts";
 import { issue } from "../../../src/card-issuer.ts";
 import { MERKLE_CODEC_ID, pack, parse } from "../../../src/card.ts";
 import { catalog } from "../../../src/pack-catalog.ts";
@@ -15,13 +15,14 @@ import { diffLex, parseLex } from "../../rigidity/json-lex.ts";
 import { local, openInstallation, publish } from "../publication.ts";
 import { suggest } from "../suggest.ts";
 import core from "./core.json";
+import { original, records, sampleText } from "./records.ts";
 
 const out = process.argv[2];
 if (!out) throw Error("Usage: bun run card:example NEW_DIRECTORY");
 mkdirSync(out);
 const read = (name: string) => JSON.parse(readFileSync(join(import.meta.dir, name + ".json"), "utf8"));
-const example: Bundle = read("doses");
-const shape = { ...core, closure: proposeClosure([example]) };
+
+const shape = { ...core, closure: proposeClosure([original]) };
 const assess = compileShape(shape);
 const { source, warnings } = suggest(shape, [read("Immunization"), read("kinds")]);
 assert.deepEqual(warnings, []);
@@ -53,27 +54,30 @@ async function encode(text: string, hash: string | null) {
   assert.deepEqual(diffLex(parseLex(text), parseLex(decoded.text)), []);
   return card;
 }
-const extra: Bundle = structuredClone(example);
-extra.entry[1]!.resource.vaccineCode.coding.unshift({system: "https://other.example/local", code: "A1"});
-extra.entry[1]!.resource.extension = [{url: "https://other.example/score", valueDecimal: 1.25}];
-const missing: Bundle = structuredClone(extra);
-delete missing.entry[1]!.resource.occurrenceDateTime;
-missing.entry[1]!.resource.occurrenceString = "Date unknown";
-const second: Bundle = JSON.parse(readFileSync(join(REPO_ROOT,
-  "codecs/fhir-generic/examples/childhood-immunizations-2020.json"), "utf8")).bundle;
-assert.notEqual(assess(second).match, "neither");
-const reject = async () => { throw Error("Unexpected encode"); };
-await assert.rejects(issue(extra, assess, "strict", [], reject), /Cannot issue/);
-await assert.rejects(issue(missing, assess, "open", [], reject), /Cannot issue/);
 const rows = [];
-for (const [mode, bundle] of [["strict", example], ["second", second], ["open", extra], ["generic", missing]] as const) {
-  const text = JSON.stringify({bundle}).replace('"valueDecimal":1.25', '"valueDecimal":1.2500');
+for (const [mode, , bundle] of records) {
+  const match = mode === "strict" ? "strict" : mode === "generic" ? "neither" : "open";
+  assert.equal(assess(bundle).match, match);
+  const reject = async () => {
+    throw Error("Unexpected encode");
+  };
+  if (match !== "strict") await assert.rejects(issue(bundle, assess, "strict", [], reject), /Cannot issue/);
+  if (match === "neither") await assert.rejects(issue(bundle, assess, "open", [], reject), /Cannot issue/);
+  const text = '{"bundle":' + sampleText(bundle) + "}";
   const base = await encode(text, null); // publication measurement only
-  const card = mode === "generic" ? base :
-    (await issue(bundle, assess, mode === "second" ? "open" : mode, [], () => encode(text, receipt.hash))).result;
+  const card =
+    mode === "generic"
+      ? base
+      : (await issue(bundle, assess, mode === "second" ? "open" : mode, [], () => encode(text, receipt.hash)))
+          .result;
   writeFileSync(join(out, mode + ".bin"), card);
   writeFileSync(join(out, mode + ".json"), text + "\n");
-  rows.push({ mode, unsigned: card.length, base: base.length, viewerLWith40Bytes: qrVersionForBytes(card.length + 40) });
+  rows.push({
+    mode,
+    unsigned: card.length,
+    base: base.length,
+    viewerLWith40Bytes: qrVersionForBytes(card.length + 40),
+  });
 }
 const report = JSON.stringify({ ...receipt, rows }, null, 2);
 writeFileSync(join(out, "report.json"), report + "\n");

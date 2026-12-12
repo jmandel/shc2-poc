@@ -1,45 +1,55 @@
-# SMART Health Cards vNext Lab (`shc2`)
+# SMART Health Cards Lab
 
-Experimental workbench for **unified Merkle-object FHIR QR compression** (`merkle-v1`), embedded SMART Health Links, and composable post-quantum (`ML-DSA-65`) authentication.
+**What can someone carry to their next visit in a single QR code?** In this experimental format a week of home blood pressure readings fits in 416 bytes before signing. A six-lead ECG with 15,000 values takes 1,048 bytes. A card can also carry a SMART Health Link by itself, or a short summary and a link together.
 
-The [hosted lab](https://lab.smarthealth.cards/) may run a different revision. Build this proposal locally to inspect its results.
+[Open the hosted lab](https://lab.smarthealth.cards/) · [Follow one scan](docs/review/journey.md) · [Explore capacity](docs/review/explore.md) · [Review the evidence](docs/proposal/results.md)
 
-Start with [what fits and why](docs/proposal/results.md), the [design](docs/proposal/design.md) and [release decisions](docs/decisions.md). Explore the [comparison against main and v2](measurements/proposal-bench/report.md), [variation study](docs/proposal/perturbations.md) and [reproduction method](docs/proposal/bench-method.md). To add a card type, try the [independent authoring example](tools/cards/example/README.md).
+The hosted site may run a different revision. This branch is a proposal for technical review. Use fictional data. All demo signing keys are public.
 
-This experimental catalog supports **blood pressure, patient summaries (IPS), insurance, dental charts, cycle tracking, ECG, continuous glucose monitoring, growth charts and eye exams**. Demo signing keys are public test keys.
+## How it works
 
-Choose a card type. The issuer checks the Bundle against that type’s [clinical requirements](cards/README.md) and uses its [Pack](packs/catalog.json) to compress the record. One FHIR decoder handles every type. Readers install the data they need before scanning. Generic FHIR uses Base.
+```text
+                Shared in advance
+       decoder + Base + selected Packs
+                         │
+                         ▼
+ Record, link   ──►   QR code   ──►   Reader
+    or both         or file          ├─ recover inline data
+                                     ├─ inspect any link
+                                     └─ check evidence and clinical requirements
+```
 
-Both strict and open issuance require the same core facts. Open issuance also accepts additional information. Encoding preserves those additions. If a card is too large, an issuer can explicitly select a smaller Bundle and check it again. See the [QR measurements](docs/card-qr-results.md).
+The issuer chooses what to include. A Pack helps a single FHIR codec predict recurring structures, codes and units. The reader installs the same data before scanning. The card carries the information needed to recover the selected content, including local additions and exact numeric spellings. Following a link or checking current issuer status may require a connection.
+
+A clinical definition answers a separate question. Does the record contain the facts required for this use? Both **open** and **strict** require the core. Strict adds reviewed limits. A reader can check either without a profile declaration. A large record can pass every check and exceed one QR. Only an issuer can authorize a smaller selection before encoding.
+
+## Where to start
+
+| I want to… | Try this |
+|---|---|
+| See what fits | Browse the nine clinical examples plus link-only and hybrid cards in the gallery. [Reproduce a QR boundary](docs/review/explore.md). |
+| Issue or read a first card | [Run the CLI walkthrough](docs/review/quickstart.md) or [sign and scan two examples](docs/review/journey.md). |
+| Define a new card | [Publish vaccination histories](tools/cards/example/README.md), with repeated doses, local codes and an independent test catalog. |
+| Build an implementation | Start with the [protocol map](spec/overview.md), [FHIR encoding](spec/fhir-codec/SPEC.md), [Pack authoring](spec/fhir-codec/EXTENDING.md) and [test vectors](spec/fhir-codec/VECTORS.md). |
+| Review the proposal | Read the [ecosystem](docs/card-ecosystem.md), [comparison with main](docs/review/baseline.md), [capacity results](docs/proposal/results.md), [limits](docs/decisions.md) and [active review](PLAN.md). |
 
 ## Quick start
 
-Requires **Bun 1.4+** (`python3` for normative Merkle v1 vector checks; Rust `wasm32-unknown-unknown` + `wasm-opt` to rebuild `shc2-merkle-{decode,encode}.wasm` and `MKV1` packs).
+Use Bun 1.4+, Python 3, [Rust 1.99.1](rust-toolchain.toml) with the WebAssembly target, Binaryen 133 and the Brotli CLI. For a tooling-free first look use the hosted lab above. To try the proposed branch locally, run these commands in the repository root.
 
 ```sh
+mkdir -p .scratch/tmp
+export TMPDIR="$PWD/.scratch/tmp"
 bun install --frozen-lockfile
-bash tools/build-wasm.sh                                                       # build shc2-merkle-{decode,encode}.wasm + .br
+bun run wasm:build
 bun run packs:build
-cargo test --manifest-path crates/shc2-merkle/Cargo.toml --features pack-builder  # run Rust engine, pack-builder & zero-leakage audits
-python3 -B spec/fhir-codec/check_vectors.py                                     # verify normative Merkle v1 test vectors from SPEC.md
-bun run build                                                                  # build static site + /packs/ + /.well-known/shc2-packs/ into web/dist/
-bun test                                                                       # run TypeScript unit & integration test suite
-bun run typecheck                                                              # verify TypeScript types across src/, tools/, web/
-bun run docs:check                                                             # verify registry pins, manifests, measurements, markers, terms & vectors
-bun run dev                                                                    # HMR dev server for all web apps + web/dist/
+bun run build
+bun run serve 4173
 ```
 
-Complete the site build before testing. The viewer and issuer import generated module digests. The persistent WASM build cache and sample measurement cache live under the ignored `.scratch/` directory. To keep temporary test and benchmark output off a RAM-backed `/tmp`, run `mkdir -p .scratch/tmp` and `export TMPDIR="$PWD/.scratch/tmp"` in the project root.
+Open [the gallery](http://localhost:4173/), [capacity lab](http://localhost:4173/explore/), [card workshop](http://localhost:4173/author/) or [reader](http://localhost:4173/view/). The catalog offers BP, IPS, insurance, dental, cycle tracking, ECG, glucose, growth and eye care. European IPS is an optional installation.
 
-## Documentation map
-
-- **Merkle v1 specification ([`spec/fhir-codec/`](spec/fhir-codec/SPEC.md)):**
-  [`SPEC.md`](spec/fhir-codec/SPEC.md) · [`EXTENDING.md`](spec/fhir-codec/EXTENDING.md) · [`VECTORS.md`](spec/fhir-codec/VECTORS.md) · [`check_vectors.py`](spec/fhir-codec/check_vectors.py)
-- **Core protocol specifications ([`spec/`](spec/overview.md)):**
-  [`overview`](spec/overview.md) · [`transport`](spec/transport.md) · [`card`](spec/card.md) · [`auth`](spec/auth.md) · [`linked-records`](spec/linked-records.md) · [`reader`](spec/reader.md) · [`registry`](spec/registry.md) · [`codec-abi`](spec/codec-abi.md) · [`vectors/`](spec/vectors/)
-- **Explanations & authoring guides ([`docs/`](docs/)):**
-  [`security.md`](docs/security.md) · [`decisions.md`](docs/decisions.md) · [`making-a-codec.md`](docs/making-a-codec.md) · [`visualization-guide.md`](docs/visualization-guide.md)
-- **Project guides:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CHANGELOG.md`](CHANGELOG.md)
+See [contributing](CONTRIBUTING.md) for checks and [offline builds](tools/repro/README.md) for the pinned toolchain. Keep temporary builds and measurements under the ignored disk-backed `.scratch/` directory.
 
 ## Repository layout
 
@@ -52,7 +62,7 @@ Complete the site build before testing. The viewer and issuer import generated m
 | `cards/`, `packs/` | Clinical requirements and issuer operations, plus separate declarative compression sources |
 | `codecs/`, `registry.json` | FHIR profiles, examples and Compose helpers by card type. Registry pins for raw (id 1) and FHIR (id 2) |
 | `verify/` | Policy-pinned FIPS 204 `ML-DSA-65` WASM verifier (`VERIFY-ABI v0.1`) and browser demo signer |
-| `web/` | Unified React 19 + Zustand + Bun web app (`web/core/`, `web/stores/`, `web/components/`, `web/pages/{compose,view,explain,lab,import,static}/`, `web/site/`, built to `web/dist/` with `/packs/`, `/.well-known/shc2-packs/`, and `/wasm/`) |
+| `web/` | Unified React 19 + Zustand + Bun web app (`web/core/`, `web/stores/`, `web/components/`, `web/pages/{gallery,explore,author,compose,view,packs,import,static}/`, `web/site/`, built to `web/dist/` with `/packs/`, `/.well-known/shc2-packs/`, and `/wasm/`) |
 | `scan-test/` | QR scan-density test harness |
 | `tools/`, `measurements/` | Build scripts (`build-wasm.sh`), docs/schema/determinism checks, site data generators, and [compression comparisons](measurements/proposal-bench/report.md) |
 | `research/` | Scan-density and scanner evidence |

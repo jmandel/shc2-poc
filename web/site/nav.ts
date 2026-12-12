@@ -58,6 +58,7 @@ export const MENU_BUILD_LINKS: { label: string; href: string }[] = [
   { label: "Build overview", href: "build/" },
   { label: "Read a card", href: "build/read/" },
   { label: "Create & sign cards", href: "build/make/" },
+  { label: "Define a card", href: "author/" },
   { label: "Author a Pack", href: "build/codec/" },
 ];
 
@@ -174,7 +175,8 @@ ${col("Build & Tools", [
     { label: "Compose", href: "compose/" },
     { label: PAGE_NAMES.scan, href: "scan-test/" },
     { label: "Create & sign cards", href: "build/make/" },
-    { label: "Author a Pack", href: "build/codec/" },
+    { label: "Define a card", href: "author/" },
+  { label: "Author a Pack", href: "build/codec/" },
   ])}
 ${col("Specification", [{ label: "All specifications", href: "spec/" }, ...DOC_LINKS])}
 ${col("Project", [
