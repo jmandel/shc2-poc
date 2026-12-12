@@ -226,6 +226,8 @@ pub(crate) struct CachedManifest {
     table_idx: TableIndex,
     prior_ppm_no_prior: TextPpm,
     prior_ppm_with_prior: TextPpm,
+    /// Code-system alias URI → system URI (SPEC §3.3), for view and table matching.
+    aliases: BTreeMap<String, String>,
 }
 
 impl CachedManifest {
@@ -239,7 +241,8 @@ impl CachedManifest {
         for c in &resolved.prior.text_dict_chunks {
             prior_ppm_with_prior.warmup_lines(c.as_bytes(), 1);
         }
-        Self { resolved, table_idx, prior_ppm_no_prior, prior_ppm_with_prior }
+        let aliases = resolved.vocab.alias_idx.iter().map(|(a, &(si, _))| (a.clone(), resolved.vocab.systems[si].uri.clone())).collect();
+        Self { resolved, table_idx, prior_ppm_no_prior, prior_ppm_with_prior, aliases }
     }
 }
 
@@ -417,6 +420,7 @@ impl MerkleEngine {
 fn encode_stream(cached: &CachedManifest, doc: &Value, cfg: &AblationConfig, pnum: Option<(usize, u8)>) -> Result<(Vec<u8>, (usize, usize, usize), u8, (Value, Value))> {
     let empty_tidx = TableIndex::default();
     let tidx = if cfg.use_table { &cached.table_idx } else { &empty_tidx };
+    let _aliases = crate::path::AliasScope::new(cached.aliases.clone());
     let mut st = State::new(&cached.resolved, tidx, *cfg);
     let sm = cached.resolved.text_model.as_deref();
     let codec = u8::from(sm.is_some());
@@ -446,6 +450,7 @@ fn encode_stream(cached: &CachedManifest, doc: &Value, cfg: &AblationConfig, pnu
 fn decode_stream(cached: &CachedManifest, stream: &[u8], cfg: AblationConfig, codec: u8) -> Result<(Value, Value)> {
     let empty_tidx = TableIndex::default();
     let tidx = if cfg.use_table { &cached.table_idx } else { &empty_tidx };
+    let _aliases = crate::path::AliasScope::new(cached.aliases.clone());
     let mut dec = RangeDecoder::new(stream)?;
     let mut st = State::new(&cached.resolved, tidx, cfg);
     let sm = if codec == 1 { cached.resolved.text_model.as_deref() } else { None };

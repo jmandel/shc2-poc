@@ -18,14 +18,15 @@ pub struct TableIndex {
 
 /// `(system, code)` of a Coding, or of every coding of a CodeableConcept.
 #[cfg(feature = "encode")]
-fn coding_key(c: &Value) -> Option<(&str, &str)> {
-    Some((c.get("system").and_then(Value::as_str).unwrap_or(""), c.get("code")?.as_str()?))
+fn coding_key(c: &Value) -> Option<(String, &str)> {
+    Some((crate::path::canonical_system(c.get("system").and_then(Value::as_str).unwrap_or("")), c.get("code")?.as_str()?))
 }
 
+/// Every Coding the object holds, at any depth (a component's code and value included), as
+/// (system, code) with an alias written as its system.
 #[cfg(feature = "encode")]
-fn coding_keys(v: &Value) -> Vec<(&str, &str)> {
-    // Every Coding the object holds, at any depth (a component's code and value included).
-    fn walk<'a>(v: &'a Value, out: &mut Vec<(&'a str, &'a str)>) {
+fn coding_keys(v: &Value) -> Vec<(String, &str)> {
+    fn walk<'a>(v: &'a Value, out: &mut Vec<(String, &'a str)>) {
         match v {
             Value::Object(m) => {
                 if let Some(k) = m.get("code").filter(|c| c.is_string()).and(coding_key(v)) { out.push(k); }

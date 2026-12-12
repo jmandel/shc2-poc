@@ -625,8 +625,8 @@ token     = 1*( any character except "]" )
 There are **no positional steps**: a step that is all decimal digits (`coding.0`) makes the path ill-formed, and an ill-formed path reaches nothing. `.` inside a selection belongs to the token (`[@system=http://loinc.org]`).
 
 **Items.** `items(path, v)` is a sequence of values: start with `[v]`; a step `name` replaces each object item by its member `name`, splicing in the elements when that member is an array (other items, and items without the member, drop out); each selection then keeps only the items that satisfy it. A selection `[@rel=token]` holds for an element `e` when some item of `items(rel, e)` **matches** `token`:
-- a string, number or boolean whose text (`val_str`) is `token`;
-- an object with a string `code` equal to `token`, or, when `token` contains `|`, whose `system` and `code` are the parts of `token` before and after its first `|` (a Coding);
+- a string, number or boolean whose text (`val_str`) is `token`, or a string that names the same code system as `token` (both contain `:` and resolve, through the manifest's vocabulary aliases, §3.3, to one system URI: `urn:oid:2.16.840.1.113883.6.1` matches `http://loinc.org`);
+- an object with a string `code` equal to `token`, or, when `token` contains `|`, whose `system` (or a system it names the same way) and `code` are the parts of `token` before and after its first `|` (a Coding);
 - an object whose `coding` array has an element matching in that way (a CodeableConcept).
 
 Several selections on one step must all hold. Examples: `code.coding[@system=http://loinc.org].code`; `class[@type=plan].value` (Coverage.class whose `type` has code `plan`); `component[@code=http://loinc.org|8480-6].valueQuantity`.
@@ -648,8 +648,8 @@ All present fields must hold; absent fields impose nothing. A non-object resourc
 | `resourceType` | text | `resourceType` equals this. |
 | `resourceTypeIn` | array of text | `resourceType` is one of these (when non-empty). |
 | `profile` | text | `meta.profile` contains this URL, or this URL followed by `\|` and a version. |
-| `code` | text | Some element of `code.coding` has this `code` and, if `system` is set, that `system`. |
-| `codeIn` | array of text | Some element of `code.coding` has one of these codes and, if `system` is set, that `system` (when non-empty). |
+| `code` | text | Some element of `code.coding` has this `code` and, if `system` is set, that `system` (or an alias of it, §3.3). |
+| `codeIn` | array of text | Some element of `code.coding` has one of these codes and, if `system` is set, that `system` or an alias of it (when non-empty). |
 | `system` | text | Qualifies `code` / `codeIn` only; alone it imposes nothing. |
 | `when` | map path → condition | For every member: see below. |
 

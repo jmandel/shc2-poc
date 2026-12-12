@@ -78,6 +78,36 @@ impl Path {
     pub fn is_plain(&self) -> bool { self.steps.iter().all(|s| s.conds.is_empty()) }
 }
 
+thread_local! {
+    /// Code-system aliases of the manifest being coded (alias URI → system URI, SPEC §3.3), so
+    /// view matching sees `urn:oid:2.16.840.1.113883.6.1` as `http://loinc.org`. Set for the
+    /// duration of one encode or decode (`AliasScope`); empty otherwise.
+    static ALIASES: std::cell::RefCell<std::collections::BTreeMap<String, String>> = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+/// Installs a manifest's code-system aliases for view matching until dropped.
+pub struct AliasScope(std::collections::BTreeMap<String, String>);
+
+impl AliasScope {
+    pub fn new(aliases: std::collections::BTreeMap<String, String>) -> Self {
+        Self(ALIASES.with(|a| std::mem::replace(&mut *a.borrow_mut(), aliases)))
+    }
+}
+
+impl Drop for AliasScope {
+    fn drop(&mut self) { ALIASES.with(|a| *a.borrow_mut() = std::mem::take(&mut self.0)); }
+}
+
+/// The system URI a code-system URI or alias names (SPEC §3.3): itself unless it is an alias.
+pub fn canonical_system(s: &str) -> String {
+    ALIASES.with(|a| a.borrow().get(s).cloned()).unwrap_or_else(|| s.to_owned())
+}
+
+/// Two strings that are equal, or that name the same code system.
+pub fn same_text_or_system(a: &str, b: &str) -> bool {
+    a == b || (a.contains(':') && b.contains(':') && canonical_system(a) == canonical_system(b))
+}
+
 /// Text form of a primitive (`val_str`, §3.7.1).
 pub fn val_str(v: &Value) -> String {
     match v { Value::String(s) => s.clone(), Value::Null => String::new(), o => o.to_string() }
@@ -93,7 +123,7 @@ pub fn token_matches(x: &Value, token: &str) -> bool {
                 let Some(code) = c.get("code").and_then(Value::as_str) else { return false; };
                 if code == token { return true; }
                 match token.split_once('|') {
-                    Some((sys, cd)) => cd == code && c.get("system").and_then(Value::as_str) == Some(sys),
+                    Some((sys, cd)) => cd == code && c.get("system").and_then(Value::as_str).is_some_and(|s| same_text_or_system(s, sys)),
                     None => false,
                 }
             };
@@ -101,7 +131,7 @@ pub fn token_matches(x: &Value, token: &str) -> bool {
             m.get("coding").and_then(Value::as_array).is_some_and(|a| a.iter().any(coding_hit))
         }
         Value::Array(_) => false,
-        prim => val_str(prim) == token,
+        prim => same_text_or_system(&val_str(prim), token),
     }
 }
 

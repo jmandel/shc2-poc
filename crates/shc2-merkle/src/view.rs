@@ -280,7 +280,7 @@ pub fn fold_case(s: &str, op: u8) -> String {
 fn elem_identity(v: &Value) -> Option<String> {
     let m = v.as_object()?;
     if let Some(c) = m.get("code").and_then(Value::as_str) {
-        return Some(format!("{}|{c}", m.get("system").and_then(Value::as_str).unwrap_or("")));
+        return Some(format!("{}|{c}", path::canonical_system(m.get("system").and_then(Value::as_str).unwrap_or(""))));
     }
     if let Some(c) = m.get("coding").and_then(Value::as_array).and_then(|a| a.first()) { return elem_identity(c).map(|k| format!("cc:{k}")); }
     m.get("reference").and_then(Value::as_str).map(|r| format!("ref:{r}"))
@@ -456,7 +456,7 @@ pub fn matches_selector(res: &Value, sel: &Selector) -> bool {
     let has_code = |allowed: &dyn Fn(&str) -> bool| {
         path::items_at(res, "code.coding").iter().any(|c| {
             c.get("code").and_then(Value::as_str).is_some_and(allowed)
-                && sel.system.as_ref().is_none_or(|s| c.get("system").and_then(Value::as_str) == Some(s))
+                && sel.system.as_ref().is_none_or(|s| c.get("system").and_then(Value::as_str).is_some_and(|cs| path::same_text_or_system(cs, s)))
         })
     };
     if let Some(c) = &sel.code { if !has_code(&|x| x == c) { return false; } }
@@ -736,9 +736,10 @@ pub fn rule_slot_shapes(rule: &ResourceRule) -> Vec<Option<(Vec<String>, String)
 /// predicts them from the vocabulary): structure, `$fold`, indices, numbers and booleans only.
 #[cfg(feature = "encode")]
 pub fn patch_pays(patch: &Value) -> bool {
+    // A `system` string is a URI the coder knows (or an alias of one), not prose.
     fn carries_text(v: &Value) -> bool {
         match v {
-            Value::Object(m) => m.iter().any(|(k, x)| k != "$d" && (x.is_string() || carries_text(x))),
+            Value::Object(m) => m.iter().any(|(k, x)| k != "$d" && ((x.is_string() && k != "system") || carries_text(x))),
             Value::Array(a) => a.iter().any(carries_text),
             _ => false,
         }
@@ -1940,6 +1941,17 @@ mod tests {
         assert_eq!(structural_diff(&json!("TOOTH ONE"), &json!("Tooth one")), json!({"$fold": 1}));
         assert_eq!(apply_patch(&json!("tooth one"), &json!({"$fold": 3})), json!("Tooth One"));
         assert_eq!(apply_patch(&json!(5), &json!({"$fold": 1})), json!({"$fold": 1}), "a $fold on a non-string is the patch itself");
+    }
+
+    #[test]
+    fn selectors_and_selections_see_code_system_aliases() {
+        let res = json!({"resourceType": "Observation", "code": {"coding": [{"system": "urn:oid:2.16.840.1.113883.6.1", "code": "8867-4"}]}});
+        let sel = Selector { resource_type: Some("Observation".into()), system: Some("http://loinc.org".into()), code: Some("8867-4".into()), ..Default::default() };
+        assert!(!matches_selector(&res, &sel), "without the manifest's aliases an OID is another system");
+        let _scope = path::AliasScope::new([("urn:oid:2.16.840.1.113883.6.1".to_string(), "http://loinc.org".to_string())].into_iter().collect());
+        assert!(matches_selector(&res, &sel));
+        assert_eq!(path::value_at(&res, "code.coding[@system=http://loinc.org].code"), Some(&json!("8867-4")));
+        assert!(path::token_matches(&res["code"], "http://loinc.org|8867-4"));
     }
 
     #[test]
