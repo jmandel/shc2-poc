@@ -2844,3 +2844,27 @@ fn register_bp_smbp(
     );
     Ok(())
 }
+
+#[cfg(test)]
+mod a3_tests {
+    use super::*;
+    use crate::view::{canon_eq, view_reconstruct, view_strip_as};
+
+    #[test]
+    fn pgx_fullurls_out_of_array_order_round_trip() {
+        // A3 (battery entries-reverse-tail): fullUrls `resource:N` no longer in array order.
+        let view = build_pgx_view();
+        let tables = build_pgx_tables().tables;
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../codecs/pgx-cpic").join("examples");
+        for f in std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|f| f.ends_with(".json")) {
+            let p = dir.join(&f);
+            let mut b = serde_json::from_str::<Value>(&std::fs::read_to_string(p).unwrap()).unwrap()["bundle"].clone();
+            let es = b["entry"].as_array_mut().unwrap();
+            let tail: Vec<Value> = es.drain(1..).rev().collect();
+            es.extend(tail);
+            let s = view_strip_as(&b, &view.profiles, &tables, 1);
+            assert!(s.rule_masks.iter().any(|&m| m != 0));
+            assert!(canon_eq(&view_reconstruct(&s, &view.profiles, &tables), &b), "{f}");
+        }
+    }
+}

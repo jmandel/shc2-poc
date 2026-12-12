@@ -3926,3 +3926,54 @@ fn register_genetic_pedigree(
     );
     Ok(())
 }
+
+#[cfg(test)]
+mod a3_tests {
+    use super::*;
+    use crate::view::{canon_eq, view_reconstruct, view_strip_as};
+
+    fn load(rel: &str) -> Value {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../codecs").join(rel);
+        serde_json::from_str::<Value>(&std::fs::read_to_string(p).unwrap()).unwrap()["bundle"].clone()
+    }
+
+    fn walk(v: &mut Value, map: &BTreeMap<String, String>) {
+        match v {
+            Value::Object(m) => {
+                if let Some(Value::String(r)) = m.get_mut("reference") { if let Some(t) = map.get(r.as_str()) { *r = t.clone(); } }
+                for x in m.values_mut() { walk(x, map); }
+            }
+            Value::Array(a) => for x in a { walk(x, map); },
+            _ => {}
+        }
+    }
+
+    /// Moves the Patient last, renumbering positional `resource:N` fullUrls and references.
+    fn patient_last(b: &mut Value) {
+        let es = b["entry"].as_array().unwrap().clone();
+        let pi = es.iter().position(|e| e["resource"]["resourceType"] == "Patient").unwrap();
+        let mut order: Vec<usize> = (0..es.len()).filter(|&i| i != pi).collect();
+        order.push(pi);
+        let map: BTreeMap<String, String> = order.iter().enumerate().map(|(n, &o)| (format!("resource:{o}"), format!("resource:{n}"))).collect();
+        let mut ne: Vec<Value> = order.iter().map(|&o| es[o].clone()).collect();
+        for (n, e) in ne.iter_mut().enumerate() { e["fullUrl"] = Value::String(format!("resource:{n}")); walk(&mut e["resource"], &map); }
+        b["entry"] = Value::Array(ne);
+    }
+
+    #[test]
+    fn insurance_card_patient_last_through_prepare_round_trips() {
+        // A3 (t9.ts): Patient last, then prepare() compact (no fullUrls), every insurance example.
+        let view = build_insurance_view();
+        let tables = build_insurance_tables().tables;
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../codecs/insurance-card").join("examples");
+        for f in std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|f| f.ends_with(".json")) {
+            let mut b = load(&format!("insurance-card/{}/{f}", "examples"));
+            patient_last(&mut b);
+            let b = crate::prepare::prepare(&b, &crate::prepare::PreparePolicy::compact());
+            let s = view_strip_as(&b, &view.profiles, &tables, 1);
+            assert_eq!(s.profile_idx, 1, "{f}: closed profile kept");
+            assert!(s.rule_masks.iter().any(|&m| m != 0), "{f}: rules still strip");
+            assert!(canon_eq(&view_reconstruct(&s, &view.profiles, &tables), &b), "{f}");
+        }
+    }
+}
