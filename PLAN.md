@@ -5,8 +5,8 @@
 | Current position | Details |
 | --- | --- |
 | Branch | `codex/shc2-public-review`, starting at `codex/shc2-next` · `cdd1db7` |
-| Phase | Planning complete. Review work has yet to start. |
-| Next action | A1 — trace one BP card from source Bundle through offline reading. Record the concepts, files and decisions each participant must understand. Repeat with an open IPS document to expose assumptions. |
+| Phase | Architecture and public workflows. Baselines verified. |
+| Next action | A2 and B1 — clarify what a reader can infer from a Pack, a profile and a signature. |
 | Waiting on | Nothing |
 | Last update | 2026-12-12 |
 
@@ -39,7 +39,7 @@ Begin with A1 and a reproducible baseline in C1 and G1. Use the same worked exam
 
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
-| A1 | Planned | Draw the end-to-end flow and inventory every concept, artifact and handoff. Explain what each party needs to know and what they can ignore. | [Current design](docs/proposal/design.md) |
+| A1 | Done | Draw the end-to-end flow and inventory every concept, artifact and handoff. Explain what each party needs to know and what they can ignore. | [Signed journeys](docs/review/journey.md) |
 | A2 | Planned | Test simpler boundaries among card types, profiles, Packs, catalogs, codecs, authentication and transport. Show which distinctions survive concrete counterexamples. | Include generic FHIR and missing support. |
 | A3 | Planned | Review each wire mechanism against measured benefit, complexity and failure behavior. Prototype high-payoff alternatives. Record keep, replace or remove decisions with comparisons. | Look for assumptions that break across independent publishers or releases. |
 
@@ -56,7 +56,7 @@ Begin with A1 and a reproducible baseline in C1 and G1. Use the same worked exam
 
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
-| C1 | Planned | Pin upstream main and the prior proposal, inputs, toolchains, QR levels, prefixes and authentication budgets. Reproduce baseline results and document any differences. | [Method](docs/proposal/bench-method.md) |
+| C1 | Done | Pin upstream main and the prior proposal, inputs, toolchains, QR levels, prefixes and authentication budgets. Reproduce baseline results and document any differences. | [Reproduced baselines](docs/review/baseline.md) |
 | C2 | Planned | Define clinically meaningful loads and target capacities for BP, IPS, insurance, dental, cycle tracking, ECG, CGM, growth and eye care. Explain why each load matters before optimizing it. | [Earlier load study](measurements/next/loads.md) |
 | C3 | Planned | Attribute gaps to information content, representation and codec overhead. Vary order, identifiers, references, codings, extensions, narrative and combinations. Show compact IPS mapping alongside verbatim full documents. | Measure retained facts, readings, days and channels. |
 | C4 | Planned | Experiment on high-payoff gaps. Compare identical input, issuer-approved ordering and issuer-selected thinning separately. Measure Pack choice, interactions, regressions and reader costs on held-out sources. | Preserve failing examples and rejected results. Remove losing code. |
@@ -95,7 +95,7 @@ Begin with A1 and a reproducible baseline in C1 and G1. Use the same worked exam
 
 | ID | State | Deliverable and acceptance check | Evidence / notes |
 | --- | --- | --- | --- |
-| G1 | Planned | Inventory public libraries, reference code, author tools, research, generated assets and web apps. Establish comparable counts for source, generated material, dependencies and concepts against both baselines. | Document exclusions and counting commands. |
+| G1 | Done | Inventory public libraries, reference code, author tools, research, generated assets and web apps. Establish comparable counts for source, generated material, dependencies and concepts against both baselines. | [Reproduced baselines](docs/review/baseline.md) |
 | G2 | Planned | Remove obsolete code, duplication, abandoned experiments and needless infrastructure. Rebuild components where cleaner. Preserve reproducible research separately from the public entry paths. | Record deletions and rerun capability checks. |
 | G3 | Planned | Simplify naming, layout, commands and contributor onboarding. Rebuild generated artifacts from documented inputs, verify pins and repeat the inventory. | Check a fresh checkout. |
 
@@ -131,7 +131,8 @@ Record consequential decisions here as they arise. Link detailed rationale, alte
 
 Append dated entries with item IDs, findings, changed artifacts, checks and the next action. Move long experiment reports into the research record and link them here.
 
-- **2026-12-12 · Planning** — Created this tracker from the public-review goal. Preserved the previous research plan and its results. No implementation or review items have been claimed complete.
+- **2026-12-12 · Planning** — Created this tracker from the public-review goal. Preserved the previous research plan and its results. All work items began as planned.
+- **2026-12-12 · A1, C1, G1** — Replayed two signed QR images with ZBar and an offline reader. Reproduced all six archived result files and counted both repository trees. Four upstream external records differ on decode. The prior proposal recovers all 42.
 
 ## Completion review
 

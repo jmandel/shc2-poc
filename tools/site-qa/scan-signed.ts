@@ -1,7 +1,8 @@
+import type { QrCode } from "../../src/qr.ts";
 // Raster the actual Compose matrix with a four-module quiet zone. Decode
 // the resulting pixels using ZBar, independently of the lab encoder.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { scan } from "./scan.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -12,7 +13,6 @@ import {
   toQrText,
   VIEWER,
 } from "../../src/transport.ts";
-import { type QrCode } from "../../src/qr.ts";
 import { diffLex, parseLex } from "../rigidity/json-lex.ts";
 import { DOMAIN_PRESETS, GENERIC_PRESETS } from "../../web/core/compose/presets.ts";
 import { composeCard, loadEs384Signer } from "../../web/core/compose/pipeline.ts";
@@ -25,26 +25,6 @@ import { signCardInline } from "../../src/auth.ts";
 import { AUTH_ALG, parseEnvelope } from "../../src/card.ts";
 import { encodeLocalMerkle } from "../../src/merkle-local.ts";
 
-function scan(qr: QrCode) {
-  const scale = 6;
-  const width = (qr.size + 8) * scale;
-  const pixels = Buffer.alloc(width * width, 255);
-  qr.modules.forEach((row, y) =>
-    row.forEach((dark, x) => {
-      if (!dark) return;
-      for (let n = 0; n < scale; n++) {
-        const offset = ((y + 4) * scale + n) * width + (x + 4) * scale;
-        pixels.fill(0, offset, offset + scale);
-      }
-    }),
-  );
-  const input = Buffer.concat([Buffer.from(`P5\n${width} ${width}\n255\n`), pixels]);
-  return execFileSync(
-    "zbarimg",
-    ["--nodbus", "-q", "--raw", "--set", "*.disable", "--set", "qrcode.enable", "-"],
-    { input, encoding: "utf8" },
-  ).trim();
-}
 const jwks = readFileSync(join(import.meta.dir, "../../web/dist/.well-known/jwks.json"), "utf8");
 const fetchFn = Object.assign(
   async (input: RequestInfo | URL) => {

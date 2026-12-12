@@ -10,7 +10,7 @@ import { corpus } from "./corpora.ts";
 import { parseLex, diffLex } from "../rigidity/json-lex.ts";
 
 const [label = "candidate", root = REPO_ROOT, mode = "samples"] = process.argv.slice(2);
-const dir = join(REPO_ROOT, "measurements/proposal-bench");
+const dir = process.env.SHC2_BENCH_OUTPUT ?? join(REPO_ROOT, "measurements/proposal-bench");
 mkdirSync(dir, { recursive: true });
 const { rt, metadata } = await warm(root);
 const inputs = await corpus(mode);
