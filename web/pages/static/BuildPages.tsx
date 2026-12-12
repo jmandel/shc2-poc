@@ -7,6 +7,7 @@
  *   /build/codec/         Codec author roadmap linking the 3 authoring playbooks and closed-profile suites
  */
 import { readFileSync } from "node:fs";
+import registry from "../../../registry.json";
 import { join } from "node:path";
 import { toCardContents } from "../../../codecs/cycle-log/to-bundle.ts";
 import { catalog, release } from "../../../src/pack-catalog.ts";
@@ -29,12 +30,7 @@ export const EXAMPLE_MODEL = JSON.parse(exampleText);
 export const EXAMPLE_CARD = toCardContents(EXAMPLE_MODEL);
 const exampleCardText = JSON.stringify(EXAMPLE_CARD, null, 2);
 
-const REGISTRY_JSON = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")) as {
-  merkle?: { manifests?: { domain: string; sha256: string }[] };
-};
-export const CYCLE_LOG_SHA256 =
-  REGISTRY_JSON.merkle?.manifests?.find((m) => m.domain === "cycle-log")?.sha256 ??
-  "f394dd8597b49a6d919fec8f101c51c6a3273bbcaf07bb07d0ea95ea32c07636";
+export const CYCLE_LOG_SHA256 = catalog.packs.find((p) => p.name === "cycle-log")!.hash;
 export const CYCLE_LOG_SHA256_BYTES = hexToBytes(CYCLE_LOG_SHA256);
 
 /** The example's code, with the site's address and the library's address filled in. */
@@ -62,7 +58,7 @@ const cardContents = await (await fetch(SITE + "${EXAMPLE_CARD_PATH}")).text();
 // 2. Fetch SHA-256-verified read-only Packs and encode with unified fhir (id 2).
 const fetcher = new MerkleObjectFetcher({ mirrors: [SITE + "packs/"] });
 const { bytes: payload } = await encodeMerkleCard(cardContents, CYCLE_LOG_MANIFEST, fetcher, {
-  encoderOpts: { url: SITE + "wasm/shc2-merkle-encode.wasm" },
+  encoderOpts: { url: SITE + "wasm/shc2-merkle-encode.wasm", sha256: "${registry.merkle.encoderSha256}" },
 });
 
 // 3. The card: 1-byte registered codec ID (0x02 = fhir), the SH2 payload, and a
@@ -78,7 +74,7 @@ const svg = qrToSvg(qr); // an <svg> string: dark modules on white, with the qui
 // Receiving: digits -> card -> shared decoder + MKV1 packs -> identical FHIR Bundle.
 const received = parse(digitsToBytes(digits)); // verifies 2-byte check, returns { codec: { id: 2 }, input }
 const { bundle } = await decodeMerkleCard(received.input, fetcher, {
-  decoderOpts: { url: SITE + "wasm/shc2-merkle-decode.wasm" },
+  decoderOpts: { url: SITE + "wasm/shc2-merkle-decode.wasm", sha256: "${catalog.decoder}" },
 });
 console.log(\`card \${card.length} bytes, \${digits.length} digits, QR Version \${qr.version}; read back: \${bundle.entry.length} entries\`);
 `;
@@ -94,12 +90,7 @@ export interface DevFacts {
 }
 
 const PROD = VIEWER.replace(/#$/, "");
-const registryCodecs = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")).codecs as {
-  id: number;
-  name: string;
-}[];
-const FHIR_GENERIC_ID =
-  registryCodecs.find((c) => c.name === "fhir" || c.name === "shc2-merkle" || c.name === "fhir-generic")?.id ?? 2;
+const FHIR_GENERIC_ID = MERKLE_CODEC_ID;
 const hexByte = (n: number) => `0x${n.toString(16).padStart(2, "0")}`;
 
 export interface BuildPagesOutput {
@@ -368,8 +359,8 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
                   <b>
                     Hash-listed (<code>0x80 0x00 0x01</code>):
                   </b>{" "}
-                  compute salted hash, fetch 4-hex bucket (<code>/.well-known/shc2-hashes/&lt;4-hex&gt;.json</code>) and
-                  issuer JWKS, verify <code>ML-DSA-65</code> signature, required claims, expiry, revocation, and
+                  compute the salted hash locally. Check installed evidence first. Before any issuer contact,
+                  explain the disclosure and apply reader policy. Verify the <code>ML-DSA-65</code> signature, required claims, expiry, revocation, and
                   membership (
                   <a href="../../spec/auth/">
                     <code>spec/auth.md</code>
@@ -381,7 +372,7 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
                     Signed (<code>0x80 0x00 0x02</code>):
                   </b>{" "}
                   Enforce your reader&apos;s <code>allowedAlgs</code> policy first (pass{" "}
-                  <code>[AUTH_ALG.ML_DSA_65]</code> to require post-quantum signatures; disallowed algorithms return{" "}
+                  <code>[AUTH_ALG.ML_DSA_65]</code> to require post-quantum signatures. Disallowed algorithms return{" "}
                   <code>unsupported-alg</code>). Then match the issuer key strictly by <code>alg_id</code> and verify
                   the signature — <code>ML-DSA-65</code> (<code>alg_id = 1</code>, post-quantum) via WebCrypto or the
                   built-in <code>verify/ml-dsa-65.wasm</code> verifier, or <code>ES384</code> (<code>alg_id = 4</code>,
@@ -408,12 +399,11 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
             </li>
             <li>
               <b>Persistent Web Worker decode:</b> call <code>decodeMerkleCardInWorker</code> (
-              <code>src/merkle-worker.ts</code>) under host policy limits (recommended mobile web defaults: 4 KiB QR
-              input / 16 MiB linked input, 64 MiB memory, 32 MiB output, 2,000 ms timeout) — zero per-card custom WASM
-              execution.
+              <code>src/merkle-worker.ts</code>). The lab sets a 30-second deadline on worker decode. It has no hard
+              linear memory ceiling. Test memory use, timeouts and recovery on your target devices.
             </li>
             <li>
-              <b>Show with exact trust wording:</b> never hide a failed auth check behind a generic error, never use the
+              <b>Show the trust state:</b> never hide a failed auth check behind a generic error, never use the
               word &quot;verified&quot; unless every applicable check passed, and clearly label derived clinical outputs
               and <code>SUBSETTED</code> bundles (
               <a href="../../spec/reader/">
@@ -452,7 +442,7 @@ export async function readUnsignedCard(scannedText) {
   }
   const { bundle, shlink, header, telemetry } = await decodeMerkleCardInWorker(input, fetcher, {
     a0BaselineHash: "${catalog.base}",
-    decoderOpts: { url: "${PROD}wasm/shc2-merkle-decode.wasm" },
+    decoderOpts: { url: "${PROD}wasm/shc2-merkle-decode.wasm", sha256: "${catalog.decoder}" },
   });
   const isReduced = bundle?.meta?.tag?.some((t) => t.code === "SUBSETTED") ?? false;
   return { bundle, shlink, header, telemetry, isReduced };
@@ -1088,15 +1078,14 @@ document.body.dataset.ready = "1";
         </section>
 
         <section id="hash-lists">
-          <h2>3. Maintain 4-hex prefix hash lists &amp; revocation</h2>
+          <h2>3. Maintain signed lists &amp; revocation</h2>
           <div className="prose">
             <p>
               For each hash-listed card, pick a fresh random 16-byte <code>salt</code>, compute{" "}
               <code>{'SHA-256("shc2-hash-v1\\0" || salt || card_body)'}</code>, and add the lowercase hex digest to the
-              signed bucket file at <code>/.well-known/shc2-hashes/&lt;4-hex&gt;.json</code> (with{" "}
+              signed list under <code>/.well-known/shc2-hashes/</code> (with{" "}
               <code>typ: &quot;shc2-hash-bucket+jwt&quot;</code> and required claims <code>iss</code>,{" "}
-              <code>prefix</code>, <code>iat</code>, <code>hashes</code>). Issuers with smaller active card populations
-              can share a full list or choose a shorter prefix. Requests for small lists may identify individual cards (
+              <code>prefix</code>, <code>iat</code>, <code>hashes</code>). Agree on <code>all.json</code> or a two- or four-digit prefix with readers in advance. Requests for small lists may identify individual cards (
               <a href="../../learn/security/">Security &amp; privacy model</a>).
             </p>
             <p>

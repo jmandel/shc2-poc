@@ -55,7 +55,7 @@ export function SigningTrustCard() {
       cost: `+${countFmt.format(signedBytes)} B`,
       chipText: "ML-DSA-65 · Post-Quantum",
       chipClass: "crypto-chip is-pq",
-      desc: "Verifies 100% offline with an inline 3,309-byte FIPS 204 signature — exceeds QR limit, share via #shc2 link, .shc2 file, or NFC.",
+      desc: "Verify offline with a trusted key. The 3,309-byte signature alone exceeds one QR. Use a file or shareable link.",
     },
   ];
 

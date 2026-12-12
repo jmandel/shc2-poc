@@ -4,13 +4,11 @@ Standing: Explanation
 
 Threat model, sandbox boundaries, cryptographic trade-offs, and privacy properties of this architecture. Normative rules live in [`spec/codec-abi.md`](../spec/codec-abi.md), [`spec/auth.md`](../spec/auth.md), [`spec/linked-records.md`](../spec/linked-records.md), and [`spec/reader.md`](../spec/reader.md).
 
-## 1. The sandbox is the safety boundary — not the signature
+## 1. Isolate decoding
 
-A common mistake in credential systems is treating a cryptographic signature as a firewall against malformed or malicious parser inputs. Here, unsigned cards are a first-class use case (patient-reported sharing without issuer infrastructure), and even signed cards may fail verification when tampered with, expired, or offline.
+A valid signature can accompany malformed input. Apply decoding limits to every card, including unsigned cards and files.
 
-Therefore, **the defense against hostile bytes is the codec sandbox**, not the signature:
-
-- **Static WASM audit before compilation:** Every codec module is verified for protocol sandbox invariants — zero imports, no start section, no exception tags, WebAssembly 1.0 numeric value types and opcodes only (plus sign-extension, saturating float-to-int truncations, and memory-only bulk ops; no SIMD, no threads, no reference types or table bulk-memory ops), allowed ABI exports only, and a single unshared 32-bit linear memory. Module-size, static/live memory, output-size, and timeout ceilings are host-configured runtime policies (for example, `LIMITS` on untrusted QR readers), not hardcoded protocol limits.
+- The release checks audit the registered FHIR modules for imports, start sections, memory, allowed exports and instructions. The viewer verifies the released digest before loading bytes. Its worker checks imports and required exports at runtime. It relies on the release audit for other binary properties. The built-in raw path uses no WASM. See the [conformance map](../spec/conformance.md).
 - The registered FHIR engine reuses a WASM instance and verified objects. Adaptive coding state resets for each card.
 - The browser reader uses a Worker where available. A FHIR decode exceeding 30 seconds including queue time terminates the Worker and rejects pending requests. Direct in-process calls need their own isolation and timeout policy. The current FHIR module has no enforced 64 MiB ceiling. Measured memory can exceed 150 MB. A deployment needs a tested memory budget and recovery behavior on its target devices.
 - **Mandatory SHA-256 pinning:** Registered codecs are checked against their pinned `registry.json` `sha256`; hash-addressed codecs are checked against the 32-byte digest carried in the card body; fallback verifier modules (`VERIFY-ABI v0.1`) are checked against their policy-pinned SHA-256.
@@ -49,6 +47,12 @@ For `N` real cards uniformly distributed over `B` lists, a particular card is al
 | 4 | 65,536 | 1.15 | 85.85% | 4.8 kB |
 
 Each quoted hex digest with separator costs about 67 JSON bytes before base64url expansion. The signature alone adds 4,412 base64url characters. These are uncompressed decimal estimates. Padding with fake entries cannot hide a known assignment from the issuer. A large list cannot prevent correlation with other logs. Removing the prefix from a second request cannot undo an earlier disclosure.
+
+### Choosing a policy
+
+For a small issuer, distribute `all.json` with a trusted key in advance and refresh on a schedule. At larger scales choose a partition size from the real population and refresh budget. Share the layout with readers in advance. For each issuer, pin the key source, select `prefixLen` of 0, 2 or 4 and specify an acceptable snapshot age. Require a signed expiry for decisions that need a freshness bound. The sample API validates expiry when supplied and rejects future issue times. It leaves the maximum age and rollback policy to the deployment.
+
+The browser lab preinstalls its demo keys and lists. Its external example uses the four-digit layout with an explicit prompt. The [browser test](../tools/site-qa/evidence.ts) exercises a simulated issuer. Declining verification sends no issuer requests. Approval fetches one list and a JWKS. Neither choice resolves the embedded Health Link. A custom network adapter must implement its own permission and destination checks. The lab’s display of a verified signature does not certify a provider’s identity.
 
 ## 5. Linked-record and URL privacy
 

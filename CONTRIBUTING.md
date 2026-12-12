@@ -14,9 +14,23 @@ cargo test --release --locked --manifest-path crates/shc2-merkle/Cargo.toml --fe
 bun test --timeout 600000
 bun tools/check-packs.ts --site
 bun run docs:check
+bun tools/site-qa/check-site.ts
 ```
 
 Use `bun run dev` for the interactive lab. Keep synthetic example data separate from public compression sources. Never include patient data in a Pack, fixture or benchmark.
+
+## Reproduce the public journeys
+
+After the build, install Chromium at `/usr/bin/chromium` and put `zbarimg` on the path. Use a short checkout path for Chromium’s Unix sockets. The [browser exercises](docs/review/compose.md) run against a local server on a free port.
+
+```sh
+for check in explore author clinical evidence check-issuer access scan-signed
+do
+  bun "tools/site-qa/$check.ts" || exit 1
+done
+```
+
+The [vector walkthrough](spec/vectors/README.md) covers the separate Python reader and its optional cryptography dependencies. [Replaying the baselines](docs/review/baseline.md) requires the Git history and two older builds.
 
 ## Propose a card type
 

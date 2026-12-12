@@ -1,6 +1,6 @@
 # Decisions before the first release
 
-This is a proposal for review. Start with the [capacity review](proposal/results.md). The [design](proposal/design.md) describes the architecture and the [measurement report](../measurements/proposal-bench/report.md) records the tradeoffs.
+This is a proposal for review. Start with the [capacity review](review/capacity.md). The [design](proposal/design.md) describes the architecture and the [measurement report](../measurements/proposal-bench/report.md) records the tradeoffs.
 
 ## Settled for the pilot
 
@@ -10,9 +10,11 @@ This is a proposal for review. Start with the [capacity review](proposal/results
 - **One core definition.** Authors review open and strict forms together. Both require the core. A generic record carries no specialty assertion. Readers assess clinical conformance separately from successful decompression and [authentication](../spec/auth.md).
 - **Explicit selection.** A large card remains valid. Only the issuer can authorize a change to its contents. Apply each named operation to the Bundle, show its effects and check again before encoding.
 
+- **Optional authentication.** Unsigned content remains usable when policy allows. Prefer ML-DSA-65 on files or shared lists. Treat ES384 as transitional. The viewer checks available demo evidence locally and asks before contacting a new issuer. A deployment must specify trusted keys, list age, disclosure and migration dates. See the [privacy model](security.md).
+
 ## Before a public launch
 
-1. Obtain a complete second decoder. [Independent Python checks](../spec/fhir-codec/check_vectors.py) cover primitive streams, the object graph, 18 sequence vectors, nested residual columns and three complete miniature Bundles including a Patient. Published cards across the full schema still use the reference engine.
+1. Obtain a complete second decoder. The [independent Python implementation](../spec/vectors/README.md) exercises complete Base cards, both signature algorithms, primitive streams and selected malformed cases. Specialty views and many column paths still depend on the reference engine. Eliminate dependence on source routines for a standalone specification.
 2. Validate with independent issuers and readers. The [held-out evaluation](../measurements/next/README.md) includes unfamiliar guides and device traces. Most long documents still overflow V40. Test the [ordering recipe](../cards/order/README.md) with other producers and review the clinical consequences of each optional thinning step separately.
 3. Resolve extension and modifier policy. The [external validation runs](../cards/README.md) distinguish card-specific constraints from underlying FHIR and IG validation. Fix the two recorded insurance example issues before claiming C4DIC conformance. Keep the original cases frozen for comparison.
 4. Resolve terminology redistribution rights. The offline build now regenerates both dictionaries and the insurance vocabulary from [documented inputs](../tools/repro/README.md) and compares them with the committed bytes.

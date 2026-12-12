@@ -1439,7 +1439,7 @@ export async function learnPages(opts: {
               Worker under host memory, output, and timeout limits — zero per-card custom WASM execution.
             </li>
             <li>
-              <b>Display with exact trust label:</b> show the decoded FHIR record strictly under the state determined in
+              <b>Show the trust state:</b> show the decoded FHIR record strictly under the state determined in
               Step 3, with any derived clinical guidance clearly labeled as derived.
             </li>
           </ol>

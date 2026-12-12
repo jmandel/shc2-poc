@@ -187,6 +187,14 @@ export function docList(): Doc[] {
       line: "Compare retained facts and byte costs across all nine types and two earlier builds.",
     },
     {
+      src: "docs/review/trials.md",
+      out: "learn/trials/",
+      label: "Participant trials",
+      group: "learn",
+      standing: "Evidence",
+      line: "Which handoffs worked in clean checkouts, and where participants needed help.",
+    },
+    {
       src: "docs/review/compose.md",
       out: "learn/browser-tests/",
       label: "Test the issuer and reader",
