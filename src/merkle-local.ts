@@ -245,8 +245,8 @@ export function makeMerkleTestCodec(domainName: string) {
   return {
     wasmMod: { domain: domainName } as unknown as WebAssembly.Module,
     encodeCodec: async (_mod: unknown, input: unknown) => {
-      const doc = typeof input === "string" ? JSON.parse(input) : input;
-      const enc = await encodeLocalMerkle(doc, domainName);
+      // JSON text goes to the encoder unchanged, so number lexemes survive.
+      const enc = await encodeLocalMerkle(input, domainName);
       return {
         bytes: enc.bytes,
         outputBytes: enc.bytes.length,
@@ -269,8 +269,8 @@ export function makeMerkleTestCodec(domainName: string) {
       if (fn === "shc_encode") {
         try {
           const text = typeof input === "string" ? input : new TextDecoder().decode(input);
-          const doc = JSON.parse(text);
-          const enc = await encodeLocalMerkle(doc, domainName);
+          JSON.parse(text); // reject invalid JSON with the usual error
+          const enc = await encodeLocalMerkle(text, domainName);
           return { status: 0, bytes: enc.bytes, text: "", milliseconds: enc.milliseconds };
         } catch (e) {
           return { status: 1, bytes: new Uint8Array(0), text: (e as Error).message, milliseconds: 0 };

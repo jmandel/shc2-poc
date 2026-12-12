@@ -325,8 +325,8 @@ impl IntModel {
                 m
             }
         };
-        let v = (mag + 1) as i64;
-        if neg { -v } else { v }
+        let v = mag.wrapping_add(1) as i64;
+        if neg { v.wrapping_neg() } else { v }
     }
 }
 

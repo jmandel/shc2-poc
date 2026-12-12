@@ -111,9 +111,11 @@ export interface DecodeMerkleCardOptions {
 }
 
 export interface DecodedMerkleCardResult {
+  /** `JSON.parse(text)`. JS numbers cannot hold every JSON number (`5.50` reads as 5.5). */
   doc: any;
   bundle?: any;
   shlink?: EmbeddedLink;
+  /** The decoded card as JSON text, exactly as encoded: number lexemes are preserved. */
   text: string;
   header: MerkleCardHeader;
   manifest: MerkleManifest | null;
@@ -546,7 +548,10 @@ export class MerkleWasmDecoder {
     return { text, milliseconds: performance.now() - t0 };
   }
 
-  /** Decodes `SH2` card bytes and parses the resulting JSON object. */
+  /**
+   * Decodes `SH2` card bytes. `text` is the exact decoded JSON (number lexemes such as `5.50`,
+   * `1e2` or big integers kept); `doc` is `JSON.parse(text)` for convenience and is lossy for those.
+   */
   decodeCard(cardBytes: Uint8Array): { doc: any; text: string; milliseconds: number } {
     const { text, milliseconds } = this.decodeCardRaw(cardBytes);
     return { doc: JSON.parse(text), text, milliseconds };
@@ -576,7 +581,10 @@ export class MerkleWasmEncoder extends MerkleWasmDecoder implements MerklePrepar
     return new MerkleWasmEncoder(instance, module);
   }
 
-  /** Encodes a FHIR Bundle or `{ bundle, shlink? }` card envelope to `SH2` wire bytes. */
+  /**
+   * Encodes a FHIR Bundle or `{ bundle, shlink? }` card envelope to `SH2` wire bytes. Pass JSON
+   * text to keep every number's exact lexeme; an object goes through `JSON.stringify`.
+   */
   encodeCard(
     docOrJson: unknown,
     opts: MerkleEncodeOptions = {},
@@ -777,9 +785,15 @@ export async function encodeMerkleCard(
   let payloadDoc: unknown = doc;
   let thinningReport: ThinningReport | undefined;
   if (opts.prepare) {
-    const prepared = prepareBundle(doc, opts.prepare, { wasmEncoder: encoder });
-    payloadDoc = prepared.bundle;
-    thinningReport = prepared.thinningReport;
+    if (typeof doc === "string") {
+      // JSON text in, JSON text out: number lexemes (`5.50`, `1e2`, big integers) survive.
+      thinningReport = prepareBundle(JSON.parse(doc), opts.prepare, { wasmEncoder: encoder }).thinningReport;
+      payloadDoc = encoder.prepareBundle(doc, resolvePreparePolicy(opts.prepare)).text;
+    } else {
+      const prepared = prepareBundle(doc, opts.prepare, { wasmEncoder: encoder });
+      payloadDoc = prepared.bundle;
+      thinningReport = prepared.thinningReport;
+    }
   }
 
   let manifest: MerkleManifest | null = null;

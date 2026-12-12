@@ -6,6 +6,7 @@ use crate::merkle::{CohortCalendarPrior, NeighborPredictor, SeriesPredictorSpec}
 #[cfg(feature = "encode")]
 use crate::range::RangeEncoder;
 use crate::range::{AdaptiveModel, BitModel, IntModel, Wire};
+use serde_json::{Number, Value};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,6 +135,12 @@ fn exact_series_cost(res: &[i64], len: usize) -> usize {
     c_esc.min(c_im)
 }
 
+/// Whether a series may go through `code_int_series`: every predictor's intermediate arithmetic
+/// stays inside `i64` when all values satisfy `|v| < 2^50`. Larger values are coded one by one.
+pub fn series_safe(vals: &[i64]) -> bool {
+    vals.iter().all(|v| v.unsigned_abs() < 1 << 50)
+}
+
 /// Symmetric encode/decode of a 1D integer series selecting best of 7 unified predictors (incl. Q8 EMA),
 /// using tight `[lo..=hi]` `AdaptiveModel`, dry-run gated volatility-context `[-15..=15]+escape`, or local `IntModel`.
 pub fn code_int_series(
@@ -259,10 +266,8 @@ pub fn code_int_series(
             }
         }
     }
-    if !w.is_enc() {
-        let mcol = if mode == SeriesPredMode::McolLinear { mcol_specs.get(mcol_idx).map(|s| (s, siblings)) } else { None };
-        *vals = transform_series(&coded_res, mode, stride, mcol, false);
-    }
+    let mcol = if mode == SeriesPredMode::McolLinear { mcol_specs.get(mcol_idx).map(|s| (s, siblings)) } else { None };
+    *vals = transform_series(&coded_res, mode, stride, mcol, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -287,6 +292,8 @@ pub fn code_spatial_int_matrix(
     if n == 0 { return; }
     if !w.is_enc() { vals.resize(n, 0); }
     let (perm, resets) = prep_walk(n, np);
+    // Cells of absent rows are never coded; both sides hold 0 there.
+    if let Some((pres, sites)) = present_groups { for (cell, v) in vals.iter_mut().enumerate() { if !pres.get(cell / sites.max(1)).copied().unwrap_or(true) { *v = 0; } } }
     let mut local_im = IntModel::new();
 
     // Fast-path: all present cells equal to a single constant (e.g. all-zero recession matrix -> ~1 byte!)
@@ -307,13 +314,11 @@ pub fn code_spatial_int_matrix(
     } else { None };
     if w.bit(const_in.is_some(), 48000) {
         let v0 = w.int(&mut local_im, const_in.unwrap_or(0), 0);
-        if !w.is_enc() {
-            for &cell in &perm {
-                if let Some((pres, sites)) = present_groups {
-                    if !pres.get(cell / sites.max(1)).copied().unwrap_or(true) { continue; }
-                }
-                vals[cell] = v0;
+        for &cell in &perm {
+            if let Some((pres, sites)) = present_groups {
+                if !pres.get(cell / sites.max(1)).copied().unwrap_or(true) { continue; }
             }
+            vals[cell] = v0;
         }
         return;
     }
@@ -362,7 +367,7 @@ pub fn code_spatial_int_matrix(
             w.int(&mut local_im, if w.is_enc() { vals[cell] - pred } else { 0 }, usize::from(!(step == 0 || resets[step])))
         };
         let v = pred + res;
-        if !w.is_enc() { vals[cell] = v; }
+        vals[cell] = v;
         dec_seen[cell] = Some(v);
         prev = v;
     }
@@ -389,6 +394,8 @@ pub fn code_spatial_bool_matrix(
     if n == 0 { return; }
     if !w.is_enc() { vals.resize(n, false); }
     let (perm, resets) = prep_walk(n, np);
+    // Cells of absent rows are never coded; both sides hold `false` there.
+    if let Some((pres, sites)) = present_groups { for (cell, v) in vals.iter_mut().enumerate() { if !pres.get(cell / sites.max(1)).copied().unwrap_or(true) { *v = false; } } }
     let all_false_in = w.is_enc() && perm.iter().all(|&cell| {
         if let Some((pres, sites)) = present_groups {
             if !pres.get(cell / sites.max(1)).copied().unwrap_or(true) { return true; }
@@ -409,63 +416,183 @@ pub fn code_spatial_bool_matrix(
             if !pres.get(cell / sites.max(1)).copied().unwrap_or(true) { continue; }
         }
         let cond = paired_int.is_some_and(|(arr, thr)| arr.get(cell).copied().unwrap_or(0) >= thr);
-        let b = w.bm(&mut models[((cond as usize) << 1) | (prev as usize)], if w.is_enc() { vals[cell] } else { false });
-        if !w.is_enc() { vals[cell] = b; }
+        let b = w.bm(&mut models[((cond as usize) << 1) | (prev as usize)], vals[cell]);
+        vals[cell] = b;
         prev = b;
     }
 }
 
 // ---------------------------------------------------------------------------
-// 3. ISO Dates + Calendar-Grid Sparse-Date Bitmap + Bayes Daily Set Matrix
+// 3. Exact JSON numbers, ISO dates, Calendar-Grid Sparse-Date Bitmap + Bayes Daily Set Matrix
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// The JSON text of a number exactly as it appeared in the input (`serde_json` is built with
+/// `arbitrary_precision`, so a `Number` carries its source lexeme: `5.50`, `1e2`, `-0`).
+pub fn num_text(v: &Value) -> Option<String> {
+    v.as_number().map(Number::to_string)
+}
+
+/// `Some(i)` iff the value is a JSON number whose text is exactly the decimal form of `i`
+/// (no fraction, exponent or `-0`).
+pub fn exact_i64(v: &Value) -> Option<i64> {
+    let t = num_text(v)?;
+    let i: i64 = t.parse().ok()?;
+    (i.to_string() == t).then_some(i)
+}
+
+/// Decimal lexeme `-?(0|[1-9][0-9]*)(\.[0-9]+)?` as `(mantissa, scale)` with
+/// `text == fmt_dec_text(mantissa, scale)`; `None` for exponent forms, `-0`, `-0.0`,
+/// more than 18 fraction digits or a mantissa outside `i64`.
+pub fn parse_dec(v: &Value) -> Option<(i64, u8)> {
+    let t = num_text(v)?;
+    let (int_part, frac) = match t.split_once('.') { Some((a, b)) => (a, b), None => (t.as_str(), "") };
+    if frac.len() > 18 || !frac.bytes().all(|c| c.is_ascii_digit()) || (t.contains('.') && frac.is_empty()) { return None; }
+    let digits = int_part.strip_prefix('-').unwrap_or(int_part);
+    if digits.is_empty() || !digits.bytes().all(|c| c.is_ascii_digit()) { return None; }
+    let mant: i64 = format!("{int_part}{frac}").parse().ok()?;
+    let scale = frac.len() as u8;
+    (fmt_dec_text(mant, scale) == t).then_some((mant, scale))
+}
+
+/// Text of the decimal `mant / 10^scale` with exactly `scale` fraction digits.
+pub fn fmt_dec_text(mant: i64, scale: u8) -> String {
+    let mut digits = mant.unsigned_abs().to_string();
+    let sign = if mant < 0 { "-" } else { "" };
+    if scale == 0 { return format!("{sign}{digits}"); }
+    let sc = scale as usize;
+    if digits.len() <= sc { digits = format!("{}{digits}", "0".repeat(sc + 1 - digits.len())); }
+    let cut = digits.len() - sc;
+    format!("{sign}{}.{}", &digits[..cut], &digits[cut..])
+}
+
+/// The JSON number whose text is `fmt_dec_text(mant, scale)`.
+pub fn fmt_dec(mant: i64, scale: u8) -> Value {
+    num_from_text(&fmt_dec_text(mant, scale))
+}
+
+pub fn num_from_text(t: &str) -> Value {
+    t.parse::<Number>().map(Value::Number).unwrap_or(Value::Null)
+}
+
+/// Time-zone offset as one `i16`: `TZ_NONE` (no offset), `TZ_Z` (`Z`), `TZ_NEG0` (`-00:00`),
+/// otherwise signed minutes east of UTC (`0` is `+00:00`).
+pub const TZ_NONE: i16 = i16::MIN;
+pub const TZ_Z: i16 = i16::MIN + 1;
+pub const TZ_NEG0: i16 = i16::MIN + 2;
+
+/// An ISO 8601 / FHIR `date`, `dateTime` or `instant` value split into exactly reconstructible
+/// parts: precision (`date_prec` 0 = year, 1 = year-month, 2 = full date; then `has_time`,
+/// `has_sec`), the day ordinal (first day of the year / month for partial dates), minute of day,
+/// seconds `0..=60`, the fractional-second digits (any length) and the offset.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParsedIsoDate {
     pub day_ord: i32,
+    pub date_prec: u8,
     pub has_time: bool,
     pub minute_of_day: u16,
     pub has_sec: bool,
     pub sec: u8,
     pub frac: String,
-    pub tz: String,
+    pub tz: i16,
 }
 
+impl Default for ParsedIsoDate {
+    fn default() -> Self {
+        Self { day_ord: 0, date_prec: 2, has_time: false, minute_of_day: 0, has_sec: false, sec: 0, frac: String::new(), tz: TZ_NONE }
+    }
+}
+
+/// Parses `YYYY`, `YYYY-MM`, `YYYY-MM-DD` and `YYYY-MM-DDThh:mm[:ss[.f+]][Z|±hh:mm]`; succeeds
+/// only when `format_iso_date` reproduces the input exactly. Works on bytes, so any non-ASCII
+/// input is simply rejected.
 pub fn parse_iso_date(s: &str) -> Option<ParsedIsoDate> {
     let b = s.as_bytes();
-    if b.len() < 10 || b[4] != b'-' || b[7] != b'-' { return None; }
-    let (y, m, d): (i32, u32, u32) = (s[0..4].parse().ok()?, s[5..7].parse().ok()?, s[8..10].parse().ok()?);
-    if !(1..=12).contains(&m) || !(1..=31).contains(&d) { return None; }
-    let mut p = ParsedIsoDate { day_ord: days_from_civil(y, m, d), ..Default::default() };
-    if b.len() > 10 {
-        if b[10] != b'T' || b.len() < 16 || b[13] != b':' { return None; }
-        let (hh, mm): (u16, u16) = (s[11..13].parse().ok()?, s[14..16].parse().ok()?);
-        if hh >= 24 || mm >= 60 { return None; }
-        p.has_time = true;
-        p.minute_of_day = hh * 60 + mm;
-        let mut pos = 16;
-        if pos + 3 <= b.len() && b[pos] == b':' {
-            p.sec = s[pos + 1..pos + 3].parse().ok()?;
-            if p.sec >= 60 { return None; }
-            p.has_sec = true;
-            pos += 3;
-            if pos < b.len() && b[pos] == b'.' {
-                let st = pos;
-                pos += 1;
-                while pos < b.len() && b[pos].is_ascii_digit() { pos += 1; }
-                p.frac = s[st..pos].to_owned();
+    let dig = |i: usize, n: usize| -> Option<u32> {
+        let sl = b.get(i..i + n)?;
+        let mut v = 0u32;
+        for &c in sl {
+            if !c.is_ascii_digit() { return None; }
+            v = v * 10 + u32::from(c - b'0');
+        }
+        Some(v)
+    };
+    let y = dig(0, 4)? as i32;
+    let mut p = ParsedIsoDate::default();
+    if b.len() == 4 {
+        p.date_prec = 0;
+        p.day_ord = days_from_civil(y, 1, 1);
+    } else {
+        if b[4] != b'-' { return None; }
+        let m = dig(5, 2)?;
+        if !(1..=12).contains(&m) { return None; }
+        if b.len() == 7 {
+            p.date_prec = 1;
+            p.day_ord = days_from_civil(y, m, 1);
+        } else {
+            if b.get(7) != Some(&b'-') { return None; }
+            let d = dig(8, 2)?;
+            if !(1..=31).contains(&d) { return None; }
+            p.day_ord = days_from_civil(y, m, d);
+            if b.len() > 10 {
+                if b[10] != b'T' || b.get(13) != Some(&b':') { return None; }
+                let (hh, mm) = (dig(11, 2)?, dig(14, 2)?);
+                if hh >= 24 || mm >= 60 { return None; }
+                p.has_time = true;
+                p.minute_of_day = (hh * 60 + mm) as u16;
+                let mut pos = 16;
+                if b.get(pos) == Some(&b':') {
+                    let sec = dig(pos + 1, 2)?;
+                    if sec > 60 { return None; }
+                    p.has_sec = true;
+                    p.sec = sec as u8;
+                    pos += 3;
+                    if b.get(pos) == Some(&b'.') {
+                        let st = pos + 1;
+                        pos = st;
+                        while pos < b.len() && b[pos].is_ascii_digit() { pos += 1; }
+                        if pos == st { return None; }
+                        p.frac = s[st..pos].to_owned();
+                    }
+                }
+                p.tz = match &b[pos..] {
+                    [] => TZ_NONE,
+                    [b'Z'] => TZ_Z,
+                    [sg @ (b'+' | b'-'), _, _, b':', _, _] => {
+                        let (oh, om) = (dig(pos + 1, 2)?, dig(pos + 4, 2)?);
+                        if oh >= 24 || om >= 60 { return None; }
+                        let off = (oh * 60 + om) as i16;
+                        if *sg == b'-' { if off == 0 { TZ_NEG0 } else { -off } } else { off }
+                    }
+                    _ => return None,
+                };
             }
         }
-        p.tz = s[pos..].to_owned();
     }
-    if format_iso_date(&p) == s { Some(p) } else { None }
+    (format_iso_date(&p) == s).then_some(p)
+}
+
+pub fn format_tz(tz: i16) -> String {
+    match tz {
+        TZ_NONE => String::new(),
+        TZ_Z => "Z".into(),
+        TZ_NEG0 => "-00:00".into(),
+        off => format!("{}{:02}:{:02}", if off < 0 { '-' } else { '+' }, off.unsigned_abs() / 60, off.unsigned_abs() % 60),
+    }
 }
 
 pub fn format_iso_date(p: &ParsedIsoDate) -> String {
     let (y, m, d) = civil_from_days(p.day_ord);
+    match p.date_prec {
+        0 => return format!("{y:04}"),
+        1 => return format!("{y:04}-{m:02}"),
+        _ => {}
+    }
     if !p.has_time { return format!("{y:04}-{m:02}-{d:02}"); }
     let (hh, mm) = (p.minute_of_day / 60, p.minute_of_day % 60);
-    if p.has_sec { format!("{y:04}-{m:02}-{d:02}T{hh:02}:{mm:02}:{:02}{}{}", p.sec, p.frac, p.tz) }
-    else { format!("{y:04}-{m:02}-{d:02}T{hh:02}:{mm:02}{}", p.tz) }
+    let tz = format_tz(p.tz);
+    if !p.has_sec { return format!("{y:04}-{m:02}-{d:02}T{hh:02}:{mm:02}{tz}"); }
+    let frac = if p.frac.is_empty() { String::new() } else { format!(".{}", p.frac) };
+    format!("{y:04}-{m:02}-{d:02}T{hh:02}:{mm:02}:{:02}{frac}{tz}", p.sec)
 }
 
 pub fn days_from_civil(y: i32, m: u32, d: u32) -> i32 {
@@ -493,8 +620,10 @@ fn wrap_delta_1440(m: i32, r: i32) -> i32 {
     d
 }
 
-/// Shared cross-cohort calendar state (day-level time-of-day refs + sticky DST TZ + MTF TZ cache).
-#[derive(Clone, Debug, Default)]
+/// Shared date/time coder state: cross-cohort day references, the sticky offset and its MTF
+/// cache, and the adaptive models for precision and fractional seconds. Used by every date coder
+/// (single values, calendar grids, timestamp series).
+#[derive(Clone, Debug)]
 pub struct CalSharedState {
     pub base_day: Option<i32>,
     pub active_by_key: BTreeMap<String, (i32, Vec<bool>)>,
@@ -502,20 +631,137 @@ pub struct CalSharedState {
     pub active_history: Vec<(i32, Vec<bool>)>,
     /// Already-decoded minute-of-day per `day_ord` for cross-cohort time-of-day prediction.
     pub day_refs: BTreeMap<i32, Vec<i32>>,
-    pub last_tz: String,
-    pub seen_tz: Vec<String>,
+    pub last_day: i32,
+    pub last_tz: i16,
+    pub seen_tz: Vec<i16>,
     pub tz_m: BitModel,
     pub tz_seen_m: BitModel,
+    pub tz_kind_m: AdaptiveModel,
+    pub tz_q15_m: BitModel,
+    pub prec_m: AdaptiveModel,
+    pub frac_len_m: AdaptiveModel,
+    pub frac_zero_m: BitModel,
+    pub frac_im: IntModel,
 }
+
+impl Default for CalSharedState { fn default() -> Self { Self::new() } }
 
 impl CalSharedState {
     pub fn new() -> Self {
         Self {
+            base_day: None,
+            active_by_key: BTreeMap::new(),
+            active_history: Vec::new(),
+            day_refs: BTreeMap::new(),
+            last_day: 19723,
+            last_tz: TZ_NONE,
+            seen_tz: Vec::new(),
             tz_m: BitModel::from_p0(4000, 32),
             tz_seen_m: BitModel::from_p0(16000, 32),
-            ..Default::default()
+            tz_kind_m: AdaptiveModel::from_weights(&[4, 8, 1, 4], 8),
+            tz_q15_m: BitModel::from_p0(60000, 32),
+            prec_m: AdaptiveModel::from_weights(&[1, 1, 30], 8),
+            frac_len_m: AdaptiveModel::from_weights(&[2, 2, 8, 2, 2, 4, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1], 8),
+            frac_zero_m: BitModel::from_p0(32768, 32),
+            frac_im: IntModel::new(),
         }
     }
+}
+
+/// Offset: sticky "same as the last offset" bit, else a hit in the 16-entry MTF cache of offsets,
+/// else the kind (none / `Z` / `-00:00` / offset) and the offset in minutes.
+pub fn code_tz(w: &mut Wire<'_, '_>, tz: &mut i16, cal: &mut CalSharedState) {
+    if w.bm(&mut cal.tz_m, *tz == cal.last_tz) {
+        *tz = cal.last_tz;
+        return;
+    }
+    let spos = cal.seen_tz.iter().position(|z| z == tz);
+    if !cal.seen_tz.is_empty() && w.bm(&mut cal.tz_seen_m, spos.is_some()) {
+        let idx = w.uniform(spos.unwrap_or(0) as u32, cal.seen_tz.len() as u32) as usize;
+        let z = cal.seen_tz.remove(idx);
+        cal.seen_tz.insert(0, z);
+        *tz = z;
+    } else {
+        let kind_in = match *tz { TZ_NONE => 0, TZ_Z => 1, TZ_NEG0 => 2, _ => 3 };
+        *tz = match w.sym(&mut cal.tz_kind_m, kind_in) {
+            0 => TZ_NONE,
+            1 => TZ_Z,
+            2 => TZ_NEG0,
+            _ => {
+                let off = if kind_in == 3 { i32::from(*tz) } else { 0 };
+                if w.bm(&mut cal.tz_q15_m, off.rem_euclid(15) != 0) {
+                    (w.uniform((off + 1439).clamp(0, 2878) as u32, 2879) as i32 - 1439) as i16
+                } else {
+                    (w.uniform((off / 15 + 96).clamp(0, 192) as u32, 193) as i32 - 96) as i16 * 15
+                }
+            }
+        };
+        if cal.seen_tz.len() >= 16 { cal.seen_tz.pop(); }
+        cal.seen_tz.insert(0, *tz);
+    }
+    cal.last_tz = *tz;
+}
+
+/// Fractional-second digits (called only when present): digit count, an all-zero bit, then the
+/// digits as base-10^9 chunks coded uniformly.
+pub fn code_frac(w: &mut Wire<'_, '_>, frac: &mut String, cal: &mut CalSharedState) {
+    let n_in = frac.len().max(1);
+    let mut n = w.sym(&mut cal.frac_len_m, (n_in - 1).min(15)) + 1;
+    if n == 16 { n = 16 + w.u64(&mut cal.frac_im, n_in.saturating_sub(16) as u64, 0) as usize; }
+    if w.bm(&mut cal.frac_zero_m, frac.bytes().all(|c| c == b'0')) {
+        *frac = "0".repeat(n);
+        return;
+    }
+    let src = std::mem::take(frac);
+    let mut out = String::with_capacity(n);
+    let mut st = 0usize;
+    while st < n {
+        let k = (n - st).min(9);
+        let v_in: u32 = src.get(st..st + k).and_then(|x| x.parse().ok()).unwrap_or(0);
+        let v = w.uniform(v_in, 10u32.pow(k as u32));
+        out.push_str(&format!("{v:0k$}"));
+        st += k;
+    }
+    *frac = out;
+}
+
+/// One date/time value of any precision. Days are delta-coded against `cal.last_day` (years and
+/// months against its year / month for partial dates).
+pub fn code_date(w: &mut Wire<'_, '_>, p: &mut ParsedIsoDate, cal: &mut CalSharedState, im: &mut IntModel) {
+    p.date_prec = w.sym(&mut cal.prec_m, p.date_prec as usize) as u8;
+    let (ly, lm, _) = civil_from_days(cal.last_day);
+    match p.date_prec {
+        0 => {
+            let (y_in, _, _) = civil_from_days(p.day_ord);
+            let y = ly + w.int(im, i64::from(y_in - ly), 2) as i32;
+            p.day_ord = days_from_civil(y, 1, 1);
+        }
+        1 => {
+            let (y_in, m_in, _) = civil_from_days(p.day_ord);
+            let base = ly * 12 + lm as i32 - 1;
+            let mi = base + w.int(im, i64::from(y_in * 12 + m_in as i32 - 1 - base), 2) as i32;
+            p.day_ord = days_from_civil(mi.div_euclid(12), mi.rem_euclid(12) as u32 + 1, 1);
+        }
+        _ => {
+            p.day_ord = cal.last_day + w.int(im, i64::from(p.day_ord - cal.last_day), 2) as i32;
+        }
+    }
+    cal.last_day = p.day_ord;
+    p.has_time = p.date_prec == 2 && w.bit(p.has_time, 32768);
+    if !p.has_time {
+        *p = ParsedIsoDate { day_ord: p.day_ord, date_prec: p.date_prec, ..Default::default() };
+        return;
+    }
+    p.minute_of_day = w.uniform(u32::from(p.minute_of_day), 1440) as u16;
+    p.has_sec = w.bit(p.has_sec, 32768);
+    if p.has_sec {
+        p.sec = if w.bit(p.sec == 0, 8000) { 0 } else { w.uniform(u32::from(p.sec), 61) as u8 };
+        if w.bit(!p.frac.is_empty(), 60000) { code_frac(w, &mut p.frac, cal); } else { p.frac.clear(); }
+    } else {
+        p.sec = 0;
+        p.frac.clear();
+    }
+    code_tz(w, &mut p.tz, cal);
 }
 
 fn code_cal_days_bitmap(
@@ -603,21 +849,28 @@ fn code_cal_days_bitmap(
             for i in 0..n_act { extras.push(w.u64(im, extras_in.get(i).copied().unwrap_or(0) as u64, 1) as u32); }
         }
     }
-    if !w.is_enc() {
-        dates.clear();
-        let mut ei = 0;
-        for (d, &act) in active.iter().enumerate() {
-            if act {
-                for _ in 0..(1 + extras[ei]) { dates.push(ParsedIsoDate { day_ord: d_min + d as i32, ..Default::default() }); }
-                ei += 1;
+    // Both sides rebuild the day ordinals from what was coded (the input is non-decreasing, so
+    // this is the input's own order); the time fields are coded afterwards.
+    let mut rebuilt: Vec<ParsedIsoDate> = Vec::with_capacity(dates.len().max(n_act));
+    let mut src = std::mem::take(dates).into_iter();
+    let mut ei = 0;
+    for (d, &act) in active.iter().enumerate() {
+        if act {
+            for _ in 0..(1 + extras[ei]) {
+                let mut p = src.next().unwrap_or_default();
+                p.day_ord = d_min + d as i32;
+                p.date_prec = 2;
+                rebuilt.push(p);
             }
+            ei += 1;
         }
     }
+    *dates = rebuilt;
     (d_min, active)
 }
 
 fn code_cal_days_deltas(w: &mut Wire<'_, '_>, im: &mut IntModel, dates: &mut Vec<ParsedIsoDate>, len: usize, base_hint: Option<i32>) -> (i32, Vec<bool>) {
-    if !w.is_enc() { dates.resize(len, ParsedIsoDate::default()); }
+    dates.resize(len, ParsedIsoDate::default());
     let base = base_hint.unwrap_or(0);
     let mut cur = base + w.int(im, (dates[0].day_ord - base) as i64, 0) as i32;
     dates[0].day_ord = cur;
@@ -637,7 +890,7 @@ fn code_cal_days_deltas(w: &mut Wire<'_, '_>, im: &mut IntModel, dates: &mut Vec
 }
 
 /// Calendar-grid coder with dry-run bit-cost gate (bitmap vs day-deltas), cross-cohort `day_refs[d]`,
-/// slot circular-EMA time-of-day, and sticky cross-cohort DST timezone.
+/// slot circular-EMA time-of-day, and sticky cross-cohort offset. All values have full-date precision.
 pub fn code_calendar_grid(
     w: &mut Wire<'_, '_>,
     im: &mut IntModel,
@@ -646,7 +899,6 @@ pub fn code_calendar_grid(
     prior: Option<&CohortCalendarPrior>,
     cond_cohort: Option<&(i32, Vec<bool>)>,
     cal: &mut CalSharedState,
-    mut code_str: impl FnMut(&mut Wire<'_, '_>, &mut String),
 ) -> (i32, Vec<bool>) {
     // Dry-run exact bit-cost gate between KT bitmap vs day-delta coding
     #[cfg(feature = "encode")]
@@ -677,157 +929,139 @@ pub fn code_calendar_grid(
     }
 
     let any_time = w.bit(dates.iter().any(|p| p.has_time), 32768);
-    if any_time {
-        let all_time = w.bit(dates.iter().all(|p| p.has_time), 32768);
-        let any_sec = w.bit(dates.iter().any(|p| p.has_sec), 32768);
-        let all_sec_zero = if any_sec {
-            w.bit(dates.iter().filter(|p| p.has_time).all(|p| p.has_sec && p.sec == 0), 8000)
-        } else { false };
-        let all_has_sec = if any_sec && !all_sec_zero {
-            w.bit(dates.iter().filter(|p| p.has_time).all(|p| p.has_sec), 8000)
-        } else { all_sec_zero };
-        let any_frac = w.bit(dates.iter().any(|p| !p.frac.is_empty()), 32768);
-        let mut slot_ema: BTreeMap<usize, i32> = BTreeMap::new();
-        let mut tod_im = IntModel::new();
-        let mut ref_hit_m = BitModel::from_p0(24000, 32);
-        let mut near_ref_m = BitModel::from_p0(48000, 32);
-        let mut sec_zero_m = BitModel::from_p0(8000, 32);
-        let (mut cur_day, mut slot_idx) = (i32::MIN, 0usize);
-        for p in dates.iter_mut() {
-            if p.day_ord != cur_day { cur_day = p.day_ord; slot_idx = 0; } else { slot_idx += 1; }
-            p.has_time = if all_time { true } else { w.bit(p.has_time, 32768) };
-            if !p.has_time { continue; }
-
-            // Cross-cohort `day_refs[d]` exact-minute hit OR near-ref residual prediction
-            let mut coded_via_ref = false;
-            let mut near_pred: Option<i32> = None;
-            if let Some(refs) = cal.day_refs.get(&p.day_ord) {
-                if !refs.is_empty() {
-                    let exact_pos = if w.is_enc() { refs.iter().position(|&m| m == p.minute_of_day as i32) } else { None };
-                    if w.bm(&mut ref_hit_m, exact_pos.is_some()) {
-                        let idx = w.uniform(exact_pos.unwrap_or(0) as u32, refs.len() as u32) as usize;
-                        p.minute_of_day = refs[idx] as u16;
-                        coded_via_ref = true;
-                    } else {
-                        let slot_pred = slot_ema.get(&slot_idx).copied().unwrap_or(480);
-                        let best_ref = if w.is_enc() {
-                            refs.iter().enumerate()
-                                .min_by_key(|&(_, &rm)| wrap_delta_1440(p.minute_of_day as i32, rm).abs())
-                                .filter(|&(_, &rm)| {
-                                    let dr = wrap_delta_1440(p.minute_of_day as i32, rm).abs();
-                                    let ds = wrap_delta_1440(p.minute_of_day as i32, slot_pred).abs();
-                                    dr <= 30 && dr * 2 < ds
-                                }).map(|(i, _)| i)
-                        } else { None };
-                        if w.bm(&mut near_ref_m, best_ref.is_some()) {
-                            let idx = w.uniform(best_ref.unwrap_or(0) as u32, refs.len() as u32) as usize;
-                            near_pred = Some(refs[idx]);
-                        }
-                    }
-                }
-            }
-            if !coded_via_ref {
-                let pred_m = near_pred.unwrap_or_else(|| slot_ema.get(&slot_idx).copied().unwrap_or(480));
-                let delta = w.int(&mut tod_im, wrap_delta_1440(p.minute_of_day as i32, pred_m) as i64, slot_idx.min(3)) as i32;
-                p.minute_of_day = (pred_m + delta).rem_euclid(1440) as u16;
-                if near_pred.is_none() {
-                    if !slot_ema.contains_key(&slot_idx) {
-                        slot_ema.insert(slot_idx, p.minute_of_day as i32);
-                    } else if delta.abs() <= 180 {
-                        slot_ema.insert(slot_idx, (pred_m + delta / 4).rem_euclid(1440));
-                    }
-                }
-                let refs = cal.day_refs.entry(p.day_ord).or_default();
-                if !refs.contains(&(p.minute_of_day as i32)) && refs.len() < 8 { refs.push(p.minute_of_day as i32); }
-            }
-            if any_sec {
-                if all_sec_zero {
-                    p.has_sec = true;
-                    p.sec = 0;
-                } else {
-                    p.has_sec = if all_has_sec { true } else { w.bit(p.has_sec, 32768) };
-                    if p.has_sec {
-                        p.sec = if w.bm(&mut sec_zero_m, p.sec == 0) { 0 } else { w.uniform(p.sec as u32, 60) as u8 };
-                    }
-                }
-            }
-            if any_frac && w.bit(!p.frac.is_empty(), 32768) { code_str(w, &mut p.frac); }
-            code_tz(w, &mut p.tz, cal, &mut code_str);
+    if !any_time {
+        for p in dates.iter_mut() { *p = ParsedIsoDate { day_ord: p.day_ord, ..Default::default() }; }
+        return (d_min, active);
+    }
+    let all_time = w.bit(dates.iter().all(|p| p.has_time), 32768);
+    let any_sec = w.bit(dates.iter().any(|p| p.has_sec), 32768);
+    let all_sec_zero = if any_sec {
+        w.bit(dates.iter().filter(|p| p.has_time).all(|p| p.has_sec && p.sec == 0), 8000)
+    } else { false };
+    let all_has_sec = if any_sec && !all_sec_zero {
+        w.bit(dates.iter().filter(|p| p.has_time).all(|p| p.has_sec), 8000)
+    } else { all_sec_zero };
+    let any_frac = any_sec && w.bit(dates.iter().any(|p| !p.frac.is_empty()), 32768);
+    let mut slot_ema: BTreeMap<usize, i32> = BTreeMap::new();
+    let mut tod_im = IntModel::new();
+    let mut ref_hit_m = BitModel::from_p0(24000, 32);
+    let mut near_ref_m = BitModel::from_p0(48000, 32);
+    let mut sec_zero_m = BitModel::from_p0(8000, 32);
+    let (mut cur_day, mut slot_idx) = (i32::MIN, 0usize);
+    for p in dates.iter_mut() {
+        if p.day_ord != cur_day { cur_day = p.day_ord; slot_idx = 0; } else { slot_idx += 1; }
+        p.has_time = if all_time { true } else { w.bit(p.has_time, 32768) };
+        if !p.has_time {
+            *p = ParsedIsoDate { day_ord: p.day_ord, ..Default::default() };
+            continue;
         }
+
+        // Cross-cohort `day_refs[d]` exact-minute hit OR near-ref residual prediction
+        let mut coded_via_ref = false;
+        let mut near_pred: Option<i32> = None;
+        if let Some(refs) = cal.day_refs.get(&p.day_ord) {
+            if !refs.is_empty() {
+                let exact_pos = if w.is_enc() { refs.iter().position(|&m| m == p.minute_of_day as i32) } else { None };
+                if w.bm(&mut ref_hit_m, exact_pos.is_some()) {
+                    let idx = w.uniform(exact_pos.unwrap_or(0) as u32, refs.len() as u32) as usize;
+                    p.minute_of_day = refs[idx] as u16;
+                    coded_via_ref = true;
+                } else {
+                    let slot_pred = slot_ema.get(&slot_idx).copied().unwrap_or(480);
+                    let best_ref = if w.is_enc() {
+                        refs.iter().enumerate()
+                            .min_by_key(|&(_, &rm)| wrap_delta_1440(p.minute_of_day as i32, rm).abs())
+                            .filter(|&(_, &rm)| {
+                                let dr = wrap_delta_1440(p.minute_of_day as i32, rm).abs();
+                                let ds = wrap_delta_1440(p.minute_of_day as i32, slot_pred).abs();
+                                dr <= 30 && dr * 2 < ds
+                            }).map(|(i, _)| i)
+                    } else { None };
+                    if w.bm(&mut near_ref_m, best_ref.is_some()) {
+                        let idx = w.uniform(best_ref.unwrap_or(0) as u32, refs.len() as u32) as usize;
+                        near_pred = Some(refs[idx]);
+                    }
+                }
+            }
+        }
+        if !coded_via_ref {
+            let pred_m = near_pred.unwrap_or_else(|| slot_ema.get(&slot_idx).copied().unwrap_or(480));
+            let delta = w.int(&mut tod_im, wrap_delta_1440(p.minute_of_day as i32, pred_m) as i64, slot_idx.min(3)) as i32;
+            p.minute_of_day = (pred_m + delta).rem_euclid(1440) as u16;
+            if near_pred.is_none() {
+                if !slot_ema.contains_key(&slot_idx) {
+                    slot_ema.insert(slot_idx, p.minute_of_day as i32);
+                } else if delta.abs() <= 180 {
+                    slot_ema.insert(slot_idx, (pred_m + delta / 4).rem_euclid(1440));
+                }
+            }
+            let refs = cal.day_refs.entry(p.day_ord).or_default();
+            if !refs.contains(&(p.minute_of_day as i32)) && refs.len() < 8 { refs.push(p.minute_of_day as i32); }
+        }
+        if !any_sec {
+            p.has_sec = false;
+            p.sec = 0;
+        } else if all_sec_zero {
+            p.has_sec = true;
+            p.sec = 0;
+        } else {
+            p.has_sec = if all_has_sec { true } else { w.bit(p.has_sec, 32768) };
+            p.sec = if !p.has_sec { 0 } else if w.bm(&mut sec_zero_m, p.sec == 0) { 0 } else { w.uniform(p.sec as u32, 61) as u8 };
+        }
+        if any_frac && p.has_sec && w.bit(!p.frac.is_empty(), 32768) { code_frac(w, &mut p.frac, cal); } else { p.frac.clear(); }
+        code_tz(w, &mut p.tz, cal);
     }
     (d_min, active)
 }
 
-fn code_tz(
-    w: &mut Wire<'_, '_>,
-    tz: &mut String,
-    cal: &mut CalSharedState,
-    code_str: &mut impl FnMut(&mut Wire<'_, '_>, &mut String),
-) {
-    if w.bm(&mut cal.tz_m, *tz == cal.last_tz) {
-        *tz = cal.last_tz.clone();
-    } else {
-        let spos = if w.is_enc() { cal.seen_tz.iter().position(|z| z == tz) } else { None };
-        if !cal.seen_tz.is_empty() && w.bm(&mut cal.tz_seen_m, spos.is_some()) {
-            let idx = w.uniform(spos.unwrap_or(0) as u32, cal.seen_tz.len() as u32) as usize;
-            let z = cal.seen_tz.remove(idx);
-            cal.seen_tz.insert(0, z.clone());
-            *tz = z;
-        } else {
-            code_str(w, tz);
-            if cal.seen_tz.len() >= 16 { cal.seen_tz.pop(); }
-            cal.seen_tz.insert(0, tz.clone());
-        }
-        cal.last_tz = tz.clone();
-    }
-}
-
 /// Constant-stride / regular timestamp series coder (`SPEC.md` §6): packs uniform-precision
-/// `ParsedIsoDate` timestamps (without fractional seconds) into minute or second epoch counts,
-/// codes via `code_int_series` (`ModalStride` / `Delta1` / `DampedD2`), and folds constant TZ.
+/// timestamps into minute or second epoch counts, codes them via `code_int_series`
+/// (`ModalStride` / `Delta1` / `DampedD2`), then fractional seconds and offsets.
 pub fn code_timestamp_series(
     w: &mut Wire<'_, '_>,
     im: &mut IntModel,
     dates: &mut Vec<ParsedIsoDate>,
     len: usize,
     cal: &mut CalSharedState,
-    mut code_str: impl FnMut(&mut Wire<'_, '_>, &mut String),
 ) -> (i32, Vec<bool>) {
-    let has_sec = w.bit(w.is_enc() && dates.first().is_some_and(|p| p.has_sec), 16000);
+    let has_sec = w.bit(dates.first().is_some_and(|p| p.has_sec), 16000);
     let all_sec_zero = if has_sec {
-        w.bit(w.is_enc() && dates.iter().all(|p| p.sec == 0), 8000)
+        w.bit(dates.iter().all(|p| p.sec == 0 && p.frac.is_empty()), 8000)
     } else { false };
     let use_min = !has_sec || all_sec_zero;
-    let mut ts_vals: Vec<i64> = if w.is_enc() {
-        dates.iter().map(|p| {
-            if use_min {
-                p.day_ord as i64 * 1440 + p.minute_of_day as i64
-            } else {
-                p.day_ord as i64 * 86400 + p.minute_of_day as i64 * 60 + p.sec as i64
-            }
-        }).collect()
-    } else { Vec::new() };
-    code_int_series(w, im, &mut ts_vals, len, &[], &[]);
-    let all_same_tz = w.bit(w.is_enc() && dates.first().is_some_and(|f| dates.iter().all(|p| p.tz == f.tz)), 8000);
-    if !w.is_enc() {
-        dates.clear();
-        dates.reserve(len);
-        for &ts in &ts_vals {
-            let (day_ord, minute_of_day, sec) = if use_min {
-                (ts.div_euclid(1440) as i32, ts.rem_euclid(1440) as u16, 0u8)
-            } else {
-                let rem = ts.rem_euclid(86400) as u32;
-                (ts.div_euclid(86400) as i32, (rem / 60) as u16, (rem % 60) as u8)
-            };
-            dates.push(ParsedIsoDate { day_ord, has_time: true, minute_of_day, has_sec, sec, frac: String::new(), tz: String::new() });
+    let mut ts_vals: Vec<i64> = dates.iter().map(|p| {
+        if use_min {
+            p.day_ord as i64 * 1440 + p.minute_of_day as i64
+        } else {
+            p.day_ord as i64 * 86400 + p.minute_of_day as i64 * 60 + p.sec as i64
         }
+    }).collect();
+    code_int_series(w, im, &mut ts_vals, len, &[], &[]);
+    let mut src = std::mem::take(dates).into_iter();
+    for &ts in &ts_vals {
+        let (day_ord, minute_of_day, sec) = if use_min {
+            (ts.div_euclid(1440) as i32, ts.rem_euclid(1440) as u16, 0u8)
+        } else {
+            let rem = ts.rem_euclid(86400) as u32;
+            (ts.div_euclid(86400) as i32, (rem / 60) as u16, (rem % 60) as u8)
+        };
+        let p_in = src.next().unwrap_or_default();
+        dates.push(ParsedIsoDate { day_ord, date_prec: 2, has_time: true, minute_of_day, has_sec, sec, frac: p_in.frac, tz: p_in.tz });
     }
-    if all_same_tz {
-        let mut tz0 = if w.is_enc() { dates.first().map(|p| p.tz.clone()).unwrap_or_default() } else { String::new() };
-        code_tz(w, &mut tz0, cal, &mut code_str);
-        if !w.is_enc() { for p in dates.iter_mut() { p.tz = tz0.clone(); } }
+    if has_sec && !all_sec_zero && w.bit(dates.iter().any(|p| !p.frac.is_empty()), 32768) {
+        for p in dates.iter_mut() {
+            if w.bit(!p.frac.is_empty(), 32768) { code_frac(w, &mut p.frac, cal); } else { p.frac.clear(); }
+        }
     } else {
-        for p in dates.iter_mut() { code_tz(w, &mut p.tz, cal, &mut code_str); }
+        for p in dates.iter_mut() { p.frac.clear(); }
+    }
+    let all_same_tz = w.bit(dates.first().is_some_and(|f| dates.iter().all(|p| p.tz == f.tz)), 8000);
+    if all_same_tz {
+        let mut tz0 = dates.first().map_or(TZ_NONE, |p| p.tz);
+        code_tz(w, &mut tz0, cal);
+        for p in dates.iter_mut() { p.tz = tz0; }
+    } else {
+        for p in dates.iter_mut() { code_tz(w, &mut p.tz, cal); }
     }
     let d_min = dates.iter().map(|p| p.day_ord).min().unwrap_or(0);
     let d_max = dates.iter().map(|p| p.day_ord).max().unwrap_or(d_min);
@@ -855,7 +1089,7 @@ pub fn code_daily_set_row_fixed_k(w: &mut Wire<'_, '_>, row: &mut Vec<bool>, n: 
         let rem_slots = n - i;
         if rem_need == 0 { break; }
         if rem_need == rem_slots {
-            if !w.is_enc() { for s in &mut row[i..] { *s = true; } }
+            for s in &mut row[i..] { *s = true; }
             break;
         }
         let w_i = (65536u64 - slot_models[i].p0() as u64).clamp(1, 65535);

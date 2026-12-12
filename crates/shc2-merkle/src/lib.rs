@@ -3,6 +3,9 @@
 pub mod cbor;
 pub mod dremel;
 pub mod engine;
+pub mod json_text;
+#[cfg(all(test, feature = "encode"))]
+mod proptests;
 pub mod merkle;
 pub mod numeric;
 #[cfg(feature = "encode")]
@@ -241,10 +244,7 @@ mod wasm_exports {
         let card = read_slice(card_ptr, card_len);
         let res = WASM_ENGINE.with(|eng| eng.borrow_mut().decode_card(card));
         match res {
-            Ok(doc) => match serde_json::to_vec(&doc) {
-                Ok(j) => set_result(j),
-                Err(e) => set_err(-4, e.to_string()),
-            },
+            Ok(doc) => set_result(json_text::to_json_exact(&doc).into_bytes()),
             Err(e) => set_err(err_code(&e), e.to_string()),
         }
     }
@@ -258,7 +258,7 @@ mod wasm_exports {
         manifest_hex_len: usize,
         flags: u32,
     ) -> i32 {
-        let doc: serde_json::Value = match serde_json::from_slice(read_slice(json_ptr, json_len)) {
+        let doc: serde_json::Value = match std::str::from_utf8(read_slice(json_ptr, json_len)).map_err(|e| Error::Format(e.to_string())).and_then(json_text::parse_json_exact) {
             Ok(v) => v,
             Err(e) => return set_err(-1, format!("invalid JSON: {e}")),
         };
@@ -294,7 +294,7 @@ mod wasm_exports {
         policy_ptr: *const u8,
         policy_len: usize,
     ) -> i32 {
-        let doc: serde_json::Value = match serde_json::from_slice(read_slice(json_ptr, json_len)) {
+        let doc: serde_json::Value = match std::str::from_utf8(read_slice(json_ptr, json_len)).map_err(|e| Error::Format(e.to_string())).and_then(json_text::parse_json_exact) {
             Ok(v) => v,
             Err(e) => return set_err(-1, format!("invalid JSON: {e}")),
         };
@@ -307,9 +307,6 @@ mod wasm_exports {
             }
         };
         let prepared = prepare(&doc, &policy);
-        match serde_json::to_vec(&prepared) {
-            Ok(j) => set_result(j),
-            Err(e) => set_err(-4, e.to_string()),
-        }
+        set_result(json_text::to_json_exact(&prepared).into_bytes())
     }
 }
