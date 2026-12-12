@@ -8,25 +8,27 @@ This document defines the roles, canonical structure names, conformance rules, v
 
 The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHALL NOT**, **SHOULD**, **SHOULD NOT**, **RECOMMENDED**, **MAY**, and **OPTIONAL** in all documents under `spec/` are to be interpreted as described in BCP 14 (RFC 2119 and RFC 8174) when, and only when, they appear in all capitals.
 
+See the [conformance guide](conformance.md) for the scope of each specification and the corresponding executable checks. A proposal is normative for this revision only. Experimental releases may reuse codec ID 2 before public launch. The issuer and reader must agree on the release independently of the scanned card.
+
 ## 2. Choose the contents
 
-A card carries a Bundle, a SMART Health Link, or both, as defined by the [card contents contract](codec-abi.md). A reader MUST NOT treat recovery of a link as recovery of a linked record. Clinical requirements apply to an available Bundle. Evaluate inline and retrieved Bundles separately.
+A clinical card carries a Bundle, a SMART Health Link, or both, as defined by the [card contents contract](codec-abi.md). A reader MUST NOT treat recovery of a link as recovery of a linked record. Clinical requirements apply to an available Bundle. Evaluate inline and retrieved Bundles separately. The built-in [raw codec](../codecs/raw/FORMAT.md) also supports opaque bytes with no clinical interpretation.
 
 An issuer MAY declare clinical profiles in top-level Bundle.meta.profile. A reader assessing a supported card definition MUST evaluate the content against that definition. A declaration alone MUST NOT establish a match. The presence or absence of a Pack or declaration does not change the definition's requirements. A reader MAY use recognized declarations to prioritize local checks.
 
 An issuer selects a card type such as blood pressure. Its definition describes the required FHIR content. The strict profile adds constraints to the open profile. A matching Bundle can be compressed using the recommended Pack, a collection of read-only data that helps a single FHIR codec predict common values. A Pack digest alone establishes no clinical claim.
 
-A reader installs Base and the Packs for its supported types from a pinned release before scanning. A card with generic FHIR uses Base. A specialty card identifies one Pack by its full SHA-256 digest. The optional regional IPS Pack requires an explicit installation. A reader without it can still read standard IPS cards.
+A reader installs Base and the Packs for its supported types from a pinned release before scanning. A card with generic FHIR uses Base. A specialty card may use Base. When using a specialty Pack, it identifies that Pack by the full SHA-256 digest of its manifest. The optional regional IPS Pack requires an explicit installation. A reader without it can still read standard IPS cards.
 
 ## 3. Roles
 
 | Role | Responsibility |
 |---|---|
-| **Issuer** | Prepares clinical data (optionally applying `prepare()` and domain thinning upstream of lossless encode), creates and authenticates cards for a subject (by publishing signed hash-list buckets, signing cards directly, or hosting encrypted linked records), publishes its public keys at `/.well-known/jwks.json`, and MAY host content-addressed `MKV1` knowledge packs at `<iss>/.well-known/shc2-packs/<sha256>.bin`. |
+| **Issuer** | Selects and validates the final content, including any explicitly authorized thinning. May issue an unsigned card, sign the selected card body or include its salted digest in a signed list. Distributes verification keys when providing authentication. Hosting a linked record is a separate choice. |
 | **Sending app** | Packs clinical or personal health data into a card (using the unified `fhir` encoder with a domain manifest, or built-in `raw`), encodes the card as QR text or link text, and presents or shares it. |
-| **Reader** | Accepts QR text or link text, validates integrity and authentication before decoding, resolves any referenced `MKV1` Pack objects by verified SHA-256, runs the fixed lossless `fhir` decoder (`id: 2`, zero per-card executable code) or built-in `raw` (`id: 1`) under host policy limits, resolves any linked records, and displays the decoded FHIR Bundle with accurate trust labels. |
+| **Reader** | Checks transport, framing and any authentication evidence before decoding. Resolves Packs under local policy, distinguishes recovered links from fetched records, and displays the appropriate trust state. |
 | **Pack author** | Publishes permissionless, content-addressed pure-data `MKV1` Pack objects (`manifest`, `schema`, versioned atomic per-CodeSystem `vocab`s, `prior`, `table`, `view`, `text_model`) conforming to [`spec/fhir-codec/SPEC.md`](fhir-codec/SPEC.md) and [`spec/fhir-codec/EXTENDING.md`](fhir-codec/EXTENDING.md) without writing or distributing any executable WebAssembly code. |
-| **Registry** | Maintains [`registry.json`](../registry.json), mapping immutable positive integer codec identifiers (`1` = built-in `raw`, `2` = `fhir`) to SHA-256-pinned runtime definitions and documenting published Packs. |
+| **Registry** | Maintains [`registry.json`](../registry.json), mapping positive integer codec identifiers (`1` = built-in `raw`, `2` = `fhir`) to SHA-256-pinned runtime definitions and documenting published Packs. |
 
 ## 4. Canonical structure names
 
@@ -44,7 +46,7 @@ Card
   │  and run fixed lossless shc2-merkle-decode.wasm;
   │  id=1 (raw): pass bytes verbatim with zero WASM          (spec/registry.md)
   ▼
-Card contents: FHIR Bundle and/or Embedded link              (spec/codec-abi.md, spec/fhir-codec/SPEC.md)
+Clinical contents: Bundle and/or Embedded link              (spec/codec-abi.md, spec/fhir-codec/SPEC.md)
   │  optional link resolution (direct GET or manifest POST)  (spec/linked-records.md)
   ▼
 Linked record (bound signed card, hash-listed card, or FHIR) (spec/linked-records.md, spec/reader.md)
@@ -59,7 +61,7 @@ Linked record (bound signed card, hash-listed card, or FHIR) (spec/linked-record
 - **Authentication wrapper**: Optional outer framing introduced by the non-canonical LEB128 sentinel `0x80 0x00` followed by a 1-byte wrapper kind tag (`0x01` hash-listed card, `0x02` signed card).
 - **Merkle v1 decoder (`fhir`)**: The single fixed, domain-agnostic, zero-import lossless WebAssembly decoder (`shc2-merkle-decode.wasm`, registered `id: 2`) that decodes any `SH2` card payload using only SHA-256-verified pure-data `MKV1` objects.
 - **Knowledge pack (`MKV1`)**: Immutable, content-addressed pure-data binary objects (`manifest`, `schema`, `vocab`, `prior`, `table`, `view`, `text_model`) addressed by `SHA-256(bytes)` and served statically at `<iss>/.well-known/shc2-packs/<sha256>.bin` or `/packs/<sha256>.bin`.
-- **Card contents**: The UTF-8 JSON envelope `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` containing at least one of `"bundle"` or `"shlink"`, spoken on both encode and decode.
+- **Clinical card contents**: The UTF-8 JSON envelope `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` containing at least one of `"bundle"` or `"shlink"`, spoken on both encode and decode.
 - **Embedded link**: A SMART Health Link object (`{ url, key, exp?, flag?, label?, v? }`) carried inside card contents under the JSON key `"shlink"`.
 - **Linked record**: A remote record decrypted from an embedded link (an `application/shc2` card or a plain `application/fhir+json` Bundle). When it is a signed card whose binding commits to the scanned card's body, it is a **bound linked record**.
 
@@ -69,8 +71,8 @@ Authentication and linking compose orthogonally over any card body:
 
 | Form | Outer wrapper | Contents | Summary |
 |---|---|---|---|
-| **Unsigned card** | None (starts with `codec_ref`) | Bundle, link, or both | No issuer assertion; suits patient-reported or self-shared records. |
-| **Hash-listed card** | `0x80 0x00 0x01` | Any card body | Issuer publishes signed static hash buckets; reader checks membership and revocation online. |
+| **Unsigned card** | None (starts with `codec_ref`) | Any card body | No issuer assertion; suits patient-reported or self-shared records. |
+| **Hash-listed card** | `0x80 0x00 0x01` | Any card body | Issuer publishes signed static hash buckets; reader checks membership and revocation as of a locally available or explicitly retrieved snapshot. |
 | **Signed card** | `0x80 0x00 0x02` | Any card body | Carries an inline signature (`ML-DSA-65` by default, or `ES384` for compact inline QR) and optional card binding (`bind_kind`). |
 | **Summary with link** | Any | `{ bundle, shlink }` | Offline clinical summary immediately readable with no network, plus an embedded link to a fuller record. |
 | **Link-only card** | Any | `{ shlink }` | Carries no inline health data, only an embedded link (commonly wrapped as a hash-listed card to authenticate the URL and decryption key before fetching). |
@@ -105,7 +107,7 @@ Four independent interface identifiers govern interoperability:
 |---|---|
 | FHIR Codec wire format, `MKV1` object schemas, range coder & lossless decoder | [`spec/fhir-codec/SPEC.md`](fhir-codec/SPEC.md) |
 | Authoring & publishing pure-data `MKV1` Packs | [`spec/fhir-codec/EXTENDING.md`](fhir-codec/EXTENDING.md) |
-| Normative FHIR Codec test vectors & standalone verifier | [`spec/fhir-codec/VECTORS.md`](fhir-codec/VECTORS.md) |
+| FHIR Codec fixtures and standalone verifier | [`spec/fhir-codec/VECTORS.md`](fhir-codec/VECTORS.md) |
 | Bytes ↔ QR text and link text | [`spec/transport.md`](transport.md) |
 | Card framing, codec reference, check, reserved tags | [`spec/card.md`](card.md) |
 | Hash-listed cards, signed cards, JWKS/AKP, `VERIFY-ABI v0.1` | [`spec/auth.md`](auth.md) |
@@ -113,5 +115,5 @@ Four independent interface identifiers govern interoperability:
 | Reader check order, trust states, labels, refusals, derived data | [`spec/reader.md`](reader.md) |
 | Codec registry, SHA-256 pins, hash addressing | [`spec/registry.md`](registry.md) |
 | WASM Engine ABI, card contents contract, host limits, static audit | [`spec/codec-abi.md`](codec-abi.md) |
-| Shared `fhir` crate, pack authoring inputs, `prepare()` & budget thinning | [`spec/codec-kit.md`](codec-kit.md) |
+| Reference implementation, Pack authoring inputs and issuer tools | [`spec/codec-kit.md`](codec-kit.md) |
 | Annotated wire examples and independent reader | [`spec/vectors/README.md`](vectors/README.md) |

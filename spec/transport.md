@@ -107,12 +107,11 @@ Maximum raw card byte capacity under this transport (byte-mode prefix segment + 
 | Version 32 | 145×145 | 1,921 B | 1,512 B | 1,890 B | 1,481 B |
 | Version 40 | 177×177 | 2,910 B | 2,295 B | 2,879 B | 2,265 B |
 
-Practical guidance for sending apps:
+### Interpreting these limits
 
-- Error correction **Level L** is RECOMMENDED for phone-to-phone scanning: at equal byte payload, Level M requires a higher QR version and smaller physical modules, and simulation evidence ([`research/scan-density.md`](../research/scan-density.md)) shows Level M does not reduce required camera pixels.
-- Up to **Version 22-L** (952 B viewer-prefixed) is comfortably scannable across standard cameras; **Version 25-L** (1,219 B) is a typical working target; **Version 30-L** (1,673 B) requires sharp focus and higher resolution; **Version 40-L** (2,910 B bare / 2,879 B viewer-prefixed) is the hard physical ceiling of a single QR symbol under this transport.
-- Unified Merkle v1 (`codec_id = 2`, `SH2`) payloads and built-in `raw` (`codec_id = 1`) payloads ride identically over this transport. When a full FHIR Bundle exceeds a target QR version band, sending apps MAY apply authorized [ordering](../cards/order/README.md) and explicit [thinning](../src/card-issuer.ts) before lossless encoding, or offload the full record behind an embedded SMART Health Link (`{ bundle, shlink }`).
-- Payloads larger than single-symbol QR capacity (including cards carrying an inline 3,309-byte `ML-DSA-65` signature) MUST use link text (`shc2:/b/`) or be delivered as a linked record ([`spec/linked-records.md`](linked-records.md)).
+The table counts the whole card, including any wrapper and check. A different viewer prefix changes capacity. With this prefix the lab targets Version 25-L (1,219 bytes). The [scan experiments](../research/scan-density.md) compare error correction levels and image resolution under specific conditions. A calculated fit cannot predict camera performance on a particular device.
+
+The same transport applies to FHIR and raw cards. If the final card exceeds one symbol, distribute it as link text, an `application/shc2` file or a linked record. An issuer may separately select a smaller Bundle by [authorized ordering](../cards/order/README.md) or [explicit thinning](../src/card-issuer.ts) and issue a new card. The QR renderer must not change the content.
 
 ## 6. Test vectors
 

@@ -40,7 +40,7 @@ digest = SHA-256("shc2-hash-v1\0" || salt(16 B) || card_body)
 
 ### 2.3 Bucket URL & prefix length
 
-The issuer partitions active card digests into static files indexed by a lowercase hexadecimal prefix of `digest_hex`:
+The issuer partitions active and explicitly revoked card digests into static files indexed by a lowercase hexadecimal prefix of `digest_hex`:
 
 ```text
 https://<iss>/.well-known/shc2-hashes/<prefix>.json
@@ -87,9 +87,9 @@ Each bucket file is a UTF-8 JSON object `{ "jws": "<compact-jws>" }` (readers al
 
 1. Compute `digest_hex = hex(SHA-256("shc2-hash-v1\0" || salt || card_body))`.
 2. If the caller supplies a pre-fetched or pinned JWKS along with `jwksIssuer`, verify `jwksIssuer` matches the card's `iss` (normalized); reject on mismatch.
-3. Use preloaded evidence if available. Before sending a request, apply reader policy to the issuer URL, disclosure and list age. If permitted, fetch the selected file and any missing public keys from `https://<iss>/.well-known/jwks.json` without redirects, credentials or referrer. Recheck signatures, times and membership on cached evidence. Report the snapshot time. Only a trusted issuer key and sufficiently recent evidence can meet a deployment’s authentication policy. Network failures or non-404 HTTP errors yield `unreachable`; HTTP `404` yields `not-listed`.
+3. Use preloaded evidence if available. Before sending a request, apply reader policy to the issuer URL, disclosure and list age. If permitted, fetch the selected file and any missing public keys from `https://<iss>/.well-known/jwks.json` without redirects, credentials or referrer. Recheck signatures, times and membership on cached evidence. Report the snapshot time. Only a trusted issuer key and sufficiently recent evidence can meet a deployment’s authentication policy. Network and key retrieval failures yield `unreachable`. A list file returning HTTP `404` yields `not-listed`. This status alone is no signed assertion by the issuer.
 4. Parse the compact JWS protected header and enforce the `allowedBucketAlgs` policy (Section 2.4). Then verify `typ === "shc2-hash-bucket+jwt"` and the post-quantum JWS signature over `ASCII(header_b64u + "." + payload_b64u)` using the matched eligible `AKP` public key.
-5. Validate required claims (`iss`, `prefix`, `iat`, `hashes`), `iss` match, `prefix` match, and optional `exp`. Failure of `typ`, signature verification, or claim validation yields `bad-list-sig`.
+5. Validate required claims (`iss`, `prefix`, `iat`, `hashes`), `iss` match, `prefix` match, and optional `exp` and `revoked`. Require every digest in both arrays to start with the lowercase prefix. Failure of `typ`, signature verification, or claim validation yields `bad-list-sig`.
 6. **Revocation check (takes precedence over `hashes`):** If `digest_hex` appears in `payload.revoked`, verification MUST fail with status `revoked` even if `digest_hex` also appears in `hashes`.
 7. **Membership check:** If `digest_hex` is not present in `payload.hashes`, verification MUST fail with status `not-listed`. Otherwise, verification succeeds (`ok`).
 
@@ -125,7 +125,7 @@ A signed card carries an inline issuer signature and an optional cryptographic b
 
 The 1-byte `alg_id` and variable-length `sig_len` provide wire-level algorithm agility without changing wrapper framing:
 
-- **Post-quantum default (`alg_id = 1`, `ML-DSA-65`):** Because `ML-DSA-65` signatures (3,309 B) exceed single-symbol QR Version 40-L capacity (2,910 B bare / 2,879 B viewer-prefixed), `ML-DSA-65` signed cards travel over link text (`shc2:/b/`) or as `application/shc2` linked records. Hash-listed buckets (`0x80 0x00 0x01`) also remain strictly `ML-DSA-65`.
+- **Post-quantum default (`alg_id = 1`, `ML-DSA-65`):** Because `ML-DSA-65` signatures (3,309 B) exceed single-symbol QR Version 40-L capacity (2,910 B bare / 2,879 B viewer-prefixed), `ML-DSA-65` signed cards travel over link text (`shc2:/b/`) or as `application/shc2` linked records. Standalone `application/shc2` files can also carry that signature. Signed lists use `ML-DSA-65`.
 - **Classical transitional inline-QR option (`alg_id = 4`, `ES384`)** uses ECDSA over P-384 with SHA-384. Readers MUST reject any signature other than 96 bytes (IEEE P1363 `r || s`) as `bad-sig` and MUST distinguish it from post-quantum authentication. Under [NIST IR 8547 §4.1.1, Table 2](https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf#page=22), ECDSA at this strength is deprecated after 2030 and disallowed after 2035. Deployments targeting this schedule should migrate before deprecation. The wire identifier does not confer approval.
 - **Reader algorithm policies (`allowedAlgs` & `allowedLinkedAlgs`):**
   - For QR-sized / standalone inline signed cards, verifiers accept `[1, 4]` (`[AUTH_ALG.ML_DSA_65, AUTH_ALG.ES384]`) by default; strict post-quantum-only readers MAY restrict `allowedAlgs` to `[AUTH_ALG.ML_DSA_65]`.
@@ -145,7 +145,7 @@ The 1-byte `alg_id` and variable-length `sig_len` provide wire-level algorithm a
    ```text
    0x00 || iss_len(1 B) || iss_utf8(1..255 B) || kid_prefix(8 B)
    ```
-   - `kidPrefix8(kid)`: unconditionally **`SHA-256(UTF-8(kid))[0..8]`** (the first 8 bytes of the SHA-256 digest of the UTF-8 `kid` string). Hashing unconditionally is collision-resistant and uniform across all `kid` formats — short human-readable names, UUIDs, RFC 7638/9964 SHA-256 thumbprints, and future SHA-384 thumbprints.
+   - `kidPrefix8(kid)`: unconditionally **`SHA-256(UTF-8(kid))[0..8]`** (the first 8 bytes of the SHA-256 digest of the UTF-8 `kid` string). Use the same calculation for every identifier, including short names and JWK thumbprints. This truncated value only selects verification candidates. Different keys may match it.
    - **Strict matching rule:** When matching an `iss-kid` reference against a JWKS, a verifier MUST match ONLY against `kidPrefix8(jwk.kid)` (or `kidPrefix8(jwkThumbprint(jwk))` when `jwk.kid` is absent) and MUST NOT fall back to matching `keyHint8(pub)`.
    - If the caller supplies a cached or pinned `jwks` with `jwksIssuer`, `jwksIssuer` MUST match `keyRef.iss` (normalized); a mismatch MUST fail with `key-not-found`.
 
@@ -262,29 +262,11 @@ Host execution sequence:
 4. Instantiate a **fresh instance** with `{}` imports for every verification call (zero state shared across calls).
 5. Allocate and copy `pk`, `msg`, and `sig` via `shc_alloc`, checking non-zero pointers and bounds, then invoke `shc_verify`. Accept ONLY return status `0` (`VALID`).
 
-## 6. Cryptographic agility & migration playbooks
+## 6. Verifier policy and future revisions
 
-### 6.1 Inline post-quantum & composite signatures (`alg_id 5+`)
+Verifier modules MUST come from local policy. A card cannot choose the URL or digest of a verifier. Before compilation, enforce the configured SHA-256 pin and the static audit in §5. If a verifier is unavailable, report the unresolved result according to [reader policy](reader.md).
 
-Because `0x80 0x00 0x02` carries an explicit 1-byte `alg_id` and canonical ULEB128 `sig_len`, new signature schemes deploy without changing card framing:
-
-- **Compact inline-QR post-quantum (`FN-DSA-512` / FIPS 206):** `FN-DSA-512` produces ~666-byte signatures that fit comfortably inside a single QR code. Although *signing* uses floating-point Gaussian sampling, `FN-DSA-512` **verification** is 100% pure integer arithmetic (NTT mod `12289`, SHAKE-256, and integer norm checks), so a `VERIFY-ABI v0.1` WASM verifier stays compact and integer-only while passing `auditWasm(..., { mode: "verifier" })` with zero imports, SIMD, or threads.
-- **Higher-security & stateless hash-based PQ (`ML-DSA-87`, `SLH-DSA`):** Assigned distinct `alg_id` values (and corresponding JWS `alg` names in `allowedBucketAlgs` for hash-list buckets) for higher security margins or hash-only conservative assumptions.
-- **Composite PQ + classical signatures:** Represented as a single `kty: "AKP"` JWK with a dedicated composite `alg` (carrying the concatenated public key in `pub`) and a single `alg_id` (carrying the concatenated signature in `sig`), requiring zero changes to `key_ref` or wrapper framing.
-
-### 6.2 Hash-list wrapper v2 (`0x80 0x00 0x03`)
-
-If the salted card digest for hash-listed cards ever needs to migrate off SHA-256 (for example, to `SHA-384` or `SHA3-256`), a future protocol revision assigns wrapper tag `0x80 0x00 0x03` with domain separator `"shc2-hash-v2\0"`, keeping `0x80 0x00 0x01` (`"shc2-hash-v1\0"`) immutable. Issuers can dual-publish v1 and v2 hash buckets during transition, and readers dispatch unambiguously on the 1-byte wrapper tag.
-
-### 6.3 Host-local `VERIFY-ABI` verifier policy table
-
-Hosts configure WebAssembly verifiers exclusively through a local policy table mapping:
-
-```text
-alg_id -> { wasmUrl, sha256, sha384? }
-```
-
-Verifier modules MUST NEVER be fetched from untrusted URLs carried in a card. Adding a new `alg_id` or rotating a verifier build requires only updating the host's pinned policy entry; every verifier implements the same 3-export `VERIFY-ABI v0.1` (`memory`, `shc_alloc`, `shc_verify`), passes `auditWasm(..., { mode: "verifier" })` (zero imports, no SIMD/threads/table bulk-memory ops; hosts may additionally enforce a finite `maxMemoryPages` policy), and is verified against every configured digest pin (`sha256` and optional `sha384`) before compilation.
+**Future work, informative.** An additional signature scheme could use a new `alg_id` and the existing length-delimited signature field. That change would require an algorithm specification, key format, verifier and interoperability tests. No identifier above 4 is assigned in this revision. A new salted digest construction would also need a distinct wrapper and domain separator. All wrapper tags except 1 and 2 remain reserved. A reader can skip verification for an unsupported signature algorithm but must refuse an unknown wrapper.
 
 ## 7. Test vectors
 

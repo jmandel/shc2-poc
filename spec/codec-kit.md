@@ -1,5 +1,7 @@
 # Reference implementation
 
+Standing: Guide
+
 The [wire specification](fhir-codec/SPEC.md) defines decoding. The [authoring guide](fhir-codec/EXTENDING.md) explains how to write compression data. This page maps those operations to the lab.
 
 ## One engine

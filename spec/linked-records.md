@@ -127,5 +127,5 @@ Resource limits on linked records are **host and implementer policy decisions** 
   - *Recommended mobile web viewer default:* `32 MiB` (`DEFAULT_MAX_INFLATE_BYTES = 33,554,432` bytes in [`src/shl.ts`](../src/shl.ts)).
   - Server/EHR hosts MAY configure higher bounds (or pass a custom `maxInflateBytes` option).
 - **Linked-record codec input limit (`linkedInputBytes`):** Because remote `application/shc2` cards are not bounded by single-symbol QR capacity, hosts apply a separate configurable input policy when decoding linked records.
-  - *Recommended mobile web viewer default:* `16 MiB` (`LIMITS.linkedInputBytes = 16,777,216` bytes in [`src/host.ts`](../src/host.ts)), executed inside the same isolated Web Worker sandbox with timeout enforcement as QR cards.
+  - The [host policy example](../src/host.ts) specifies 16 MiB for linked inputs. See the [enforcement limits](codec-abi.md#7-host-policy-resource-limits) before relying on the browser demo for untrusted input. Decode according to the codec selected by the linked card.
   - Server/EHR hosts MAY configure higher bounds freely.

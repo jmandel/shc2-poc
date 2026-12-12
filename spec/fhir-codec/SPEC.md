@@ -642,7 +642,7 @@ o2_keys    n2 × uvarint           deltas of the ascending 16-bit keys (b1 << 8)
 o2_len     n2 × uvarint           pairs per order-2 context
 o2_pairs   Σo2_len × (u8 sym, u8 weight)
 n3         uvarint                number of order-3 contexts
-o3_keys    n3 × uvarint           deltas of the ascending 24-bit keys (b2 << 16) | (b1 << 8) | b0
+o3_keys    n3 × uvarint           deltas of the ascending 24-bit keys (b2 << 16) | (b1 << 8) | b0; restart the cumulative sum at zero
 o3_len     n3 × uvarint           pairs per order-3 context
 o3_pairs   Σo3_len × (u8 sym, u8 weight)
 ```
@@ -889,7 +889,8 @@ For a Bundle root with an `entry` array containing only objects, encode the foll
 
 ### 5.1 Carryless 32-bit Range Coder
 
-State:
+Use unsigned 32-bit registers. Reduce additions, subtractions and left shifts modulo 2³², including the sum in the first renormalization comparison. Use a wider intermediate for the probability product in §5.2. The two renormalization tests short-circuit from left to right. Replace `range` in the second test only when the first test is false and `range < BOT`.
+
 - `low: u32 = 0`, `range: u32 = 0xFFFF_FFFF` (encoder)
 - `low: u32 = 0`, `range: u32 = 0xFFFF_FFFF`, `code: u32 = first 4 big-endian bytes` (decoder)
 - Constants: `TOP = 1 << 24`, `BOT = 1 << 16`.
@@ -916,6 +917,8 @@ bit = 1: low = low.wrapping_add(mid); range = range.wrapping_sub(mid)
 Decoder tests `code.wrapping_sub(low) < mid` -> bit `0`, else bit `1`.
 
 ### 5.3 Frequency symbols and models
+
+Use the pre-symbol model to choose the interval. Update the registers and finish renormalizing before updating counts. For `HierKt`, update the global model first, then the selected local model. For adaptive frequency coding, a one-symbol alphabet consumes no bits and skips adaptation. Each following decision sees all updates from prior symbols, including any rescaling.
 
 For a cumulative count C, frequency F and total T, take `step = floor(range/T)`. The decoder's symbol contains `min(floor((code − low mod 2^32)/step), T−1)` in its half-open cumulative interval. Both sides set `low = low + step*C mod 2^32`, `range = step*F`, then renormalize.
 

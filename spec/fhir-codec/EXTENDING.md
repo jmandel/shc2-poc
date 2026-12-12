@@ -1,5 +1,7 @@
 # Publishing compression knowledge
 
+Standing: Guide
+
 The [card definition](../../cards/README.md) describes clinical requirements. A Pack predicts common representations to save bytes. A prediction that misses still has to preserve the issuer’s value. A prediction that hits establishes no clinical assertion.
 
 ## Source
