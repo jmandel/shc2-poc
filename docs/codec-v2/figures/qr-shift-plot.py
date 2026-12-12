@@ -74,8 +74,9 @@ import sys
 NEWLABEL = sys.argv[1] if len(sys.argv) > 1 else "codec-v2"
 fig.suptitle(f"QR symbol size: old codec + Packs (main 77781f1) vs new ({NEWLABEL})", x=0.065, ha="left", fontsize=13, fontweight="bold", y=0.985)
 fig.text(0.065, 0.93, f"Each card encoded both ways from the same input; QR version at error correction L, viewer link form, unsigned. Shifts are counted where both cards fit a QR code (V40 at most).\n"
-         f"Not in the shifts: {len(nowFits)} cards that did not fit any QR code before and fit now; {len(noLonger)} that fit before and no longer do "
-         f"(cycle-log power-tracker, Patient last: 2,829 → 2,918 B); {len(neither)} too big either way; {wrong} cards the old codec decoded wrongly.",
+         f"Not in the shifts: {len(nowFits)} cards that did not fit any QR code before and fit now; {len(noLonger)} that fit before and no longer do"
+         + ("".join(f" ({r['pack']} {r['sample']}, {r['pert']}: {r['ob']:,} → {r['nb']:,} B)" for r in noLonger[:2]))
+         + f"; {len(neither)} too big either way; {wrong} cards the old codec decoded wrongly.",
          fontsize=8.5, color=MUTED)
 fig.savefig("/home/jmandel/hobby/.agent-scratch/qr-shift.png", dpi=170, bbox_inches="tight")
 print("ok")
