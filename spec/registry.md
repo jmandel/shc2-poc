@@ -105,7 +105,7 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 | ID | Name | Canonical | Module | Size (B) | Brotli (B) | Max memory | SHA-256 |
 |---:|---|---|---|---|---:|---|---|
 | `1` | `raw` | `false` | built-in (no WASM) | 0 | 0 | 0 B (built-in) | — |
-| `2` | `fhir` | `false` | `web/generated/wasm/shc2-merkle-decode.wasm` | 898,593 | 279,731 | unbounded | `918ed72c3f66663f64225357b90ee3461da48686c0290c119bc820004459bf6e` |
+| `2` | `fhir` | `false` | `web/generated/wasm/shc2-merkle-decode.wasm` | 899,051 | 280,174 | unbounded | `4b267f29e430b7424adf89508574e7d04151543c21c37b8d285b6c825ac87d34` |
 <!-- /gen -->
 
 ### 6.2 Shipped Merkle v1 domain manifests (`MKV1` pure-data overlays)
