@@ -347,7 +347,7 @@ A `ViewObj` describes how the encoder removes predictable parts of a Bundle and 
 5. the explicit entry permutation;
 6. indexed-table data;
 7. stripped-entry positions;
-8. the resource-rule masks: presence bit; mask count `n`; the number `k` of distinct masks and each distinct mask (an unsigned integer below `2^63`); then, for `k > 1`, per entry a "same as previous" bit or a `k`-symbol index.
+8. the resource-rule masks: presence bit; mask count `n`; the number `k` of distinct masks and each distinct mask (an unsigned integer below `2^63`); then, for `k > 1`, per entry a `k`-symbol index with an adaptive model chosen by the previous two indexes (order-2 context; before the first entries the context index is `k`).
 
 The stripped Bundle follows, and the decoder then runs §3.6.10. In `fullUrlMode` 1 and 2 the stripped Bundle's entries carry `fullUrl` `resource:{j}` (`j` = position in the stripped Bundle) for the card coder only; reconstruction discards them first.
 
@@ -376,7 +376,7 @@ Empty fields are omitted from the canonical CBOR, except `match`, which is alway
 | `anyEntryCode` | `{ "resourceType"?: text, "system"?: text, "code": text }` | Some entry's resource matches the selector built from these fields (§3.7.2). |
 | `always` | bool (default `false`) | Always matches. |
 
-Decoders never evaluate `match`; the profile number is on the card. **Encoder search (informative).** The reference encoder codes the card with the first profile, in resolved order, for which any listed condition holds, then with every other profile and with profile `0`, then the best of these with card flag `has_table` cleared, and keeps the smallest card (ties keep the earlier). So a profile is chosen for a real-world Bundle without the lab's `meta.profile` whenever it helps, and a Pack's view or table rules never make a card bigger than coding the same Bundle without them. Every Pack should still end its list with a structural open-world profile (`always`), which the search reaches first when the closed profile's conditions do not hold.
+Decoders never evaluate `match`; the profile number is on the card. **Encoder search (informative).** The reference encoder codes the card with the first profile, in resolved order, for which any listed condition holds, then with every other profile and with profile `0`, then the best profile with no resource rule applied (no masks: in a large Bundle the column coder carries constant members for less than per-entry masks cost), then with card flag `has_table` cleared, and keeps the smallest card (ties keep the earlier). So a profile is chosen for a real-world Bundle without the lab's `meta.profile` whenever it helps, and a Pack's view or table rules never make a card bigger than coding the same Bundle without them. Every Pack should still end its list with a structural open-world profile (`always`), which the search reaches first when the closed profile's conditions do not hold.
 
 #### 3.6.2 `roles`
 

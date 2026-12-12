@@ -1498,6 +1498,13 @@ pub fn view_strip(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<Strin
 /// Encoder: strip with profile number `pnum` (`0` = no profile, `p` = profile `p - 1`).
 #[cfg(feature = "encode")]
 pub fn view_strip_as(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<String, BTreeMap<String, Value>>, pnum: usize) -> ViewStripResult {
+    view_strip_opts(doc, profiles, tables, pnum, true)
+}
+
+/// Encoder: as `view_strip_as`; with `rules` false no resource-rule member is stripped (for large
+/// Bundles whose constant members the column coder carries for less than the masks cost).
+#[cfg(feature = "encode")]
+pub fn view_strip_opts(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<String, BTreeMap<String, Value>>, pnum: usize, rules: bool) -> ViewStripResult {
     let none = ViewStripResult { profile_idx: 0, stripped_doc: doc.clone(), ..Default::default() };
     let Some(pidx) = pnum.checked_sub(1).filter(|&p| p < profiles.len()) else { return none; };
     let profile = &profiles[pidx];
@@ -1512,7 +1519,7 @@ pub fn view_strip_as(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<St
     // 6. Section templates.
     if !profile.section_templates.is_empty() { res.section_flags = strip_sections(&mut w, &profile.section_templates, &profile.roles); }
     // 5. Resource rules.
-    res.rule_masks = strip_rules(&mut w, profile, tables);
+    if rules { res.rule_masks = strip_rules(&mut w, profile, tables); }
     if res.rule_masks.iter().all(|&m| m == 0) { res.rule_masks.clear(); }
     // 3. Explicit entry permutation (small Bundles; larger sorted Bundles use the card's order modes).
     if let Some(es) = profile.entry_sort.as_ref().filter(|e| e.enabled) {

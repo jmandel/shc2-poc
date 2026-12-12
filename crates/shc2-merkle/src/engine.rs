@@ -22,7 +22,7 @@ use crate::schema::CompiledSchema;
 use crate::table::TableIndex;
 use crate::text_ppm::TextPpm;
 #[cfg(feature = "encode")]
-use crate::view::{view_strip, view_strip_as};
+use crate::view::{view_strip, view_strip_opts};
 use crate::view::{
     canon_eq, col_enum_domain, view_reconstruct, ColData, CompanionRecord,
     IndexedTableData, ViewProfile, ViewStripResult,
@@ -297,9 +297,15 @@ impl MerkleEngine {
             }
         }
         let (mut card, mut bd, pnum) = best.ok_or_else(|| Error::Format("no candidate encoding".into()))?;
+        let mut rules = true;
+        if pnum > 0 {
+            if let Ok(r) = self.encode_card_once_with(doc, manifest_hash, cfg, pnum, false) {
+                if r.0.len() < card.len() { card = r.0; bd = r.1; rules = false; }
+            }
+        }
         if cfg.use_table {
             let no_table = AblationConfig { use_table: false, ..*cfg };
-            if let Ok(r) = self.encode_card_once(doc, manifest_hash, &no_table, pnum) {
+            if let Ok(r) = self.encode_card_once_with(doc, manifest_hash, &no_table, pnum, rules) {
                 if r.0.len() < card.len() { card = r.0; bd = r.1; }
             }
         }
@@ -307,15 +313,21 @@ impl MerkleEngine {
     }
 
     #[cfg(feature = "encode")]
-    fn encode_card_once(
+    fn encode_card_once(&mut self, doc: &Value, manifest_hash: Option<Sha256Hash>, cfg: &AblationConfig, pnum: usize) -> Result<(Vec<u8>, CardBreakdown)> {
+        self.encode_card_once_with(doc, manifest_hash, cfg, pnum, true)
+    }
+
+    #[cfg(feature = "encode")]
+    fn encode_card_once_with(
         &mut self,
         doc: &Value,
         manifest_hash: Option<Sha256Hash>,
         cfg: &AblationConfig,
         pnum: usize,
+        rules: bool,
     ) -> Result<(Vec<u8>, CardBreakdown)> {
         let cached = self.resolve_cached(manifest_hash)?;
-        let (stream, sizes, codec, _) = encode_stream(&cached, doc, cfg, Some(pnum))?;
+        let (stream, sizes, codec, _) = encode_stream(&cached, doc, cfg, Some((pnum, rules)))?;
         let (arith_bytes, text_bytes, raw_bytes) = sizes;
 
         let mut out = Vec::with_capacity(40 + stream.len());
@@ -393,7 +405,7 @@ impl MerkleEngine {
 /// split, the payload codec, and (in tests) the encoder's Pass-1 view and its finalized document.
 #[cfg(feature = "encode")]
 #[allow(clippy::type_complexity)]
-fn encode_stream(cached: &CachedManifest, doc: &Value, cfg: &AblationConfig, pnum: Option<usize>) -> Result<(Vec<u8>, (usize, usize, usize), u8, (Value, Value))> {
+fn encode_stream(cached: &CachedManifest, doc: &Value, cfg: &AblationConfig, pnum: Option<(usize, bool)>) -> Result<(Vec<u8>, (usize, usize, usize), u8, (Value, Value))> {
     let empty_tidx = TableIndex::default();
     let tidx = if cfg.use_table { &cached.table_idx } else { &empty_tidx };
     let mut st = State::new(&cached.resolved, tidx, *cfg);
@@ -465,7 +477,7 @@ fn pass1_view_value(v: &Pass1View) -> Value {
 /// was coded, so both sides end with the same `Pass1View`.
 /// `pnum` (encoder only) forces a view profile number; `None` lets `match` choose.
 #[cfg_attr(not(feature = "encode"), allow(unused_variables))]
-fn code_pass1(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest, cfg: AblationConfig, input: Option<&Value>, pnum: Option<usize>) -> Result<Pass1View> {
+fn code_pass1(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest, cfg: AblationConfig, input: Option<&Value>, pnum: Option<(usize, bool)>) -> Result<Pass1View> {
     let env_in = input.and_then(Value::as_object).filter(|m| m.get("bundle").is_some_and(Value::is_object) && !m.contains_key("resourceType"));
     let is_env = w.bit(env_in.is_some(), 16000);
     let (mut shlink, mut env_extra) = (None, None);
@@ -492,7 +504,7 @@ fn code_pass1(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest,
     let strip = if cfg.use_view && !profiles.is_empty() {
         #[cfg(feature = "encode")]
         let strip_in = if w.is_enc() {
-            Some(match pnum { None => view_strip(&inner, profiles, &cached.resolved.tables), Some(p) => view_strip_as(&inner, profiles, &cached.resolved.tables, p) })
+            Some(match pnum { None => view_strip(&inner, profiles, &cached.resolved.tables), Some((p, rules)) => view_strip_opts(&inner, profiles, &cached.resolved.tables, p, rules) })
         } else { None };
         #[cfg(not(feature = "encode"))]
         let strip_in: Option<ViewStripResult> = None;
@@ -1127,13 +1139,14 @@ impl<'a> State<'a> {
             if k == 1 {
                 strip.rule_masks.fill(uniq[0]);
             } else if k > 1 {
-                let mut same_m = BitModel::from_p0(8000, 32);
-                let mut am = AdaptiveModel::uniform(k, 8);
-                let mut prev_idx = 0usize;
+                // Order-2 context: masks follow resource types, which repeat in patterns.
+                let mut models: BTreeMap<(usize, usize), AdaptiveModel> = BTreeMap::new();
+                let (mut p1, mut p2) = (k, k);
                 for i in 0..n {
                     let idx_in = if w.is_enc() { uniq.iter().position(|&u| u == strip.rule_masks[i]).unwrap_or(0) } else { 0 };
-                    let idx = if i > 0 && w.bm(&mut same_m, idx_in == prev_idx) { prev_idx } else { w.sym(&mut am, idx_in) };
-                    prev_idx = idx;
+                    let am = models.entry((p1, p2)).or_insert_with(|| AdaptiveModel::uniform(k, 16));
+                    let idx = w.sym(am, idx_in);
+                    (p2, p1) = (p1, idx);
                     strip.rule_masks[i] = uniq[idx];
                 }
             }
