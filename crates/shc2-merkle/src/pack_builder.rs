@@ -18,6 +18,15 @@ pub struct BuiltPacks {
     pub shared_objects: Vec<(String, Sha256Hash)>,
 }
 
+/// Every catalog uses this same public foundation. A specialty explicitly
+/// selects its systems in author order, independently of the generic fallback.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Foundation {
+    base_only_systems: Vec<String>,
+    shared_phrases: Vec<String>,
+}
+
 /// Human-facing format. A minimal Pack needs only an id and some predictions.
 /// No executable expressions, inferred clinical rules or training inputs.
 #[derive(Default, Deserialize)]
@@ -316,18 +325,19 @@ pub fn build_packs(
         }
     }
 
-    // Flat A0 baseline manifest (R4 schema + public-lexicon TextModelObj + universal spec URIs + HL7 THO 7.5.0)
-    let schema_hex = hex_encode(&schema_r4);
-    let tm_hex = hex_encode(&text_model);
-    let a0_baseline = store.put_manifest(&ManifestObj {
+    // An independently published source directory must not redefine Base.
+    let foundation: Foundation = read(&repo_root.join("packs/base.json"))?;
+    if !unique(&foundation.base_only_systems) || !unique(&foundation.shared_phrases) {
+        return Err(Error::Format("duplicate Base inputs".into()));
+    }
+    let mut common = ManifestObj {
         id: "shc2-a0-baseline-v1".into(),
-        schema: Some(schema_hex.clone()),
+        schema: Some(hex_encode(&schema_r4)),
         dict: None,
-        text_model: Some(tm_hex.clone()),
+        text_model: Some(hex_encode(&text_model)),
         vocab: vec![hex_encode(&vocab_r4_urls), hex_encode(&vocab_tho)],
         ..Default::default()
-    })?;
-
+    };
     let mut shared_objects: Vec<(String, Sha256Hash)> = vec![
         ("schema:fhir-r4-core-v1".into(), schema_r4),
         ("text_model:public-lexicon-v1".into(), text_model),
@@ -337,6 +347,21 @@ pub fn build_packs(
     for (slug, &h) in &atomic_hashes {
         shared_objects.push((format!("vocab:cs-{slug}"), h));
     }
+    if !foundation.shared_phrases.is_empty() {
+        let prior = store.put_prior(&PriorObj {
+            id: "public-fragments".into(),
+            text_dict_chunks: vec![foundation.shared_phrases.join("\n")],
+            ..Default::default()
+        })?;
+        common.prior.push(hex_encode(&prior));
+        shared_objects.push(("prior:public-fragments".into(), prior));
+    }
+    let mut generic = common.clone();
+    for slug in foundation.base_only_systems {
+        let hash = atomic_hashes.get(&slug).ok_or_else(|| Error::NotFound(slug))?;
+        generic.vocab.push(hex_encode(hash));
+    }
+    let a0_baseline = store.put_manifest(&generic)?;
     shared_objects.push(("manifest:shc2-a0-baseline-v1".into(), a0_baseline));
 
     let mut manifests = BTreeMap::new();
@@ -350,13 +375,12 @@ pub fn build_packs(
         if source.id != name {
             return Err(Error::Format(format!("expected Pack id {name}")));
         }
-        let base = match &source.extends {
-            Some(parent) => *manifests
-                .get(parent)
-                .ok_or_else(|| Error::NotFound(format!("declare {parent} before {name}")))?,
-            None => a0_baseline,
+        let manifest = match &source.extends {
+            Some(parent) => store.get_manifest(manifests.get(parent).ok_or_else(|| {
+                Error::NotFound(format!("declare {parent} before {name}"))
+            })?)?,
+            None => common.clone(),
         };
-        let manifest = store.get_manifest(&base)?;
         let (hash, pieces) = source.compile(store, manifest, &atomic_hashes)?;
         manifests.insert(name.clone(), hash);
         overlay_objects.insert(name.clone(), pieces);
