@@ -1,5 +1,5 @@
 {
-  "note": "Experimental SHC2 codec registry. raw (ID 1) is the built-in zero-WASM raw-bytes pass-through for plain files or verbatim FHIR JSON; fhir (ID 2) is the shared lossless FHIR codec (~251 KiB Brotli decoder WASM) tuned by read-only content-addressed Packs (15 shipped clinical Packs + Base Pack). IDs 120..127 remain reserved for hash-addressed algorithms.",
+  "note": "Experimental SHC2 codec registry. raw (ID 1) is the built-in zero-WASM raw-bytes pass-through for plain files or verbatim FHIR JSON; fhir (ID 2) is the shared lossless FHIR codec (~259 KiB Brotli decoder WASM) tuned by read-only content-addressed Packs (15 shipped clinical Packs + Base Pack). IDs 120..127 remain reserved for hash-addressed algorithms.",
   "codecs": [
     {
       "id": 1,
@@ -15,127 +15,127 @@
       "module": "web/generated/wasm/shc2-merkle-decode.wasm",
       "format": "spec/fhir-codec/SPEC.md",
       "canonical": false,
-      "summary": "Shared lossless FHIR codec (~251 KiB Brotli decoder WASM) tuned by read-only content-addressed Packs (Schema, Vocabularies, Text model, Priors, Tables, Profile rules) — zero custom code per card.",
-      "sha256": "75438158f26b89840be855d56d683ce73467961d7c0fcd742002b55709cfe8ee"
+      "summary": "Shared lossless FHIR codec (~259 KiB Brotli decoder WASM) tuned by read-only content-addressed Packs (Schema, Vocabularies, Text model, Priors, Tables, Profile rules) — zero custom code per card.",
+      "sha256": "3012ac3faf578450a4647a59d72a54923b85441d8e359a273ec3df075f4c94e1"
     }
   ],
   "merkle": {
     "spec": "spec/fhir-codec/SPEC.md",
     "decoderModule": "web/generated/wasm/shc2-merkle-decode.wasm",
-    "decoderSha256": "75438158f26b89840be855d56d683ce73467961d7c0fcd742002b55709cfe8ee",
+    "decoderSha256": "3012ac3faf578450a4647a59d72a54923b85441d8e359a273ec3df075f4c94e1",
     "encoderModule": "web/generated/wasm/shc2-merkle-encode.wasm",
-    "encoderSha256": "bfd39eac5e8de2c077c80f115e29b1d05ba1789e33b0b186402e2774311eec9b",
+    "encoderSha256": "e5a47922e72e6a933d1cc2c3edabac25d6f2acf258043f1629fe49283882b0fd",
     "packEndpoints": [
       "/.well-known/shc2-packs/<sha256>.bin",
       "/packs/<sha256>.bin"
     ],
     "catalogPath": "/packs/catalog.json",
-    "a0Baseline": "551c5c27b7ff2ca31771e310c62ae1b01d8a955e049045f4889c13f53d60ca5c",
+    "a0Baseline": "430a98a2dfc3cd34a7116df60c1683dd720be2ba1867386d98b48d3c4e8e68b3",
     "manifests": [
       {
         "alias": 1,
         "key": "ips",
         "domain": "ips-full",
-        "sha256": "e11cb6e04ad6c18822b2e1cd63c4302f19dcd7d374fbc93e5c11653d8f49adb1",
-        "overlayBytes": 26043
+        "sha256": "4616ca9154d1e2044d33bb6a24fee7a3ca8367bc38d7fa9d1b5febfea71a0f4c",
+        "overlayBytes": 26061
       },
       {
         "alias": 2,
         "key": "ips_eu",
         "domain": "ips-eu",
-        "sha256": "5350e7ba2d65f44f0d615dd84fbcd9002084ba56e163d6c6144a0c4d2e33f6e4",
-        "overlayBytes": 2935
+        "sha256": "f4667409d1ed1b58272d8aa3324d3ed9e8a0972a607e460f84f4622687f3c9ba",
+        "overlayBytes": 2932
       },
       {
         "alias": 3,
         "key": "dental-chart",
         "domain": "dental-chart",
-        "sha256": "ffe9382cbc9220eaacb62f218c516d8fed44c7fa6b628d26c2c2b197ec4239eb",
-        "overlayBytes": 8236
+        "sha256": "328c9abb9f75ad350cd2fb0ef2bd5657bd1ffbcaf7c143144cdbab7ca2e35f93",
+        "overlayBytes": 8406
       },
       {
         "alias": 4,
         "key": "cycle-log",
         "domain": "cycle-log",
-        "sha256": "7838e57f18e9aa32b3a851d3f8ac12312d243d1d62e238bed377f977b7967423",
-        "overlayBytes": 9428
+        "sha256": "6723560ca2a5916f42e853dcc0a3424ebdbb677ebd709509614f3553fa93d413",
+        "overlayBytes": 9522
       },
       {
         "alias": 5,
         "key": "ecg-strip",
         "domain": "ecg-strip",
-        "sha256": "8edb2279e2cec0e14a660c992162e37b85b92509940ed3ad52bd6b15dbfdce4b",
-        "overlayBytes": 4009
+        "sha256": "cb9531fa3ab25a7ae267a00ab0cabf5e94aaee9a25b97ac48485b31faa4116d3",
+        "overlayBytes": 4133
       },
       {
         "alias": 6,
         "key": "cgm-agp",
         "domain": "cgm-agp",
-        "sha256": "c8dcc4fa7694a7d8df88220885acd348b50ab47563e7b3923912746fbb66c408",
-        "overlayBytes": 3790
+        "sha256": "9f137256a91c513555b47f80b49fdcd26980895b231ee9e3596eb1eabfa9eedb",
+        "overlayBytes": 3870
       },
       {
         "alias": 7,
         "key": "pgx-cpic",
         "domain": "pgx-cpic",
-        "sha256": "9c0b7bf6a134e16e616e6c8842ea957d53e68da02579b510e52198397e1aa81e",
-        "overlayBytes": 21285
+        "sha256": "edf1217163161d96e89486e558e37659d0b58aa3d58c8fc432c36cb18a0c3995",
+        "overlayBytes": 21440
       },
       {
         "alias": 8,
         "key": "bp-smbp",
         "domain": "bp-smbp",
-        "sha256": "51bf15ee7a781f67796c3d7b02e7f356b06a95187730d4cb7d933697aaee6650",
-        "overlayBytes": 5757
+        "sha256": "e9cf83d878820103147c9fba0ba0161fc3ab5a5e67aee2addf31bbd5814c3692",
+        "overlayBytes": 5962
       },
       {
         "alias": 9,
         "key": "cied-implant",
         "domain": "cied-implant",
-        "sha256": "c21a945390b41cf01eb4050c7cf349d62101fc516e1571ca6964f48b59a4f722",
-        "overlayBytes": 6843
+        "sha256": "38011d17278070ccbfd4c3f47109810c94fa0b8c4425e374bc30839e7141f7e5",
+        "overlayBytes": 6944
       },
       {
         "alias": 10,
         "key": "adi-polst",
         "domain": "adi-polst",
-        "sha256": "ac3248c681a870bcd2b2a846b3980a3eed69c5e1c487b4fc4052bfb21b103fda",
-        "overlayBytes": 6595
+        "sha256": "3bbc85ac0c10d6871d3e2001fd9f1ae69ddbc1532bf370742168d8f859122751",
+        "overlayBytes": 6821
       },
       {
         "alias": 11,
         "key": "insurance-card",
         "domain": "insurance-card",
-        "sha256": "3df6dad00ae38fc9ad04568f769778c69342b4d1c26284c2e1302d59f9905b04",
-        "overlayBytes": 6986
+        "sha256": "3a88bbe356c9f8887eb189ff04698f2ad575eb7f0827de6f496584cb10b9c1d1",
+        "overlayBytes": 7343
       },
       {
         "alias": 12,
         "key": "eye-exam",
         "domain": "eye-exam",
-        "sha256": "c16d303855e935e36a10a633ff3e10463f642ec4a6aee1a8a8108bb09d96557c",
-        "overlayBytes": 7839
+        "sha256": "4b3e0f1107311afacc530ab690bc84055197e80b5d30de89a497231fbf921fba",
+        "overlayBytes": 7951
       },
       {
         "alias": 13,
         "key": "oncology-mcode",
         "domain": "oncology-mcode",
-        "sha256": "0823d1d32ec6aab7f5d624dabe4566b5fc17ed582d1bed7da82a1ca40292b59a",
-        "overlayBytes": 9556
+        "sha256": "07d3ecf5eac134a8b2167f925a7923c80fc1f8c0892bd5652872ab8e61247c3e",
+        "overlayBytes": 9679
       },
       {
         "alias": 14,
         "key": "growth-chart",
         "domain": "growth-chart",
-        "sha256": "8cc7130ab9bb879ca3cfd26be7d2ed0a1793f115ea726ccf6b51834a27448b97",
-        "overlayBytes": 4215
+        "sha256": "8bd24e755386419291171ef15db111f9e28bcfa78b194151bd74996b612d9bf1",
+        "overlayBytes": 4316
       },
       {
         "alias": 15,
         "key": "genetic-pedigree",
         "domain": "genetic-pedigree",
-        "sha256": "a9f8aeadbb3cfbd3a3fbbf77cb71208618b3f62dac1ec98442eae385e645c031",
-        "overlayBytes": 7593
+        "sha256": "e7c6dc1768a1070e96c9e8605e2d29fcafca27eec8aa46db231cca7f45346378",
+        "overlayBytes": 7749
       }
     ]
   }

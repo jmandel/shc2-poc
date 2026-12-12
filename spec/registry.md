@@ -105,7 +105,7 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 | ID | Name | Canonical | Module | Size (B) | Brotli (B) | Max memory | SHA-256 |
 |---:|---|---|---|---|---:|---|---|
 | `1` | `raw` | `false` | built-in (no WASM) | 0 | 0 | 0 B (built-in) | — |
-| `2` | `fhir` | `false` | `web/generated/wasm/shc2-merkle-decode.wasm` | 833,431 | 257,522 | unbounded | `75438158f26b89840be855d56d683ce73467961d7c0fcd742002b55709cfe8ee` |
+| `2` | `fhir` | `false` | `web/generated/wasm/shc2-merkle-decode.wasm` | 850,795 | 264,766 | unbounded | `3012ac3faf578450a4647a59d72a54923b85441d8e359a273ec3df075f4c94e1` |
 <!-- /gen -->
 
 ### 6.2 Shipped Merkle v1 domain manifests (`MKV1` pure-data overlays)
@@ -113,19 +113,19 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 <!-- gen:all-codecs -->
 | Alias | Domain | Manifest Key | Overlay `.br` (KB) | Median `A4(32B)` | `A4(32)/fg-v3` | Manifest SHA-256 |
 |---:|---|---|---:|---:|---:|---|
-| `1` | `ips-full` | `ips` | 25.43 | 673 B | 0.40× | `e11cb6e04ad6c18822b2e1cd63c4302f19dcd7d374fbc93e5c11653d8f49adb1` |
-| `2` | `ips-eu` | `ips_eu` | 2.87 | 1,345 B (EU) | -3 B vs `ips` | `5350e7ba2d65f44f0d615dd84fbcd9002084ba56e163d6c6144a0c4d2e33f6e4` |
-| `3` | `dental-chart` | `dental-chart` | 8.04 | 390 B | 0.25× | `ffe9382cbc9220eaacb62f218c516d8fed44c7fa6b628d26c2c2b197ec4239eb` |
-| `4` | `cycle-log` | `cycle-log` | 9.21 | 811 B | 0.42× | `7838e57f18e9aa32b3a851d3f8ac12312d243d1d62e238bed377f977b7967423` |
-| `5` | `ecg-strip` | `ecg-strip` | 3.92 | 1,840 B | 0.91× | `8edb2279e2cec0e14a660c992162e37b85b92509940ed3ad52bd6b15dbfdce4b` |
-| `6` | `cgm-agp` | `cgm-agp` | 3.70 | 1,616 B | 0.80× | `c8dcc4fa7694a7d8df88220885acd348b50ab47563e7b3923912746fbb66c408` |
-| `7` | `pgx-cpic` | `pgx-cpic` | 20.79 | 249 B | 0.13× | `9c0b7bf6a134e16e616e6c8842ea957d53e68da02579b510e52198397e1aa81e` |
-| `8` | `bp-smbp` | `bp-smbp` | 5.62 | 653.5 B | 0.53× | `51bf15ee7a781f67796c3d7b02e7f356b06a95187730d4cb7d933697aaee6650` |
-| `9` | `cied-implant` | `cied-implant` | 6.68 | 639 B | 0.44× | `c21a945390b41cf01eb4050c7cf349d62101fc516e1571ca6964f48b59a4f722` |
-| `10` | `adi-polst` | `adi-polst` | 6.44 | 654 B | 0.63× | `ac3248c681a870bcd2b2a846b3980a3eed69c5e1c487b4fc4052bfb21b103fda` |
-| `11` | `insurance-card` | `insurance-card` | 6.82 | 464 B | 0.48× | `3df6dad00ae38fc9ad04568f769778c69342b4d1c26284c2e1302d59f9905b04` |
-| `12` | `eye-exam` | `eye-exam` | 7.66 | 436 B | 0.48× | `c16d303855e935e36a10a633ff3e10463f642ec4a6aee1a8a8108bb09d96557c` |
-| `13` | `oncology-mcode` | `oncology-mcode` | 9.33 | 667 B | 0.48× | `0823d1d32ec6aab7f5d624dabe4566b5fc17ed582d1bed7da82a1ca40292b59a` |
-| `14` | `growth-chart` | `growth-chart` | 4.12 | 399.5 B | 0.55× | `8cc7130ab9bb879ca3cfd26be7d2ed0a1793f115ea726ccf6b51834a27448b97` |
-| `15` | `genetic-pedigree` | `genetic-pedigree` | 7.42 | 749.5 B | 0.58× | `a9f8aeadbb3cfbd3a3fbbf77cb71208618b3f62dac1ec98442eae385e645c031` |
+| `1` | `ips-full` | `ips` | 25.45 | 673 B | 0.40× | `4616ca9154d1e2044d33bb6a24fee7a3ca8367bc38d7fa9d1b5febfea71a0f4c` |
+| `2` | `ips-eu` | `ips_eu` | 2.86 | 1,345 B (EU) | -3 B vs `ips` | `f4667409d1ed1b58272d8aa3324d3ed9e8a0972a607e460f84f4622687f3c9ba` |
+| `3` | `dental-chart` | `dental-chart` | 8.21 | 390 B | 0.25× | `328c9abb9f75ad350cd2fb0ef2bd5657bd1ffbcaf7c143144cdbab7ca2e35f93` |
+| `4` | `cycle-log` | `cycle-log` | 9.30 | 811 B | 0.42× | `6723560ca2a5916f42e853dcc0a3424ebdbb677ebd709509614f3553fa93d413` |
+| `5` | `ecg-strip` | `ecg-strip` | 4.04 | 1,840 B | 0.91× | `cb9531fa3ab25a7ae267a00ab0cabf5e94aaee9a25b97ac48485b31faa4116d3` |
+| `6` | `cgm-agp` | `cgm-agp` | 3.78 | 1,616 B | 0.80× | `9f137256a91c513555b47f80b49fdcd26980895b231ee9e3596eb1eabfa9eedb` |
+| `7` | `pgx-cpic` | `pgx-cpic` | 20.94 | 249 B | 0.13× | `edf1217163161d96e89486e558e37659d0b58aa3d58c8fc432c36cb18a0c3995` |
+| `8` | `bp-smbp` | `bp-smbp` | 5.82 | 653.5 B | 0.53× | `e9cf83d878820103147c9fba0ba0161fc3ab5a5e67aee2addf31bbd5814c3692` |
+| `9` | `cied-implant` | `cied-implant` | 6.78 | 639 B | 0.44× | `38011d17278070ccbfd4c3f47109810c94fa0b8c4425e374bc30839e7141f7e5` |
+| `10` | `adi-polst` | `adi-polst` | 6.66 | 654 B | 0.63× | `3bbc85ac0c10d6871d3e2001fd9f1ae69ddbc1532bf370742168d8f859122751` |
+| `11` | `insurance-card` | `insurance-card` | 7.17 | 464 B | 0.48× | `3a88bbe356c9f8887eb189ff04698f2ad575eb7f0827de6f496584cb10b9c1d1` |
+| `12` | `eye-exam` | `eye-exam` | 7.76 | 436 B | 0.48× | `4b3e0f1107311afacc530ab690bc84055197e80b5d30de89a497231fbf921fba` |
+| `13` | `oncology-mcode` | `oncology-mcode` | 9.45 | 667 B | 0.48× | `07d3ecf5eac134a8b2167f925a7923c80fc1f8c0892bd5652872ab8e61247c3e` |
+| `14` | `growth-chart` | `growth-chart` | 4.21 | 399.5 B | 0.55× | `8bd24e755386419291171ef15db111f9e28bcfa78b194151bd74996b612d9bf1` |
+| `15` | `genetic-pedigree` | `genetic-pedigree` | 7.57 | 749.5 B | 0.58× | `e7c6dc1768a1070e96c9e8605e2d29fcafca27eec8aa46db231cca7f45346378` |
 <!-- /gen -->
