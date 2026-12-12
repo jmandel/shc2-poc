@@ -33,6 +33,8 @@ nix develop --command bun run determinism:check
 
 ## Reproduction boundary
 
-The [input manifest](../assets-manifest.json) pins the exact bytes used by the Pack compiler. Offline verification rebuilds the catalog and both FHIR modules from these inputs and checks the release digests. The C4DIC vocabulary is a pinned binary. The original extraction procedure is unavailable.
+The [input manifest](../assets-manifest.json) pins the exact bytes used by the Pack compiler. Offline verification rebuilds the catalog and both FHIR modules from these inputs and checks the release digests.
 
-The offline job separately regenerates the two public text dictionaries twice. The Docker package set produces repeatable files that differ from the committed dictionaries, including their decompressed contents. That check demonstrates repeatability within the container. It does not establish provenance of the committed dictionaries from those package tarballs. Regenerating or replacing either input requires reviewing the resulting catalog digests and repeating the measurements.
+The two public text dictionaries use the original R4 4.0.1 package contents. The pinned package includes three extra serialization extensions named `StructureDefinition-structuredefinition-{json,rdf,xml}-type.json`. The dictionary generator excludes those three files from its ranking input. Both the older local cache and the pinned archive now produce the committed Brotli bytes.
+
+The insurance text training vocabulary was originally a hand-selected table in [the insurance generator at 2b432f5](https://github.com/jmandel/shc2-poc/blob/2b432f5/codecs/insurance-card/rust/gen-domain-pack.ts). It contains terminology from CARIN, Da Vinci, SHC2, THO and ISO currency codes. The same 18 systems and 100 concepts are available in the public [insurance Pack](../../packs/insurance-card.json). [The generator](../gen-insurance-terms.ts) reads only that file's ordered `concepts` and reproduces the committed TPK2 training input. This checks the curated table as published here. It makes no claim of completeness for any external terminology.

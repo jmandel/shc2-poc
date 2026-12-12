@@ -127,9 +127,9 @@
       "path": "assets/merkle-inputs/domains/c4dic.tpk.br",
       "bytes": 1660,
       "sha256": "1664d24f6da1bc4faf6ea2e466850285eb2ce1211538e293eaeb423a287550f3",
-      "generator": null,
-      "closure": "pinned-binary",
-      "inputs": []
+      "generator": "tools/gen-insurance-terms.ts",
+      "closure": "closed-in-repo",
+      "inputs": ["packs/insurance-card.json", "tools/gen-tho-pack.ts"]
     }
   ]
 }

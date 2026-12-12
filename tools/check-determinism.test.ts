@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { insuranceTerms } from "./gen-insurance-terms.ts";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -106,12 +107,16 @@ describe("check-determinism WASM scanner", () => {
     for (const a of manifest.assets) {
       expect(a.sha256).toMatch(/^[0-9a-f]{64}$/);
       expect(fs.existsSync(path.join(REPO_ROOT, a.path))).toBe(true);
-      if (a.closure === "pinned-binary") {
-        expect(a.path).toBe("assets/merkle-inputs/domains/c4dic.tpk.br");
-        expect(a.generator).toBeNull();
-      } else {
-        expect(fs.existsSync(path.join(REPO_ROOT, a.generator!))).toBe(true);
+      expect(a.generator).toBeString();
+      expect(fs.existsSync(path.join(REPO_ROOT, a.generator!))).toBe(true);
+      if (a.closure === "closed-in-repo") {
+        for (const input of a.inputs) expect(fs.existsSync(path.join(REPO_ROOT, input))).toBe(true);
       }
     }
+  });
+
+  test("the insurance Pack terminology reproduces the public text training input", () => {
+    const bytes = fs.readFileSync(path.join(REPO_ROOT, "assets/merkle-inputs/domains/c4dic.tpk.br"));
+    expect(insuranceTerms().equals(bytes)).toBe(true);
   });
 });

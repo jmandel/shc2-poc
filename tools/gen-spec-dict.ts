@@ -209,6 +209,9 @@ function buildPureSpecRankedBlocks(fhirCache: string): {
 
   // STRICT filter: ONLY StructureDefinition-*, CodeSystem-*, ValueSet-* JSONs!
   for (const f of fs.readdirSync(r4Dir).sort(cmpUtf8Str)) {
+    // Normalize the republished 4.0.1 package to the original dictionary
+    // input set. These three serialization extensions were absent there.
+    if (/^StructureDefinition-structuredefinition-(json|rdf|xml)-type\.json$/.test(f)) continue;
     if (!f.endsWith(".json")) continue;
     if (
       !f.startsWith("StructureDefinition-") &&

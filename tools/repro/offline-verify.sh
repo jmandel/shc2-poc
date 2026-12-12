@@ -69,12 +69,13 @@ bun tools/gen-tho-pack.ts --fhir-cache "$FHIR_PACKAGE_CACHE" --out "$TMP_ASSETS/
 cmp -s "$TMP_ASSETS/tho-7.5.0.tpk.br" assets/merkle-inputs/tho-7.5.0.tpk.br
 echo "OK: tho-7.5.0.tpk.br regenerated bit-for-bit identically"
 
-mkdir -p "$TMP_ASSETS/dicts-a" "$TMP_ASSETS/dicts-b"
-bun tools/gen-spec-dict.ts --fhir-cache "$FHIR_PACKAGE_CACHE" --out-dir "$TMP_ASSETS/dicts-a"
-bun tools/gen-spec-dict.ts --fhir-cache "$FHIR_PACKAGE_CACHE" --out-dir "$TMP_ASSETS/dicts-b"
-cmp -s "$TMP_ASSETS/dicts-a/spec-dict-2m.br" "$TMP_ASSETS/dicts-b/spec-dict-2m.br"
-cmp -s "$TMP_ASSETS/dicts-a/spec-dict-112k.br" "$TMP_ASSETS/dicts-b/spec-dict-112k.br"
-echo "OK: spec-dict-2m.br & spec-dict-112k.br regenerated deterministically offline ($(sha256sum "$TMP_ASSETS/dicts-a/spec-dict-2m.br" | awk '{print $1}'))"
+bun tools/gen-spec-dict.ts --fhir-cache "$FHIR_PACKAGE_CACHE" --out-dir "$TMP_ASSETS/dicts"
+for file in spec-dict-2m.br spec-dict-112k.br; do
+  cmp "$TMP_ASSETS/dicts/$file" "assets/merkle-inputs/$file"
+done
+bun tools/gen-insurance-terms.ts "$TMP_ASSETS/c4dic.tpk.br"
+cmp "$TMP_ASSETS/c4dic.tpk.br" assets/merkle-inputs/domains/c4dic.tpk.br
+echo "OK: both public dictionaries and C4DIC training terms match committed inputs"
 
 bun tools/gen-std-packs.ts --tpk1 "$TMP_ASSETS/termpack.tpk" --fhir-cache "$FHIR_PACKAGE_CACHE" --out-dir "$TMP_ASSETS/packs"
 for p in pack-open-clinical.tpk.br pack-drug-standards.tpk.br pack-snomed-full.tpk.br; do
