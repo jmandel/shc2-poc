@@ -6,7 +6,7 @@
  */
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
-import { bundleJson } from "../core/bundle-json.ts";
+import { bundleJson } from "../../src/bundle-json.ts";
 import type { Mode } from "../../src/card-shape.ts";
 import {
   clearDemoStorage,

@@ -1,4 +1,4 @@
-import { bundleJson as extractBundleJson } from "../bundle-json.ts";
+import { bundleJson as extractBundleJson } from "../../../src/bundle-json.ts";
 /**
  * web/core/viewer/state.ts — Pure viewer state derivation, safety alert extraction,
  * 1-bit tamper demo generator, QR calculation, and Compose handoff builder.

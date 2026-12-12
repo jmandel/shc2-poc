@@ -11,7 +11,7 @@ import {
   type GenericPreset,
   type ShlTargetPreset,
 } from "./presets.ts";
-import { bundleJson } from "../bundle-json.ts";
+import { bundleJson } from "../../../src/bundle-json.ts";
 import { BASE, GENERIC, packFor, type Selection, type SelectedContent } from "./issuer.ts";
 import type { MerkleBreakdown } from "../../../src/merkle-wasm.ts";
 import type { HashBucketPayload } from "../../../src/auth.ts";

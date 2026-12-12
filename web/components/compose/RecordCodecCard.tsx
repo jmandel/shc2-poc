@@ -1,6 +1,6 @@
 import { countFmt, fmtBytes } from "../../core/compose/format.ts";
 import { BASE, GENERIC, namedUses, recipesFor } from "../../core/compose/issuer.ts";
-import { bundleJson } from "../../core/bundle-json.ts";
+import { bundleJson } from "../../../src/bundle-json.ts";
 import { DOMAIN_PRESET_GROUPS, GENERIC_PRESETS } from "../../core/compose/presets.ts";
 import {
   CUSTOM_ID,

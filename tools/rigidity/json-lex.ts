@@ -33,6 +33,7 @@ export function parseLex(text: string): Lex {
         const key = str();
         ws();
         if (text[i++] !== ":") throw new Error(`expected ':' at ${i - 1}`);
+        if (m.has(key)) throw Error("Duplicate JSON member");
         m.set(key, val());
         ws();
         const d = text[i++];

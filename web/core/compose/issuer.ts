@@ -4,7 +4,7 @@ import { preview, type AssessmentFn, type Candidate } from "../../../src/card-is
 import { recommendedPack } from "../../../src/pack-catalog.ts";
 import { recipes } from "../../../tools/cards/recipes.ts";
 import { diffLex, parseLex } from "../../../tools/rigidity/json-lex.ts";
-import { bundleJson } from "../bundle-json.ts";
+import { bundleJson } from "../../../src/bundle-json.ts";
 
 const assessors = new Map<string, AssessmentFn>();
 export const namedUses = shapes.map((s) => s.id);

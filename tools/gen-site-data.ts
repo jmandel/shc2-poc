@@ -8,7 +8,7 @@
  */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { bundleJson } from "../web/core/bundle-json.ts";
+import { bundleJson } from "../src/bundle-json.ts";
 import { SAMPLES } from "../codecs/cycle-log/sample.ts";
 import { stringify, stringifyCardContents, toBundle } from "../codecs/cycle-log/to-bundle.ts";
 import { buildDemoIssuer, DEMO_ISSUER, DEMO_ISSUER_URL, type DemoIssuerBundle } from "../web/site/demo-issuer.ts";
