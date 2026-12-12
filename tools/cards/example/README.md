@@ -26,12 +26,19 @@ Use the [Immunization differential](Immunization.json) and the [small example ex
 ```sh
 bun run card:suggest "$work/shape.json" "$ex/Immunization.json" "$ex/kinds.json" > "$work/draft.json"
 bun run card:example "$work/demo"
+cmp "$work/draft.json" "$work/demo/suggested.json"
 bun run card:publish "$work/shape.json" "$work/demo/publication/pack.json" "$work/replica"
 pin=$(bun -e 'console.log(require(process.argv[1]).release)' "$work/demo/report.json")
-bun run card:offline decode "$work/replica" "$work/demo/open.bin" "$pin"
+bun run card encode "$work/shape.json" open "$work/demo/open.json" "$work/trial.bin" --publication "$work/replica" "$pin"
+cmp "$work/trial.bin" "$work/demo/open.bin"
+bun run card:offline decode "$work/replica" "$work/trial.bin" "$pin"
+bun run card:offline install "$work/base"
+bun run card:offline decode "$work/base" "$work/doses.bin"
 ```
 
-Inspect `publication/` for the reviewed shape, both profiles, Pack source, release, decoder and reachable objects. The pin identifies the exact decoding release. Distribute it independently of the files and the card. The script checks exact decoding, a wrong pin, both issuance modes and separate generic issuance. The compiler receives only this society's Pack source. No central registry, shared Pack or reader code changes are needed.
+The final positional Pack name in `card encode` normally selects a shared build. Use `--publication` with a pinned directory when testing a proposed Pack on your own inputs. A successful test gives no assurance of support by ordinary readers.
+
+Inspect `demo/publication/` for the reviewed shape, both profiles, Pack source, release, decoder and reachable objects. The pin identifies the exact decoding release. Distribute it independently of the files and the card. The script checks exact decoding, a wrong pin, both issuance modes and separate generic issuance. The compiler receives only this society's Pack source. No central registry, shared Pack or reader code changes are needed.
 
 | Test input | Test Pack | Base | Outcome |
 |---|---:|---:|---|

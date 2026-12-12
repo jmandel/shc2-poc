@@ -63,7 +63,8 @@ export async function openInstallation(dir: string, pin: string) {
   const selection = JSON.parse(readFileSync(join(dir, "selection.json"), "utf8"));
   if (selection.release !== pin || serializeCatalog(release) !== bytes.toString())
     throw Error("Reader and installed catalog releases differ");
-  return prepareOfflineReader(selection.uses, readFileSync(join(dir, "decoder.wasm")), local(join(dir, "objects")), release);
+  const reader = await prepareOfflineReader(selection.uses, readFileSync(join(dir, "decoder.wasm")), local(join(dir, "objects")), release);
+  return { ...reader, catalog: release };
 }
 
 // Compile one reviewed, standalone source against the public Base inputs.

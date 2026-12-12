@@ -6,6 +6,9 @@
   "requires": {
     "One named patient": "entry.resource.ofType(Patient).count() = 1 and entry.resource.ofType(Patient).name.exists()",
     "At least one recorded dose": "entry.resource.ofType(Immunization).exists()",
-    "Every dose has a date, coded vaccine and the same patient": "entry.resource.ofType(Immunization).all(status = 'completed' and occurrence.ofType(dateTime).exists() and vaccineCode.coding.where(system.exists() and code.exists()).exists() and patient.reference = %rootResource.entry.where(resource is Patient).fullUrl)"
+    "Every dose is completed": "entry.resource.ofType(Immunization).all(status = 'completed')",
+    "Every dose has a date": "entry.resource.ofType(Immunization).all(occurrence.ofType(dateTime).exists())",
+    "Every dose has a coded vaccine": "entry.resource.ofType(Immunization).all(vaccineCode.coding.where(system.exists() and code.exists()).exists())",
+    "Every dose refers to the same patient": "entry.resource.ofType(Immunization).all(patient.reference = %rootResource.entry.where(resource is Patient).fullUrl)"
   }
 }

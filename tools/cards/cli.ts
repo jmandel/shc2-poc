@@ -102,7 +102,10 @@ async function main() {
     return;
   }
   if ((cmd === "check" || cmd === "encode") && file && args.length >= 2) {
-    const [mode, input, output, override] = args;
+    const [mode, input, output, override, publication, pin] = args;
+    const independent = override === "--publication";
+    if (independent ? !publication || !pin || args.length !== 6 || file === GENERIC : args.length > 4)
+      throw Error("Expected a shared Pack name, base or --publication DIRECTORY RELEASE_SHA256 for a shape");
     if (mode !== "strict" && mode !== "open") throw Error("Expected strict or open");
     if (cmd === "encode" && !output) throw Error("Missing output path");
     const { text, bundle } = load(input!, file === GENERIC);
@@ -119,6 +122,20 @@ async function main() {
     // The checked envelope goes straight to the encoder, including original number tokens.
     async function encode() {
       if (cmd === "check") return;
+      if (independent) {
+        const { publicationEncoder } = await import("./publication-encoder.ts");
+        const encodeTrial = await publicationEncoder(publication!, pin!);
+        const trial = await encodeTrial(text, cardUse);
+        writeFileSync(output!, trial, { flag: "wx", mode: 0o600 });
+        return {
+          bytes: trial.length,
+          viewerL: qrVersionForBytes(trial.length),
+          pack: cardUse,
+          auth: "unsigned",
+          offlineRelease: null,
+          independentRelease: pin,
+        };
+      }
       const runtime = await getLocalMerkleRuntime();
       const { offlineRelease } = issuerPack(cardUse, pack, {
         base: runtime.a0BaselineHash,
@@ -152,7 +169,7 @@ async function main() {
     return;
   }
   throw Error(
-    "Usage: declare SHAPE.json strict|open INPUT OUTPUT | draft CORE.json EXAMPLE... | publish SHAPE.json DIR | publish-all DIR | order SHAPE.json INPUT OUTPUT incidental resource-index|stable | thin SHAPE.json INPUT OUTPUT STEP... | check SHAPE.json|fhir-generic strict|open INPUT | encode SHAPE.json|fhir-generic strict|open INPUT OUTPUT [PACK]",
+    "Usage: declare SHAPE.json strict|open INPUT OUTPUT | draft CORE.json EXAMPLE... | publish SHAPE.json DIR | publish-all DIR | order SHAPE.json INPUT OUTPUT incidental resource-index|stable | thin SHAPE.json INPUT OUTPUT STEP... | check SHAPE.json|fhir-generic strict|open INPUT | encode SHAPE.json|fhir-generic strict|open INPUT OUTPUT [PACK|--publication DIRECTORY RELEASE_SHA256]",
   );
 }
 main().catch((e) => {
