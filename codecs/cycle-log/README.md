@@ -63,7 +63,7 @@ Escapes and custom series use any FHIR `CodeableConcept`, including text-only `{
 - [`from-bundle.ts`](from-bundle.ts): FHIR Bundle to record model, used by Compose.
 - [`import-ics.ts`](import-ics.ts): iCalendar import for the Import page.
 - [`vocab.ts`](vocab.ts): built-in code tables and concept helpers.
-- [`sample.ts`](sample.ts): synthetic sample records by persona.
+- [`sample.ts`](sample.ts): synthetic sample records.
 - [`trim.ts`](trim.ts): cut a record to its last N days.
 - [`CodeSystem-cycle-log.json`](CodeSystem-cycle-log.json): the local CodeSystem.
 - [`NOTES.md`](NOTES.md): clinical modeling rationale and app-export evidence.

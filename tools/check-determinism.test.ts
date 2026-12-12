@@ -98,7 +98,7 @@ describe("check-determinism WASM scanner", () => {
       fs.readFileSync(path.join(REPO_ROOT, "tools", "assets-manifest.json"), "utf8"),
     ) as AssetManifest;
     expect(manifest.schemaVersion).toBe(1);
-    expect(manifest.assets.length).toBeGreaterThanOrEqual(13);
+    expect(manifest.assets.length).toBeGreaterThanOrEqual(12);
     for (const a of manifest.assets) {
       expect(a.sha256).toMatch(/^[0-9a-f]{64}$/);
       expect(fs.existsSync(path.join(REPO_ROOT, a.path))).toBe(true);
