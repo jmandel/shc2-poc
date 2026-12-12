@@ -468,7 +468,7 @@ fn decode_card_file() {
 
 /// Size sweep over a directory of card-content JSON files (`SHC2_SWEEP_DIR`, with an `index.tsv`
 /// of `pack sample perturbation variant file` rows): encodes each with its Pack, checks the exact
-/// round trip, and writes `pack sample perturbation variant bytes status` rows to `SHC2_SWEEP_OUT`.
+/// round trip, and writes `pack sample perturbation variant bytes status encode_ms` rows to `SHC2_SWEEP_OUT`.
 #[test]
 fn size_sweep_dir() {
     let Ok(dir) = std::env::var("SHC2_SWEEP_DIR") else { return };
@@ -488,7 +488,10 @@ fn size_sweep_dir() {
         let doc = parse_json_exact(&text).unwrap();
         let want = to_json_exact(&doc);
         let cfg = AblationConfig::a4_full();
-        let (bytes, status) = match eng.encode_card(&doc, Some(*mh), &cfg) {
+        let t0 = std::time::Instant::now();
+        let enc = eng.encode_card(&doc, Some(*mh), &cfg);
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        let (bytes, status) = match enc {
             Ok(card) => {
                 let st = match eng.decode_card(&card) {
                     Ok(d) if to_json_exact(&d) == want => "ok".to_owned(),
@@ -499,7 +502,7 @@ fn size_sweep_dir() {
             }
             Err(e) => (0, format!("encode_error {e}")),
         };
-        rows.push(format!("{}\t{}\t{}\t{}\t{bytes}\t{status}", f[0], f[1], f[2], f[3]));
+        rows.push(format!("{}\t{}\t{}\t{}\t{bytes}\t{status}\t{ms:.1}", f[0], f[1], f[2], f[3]));
     }
     std::fs::write(&out, rows.join("\n") + "\n").unwrap();
     eprintln!("wrote {} rows to {out}", rows.len());

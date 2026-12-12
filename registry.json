@@ -1,5 +1,5 @@
 {
-  "note": "Experimental SHC2 codec registry. raw (ID 1) is the built-in zero-WASM raw-bytes pass-through for plain files or verbatim FHIR JSON; fhir (ID 2) is the shared lossless FHIR codec (~264 KiB Brotli decoder WASM) tuned by read-only content-addressed Packs (15 shipped clinical Packs + Base Pack). IDs 120..127 remain reserved for hash-addressed algorithms.",
+  "note": "Experimental SHC2 codec registry. raw (ID 1) is the built-in zero-WASM raw-bytes pass-through for plain files or verbatim FHIR JSON; fhir (ID 2) is the shared lossless FHIR codec (~265 KiB Brotli decoder WASM) tuned by read-only content-addressed Packs (15 shipped clinical Packs + Base Pack). IDs 120..127 remain reserved for hash-addressed algorithms.",
   "codecs": [
     {
       "id": 1,
@@ -15,16 +15,16 @@
       "module": "web/generated/wasm/shc2-merkle-decode.wasm",
       "format": "spec/fhir-codec/SPEC.md",
       "canonical": false,
-      "summary": "Shared lossless FHIR codec (~264 KiB Brotli decoder WASM) tuned by read-only content-addressed Packs (Schema, Vocabularies, Text model, Priors, Tables, Profile rules) — zero custom code per card.",
-      "sha256": "733c12502cedaefc1bbe27ff3887274e8f85fd8f12e22f4bcad6f136191d12b0"
+      "summary": "Shared lossless FHIR codec (~265 KiB Brotli decoder WASM) tuned by read-only content-addressed Packs (Schema, Vocabularies, Text model, Priors, Tables, Profile rules) — zero custom code per card.",
+      "sha256": "865762c2adba0c91a1f3ee83f41bd005b8821cbca5c6cfc4e98059a2bcd4d996"
     }
   ],
   "merkle": {
     "spec": "spec/fhir-codec/SPEC.md",
     "decoderModule": "web/generated/wasm/shc2-merkle-decode.wasm",
-    "decoderSha256": "733c12502cedaefc1bbe27ff3887274e8f85fd8f12e22f4bcad6f136191d12b0",
+    "decoderSha256": "865762c2adba0c91a1f3ee83f41bd005b8821cbca5c6cfc4e98059a2bcd4d996",
     "encoderModule": "web/generated/wasm/shc2-merkle-encode.wasm",
-    "encoderSha256": "f0a1f42c4b54261b5d5356eeb9db1da99e4b4b29b3c82a430c7451a9b3b948b7",
+    "encoderSha256": "f4834670fbac7bb51c1b272fddb1a71468438ee306939726babe400350e0bd1b",
     "packEndpoints": [
       "/.well-known/shc2-packs/<sha256>.bin",
       "/packs/<sha256>.bin"

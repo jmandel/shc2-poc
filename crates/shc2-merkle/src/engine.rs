@@ -1294,8 +1294,28 @@ impl<'a> State<'a> {
             out.insert("$d".into(), v);
         }
         if w.bit(arr.is_some(), 60000) {
+            // `[[index, patch], ...]` for elements of this type: index, then the element patch
+            // (an object of the type, a nested sentinel patch, or raw).
             let mut v = arr.take().unwrap_or(Value::Null);
-            self.code_raw(w, &mut v);
+            let items_in: Option<Vec<(u64, Value)>> = v.as_array().and_then(|a| a.iter().map(|it| {
+                let p = it.as_array().filter(|p| p.len() == 2)?;
+                Some((crate::numeric::exact_i64(&p[0]).filter(|&i| i >= 0)? as u64, p[1].clone()))
+            }).collect());
+            if w.bit(items_in.is_some(), 4096) {
+                let mut items = items_in.unwrap_or_default();
+                let n = { let n_ = w.u64(&mut self.im, items.len() as u64, 0); self.count(n_) };
+                items.resize(n, (0, Value::Null));
+                for (i, ev) in &mut items {
+                    *i = w.u64(&mut self.im, *i, 1);
+                    if w.bit(ev.is_object(), 4096) {
+                        let mut o = match std::mem::take(ev) { Value::Object(o) => o, _ => Map::new() };
+                        if w.bit(has_patch_sentinels(&o), 32768) { self.code_patch_obj(w, &mut o, tidx)?; }
+                        else { self.patch_no_rt = true; self.code_single_obj(w, &mut o, tidx)?; }
+                        *ev = Value::Object(o);
+                    } else { self.code_raw(w, ev); }
+                }
+                v = Value::Array(items.into_iter().map(|(i, ev)| Value::Array(vec![Value::Number(i.into()), ev])).collect());
+            } else { self.code_raw(w, &mut v); }
             out.insert("$arr".into(), v);
         }
         let k = { let n_ = w.u64(&mut self.im, nested.len() as u64, 0); self.count(n_) };

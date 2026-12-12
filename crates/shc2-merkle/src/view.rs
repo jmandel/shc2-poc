@@ -1473,6 +1473,24 @@ fn full_url_mode(doc: &Value) -> u8 {
     0
 }
 
+/// Encoder: does any `reference` string in `v` name `resource:{n}` with `n >= first`?
+#[cfg(feature = "encode")]
+fn any_ref_at_or_after(v: &Value, first: usize, found: &mut bool) {
+    if *found { return; }
+    match v {
+        Value::Object(m) => for (k, x) in m {
+            if k == "reference" {
+                if let Some(n) = x.as_str().and_then(|s| s.strip_prefix("resource:")).and_then(|d| d.parse::<usize>().ok()) {
+                    if n >= first { *found = true; return; }
+                }
+            }
+            any_ref_at_or_after(x, first, found);
+        },
+        Value::Array(a) => for x in a { any_ref_at_or_after(x, first, found); },
+        _ => {}
+    }
+}
+
 fn set_full_urls(doc: &mut Value, present: bool) {
     if let Some(es) = doc.get_mut("entry").and_then(Value::as_array_mut) {
         for (i, e) in es.iter_mut().enumerate() {
@@ -1546,12 +1564,21 @@ pub fn view_strip_opts(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<
     // a mismatch (identical entries) only costs bits: reconstruction drops these fullUrls.
     if res.full_url_mode != 0 {
         let order: Vec<usize> = if res.entry_perm.is_empty() { (0..pre_entries.len()).collect() } else { res.entry_perm.clone() };
+        let mut origs: Vec<usize> = Vec::new();
+        let mut k = 0usize;
+        for (j, e) in entries_of(&w).iter().enumerate() {
+            let hit = order.iter().skip(k).position(|&o| pre_entries.get(o).is_some_and(|p| canon_eq(p, e)));
+            origs.push(match hit { Some(d) => { let o = order[k + d]; k += d + 1; o } None => j });
+        }
+        // Positions alone (`resource:{j}`, free to code) when no reference names an entry at or
+        // after the first one whose position moved; the identities cost a gap per removed entry.
+        let first_moved = origs.iter().enumerate().position(|(j, &o)| o != j).unwrap_or(usize::MAX);
+        let mut refs_after = false;
+        if first_moved != usize::MAX { any_ref_at_or_after(&w, first_moved, &mut refs_after); }
         if let Some(es) = w.get_mut("entry").and_then(Value::as_array_mut) {
-            let mut k = 0usize;
             for (j, e) in es.iter_mut().enumerate() {
-                let hit = order.iter().skip(k).position(|&o| pre_entries.get(o).is_some_and(|p| canon_eq(p, e)));
-                let orig = match hit { Some(d) => { let o = order[k + d]; k += d + 1; o } None => j };
-                if let Some(m) = e.as_object_mut() { m.insert("fullUrl".into(), Value::String(format!("resource:{orig}"))); }
+                let id = if refs_after { origs[j] } else { j };
+                if let Some(m) = e.as_object_mut() { m.insert("fullUrl".into(), Value::String(format!("resource:{id}"))); }
             }
         }
     }
