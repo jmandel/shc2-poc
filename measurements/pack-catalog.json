@@ -1,0 +1,705 @@
+{
+  "release": "c84c0b0d7bdb79a3ced686157b3bd2fb0e05e3d32368b07059314717be6b3271",
+  "decoderBytes": 899051,
+  "baseBytes": 1089991,
+  "allBytes": 8412775,
+  "allObjects": 90,
+  "rows": [
+    {
+      "use": "fhir-generic",
+      "pack": "a0-baseline",
+      "preferred": null,
+      "installedBytes": 1089991,
+      "objects": 5,
+      "cases": [
+        {
+          "name": "childhood-immunizations-2020",
+          "bytes": 918,
+          "baseBytes": 918,
+          "qrDifference": 0
+        },
+        {
+          "name": "immunization-4doses",
+          "bytes": 320,
+          "baseBytes": 320,
+          "qrDifference": 0
+        },
+        {
+          "name": "ips-with-urls",
+          "bytes": 466,
+          "baseBytes": 466,
+          "qrDifference": 0
+        },
+        {
+          "name": "lab-bmp-cbc",
+          "bytes": 457,
+          "baseBytes": 457,
+          "qrDifference": 0
+        },
+        {
+          "name": "r5-medication-summary",
+          "bytes": 331,
+          "baseBytes": 331,
+          "qrDifference": 0
+        }
+      ]
+    },
+    {
+      "use": "ips-full",
+      "pack": "ips-full",
+      "preferred": "ips-full",
+      "installedBytes": 8306967,
+      "objects": 24,
+      "cases": [
+        {
+          "name": "ed-trauma-transfer",
+          "bytes": 570,
+          "baseBytes": 1549,
+          "qrDifference": -12
+        },
+        {
+          "name": "epatient-dave",
+          "bytes": 719,
+          "baseBytes": 1610,
+          "qrDifference": -10
+        },
+        {
+          "name": "hybrid-ips-with-shlink",
+          "bytes": 819,
+          "baseBytes": 2028,
+          "qrDifference": -13
+        },
+        {
+          "name": "mikko-virtanen-eu-ips",
+          "bytes": 1447,
+          "baseBytes": 3557,
+          "qrDifference": -12
+        },
+        {
+          "name": "oncology-traveler",
+          "bytes": 466,
+          "baseBytes": 1166,
+          "qrDifference": -9
+        },
+        {
+          "name": "us-polypharmacy-ips",
+          "bytes": 700,
+          "baseBytes": 1909,
+          "qrDifference": -14
+        }
+      ]
+    },
+    {
+      "use": "ips-full",
+      "pack": "ips-eu",
+      "preferred": "ips-full",
+      "installedBytes": 8306967,
+      "objects": 24,
+      "cases": [
+        {
+          "name": "mikko-virtanen-eu-ips",
+          "bytes": 1443,
+          "baseBytes": 3557,
+          "qrDifference": -12
+        }
+      ]
+    },
+    {
+      "use": "adi-polst",
+      "pack": "adi-polst",
+      "preferred": "adi-polst",
+      "installedBytes": 6484390,
+      "objects": 12,
+      "cases": [
+        {
+          "name": "dnr-comfort-polst",
+          "bytes": 1042,
+          "baseBytes": 1694,
+          "qrDifference": -7
+        },
+        {
+          "name": "full-code-advance-directive",
+          "bytes": 851,
+          "baseBytes": 1424,
+          "qrDifference": -6
+        },
+        {
+          "name": "minimal-proxy-only",
+          "bytes": 236,
+          "baseBytes": 377,
+          "qrDifference": -4
+        },
+        {
+          "name": "pacio-adi-pmo-hybrid-shl",
+          "bytes": 537,
+          "baseBytes": 783,
+          "qrDifference": -4
+        },
+        {
+          "name": "selective-treatment-polst",
+          "bytes": 656,
+          "baseBytes": 1046,
+          "qrDifference": -5
+        }
+      ]
+    },
+    {
+      "use": "bp-smbp",
+      "pack": "bp-smbp",
+      "preferred": "bp-smbp",
+      "installedBytes": 7566763,
+      "objects": 15,
+      "cases": [
+        {
+          "name": "controlled-30d",
+          "bytes": 669,
+          "baseBytes": 1208,
+          "qrDifference": -7
+        },
+        {
+          "name": "minimal-7d",
+          "bytes": 434,
+          "baseBytes": 869,
+          "qrDifference": -7
+        },
+        {
+          "name": "pregnancy-preeclampsia-watch",
+          "bytes": 657,
+          "baseBytes": 1161,
+          "qrDifference": -6
+        },
+        {
+          "name": "stage2-90d",
+          "bytes": 1010,
+          "baseBytes": 1697,
+          "qrDifference": -7
+        }
+      ]
+    },
+    {
+      "use": "cgm-agp",
+      "pack": "cgm-agp",
+      "preferred": "cgm-agp",
+      "installedBytes": 6494557,
+      "objects": 13,
+      "cases": [
+        {
+          "name": "clinic-3d-compact",
+          "bytes": 567,
+          "baseBytes": 635,
+          "qrDifference": -1
+        },
+        {
+          "name": "clinic-3d-hybrid-shl",
+          "bytes": 654,
+          "baseBytes": 725,
+          "qrDifference": -1
+        },
+        {
+          "name": "libre-14d",
+          "bytes": 1965,
+          "baseBytes": 2032,
+          "qrDifference": -1
+        },
+        {
+          "name": "libre-7d-exact",
+          "bytes": 1658,
+          "baseBytes": 1725,
+          "qrDifference": 0
+        },
+        {
+          "name": "t1d-variable-14d",
+          "bytes": 1516,
+          "baseBytes": 1583,
+          "qrDifference": -1
+        }
+      ]
+    },
+    {
+      "use": "cied-implant",
+      "pack": "cied-implant",
+      "preferred": "cied-implant",
+      "installedBytes": 6498142,
+      "objects": 14,
+      "cases": [
+        {
+          "name": "crt-d-heart-failure",
+          "bytes": 818,
+          "baseBytes": 1904,
+          "qrDifference": -12
+        },
+        {
+          "name": "dual-chamber-pacemaker",
+          "bytes": 640,
+          "baseBytes": 1506,
+          "qrDifference": -10
+        },
+        {
+          "name": "icd-abandoned-lead-mri-unsafe",
+          "bytes": 634,
+          "baseBytes": 1467,
+          "qrDifference": -10
+        },
+        {
+          "name": "leadless-micra",
+          "bytes": 278,
+          "baseBytes": 683,
+          "qrDifference": -7
+        }
+      ]
+    },
+    {
+      "use": "dental-chart",
+      "pack": "dental-chart",
+      "preferred": "dental-chart",
+      "installedBytes": 1098612,
+      "objects": 10,
+      "cases": [
+        {
+          "name": "caries-recall",
+          "bytes": 370,
+          "baseBytes": 1744,
+          "qrDifference": -18
+        },
+        {
+          "name": "healthy-adult",
+          "bytes": 309,
+          "baseBytes": 1549,
+          "qrDifference": -17
+        },
+        {
+          "name": "restorative-implants",
+          "bytes": 421,
+          "baseBytes": 2212,
+          "qrDifference": -21
+        },
+        {
+          "name": "stage3-periodontitis",
+          "bytes": 461,
+          "baseBytes": 2311,
+          "qrDifference": -20
+        }
+      ]
+    },
+    {
+      "use": "ecg-strip",
+      "pack": "ecg-strip",
+      "preferred": "ecg-strip",
+      "installedBytes": 6495153,
+      "objects": 14,
+      "cases": [
+        {
+          "name": "afib",
+          "bytes": 1785,
+          "baseBytes": 1869,
+          "qrDifference": -1
+        },
+        {
+          "name": "av-block",
+          "bytes": 1785,
+          "baseBytes": 1877,
+          "qrDifference": -1
+        },
+        {
+          "name": "bigeminy",
+          "bytes": 1984,
+          "baseBytes": 2072,
+          "qrDifference": 0
+        },
+        {
+          "name": "lbbb",
+          "bytes": 2027,
+          "baseBytes": 2104,
+          "qrDifference": -1
+        },
+        {
+          "name": "nsr",
+          "bytes": 1846,
+          "baseBytes": 1934,
+          "qrDifference": -1
+        },
+        {
+          "name": "paced",
+          "bytes": 2116,
+          "baseBytes": 2207,
+          "qrDifference": -1
+        },
+        {
+          "name": "stemi",
+          "bytes": 1351,
+          "baseBytes": 1435,
+          "qrDifference": -2
+        },
+        {
+          "name": "vtach",
+          "bytes": 1934,
+          "baseBytes": 2022,
+          "qrDifference": -1
+        },
+        {
+          "name": "wearable-6lead-limb",
+          "bytes": 1313,
+          "baseBytes": 3487,
+          "qrDifference": -14
+        }
+      ]
+    },
+    {
+      "use": "eye-exam",
+      "pack": "eye-exam",
+      "preferred": "eye-exam",
+      "installedBytes": 6498854,
+      "objects": 13,
+      "cases": [
+        {
+          "name": "eyecare-glaucoma-hybrid-shl",
+          "bytes": 334,
+          "baseBytes": 762,
+          "qrDifference": -7
+        },
+        {
+          "name": "glasses-and-contacts-rx",
+          "bytes": 311,
+          "baseBytes": 399,
+          "qrDifference": -2
+        },
+        {
+          "name": "minimal-screening",
+          "bytes": 128,
+          "baseBytes": 374,
+          "qrDifference": -5
+        },
+        {
+          "name": "normal-tension-glaucoma",
+          "bytes": 832,
+          "baseBytes": 1534,
+          "qrDifference": -9
+        },
+        {
+          "name": "poag-glaucoma-3yr",
+          "bytes": 1094,
+          "baseBytes": 1861,
+          "qrDifference": -8
+        },
+        {
+          "name": "post-cataract-va-recovery",
+          "bytes": 524,
+          "baseBytes": 1061,
+          "qrDifference": -7
+        }
+      ]
+    },
+    {
+      "use": "genetic-pedigree",
+      "pack": "genetic-pedigree",
+      "preferred": "genetic-pedigree",
+      "installedBytes": 6498670,
+      "objects": 13,
+      "cases": [
+        {
+          "name": "brca1-hboc-3gen",
+          "bytes": 788,
+          "baseBytes": 1214,
+          "qrDifference": -5
+        },
+        {
+          "name": "hcm-cardiomyopathy-family",
+          "bytes": 744,
+          "baseBytes": 1089,
+          "qrDifference": -5
+        },
+        {
+          "name": "lynch-syndrome-4gen",
+          "bytes": 861,
+          "baseBytes": 1232,
+          "qrDifference": -4
+        },
+        {
+          "name": "minimal-nuclear-trio",
+          "bytes": 217,
+          "baseBytes": 325,
+          "qrDifference": -2
+        }
+      ]
+    },
+    {
+      "use": "growth-chart",
+      "pack": "growth-chart",
+      "preferred": "growth-chart",
+      "installedBytes": 6495120,
+      "objects": 13,
+      "cases": [
+        {
+          "name": "full-childhood-0-to-18y",
+          "bytes": 427,
+          "baseBytes": 709,
+          "qrDifference": -5
+        },
+        {
+          "name": "minimal-newborn-6m",
+          "bytes": 140,
+          "baseBytes": 251,
+          "qrDifference": -3
+        },
+        {
+          "name": "preterm-catchup-0-to-3y",
+          "bytes": 417,
+          "baseBytes": 668,
+          "qrDifference": -4
+        },
+        {
+          "name": "short-stature-endocrine-workup",
+          "bytes": 422,
+          "baseBytes": 724,
+          "qrDifference": -5
+        }
+      ]
+    },
+    {
+      "use": "insurance-card",
+      "pack": "insurance-card",
+      "preferred": "insurance-card",
+      "installedBytes": 1110819,
+      "objects": 11,
+      "cases": [
+        {
+          "name": "c4dic-hybrid-shl",
+          "bytes": 903,
+          "baseBytes": 1514,
+          "qrDifference": -7
+        },
+        {
+          "name": "family-ppo-full",
+          "bytes": 757,
+          "baseBytes": 1359,
+          "qrDifference": -7
+        },
+        {
+          "name": "hdhp-hsa-individual",
+          "bytes": 469,
+          "baseBytes": 928,
+          "qrDifference": -7
+        },
+        {
+          "name": "medicare-advantage-hmo",
+          "bytes": 450,
+          "baseBytes": 901,
+          "qrDifference": -6
+        },
+        {
+          "name": "minimal-pharmacy-card",
+          "bytes": 150,
+          "baseBytes": 257,
+          "qrDifference": -2
+        }
+      ]
+    },
+    {
+      "use": "oncology-mcode",
+      "pack": "oncology-mcode",
+      "preferred": "oncology-mcode",
+      "installedBytes": 8126811,
+      "objects": 15,
+      "cases": [
+        {
+          "name": "breast-cancer-survivorship",
+          "bytes": 660,
+          "baseBytes": 1390,
+          "qrDifference": -9
+        },
+        {
+          "name": "colorectal-msi-h-immunotherapy",
+          "bytes": 584,
+          "baseBytes": 1307,
+          "qrDifference": -9
+        },
+        {
+          "name": "mcode-jenny-m-hybrid-shl",
+          "bytes": 866,
+          "baseBytes": 1609,
+          "qrDifference": -8
+        },
+        {
+          "name": "minimal-early-prostate",
+          "bytes": 202,
+          "baseBytes": 493,
+          "qrDifference": -5
+        },
+        {
+          "name": "nsclc-egfr-targeted",
+          "bytes": 757,
+          "baseBytes": 1631,
+          "qrDifference": -10
+        }
+      ]
+    },
+    {
+      "use": "pgx-cpic",
+      "pack": "pgx-cpic",
+      "preferred": "pgx-cpic",
+      "installedBytes": 7568581,
+      "objects": 13,
+      "cases": [
+        {
+          "name": "all-normal-14",
+          "bytes": 208,
+          "baseBytes": 894,
+          "qrDifference": -11
+        },
+        {
+          "name": "cardio-warfarin",
+          "bytes": 252,
+          "baseBytes": 2091,
+          "qrDifference": -23
+        },
+        {
+          "name": "high-risk-hybrid-shl",
+          "bytes": 520,
+          "baseBytes": 4515,
+          "qrDifference": -24
+        },
+        {
+          "name": "high-risk-multi",
+          "bytes": 290,
+          "baseBytes": 2710,
+          "qrDifference": -27
+        },
+        {
+          "name": "oncology-immuno",
+          "bytes": 254,
+          "baseBytes": 1865,
+          "qrDifference": -21
+        }
+      ]
+    },
+    {
+      "use": "cycle-log",
+      "pack": "cycle-log",
+      "preferred": "cycle-log",
+      "installedBytes": 8180981,
+      "objects": 16,
+      "cases": [
+        {
+          "name": "power-tracker",
+          "bytes": 1733,
+          "baseBytes": 3047,
+          "qrDifference": -10
+        },
+        {
+          "name": "copper-iud",
+          "bytes": 501,
+          "baseBytes": 1107,
+          "qrDifference": -9
+        },
+        {
+          "name": "pcos",
+          "bytes": 490,
+          "baseBytes": 962,
+          "qrDifference": -7
+        },
+        {
+          "name": "minimal",
+          "bytes": 90,
+          "baseBytes": 111,
+          "qrDifference": 0
+        },
+        {
+          "name": "perimenopause",
+          "bytes": 1037,
+          "baseBytes": 1722,
+          "qrDifference": -7
+        },
+        {
+          "name": "combined-pill",
+          "bytes": 402,
+          "baseBytes": 875,
+          "qrDifference": -7
+        },
+        {
+          "name": "near-empty",
+          "bytes": 96,
+          "baseBytes": 223,
+          "qrDifference": -3
+        },
+        {
+          "name": "own-vocabulary",
+          "bytes": 1840,
+          "baseBytes": 2694,
+          "qrDifference": -7
+        },
+        {
+          "name": "wellness-diary",
+          "bytes": 2082,
+          "baseBytes": 3496,
+          "qrDifference": -7
+        },
+        {
+          "name": "calendar-only",
+          "bytes": 144,
+          "baseBytes": 262,
+          "qrDifference": -3
+        },
+        {
+          "name": "smart-cup-hmb",
+          "bytes": 548,
+          "baseBytes": 996,
+          "qrDifference": -6
+        },
+        {
+          "name": "wearable",
+          "bytes": 812,
+          "baseBytes": 1027,
+          "qrDifference": -3
+        },
+        {
+          "name": "post-ablation",
+          "bytes": 614,
+          "baseBytes": 1042,
+          "qrDifference": -6
+        },
+        {
+          "name": "vitals-follow-up",
+          "bytes": 890,
+          "baseBytes": 1372,
+          "qrDifference": -6
+        },
+        {
+          "name": "timestamped",
+          "bytes": 2216,
+          "baseBytes": 3440,
+          "qrDifference": -5
+        },
+        {
+          "name": "bp-twice-daily",
+          "bytes": 2017,
+          "baseBytes": 2757,
+          "qrDifference": -6
+        },
+        {
+          "name": "med-doses",
+          "bytes": 1339,
+          "baseBytes": 1810,
+          "qrDifference": -5
+        },
+        {
+          "name": "bbt-exclusions-and-fever",
+          "bytes": 799,
+          "baseBytes": 1324,
+          "qrDifference": -6
+        },
+        {
+          "name": "text-tags",
+          "bytes": 1781,
+          "baseBytes": 2610,
+          "qrDifference": -7
+        },
+        {
+          "name": "offline-displays",
+          "bytes": 802,
+          "baseBytes": 1420,
+          "qrDifference": -7
+        }
+      ]
+    }
+  ]
+}

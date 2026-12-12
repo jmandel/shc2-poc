@@ -28,7 +28,24 @@ Authors can generate the same JSON from other modeling tools. This prototype inc
 
 ## Issuer control
 
-`strict` requires all checks. `open` accepts additional information while requiring the same core. Failure stops issuance. To send unrelated data, use the existing generic FHIR encoder separately. A Pack affects the size of a record independently of either mode. Supply the Pack name as the last argument to `encode` to try one of the locally installed Packs.
+`strict` requires all checks. `open` accepts additional information while requiring the same core. Failure stops issuance. To send unrelated data, use the existing generic FHIR encoder separately. A Pack affects the size of a record independently of either mode. For a cataloged use, `encode` looks up one recommended Pack from the [shared catalog](../src/pack-catalog.ts). Other uses default to Base. Supply `base` or a local Pack name as the last argument for an explicit override. A null `offlineRelease` means the override falls outside the shared support promise for this use.
+
+## Prepare offline support
+
+A catalog release pins the decoder and Base manifest, assigns Pack hashes and aliases, and lists the supported Packs for each use. A use has one preferred Pack and can have additional Packs such as a regional variant. A reader selects the uses it supports in advance and installs the union of the dependencies, once per hash. A reader and issuer targeting the same release can rely on that set. Private or experimental Packs remain possible outside this promise. Avoid requiring issuers to run trial encodes against several Packs.
+
+The site build emits the release document at `packs/releases/<sha256>.json`. The CLI pins one release through its software distribution. Install into a new directory, keep that directory with the matching reader version, and use a separate directory when changing releases. This prototype has no automatic release migration. The browser viewer still supports its existing on-demand behavior.
+
+```sh
+work=$(mktemp -d)
+bun run card:offline install "$work/reader" bp-smbp
+bun run card encode cards/bp-smbp.json strict codecs/bp-smbp/examples/minimal-7d.json "$work/bp.bin"
+bun run card:offline decode "$work/reader" "$work/bp.bin" > "$work/decoded.json"
+```
+
+Use no use names to install just Base or use `all` to include every shared Pack. The installer takes the generated local assets as its source. The reader verifies them and disconnects before reading a card. The offline CLI accepts unsigned cards only. Offline payload decoding makes no promise about authentication or resolving linked records.
+
+Run `bun run cards:audit-catalog` to measure the preloaded object sets and check offline decoding against the original samples. The [catalog measurements](../measurements/pack-catalog.json) compare each Pack to Base. With the current assets, Base takes 1.09 MB, BP including Base takes 7.57 MB, and the full catalog takes 8.41 MB. Add 899,051 bytes for the raw decoder. These are stored file sizes, excluding filesystem overhead and runtime memory.
 
 Thinning is a separate, explicit step. For example, this synthetic CGM experiment changes the sampling cadence. Inspect the receipt and the resulting FHIR before choosing whether to encode it.
 

@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "card": "bun tools/cards/cli.ts",
+    "card:offline": "bun tools/cards/offline.ts",
+    "cards:audit-catalog": "bun tools/cards/audit-catalog.ts",
     "cards:bench": "bun tools/cards/bench.ts && bun tools/cards/report.ts",
     "cards:profiles": "bun tools/cards/cli.ts publish-all web/generated/card-profiles",
     "dev": "bun web/dev.ts",

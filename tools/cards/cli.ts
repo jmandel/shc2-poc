@@ -2,7 +2,8 @@ import { readFileSync, mkdirSync, writeFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { compileShape, profiles, proposeClosure, type Shape } from "../../src/card-shape.ts";
 import { issue, preview } from "../../src/card-issuer.ts";
-import { REPO_ROOT, encodeLocalMerkle, decodeLocalMerkle } from "../../src/merkle-local.ts";
+import { REPO_ROOT, getLocalMerkleRuntime, encodeLocalMerkle, decodeLocalMerkle } from "../../src/merkle-local.ts";
+import { catalog, recommendedPack, release, selectPacks } from "../../src/pack-catalog.ts";
 import { qrVersionForBytes } from "../../src/transport.ts";
 import { diffLex, parseLex } from "../rigidity/json-lex.ts";
 
@@ -68,15 +69,25 @@ async function main() {
     return;
   }
   if ((cmd === "check" || cmd === "encode") && file && args.length >= 2) {
-    const [mode, input, output, pack] = args;
+    const [mode, input, output, override] = args;
     if (mode !== "strict" && mode !== "open") throw Error("Expected strict or open");
     if (cmd === "encode" && !output) throw Error("Missing output path");
     const { text, bundle } = load(input!);
-    const assess = compileShape(json(file));
+    const shape: Shape = json(file);
+    const assess = compileShape(shape);
+    const pack = override === "base" ? null : (override ?? recommendedPack(shape.id));
     // No transforms here. Use the original JSON for the encoder to preserve decimals.
     const { candidate, result } = await issue(bundle, assess, mode, [], async () => {
       if (cmd === "check") return;
-      const { cardRaw } = await encodeLocalMerkle(text, pack);
+      const runtime = await getLocalMerkleRuntime();
+      if (runtime.a0BaselineHash !== catalog.base) throw Error("Installed Base Pack differs from catalog");
+      const { cardRaw, manifestHash } = await encodeLocalMerkle(text, pack);
+      const expected = pack ? catalog.packs.find((p) => p.name === pack)?.hash : null;
+      if (expected !== undefined && manifestHash !== expected) throw Error("Installed Pack differs from catalog");
+      const offline =
+        !pack ||
+        (Object.hasOwn(catalog.uses, shape.id) &&
+          selectPacks([shape.id]).packs.some((p) => p.hash === manifestHash));
       const decoded = await decodeLocalMerkle(cardRaw);
       if (diffLex(parseLex(text), parseLex(decoded.text)).length) throw Error("Lossless check failed");
       writeFileSync(output!, cardRaw, { flag: "wx", mode: 0o600 });
@@ -85,6 +96,7 @@ async function main() {
         viewerL: qrVersionForBytes(cardRaw.length),
         pack: pack ?? "base",
         auth: "unsigned",
+        offlineRelease: offline ? release : null,
       };
     });
     console.log(JSON.stringify({ ...candidate.assessment, ...result }, null, 2));

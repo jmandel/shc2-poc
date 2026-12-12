@@ -10,6 +10,7 @@
  *  3. React 19 `renderToStaticMarkup` SSR for static documentation & directory pages.
  *  4. Static asset, WASM, FSH profile, demo-shl, and `llms.txt` publication into `web/dist/`.
  */
+import { catalogText, release } from "../src/pack-catalog.ts";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { stringifyCardContents } from "../codecs/cycle-log/to-bundle.ts";
@@ -115,6 +116,7 @@ for (const file of packObjectFiles) {
 }
 const catalogJsonText = readFileSync(join(packsDir, "catalog.json"), "utf8");
 write("packs/catalog.json", catalogJsonText);
+write("packs/releases/" + release + ".json", catalogText);
 write(".well-known/shc2-packs/catalog.json", catalogJsonText);
 
 const merkleWasms = locateMerkleWasms();
