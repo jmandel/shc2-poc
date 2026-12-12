@@ -2311,65 +2311,86 @@ impl Avail {
 }
 
 /// A permutation of `0..n` (SPEC §4.5): position `i` takes item `perm[i]` of the predicted order.
-/// First one bit: the predicted order is read backwards (item `j` is item `n − 1 − j`). Then each
+/// An unstructured permutation uses uniform remaining ranks. Otherwise
+/// one reverse bit maps item j to n − 1 − j when set. Each
 /// position codes the rank `r` of its item among the items not yet taken, as a class (`0`, `1`,
-/// `2`, `3`, or "≥ 4" then `r − 4` uniformly) with the previous class as context: an order close to
+/// `2`, `3`, or a distant run) with the previous class as context: an order close to
 /// the predicted one (or to its reverse) costs a fraction of a bit per position, a random one about
 /// `log2(n!)`.
 pub(crate) fn code_permutation(w: &mut Wire<'_, '_>, perm: &mut Vec<usize>, n: usize) {
     perm.resize(n, 0);
     #[cfg(feature = "encode")]
-    let rev_in = w.is_enc() && n > 1 && {
-        let back: Vec<usize> = perm.iter().map(|&p| n - 1 - p.min(n - 1)).collect();
-        permutation_cost(&back, false) < permutation_cost(perm, false)
-    };
+    let (rev_in, random_in) = if w.is_enc() {
+        let (cost, reversed) = permutation_plan(perm);
+        (reversed, cost >= 0.0)
+    } else { (false, false) };
     #[cfg(not(feature = "encode"))]
-    let rev_in = false;
-    let rev = w.bit(rev_in, 56000);
+    let (rev_in, random_in) = (false, false);
+    let random = n >= 16 && w.bit(random_in, 56000);
+    let rev = !random && w.bit(rev_in, 56000);
     let mut av = Avail::new(n);
     let mut cls_m = [AdaptiveModel::from_weights(&[16, 4, 2, 1, 4], 24), AdaptiveModel::from_weights(&[4, 16, 2, 1, 4], 24), AdaptiveModel::from_weights(&[4, 4, 4, 2, 8], 24)];
     let mut prev = 0usize;
+    let mut cursor = 0;
+    let mut continuation = AdaptiveModel::from_weights(&[2, 1, 8], 8);
     for i in 0..n {
         let left = n - i;
         let it_in = if rev { n - 1 - perm[i].min(n - 1) } else { perm[i] };
         let r_in = if w.is_enc() { av.rank(it_in) } else { 0 };
-        let r = if left == 1 { 0 } else {
+        let r = if random {
+            w.uniform(r_in as u32, left as u32) as usize
+        } else if left == 1 { 0 } else {
             let c = w.sym(&mut cls_m[prev], r_in.min(4));
             prev = c.min(2);
-            if c < 4 { c } else { 4 + w.uniform(r_in.saturating_sub(4) as u32, left.saturating_sub(4).max(1) as u32) as usize }
+            if c < 4 { c } else {
+                // Last distant run resumes at its unconsumed head, or one
+                // step later for alternating interleaves. Arbitrary falls
+                // back to the full tail rank.
+                let jump = if cursor >= 4 && cursor < left {
+                    w.sym(&mut continuation, r_in.checked_sub(cursor).unwrap_or(2).min(2))
+                } else { 2 };
+                if jump < 2 { cursor + jump }
+                else { 4 + w.uniform(r_in.saturating_sub(4) as u32, left.saturating_sub(4).max(1) as u32) as usize }
+            }
         };
+        cursor = next_cursor(cursor, r);
         let item = av.select(r.min(left - 1));
         av.take(item);
         perm[i] = if rev { n - 1 - item } else { item };
     }
 }
 
-/// Encoder: approximate bits `code_permutation` spends on `perm` (0 for the identity when
-/// `id_free`, which a separate flag codes).
-#[cfg(feature = "encode")]
-fn permutation_cost(perm: &[usize], id_free: bool) -> f64 {
-    let n = perm.len();
-    if id_free && perm.iter().enumerate().all(|(i, &p)| i == p) { return 0.0; }
-    let mut av = Avail::new(n);
-    let mut bits = 1.0;
-    for (i, &p) in perm.iter().enumerate() {
-        let left = n - i;
-        let r = av.rank(p.min(n - 1));
-        av.take(p.min(n - 1));
-        if left > 1 {
-            bits += match r { 0 => 0.2, 1..=3 => 3.0, _ => 2.0 + ((left - 4).max(1) as f64).log2() };
-        }
-    }
-    bits
+/// Position among the remaining items at which the last distant run
+/// can continue. Taking a lower item moves that position down by one.
+fn next_cursor(cursor: usize, rank: usize) -> usize {
+    if rank >= 4 { rank } else { cursor.saturating_sub(1) }
 }
 
-/// Encoder: `permutation_cost` of the cheaper direction.
+/// Encoder estimate relative to uniform ranks. Compare both directions
+/// using one rank pass. Reverse rank is left - 1 - forward rank.
 #[cfg(feature = "encode")]
-fn perm_cost_either(perm: &[usize]) -> f64 {
-    let n = perm.len();
-    if perm.iter().enumerate().all(|(i, &p)| i == p) { return 0.0; }
-    let back: Vec<usize> = perm.iter().map(|&p| n - 1 - p.min(n - 1)).collect();
-    permutation_cost(perm, false).min(permutation_cost(&back, false))
+fn permutation_plan(perm: &[usize]) -> (f64, bool) {
+    let mut av = Avail::new(perm.len());
+    let mut bits = [1.0; 2];
+    let mut cursor = [0usize; 2];
+    for (i, &item) in perm.iter().enumerate() {
+        let left = perm.len() - i;
+        if left == 1 { break; }
+        let rank = av.rank(item);
+        av.take(item);
+        let random_cost = (left as f64).log2();
+        for (d, r) in [rank, left - 1 - rank].into_iter().enumerate() {
+            bits[d] += match r {
+                0 => 0.2,
+                1..=3 => 3.0,
+                _ if cursor[d] >= 4 && (cursor[d]..=cursor[d] + 1).contains(&r) => 0.5,
+                _ => 2.0 + random_cost,
+            } - random_cost;
+            cursor[d] = next_cursor(cursor[d], r);
+        }
+    }
+    let reversed = bits[1] < bits[0];
+    (bits[usize::from(reversed)], reversed)
 }
 
 /// Encoder: seconds since the epoch day 0 in UTC for a full date/time (offsets subtracted).
@@ -2395,9 +2416,9 @@ fn best_order_mode(resolved: &ResolvedManifest, coded: &[(usize, usize, Value)],
         for (p, &j) in pred.iter().enumerate() {
             if let Some(&e) = coded_from.get(j) { if e < perm.len() { perm[e] = p; } }
         }
-        let cost = perm_cost_either(&perm);
+        if perm.iter().enumerate().all(|(i, &p)| i == p) { return (mode, perm); }
+        let cost = permutation_plan(&perm).0;
         if best.as_ref().map_or(true, |b| cost < b.0) { best = Some((cost, mode, perm)); }
-        if cost == 0.0 { break; }
     }
     best.map(|(_, m, p)| (m, p)).unwrap_or((1, Vec::new()))
 }
@@ -3116,6 +3137,31 @@ mod tests {
             card[3] = mode;
             assert!(inspect_card_header(&card).is_err());
             assert!(eng.decode_card(&card).is_err());
+        }
+    }
+
+    #[test]
+    fn order_continuations_and_uniform_rank_escape() {
+        let n = 1024;
+        for source in [
+            (0..n).rev().collect::<Vec<_>>(),
+            (0..n).step_by(2).chain((1..n).step_by(2)).collect(),
+            (n / 2..n).chain(0..n / 2).collect(),
+            (0..n).map(|i| (i * 677) % n).collect(),
+        ] {
+            let mut enc = RangeEncoder::new();
+            code_permutation(&mut Wire::Enc(&mut enc), &mut source.clone(), n);
+            let data = enc.finish();
+            if permutation_plan(&source).0 >= 0.0 {
+                assert!(data.len() <= 1102); // log2(1024!) ≈ 8769 bits + header and flush
+            } else {
+                assert!(data.len() < 32);
+            }
+            let mut dec = RangeDecoder::new(&data).unwrap();
+            let mut decoded = Vec::new();
+            code_permutation(&mut Wire::Dec(&mut dec), &mut decoded, n);
+            assert_eq!(source, decoded);
+            assert!(!dec.overran());
         }
     }
 
