@@ -88,6 +88,86 @@ export async function* orderProbes() {
   }
 }
 
-if (import.meta.main)
-  for await (const v of orderProbes())
+// Explicitly constructed size probes. Preserve all support entries, annotations
+// and the original sampling cadence. Never use these prefixes for issuance.
+export async function* loadProbes() {
+  for (const { family, name, text } of await corpus("samples")) {
+    if (family !== "ecg-strip" && family !== "cgm-agp") continue;
+    const { bundle, shlink } = JSON.parse(text);
+    const es: Json[] = bundle.entry;
+    if (family === "ecg-strip") {
+      for (let seconds = 1; seconds <= 10; ++seconds) {
+        const entry = es.map((e) => {
+          const s = e.resource.valueSampledData;
+          if (!s) return e;
+          const count = Math.round(1000 / s.period) * seconds;
+          const data = s.data.split(" ").slice(0, count).join(" ");
+          return {
+            ...e,
+            resource: { ...e.resource, valueSampledData: { ...s, data } },
+          };
+        });
+        yield {
+          family,
+          name: name + "~" + seconds + "s",
+          text: JSON.stringify({ bundle: { ...bundle, entry }, shlink }),
+        };
+      }
+    } else {
+      const start = Date.parse(es[2]!.resource.effectiveDateTime);
+      if (!Number.isFinite(start)) throw Error("missing clock");
+      for (let days = 1; ; ++days) {
+        const entry = es.filter(
+          (e, i) =>
+            i < 2 ||
+            Date.parse(e.resource.effectiveDateTime) < start + days * 86400000,
+        );
+        yield {
+          family,
+          name: name + "~" + days + "d~" + (entry.length - 2),
+          text: JSON.stringify({ bundle: { ...bundle, entry }, shlink }),
+        };
+        if (entry.length === es.length) break;
+        if (days >= 30) throw Error("unexpected reading range");
+      }
+    }
+  }
+}
+
+export async function* mutations() {
+  const names = [
+    "fraction-ms",
+    "tz-mixed",
+    "entries-shuffled",
+    "refs-urn-uuid",
+    "fraction-zero",
+    "ids-uuid",
+    "entries-reversed",
+  ];
+  for (const { family, name, text } of await corpus("samples")) {
+    const source = JSON.parse(text);
+    for (const p of PERTURBATIONS.filter((p) => names.includes(p.name))) {
+      const bundle = p.apply(
+        source.bundle,
+        ctxFor(name, p.name, "test", 20261211),
+      );
+      if (bundle)
+        yield {
+          family,
+          name: name + "~" + p.name,
+          text: JSON.stringify({ bundle, shlink: source.shlink }),
+        };
+    }
+  }
+}
+
+if (import.meta.main) {
+  const probes =
+    process.argv[2] === "loads"
+      ? loadProbes()
+      : process.argv[2] === "mutations"
+        ? mutations()
+        : orderProbes();
+  for await (const v of probes)
     console.log([v.family, v.name, v.text].join("\t"));
+}

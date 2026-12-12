@@ -1,0 +1,820 @@
+set	family	name	baseline	ordering	cursor	clock	sequence	delta
+samples	a0-baseline	childhood-immunizations-2020	918	918	918	918	916	-2
+samples	a0-baseline	immunization-4doses	320	320	320	320	320	0
+samples	a0-baseline	ips-with-urls	466	466	466	466	466	0
+samples	a0-baseline	lab-bmp-cbc	458	458	458	458	458	0
+samples	a0-baseline	r5-medication-summary	331	331	331	331	331	0
+samples	ips-full	ed-trauma-transfer	529	529	529	529	527	-2
+samples	ips-full	epatient-dave	710	710	712	712	713	3
+samples	ips-full	hybrid-ips-with-shlink	773	773	773	773	773	0
+samples	ips-full	mikko-virtanen-eu-ips	1383	1383	1368	1368	1367	-16
+samples	ips-full	oncology-traveler	442	442	442	442	442	0
+samples	ips-full	us-polypharmacy-ips	655	655	655	655	654	-1
+samples	ips-eu	mikko-virtanen-eu-ips	1381	1381	1366	1366	1366	-15
+samples	bp-smbp	controlled-30d	678	678	678	678	673	-5
+samples	bp-smbp	minimal-7d	439	439	439	439	434	-5
+samples	bp-smbp	pregnancy-preeclampsia-watch	664	664	664	664	656	-8
+samples	bp-smbp	stage2-90d	1020	1020	1021	1020	999	-21
+samples	cgm-agp	clinic-3d-compact	567	567	567	567	558	-9
+samples	cgm-agp	clinic-3d-hybrid-shl	654	653	653	654	644	-10
+samples	cgm-agp	libre-14d	1965	1966	1966	1966	1896	-69
+samples	cgm-agp	libre-7d-exact	1659	1659	1659	1659	1615	-44
+samples	cgm-agp	t1d-variable-14d	1516	1516	1516	1516	1400	-116
+samples	dental-chart	caries-recall	368	369	369	369	369	1
+samples	dental-chart	healthy-adult	307	307	307	307	307	0
+samples	dental-chart	restorative-implants	420	419	419	419	419	-1
+samples	dental-chart	stage3-periodontitis	458	458	458	458	458	0
+samples	ecg-strip	afib	1788	1788	1788	1788	1654	-134
+samples	ecg-strip	av-block	1787	1786	1786	1786	1693	-94
+samples	ecg-strip	bigeminy	1985	1986	1986	1986	1856	-129
+samples	ecg-strip	lbbb	2030	2031	2031	2031	1958	-72
+samples	ecg-strip	nsr	1849	1849	1849	1849	1722	-127
+samples	ecg-strip	paced	2117	2116	2116	2116	1979	-138
+samples	ecg-strip	stemi	1353	1353	1353	1353	1330	-23
+samples	ecg-strip	vtach	1938	1937	1937	1937	1880	-58
+samples	ecg-strip	wearable-6lead-limb	1318	1318	1318	1318	1052	-266
+samples	eye-exam	eyecare-glaucoma-hybrid-shl	340	340	340	340	340	0
+samples	eye-exam	glasses-and-contacts-rx	323	323	323	323	323	0
+samples	eye-exam	minimal-screening	130	130	130	130	130	0
+samples	eye-exam	normal-tension-glaucoma	862	861	861	743	746	-116
+samples	eye-exam	poag-glaucoma-3yr	1122	1121	1116	941	932	-190
+samples	eye-exam	post-cataract-va-recovery	546	546	547	547	546	0
+samples	growth-chart	full-childhood-0-to-18y	433	434	434	434	425	-8
+samples	growth-chart	minimal-newborn-6m	147	147	147	147	147	0
+samples	growth-chart	preterm-catchup-0-to-3y	425	424	424	424	420	-5
+samples	growth-chart	short-stature-endocrine-workup	435	435	435	435	436	1
+samples	insurance-card	c4dic-hybrid-shl	911	911	911	911	911	0
+samples	insurance-card	family-ppo-full	766	766	766	766	766	0
+samples	insurance-card	hdhp-hsa-individual	479	479	479	479	479	0
+samples	insurance-card	medicare-advantage-hmo	461	461	461	461	461	0
+samples	insurance-card	minimal-pharmacy-card	157	157	157	157	157	0
+samples	cycle-log	power-tracker	1693	1695	1695	1695	1565	-128
+samples	cycle-log	copper-iud	493	492	492	492	487	-6
+samples	cycle-log	pcos	473	472	472	472	463	-10
+samples	cycle-log	minimal	89	89	89	89	89	0
+samples	cycle-log	perimenopause	1014	1013	1013	1013	907	-107
+samples	cycle-log	combined-pill	401	400	400	400	400	-1
+samples	cycle-log	near-empty	93	86	86	86	86	-7
+samples	cycle-log	own-vocabulary	1810	1810	1810	1810	1787	-23
+samples	cycle-log	wellness-diary	2077	2077	2077	2077	1969	-108
+samples	cycle-log	calendar-only	141	140	140	140	140	-1
+samples	cycle-log	smart-cup-hmb	516	515	515	515	509	-7
+samples	cycle-log	wearable	809	810	810	810	790	-19
+samples	cycle-log	post-ablation	611	611	611	611	602	-9
+samples	cycle-log	vitals-follow-up	852	852	852	852	837	-15
+samples	cycle-log	timestamped	2143	2142	2142	2139	2131	-12
+samples	cycle-log	bp-twice-daily	1984	1984	1984	1983	1964	-20
+samples	cycle-log	med-doses	1313	1311	1311	1311	1297	-16
+samples	cycle-log	bbt-exclusions-and-fever	793	793	793	793	796	3
+samples	cycle-log	text-tags	1768	1767	1767	1767	1752	-16
+samples	cycle-log	offline-displays	770	769	769	769	759	-11
+mixed	a0-baseline	bp-smbp+ecg-strip	3007	3007	3008	2939	2794	-213
+mixed	bp-smbp	bp-smbp+ecg-strip	2506	2505	2506	2505	2367	-139
+mixed	ecg-strip	bp-smbp+ecg-strip	2788	2790	2790	2720	2575	-213
+mixed	a0-baseline	eye-exam+insurance-card	2031	2031	2034	2033	2033	2
+mixed	eye-exam	eye-exam+insurance-card	1630	1630	1632	1631	1631	1
+mixed	insurance-card	eye-exam+insurance-card	1452	1453	1455	1454	1454	2
+mixed	a0-baseline	growth-chart+dental-chart+bp-smbp	3640	3640	3606	3537	3519	-121
+mixed	growth-chart	growth-chart+dental-chart+bp-smbp	3194	3195	3162	3093	3071	-123
+mixed	dental-chart	growth-chart+dental-chart+bp-smbp	2253	2254	2196	2126	2109	-144
+mixed	bp-smbp	growth-chart+dental-chart+bp-smbp	2983	2983	2950	2950	2936	-47
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-10bb101f-a121-4264-a920-67be9cb82c74.json	424	424	424	424	424	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-3a0707d3-549e-4467-b8b8-5a2ab3800efe.json	534	534	534	534	534	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-3ad0687e-f477-468c-afd5-fcc2bf897808.json	1103	1103	1103	1103	1103	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-3ad0687e-f477-468c-afd5-fcc2bf897809.json	1707	1707	1707	1707	1710	3
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-3ad0687e-f477-468c-afd5-fcc2bf897819.json	116	116	116	116	116	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-b0a5e4277-83c4-4adb-87e2-e3efe3369b6f.json	735	735	735	735	734	-1
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-b248b1b2-1686-4b94-9936-37d7a5f94b51.json	554	554	554	554	556	2
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-bundle-example.json	305	305	305	305	305	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-bundle-references.json	536	536	536	536	536	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-bundle-request-medsallergies.json	137	137	137	137	137	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-bundle-request-simplesummary.json	118	118	118	118	118	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-bundle-response-medsallergies.json	942	942	942	941	941	-1
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-bundle-response-simplesummary.json	1185	1185	1185	1184	1184	-1
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-bundle-response.json	315	315	315	315	314	-1
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-bundle-search-warning.json	150	150	150	150	150	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-bundle-transaction.json	317	317	317	317	317	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-dg2.json	645	645	645	645	645	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-externals.json	2215	2215	2215	2215	2215	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-f001.json	735	735	735	735	735	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-f202.json	630	630	630	630	630	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-father.json	20317	20317	20317	20316	20316	-1
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-ghp.json	5133	5133	5133	5133	5133	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-hla-1.json	2469	2469	2469	2469	2472	3
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-lipids.json	968	968	968	968	968	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-lri-example.json	2807	2807	2807	2807	2806	-1
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-micro.json	1966	1966	1966	1966	1966	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-registry.json	3466	3466	3465	3465	3465	-1
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-report.json	1250	1250	1250	1250	1250	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-ussg-fht.json	5203	5203	5203	5203	5203	0
+independent	a0-baseline	hl7.fhir.r4.examples#4.0.1/Bundle-xds.json	545	545	545	544	544	-1
+independent	ips-full	hl7.fhir.uv.ips#2.0.1/Bundle-IPS-examples-Bundle-01.json	5036	5037	5037	5037	5037	1
+independent	ips-full	hl7.fhir.uv.ips#2.0.1/Bundle-IPS-examples-Bundle-with-immunization.json	5754	5753	5754	5753	5753	-1
+independent	ips-full	hl7.fhir.uv.ips#2.0.1/Bundle-bundle-ips-all-sections.json	10675	10676	10673	10674	10673	-2
+independent	ips-full	hl7.fhir.uv.ips#2.0.1/Bundle-bundle-minimal.json	2941	2942	2942	2942	2942	1
+independent	ips-full	hl7.fhir.uv.ips#2.0.1/Bundle-bundle-no-info-required-sections.json	2703	2704	2704	2704	2704	1
+independent	ips-full	ch.fhir.ig.ch-ips#2.0.0/Bundle-UC1-SwissIpsDocument1.json	3603	3603	3603	3603	3603	0
+independent	ips-full	ch.fhir.ig.ch-ips#2.0.0/Bundle-UC1-SwissIpsDocument2.json	6649	6648	6650	6649	6650	1
+independent	dental-chart	hl7.fhir.us.dental-data-exchange#1.0.0/Bundle-Complete-Dental-Consult-Note-Document-Bundle-Example.json	8585	8584	8578	8580	8580	-5
+independent	dental-chart	hl7.fhir.us.dental-data-exchange#1.0.0/Bundle-Complete-Dental-Referral-Note-Document-Bundle-Example.json	6125	6124	6125	6124	6124	-1
+independent	cgm-agp	hl7.fhir.uv.cgm#1.0.0/Bundle-cgmDataSubmissionBundle.json	827	827	827	827	826	-1
+independent	bp-smbp	hl7.fhir.uv.cardx-htn-mng#1.0.0/collection	3198	3198	3198	3197	3196	-2
+independent	insurance-card	hl7.fhir.us.insurance-card#1.1.0/collection	2687	2688	2688	2688	2689	2
+mutations	a0-baseline	childhood-immunizations-2020~entries-reversed	936	936	936	936	935	-1
+mutations	a0-baseline	childhood-immunizations-2020~entries-shuffled	944	944	942	942	940	-4
+mutations	a0-baseline	childhood-immunizations-2020~refs-urn-uuid	1563	1563	1563	1563	1562	-1
+mutations	a0-baseline	childhood-immunizations-2020~ids-uuid	1469	1469	1469	1469	1469	0
+mutations	a0-baseline	childhood-immunizations-2020~tz-mixed	920	920	920	920	918	-2
+mutations	a0-baseline	childhood-immunizations-2020~fraction-zero	919	919	919	919	917	-2
+mutations	a0-baseline	childhood-immunizations-2020~fraction-ms	920	920	920	920	919	-1
+mutations	a0-baseline	immunization-4doses~entries-reversed	322	322	322	322	322	0
+mutations	a0-baseline	immunization-4doses~entries-shuffled	322	322	322	322	322	0
+mutations	a0-baseline	immunization-4doses~refs-urn-uuid	385	385	385	385	385	0
+mutations	a0-baseline	immunization-4doses~ids-uuid	298	298	298	298	298	0
+mutations	a0-baseline	immunization-4doses~tz-mixed	321	321	321	321	321	0
+mutations	a0-baseline	immunization-4doses~fraction-zero	321	321	321	321	321	0
+mutations	a0-baseline	immunization-4doses~fraction-ms	322	322	322	322	322	0
+mutations	a0-baseline	ips-with-urls~entries-reversed	466	466	466	466	466	0
+mutations	a0-baseline	ips-with-urls~entries-shuffled	466	466	466	466	466	0
+mutations	a0-baseline	ips-with-urls~refs-urn-uuid	529	529	529	529	529	0
+mutations	a0-baseline	ips-with-urls~ids-uuid	551	551	551	551	551	0
+mutations	a0-baseline	ips-with-urls~tz-mixed	468	468	468	468	468	0
+mutations	a0-baseline	ips-with-urls~fraction-zero	469	469	469	469	469	0
+mutations	a0-baseline	ips-with-urls~fraction-ms	470	470	470	470	470	0
+mutations	a0-baseline	lab-bmp-cbc~entries-reversed	462	462	462	462	462	0
+mutations	a0-baseline	lab-bmp-cbc~entries-shuffled	468	468	468	468	468	0
+mutations	a0-baseline	lab-bmp-cbc~refs-urn-uuid	456	456	456	456	456	0
+mutations	a0-baseline	lab-bmp-cbc~ids-uuid	556	556	556	556	556	0
+mutations	a0-baseline	lab-bmp-cbc~tz-mixed	467	467	467	466	466	-1
+mutations	a0-baseline	lab-bmp-cbc~fraction-zero	460	460	460	460	460	0
+mutations	a0-baseline	lab-bmp-cbc~fraction-ms	483	483	483	481	481	-2
+mutations	a0-baseline	r5-medication-summary~entries-reversed	331	331	331	331	331	0
+mutations	a0-baseline	r5-medication-summary~entries-shuffled	331	331	331	331	331	0
+mutations	a0-baseline	r5-medication-summary~refs-urn-uuid	436	436	436	436	436	0
+mutations	a0-baseline	r5-medication-summary~ids-uuid	432	432	432	432	432	0
+mutations	a0-baseline	r5-medication-summary~tz-mixed	332	332	332	332	332	0
+mutations	a0-baseline	r5-medication-summary~fraction-zero	332	332	332	332	332	0
+mutations	a0-baseline	r5-medication-summary~fraction-ms	333	333	333	333	333	0
+mutations	ips-full	ed-trauma-transfer~entries-reversed	527	526	526	526	524	-3
+mutations	ips-full	ed-trauma-transfer~entries-shuffled	552	551	551	551	549	-3
+mutations	ips-full	ed-trauma-transfer~refs-urn-uuid	971	971	971	971	971	0
+mutations	ips-full	ed-trauma-transfer~ids-uuid	986	986	986	986	984	-2
+mutations	ips-full	ed-trauma-transfer~tz-mixed	531	532	532	531	529	-2
+mutations	ips-full	ed-trauma-transfer~fraction-zero	531	531	531	531	529	-2
+mutations	ips-full	ed-trauma-transfer~fraction-ms	533	533	533	533	531	-2
+mutations	ips-full	epatient-dave~entries-reversed	704	705	706	706	705	1
+mutations	ips-full	epatient-dave~entries-shuffled	762	763	762	762	758	-4
+mutations	ips-full	epatient-dave~refs-urn-uuid	1556	1556	1558	1558	1558	2
+mutations	ips-full	epatient-dave~ids-uuid	1566	1566	1569	1569	1569	3
+mutations	ips-full	epatient-dave~tz-mixed	711	713	716	715	716	5
+mutations	ips-full	epatient-dave~fraction-zero	712	712	714	714	714	2
+mutations	ips-full	epatient-dave~fraction-ms	714	714	718	718	717	3
+mutations	ips-full	hybrid-ips-with-shlink~entries-reversed	779	779	779	779	778	-1
+mutations	ips-full	hybrid-ips-with-shlink~entries-shuffled	808	807	808	808	807	-1
+mutations	ips-full	hybrid-ips-with-shlink~refs-urn-uuid	1387	1387	1387	1387	1387	0
+mutations	ips-full	hybrid-ips-with-shlink~ids-uuid	1410	1411	1410	1410	1409	-1
+mutations	ips-full	hybrid-ips-with-shlink~tz-mixed	775	774	774	774	774	-1
+mutations	ips-full	hybrid-ips-with-shlink~fraction-zero	775	775	775	775	775	0
+mutations	ips-full	hybrid-ips-with-shlink~fraction-ms	778	777	778	778	777	-1
+mutations	ips-full	mikko-virtanen-eu-ips~entries-reversed	1396	1396	1394	1393	1393	-3
+mutations	ips-full	mikko-virtanen-eu-ips~entries-shuffled	1534	1533	1531	1531	1524	-10
+mutations	ips-full	mikko-virtanen-eu-ips~refs-urn-uuid	3222	3222	3207	3207	3206	-16
+mutations	ips-full	mikko-virtanen-eu-ips~ids-uuid	3254	3255	3239	3239	3238	-16
+mutations	ips-full	mikko-virtanen-eu-ips~tz-mixed	1383	1383	1368	1368	1367	-16
+mutations	ips-full	mikko-virtanen-eu-ips~fraction-zero	1385	1386	1370	1370	1369	-16
+mutations	ips-full	mikko-virtanen-eu-ips~fraction-ms	1387	1387	1373	1372	1371	-16
+mutations	ips-full	oncology-traveler~entries-reversed	440	440	440	440	439	-1
+mutations	ips-full	oncology-traveler~entries-shuffled	456	456	456	456	454	-2
+mutations	ips-full	oncology-traveler~refs-urn-uuid	784	783	784	784	784	0
+mutations	ips-full	oncology-traveler~ids-uuid	802	802	802	802	801	-1
+mutations	ips-full	oncology-traveler~tz-mixed	443	443	443	443	443	0
+mutations	ips-full	oncology-traveler~fraction-zero	444	444	444	444	443	-1
+mutations	ips-full	oncology-traveler~fraction-ms	446	446	446	446	446	0
+mutations	ips-full	us-polypharmacy-ips~entries-reversed	661	661	660	660	659	-2
+mutations	ips-full	us-polypharmacy-ips~entries-shuffled	688	689	690	690	686	-2
+mutations	ips-full	us-polypharmacy-ips~refs-urn-uuid	1268	1269	1269	1269	1268	0
+mutations	ips-full	us-polypharmacy-ips~ids-uuid	1291	1292	1292	1292	1291	0
+mutations	ips-full	us-polypharmacy-ips~tz-mixed	656	657	657	656	655	-1
+mutations	ips-full	us-polypharmacy-ips~fraction-zero	656	657	656	656	655	-1
+mutations	ips-full	us-polypharmacy-ips~fraction-ms	659	658	658	658	658	-1
+mutations	ips-eu	mikko-virtanen-eu-ips~entries-reversed	1389	1389	1387	1388	1387	-2
+mutations	ips-eu	mikko-virtanen-eu-ips~entries-shuffled	1527	1526	1524	1524	1517	-10
+mutations	ips-eu	mikko-virtanen-eu-ips~refs-urn-uuid	3220	3221	3205	3205	3203	-17
+mutations	ips-eu	mikko-virtanen-eu-ips~ids-uuid	3252	3252	3237	3236	3236	-16
+mutations	ips-eu	mikko-virtanen-eu-ips~tz-mixed	1381	1381	1366	1366	1366	-15
+mutations	ips-eu	mikko-virtanen-eu-ips~fraction-zero	1383	1383	1367	1367	1367	-16
+mutations	ips-eu	mikko-virtanen-eu-ips~fraction-ms	1385	1386	1371	1369	1369	-16
+mutations	bp-smbp	controlled-30d~entries-reversed	676	676	678	678	671	-5
+mutations	bp-smbp	controlled-30d~entries-shuffled	717	717	715	715	711	-6
+mutations	bp-smbp	controlled-30d~refs-urn-uuid	1733	1733	1733	1733	1729	-4
+mutations	bp-smbp	controlled-30d~ids-uuid	1761	1760	1760	1760	1755	-6
+mutations	bp-smbp	controlled-30d~tz-mixed	773	773	773	727	715	-58
+mutations	bp-smbp	controlled-30d~fraction-zero	692	692	692	684	680	-12
+mutations	bp-smbp	controlled-30d~fraction-ms	884	885	884	866	860	-24
+mutations	bp-smbp	minimal-7d~entries-reversed	439	439	440	435	428	-11
+mutations	bp-smbp	minimal-7d~entries-shuffled	449	449	449	449	443	-6
+mutations	bp-smbp	minimal-7d~refs-urn-uuid	769	770	770	770	764	-5
+mutations	bp-smbp	minimal-7d~ids-uuid	766	766	766	766	760	-6
+mutations	bp-smbp	minimal-7d~tz-mixed	477	477	477	464	460	-17
+mutations	bp-smbp	minimal-7d~fraction-zero	446	447	447	446	441	-5
+mutations	bp-smbp	minimal-7d~fraction-ms	513	513	513	508	502	-11
+mutations	bp-smbp	pregnancy-preeclampsia-watch~entries-reversed	663	664	665	659	648	-15
+mutations	bp-smbp	pregnancy-preeclampsia-watch~entries-shuffled	678	678	679	679	671	-7
+mutations	bp-smbp	pregnancy-preeclampsia-watch~refs-urn-uuid	1226	1226	1226	1226	1218	-8
+mutations	bp-smbp	pregnancy-preeclampsia-watch~ids-uuid	1232	1232	1232	1232	1223	-9
+mutations	bp-smbp	pregnancy-preeclampsia-watch~tz-mixed	720	720	720	691	682	-38
+mutations	bp-smbp	pregnancy-preeclampsia-watch~fraction-zero	673	673	673	671	663	-10
+mutations	bp-smbp	pregnancy-preeclampsia-watch~fraction-ms	773	773	773	764	755	-18
+mutations	bp-smbp	stage2-90d~entries-reversed	1019	1018	1021	1021	1003	-16
+mutations	bp-smbp	stage2-90d~entries-shuffled	1164	1163	1160	1160	1141	-23
+mutations	bp-smbp	stage2-90d~refs-urn-uuid	3917	3916	3917	3917	3896	-21
+mutations	bp-smbp	stage2-90d~ids-uuid	4031	4033	4033	4033	4011	-20
+mutations	bp-smbp	stage2-90d~tz-mixed	1248	1249	1249	1133	1103	-145
+mutations	bp-smbp	stage2-90d~fraction-zero	1051	1050	1050	1026	1007	-44
+mutations	bp-smbp	stage2-90d~fraction-ms	1570	1569	1569	1518	1501	-69
+mutations	cgm-agp	clinic-3d-compact~entries-reversed	569	569	569	569	561	-8
+mutations	cgm-agp	clinic-3d-compact~entries-shuffled	1474	1474	1468	1468	1459	-15
+mutations	cgm-agp	clinic-3d-compact~refs-urn-uuid	13822	13821	13821	13821	13813	-9
+mutations	cgm-agp	clinic-3d-compact~ids-uuid	14473	14474	14474	14474	14465	-8
+mutations	cgm-agp	clinic-3d-compact~tz-mixed	735	735	735	680	670	-65
+mutations	cgm-agp	clinic-3d-compact~fraction-zero	686	686	686	571	562	-124
+mutations	cgm-agp	clinic-3d-compact~fraction-ms	1762	1762	1762	1645	1637	-125
+mutations	cgm-agp	clinic-3d-hybrid-shl~entries-reversed	656	656	656	656	647	-9
+mutations	cgm-agp	clinic-3d-hybrid-shl~entries-shuffled	1564	1564	1555	1555	1546	-18
+mutations	cgm-agp	clinic-3d-hybrid-shl~refs-urn-uuid	13910	13907	13907	13907	13898	-12
+mutations	cgm-agp	clinic-3d-hybrid-shl~ids-uuid	14563	14560	14560	14561	14552	-11
+mutations	cgm-agp	clinic-3d-hybrid-shl~tz-mixed	822	822	822	767	757	-65
+mutations	cgm-agp	clinic-3d-hybrid-shl~fraction-zero	772	773	773	657	649	-123
+mutations	cgm-agp	clinic-3d-hybrid-shl~fraction-ms	1849	1849	1849	1732	1724	-125
+mutations	cgm-agp	libre-14d~entries-reversed	1968	1969	1968	1968	1899	-69
+mutations	cgm-agp	libre-14d~entries-shuffled	7272	7271	7259	7259	7192	-80
+mutations	cgm-agp	libre-14d~refs-urn-uuid	63360	63358	63358	63358	63289	-71
+mutations	cgm-agp	libre-14d~ids-uuid	66538	66534	66534	66534	66467	-71
+mutations	cgm-agp	libre-14d~tz-mixed	2726	2727	2727	2474	2405	-321
+mutations	cgm-agp	libre-14d~fraction-zero	2483	2483	2483	1970	1900	-583
+mutations	cgm-agp	libre-14d~fraction-ms	7491	7490	7490	6976	6906	-585
+mutations	cgm-agp	libre-7d-exact~entries-reversed	1661	1660	1661	1661	1617	-44
+mutations	cgm-agp	libre-7d-exact~entries-shuffled	4079	4078	4065	4065	4022	-57
+mutations	cgm-agp	libre-7d-exact~refs-urn-uuid	32493	32493	32493	32493	32450	-43
+mutations	cgm-agp	libre-7d-exact~ids-uuid	34064	34063	34063	34063	34023	-41
+mutations	cgm-agp	libre-7d-exact~tz-mixed	2044	2045	2045	1915	1872	-172
+mutations	cgm-agp	libre-7d-exact~fraction-zero	1922	1922	1922	1660	1616	-306
+mutations	cgm-agp	libre-7d-exact~fraction-ms	4433	4433	4433	4171	4127	-306
+mutations	cgm-agp	t1d-variable-14d~entries-reversed	1518	1518	1518	1518	1402	-116
+mutations	cgm-agp	t1d-variable-14d~entries-shuffled	6480	6480	6470	6471	6355	-125
+mutations	cgm-agp	t1d-variable-14d~refs-urn-uuid	59446	59447	59447	59447	59331	-115
+mutations	cgm-agp	t1d-variable-14d~ids-uuid	62443	62443	62443	62442	62326	-117
+mutations	cgm-agp	t1d-variable-14d~tz-mixed	2232	2233	2233	1997	1881	-351
+mutations	cgm-agp	t1d-variable-14d~fraction-zero	2011	2012	2012	1526	1405	-606
+mutations	cgm-agp	t1d-variable-14d~fraction-ms	6736	6736	6736	6249	6127	-609
+mutations	dental-chart	caries-recall~entries-reversed	400	401	401	401	401	1
+mutations	dental-chart	caries-recall~entries-shuffled	433	433	433	433	433	0
+mutations	dental-chart	caries-recall~refs-urn-uuid	1733	1733	1730	1730	1728	-5
+mutations	dental-chart	caries-recall~ids-uuid	1634	1633	1633	1633	1633	-1
+mutations	dental-chart	healthy-adult~entries-reversed	337	337	337	337	337	0
+mutations	dental-chart	healthy-adult~entries-shuffled	376	376	376	376	376	0
+mutations	dental-chart	healthy-adult~refs-urn-uuid	1513	1514	1504	1504	1501	-12
+mutations	dental-chart	healthy-adult~ids-uuid	1438	1437	1437	1437	1437	-1
+mutations	dental-chart	restorative-implants~entries-reversed	450	450	450	450	450	0
+mutations	dental-chart	restorative-implants~entries-shuffled	480	480	480	480	480	0
+mutations	dental-chart	restorative-implants~refs-urn-uuid	2085	2085	2082	2082	2080	-5
+mutations	dental-chart	restorative-implants~ids-uuid	1686	1686	1686	1686	1686	0
+mutations	dental-chart	stage3-periodontitis~entries-reversed	492	492	492	492	492	0
+mutations	dental-chart	stage3-periodontitis~entries-shuffled	525	525	525	525	525	0
+mutations	dental-chart	stage3-periodontitis~refs-urn-uuid	2170	2171	2162	2162	2154	-16
+mutations	dental-chart	stage3-periodontitis~ids-uuid	1690	1689	1689	1689	1689	-1
+mutations	ecg-strip	afib~entries-reversed	1788	1788	1788	1788	1653	-135
+mutations	ecg-strip	afib~entries-shuffled	1788	1787	1787	1787	1654	-134
+mutations	ecg-strip	afib~refs-urn-uuid	1836	1836	1836	1836	1702	-134
+mutations	ecg-strip	afib~ids-uuid	1838	1837	1837	1837	1703	-135
+mutations	ecg-strip	afib~fraction-zero	1789	1789	1789	1789	1655	-134
+mutations	ecg-strip	afib~fraction-ms	1790	1790	1790	1790	1657	-133
+mutations	ecg-strip	av-block~entries-reversed	1787	1786	1786	1786	1693	-94
+mutations	ecg-strip	av-block~entries-shuffled	1787	1787	1787	1787	1694	-93
+mutations	ecg-strip	av-block~refs-urn-uuid	1836	1834	1834	1834	1741	-95
+mutations	ecg-strip	av-block~ids-uuid	1836	1836	1836	1836	1743	-93
+mutations	ecg-strip	av-block~tz-mixed	1787	1788	1788	1788	1694	-93
+mutations	ecg-strip	av-block~fraction-zero	1787	1787	1787	1787	1695	-92
+mutations	ecg-strip	av-block~fraction-ms	1789	1788	1788	1788	1695	-94
+mutations	ecg-strip	bigeminy~entries-reversed	1986	1986	1986	1986	1857	-129
+mutations	ecg-strip	bigeminy~entries-shuffled	1986	1987	1987	1987	1856	-130
+mutations	ecg-strip	bigeminy~refs-urn-uuid	2033	2034	2034	2034	1905	-128
+mutations	ecg-strip	bigeminy~ids-uuid	2036	2035	2035	2035	1905	-131
+mutations	ecg-strip	bigeminy~tz-mixed	1988	1987	1987	1987	1856	-132
+mutations	ecg-strip	bigeminy~fraction-zero	1987	1987	1987	1987	1857	-130
+mutations	ecg-strip	bigeminy~fraction-ms	1988	1988	1988	1988	1859	-129
+mutations	ecg-strip	lbbb~entries-reversed	2031	2031	2031	2031	1959	-72
+mutations	ecg-strip	lbbb~entries-shuffled	2031	2032	2032	2032	1958	-73
+mutations	ecg-strip	lbbb~refs-urn-uuid	2079	2078	2078	2078	2006	-73
+mutations	ecg-strip	lbbb~ids-uuid	2080	2080	2080	2080	2008	-72
+mutations	ecg-strip	lbbb~tz-mixed	2032	2033	2033	2033	1959	-73
+mutations	ecg-strip	lbbb~fraction-zero	2033	2032	2032	2032	1959	-74
+mutations	ecg-strip	lbbb~fraction-ms	2033	2033	2033	2033	1960	-73
+mutations	ecg-strip	nsr~entries-reversed	1848	1849	1849	1849	1721	-127
+mutations	ecg-strip	nsr~entries-shuffled	1849	1848	1848	1848	1723	-126
+mutations	ecg-strip	nsr~refs-urn-uuid	1896	1896	1896	1896	1770	-126
+mutations	ecg-strip	nsr~ids-uuid	1898	1899	1899	1899	1772	-126
+mutations	ecg-strip	nsr~fraction-zero	1850	1850	1850	1850	1723	-127
+mutations	ecg-strip	nsr~fraction-ms	1852	1851	1851	1851	1724	-128
+mutations	ecg-strip	paced~entries-reversed	2117	2117	2117	2117	1980	-137
+mutations	ecg-strip	paced~entries-shuffled	2116	2117	2117	2117	1980	-136
+mutations	ecg-strip	paced~refs-urn-uuid	2164	2165	2165	2165	2026	-138
+mutations	ecg-strip	paced~ids-uuid	2166	2166	2166	2166	2029	-137
+mutations	ecg-strip	paced~fraction-zero	2117	2117	2117	2117	1980	-137
+mutations	ecg-strip	paced~fraction-ms	2119	2119	2119	2119	1982	-137
+mutations	ecg-strip	stemi~entries-reversed	1353	1353	1353	1353	1330	-23
+mutations	ecg-strip	stemi~entries-shuffled	1353	1352	1352	1352	1330	-23
+mutations	ecg-strip	stemi~refs-urn-uuid	1401	1401	1401	1401	1377	-24
+mutations	ecg-strip	stemi~ids-uuid	1402	1402	1402	1402	1380	-22
+mutations	ecg-strip	stemi~tz-mixed	1354	1354	1354	1354	1331	-23
+mutations	ecg-strip	stemi~fraction-zero	1354	1353	1353	1353	1331	-23
+mutations	ecg-strip	stemi~fraction-ms	1355	1355	1355	1355	1332	-23
+mutations	ecg-strip	vtach~entries-reversed	1938	1937	1937	1937	1880	-58
+mutations	ecg-strip	vtach~entries-shuffled	1938	1938	1938	1938	1879	-59
+mutations	ecg-strip	vtach~refs-urn-uuid	1986	1986	1986	1986	1928	-58
+mutations	ecg-strip	vtach~ids-uuid	1986	1986	1986	1986	1929	-57
+mutations	ecg-strip	vtach~fraction-zero	1938	1939	1939	1939	1881	-57
+mutations	ecg-strip	vtach~fraction-ms	1941	1940	1940	1940	1882	-59
+mutations	ecg-strip	wearable-6lead-limb~entries-reversed	3277	1322	1322	1322	1056	-2221
+mutations	ecg-strip	wearable-6lead-limb~entries-shuffled	1321	1321	1321	1321	1055	-266
+mutations	ecg-strip	wearable-6lead-limb~refs-urn-uuid	1444	1444	1444	1444	1179	-265
+mutations	ecg-strip	wearable-6lead-limb~ids-uuid	1448	1449	1449	1449	1183	-265
+mutations	ecg-strip	wearable-6lead-limb~tz-mixed	1776	1324	1324	1323	1057	-719
+mutations	ecg-strip	wearable-6lead-limb~fraction-zero	1318	1319	1319	1319	1054	-264
+mutations	ecg-strip	wearable-6lead-limb~fraction-ms	1785	1332	1332	1330	1065	-720
+mutations	eye-exam	eyecare-glaucoma-hybrid-shl~entries-reversed	339	338	338	338	338	-1
+mutations	eye-exam	eyecare-glaucoma-hybrid-shl~entries-shuffled	345	345	345	345	345	0
+mutations	eye-exam	eyecare-glaucoma-hybrid-shl~refs-urn-uuid	623	623	623	623	623	0
+mutations	eye-exam	eyecare-glaucoma-hybrid-shl~ids-uuid	633	633	633	633	633	0
+mutations	eye-exam	eyecare-glaucoma-hybrid-shl~tz-mixed	349	349	350	349	350	1
+mutations	eye-exam	eyecare-glaucoma-hybrid-shl~fraction-zero	341	341	341	341	341	0
+mutations	eye-exam	eyecare-glaucoma-hybrid-shl~fraction-ms	373	373	374	370	369	-4
+mutations	eye-exam	glasses-and-contacts-rx~entries-reversed	321	321	321	321	321	0
+mutations	eye-exam	glasses-and-contacts-rx~entries-shuffled	321	321	321	321	321	0
+mutations	eye-exam	glasses-and-contacts-rx~refs-urn-uuid	418	418	418	418	418	0
+mutations	eye-exam	glasses-and-contacts-rx~ids-uuid	422	422	422	422	422	0
+mutations	eye-exam	minimal-screening~entries-reversed	129	129	129	129	129	0
+mutations	eye-exam	minimal-screening~entries-shuffled	132	132	132	132	132	0
+mutations	eye-exam	minimal-screening~refs-urn-uuid	241	241	241	241	241	0
+mutations	eye-exam	minimal-screening~ids-uuid	245	244	244	244	244	-1
+mutations	eye-exam	normal-tension-glaucoma~entries-reversed	903	903	884	774	778	-125
+mutations	eye-exam	normal-tension-glaucoma~entries-shuffled	909	909	908	801	804	-105
+mutations	eye-exam	normal-tension-glaucoma~refs-urn-uuid	1946	1947	1947	1829	1832	-114
+mutations	eye-exam	normal-tension-glaucoma~ids-uuid	2002	2002	2002	1885	1888	-114
+mutations	eye-exam	normal-tension-glaucoma~tz-mixed	859	859	865	748	752	-107
+mutations	eye-exam	normal-tension-glaucoma~fraction-zero	910	908	908	769	772	-138
+mutations	eye-exam	normal-tension-glaucoma~fraction-ms	979	979	976	824	828	-151
+mutations	eye-exam	poag-glaucoma-3yr~entries-reversed	1163	1163	1129	1011	1011	-152
+mutations	eye-exam	poag-glaucoma-3yr~entries-shuffled	1217	1216	1216	1098	1096	-121
+mutations	eye-exam	poag-glaucoma-3yr~refs-urn-uuid	2867	2867	2862	2687	2678	-189
+mutations	eye-exam	poag-glaucoma-3yr~ids-uuid	2956	2955	2950	2775	2767	-189
+mutations	eye-exam	poag-glaucoma-3yr~tz-mixed	1118	1118	1111	938	929	-189
+mutations	eye-exam	poag-glaucoma-3yr~fraction-zero	1205	1205	1199	974	964	-241
+mutations	eye-exam	poag-glaucoma-3yr~fraction-ms	1330	1329	1321	1086	1076	-254
+mutations	eye-exam	post-cataract-va-recovery~entries-reversed	545	544	539	539	537	-8
+mutations	eye-exam	post-cataract-va-recovery~entries-shuffled	549	550	551	551	550	1
+mutations	eye-exam	post-cataract-va-recovery~refs-urn-uuid	1015	1015	1016	1016	1015	0
+mutations	eye-exam	post-cataract-va-recovery~ids-uuid	1037	1037	1038	1038	1036	-1
+mutations	eye-exam	post-cataract-va-recovery~tz-mixed	547	548	548	547	546	-1
+mutations	eye-exam	post-cataract-va-recovery~fraction-zero	548	548	548	548	547	-1
+mutations	eye-exam	post-cataract-va-recovery~fraction-ms	550	550	551	551	549	-1
+mutations	growth-chart	full-childhood-0-to-18y~entries-reversed	448	448	448	448	439	-9
+mutations	growth-chart	full-childhood-0-to-18y~entries-shuffled	723	724	720	720	698	-25
+mutations	growth-chart	full-childhood-0-to-18y~refs-urn-uuid	1976	1976	1976	1976	1968	-8
+mutations	growth-chart	full-childhood-0-to-18y~ids-uuid	1987	1988	1987	1987	1980	-7
+mutations	growth-chart	minimal-newborn-6m~entries-reversed	150	149	149	149	149	-1
+mutations	growth-chart	minimal-newborn-6m~entries-shuffled	153	153	153	153	153	0
+mutations	growth-chart	minimal-newborn-6m~refs-urn-uuid	352	351	351	351	351	-1
+mutations	growth-chart	minimal-newborn-6m~ids-uuid	343	343	343	343	343	0
+mutations	growth-chart	preterm-catchup-0-to-3y~entries-reversed	430	431	430	430	426	-4
+mutations	growth-chart	preterm-catchup-0-to-3y~entries-shuffled	452	451	449	449	445	-7
+mutations	growth-chart	preterm-catchup-0-to-3y~refs-urn-uuid	1172	1171	1171	1171	1168	-4
+mutations	growth-chart	preterm-catchup-0-to-3y~ids-uuid	1174	1173	1173	1173	1170	-4
+mutations	growth-chart	short-stature-endocrine-workup~entries-reversed	451	451	453	453	451	0
+mutations	growth-chart	short-stature-endocrine-workup~entries-shuffled	513	512	512	512	509	-4
+mutations	growth-chart	short-stature-endocrine-workup~refs-urn-uuid	1043	1043	1043	1043	1044	1
+mutations	growth-chart	short-stature-endocrine-workup~ids-uuid	1031	1032	1031	1031	1033	2
+mutations	insurance-card	c4dic-hybrid-shl~entries-reversed	915	915	915	915	915	0
+mutations	insurance-card	c4dic-hybrid-shl~entries-shuffled	914	914	914	914	914	0
+mutations	insurance-card	c4dic-hybrid-shl~refs-urn-uuid	1007	1006	1006	1006	1006	-1
+mutations	insurance-card	c4dic-hybrid-shl~ids-uuid	1009	1009	1009	1009	1009	0
+mutations	insurance-card	c4dic-hybrid-shl~tz-mixed	913	913	913	913	913	0
+mutations	insurance-card	c4dic-hybrid-shl~fraction-zero	914	913	913	913	913	-1
+mutations	insurance-card	c4dic-hybrid-shl~fraction-ms	917	917	917	917	917	0
+mutations	insurance-card	family-ppo-full~entries-reversed	772	772	772	772	772	0
+mutations	insurance-card	family-ppo-full~entries-shuffled	768	768	768	768	768	0
+mutations	insurance-card	family-ppo-full~refs-urn-uuid	846	846	846	846	846	0
+mutations	insurance-card	family-ppo-full~ids-uuid	849	849	849	849	849	0
+mutations	insurance-card	family-ppo-full~tz-mixed	768	768	768	768	768	0
+mutations	insurance-card	family-ppo-full~fraction-zero	769	768	768	768	768	-1
+mutations	insurance-card	family-ppo-full~fraction-ms	772	772	772	772	772	0
+mutations	insurance-card	hdhp-hsa-individual~entries-reversed	483	482	482	482	482	-1
+mutations	insurance-card	hdhp-hsa-individual~entries-shuffled	482	483	483	483	483	1
+mutations	insurance-card	hdhp-hsa-individual~refs-urn-uuid	543	543	543	543	543	0
+mutations	insurance-card	hdhp-hsa-individual~ids-uuid	545	546	546	546	546	1
+mutations	insurance-card	hdhp-hsa-individual~tz-mixed	482	482	482	482	482	0
+mutations	insurance-card	hdhp-hsa-individual~fraction-zero	481	481	481	481	481	0
+mutations	insurance-card	hdhp-hsa-individual~fraction-ms	485	486	486	486	486	1
+mutations	insurance-card	medicare-advantage-hmo~entries-reversed	466	467	467	467	465	-1
+mutations	insurance-card	medicare-advantage-hmo~entries-shuffled	465	465	465	465	465	0
+mutations	insurance-card	medicare-advantage-hmo~refs-urn-uuid	541	541	541	541	541	0
+mutations	insurance-card	medicare-advantage-hmo~ids-uuid	544	544	544	544	544	0
+mutations	insurance-card	medicare-advantage-hmo~tz-mixed	465	464	464	464	464	-1
+mutations	insurance-card	medicare-advantage-hmo~fraction-zero	464	464	464	464	464	0
+mutations	insurance-card	medicare-advantage-hmo~fraction-ms	467	467	467	467	467	0
+mutations	insurance-card	minimal-pharmacy-card~entries-reversed	159	159	159	159	159	0
+mutations	insurance-card	minimal-pharmacy-card~entries-shuffled	157	157	157	157	157	0
+mutations	insurance-card	minimal-pharmacy-card~refs-urn-uuid	205	205	205	205	205	0
+mutations	insurance-card	minimal-pharmacy-card~ids-uuid	206	206	206	206	206	0
+mutations	insurance-card	minimal-pharmacy-card~tz-mixed	160	160	160	159	159	-1
+mutations	insurance-card	minimal-pharmacy-card~fraction-zero	159	159	159	159	159	0
+mutations	insurance-card	minimal-pharmacy-card~fraction-ms	163	163	163	163	163	0
+mutations	cycle-log	power-tracker~entries-reversed	2039	2039	2039	2039	1911	-128
+mutations	cycle-log	power-tracker~entries-shuffled	6008	5282	5272	5272	5145	-863
+mutations	cycle-log	power-tracker~refs-urn-uuid	45412	45093	45093	45093	44966	-446
+mutations	cycle-log	power-tracker~ids-uuid	47351	47353	47353	47353	47226	-125
+mutations	cycle-log	power-tracker~tz-mixed	1692	1692	1692	1692	1566	-126
+mutations	cycle-log	power-tracker~fraction-zero	1695	1697	1697	1697	1567	-128
+mutations	cycle-log	power-tracker~fraction-ms	1696	1696	1696	1696	1568	-128
+mutations	cycle-log	copper-iud~entries-reversed	625	625	625	625	620	-5
+mutations	cycle-log	copper-iud~entries-shuffled	1447	1248	1240	1240	1233	-214
+mutations	cycle-log	copper-iud~refs-urn-uuid	11233	11148	11148	11148	11143	-90
+mutations	cycle-log	copper-iud~ids-uuid	11685	11686	11686	11686	11680	-5
+mutations	cycle-log	copper-iud~tz-mixed	527	526	526	523	499	-28
+mutations	cycle-log	copper-iud~fraction-zero	503	502	502	494	489	-14
+mutations	cycle-log	copper-iud~fraction-ms	562	561	561	551	546	-16
+mutations	cycle-log	pcos~entries-reversed	563	562	562	562	555	-8
+mutations	cycle-log	pcos~entries-shuffled	1071	957	949	949	941	-130
+mutations	cycle-log	pcos~refs-urn-uuid	8095	8062	8062	8062	8053	-42
+mutations	cycle-log	pcos~ids-uuid	8444	8444	8444	8444	8437	-7
+mutations	cycle-log	minimal~entries-reversed	92	92	91	91	91	-1
+mutations	cycle-log	minimal~entries-shuffled	129	129	125	125	125	-4
+mutations	cycle-log	minimal~refs-urn-uuid	1036	1035	1035	1035	1035	-1
+mutations	cycle-log	minimal~ids-uuid	1071	1071	1071	1071	1071	0
+mutations	cycle-log	perimenopause~entries-reversed	1297	1297	1297	1297	1190	-107
+mutations	cycle-log	perimenopause~entries-shuffled	2900	2670	2661	2661	2555	-345
+mutations	cycle-log	perimenopause~refs-urn-uuid	23030	22959	22959	22959	22854	-176
+mutations	cycle-log	perimenopause~ids-uuid	24081	24083	24083	24083	23977	-104
+mutations	cycle-log	combined-pill~entries-reversed	468	467	467	467	467	-1
+mutations	cycle-log	combined-pill~entries-shuffled	1201	1047	1041	1041	1041	-160
+mutations	cycle-log	combined-pill~refs-urn-uuid	10125	10075	10075	10075	10074	-51
+mutations	cycle-log	combined-pill~ids-uuid	10559	10560	10560	10560	10557	-2
+mutations	cycle-log	near-empty~entries-reversed	99	91	91	91	91	-8
+mutations	cycle-log	near-empty~entries-shuffled	99	100	100	100	100	1
+mutations	cycle-log	near-empty~refs-urn-uuid	236	239	239	239	239	3
+mutations	cycle-log	near-empty~ids-uuid	246	243	243	243	243	-3
+mutations	cycle-log	own-vocabulary~entries-reversed	2240	2239	2239	2239	2217	-23
+mutations	cycle-log	own-vocabulary~entries-shuffled	5043	4583	4573	4573	4550	-493
+mutations	cycle-log	own-vocabulary~refs-urn-uuid	36092	35890	35890	35890	35867	-225
+mutations	cycle-log	own-vocabulary~ids-uuid	37632	37633	37633	37633	37613	-19
+mutations	cycle-log	wellness-diary~entries-reversed	2532	2530	2531	2531	2425	-107
+mutations	cycle-log	wellness-diary~entries-shuffled	5040	5040	5033	5033	4924	-116
+mutations	cycle-log	wellness-diary~refs-urn-uuid	38994	38993	38993	38993	38886	-108
+mutations	cycle-log	wellness-diary~ids-uuid	40897	40900	40900	40900	40793	-104
+mutations	cycle-log	calendar-only~entries-reversed	159	159	159	159	159	0
+mutations	cycle-log	calendar-only~entries-shuffled	210	187	183	183	183	-27
+mutations	cycle-log	calendar-only~refs-urn-uuid	1221	1214	1214	1214	1214	-7
+mutations	cycle-log	calendar-only~ids-uuid	1261	1261	1261	1261	1261	0
+mutations	cycle-log	calendar-only~tz-mixed	140	139	139	139	139	-1
+mutations	cycle-log	calendar-only~fraction-zero	142	141	141	141	141	-1
+mutations	cycle-log	calendar-only~fraction-ms	143	142	142	142	142	-1
+mutations	cycle-log	smart-cup-hmb~entries-reversed	621	621	621	621	615	-6
+mutations	cycle-log	smart-cup-hmb~entries-shuffled	1593	1394	1385	1385	1379	-214
+mutations	cycle-log	smart-cup-hmb~refs-urn-uuid	13148	13062	13062	13062	13056	-92
+mutations	cycle-log	smart-cup-hmb~ids-uuid	13697	13697	13697	13697	13691	-6
+mutations	cycle-log	wearable~entries-reversed	810	809	809	809	790	-20
+mutations	cycle-log	wearable~entries-shuffled	1569	1569	1562	1562	1544	-25
+mutations	cycle-log	wearable~refs-urn-uuid	12201	12203	12203	12203	12185	-16
+mutations	cycle-log	wearable~ids-uuid	12770	12772	12772	12772	12753	-17
+mutations	cycle-log	post-ablation~entries-reversed	721	720	720	720	711	-10
+mutations	cycle-log	post-ablation~entries-shuffled	1236	1232	1224	1224	1216	-20
+mutations	cycle-log	post-ablation~refs-urn-uuid	10049	10037	10037	10037	10028	-21
+mutations	cycle-log	post-ablation~ids-uuid	10509	10508	10508	10508	10500	-9
+mutations	cycle-log	vitals-follow-up~entries-reversed	1037	1036	1036	1036	1022	-15
+mutations	cycle-log	vitals-follow-up~entries-shuffled	2196	2006	1997	1997	1982	-214
+mutations	cycle-log	vitals-follow-up~refs-urn-uuid	16921	16865	16865	16865	16850	-71
+mutations	cycle-log	vitals-follow-up~ids-uuid	17682	17680	17680	17680	17667	-15
+mutations	cycle-log	timestamped~entries-reversed	2281	2279	2279	2276	2267	-14
+mutations	cycle-log	timestamped~entries-shuffled	3864	3667	3660	3657	3648	-216
+mutations	cycle-log	timestamped~refs-urn-uuid	21902	21852	21852	21850	21841	-61
+mutations	cycle-log	timestamped~ids-uuid	22865	22863	22863	22860	22850	-15
+mutations	cycle-log	timestamped~tz-mixed	3037	3049	3061	2712	2726	-311
+mutations	cycle-log	timestamped~fraction-zero	2306	2306	2306	2161	2150	-156
+mutations	cycle-log	timestamped~fraction-ms	3976	3976	3976	3811	3800	-176
+mutations	cycle-log	bp-twice-daily~entries-reversed	2267	2266	2266	2265	2246	-21
+mutations	cycle-log	bp-twice-daily~entries-shuffled	3730	3523	3513	3511	3491	-239
+mutations	cycle-log	bp-twice-daily~refs-urn-uuid	22296	22236	22236	22236	22216	-80
+mutations	cycle-log	bp-twice-daily~ids-uuid	23271	23273	23273	23272	23255	-16
+mutations	cycle-log	bp-twice-daily~tz-mixed	2824	2824	2825	2752	2778	-46
+mutations	cycle-log	bp-twice-daily~fraction-zero	2143	2143	2143	1988	1969	-174
+mutations	cycle-log	bp-twice-daily~fraction-ms	3812	3811	3810	3652	3635	-177
+mutations	cycle-log	med-doses~entries-reversed	1411	1411	1411	1411	1396	-15
+mutations	cycle-log	med-doses~entries-shuffled	2923	2675	2666	2666	2650	-273
+mutations	cycle-log	med-doses~refs-urn-uuid	19980	19887	19887	19887	19872	-108
+mutations	cycle-log	med-doses~ids-uuid	20843	20841	20841	20841	20827	-16
+mutations	cycle-log	med-doses~tz-mixed	1524	1521	1522	1487	1482	-42
+mutations	cycle-log	med-doses~fraction-zero	1392	1390	1390	1318	1305	-87
+mutations	cycle-log	med-doses~fraction-ms	2102	2101	2101	2023	2009	-93
+mutations	cycle-log	bbt-exclusions-and-fever~entries-reversed	880	881	881	880	884	4
+mutations	cycle-log	bbt-exclusions-and-fever~entries-shuffled	1683	1533	1526	1526	1529	-154
+mutations	cycle-log	bbt-exclusions-and-fever~refs-urn-uuid	11712	11671	11671	11671	11675	-37
+mutations	cycle-log	bbt-exclusions-and-fever~ids-uuid	12221	12220	12220	12220	12224	3
+mutations	cycle-log	bbt-exclusions-and-fever~tz-mixed	801	800	800	799	802	1
+mutations	cycle-log	bbt-exclusions-and-fever~fraction-zero	798	797	797	799	801	3
+mutations	cycle-log	bbt-exclusions-and-fever~fraction-ms	818	817	817	815	817	-1
+mutations	cycle-log	text-tags~entries-reversed	2224	2224	2224	2224	2210	-14
+mutations	cycle-log	text-tags~entries-shuffled	5019	4541	4528	4528	4514	-505
+mutations	cycle-log	text-tags~refs-urn-uuid	35458	35252	35252	35252	35236	-222
+mutations	cycle-log	text-tags~ids-uuid	36976	36975	36975	36975	36961	-15
+mutations	cycle-log	offline-displays~entries-reversed	968	967	968	968	958	-10
+mutations	cycle-log	offline-displays~entries-shuffled	2099	1911	1901	1901	1891	-208
+mutations	cycle-log	offline-displays~refs-urn-uuid	16724	16657	16657	16657	16647	-77
+mutations	cycle-log	offline-displays~ids-uuid	17472	17473	17473	17473	17463	-9
+mutations	cycle-log	offline-displays~tz-mixed	769	768	768	768	758	-11
+mutations	cycle-log	offline-displays~fraction-zero	770	770	770	770	760	-10
+mutations	cycle-log	offline-displays~fraction-ms	772	771	771	771	762	-10
+orders	bp-smbp	stage2-90d~producer~original	1020	1020	1021		999	-21
+orders	bp-smbp	stage2-90d~producer~refs-urn-uuid	3917	3916	3917		3896	-21
+orders	bp-smbp	stage2-90d~reverse~original	1019	1018	1021		1003	-16
+orders	bp-smbp	stage2-90d~reverse~refs-urn-uuid	3914	3915	3918		3899	-15
+orders	bp-smbp	stage2-90d~type~original	1020	1020	1020		999	-21
+orders	bp-smbp	stage2-90d~type~refs-urn-uuid	3917	3916	3917		3895	-22
+orders	bp-smbp	stage2-90d~device~original	1016	1016	1016		995	-21
+orders	bp-smbp	stage2-90d~device~refs-urn-uuid	3912	3911	3911		3891	-21
+orders	bp-smbp	stage2-90d~chronological~original	1018	1018	1018		997	-21
+orders	bp-smbp	stage2-90d~chronological~refs-urn-uuid	3915	3914	3914		3893	-22
+orders	bp-smbp	stage2-90d~nearly~original	1024	1025	1024		1003	-21
+orders	bp-smbp	stage2-90d~nearly~refs-urn-uuid	3921	3921	3921		3900	-21
+orders	bp-smbp	stage2-90d~blocks~original	1063	1063	1025		1005	-58
+orders	bp-smbp	stage2-90d~blocks~refs-urn-uuid	3960	3960	3922		3900	-60
+orders	bp-smbp	stage2-90d~interleaved~original	1096	1095	1020		1001	-95
+orders	bp-smbp	stage2-90d~interleaved~refs-urn-uuid	3992	3992	3916		3897	-95
+orders	bp-smbp	stage2-90d~seed1~original	1164	1163	1160		1141	-23
+orders	bp-smbp	stage2-90d~seed1~refs-urn-uuid	4061	4060	4056		4038	-23
+orders	bp-smbp	stage2-90d~seed2~original	1165	1164	1160		1141	-24
+orders	bp-smbp	stage2-90d~seed2~refs-urn-uuid	4061	4061	4056		4038	-23
+orders	bp-smbp	stage2-90d~seed3~original	1166	1166	1161		1141	-25
+orders	bp-smbp	stage2-90d~seed3~refs-urn-uuid	4062	4061	4057		4036	-26
+orders	cgm-agp	clinic-3d-compact~producer~original	567	567	567		558	-9
+orders	cgm-agp	clinic-3d-compact~producer~refs-urn-uuid	13822	13821	13821		13813	-9
+orders	cgm-agp	clinic-3d-compact~reverse~original	569	569	569		561	-8
+orders	cgm-agp	clinic-3d-compact~reverse~refs-urn-uuid	13825	13824	13824		13815	-10
+orders	cgm-agp	clinic-3d-compact~type~original	567	566	566		558	-9
+orders	cgm-agp	clinic-3d-compact~type~refs-urn-uuid	13822	13821	13821		13812	-10
+orders	cgm-agp	clinic-3d-compact~device~original	567	566	566		558	-9
+orders	cgm-agp	clinic-3d-compact~device~refs-urn-uuid	13822	13822	13822		13813	-9
+orders	cgm-agp	clinic-3d-compact~chronological~original	567	567	567		558	-9
+orders	cgm-agp	clinic-3d-compact~chronological~refs-urn-uuid	13822	13821	13821		13813	-9
+orders	cgm-agp	clinic-3d-compact~nearly~original	582	582	582		573	-9
+orders	cgm-agp	clinic-3d-compact~nearly~refs-urn-uuid	13837	13837	13837		13828	-9
+orders	cgm-agp	clinic-3d-compact~blocks~original	815	815	573		565	-250
+orders	cgm-agp	clinic-3d-compact~blocks~refs-urn-uuid	14071	14071	13828		13820	-251
+orders	cgm-agp	clinic-3d-compact~interleaved~original	1073	1072	576		568	-505
+orders	cgm-agp	clinic-3d-compact~interleaved~refs-urn-uuid	14327	14326	13830		13822	-505
+orders	cgm-agp	clinic-3d-compact~seed1~original	1474	1474	1468		1459	-15
+orders	cgm-agp	clinic-3d-compact~seed1~refs-urn-uuid	14730	14729	14723		14714	-16
+orders	cgm-agp	clinic-3d-compact~seed2~original	1479	1478	1468		1459	-20
+orders	cgm-agp	clinic-3d-compact~seed2~refs-urn-uuid	14734	14733	14723		14714	-20
+orders	cgm-agp	clinic-3d-compact~seed3~original	1476	1475	1468		1459	-17
+orders	cgm-agp	clinic-3d-compact~seed3~refs-urn-uuid	14730	14729	14723		14714	-16
+orders	ecg-strip	wearable-6lead-limb~producer~original	1318	1318	1318		1052	-266
+orders	ecg-strip	wearable-6lead-limb~producer~refs-urn-uuid	1444	1444	1444		1179	-265
+orders	ecg-strip	wearable-6lead-limb~reverse~original	3277	1322	1322		1056	-2221
+orders	ecg-strip	wearable-6lead-limb~reverse~refs-urn-uuid	3406	1448	1448		1183	-2223
+orders	ecg-strip	wearable-6lead-limb~type~original	1319	1318	1318		1053	-266
+orders	ecg-strip	wearable-6lead-limb~type~refs-urn-uuid	1446	1444	1444		1180	-266
+orders	ecg-strip	wearable-6lead-limb~device~original	1319	1318	1318		1053	-266
+orders	ecg-strip	wearable-6lead-limb~device~refs-urn-uuid	1446	1445	1445		1179	-267
+orders	ecg-strip	wearable-6lead-limb~chronological~original	1318	1318	1318		1052	-266
+orders	ecg-strip	wearable-6lead-limb~chronological~refs-urn-uuid	1444	1444	1444		1179	-265
+orders	ecg-strip	wearable-6lead-limb~nearly~original	1318	1318	1318		1052	-266
+orders	ecg-strip	wearable-6lead-limb~nearly~refs-urn-uuid	1444	1444	1444		1179	-265
+orders	ecg-strip	wearable-6lead-limb~blocks~original	2316	1320	1320		1054	-1262
+orders	ecg-strip	wearable-6lead-limb~blocks~refs-urn-uuid	2443	1446	1446		1181	-1262
+orders	ecg-strip	wearable-6lead-limb~interleaved~original	2188	1321	1320		1055	-1133
+orders	ecg-strip	wearable-6lead-limb~interleaved~refs-urn-uuid	2315	1447	1447		1182	-1133
+orders	ecg-strip	wearable-6lead-limb~seed1~original	1321	1321	1321		1055	-266
+orders	ecg-strip	wearable-6lead-limb~seed1~refs-urn-uuid	1448	1447	1447		1182	-266
+orders	ecg-strip	wearable-6lead-limb~seed2~original	2281	1321	1321		1055	-1226
+orders	ecg-strip	wearable-6lead-limb~seed2~refs-urn-uuid	2407	1447	1447		1182	-1225
+orders	ecg-strip	wearable-6lead-limb~seed3~original	2731	1321	1321		1055	-1676
+orders	ecg-strip	wearable-6lead-limb~seed3~refs-urn-uuid	2859	1447	1447		1182	-1677
+orders	eye-exam	poag-glaucoma-3yr~producer~original	1122	1121	1116		932	-190
+orders	eye-exam	poag-glaucoma-3yr~producer~refs-urn-uuid	2867	2867	2862		2678	-189
+orders	eye-exam	poag-glaucoma-3yr~reverse~original	1163	1163	1129		1011	-152
+orders	eye-exam	poag-glaucoma-3yr~reverse~refs-urn-uuid	2908	2909	2876		2756	-152
+orders	eye-exam	poag-glaucoma-3yr~type~original	1158	1159	1110		927	-231
+orders	eye-exam	poag-glaucoma-3yr~type~refs-urn-uuid	2905	2905	2856		2672	-233
+orders	eye-exam	poag-glaucoma-3yr~device~original	1089	1089	1089		943	-146
+orders	eye-exam	poag-glaucoma-3yr~device~refs-urn-uuid	2835	2836	2836		2690	-145
+orders	eye-exam	poag-glaucoma-3yr~chronological~original	1103	1103	1103		920	-183
+orders	eye-exam	poag-glaucoma-3yr~chronological~refs-urn-uuid	2850	2849	2850		2666	-184
+orders	eye-exam	poag-glaucoma-3yr~nearly~original	1124	1124	1118		934	-190
+orders	eye-exam	poag-glaucoma-3yr~nearly~refs-urn-uuid	2871	2870	2865		2681	-190
+orders	eye-exam	poag-glaucoma-3yr~blocks~original	1159	1158	1142		961	-198
+orders	eye-exam	poag-glaucoma-3yr~blocks~refs-urn-uuid	2905	2905	2888		2706	-199
+orders	eye-exam	poag-glaucoma-3yr~interleaved~original	1180	1180	1170		1011	-169
+orders	eye-exam	poag-glaucoma-3yr~interleaved~refs-urn-uuid	2926	2926	2916		2757	-169
+orders	eye-exam	poag-glaucoma-3yr~seed1~original	1217	1216	1216		1096	-121
+orders	eye-exam	poag-glaucoma-3yr~seed1~refs-urn-uuid	2963	2963	2961		2842	-121
+orders	eye-exam	poag-glaucoma-3yr~seed2~original	1221	1221	1221		1104	-117
+orders	eye-exam	poag-glaucoma-3yr~seed2~refs-urn-uuid	2967	2967	2967		2850	-117
+orders	eye-exam	poag-glaucoma-3yr~seed3~original	1220	1219	1222		1106	-114
+orders	eye-exam	poag-glaucoma-3yr~seed3~refs-urn-uuid	2965	2965	2968		2852	-113
+orders	cycle-log	perimenopause~producer~original	1014	1013	1013		907	-107
+orders	cycle-log	perimenopause~producer~refs-urn-uuid	23030	22959	22959		22854	-176
+orders	cycle-log	perimenopause~reverse~original	1297	1297	1297		1190	-107
+orders	cycle-log	perimenopause~reverse~refs-urn-uuid	23167	23092	23092		22987	-180
+orders	cycle-log	perimenopause~type~original	1481	1479	1458		1353	-128
+orders	cycle-log	perimenopause~type~refs-urn-uuid	23313	23318	23296		23191	-122
+orders	cycle-log	perimenopause~device~original	1793	1663	1045		938	-855
+orders	cycle-log	perimenopause~device~refs-urn-uuid	23524	23588	22971		22864	-660
+orders	cycle-log	perimenopause~chronological~original	1014	1013	1013		907	-107
+orders	cycle-log	perimenopause~chronological~refs-urn-uuid	23030	22959	22959		22854	-176
+orders	cycle-log	perimenopause~nearly~original	1128	1067	1067		960	-168
+orders	cycle-log	perimenopause~nearly~refs-urn-uuid	23059	22993	22992		22886	-173
+orders	cycle-log	perimenopause~blocks~original	1530	1475	1040		934	-596
+orders	cycle-log	perimenopause~blocks~refs-urn-uuid	23462	23402	22966		22862	-600
+orders	cycle-log	perimenopause~interleaved~original	1977	1941	1266		1160	-817
+orders	cycle-log	perimenopause~interleaved~refs-urn-uuid	23909	23867	23193		23086	-823
+orders	cycle-log	perimenopause~seed1~original	2900	2670	2661		2555	-345
+orders	cycle-log	perimenopause~seed1~refs-urn-uuid	24665	24597	24588		24482	-183
+orders	cycle-log	perimenopause~seed2~original	2880	2671	2661		2555	-325
+orders	cycle-log	perimenopause~seed2~refs-urn-uuid	24665	24599	24589		24482	-183
+orders	cycle-log	perimenopause~seed3~original	2876	2672	2662		2556	-320
+orders	cycle-log	perimenopause~seed3~refs-urn-uuid	24663	24598	24589		24482	-181
+orders	cycle-log	timestamped~producer~original	2143	2142	2142		2131	-12
+orders	cycle-log	timestamped~producer~refs-urn-uuid	21902	21852	21852		21841	-61
+orders	cycle-log	timestamped~reverse~original	2281	2279	2279		2267	-14
+orders	cycle-log	timestamped~reverse~refs-urn-uuid	21952	21902	21902		21889	-63
+orders	cycle-log	timestamped~type~original	2345	2345	2338		2333	-12
+orders	cycle-log	timestamped~type~refs-urn-uuid	21959	21919	21913		21905	-54
+orders	cycle-log	timestamped~device~original	3095	3051	2252		2240	-855
+orders	cycle-log	timestamped~device~refs-urn-uuid	22591	22702	21903		21891	-700
+orders	cycle-log	timestamped~chronological~original	2144	2143	2143		2132	-12
+orders	cycle-log	timestamped~chronological~refs-urn-uuid	21904	21845	21845		21834	-70
+orders	cycle-log	timestamped~nearly~original	2260	2219	2219		2207	-53
+orders	cycle-log	timestamped~nearly~refs-urn-uuid	21921	21870	21870		21859	-62
+orders	cycle-log	timestamped~blocks~original	2508	2508	2148		2138	-370
+orders	cycle-log	timestamped~blocks~refs-urn-uuid	22269	22241	21861		21850	-419
+orders	cycle-log	timestamped~interleaved~original	3189	3028	2279		2266	-923
+orders	cycle-log	timestamped~interleaved~refs-urn-uuid	22694	22679	21929		21917	-777
+orders	cycle-log	timestamped~seed1~original	3864	3667	3660		3648	-216
+orders	cycle-log	timestamped~seed1~refs-urn-uuid	23371	23318	23311		23299	-72
+orders	cycle-log	timestamped~seed2~original	3889	3673	3661		3648	-241
+orders	cycle-log	timestamped~seed2~refs-urn-uuid	23370	23323	23311		23299	-71
+orders	cycle-log	timestamped~seed3~original	3813	3627	3620		3606	-207
+orders	cycle-log	timestamped~seed3~refs-urn-uuid	23325	23278	23269		23258	-67
+orders	cycle-log	med-doses~producer~original	1313	1311	1311		1297	-16
+orders	cycle-log	med-doses~producer~refs-urn-uuid	19980	19887	19887		19872	-108
+orders	cycle-log	med-doses~reverse~original	1411	1411	1411		1396	-15
+orders	cycle-log	med-doses~reverse~refs-urn-uuid	19985	19894	19894		19877	-108
+orders	cycle-log	med-doses~type~original	2211	2211	1928		1912	-299
+orders	cycle-log	med-doses~type~refs-urn-uuid	20646	20676	20224		20208	-438
+orders	cycle-log	med-doses~device~original	1969	1979	1337		1321	-648
+orders	cycle-log	med-doses~device~refs-urn-uuid	20444	20533	19892		19877	-567
+orders	cycle-log	med-doses~chronological~original	1313	1311	1311		1297	-16
+orders	cycle-log	med-doses~chronological~refs-urn-uuid	19980	19887	19887		19872	-108
+orders	cycle-log	med-doses~nearly~original	1435	1353	1353		1338	-97
+orders	cycle-log	med-doses~nearly~refs-urn-uuid	19999	19908	19908		19892	-107
+orders	cycle-log	med-doses~blocks~original	1651	1649	1317		1303	-348
+orders	cycle-log	med-doses~blocks~refs-urn-uuid	20319	20252	19893		19878	-441
+orders	cycle-log	med-doses~interleaved~original	2285	2078	1357		1342	-943
+orders	cycle-log	med-doses~interleaved~refs-urn-uuid	20686	20633	19912		19896	-790
+orders	cycle-log	med-doses~seed1~original	2923	2675	2666		2650	-273
+orders	cycle-log	med-doses~seed1~refs-urn-uuid	21316	21229	21219		21204	-112
+orders	cycle-log	med-doses~seed2~original	2916	2676	2668		2651	-265
+orders	cycle-log	med-doses~seed2~refs-urn-uuid	21322	21230	21222		21207	-115
+orders	cycle-log	med-doses~seed3~original	2928	2677	2667		2652	-276
+orders	cycle-log	med-doses~seed3~refs-urn-uuid	21320	21231	21222		21206	-114
+loads	cgm-agp	clinic-3d-compact~1d~288	288				289	1
+loads	cgm-agp	clinic-3d-compact~2d~576	430				426	-4
+loads	cgm-agp	clinic-3d-compact~3d~864	567				558	-9
+loads	cgm-agp	clinic-3d-hybrid-shl~1d~288	375				376	1
+loads	cgm-agp	clinic-3d-hybrid-shl~2d~576	517				512	-5
+loads	cgm-agp	clinic-3d-hybrid-shl~3d~864	654				644	-10
+loads	cgm-agp	libre-14d~1d~288	304				301	-3
+loads	cgm-agp	libre-14d~2d~576	433				429	-4
+loads	cgm-agp	libre-14d~3d~864	553				548	-5
+loads	cgm-agp	libre-14d~4d~1152	679				668	-11
+loads	cgm-agp	libre-14d~5d~1440	797				785	-12
+loads	cgm-agp	libre-14d~6d~1728	915				896	-19
+loads	cgm-agp	libre-14d~7d~2016	1053				1027	-26
+loads	cgm-agp	libre-14d~8d~2304	1189				1156	-33
+loads	cgm-agp	libre-14d~9d~2592	1324				1285	-39
+loads	cgm-agp	libre-14d~10d~2880	1447				1400	-47
+loads	cgm-agp	libre-14d~11d~3168	1570				1514	-56
+loads	cgm-agp	libre-14d~12d~3456	1701				1643	-58
+loads	cgm-agp	libre-14d~13d~3744	1834				1772	-62
+loads	cgm-agp	libre-14d~14d~4019	1965				1896	-69
+loads	cgm-agp	libre-7d-exact~1d~288	375				370	-5
+loads	cgm-agp	libre-7d-exact~2d~577	605				599	-6
+loads	cgm-agp	libre-7d-exact~3d~865	814				794	-20
+loads	cgm-agp	libre-7d-exact~4d~1153	1026				1001	-25
+loads	cgm-agp	libre-7d-exact~5d~1441	1238				1208	-30
+loads	cgm-agp	libre-7d-exact~6d~1729	1445				1408	-37
+loads	cgm-agp	libre-7d-exact~7d~2016	1659				1615	-44
+loads	cgm-agp	t1d-variable-14d~1d~276	248				244	-4
+loads	cgm-agp	t1d-variable-14d~2d~564	349				339	-10
+loads	cgm-agp	t1d-variable-14d~3d~828	447				426	-21
+loads	cgm-agp	t1d-variable-14d~4d~1116	546				519	-27
+loads	cgm-agp	t1d-variable-14d~5d~1392	649				610	-39
+loads	cgm-agp	t1d-variable-14d~6d~1680	745				697	-48
+loads	cgm-agp	t1d-variable-14d~7d~1932	845				781	-64
+loads	cgm-agp	t1d-variable-14d~8d~2200	949				878	-71
+loads	cgm-agp	t1d-variable-14d~9d~2488	1049				966	-83
+loads	cgm-agp	t1d-variable-14d~10d~2748	1145				1054	-91
+loads	cgm-agp	t1d-variable-14d~11d~3004	1240				1140	-100
+loads	cgm-agp	t1d-variable-14d~12d~3292	1335				1224	-111
+loads	cgm-agp	t1d-variable-14d~13d~3532	1424				1304	-120
+loads	cgm-agp	t1d-variable-14d~14d~3792	1516				1400	-116
+loads	ecg-strip	afib~1s	362				352	-10
+loads	ecg-strip	afib~2s	521				500	-21
+loads	ecg-strip	afib~3s	689				655	-34
+loads	ecg-strip	afib~4s	853				801	-52
+loads	ecg-strip	afib~5s	1008				944	-64
+loads	ecg-strip	afib~6s	1162				1088	-74
+loads	ecg-strip	afib~7s	1319				1235	-84
+loads	ecg-strip	afib~8s	1476				1374	-102
+loads	ecg-strip	afib~9s	1637				1517	-120
+loads	ecg-strip	afib~10s	1788				1654	-134
+loads	ecg-strip	av-block~1s	379				367	-12
+loads	ecg-strip	av-block~2s	529				512	-17
+loads	ecg-strip	av-block~3s	695				665	-30
+loads	ecg-strip	av-block~4s	837				803	-34
+loads	ecg-strip	av-block~5s	1007				959	-48
+loads	ecg-strip	av-block~6s	1159				1104	-55
+loads	ecg-strip	av-block~7s	1315				1252	-63
+loads	ecg-strip	av-block~8s	1478				1403	-75
+loads	ecg-strip	av-block~9s	1626				1546	-80
+loads	ecg-strip	av-block~10s	1787				1693	-94
+loads	ecg-strip	bigeminy~1s	390				383	-7
+loads	ecg-strip	bigeminy~2s	574				559	-15
+loads	ecg-strip	bigeminy~3s	756				729	-27
+loads	ecg-strip	bigeminy~4s	930				889	-41
+loads	ecg-strip	bigeminy~5s	1106				1051	-55
+loads	ecg-strip	bigeminy~6s	1280				1207	-73
+loads	ecg-strip	bigeminy~7s	1449				1360	-89
+loads	ecg-strip	bigeminy~8s	1632				1534	-98
+loads	ecg-strip	bigeminy~9s	1808				1697	-111
+loads	ecg-strip	bigeminy~10s	1985				1856	-129
+loads	ecg-strip	lbbb~1s	401				397	-4
+loads	ecg-strip	lbbb~2s	587				579	-8
+loads	ecg-strip	lbbb~3s	769				760	-9
+loads	ecg-strip	lbbb~4s	944				930	-14
+loads	ecg-strip	lbbb~5s	1123				1100	-23
+loads	ecg-strip	lbbb~6s	1298				1265	-33
+loads	ecg-strip	lbbb~7s	1479				1434	-45
+loads	ecg-strip	lbbb~8s	1680				1627	-53
+loads	ecg-strip	lbbb~9s	1852				1791	-61
+loads	ecg-strip	lbbb~10s	2030				1958	-72
+loads	ecg-strip	nsr~1s	358				349	-9
+loads	ecg-strip	nsr~2s	525				505	-20
+loads	ecg-strip	nsr~3s	685				654	-31
+loads	ecg-strip	nsr~4s	850				806	-44
+loads	ecg-strip	nsr~5s	1028				963	-65
+loads	ecg-strip	nsr~6s	1193				1115	-78
+loads	ecg-strip	nsr~7s	1356				1266	-90
+loads	ecg-strip	nsr~8s	1514				1415	-99
+loads	ecg-strip	nsr~9s	1690				1576	-114
+loads	ecg-strip	nsr~10s	1849				1722	-127
+loads	ecg-strip	paced~1s	395				391	-4
+loads	ecg-strip	paced~2s	587				571	-16
+loads	ecg-strip	paced~3s	776				746	-30
+loads	ecg-strip	paced~4s	966				917	-49
+loads	ecg-strip	paced~5s	1156				1090	-66
+loads	ecg-strip	paced~6s	1367				1283	-84
+loads	ecg-strip	paced~7s	1559				1461	-98
+loads	ecg-strip	paced~8s	1744				1633	-111
+loads	ecg-strip	paced~9s	1932				1808	-124
+loads	ecg-strip	paced~10s	2117				1979	-138
+loads	ecg-strip	stemi~1s	320				317	-3
+loads	ecg-strip	stemi~2s	440				431	-9
+loads	ecg-strip	stemi~3s	559				547	-12
+loads	ecg-strip	stemi~4s	666				655	-11
+loads	ecg-strip	stemi~5s	776				762	-14
+loads	ecg-strip	stemi~6s	893				877	-16
+loads	ecg-strip	stemi~7s	1005				986	-19
+loads	ecg-strip	stemi~8s	1121				1102	-19
+loads	ecg-strip	stemi~9s	1235				1213	-22
+loads	ecg-strip	stemi~10s	1353				1330	-23
+loads	ecg-strip	vtach~1s	365				363	-2
+loads	ecg-strip	vtach~2s	539				529	-10
+loads	ecg-strip	vtach~3s	712				687	-25
+loads	ecg-strip	vtach~4s	882				853	-29
+loads	ecg-strip	vtach~5s	1057				1019	-38
+loads	ecg-strip	vtach~6s	1234				1190	-44
+loads	ecg-strip	vtach~7s	1409				1367	-42
+loads	ecg-strip	vtach~8s	1581				1538	-43
+loads	ecg-strip	vtach~9s	1760				1710	-50
+loads	ecg-strip	vtach~10s	1938				1880	-58
+loads	ecg-strip	wearable-6lead-limb~1s	343				313	-30
+loads	ecg-strip	wearable-6lead-limb~2s	440				389	-51
+loads	ecg-strip	wearable-6lead-limb~3s	552				476	-76
+loads	ecg-strip	wearable-6lead-limb~4s	684				575	-109
+loads	ecg-strip	wearable-6lead-limb~5s	790				658	-132
+loads	ecg-strip	wearable-6lead-limb~6s	899				738	-161
+loads	ecg-strip	wearable-6lead-limb~7s	1016				823	-193
+loads	ecg-strip	wearable-6lead-limb~8s	1115				899	-216
+loads	ecg-strip	wearable-6lead-limb~9s	1210				970	-240
+loads	ecg-strip	wearable-6lead-limb~10s	1318				1052	-266
