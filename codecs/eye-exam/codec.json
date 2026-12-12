@@ -1,42 +1,5 @@
 {
   "name": "eye-exam",
-  "addressing": "hash-addressed",
-  "id": null,
-  "module": "codecs/eye-exam/eye-exam.wasm",
-  "sha256": "88714a507b16ce2b376a0a5241ba820c2b6b874e30d53e71411ace14053f895d",
-  "wasmBytes": 2429321,
-  "brotliBytes": 1736562,
-  "exports": [
-    "memory",
-    "shc_alloc",
-    "shc_decode",
-    "shc_encode",
-    "shc_info"
-  ],
-  "declaredMaxMemoryPages": null,
-  "canonical": false,
   "fhirVersion": "4.0.1",
-  "bundleType": "collection",
-  "hasEncode": true,
-  "preserveOriginalIds": true,
-  "shcInfo": {
-    "abi": "0.2",
-    "name": "eye-exam",
-    "version": "3.0.0",
-    "fhirVersion": "4.0.1",
-    "bundleType": "collection",
-    "canonical": false,
-    "preserveOriginalIds": true,
-    "profileHints": [
-      "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle",
-      "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-iop",
-      "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-base",
-      "http://hl7.org/fhir/uv/eyecare/StructureDefinition/condition-base",
-      "http://hl7.org/fhir/uv/eyecare/StructureDefinition/body-structure-eye",
-      "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription"
-    ],
-    "hasEncode": true,
-    "maxMemoryPages": 1024
-  },
-  "sampleCount": 6
+  "bundleType": "collection"
 }

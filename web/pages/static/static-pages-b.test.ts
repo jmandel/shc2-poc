@@ -6,8 +6,6 @@ import {
   codecsDirectoryPage,
   cycleLogHubPage,
   extensionCodecHubPage,
-  fhirGenericHubPage,
-  loadCodecManifest,
   rawHubPage,
   renderCodecReadme,
   renderExtensionReadme,
@@ -29,6 +27,7 @@ import { docList } from "../../site/docs.ts";
 import {
   CYCLE_LOG_META,
   EXTENSION_SPECS,
+  FHIR_GENERIC_EXAMPLES,
   REPO_ROOT,
   type FhirGenericSampleRow,
   type MeasuredExtensionCodec,
@@ -59,13 +58,11 @@ function makeFixturePublished(): {
   extensions: MeasuredExtensionCodec[];
   sampleCardRaw: Uint8Array;
 } {
-  const rawManifest = loadCodecManifest("raw")!;
-  const fgManifest = loadCodecManifest("fhir-generic")!;
-  const clManifest = loadCodecManifest("cycle-log")!;
+  const fakeSha = (c: string) => c.repeat(64);
 
   const published: PublishedCodecEntry[] = [
     {
-      id: rawManifest.id ?? 1,
+      id: 1,
       name: "raw",
       builtin: true,
       sha256: "",
@@ -74,32 +71,30 @@ function makeFixturePublished(): {
       module: "",
       moduleBySha256: "",
       documents: "codecs/raw/",
-      canonical: rawManifest.canonical,
+      canonical: false,
     },
     {
-      id: fgManifest.id ?? 2,
+      id: 2,
       name: "fhir-generic",
-      sha256: fgManifest.sha256,
-      bytes: fgManifest.wasmBytes,
+      sha256: fakeSha("b"),
+      bytes: 767_512,
       summary:
         "Universal multi-FHIR-version (R4–R6) Pure-Spec shc2-fhir-engine v3 baseline codec.",
       module: "codecs/2.wasm",
-      moduleBySha256: `codecs/sha256/${fgManifest.sha256}.wasm`,
+      moduleBySha256: `codecs/sha256/${fakeSha("b")}.wasm`,
       documents: "codecs/fhir-generic/",
-      canonical: fgManifest.canonical,
+      canonical: false,
     },
   ];
 
   const cycleLog: HashAddressedCodecEntry = {
     name: "cycle-log",
     title: CYCLE_LOG_META.title,
-    paradigm: CYCLE_LOG_META.paradigm,
-    sha256: clManifest.sha256,
-    bytes: clManifest.wasmBytes,
+    sha256: fakeSha("c"),
+    bytes: 8_841,
     summary: CYCLE_LOG_META.summary,
-    moduleBySha256: `codecs/sha256/${clManifest.sha256}.wasm`,
+    moduleBySha256: `packs/${fakeSha("c")}.bin`,
     documents: CYCLE_LOG_META.documents,
-    canonical: CYCLE_LOG_META.canonical,
   };
 
   const sampleCardRaw = pack({ codec: { id: 1 }, input: new TextEncoder().encode('{"bundle":{}}') });
@@ -155,23 +150,20 @@ function makeFixturePublished(): {
   ];
 
   const extensions: MeasuredExtensionCodec[] = EXTENSION_SPECS.map((spec) => {
-    const m = loadCodecManifest(spec.name)!;
     return {
       name: spec.name,
       title: spec.title,
-      paradigm: spec.paradigm,
       summary: spec.summary,
       featuredSample: spec.featuredSample,
-      sha256: m.sha256,
+      sha256: fakeSha("d"),
       sha256Bytes: new Uint8Array(32),
       wasmRaw: new Uint8Array(0),
-      wasmBytes: m.wasmBytes,
-      brotliBytes: m.brotliBytes,
+      wasmBytes: 6_000,
+      brotliBytes: 6_000,
       imports: 0,
-      exports: m.exports,
-      moduleBySha256: `codecs/sha256/${m.sha256}.wasm`,
+      exports: ["memory"],
+      moduleBySha256: `packs/${fakeSha("d")}.bin`,
       readmePath: `codecs/${spec.name}/README.md`,
-      modelDtsPath: `codecs/${spec.name}/model.d.ts`,
       samples: [
         {
           name: spec.featuredSample,
@@ -270,11 +262,9 @@ describe("Stage M4-B static React 19 SSR pages", () => {
     assertCleanHtml(dirHtml, "codecsDirectoryPage");
   });
 
-  test("rawHubPage, fhirGenericHubPage, cycleLogHubPage, and extensionCodecHubPage render cleanly", async () => {
-    const { published, cycleLog, cycleLogRows, fhirGenericSamples, extensions, sampleCardRaw } =
-      makeFixturePublished();
+  test("rawHubPage, cycleLogHubPage, and extensionCodecHubPage render cleanly", async () => {
+    const { published, cycleLog, cycleLogRows, extensions, sampleCardRaw } = makeFixturePublished();
     const rawCodec = published[0]!;
-    const fgCodec = published[1]!;
 
     const rawReadme = renderCodecReadme(
       readFileSync(join(REPO_ROOT, "codecs/raw/README.md"), "utf8"),
@@ -290,24 +280,6 @@ describe("Stage M4-B static React 19 SSR pages", () => {
     expect(rawHtml).toContain('id="overview"');
     assertCleanHtml(rawHtml, "rawHubPage");
 
-    const fgReadme = renderCodecReadme(
-      readFileSync(join(REPO_ROOT, "codecs/fhir-generic/README.md"), "utf8"),
-      { name: "fhir-generic", wasmHref: "../2.wasm" },
-    );
-    const fgHtml = await fhirGenericHubPage({
-      codec: fgCodec,
-      samples: fhirGenericSamples,
-      readmeHtml: fgReadme,
-    });
-    expect(fgHtml).toContain('id="benchmarks"');
-    expect(fgHtml).toContain('id="overview"');
-    expect(fgHtml).toContain("SpecDict-2M + Brotli-11 / LZMA1");
-    expect(fgHtml).toContain("Peak compression");
-    expect(fgHtml).toContain("Best QR version");
-    expect(fgHtml).not.toContain("fhir112k.dict");
-    expect(fgHtml).not.toContain("112 KiB FHIR dict");
-    assertCleanHtml(fgHtml, "fhirGenericHubPage");
-
     const stressRow: PersonaRow = {
       ...cycleLogRows[0]!,
       name: "own-vocabulary",
@@ -319,6 +291,9 @@ describe("Stage M4-B static React 19 SSR pages", () => {
     );
     const clHtml = await cycleLogHubPage({
       codec: cycleLog,
+      readmeHtml: renderCodecReadme(readFileSync(join(REPO_ROOT, "codecs/cycle-log/README.md"), "utf8"), {
+        name: "cycle-log",
+      }),
       docs: docList(),
       rows: [...cycleLogRows, stressRow],
       profileCount: 15,
@@ -329,6 +304,7 @@ describe("Stage M4-B static React 19 SSR pages", () => {
     expect(clHtml).toContain('id="sample-files"');
     expect(clHtml).toContain('id="results"');
     expect(clHtml).toContain('id="codesystem"');
+    expect(clHtml).toContain('id="about"');
     expect(clHtml).toContain('href="../../home.css"');
     expect(clHtml).toContain("Peak compression");
     expect(clHtml).toContain("Best QR version");
@@ -349,12 +325,36 @@ describe("Stage M4-B static React 19 SSR pages", () => {
     });
     expect(extHtml).toContain('id="samples"');
     expect(extHtml).toContain('id="contents"');
+    expect(extHtml).toContain('id="about"');
+    expect(extHtml).not.toContain("model.d.ts");
+    expect(extHtml).not.toContain("Non-canonical");
+    expect(extHtml).not.toContain('href="mapping/"');
     assertCleanHtml(extHtml, "extensionCodecHubPage");
   });
 
   test("evidencePage renders cleanly with all required anchors and SVG charts", async () => {
-    const { published, cycleLog, cycleLogRows, fhirGenericSamples, extensions } =
-      makeFixturePublished();
+    const fixture = makeFixturePublished();
+    const { published, cycleLog } = fixture;
+    // The page reads every per-sample number from these build-time measurements and requires
+    // its flagship samples, so give every catalog sample a fixture row.
+    const cycleLogRows: PersonaRow[] = [
+      ...fixture.cycleLogRows,
+      { ...fixture.cycleLogRows[0]!, name: "power-tracker", title: "Heavy fertility & cycle log" },
+    ];
+    const fhirGenericSamples: FhirGenericSampleRow[] = FHIR_GENERIC_EXAMPLES.map((e) => ({
+      ...fixture.fhirGenericSamples[0]!,
+      name: e.name,
+      title: e.title,
+    }));
+    const extensions: MeasuredExtensionCodec[] = fixture.extensions.map((ext) => ({
+      ...ext,
+      samples: EXTENSION_SPECS.find((s) => s.name === ext.name)!.samples.map((s) => ({
+        ...ext.samples[0]!,
+        name: s.name,
+        title: s.title,
+        file: s.file,
+      })),
+    }));
 
     const innerBody = packInnerBody({
       codec: { id: 1 },

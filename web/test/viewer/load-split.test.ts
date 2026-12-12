@@ -522,7 +522,7 @@ describe("trust-ui.ts & landing-ui.ts XSS and markup hardening", () => {
     expect(landingHtml).toContain('id="group-summaries-directives"');
     expect(landingHtml).toContain('id="group-logs-waveforms"');
     expect(landingHtml).toContain('id="group-specialty-genomics"');
-    expect(landingHtml).toContain("2.82 MiB WASM");
+    expect(landingHtml).toContain("2.82 MiB own Pack pieces");
     expect(landingHtml).not.toContain("bundled offline");
     expect(landingHtml).not.toContain("cycle-all-samples");
     expect(navHtml).toContain("#shc2:/");

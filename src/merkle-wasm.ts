@@ -111,9 +111,11 @@ export interface DecodeMerkleCardOptions {
 }
 
 export interface DecodedMerkleCardResult {
+  /** `JSON.parse(text)`. JS numbers cannot hold every JSON number (`5.50` reads as 5.5). */
   doc: any;
   bundle?: any;
   shlink?: EmbeddedLink;
+  /** The decoded card as JSON text, exactly as encoded: number lexemes are preserved. */
   text: string;
   header: MerkleCardHeader;
   manifest: MerkleManifest | null;
@@ -147,7 +149,7 @@ export interface EncodedMerkleCardResult {
   milliseconds: number;
 }
 
-export type MerkleWasmErrorCode = "FORMAT" | "NOT_FOUND" | "INTEGRITY" | "INTERNAL";
+export type MerkleWasmErrorCode = "FORMAT" | "NOT_FOUND" | "INTEGRITY" | "INTERNAL" | "TRAP";
 
 export class MerkleWasmError extends Error {
   readonly code: MerkleWasmErrorCode;
@@ -161,7 +163,9 @@ export class MerkleWasmError extends Error {
           ? "NOT_FOUND"
           : rawStatus === -3
             ? "INTEGRITY"
-            : "INTERNAL";
+            : rawStatus === -5
+              ? "TRAP"
+              : "INTERNAL";
     super(message || `shc2-merkle WASM error (${code}, rc=${rawStatus})`);
     this.name = "MerkleWasmError";
     this.code = code;
@@ -372,13 +376,53 @@ function validateBaseExports(exports: WebAssembly.Exports, label: string): RawMe
  * Typed host wrapper over `shc2-merkle-decode.wasm` (single persistent instance, zero imports).
  */
 export class MerkleWasmDecoder {
-  protected readonly raw: RawMerkleWasmExports;
+  protected raw: RawMerkleWasmExports;
   protected readonly loadedHashes = new Set<string>();
   readonly module: WebAssembly.Module;
+  private readonly label: string;
+  /** Everything loaded into the instance, replayed into a fresh instance after a trap. */
+  private readonly journalObjects = new Map<string, Uint8Array>();
+  private readonly journalAliases = new Map<number, string>();
+  private journalBaseline: string | null = null;
+  /** Number of times a trapped instance was replaced (for tests and telemetry). */
+  restarts = 0;
 
   constructor(instance: WebAssembly.Instance, module: WebAssembly.Module, label = "shc2-merkle-decode.wasm") {
     this.raw = validateBaseExports(instance.exports, label);
     this.module = module;
+    this.label = label;
+  }
+
+  /**
+   * Runs one call into the instance. A WASM trap leaves an instance unusable, so on a trap the
+   * instance is replaced by a fresh one with every loaded object, alias and baseline replayed,
+   * and the call fails with `MerkleWasmError` (code -5); later calls work normally.
+   */
+  protected guard<T>(fn: () => T): T {
+    try {
+      return fn();
+    } catch (e) {
+      if (!(e instanceof WebAssembly.RuntimeError)) throw e;
+      this.restore();
+      throw new MerkleWasmError(-5, `WASM trap (${e.message}); instance restored`);
+    }
+  }
+
+  private restore(): void {
+    const instance = new WebAssembly.Instance(this.module, {});
+    this.raw = validateBaseExports(instance.exports, this.label);
+    this.restarts++;
+    for (const bytes of this.journalObjects.values()) {
+      this.withBytes(bytes, (ptr, len) => this.raw.shc2_put_object(ptr, len));
+    }
+    for (const [alias, hash] of this.journalAliases) {
+      const hb = utf8Enc.encode(hash);
+      this.withBytes(hb, (ptr, len) => this.raw.shc2_register_alias(alias, ptr, len));
+    }
+    if (this.journalBaseline) {
+      const hb = utf8Enc.encode(this.journalBaseline);
+      this.withBytes(hb, (ptr, len) => this.raw.shc2_set_a0_baseline(ptr, len));
+    }
   }
 
   static async create(opts: MerkleWasmLoadOptions = {}): Promise<MerkleWasmDecoder> {
@@ -441,10 +485,11 @@ export class MerkleWasmDecoder {
 
   /** Inserts a raw `MKV1` object into the in-WASM `MerkleStore`, returning its 64-char hex SHA-256. */
   putObject(rawMkv1Bytes: Uint8Array): string {
-    const rc = this.withBytes(rawMkv1Bytes, (ptr, len) => this.raw.shc2_put_object(ptr, len));
+    const rc = this.guard(() => this.withBytes(rawMkv1Bytes, (ptr, len) => this.raw.shc2_put_object(ptr, len)));
     this.throwIfError(rc);
     const hash = this.readResultString(rc);
     this.loadedHashes.add(hash);
+    this.journalObjects.set(hash, rawMkv1Bytes.slice());
     return hash;
   }
 
@@ -486,7 +531,7 @@ export class MerkleWasmDecoder {
     const norm = normalizeSha256Hex(hashHex);
     if (this.loadedHashes.has(norm)) return true;
     const hashBytes = utf8Enc.encode(norm);
-    const rc = this.withBytes(hashBytes, (ptr, len) => this.raw.shc2_has_object(ptr, len));
+    const rc = this.guard(() => this.withBytes(hashBytes, (ptr, len) => this.raw.shc2_has_object(ptr, len)));
     this.throwIfError(rc);
     if (rc === 1) {
       this.loadedHashes.add(norm);
@@ -502,21 +547,23 @@ export class MerkleWasmDecoder {
     }
     const norm = normalizeSha256Hex(hashHex);
     const hashBytes = utf8Enc.encode(norm);
-    const rc = this.withBytes(hashBytes, (ptr, len) => this.raw.shc2_register_alias(alias, ptr, len));
+    const rc = this.guard(() => this.withBytes(hashBytes, (ptr, len) => this.raw.shc2_register_alias(alias, ptr, len)));
     this.throwIfError(rc);
+    this.journalAliases.set(alias, norm);
   }
 
   /** Sets the A0 baseline manifest hash used when decoding `hashMode = 0` cards. */
   setA0Baseline(hashHex: string): void {
     const norm = normalizeSha256Hex(hashHex);
     const hashBytes = utf8Enc.encode(norm);
-    const rc = this.withBytes(hashBytes, (ptr, len) => this.raw.shc2_set_a0_baseline(ptr, len));
+    const rc = this.guard(() => this.withBytes(hashBytes, (ptr, len) => this.raw.shc2_set_a0_baseline(ptr, len)));
     this.throwIfError(rc);
+    this.journalBaseline = norm;
   }
 
   /** Parses an `SH2` card header via WASM `shc2_inspect_header` without needing packs loaded. */
   inspectHeader(cardBytes: Uint8Array): MerkleCardHeader {
-    const rc = this.withBytes(cardBytes, (ptr, len) => this.raw.shc2_inspect_header(ptr, len));
+    const rc = this.guard(() => this.withBytes(cardBytes, (ptr, len) => this.raw.shc2_inspect_header(ptr, len)));
     this.throwIfError(rc);
     const json = this.readResultString(rc);
     return JSON.parse(json) as MerkleCardHeader;
@@ -529,7 +576,7 @@ export class MerkleWasmDecoder {
   async inspectManifest(rawMkv1Bytes: Uint8Array): Promise<MerkleManifest> {
     if (typeof this.raw.shc2_inspect_manifest === "function") {
       const fn = this.raw.shc2_inspect_manifest;
-      const rc = this.withBytes(rawMkv1Bytes, (ptr, len) => fn(ptr, len));
+      const rc = this.guard(() => this.withBytes(rawMkv1Bytes, (ptr, len) => fn(ptr, len)));
       this.throwIfError(rc);
       const parsed = JSON.parse(this.readResultString(rc));
       return normalizeManifestObject(parsed);
@@ -540,13 +587,16 @@ export class MerkleWasmDecoder {
   /** Decodes `SH2` card bytes to its canonical JSON string using loaded packs in the WASM store. */
   decodeCardRaw(cardBytes: Uint8Array): { text: string; milliseconds: number } {
     const t0 = performance.now();
-    const rc = this.withBytes(cardBytes, (ptr, len) => this.raw.shc2_decode(ptr, len));
+    const rc = this.guard(() => this.withBytes(cardBytes, (ptr, len) => this.raw.shc2_decode(ptr, len)));
     this.throwIfError(rc);
     const text = this.readResultString(rc);
     return { text, milliseconds: performance.now() - t0 };
   }
 
-  /** Decodes `SH2` card bytes and parses the resulting JSON object. */
+  /**
+   * Decodes `SH2` card bytes. `text` is the exact decoded JSON (number lexemes such as `5.50`,
+   * `1e2` or big integers kept); `doc` is `JSON.parse(text)` for convenience and is lossy for those.
+   */
   decodeCard(cardBytes: Uint8Array): { doc: any; text: string; milliseconds: number } {
     const { text, milliseconds } = this.decodeCardRaw(cardBytes);
     return { doc: JSON.parse(text), text, milliseconds };
@@ -576,7 +626,10 @@ export class MerkleWasmEncoder extends MerkleWasmDecoder implements MerklePrepar
     return new MerkleWasmEncoder(instance, module);
   }
 
-  /** Encodes a FHIR Bundle or `{ bundle, shlink? }` card envelope to `SH2` wire bytes. */
+  /**
+   * Encodes a FHIR Bundle or `{ bundle, shlink? }` card envelope to `SH2` wire bytes. Pass JSON
+   * text to keep every number's exact lexeme; an object goes through `JSON.stringify`.
+   */
   encodeCard(
     docOrJson: unknown,
     opts: MerkleEncodeOptions = {},
@@ -589,11 +642,12 @@ export class MerkleWasmEncoder extends MerkleWasmDecoder implements MerklePrepar
         : "";
     const manifestBytes = manifestNorm ? utf8Enc.encode(manifestNorm) : new Uint8Array(0);
     const flags = encodeFrameFlags(opts, manifestNorm.length > 0);
-    const encodeFn = this.raw.shc2_encode!;
 
     const t0 = performance.now();
-    const rc = this.withBytes(jsonBytes, (jPtr, jLen) =>
-      this.withBytes(manifestBytes, (mPtr, mLen) => encodeFn(jPtr, jLen, mPtr, mLen, flags)),
+    const rc = this.guard(() =>
+      this.withBytes(jsonBytes, (jPtr, jLen) =>
+        this.withBytes(manifestBytes, (mPtr, mLen) => this.raw.shc2_encode!(jPtr, jLen, mPtr, mLen, flags)),
+      ),
     );
     this.throwIfError(rc);
     const bytes = this.readResultBytes(rc);
@@ -608,11 +662,12 @@ export class MerkleWasmEncoder extends MerkleWasmDecoder implements MerklePrepar
     const jsonText = typeof docOrJson === "string" ? docOrJson : JSON.stringify(docOrJson);
     const jsonBytes = utf8Enc.encode(jsonText);
     const policyBytes = policy ? utf8Enc.encode(JSON.stringify(resolvePreparePolicy(policy))) : new Uint8Array(0);
-    const prepareFn = this.raw.shc2_prepare!;
 
     const t0 = performance.now();
-    const rc = this.withBytes(jsonBytes, (jPtr, jLen) =>
-      this.withBytes(policyBytes, (pPtr, pLen) => prepareFn(jPtr, jLen, pPtr, pLen)),
+    const rc = this.guard(() =>
+      this.withBytes(jsonBytes, (jPtr, jLen) =>
+        this.withBytes(policyBytes, (pPtr, pLen) => this.raw.shc2_prepare!(jPtr, jLen, pPtr, pLen)),
+      ),
     );
     this.throwIfError(rc);
     const text = this.readResultString(rc);
@@ -777,9 +832,15 @@ export async function encodeMerkleCard(
   let payloadDoc: unknown = doc;
   let thinningReport: ThinningReport | undefined;
   if (opts.prepare) {
-    const prepared = prepareBundle(doc, opts.prepare, { wasmEncoder: encoder });
-    payloadDoc = prepared.bundle;
-    thinningReport = prepared.thinningReport;
+    if (typeof doc === "string") {
+      // JSON text in, JSON text out: number lexemes (`5.50`, `1e2`, big integers) survive.
+      thinningReport = prepareBundle(JSON.parse(doc), opts.prepare, { wasmEncoder: encoder }).thinningReport;
+      payloadDoc = encoder.prepareBundle(doc, resolvePreparePolicy(opts.prepare)).text;
+    } else {
+      const prepared = prepareBundle(doc, opts.prepare, { wasmEncoder: encoder });
+      payloadDoc = prepared.bundle;
+      thinningReport = prepared.thinningReport;
+    }
   }
 
   let manifest: MerkleManifest | null = null;

@@ -61,7 +61,6 @@ const CYCLE_FEATURED_SAMPLE_NAMES = [
 export const CYCLE_LOG_EXTENSION: ExtensionCodecEntry = {
   name: "cycle-log",
   title: "Menstrual & Cycle Log",
-  paradigm: "Daily sparse longitudinal events",
   summary:
     "Multi-year menstrual cycles, bleeding flow, basal temperature, fertility tests, symptoms, and contraception history.",
   featuredSample: "copper-iud",

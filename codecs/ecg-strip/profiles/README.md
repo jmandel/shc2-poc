@@ -1,6 +1,6 @@
 # `ecg-strip` Closed FHIR R4 Profiles
 
-Strictly closed base-FHIR R4 (4.0.1) StructureDefinitions and `CodeSystem/codec-provenance` defining the exact FHIR R4 `collection` `Bundle` accepted by `ecg-strip.wasm` (`shc_encode`) and emitted by `ecg-strip.wasm` (`shc_decode`).
+Strictly closed base-FHIR R4 (4.0.1) StructureDefinitions and `CodeSystem/codec-provenance` defining the exact FHIR R4 `collection` `Bundle` that cards made with this Pack carry.
 
 ## Profiles
 

@@ -286,6 +286,11 @@ impl TextPpm {
 
     /// Symmetrically encode or decode a single UTF-8 string terminated by `EOS`.
     pub fn code_str(&mut self, w: &mut Wire<'_, '_>, sm: Option<&StaticTextModel>, s: &mut String) -> Result<()> {
+        self.code_str_bounded(w, sm, s, 4 * 1024 * 1024)
+    }
+
+    /// `code_str`, failing when a decoded string would exceed `max_len` bytes.
+    pub fn code_str_bounded(&mut self, w: &mut Wire<'_, '_>, sm: Option<&StaticTextModel>, s: &mut String, max_len: usize) -> Result<()> {
         self.reset_ctx();
         if w.is_enc() {
             for &b in s.as_bytes() {
@@ -301,8 +306,8 @@ impl TextPpm {
                     break;
                 }
                 out.push(sym as u8);
-                if out.len() > 4 * 1024 * 1024 {
-                    return Err(Error::Format("PPM string exceeded 4 MiB safety bound".into()));
+                if out.len() > max_len {
+                    return Err(Error::Format("PPM string exceeds the card item budget".into()));
                 }
             }
             *s = String::from_utf8(out).map_err(|_| Error::Format("invalid UTF-8 from PPM".into()))?;

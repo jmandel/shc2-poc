@@ -4,21 +4,25 @@
 //! `BackboneElement` arrays, and `extension[]`-by-URL shredding into ONE domain-agnostic
 //! recursive schema walker (`State::code_column_group`).
 
-use crate::engine::{fmt_num, parse_num, State};
-use crate::numeric::{code_daily_set_row_fixed_k, code_int_series};
+use crate::engine::State;
+use crate::numeric::{code_daily_set_row_fixed_k, code_int_series, exact_i64, fmt_dec, parse_dec, series_safe};
 #[cfg(feature = "encode")]
 use crate::range::RangeEncoder;
 use crate::range::{ctx_hash, AdaptiveModel, BitModel, IntModel, Wire};
-use crate::schema::{CompiledSchema, FhirElemDef, PrimKind};
+use crate::schema::{CompiledSchema, FhirElemDef, PrimKind, TYPE_KIND_RESOURCE};
 use crate::view::canon_eq;
 use crate::Result;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Deepest nesting of column groups coded by the schema walker; deeper objects are raw members.
+pub const MAX_GROUP_DEPTH: usize = 32;
+
 impl<'a> State<'a> {
     /// Code a slice of `m >= 1` objects of the same schema type, optionally subgrouping
     /// large cohorts (`m >= 4`) by primary `CodeableConcept` key before delegating to
-    /// `code_column_group`.
+    /// `code_column_group`. On return `objs` holds the Pass-1 view on both sides; with
+    /// `elide_sub_ids` the objects come back grouped (subgroup-major) with their subgroup ids.
     pub(crate) fn code_cohort(
         &mut self,
         w: &mut Wire<'_, '_>,
@@ -37,12 +41,13 @@ impl<'a> State<'a> {
                 sids.clear();
                 sids.push(0);
             }
-            return self.code_column_group(w, tname, tidx, objs, None, None);
+            return self.code_column_group(w, tname, tidx, objs, None);
         }
         let has_code = primary_cc_elem(&self.resolved.schema, tidx).is_some();
-        let sub_in = has_code && should_subgroup(&self.resolved.schema, tidx, objs);
+        let sub_in = has_code && w.is_enc() && should_subgroup(&self.resolved.schema, tidx, objs);
         if has_code && m >= 4 && w.bit(sub_in, 32768) {
-            let mut korder = Vec::new();
+            // Encoder-only analysis: which subgroup each input object goes to.
+            let mut korder: Vec<String> = Vec::new();
             let mut assign = vec![0usize; m];
             if w.is_enc() {
                 if let Some(pk) = pref_korder {
@@ -56,18 +61,16 @@ impl<'a> State<'a> {
                     });
                 }
             }
-            let kc = w.u64(&mut self.im, korder.len() as u64, 0) as usize;
+            let kc = { let n_ = w.u64(&mut self.im, korder.len() as u64, 0); self.count(n_) };
             let mut counts = vec![0usize; kc];
             if elide_sub_ids.is_some() {
-                if w.is_enc() {
-                    for &g in &assign {
-                        if g < kc {
-                            counts[g] += 1;
-                        }
+                for &g in &assign {
+                    if g < kc && w.is_enc() {
+                        counts[g] += 1;
                     }
                 }
                 for c in &mut counts {
-                    *c = w.u64(&mut self.im, *c as u64, 0) as usize;
+                    *c = { let n_ = w.u64(&mut self.im, *c as u64, 0); self.count(n_) };
                 }
             } else {
                 let mut gm = AdaptiveModel::uniform(kc.max(1), 8);
@@ -78,41 +81,37 @@ impl<'a> State<'a> {
                     }
                 }
             }
-            let mut groups: Vec<Vec<Map<String, Value>>> =
-                (0..kc).map(|g| Vec::with_capacity(counts[g])).collect();
+            let src: Vec<Map<String, Value>> = objs.iter_mut().map(std::mem::take).collect();
+            let mut groups: Vec<Vec<Map<String, Value>>> = vec![Vec::new(); kc];
             if w.is_enc() {
-                for (i, o) in objs.iter().enumerate() {
-                    groups[assign[i]].push(o.clone());
+                for (i, o) in src.into_iter().enumerate() {
+                    groups[assign[i]].push(o);
+                }
+            }
+            for (g, grp) in groups.iter_mut().enumerate() {
+                grp.resize(counts[g], Map::new());
+            }
+            for grp in &mut groups {
+                self.code_column_group(w, tname, tidx, grp, None)?;
+            }
+            if let Some(sids) = elide_sub_ids.as_deref_mut() {
+                sids.clear();
+                let mut pos = 0usize;
+                for (g, grp) in groups.into_iter().enumerate() {
+                    for o in grp {
+                        if pos < objs.len() {
+                            objs[pos] = o;
+                            pos += 1;
+                        }
+                        sids.push(g);
+                    }
                 }
             } else {
-                for g in 0..kc {
-                    groups[g].resize(counts[g], Map::new());
-                }
-            }
-            for g in 0..kc {
-                let ckey = korder.get(g).map(String::as_str);
-                self.code_column_group(w, tname, tidx, &mut groups[g], ckey, None)?;
-            }
-            if !w.is_enc() {
-                if let Some(sids) = elide_sub_ids.as_deref_mut() {
-                    sids.clear();
-                    let mut pos = 0usize;
-                    for (g, grp) in groups.into_iter().enumerate() {
-                        for o in grp {
-                            if pos < objs.len() {
-                                objs[pos] = o;
-                                pos += 1;
-                            }
-                            sids.push(g);
-                        }
-                    }
-                } else {
-                    let mut curs = vec![0usize; kc];
-                    for i in 0..m {
-                        let g = assign[i];
-                        objs[i] = groups[g][curs[g]].clone();
-                        curs[g] += 1;
-                    }
+                let mut curs = vec![0usize; kc];
+                for i in 0..m {
+                    let g = assign[i];
+                    objs[i] = groups.get(g).and_then(|grp| grp.get(curs[g])).cloned().unwrap_or_default();
+                    if let Some(c) = curs.get_mut(g) { *c += 1; }
                 }
             }
             return Ok(());
@@ -121,12 +120,7 @@ impl<'a> State<'a> {
             sids.clear();
             sids.resize(m, 0);
         }
-        let sk = if has_code && w.is_enc() {
-            Some(primary_code_key(&objs[0]))
-        } else {
-            None
-        };
-        self.code_column_group(w, tname, tidx, objs, sk.as_deref(), None)
+        self.code_column_group(w, tname, tidx, objs, None)
     }
 
     /// Convenience wrapper for coding a single typed object through the unified shredder.
@@ -137,26 +131,79 @@ impl<'a> State<'a> {
         tidx: usize,
     ) -> Result<()> {
         let tname = self.resolved.schema.obj.types[tidx].name.clone();
-        self.code_column_group(w, &tname, tidx, std::slice::from_mut(obj), None, None)
+        self.code_column_group(w, &tname, tidx, std::slice::from_mut(obj), None)
+    }
+
+    /// The calendar cohort key of a cohort, read from its Pass-1 view: among the codings of the
+    /// first object's primary CodeableConcept, the first `system|code` that is a key of
+    /// `calendar_grid.cohort_priors` or the `cond_on_cohort` of one; else that of `coding[0]`.
+    /// Literal (Pass-2) code text is an opaque slot in the view on both sides, so it simply
+    /// matches nothing.
+    pub(crate) fn cal_cohort_key(&self, objs: &[Map<String, Value>]) -> Option<String> {
+        if !self.cfg.use_prior {
+            return None;
+        }
+        let cg = self.resolved.prior.calendar_grid.as_ref()?;
+        let o = objs.first()?;
+        let cc = o.get("code").or_else(|| o.get("medicationCodeableConcept")).or_else(|| o.get("vaccineCode"))?;
+        let keys: Vec<String> = cc.get("coding")?.as_array()?.iter().map(|c| {
+            format!(
+                "{}|{}",
+                c.get("system").and_then(Value::as_str).unwrap_or(""),
+                c.get("code").and_then(Value::as_str).unwrap_or("")
+            )
+        }).collect();
+        keys.iter()
+            .find(|k| cg.cohort_priors.contains_key(k.as_str()) || cg.cohort_priors.values().any(|p| p.cond_on_cohort.as_deref() == Some(k.as_str())))
+            .or_else(|| keys.first())
+            .cloned()
     }
 
     /// Unified recursive Dremel columnar shredder for `m >= 1` objects of schema type `tidx`.
     ///
-    /// Both single objects (`m == 1`) and cohorts (`m >= 2`) traverse the exact same schema
-    /// element walker, columnar dispatch, primitive-extension coder, and extra-field fallback.
+    /// On entry the encoder's `objs` hold the input; this function moves them into `src` and
+    /// rebuilds `objs` element by element from what is coded, exactly as the decoder does. Every
+    /// context below reads `objs` (the Pass-1 view of what is coded so far), never `src`.
     pub(crate) fn code_column_group(
         &mut self,
         w: &mut Wire<'_, '_>,
         tname: &str,
         tidx: usize,
         objs: &mut [Map<String, Value>],
-        ckey: Option<&str>,
         skip_elem: Option<&str>,
     ) -> Result<()> {
-        let m = objs.len();
-        if m == 0 {
+        // Once a card is known corrupt nothing more is decoded; the result is an error.
+        let rt_flag = !std::mem::take(&mut self.patch_no_rt);
+        if self.corrupt { return Ok(()); }
+        if objs.is_empty() {
             return Ok(());
         }
+        // Nesting is bounded by construction: at `MAX_GROUP_DEPTH` nested column groups, objects
+        // are coded as raw members (both sides know the depth), so no card can make the decoder
+        // recurse without bound.
+        if self.depth >= MAX_GROUP_DEPTH {
+            for o in objs.iter_mut() {
+                let src = std::mem::take(o);
+                self.code_raw_members(w, o, src);
+            }
+            return Ok(());
+        }
+        self.depth += 1;
+        let r = self.code_column_group_at_depth(w, tname, tidx, objs, skip_elem, rt_flag);
+        self.depth -= 1;
+        r
+    }
+
+    fn code_column_group_at_depth(
+        &mut self,
+        w: &mut Wire<'_, '_>,
+        tname: &str,
+        tidx: usize,
+        objs: &mut [Map<String, Value>],
+        skip_elem: Option<&str>,
+        rt_flag: bool,
+    ) -> Result<()> {
+        let m = objs.len();
 
         // Singleton TableRule & VocabObj Coding fast-paths
         if m == 1 && skip_elem.is_none() {
@@ -183,6 +230,7 @@ impl<'a> State<'a> {
                                 if let Value::Object(tm) = v { objs[0] = tm; }
                             }
                         }
+                        self.charge_copy(&Value::Object(objs[0].clone()), 1);
                         return Ok(());
                     }
                 }
@@ -192,7 +240,29 @@ impl<'a> State<'a> {
             }
         }
 
+        let src: Vec<Map<String, Value>> = objs.iter_mut().map(std::mem::take).collect();
+        let is_resource = self.resolved.schema.obj.types[tidx].kind == TYPE_KIND_RESOURCE;
+        let mut consumed: Vec<BTreeSet<String>> = vec![BTreeSet::new(); m];
+
+        // `resourceType` of a resource type: one flag per object (whether it is present and names
+        // this type); any other `resourceType` value is an ordinary extra member.
+        if is_resource && rt_flag {
+            let has_in: Vec<bool> = (0..m).map(|i| src.get(i).and_then(|o| o.get("resourceType")).and_then(Value::as_str) == Some(tname)).collect();
+            let prev = self.rt_last.get(tname).copied().unwrap_or(true);
+            let bm = self.rt_all_m.entry((tname.to_owned(), prev)).or_insert_with(|| BitModel::from_p0(if prev { 2000 } else { 63000 }, 16));
+            let all = w.bm(bm, has_in.iter().all(|&b| b));
+            self.rt_last.insert(tname.to_owned(), all);
+            for i in 0..m {
+                if all || w.bm(&mut self.rt_each_m, has_in[i]) {
+                    consumed[i].insert("resourceType".into());
+                    objs[i].insert("resourceType".into(), Value::String(tname.to_owned()));
+                }
+            }
+        }
         let mut elems = self.resolved.schema.obj.types[tidx].elements.clone();
+        // Each column group walks its schema elements: that work draws on the card budget too.
+        self.count(elems.len() as u64 + 1);
+        if self.corrupt { return Ok(()); }
         if m >= 2
             && self.cfg.use_prior
             && self
@@ -208,8 +278,7 @@ impl<'a> State<'a> {
             });
         }
 
-        let mut consumed: Vec<BTreeSet<String>> = vec![BTreeSet::new(); m];
-        let mut owned_ckey = ckey.map(ToOwned::to_owned);
+        let mut cohort_key: Option<String> = None;
         let mut cal_days: Option<Vec<i32>> = None;
 
         // Singleton key-mask MTF cache (predicts exact present-element mask in ~1 bit)
@@ -219,7 +288,7 @@ impl<'a> State<'a> {
         if w.is_enc() && can_mtf {
             enc_single.reserve(elems.len());
             for (ei, elem) in elems.iter().enumerate() {
-                if let Some((v, cti, jn)) = find_elem(&objs[0], elem) {
+                if let Some((v, cti, jn)) = find_elem(&src[0], elem) {
                     consumed[0].insert(jn);
                     enc_mask |= 1u128 << ei;
                     enc_single.push(Some((v.clone(), cti.unwrap_or(0))));
@@ -273,7 +342,7 @@ impl<'a> State<'a> {
                             && if can_mtf {
                                 ((enc_mask >> ei) & 1) != 0
                             } else {
-                                objs.iter().any(|o| find_elem(o, e).is_some())
+                                src.iter().any(|o| find_elem(o, e).is_some())
                             }
                     });
                 let bp_key = if m == 1 {
@@ -291,7 +360,7 @@ impl<'a> State<'a> {
             }
         };
 
-        let mut dec_mask = 0u128;
+        let mut coded_mask = 0u128;
 
         for (ei, elem) in elems.iter().enumerate() {
             if skip_elem == Some(elem.name.as_str()) {
@@ -311,7 +380,7 @@ impl<'a> State<'a> {
                     if can_mtf {
                         enc_single[ei].take()
                     } else {
-                        find_elem(&objs[0], elem).map(|(v, cti, jn)| {
+                        find_elem(&src[0], elem).map(|(v, cti, jn)| {
                             consumed[0].insert(jn);
                             (v.clone(), cti.unwrap_or(0))
                         })
@@ -325,7 +394,7 @@ impl<'a> State<'a> {
                     continue;
                 }
                 if can_mtf {
-                    dec_mask |= 1u128 << ei;
+                    coded_mask |= 1u128 << ei;
                 }
                 let (v, cti) = found.unwrap_or((Value::Null, 0));
                 (vec![0usize], true, vec![cti], vec![v])
@@ -336,7 +405,7 @@ impl<'a> State<'a> {
                 );
                 let mut found: Vec<Option<(Value, usize)>> = Vec::with_capacity(m);
                 if w.is_enc() {
-                    for (i, o) in objs.iter().enumerate() {
+                    for (i, o) in src.iter().enumerate() {
                         if let Some((v, cti, jn)) = find_elem(o, elem) {
                             consumed[i].insert(jn);
                             found.push(Some((v.clone(), cti.unwrap_or(0))));
@@ -367,22 +436,16 @@ impl<'a> State<'a> {
                 if pres_is.is_empty() {
                     continue;
                 }
-                let ctis = if w.is_enc() {
-                    pres_is.iter().map(|&i| found[i].as_ref().unwrap().1).collect()
-                } else {
-                    vec![0; pres_is.len()]
-                };
-                let vals = if w.is_enc() {
-                    pres_is
-                        .iter()
-                        .map(|&i| found[i].as_ref().unwrap().0.clone())
-                        .collect()
-                } else {
-                    vec![Value::Null; pres_is.len()]
-                };
+                let (ctis, vals) = pres_is
+                    .iter()
+                    .map(|&i| found.get_mut(i).and_then(Option::take).map_or((0, Value::Null), |(v, c)| (c, v)))
+                    .unzip();
                 (pres_is, all_p, ctis, vals)
             };
 
+            // Every coded cell draws on the card budget (rows x present elements is the walk's work).
+            self.count(pres_is.len() as u64);
+            if self.corrupt { return Ok(()); }
             self.code_elem_column(
                 w,
                 tname,
@@ -393,103 +456,86 @@ impl<'a> State<'a> {
                 all_p,
                 &mut ctis,
                 &mut vals,
-                owned_ckey.as_deref(),
+                cohort_key.as_deref(),
                 &mut cal_days,
             )?;
 
-            if !w.is_enc() {
-                for ((&i, v), &ti) in pres_is.iter().zip(vals).zip(&ctis) {
-                    objs[i].insert(elem_jname(elem, ti), v);
-                }
-                if matches!(elem.name.as_str(), "code" | "medication" | "vaccineCode") {
-                    owned_ckey = objs.first().map(primary_code_key);
-                }
+            for ((&i, v), &ti) in pres_is.iter().zip(vals).zip(&ctis) {
+                objs[i].insert(elem_jname(elem, ti), v);
+            }
+            if matches!(elem.name.as_str(), "code" | "medication" | "vaccineCode") {
+                cohort_key = self.cal_cohort_key(objs);
             }
         }
 
         if can_mtf && mtf_hit_mask.is_none() {
-            let recorded = if w.is_enc() { enc_mask } else { dec_mask };
             let (_, cache) = self
                 .key_mask_mtf
                 .entry(tidx)
                 .or_insert_with(|| (BitModel::from_p0(32768, 32), Vec::with_capacity(4)));
-            if let Some(p) = cache.iter().position(|&mk| mk == recorded) {
+            if let Some(p) = cache.iter().position(|&mk| mk == coded_mask) {
                 cache.remove(p);
             } else if cache.len() >= 4 {
                 cache.pop();
             }
-            cache.insert(0, recorded);
+            cache.insert(0, coded_mask);
         }
 
         // Unified FHIR primitive extensions (`_<elem>` coded via schema `Extension`)
         if let Some(&ext_tidx) = self.resolved.schema.type_by_name.get("Extension") {
-            let mut pexts: Vec<Vec<(String, Map<String, Value>)>> = if w.is_enc() {
-                objs.iter()
-                    .enumerate()
-                    .map(|(i, o)| {
-                        let list: Vec<(String, Map<String, Value>)> = o
-                            .iter()
-                            .filter(|(k, v)| k.starts_with('_') && !consumed[i].contains(*k) && v.is_object())
-                            .map(|(k, v)| (k.clone(), v.as_object().cloned().unwrap()))
-                            .collect();
-                        for (k, _) in &list {
-                            consumed[i].insert(k.clone());
-                        }
-                        list
-                    })
-                    .collect()
-            } else {
-                vec![Vec::new(); m]
-            };
+            let mut pexts: Vec<Vec<(String, Map<String, Value>)>> = src
+                .iter()
+                .enumerate()
+                .map(|(i, o)| {
+                    let list: Vec<(String, Map<String, Value>)> = o
+                        .iter()
+                        .filter(|(k, v)| k.starts_with('_') && !consumed[i].contains(*k) && v.is_object())
+                        .map(|(k, v)| (k.clone(), v.as_object().cloned().unwrap()))
+                        .collect();
+                    for (k, _) in &list {
+                        consumed[i].insert(k.clone());
+                    }
+                    list
+                })
+                .collect();
+            pexts.resize(m, Vec::new());
             if w.bit(pexts.iter().any(|v| !v.is_empty()), 64000) {
                 for (i, list) in pexts.iter_mut().enumerate() {
                     if m == 1 || w.bit(!list.is_empty(), 56000) {
-                        let cnt = w.u64(&mut self.im, list.len() as u64, 0) as usize;
-                        if !w.is_enc() {
-                            list.resize(cnt, (String::new(), Map::new()));
-                        }
+                        let cnt = { let n_ = w.u64(&mut self.im, list.len() as u64, 0); self.count(n_) };
+                        list.resize(cnt, (String::new(), Map::new()));
                         for (k, em) in list.iter_mut() {
                             self.code_text(w, k);
                             self.code_prim_ext_obj(w, em, ext_tidx)?;
-                            if !w.is_enc() {
-                                objs[i].insert(k.clone(), Value::Object(em.clone()));
-                            }
+                            objs[i].insert(k.clone(), Value::Object(std::mem::take(em)));
                         }
                     }
                 }
             }
         }
 
-        // Unified lossless extra/unknown fields
-        let mut exs: Vec<Option<Value>> = if w.is_enc() {
-            objs.iter()
-                .enumerate()
-                .map(|(i, o)| {
-                    let ex: Map<String, Value> = o
-                        .iter()
-                        .filter(|(k, _)| *k != "resourceType" && !consumed[i].contains(*k))
-                        .map(|(k, v)| (k.clone(), v.clone()))
-                        .collect();
-                    if ex.is_empty() {
-                        None
-                    } else {
-                        Some(Value::Object(ex))
-                    }
-                })
-                .collect()
-        } else {
-            vec![None; m]
-        };
+        // Unified lossless extra/unknown members (`resourceType` of a resource is the caller's)
+        let mut exs: Vec<Option<Map<String, Value>>> = src
+            .iter()
+            .enumerate()
+            .map(|(i, o)| {
+                let ex: Map<String, Value> = o
+                    .iter()
+                    .filter(|(k, _)| !consumed[i].contains(*k))
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect();
+                if ex.is_empty() {
+                    None
+                } else {
+                    Some(ex)
+                }
+            })
+            .collect();
+        exs.resize(m, None);
         if w.bit(exs.iter().any(Option::is_some), if m == 1 { 63000 } else { 62000 }) {
             for (i, slot) in exs.iter_mut().enumerate() {
                 if m == 1 || w.bit(slot.is_some(), 50000) {
-                    let mut v = slot.clone().unwrap_or(Value::Null);
-                    self.code_raw(w, &mut v);
-                    if !w.is_enc() {
-                        if let Value::Object(ex) = v {
-                            objs[i].extend(ex);
-                        }
-                    }
+                    self.code_raw_members(w, &mut objs[i], slot.take().unwrap_or_default());
                 }
             }
         }
@@ -508,7 +554,7 @@ impl<'a> State<'a> {
         all_p: bool,
         ctis: &mut [usize],
         vals: &mut [Value],
-        owned_ckey: Option<&str>,
+        cohort_key: Option<&str>,
         cal_days: &mut Option<Vec<i32>>,
     ) -> Result<()> {
         let np = vals.len();
@@ -537,11 +583,10 @@ impl<'a> State<'a> {
                 let tn = elem.types.get(ctis[0]).map(String::as_str).unwrap_or("string");
                 self.code_elem_val(w, &mut vals[0], elem, tn, path)?;
             }
-            if !w.is_enc() {
-                let first = vals[0].clone();
-                for v in &mut vals[1..] {
-                    *v = first.clone();
-                }
+            let first = vals[0].clone();
+            if !self.charge_copy(&first, np - 1) { return Ok(()); }
+            for v in &mut vals[1..] {
+                *v = first.clone();
             }
             return Ok(());
         }
@@ -552,7 +597,7 @@ impl<'a> State<'a> {
             .and_then(|&ti| elem.types.get(ti))
             .map(String::as_str);
         let col_complex_target = utype
-            .filter(|&tn| tn != "Coding" && !(self.cfg.use_table && self.tidx.by_type.contains_key(tn)))
+            .filter(|&tn| tn != "Coding" && tn != "Resource" && !(self.cfg.use_table && self.tidx.by_type.contains_key(tn)))
             .and_then(|tn| self.resolved.schema.type_by_name.get(tn).map(|&i| (tn, i)));
 
         // 3. Columnar shredding (np >= 2)
@@ -575,7 +620,7 @@ impl<'a> State<'a> {
             } else if let Some(tn) = utype {
                 let pk = self.resolved.schema.prim_kind(tn);
                 if pk.is_date_like() && np >= 4 {
-                    if let Some(days) = self.try_code_cal_col(w, vals, tname, owned_ckey) {
+                    if let Some(days) = self.try_code_cal_col(w, vals, tname, cohort_key) {
                         if all_p && days.len() == m {
                             *cal_days = Some(days);
                         }
@@ -593,14 +638,12 @@ impl<'a> State<'a> {
                     && np >= 3
                 {
                     let ints_in: Option<Vec<i64>> =
-                        if w.is_enc() { vals.iter().map(Value::as_i64).collect() } else { None };
+                        if w.is_enc() { vals.iter().map(exact_i64).collect::<Option<Vec<_>>>().filter(|v| series_safe(v)) } else { None };
                     if w.bit(ints_in.is_some(), 4096) {
                         let mut ints = ints_in.unwrap_or_default();
                         code_int_series(w, &mut self.im, &mut ints, np, &[], &[]);
-                        if !w.is_enc() {
-                            for (v, &iv) in vals.iter_mut().zip(&ints) {
-                                *v = Value::Number(iv.into());
-                            }
+                        for (v, &iv) in vals.iter_mut().zip(&ints) {
+                            *v = Value::Number(iv.into());
                         }
                         return Ok(());
                     }
@@ -610,9 +653,7 @@ impl<'a> State<'a> {
                         for v in vals.iter_mut() {
                             let b = w.bm(&mut self.bool_m(path)[prev], v.as_bool().unwrap_or(false));
                             prev = ((prev << 1) | usize::from(b)) & 3;
-                            if !w.is_enc() {
-                                *v = Value::Bool(b);
-                            }
+                            *v = Value::Bool(b);
                         }
                         return Ok(());
                     }
@@ -622,7 +663,7 @@ impl<'a> State<'a> {
             // Daily-set Markov matrix (when cohort prior has daily_set_mode && calendar days known)
             let is_ds_cohort = self.cfg.use_prior
                 && self.resolved.prior.calendar_grid.as_ref().is_some_and(|cg| {
-                    owned_ckey
+                    cohort_key
                         .and_then(|k| cg.cohort_priors.get(k))
                         .or_else(|| cg.cohort_priors.get(tname))
                         .is_some_and(|p| p.daily_set_mode)
@@ -661,16 +702,13 @@ impl<'a> State<'a> {
             if !elem.is_array() && np >= 4 {
                 if let Some((tn, sub_tidx)) = col_complex_target {
                     if w.bit(vals.iter().all(Value::is_object), 16000) {
-                        let mut sub_objs: Vec<Map<String, Value>> = if w.is_enc() {
-                            vals.iter().map(|v| v.as_object().cloned().unwrap()).collect()
-                        } else {
-                            vec![Map::new(); np]
-                        };
-                        self.code_column_group(w, tn, sub_tidx, &mut sub_objs, None, None)?;
-                        if !w.is_enc() {
-                            for (dst, sub_m) in vals.iter_mut().zip(sub_objs) {
-                                *dst = Value::Object(sub_m);
-                            }
+                        let mut sub_objs: Vec<Map<String, Value>> = vals
+                            .iter_mut()
+                            .map(|v| match std::mem::take(v) { Value::Object(o) => o, _ => Map::new() })
+                            .collect();
+                        self.code_column_group(w, tn, sub_tidx, &mut sub_objs, None)?;
+                        for (dst, sub_m) in vals.iter_mut().zip(sub_objs) {
+                            *dst = Value::Object(sub_m);
                         }
                         return Ok(());
                     }
@@ -710,21 +748,20 @@ impl<'a> State<'a> {
         if !w.bit(ok_in, 16000) {
             return Ok(false);
         }
-        let mut lens: Vec<usize> = if w.is_enc() {
-            vals.iter().map(|v| v.as_array().unwrap().len()).collect()
-        } else {
-            vec![0; np]
-        };
+        let mut rows: Vec<Vec<Map<String, Value>>> = vals
+            .iter_mut()
+            .map(|v| match std::mem::take(v) {
+                Value::Array(a) => a.into_iter().map(|x| match x { Value::Object(o) => o, _ => Map::new() }).collect(),
+                _ => Vec::new(),
+            })
+            .collect();
+        let mut lens: Vec<usize> = rows.iter().map(Vec::len).collect();
         let const_len = w.bit(w.is_enc() && lens.iter().all(|&l| l == lens[0]), 16000);
         if const_len {
-            let k = w.u64(&mut self.im, lens[0].saturating_sub(1) as u64, 0) as usize + 1;
+            let k = { let n_ = w.u64(&mut self.im, lens[0].saturating_sub(1) as u64, 0); self.count(n_) } + 1;
             lens.fill(k);
         } else {
-            let max_l_in = if w.is_enc() {
-                lens.iter().copied().max().unwrap_or(0)
-            } else {
-                0
-            };
+            let max_l_in = lens.iter().copied().max().unwrap_or(0);
             if w.bit(max_l_in <= 15, 16000) {
                 let mx = w.uniform(max_l_in.min(15) as u32, 16) as usize;
                 let mut lm = AdaptiveModel::uniform(mx + 1, 8);
@@ -733,9 +770,12 @@ impl<'a> State<'a> {
                 }
             } else {
                 for l in &mut lens {
-                    *l = w.u64(&mut self.im, *l as u64, 0) as usize;
+                    *l = { let n_ = w.u64(&mut self.im, *l as u64, 0); self.count(n_) };
                 }
             }
+        }
+        for (row, &l) in rows.iter_mut().zip(&lens) {
+            row.resize(l, Map::new());
         }
         let min_len = lens.iter().copied().min().unwrap_or(0);
         let prefix_slots = if const_len && min_len <= 16 {
@@ -745,49 +785,29 @@ impl<'a> State<'a> {
         } else {
             0
         };
-        let mut slots: Vec<Vec<Map<String, Value>>> = (0..prefix_slots)
-            .map(|s| {
-                if w.is_enc() {
-                    vals.iter()
-                        .map(|v| v.as_array().unwrap()[s].as_object().cloned().unwrap())
-                        .collect()
-                } else {
-                    vec![Map::new(); np]
-                }
-            })
-            .collect();
-        for slot in &mut slots {
-            self.code_column_group(w, tn, sub_tidx, slot, None, None)?;
-        }
-        let tail_total: usize = lens.iter().map(|&l| l - prefix_slots).sum();
-        let mut tail_objs: Vec<Map<String, Value>> = if w.is_enc() {
-            let mut out = Vec::with_capacity(tail_total);
-            for (i, v) in vals.iter().enumerate() {
-                let arr = v.as_array().unwrap();
-                for item in &arr[prefix_slots..lens[i]] {
-                    out.push(item.as_object().cloned().unwrap());
-                }
+        for s in 0..prefix_slots {
+            let mut slot: Vec<Map<String, Value>> = rows.iter_mut().map(|r| std::mem::take(&mut r[s])).collect();
+            self.code_column_group(w, tn, sub_tidx, &mut slot, None)?;
+            for (r, o) in rows.iter_mut().zip(slot) {
+                r[s] = o;
             }
-            out
-        } else {
-            vec![Map::new(); tail_total]
-        };
-        if tail_total > 0 {
+        }
+        let mut tail_objs: Vec<Map<String, Value>> = Vec::new();
+        for r in rows.iter_mut() {
+            for o in r.iter_mut().skip(prefix_slots) {
+                tail_objs.push(std::mem::take(o));
+            }
+        }
+        if !tail_objs.is_empty() {
             self.code_cohort(w, tn, sub_tidx, &mut tail_objs, None, None)?;
         }
-        if !w.is_enc() {
-            let mut tcur = 0usize;
-            for i in 0..np {
-                let mut row = Vec::with_capacity(lens[i]);
-                for slot in &slots {
-                    row.push(Value::Object(slot[i].clone()));
-                }
-                for _ in prefix_slots..lens[i] {
-                    row.push(Value::Object(tail_objs[tcur].clone()));
-                    tcur += 1;
-                }
-                vals[i] = Value::Array(row);
+        let mut tail = tail_objs.into_iter();
+        for (i, r) in rows.into_iter().enumerate().take(np) {
+            let mut row: Vec<Value> = Vec::with_capacity(r.len());
+            for (j, o) in r.into_iter().enumerate() {
+                row.push(Value::Object(if j < prefix_slots { o } else { tail.next().unwrap_or_default() }));
             }
+            vals[i] = Value::Array(row);
         }
         Ok(true)
     }
@@ -868,9 +888,7 @@ impl<'a> State<'a> {
             return Ok(false);
         }
         let k = w.uniform(uniq.len().saturating_sub(2) as u32, 31) as usize + 2;
-        if !w.is_enc() {
-            uniq.resize(k, Value::Null);
-        }
+        uniq.resize(k, Value::Null);
         for u in &mut uniq {
             self.code_elem_val(w, u, elem, tn, path)?;
         }
@@ -883,13 +901,12 @@ impl<'a> State<'a> {
                 }
             }
             code_daily_set_row_fixed_k(w, &mut row, k, en - st, &mut slot_models);
-            if !w.is_enc() {
-                let mut pos = st;
-                for (si, &on) in row.iter().enumerate() {
-                    if on && pos < en {
-                        vals[pos] = uniq[si].clone();
-                        pos += 1;
-                    }
+            let mut pos = st;
+            for (si, &on) in row.iter().enumerate() {
+                if on && pos < en {
+                    if !self.charge_copy(&uniq[si], 1) { return Ok(true); }
+                    vals[pos] = uniq[si].clone();
+                    pos += 1;
                 }
             }
         }
@@ -930,10 +947,8 @@ impl<'a> State<'a> {
             return Ok(false);
         }
         let k = w.uniform(uniq.len().saturating_sub(2) as u32, 31) as usize + 2;
-        if !w.is_enc() {
-            uniq.resize(k, Value::Null);
-            idxs.resize(np, 0);
-        }
+        uniq.resize(k, Value::Null);
+        idxs.resize(np, 0);
         for u in &mut uniq {
             self.code_elem_val(w, u, elem, tn, path)?;
         }
@@ -976,17 +991,15 @@ impl<'a> State<'a> {
                     w.sym(&mut mks[prev], idxs[i])
                 };
                 prev = idx;
-                if !w.is_enc() {
-                    vals[i] = uniq[idx].clone();
-                }
+                if !self.charge_copy(&uniq[idx], 1) { return Ok(true); }
+                vals[i] = uniq[idx].clone();
             }
         } else {
             let mut am = AdaptiveModel::uniform(k, 8);
             for i in 0..np {
                 let idx = w.sym(&mut am, idxs[i]);
-                if !w.is_enc() {
-                    vals[i] = uniq[idx].clone();
-                }
+                if !self.charge_copy(&uniq[idx], 1) { return Ok(true); }
+                vals[i] = uniq[idx].clone();
             }
         }
         Ok(true)
@@ -1078,12 +1091,10 @@ impl<'a> State<'a> {
             return Ok(false);
         }
 
-        let k = w.u64(&mut self.im, urls.len().saturating_sub(1) as u64, 0) as usize + 1;
-        if !w.is_enc() {
-            urls.resize(k, String::new());
-            counts = vec![vec![0usize; np]; k];
-            col_objs = vec![Vec::new(); k];
-        }
+        let k = { let n_ = w.u64(&mut self.im, urls.len().saturating_sub(1) as u64, 0); self.count(n_) } + 1;
+        urls.resize(k, String::new());
+        counts.resize(k, vec![0usize; np]);
+        col_objs.resize(k, Vec::new());
 
         // Code the k distinct extension URLs once (factoring shared prefix when >= 2 non-exact URLs)
         if k == 1 {
@@ -1102,17 +1113,12 @@ impl<'a> State<'a> {
             };
             if w.bit(pfx_in.is_some(), 32768) {
                 let mut pfx = pfx_in.unwrap_or_default();
+                let sufs_in: Vec<String> = urls.iter().map(|u| u.get(pfx.len()..).unwrap_or("").to_owned()).collect();
                 self.code_uri(w, &mut pfx);
-                for u in &mut urls {
-                    let mut suf = if w.is_enc() {
-                        u[pfx.len()..].to_owned()
-                    } else {
-                        String::new()
-                    };
+                for (u, suf_in) in urls.iter_mut().zip(sufs_in) {
+                    let mut suf = suf_in;
                     self.code_text(w, &mut suf);
-                    if !w.is_enc() {
-                        *u = format!("{pfx}{suf}");
-                    }
+                    *u = format!("{pfx}{suf}");
                 }
             } else {
                 for u in &mut urls {
@@ -1147,7 +1153,7 @@ impl<'a> State<'a> {
                             counts[u][i] = 1;
                         } else {
                             counts[u][i] =
-                                w.u64(&mut cim, counts[u][i].saturating_sub(2) as u64, 0) as usize
+                                { let n_ = w.u64(&mut cim, counts[u][i].saturating_sub(2) as u64, 0); self.count(n_) }
                                     + 2;
                         }
                     } else {
@@ -1161,16 +1167,13 @@ impl<'a> State<'a> {
         for u in 0..k {
             let cnt_u: usize = counts[u].iter().sum();
             if cnt_u == 0 {
+                col_objs[u].clear();
                 continue;
             }
-            if !w.is_enc() {
-                col_objs[u].resize(cnt_u, Map::new());
-            }
-            self.code_column_group(w, "Extension", ext_tidx, &mut col_objs[u], None, Some("url"))?;
-            if !w.is_enc() {
-                for m in &mut col_objs[u] {
-                    m.insert("url".into(), Value::String(urls[u].clone()));
-                }
+            col_objs[u].resize(cnt_u, Map::new());
+            self.code_column_group(w, "Extension", ext_tidx, &mut col_objs[u], Some("url"))?;
+            for m in &mut col_objs[u] {
+                m.insert("url".into(), Value::String(urls[u].clone()));
             }
         }
 
@@ -1182,9 +1185,8 @@ impl<'a> State<'a> {
                     .all(|p| p.iter().enumerate().all(|(a, &b)| a == b)),
             8000,
         );
-        if !w.is_enc() && !all_canon {
-            perms.resize(np, Vec::new());
-        }
+        perms.resize(np, Vec::new());
+        let mut out_perms: Vec<Vec<usize>> = vec![Vec::new(); np];
         if !all_canon {
             for i in 0..np {
                 let rlen: usize = (0..k).map(|u| counts[u][i]).sum();
@@ -1211,36 +1213,29 @@ impl<'a> State<'a> {
                         };
                         p_out.push(avail.remove(pick));
                     }
-                    if !w.is_enc() {
-                        perms[i] = p_out;
-                    }
+                    out_perms[i] = p_out;
                 }
             }
         }
 
-        if !w.is_enc() {
-            let mut u_cur = vec![0usize; k];
-            for i in 0..np {
-                let mut canon_items: Vec<Map<String, Value>> = Vec::new();
-                for u in 0..k {
-                    for _ in 0..counts[u][i] {
-                        canon_items.push(col_objs[u][u_cur[u]].clone());
-                        u_cur[u] += 1;
-                    }
+        let mut u_cur = vec![0usize; k];
+        for i in 0..np {
+            let mut canon_items: Vec<Map<String, Value>> = Vec::new();
+            for u in 0..k {
+                for _ in 0..counts[u][i] {
+                    canon_items.push(col_objs[u].get(u_cur[u]).cloned().unwrap_or_default());
+                    u_cur[u] += 1;
                 }
-                let out_arr = if !all_canon
-                    && !perms[i].is_empty()
-                    && perms[i].len() == canon_items.len()
-                {
-                    perms[i]
-                        .iter()
-                        .map(|&ci| Value::Object(canon_items[ci].clone()))
-                        .collect()
-                } else {
-                    canon_items.into_iter().map(Value::Object).collect()
-                };
-                vals[i] = Value::Array(out_arr);
             }
+            let out_arr = if out_perms[i].len() == canon_items.len() && !canon_items.is_empty() {
+                out_perms[i]
+                    .iter()
+                    .map(|&ci| Value::Object(canon_items[ci].clone()))
+                    .collect()
+            } else {
+                canon_items.into_iter().map(Value::Object).collect()
+            };
+            vals[i] = Value::Array(out_arr);
         }
         Ok(true)
     }
@@ -1251,70 +1246,44 @@ impl<'a> State<'a> {
         obj: &mut Map<String, Value>,
         ext_tidx: usize,
     ) -> Result<()> {
+        let src = std::mem::take(obj);
         let mut consumed = BTreeSet::new();
-        if w.bit(obj.get("id").is_some_and(Value::is_string), 56000) {
-            let mut s = obj
-                .get("id")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_owned();
-            if w.is_enc() {
-                consumed.insert("id".to_owned());
-            }
+        let id_in = src.get("id").and_then(Value::as_str);
+        if w.bit(id_in.is_some(), 56000) {
+            let mut s = id_in.unwrap_or("").to_owned();
+            consumed.insert("id".to_owned());
             self.code_text(w, &mut s);
-            if !w.is_enc() {
-                obj.insert("id".into(), Value::String(s));
-            }
+            obj.insert("id".into(), Value::String(s));
         }
-        let exts_in = if w.is_enc() {
-            obj.get("extension")
-                .and_then(Value::as_array)
-                .filter(|a| a.iter().all(Value::is_object))
-                .map(|a| {
-                    consumed.insert("extension".to_owned());
-                    a.iter()
-                        .map(|v| v.as_object().cloned().unwrap())
-                        .collect::<Vec<_>>()
-                })
-        } else {
-            None
-        };
+        let exts_in = src
+            .get("extension")
+            .and_then(Value::as_array)
+            .filter(|a| a.iter().all(Value::is_object))
+            .map(|a| a.iter().map(|v| v.as_object().cloned().unwrap()).collect::<Vec<_>>());
         if w.bit(exts_in.is_some(), 4096) {
+            consumed.insert("extension".to_owned());
             let mut arr = exts_in.unwrap_or_default();
             let n = if w.bit(arr.len() == 1, 8000) {
                 1
             } else {
-                w.u64(&mut self.im, arr.len() as u64, 1) as usize
+                { let n_ = w.u64(&mut self.im, arr.len() as u64, 1); self.count(n_) }
             };
-            if !w.is_enc() {
-                arr.resize(n, Map::new());
-            }
+            arr.resize(n, Map::new());
             for em in &mut arr {
                 self.code_single_obj(w, em, ext_tidx)?;
             }
-            if !w.is_enc() {
-                obj.insert(
-                    "extension".into(),
-                    Value::Array(arr.into_iter().map(Value::Object).collect()),
-                );
-            }
+            obj.insert(
+                "extension".into(),
+                Value::Array(arr.into_iter().map(Value::Object).collect()),
+            );
         }
-        let extra = if w.is_enc() {
-            obj.iter()
-                .filter(|(k, _)| !consumed.contains(*k))
-                .map(|(k, v)| (k.clone(), v.clone()))
-                .collect::<Map<_, _>>()
-        } else {
-            Map::new()
-        };
+        let extra = src
+            .iter()
+            .filter(|(k, _)| !consumed.contains(*k))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect::<Map<_, _>>();
         if w.bit(!extra.is_empty(), 64000) {
-            let mut v = Value::Object(extra);
-            self.code_raw(w, &mut v);
-            if !w.is_enc() {
-                if let Value::Object(ex) = v {
-                    obj.extend(ex);
-                }
-            }
+            self.code_raw_members(w, obj, extra);
         }
         Ok(())
     }
@@ -1327,6 +1296,7 @@ impl<'a> State<'a> {
         tn: &str,
         path: &str,
     ) -> Result<()> {
+        if self.corrupt { return Ok(()); }
         if !elem.is_array() {
             return self.code_single(w, val, elem, tn, path);
         }
@@ -1334,11 +1304,7 @@ impl<'a> State<'a> {
             self.code_raw(w, val);
             return Ok(());
         }
-        let mut arr = if w.is_enc() {
-            val.as_array().cloned().unwrap_or_default()
-        } else {
-            Vec::new()
-        };
+        let mut arr = match std::mem::take(val) { Value::Array(a) => a, _ => Vec::new() };
         let bm = self
             .arr_len1_m
             .entry(ctx_hash(path))
@@ -1347,7 +1313,7 @@ impl<'a> State<'a> {
         let n = if is_one {
             1
         } else {
-            w.u64(&mut self.im, arr.len() as u64, 1) as usize
+            { let n_ = w.u64(&mut self.im, arr.len() as u64, 1); self.count(n_) }
         };
         if n >= 2 && tn == "Reference" && !self.bundle_refs.is_empty() {
             let ref_idxs: Option<Vec<usize>> = if w.is_enc() {
@@ -1358,7 +1324,7 @@ impl<'a> State<'a> {
                             return None;
                         }
                         let r = m.get("reference")?.as_str()?;
-                        self.bundle_refs.iter().position(|x| x == r)
+                        self.bundle_refs.iter().position(|x| self.view_eq(x, r))
                     })
                     .collect()
             } else {
@@ -1388,58 +1354,47 @@ impl<'a> State<'a> {
                         out_idxs.push(prev);
                     }
                 }
-                if !w.is_enc() {
-                    *val = Value::Array(
-                        out_idxs
-                            .into_iter()
-                            .map(|i| {
-                                let mut m = Map::new();
-                                m.insert(
-                                    "reference".into(),
-                                    Value::String(
-                                        self.bundle_refs.get(i).cloned().unwrap_or_default(),
-                                    ),
-                                );
-                                Value::Object(m)
-                            })
-                            .collect(),
-                    );
-                }
+                *val = Value::Array(
+                    out_idxs
+                        .into_iter()
+                        .map(|i| {
+                            let mut m = Map::new();
+                            m.insert(
+                                "reference".into(),
+                                Value::String(self.bundle_refs.get(i).cloned().unwrap_or_default()),
+                            );
+                            Value::Object(m)
+                        })
+                        .collect(),
+                );
                 return Ok(());
             }
         }
         let complex_arr_tidx = (n >= 3
             && tn != "Coding"
             && tn != "Reference"
+            && tn != "Resource"
             && !(self.cfg.use_table && self.tidx.by_type.contains_key(tn)))
         .then(|| self.resolved.schema.type_by_name.get(tn).copied())
         .flatten();
         if let Some(sub_tidx) = complex_arr_tidx {
             let all_obj = w.is_enc() && arr.iter().all(Value::is_object);
             if w.bit(all_obj, 4096) {
-                let mut sub_objs: Vec<Map<String, Value>> = if w.is_enc() {
-                    arr.iter()
-                        .map(|v| v.as_object().cloned().unwrap())
-                        .collect()
-                } else {
-                    vec![Map::new(); n]
-                };
+                let mut sub_objs: Vec<Map<String, Value>> = arr
+                    .into_iter()
+                    .map(|v| match v { Value::Object(o) => o, _ => Map::new() })
+                    .collect();
+                sub_objs.resize(n, Map::new());
                 self.code_cohort(w, tn, sub_tidx, &mut sub_objs, None, None)?;
-                if !w.is_enc() {
-                    *val = Value::Array(sub_objs.into_iter().map(Value::Object).collect());
-                }
+                *val = Value::Array(sub_objs.into_iter().map(Value::Object).collect());
                 return Ok(());
             }
         }
-        if !w.is_enc() {
-            arr.resize(n, Value::Null);
-        }
+        arr.resize(n, Value::Null);
         for item in &mut arr {
             self.code_single(w, item, elem, tn, path)?;
         }
-        if !w.is_enc() {
-            *val = Value::Array(arr);
-        }
+        *val = Value::Array(arr);
         Ok(())
     }
 
@@ -1451,16 +1406,13 @@ impl<'a> State<'a> {
         tn: &str,
         path: &str,
     ) -> Result<()> {
+        if self.corrupt { return Ok(()); }
         if self.resolved.schema.is_primitive(tn) {
             let pk = self.resolved.schema.prim_kind(tn);
             let typed_ok = match pk {
                 PrimKind::Boolean => val.is_boolean(),
-                PrimKind::Integer | PrimKind::PositiveInt | PrimKind::UnsignedInt => {
-                    val.as_i64().is_some()
-                }
-                PrimKind::Decimal => {
-                    parse_num(val).is_some_and(|(m, s, f)| s <= 6 && canon_eq(&fmt_num(m, s, f), val))
-                }
+                PrimKind::Integer | PrimKind::PositiveInt | PrimKind::UnsignedInt => exact_i64(val).is_some(),
+                PrimKind::Decimal => parse_dec(val).is_some(),
                 _ => val.is_string(),
             };
             if !w.bit(typed_ok, 1024) {
@@ -1470,12 +1422,10 @@ impl<'a> State<'a> {
             match pk {
                 PrimKind::Boolean => {
                     let b = w.bit(val.as_bool().unwrap_or(false), 32768);
-                    if !w.is_enc() {
-                        *val = Value::Bool(b);
-                    }
+                    *val = Value::Bool(b);
                 }
                 PrimKind::Code => {
-                    let mut s = val.as_str().unwrap_or("").to_owned();
+                    let mut s = match std::mem::take(val) { Value::String(s) => s, _ => String::new() };
                     if let Some(vs) = elem
                         .vs_idx
                         .and_then(|i| self.resolved.schema.obj.valuesets.get(i as usize))
@@ -1494,44 +1444,34 @@ impl<'a> State<'a> {
                     } else {
                         self.code_text(w, &mut s);
                     }
-                    if !w.is_enc() {
-                        *val = Value::String(s);
-                    }
+                    *val = Value::String(s);
                 }
                 PrimKind::Integer | PrimKind::PositiveInt | PrimKind::UnsignedInt => {
-                    let i = w.int(&mut self.im, val.as_i64().unwrap_or(0), 2);
-                    if !w.is_enc() {
-                        *val = Value::Number(i.into());
-                    }
+                    let i = w.int(&mut self.im, exact_i64(val).unwrap_or(0), 2);
+                    *val = Value::Number(i.into());
                 }
                 PrimKind::Decimal => {
-                    let (mut m, mut s, mut f) = if w.is_enc() {
-                        parse_num(val).unwrap()
-                    } else {
-                        (0, 0, false)
-                    };
-                    s = w.uniform(s as u32, 7) as u8;
-                    f = w.bit(f, 32768);
-                    m = w.int(&mut self.im, m, 2);
-                    if !w.is_enc() {
-                        *val = fmt_num(m, s, f);
+                    let (m_in, s_in) = parse_dec(val).unwrap_or((0, 0));
+                    let mut s = w.uniform(u32::from(s_in.min(6)), 7) as u8;
+                    if s == 6 {
+                        s = 6 + w.uniform(u32::from(s_in.saturating_sub(6)), 13) as u8;
                     }
+                    let m = w.int(&mut self.im, m_in, 2);
+                    *val = fmt_dec(m, s);
                 }
                 pk if pk.is_date_like() => {
                     self.code_single_date(w, val);
                 }
                 pk if pk.is_uri_like() => {
-                    let mut s = val.as_str().unwrap_or("").to_owned();
+                    let mut s = match std::mem::take(val) { Value::String(s) => s, _ => String::new() };
                     self.code_uri(w, &mut s);
-                    if !w.is_enc() {
-                        *val = Value::String(s);
-                    }
+                    *val = Value::String(s);
                 }
                 _ => {
-                    let mut s = val.as_str().unwrap_or("").to_owned();
+                    let mut s = match std::mem::take(val) { Value::String(s) => s, _ => String::new() };
                     if path == "Reference.reference" && !self.bundle_refs.is_empty() {
                         let rpos = if w.is_enc() {
-                            self.bundle_refs.iter().position(|r| r == &s)
+                            self.bundle_refs.iter().position(|r| self.view_eq(r, &s))
                         } else {
                             None
                         };
@@ -1552,24 +1492,16 @@ impl<'a> State<'a> {
                                 ) as usize
                             };
                             self.last_ref = Some(idx);
-                            if !w.is_enc() {
-                                *val = Value::String(
-                                    self.bundle_refs.get(idx).cloned().unwrap_or_default(),
-                                );
-                            }
+                            *val = Value::String(self.bundle_refs.get(idx).cloned().unwrap_or_default());
                             return Ok(());
                         }
                     }
                     if path == "SampledData.data" && self.try_code_sampled_data(w, &mut s) {
-                        if !w.is_enc() {
-                            *val = Value::String(s);
-                        }
+                        *val = Value::String(s);
                         return Ok(());
                     }
                     self.code_text(w, &mut s);
-                    if !w.is_enc() {
-                        *val = Value::String(s);
-                    }
+                    *val = Value::String(s);
                 }
             }
             return Ok(());
@@ -1579,7 +1511,8 @@ impl<'a> State<'a> {
             if tn == "Resource" {
                 om.get("resourceType")
                     .and_then(Value::as_str)
-                    .and_then(|rt| self.resolved.schema.type_by_name.get(rt).copied())
+                    .and_then(|rt| self.resolved.schema.resource_idx.get(rt).copied())
+                    .map(|_| 0)
             } else {
                 self.resolved.schema.type_by_name.get(tn).copied()
             }
@@ -1596,23 +1529,15 @@ impl<'a> State<'a> {
                 .and_then(|r| self.resolved.schema.resource_idx.get(r).copied())
                 .unwrap_or(0);
             let ri = w.sym(&mut self.rt_m, ri_in);
-            let rt = self.resolved.schema.resource_names[ri].clone();
+            let rt = self.resolved.schema.resource_names.get(ri).cloned().ok_or_else(|| crate::Error::Format("bad contained rt".into()))?;
             (self.resolved.schema.type_by_name[&rt], Some(rt))
         } else {
             (self.resolved.schema.type_by_name[tn], None)
         };
-        let mut m = if w.is_enc() {
-            val.as_object().cloned().unwrap_or_default()
-        } else {
-            Map::new()
-        };
+        let mut m = match std::mem::take(val) { Value::Object(o) => o, _ => Map::new() };
+        let _ = rt_opt;
         self.code_single_obj(w, &mut m, sub_tidx)?;
-        if !w.is_enc() {
-            if let Some(rt) = rt_opt {
-                m.insert("resourceType".into(), Value::String(rt));
-            }
-            *val = Value::Object(m);
-        }
+        *val = Value::Object(m);
         Ok(())
     }
 }
@@ -1712,7 +1637,7 @@ pub(crate) fn compute_topo_korder(
     for (&oi, &sg) in idxs.iter().zip(&sub_of) {
         if let Some(d) = extract_generic_date(schema, &entries[oi]["resource"]) {
             by_day
-                .entry(d[..d.len().min(10)].to_owned())
+                .entry(d.get(..d.len().min(10)).unwrap_or(d).to_owned())
                 .or_default()
                 .push(sg);
         }

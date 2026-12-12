@@ -1,83 +1,88 @@
-# `adi-polst` — Advance Directives, Healthcare Proxy & Portable Medical Orders (ADI / POLST) Codec
+# adi-polst: Advance Directives & POLST (ADI)
 
-> Standing: Explanation · Codec overview
+For a person's advance care planning: portable medical orders (POLST), healthcare agents, care preferences and goals, and the signatures and witnesses that make the document valid. A card can carry the Bundle, a SMART Health Link to the full signed document, or both.
 
-`adi-polst` (v3) is a hash-addressed, composable 3-Hook Pocket Card WebAssembly codec built on `shc2-fhir-engine` conforming to CODEC-ABI v0.2. It supports a **dual-mode contract** for `{ "bundle"?: Bundle, "shlink"?: ShlInput }`:
+## Profiles
 
-- **Closed-Profile Mode** (`Bundle.meta.profile` declares `https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle`): Enforces strict closed-profile validation aligned with HL7 PACIO ADI 2.0 (`hl7.fhir.us.pacio-adi#2.0.0-ballot`) and National POLST (`LOINC 100821-8`), rejecting invalid statuses, unauthorized extensions, contained resources, dangling references, or missing `Consent.policyRule` (`ppc-1`), while stripping profile invariants and projecting contiguous standard POLST `ServiceRequest` orders into a single canonical flat-tuple table.
-- **Open-World Lossless Mode** (`Bundle.meta.profile` does not declare `shc2-adi-polst-bundle`): Runs 100% zero-coercion lossless FHIR encoding/decoding for real upstream PACIO ADI 2.0 PACP/PMO bundles — preserving `adi-document-revoke-status`, `adi-enclosedPrecondition-extension`, custom narratives, and arbitrary resources bit-for-bit while still leveraging the PACIO ADI Tier-3 `TPK2` Domain Pack.
+Cards made with this Pack use closed profiles derived from HL7 PACIO Advance Directive Interoperability 2.0.0-ballot (`hl7.fhir.us.pacio-adi#2.0.0-ballot`), with US Core for the Patient. The Bundle profile is `https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle` (a `document` Bundle). The resource profiles are `shc2-adi-polst-composition`, `-patient`, `-proxy` (RelatedPerson), `-consent`, `-order` (ServiceRequest), `-preference-observation`, `-goal`, `-practitioner` and `-provenance`. The FSH sources, compiled StructureDefinitions and test fixtures are in [`profiles/`](profiles/).
 
-- **Input & output contract:** [`model.d.ts`](./model.d.ts) ([`model.schema.json`](./model.schema.json))
-- **Closed FHIR R4 profiles:** [`profiles/`](./profiles/) (`Shc2AdiPolstBundle` and 14 closed resource/datatype StructureDefinitions)
-- **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
-- **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)
-- **Sample records:** [`examples/`](./examples/)
-- **Checked test vectors:** [`vectors/`](./vectors/)
+## Pieces
 
-## Codec Identity
+The Pack uses the shared FHIR schema, text model, LOINC, SNOMED CT and HL7 terminology pieces. It has four pieces of its own:
 
-<!-- gen:codec-identity:adi-polst -->
-| Field | Value |
-|---|---|
-| Name | `adi-polst` |
-| Addressing | hash-addressed (`0x00 || sha256`) |
-| Module | `codecs/adi-polst/adi-polst.wasm` |
-| SHA-256 | `f2f816013dd4f64762ac725686a89b45bcda1677ae4052e2df5e870b597964b3` |
-| Module size | `2,372,357` B (`1,718,142` B brotli) |
-| Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | unbounded |
-| Canonical | `false` |
-| FHIR version / Bundle type | `4.0.1` / `document` |
-| ABI | `0.2` (codec version `3.0.0`) |
-| Preserve original IDs | `true` (baseline opt-out exception) |
-| Samples | `5` |
-<!-- /gen -->
+- [`adi-polst-vocab-v1`](https://lab.smarthealth.cards/packs/inspector/#adi-polst/adi-polst-vocab-v1): the codes ADI cards use, each weighted as likely:
+  - 24 LOINC codes (document types, POLST order categories and answers, preference and section codes);
+  - 10 SNOMED CT codes (resuscitation, interventions, organ donation);
+  - v3 RoleCode relationships, `v2-0360` clinician degrees, Provenance participant types and ASTM signature types.
 
-The Rust core (`adi_polst_core`) is `#![no_std]` + `alloc` and `#![forbid(unsafe_code)]`, with zero host imports, zero SIMD, and bounded 64 MiB linear memory.
+  It also lists the PACIO extension and `shc2-adi-polst-*` profile URLs and the NPI system.
+- [`adi-polst-prior-v1`](https://lab.smarthealth.cards/packs/inspector/#adi-polst/adi-polst-prior-v1): usual values for this record type:
+  - how likely each element is to be present;
+  - usual statuses and intents (for example, ServiceRequest `order` or `directive`);
+  - the Pack's codes as a short list that costs fewer bits;
+  - a dictionary of recurring text (profile URLs, section titles, "Unspecified jurisdiction", narrative markup).
+- [`adi-polst-tables-v1`](https://lab.smarthealth.cards/packs/inspector/#adi-polst/adi-polst-tables-v1): 46 whole CodeableConcepts a card can name by row number. These cover document types, order categories and choices, preference categories and answers, proxy roles, clinician degrees and Provenance roles. It also holds the two ASTM signature-type codings.
+- [`adi-polst-view-v1`](https://lab.smarthealth.cards/packs/inspector/#adi-polst/adi-polst-view-v1): profile rules in two sets:
+  - Bundles that declare `shc2-adi-polst-bundle`: `type` is `document`, and `timestamp` is copied from `Composition.date`. Each resource has its profile, and usual values are filled in: `subject`/`patient` pointing at the Patient, statuses, the Composition `42348-3` category, Consent `adr` scope and "Unspecified jurisdiction", order `requester` pointing at the Practitioner and `authoredOn` copied from `Consent.dateTime`, preference categories, Goal category and `expressedBy`, and Provenance target and `CREATE` activity. Titles and displays for the four sections are restored.
+  - Any other Bundle: the same patient references, statuses and section titles, with no profile URLs.
 
-## Scope & Design Notes
+The full list, including shared pieces, is under [What's in this Pack](https://lab.smarthealth.cards/codecs/adi-polst/#contents).
 
-- **Zero custom binary formats (v3 3-Hook Architecture):** Replaces monolithic bitpacking with a thin wrapper over `shc2-fhir-engine`:
-  - **Hook 1 (`AdiInvariantHook`):** Exact-match FHIR-to-FHIR `strip()`/`hydrate()` for profile-fixed statuses, profiles, deterministic `Composition.section` & XHTML narratives, plus Canonical Flat-Tuple Projection collapsing contiguous standard POLST `ServiceRequest` entries into one `orderDetail[]` table (with 100% open-world fallback for custom orders/extensions).
-  - **Hook 2 (`AdiTermHook`):** ~1.3 KiB Br11 Tier-3 PACIO ADI / POLST `TPK2` Domain Pack (59 concepts at 1-byte ordinals `0..58`) + `adi-*` extension URIs stacked ahead of Tier-1 HL7 Core + THO 7.5.0.
-- **Entropy & Schema Engine:** Runs `shc2-fhir-engine` `encode_best()` across FHIR R4/R5 schema streams, `Hybrid-B` templates, `minLen >= 8` nested columnarization, and `Brotli-11` / `LZMA1(lc=0) + SpecDict-2M`.
-- **Optional embedded link to wet-signed PDF:** Supports an optional embedded SMART Health Link (`shlink`) via `shc2-codec-kit::shlink` so first responders can read critical DNR/DNI and proxy phone numbers offline while hospitals can fetch the full signed scan online.
+## FHIR mapping
 
-## Showcase Samples & Measurements
+The sample cards in [`examples/`](examples/) use `fullUrl` `resource:N` in this order:
 
-Five sample records live in [`examples/`](./examples/):
+| Entries | Resource | Notes |
+|---|---|---|
+| `resource:0` | Composition | type `100821-8` (POLST), `42348-3` (advance directive) or both; category `42348-3` |
+| `resource:1` | Patient | |
+| next, up to 4 | RelatedPerson | healthcare agents: `v3-RoleCode#HPOWATT` plus the family relationship (`SPS`, `CHILD`, `SIB`, `SONC`, …) |
+| next, 1 | Consent | scope `adr`; the agents are listed as provision actors |
+| next, up to 7 | ServiceRequest | orders, all with category `93037-0` |
+| next | Observation, Goal | preferences and "what matters most" |
+| next, optional | Practitioner, Provenance | signing clinician; signatures and witnesses |
 
-- `pacio-adi-pmo-hybrid-shl`: PACIO ADI 2.0 Portable Medical Orders (Betsy Smith-Johnson) with `adi-document-revoke-status` and an embedded SMART Health Link to the full PMO and wet-signed PDF.
-- `dnr-comfort-polst`: Combined hospice/comfort-focused DNR/DNI POLST with primary and alternate healthcare proxies, care preferences, religious note, personal values, and clinician NPI + witnesses.
-- `selective-treatment-polst`: Selective-treatment DNR POLST permitting IV fluids, full antibiotics, and hospital transfer while prohibiting ICU intubation.
-- `full-code-advance-directive`: Healthy adult advance directive specifying full treatment, primary and alternate proxies, organ donation, notarized witness attestation (`v3-DocumentCompletion#LA`), and personal care values.
-- `minimal-proxy-only`: Minimal healthcare proxy card carrying patient identity and a single primary healthcare agent with phone number.
+Composition sections: Portable Medical Orders (`93037-0`), Healthcare Agents (`81335-2`), Care Experience Preferences and Goals (`81337-8`), and Advance Directive Consent and Authority (`42348-3`).
 
-<!-- gen:sizes:adi-polst -->
-| Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
-|---|---:|---:|---:|---|---:|---:|---:|---|
-| `pacio-adi-pmo-hybrid-shl` | 7 | 6,002 | 1,713 | Version 31-L | 431 | 466 | 12.9× | Version 15-L / Version 18-M |
-| `dnr-comfort-polst` | 19 | 18,109 | 3,179 | > Version 40 | 564 | 599 | 30.2× | Version 18-L / Version 20-M |
-| `selective-treatment-polst` | 13 | 11,147 | 2,285 | Version 36-L | 400 | 435 | 25.6× | Version 15-L / Version 17-M |
-| `full-code-advance-directive` | 17 | 15,220 | 2,723 | Version 39-L | 465 | 500 | 30.4× | Version 16-L / Version 18-M |
-| `minimal-proxy-only` | 4 | 3,455 | 1,009 | Version 23-L | 151 | 186 | 18.6× | Version 9-L / Version 11-M |
-<!-- /gen -->
+The seven order slots are:
 
-## Build & Test
+- CPR: category `100822-6`; `304252001` attempt, or `304253006` DNR with `doNotPerform: true`.
+- Medical interventions: category `100823-4`; `LA33473-2` full, `LA33474-0` selective, or `LA33475-7` comfort-focused with `133918004`.
+- Intubation: `112798008`.
+- Artificial nutrition: category `100825-9`, code `229912004`.
+- IV fluids: `281800008`.
+- Antibiotics: `281789004`.
+- Transfer: `19712007`.
 
-```bash
-# Regenerate Tier-3 PACIO ADI TPK2 domain pack (optional; checked into rust/core/assets/)
-bun codecs/adi-polst/rust/gen-domain-pack.ts
+Preference Observations use `75781-5` (organ donation), `75782-3` (autopsy), `75780-7` (place of care) and `81364-2` (beliefs). Each has the categories `care-experience-preference` and `81337-8`; the Goal has category `87528-6`. Provenance activity is `v3-DocumentCompletion#LA` when notarized and `v3-DataOperation#CREATE` otherwise. Signatures use ASTM types `1.2.840.10065.1.12.1.1` (patient) and `.5` (clinician). No resource is derived by the Pack.
 
-# Rebuild adi-polst.wasm (requires rustup stable + wasm32-unknown-unknown target)
-CARGO_TARGET_DIR=/tmp/shc2-cargo-target bash codecs/adi-polst/rust/build.sh
+## Compose: fitting and trimming
 
-# Run Rust core unit tests
-CARGO_TARGET_DIR=/tmp/shc2-cargo-target cargo test --manifest-path codecs/adi-polst/rust/Cargo.toml -p adi_polst_core
+Compose offers this Pack when a pasted single-patient Bundle has ADI signals:
 
-# Run full audit, round-trip, closed-profile, open-world, viewer, and fuzz test suite
-bun test codecs/adi-polst/
+- an advance directive Composition (for example `42348-3`, `100821-8` or `93037-0`);
+- an `adr` Consent;
+- POLST orders;
+- PACIO preference Observations;
+- a personal Goal;
+- an `HPOWATT` RelatedPerson.
 
-# Run HL7 FHIR Validator >= 7.0 gate
-FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts adi-polst
-```
+[`from-bundle.ts`](from-bundle.ts) rebuilds the Bundle as a closed `shc2-adi-polst-bundle` document:
+
+- It builds a new Composition with the four sections and generated narratives.
+- It always emits a Consent.
+- It maps orders into the seven slots and keeps up to 4 agents (each needs a phone or email).
+- It builds a Provenance from the attestation details.
+- It renumbers entries `resource:0..N` and stamps every profile.
+- It needs a Patient with a name and birth date, and at least one order, agent, preference or goal.
+- Text is capped, for example 240 bytes for preferences and 96 bytes for names.
+
+Patient telecom, extra Consents, duplicate or unrecognised orders, non-generated narratives, truncated text and leftover resources (such as DocumentReference, where it suggests a SMART Health Link instead) are listed as unmapped. `meta` bookkeeping and generated narratives are listed as ignored. Unsupported `modifierExtension`s and misplaced PACIO revoke or precondition extensions stop the conversion. A Bundle that declares `shc2-adi-polst-bundle` is checked strictly and fails if anything would be unmapped.
+
+There is no `budget.ts`, so Compose has no trimming steps for this Pack.
+
+## Files
+
+- [`examples/`](examples/): sample card contents, including a PACIO sample with a link to the full signed document.
+- [`profiles/`](profiles/): FSH profiles, compiled StructureDefinitions and validation fixtures.
+- [`from-bundle.ts`](from-bundle.ts), [`from-bundle.test.ts`](from-bundle.test.ts): projection of pasted ADI Bundles for Compose, and its tests.

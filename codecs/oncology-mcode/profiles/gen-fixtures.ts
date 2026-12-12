@@ -11,7 +11,7 @@ import type {
   Shc2OncologyMcodeCardContents,
   Shc2OncologyMcodeCodeableConcept,
   ShlInput,
-} from "../model.d.ts";
+} from "../types.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CODEC_DIR = dirname(HERE);

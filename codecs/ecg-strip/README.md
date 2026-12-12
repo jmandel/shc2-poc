@@ -1,84 +1,58 @@
-# `ecg-strip` — Lossless Clinical ECG Rhythm Strip Codec (v3)
+# ecg-strip: ECG Rhythm Strip
 
-> Standing: Explanation · Codec overview
+For a short clinical ECG rhythm strip from one patient (typically 10 seconds): the raw integer samples of 1 to 12 leads recorded together, with a shared rhythm interpretation, note and recording device.
 
-`ecg-strip` v3 is a hash-addressed WebAssembly codec conforming to CODEC-ABI v0.2, built as a thin **3-Hook Pocket Card** on top of `shc2-fhir-engine`. It packs bit-exact lossless clinical ECG rhythm strips — including 10-second strips at 250–360 Hz, 6-lead wearable limb strips, and 12-lead ECGs — into a single QR code with **dual-mode support**:
+## Profiles
 
-- **Closed-profile mode** (`Bundle.meta.profile` declares `https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle`): Enforces strict in-WASM validation against the closed `shc2-ecg-strip-*` profiles, mathematically verifies & elides `codec-derived` Einthoven/Goldberger limb leads (`III`, `aVR`, `aVL`, `aVF`, rejecting any tampered sample with `MALFORMED`), and guarantees bit-for-bit idempotence `shc_encode(shc_decode(wire)) === wire`.
-- **Open-world zero-coercion mode** (`Bundle.meta.profile` does **not** declare `shc2-ecg-strip-bundle`): Carries arbitrary upstream 1-lead, 6-lead, and 12-lead ECG FHIR Bundles **100% losslessly** (including measured noisy limb leads, patient `telecom`, extra clinical resources, and extensions) while still applying the 15-LOC `EinthovenLeadHook` cross-lead predictor automatically!
+Cards use the closed Bundle profile `https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle` (a `collection` Bundle). Its entries use the `shc2-ecg-strip-*` profiles under the same base URL: `patient`, `device`, `lead-observation` (one per recorded lead, value as `SampledData`) and `derived-lead-observation` (limb leads computed from leads I and II). The profiles derive directly from base FHIR R4 (no upstream IG); they do not build on the HL7 Personal Health Device IG, whose required gateway device, `phd` category and measurement-status coding do not fit clinical strips. Lead codes come from ISO/IEEE 11073-10101 (MDC). FSH sources, generated StructureDefinitions and validation fixtures are in [`profiles/`](profiles/).
 
-- **Card-contents contract & JSON Schema:** [`model.d.ts`](./model.d.ts) · [`model.schema.json`](./model.schema.json)
-- **Closed FHIR R4 profiles:** [`profiles/`](./profiles/) (`Shc2EcgStripBundle`, `Shc2EcgStripPatient`, `Shc2EcgStripDevice`, `Shc2EcgStripLeadObservation`, `Shc2EcgStripDerivedLeadObservation`, `CodeSystem/codec-provenance`)
-- **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
-- **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)
-- **Sample records:** [`examples/`](./examples/)
-- **Checked test vectors:** [`vectors/`](./vectors/)
+## Pieces
 
-## Codec Identity
+The full list, including the shared pieces, is under [What's in this Pack](https://lab.smarthealth.cards/codecs/ecg-strip/#contents). The Pack's own pieces:
 
-<!-- gen:codec-identity:ecg-strip -->
-| Field | Value |
-|---|---|
-| Name | `ecg-strip` |
-| Addressing | hash-addressed (`0x00 || sha256`) |
-| Module | `codecs/ecg-strip/ecg-strip.wasm` |
-| SHA-256 | `eb1368f464e95129344359e81591a6de5745d706cf8ae006574322d6745bdca1` |
-| Module size | `2,347,321` B (`1,709,599` B brotli) |
-| Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
-| Declared max memory | unbounded |
-| Canonical | `false` |
-| FHIR version / Bundle type | `4.0.1` / `collection` |
-| ABI | `0.2` (codec version `3.0.0`) |
-| Preserve original IDs | `true` (baseline opt-out exception) |
-| Samples | `9` |
-<!-- /gen -->
+- [`ecg-strip-vocab-v1`](https://lab.smarthealth.cards/packs/inspector/#ecg-strip/ecg-strip-vocab-v1) — vocabulary: 18 MDC ECG lead codes (`MDC_ECG_ELEC_POTL_I` … `V9`, including the augmented, right-sided and posterior leads), 8 LOINC ECG codes (EKG study and impression, PR, QRS, QT, QTc, heart rate, 12-lead panel), 9 SNOMED CT rhythm findings (sinus rhythm, atrial fibrillation, ventricular bigeminy, LBBB, ventricular tachycardia, first-degree AV block, STEMI, MI), UCUM `mV`, `uV`, `ms`, `/min`, and `codec-provenance#codec-derived`. It also lists the Pack's profile URLs and weights the limb and precordial lead codes, `mV` and the `procedure` category highest.
+- [`ecg-strip-prior-v1`](https://lab.smarthealth.cards/packs/inspector/#ecg-strip/ecg-strip-prior-v1) — prior: usual values (`Bundle.type` `collection`, `Observation.status` `final`, `deviceName.type` `user-friendly-name`), warm-up text with the profile URLs, lead labels (`ECG Lead I` … `ECG Lead MLIII`) and the derived-lead tag display, and four sample predictors built from the earlier-coded leads I and II: lead III = II − I, aVR = −(I + II)/2, aVL = (2·I − II)/2, aVF = (2·II − I)/2 (integer division toward zero). The coder can pick one of these to predict a derived lead's samples from leads I and II instead of coding them independently.
+- [`ecg-strip-tables-v1`](https://lab.smarthealth.cards/packs/inspector/#ecg-strip/ecg-strip-tables-v1) — lookup tables: the 14 lead labels (`I`, `II`, `III`, `aVR`, `aVL`, `aVF`, `V1`–`V6`, `MLII`, `MLIII`) as complete lead CodeableConcepts with MDC coding and `text`; the categories and every MDC, LOINC and SNOMED CT code above as CodeableConcepts; the `codec-derived` tag Coding; and the `0 mV` SampledData origin. A matching value is sent as a row number.
+- [`ecg-strip-view-v1`](https://lab.smarthealth.cards/packs/inspector/#ecg-strip/ecg-strip-view-v1) — profile rules. For Bundles that declare the closed Bundle profile, the decoder fills in, when the card says they match: `type: collection` and the Bundle `meta.profile`; `meta.profile` on Patient and Device; on each lead Observation `device`, status `final`, category `procedure`, subject and the `lead-observation` profile; on Observations with `derivedFrom` the `derived-lead-observation` profile and the `codec-derived` tag instead. For any other Bundle, a second rule set fills in device, status, category and subject on Observations.
 
-The Rust core (`ecg_strip_core`) is `#![no_std]` + `alloc` and `#![forbid(unsafe_code)]`, with zero host imports and zero SIMD.
+## FHIR mapping
 
-## Scope & Design Notes
+Entries appear in this order in the samples, with references written as `resource:N`:
 
-- **Hook 1 (`EcgInvariantHook`):** Pure FHIR-to-FHIR dual-mode strip/hydrate for closed `Shc2EcgStripBundle` (strict validation, verified `codec-derived` Einthoven/Goldberger limb-lead elision/hydration, built-in MDC lead compaction, and custom `CodeableConcept` escapes) plus 100% open-world zero-coercion pass-through.
-- **Hook 2 (`EcgTermHook`):** Tier-1 HL7 Core + THO 7.5.0 stacked behind a ~35-code ECG MDC/LOINC/SNOMED/UCUM local `TPK2` pack.
-- **Hook 3 (`EinthovenLeadHook` + `Act6F-Rng`):** 15-LOC cross-lead integer predictor (`III = II - I`, `aVR = -(I+II)/2`, `aVL = (2*I-II)/2`, `aVF = (2*II-I)/2`, exact integer residuals) paired with `shc2-fhir-engine`'s `damped-d2` / `ar2-lms` + `Act6F-Rng` — **beating monolithic v2 by `-74 B (-6.5%)` on `wearable-6lead-limb` (`1,069 B`, `V24-L`)** and `-3 B` on `av-block` (`1,737 B`, `V31-L`)!
-- **Exact sample fidelity:** Every ADC integer sample round-trips bit-for-bit into `Observation.valueSampledData.data` with zero quantization or smoothing.
+| Entry | Profile | Content |
+|---|---|---|
+| Patient (`resource:0`) | `shc2-ecg-strip-patient` | optional name and birthDate |
+| Device (`resource:1`) | `shc2-ecg-strip-device` | optional; recorder as `deviceName` (`user-friendly-name`), optional `version` |
+| Observation per recorded lead | `shc2-ecg-strip-lead-observation` | `code` MDC lead coding plus `text` such as `ECG Lead II`; `effectiveDateTime`; `valueSampledData` with `origin` 0 `mV`, `period` in ms, `factor` in mV per unit, `dimensions` 1, `data` as space-separated integers; optional `interpretation` and `note`; `device` |
+| Observation per derived limb lead | `shc2-ecg-strip-derived-lead-observation` | as above for III, aVR, aVL, aVF, plus `derivedFrom` leads I and II and `meta.tag` `codec-provenance#codec-derived` |
 
-## Showcase Measurements
+All leads of a strip share `effectiveDateTime`, `period`, `factor`, sample count, interpretation and note. Every Observation has `status: final`, category `procedure` and `subject` = Patient. The single-lead samples are MIT-BIH and European ST-T recordings labelled `ECG Lead MLII` (MDC `131330`) or `ECG Lead MLIII` (MDC `131389`), at 360 or 250 Hz (`period` `2.778` or `4`) and 5 µV per unit (`factor` `0.005`); interpretations use SNOMED CT rhythm codes.
 
-All 8 single-lead showcase strips in [`examples/`](./examples/) are real human ECG recordings fetched from [PhysioNet](https://physionet.org/) under the Open Data Commons Attribution License v1.0 (ODC-By 1.0), verified against cardiologist `.atr` annotations (`scripts/fetch-physionet.ts`), with fictional patient demographics:
+The wearable 6-lead sample records leads I and II and carries III, aVR, aVL and aVF as derived lead Observations whose samples match the equations above exactly. The codec carries them as ordinary data; it does not recompute them.
 
-- `nsr` (`mitdb/100` @ 00:10, `MLII`, 360 Hz): Normal sinus rhythm
-- `afib` (`mitdb/201` @ 00:10, `MLII`, 360 Hz): Atrial fibrillation
-- `bigeminy` (`mitdb/106` @ 12:30, `MLII`, 360 Hz): Ventricular bigeminy
-- `lbbb` (`mitdb/109` @ 00:00, `MLII`, 360 Hz): Left bundle branch block
-- `paced` (`mitdb/107` @ 00:00, `MLII`, 360 Hz): Ventricular paced rhythm
-- `vtach` (`mitdb/207` @ 00:38, `MLII`, 360 Hz): Ventricular tachycardia / flutter
-- `av-block` (`mitdb/231` @ 01:38, `MLII`, 360 Hz): Second-degree AV block (Mobitz II)
-- `stemi` (`edb/e0103` @ 16:15, `MLIII`, 250 Hz): Acute ST-elevation
-- `wearable-6lead-limb` (10 s @ 250 Hz, 10 µV/LSB, `I + II` + 4 `codec-derived` limb leads): 6-lead wearable limb ECG (`I, II` lossless on wire + `III, aVR, aVL, aVF` deterministically reconstructed and verified via Einthoven/Goldberger equations)
+## Compose: fitting and trimming
 
-<!-- gen:sizes:ecg-strip -->
-| Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
-|---|---:|---:|---:|---|---:|---:|---:|---|
-| `nsr` | 3 | 16,063 | 4,080 | > Version 40 | 1,800 | 1,835 | 8.8× | Version 32-L / Version 36-M |
-| `afib` | 3 | 15,970 | 4,141 | > Version 40 | 1,754 | 1,789 | 8.9× | Version 32-L / Version 36-M |
-| `bigeminy` | 3 | 15,859 | 4,948 | > Version 40 | 1,955 | 1,990 | 8.0× | Version 33-L / Version 38-M |
-| `lbbb` | 3 | 17,106 | 5,445 | > Version 40 | 1,984 | 2,019 | 8.5× | Version 34-L / Version 38-M |
-| `paced` | 3 | 17,087 | 6,030 | > Version 40 | 2,058 | 2,093 | 8.2× | Version 34-L / Version 39-M |
-| `vtach` | 3 | 15,353 | 5,468 | > Version 40 | 1,909 | 1,944 | 7.9× | Version 33-L / Version 38-M |
-| `av-block` | 3 | 15,830 | 4,312 | > Version 40 | 1,737 | 1,772 | 8.9× | Version 31-L / Version 36-M |
-| `stemi` | 3 | 11,702 | 2,940 | > Version 40 | 1,321 | 1,356 | 8.6× | Version 27-L / Version 31-M |
-| `wearable-6lead-limb` | 8 | 44,418 | 6,028 | > Version 40 | 1,069 | 1,104 | 40.2× | Version 24-L / Version 28-M |
-<!-- /gen -->
+When a FHIR Bundle is pasted into Compose, [`from-bundle.ts`](from-bundle.ts) claims it if it is about one patient and holds ECG waveform Observations (`SampledData` coded with an MDC ECG lead code or an ECG LOINC code; non-ECG waveforms such as plethysmograms are not claimed). It then:
 
-## Build & Test
+- keeps the Patient's first name and birthDate, and one Device's name and first version;
+- keeps up to 12 leads that share the first lead's time, sample rate (50–1000 Hz), amplitude scale, sample count, interpretation and note, with at most 24,000 samples in total; other leads are reported and left out;
+- re-zeroes and rescales SampledData to origin 0 mV and an integer number of µV per unit (1–1000), reporting the change;
+- keeps only the first interpretation coding and first note (truncated to 240 UTF-8 bytes);
+- keeps supplied derived limb leads only when the direct leads are exactly I and II, all four are present, they carry the `codec-derived` tag and `derivedFrom` I and II, and every sample matches the equations; it then writes them out freshly.
 
-```bash
-# Re-fetch and verify the PhysioNet sample strips into examples/
-bun codecs/ecg-strip/scripts/fetch-physionet.ts
+Other resources and fields are listed as unmapped. If the pasted Bundle declares the closed Bundle profile, projection is strict and refuses rather than drop anything.
 
-# Rebuild ecg-strip.wasm (requires rustup stable + wasm32-unknown-unknown target)
-CARGO_TARGET_DIR=/tmp/shc2-cargo-target bash codecs/ecg-strip/rust/build.sh
+[`budget.ts`](budget.ts) trimming steps, in order. Steps that change samples recompute any derived limb leads from the new leads I and II:
 
-# Run full audit, lossless round-trip, open-world 12-lead, fuzz, and profile CI suites
-bun test codecs/ecg-strip/
-```
+1. **Drop strip note** — removes the note from every lead.
+2. **Quantize amplitude to 10 µV/unit** — when the scale is finer than 10 µV per unit, rescales all samples to 10 µV per unit (`factor` `0.01`).
+3. **Downsample to <= 250 Hz** — while the rate is above 250 Hz and evenly divisible, applies a [1, 2, 1]/4 low-pass filter and halves the rate (500 → 250 Hz, 360 → 180 Hz).
+4. **Downsample to ambulatory rate** — the same while the rate is 250 Hz or more (250 → 125 Hz), never below 50 Hz.
+
+## Files
+
+- [`examples/`](examples/) — sample card contents (eight PhysioNet rhythm strips: normal sinus, atrial fibrillation, bigeminy, LBBB, paced, ventricular tachycardia, Mobitz II AV block, inferior STEMI; and a 6-lead wearable strip).
+- [`profiles/`](profiles/) — FSH profiles, generated StructureDefinitions, fixtures and their test.
+- [`from-bundle.ts`](from-bundle.ts) — Compose projection; tested by `from-bundle.test.ts` (helpers in `test-helpers.ts`).
+- [`budget.ts`](budget.ts) — Compose trimming steps.
+- [`scripts/fetch-physionet.ts`](scripts/fetch-physionet.ts) — regenerates the PhysioNet samples.

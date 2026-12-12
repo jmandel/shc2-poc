@@ -11,7 +11,7 @@ import type {
   Shc2GeneticPedigreeGroup,
   Shc2GeneticPedigreePatient,
   Shc2GeneticPedigreePatientExtension,
-} from "./model.d.ts";
+} from "./types.ts";
 
 export type {
   Shc2GeneticPedigreeBundle,

@@ -1,10 +1,10 @@
 # SHC2 Oncology mCODE Closed Profiles (`oncology-mcode`)
 
-Strictly closed derivative FHIR R4 profiles on top of **HL7 US mCODE STU4** (`hl7.fhir.us.mcode#4.0.0`), **HL7 US Core 6.1.0** (`hl7.fhir.us.core#6.1.0`), and **HL7 Genomics Reporting 2.0.0** (`hl7.fhir.uv.genomics-reporting#2.0.0`) that define the exact FHIR `collection` `Bundle` surface supported losslessly by `oncology-mcode.wasm`.
+Strictly closed derivative FHIR R4 profiles on top of **HL7 US mCODE STU4** (`hl7.fhir.us.mcode#4.0.0`), **HL7 US Core 6.1.0** (`hl7.fhir.us.core#6.1.0`), and **HL7 Genomics Reporting 2.0.0** (`hl7.fhir.uv.genomics-reporting#2.0.0`) that define the exact FHIR `collection` `Bundle` surface that cards made with this Pack carry.
 
 Any FHIR R4 `collection` `Bundle` conforming to `https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle` is guaranteed to:
 1. Conform to upstream HL7 US mCODE 4.0.0 (`mcode-cancer-patient`, `mcode-primary-cancer-condition`, `mcode-secondary-cancer-condition`, `mcode-tnm-stage-group`, `mcode-tnm-primary-tumor-category`, `mcode-tnm-regional-nodes-category`, `mcode-tnm-distant-metastases-category`, `mcode-ecog-performance-status`, `mcode-karnofsky-performance-status`, `mcode-tumor-marker-test`, `mcode-genomic-variant`, `mcode-radiotherapy-volume`, `mcode-radiotherapy-course-summary`, `mcode-cancer-related-surgical-procedure`) and FHIR R4 core (`Bundle`, `Practitioner`, `Organization`, `MedicationStatement`, `Flag`).
-2. Encode directly through `oncology-mcode.wasm` (`shc_encode` on `{ "bundle": Bundle, "shlink"?: ShlInput }`) and decode back via `shc_decode` with bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`).
+2. Encode `{ "bundle": Bundle, "shlink"?: ShlInput }` with the shared FHIR Codec and this Pack, and decode it back losslessly.
 3. Validate against both `Shc2OncologyMcodeBundle` (offline `-tx n/a`) and FHIR R4 + `hl7.fhir.us.mcode#4.0.0` (online `tx.fhir.org`).
 
 ## Directory Layout

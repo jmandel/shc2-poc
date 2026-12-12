@@ -247,11 +247,8 @@ pub fn canon_eq(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Null, Value::Null) => true,
         (Value::Bool(x), Value::Bool(y)) => x == y,
-        (Value::Number(x), Value::Number(y)) => match (x.as_i64(), y.as_i64(), x.as_u64(), y.as_u64()) {
-            (Some(i), Some(j), _, _) => i == j,
-            (_, _, Some(u), Some(v)) => u == v,
-            _ => x.is_f64() && y.is_f64() && x.as_f64().map(f64::to_bits) == y.as_f64().map(f64::to_bits),
-        },
+        // Numbers are equal when their JSON text is identical (`5.50` != `5.5`, `-0` != `0`).
+        (Value::Number(x), Value::Number(y)) => x.to_string() == y.to_string(),
         (Value::String(x), Value::String(y)) => x == y,
         (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(u, v)| canon_eq(u, v)),
         (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|yv| canon_eq(v, yv))),
@@ -564,7 +561,7 @@ pub fn entry_sort_key_mode(
     let bucket = es.rt_buckets.get(rt).copied().unwrap_or(99);
     let rank = entry_rank(res, rank_tbl);
     let raw_date = entry_date(res, es);
-    let date_pfx = es.date_prefix_len.map_or(raw_date, |n| &raw_date[..raw_date.len().min(n)]).to_owned();
+    let date_pfx = es.date_prefix_len.map_or(raw_date, |n| raw_date.get(..raw_date.len().min(n)).unwrap_or(raw_date)).to_owned();
     let mut val_codings = path::items_at(res, "valueCodeableConcept.coding");
     val_codings.extend(primary_codings(res));
     let tie_coding = val_codings.iter().copied().find(|c| c.get("code").and_then(Value::as_str).is_some_and(|k| tie_tbl.is_some_and(|t| t.contains_key(k))))

@@ -69,7 +69,7 @@ Every card body begins with a codec reference ([`spec/card.md`](card.md#3-card-b
 Any codec that satisfies the universal [CODEC-ABI v0.2](codec-abi.md#61-rules-for-every-codec) rules (total, bounded, deterministic, bounded stack, sandbox-safe, output-conformant, and exporting valid `shc_info()`) MAY be admitted to the registry.
 
 - `canonical` is a declared registry and `shc_info()` attribute, not a gate that excludes general-purpose baseline codecs.
-- A codec admitted with `"canonical": true` MUST additionally satisfy the canonical rules in [`spec/codec-abi.md`](codec-abi.md#62-additional-rules-for-canonical-codecs-canonical-true) (closed FHIR R4 derivative profiles mirrored in `model.d.ts` and `model.schema.json`, bit-for-bit idempotent round-trip `shc_encode(shc_decode(wire)) === wire`, verified `codec-derived` summaries where used, and an encoder that refuses rather than approximates).
+- A codec admitted with `"canonical": true` MUST additionally satisfy the canonical rules in [`spec/codec-abi.md`](codec-abi.md#62-additional-rules-for-canonical-codecs-canonical-true) (published closed FHIR R4 derivative profiles, bit-for-bit idempotent round-trip `shc_encode(shc_decode(wire)) === wire`, verified `codec-derived` summaries where used, and an encoder that refuses rather than approximates).
 - A codec admitted with `"canonical": false` (such as built-in `raw`, id `1`, and unified `fhir`, id `3`) MUST still satisfy all universal safety and determinism rules; lossless codecs that preserve original Bundle IDs do not require `resource:N` rewriting.
 
 ## 5. Resolving a hash-addressed codec
@@ -105,7 +105,7 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 | ID | Name | Canonical | Module | Size (B) | Brotli (B) | Max memory | SHA-256 |
 |---:|---|---|---|---|---:|---|---|
 | `1` | `raw` | `false` | built-in (no WASM) | 0 | 0 | 0 B (built-in) | — |
-| `2` | `fhir` | `false` | `web/generated/wasm/shc2-merkle-decode.wasm` | 776,981 | 234,826 | unbounded | `326c2427400554fc10e18cf18135569350f80677eaea30bcec0db8829d570582` |
+| `2` | `fhir` | `false` | `web/generated/wasm/shc2-merkle-decode.wasm` | 833,431 | 257,522 | unbounded | `75438158f26b89840be855d56d683ce73467961d7c0fcd742002b55709cfe8ee` |
 <!-- /gen -->
 
 ### 6.2 Shipped Merkle v1 domain manifests (`MKV1` pure-data overlays)
@@ -113,19 +113,19 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 <!-- gen:all-codecs -->
 | Alias | Domain | Manifest Key | Overlay `.br` (KB) | Median `A4(32B)` | `A4(32)/fg-v3` | Manifest SHA-256 |
 |---:|---|---|---:|---:|---:|---|
-| `1` | `ips-full` | `ips` | 25.39 | 677.5 B | 0.41× | `b799401c99809271f62c7df63c43c8a55962806df070222aa497ff0a6bb63bea` |
-| `2` | `ips-eu` | `ips_eu` | 2.84 | 1,369 B (EU) | -6 B vs `ips` | `7818cb74e17e85138404178cb987bda5eebaa0fc77d4aa0dabfd99d9ea9c2c8d` |
-| `3` | `dental-chart` | `dental-chart` | 8.04 | 385 B | 0.25× | `6eff5046d8557c7c08965e2cab304f6d5ec529510321eff22ded318223ed2c56` |
-| `4` | `cycle-log` | `cycle-log` | 9.19 | 917.5 B | 0.48× | `d3766f3979e71807605bf35b6f79e70382072ec14ec0a1948bbed1177554380a` |
-| `5` | `ecg-strip` | `ecg-strip` | 3.90 | 1,840 B | 0.91× | `d69772d3adc17a5a3a65e49af9ad6740cf5259d6e9f0e65728784ba638b6cab1` |
-| `6` | `cgm-agp` | `cgm-agp` | 3.69 | 1,616 B | 0.80× | `b0b0688667ab35b1cb1a877c8e000b5d40eca3ad023787dfb222e6ab109e632e` |
-| `7` | `pgx-cpic` | `pgx-cpic` | 20.79 | 250 B | 0.13× | `be72e694dc48d15fb2cfe4dde9fb8878a1c47e0b26b5b37d200dfa2c4143ba6c` |
-| `8` | `bp-smbp` | `bp-smbp` | 5.61 | 653.5 B | 0.53× | `e4f217252043ae225d03324352a422662588c52f96f0b486e422042cad6f3e0b` |
-| `9` | `cied-implant` | `cied-implant` | 6.66 | 637.5 B | 0.44× | `1f3879912e9d2de2801df8c594b832908d33340d41ab4c2305ec54ac864e4144` |
-| `10` | `adi-polst` | `adi-polst` | 6.43 | 659 B | 0.63× | `19e12cfd86b85b34c5ff52ed55b0f5f653bca5dcd46dab968b4cba241525f80c` |
-| `11` | `insurance-card` | `insurance-card` | 6.67 | 487 B | 0.50× | `ab6d6befcffd3afbbc2a27f8086e6dc355adb1213df8ff9c37f932771d5172cd` |
-| `12` | `eye-exam` | `eye-exam` | 7.63 | 446.5 B | 0.49× | `a24667000d85739ae4792e73aba97e3c75e462bbc10f348b165b26cbc9783a75` |
-| `13` | `oncology-mcode` | `oncology-mcode` | 9.31 | 660 B | 0.47× | `b20b7ddfc4f5cc977732de8e1656b7ce13462185402a2bd318906ed79560a54e` |
-| `14` | `growth-chart` | `growth-chart` | 4.09 | 383.5 B | 0.53× | `a4ee143ae1be1963d9795bf9f75f43fd9fe719ef6773e7b34693f79df63afb7c` |
-| `15` | `genetic-pedigree` | `genetic-pedigree` | 7.40 | 751 B | 0.58× | `14f0383486b172c57ea79b1ca5d4288e4c43e899c56378bc236b32d535b760fb` |
+| `1` | `ips-full` | `ips` | 25.43 | 673 B | 0.40× | `e11cb6e04ad6c18822b2e1cd63c4302f19dcd7d374fbc93e5c11653d8f49adb1` |
+| `2` | `ips-eu` | `ips_eu` | 2.87 | 1,345 B (EU) | -3 B vs `ips` | `5350e7ba2d65f44f0d615dd84fbcd9002084ba56e163d6c6144a0c4d2e33f6e4` |
+| `3` | `dental-chart` | `dental-chart` | 8.04 | 390 B | 0.25× | `ffe9382cbc9220eaacb62f218c516d8fed44c7fa6b628d26c2c2b197ec4239eb` |
+| `4` | `cycle-log` | `cycle-log` | 9.21 | 811 B | 0.42× | `7838e57f18e9aa32b3a851d3f8ac12312d243d1d62e238bed377f977b7967423` |
+| `5` | `ecg-strip` | `ecg-strip` | 3.92 | 1,840 B | 0.91× | `8edb2279e2cec0e14a660c992162e37b85b92509940ed3ad52bd6b15dbfdce4b` |
+| `6` | `cgm-agp` | `cgm-agp` | 3.70 | 1,616 B | 0.80× | `c8dcc4fa7694a7d8df88220885acd348b50ab47563e7b3923912746fbb66c408` |
+| `7` | `pgx-cpic` | `pgx-cpic` | 20.79 | 249 B | 0.13× | `9c0b7bf6a134e16e616e6c8842ea957d53e68da02579b510e52198397e1aa81e` |
+| `8` | `bp-smbp` | `bp-smbp` | 5.62 | 653.5 B | 0.53× | `51bf15ee7a781f67796c3d7b02e7f356b06a95187730d4cb7d933697aaee6650` |
+| `9` | `cied-implant` | `cied-implant` | 6.68 | 639 B | 0.44× | `c21a945390b41cf01eb4050c7cf349d62101fc516e1571ca6964f48b59a4f722` |
+| `10` | `adi-polst` | `adi-polst` | 6.44 | 654 B | 0.63× | `ac3248c681a870bcd2b2a846b3980a3eed69c5e1c487b4fc4052bfb21b103fda` |
+| `11` | `insurance-card` | `insurance-card` | 6.82 | 464 B | 0.48× | `3df6dad00ae38fc9ad04568f769778c69342b4d1c26284c2e1302d59f9905b04` |
+| `12` | `eye-exam` | `eye-exam` | 7.66 | 436 B | 0.48× | `c16d303855e935e36a10a633ff3e10463f642ec4a6aee1a8a8108bb09d96557c` |
+| `13` | `oncology-mcode` | `oncology-mcode` | 9.33 | 667 B | 0.48× | `0823d1d32ec6aab7f5d624dabe4566b5fc17ed582d1bed7da82a1ca40292b59a` |
+| `14` | `growth-chart` | `growth-chart` | 4.12 | 399.5 B | 0.55× | `8cc7130ab9bb879ca3cfd26be7d2ed0a1793f115ea726ccf6b51834a27448b97` |
+| `15` | `genetic-pedigree` | `genetic-pedigree` | 7.42 | 749.5 B | 0.58× | `a9f8aeadbb3cfbd3a3fbbf77cb71208618b3f62dac1ec98442eae385e645c031` |
 <!-- /gen -->

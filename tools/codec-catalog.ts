@@ -1,17 +1,17 @@
 /**
- * tools/codec-catalog.ts — unified canonical registry, metadata, manifest/measurement schemas,
- * and memoized build-time measurement engine for all 15 codecs (`fhir-generic`, `cycle-log`,
- * and the 13 additional hash-addressed domain codecs).
+ * tools/codec-catalog.ts — the list of codecs and Packs, their metadata, current per-sample
+ * numbers, and the memoized build-time measurement of every sample through the shared FHIR Codec
+ * (the Base Pack showcase in `fhir-generic`, `cycle-log`, and the 13 other clinical Packs).
  *
  * Shared across `tools/gen-docs.ts`, `tools/docs-check.ts`, `site/build.ts`, `site/codecs-page.ts`,
  * `site/evidence-page.ts`, `site/home.ts`, `viewer/build.ts`, and `compose/build.ts`.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as zlib from "node:zlib";
 import { MERKLE_CODEC_ID, pack } from "../src/card.ts";
-import { encodeCodec, hex, hexToBytes, runCodec, type CodecInfo } from "../src/host.ts";
+import { encodeCodec, hex, hexToBytes, runCodec } from "../src/host.ts";
 import {
   decodeLocalMerkle,
   domainToManifestKey,
@@ -22,7 +22,7 @@ import {
 import { sha256Sync } from "../src/sha256.ts";
 import { bytesToDigits, qrVersionForBytes, toLinkText } from "../src/transport.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
-import type { FhirGenericInput } from "../codecs/fhir-generic/model.d.ts";
+import type { FhirGenericInput } from "../codecs/fhir-generic/types.ts";
 import { versionFor } from "../web/site/shared/qrfit.ts";
 
 export const REPO_ROOT = join(import.meta.dir, "..");
@@ -213,110 +213,27 @@ export const RAW_EXAMPLES = [
 export interface CycleLogMeta {
   readonly name: "cycle-log";
   readonly title: string;
-  readonly paradigm: string;
   readonly summary: string;
-  readonly module: string;
-  readonly toolsModule: string;
   readonly documents: string;
-  readonly canonical: true;
 }
 
 export const CYCLE_LOG_META: CycleLogMeta = {
   name: "cycle-log",
   title: "Menstrual Cycle & Health Log",
-  paradigm: "Adaptive range coding",
   summary:
     "Packs years of daily menstrual cycle and health logs — bleeding, flow, temperature, symptoms, medications, and fertility signs — into a single offline FHIR R4 QR card.",
-  module: "codecs/cycle-log/cycle-log.wasm",
-  toolsModule: "codecs/cycle-log/cycle-log-tools.wasm",
   documents: "codecs/cycle-log/",
-  canonical: true,
 };
 
 /* ============================================================================
- * 2. Unified manifest (`codec.json`) & measurements (`measurements/codecs.json`) schemas
+ * 2. Per-codec metadata (`codec.json`) & current per-sample numbers
  * ========================================================================== */
 
+/** `codecs/<name>/codec.json`: the FHIR version and Bundle type a codec's or Pack's cards carry. */
 export interface CodecManifest {
   name: CodecName;
-  addressing: "registered" | "hash-addressed";
-  id: number | null;
-  builtin?: boolean;
-  module: string;
-  sha256: string;
-  wasmBytes: number;
-  brotliBytes: number;
-  exports: string[];
-  declaredMaxMemoryPages: number | null;
-  canonical: boolean;
   fhirVersion: string;
   bundleType: string | null;
-  hasEncode: boolean;
-  preserveOriginalIds: boolean;
-  shcInfo: CodecInfo;
-  sampleCount: number;
-}
-
-export interface FhirGenericSampleMeasurement {
-  name: string;
-  file: string;
-  origJsonBytes: number;
-  preparedJsonBytes: number;
-  payloadBytes: number;
-  preserveIdsPayloadBytes: number;
-  rawDeflateBytes: number;
-  deflateQrL: number | null;
-  cardBytes: number;
-  preserveIdsCardBytes: number;
-  qrL: number | null;
-  qrM: number | null;
-  fhirBytes: number;
-  entries: number;
-  ratio: number;
-  decodeMs: number;
-}
-
-export interface DomainSampleMeasurement {
-  name: string;
-  title: string;
-  file?: string;
-  payloadBytes: number;
-  cardBytes: number;
-  qrL: number | null;
-  qrM: number | null;
-  fhirBytes: number;
-  entries: number;
-  deflateBytes: number;
-  deflateQrL: number | null;
-  fhirGenericBytes: number;
-  fhirGenericQrL: number | null;
-  ratio: number;
-  decodeMs: number;
-}
-
-export type MeasurementSample = FhirGenericSampleMeasurement | DomainSampleMeasurement;
-
-export interface DemoCardMeasurement {
-  id: string;
-  kind: string;
-  modeBadge: string;
-  title: string;
-  codecName: string;
-  cardBytes: number;
-  qrL: number | null;
-  isLinkForm: boolean;
-  hashPrefix: string | null;
-  shlPath: string | null;
-  shlJweBytes: number | null;
-}
-
-export interface MeasurementsFile {
-  qrForm: "viewer";
-  codecs: {
-    "raw": { samples: DomainSampleMeasurement[] };
-    "fhir-generic": { samples: FhirGenericSampleMeasurement[] };
-  } & Record<DomainCodecName, { samples: DomainSampleMeasurement[] }>;
-  demoCards: DemoCardMeasurement[];
 }
 
 export function loadCodecManifest(name: string, root: string = REPO_ROOT): CodecManifest | null {
@@ -325,23 +242,114 @@ export function loadCodecManifest(name: string, root: string = REPO_ROOT): Codec
   return JSON.parse(readFileSync(p, "utf8")) as CodecManifest;
 }
 
-let cachedMeasurements: MeasurementsFile | null = null;
-
-export function loadMeasurements(root: string = REPO_ROOT): MeasurementsFile {
-  if (root === REPO_ROOT) {
-    if (!cachedMeasurements) {
-      cachedMeasurements = JSON.parse(
-        readFileSync(join(root, "measurements/codecs.json"), "utf8"),
-      ) as MeasurementsFile;
-    }
-    return cachedMeasurements;
-  }
-  return JSON.parse(readFileSync(join(root, "measurements/codecs.json"), "utf8")) as MeasurementsFile;
+/**
+ * One sample's numbers, measured at build time from its current card: card bytes and QR
+ * versions, the decoded FHIR JSON bytes and entry count, and DEFLATE-9 of that JSON for comparison.
+ */
+export interface SampleNumbers {
+  name: string;
+  title: string;
+  cardBytes: number;
+  qrL: number | null;
+  qrM: number | null;
+  fhirBytes: number;
+  entries: number;
+  deflateBytes: number;
+  deflateQrL: number | null;
 }
 
-export function getMeasuredSamples(measurements: MeasurementsFile, codecName: string): MeasurementSample[] {
-  const entry = (measurements.codecs as Record<string, { samples: MeasurementSample[] } | undefined>)[codecName];
-  return entry?.samples ?? [];
+/** The build-time measurements `currentSampleNumbers` reads (cycle-log rows are `PersonaRow`s). */
+export interface SampleNumberSources {
+  cycleLogRows: readonly {
+    name: string;
+    title: string;
+    cardBytes: number;
+    qrL: number | null;
+    qrM: number | null;
+    bundleBytes: number;
+    entries: number;
+    deflateBytes: number;
+    deflateQr: number | null;
+  }[];
+  fhirGenericSamples: readonly FhirGenericSampleRow[];
+  extensions: readonly MeasuredExtensionCodec[];
+}
+
+/** Built-in `raw` codec (registry id 1): the card carries the minified card-contents JSON verbatim. */
+function rawSampleNumbers(): SampleNumbers[] {
+  return RAW_EXAMPLES.map((ex) => {
+    const contents = JSON.parse(readFileSync(join(REPO_ROOT, ex.file), "utf8")) as { bundle?: { entry?: unknown[] } };
+    const json = utf8.encode(JSON.stringify(contents));
+    const card = pack({ codec: { id: 1 }, input: json });
+    const bundle = contents.bundle;
+    const deflateBytes = Bun.deflateSync(json, { level: 9 }).length;
+    return {
+      name: ex.name,
+      title: ex.title,
+      cardBytes: card.length,
+      qrL: qrVersionForBytes(card.length, { ecLevel: "L" }),
+      qrM: qrVersionForBytes(card.length, { ecLevel: "M" }),
+      fhirBytes: json.length,
+      entries: bundle?.entry?.length ?? 0,
+      deflateBytes,
+      deflateQrL: versionFor(deflateBytes, "viewer"),
+    };
+  });
+}
+
+/**
+ * Current per-sample numbers for every registered codec and Pack, keyed by name (`raw`, `fhir`
+ * for the shared FHIR Codec without a Pack, `cycle-log`, and each other Pack), all derived from
+ * the cards the build just produced. This is the one place pages get per-sample numbers from.
+ */
+export function currentSampleNumbers(src: SampleNumberSources): Map<string, SampleNumbers[]> {
+  const out = new Map<string, SampleNumbers[]>();
+  out.set("raw", rawSampleNumbers());
+  out.set(
+    "fhir",
+    src.fhirGenericSamples.map((s) => ({
+      name: s.name,
+      title: s.title,
+      cardBytes: s.zstdDefaultCardBytes,
+      qrL: s.qrL,
+      qrM: s.qrM,
+      fhirBytes: utf8.encode(s.decodedText).length,
+      entries: s.entries,
+      deflateBytes: s.deflateOrigBytes,
+      deflateQrL: s.deflateQrL,
+    })),
+  );
+  out.set(
+    "cycle-log",
+    src.cycleLogRows.map((r) => ({
+      name: r.name,
+      title: r.title,
+      cardBytes: r.cardBytes,
+      qrL: r.qrL,
+      qrM: r.qrM,
+      fhirBytes: r.bundleBytes,
+      entries: r.entries,
+      deflateBytes: r.deflateBytes,
+      deflateQrL: r.deflateQr,
+    })),
+  );
+  for (const ext of src.extensions) {
+    out.set(
+      ext.name,
+      ext.samples.map((s) => ({
+        name: s.name,
+        title: s.title,
+        cardBytes: s.cardBytes,
+        qrL: s.qrL,
+        qrM: s.qrM,
+        fhirBytes: s.bundleBytes,
+        entries: s.entries,
+        deflateBytes: s.deflateBytes,
+        deflateQrL: s.deflateQr,
+      })),
+    );
+  }
+  return out;
 }
 
 /* ============================================================================
@@ -481,7 +489,6 @@ export interface FhirGenericSampleRow {
 export interface MeasuredFhirGenericResult {
   samples: FhirGenericSampleRow[];
   brotliBytes: number;
-  dictBytes: number;
 }
 
 const cachedFhirGenericPromises = new Map<number, Promise<MeasuredFhirGenericResult>>();
@@ -495,7 +502,6 @@ export function measureFhirGenericSamples(codecId = MERKLE_CODEC_ID): Promise<Me
   if (!pending) {
     pending = (async () => {
       const rt = await getLocalMerkleRuntime();
-      const dictBytes = statSync(join(REPO_ROOT, "codecs/fhir-generic/fhir112k.dict")).size;
       const brotliBytes = cachedBrotli11Length(rt.decodeWasmSha256, rt.decodeWasmBytes);
 
       const samples: FhirGenericSampleRow[] = [];
@@ -559,7 +565,7 @@ export function measureFhirGenericSamples(codecId = MERKLE_CODEC_ID): Promise<Me
         });
       }
 
-      return { samples, brotliBytes, dictBytes };
+      return { samples, brotliBytes };
     })();
     cachedFhirGenericPromises.set(codecId, pending);
   }
@@ -567,7 +573,7 @@ export function measureFhirGenericSamples(codecId = MERKLE_CODEC_ID): Promise<Me
 }
 
 /* ============================================================================
- * 4. Thirteen additional hash-addressed domain codecs & memoized measurement
+ * 4. The 13 other clinical Packs & memoized measurement
  * ========================================================================== */
 
 export interface ExtensionSampleSpec {
@@ -579,12 +585,9 @@ export interface ExtensionSampleSpec {
 export interface ExtensionCodecSpec {
   name: string;
   title: string;
-  paradigm: string;
   summary: string;
   featuredSample: string;
-  module: string;
   readme: string;
-  modelDts: string;
   samples: ExtensionSampleSpec[];
 }
 
@@ -609,7 +612,6 @@ export interface MeasuredExtensionSample {
 export interface MeasuredExtensionCodec {
   name: string;
   title: string;
-  paradigm: string;
   summary: string;
   featuredSample: string;
   sha256: string;
@@ -618,7 +620,6 @@ export interface MeasuredExtensionCodec {
   wasmRaw: Uint8Array;
   moduleBySha256: string;
   readmePath: string;
-  modelDtsPath: string;
   exports: string[];
   imports: number;
   samples: MeasuredExtensionSample[];
@@ -628,13 +629,10 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "ecg-strip",
     title: "ECG Rhythm Strip",
-    paradigm: "Lossless waveform coding",
     summary:
-      "Losslessly compresses 10-second clinical ECG rhythm strips (1-lead or 6-lead) and expands them into standard FHIR R4 SampledData Observations.",
+      "10-second clinical ECG rhythm strips (1-lead or 6-lead) as FHIR R4 SampledData Observations, carried losslessly in one QR card.",
     featuredSample: "afib",
-    module: "codecs/ecg-strip/ecg-strip.wasm",
     readme: "codecs/ecg-strip/README.md",
-    modelDts: "codecs/ecg-strip/model.d.ts",
     samples: [
       { name: "nsr", title: "Normal sinus rhythm (~74 bpm, MIT-BIH 100)", file: "codecs/ecg-strip/examples/nsr.json" },
       { name: "afib", title: "Atrial fibrillation with irregular R-R (MIT-BIH 201)", file: "codecs/ecg-strip/examples/afib.json" },
@@ -650,13 +648,10 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "cgm-agp",
     title: "CGM & Ambulatory Glucose Profile",
-    paradigm: "Time-series + AGP summary",
     summary:
-      "Packs up to 14 days of continuous glucose readings (4,000+ points) into a QR card and expands a full FHIR R4 CGM Bundle with computed AGP metrics.",
+      "Up to 14 days of continuous glucose readings (4,000+ points) as a FHIR R4 CGM Bundle in one QR card.",
     featuredSample: "libre-14d",
-    module: "codecs/cgm-agp/cgm-agp.wasm",
     readme: "codecs/cgm-agp/README.md",
-    modelDts: "codecs/cgm-agp/model.d.ts",
     samples: [
       { name: "libre-14d", title: "14-day FreeStyle Libre trace (4,019 readings, real sensor)", file: "codecs/cgm-agp/examples/libre-14d.json" },
       { name: "libre-7d-exact", title: "7-day exact 1-second timestamp trace (2,016 readings)", file: "codecs/cgm-agp/examples/libre-7d-exact.json" },
@@ -668,13 +663,10 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "ips-full",
     title: "International Patient Summary (IPS)",
-    paradigm: "Embedded terminology (732k codes)",
     summary:
       "Packs a full HL7 International Patient Summary using 732,411 built-in clinical codes across 10 terminologies, with optional embedded SMART Health Links to the full chart.",
     featuredSample: "us-polypharmacy-ips",
-    module: "codecs/ips-full/ips-full.wasm",
     readme: "codecs/ips-full/README.md",
-    modelDts: "codecs/ips-full/model.d.ts",
     samples: [
       { name: "us-polypharmacy-ips", title: "US polypharmacy IPS (multi-condition, RxNorm, ICD-10-CM, SNOMED, LOINC)", file: "codecs/ips-full/examples/us-polypharmacy-ips.json" },
       { name: "epatient-dave", title: "Real-world IPS: ePatient Dave (37 conditions, 13 medications, 54 FHIR entries)", file: "codecs/ips-full/examples/epatient-dave.json" },
@@ -688,13 +680,10 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "dental-chart",
     title: "Dental & Periodontal Exam",
-    paradigm: "Spatial tooth-arch coding",
     summary:
-      "Packs a complete 32-tooth adult restorative and 6-site periodontal exam into a single QR card, expanding to FHIR R4 Observations and AAP/EFP summary metrics.",
+      "A complete 32-tooth adult restorative and 6-site periodontal exam as FHIR R4 Observations, with a periodontal summary, in a single QR card.",
     featuredSample: "stage3-periodontitis",
-    module: "codecs/dental-chart/dental-chart.wasm",
     readme: "codecs/dental-chart/README.md",
-    modelDts: "codecs/dental-chart/model.d.ts",
     samples: [
       { name: "stage3-periodontitis", title: "Stage III periodontitis with furcations, mobility & deep pockets", file: "codecs/dental-chart/examples/stage3-periodontitis.json" },
       { name: "restorative-implants", title: "Extensive crowns, implants, root canals & composite fillings", file: "codecs/dental-chart/examples/restorative-implants.json" },
@@ -705,13 +694,10 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "pgx-cpic",
     title: "Pharmacogenomics (CPIC Panel)",
-    paradigm: "Embedded CPIC rule table",
     summary:
-      "Encodes a 14-gene pharmacogenomics panel in ~90 bytes and expands built-in CPIC guidelines into FHIR R4 Genomics Observations and actionable drug-gene alerts.",
+      "A 14-gene pharmacogenomics panel as FHIR R4 Genomics Observations, with CPIC phenotypes and drug-gene implications, in one QR card.",
     featuredSample: "high-risk-multi",
-    module: "codecs/pgx-cpic/pgx-cpic.wasm",
     readme: "codecs/pgx-cpic/README.md",
-    modelDts: "codecs/pgx-cpic/model.d.ts",
     samples: [
       { name: "high-risk-multi", title: "High-risk multi-gene profile (16 actionable CPIC alerts)", file: "codecs/pgx-cpic/examples/high-risk-multi.json" },
       { name: "cardio-warfarin", title: "Cardiology & anticoagulation panel (CYP2C19, VKORC1, SLCO1B1)", file: "codecs/pgx-cpic/examples/cardio-warfarin.json" },
@@ -723,13 +709,10 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "bp-smbp",
     title: "Home Blood Pressure (SMBP)",
-    paradigm: "Time-series + BP averages",
     summary:
-      "Losslessly packs 7 to 90 days of home blood pressure readings (up to 512 entries) into CardX/US Core FHIR R4 Bundles with computed averages and BP category.",
+      "7 to 90 days of home blood pressure readings (up to 512 entries) as CardX FHIR R4 Bundles, with averages and BP category, in one QR card.",
     featuredSample: "stage2-90d",
-    module: "codecs/bp-smbp/bp-smbp.wasm",
     readme: "codecs/bp-smbp/README.md",
-    modelDts: "codecs/bp-smbp/model.d.ts",
     samples: [
       { name: "stage2-90d", title: "90-day Stage 2 morning-surge hypertension log (180 readings, Omron UDI)", file: "codecs/bp-smbp/examples/stage2-90d.json" },
       { name: "controlled-30d", title: "30-day treated hypertension log well-controlled on lisinopril (60 readings)", file: "codecs/bp-smbp/examples/controlled-30d.json" },
@@ -740,13 +723,10 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "cied-implant",
     title: "Cardiac Implantable Device (CIED)",
-    paradigm: "Structured device wallet card",
     summary:
-      "Emergency pacemaker and defibrillator wallet card covering device UDI, leads, MRI safety conditions, and telemetry, expanding to CardX CIED FHIR R4 Bundles.",
+      "Emergency pacemaker and defibrillator wallet card covering device UDI, leads, MRI safety conditions, and telemetry as FHIR R4 Bundles.",
     featuredSample: "crt-d-heart-failure",
-    module: "codecs/cied-implant/cied-implant.wasm",
     readme: "codecs/cied-implant/README.md",
-    modelDts: "codecs/cied-implant/model.d.ts",
     samples: [
       { name: "crt-d-heart-failure", title: "Biventricular CRT-D defibrillator (3 leads, 1.5 T MR Conditional, full telemetry)", file: "codecs/cied-implant/examples/crt-d-heart-failure.json" },
       { name: "dual-chamber-pacemaker", title: "Dual-chamber DDD pacemaker (1.5/3.0 T MR Conditional, full telemetry)", file: "codecs/cied-implant/examples/dual-chamber-pacemaker.json" },
@@ -757,13 +737,10 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "adi-polst",
     title: "Advance Directives & POLST (ADI)",
-    paradigm: "Bit-packed directive document",
     summary:
-      "Emergency Advance Directives, healthcare proxy designations, and POLST resuscitation orders — with optional link to the signed PDF — expanding to PACIO ADI FHIR R4 Bundles.",
+      "Emergency Advance Directives, healthcare proxy designations, and POLST resuscitation orders — with optional link to the signed PDF — as PACIO ADI FHIR R4 Bundles.",
     featuredSample: "pacio-adi-pmo-hybrid-shl",
-    module: "codecs/adi-polst/adi-polst.wasm",
     readme: "codecs/adi-polst/README.md",
-    modelDts: "codecs/adi-polst/model.d.ts",
     samples: [
       { name: "pacio-adi-pmo-hybrid-shl", title: "PACIO ADI 2.0 Portable Medical Orders (Betsy Smith-Johnson) + bound full PMO & signed PDF", file: "codecs/adi-polst/examples/pacio-adi-pmo-hybrid-shl.json" },
       { name: "dnr-comfort-polst", title: "Comfort-focused DNR/DNI POLST with proxies, clinician NPI & witnesses", file: "codecs/adi-polst/examples/dnr-comfort-polst.json" },
@@ -775,13 +752,10 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "insurance-card",
     title: "Health Insurance & Benefit Card",
-    paradigm: "Structured benefit grid",
     summary:
       "Digital health insurance wallet card covering member identity, pharmacy routing (RxBIN/PCN), payer contacts, and up to 16 benefit cost-sharing rows in CARIN C4DIC FHIR R4.",
     featuredSample: "c4dic-hybrid-shl",
-    module: "codecs/insurance-card/insurance-card.wasm",
     readme: "codecs/insurance-card/README.md",
-    modelDts: "codecs/insurance-card/model.d.ts",
     samples: [
       { name: "c4dic-hybrid-shl", title: "CARIN Digital Insurance Card summary + bound full card (logo, barcode, 4-member roster & SBC)", file: "codecs/insurance-card/examples/c4dic-hybrid-shl.json" },
       { name: "family-ppo-full", title: "Full family PPO card (RxBIN/PCN, 15 in-network & out-of-network cost-sharing rows)", file: "codecs/insurance-card/examples/family-ppo-full.json" },
@@ -793,13 +767,10 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "eye-exam",
     title: "Eye Exam & Vision Prescription",
-    paradigm: "Bilateral exam + optical Rx",
     summary:
       "Packs longitudinal glaucoma and eye exam visits alongside eyeglasses and contact lens prescriptions into HL7 Eyes on FHIR R4 Bundles.",
     featuredSample: "eyecare-glaucoma-hybrid-shl",
-    module: "codecs/eye-exam/eye-exam.wasm",
     readme: "codecs/eye-exam/README.md",
-    modelDts: "codecs/eye-exam/model.d.ts",
     samples: [
       { name: "eyecare-glaucoma-hybrid-shl", title: "Eyes on FHIR glaucoma exam (Eve Bill) + bound 32-resource full exam & visual field PDFs", file: "codecs/eye-exam/examples/eyecare-glaucoma-hybrid-shl.json" },
       { name: "poag-glaucoma-3yr", title: "3-year glaucoma history (12 visits, IOP, VF/OCT, progressive glasses Rx)", file: "codecs/eye-exam/examples/poag-glaucoma-3yr.json" },
@@ -812,13 +783,10 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "oncology-mcode",
     title: "Oncology & Biomarker Passport (mCODE)",
-    paradigm: "Structured mCODE summary",
     summary:
-      "Portable cancer treatment and survivorship passport covering staging, biomarkers, therapies, and immunotherapy emergency alerts, expanding to HL7 mCODE FHIR R4 Bundles.",
+      "Portable cancer treatment and survivorship passport covering staging, biomarkers, therapies, and immunotherapy emergency alerts as HL7 mCODE FHIR R4 Bundles.",
     featuredSample: "mcode-jenny-m-hybrid-shl",
-    module: "codecs/oncology-mcode/oncology-mcode.wasm",
     readme: "codecs/oncology-mcode/README.md",
-    modelDts: "codecs/oncology-mcode/model.d.ts",
     samples: [
       { name: "mcode-jenny-m-hybrid-shl", title: "Official HL7 mCODE STU4 breast cancer summary (Jenny M) + bound 40-resource full chart", file: "codecs/oncology-mcode/examples/mcode-jenny-m-hybrid-shl.json" },
       { name: "nsclc-egfr-targeted", title: "Stage IVA EGFR+ lung cancer (osimertinib, irAE alert, SBRT)", file: "codecs/oncology-mcode/examples/nsclc-egfr-targeted.json" },
@@ -830,13 +798,10 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "growth-chart",
     title: "Pediatric Growth Curves",
-    paradigm: "Delta-coded growth series",
     summary:
-      "Packs birth-to-21 pediatric growth curves (up to 128 visits with height, weight, and head circumference) into US Core FHIR R4 Bundles with computed BMI.",
+      "Birth-to-21 pediatric growth curves (up to 128 visits with height, weight, head circumference and BMI) as FHIR R4 vital-signs Bundles in one QR card.",
     featuredSample: "full-childhood-0-to-18y",
-    module: "codecs/growth-chart/growth-chart.wasm",
     readme: "codecs/growth-chart/README.md",
-    modelDts: "codecs/growth-chart/model.d.ts",
     samples: [
       { name: "full-childhood-0-to-18y", title: "Full childhood 0–18y curve (30 well-child visits, 19 derived BMI observations)", file: "codecs/growth-chart/examples/full-childhood-0-to-18y.json" },
       { name: "preterm-catchup-0-to-3y", title: "Preterm 31w4d catch-up curve 0–3y (14 infant/toddler visits)", file: "codecs/growth-chart/examples/preterm-catchup-0-to-3y.json" },
@@ -847,13 +812,10 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "genetic-pedigree",
     title: "Family History & Genetic Pedigree",
-    paradigm: "Family graph + ACMG gene table",
     summary:
       "Packs 3- to 4-generation family health histories and genetic pedigrees (up to 48 relatives) with hereditary variants into FHIR R4 FamilyMemberHistory and Genomics Bundles.",
     featuredSample: "brca1-hboc-3gen",
-    module: "codecs/genetic-pedigree/genetic-pedigree.wasm",
     readme: "codecs/genetic-pedigree/README.md",
-    modelDts: "codecs/genetic-pedigree/model.d.ts",
     samples: [
       { name: "brca1-hboc-3gen", title: "3-generation BRCA1 pedigree (18 relatives, monozygotic twins)", file: "codecs/genetic-pedigree/examples/brca1-hboc-3gen.json" },
       { name: "lynch-syndrome-4gen", title: "4-generation Lynch syndrome pedigree (22 members, MSH2 splice variant)", file: "codecs/genetic-pedigree/examples/lynch-syndrome-4gen.json" },
@@ -923,7 +885,6 @@ export function measureExtensions(): Promise<MeasuredExtensionCodec[]> {
       results.push({
         name: spec.name,
         title: spec.title,
-        paradigm: spec.paradigm,
         summary: spec.summary,
         featuredSample: spec.featuredSample,
         sha256: manifestHash,
@@ -932,7 +893,6 @@ export function measureExtensions(): Promise<MeasuredExtensionCodec[]> {
         wasmRaw: manifestRaw,
         moduleBySha256: `packs/${manifestHash}.bin`,
         readmePath: spec.readme,
-        modelDtsPath: spec.modelDts,
         exports: decodeExports,
         imports: decodeImports,
         samples,

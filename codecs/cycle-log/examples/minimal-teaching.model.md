@@ -2,11 +2,11 @@
 
 Three periods of bleeding days and nothing else: a complete, valid `cycle-log` authoring draft (`CycleLog` in [`draft-model.d.ts`](../draft-model.d.ts)). JSON has no comments, so each line of [`minimal-teaching.model.json`](minimal-teaching.model.json) is explained here.
 
-> **Encoding contract:** `cycle-log.wasm` (`shc_encode`) does **not** accept this flat authoring draft directly. Convert it to the normative closed FHIR R4 card-contents envelope `{ "bundle": Shc2CycleLogBundle }` (defined in [`model.d.ts`](../model.d.ts) and [`model.schema.json`](../model.schema.json), e.g., via `toCardContents()` in [`to-bundle.ts`](../to-bundle.ts) to produce a `minimal-teaching.card.json` payload) before calling `shc_encode`.
+> **Encoding:** a card carries FHIR, not this draft. `toCardContents()` in [`to-bundle.ts`](../to-bundle.ts) converts it into the card contents `{ "bundle": ... }` (a FHIR R4 Bundle conforming to the closed profiles in [`profiles/`](../profiles/), published as `minimal-teaching.card.json`), which the shared FHIR Codec encodes with the cycle-log Pack.
 
 | line | meaning |
 |---|---|
-| `{` | The authoring draft is one JSON object (`CycleLog`). Every field is optional and defined in [`draft-model.d.ts`](../draft-model.d.ts), mapping to the closed FHIR R4 Bundle in [`model.d.ts`](../model.d.ts) and [`MAPPING.md`](../MAPPING.md). |
+| `{` | The authoring draft is one JSON object (`CycleLog`). Every field is optional and defined in [`draft-model.d.ts`](../draft-model.d.ts); [`README.md`](../README.md) describes the FHIR resources each maps to. |
 | `"bleeding": [` | Array of menstrual bleeding entries (`{ date, value }`), each dated by a FHIR `DateTime` (`YYYY-MM-DD` or with time and UTC offset). Every other field (`pain`, `symptoms`, `mood`, ...) is absent, which means not recorded. |
 | `{ "date": "2026-01-05", "value": "moderate" },` | First day of the first period (Monday 5 January 2026): moderate flow. |
 | `{ "date": "2026-01-06", "value": "heavy" },` | Day 2 of the first period: heavy flow. |
@@ -26,7 +26,7 @@ Three periods of bleeding days and nothing else: a complete, valid `cycle-log` a
 | `]` | Closes the `"bleeding"` array. |
 | `}` | Closes the root object. Nothing else is needed. |
 
-`validateJson` in [`model-lib.ts`](../model-lib.ts) accepts this authoring draft with no issues, and `toCardContents(draft)` converts it into a closed FHIR R4 `{ "bundle": Shc2CycleLogBundle }` card-contents object that validates against [`model.schema.json`](../model.schema.json) and encodes cleanly with `shc_encode`. To add more clinical facts, see the normative closed FHIR R4 contract in [`model.d.ts`](../model.d.ts), the authoring helper fields in [`draft-model.d.ts`](../draft-model.d.ts), and the FHIR R4 mapping in [`MAPPING.md`](../MAPPING.md). For example:
+`validateJson` in [`model-lib.ts`](../model-lib.ts) accepts this authoring draft with no issues, and `toCardContents(draft)` converts it into a `{ "bundle": ... }` card-contents object that conforms to the closed profiles. To add more clinical facts, see the fields in [`draft-model.d.ts`](../draft-model.d.ts) and the FHIR mapping in [`README.md`](../README.md). For example:
 
 - `"pain": [{ "date": "2026-01-05", "value": 3 }, { "date": "2026-01-06", "value": 6 }, { "date": "2026-01-07", "value": 2 }]` gives pain scores for three days (`0` = explicit "no pain").
 - `"intervals": [{ "kind": "combined-pill", "start": "2026-01-05", "end": "2026-04-04" }]` records a contraception state across a range of dates.

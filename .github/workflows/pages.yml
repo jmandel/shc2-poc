@@ -50,7 +50,7 @@ jobs:
           test -f web/dist/.well-known/shc2-packs/catalog.json
           test "$(find web/dist/packs -maxdepth 1 -name '*.bin' | wc -l)" -ge 90
           test "$(find web/dist/.well-known/shc2-packs -maxdepth 1 -name '*.bin' | wc -l)" -ge 90
-      - name: Check docs, registry pins, vectors, and schemas
+      - name: Check docs, registry pins and vectors
         run: bun run docs:check
       - name: Typecheck repository
         run: bun run typecheck

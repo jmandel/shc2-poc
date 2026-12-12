@@ -10,7 +10,7 @@ import type {
   Shc2EcgStripLeadObservation,
   Shc2EcgStripPatient,
   ShlInput,
-} from "./model.d.ts";
+} from "./types.ts";
 
 export type {
   DerivedLimbMdcCode,
@@ -43,7 +43,7 @@ export type {
   Shc2EcgStripResource,
   Shc2EcgStripSampledData,
   ShlInput,
-} from "./model.d.ts";
+} from "./types.ts";
 
 export type LeadName =
   | "I" | "II" | "III" | "aVR" | "aVL" | "aVF"

@@ -7,7 +7,7 @@
 //   3. Positive & negative fixture corpus validation (closedBundleProfile -tx n/a,
 //      plus baseBundleProfile or base FHIR R4 + declared profiles with -tx https://tx.fhir.org when `--tx online`)
 //   4. Strict `fromBundle` projection check (clinicalUnmapped.length === 0 under `{ strict: true }`)
-//   5. Codec round-trip conformance check (encode -> decode -> CODEC-ABI validateBundle() -> HL7 Validator)
+//   5. Shared FHIR Codec round trip with the Pack (encode -> decode -> identical card contents -> HL7 Validator)
 //
 // Usage:
 //   bun tools/check-profiles.ts [codec-name] [--compile] [--tx offline|online] [--skip-roundtrip]
@@ -17,7 +17,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { FromBundleResult } from "../src/from-bundle.ts";
-import { callCodecExport, readCodecInfo, validateBundle } from "../src/host.ts";
+import { decodeLocalMerkle, encodeLocalMerkle } from "../src/merkle-local.ts";
 
 const TOOLS_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(TOOLS_DIR, "..");
@@ -37,11 +37,7 @@ export interface CodecProfilesManifest {
   positiveDir: string;
   negativeDir: string;
   validateExamples?: boolean;
-  /**
-   * When true, the codec accepts closed FHIR R4 card contents `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }`
-   * directly in `shc_encode` (Full FHIR Lockdown). When omitted, Stage 5 auto-detects by probing
-   * `shc_encode({ bundle: firstPositiveFixture })`.
-   */
+  /** Legacy flag from the per-Pack codecs; ignored (every Pack now carries plain FHIR card contents). */
   directFhirInput?: boolean;
 }
 
@@ -719,264 +715,95 @@ export function isCanonicalCardEnvelope(val: unknown): val is { bundle?: Record<
   return true;
 }
 
-async function detectDirectFhirInput(
-  wasmMod: WebAssembly.Module,
-  manifest: CodecProfilesManifest,
-  positiveDir: string,
-): Promise<boolean> {
-  if (typeof manifest.directFhirInput === "boolean") {
-    return manifest.directFhirInput;
-  }
-  const posFiles = listJsonFiles(positiveDir);
-  if (posFiles.length === 0) return false;
-  try {
-    const firstBundle = JSON.parse(readFileSync(posFiles[0]!, "utf8")) as unknown;
-    const probe = await callCodecExport(wasmMod, "shc_encode", JSON.stringify({ bundle: firstBundle }));
-    return probe.status === 0;
-  } catch {
-    return false;
-  }
+function canonicalJson(val: unknown): string {
+  if (val === null || typeof val !== "object") return JSON.stringify(val);
+  if (Array.isArray(val)) return `[${val.map(canonicalJson).join(",")}]`;
+  const entries = Object.entries(val as Record<string, unknown>).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
 }
 
+/**
+ * Stage 5: encode each positive fixture, projected fixture and sample with the shared FHIR Codec and
+ * this Pack, decode it, require the identical card contents back, and validate every decoded Bundle
+ * against the closed Bundle profile (and, with `--tx online`, the upstream base).
+ */
 async function runStage5Roundtrip(params: {
   codecDir: string;
   manifest: CodecProfilesManifest;
   resourcesDir: string;
   positiveDir: string;
-  negativeDir: string;
   jarPath: string;
   txMode: "offline" | "online";
   projectedModels: { name: string; model: unknown }[];
 }): Promise<StageSummary> {
   const t0 = performance.now();
-  const wasmPath = join(params.codecDir, `${params.manifest.codec}.wasm`);
-  if (!existsSync(wasmPath)) {
-    return {
-      stage: "Stage 5: Codec round-trip",
-      status: "FAIL",
-      detail: `WASM module not found at ${wasmPath}`,
-      ms: Math.round(performance.now() - t0),
-    };
-  }
-
-  const wasmMod = await WebAssembly.compile(new Uint8Array(readFileSync(wasmPath)));
-  const codecInfo = await readCodecInfo(wasmMod);
-  const expectedBundleType = params.manifest.expectedBundleType ?? codecInfo?.bundleType;
-  const directFhir = await detectDirectFhirInput(wasmMod, params.manifest, params.positiveDir);
+  const stage = "Stage 5: Codec round-trip";
+  const codecJsonPath = join(params.codecDir, "codec.json");
+  const codecJson = existsSync(codecJsonPath)
+    ? (JSON.parse(readFileSync(codecJsonPath, "utf8")) as { bundleType?: string | null })
+    : {};
+  const expectedBundleType = params.manifest.expectedBundleType ?? codecJson.bundleType ?? undefined;
   const igs = [...baseIgList(params.manifest), params.resourcesDir];
   const workDir = mkdtempSync(join(tmpdir(), "shc2-profile-rt-"));
 
   try {
+    const inputs: { name: string; contents: unknown }[] = [];
+    for (const f of listJsonFiles(params.positiveDir)) {
+      inputs.push({ name: `fixture-${basename(f, ".json")}`, contents: { bundle: JSON.parse(readFileSync(f, "utf8")) } });
+    }
+    for (const m of params.projectedModels) inputs.push({ name: `projected-${m.name}`, contents: m.model });
+    if (params.manifest.validateExamples !== false) {
+      for (const f of listJsonFiles(join(params.codecDir, "examples"))) {
+        inputs.push({ name: `example-${basename(f, ".json")}`, contents: JSON.parse(readFileSync(f, "utf8")) });
+      }
+    }
+    if (inputs.length === 0) {
+      return { stage, status: "SKIP", detail: "no fixtures or examples to round-trip", ms: Math.round(performance.now() - t0) };
+    }
+
     const decodedFiles: string[] = [];
     let failures = 0;
+    let lossless = 0;
     let linkOnlyCount = 0;
-    let idempotentPass = 0;
-    let idempotentTotal = 0;
-    let negRejected = 0;
-    let negTotal = 0;
 
-    if (directFhir) {
-      console.log(`  [MODE] Full FHIR Lockdown direct shc_encode ({ "bundle"?, "shlink"? } envelope)`);
-      const posFiles = listJsonFiles(params.positiveDir);
-      const negFiles = listJsonFiles(params.negativeDir);
-
-      const directInputs: { name: string; payloadJson: string; expectBundle: boolean }[] = [];
-      for (const f of posFiles) {
-        const bundleObj = JSON.parse(readFileSync(f, "utf8")) as unknown;
-        directInputs.push({
-          name: `fixture-${basename(f, ".json")}`,
-          payloadJson: JSON.stringify({ bundle: bundleObj }),
-          expectBundle: true,
-        });
+    for (const item of inputs) {
+      let decoded: unknown;
+      try {
+        const enc = await encodeLocalMerkle(item.contents, params.manifest.codec);
+        const dec = await decodeLocalMerkle(enc.cardRaw);
+        decoded = JSON.parse(dec.text);
+      } catch (err) {
+        failures++;
+        console.error(`  [FAIL] ${item.name}: encode/decode threw: ${err instanceof Error ? err.message : String(err)}`);
+        continue;
       }
-      if (params.manifest.validateExamples !== false) {
-        const examplesDir = join(params.codecDir, "examples");
-        for (const f of listJsonFiles(examplesDir)) {
-          directInputs.push({
-            name: `example-${basename(f, ".json")}`,
-            payloadJson: readFileSync(f, "utf8"),
-            expectBundle: false,
-          });
-        }
+      if (!isCanonicalCardEnvelope(decoded)) {
+        failures++;
+        console.error(`  [FAIL] ${item.name}: decoded output is not a { "bundle"?, "shlink"? } envelope`);
+        continue;
       }
-
-      if (directInputs.length === 0 && negFiles.length === 0) {
-        return {
-          stage: "Stage 5: Codec round-trip",
-          status: "SKIP",
-          detail: "no fixtures or examples to round-trip",
-          ms: Math.round(performance.now() - t0),
-        };
+      if (canonicalJson(decoded) !== canonicalJson(item.contents)) {
+        failures++;
+        console.error(`  [FAIL] ${item.name}: decoded card contents differ from the input`);
+        continue;
       }
-
-      // 5a. Direct positive fixtures & showcase examples: encode -> decode -> validateBundle -> bit-for-bit re-encode
-      for (const item of directInputs) {
-        idempotentTotal++;
-        const enc1 = await callCodecExport(wasmMod, "shc_encode", item.payloadJson);
-        if (enc1.status !== 0) {
-          failures++;
-          console.error(`  [FAIL] direct shc_encode(${item.name}): status=${enc1.status} ${enc1.text}`);
-          continue;
-        }
-        const dec1 = await callCodecExport(wasmMod, "shc_decode", enc1.bytes);
-        if (dec1.status !== 0) {
-          failures++;
-          console.error(`  [FAIL] shc_decode(${item.name}): status=${dec1.status} ${dec1.text}`);
-          continue;
-        }
-
-        let decoded: unknown;
-        try {
-          decoded = JSON.parse(dec1.text);
-        } catch (err) {
-          failures++;
-          console.error(`  [FAIL] ${item.name}: shc_decode returned invalid JSON: ${String(err)}`);
-          continue;
-        }
-
-        if (!isCanonicalCardEnvelope(decoded)) {
-          failures++;
-          console.error(
-            `  [FAIL] ${item.name}: decoded output must be { "bundle"?, "shlink"? } envelope (got keys: ${
-              decoded && typeof decoded === "object" ? Object.keys(decoded as Record<string, unknown>).join(",") : typeof decoded
-            })`,
-          );
-          continue;
-        }
-
-        // Bit-for-bit idempotence check: shc_encode(shc_decode(wire1)) === wire1
-        const enc2 = await callCodecExport(wasmMod, "shc_encode", dec1.text);
-        if (enc2.status !== 0) {
-          failures++;
-          console.error(`  [FAIL] re-encode shc_encode(shc_decode(${item.name})): status=${enc2.status} ${enc2.text}`);
-          continue;
-        }
-        const diff = firstByteDiff(enc1.bytes, enc2.bytes);
-        if (diff !== null) {
-          failures++;
-          console.error(`  [FAIL] idempotence ${item.name}: wire2 !== wire1 (${diff})`);
-          continue;
-        }
-        idempotentPass++;
-
-        if (decoded.bundle) {
-          if (decoded.bundle.resourceType !== "Bundle") {
-            failures++;
-            console.error(`  [FAIL] ${item.name}: decoded.bundle.resourceType !== "Bundle"`);
-            continue;
-          }
-          try {
-            validateBundle(decoded.bundle, { preserveOriginalIds: codecInfo?.preserveOriginalIds });
-          } catch (err) {
-            failures++;
-            console.error(
-              `  [FAIL] CODEC-ABI validateBundle(${item.name}): ${err instanceof Error ? err.message : String(err)}`,
-            );
-            continue;
-          }
-          if (expectedBundleType && decoded.bundle.type !== expectedBundleType) {
-            failures++;
-            console.error(
-              `  [FAIL] CODEC-ABI bundleType(${item.name}): expected Bundle.type="${expectedBundleType}", got ${JSON.stringify(decoded.bundle.type)}`,
-            );
-            continue;
-          }
-          console.log(`  [PASS] ${item.name}: direct encode -> decode -> re-encode bit-identical (${enc1.bytes.length} B)`);
-          const outFile = join(workDir, `${item.name}.bundle.json`);
-          writeFileSync(outFile, `${JSON.stringify(decoded.bundle, null, 2)}\n`);
-          decodedFiles.push(outFile);
-        } else if (decoded.shlink && !item.expectBundle) {
-          linkOnlyCount++;
-          console.log(`  [PASS] ${item.name}: link-only direct encode -> decode -> re-encode bit-identical (${enc1.bytes.length} B)`);
-        } else {
-          failures++;
-          console.error(`  [FAIL] ${item.name}: expected decoded.bundle to be present`);
-        }
+      lossless++;
+      if (!decoded.bundle) {
+        linkOnlyCount++;
+        console.log(`  [PASS] ${item.name}: link-only card round-trips identically`);
+        continue;
       }
-
-      // 5b. Negative fixtures: WASM shc_encode MUST reject EVERY negative fixture!
-      for (const f of negFiles) {
-        negTotal++;
-        const negObj = JSON.parse(readFileSync(f, "utf8")) as unknown;
-        const encNeg = await callCodecExport(wasmMod, "shc_encode", JSON.stringify({ bundle: negObj }));
-        if (encNeg.status === 0) {
-          failures++;
-          console.error(`  [FAIL] WASM lockdown negative ${basename(f)}: unexpectedly accepted by shc_encode!`);
-        } else {
-          negRejected++;
-          console.log(`  [PASS] WASM rejected negative ${basename(f)} (status=${encNeg.status}): ${encNeg.text}`);
-        }
+      if (expectedBundleType && decoded.bundle.type !== expectedBundleType) {
+        failures++;
+        console.error(
+          `  [FAIL] ${item.name}: expected Bundle.type="${expectedBundleType}", got ${JSON.stringify(decoded.bundle.type)}`,
+        );
+        continue;
       }
-    } else {
-      const inputs: { name: string; model: unknown }[] = [...params.projectedModels];
-      if (params.manifest.validateExamples !== false) {
-        const examplesDir = join(params.codecDir, "examples");
-        for (const f of listJsonFiles(examplesDir)) {
-          inputs.push({ name: `example-${basename(f, ".json")}`, model: JSON.parse(readFileSync(f, "utf8")) });
-        }
-      }
-
-      if (inputs.length === 0) {
-        return {
-          stage: "Stage 5: Codec round-trip",
-          status: "SKIP",
-          detail: "no projected fixtures or examples to round-trip",
-          ms: Math.round(performance.now() - t0),
-        };
-      }
-
-      for (const item of inputs) {
-        const enc = await callCodecExport(wasmMod, "shc_encode", JSON.stringify(item.model));
-        if (enc.status !== 0) {
-          failures++;
-          console.error(`  [FAIL] shc_encode(${item.name}): status=${enc.status} ${enc.text}`);
-          continue;
-        }
-        const dec = await callCodecExport(wasmMod, "shc_decode", enc.bytes);
-        if (dec.status !== 0) {
-          failures++;
-          console.error(`  [FAIL] shc_decode(${item.name}): status=${dec.status} ${dec.text}`);
-          continue;
-        }
-
-        const decoded = JSON.parse(dec.text) as Record<string, any>;
-        let bundle: Record<string, any> | null = null;
-        if (decoded?.resourceType === "Bundle") {
-          bundle = decoded;
-        } else if (decoded?.bundle?.resourceType === "Bundle") {
-          bundle = decoded.bundle as Record<string, any>;
-        } else if (decoded?.shlink && !decoded?.bundle) {
-          linkOnlyCount++;
-          console.log(`  [SKIP] ${item.name}: link-only payload (no FHIR Bundle)`);
-          continue;
-        } else {
-          failures++;
-          console.error(`  [FAIL] ${item.name}: decoded output is neither a FHIR Bundle nor { bundle, shlink }`);
-          continue;
-        }
-
-        try {
-          validateBundle(bundle, { preserveOriginalIds: codecInfo?.preserveOriginalIds });
-        } catch (err) {
-          failures++;
-          console.error(
-            `  [FAIL] CODEC-ABI validateBundle(${item.name}): ${err instanceof Error ? err.message : String(err)}`,
-          );
-          continue;
-        }
-
-        if (expectedBundleType && bundle.type !== expectedBundleType) {
-          failures++;
-          console.error(
-            `  [FAIL] CODEC-ABI bundleType(${item.name}): expected Bundle.type="${expectedBundleType}", got ${JSON.stringify(bundle.type)}`,
-          );
-          continue;
-        }
-
-        const outFile = join(workDir, `${item.name}.bundle.json`);
-        writeFileSync(outFile, `${JSON.stringify(bundle, null, 2)}\n`);
-        decodedFiles.push(outFile);
-      }
+      console.log(`  [PASS] ${item.name}: round-trips identically`);
+      const outFile = join(workDir, `${item.name}.bundle.json`);
+      writeFileSync(outFile, `${JSON.stringify(decoded.bundle, null, 2)}\n`);
+      decodedFiles.push(outFile);
     }
 
     let closedPass = 0;
@@ -1044,13 +871,10 @@ async function runStage5Roundtrip(params: {
     }
 
     const linkNote = linkOnlyCount > 0 ? `, ${linkOnlyCount} link-only` : "";
-    const directDetail = directFhir
-      ? `, idempotent ${idempotentPass}/${idempotentTotal}, WASM neg rejected ${negRejected}/${negTotal}`
-      : "";
     return {
-      stage: "Stage 5: Codec round-trip",
+      stage,
       status: failures === 0 ? "PASS" : "FAIL",
-      detail: `${closedPass}/${decodedFiles.length} decoded Bundles valid (closed -tx n/a)${onlineDetail}${directDetail}${linkNote}`,
+      detail: `${lossless}/${inputs.length} identical round trips, ${closedPass}/${decodedFiles.length} decoded Bundles valid (closed -tx n/a)${onlineDetail}${linkNote}`,
       ms: Math.round(performance.now() - t0),
     };
   } finally {
@@ -1136,7 +960,6 @@ async function main(): Promise<void> {
         manifest,
         resourcesDir,
         positiveDir,
-        negativeDir,
         jarPath,
         txMode: opts.txMode,
         projectedModels,

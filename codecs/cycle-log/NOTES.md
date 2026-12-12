@@ -4,10 +4,10 @@
 
 This document records the FHIR R4 clinical modeling rationale, real-world app export audit, and explicit scope boundaries behind `cycle-log`.
 
-- **Normative card-contents contract:** [`model.d.ts`](model.d.ts) and [`model.schema.json`](model.schema.json) define the closed FHIR R4 card-contents envelope `{ "bundle"?: Shc2CycleLogBundle, "shlink"?: ShlInput }` accepted by `shc_encode` and emitted by `shc_decode`. See [`FORMAT.md`](FORMAT.md), [`MAPPING.md`](MAPPING.md), and [`profiles/README.md`](profiles/README.md) for the wire format, canonical FHIR R4 mapping, and closed profiles.
-- **Optional TypeScript authoring helper:** [`draft-model.d.ts`](draft-model.d.ts) (`CycleLog`) provides a compact TypeScript authoring shorthand (`toCardContents()` in `to-bundle.ts` converts it into `{ "bundle": Shc2CycleLogBundle }`; `fromBundle()` converts back). Field names like `bleeding`, `bbt`, `intervals`, and `custom` below refer to these authoring helper shorthands and their corresponding FHIR R4 resources documented in [`MAPPING.md`](MAPPING.md).
+- **Contract:** cards carry a FHIR R4 `collection` Bundle (`{ "bundle"?, "shlink"? }`) defined by the closed profiles in [`profiles/`](profiles/); [`README.md`](README.md) describes the resources and codes it uses.
+- **Record model:** [`draft-model.d.ts`](draft-model.d.ts) (`CycleLog`) is the compact record an app builds (`toCardContents()` in `to-bundle.ts` converts it into `{ "bundle": ... }`; `fromBundle()` converts back). Field names like `bleeding`, `bbt`, `intervals`, and `custom` below refer to this record model and the FHIR R4 resources it maps to.
 
-For live size measurements across all 20 sample records, see [README.md](README.md).
+For size measurements across the sample records, see the [Pack page](https://lab.smarthealth.cards/codecs/cycle-log/).
 
 ---
 
@@ -15,7 +15,7 @@ For live size measurements across all 20 sample records, see [README.md](README.
 
 **Built-in codes and scales are compression shortcuts that make expected clinical facts cheap; they never limit what can be recorded in FHIR R4.**
 
-1. **Dated FHIR R4 observations and statements (`effectiveDateTime` / `effectivePeriod`).** Each logged fact is its own FHIR R4 `Observation`, `MedicationStatement`, `Procedure`, or `Condition` in a `collection` `Bundle` (authored directly in FHIR R4 per [`model.d.ts`](model.d.ts) or via the uniform flat dated arrays `{ date, ... }[]` in [`draft-model.d.ts`](draft-model.d.ts)). Daily facts carry a FHIR `dateTime` (`YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SS±HH:MM` in `2000-01-01..2099-12-31`, spanning at most 10,000 days across all daily observations, medication statements, intervals, and screening answers). Multiple entries on a day — whether timed or untimed, identical or disagreeing — are separate FHIR resources.
+1. **Dated FHIR R4 observations and statements (`effectiveDateTime` / `effectivePeriod`).** Each logged fact is its own FHIR R4 `Observation`, `MedicationStatement`, `Procedure`, or `Condition` in a `collection` `Bundle` (authored directly in FHIR R4 per the [closed profiles](profiles/) or via the uniform flat dated arrays `{ date, ... }[]` in [`draft-model.d.ts`](draft-model.d.ts)). Daily facts carry a FHIR `dateTime` (`YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SS±HH:MM` in `2000-01-01..2099-12-31`, spanning at most 10,000 days across all daily observations, medication statements, intervals, and screening answers). Multiple entries on a day — whether timed or untimed, identical or disagreeing — are separate FHIR resources.
 2. **Not recorded vs. explicit negative.** Absence is never a negative:
    - **Not recorded:** omit the FHIR resource (or the optional field in `draft-model.d.ts`). A viewer must never treat omitted dates as "no bleeding" or "no pain".
    - **Explicit negative:** record the dedicated negative value (`menstrual-bleeding` `valueBoolean: false` / `flow-none`, `pain` `0`, `no-sexual-intercourse`, `contraceptive-pill-taken` `valueBoolean: false`, `MedicationStatement.status: "not-taken"`, custom boolean `false`, contraception interval `LA137-2` `"none"`, `Condition.clinicalStatus: "resolved"`, screening answer `LA32-8` `"no"`).
@@ -112,7 +112,7 @@ Sources: Apple HealthKit DocC documentation (fetched 2026-12-03) and iOS 17.6.1 
 
 ## 5. Synthetic sample suite (`sample.ts`)
 
-`generate()` in `sample.ts` is deterministic (seeded `mulberry32`, no wall clock) and produces **20 synthetic sample records** pinned by `golden.json` and measured automatically in [README.md](README.md).
+`generate()` in `sample.ts` is deterministic (seeded `mulberry32`, no wall clock) and produces **20 synthetic sample records**, measured at build time on the [Pack page](https://lab.smarthealth.cards/codecs/cycle-log/).
 
 Physiology parameters in the generator follow published literature:
 - **Cycles:** follicular variability + luteal stability (~13 ± 1.2 d; Bull et al. 2019, 612,613 cycles; Fehring 2006).

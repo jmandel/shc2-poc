@@ -4,7 +4,7 @@ Strictly closed derivative FHIR R4 profiles on top of **HL7 CardX Hypertension M
 
 Any FHIR R4 `collection` `Bundle` conforming to `https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle` is guaranteed to:
 1. Conform to upstream HL7 CardX HTN 1.0.0 (`average-smbp`, `self-measured-bp`, `smbp-associated-heart-rate`) and FHIR R4 core (`Bundle`, `Patient`, `Device`, `Goal`, `bp`, `heartrate`).
-2. Encode directly through `bp-smbp.wasm` (`shc_encode` on `{ "bundle": Bundle, "shlink"?: ShlInput }`) and decode back via `shc_decode` with bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`), validating against both `Shc2BpSmbpBundle` (offline `-tx n/a`) and FHIR R4 + CardX HTN 1.0.0 (online `tx.fhir.org`).
+2. Encode `{ "bundle": Bundle, "shlink"?: ShlInput }` with the shared FHIR Codec and this Pack, and decode it back losslessly, validating against both `Shc2BpSmbpBundle` (offline `-tx n/a`) and FHIR R4 + CardX HTN 1.0.0 (online `tx.fhir.org`).
 3. Optionally project through `codecs/bp-smbp/from-bundle.ts` with zero `clinicalUnmapped[]` items under `{ strict: true }` (when normalizing arbitrary upstream CardX HTN Bundles).
 
 ## Directory Layout

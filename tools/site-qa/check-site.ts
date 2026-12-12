@@ -115,15 +115,6 @@ const registry = JSON.parse(readFileSync(join(dist, "registry.json"), "utf8"));
 const cycleLogWasm = new Uint8Array(readFileSync(CYCLE_LOG_WASM_PATH));
 const cycleLogSha256 = await sha256(cycleLogWasm);
 {
-  const schemaText = readFileSync(join(import.meta.dir, "../../codecs/cycle-log/model.schema.json"), "utf8");
-  const id = JSON.parse(schemaText).$id as string;
-  const served = join(dist, id.replace("https://lab.smarthealth.cards/", ""));
-  let parses = false;
-  try { parses = JSON.parse(readFileSync(served, "utf8")).$id === id; } catch { /* reported below */ }
-  check("the input-model schema is published at its $id path and parses", parses, served.replace(dist, ""));
-  check("model.d.ts is published, with a text copy", existsSync(join(dist, "codecs/cycle-log/model.d.ts")) && existsSync(join(dist, "codecs/cycle-log/model.d.ts.txt")));
-}
-{
   // the FHIR profiles and value sets: every canonical URL in the published index is served, with and without .json,
   // parses, and says it is where it is served
   const BASE_URL = "https://lab.smarthealth.cards/";

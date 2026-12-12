@@ -62,7 +62,7 @@ bun run dev                                                                    #
 - **Core protocol specifications ([`spec/`](spec/overview.md)):**
   [`overview`](spec/overview.md) · [`transport`](spec/transport.md) · [`card`](spec/card.md) · [`auth`](spec/auth.md) · [`linked-records`](spec/linked-records.md) · [`reader`](spec/reader.md) · [`registry`](spec/registry.md) · [`codec-abi`](spec/codec-abi.md) · [`vectors/`](spec/vectors/)
 - **Explanations & authoring guides ([`docs/`](docs/)):**
-  [`security.md`](docs/security.md) · [`decisions.md`](docs/decisions.md) · [`making-a-codec.md`](docs/making-a-codec.md) · [`model-dts-guide.md`](docs/model-dts-guide.md) · [`visualization-guide.md`](docs/visualization-guide.md)
+  [`security.md`](docs/security.md) · [`decisions.md`](docs/decisions.md) · [`making-a-codec.md`](docs/making-a-codec.md) · [`visualization-guide.md`](docs/visualization-guide.md)
 - **Project guides:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CHANGELOG.md`](CHANGELOG.md)
 
 ## Repository layout
@@ -73,7 +73,7 @@ bun run dev                                                                    #
 | `spec/`, `docs/` | Core SHC2 transport, card framing, auth, linked-records, reader, registry specifications, security model, and architecture decisions |
 | `crates/shc2-merkle/` | Unified Rust Merkle v1 engine (`shc2-merkle-decode.wasm` & `shc2-merkle-encode.wasm`), `MKV1` pack compiler (`build_packs`), benchmark harness (`bench_merkle`), and zero-leakage / zero-domain-branch audits |
 | `src/` | Reference TypeScript library: transport, card framing, auth, SHL resolver, Merkle WASM host (`merkle-wasm.ts`), content-addressed pack store (`merkle-store.ts`), issuer-side `prepare.ts` & `budget.ts`, static WASM audit, registry |
-| `codecs/`, `registry.json` | Domain schemas (`model.d.ts`, `model.schema.json`), closed FHIR R4 profiles (`profiles/`), sample bundles (`examples/`), format/mapping docs, and `registry.json` pinning built-in `raw` (`id: 1`) and unified `fhir` (`id: 2`) |
+| `codecs/`, `registry.json` | One folder per Pack: an About-this-Pack `README.md`, closed FHIR R4 profiles (`profiles/`), sample cards (`examples/`) and Compose helpers (`from-bundle.ts`, `budget.ts`); the built-in `raw` codec's `FORMAT.md`; and `registry.json` pinning built-in `raw` (`id: 1`) and unified `fhir` (`id: 2`) |
 | `verify/` | Policy-pinned FIPS 204 `ML-DSA-65` WASM verifier (`VERIFY-ABI v0.1`) and browser demo signer |
 | `web/` | Unified React 19 + Zustand + Bun web app (`web/core/`, `web/stores/`, `web/components/`, `web/pages/{compose,view,explain,lab,import,static}/`, `web/site/`, built to `web/dist/` with `/packs/`, `/.well-known/shc2-packs/`, and `/wasm/`) |
 | `scan-test/` | QR scan-density test harness |

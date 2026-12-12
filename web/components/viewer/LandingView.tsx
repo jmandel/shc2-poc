@@ -375,12 +375,11 @@ export function LandingView({ onOpenText }: { onOpenText: (text: string) => void
                         className="ext-hub-link"
                         href={`../codecs/${encodeURIComponent(ext.name)}/`}
                       >
-                        Codec hub
+                        Pack page
                       </a>
                     </div>
                     <div className="ext-card-badges">
-                      <span className="tag ext-paradigm">{ext.paradigm}</span>
-                      <span className="tag ext-wasm">{fmtWasmSize(ext.wasmBytes)} WASM</span>
+                      <span className="tag ext-wasm">{fmtWasmSize(ext.wasmBytes)} own Pack pieces</span>
                     </div>
                     <p className="ext-summary">{ext.summary}</p>
                   </div>

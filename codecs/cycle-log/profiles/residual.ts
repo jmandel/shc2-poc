@@ -3,8 +3,7 @@
  *
  * Each entry says why the rule is outside. The pairwise and per-group rules (overlaps, the flow
  * pairing count) are stated with FHIRPath 3.0 defineVariable, which the HL7 validator supports; only
- * the check digit is left. PROFILES.md repeats the
- * list with the mapping of every rule in CROSS_FIELD_RULES (a test checks both).
+ * the check digit is left. make-profiles.ts publishes the list as `residualRules` in index.json.
  */
 export interface Residual {
   id: string;

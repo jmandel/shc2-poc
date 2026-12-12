@@ -10,11 +10,17 @@ pub enum CborVal {
     Bool(bool),
     Int(i128),
     Float(f64),
+    /// A JSON number kept as its exact text (tag `TAG_JSON_NUMBER` around a text string), used
+    /// when neither an integer nor an `f64` reproduces the lexeme (`5.50`, `1e2`, `-0`, big integers).
+    NumText(String),
     Bytes(Vec<u8>),
     Text(String),
     Array(Vec<CborVal>),
     Map(Vec<(CborVal, CborVal)>),
 }
+
+/// CBOR tag wrapping a JSON number's exact text.
+pub const TAG_JSON_NUMBER: u64 = 280;
 
 pub fn encode_canonical<T: Serialize>(value: &T) -> Result<Vec<u8>> {
     let jv = serde_json::to_value(value).map_err(|e| Error::Cbor(e.to_string()))?;
@@ -46,9 +52,12 @@ pub fn json_to_cbor(v: &Value) -> CborVal {
         Value::Null => CborVal::Null,
         Value::Bool(b) => CborVal::Bool(*b),
         Value::Number(n) => {
-            if let Some(i) = n.as_i64() { CborVal::Int(i as i128) }
-            else if let Some(u) = n.as_u64() { CborVal::Int(u as i128) }
-            else { CborVal::Float(n.as_f64().unwrap_or(0.0)) }
+            // Integer if the text is a plain integer in CBOR range, else `f64` if that reproduces
+            // the text exactly, else the text itself.
+            let t = n.to_string();
+            if let Some(i) = t.parse::<i128>().ok().filter(|i| i.to_string() == t && *i >= -(u64::MAX as i128) - 1 && *i <= u64::MAX as i128) { CborVal::Int(i) }
+            else if let Some(f) = t.parse::<f64>().ok().filter(|f| f.is_finite() && !(*f == 0.0 && f.is_sign_negative()) && Number::from_f64(*f).is_some_and(|x| x.to_string() == t)) { CborVal::Float(f) }
+            else { CborVal::NumText(t) }
         }
         Value::String(s) => CborVal::Text(s.clone()),
         Value::Array(a) => CborVal::Array(a.iter().map(json_to_cbor).collect()),
@@ -63,9 +72,10 @@ pub fn cbor_to_json(v: &CborVal) -> Result<Value> {
         CborVal::Int(i) => {
             if *i >= 0 && *i <= u64::MAX as i128 { Ok(Value::Number(Number::from(*i as u64))) }
             else if *i >= i64::MIN as i128 && *i <= i64::MAX as i128 { Ok(Value::Number(Number::from(*i as i64))) }
-            else { Err(Error::Cbor("CBOR int out of JSON range".into())) }
+            else { i.to_string().parse::<Number>().map(Value::Number).map_err(|_| Error::Cbor("bad CBOR int".into())) }
         }
         CborVal::Float(f) => Number::from_f64(*f).map(Value::Number).ok_or_else(|| Error::Cbor("non-finite float".into())),
+        CborVal::NumText(t) => t.parse::<Number>().map(Value::Number).map_err(|_| Error::Cbor("bad JSON number text".into())),
         CborVal::Bytes(b) => Ok(Value::Array(b.iter().map(|&x| Value::Number(Number::from(x))).collect())),
         CborVal::Text(s) => Ok(Value::String(s.clone())),
         CborVal::Array(a) => Ok(Value::Array(a.iter().map(cbor_to_json).collect::<Result<_>>()?)),
@@ -107,6 +117,7 @@ fn encode_val(val: &CborVal, out: &mut Vec<u8>) -> Result<()> {
             out.push(0xFB);
             out.extend_from_slice(&(if *f == 0.0 { 0u64 } else { f.to_bits() }).to_be_bytes());
         }
+        CborVal::NumText(t) => { write_head(6, TAG_JSON_NUMBER, out); write_head(3, t.len() as u64, out); out.extend_from_slice(t.as_bytes()); }
         CborVal::Bytes(b) => { write_head(2, b.len() as u64, out); out.extend_from_slice(b); }
         CborVal::Text(s) => { write_head(3, s.len() as u64, out); out.extend_from_slice(s.as_bytes()); }
         CborVal::Array(a) => {
@@ -178,6 +189,13 @@ fn decode_item(buf: &[u8], pos: &mut usize, depth: usize) -> Result<CborVal> {
             let mut pairs = Vec::with_capacity(len.min(1024));
             for _ in 0..len { pairs.push((decode_item(buf, pos, depth + 1)?, decode_item(buf, pos, depth + 1)?)); }
             Ok(CborVal::Map(pairs))
+        }
+        6 => {
+            let tag = read_u(buf, pos, ai)?;
+            match (tag, decode_item(buf, pos, depth + 1)?) {
+                (TAG_JSON_NUMBER, CborVal::Text(t)) => Ok(CborVal::NumText(t)),
+                _ => Err(Error::Cbor(format!("unsupported tag {tag}"))),
+            }
         }
         7 => match ai {
             20 => Ok(CborVal::Bool(false)),
