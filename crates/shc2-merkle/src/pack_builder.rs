@@ -21,7 +21,7 @@ use crate::schema::{
     ELEM_FLAG_IS_BOILERPLATE, ELEM_FLAG_IS_CHOICE, TYPE_KIND_BACKBONE, TYPE_KIND_COMPLEX,
     TYPE_KIND_RESOURCE,
 };
-use crate::view::{
+use crate::view::{Prediction, ViewObj, 
     CompanionViewDef, EntrySortDef, IndexedLayerDef, IndexedTableDef,
     KeyExtractDef, MatchRule, ResourceRule, RoleDef, Selector, SharedFieldDef, TableColDef,
     ViewDef, ViewProfile,
@@ -2050,14 +2050,11 @@ fn dental_exam_category() -> Value {
     json!([{ "coding": [{ "system": SYS_OBS_CAT, "code": "exam", "display": "Exam" }] }])
 }
 
-fn build_dental_view() -> ViewDef {
+fn build_dental_view() -> ViewObj {
     let mut roles = BTreeMap::new();
     roles.insert("patient".into(), RoleDef { resource_type: "Patient".into() });
     roles.insert("practitioner".into(), RoleDef { resource_type: "Practitioner".into() });
 
-    let mut bundle_defaults = BTreeMap::new();
-    bundle_defaults.insert("type".into(), json!("collection"));
-    bundle_defaults.insert("metaProfile".into(), json!(PROF_DENTAL_BUNDLE));
 
     let mut perio_comps: Vec<Value> = Vec::with_capacity(20);
     for s in 0..6 {
@@ -2341,30 +2338,22 @@ fn build_dental_view() -> ViewDef {
         ],
     };
 
-    let closed = ViewProfile {
-            id: "shc2-dental-chart-closed-v1".into(),
-            match_rule: MatchRule {
-                bundle_profile: Some(PROF_DENTAL_BUNDLE.into()),
-                ..Default::default()
-            },
-            roles,
-            bundle_defaults,
-            indexed_tables: vec![indexed_table],
-            resource_rules: vec![
-                rt_rule("Patient", BTreeMap::new(), Some(PROF_DENTAL_PATIENT.into()), vec![("id", json!({ "$entryIndexStr": true }))]),
-                rt_rule("Practitioner", BTreeMap::new(), Some(PROF_DENTAL_PRAC.into()), vec![("id", json!({ "$entryIndexStr": true }))]),
-                rt_rule("Observation", when_eq(&[("code", json!("perio-summary"))]), Some(PROF_DENTAL_SUMMARY.into()), vec![
-                    ("id", json!("perio-summary")),
-                    ("status", json!("final")),
-                    ("category", dental_exam_category()),
-                    ("subject", json!({ "$ref": "patient" })),
-                    ("performer", json!([{ "$ref": "practitioner" }])),
-                ]),
-            ],
-            ..Default::default()
-    };
-    let open = open_world_profile(&closed, "dental-chart-open-v1");
-    ViewDef { id: "dental-chart-view-v1".into(), profiles: vec![closed, open] }
+    let p = Prediction::new;
+    let predictions = vec![
+        p("Bundle", "type", json!("collection")),
+        p("Bundle", "meta.profile", json!([PROF_DENTAL_BUNDLE])),
+        p("Patient", "id", json!({ "$entryIndexStr": true })),
+        p("Patient", "meta.profile", json!([PROF_DENTAL_PATIENT])),
+        p("Practitioner", "id", json!({ "$entryIndexStr": true })),
+        p("Practitioner", "meta.profile", json!([PROF_DENTAL_PRAC])),
+        p("Observation", "id", json!("perio-summary")),
+        p("Observation", "meta.profile", json!([PROF_DENTAL_SUMMARY])),
+        p("Observation", "status", json!("final")),
+        p("Observation", "category", dental_exam_category()),
+        p("Observation", "subject", json!({ "$ref": "patient" })),
+        p("Observation", "performer", json!([{ "$ref": "practitioner" }])),
+    ];
+    ViewObj { id: "dental-chart-view-v1".into(), roles, predictions, indexed_tables: vec![indexed_table], ..Default::default() }
 }
 
 // ---------------------------------------------------------------------------
@@ -2817,7 +2806,7 @@ fn build_cycle_tables() -> TableObj {
     }
 }
 
-fn build_cycle_view() -> ViewDef {
+fn build_cycle_view() -> ViewObj {
     let mut roles = BTreeMap::new();
     roles.insert("patient".into(), RoleDef { resource_type: "Patient".into() });
     roles.insert("device".into(), RoleDef { resource_type: "Device".into() });
@@ -2830,16 +2819,26 @@ fn build_cycle_view() -> ViewDef {
         rt_buckets.insert(rt.to_owned(), b);
     }
 
-    let mut bundle_defaults = BTreeMap::new();
-    bundle_defaults.insert("type".into(), json!("collection"));
 
-    ViewDef {
+    let p = Prediction::new;
+    let predictions = vec![
+        p("Bundle", "type", json!("collection")),
+        p("Condition", "subject", json!({ "$ref": "patient" })),
+        p("Condition", "asserter", json!({ "$ref": "patient" })),
+        p("Procedure", "status", json!("completed")),
+        p("Procedure", "subject", json!({ "$ref": "patient" })),
+        p("MedicationStatement", "status", json!("completed")),
+        p("MedicationStatement", "subject", json!({ "$ref": "patient" })),
+        p("Observation", "status", json!("final")),
+        p("Observation", "subject", json!({ "$ref": "patient" })),
+        p("Observation", "device", json!({ "$ref": "device" })),
+        p("Observation", "category", json!({ "$tableLookup": { "table": "obs_default_category", "keyPath": "code.coding.code" } })),
+    ];
+    ViewObj {
         id: "cycle-log-view-v1".into(),
-        profiles: vec![ViewProfile {
-            id: "cycle-log-r4-v1".into(),
-            match_rule: MatchRule { always: true, ..Default::default() },
-            roles,
-            entry_sort: Some(EntrySortDef {
+        roles,
+        predictions,
+        entry_sort: Some(EntrySortDef {
                 enabled: true,
                 rt_buckets,
                 date_paths: s_vec(&["effectiveDateTime", "effectivePeriod.start", "performedDateTime"]),
@@ -2868,6 +2867,7 @@ fn build_cycle_view() -> ViewDef {
                 table: "flow_to_bleeding_map".into(),
                 template: json!({
                     "resourceType": "Observation",
+                    "status": "final",
                     "code": { "coding": [{ "system": CS_CYCLE, "code": "menstrual-bleeding", "display": "Menstrual bleeding" }] },
                     "subject": { "$copySource": "subject" },
                     "effectiveDateTime": { "$copySource": "effectiveDateTime" },
@@ -2875,29 +2875,7 @@ fn build_cycle_view() -> ViewDef {
                     "device": { "$copySource": "device" }
                 }),
             }],
-            bundle_defaults,
-            resource_rules: vec![
-                rt_rule("Condition", BTreeMap::new(), None, vec![
-                    ("subject", json!({ "$ref": "patient" })),
-                    ("asserter", json!({ "$ref": "patient" })),
-                ]),
-                rt_rule("Procedure", BTreeMap::new(), None, vec![
-                    ("status", json!("completed")),
-                    ("subject", json!({ "$ref": "patient" })),
-                ]),
-                rt_rule("MedicationStatement", BTreeMap::new(), None, vec![
-                    ("status", json!("completed")),
-                    ("subject", json!({ "$ref": "patient" })),
-                ]),
-                rt_rule("Observation", BTreeMap::new(), None, vec![
-                    ("status", json!("final")),
-                    ("subject", json!({ "$ref": "patient" })),
-                    ("device", json!({ "$ref": "device" })),
-                    ("category", json!({ "$tableLookup": { "table": "obs_default_category", "keyPath": "code.coding.code" } })),
-                ]),
-            ],
-            ..Default::default()
-        }],
+        ..Default::default()
     }
 }
 
@@ -3053,7 +3031,7 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
     let dental_vocab = store.put_vocab(&build_dental_vocab())?;
     let dental_prior = store.put_prior(&crate::pack_builder::finish_prior(build_dental_prior()))?;
     let dental_table = store.put_table(&build_dental_tables())?;
-    let dental_view = store.put_view(&build_dental_view().to_piece())?;
+    let dental_view = store.put_view(&build_dental_view())?;
     let dental_manifest = store.put_manifest(&ManifestObj {
         id: "dental-chart-v1".into(),
         schema: Some(schema_hex.clone()),
@@ -3083,7 +3061,7 @@ pub fn build_all_packs(store: &mut MerkleStore, repo_root: &Path) -> Result<Buil
     let cycle_vocab = store.put_vocab(&build_cycle_vocab(&cycle_cs))?;
     let cycle_prior = store.put_prior(&crate::pack_builder::finish_prior(build_cycle_prior(&cycle_cs)))?;
     let cycle_table = store.put_table(&build_cycle_tables())?;
-    let cycle_view = store.put_view(&build_cycle_view().to_piece())?;
+    let cycle_view = store.put_view(&build_cycle_view())?;
     let cycle_cs_slugs = ["loinc", "ucum", "icd-10-cm", "rxnorm", "who-atc", "snomed-ct-int"];
     let mut cycle_vocab_hashes = vec![hex_encode(&vocab_r4_urls)];
     for slug in cycle_cs_slugs {

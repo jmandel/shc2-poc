@@ -605,3 +605,30 @@ fn explain_card_file() {
         }
     }
 }
+
+/// Sizes of the sample records in `SHC2_SAMPLES` (a JSON list of `{pack, name, text}`), for the
+/// Packs in `SHC2_SAMPLE_PACKS` (comma-separated; default all): card bytes, encode time and the
+/// exact round trip (with identical Pass-1 views).
+#[test]
+fn explain_samples() {
+    let Ok(p) = std::env::var("SHC2_SAMPLES") else { return };
+    let Some((mut eng, manifests)) = load_packs() else { return };
+    let only: Option<Vec<String>> = std::env::var("SHC2_SAMPLE_PACKS").ok().map(|s| s.split(',').map(str::to_owned).collect());
+    let samples: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+    let cfg = AblationConfig::a4_full();
+    let mut total = 0usize;
+    for s in &samples {
+        let pack = s["pack"].as_str().unwrap();
+        if only.as_ref().is_some_and(|o| !o.iter().any(|x| x == pack)) { continue; }
+        let Some(mh) = manifests.iter().find(|(k, _)| k == pack).map(|x| x.1) else { continue };
+        let text = s["text"].as_str().unwrap();
+        let doc = parse_json_exact(text).unwrap();
+        let t0 = std::time::Instant::now();
+        let n = eng.encode_card_once_with(&doc, Some(mh), &cfg).map(|c| c.0.len()).unwrap_or(0);
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        let ok = check_case(&mut eng, text, Some(mh), &cfg).map_or("ok".to_owned(), |e| e.chars().take(200).collect());
+        total += n;
+        eprintln!("SAMPLE\t{pack}\t{}\t{n}\t{ms:.1}\t{ok}", s["name"].as_str().unwrap_or(""));
+    }
+    eprintln!("TOTAL\t{total}");
+}
