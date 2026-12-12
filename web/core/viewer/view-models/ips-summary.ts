@@ -4,16 +4,15 @@
  *
  * ZERO React, ZERO DOM, ZERO HTML strings, ZERO Node APIs.
  */
+import { summaryProjection, type SourceGroup } from "../display-projection.ts";
 import {
   bundleResources,
   codingsOf,
   extractPatientPhotoDataUri,
   formatPersonName,
   hasCode,
-  indexBundle,
   joinNotes,
   profilesOf,
-  resolveRef,
   safeHttpUrl,
   slugifyId,
 } from "../fhir-helpers.ts";
@@ -169,6 +168,7 @@ export interface IpsJumpItem {
 }
 
 export interface IpsSummaryViewModel {
+  sourceGroups: SourceGroup[];
   title: string;
   heading: string;
   slug: string;
@@ -398,25 +398,20 @@ const ABSENT_ALLERGY_CODES = new Set([
 ]);
 
 export function extractIpsSummaryViewModel(bundle: any): IpsSummaryViewModel {
-  const resources = bundleResources(bundle);
-  const idx = indexBundle(bundle);
-  const refOf = (ref?: string | { reference?: string }, container?: any) =>
-    resolveRef(idx, ref, container);
-
-  const comp = resources.find((r) => r.resourceType === "Composition");
-  const pat = refOf(comp?.subject) ?? resources.find((r) => r.resourceType === "Patient");
+  const { resources, patient: pat, ofType, resolve: refOf, groups } = summaryProjection(bundle);
+  const comp = ofType("Composition")[0];
   const authorParts: string[] = [];
   if (Array.isArray(comp?.author)) {
     for (const a of comp.author) {
-      const resolved = refOf(a);
+      const resolved = refOf(a, comp);
       const label = formatActor(resolved, a?.display);
       if (label && !authorParts.includes(label)) authorParts.push(label);
     }
   }
   const authorStr = authorParts.length
     ? authorParts.join(" · ")
-    : formatOrg(resources.find((r) => r.resourceType === "Organization"));
-  const custodianOrg = refOf(comp?.custodian);
+    : formatOrg(ofType("Organization")[0]);
+  const custodianOrg = refOf(comp?.custodian, comp);
 
   const emptyReasons: Record<string, EmptySectionReason> = {};
   const sectionItemLabels: Record<string, string> = {
@@ -448,7 +443,7 @@ export function extractIpsSummaryViewModel(bundle: any): IpsSummaryViewModel {
         (typeof c?.code === "string" && ABSENT_ALLERGY_CODES.has(c.code)),
     );
   };
-  const allergyResources = resources.filter((r) => r.resourceType === "AllergyIntolerance");
+  const allergyResources = ofType("AllergyIntolerance");
   const absentAllergyRes = allergyResources.find(isAbsentAllergy);
   if (absentAllergyRes && !emptyReasons["48765-2"]) {
     const absCode = String(absentAllergyRes.code?.coding?.[0]?.code ?? "");
@@ -493,8 +488,7 @@ export function extractIpsSummaryViewModel(bundle: any): IpsSummaryViewModel {
     });
 
   // Conditions / Problems
-  const problems: ProblemRec[] = resources
-    .filter((r) => r.resourceType === "Condition")
+  const problems: ProblemRec[] = ofType("Condition")
     .map((r) => ({
       condition: extractCoded(r.code, "Condition"),
       clinicalStatus: String(
@@ -553,8 +547,7 @@ export function extractIpsSummaryViewModel(bundle: any): IpsSummaryViewModel {
 
   // Observations (Results, Vitals, Social History, Pregnancy + Blood Group extraction), sorted newest first
   let bloodGroup = "";
-  const results: ResultRec[] = resources
-    .filter((r) => r.resourceType === "Observation")
+  const results: ResultRec[] = ofType("Observation")
     .map((r) => {
       const test = extractCoded(r.code, "Observation");
       const catCode = String(r.category?.[0]?.coding?.[0]?.code ?? "");
@@ -619,11 +612,10 @@ export function extractIpsSummaryViewModel(bundle: any): IpsSummaryViewModel {
     .sort((a, b) => b.date.localeCompare(a.date));
 
   // Diagnostic Reports (Imaging, Cardiology, Pathology)
-  const reports: ReportRec[] = resources
-    .filter((r) => r.resourceType === "DiagnosticReport")
+  const reports: ReportRec[] = ofType("DiagnosticReport")
     .map((r) => {
       const perfParts = (Array.isArray(r.performer) ? r.performer : [])
-        .map((p: any) => formatActor(refOf(p), p?.display))
+        .map((p: any) => formatActor(refOf(p, r), p?.display))
         .filter(Boolean);
       const catLabel =
         Array.isArray(r.category) && r.category[0]
@@ -644,8 +636,7 @@ export function extractIpsSummaryViewModel(bundle: any): IpsSummaryViewModel {
     .sort((a, b) => b.date.localeCompare(a.date));
 
   // Care Plans
-  const carePlans: CarePlanRec[] = resources
-    .filter((r) => r.resourceType === "CarePlan")
+  const carePlans: CarePlanRec[] = ofType("CarePlan")
     .map((r) => {
       const activities = (Array.isArray(r.activity) ? r.activity : [])
         .map((act: any) => ({
@@ -655,7 +646,7 @@ export function extractIpsSummaryViewModel(bundle: any): IpsSummaryViewModel {
           ),
         }))
         .filter((a: any) => a.description);
-      const authorLabel = formatActor(refOf(r.author), r.author?.display);
+      const authorLabel = formatActor(refOf(r.author, r), r.author?.display);
       return {
         title: String(
           r.title || extractCoded(r.category?.[0], "Care Plan").display || "Care Plan",
@@ -669,8 +660,7 @@ export function extractIpsSummaryViewModel(bundle: any): IpsSummaryViewModel {
     });
 
   // Immunizations
-  const immunizations: ImmRec[] = resources
-    .filter((r) => r.resourceType === "Immunization")
+  const immunizations: ImmRec[] = ofType("Immunization")
     .map((r) => ({
       vaccine: extractCoded(r.vaccineCode, "Vaccine"),
       date: String(r.occurrenceDateTime ?? r.occurrenceString ?? ""),
@@ -680,8 +670,7 @@ export function extractIpsSummaryViewModel(bundle: any): IpsSummaryViewModel {
     }));
 
   // Procedures
-  const procedures: ProcRec[] = resources
-    .filter((r) => r.resourceType === "Procedure")
+  const procedures: ProcRec[] = ofType("Procedure")
     .map((r) => ({
       procedure: extractCoded(r.code, "Procedure"),
       date: String(r.performedDateTime ?? r.performedPeriod?.start ?? ""),
@@ -692,7 +681,7 @@ export function extractIpsSummaryViewModel(bundle: any): IpsSummaryViewModel {
   // Devices (join DeviceUseStatement -> Device, plus any standalone Devices not referenced)
   const usedDeviceIds = new Set<string>();
   const devices: DeviceRec[] = [];
-  for (const r of resources.filter((x) => x.resourceType === "DeviceUseStatement")) {
+  for (const r of ofType("DeviceUseStatement")) {
     const devRef = String(r.device?.reference ?? "");
     const dev = refOf(r.device, r);
     if (dev?.id) usedDeviceIds.add(String(dev.id));
@@ -717,8 +706,7 @@ export function extractIpsSummaryViewModel(bundle: any): IpsSummaryViewModel {
   }
 
   // Advance Directives & Privacy Consents
-  const consents: ConsentRec[] = resources
-    .filter((r) => r.resourceType === "Consent")
+  const consents: ConsentRec[] = ofType("Consent")
     .map((r) => {
       const cat =
         Array.isArray(r.category) && r.category[0]
@@ -748,8 +736,7 @@ export function extractIpsSummaryViewModel(bundle: any): IpsSummaryViewModel {
     });
 
   // Alerts (Flag)
-  const alerts: AlertRec[] = resources
-    .filter((r) => r.resourceType === "Flag")
+  const alerts: AlertRec[] = ofType("Flag")
     .map((r) => {
       const start = r.period?.start ? String(r.period.start).slice(0, 10) : "";
       const end = r.period?.end ? String(r.period.end).slice(0, 10) : "";
@@ -849,6 +836,7 @@ export function extractIpsSummaryViewModel(bundle: any): IpsSummaryViewModel {
     jumpItems.push({ id: "ips-alerts", label: "Alerts", count: alerts.length });
 
   return {
+    sourceGroups: groups,
     title,
     heading,
     slug,

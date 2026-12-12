@@ -3,6 +3,7 @@
  *
  * 100% pure TypeScript — zero React, zero DOM, zero HTML strings, zero Node APIs.
  */
+import { summaryProjection, type SourceGroup } from "../display-projection.ts";
 import {
   bundleResources,
   ccLabel,
@@ -87,6 +88,7 @@ export interface BpStageInfo {
 }
 
 export interface BpSmbpViewModel {
+  sourceGroups: SourceGroup[];
   patientName: string;
   birthDate: string;
   gender: string;
@@ -275,10 +277,10 @@ function computeAvg(readings: BpReading[], kind: BpAverage["kind"], label: strin
 /* ---------- Bundle Extraction ---------- */
 
 export function extractBpSmbpViewModel(bundle: any): BpSmbpViewModel {
-  const resources = bundleResources(bundle);
-  let patientName = "";
-  let birthDate = "";
-  let gender = "";
+  const { resources, patient, groups } = summaryProjection(bundle);
+  const patientName = patient ? formatPersonName(patient) : "";
+  const birthDate = String(patient?.birthDate ?? "");
+  const gender = String(patient?.gender ?? "");
   let device: BpDevice | null = null;
   let goal: BpGoal | null = null;
 
@@ -289,19 +291,13 @@ export function extractBpSmbpViewModel(bundle: any): BpSmbpViewModel {
   let stageCode: BpStageCode | null = null;
   let stageLabel = "";
   let stageDerived = false;
-  let derivedResourceCount = 0;
+  const derivedResourceCount = groups.reduce((n, g) => n + g.derived, 0);
 
   const readings: BpReading[] = [];
   const unmapped: UnmappedObs[] = [];
 
   for (const r of resources) {
-    if (isCodecDerived(r)) derivedResourceCount++;
-
-    if (r.resourceType === "Patient") {
-      if (!patientName) patientName = formatPersonName(r);
-      if (!birthDate && r.birthDate) birthDate = String(r.birthDate);
-      if (!gender && r.gender) gender = String(r.gender);
-    } else if (r.resourceType === "Device" && !device) {
+    if (r.resourceType === "Device" && !device) {
       const udi0 = Array.isArray(r.udiCarrier) ? r.udiCarrier[0] : null;
       device = {
         name: String(
@@ -498,6 +494,7 @@ export function extractBpSmbpViewModel(bundle: any): BpSmbpViewModel {
     : "Not recorded";
 
   return {
+    sourceGroups: groups,
     patientName,
     birthDate,
     gender,

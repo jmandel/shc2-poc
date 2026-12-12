@@ -2,11 +2,9 @@
  * web/components/cards/FhirGenericCard.tsx — Universal FHIR Inspector card: the fallback view
  * for any FHIR Bundle (and an optional escape hatch from specialised cards).
  */
+import { displayProjection } from "../../core/viewer/display-projection.ts";
 import { fmtInt, slugifyId } from "../../core/viewer/fhir-helpers.ts";
-import {
-  extractFhirGenericViewModel,
-  scoreFhirGeneric,
-} from "../../core/viewer/view-models/fhir-generic.ts";
+import { extractFhirGenericViewModel, scoreFhirGeneric } from "../../core/viewer/view-models/fhir-generic.ts";
 import { Inspector } from "../fhir-inspect/Inspector.tsx";
 import { QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
@@ -17,12 +15,18 @@ function FhirGenericCard({ ctx, recActions, afterHeader }: ReactCardProps) {
   const tags = ctx.codecName
     ? [`${ctx.codecName}${ctx.codecId != null ? ` (id ${ctx.codecId})` : ""}`, "Universal FHIR view"]
     : ["Universal FHIR view"];
-  const p = vm.patient;
+  const { issue } = displayProjection(ctx.bundle);
+  const p = issue ? null : vm.patient;
 
   return (
     <>
       <RecordHeader tags={tags} title={heading} meta={ctx.label} recActions={recActions} />
       {afterHeader}
+      {issue && (
+        <div role="alert" className="notice">
+          <strong>Review the source entries.</strong> {issue} A combined patient summary could be misleading.
+        </div>
+      )}
 
       {p && (
         <div className="generic-pat-banner">

@@ -1,3 +1,4 @@
+import { displayProjection } from "../../core/viewer/display-projection.ts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { RenderContext, RenderedView } from "../../core/viewer/renderers.ts";
@@ -101,6 +102,10 @@ export function resolveReactCards(bundle: any, codecName?: string): ResolvedReac
       });
     }
   }
+  // Avoid a summary or another specialized tab that could silently interpret
+  // an unsupported modifier or combine data from multiple patient scopes.
+  if (matched.some((m) => m.id === "bp-smbp" || m.id === "ips-summary") && displayProjection(bundle).issue)
+    matched.length = 0;
   matched.sort((a, b) => {
     if (b.priority !== a.priority) return b.priority - a.priority;
     if (preferredId) {

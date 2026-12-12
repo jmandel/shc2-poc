@@ -11,6 +11,7 @@ import {
   type BpReading,
 } from "../../core/viewer/view-models/bp-smbp.ts";
 import { JumpNav, QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
+import { SourceEntries } from "./SourceEntries.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
 /* ---------- Declarative SVG 90-day BP Trend Chart ---------- */
@@ -925,6 +926,7 @@ function BpSmbpCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
           </div>
         </dl>
       </section>
+      <SourceEntries groups={vm.sourceGroups} />
     </>
   );
 }

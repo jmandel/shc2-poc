@@ -15,6 +15,7 @@ import {
   type IpsSummaryViewModel,
 } from "../../core/viewer/view-models/ips-summary.ts";
 import { JumpNav, QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
+import { SourceEntries } from "./SourceEntries.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
 export const IPS_SUMMARY_CSS = `
@@ -963,6 +964,7 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
           />
         </div>
       )}
+      <SourceEntries groups={m.sourceGroups} />
     </>
   );
 }
