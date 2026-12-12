@@ -35,11 +35,25 @@ Both modes use the same lossless decoder. A strict failure should never cause th
 
 ## Conformance and QR fit are separate results
 
-A strictly conformant plan with a long instruction can exceed its target QR size. It remains valid. Report the measured size and available options to the issuer. Never change content automatically to meet a size target.
+A strictly conformant plan with a long instruction can exceed its target QR size. It remains valid. Report the measured size and available options to the issuer. A size target alone never authorizes content changes.
 
 A proposed simplification is to check the input once and report the strongest match: strict, core only, or neither. The issuer selects the minimum acceptable match. Strict issuance requires strict. Open-world issuance accepts either strict or core only. Generic FHIR encoding makes no card type claim.
 
-Measure the whole card including the chosen authentication and QR transport. Distinguish exceeding the preferred size from exceeding the largest possible symbol. Try a more efficient lossless encoding first. If the target is still exceeded, show a larger symbol when possible or offer another delivery method. A revised summary requires an explicit issuer decision and a fresh conformance check.
+Measure the whole card including the chosen authentication and QR transport. Distinguish exceeding the preferred size from exceeding the largest possible symbol. Try a more efficient lossless encoding first. If the target is still exceeded, show a larger symbol when possible or offer another delivery method. A revised summary requires issuer authorization and a fresh conformance check.
+
+## Optional thinning before encoding
+
+Thinning operates on ordinary FHIR Bundles. Card authors can publish named, reusable steps. Issuers choose which steps to apply and can add their own. Each issuer controls authorization, automation, and review. SHC2 leaves those workflows to the issuer. A reader needs neither the steps nor the source Bundle to decode the issued card.
+
+Suggested issuer tooling:
+
+1. Keep the source Bundle intact. Measure it as supplied whenever possible.
+2. Apply each selected step to a copy of the current Bundle. Expose the resulting Bundle and record what changed and why. Each step can run independently of any compression Pack.
+3. Check that retained references still resolve to the intended targets, flag dangling references, and check any statements about coverage or completeness. Validate the candidate against the chosen issuance policy.
+4. Use lossless trial encodes to compare the actual QR sizes of eligible candidates. Keep content selection outside the codec. A smaller Bundle can produce the same QR version.
+5. Encode the selected Bundle losslessly and authenticate the final card as requested. Test round-trip equality against the selected Bundle. Separately test the changes from the source against the authorized steps.
+
+For example, a card author could offer “Keep the latest 30 readings.” The step should define which series it applies to, how to order readings, and what to do about ties or missing dates. If a retained summary describes 90 readings, the preview should make that difference visible. If the card definition requires all 90 readings, the shortened candidate cannot be issued as that card type.
 
 ## Proposed author experience
 
