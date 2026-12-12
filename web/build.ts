@@ -94,6 +94,8 @@ for (const app of INTERACTIVE_APPS) {
     minify: true,
     sourcemap: "linked",
     publicPath: "./",
+    // Dynamic imports (the Pack inspector's lazy piece decoder and Brotli) become separate chunks.
+    splitting: true,
   });
   if (!built.success) {
     throw new AggregateError(built.logs, `${app.entry} build failed`);

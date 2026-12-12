@@ -10,6 +10,10 @@ import type {
   PackManifestEntry,
   PackObjectEntry,
 } from "../core/packs/types.ts";
+import type { DecodedPiece, StackedVocabSystem, VocabPiece } from "../core/packs/piece-decode.ts";
+
+/** The decoder (and, inside it, Brotli) loads only when a piece is first opened. */
+const loadPieceDecode = () => import("../core/packs/piece-decode.ts");
 
 export type PacksExplorerTab = "dag" | "sharing" | "benchmarks";
 
@@ -19,6 +23,28 @@ export interface ObjectVerifyState {
   fetchedBytes?: number;
   elapsedMs?: number;
   error?: string;
+}
+
+/** An opened piece: fetched once, SHA-256-verified, then decoded in the browser. */
+export interface PieceState {
+  status: "loading" | "ready" | "error";
+  piece?: DecodedPiece;
+  error?: string;
+  /** Fetch + SHA-256 time. */
+  fetchMs?: number;
+  /** Brotli + CBOR decode time (includes loading the Brotli module on first use). */
+  decodeMs?: number;
+}
+
+/** One code system stacked across a manifest's vocab pieces (for resolving `hot_ordinals`). */
+export interface StackedVocabState {
+  status: "loading" | "ready" | "error";
+  system?: StackedVocabSystem;
+  error?: string;
+}
+
+export function stackedVocabKey(manifestSha256: string, systemUri: string): string {
+  return `${manifestSha256.toLowerCase()} ${systemUri}`;
 }
 
 export interface PacksRuntimeDeps {
@@ -36,6 +62,10 @@ export interface PacksStoreState {
   selectedDomain: string;
   selectedObjectSha256: string | null;
   verifications: Record<string, ObjectVerifyState>;
+  /** Opened pieces by lowercase sha256. */
+  pieces: Record<string, PieceState>;
+  /** Stacked systems by `stackedVocabKey(manifestSha256, systemUri)`. */
+  stackedVocab: Record<string, StackedVocabState>;
 
   loadCatalog: (initialHash?: string) => Promise<void>;
   setCatalogDirect: (catalog: PackCatalog, initialHash?: string) => void;
@@ -43,6 +73,16 @@ export interface PacksStoreState {
   selectManifest: (domainOrHash: string) => void;
   selectObject: (sha256: string | null) => void;
   verifyObjectInBrowser: (sha256: string) => Promise<void>;
+  /**
+   * Fetch a piece once, verify its SHA-256 (also recorded in `verifications`), decode it, and
+   * cache it in `pieces`. Resolves to the decoded piece, or `null` on error (see `pieces[sha].error`).
+   */
+  openPiece: (sha256: string) => Promise<DecodedPiece | null>;
+  /**
+   * Open the manifest's vocab pieces that define `systemUri` (per catalog details) and stack them
+   * in manifest order. Resolves to the stacked system, or `null` on error.
+   */
+  openStackedVocab: (manifestSha256: string, systemUri: string) => Promise<StackedVocabSystem | null>;
 }
 
 async function sha256HexBrowser(bytes: Uint8Array): Promise<string> {
@@ -86,9 +126,42 @@ export function getSharedObjectsRanked(catalog: PackCatalog | null): PackObjectE
     .sort((a, b) => b.sharedCount - a.sharedCount || b.wireBytes - a.wireBytes || a.id.localeCompare(b.id));
 }
 
+export function getPieceState(state: Pick<PacksStoreState, "pieces">, sha256: string): PieceState | null {
+  return state.pieces[sha256.toLowerCase()] ?? null;
+}
+
+const errorMessage = (e: unknown) => (e as Error)?.message || String(e);
+
 export function createPacksStore(deps: PacksRuntimeDeps = {}) {
   const catalogUrl = deps.catalogUrl ?? "../catalog.json";
   const baseUrl = deps.baseUrl ?? "../../";
+  const openingPieces = new Map<string, Promise<DecodedPiece | null>>();
+  const openingStacks = new Map<string, Promise<StackedVocabSystem | null>>();
+
+  /** Fetch `<sha>.bin` and check its SHA-256; network/HTTP failures throw. */
+  async function fetchAndVerify(norm: string): Promise<{ bytes: Uint8Array; verify: ObjectVerifyState }> {
+    const fetchFn = deps.fetchImpl ?? fetch;
+    const url = `${baseUrl}packs/${norm}.bin`;
+    const t0 = performance.now();
+    const res = await fetchFn(url);
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} fetching ${url}`);
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const computed = await sha256HexBrowser(bytes);
+    const elapsedMs = Math.max(0.1, Number((performance.now() - t0).toFixed(1)));
+    const verify: ObjectVerifyState =
+      computed === norm
+        ? { status: "verified", computedSha256: computed, fetchedBytes: bytes.length, elapsedMs }
+        : {
+            status: "error",
+            computedSha256: computed,
+            fetchedBytes: bytes.length,
+            elapsedMs,
+            error: `SHA-256 mismatch: expected ${norm.slice(0, 12)}…, got ${computed.slice(0, 12)}…`,
+          };
+    return { bytes, verify };
+  }
 
   return createStore<PacksStoreState>((set, get) => ({
     status: "idle",
@@ -98,6 +171,8 @@ export function createPacksStore(deps: PacksRuntimeDeps = {}) {
     selectedDomain: "ips-full",
     selectedObjectSha256: null,
     verifications: {},
+    pieces: {},
+    stackedVocab: {},
 
     setCatalogDirect: (catalog, initialHash) => {
       const domain = resolveInitialManifest(catalog, initialHash);
@@ -128,7 +203,7 @@ export function createPacksStore(deps: PacksRuntimeDeps = {}) {
       } catch (e) {
         set({
           status: "error",
-          error: (e as Error).message || String(e),
+          error: errorMessage(e),
         });
       }
     },
@@ -147,60 +222,99 @@ export function createPacksStore(deps: PacksRuntimeDeps = {}) {
 
     verifyObjectInBrowser: async (sha256) => {
       const norm = sha256.toLowerCase();
-      set((s) => ({
-        verifications: {
-          ...s.verifications,
-          [norm]: { status: "verifying" },
-        },
-      }));
-      const fetchFn = deps.fetchImpl ?? fetch;
-      const url = `${baseUrl}packs/${norm}.bin`;
-      const t0 = performance.now();
+      const setVerify = (v: ObjectVerifyState) => set((s) => ({ verifications: { ...s.verifications, [norm]: v } }));
+      setVerify({ status: "verifying" });
       try {
-        const res = await fetchFn(url);
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status} fetching ${url}`);
-        }
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        const computed = await sha256HexBrowser(bytes);
-        const elapsedMs = Math.max(0.1, Number((performance.now() - t0).toFixed(1)));
-        if (computed !== norm) {
-          set((s) => ({
-            verifications: {
-              ...s.verifications,
-              [norm]: {
-                status: "error",
-                computedSha256: computed,
-                fetchedBytes: bytes.length,
-                elapsedMs,
-                error: `SHA-256 mismatch: expected ${norm.slice(0, 12)}…, got ${computed.slice(0, 12)}…`,
-              },
-            },
-          }));
-          return;
-        }
-        set((s) => ({
-          verifications: {
-            ...s.verifications,
-            [norm]: {
-              status: "verified",
-              computedSha256: computed,
-              fetchedBytes: bytes.length,
-              elapsedMs,
-            },
-          },
-        }));
+        setVerify((await fetchAndVerify(norm)).verify);
       } catch (e) {
-        set((s) => ({
-          verifications: {
-            ...s.verifications,
-            [norm]: {
-              status: "error",
-              error: (e as Error).message || String(e),
-            },
-          },
-        }));
+        setVerify({ status: "error", error: errorMessage(e) });
       }
+    },
+
+    openPiece: (sha256) => {
+      const norm = sha256.toLowerCase();
+      const existing = get().pieces[norm];
+      if (existing?.status === "ready" && existing.piece) return Promise.resolve(existing.piece);
+      const inflight = openingPieces.get(norm);
+      if (inflight) return inflight;
+
+      const setPiece = (p: PieceState) => set((s) => ({ pieces: { ...s.pieces, [norm]: p } }));
+      const setVerify = (v: ObjectVerifyState) => set((s) => ({ verifications: { ...s.verifications, [norm]: v } }));
+      const run = async (): Promise<DecodedPiece | null> => {
+        setPiece({ status: "loading" });
+        setVerify({ status: "verifying" });
+        let fetchMs: number | undefined;
+        try {
+          const { bytes, verify } = await fetchAndVerify(norm);
+          setVerify(verify);
+          fetchMs = verify.elapsedMs;
+          if (verify.status !== "verified") {
+            setPiece({ status: "error", error: verify.error, fetchMs });
+            return null;
+          }
+          const t0 = performance.now();
+          const piece = await (await loadPieceDecode()).decodePiece(bytes);
+          const decodeMs = Math.max(0.1, Number((performance.now() - t0).toFixed(1)));
+          setPiece({ status: "ready", piece, fetchMs, decodeMs });
+          return piece;
+        } catch (e) {
+          if (fetchMs === undefined) setVerify({ status: "error", error: errorMessage(e) });
+          setPiece({ status: "error", error: errorMessage(e), ...(fetchMs !== undefined ? { fetchMs } : {}) });
+          return null;
+        } finally {
+          openingPieces.delete(norm);
+        }
+      };
+      const p = run();
+      openingPieces.set(norm, p);
+      return p;
+    },
+
+    openStackedVocab: (manifestSha256, systemUri) => {
+      const key = stackedVocabKey(manifestSha256, systemUri);
+      const existing = get().stackedVocab[key];
+      if (existing?.status === "ready" && existing.system) return Promise.resolve(existing.system);
+      const inflight = openingStacks.get(key);
+      if (inflight) return inflight;
+
+      const setStack = (v: StackedVocabState) => set((s) => ({ stackedVocab: { ...s.stackedVocab, [key]: v } }));
+      const run = async (): Promise<StackedVocabSystem | null> => {
+        setStack({ status: "loading" });
+        try {
+          const catalog = get().catalog;
+          const norm = manifestSha256.toLowerCase();
+          const manifest = catalog?.manifests.find((m) => m.sha256.toLowerCase() === norm);
+          if (!catalog || !manifest) throw new Error(`Manifest ${norm.slice(0, 12)}… is not in the catalog`);
+          // Only vocab pieces that define the system own ordinals for it; skipping the rest
+          // leaves every base ordinal unchanged.
+          const shas = manifest.children
+            .filter((c) => c.kind === "vocab")
+            .sort((a, b) => a.order - b.order)
+            .map((c) => c.sha256.toLowerCase())
+            .filter((sha) => {
+              const systems = catalog.objects[sha]?.details?.systems;
+              return !systems || systems.some((s) => s.uri === systemUri && s.count > 0);
+            });
+          const pieces = await Promise.all(shas.map((sha) => get().openPiece(sha)));
+          const stackInput = pieces.map((piece, i) => {
+            const sha = shas[i]!;
+            if (!piece) throw new Error(`Vocab piece ${sha.slice(0, 12)}…: ${get().pieces[sha]?.error ?? "failed to open"}`);
+            if (piece.kind !== "vocab") throw new Error(`Piece ${sha.slice(0, 12)}… is ${piece.kind}, not vocab`);
+            return { piece: piece as VocabPiece, sha256: sha };
+          });
+          const system = (await loadPieceDecode()).stackVocabSystem(systemUri, stackInput);
+          setStack({ status: "ready", system });
+          return system;
+        } catch (e) {
+          setStack({ status: "error", error: errorMessage(e) });
+          return null;
+        } finally {
+          openingStacks.delete(key);
+        }
+      };
+      const p = run();
+      openingStacks.set(key, p);
+      return p;
     },
   }));
 }
