@@ -336,17 +336,21 @@ export function SiteLayout({
   current,
   root = "",
   mainClass,
+  app = false,
   children,
 }: {
   current: NavPage;
   root?: string;
   mainClass?: string;
+  /** An interactive page whose content arrives after load: hold a screen's height so the footer does not jump. */
+  app?: boolean;
   children: ReactNode;
 }) {
+  const cls = [mainClass, app ? "app-main" : ""].filter(Boolean).join(" ") || undefined;
   return (
     <>
       <SiteHeader currentPage={current} root={root} />
-      <main id="main" className={mainClass}>
+      <main id="main" className={cls}>
         {children}
       </main>
       <SiteFooter root={root} />
@@ -394,6 +398,10 @@ export function renderStaticPageHtml(opts: StaticPageOptions): string {
     `<meta name="description" content="${escapeAttr(opts.description)}">\n` +
     `<link rel="icon" href="data:,">\n` +
     `${headExtraHtml}` +
+    // The two text faces load with the stylesheet rather than after it, so the first paint is
+    // usually already in them and the opening paragraphs do not rewrap when they arrive.
+    `<link rel="preload" href="${opts.root}fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>\n` +
+    `<link rel="preload" href="${opts.root}fonts/source-serif-4-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>\n` +
     `<link rel="stylesheet" href="${opts.root}common.css">\n` +
     `${opts.css ? `<link rel="stylesheet" href="${opts.css}">\n` : ""}` +
     `</head>\n` +

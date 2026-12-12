@@ -8,7 +8,7 @@ import { importStore, useImportStore } from "../../stores/import-store.ts";
 import { QrSvg } from "../QrSvg.tsx";
 import { ShareCardActions } from "../ShareCardActions.tsx";
 import { SiteLayout } from "../SiteLayout.tsx";
-import { CycleLogToolNav } from "../explain/CycleLogToolNav.tsx";
+import { CycleLogToolNav } from "./CycleLogToolNav.tsx";
 
 const plural = (n: number, one: string, many = `${one}s`) =>
   `${num.format(n)} ${n === 1 ? one : many}`;
@@ -210,7 +210,7 @@ export function ImportApp() {
   }, [encodedCard.card, encodedCard.digits, encodedCard.qr, current]);
 
   return (
-    <SiteLayout current="codecs" root="../../../">
+    <SiteLayout app current="codecs" root="../../../">
       <nav className="crumbs" aria-label="Breadcrumb">
         <ol>
           <li>
@@ -222,7 +222,7 @@ export function ImportApp() {
           <li aria-current="page">Import a calendar</li>
         </ol>
       </nav>
-      <CycleLogToolNav active="import" />
+      <CycleLogToolNav />
       <div id="app">
         {missing ? (
           <>

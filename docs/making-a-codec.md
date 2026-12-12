@@ -59,8 +59,8 @@ import { qrVersionForBytes } from "./src/transport.ts";
 const fetcher = new MerkleObjectFetcher({ baseUrls: ["https://lab.smarthealth.cards/packs/"] });
 for (const file of Bun.argv.slice(2)) {
   const raw = JSON.parse(readFileSync(file, "utf8")); // { bundle?, shlink? } card contents
-  const { doc: prepared } = prepareBundle(raw, "compact");
-  const { bytes } = await encodeMerkleCard(prepared, fetcher, { manifestHash: null });
+  const { bundle: prepared } = prepareBundle(raw, { mode: "compact" });
+  const { bytes } = await encodeMerkleCard(prepared, null, fetcher); // null: the Base Pack
   const card = pack({ codec: { id: MERKLE_CODEC_ID }, input: bytes });
   const ver = qrVersionForBytes(card.length, { ecLevel: "L" });
   const qr = ver != null ? `Version ${ver}-L` : "> Version 40-L";

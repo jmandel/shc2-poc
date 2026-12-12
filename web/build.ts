@@ -84,8 +84,6 @@ const INTERACTIVE_APPS: readonly { entry: string; outSubdir: string }[] = [
   { entry: "web/pages/compose/index.html", outSubdir: "compose" },
   { entry: "web/pages/view/index.html", outSubdir: "view" },
   { entry: "web/pages/packs/index.html", outSubdir: "packs/inspector" },
-  { entry: "web/pages/explain/index.html", outSubdir: "codecs/cycle-log/explain" },
-  { entry: "web/pages/lab/index.html", outSubdir: "codecs/cycle-log/lab" },
   { entry: "web/pages/import/index.html", outSubdir: "codecs/cycle-log/import" },
 ];
 
@@ -269,8 +267,11 @@ write("profiles/index.html", profilesHubPage({ fshCodecs: fshProfileCodecs }));
     wasmHref: `../${fhirGenericPublished.id}.wasm`,
   });
   const redirectHtml = (target: string, label: string) =>
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=${target}"><link rel="canonical" href="${target}"><title>Redirecting to ${label}</title></head><body><p>Moved to <a href="${target}">${label}</a>.</p></body></html>\n`;
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=${target}"><link rel="icon" href="data:,"><link rel="canonical" href="${target}"><title>Redirecting to ${label}</title></head><body><p>Moved to <a href="${target}">${label}</a>.</p></body></html>\n`;
   write("codecs/fhir-generic/index.html", redirectHtml("../../packs/", "Packs"));
+  // Retired with the cycle-log-only codec they traced; old links land on the cycle-log Pack page.
+  write("codecs/cycle-log/lab/index.html", redirectHtml("../", "cycle-log"));
+  write("codecs/cycle-log/explain/index.html", redirectHtml("../", "cycle-log"));
 }
 
 const cycleLogDir = join(REPO_ROOT, "codecs/cycle-log");
@@ -415,7 +416,7 @@ write(
 );
 write(
   "codecs/index.html",
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=../packs/"><link rel="canonical" href="../packs/"><title>Redirecting to Packs</title></head><body><p>Moved to <a href="../packs/">Packs</a>.</p></body></html>\n`,
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=../packs/"><link rel="icon" href="data:,"><link rel="canonical" href="../packs/"><title>Redirecting to Packs</title></head><body><p>Moved to <a href="../packs/">Packs</a>.</p></body></html>\n`,
 );
 write(
   "codecs/cycle-log/index.html",
@@ -491,5 +492,5 @@ for (const f of ["index.html", "learn/index.html", "build/index.html", "spec/ind
 }
 
 console.log(
-  `web/build.ts -> web/dist: 6 React+Zustand Bun HTML apps (compose, view, packs, explain, lab, import), ${packObjectFiles.length} MKV1 blobs (at /packs/ & /.well-known/shc2-packs/), ${publishedMerkleWasms} Merkle WASMs, home, learn/, build/, spec/, profiles/ (${fshProfileCodecs.length}), evidence/, codecs/ (${published.length + 1 + extensions.length}), ${rendered.length} markdown docs, demo issuer (${demo.cards.length} cards)`,
+  `web/build.ts -> web/dist: 4 React+Zustand Bun HTML apps (compose, view, packs inspector, import), ${packObjectFiles.length} MKV1 blobs (at /packs/ & /.well-known/shc2-packs/), ${publishedMerkleWasms} Merkle WASMs, home, learn/, build/, spec/, profiles/ (${fshProfileCodecs.length}), evidence/, codecs/ (${published.length + 1 + extensions.length}), ${rendered.length} markdown docs, demo issuer (${demo.cards.length} cards)`,
 );

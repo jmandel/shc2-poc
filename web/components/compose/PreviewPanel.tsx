@@ -30,16 +30,14 @@ export function PreviewPanel() {
         <div className="preview-card" id="preview-panel">
           <div className="preview-head">
             <h2>Live Card Output</h2>
-            {state.codecBusy && (
-              <span className="sign-badge is-busy" role="status">
-                {state.codecBusy}
-              </span>
-            )}
           </div>
-          <p className="note preview-empty-note">
-            {state.codecBusy
-              ? "Loading and verifying the sandboxed WebAssembly codec…"
-              : "Resolve the JSON or codec error on the left to preview the card."}
+          {/* One line however long the progress message, so each step does not move the panel. */}
+          <p
+            className={`note preview-empty-note${state.codecBusy ? " is-busy" : ""}`}
+            role="status"
+            title={state.codecBusy || undefined}
+          >
+            {state.codecBusy || "Resolve the JSON or codec error on the left to preview the card."}
           </p>
         </div>
       </aside>

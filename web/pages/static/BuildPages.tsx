@@ -59,8 +59,7 @@ const cardContents = await (await fetch(SITE + "${EXAMPLE_CARD_PATH}")).json();
 
 // 2. Fetch SHA-256-verified read-only Packs and encode with unified fhir (id 2).
 const fetcher = new MerkleObjectFetcher({ baseUrls: [SITE + "packs/"] });
-const { bytes: payload } = await encodeMerkleCard(cardContents, fetcher, {
-  manifestHash: CYCLE_LOG_MANIFEST,
+const { bytes: payload } = await encodeMerkleCard(cardContents, CYCLE_LOG_MANIFEST, fetcher, {
   encoderOpts: { url: SITE + "wasm/shc2-merkle-encode.wasm" },
 });
 
@@ -672,13 +671,13 @@ export async function readUnsignedCard(scannedText) {
 import { BUDGET_STEPS } from "./codecs/cgm-agp/budget.ts";
 
 const fetcher = new MerkleObjectFetcher({ baseUrls: ["${PROD}packs/"] });
-const { doc: prepared } = prepareBundle(cgmCard, "compact");
+const { bundle: prepared } = prepareBundle(cgmCard, { mode: "compact" });
 
 const result = await fitToBudget(
   prepared,
   BUDGET_STEPS,
   async (card) => {
-    const { bytes } = await encodeMerkleCard(card, fetcher, { manifestHash: CGM_MANIFEST_SHA256 });
+    const { bytes } = await encodeMerkleCard(card, CGM_MANIFEST_SHA256, fetcher);
     return pack({ codec: { id: MERKLE_CODEC_ID }, input: bytes });
   },
   { targetQrVersion: 25, reserveShlinkBytes: 110 },
@@ -847,7 +846,6 @@ copyLinkBtn.disabled = false;
 copyDigitsBtn.disabled = false;
 
 async function copyText(text, label) {
-  copyStatus.hidden = false;
   try {
     await navigator.clipboard.writeText(text);
     copyStatus.textContent = \`Copied \${label} (\${fmt.format(text.length)} chars).\`;
@@ -858,7 +856,7 @@ async function copyText(text, label) {
 copyLinkBtn.addEventListener("click", () => copyText(compactLink, "#shc2:/b/ URL"));
 copyDigitsBtn.addEventListener("click", () => copyText(qrText, "shc2:/ QR digits"));
 
-document.getElementById("status").textContent = \`Encoded \${fmt.format(card.length)} B (QR Version \${qr.version}-L) and decoded back \${fmt.format(bundle.entry.length)} FHIR R4 entries locally in this browser.\`;
+document.getElementById("status").textContent = \`Encoded \${fmt.format(card.length)} B and decoded back \${fmt.format(bundle.entry.length)} entries, in this browser.\`;
 document.body.dataset.ready = "1";
 `;
 
@@ -963,7 +961,7 @@ document.body.dataset.ready = "1";
               </button>
             </div>
           </div>
-          <p className="shc-card-copy-status" id="copy-status" role="status" aria-live="polite" hidden />
+          <p className="shc-card-copy-status" id="copy-status" role="status" aria-live="polite" />
           <div className="shc-card-link-box">
             <span className="shc-card-link-k">
               Inline card URL (<code>#shc2:/b/</code>)

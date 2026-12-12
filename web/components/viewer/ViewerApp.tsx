@@ -671,7 +671,7 @@ export function ViewerApp() {
   const shc2Name = (base: string) => `${base.replace(/(\.fhir)?\.json$/, "")}.shc2`;
 
   return (
-    <SiteLayout current="viewer" root="../">
+    <SiteLayout app current="viewer" root="../">
       <div id="app" ref={appRef} className={status === "loading" ? "opening" : undefined}>
         {status === "loading" && <LoadingProgressCard progress={progress} />}
 

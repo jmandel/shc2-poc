@@ -987,9 +987,6 @@ export async function learnPages(opts: {
               <p className="actions">
                 <a className="button primary" href={`../../view/${heroLink}`}>
                   Open in Viewer
-                </a>{" "}
-                <a className="button" href="../../codecs/cycle-log/explain/">
-                  See how every bit is packed
                 </a>
               </p>
             </div>

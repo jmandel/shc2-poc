@@ -25,6 +25,19 @@ const BASE = "a0-baseline";
 /** The Pack page for a domain; ips-eu is documented on the ips-full page. */
 const packPageHref = (domain: string) => `../../codecs/${domain === "ips-eu" ? "ips-full" : domain}/`;
 
+/** Labels stacked in one cell so the control keeps the width of the widest (see .label-stack). */
+function LabelStack({ labels, current }: { labels: readonly string[]; current: string }) {
+  return (
+    <span className="label-stack">
+      {labels.map((l) => (
+        <span key={l} className={l === current ? undefined : "is-off"} aria-hidden={l === current ? undefined : true}>
+          {l}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function CopyHashButton({ sha256 }: { sha256: string }) {
   const [copied, setCopied] = useState(false);
   const handleCopy = () => {
@@ -35,12 +48,12 @@ function CopyHashButton({ sha256 }: { sha256: string }) {
   };
   return (
     <button type="button" className="small" onClick={handleCopy}>
-      {copied ? "Copied" : "Copy SHA-256"}
+      <LabelStack labels={["Copy SHA-256", "Copied"]} current={copied ? "Copied" : "Copy SHA-256"} />
     </button>
   );
 }
 
-/** Fetches a piece and compares its SHA-256 with the one the manifest names. */
+/** Fetches a piece and compares its SHA-256 with the one the manifest names. Keeps one width throughout. */
 function CheckButton({
   sha256,
   state,
@@ -52,24 +65,24 @@ function CheckButton({
   onVerify: (sha256: string) => void;
   label?: string;
 }) {
-  if (state?.status === "verifying") return <span className="pi-check">Checking…</span>;
-  if (state?.status === "verified") {
-    return (
-      <span className="pi-check is-ok" title={`SHA-256 ${state.computedSha256} · ${state.fetchedBytes} B`}>
-        ✓ matches
-      </span>
-    );
-  }
-  if (state?.status === "error") {
-    return (
-      <span className="pi-check is-err" title={state.error}>
-        ✕ {state.error ?? "check failed"}
-      </span>
-    );
-  }
+  const status = state?.status;
+  const current =
+    status === "verifying" ? "Checking…" : status === "verified" ? "✓ matches" : status === "error" ? "✕ failed" : label;
+  const title =
+    status === "verified"
+      ? `SHA-256 ${state?.computedSha256} · ${state?.fetchedBytes} B in ${state?.elapsedMs} ms`
+      : status === "error"
+        ? state?.error
+        : "Fetch it and compare its SHA-256";
   return (
-    <button type="button" className="small" onClick={() => onVerify(sha256)} title="Fetch it and compare its SHA-256">
-      {label}
+    <button
+      type="button"
+      className={`small pi-check${status === "verified" ? " is-ok" : status === "error" ? " is-err" : ""}`}
+      onClick={() => onVerify(sha256)}
+      disabled={status === "verifying"}
+      title={title}
+    >
+      <LabelStack labels={[label, "Checking…", "✓ matches", "✕ failed"]} current={current} />
     </button>
   );
 }
@@ -89,7 +102,7 @@ function pieceDetails(obj: PackObjectEntry | undefined): string[] {
     if (systems.length > 3) {
       out.push(`${n(systems.length)} code systems`);
     } else {
-      for (const sys of systems) out.push(`${sys.uri.replace(/^https?:\/\//, "")} (${n(sys.count)} codes)`);
+      for (const sys of systems) out.push(`${sys.uri.replace(/^https?:\/\//, "")} (${n(sys.count)} ${sys.count === 1 ? "code" : "codes"})`);
     }
     if (d.exactUriCount) out.push(`${n(d.exactUriCount)} URIs`);
   } else if (obj.kind === "prior") {
@@ -267,7 +280,7 @@ export function PacksApp() {
   const sum = (rows: ManifestChildRef[]) => rows.reduce((a, c) => a + c.wireBytes, 0);
 
   return (
-    <SiteLayout current="packs" root="../../">
+    <SiteLayout app current="packs" root="../../">
       <div className="packs-app" id="app">
         <nav className="crumbs" aria-label="Breadcrumb">
           <ol>

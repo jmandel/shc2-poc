@@ -42,6 +42,10 @@
 @font-face { font-family: "Inter Fallback"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold"), local("Helvetica Bold"); ascent-override: 95.62%; descent-override: 23.84%; line-gap-override: 0%; size-adjust: 101.5%; font-weight: 600; }
 @font-face { font-family: "Inter Fallback"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold"), local("Helvetica Bold"); ascent-override: 94.59%; descent-override: 23.59%; line-gap-override: 0%; size-adjust: 102.6%; font-weight: 700 900; }
 
+/* Until Source Serif 4 arrives, Times-metric faces sized to match it, so the lede does not rewrap
+   when it swaps in (overrides computed from the two fonts' advance widths on this site's text). */
+@font-face { font-family: "Source Serif Fallback"; src: local("Times New Roman"), local("TimesNewRomanPSMT"), local("Liberation Serif"), local("LiberationSerif"), local("Tinos"); ascent-override: 89.76%; descent-override: 29.02%; line-gap-override: 0%; size-adjust: 115.4%; }
+
 :root {
   /* SMART spectrum: identity only (the 2.5px stripe, the logo). Never a category or a status. */
   --smart-red: #E5443B; --smart-orange: #F09623; --smart-green: #6FB43F;
@@ -116,7 +120,7 @@
 
   /* type: the house scale, in rem */
   --font-sans: "Inter", "Inter Fallback", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-serif: "Source Serif 4", "Source Serif Pro", Georgia, "Times New Roman", serif;
+  --font-serif: "Source Serif 4", "Source Serif Fallback", Georgia, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --fs-xs: 0.75rem;
   --fs-sm: 0.875rem;
@@ -546,6 +550,9 @@ pre code { padding: 0; background: none; font: inherit; overflow-wrap: normal; }
   box-shadow: 0 1px 1px rgba(15, 23, 42, 0.03);
   cursor: pointer;
   white-space: nowrap;
+  /* Wide enough for "✓ Copied" too, so the label change does not resize the button. */
+  min-width: 5.5rem;
+  justify-content: center;
   transition: color .12s ease, border-color .12s ease, background-color .12s ease;
 }
 .code-head .code-copy:hover {
@@ -922,13 +929,15 @@ table.concepts td:first-child code { white-space: nowrap; overflow-wrap: normal;
 }
 .share .share-actions button[hidden] { display: none; }
 .share .share-ico { flex: none; display: block; }
+/* Always one line tall, empty or not, so "Copied" arriving does not push the page down. */
 .share .share-status {
   margin: 0;
+  min-height: 1.5em;
+  line-height: 1.5;
   font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--brand-ink);
 }
-.share .share-status:empty { display: none; }
 .share .share-link-drawer {
   margin: 0;
   border: 1px solid var(--border);
@@ -1041,15 +1050,18 @@ table.items td { overflow-wrap: break-word; }
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }
+/* One row: the badge goes from "Encoding…" to "Version N-L · Unsigned" and clips rather than wrapping. */
 .shc-card-head {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
   margin-bottom: var(--space-4);
 }
 .shc-card-head h2 { margin: 0; font-size: 1.08rem; }
+.shc-card-head h2 { flex: none; }
+.shc-card-head > .tag { display: block; flex-shrink: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .shc-card-stage {
   display: flex;
   flex-direction: column;
@@ -1074,7 +1086,8 @@ table.items td { overflow-wrap: break-word; }
   transform: translateY(-1px);
   outline: none;
 }
-.shc-card-qr-link .qr { margin: 0; }
+/* Square from the start, so the QR drawn in after the example runs does not grow the box. */
+.shc-card-qr-link .qr { margin: 0; aspect-ratio: 1; }
 .shc-card-qr-link svg { display: block; width: 100%; height: auto; }
 .shc-card-caption {
   margin: var(--space-2) 0 0;
@@ -1143,8 +1156,11 @@ table.items td { overflow-wrap: break-word; }
   width: 100%;
   justify-content: center;
 }
+/* Always one line tall, so "Copied …" arriving moves nothing. */
 .shc-card-copy-status {
   margin: var(--space-2) 0 0;
+  min-height: 1.5em;
+  line-height: 1.5;
   font-size: var(--fs-xs);
   color: var(--brand-ink);
 }
@@ -2143,3 +2159,17 @@ table.items td { overflow-wrap: break-word; }
   .pack-samples > li { grid-template-columns: minmax(0, 1fr) auto; gap: 0.125rem 0.75rem; }
   .pack-sample-title { grid-column: 1 / -1; grid-row: 2; white-space: normal; }
 }
+
+/* A control whose label changes (Copy → Copied, Check → Checking… → ✓ matches): every label sits in
+   the same grid cell and only the current one is visible, so the control is always as wide as its
+   widest label and nothing beside it moves. */
+.label-stack { display: inline-grid; }
+.label-stack > * { grid-area: 1 / 1; text-align: center; }
+.label-stack > .is-off { visibility: hidden; }
+
+/* Interactive pages fill in after load; holding a screen's height keeps the footer below the fold
+   meanwhile, so it is not seen jumping down when the content arrives. */
+main.app-main { min-height: 100vh; }
+
+/* The developer example's status: "Running…" then one short result, both inside the same two lines. */
+#status.note { min-height: 2lh; }

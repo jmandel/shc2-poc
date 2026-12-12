@@ -539,30 +539,25 @@ body:has(.compose-app) {
   font-size: 0.95rem !important;
 }
 
-.codec-busy-note {
-  margin: 0 0 0.55rem;
-  padding: 0.45rem 0.7rem;
-  border: 1px solid #FDE68A;
-  border-radius: var(--r-md, 8px);
-  background: #FFFBEB;
-  color: #92400E;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-variant-numeric: tabular-nums;
-  font-size: 0.75rem;
-  font-weight: 600;
-  font-family: var(--font-mono);
-}
-
+/* One line always: the text clips rather than wrapping, and the row is as tall as the Reset button
+   whether or not the button is showing. */
 .mode-strip {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  min-height: 2.25rem;
   margin: 0 0 0.55rem;
 }
+.mode-strip-text {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mode-strip > button { flex: none; }
+.mode-strip > button[hidden] { display: none; }
 
 .inline-error {
   margin: 0.55rem 0 0;
@@ -1232,9 +1227,10 @@ body:has(.compose-app) {
   min-width: 0;
 }
 
+/* Never wraps: the status pill changes text on every encode and clips instead of dropping a line. */
 .preview-head {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.4rem 0.75rem;
@@ -1253,6 +1249,11 @@ body:has(.compose-app) {
 
 .preview-empty-note {
   margin: 0;
+}
+.preview-empty-note.is-busy {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Semantic Status Pill */
@@ -1726,11 +1727,9 @@ body:has(.compose-app) {
   color: #065F46;
   font-weight: 600;
   text-align: center;
-  min-height: 0;
-}
-
-.copy-feedback:empty {
-  display: none;
+  /* One line held open, so the message coming and going (it clears after 2.5 s) moves nothing. */
+  min-height: 1.5em;
+  line-height: 1.5;
 }
 
 /* ---------- IG-Aware fromBundle Projection Suggestion & Receipt ---------- */
@@ -1874,6 +1873,13 @@ body:has(.compose-app) {
   color: var(--fg-1);
 }
 
+/* The record card's preparation report: the site's standard disclosure, one line until opened (its
+   pending placeholder is the same element, closed), so it never changes the card's height by itself. */
+.prepare-report { margin: 0.55rem 0 0; font-size: 0.82rem; }
+.prepare-report > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prepare-report > summary .mono-chip { margin-left: 0.5rem; text-indent: 0; vertical-align: baseline; }
+.prepare-report.is-pending > summary { cursor: default; color: var(--fg-3); }
+
 .thinning-report-list {
   margin: 0.35rem 0 0;
   padding-left: 1.15rem;
@@ -1881,4 +1887,13 @@ body:has(.compose-app) {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
+}
+
+.preview-head h2 { flex: none; }
+.preview-head .sign-badge {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

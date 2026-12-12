@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SAMPLES } from "../sample.ts";
 import { toBundle } from "../to-bundle.ts";
-import { lastDays } from "../../../web/site/shared/model-edit.ts";
+import { lastDays } from "../trim.ts";
 import type { CycleLog } from "../model-lib.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));

@@ -1,23 +1,19 @@
 #!/usr/bin/env bun
 /**
- * web/dev.ts — Idiomatic Bun multi-route dev server with HMR for all 5 interactive React apps
- * (`/compose/`, `/view/`, `/codecs/cycle-log/{explain,lab,import}/`) and static serving of
+ * web/dev.ts — Idiomatic Bun multi-route dev server with HMR for the interactive React apps
+ * (`/compose/`, `/view/`, `/packs/inspector/`, `/codecs/cycle-log/import/`) and static serving of
  * `web/dist/` (WASM codecs, demo-shl/*.jwe, `.well-known/*`, and rendered doc pages) under a
  * single origin.
  *
  * Single-page dev also works directly via:
  *   bun web/pages/compose/index.html
  *   bun web/pages/view/index.html
- *   bun web/pages/explain/index.html
- *   bun web/pages/lab/index.html
  *   bun web/pages/import/index.html
  */
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import composeHtml from "./pages/compose/index.html";
-import explainHtml from "./pages/explain/index.html";
 import importHtml from "./pages/import/index.html";
-import labHtml from "./pages/lab/index.html";
 import packsHtml from "./pages/packs/index.html";
 import viewHtml from "./pages/view/index.html";
 
@@ -34,12 +30,8 @@ const server = Bun.serve({
     "/compose/": composeHtml,
     "/view": viewHtml,
     "/view/": viewHtml,
-    "/packs": packsHtml,
-    "/packs/": packsHtml,
-    "/codecs/cycle-log/explain": explainHtml,
-    "/codecs/cycle-log/explain/": explainHtml,
-    "/codecs/cycle-log/lab": labHtml,
-    "/codecs/cycle-log/lab/": labHtml,
+    "/packs/inspector": packsHtml,
+    "/packs/inspector/": packsHtml,
     "/codecs/cycle-log/import": importHtml,
     "/codecs/cycle-log/import/": importHtml,
   },

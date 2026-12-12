@@ -126,7 +126,7 @@ export function ComposeApp() {
   }, []);
 
   return (
-    <SiteLayout current="compose" root="../">
+    <SiteLayout app current="compose" root="../">
       <div id="app" className="compose-app">
         <header className="compose-head">
           <div className="compose-head-copy">

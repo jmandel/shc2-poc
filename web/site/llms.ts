@@ -464,12 +464,12 @@ const CYCLE_LOG_MANIFEST = "${clSha256}";
 const fetcher = new MerkleObjectFetcher({ baseUrls: ["${SITE}packs/"] });
 
 export async function encodeClinicalCard(cardContents: unknown, manifestHash: string | null = CYCLE_LOG_MANIFEST) {
-  const { doc: prepared } = prepareBundle(cardContents, "compact"); // optional resource:N compaction
-  const { bytes: payload } = await encodeMerkleCard(prepared, fetcher, {
-    manifestHash, // pass null for universal Base Pack (zero Pack)
+  const { bundle: prepared } = prepareBundle(cardContents, { mode: "compact" }); // optional resource:N compaction
+  // manifestHash: pass null for the Base Pack
+  const { bytes: payload } = await encodeMerkleCard(prepared, manifestHash, fetcher, {
     encoderOpts: { url: "${SITE}wasm/shc2-merkle-encode.wasm" },
   });
-  const card = pack({ codec: { id: MERKLE_CODEC_ID }, input: payload }); // [0x03][SH2 payload][2B SHA-256]
+  const card = pack({ codec: { id: MERKLE_CODEC_ID }, input: payload }); // [0x02][SH2 payload][2-byte check]
   const digits = bytesToDigits(card);
   const qr = encodeQr(
     [{ mode: "byte", data: VIEWER_PREFIX }, { mode: "numeric", data: digits }],
@@ -533,7 +533,7 @@ export async function decodeShc2(scannedText: string) {
 Any WebAssembly runtime (Wasmtime, Wasmer, WAMR, Wasm3, WebView) or native Rust host (\`crates/shc2-merkle\`) can host \`wasm/shc2-merkle-decode.wasm\` directly:
 1. Verify mandatory \`sha256\` pin (\`${merkleDecoderSha256}\`) and static audit (\`spec/codec-abi.md\` §8): 0 imports, no start section, no SIMD/threads/table bulk-memory opcodes.
 2. Call \`shc2_inspect_header\` on the \`SH2\` card payload, fetch & verify missing \`MKV1\` objects by SHA-256, load them with \`shc2_put_object\`, then call \`shc2_decode(ptr, len)\` and read UTF-8 JSON from \`[shc2_result_ptr(), shc2_result_len()]\`.
-3. Card framing: \`[0x03][SH2 payload][SHA256(card_body)[0..2]]\`.
+3. Card framing: \`[0x02][SH2 payload][SHA256(card_body)[0..2]]\`.
 4. QR numeric transport (\`spec/transport.md\`): 7 big-endian bytes ↔ 17 zero-padded decimal digits; final \`1..6\` bytes use \`3, 5, 8, 10, 13, 15\` digits.
 
 ---

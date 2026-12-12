@@ -1738,12 +1738,11 @@ function CycleLogResultsSection({ rows, root }: { rows: PersonaRow[]; root: stri
       <p className="note prose">
         DEFLATE here is raw DEFLATE (no zlib header) at zlib&apos;s highest level, 9, measured at
         build time on the minified FHIR JSON and written into the QR code the same way as a card.
-        The <a href={`${root}codecs/cycle-log/lab/`}>{PAGE_NAMES.lab.toLowerCase()}</a> and browser
-        benchmarks use the browser&apos;s <code>CompressionStream</code>, which takes no level and
+        The in-browser benchmarks use the browser&apos;s <code>CompressionStream</code>, which takes no level and
         gives zlib&apos;s default, 6: {deflateRange(rows)} more bytes for these records ({hero.name}
         : {num.format(hero.deflateDefaultBytes)} against {num.format(hero.deflateBytes)}). Card
-        bytes include the 33-byte hash-addressed codec reference (<code>0x00 || sha256</code>) and
-        the {CHECK_BYTES}-byte check. Version 25 holds {num.format(v25)} bytes and Version 30 holds{" "}
+        bytes include the 1-byte codec ID, the record&apos;s 36-byte header naming its Pack, and the{" "}
+        {CHECK_BYTES}-byte check. Version 25 holds {num.format(v25)} bytes and Version 30 holds{" "}
         {num.format(v30)} in this form.
       </p>
     </section>
@@ -1792,18 +1791,6 @@ export async function cycleLogHubPage(opts: {
       href: "import/",
       desc: "Turn period days in a calendar export (.ics) into a cycle-log record, card, and QR code locally in your browser.",
       meta: "Client-side .ics importer",
-    },
-    {
-      title: PAGE_NAMES.lab,
-      href: "lab/",
-      desc: "Trim span, toggle categories, and watch the real WASM encoder's card size, QR version, and byte breakdown react live.",
-      meta: "Interactive budget explorer",
-    },
-    {
-      title: PAGE_NAMES.explain,
-      href: "explain/",
-      desc: "Take a real cycle-log card apart symbol by symbol, from QR digits and card bytes down to each day's range-coder cost.",
-      meta: "Bit-level explainer",
     },
   ];
 

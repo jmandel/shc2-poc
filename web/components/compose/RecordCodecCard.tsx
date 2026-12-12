@@ -309,13 +309,20 @@ export function RecordCodecCard() {
                   Inspect pack →
                 </a>
               </div>
-              {out?.merkle && (
-                <p className="toggle-telemetry" style={{ marginTop: "0.35rem" }}>
-                  Manifest <code>{out.merkle.manifestId ?? out.merkle.manifestDomain}</code> ·{" "}
-                  {out.merkle.networkFetches} fetched / {out.merkle.cacheHits} cached (
-                  {out.merkle.objectCount} MKV1 objects)
-                </p>
-              )}
+              {/* Always present, so the line filling in after the first encode moves nothing below it. */}
+              <p className="toggle-telemetry" style={{ marginTop: "0.35rem" }}>
+                {out?.merkle ? (
+                  <>
+                    Manifest <code>{out.merkle.manifestId ?? out.merkle.manifestDomain}</code> ·{" "}
+                    {out.merkle.networkFetches} fetched / {out.merkle.cacheHits} cached (
+                    {out.merkle.objectCount} MKV1 objects)
+                  </>
+                ) : state.codecBusy ? (
+                  "Fetching the Pack's pieces…"
+                ) : (
+                  "\u00a0"
+                )}
+              </p>
             </div>
           )}
 
@@ -394,9 +401,11 @@ export function RecordCodecCard() {
             </div>
           )}
 
-          {out?.thinningReport && !state.jsonError && (
-            <div className="thinning-report-card" id="prepare-metrics" role="region" aria-label="Preparation and thinning report">
-              <div className="thinning-report-head">
+          {/* Always one line (the list opens on demand), so the report arriving after the first encode, or
+              vanishing while the JSON is mid-edit and invalid, does not move the editor below it. */}
+          {out?.thinningReport && !state.jsonError ? (
+            <details className="prepare-report" id="prepare-metrics" aria-label="Preparation and thinning report">
+              <summary>
                 <span className="thinning-report-title">
                   {out.thinningReport.mode === "verbatim"
                     ? "Verbatim passthrough"
@@ -414,7 +423,7 @@ export function RecordCodecCard() {
                     {fmtBytes(out.thinningReport.preparedBytes)} · 0 mutations
                   </span>
                 )}
-              </div>
+              </summary>
 
               {out.thinningReport.changes.length > 0 ? (
                 <ul className="thinning-report-list">
@@ -432,51 +441,58 @@ export function RecordCodecCard() {
                   Original <code>fullUrl</code>, <code>resource.id</code>, <code>meta</code>, and narratives preserved verbatim.
                 </p>
               )}
-            </div>
+            </details>
+          ) : (
+            // The same disclosure, closed and inert, so it has exactly the report's height.
+            <details className="prepare-report is-pending" id="prepare-metrics" aria-hidden="true">
+              <summary onClick={(e) => e.preventDefault()} tabIndex={-1}>
+                <span className="thinning-report-title">Preparation report</span>
+                <span className="mono-chip">{state.jsonError ? "fix the JSON to see it" : "…"}</span>
+              </summary>
+            </details>
           )}
         </div>
       )}
 
       {!isShlOnlyPreset && (
         <div id="editor-controls" className="editor-controls">
-          {state.codecBusy && !state.budgetBusy && (
-            <div className="codec-busy-note" id="codec-busy-note" role="status">
-              {state.codecBusy}
-            </div>
-          )}
-
-          {canReset && (
-            <div className="mode-strip" id="reset-preset-wrap">
-              <span className="note" id="reset-preset-note">
-                {dom ? (
-                  state.loadedExternalSample ? (
-                    <>
-                      Loaded <code>{state.loadedExternalSample.sample}</code> from Viewer — encoding
-                      live with <code>{dom.codecName}</code>.
-                    </>
-                  ) : (
-                    <>
-                      Edited locally — encoding live with <code>{dom.codecName}</code>.
-                    </>
-                  )
+          {/* One status line, always present: what is being encoded and from where, or what the encoder is
+              doing right now, with Reset when there is something to reset. Nothing below it moves as you type. */}
+          <div className="mode-strip" id="reset-preset-wrap">
+            <span className="note mode-strip-text" id="reset-preset-note" role="status">
+              {state.codecBusy && !state.budgetBusy ? (
+                state.codecBusy
+              ) : !canReset ? (
+                <>
+                  Sample record — encoding live with <code>{dom?.codecName ?? "fhir-generic"}</code>.
+                </>
+              ) : dom ? (
+                state.loadedExternalSample ? (
+                  <>
+                    Loaded <code>{state.loadedExternalSample.sample}</code> from Viewer — encoding live with{" "}
+                    <code>{dom.codecName}</code>.
+                  </>
                 ) : (
                   <>
-                    Edited locally — encoding live with <code>fhir-generic</code>.
+                    Edited locally — encoding live with <code>{dom.codecName}</code>.
                   </>
-                )}
-              </span>
-              <button
-                type="button"
-                className="small"
-                id="reset-preset-btn"
-                onClick={() => state.resetPreset()}
-              >
-                {dom && state.loadedExternalSample
-                  ? `Switch to ${dom.sampleName} sample`
-                  : "Reset to sample"}
-              </button>
-            </div>
-          )}
+                )
+              ) : (
+                <>
+                  Edited locally — encoding live with <code>fhir-generic</code>.
+                </>
+              )}
+            </span>
+            <button
+              type="button"
+              className="small"
+              id="reset-preset-btn"
+              onClick={() => state.resetPreset()}
+              hidden={!canReset}
+            >
+              {dom && state.loadedExternalSample ? `Switch to ${dom.sampleName} sample` : "Reset to sample"}
+            </button>
+          </div>
 
           <details
             className="quiet-disclosure json-details"

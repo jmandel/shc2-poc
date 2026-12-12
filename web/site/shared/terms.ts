@@ -1,7 +1,7 @@
 /**
  * terms.ts — one name for each concept the pages show, and the names they no longer use.
  *
- * Labels on the pages take their names from here where practical (the header, the squeeze lab's
+ * Labels on the pages take their names from here where practical (the header, the cycle-log record's
  * categories, the byte breakdown's categories, the home page's list of pages). RETIRED lists the
  * other names a concept has had; tools/site-qa/review-site.ts checks that the built pages do
  * not show them. No DOM and no Node imports: browser code imports this too.
@@ -15,8 +15,6 @@ export const PAGE_NAMES = {
   packs: "Packs",
   inspector: "Pack inspector",
   import: "Import a calendar",
-  lab: "Squeeze lab",
-  explain: "How a card is packed",
   scan: "Scan test",
   developers: "Developers",
   reference: "Reference",
@@ -25,7 +23,7 @@ export const PAGE_NAMES = {
 
 /** Names of the record's categories and of other recurring concepts. */
 export const TERMS = {
-  /** bleeding yes/no and the flow amount, as one category (the lab's switch, the byte breakdown) */
+  /** bleeding yes/no and the flow amount, as one category */
   bleeding: "Bleeding and flow",
   /** the daily yes/no fact on its own, and the amount */
   bleedingYesNo: "Bleeding (yes/no)",
@@ -65,8 +63,9 @@ export const RETIRED: { pattern: RegExp; use: string }[] = [
   { pattern: /Exported from/i, use: TERMS.source },
   { pattern: /\bpersonas?\b/i, use: TERMS.sample },
   { pattern: /\bsynthetic records?\b/i, use: TERMS.samples },
-  { pattern: /See where the bits go/i, use: PAGE_NAMES.explain },
-  { pattern: /Squeeze a year/i, use: PAGE_NAMES.lab },
+  // The cycle-log-only "Squeeze lab" and "How a card is packed" pages went with the codec they traced.
+  { pattern: /See where the bits go|How a card is packed/i, use: "(removed)" },
+  { pattern: /Squeeze a year|Squeeze lab/i, use: "(removed)" },
   { pattern: /\bcycle-year\b|\bCycleYear\b/i, use: "cycle-log / CycleLog" },
   { pattern: /Fit a Bundle\b/, use: "(removed)" },
   { pattern: /Fit a FHIR Bundle to a QR code/i, use: "(removed)" },

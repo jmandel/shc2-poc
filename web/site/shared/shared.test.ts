@@ -1,17 +1,12 @@
-// bun test site/shared — the non-DOM logic behind the lab and the explainer.
+// bun test site/shared — the non-DOM helpers the pages share.
 import { describe, expect, test } from "bun:test";
-import { addDays, ccToKey, collectDisplays, collectEscapeTexts, datedSpan, datePart, normalize, validate, type CycleLog } from "../../../codecs/cycle-log/model-lib.ts";
-import { repeatsModel } from "./repeats-record.ts";
+import { addDays, datedSpan, datePart, validate, type CycleLog } from "../../../codecs/cycle-log/model-lib.ts";
+import { lastDays } from "../../../codecs/cycle-log/trim.ts";
 import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
-import { stringifyCardContents } from "../../../codecs/cycle-log/to-bundle.ts";
-import { compile, decodeInput, traceInput } from "./codec.ts";
-import { applyTimes, dropLabels, editModel, hasData, hasTimes, lastDays, multiEntryDays, oneEntryADay, spans, TOGGLES, type TimesSetting, type ToggleId } from "./model-edit.ts";
 import { capacity, digitCount, qrFor, versionFor } from "./qrfit.ts";
-import { categoryName, categoryRows, cycleRows, cycleSpans, moments, onsets, parseTrace, reconcile, symbolsForDay } from "./trace.ts";
 import { PAGE_NAMES, retiredTerms, sampleTitle, TERMS } from "./terms.ts";
 import { join } from "node:path";
 import { FILE_NAME, safeFileName } from "../../core/share-png.ts";
-import { CHECK_BYTES, pack } from "../../../src/card.ts";
 import { sha256 } from "../../../src/host.ts";
 
 const MERKLE_ENCODE_WASM_PATH = join(import.meta.dir, "../../../web/generated/wasm/shc2-merkle-encode.wasm");
@@ -22,18 +17,7 @@ const CYCLE_LOG_TOOLS_WASM = new Uint8Array(await Bun.file(MERKLE_DECODE_WASM_PA
 const sample = (name: string) => structuredClone(SAMPLES.find((s) => s.name === name)!.model);
 const valid = (m: CycleLog) => { const e = validate(m).filter((p) => p.level === "error"); if (e.length) throw new Error(JSON.stringify(e.slice(0, 3))); };
 
-describe("time span", () => {
-  test("spans end on the window's last day and fold the whole window", () => {
-    const m = sample("copper-iud"); // 2025-12-08, 365 days: last day 2026-12-07
-    const s = spans(m);
-    expect(s.map((x) => x.key)).toEqual(["1m", "3m", "6m", "9m", "all"]);
-    expect(s[0]!.days).toBe(30); // 2026-11-08 .. 2026-12-07
-    expect(s.at(-1)!.days).toBe(365);
-    const pcos = spans(sample("pcos")); // 399 days: 12 months is shorter than the span
-    expect(pcos.map((x) => x.key)).toContain("12m");
-    expect(pcos.at(-1)).toEqual({ key: "all", label: "whole window (399 days)", days: 399 });
-  });
-
+describe("trimming a record (codecs/cycle-log/trim.ts)", () => {
   test("lastDays keeps the end of every series, clips intervals, and keeps procedures as dated history", () => {
     const m = sample("copper-iud");
     const sp = datedSpan(m)!;
@@ -65,87 +49,7 @@ describe("time span", () => {
     const hmbCutStart = addDays(datedSpan(hmb)!.end, -90);
     expect(lastDays(hmb, 91).volume ?? []).toEqual((hmb.volume ?? []).filter((e) => datePart(e.date) >= hmbCutStart));
   });
-
-  test("every persona and span is a valid model the codec accepts, and decodes to its Bundle", async () => {
-    const { roundTripLocalMerkle } = await import("../../../src/merkle-local.ts");
-    for (const s of SAMPLES) for (const sp of spans(s.model)) {
-      const m = lastDays(s.model, sp.days);
-      valid(m);
-      if (sp.key === "1m") {
-        const expected = JSON.parse(stringifyCardContents(m));
-        const rt = await roundTripLocalMerkle(expected, "cycle-log");
-        expect(rt.doc).toEqual(expected);
-      }
-    }
-  }, 180_000);
 });
-
-describe("categories", () => {
-  test("switching a category off removes exactly its facts", () => {
-    const m = sample("power-tracker");
-    const days = datedSpan(m)!.days;
-    for (const t of TOGGLES) {
-      if (!hasData(m, t.id)) continue;
-      const off = editModel(m, { spanDays: days, off: [t.id] });
-      valid(off);
-      expect(hasData(off, t.id)).toBe(false);
-      for (const other of TOGGLES) if (other.id !== t.id) expect(hasData(off, other.id)).toBe(hasData(m, other.id));
-    }
-  });
-
-  test("the new categories switch off cleanly", () => {
-    for (const name of ["smart-cup-hmb", "wearable", "calendar-only", "post-ablation", "pcos"]) {
-      const m = sample(name);
-      const days = datedSpan(m)!.days;
-      for (const t of TOGGLES) {
-        if (!hasData(m, t.id)) continue;
-        const off = editModel(m, { spanDays: days, off: [t.id] });
-        valid(off);
-        expect(hasData(off, t.id)).toBe(false);
-        for (const other of TOGGLES) if (other.id !== t.id) expect(hasData(off, other.id)).toBe(hasData(m, other.id));
-      }
-    }
-  });
-
-  test("own-vocabulary: custom off removes the custom series; identity off removes the patient", () => {
-    const m = sample("own-vocabulary");
-    const e = editModel(m, { spanDays: datedSpan(m)!.days, off: ["custom", "identity"] as ToggleId[] });
-    expect(e.custom ?? []).toEqual([]);
-    expect(e.patient).toBeUndefined();
-    // displays only for concepts still mentioned
-    expect(collectDisplays(e).size).toBeLessThan(collectDisplays(m).size);
-  });
-});
-
-describe("strictly omission-only edits: recorded values are never altered", () => {
-  test("dropping times preserves excluded/excludeReason on BBT and skinTemp and never alters temperatures", () => {
-    const m = normalize(sample("bbt-exclusions-and-fever"));
-    const e = applyTimes(m, "drop");
-    expect(hasTimes(e)).toBe(false);
-    expect(validate(e).filter((p) => p.level === "error")).toEqual([]);
-    const exclBefore = m.bbt!.entries.filter((y) => y.excluded).length;
-    const exclAfter = e.bbt!.entries.filter((y) => y.excluded).length;
-    expect(exclAfter).toBe(exclBefore);
-  });
-
-  test("dropLabels strips display and text on coded escapes, never on text-only concepts", () => {
-    const off = normalize(sample("offline-displays"));
-    const beforeOff = collectEscapeTexts(off);
-    expect(beforeOff.displays.size).toBeGreaterThan(0);
-    expect(beforeOff.texts.size).toBeGreaterThan(0);
-    const strippedOff = dropLabels(off);
-    valid(strippedOff);
-    const afterOff = collectEscapeTexts(strippedOff);
-    expect(afterOff.displays.size).toBe(0);
-    expect(afterOff.texts.size).toBe(0);
-
-    const tags = normalize(sample("text-tags"));
-    const strippedTags = dropLabels(tags);
-    valid(strippedTags);
-    expect(strippedTags).toEqual(tags);
-  });
-});
-
 
 describe("QR fit", () => {
   test("capacity is the largest card that fits, and versionFor agrees with the real encoder", () => {
@@ -160,23 +64,6 @@ describe("QR fit", () => {
     expect(digitCount(7)).toBe(17);
     expect(digitCount(8)).toBe(20);
     expect(qrFor(new Uint8Array(4000), "bare")).toBeNull();
-  });
-});
-
-describe("onsets and cycle spans", () => {
-  test("onsets follow the 7-day episode rule and produce cycle spans", () => {
-    const m = sample("copper-iud");
-    const on = onsets(m);
-    expect(on.length).toBeGreaterThanOrEqual(10);
-    const spans = cycleSpans(m);
-    expect(spans.length).toBeGreaterThanOrEqual(10);
-  });
-});
-
-import { valueOf } from "./bytemap.ts";
-describe("byte map helpers", () => {
-  test("valueOf extracts readable symbol label", () => {
-    expect(valueOf("day 207 bleeding: no-bleeding (period day 11, yesterday no-bleeding)")).toBe("bleeding: no-bleeding");
   });
 });
 
@@ -195,12 +82,6 @@ describe("names (terms.ts)", () => {
     }
     expect(sampleTitle("(d) minimal Layer-0-only tracker with gaps")).toBe("minimal tracker with gaps: bleeding yes/no only, no flow amounts");
   });
-  test("the lab's categories and the byte breakdown's take their names from terms.ts", () => {
-    expect(TOGGLES.find((t) => t.id === "bleeding")!.label).toBe(TERMS.bleeding);
-    expect(categoryName("bleeding")).toBe(TERMS.bleeding);
-    expect(categoryName("progesteroneTest")).toBe(TERMS.progesteroneTest);
-    expect(categoryName("intervals")).toBe(TERMS.intervals);
-  });
 });
 
 describe("the shared picture's file name", () => {
@@ -213,69 +94,9 @@ describe("the shared picture's file name", () => {
   });
 });
 
-describe("times of day and several entries a day in the lab's edits", () => {
-  const named = (n: string) => normalize(SAMPLES.find((s) => s.name === n)!.model);
-  const errorsOf = (m: CycleLog) => validate(m).filter((p) => p.level === "error").map((p) => `${p.path}: ${p.message}`);
-  const timesSettings: TimesSetting[] = ["keep", "drop"];
-  for (const name of ["timestamped", "bp-twice-daily"]) {
-    test(`${name}: every span, category off, times setting and one entry a day gives a model the codec accepts`, () => {
-      const m = named(name);
-      const days = datedSpan(m)!.days;
-      expect(hasTimes(m)).toBe(true);
-      expect(multiEntryDays(m)).toBeGreaterThan(0);
-      for (const sp of spans(m)) expect(errorsOf(editModel(m, { spanDays: sp.days, off: [] }))).toEqual([]);
-      for (const t of TOGGLES) expect(errorsOf(editModel(m, { spanDays: days, off: [t.id] }))).toEqual([]);
-      for (const times of timesSettings) for (const oneEntry of [false, true]) {
-        const e = editModel(m, { spanDays: days, off: [], times, oneEntry });
-        expect(errorsOf(e), `${times} ${oneEntry}`).toEqual([]);
-        if (times === "drop") expect(hasTimes(e)).toBe(false);
-        if (oneEntry) expect(multiEntryDays(e)).toBe(0);
-      }
-      expect(errorsOf(editModel(m, { spanDays: 30, off: ["bbt", "context", "answers"], times: "drop" }))).toEqual([]);
-    });
-  }
-  test("dropping times keeps every entry: twice-daily blood pressure stays two readings a day, untimed; repeats and disagreements stay", () => {
-    const m = named("bp-twice-daily");
-    const bp = (x: CycleLog) => x.custom!.find((c) => ccToKey(c.code) === "http://loinc.org|85354-9")!.entries;
-    const count = (x: CycleLog) => bp(x).length;
-    const dropped = applyTimes(m, "drop");
-    expect(count(dropped)).toBe(count(m));
-    expect(errorsOf(dropped)).toEqual([]);
-    const r = normalize(repeatsModel());
-    const rDays = datedSpan(r)!.days;
-    for (const times of timesSettings) {
-      const e = editModel(r, { spanDays: rDays, off: [], times });
-      expect(errorsOf(e)).toEqual([]);
-      expect((e.bleeding ?? []).length).toBe((r.bleeding ?? []).length);
-      expect((e.answers ?? []).length).toBe((r.answers ?? []).length);
-    }
-  });
-
-  test("one entry a day: bleeding keeps the heaviest, a single-valued series the latest", () => {
-    const m = named("timestamped");
-    const e = oneEntryADay(m);
-    const byDay = new Map<string, NonNullable<CycleLog["bleeding"]>>();
-    for (const entry of m.bleeding ?? []) {
-      const day = datePart(entry.date);
-      (byDay.get(day) ?? byDay.set(day, []).get(day)!).push(entry);
-    }
-    const found = [...byDay.entries()].find(([, es]) => es.length > 1);
-    expect(found).toBeDefined();
-    const [d, es] = found!;
-    const order = ["no-bleeding", "flow-none", "bleeding", "spotting", "light", "moderate", "heavy"];
-    const heaviest = es
-      .map((x) => x.value)
-      .sort((a, b) => order.indexOf(typeof b === "string" ? b : "") - order.indexOf(typeof a === "string" ? a : ""))[0];
-    const got = (e.bleeding ?? []).filter((x) => datePart(x.date) === d);
-    expect(got.length).toBe(1);
-    expect(got[0]!.value).toBe(heaviest);
-  });
-});
-
 import { CODEC_SHA256_HEX, encodeCard, loadCodec, loadModules, loadTools } from "./runtime.ts";
-import { PERSONA_LIST, personaModel } from "./personas.ts";
 
-describe("on-demand WASM and persona loaders (runtime.ts & personas.ts)", () => {
+describe("on-demand WASM loaders (runtime.ts)", () => {
   const localFetch = (async (input: RequestInfo | URL) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (url.endsWith("/wasm/shc2-merkle-encode.wasm")) {
@@ -312,12 +133,6 @@ describe("on-demand WASM and persona loaders (runtime.ts & personas.ts)", () => 
     const badFetch = (async () => new Response(tampered, { status: 200 })) as unknown as typeof fetch;
     await expect(loadCodec(badFetch)).rejects.toThrow(/failed SHA-256 verification/);
     await expect(loadTools(badFetch)).rejects.toThrow(/failed SHA-256 verification/);
-  });
-
-  test("personaModel fetches ../examples/<name>.model.json and matches sample.ts", async () => {
-    expect(PERSONA_LIST.length).toBe(SAMPLES.length);
-    const m = await personaModel("copper-iud", localFetch);
-    expect(m).toEqual(normalize(sample("copper-iud")));
   });
 });
 

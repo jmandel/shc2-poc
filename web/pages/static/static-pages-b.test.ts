@@ -24,7 +24,7 @@ import { checkSpecRetiredTerms, retiredTerms } from "../../site/shared/terms.ts"
 import { CLINICAL_CODEC_GROUPS } from "../../site/shared/codec-groups.ts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
-import { CycleLogToolNav } from "../../components/explain/CycleLogToolNav.tsx";
+import { CycleLogToolNav } from "../../components/import/CycleLogToolNav.tsx";
 import { docList } from "../../site/docs.ts";
 import {
   CYCLE_LOG_META,
@@ -514,16 +514,14 @@ describe("Stage M4-B static React 19 SSR pages", () => {
     assertCleanHtml(html, "evidencePage");
   });
 
-  test("CycleLogToolNav renders CodecTabs parity and cross-tool links with zero retired terms", () => {
-    for (const active of ["lab", "explain", "import"] as const) {
-      const navHtml = renderToStaticMarkup(createElement(CycleLogToolNav, { active }));
-      expect(navHtml).toContain('class="codec-tabs"');
-      expect(navHtml).toContain('aria-label="cycle-log sections"');
-      expect(navHtml).toContain('aria-label="cycle-log interactive tools"');
-      expect(navHtml).toContain('href="../"');
-      expect(navHtml).toContain('href="../format/"');
-      expect(navHtml).toContain('href="../../../compose/?codec=cycle-log"');
-      assertCleanHtml(navHtml, `CycleLogToolNav(${active})`);
-    }
+  test("CycleLogToolNav (the import page's tabs) matches the cycle-log Pack page's tabs, Tools current", () => {
+    const navHtml = renderToStaticMarkup(createElement(CycleLogToolNav));
+    const hubTabs = codecTabs({ name: "cycle-log", active: "tools", base: "../" });
+    const labels = (html: string) => [...html.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
+    expect(labels(navHtml).slice(0, labels(hubTabs).length)).toEqual(labels(hubTabs));
+    expect(navHtml).toContain('href="../"');
+    expect(navHtml).not.toContain("format/");
+    expect(navHtml).toContain('href="../../../compose/?codec=cycle-log"');
+    assertCleanHtml(navHtml, "CycleLogToolNav");
   });
 });
