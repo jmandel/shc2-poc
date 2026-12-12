@@ -1,4 +1,4 @@
-// Drift check: every structural field name and template/selector operator that occurs in a built
+// Drift checks: every path in a view piece is well formed (SPEC §3.7.1), and every structural field name and template/selector operator that occurs in a built
 // Pack piece (web/generated/packs/objects/*.bin) must be documented in the matching section of
 // spec/fhir-codec/SPEC.md (as a backticked code token). Maps keyed by data (paths, codes, table
 // keys, role names, FHIR element names inside templates and defaults) are treated as data.
@@ -227,6 +227,70 @@ function undocumented(pieces: { file: string; kind: string; value: Record<string
   }
   return problems.sort();
 }
+
+// ---- Paths (§3.7.1): no positional steps; selections `[@rel=token]` ----
+
+const NAME = /^[^.\[\]@=]+$/;
+/** Validates a path against the SPEC §3.7.1 grammar; returns an error text or null. */
+export function pathError(src: string): string | null {
+  if (src === "") return null;
+  let i = 0;
+  for (;;) {
+    let j = i;
+    while (j < src.length && src[j] !== "." && src[j] !== "[") j++;
+    const name = src.slice(i, j);
+    if (!NAME.test(name) || /^\d+$/.test(name)) return `bad step '${name}'`;
+    while (src[j] === "[") {
+      const close = src.indexOf("]", j);
+      if (close < 0) return "unterminated selection";
+      const inner = src.slice(j + 1, close);
+      const m = /^@([^=]+)=(.+)$/.exec(inner);
+      if (!m || m[1]!.split(".").some((r) => !NAME.test(r) || /^\d+$/.test(r))) return `bad selection '[${inner}]'`;
+      j = close + 1;
+    }
+    if (j === src.length) return null;
+    if (src[j] !== ".") return `unexpected '${src[j]}'`;
+    i = j + 1;
+    if (i === src.length) return "trailing '.'";
+  }
+}
+
+/** Every path-valued string in a view piece, with where it was found. */
+function viewPaths(v: unknown, where: string, out: [string, string][]) {
+  if (Array.isArray(v)) return v.forEach((x, i) => viewPaths(x, `${where}[${i}]`, out));
+  if (!isObj(v)) return;
+  for (const [k, x] of Object.entries(v)) {
+    const at = `${where}.${k}`;
+    if (["joinPath", "keyPath", "path", "field", "$copySelf", "$copySource"].includes(k) && typeof x === "string") out.push([x, at]);
+    if (k === "datePaths" && Array.isArray(x)) x.forEach((p) => typeof p === "string" && out.push([p, at]));
+    if ((k === "when" || k === "sliceDefaults" || k === "nestedDefaults") && isObj(x)) for (const p of Object.keys(x)) out.push([p, `${at}[${JSON.stringify(p)}]`]);
+    viewPaths(x, at, out);
+  }
+}
+
+describe("Pack piece paths follow SPEC §3.7.1", () => {
+  test("the grammar accepts selections and rejects positions", () => {
+    expect(pathError("code.coding[@system=http://loinc.org].code")).toBeNull();
+    expect(pathError("component[@code=http://loinc.org|8480-6][@x.y=1].valueQuantity")).toBeNull();
+    for (const bad of ["code.coding.0.code", "a..b", "a.", "a[@b=c", "a[b=c]", "target[].detailQuantity"]) expect(pathError(bad)).not.toBeNull();
+  });
+
+  test("every path in every view piece is well formed", () => {
+    const problems: string[] = [];
+    for (const p of loadPieces().filter((x) => x.kind === "view")) {
+      const out: [string, string][] = [];
+      viewPaths(p.value, p.file.slice(0, 12), out);
+      for (const [path, at] of out) {
+        // Template variable expressions may index arrays the codec builds (`sites.2`); they are not paths.
+        if (at.includes(".template")) continue;
+        const err = pathError(path);
+        if (err) problems.push(`${at}: '${path}' (${err})`);
+      }
+    }
+    if (problems.length) console.error(problems.join("\n"));
+    expect(problems).toEqual([]);
+  });
+});
 
 describe("SPEC.md documents every field of the built Pack pieces", () => {
   const pieces = loadPieces();
