@@ -98,7 +98,7 @@ When `"shlink"` is present, it MUST be a JSON object with:
 Every clinical FHIR `Bundle` carried in an SHC2 card satisfies:
 
 1. `resourceType === "Bundle"` and `Array.isArray(entry)`.
-2. An issuer MAY explicitly transform the Bundle before encoding. For example, [preparation](../src/prepare.ts) may compact internal references. Validate the selected content again. There is no transformation step in the ABI.
+2. An issuer MAY explicitly transform the Bundle before encoding. For example, [authorized ordering](../cards/order/README.md) may change positional references. Validate the selected content again. There is no transformation step in the ABI.
 3. Preserve resource identifiers, references, array order, unknown fields and number spellings on the lossless path. Object member order, whitespace and equivalent string escapes can change.
 4. **No positional rule:** Readers locate the subject `Patient` by following references (`Composition.subject`, or the clinical resources' `subject` references) rather than assuming index `0`.
 

@@ -34,6 +34,6 @@ When deliberately revising a release, use `bun run packs:pin` after building, th
 
 ## Issuer and reader
 
-Use [the issuer](../src/card-issuer.ts) to check a selected Bundle against its [shape](../src/card-shape.ts). Named operations on a copy of the Bundle are explicit. [Preparation](../src/prepare.ts) defaults to leaving content intact. Encoding a supplied Bundle does not run a projection or a budget loop.
+Use [the issuer](../src/card-issuer.ts) to check a selected Bundle against its [shape](../src/card-shape.ts). Named operations on a copy of the Bundle are explicit. An [ordering recipe](../cards/order/README.md) requires issuer authorization. Encoding a supplied Bundle does not run a projection or a budget loop.
 
 [Offline provisioning](../src/pack-catalog.ts) takes a release and a list of supported types. It returns a decoder isolated from the installation source. The [worked example](../tools/cards/example/README.md) publishes a separate release using the same functions and verifies it with a fresh reader.

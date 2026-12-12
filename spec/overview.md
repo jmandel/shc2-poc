@@ -92,7 +92,7 @@ Four independent interface identifiers govern interoperability:
 | **Knowledge pack (`MKV1`)** | A set of SHA-256-addressed pure-data binary objects (`manifest`, `schema`, `vocab`, `prior`, `table`, `view`, `text_model`) that parameterizes the fixed `fhir` engine for a clinical domain or region without executable code. |
 | **Loud treatment** | Mandatory reader presentation for failed cryptographic or revocation checks: non-dismissible failure banner, untrusted record styling, no positive trust wording anywhere on the page, and no automatic fetch of embedded links. |
 | **Manifest** | A flat, self-contained `MKV1` object (`kind = 1`) listing the exact SHA-256 hashes of one `schema`, optional `text_model`, and ordered `vocab`, `prior`, `table`, and `view` objects needed to decode a card. |
-| **Prepare / thinning** | Optional issuer-side preprocessing (`src/prepare.ts`, `src/budget.ts`) that shortens internal references (`resource:N`) or prunes low-priority fields to meet a QR byte budget *before* lossless `fhir` encoding. |
+| **Prepare / thinning** | The issuer may review [ordering](../cards/order/README.md) and [content selection](../src/card-issuer.ts) separately before encoding the selected Bundle losslessly. |
 | **Registered codec** | A codec listed in `registry.json` under a positive integer id (`1` = built-in `raw`, `2` = unified `fhir`) with a mandatory pinned `sha256` for WASM entries. |
 
 ## 8. Specification map
