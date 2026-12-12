@@ -1,8 +1,11 @@
 # How the shared Packs handle variations in FHIR
 
-All **4,282 applicable inputs round-tripped exactly**. The candidate used 3.65% fewer bytes across the
-3,702 mutated cases than codec-v2. Nearly all the savings come from replacing resource IDs with UUIDs.
-Across the other 3,633 cases the aggregate difference was just 2,186 B in the candidate's favor (0.04%).
+All **4,282 applicable inputs round-tripped exactly** on the measured build at `68a3c93`.
+The candidate used 8.49% fewer bytes than codec-v2 over the 3,702 mutations.
+Excluding the 69 UUID resource-ID mutations, the saving was
+284,124 B (5.62%).
+The [paired scoreboard](../../measurements/next/selected/report.md) separately compares the same
+tests with the later baseline `835ef8f`.
 
 This is a stress test of the [original examples](bench-method.md). The inputs reuse those examples, and
 the design was refined using these results. Treat counts as coverage of specific behaviors. For a separate
@@ -37,24 +40,24 @@ verbatim mode. Issuer-selected thinning remains a separate operation.
 
 ## Size and QR fit
 
-The following counts use test rows alone. The 511 test and control pairs also let us measure the extra
-cost of placement and representation. Summing test bytes minus control bytes gives 777 B in codec-v2
-and 883 B in the candidate, an increase of 0.21 B per pair on average.
+The following counts use test rows alone. The 511 control pairs separately measure the
+cost of placement and representation. Summing test bytes minus control bytes gives 777 B in
+codec-v2 and 813 B in the measured candidate.
 
 | Pack | Tests | codec-v2 B | Candidate B | Change B |
 |---|---:|---:|---:|---:|
-| Base | 253 | 133,415 | 132,673 | −742 |
-| bp-smbp | 238 | 204,603 | 203,593 | −1,010 |
-| cgm-agp | 265 | 1,080,565 | 1,018,483 | −62,082 |
-| cycle-log | 958 | 2,470,630 | 2,339,274 | −131,356 |
-| dental-chart | 216 | 147,382 | 145,652 | −1,730 |
-| ecg-strip | 499 | 906,570 | 907,855 | +1,285 |
-| eye-exam | 345 | 225,884 | 227,361 | +1,477 |
-| growth-chart | 208 | 94,993 | 94,566 | −427 |
-| insurance-card | 279 | 167,166 | 168,856 | +1,690 |
-| ips-eu | 63 | 108,983 | 104,101 | −4,882 |
-| ips-full | 378 | 350,606 | 333,591 | −17,015 |
-| **Total** | **3,702** | **5,890,797** | **5,676,005** | **−214,792** |
+| a0-baseline | 253 | 133,415 | 109,212 | -24,203 |
+| bp-smbp | 238 | 204,603 | 192,844 | -11,759 |
+| cgm-agp | 265 | 1,080,565 | 987,197 | -93,368 |
+| cycle-log | 958 | 2,470,630 | 2,259,895 | -210,735 |
+| dental-chart | 216 | 147,382 | 128,050 | -19,332 |
+| ecg-strip | 499 | 906,570 | 842,574 | -63,996 |
+| eye-exam | 345 | 225,884 | 200,581 | -25,303 |
+| growth-chart | 208 | 94,993 | 91,516 | -3,477 |
+| insurance-card | 279 | 167,166 | 159,856 | -7,310 |
+| ips-eu | 63 | 108,983 | 98,994 | -9,989 |
+| ips-full | 378 | 350,606 | 320,119 | -30,487 |
+| **Total** | 3,702 | 5,890,797 | 5,390,838 | -499,959 |
 
 Unsigned sizes include card framing. Each QR threshold uses the numeric viewer link and error correction L.
 The second set reserves 40 additional bytes for the example issuer in the [benchmark method](bench-method.md).
@@ -62,57 +65,44 @@ Gained and lost count transitions at that limit.
 
 | Budget | codec-v2 fit | Candidate fit | Gained | Lost |
 |---|---:|---:|---:|---:|
-| Unsigned V25 | 2,373 | 2,371 | 8 | 10 |
-| Unsigned V35 | 3,451 | 3,453 | 11 | 9 |
-| Unsigned V40 | 3,517 | 3,513 | 0 | 4 |
-| +40 B V25 | 2,348 | 2,345 | 9 | 12 |
-| +40 B V35 | 3,421 | 3,438 | 23 | 6 |
-| +40 B V40 | 3,513 | 3,511 | 1 | 3 |
+| Unsigned V25 | 2,373 | 2,460 | 87 | 0 |
+| Unsigned V35 | 3,451 | 3,475 | 28 | 4 |
+| Unsigned V40 | 3,517 | 3,530 | 13 | 0 |
+| +40 B V25 | 2,348 | 2,449 | 102 | 1 |
+| +40 B V35 | 3,421 | 3,467 | 49 | 3 |
+| +40 B V40 | 3,513 | 3,530 | 17 | 0 |
 
-With that reserve, 407 cases require a smaller version, 253 require a larger one and 188 exceed both
-V40 budgets. Counting all 4,282 inputs under the historical unsigned dominance check, 296 of 4,027
-codec-v2 cases at or below V35 grew to a larger QR version. The candidate fails that stronger test.
+With that reserve, 1,909 tests require a smaller version, 44 a larger one and
+172 exceed both V40 budgets. Counting all 4,282 inputs under the historical unsigned
+dominance check, 53 of 4,027 codec-v2 cases at or below V35 grew to a larger QR
+version. The candidate fails that stronger test.
 
-The 3,513 cases that already fit V40 with 40 B reserved shrink by 23,382 B collectively (0.67%).
-Three now exceed the limit. Shuffled cycle logs grow from 2,697 to 2,923 B for `med-doses` and from
-2,676 to 2,900 B for `perimenopause`. The eye exam `poag-glaucoma-3yr` with UUID reference URLs grows
-from 2,839 to 2,867 B. The childhood growth chart with UUID resource IDs now fits at 1,987 B, down
-from 2,842 B. UUID resource IDs and UUID references exercise different parts of the codec.
-The largest increases within the previously fitting cohort are on the six-lead wearable ECG. Adding
-milliseconds or mixing time zones costs about 460 B more than in codec-v2 and pushes V27 to V32.
+All listed V25 and V35 losses relative to codec-v2 are cycle-order variants. Reversing
+`perimenopause` changes 1,174→1,188 B. Reversing `own-vocabulary` and `text-tags` changes
+2,108→2,212 B and 2,056→2,210 B. Moving the patient last in `timestamped` changes
+2,167→2,262 B. These four cases still fit V40. Preserve the supplied order and accept
+the higher costs for some sequences in exchange for the larger net gains.
 
-## Where the indexed table helped and hurt
+The three V40 losses with the reserve from `835ef8f` all recover. Shuffled cycle logs measure 2,647 B
+for `med-doses` and 2,553 B for `perimenopause`. UUID reference URLs in the eye case
+`poag-glaucoma-3yr` now use 2,635 B. The childhood growth chart with UUID resource IDs still fits
+at 1,975 B. UUID resource IDs and UUID references exercise different parts of the codec.
 
-The first candidate accepted an indexed layer whenever the template and patches could reproduce the
-input. On the stage 3 periodontal chart, changing display strings required repeated edits inside
-nested component arrays. The candidate spent 3,505 B on this variant. Removing the structural step
-from a scratch Pack brought it to 1,842 B, while the original chart grew from 458 to 1,052 B.
-The arithmetic payload alone was 2,892 B on this variant. The member prediction gates consumed
-less than one byte of that. The problem was representing repeated changes as per-row patches.
+## What changed in the dental chart
 
-Codec-v2 at `08f6fa6` tried the matching view profile, alternatives and no profile, varied resource
-rules, and retried the winning configuration with tables disabled. The historical sizes include this
-search. Its 1,784 B result for the changed displays was reproducible with the entire view removed.
+At `835ef8f`, the encoder left an indexed layer to ordinary column coding when most rows
+needed distinct nested edits. The measured revision can instead group those edits by column.
+The [mutations](../../measurements/next/selected/mutations.csv) show why it is useful and where
+it still costs bytes. The stage 3 chart with an extra local coding first fell from 2,124 to
+1,375 B. The same chart with displays removed grew from 747 to 790 B. On that mutation,
+42 additional bytes in the raw CBOR section and 12 in literal text outweighed an 11 B
+saving in arithmetic coding. Dropping the structural view would use 1,103 B. The original
+chart is 451 B with the view and 1,023 B without it. Keep the view, accept the V20 loss
+and consider better representation for residual edits.
 
-The revised encoder counts distinct residual patches after sharing common changes. It leaves a layer
-to the ordinary column and identity coders when a majority of its rows require distinct nested array
-edits or UUID `fullUrl` patches. Identical patches can be referenced cheaply. The decision uses no
-trial encodes, new decoder logic or clinical identifiers. Across 216 dental mutations it saved 8,542 B
-relative to the first candidate. Eleven shrank, the others held steady and all four original sizes
-were unchanged. All four dental cases that had lost V40 fit with the 40 B reserve recovered it.
-
-| Dental variant | codec-v2 B | Before B | Revised B |
-|---|---:|---:|---:|
-| Stage 3, original | 461 | 458 | 458 |
-| Stage 3, alternate displays | 1,784 | 3,505 | 1,954 |
-| Stage 3, extra coding first | 2,079 | 3,591 | 2,124 |
-| Stage 3, extra coding last | 2,079 | 3,591 | 2,124 |
-| Healthy adult, element IDs | 2,807 | 3,257 | 2,792 |
-| Caries recall, UUID references | 1,749 | 2,501 | 1,733 |
-
-A simpler policy that counted repeated nested edits separately recovered fit but made five cases
-larger. The improvement above informed the choice of heuristic. Its value on independent indexed
-tables remains unmeasured.
+Codec-v2 at `08f6fa6` tried matching and alternative view profiles and no profile, varied resource
+rules, and retried the winning configuration with tables disabled. The historical sizes include
+this search. The measured candidate uses one Pack and one encode per supplied input.
 
 ## Reproduction
 
@@ -133,9 +123,6 @@ therefore relies on the unchanged deterministic generators and seed.
 The [compact results](../../measurements/proposal-bench/perturbations.json) include a digest of
 all paired sizes, counts by family and mutation group, thresholds, and outliers. A QR value of 41
 marks overflow. Temporary per-sample runs are removed on success and left for diagnosis on failure.
-To repeat the layer comparison, run the command below in two scratch builds, disabling the single
-`costly_layer` guard in `strip_tables` in one build and rebuilding its encoder.
-
-```sh
-bun tools/rigidity/run.ts --label dental --packs dental-chart --modes verbatim
-```
+To check the view intervention on an individual case, apply `display-absent` with the test seed
+to the original stage 3 sample in `TARGETS`, then run the same encode and lexical comparison as
+`tools/proposal-bench/research.ts` with the original and `structural` replacement manifests.

@@ -44,6 +44,8 @@ def check_inputs():
             "tools/rigidity/perturbations.ts",
             "tools/rigidity/fhir-walk.ts",
             "codecs/cycle-log/*.ts",
+            # The new optional issuer sorting policy never runs on verbatim input.
+            ":(exclude)codecs/cycle-log/order.ts",
             *(f"codecs/{source}/examples" for source in sorted(sources)),
         ],
         cwd=ROOT,

@@ -1,0 +1,34 @@
+{
+  "encoder": "ddbca8f74930f53a03884ae12decc199af53ad41624ea6701d72d2d83511487e",
+  "decoder": "884dc86421f0f32d9ab90b69e1bd5aaba5d2dcf558ef5b6a650d18c83d12fa7e",
+  "encoderBytes": 1065286,
+  "decoderBytes": 883961,
+  "decoderBr": 278125,
+  "storeBytes": 8338448,
+  "packBytes": {
+    "a0_baseline": 2210962,
+    "bp-smbp": 7565146,
+    "cgm-agp": 6492923,
+    "cycle-log": 8179410,
+    "dental-chart": 1097208,
+    "ecg-strip": 6493519,
+    "eye-exam": 6496886,
+    "growth-chart": 6493511,
+    "insurance-card": 1108938,
+    "ips": 8285872,
+    "ips_eu": 8287767
+  },
+  "manifests": {
+    "a0_baseline": "5d565d8924840e290d2b5642c447ae1e77f6c38f435637d791130d953bc3935b",
+    "bp-smbp": "46b4ff334ddbb629af3dc4a2a3c016222627c5eb32df0ac5bf9715c3365e5e15",
+    "cgm-agp": "fc1ce4f7f712cde62ed090983d8e6d2a297d74d58f0f12c8aca565e06ceaad52",
+    "cycle-log": "4c2bbf8ce98b64433490366443cddeb805302f7722ba4cccf32ff86c526e528d",
+    "dental-chart": "5a3ad538e83f5062ffd05475527be8f4aa42c0d0bfa8b8ae7e808ac599af4b87",
+    "ecg-strip": "7e497b363441086d89f89ff1e87ef6b1b65514e83b759d193108988b71b878c1",
+    "eye-exam": "5ff6dfb3a57e4999b19ada725a530d262f277124d4f22d330582eb8dc4b1464d",
+    "growth-chart": "388df0cbfd05974c8c9e3b8806e8eedd27ce924f7e57d8c99129f11985c87e9b",
+    "insurance-card": "b7897984574d37d525af9bd27c25c1ef2c09958f5ab6a6b642cbcbc09d07c3d0",
+    "ips": "0d43f990fbc0ed589d5c18cef72d52043e5354adbc5d3ec5b05c7d2ae0c13844",
+    "ips_eu": "6eae3ffd934d8508e6a4aaddd74997d1f2916d2b95c29cb3708959d7c40f0d0b"
+  }
+}

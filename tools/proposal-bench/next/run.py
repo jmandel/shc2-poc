@@ -82,12 +82,14 @@ def run(args, suite):
             perf["peakDecoderBytes"] = results[0]["peak"]
             (args.out / "performance.json").write_text(json.dumps(perf, indent=2) + "\n")
         if (Path(tmp) / "0.costs").exists():
-            with gzip.open(args.out / (suite + ".costs.jsonl.gz"), "wt") as log:
-                for i, result in enumerate(results):
-                    for row, costs in zip(
-                        result["rows"], json.loads((Path(tmp) / f"{i}.costs").read_text()), strict=True
-                    ):
-                        log.write(json.dumps([row["id"], costs], separators=(",", ":")) + "\n")
+            with (args.out / (suite + ".costs.jsonl.gz")).open("wb") as stream:
+                with gzip.GzipFile(filename="", mode="wb", fileobj=stream, mtime=0) as log:
+                    for i, result in enumerate(results):
+                        for row, costs in zip(
+                            result["rows"], json.loads((Path(tmp) / f"{i}.costs").read_text()), strict=True
+                        ):
+                            line = json.dumps([row["id"], costs], separators=(",", ":"))
+                            log.write((line + "\n").encode())
         print(suite, len(rows), "exact", sum(r["size"] for r in rows), "B", flush=True)
 
 

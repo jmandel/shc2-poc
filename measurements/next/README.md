@@ -114,3 +114,66 @@ python3 "$t/run.py" "$base" .scratch/frozen --baseline
 bun "$t/regret.ts" "$base" .scratch/frozen
 python3 "$t/score.py" .scratch/frozen
 ```
+
+## Integrated measurements
+
+The [selected build](selected/report.md) uses the same inputs as the baseline. See
+[what fits](loads.md), the [shared Pack experiments](packs/README.md), and the exact
+[per-input losses](selected/losses.csv). To reproduce the saved sample attribution, run
+`SAVE_COSTS=1 python3 tools/proposal-bench/next/run.py . .scratch/measured samples`.
+Each decompressed line of [the trace](selected/samples.costs.jsonl.gz) contains the record
+key and a list of path, coding operation and ideal bit cost. Their sum includes the explicit
+framing and rounding adjustment and excludes the manifest header and outer framing. Use
+the CSV for actual byte counts. The path estimates partition the stream and can guide
+experiments. They cannot predict an intervention's savings without accounting for other
+model decisions.
+
+The measured revision is `68a3c93` with module digests in [assets.json](selected/assets.json).
+For exact historical artifacts substitute this revision in the archive commands. The timings
+apply to those modules. A subsequent decoder hardening change needs its own performance run.
+
+### Decisions against the frozen build
+
+* **Originals.** All 69 were equal or smaller, 66 strictly smaller. The total fell from 62,626
+  to 59,263 B. All 42 external controls shrank and total 96,740 B. Both byte milestones are
+  met, including the external stretch target. Original V25 fits went from 48 to 49, two short
+  of the milestone. The newly fitting card is the six-lead wearable.
+* **Perturbations.** Of 3,702 tests, 3,585 shrank, 63 tied and 54 grew. V25 gained 104 and
+  lost none for 2,449 fits, one below stretch. V40 gained 19 and lost none for 3,530 fits.
+  All three earlier V40 losses against codec-v2 recovered, and the previous gain remains.
+* **Transfer.** All 41 withheld guide records shrank, but only 17 fit V40 with the reserve.
+  Seventeen of 18 waveform cases shrank, one five-second ECG-ID excerpt grew by two bytes
+  and no trace lost fit. All 168 extra-coding cases shrank. The 11-family mutation totals
+  each fell. No performance review threshold was reached. Full-catalog linear decoder
+  memory on the sample run was still 155,189,248 B. It warrants device testing.
+* **Pack choice.** Excluding the optional regional Pack, the 63 ordinary original specialty
+  cases all use a best or tied default. The regional Pack would save 1–3 B per original IPS
+  document. In the six withheld Austrian summaries Base wins twice by 3 and 6 B. Keep one
+  IPS default and offer EU as an extra. Plain signal wrappers omit specialty metadata.
+  Base wins on all 18, saving a combined 532 B. Dental consult and referral documents
+  benefit from IPS knowledge. Keep the dental recommendation specific to chart grids.
+
+### Five cases lost a fit
+
+The [loss file](selected/losses.csv) lists every increase, including 50 that crossed none of
+the reported limits. The losses below cover all five remaining inputs across all measured
+envelopes. Preserve issuer-supplied values and ordering even when a different spelling would fit.
+
+| Mutation | Before → after B | Lost fit | Cause and tradeoff |
+|---|---:|---|---|
+| Three-day compact CGM, exponent spelling | 1,612 → 1,676 | unsigned and listed V30 | Raw section +65 B, arithmetic −1 B |
+| Twice-daily BP cycle, exponent spelling | 2,737 → 2,765 | ES384 issuer and ES256 bound V40 | Raw +35 B, arithmetic −2 B, literal text −5 B |
+| Stage 3 dental, absent displays | 747 → 790 | listed V20 | Raw +42 B, arithmetic −11 B, literal text +12 B |
+| Same chart, lowercase displays | 698 → 748 | Ed25519 hint and ES256 issuer V20 | Raw +45 B, arithmetic −8 B, literal text +13 B |
+| Same chart, uppercase displays | 705 → 754 | Ed25519 hint and ES256 issuer V20 | Raw +44 B, arithmetic −6 B, literal text +11 B |
+
+The decimal series parser excludes exponent spellings. Their tokens go through the raw CBOR
+section with the pooled byte model. The largest regression is the 14-day CGM exponent case,
+6,114→6,922 B, with 809 extra raw bytes. Accept these costs for exact spelling and the
+broader gains. A future model could isolate numeric token bytes and price its own overhead.
+
+The indexed dental representation now groups edits across matching rows. Some residuals use
+the raw section. Reverting the entire structural view would raise the no-display case to
+1,103 B. The new treatment also reduces synonym displays from 1,954 to 1,390 B and the
+first-added-coding case from 2,124 to 1,375 B. Keep it and investigate cheaper handling of
+repeated display edits. These are measured program choices, with no automatic content changes.
