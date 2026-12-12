@@ -33,6 +33,14 @@ Issuers can choose strict or open-world processing for the same card definition.
 
 Both modes use the same lossless decoder. A strict failure should never cause the issuer tool to silently delete fields or switch modes. Choosing a Pack says which knowledge was used to compress the record. A conformance claim requires a separate check.
 
+## Conformance and QR fit are separate results
+
+A strictly conformant plan with a long instruction can exceed its target QR size. It remains valid. Report the measured size and available options to the issuer. Never change content automatically to meet a size target.
+
+A proposed simplification is to check the input once and report the strongest match: strict, core only, or neither. The issuer selects the minimum acceptable match. Strict issuance requires strict. Open-world issuance accepts either strict or core only. Generic FHIR encoding makes no card type claim.
+
+Measure the whole card including the chosen authentication and QR transport. Distinguish exceeding the preferred size from exceeding the largest possible symbol. Try a more efficient lossless encoding first. If the target is still exceeded, show a larger symbol when possible or offer another delivery method. A revised summary requires an explicit issuer decision and a fresh conformance check.
+
 ## Proposed author experience
 
 Take an asthma action plan. The society identifies the facts its recipients need, describes their FHIR representation, and builds a small set of examples. An issuer with an existing FHIR export can try those examples alongside its own records before deciding whether to change how it produces them.
@@ -49,5 +57,5 @@ The author should be able to investigate a large size jump without reading codec
 ## Questions to settle
 
 - Which artifacts should every author publish, and which does a reader need at scan time?
-- How do authors demonstrate compression efficiency? What bounds, if any, can they guarantee?
+- Which measurements should authors publish to demonstrate compression efficiency?
 - How does a new reader discover the required knowledge, and what works offline?
