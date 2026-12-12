@@ -1239,21 +1239,18 @@ fn ips_roles() -> BTreeMap<String, RoleDef> {
         "composition".into(),
         RoleDef {
             resource_type: "Composition".into(),
-            default_ref: Some("resource:0".into()),
         },
     );
     roles.insert(
         "patient".into(),
         RoleDef {
             resource_type: "Patient".into(),
-            default_ref: Some("resource:1".into()),
         },
     );
     roles.insert(
         "author".into(),
         RoleDef {
             resource_type: "Organization".into(),
-            default_ref: Some("resource:2".into()),
         },
     );
     roles
@@ -1298,7 +1295,7 @@ fn build_ips_view() -> ViewObj {
     let mut shc2_bundle_defaults = BTreeMap::new();
     shc2_bundle_defaults.insert("type".into(), json!("document"));
     shc2_bundle_defaults.insert("metaProfile".into(), json!(SHC2_IPS_BUNDLE));
-    shc2_bundle_defaults.insert("timestampCopyFrom".into(), json!({ "entryIndex": 0, "path": "date" }));
+    shc2_bundle_defaults.insert("timestampCopyFrom".into(), json!({ "role": "composition", "path": "date" }));
 
     let shc2_ips_closed = ViewProfile {
         id: "shc2-ips-closed-v1".into(),
@@ -1330,13 +1327,13 @@ fn build_ips_view() -> ViewObj {
             rt_rule("Medication", BTreeMap::new(), Some(format!("{SHC2_PROF}shc2-ips-medication")), vec![]),
             rt_rule("MedicationStatement", BTreeMap::new(), Some(format!("{SHC2_PROF}shc2-ips-medication-statement")), vec![
                 ("status", json!("active")),
-                ("medicationReference", json!({ "$relRefIfType": { "delta": 1, "resourceType": "Medication" } })),
+                ("medicationReference", json!({ "$nextOfType": "Medication" })),
                 ("subject", json!({ "$ref": "patient" })),
             ]),
             rt_rule("MedicationRequest", BTreeMap::new(), Some(format!("{SHC2_PROF}shc2-ips-medication-request")), vec![
                 ("status", json!("active")),
                 ("intent", json!("order")),
-                ("medicationReference", json!({ "$relRefIfType": { "delta": 1, "resourceType": "Medication" } })),
+                ("medicationReference", json!({ "$nextOfType": "Medication" })),
                 ("subject", json!({ "$ref": "patient" })),
             ]),
             rt_rule("Immunization", BTreeMap::new(), Some(format!("{SHC2_PROF}shc2-ips-immunization")), vec![
@@ -1353,7 +1350,7 @@ fn build_ips_view() -> ViewObj {
             rt_rule("DeviceUseStatement", BTreeMap::new(), Some(format!("{SHC2_PROF}shc2-ips-device-use-statement")), vec![
                 ("status", json!("active")),
                 ("subject", json!({ "$ref": "patient" })),
-                ("device", json!({ "$relRefIfType": { "delta": 1, "resourceType": "Device" } })),
+                ("device", json!({ "$nextOfType": "Device" })),
             ]),
             rt_rule("Consent", BTreeMap::new(), Some(format!("{SHC2_PROF}shc2-ips-consent")), vec![
                 ("status", json!("active")),
@@ -1364,37 +1361,37 @@ fn build_ips_view() -> ViewObj {
                 ("status", json!("active")),
                 ("subject", json!({ "$ref": "patient" })),
             ]),
-            rt_rule("Observation", when_eq(&[("category.0.coding.0.code", json!("laboratory"))]), Some(format!("{SHC2_PROF}shc2-ips-observation-lab")), vec![
+            rt_rule("Observation", when_eq(&[("category", json!("laboratory"))]), Some(format!("{SHC2_PROF}shc2-ips-observation-lab")), vec![
                 ("status", json!("final")),
                 ("subject", json!({ "$ref": "patient" })),
                 ("performer", dar_performer.clone()),
             ]),
-            rt_rule("Observation", when_eq(&[("category.0.coding.0.code", json!("imaging"))]), Some(format!("{SHC2_PROF}shc2-ips-observation-radiology")), vec![
+            rt_rule("Observation", when_eq(&[("category", json!("imaging"))]), Some(format!("{SHC2_PROF}shc2-ips-observation-radiology")), vec![
                 ("status", json!("final")),
                 ("subject", json!({ "$ref": "patient" })),
                 ("performer", dar_performer),
             ]),
-            rt_rule("Observation", when_eq(&[("category.0.coding.0.code", json!("vital-signs"))]), Some(format!("{SHC2_PROF}shc2-ips-observation-vital-sign")), vec![
+            rt_rule("Observation", when_eq(&[("category", json!("vital-signs"))]), Some(format!("{SHC2_PROF}shc2-ips-observation-vital-sign")), vec![
                 ("status", json!("final")),
                 ("subject", json!({ "$ref": "patient" })),
             ]),
-            rt_rule("Observation", when_eq(&[("category.0.coding.0.code", json!("social-history")), ("code.coding.0.code", json!("74013-4"))]), Some(format!("{SHC2_PROF}shc2-ips-observation-alcohol-use")), vec![
+            rt_rule("Observation", when_eq(&[("category", json!("social-history")), ("code", json!("74013-4"))]), Some(format!("{SHC2_PROF}shc2-ips-observation-alcohol-use")), vec![
                 ("status", json!("final")),
                 ("subject", json!({ "$ref": "patient" })),
             ]),
-            rt_rule("Observation", when_eq(&[("category.0.coding.0.code", json!("social-history"))]), Some(format!("{SHC2_PROF}shc2-ips-observation-tobacco-use")), vec![
+            rt_rule("Observation", when_eq(&[("category", json!("social-history"))]), Some(format!("{SHC2_PROF}shc2-ips-observation-tobacco-use")), vec![
                 ("status", json!("final")),
                 ("subject", json!({ "$ref": "patient" })),
             ]),
-            rt_rule("Observation", when_eq(&[("code.coding.0.code", json!({ "$in": ["11778-8", "11779-6", "11780-4"] }))]), Some(format!("{SHC2_PROF}shc2-ips-observation-pregnancy-edd")), vec![
+            rt_rule("Observation", when_eq(&[("code", json!({ "$in": ["11778-8", "11779-6", "11780-4"] }))]), Some(format!("{SHC2_PROF}shc2-ips-observation-pregnancy-edd")), vec![
                 ("status", json!("final")),
                 ("subject", json!({ "$ref": "patient" })),
             ]),
-            rt_rule("Observation", when_eq(&[("code.coding.0.code", json!({ "$in": ["11636-8", "11637-6", "11638-4", "11639-2", "11640-0", "11612-9", "11613-7", "11614-5", "33065-4"] }))]), Some(format!("{SHC2_PROF}shc2-ips-observation-pregnancy-outcome")), vec![
+            rt_rule("Observation", when_eq(&[("code", json!({ "$in": ["11636-8", "11637-6", "11638-4", "11639-2", "11640-0", "11612-9", "11613-7", "11614-5", "33065-4"] }))]), Some(format!("{SHC2_PROF}shc2-ips-observation-pregnancy-outcome")), vec![
                 ("status", json!("final")),
                 ("subject", json!({ "$ref": "patient" })),
             ]),
-            rt_rule("Observation", when_eq(&[("code.coding.0.code", json!("82810-3"))]), Some(format!("{SHC2_PROF}shc2-ips-observation-pregnancy-status")), vec![
+            rt_rule("Observation", when_eq(&[("code", json!("82810-3"))]), Some(format!("{SHC2_PROF}shc2-ips-observation-pregnancy-status")), vec![
                 ("status", json!("final")),
                 ("subject", json!({ "$ref": "patient" })),
             ]),
@@ -1408,7 +1405,7 @@ fn build_ips_view() -> ViewObj {
 
     let mut ow_bundle_defaults = BTreeMap::new();
     ow_bundle_defaults.insert("type".into(), json!("document"));
-    ow_bundle_defaults.insert("timestampCopyFrom".into(), json!({ "entryIndex": 0, "path": "date" }));
+    ow_bundle_defaults.insert("timestampCopyFrom".into(), json!({ "role": "composition", "path": "date" }));
 
     let open_world_ips = ViewProfile {
         id: "hl7-ips-open-world-v1".into(),
@@ -1555,7 +1552,7 @@ fn build_eu_nordic_view() -> ViewObj {
     let mut bundle_defaults = BTreeMap::new();
     bundle_defaults.insert("type".into(), json!("document"));
     bundle_defaults.insert("metaProfile".into(), json!(format!("{EU_EPS_PROF}bundle-eu-eps")));
-    bundle_defaults.insert("timestampCopyFrom".into(), json!({ "entryIndex": 0, "path": "date" }));
+    bundle_defaults.insert("timestampCopyFrom".into(), json!({ "role": "composition", "path": "date" }));
 
     ViewObj {
         id: "eu-nordic-ips-overlay-view-v1".into(),
@@ -2030,8 +2027,8 @@ fn dental_exam_category() -> Value {
 
 fn build_dental_view() -> ViewObj {
     let mut roles = BTreeMap::new();
-    roles.insert("patient".into(), RoleDef { resource_type: "Patient".into(), default_ref: Some("resource:0".into()) });
-    roles.insert("practitioner".into(), RoleDef { resource_type: "Practitioner".into(), default_ref: Some("resource:1".into()) });
+    roles.insert("patient".into(), RoleDef { resource_type: "Patient".into() });
+    roles.insert("practitioner".into(), RoleDef { resource_type: "Practitioner".into() });
 
     let mut bundle_defaults = BTreeMap::new();
     bundle_defaults.insert("type".into(), json!("collection"));
@@ -2108,15 +2105,14 @@ fn build_dental_view() -> ViewObj {
                     ..Default::default()
                 },
                 key_extract: KeyExtractDef {
-                    path: "bodySite.coding".into(),
-                    system: Some(CS_ADA_UNIV.into()),
+                    path: format!("bodySite.coding[@system={CS_ADA_UNIV}].code"),
                 },
                 sparse: false,
                 sites: 0,
                 columns: vec![TableColDef {
                     name: "value".into(),
                     kind: "enum".into(),
-                    path: Some("valueCodeableConcept.coding.0.code".into()),
+                    path: Some("valueCodeableConcept.coding.code".into()),
                     table: Some("dental_statuses".into()),
                     values: STATUS_SPEC.iter().map(|&(c, _)| c.into()).collect(),
                     default_value: Some(json!("present")),
@@ -2148,8 +2144,7 @@ fn build_dental_view() -> ViewObj {
                     ..Default::default()
                 },
                 key_extract: KeyExtractDef {
-                    path: "bodySite.coding".into(),
-                    system: Some(CS_ADA_UNIV.into()),
+                    path: format!("bodySite.coding[@system={CS_ADA_UNIV}].code"),
                 },
                 sparse: false,
                 sites: 6,
@@ -2224,8 +2219,7 @@ fn build_dental_view() -> ViewObj {
                     ..Default::default()
                 },
                 key_extract: KeyExtractDef {
-                    path: "bodySite.coding".into(),
-                    system: Some(CS_ADA_UNIV.into()),
+                    path: format!("bodySite.coding[@system={CS_ADA_UNIV}].code"),
                 },
                 sparse: true,
                 sites: 0,
@@ -2262,8 +2256,7 @@ fn build_dental_view() -> ViewObj {
                     ..Default::default()
                 },
                 key_extract: KeyExtractDef {
-                    path: "bodySite.coding".into(),
-                    system: Some(CS_ADA_UNIV.into()),
+                    path: format!("bodySite.coding[@system={CS_ADA_UNIV}].code"),
                 },
                 sparse: true,
                 sites: 0,
@@ -2271,7 +2264,7 @@ fn build_dental_view() -> ViewObj {
                     TableColDef {
                         name: "kind".into(),
                         kind: "enum".into(),
-                        path: Some("code.coding.0.code".into()),
+                        path: Some("code.coding.code".into()),
                         table: Some("dental_restorations_7".into()),
                         ..Default::default()
                     },
@@ -2332,7 +2325,7 @@ fn build_dental_view() -> ViewObj {
             resource_rules: vec![
                 rt_rule("Patient", BTreeMap::new(), Some(PROF_DENTAL_PATIENT.into()), vec![]),
                 rt_rule("Practitioner", BTreeMap::new(), Some(PROF_DENTAL_PRAC.into()), vec![]),
-                rt_rule("Observation", when_eq(&[("code.coding.0.code", json!("perio-summary"))]), Some(PROF_DENTAL_SUMMARY.into()), vec![
+                rt_rule("Observation", when_eq(&[("code", json!("perio-summary"))]), Some(PROF_DENTAL_SUMMARY.into()), vec![
                     ("status", json!("final")),
                     ("category", dental_exam_category()),
                     ("subject", json!({ "$ref": "patient" })),
@@ -2796,8 +2789,8 @@ fn build_cycle_tables() -> TableObj {
 
 fn build_cycle_view() -> ViewObj {
     let mut roles = BTreeMap::new();
-    roles.insert("patient".into(), RoleDef { resource_type: "Patient".into(), default_ref: Some("resource:0".into()) });
-    roles.insert("device".into(), RoleDef { resource_type: "Device".into(), default_ref: Some("resource:1".into()) });
+    roles.insert("patient".into(), RoleDef { resource_type: "Patient".into() });
+    roles.insert("device".into(), RoleDef { resource_type: "Device".into() });
 
     let mut rt_buckets = BTreeMap::new();
     for &(rt, b) in &[
@@ -2841,11 +2834,10 @@ fn build_cycle_view() -> ViewObj {
                     ..Default::default()
                 },
                 join_path: "effectiveDateTime".into(),
-                key_path: "valueCodeableConcept.coding.0.code".into(),
+                key_path: "valueCodeableConcept.coding.code".into(),
                 table: "flow_to_bleeding_map".into(),
                 template: json!({
                     "resourceType": "Observation",
-                    "status": "final",
                     "code": { "coding": [{ "system": CS_CYCLE, "code": "menstrual-bleeding", "display": "Menstrual bleeding" }] },
                     "subject": { "$copySource": "subject" },
                     "effectiveDateTime": { "$copySource": "effectiveDateTime" },
@@ -2871,7 +2863,7 @@ fn build_cycle_view() -> ViewObj {
                     ("status", json!("final")),
                     ("subject", json!({ "$ref": "patient" })),
                     ("device", json!({ "$ref": "device" })),
-                    ("category", json!({ "$tableLookup": { "table": "obs_default_category", "keyPath": "code.coding.0.code" } })),
+                    ("category", json!({ "$tableLookup": { "table": "obs_default_category", "keyPath": "code.coding.code" } })),
                 ]),
             ],
             ..Default::default()
