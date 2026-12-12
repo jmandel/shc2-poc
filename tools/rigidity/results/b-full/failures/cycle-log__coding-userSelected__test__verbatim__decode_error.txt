@@ -1,5 +1,0 @@
-sample: power-tracker
-status: decode_error
-error: Unreachable code should not be executed (evaluating 'fn(ptr, bytes.length)')
-repro: bun tools/rigidity/run.ts --label repro --packs cycle-log --samples power-tracker --perturbations coding-userSelected --modes verbatim
-

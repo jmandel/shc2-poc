@@ -1,6 +1,6 @@
 {
-  "label": "b-full",
-  "commit": "4a8655e",
+  "label": "b-final",
+  "commit": "a06b6c0",
   "seed": 20261211,
   "modes": [
     "verbatim",
@@ -127,7 +127,7 @@
   "maxJsonBytes": null,
   "argv": [
     "--label",
-    "b-full",
+    "b-final",
     "--base"
   ]
 }

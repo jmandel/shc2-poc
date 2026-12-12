@@ -1,6 +1,0 @@
-sample: caries-recall
-status: number_form
-error: bundle.entry[2].resource.component[4].valueQuantity.value: 23.80 -> 23.8
-repro: bun tools/rigidity/run.ts --label repro --packs dental-chart --samples caries-recall --perturbations decimal-trailing-zero --modes verbatim
-
-bundle.entry[2].resource.component[4].valueQuantity.value: expected 23.80, decoded 23.8 (same number, different spelling)
