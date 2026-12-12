@@ -168,7 +168,7 @@ function entryNarrativeLabel(entries: Shc2IpsBundleEntry[], refStr: string): str
 /**
  * Re-sync generated Composition.section[].text narratives with the current entries after a
  * budget step drops concepts or prunes resources, so narratives remain clinically truthful
- * (never retaining dropped items) and stay aligned with v3 IPS_HOOK generated-text elision.
+ * (never retaining dropped items).
  */
 function refreshGeneratedSectionNarratives(bundle: Shc2IpsBundle): void {
   const comp = findComposition(bundle);
@@ -403,10 +403,10 @@ function setEmptyMandatorySection(section: CompositionSection, kindPlural: strin
 export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
   {
     id: "drop-redundant-notes-and-custom-displays",
-    label: "Drop redundant duplicate text/notes",
+    label: "Drop duplicate text and notes",
     description:
-      "Remove CodeableConcept.text that duplicates a coding display case-insensitively and medication notes that duplicate dosage instructions, preserving all unique human-visible wording.",
-    lossKind: "lossless-semantic",
+      "Remove CodeableConcept.text that repeats a coding display (ignoring case) and medication notes that repeat the dosage instructions. The removed strings are not restored on decode; the wording that remains says the same thing.",
+    lossKind: "omission-only",
     clinicalRisk: "none",
     setsSubsetted: false,
     apply(model) {
@@ -470,11 +470,11 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
   },
   {
     id: "deduplicate-codings",
-    label: "Deduplicate multi-system codings",
+    label: "Keep one coding per concept",
     description:
-      "When a CodeableConcept carries multiple codings, retain one canonical international coding (SNOMED CT, LOINC, ATC, RxNorm, CVX, UCUM, or HL7 interpretation) and drop redundant local/secondary translations.",
-    lossKind: "lossless-semantic",
-    clinicalRisk: "none",
+      "When a CodeableConcept carries several codings, keep one international coding (SNOMED CT, LOINC, ATC, RxNorm, CVX, UCUM, or HL7 interpretation) and drop the other translations. The dropped codings are not restored on decode.",
+    lossKind: "omission-only",
+    clinicalRisk: "low",
     setsSubsetted: false,
     apply(model) {
       const next = cloneModel(model);
@@ -507,11 +507,11 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
   },
   {
     id: "drop-coded-concept-text",
-    label: "Drop redundant coded concept text",
+    label: "Drop text on coded concepts",
     description:
-      "Remove CodeableConcept.text whenever a canonical international code is present (ips-full hydrates official English displays from its embedded 732k-concept TermPack).",
-    lossKind: "lossless-semantic",
-    clinicalRisk: "none",
+      "Remove CodeableConcept.text whenever an international code is present. The text is not restored on decode: readers show the coding's display, or the bare code when the coding has none.",
+    lossKind: "omission-only",
+    clinicalRisk: "low",
     setsSubsetted: false,
     apply(model) {
       const next = cloneModel(model);
@@ -543,9 +543,9 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
     id: "drop-reference-range-text",
     label: "Drop reference-range prose text",
     description:
-      "Remove prose Observation.referenceRange[].text when structured numeric low or high bounds are already present.",
-    lossKind: "lossless-semantic",
-    clinicalRisk: "none",
+      "Remove prose Observation.referenceRange[].text when structured numeric low or high bounds are present. The prose is not restored on decode.",
+    lossKind: "omission-only",
+    clinicalRisk: "low",
     setsSubsetted: false,
     apply(model) {
       const next = cloneModel(model);

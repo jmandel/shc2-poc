@@ -57,8 +57,8 @@ export const BUDGET_STEPS: readonly BudgetStep<FhirGenericInput>[] = [
   {
     id: "strip-generated-narratives",
     label: "Strip generated XHTML narratives",
-    description: "Remove auto-generated FHIR Narrative objects whose status is 'generated' or 'extensions' (per http://hl7.org/fhir/narrative-status) across Bundle.entry[].resource, contained resources, and Composition.section[] (never touching status 'additional' or unknown statuses).",
-    lossKind: "lossless-semantic",
+    description: "Remove auto-generated FHIR Narrative objects whose status is 'generated' or 'extensions' (per http://hl7.org/fhir/narrative-status) across Bundle.entry[].resource, contained resources, and Composition.section[] (never touching status 'additional' or unknown statuses). The narratives are not restored on decode.",
+    lossKind: "omission-only",
     clinicalRisk: "none",
     setsSubsetted: false,
     apply(model) {
@@ -81,8 +81,8 @@ export const BUDGET_STEPS: readonly BudgetStep<FhirGenericInput>[] = [
   {
     id: "strip-server-meta",
     label: "Strip server meta timestamps/versions",
-    description: "Remove non-clinical server meta.versionId, meta.lastUpdated, and meta.source while preserving meta.profile, meta.tag (such as SUBSETTED), and meta.security.",
-    lossKind: "lossless-semantic",
+    description: "Remove non-clinical server meta.versionId, meta.lastUpdated, and meta.source while keeping meta.profile, meta.tag (such as SUBSETTED), and meta.security. The removed values are not restored on decode.",
+    lossKind: "omission-only",
     clinicalRisk: "none",
     setsSubsetted: false,
     apply(model) {

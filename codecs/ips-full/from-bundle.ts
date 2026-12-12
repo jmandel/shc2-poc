@@ -322,20 +322,6 @@ const DAR_EXT_URL = "http://hl7.org/fhir/StructureDefinition/data-absent-reason"
 const LOINC_SYSTEM = "http://loinc.org";
 const DEFAULT_ADVANCE_DIRECTIVE_POLICY_TEXT = "Advance directive on file";
 
-/** CodeSystems embedded in `ips-full.wasm`'s `TPK1` terminology pack (hydrating official displays on decode). */
-const TPK1_CODE_SYSTEMS = new Set([
-  "http://snomed.info/sct",
-  "http://loinc.org",
-  "http://www.nlm.nih.gov/research/umls/rxnorm",
-  "http://hl7.org/fhir/sid/icd-10-cm",
-  "http://www.whocc.no/atc",
-  "http://standardterms.edqm.eu",
-  "http://hl7.org/fhir/sid/cvx",
-  "http://www.cms.gov/Medicare/Coding/HCPCSReleaseCodeSets",
-  "https://www.cms.gov/Medicare/Coding/HCPCSReleaseCodeSets",
-  "http://hl7.org/fhir/uv/ips/CodeSystem/absent-unknown-uv-ips",
-]);
-
 interface FieldLogCtx {
   entryIndex?: number;
   resourceType: string;
@@ -357,7 +343,7 @@ interface IpsProjectionContext {
   summaryDate: string;
 }
 
-/** Replaces unpaired UTF-16 surrogates with U+FFFD so strict JSON/UTF-8 WASM parsers never reject dirty EHR text. */
+/** Replaces unpaired UTF-16 surrogates with U+FFFD so strict JSON/UTF-8 parsers never reject dirty EHR text. */
 function scrubUnpairedSurrogates(s: string): string {
   let out = "";
   for (let i = 0; i < s.length; i++) {
@@ -417,11 +403,10 @@ function sanitizeLoggedText(
 
 /**
  * Extracts a `CodeableConcept` for `ips-full`:
- * - Deduplicates repeated `(system, code)` codings cleanly before enforcing the 8-coding wire cap
+ * - Deduplicates repeated `(system, code)` codings before applying this projector's 8-coding cap
  * - Logs truncation if > 8 distinct codings or any field exceeds 512 UTF-8 bytes
- * - When `text` is already present alongside a coding in one of the `TPK1` embedded systems, omits
- *   redundant `coding.display` so in-pack codes avoid spilling FSN/case-variant strings into the
- *   string pool while `text` preserves the source wording verbatim even for inactive/out-of-pack codes.
+ * - Keeps every `coding.display` and `text` as given: the shared FHIR Codec carries them losslessly and
+ *   restores nothing that is left out.
  */
 function extractIpsConcept(
   raw: unknown,
@@ -507,14 +492,6 @@ function extractIpsConcept(
   if (codings.length > 0) cc.coding = codings;
   if (text) cc.text = text;
 
-  if (cc.text && cc.coding) {
-    cc.coding = cc.coding.map((c) => {
-      if (c.system && c.code && c.display && TPK1_CODE_SYSTEMS.has(c.system)) {
-        return { system: c.system, code: c.code };
-      }
-      return c;
-    });
-  }
   return cc;
 }
 
@@ -1091,7 +1068,7 @@ function checkResourceNotes(
   });
 }
 
-/** Validates a required status field against a wire-supported set without silently defaulting. */
+/** Validates a required status field against the profile's allowed set without silently defaulting. */
 function requireValidStatus<T extends string>(
   res: FhirResource,
   entryIndex: number,
@@ -4850,7 +4827,7 @@ export function fromBundle(
     }
   }
 
-  // Only emit emptyReasons for mandatory sections that are actually empty (required by ips-full.wasm).
+  // Only emit emptyReasons for mandatory sections that are actually empty (required by the closed IPS profile).
   const finalEmptyReasons: SectionEmptyReasons = {};
   if (allergies.length === 0 && ctx.emptyReasons.allergies) {
     finalEmptyReasons.allergies = ctx.emptyReasons.allergies;
@@ -4904,7 +4881,7 @@ export function fromBundle(
   };
 }
 
-/* ── Deterministic closed Shc2IpsBundle builder (mirrors rust/core/src/bundle.rs 1:1) ── */
+/* ── Deterministic closed Shc2IpsBundle builder ── */
 
 const SHC2_PROFILE_BASE = "https://lab.smarthealth.cards/StructureDefinition";
 const UCUM_SYS = "http://unitsofmeasure.org";

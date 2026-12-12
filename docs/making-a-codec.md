@@ -144,7 +144,7 @@ Keep a strict boundary between the **shared FHIR Codec** and **sender tooling**:
 - **Sender pipeline (plain TypeScript, before encoding):** Owns projection and QR-budget fitting so every narrowing choice is explicit and auditable:
   1. **Optional `from-bundle.ts` (open EHR Bundle → Pack-shaped Bundle):** Used by Compose when someone pastes a FHIR Bundle. Returns `{ model, clinicalUnmapped[], structuralIgnored[] }`, runs strict (`clinicalUnmapped.length === 0` required) when the input declares the Pack's closed Bundle profile, and never silently drops unmapped clinical facts.
   2. **Optional `budget.ts` (`fitToBudget`):** Export an ordered step table `BUDGET_STEPS: readonly BudgetStep<M>[]` over `{ bundle, shlink? }`, applied in order until the encoded card fits the target QR version:
-     - **`lossless-semantic`** (e.g., canonical defaults, deduplicating redundant displays) →
+     - **`lossless-semantic`** only when the card contents decode exactly as they were (the shared codec restores nothing a step removes, so dropping text, displays or codings is `omission-only`; `src/budget-lossless.test.ts` checks this for every Pack sample) →
      - **`omission-only`** (e.g., dropping optional notes, older history, or secondary sections) →
      - **clinically-bounded `coarsening`** (e.g., explicitly bounded window/precision reduction) →
      - **`hybrid-offload`** (moving heavy attachments or longitudinal history behind an embedded link).

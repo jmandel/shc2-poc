@@ -55,6 +55,7 @@ Compose offers this Pack when a pasted Bundle looks like an R4 IPS. The stronges
 - Section narratives are regenerated, and missing mandatory sections are added with `nilknown`.
 - `data-absent-reason` fills the required unknown dates and performers.
 - Strings are cut at 512 bytes, notes at 1,024 bytes, and each concept keeps at most 8 codings.
+- Every `coding.display` and `text` is kept as given.
 
 Anything dropped or changed clinically is listed as unmapped: unsupported resources, extra fields, non-generated narratives, truncations, and entries over a section's limit. Bookkeeping such as `meta.versionId`/`lastUpdated` and generated narratives is listed as ignored. An unsupported `modifierExtension` stops the conversion. A Bundle that declares `shc2-ips-bundle` is checked strictly and fails if anything would be unmapped.
 
@@ -72,7 +73,7 @@ Anything dropped or changed clinically is listed as unmapped: unsupported resour
 10. Keep only active problems.
 11. Keep only active, intended or on-hold medications.
 
-From step 5 on, each step that changes the Bundle adds the `SUBSETTED` tag. Steps 1–4 drop only text and duplicate codings; every concept keeps a code and every result keeps its value.
+From step 5 on, each step that changes the Bundle adds the `SUBSETTED` tag. Steps 1–4 drop only text and extra codings; every concept keeps a code and every result keeps its value. No step is lossless: the shared codec does not restore removed text or codings, so a reader of a card trimmed by step 3 sees the coding's display, or the bare code if the coding has none.
 
 ## Files
 

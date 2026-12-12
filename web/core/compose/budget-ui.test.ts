@@ -64,13 +64,14 @@ describe("compose budget-ui registry & presets", () => {
   });
 
   test("classifies loss-kind UI badges across all 4 visual tiers", () => {
-    expect(classifyStepLossBadge({ id: "strip-generated-narratives", lossKind: "lossless-semantic" }).cssClass).toBe(
+    expect(classifyStepLossBadge({ id: "canonical-defaults", lossKind: "lossless-semantic" }).cssClass).toBe(
       "is-lossless",
     );
     expect(classifyStepLossBadge({ id: "drop-strip-notes", lossKind: "omission-only" }).cssClass).toBe(
       "is-drop-notes",
     );
     expect(classifyStepLossBadge({ id: "thin-7d-window", lossKind: "omission-only" }).cssClass).toBe("is-filter");
+    expect(classifyStepLossBadge({ id: "drop-coded-concept-text", lossKind: "omission-only" }).label).toBe("Drop text");
     expect(classifyStepLossBadge({ id: "quantize-10uv", lossKind: "coarsening" }).cssClass).toBe("is-coarsening");
   });
 
@@ -226,7 +227,7 @@ describe("compose computeBudgetAnalysis live wiring", () => {
     expect(manual.shlinkRecommended).toBe(true);
   }, 180_000);
 
-  test("fhir-generic strips generated narratives and server meta losslessly via live shc2-merkle-encode.wasm without triggering shlink CTA", async () => {
+  test("fhir-generic strips generated narratives and server meta via live shc2-merkle-encode.wasm without triggering shlink CTA", async () => {
     const steps = getBudgetStepsForCodec("fhir-generic")!;
     expect(FHIR_GENERIC_WASM_SHA256).toMatch(/^[0-9a-f]{64}$/);
 
@@ -280,7 +281,8 @@ describe("compose computeBudgetAnalysis live wiring", () => {
     expect(fit22.savedBytes).toBeGreaterThan(200);
     expect(fit22.active.fits).toBe(true);
     expect(fit22.shlinkRecommended).toBe(false);
-    expect(fit22.appliedLossBadges.every((b) => b.kind === "lossless")).toBe(true);
+    // Both steps drop content the decoder does not restore, so neither is labelled lossless.
+    expect(fit22.appliedLossBadges.map((b) => b.label)).toEqual(["Drop text", "Filter items"]);
   });
 });
 
