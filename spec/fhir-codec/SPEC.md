@@ -55,6 +55,8 @@ All CBOR object payloads (`kind` 1..=6) MUST conform to RFC 8949 Section 4.2 (Co
 - Definite-length arrays, maps, byte strings, and UTF-8 text strings only (no indefinite-length items).
 - Map keys sorted in **bytewise lexicographic order of their deterministic CBOR encodings** (RFC 8949 §4.2.1).
 - Floats encoded in IEEE 754 `f64` (major 7, ai 27) only when non-integer; exact integers use major 0 (unsigned) or major 1 (negative).
+- A JSON number whose text neither an integer nor the shortest `f64` text reproduces (`5.50`, `1e+2`, `-0`, `-0.0`, integers beyond 64 bits) is tag `TAG_JSON_NUMBER` = `280` (major 6) around a text string holding the number's JSON text.
+- Text strings in Pack objects MUST NOT contain U+001F (the card's slot marker, §4.2).
 - Optional fields omitted (`None`) or empty default collections omitted when canonicalizing structs so identical logical objects produce identical SHA-256 digests.
 
 ---
@@ -199,7 +201,7 @@ Example (`ecg-strip-prior-v1`): `{"name": "einthoven_iii", "terms": [[1, 1], [0,
 | `periodic_window` | uint (u16) | `0` | As `periodic_lag`. |
 | `cohort_priors` | map text → `CohortCalendarPrior` | `{}` | Per-cohort settings. |
 
-`cohort_priors` keys: when a date-like column (`np >= 4`) of a cohort is coded, the cohort's code key `"{system}|{code}"` (from `coding[0]` of `code`, `medicationCodeableConcept` or `vaccineCode` of the cohort's first object; a missing part is the empty string) is looked up first, then the type name `T` (for example `MedicationStatement`).
+`cohort_priors` keys: when a date-like column (`np >= 4`) of a cohort is coded, the cohort's *calendar key* is looked up first, then the type name `T` (for example `MedicationStatement`). The calendar key is a function of the cohort's Pass-1 view (§4.2) only: before the cohort's `code` / `medication[x]` / `vaccineCode` element has been coded it is absent; afterwards it is, among the codings of that CodeableConcept in the cohort's first object, the first `"{system}|{code}"` (a missing part is the empty string) that is a key of `cohort_priors` or the `cond_on_cohort` of one, else that of the first coding. A code coded as literal text is a slot in the view (§4.2) and so matches no key. The same key names the cohort for `cond_on_cohort` (else `T`).
 
 `CohortCalendarPrior`:
 
@@ -579,9 +581,11 @@ The decoder's JSON objects keep their members sorted by bytewise key order; "in 
 
 **Path.** A path is a string of `.`-separated segments, evaluated from a starting value: an object steps to the member named by the segment; an array steps to the element whose index is the segment parsed as a decimal integer; anything else, or a missing member or index, makes the path undefined. The empty path is the starting value itself. Example: `code.coding.0.code`.
 
-**`val_str`** (text form): a string is itself; null is `""`; any other value is its compact JSON text (`2` → `"2"`, `0.3` → `"0.3"`, `true` → `"true"`).
+**Numbers** are JSON number texts, kept exactly as written (`5.50`, `1e2`, `-0`, `12345678901234567890123`); no step converts them to binary floating point.
 
-**`canon_eq`**: null, booleans and strings compare by value; two integers compare by value; two floats compare by their IEEE 754 bit patterns; an integer never equals a float; arrays compare element-wise with equal length; objects are equal when they have the same member names and equal members.
+**`val_str`** (text form): a string is itself; null is `""`; any other value is its compact JSON text, numbers in their own text (`2` → `"2"`, `0.30` → `"0.30"`, `true` → `"true"`).
+
+**`canon_eq`**: null, booleans and strings compare by value; numbers are equal when their texts are identical (`5.5` ≠ `5.50`, `0` ≠ `-0`, `1` ≠ `1.0`); arrays compare element-wise with equal length; objects are equal when they have the same member names and equal members.
 
 #### 3.7.2 `Selector`
 
@@ -689,7 +693,7 @@ Offset  Size      Field        Description
                                16 if hash_mode==2, 32 if hash_mode==3
 4+H     N         stream       Single unified 32-bit range-coded stream:
                                  Pass 1: Dremel columnar structure, enums, vocab ordinals, bitmaps, numeric residuals
-                                 Pass 2: Pass-1-warmed Order-0..5 PPMD literal strings + optional sRaw CBOR bytes
+                                 Pass 2: Pass-1-warmed Order-0..5 PPMD text pool + optional raw-pool CBOR bytes
 ```
 
 Total framing overhead:
@@ -698,11 +702,11 @@ Total framing overhead:
 - `hash_mode = 1` (1 B registered alias): `3 + 1 + 1 = 5 B`.
 - `hash_mode = 0` (A0 baseline, no manifest): `3 + 1 + 1 = 5 B`.
 
-Note: The first two bits of `stream` are `has_ctrl_1f` (indicates whether any literal string contains `0x1F`, enabling zero-alloc in-place deferred slot substitution on decode when `0`) and `is_env` (`1` for an SHC2 card envelope `{"bundle": <FHIR Bundle>, "shlink"?: {...}}`, `0` for a bare FHIR resource/Bundle). When `is_env == 1`, optional `shlink` fields (`url`, 43-char base64url 32-byte `key`, `exp`, `flag`, `label`, plus lossless extra keys) are coded directly before unwrapping `bundle` into the view & Dremel columnar pipeline.
+The stream starts with one bit `is_env` (`1` for an SHC2 card envelope `{"bundle": <FHIR Bundle>, "shlink"?: {...}}`, `0` for anything else). When `is_env == 1`, a presence bit and the optional `shlink` (`url`, 43-char base64url 32-byte `key`, `exp`, `flag`, `label`, other members as one raw item) follow, then a presence bit and the envelope's other members as one raw item, before `bundle` enters the view profile (§3.6) and the columnar coder. Pass 1 and Pass 2 are defined in §4.2; the decoder's output is `finalize` (§4.2) of what they produce.
 
-Note: Immediately after Pass 1 finishes on the same `RangeEncoder` / `RangeDecoder`, Pass 2 initializes `TextPpm` from `schema.url_prefixes` + optional `prior.text_dict_chunks` (step `1`), warms it deterministically (step `2`) with all Pass-1 decoded vocab displays & canonical URIs, and codes each deferred literal string terminated by `EOS = 256` (followed by optional length-prefixed `sRaw` CBOR bytes if any residual fell back to `sRaw`). When `payload_codec == 1`, `TextPpm` blends the manifest's immutable `StaticTextModel` (`TextModelObj`) into cold Order-0..3 contexts (`dyn_sum < 8`).
+Pass 2 initializes `TextPpm` from `schema.url_prefixes` + optional `prior.text_dict_chunks` (step `1`), warms it (step `2`) with the Pass-1 warm-up text (vocabulary displays and URIs placed in the view, in coding order), then codes the text pool in slot order, each string terminated by `EOS = 256`, and, when the raw pool is non-empty, its length-prefixed CBOR bytes (§4.3). When `payload_codec == 1`, `TextPpm` blends the manifest's immutable `StaticTextModel` (`TextModelObj`) into cold Order-0..3 contexts (`dyn_sum < 8`).
 
-Note: Within Pass 1, **Uniform Dremel Recursive Columnar Shredding** (`dremel.rs`, `code_column_group`) unifies singletons (`m == 1`), cohorts (`m >= 2`), nested complex/`BackboneElement` arrays, and `extension[]`-by-URL shredding into ONE schema-driven recursive walker with purely domain-agnostic fast-paths:
+Within Pass 1, **Uniform Dremel Recursive Columnar Shredding** (`dremel.rs`, `code_column_group`) unifies singletons (`m == 1`), cohorts (`m >= 2`), nested complex/`BackboneElement` arrays, and `extension[]`-by-URL shredding into ONE schema-driven recursive walker with purely domain-agnostic fast-paths:
 - **Canonical Order Elision (`order_mode` 1..6)**: When `n >= 4`, `url_mode <= 1`, no entry extras exist, and all resources have known schema `resourceType`s, the encoder tests 6 deterministic cohort/date sort orders (1=contiguous cohorts, 2=profile cohort-major, 3=profile date-major, 4=profile timestamp-major, 5=generic date-major, 6=generic timestamp-major) with topological same-day subgroup ordering and emits `order_mode` iff exact `canon_eq` holds across all entries, eliding per-entry `rt_m[0..N]` and `assign[0..M]`.
 - **Uniform `extension[]`-by-URL Shredding**: At any nesting depth, when a column of `np >= 2` typed objects carries `Extension[]` arrays with repeated URLs (`1..=64` distinct URLs, `total_items > distinct_urls`), distinct `extension.url`s are coded once (factoring any shared `>= 8 B` delimiter-aligned URL prefix when `>= 2` URLs are non-exact), per-URL row presence/counts are coded via `BitModel`/`IntModel`, each URL's `Extension` values (with `url` elided) recurse directly into `code_column_group`, and a 1-bit `all_canon` flag (with exact Lehmer permutation fallback) preserves original array order losslessly.
 - **Recursive `BackboneElement` & Complex Column Shredding**: Complex/BackboneElement array columns (`np >= 2`, `total_items >= 3`, excluding `Coding` and `TableRule` types) encode lengths via a 1-bit `const_len` fast-path or compact `AdaptiveModel`/`IntModel`, align constant-length slots (`<= 16`) or common prefix slots (`2 <= min_len <= 8`) across rows via recursive `code_column_group` (enabling cross-slot `McolLinear` prediction & constant-code/unit elision), and flatten any variable-length tail into `code_cohort`; single-resource complex arrays (`n >= 3`) and non-array complex columns (`np >= 4`) recurse through the exact same walker.
@@ -726,6 +730,56 @@ Note: Within Pass 1, **Uniform Dremel Recursive Columnar Shredding** (`dremel.rs
   - `shc2_decode(card_ptr, card_len) -> i32`: decodes `SH2` card bytes via cached resolved manifest, returning UTF-8 JSON.
 - **Full Encode+Decode (`--no-default-features --features wasm,encode`, `shc2-merkle-encode.wasm`)**:
   - All decoder-only exports PLUS `shc2_encode(json_ptr, json_len, manifest_hex_ptr, manifest_hex_len, flags) -> i32` and `shc2_prepare(json_ptr, json_len, policy_ptr, policy_len) -> i32` (requires zero Brotli encoder!).
+
+- **JSON text boundary**: `shc2_encode` and `shc2_prepare` read JSON text with `parse_json_exact` and `shc2_decode` / `shc2_prepare` write it with `to_json_exact` (§4.3), so number texts survive; hosts pass and return JSON text unchanged (the TS host exposes the decoded `text`; its `doc` is `JSON.parse(text)`).
+- **Traps**: a valid card never traps and a malformed card returns an error code (§4.4). A trap still leaves a WASM instance unusable, so hosts replace a trapped instance and replay its loaded objects, aliases and baseline (the TS host does this and reports the failed call as `MerkleWasmError` code `TRAP`).
+
+### 4.2 One Code Path: the Pass-1 View
+
+The card format is defined by one procedure that both directions run. Each coding step is written once over the symmetric `Wire` (`range.rs`): it receives a *slot* (a JSON value, string, number list, …), and
+
+1. computes every model, context, prior selection, cache key and predictor from **shared state** only: the coder state (`State`: adaptive models, MTF caches, the date state `CalSharedState`, the active view profile), the pieces, and the **Pass-1 view** of everything coded so far;
+2. codes its symbols; the encoder chooses each symbol by looking at its input, the decoder reads it — this choice is the only place the input is consulted (encoder search, dry runs and "does the prediction reproduce the input" checks are informative, §6.1);
+3. writes the slot from the coded symbols only. On the encoder the input in the slot is consumed and replaced by exactly what the decoder writes.
+
+So after every step both sides hold the same Pass-1 view, and a context computed from it cannot differ between them. The encoder never derives model state from its input.
+
+**Pass-1 view.** The Pass-1 view equals the final document except for two kinds of slot, which stand for values carried in Pass 2:
+
+| Slot | Text | Stands for |
+|---|---|---|
+| text slot | U+001F U+0002 *i* U+001F U+0003 | the *i*-th string of the text pool (anywhere inside a string or member name) |
+| case slot | U+001F U+0004 *op* *i* U+001F U+0003 | text slot *i* with case operation *op* (`L` lower, `C` first upper, `l` first lower, `U` upper) |
+| tail slot | U+001F U+0005 *v* U+001F U+0006 | the last two `/`-separated segments of the filled view string *v* (bundle reference folding) |
+| raw slot | U+001F U+0007 *i* U+001F U+0003 | a whole value: the *i*-th item of the raw pool |
+| raw-members slot | member name U+001F U+0008 *i* U+001F U+0003 | the members of raw item *i* (an object), merged into the enclosing object |
+
+*i* is a decimal slot number; slots are numbered in the order the steps hand them out (`code_text` for literal strings, `code_raw` / `code_raw_members` for raw values). A literal string's slot is final in the view: a context that reads it sees the same opaque slot on both sides (for example, a coding whose `code` is literal text matches no calendar prior key, §3.4). Caches of earlier strings (`seen_texts`, `seen_dyn_uris`, `recent_uri_prefixes`, `bundle_refs`) hold view strings and are hit by index; the encoder compares a view string with its input by filling the slots from its own pools.
+
+Pack strings (vocabulary codes, displays and URIs, schema value sets and URL prefixes, table rows) MUST NOT contain U+001F, and input strings reach the view only as slots, so every U+001F in a Pass-1 view belongs to a slot.
+
+**Steps.** Pass 1 is: `is_env` and the envelope (§4); the view profile index and its coded data (`code_view_strip`, §3.6); the root (`code_root`: a Bundle whose entries are all objects goes to `code_bundle`, a resource of a known type to the schema walker, anything else to the raw pool). Within the schema walker (`code_column_group`, §4) an object's members are rebuilt element by element in schema order; a resource type's `resourceType` is coded by that same step as one flag per object (present and equal to the type name; model per type and previous flag), never by its callers; any other value of it is an ordinary extra member. Patch objects (`code_typed_patch` modes 1 and 2) carry no `resourceType` by definition and code no flag.
+
+**Canonical Order Elision.** When a Bundle's entries are coded cohort by cohort with an `order_mode` (1..6), the Pass-1 view holds the entries in coded (cohort-major, subgroup-major) order with their `(group, subgroup)` ids; the order is applied by `finalize`.
+
+**`finalize`** (decoder output): fill every slot from the two pools (string slots by substitution, raw slots by the raw value, raw-members slots by merging), then apply Canonical Order Elision (sort the entries by `order_mode` on the filled resources, then give entry *i* `fullUrl` `resource:i` when `url_mode == 1`), then `view_reconstruct` (§3.6.10), then re-wrap the envelope. The encoder may run the same `finalize` on its own view and pools to check a card before issuing it.
+
+### 4.3 Exact Values
+
+- **JSON text.** Numbers are JSON number texts and are never converted to binary floating point. Implementations read and write JSON text so that each number keeps its text; the reference host reads JSON with `json_text::parse_json_exact` and writes the decoded document with `json_text::to_json_exact` (exponent spellings such as `1e2` / `1E+2` survive; a string starting with U+001F is carried with one extra leading U+001F internally).
+- **Integers.** A value takes an integer path only when its text is exactly the decimal form of an `i64` (so `-0`, `1.0`, `1e2`, out-of-range integers do not). Integer series (`code_int_series`) additionally require `|v| < 2^50` for every value, so no predictor's arithmetic leaves `i64`; other values are coded one by one or raw.
+- **Decimals.** A `decimal` whose text is `-?(0|[1-9][0-9]*)(\.[0-9]+)?` with at most 18 fraction digits, an `i64` mantissa, and is not `-0` / `-0.0…`, is coded as scale `s` (`uniform(min(s,6), 7)`, then `uniform(s-6, 13)` when 6) and mantissa `m` (`IntModel`); its text is `m` with exactly `s` fraction digits. Quantity columns code one scale per column, the shortest form, the shortest form with at least one fraction digit, or one scale per value. Anything else is a raw value.
+- **Raw values** are CBOR (§2.2): an integer when the number text is a plain integer in CBOR range, a float when the shortest `f64` text reproduces the number text exactly (never `-0.0`), otherwise tag `TAG_JSON_NUMBER` (`280`) around the number text.
+- **Dates and times** (`date`, `dateTime`, `instant`): `YYYY`, `YYYY-MM`, `YYYY-MM-DD` and `YYYY-MM-DDThh:mm[:ss[.f…]][Z|±hh:mm]` with seconds `00..60`, 1..1000 fraction digits, offset hours `00..23` and minutes `00..59`, whose text is reproduced exactly by the formatter, are coded numerically (§6.2): precision as a symbol, the day / month / year as deltas, minute of day, seconds, fraction digits, and the offset as a symbol (`none`, `Z`, `-00:00`, or signed minutes, where `+00:00` is 0). Any other string (including invalid dates, any non-ASCII byte) is literal text.
+
+### 4.4 Limits for Malformed Cards
+
+A valid card never traps the decoder; a malformed card yields an error, never a trap or unbounded work:
+- Every count read from the wire (array lengths, item counts, run lengths, pool lengths, raw byte length) and every copy of an already-coded value (all-equal columns, dictionaries, repeated patches, table rows, shared Quantity members) draws on one per-card budget `CARD_ITEM_BUDGET` = 2^21 items (one per node plus string bytes; each column group also draws one per schema element). Past it a count reads as 0, decoding stops, and the card is an error. The encoder runs the same accounting and refuses a card the decoder would reject.
+- The text pool holds at most `card_text_budget(L)` = 2^16 + 256·L bytes, where L is the length of the range-coded stream (no real text compresses 256:1 under the PPM coder; the encoder refuses a card that would exceed it); filling slots in `finalize` may add at most `CARD_ITEM_BUDGET` bytes / items.
+- Column groups nest at most `MAX_GROUP_DEPTH` = 32 deep; at that depth each object is coded as one raw-members item (both sides know the depth).
+- Indices read from the wire select from lists both sides hold; an index into an empty list marks the card corrupt.
+- The encoder's flush writes exactly the bytes the decoder reads, so decoding a complete stream never reads past its end; a decoder that needs bytes past the end reports a truncated card.
 
 ---
 
@@ -770,6 +824,7 @@ Decoder tests `code.wrapping_sub(low) < mid` -> bit `0`, else bit `1`.
      - `mag = abs(val) - 1`
      - `bitlen = 64 - mag.leading_zeros()` coded via `AdaptiveModel` (0..=64)
      - If `bitlen >= 2`: top 2 mantissa bits below MSB coded via context-adaptive `BitModel`s; remaining low bits coded via `enc_uniform` (1 bit each).
+     - The decoded value is `mag + 1` with the sign applied in wrapping 64-bit arithmetic, so `i64::MIN` (`mag = 2^63 - 1`) round-trips.
 5. **`enc_uniform(val, limit)`**: Encodes integer `0 <= val < limit` with exact frequency division (when `limit <= 65536`, one range step; for `limit > 65536`, splits by `65536` into high + low steps).
 
 ---
@@ -787,12 +842,15 @@ All numeric sequences emit residuals into `range.rs` (`IntModel` or tight bounde
    - `6 = EmaQ8`: mean-reverting Q8 exponential moving average (`pred = (ema_q8 + 128) >> 8`, `ema_q8 += ((val << 8) - ema_q8) >> 2`)
    - Residuals after `v[0]` use a tight `[lo..=hi]` `AdaptiveModel(span)` when `hi - lo <= 30`, else a dry-run exact byte-cost gate between escape-enabled `AdaptiveModel(32)` (`-15..=15` + escape to local `IntModel`, using 3 deterministic volatility contexts `|prev_r| == 0`, `1..=3`, `>= 4` when `len >= 64` and 1 context when `len < 64`) vs local `IntModel`. For `len >= 32`, the encoder ranks candidate predictors by heuristic cost and selects the exact-byte minimum among the top 3.
 2. **Timestamp Series & Calendar-Grid Sparse-Date Bitmaps**:
-   - Date/time columns (`np >= 4`) select via a 1-bit `use_ts` flag between **Regular Timestamp Series (`code_timestamp_series`)** and **Calendar-Grid (`code_calendar_grid`)** (dry-run exact byte-cost gated when both apply).
-   - **Regular Timestamp Series (`code_timestamp_series`)**: For uniform-precision timestamps (`all(has_time)`, uniform `has_sec`, no fractional seconds), packs timestamps into minute (`day_ord * 1440 + minute_of_day`, when `!has_sec || all_sec_zero`) or second (`day_ord * 86400 + minute_of_day * 60 + sec`) epoch counts, codes via `code_int_series` (`ModalStride` collapses regular 1-min / 5-min / 15-min series to near-zero bits/sample), and folds timezone with a 1-bit `all_same_tz` flag (falling back to sticky `CalSharedState` DST/MTF TZ).
+   - **Single values** (`code_date`, every precision): precision symbol (`CalSharedState.prec_m`: year / year-month / full date); a year as a delta from the year of `last_day`, a year-month as a delta in months, a full date as a day delta from `last_day` (`IntModel` ctx 2); `last_day` becomes the value's first day. A full date then codes `has_time` (bit 32768); with time: `minute_of_day` uniform over 1440, `has_sec` (bit 32768), seconds (`sec == 0` bit 8000, else uniform over 61, so `:60` is valid), fraction presence (bit 60000) and `code_frac`, and `code_tz`.
+   - **`code_frac`**: digit count `n` (`frac_len_m`, 16 symbols, `n >= 16` continues as an `IntModel` count, at most 1000), an all-zero bit (`frac_zero_m`), else the digits as base-10^9 chunks each coded uniformly.
+   - **`code_tz`**: a bit "same as the last offset" (`tz_m`), else a hit in the 16-entry MTF cache `seen_tz` (`tz_seen_m` bit + uniform index), else the kind (`tz_kind_m`: none / `Z` / `-00:00` / offset) and, for an offset, a bit for "not a multiple of 15 minutes" then the offset uniformly over `-1439..=1439` minutes, else the quarter-hours uniformly over `-96..=96`.
+   - Date/time columns (`np >= 4`) whose values are all full dates select via a 1-bit `use_ts` flag between **Regular Timestamp Series (`code_timestamp_series`)** and **Calendar-Grid (`code_calendar_grid`)** (dry-run exact byte-cost gated when both apply). The calendar cohort key is read from the Pass-1 view (§3.4); `cond_on_cohort` refers to cohorts stored under that key.
+   - **Regular Timestamp Series (`code_timestamp_series`)**: for timestamps that all have a time, uniform `has_sec` and no leap second: first the offsets (a 1-bit `all_same_tz` flag and one `code_tz`, else `code_tz` per value); then the instants as minute (`day_ord * 1440 + minute_of_day`, when `!has_sec || all_sec_zero`, where `all_sec_zero` also requires no fractions) or second (`day_ord * 86400 + minute_of_day * 60 + sec`) epoch counts through `code_int_series` (`ModalStride` collapses regular 1-min / 5-min / 15-min series to near-zero bits/sample) — when the offsets differ, each count has its offset (minutes, times 60 for seconds; 0 for none, `Z`, `-00:00`) subtracted, so the series counts UTC instants and stays regular across offset changes, and the local time is rebuilt by adding it back; then the fractional seconds side stream (a bit for any fraction, then per value a presence bit and `code_frac`, so `.000` costs a fraction of a bit per value once the models adapt).
    - **Calendar-Grid (`code_calendar_grid`)**: Dry-run exact byte-cost gate selects between KT active-day bitmap vs monotonic day-delta coding (`code_cal_days_deltas`) relative to shared `CalSharedState.base_day`.
    - Active-day bitmap supports a generic disjoint-cohort skip (referencing any earlier disjoint cohort in `CalSharedState.active_history`) and 8-context KT `(cond_hit, lag_hit, prev_day)` seeded from `prior.calendar_grid` (starting `cond_hit = true` contexts neutral `[2, 2]` when conditioned).
    - Multi-entry days code `extra_count` via 1-bit `all_same_extra`, compact `AdaptiveModel(max_ex + 1)` (`max_ex <= 15`), or `IntModel`.
-   - Time-of-day predicts from cross-cohort `CalSharedState.day_refs[day_ord]` exact-minute hits or near-reference (`<= 30 min`) residual first, then per-slot circular-EMA (`wrap_delta_1440`, guarded against `|delta| > 180` outliers) into a dedicated `tod_im: IntModel`, with `all_sec_zero` / `all_has_sec` / `sec_zero_m` fast-paths and sticky cross-cohort DST timezone + 16-entry `CalSharedState.seen_tz` MTF cache.
+   - Time-of-day predicts from cross-cohort `CalSharedState.day_refs[day_ord]` exact-minute hits or near-reference (`<= 30 min`) residual first, then per-slot circular-EMA (`wrap_delta_1440`, guarded against `|delta| > 180` outliers) into a dedicated `tod_im: IntModel`, with `all_sec_zero` / `all_has_sec` / `sec_zero_m` fast-paths (seconds uniform over 61), fractions through `code_frac` and offsets through `code_tz`.
    - Daily Set Matrix (`daily_set_mode`) reorders date-like elements first when keyed by `tname`, topologically orders `uniq[0..K]` (`2 <= K <= 32`) via Kahn's algorithm so each active day's entries are strictly increasing, dry-run gates against column-dict cost, and codes each active day's known-cardinality subset via `code_daily_set_row_fixed_k` using exact Bayes odds conditioning `p1 = (rem_need * w_i) / (rem_need * w_i + (rem_slots - rem_need) * (1 - w_i))`.
 3. **Spatial Neighbor-Predictor Walk** (for `indexedTables` matrices):
    - Integer matrices (`code_spatial_int_matrix`) check a 1-bit `all_const` fast-path, then walk cells in `order_perm` with resets at `reset_indices`, predicting each cell from already-decoded `neighbors` (or previous cell) into a tight `[lo..=hi]` `AdaptiveModel(span)` (`span <= 31`) or local `IntModel`.
@@ -800,7 +858,7 @@ All numeric sequences emit residuals into `range.rs` (`IntModel` or tight bounde
 
 ### 6.1 Normative Decoder vs. Informative Encoder Heuristics
 
-- **Normative (required for bit-exact decoding)**: `MKV1` envelope & SHA-256 verification, canonical CBOR decoding, flat `resolve_manifest`, `RangeDecoder`, `BitModel` / `HierKt` / `AdaptiveModel` / `IntModel`, Pass-1-warmed `TextPpm` + `StaticTextModel` (`TM01`), `brotli-decompressor` (for `MKV1` pack objects only), `view_reconstruct` + `apply_patch`, and the exact single-stream `SH2` wire sequence.
+- **Normative (required for bit-exact decoding)**: `MKV1` envelope & SHA-256 verification, canonical CBOR decoding, flat `resolve_manifest`, `RangeDecoder`, `BitModel` / `HierKt` / `AdaptiveModel` / `IntModel`, Pass-1-warmed `TextPpm` + `StaticTextModel` (`TM01`), `brotli-decompressor` (for `MKV1` pack objects only), the Pass-1 procedure of §4.2 (every model context from shared state), `finalize`, `view_reconstruct` + `apply_patch`, the limits of §4.4, and the exact single-stream `SH2` wire sequence.
 - **Informative (encoder-side choices, gated behind `#[cfg(feature = "encode")]`)**: 1D predictor mode search (`code_int_series`), calendar bitmap vs. delta dry-run, Daily Set vs. column-dict dry-run, 1st-order Markov dry-run, Canonical Order Elision candidate search, `view_strip`, and `structural_diff`. Any conformant encoder may pick simpler or smarter heuristics so long as it emits a valid wire stream.
 
 ---

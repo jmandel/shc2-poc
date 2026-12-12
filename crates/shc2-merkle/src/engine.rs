@@ -5,16 +5,15 @@
 //! Pass-1-warmed Order-0..5 PPMD (`text_ppm.rs`) with optional public-lexicon `StaticTextModel`.
 //! **Zero Brotli on card payloads.**
 
-use crate::cbor::{cbor_to_json, decode_cbor, CborVal};
-#[cfg(feature = "encode")]
-use crate::cbor::{json_to_cbor, to_cbor_bytes};
+use crate::cbor::{cbor_to_json, decode_cbor, json_to_cbor, to_cbor_bytes, CborVal};
 use crate::dremel::{compute_topo_korder, extract_generic_date, primary_code_key, should_subgroup};
 use crate::merkle::{
     hex_encode, MerkleStore, NeighborPredictor, ResolvedManifest, Sha256Hash, TableRule,
 };
 use crate::numeric::{
-    code_calendar_grid, code_int_series, code_spatial_bool_matrix, code_spatial_int_matrix,
-    code_timestamp_series, format_iso_date, parse_iso_date, CalSharedState, ParsedIsoDate,
+    code_calendar_grid, code_date, code_int_series, code_spatial_bool_matrix, code_spatial_int_matrix,
+    code_timestamp_series, exact_i64, fmt_dec, format_iso_date, parse_dec, parse_iso_date, series_safe, CalSharedState,
+    ParsedIsoDate,
 };
 #[cfg(feature = "encode")]
 use crate::range::RangeEncoder;
@@ -25,17 +24,26 @@ use crate::text_ppm::TextPpm;
 use crate::view::view_strip;
 use crate::view::{
     canon_eq, col_enum_domain, render_template, view_reconstruct, ColData, CompanionRecord,
-    IndexedLayerData, IndexedTableData, ViewProfile, ViewStripResult,
+    IndexedTableData, ViewProfile, ViewStripResult,
 };
 #[cfg(feature = "encode")]
 use crate::vocab::classify_display;
 use crate::vocab::{reconstruct_display, CompiledVocab, DisplayTransform, SNOMED_TAGS};
 use crate::{Error, Result};
-use serde_json::{Map, Number, Value};
+use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 pub const CARD_MAGIC: &[u8; 3] = b"SH2";
+
+/// Upper bound on the items (array elements, string bytes, pool entries) one card may declare.
+pub const CARD_ITEM_BUDGET: usize = 1 << 21;
+
+pub const CARD_TEXT_BASE: usize = 1 << 16;
+
+/// Most literal text (bytes) a card whose range-coded stream has `stream_len` bytes may carry:
+/// `2^16 + 256 * stream_len` (no real text compresses 256:1 under the PPM coder).
+pub fn card_text_budget(stream_len: usize) -> usize { CARD_TEXT_BASE.saturating_add(stream_len.saturating_mul(256)) }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CardBreakdown {
@@ -303,67 +311,8 @@ impl MerkleEngine {
         cfg: &AblationConfig,
     ) -> Result<(Vec<u8>, CardBreakdown)> {
         let cached = self.resolve_cached(manifest_hash)?;
-        let empty_tidx = TableIndex::default();
-        let tidx = if cfg.use_table { &cached.table_idx } else { &empty_tidx };
-        let mut st = State::new(&cached.resolved, tidx, *cfg, false, Vec::new(), Vec::new());
-        let mut enc = RangeEncoder::new();
-        let sm = cached.resolved.text_model.as_deref();
-        let codec = u8::from(sm.is_some());
-        let arith_bytes: usize;
-        let text_bytes: usize;
-        let raw_bytes: usize;
-        {
-            let mut w = Wire::Enc(&mut enc);
-            w.bit(doc_has_ctrl_1f(doc), 65000);
-            let is_env = doc.as_object().is_some_and(|m| m.get("bundle").is_some_and(Value::is_object) && !m.contains_key("resourceType"));
-            w.bit(is_env, 16000);
-            let inner_doc = if is_env {
-                let om = doc.as_object().unwrap();
-                let mut shlink = om.get("shlink").cloned();
-                if w.bit(shlink.is_some(), 56000) {
-                    let mut sv = shlink.take().unwrap();
-                    st.code_shlink(&mut w, &mut sv);
-                }
-                let mut env_ex: Map<String, Value> = om.iter()
-                    .filter(|(k, _)| *k != "bundle" && *k != "shlink")
-                    .map(|(k, v)| (k.clone(), v.clone())).collect();
-                if w.bit(!env_ex.is_empty(), 63000) {
-                    let mut v = Value::Object(std::mem::take(&mut env_ex));
-                    st.code_raw(&mut w, &mut v);
-                }
-                &om["bundle"]
-            } else { doc };
-
-            let mut working = if cfg.use_view && !cached.resolved.view_profiles.is_empty() {
-                let mut strip = view_strip(inner_doc, &cached.resolved.view_profiles, &cached.resolved.tables);
-                let pi = w.uniform(strip.profile_idx as u32, (cached.resolved.view_profiles.len() + 1) as u32) as usize;
-                st.active_profile_idx = pi;
-                if pi > 0 { st.code_view_strip(&mut w, &mut strip, &cached.resolved.view_profiles[pi - 1])?; }
-                strip.stripped_doc
-            } else { inner_doc.clone() };
-            st.code_root(&mut w, &mut working)?;
-
-            let b0 = match &w { Wire::Enc(e) => e.byte_len(), Wire::Dec(_) => 0 };
-            arith_bytes = b0;
-            let mut ppm = if cfg.use_prior { cached.prior_ppm_with_prior.clone() } else { cached.prior_ppm_no_prior.clone() };
-            if !st.pass1_warmup.is_empty() {
-                ppm.warmup_lines(&st.pass1_warmup, 2);
-            }
-            for s in &mut st.text_pool {
-                ppm.code_str(&mut w, sm, s)?;
-            }
-            let b1 = match &w { Wire::Enc(e) => e.byte_len(), Wire::Dec(_) => 0 };
-            text_bytes = b1.saturating_sub(b0);
-            if !st.raw_items.is_empty() {
-                let mut raw_cbor = to_cbor_bytes(&CborVal::Array(st.raw_items.iter().map(json_to_cbor).collect()))?;
-                let mut rim = IntModel::new();
-                let rlen = w.u64(&mut rim, raw_cbor.len() as u64, 0) as usize;
-                ppm.code_bytes(&mut w, sm, &mut raw_cbor, rlen);
-            }
-            let b2 = match &w { Wire::Enc(e) => e.byte_len(), Wire::Dec(_) => 0 };
-            raw_bytes = b2.saturating_sub(b1);
-        }
-        let stream = enc.finish();
+        let (stream, sizes, codec, _) = encode_stream(&cached, doc, cfg)?;
+        let (arith_bytes, text_bytes, raw_bytes) = sizes;
 
         let mut out = Vec::with_capacity(40 + stream.len());
         out.extend_from_slice(CARD_MAGIC);
@@ -388,6 +337,18 @@ impl MerkleEngine {
             total_bytes: out.len(),
         };
         Ok((out, bd))
+    }
+
+    /// Encodes `doc` and returns the encoder's Pass-1 view and its finalized document, next to the
+    /// decoder's Pass-1 view and decoded document. The single-code-path design makes the two views
+    /// identical by construction; tests use this to show it.
+    #[cfg(all(test, feature = "encode"))]
+    pub(crate) fn encode_decode_views(&mut self, doc: &Value, manifest_hash: Option<Sha256Hash>, cfg: &AblationConfig) -> Result<(Value, Value, Value, Value)> {
+        let cached = self.resolve_cached(manifest_hash)?;
+        let (stream, _, codec, enc_side) = encode_stream(&cached, doc, cfg)?;
+        let (enc_view, enc_doc) = enc_side;
+        let (dec_view, dec_doc) = decode_stream(&cached, &stream, *cfg, codec)?;
+        Ok((enc_view, enc_doc, dec_view, dec_doc))
     }
 
     pub fn decode_card(&mut self, card: &[u8]) -> Result<Value> {
@@ -419,134 +380,227 @@ impl MerkleEngine {
                 Some(h)
             }
         };
-
         let cached = self.resolve_cached(mhash)?;
-        let empty_tidx = TableIndex::default();
-        let tidx = if cfg.use_table { &cached.table_idx } else { &empty_tidx };
-        let stream = &card[pos..];
-        let mut dec = RangeDecoder::new(stream)?;
-        let mut st = State::new(&cached.resolved, tidx, cfg, true, Vec::new(), Vec::new());
-
-        let (has_ctrl, is_env, mut env_shlink, mut env_extra, mut strip_opt, mut working) = {
-            let mut w = Wire::Dec(&mut dec);
-            let has_ctrl = w.bit(false, 65000);
-            let (is_env, env_shlink, env_extra, strip_opt, working) = decode_pass1(&mut st, &mut w, &cached, cfg)?;
-            (has_ctrl, is_env, env_shlink, env_extra, strip_opt, working)
-        };
-
-        // Pass 2: PPMD decode sText & optional sRaw directly from the same RangeDecoder!
-        let mut ppm = if cfg.use_prior { cached.prior_ppm_with_prior.clone() } else { cached.prior_ppm_no_prior.clone() };
-        if !st.pass1_warmup.is_empty() {
-            ppm.warmup_lines(&st.pass1_warmup, 2);
-        }
-        let sm = if codec == 1 { cached.resolved.text_model.as_deref() } else { None };
-        let n_texts = st.text_pos;
-        let n_raw = st.raw_pos;
-        let mut decoded_texts = Vec::with_capacity(n_texts);
-        {
-            let mut w = Wire::Dec(&mut dec);
-            for _ in 0..n_texts {
-                let mut s = String::new();
-                ppm.code_str(&mut w, sm, &mut s)?;
-                decoded_texts.push(s);
-            }
-        }
-        let raw_items = if n_raw > 0 {
-            let mut w = Wire::Dec(&mut dec);
-            let mut rim = IntModel::new();
-            let rlen = w.u64(&mut rim, 0, 0) as usize;
-            let mut raw_bytes = Vec::new();
-            ppm.code_bytes(&mut w, sm, &mut raw_bytes, rlen);
-            let CborVal::Array(a) = decode_cbor(&raw_bytes)? else { return Err(Error::Format("sRaw must be array".into())); };
-            a.iter().map(cbor_to_json).collect::<Result<Vec<_>>>()?
-        } else { Vec::new() };
-
-        if has_ctrl || n_raw > 0 {
-            // Exact fallback for rare cards containing `\x1F` or `sRaw`: re-run Pass 1 with materialized pools
-            let mut dec2 = RangeDecoder::new(stream)?;
-            let mut st2 = State::new(&cached.resolved, tidx, cfg, false, decoded_texts, raw_items);
-            let mut w2 = Wire::Dec(&mut dec2);
-            let _ = w2.bit(false, 65000);
-            let (ie, sh, ex, sp, wk) = decode_pass1(&mut st2, &mut w2, &cached, cfg)?;
-            return Ok(finalize_decoded(ie, sh, ex, sp, wk, &cached));
-        }
-
-        // Fast path (~97% of cards): substitute deferred text slots in-place before view_reconstruct
-        if !decoded_texts.is_empty() {
-            subst_slots_val(&mut working, &decoded_texts);
-            if let Some(ref mut sh) = env_shlink { subst_slots_val(sh, &decoded_texts); }
-            if let Some(ref mut ex) = env_extra { subst_slots_map(ex, &decoded_texts); }
-            if let Some(ref mut sp) = strip_opt { subst_slots_strip(sp, &decoded_texts); }
-        }
-        Ok(finalize_decoded(is_env, env_shlink, env_extra, strip_opt, working, &cached))
+        Ok(decode_stream(&cached, &card[pos..], cfg, codec)?.1)
     }
 }
 
-fn decode_pass1(
-    st: &mut State<'_>,
-    w: &mut Wire<'_, '_>,
-    cached: &CachedManifest,
-    cfg: AblationConfig,
-) -> Result<(bool, Option<Value>, Option<Map<String, Value>>, Option<ViewStripResult>, Value)> {
-    let is_env = w.bit(false, 16000);
-    let mut env_shlink: Option<Value> = None;
-    let mut env_extra: Option<Map<String, Value>> = None;
-    if is_env {
-        if w.bit(false, 56000) {
-            let mut sv = Value::Null;
-            st.code_shlink(w, &mut sv);
-            env_shlink = Some(sv);
-        }
-        if w.bit(false, 63000) {
-            let mut v = Value::Null;
-            st.code_raw(w, &mut v);
-            if let Value::Object(m) = v { env_extra = Some(m); }
-        }
+/// Encoder: runs Pass 1 and Pass 2 over `doc`. Returns the stream, the (arith, text, raw) byte
+/// split, the payload codec, and (in tests) the encoder's Pass-1 view and its finalized document.
+#[cfg(feature = "encode")]
+#[allow(clippy::type_complexity)]
+fn encode_stream(cached: &CachedManifest, doc: &Value, cfg: &AblationConfig) -> Result<(Vec<u8>, (usize, usize, usize), u8, (Value, Value))> {
+    let empty_tidx = TableIndex::default();
+    let tidx = if cfg.use_table { &cached.table_idx } else { &empty_tidx };
+    let mut st = State::new(&cached.resolved, tidx, *cfg);
+    let sm = cached.resolved.text_model.as_deref();
+    let codec = u8::from(sm.is_some());
+    let mut enc = RangeEncoder::new();
+    let (sizes, view) = {
+        let mut w = Wire::Enc(&mut enc);
+        let view = code_pass1(&mut st, &mut w, cached, *cfg, Some(doc))?;
+        let b0 = match &w { Wire::Enc(e) => e.byte_len(), Wire::Dec(_) => 0 };
+        let b1 = code_pass2(&mut st, &mut w, cached, *cfg, sm, usize::MAX)?;
+        let b2 = match &w { Wire::Enc(e) => e.byte_len(), Wire::Dec(_) => 0 };
+        ((b0, b1.saturating_sub(b0), b2.saturating_sub(b1)), view)
+    };
+    let side = if cfg!(test) {
+        let v = pass1_view_value(&view);
+        (v, finalize(view, &st, cached)?)
+    } else { (Value::Null, Value::Null) };
+    let stream = enc.finish();
+    // The decoder accepts at most `card_text_budget(stream length)` bytes of literal text.
+    if st.text_pool.iter().map(String::len).sum::<usize>() > card_text_budget(stream.len()) {
+        return Err(Error::Format("card too large: literal text exceeds the card text budget".into()));
     }
-    let strip_opt = if cfg.use_view && !cached.resolved.view_profiles.is_empty() {
-        let pi = w.uniform(0, (cached.resolved.view_profiles.len() + 1) as u32) as usize;
+    Ok((stream, sizes, codec, side))
+}
+
+/// Decoder: the same Pass 1 and Pass 2 over the stream, then `finalize`. Returns the Pass-1 view
+/// (as a value, for tests) and the decoded document.
+fn decode_stream(cached: &CachedManifest, stream: &[u8], cfg: AblationConfig, codec: u8) -> Result<(Value, Value)> {
+    let empty_tidx = TableIndex::default();
+    let tidx = if cfg.use_table { &cached.table_idx } else { &empty_tidx };
+    let mut dec = RangeDecoder::new(stream)?;
+    let mut st = State::new(&cached.resolved, tidx, cfg);
+    let sm = if codec == 1 { cached.resolved.text_model.as_deref() } else { None };
+    let view = {
+        let mut w = Wire::Dec(&mut dec);
+        let view = code_pass1(&mut st, &mut w, cached, cfg, None)?;
+        code_pass2(&mut st, &mut w, cached, cfg, sm, card_text_budget(stream.len()))?;
+        view
+    };
+    if dec.overran() { return Err(Error::Format("truncated card: the range-coded stream ended early".into())); }
+    let v = if cfg!(test) { pass1_view_value(&view) } else { Value::Null };
+    Ok((v, finalize(view, &st, cached)?))
+}
+
+/// What Pass 1 leaves behind: the card's Pass-1 view. Strings coded as literal text and values
+/// coded as raw CBOR are slots (`text_slot`, `raw_slot`, `raw_members_slot`) until Pass 2 fills
+/// the pools; everything else is final.
+pub(crate) struct Pass1View {
+    is_env: bool,
+    shlink: Option<Value>,
+    env_extra: Option<Map<String, Value>>,
+    strip: Option<ViewStripResult>,
+    working: Value,
+}
+
+fn pass1_view_value(v: &Pass1View) -> Value {
+    serde_json::json!({
+        "is_env": v.is_env,
+        "shlink": v.shlink,
+        "env_extra": v.env_extra,
+        "strip": v.strip.as_ref().map(|s| serde_json::to_value(s).unwrap_or(Value::Null)),
+        "working": v.working,
+    })
+}
+
+/// Pass 1, one function for both directions. `input` is `Some(doc)` on the encoder and `None` on
+/// the decoder; every decision below is coded on the wire and every value is rebuilt from what
+/// was coded, so both sides end with the same `Pass1View`.
+fn code_pass1(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest, cfg: AblationConfig, input: Option<&Value>) -> Result<Pass1View> {
+    let env_in = input.and_then(Value::as_object).filter(|m| m.get("bundle").is_some_and(Value::is_object) && !m.contains_key("resourceType"));
+    let is_env = w.bit(env_in.is_some(), 16000);
+    let (mut shlink, mut env_extra) = (None, None);
+    let mut inner = if is_env {
+        let sh_in = env_in.and_then(|m| m.get("shlink")).cloned();
+        if w.bit(sh_in.is_some(), 56000) {
+            let mut sv = sh_in.unwrap_or(Value::Null);
+            st.code_shlink(w, &mut sv);
+            shlink = Some(sv);
+        }
+        let ex_in: Map<String, Value> = env_in.map(|m| m.iter()
+            .filter(|(k, _)| *k != "bundle" && *k != "shlink")
+            .map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
+        if w.bit(!ex_in.is_empty(), 63000) {
+            let mut em = Map::new();
+            st.code_raw_members(w, &mut em, ex_in);
+            env_extra = Some(em);
+        }
+        env_in.and_then(|m| m.get("bundle")).cloned().unwrap_or(Value::Null)
+    } else {
+        input.cloned().unwrap_or(Value::Null)
+    };
+    let profiles = &cached.resolved.view_profiles;
+    let strip = if cfg.use_view && !profiles.is_empty() {
+        #[cfg(feature = "encode")]
+        let strip_in = if w.is_enc() { Some(view_strip(&inner, profiles, &cached.resolved.tables)) } else { None };
+        #[cfg(not(feature = "encode"))]
+        let strip_in: Option<ViewStripResult> = None;
+        let pi = w.uniform(strip_in.as_ref().map_or(0, |s| s.profile_idx) as u32, (profiles.len() + 1) as u32) as usize;
         st.active_profile_idx = pi;
         if pi > 0 {
-            let mut s = ViewStripResult { profile_idx: pi, ..Default::default() };
-            st.code_view_strip(w, &mut s, &cached.resolved.view_profiles[pi - 1])?;
+            let mut s = strip_in.unwrap_or_default();
+            s.profile_idx = pi;
+            inner = std::mem::take(&mut s.stripped_doc);
+            st.code_view_strip(w, &mut s, &profiles[pi - 1])?;
             Some(s)
         } else { None }
     } else { None };
-    let mut working = Value::Null;
-    st.code_root(w, &mut working)?;
-    Ok((is_env, env_shlink, env_extra, strip_opt, working))
+    st.code_root(w, &mut inner)?;
+    if st.corrupt { return Err(Error::Format("corrupt card: declared sizes exceed the card item budget".into())); }
+    Ok(Pass1View { is_env, shlink, env_extra, strip, working: inner })
 }
 
-fn finalize_decoded(
-    is_env: bool,
-    env_shlink: Option<Value>,
-    env_extra: Option<Map<String, Value>>,
-    mut strip_opt: Option<ViewStripResult>,
-    working: Value,
-    cached: &CachedManifest,
-) -> Value {
-    let inner = if let Some(mut s) = strip_opt.take() {
+/// Pass 2: the literal-text pool (PPM, warmed with Pass-1 strings) and the raw-CBOR pool, coded
+/// in slot order. Returns the encoder's byte position after the text pool.
+fn code_pass2(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest, cfg: AblationConfig, sm: Option<&crate::text_ppm::StaticTextModel>, text_cap: usize) -> Result<usize> {
+    let mut ppm = if cfg.use_prior { cached.prior_ppm_with_prior.clone() } else { cached.prior_ppm_no_prior.clone() };
+    if !st.pass1_warmup.is_empty() {
+        ppm.warmup_lines(&st.pass1_warmup, 2);
+    }
+    st.text_pool.resize(st.text_pos, String::new());
+    let mut text_left = text_cap;
+    for i in 0..st.text_pool.len() {
+        let mut s = std::mem::take(&mut st.text_pool[i]);
+        ppm.code_str_bounded(w, sm, &mut s, text_left.min(st.budget))?;
+        if s.len() > text_left { st.corrupt = true; }
+        text_left = text_left.saturating_sub(s.len());
+        st.count(s.len() as u64);
+        if st.corrupt { return Err(Error::Format("corrupt card: text pool exceeds the card item budget".into())); }
+        st.text_pool[i] = s;
+    }
+    let b1 = match &*w { #[cfg(feature = "encode")] Wire::Enc(e) => e.byte_len(), _ => 0 };
+    if st.raw_pos > 0 {
+        let mut raw_cbor = if w.is_enc() {
+            to_cbor_bytes(&CborVal::Array(st.raw_items.iter().map(json_to_cbor).collect()))?
+        } else { Vec::new() };
+        let mut rim = IntModel::new();
+        let rlen = { let n_ = w.u64(&mut rim, raw_cbor.len() as u64, 0); st.count(n_) };
+        ppm.code_bytes(w, sm, &mut raw_cbor, rlen);
+        if !w.is_enc() {
+            let CborVal::Array(a) = decode_cbor(&raw_cbor)? else { return Err(Error::Format("sRaw must be array".into())); };
+            st.raw_items = a.iter().map(cbor_to_json).collect::<Result<Vec<_>>>()?;
+        }
+        if st.raw_items.len() != st.raw_pos { return Err(Error::Format("sRaw item count mismatch".into())); }
+    }
+    if st.corrupt { return Err(Error::Format("corrupt card: declared sizes exceed the card item budget".into())); }
+    Ok(b1)
+}
+
+/// After Pass 2: fill every slot from the pools, apply the coded entry order, rebuild the view
+/// profile, and re-wrap the envelope. The decoder's output; on the encoder the same function
+/// shows what the decoder will produce.
+fn finalize(view: Pass1View, st: &State<'_>, cached: &CachedManifest) -> Result<Value> {
+    let pools = Pools::new(&st.text_pool, &st.raw_items, CARD_ITEM_BUDGET);
+    let Pass1View { is_env, mut shlink, mut env_extra, mut strip, mut working } = view;
+    subst_val(&mut working, &pools);
+    if let Some(sh) = shlink.as_mut() { subst_val(sh, &pools); }
+    if let Some(ex) = env_extra.as_mut() { subst_map(ex, &pools); }
+    if let Some(sp) = strip.as_mut() { subst_strip(sp, &pools); }
+    if pools.overflow.get() { return Err(Error::Format("corrupt card: filled slots exceed the card item budget".into())); }
+    if let Some(oe) = &st.order_elision {
+        apply_order_elision(&mut working, oe, &cached.resolved, st.active_profile_idx);
+    }
+    let inner = if let Some(mut s) = strip.take() {
         s.stripped_doc = working;
         view_reconstruct(&s, &cached.resolved.view_profiles, &cached.resolved.tables)
     } else { working };
-
     if is_env {
         let mut om = env_extra.unwrap_or_default();
         om.insert("bundle".into(), inner);
-        if let Some(sh) = env_shlink { om.insert("shlink".into(), sh); }
-        Value::Object(om)
-    } else { inner }
+        if let Some(sh) = shlink { om.insert("shlink".into(), sh); }
+        Ok(Value::Object(om))
+    } else { Ok(inner) }
+}
+
+/// Canonical Order Elision, applied after the pools are filled: the entries were coded cohort by
+/// cohort; `mode` names the deterministic order the input had, computed on final values.
+fn apply_order_elision(working: &mut Value, oe: &OrderElision, resolved: &ResolvedManifest, active_profile_idx: usize) {
+    let Some(entries) = working.get_mut("entry").and_then(Value::as_array_mut) else { return; };
+    if entries.len() != oe.keys.len() { return; }
+    let mut items: Vec<(usize, usize, Value)> = std::mem::take(entries).into_iter().zip(&oe.keys)
+        .map(|(e, &(gi, sg))| (gi, sg, e.get("resource").cloned().unwrap_or(Value::Null)))
+        .collect();
+    sort_by_order_mode(resolved, active_profile_idx, &mut items, oe.mode);
+    *entries = items.into_iter().enumerate().map(|(i, (_, _, r))| {
+        let mut em = Map::new();
+        if oe.url_mode1 { em.insert("fullUrl".into(), Value::String(format!("resource:{i}"))); }
+        em.insert("resource".into(), r);
+        Value::Object(em)
+    }).collect();
 }
 
 // ---------------------------------------------------------------------------
 // Symmetric Codec State (`code_*` handles BOTH encode & decode via `Wire`)
 // ---------------------------------------------------------------------------
 
+/// Canonical Order Elision recorded in Pass 1 and applied by `finalize`.
+pub(crate) struct OrderElision {
+    mode: u8,
+    keys: Vec<(usize, usize)>,
+    url_mode1: bool,
+}
+
+/// The coder state both directions hold. Every model, cache and predictor in here is updated only
+/// from values in the Pass-1 view (what has been coded so far) and from the pieces; the encoder's
+/// input is consulted only to choose which symbol to send. `text_pool` / `raw_items` are the
+/// encoder's literal pools (filled as slots are handed out) and the decoder's (filled in Pass 2).
 pub(crate) struct State<'a> {
     pub(crate) resolved: &'a ResolvedManifest,
     pub(crate) tidx: &'a TableIndex,
     pub(crate) cfg: AblationConfig,
-    pub(crate) defer_text: bool,
     pub(crate) active_profile_idx: usize,
     pub(crate) pres_kt: HierKt,
     pub(crate) im: IntModel,
@@ -576,7 +630,6 @@ pub(crate) struct State<'a> {
     pub(crate) raw_pos: usize,
     pub(crate) bundle_refs: Vec<String>,
     pub(crate) last_ref: Option<usize>,
-    pub(crate) last_day: i32,
     pub(crate) cal: CalSharedState,
     pub(crate) mcol_hist: Vec<Vec<i64>>,
     pub(crate) sampled_hist: Vec<(u8, Vec<i64>)>,
@@ -588,17 +641,22 @@ pub(crate) struct State<'a> {
     pub(crate) recent_code_hit: BitModel,
     pub(crate) recent_uris: Vec<usize>,
     pub(crate) recent_uri_hit: BitModel,
+    pub(crate) order_elision: Option<OrderElision>,
+    /// Per resource type and previous outcome: "every object carries this resourceType".
+    pub(crate) rt_all_m: BTreeMap<(String, bool), BitModel>,
+    pub(crate) rt_each_m: BitModel,
+    pub(crate) rt_last: BTreeMap<String, bool>,
+    /// Set for the next object only: a patch object (mode 1 / 2 of `code_typed_patch`), which by
+    /// definition has no `resourceType`, so its flag is not coded (a stray one is an extra member).
+    pub(crate) patch_no_rt: bool,
+    /// Items a card may still allocate from decoded counts (`count`); exhausting it marks the card corrupt.
+    pub(crate) budget: usize,
+    pub(crate) corrupt: bool,
+    pub(crate) depth: usize,
 }
 
 impl<'a> State<'a> {
-    fn new(
-        resolved: &'a ResolvedManifest,
-        tidx: &'a TableIndex,
-        cfg: AblationConfig,
-        defer_text: bool,
-        text_pool: Vec<String>,
-        raw_items: Vec<Value>,
-    ) -> Self {
+    fn new(resolved: &'a ResolvedManifest, tidx: &'a TableIndex, cfg: AblationConfig) -> Self {
         let mut pres_kt = HierKt::new(Some(BitModel::from_p0(54000, 32)));
         if cfg.use_prior {
             for (k, &p0) in &resolved.prior.presence_p0 {
@@ -606,13 +664,13 @@ impl<'a> State<'a> {
             }
         }
         Self {
-            resolved, tidx, cfg, defer_text, active_profile_idx: 0, pres_kt, im: IntModel::new(),
+            resolved, tidx, cfg, active_profile_idx: 0, pres_kt, im: IntModel::new(),
             bools: BTreeMap::new(), enums: BTreeMap::new(),
             choice_models: BTreeMap::new(), key_mask_mtf: BTreeMap::new(),
             disp_m: AdaptiveModel::from_weights(&[200, 300, 20, 20, 10, 30, 10, 5, 25], 8),
             ver_m: AdaptiveModel::from_weights(&[500, 16, 4], 8),
             rt_m: AdaptiveModel::uniform(resolved.schema.resource_names.len() + 1, 8),
-            text_pool, text_pos: 0,
+            text_pool: Vec::new(), text_pos: 0,
             seen_texts: Vec::new(), text_repeat_hit: BitModel::from_p0(48000, 32),
             text_mtf_m: AdaptiveModel::from_weights(&[40, 24, 16, 12, 12, 8, 6, 4, 2], 4),
             seen_vocab_displays: Vec::new(), vocab_disp_hit: BitModel::from_p0(60000, 32),
@@ -622,14 +680,39 @@ impl<'a> State<'a> {
             recent_uri_prefixes: Vec::new(), uri_pfx_mtf_m: AdaptiveModel::from_weights(&[40, 24, 16, 12, 12, 8, 6, 4, 2], 4),
             cc_text_mode_m: AdaptiveModel::from_weights(&[200, 220, 16, 12, 8, 4], 8),
             pass1_warmup: Vec::with_capacity(512),
-            raw_items, raw_pos: 0, bundle_refs: Vec::new(),
-            last_ref: None, last_day: 19723, cal: CalSharedState::new(), mcol_hist: Vec::new(),
+            raw_items: Vec::new(), raw_pos: 0, bundle_refs: Vec::new(),
+            last_ref: None, cal: CalSharedState::new(), mcol_hist: Vec::new(),
             sampled_hist: Vec::new(),
             arr_len1_m: BTreeMap::new(), boilerplate_m: BTreeMap::new(),
             recent_sys: Vec::new(), recent_sys_hit: BitModel::from_p0(8000, 32),
             recent_codes: BTreeMap::new(), recent_code_hit: BitModel::from_p0(24000, 32),
             recent_uris: Vec::new(), recent_uri_hit: BitModel::from_p0(16000, 32),
+            order_elision: None,
+            rt_all_m: BTreeMap::new(), rt_each_m: BitModel::from_p0(4000, 32), rt_last: BTreeMap::new(), patch_no_rt: false,
+            budget: CARD_ITEM_BUDGET, corrupt: false, depth: 0,
         }
+    }
+
+    /// A count read from the wire (array lengths, item counts, byte lengths). Every count draws on
+    /// one per-card budget, so a malformed card cannot make the decoder allocate without bound;
+    /// past the budget the count reads as 0 and the card is reported corrupt. The encoder runs
+    /// the same check, so it refuses a card the decoder would reject.
+    pub(crate) fn count(&mut self, n: u64) -> usize {
+        match usize::try_from(n) {
+            Ok(n) if n <= self.budget => { self.budget -= n; n }
+            _ => { self.corrupt = true; self.budget = 0; 0 }
+        }
+    }
+
+    /// Charges `copies` copies of an already-coded value to the budget: values shared by
+    /// reference on the wire (all-equal columns, dictionaries, repeated patches, table rows) must
+    /// not let a small card expand without bound.
+    pub(crate) fn charge_copy(&mut self, v: &Value, copies: usize) -> bool {
+        if copies > 0 {
+            let n = value_weight(v).saturating_mul(copies);
+            self.count(n as u64);
+        }
+        !self.corrupt
     }
 
     #[inline]
@@ -640,21 +723,45 @@ impl<'a> State<'a> {
         }
     }
 
+    /// Encoder only: the final text of a Pass-1 view string (slots filled from the text pool
+    /// coded so far).
+    pub(crate) fn resolve_str<'s>(&self, v: &'s str) -> std::borrow::Cow<'s, str> {
+        if !v.as_bytes().contains(&0x1F) { return std::borrow::Cow::Borrowed(v); }
+        let pools = Pools::new(&self.text_pool, &self.raw_items, usize::MAX);
+        std::borrow::Cow::Owned(subst_slots_str(v, &pools).unwrap_or_else(|| v.to_owned()))
+    }
+
+    /// Encoder only: does the Pass-1 view string `view` stand for the input string `real`?
+    pub(crate) fn view_eq(&self, view: &str, real: &str) -> bool {
+        if !view.as_bytes().contains(&0x1F) { return view == real; }
+        self.resolve_str(view) == real
+    }
+
+    /// Encoder only: the final value of a Pass-1 view value.
+    pub(crate) fn resolve_val(&self, v: &Value) -> Value {
+        let mut out = v.clone();
+        subst_val(&mut out, &Pools::new(&self.text_pool, &self.raw_items, usize::MAX));
+        out
+    }
+
+    /// A literal string. Cheap paths first (urn:uuid bytes, a repeat of an earlier literal, an
+    /// earlier vocabulary display); otherwise the string goes to the Pass-2 text pool and the view
+    /// holds its slot.
     pub(crate) fn code_text(&mut self, w: &mut Wire<'_, '_>, s: &mut String) {
         let uuid16 = if w.is_enc() { parse_urn_uuid16(s) } else { None };
         if w.bit(uuid16.is_some(), 64000) {
             let mut bytes = uuid16.unwrap_or([0u8; 16]);
             for b in &mut bytes { *b = w.uniform(*b as u32, 256) as u8; }
-            if !w.is_enc() { *s = format_urn_uuid16(&bytes); }
+            *s = format_urn_uuid16(&bytes);
             return;
         }
         if !self.seen_texts.is_empty() {
-            let rpos = if w.is_enc() { self.seen_texts.iter().position(|x| x == s) } else { None };
+            let rpos = if w.is_enc() { self.seen_texts.iter().position(|x| self.view_eq(x, s)) } else { None };
             if w.bm(&mut self.text_repeat_hit, rpos.is_some()) {
                 let p = code_mtf_idx(w, &mut self.text_mtf_m, rpos.unwrap_or(0), self.seen_texts.len());
                 let hit = self.seen_texts.remove(p);
                 self.seen_texts.insert(0, hit.clone());
-                if !w.is_enc() { *s = hit; }
+                *s = hit;
                 return;
             }
         }
@@ -664,26 +771,30 @@ impl<'a> State<'a> {
                 let p = code_mtf_idx(w, &mut self.vocab_disp_mtf_m, vpos.unwrap_or(0), self.seen_vocab_displays.len());
                 let hit = self.seen_vocab_displays.remove(p);
                 self.seen_vocab_displays.insert(0, hit.clone());
-                if !w.is_enc() { *s = hit; }
+                *s = hit;
                 return;
             }
         }
-        if w.is_enc() {
-            self.text_pool.push(s.clone());
-        } else if self.defer_text {
-            *s = format!("\x1F\x02{}\x1F\x03", self.text_pos);
-            self.text_pos += 1;
-        } else {
-            *s = self.text_pool.get(self.text_pos).cloned().unwrap_or_default();
-            self.text_pos += 1;
-        }
+        if w.is_enc() { self.text_pool.push(std::mem::take(s)); }
+        *s = text_slot(self.text_pos);
+        self.text_pos += 1;
         if self.seen_texts.len() >= 256 { self.seen_texts.pop(); }
         self.seen_texts.insert(0, s.clone());
     }
 
+    /// Any JSON value, as one item of the Pass-2 raw-CBOR pool; the view holds its slot.
     pub(crate) fn code_raw(&mut self, w: &mut Wire<'_, '_>, v: &mut Value) {
-        if w.is_enc() { self.raw_items.push(v.clone()); }
-        else { *v = self.raw_items.get(self.raw_pos).cloned().unwrap_or(Value::Null); self.raw_pos += 1; }
+        if w.is_enc() { self.raw_items.push(std::mem::take(v)); }
+        *v = Value::String(raw_slot(self.raw_pos));
+        self.raw_pos += 1;
+    }
+
+    /// Extra object members, as one raw-CBOR object; the view holds a slot member that `finalize`
+    /// replaces by those members.
+    pub(crate) fn code_raw_members(&mut self, w: &mut Wire<'_, '_>, obj: &mut Map<String, Value>, extras: Map<String, Value>) {
+        if w.is_enc() { self.raw_items.push(Value::Object(extras)); }
+        obj.insert(raw_members_slot(self.raw_pos), Value::Null);
+        self.raw_pos += 1;
     }
 
     pub(crate) fn enum_m(&mut self, path: &str, codes: &[String]) -> &mut AdaptiveModel {
@@ -731,35 +842,24 @@ impl<'a> State<'a> {
             .cloned()
     }
 
+    /// A date/time string: any FHIR precision and offset through `code_date`; anything else as text.
     pub(crate) fn code_single_date(&mut self, w: &mut Wire<'_, '_>, val: &mut Value) {
         let p_opt = if w.is_enc() { val.as_str().and_then(parse_iso_date) } else { None };
         if w.bit(p_opt.is_some(), 4096) {
             let mut p = p_opt.unwrap_or_default();
-            let d = self.last_day + w.int(&mut self.im, (p.day_ord - self.last_day) as i64, 2) as i32;
-            self.last_day = d;
-            p.day_ord = d;
-            p.has_time = w.bit(p.has_time, 32768);
-            if p.has_time {
-                p.minute_of_day = w.uniform(p.minute_of_day as u32, 1440) as u16;
-                p.has_sec = w.bit(p.has_sec, 32768);
-                if p.has_sec {
-                    p.sec = if w.bit(p.sec == 0, 8000) { 0 } else { w.uniform(p.sec as u32, 60) as u8 };
-                }
-                if w.bit(!p.frac.is_empty(), 60000) { self.code_text(w, &mut p.frac); }
-                if w.bit(p.tz == "Z", 16000) { p.tz = "Z".to_owned(); } else { self.code_text(w, &mut p.tz); }
-            }
-            if !w.is_enc() { *val = Value::String(format_iso_date(&p)); }
+            code_date(w, &mut p, &mut self.cal, &mut self.im);
+            *val = Value::String(format_iso_date(&p));
         } else {
-            let mut s = val.as_str().unwrap_or("").to_owned();
+            let mut s = match std::mem::take(val) { Value::String(s) => s, _ => String::new() };
             self.code_text(w, &mut s);
-            if !w.is_enc() { *val = Value::String(s); }
+            *val = Value::String(s);
         }
     }
 
     fn code_compact_val(&mut self, w: &mut Wire<'_, '_>, val: &mut Value) {
         let parse_res_ref = |v: &Value| -> Option<u64> {
             let m = v.as_object()?;
-            if m.len() == 1 { m.get("reference")?.as_str()?.strip_prefix("resource:")?.parse().ok() } else { None }
+            if m.len() == 1 { m.get("reference")?.as_str()?.strip_prefix("resource:")?.parse().ok().filter(|n: &u64| format!("resource:{n}") == m["reference"].as_str().unwrap_or("")) } else { None }
         };
         let parse_ref_arr = |v: &Value| -> Option<Vec<u64>> {
             v.as_array()?.iter().map(parse_res_ref).collect()
@@ -772,36 +872,24 @@ impl<'a> State<'a> {
         match w.uniform(mode_in, 5) {
             0 => {
                 let n = w.u64(&mut self.im, parse_res_ref(val).unwrap_or(0), 0);
-                if !w.is_enc() { *val = serde_json::json!({"reference": format!("resource:{n}")}); }
+                *val = serde_json::json!({"reference": format!("resource:{n}")});
             }
             1 => {
                 let mut ns = parse_ref_arr(val).unwrap_or_default();
-                let len = w.u64(&mut self.im, ns.len() as u64, 0) as usize;
-                if !w.is_enc() { ns.resize(len, 0); }
+                let len = { let n_ = w.u64(&mut self.im, ns.len() as u64, 0); self.count(n_) };
+                ns.resize(len, 0);
                 for x in &mut ns { *x = w.u64(&mut self.im, *x, 0); }
-                if !w.is_enc() {
-                    *val = Value::Array(ns.into_iter().map(|n| serde_json::json!({"reference": format!("resource:{n}")})).collect());
-                }
+                *val = Value::Array(ns.into_iter().map(|n| serde_json::json!({"reference": format!("resource:{n}")})).collect());
             }
             2 => {
                 let mut p = val.as_str().and_then(parse_iso_date).unwrap_or_default();
-                let d = self.last_day + w.int(&mut self.im, (p.day_ord - self.last_day) as i64, 2) as i32;
-                self.last_day = d;
-                p.day_ord = d;
-                p.has_time = w.bit(p.has_time, 32768);
-                if p.has_time {
-                    p.minute_of_day = w.uniform(p.minute_of_day as u32, 1440) as u16;
-                    p.has_sec = w.bit(p.has_sec, 32768);
-                    if p.has_sec { p.sec = w.uniform(p.sec as u32, 60) as u8; }
-                    if w.bit(!p.frac.is_empty(), 60000) { self.code_text(w, &mut p.frac); }
-                    self.code_text(w, &mut p.tz);
-                }
-                if !w.is_enc() { *val = Value::String(format_iso_date(&p)); }
+                code_date(w, &mut p, &mut self.cal, &mut self.im);
+                *val = Value::String(format_iso_date(&p));
             }
             3 => {
-                let mut s = val.as_str().unwrap_or("").to_owned();
+                let mut s = match std::mem::take(val) { Value::String(s) => s, _ => String::new() };
                 self.code_text(w, &mut s);
-                if !w.is_enc() { *val = Value::String(s); }
+                *val = Value::String(s);
             }
             _ => self.code_raw(w, val),
         }
@@ -811,10 +899,12 @@ impl<'a> State<'a> {
         strip.renumbered_full_urls = w.bit(strip.renumbered_full_urls, 56000);
         if w.bit(!strip.bundle_default_diffs.is_null(), 56000) {
             self.code_typed_patch(w, &mut strip.bundle_default_diffs, Some("Bundle"))?;
+        } else {
+            strip.bundle_default_diffs = Value::Null;
         }
         if w.bit(!strip.section_flags.is_empty(), 48000) {
-            let n = w.u64(&mut self.im, strip.section_flags.len() as u64, 0) as usize;
-            if !w.is_enc() { strip.section_flags.resize(n, (0, 0)); }
+            let n = { let n_ = w.u64(&mut self.im, strip.section_flags.len() as u64, 0); self.count(n_) };
+            strip.section_flags.resize(n, (0, 0));
             let mut prev = -1i64;
             for i in 0..n {
                 let d = w.int(&mut self.im, strip.section_flags[i].0 as i64 - prev - 1, 0);
@@ -822,16 +912,18 @@ impl<'a> State<'a> {
                 strip.section_flags[i].0 = prev as usize;
                 strip.section_flags[i].1 = w.uniform(strip.section_flags[i].1 as u32, 16) as u8;
             }
+        } else {
+            strip.section_flags.clear();
         }
         if !prof.companion_views.is_empty() && w.bit(!strip.companion_records.is_empty(), 32768) {
-            let n = w.u64(&mut self.im, strip.companion_records.len() as u64, 0) as usize;
-            if !w.is_enc() { strip.companion_records.resize(n, CompanionRecord::default()); }
+            let n = { let n_ = w.u64(&mut self.im, strip.companion_records.len() as u64, 0); self.count(n_) };
+            strip.companion_records.resize(n, CompanionRecord::default());
             for rec in &mut strip.companion_records {
                 rec.cv_idx = w.uniform(rec.cv_idx as u32, prof.companion_views.len() as u32) as usize;
                 rec.mode = w.uniform(rec.mode as u32, 3) as u8;
                 if rec.mode == 2 {
-                    let pn = w.u64(&mut self.im, rec.pairs.len() as u64, 0) as usize;
-                    if !w.is_enc() { rec.pairs.resize(pn, (0, 0, None)); }
+                    let pn = { let n_ = w.u64(&mut self.im, rec.pairs.len() as u64, 0); self.count(n_) };
+                    rec.pairs.resize(pn, (0, 0, None));
                     let (mut pti, mut psi) = (-1i64, -1i64);
                     let any_nd = w.bit(rec.pairs.iter().any(|x| x.2.is_some()), 60000);
                     for (ti, si, nd) in &mut rec.pairs {
@@ -846,67 +938,80 @@ impl<'a> State<'a> {
                             if w.bit(fu.is_some(), 32768) {
                                 let mut s = fu.unwrap_or_default();
                                 self.code_uri(w, &mut s);
-                                if !w.is_enc() { *nd = Some(Some(s)); }
-                            } else if !w.is_enc() { *nd = Some(None); }
-                        }
+                                *nd = Some(Some(s));
+                            } else { *nd = Some(None); }
+                        } else { *nd = None; }
                     }
+                } else {
+                    rec.pairs.clear();
                 }
             }
+        } else {
+            strip.companion_records.clear();
         }
         if w.bit(!strip.entry_perm.is_empty(), 56000) {
-            let n = w.u64(&mut self.im, strip.entry_perm.len() as u64, 0) as usize;
-            if !w.is_enc() { strip.entry_perm.resize(n, 0); }
+            let n = { let n_ = w.u64(&mut self.im, strip.entry_perm.len() as u64, 0); self.count(n_) };
+            strip.entry_perm.resize(n, 0);
             for i in 0..n { strip.entry_perm[i] = w.uniform(strip.entry_perm[i] as u32, n.max(1) as u32) as usize; }
+        } else {
+            strip.entry_perm.clear();
         }
 
         // Unified IndexedTable coding
+        let tables_in = std::mem::take(&mut strip.table_data);
         for it_def in &prof.indexed_tables {
             let klen = it_def.keys.len();
-            let it_pos = strip.table_data.iter().position(|t| t.id == it_def.id);
+            let it_pos = tables_in.iter().position(|t| t.id == it_def.id);
             if !w.bit(it_pos.is_some(), 32768) { continue; }
-            let mut td = if let Some(p) = it_pos { strip.table_data[p].clone() } else { IndexedTableData { id: it_def.id.clone(), ..Default::default() } };
+            let td_in = it_pos.map(|p| tables_in[p].clone()).unwrap_or_default();
+            let mut td = IndexedTableData { id: it_def.id.clone(), ..Default::default() };
             for sf in &it_def.shared_fields {
-                if w.bit(td.shared.contains_key(&sf.name), 16000) {
-                    let mut v = td.shared.get(&sf.name).cloned().unwrap_or(Value::Null);
+                let v_in = td_in.shared.get(&sf.name).cloned();
+                if w.bit(v_in.is_some(), 16000) {
+                    let mut v = v_in.unwrap_or(Value::Null);
                     self.code_compact_val(w, &mut v);
-                    if !w.is_enc() { td.shared.insert(sf.name.clone(), v); }
+                    td.shared.insert(sf.name.clone(), v);
                 }
             }
             for ldef in &it_def.layers {
-                let lpos = td.layers.iter().position(|l| l.id == ldef.id);
+                let lpos = td_in.layers.iter().position(|l| l.id == ldef.id);
                 if !w.bit(lpos.is_some(), 32768) { continue; }
                 let sites = ldef.sites.max(1);
-                let mut ld = if let Some(p) = lpos { td.layers[p].clone() } else { IndexedLayerData { id: ldef.id.clone(), ..Default::default() } };
+                let mut ld = lpos.map(|p| td_in.layers[p].clone()).unwrap_or_default();
+                ld.id = ldef.id.clone();
                 let n_rows = if !ldef.sparse {
                     code_bool_vec(w, &mut ld.present, klen);
+                    ld.row_keys.clear();
                     klen
                 } else {
-                    let n = w.u64(&mut self.im, ld.row_keys.len() as u64, 0) as usize;
-                    if !w.is_enc() { ld.row_keys.resize(n, 0); }
+                    let n = { let n_ = w.u64(&mut self.im, ld.row_keys.len() as u64, 0); self.count(n_) };
+                    ld.row_keys.resize(n, 0);
                     for rk in &mut ld.row_keys { *rk = w.uniform(*rk as u32, klen.max(1) as u32) as usize; }
+                    ld.present.clear();
                     n
                 };
-                if !w.is_enc() {
-                    ld.cols = ldef.columns.iter().map(|c| {
-                        let d = match c.kind.as_str() {
-                            "enum" => ColData::Enum(vec![0; n_rows]),
-                            "int_matrix" => ColData::IntMatrix { vals: vec![0; n_rows * sites], col_present: if c.optional { Some(vec![false; n_rows]) } else { None } },
-                            "bool_matrix" => ColData::BoolMatrix { vals: vec![false; n_rows * sites], col_present: if c.optional { Some(vec![false; n_rows]) } else { None } },
-                            "int_scalar" => ColData::IntScalar(Vec::new()),
-                            _ => ColData::BitMask(vec![0; n_rows]),
-                        };
-                        (c.name.clone(), d)
-                    }).collect();
-                }
+                let cols_in = std::mem::take(&mut ld.cols);
+                ld.cols = ldef.columns.iter().enumerate().map(|(ci, c)| {
+                    let d_in = cols_in.get(ci).map(|x| x.1.clone());
+                    let d = match c.kind.as_str() {
+                        "enum" => match d_in { Some(ColData::Enum(v)) => ColData::Enum(v), _ => ColData::Enum(vec![0; n_rows]) },
+                        "int_matrix" => match d_in { Some(d @ ColData::IntMatrix { .. }) => d, _ => ColData::IntMatrix { vals: vec![0; n_rows * sites], col_present: if c.optional { Some(vec![false; n_rows]) } else { None } } },
+                        "bool_matrix" => match d_in { Some(d @ ColData::BoolMatrix { .. }) => d, _ => ColData::BoolMatrix { vals: vec![false; n_rows * sites], col_present: if c.optional { Some(vec![false; n_rows]) } else { None } } },
+                        "int_scalar" => match d_in { Some(ColData::IntScalar(v)) => ColData::IntScalar(v), _ => ColData::IntScalar(Vec::new()) },
+                        _ => match d_in { Some(ColData::BitMask(v)) => ColData::BitMask(v), _ => ColData::BitMask(vec![0; n_rows]) },
+                    };
+                    (c.name.clone(), d)
+                }).collect();
                 let mut imap: BTreeMap<String, Vec<i64>> = BTreeMap::new();
                 for (ci, cdef) in ldef.columns.iter().enumerate() {
                     let Some((_, cdata)) = ld.cols.get_mut(ci) else { continue; };
                     match cdata {
                         ColData::Enum(vals) => {
+                            vals.resize(n_rows, 0);
                             let dom_len = col_enum_domain(cdef, &self.resolved.tables).len().max(1);
                             let mut am = AdaptiveModel::uniform(dom_len, 8);
                             for i in 0..n_rows {
-                                if ldef.sparse || ld.present[i] { vals[i] = w.sym(&mut am, vals[i] as usize) as u16; }
+                                vals[i] = if ldef.sparse || ld.present[i] { w.sym(&mut am, vals[i] as usize) as u16 } else { 0 };
                             }
                         }
                         ColData::IntMatrix { vals, col_present } => {
@@ -914,6 +1019,7 @@ impl<'a> State<'a> {
                             let tot = n_rows * sites;
                             let np = self.find_np(&cdef.name, tot);
                             let pres_opt = if !ldef.sparse { Some((ld.present.as_slice(), sites)) } else { None };
+                            vals.resize(tot, 0);
                             code_spatial_int_matrix(w, &mut self.im, vals, tot, np.as_ref(), pres_opt);
                             imap.insert(cdef.name.clone(), vals.clone());
                         }
@@ -923,56 +1029,58 @@ impl<'a> State<'a> {
                             let np = self.find_np(&cdef.name, tot);
                             let paired = np.as_ref().and_then(|p| p.cond_col_ge.as_ref()).and_then(|c| imap.get(&c.matrix).map(|v| (v.as_slice(), c.threshold)));
                             let pres_opt = if !ldef.sparse { Some((ld.present.as_slice(), sites)) } else { None };
+                            vals.resize(tot, false);
                             code_spatial_bool_matrix(w, vals, tot, np.as_ref(), paired, pres_opt);
                         }
                         ColData::IntScalar(sc_list) => {
                             if w.bit(!sc_list.is_empty(), 56000) {
-                                let n = w.u64(&mut self.im, sc_list.len() as u64, 0) as usize;
-                                if !w.is_enc() { sc_list.resize(n, (0, Value::Null)); }
-                                let all_int = w.bit(sc_list.iter().all(|(_, v)| v.as_i64().is_some()), 8000);
+                                let n = { let n_ = w.u64(&mut self.im, sc_list.len() as u64, 0); self.count(n_) };
+                                sc_list.resize(n, (0, Value::Null));
+                                let all_int = w.bit(sc_list.iter().all(|(_, v)| exact_i64(v).is_some()), 8000);
                                 let mut sim = IntModel::new();
                                 for i in 0..n {
                                     sc_list[i].0 = w.uniform(sc_list[i].0 as u32, n_rows.max(1) as u32) as usize;
-                                    if all_int || w.bit(sc_list[i].1.as_i64().is_some(), 8000) {
-                                        let iv = w.int(&mut sim, sc_list[i].1.as_i64().unwrap_or(0), 0);
-                                        if !w.is_enc() { sc_list[i].1 = Value::Number(iv.into()); }
+                                    if all_int || w.bit(exact_i64(&sc_list[i].1).is_some(), 8000) {
+                                        let iv = w.int(&mut sim, exact_i64(&sc_list[i].1).unwrap_or(0), 0);
+                                        sc_list[i].1 = Value::Number(iv.into());
                                     } else {
                                         self.code_raw(w, &mut sc_list[i].1);
                                     }
                                 }
+                            } else {
+                                sc_list.clear();
                             }
                         }
                         ColData::BitMask(masks) => {
+                            masks.resize(n_rows, 0);
                             let nbits = usize::from(if cdef.bits == 0 { 8 } else { cdef.bits }).min(32);
                             let mut bm = vec![BitModel::default(); nbits];
                             for i in 0..n_rows {
+                                let mut m = 0u32;
                                 if ldef.sparse || ld.present[i] {
-                                    let mut m = 0u32;
                                     for b in 0..nbits { if w.bm(&mut bm[b], ((masks[i] >> b) & 1) != 0) { m |= 1 << b; } }
-                                    masks[i] = m;
                                 }
+                                masks[i] = m;
                             }
                         }
                     }
                 }
                 let lrt = ldef.selector.resource_type.as_deref();
                 self.code_idx_patches(w, &mut ld.patches, n_rows.max(1), lrt)?;
-                if !w.is_enc() { td.layers.push(ld); }
+                td.layers.push(ld);
             }
-            if !w.is_enc() { strip.table_data.push(td); }
+            strip.table_data.push(td);
         }
 
         if w.bit(!strip.stripped_positions.is_empty(), 32768) {
             let mut runs: Vec<(u8, usize, usize, usize)> = Vec::new();
-            if w.is_enc() {
-                for &(tag, sub, pos) in &strip.stripped_positions {
-                    if let Some(last) = runs.last_mut().filter(|r| r.0 == tag && r.1 == sub && r.2 + r.3 == pos) {
-                        last.3 += 1;
-                    } else { runs.push((tag, sub, pos, 1)); }
-                }
+            for &(tag, sub, pos) in &strip.stripped_positions {
+                if let Some(last) = runs.last_mut().filter(|r| r.0 == tag && r.1 == sub && r.2 + r.3 == pos) {
+                    last.3 += 1;
+                } else { runs.push((tag, sub, pos, 1)); }
             }
-            let nr = w.u64(&mut self.im, runs.len() as u64, 0) as usize;
-            if !w.is_enc() { runs.resize(nr, (0, 0, 0, 0)); }
+            let nr = { let n_ = w.u64(&mut self.im, runs.len() as u64, 0); self.count(n_) };
+            runs.resize(nr, (0, 0, 0, 0));
             let mut prev = 0i64;
             for r in &mut runs {
                 r.0 = w.uniform(r.0 as u32, 4) as u8;
@@ -980,25 +1088,23 @@ impl<'a> State<'a> {
                 let d = w.int(&mut self.im, r.2 as i64 - prev, 2);
                 prev += d;
                 r.2 = prev as usize;
-                r.3 = w.u64(&mut self.im, r.3 as u64, 1) as usize;
+                r.3 = { let n_ = w.u64(&mut self.im, r.3 as u64, 1); self.count(n_) };
                 prev += r.3 as i64;
             }
-            if !w.is_enc() {
-                strip.stripped_positions.clear();
-                for (tag, sub, start, len) in runs {
-                    for off in 0..len { strip.stripped_positions.push((tag, sub, start + off)); }
-                }
+            strip.stripped_positions.clear();
+            for (tag, sub, start, len) in runs {
+                for off in 0..len { strip.stripped_positions.push((tag, sub, start + off)); }
             }
+        } else {
+            strip.stripped_positions.clear();
         }
         if w.bit(strip.rule_field_masks.iter().any(|&m| m != 0), 56000) {
-            let n = w.u64(&mut self.im, strip.rule_field_masks.len() as u64, 0) as usize;
-            if !w.is_enc() { strip.rule_field_masks.resize(n, 0); }
+            let n = { let n_ = w.u64(&mut self.im, strip.rule_field_masks.len() as u64, 0); self.count(n_) };
+            strip.rule_field_masks.resize(n, 0);
             let mut uniq: Vec<u32> = Vec::new();
-            if w.is_enc() {
-                for &m in &strip.rule_field_masks { if !uniq.contains(&m) { uniq.push(m); } }
-            }
-            let k = w.u64(&mut self.im, uniq.len() as u64, 0) as usize;
-            if !w.is_enc() { uniq.resize(k, 0); }
+            for &m in &strip.rule_field_masks { if !uniq.contains(&m) { uniq.push(m); } }
+            let k = { let n_ = w.u64(&mut self.im, uniq.len() as u64, 0); self.count(n_) };
+            uniq.resize(k, 0);
             for u in &mut uniq { *u = w.u64(&mut self.im, *u as u64, 1) as u32; }
             if k == 1 {
                 strip.rule_field_masks.fill(uniq[0]);
@@ -1010,9 +1116,11 @@ impl<'a> State<'a> {
                     let idx_in = if w.is_enc() { uniq.iter().position(|&u| u == strip.rule_field_masks[i]).unwrap_or(0) } else { 0 };
                     let idx = if i > 0 && w.bm(&mut same_m, idx_in == prev_idx) { prev_idx } else { w.sym(&mut am, idx_in) };
                     prev_idx = idx;
-                    if !w.is_enc() { strip.rule_field_masks[i] = uniq[idx]; }
+                    strip.rule_field_masks[i] = uniq[idx];
                 }
             }
+        } else {
+            strip.rule_field_masks.clear();
         }
         Ok(())
     }
@@ -1022,29 +1130,27 @@ impl<'a> State<'a> {
             self.code_raw(w, val);
             return Ok(());
         };
-        let mode_in = if w.is_enc() {
-            if let Some(m) = val.as_object() {
-                if !has_patch_sentinels(m) && !m.contains_key("resourceType") {
-                    if m.len() == 1 && m.get("resource").is_some_and(|r| r.as_object().is_some_and(|rm| !has_patch_sentinels(rm) && !rm.contains_key("resourceType"))) { 2u32 }
-                    else if m.keys().all(|k| !k.starts_with('$')) { 1u32 }
-                    else { 0u32 }
-                } else { 0u32 }
+        let mode_in = if let Some(m) = val.as_object() {
+            if !has_patch_sentinels(m) && !m.contains_key("resourceType") {
+                if m.len() == 1 && m.get("resource").is_some_and(|r| r.as_object().is_some_and(|rm| !has_patch_sentinels(rm) && !rm.contains_key("resourceType"))) { 2u32 }
+                else if m.keys().all(|k| !k.starts_with('$')) { 1u32 }
+                else { 0u32 }
             } else { 0u32 }
         } else { 0u32 };
         match w.uniform(mode_in, 3) {
             1 => {
-                let mut m = if w.is_enc() { val.as_object().cloned().unwrap_or_default() } else { Map::new() };
+                let mut m = match std::mem::take(val) { Value::Object(m) => m, _ => Map::new() };
+                self.patch_no_rt = true;
                 self.code_single_obj(w, &mut m, tidx)?;
-                if !w.is_enc() { *val = Value::Object(m); }
+                *val = Value::Object(m);
             }
             2 => {
-                let mut rm = if w.is_enc() { val.get("resource").and_then(Value::as_object).cloned().unwrap_or_default() } else { Map::new() };
+                let mut rm = match std::mem::take(val) { Value::Object(mut m) => match m.remove("resource") { Some(Value::Object(r)) => r, _ => Map::new() }, _ => Map::new() };
+                self.patch_no_rt = true;
                 self.code_single_obj(w, &mut rm, tidx)?;
-                if !w.is_enc() {
-                    let mut outer = Map::new();
-                    outer.insert("resource".into(), Value::Object(rm));
-                    *val = Value::Object(outer);
-                }
+                let mut outer = Map::new();
+                outer.insert("resource".into(), Value::Object(rm));
+                *val = Value::Object(outer);
             }
             _ => self.code_raw(w, val),
         }
@@ -1052,16 +1158,17 @@ impl<'a> State<'a> {
     }
 
     fn code_idx_patches(&mut self, w: &mut Wire<'_, '_>, patches: &mut Vec<(usize, Value)>, lim: usize, target_rt: Option<&str>) -> Result<()> {
-        if !w.bit(!patches.is_empty(), 58000) { return Ok(()); }
-        let n = w.u64(&mut self.im, patches.len() as u64, 0) as usize;
-        if !w.is_enc() { patches.resize(n, (0, Value::Null)); }
+        if !w.bit(!patches.is_empty(), 58000) { patches.clear(); return Ok(()); }
+        let n = { let n_ = w.u64(&mut self.im, patches.len() as u64, 0); self.count(n_) };
+        patches.resize(n, (0, Value::Null));
         let mut seen: Vec<Value> = Vec::new();
         for i in 0..n {
             patches[i].0 = w.uniform(patches[i].0 as u32, lim.max(1) as u32) as usize;
-            let dup = if w.is_enc() { seen.iter().position(|u| canon_eq(u, &patches[i].1)) } else { None };
+            let dup = if w.is_enc() { seen.iter().position(|u| canon_eq(&self.resolve_val(u), &patches[i].1)) } else { None };
             if !seen.is_empty() && w.bit(dup.is_some(), 32768) {
                 let di = w.uniform(dup.unwrap_or(0) as u32, seen.len() as u32) as usize;
-                if !w.is_enc() { patches[i].1 = seen[di].clone(); }
+                if !self.charge_copy(&seen[di], 1) { return Ok(()); }
+                patches[i].1 = seen[di].clone();
             } else {
                 self.code_typed_patch(w, &mut patches[i].1, target_rt)?;
                 seen.push(patches[i].1.clone());
@@ -1072,106 +1179,107 @@ impl<'a> State<'a> {
 
     fn code_shlink(&mut self, w: &mut Wire<'_, '_>, val: &mut Value) {
         if !w.bit(val.is_object(), 4096) { self.code_raw(w, val); return; }
-        let mut m = if w.is_enc() { val.as_object().cloned().unwrap_or_default() } else { Map::new() };
+        let src = match std::mem::take(val) { Value::Object(m) => m, _ => Map::new() };
+        let mut m = Map::new();
         for k in ["url", "flag", "label"] {
-            if w.bit(m.get(k).is_some_and(Value::is_string), 32768) {
-                let mut s = m.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+            let s_in = src.get(k).and_then(Value::as_str);
+            if w.bit(s_in.is_some(), 32768) {
+                let mut s = s_in.unwrap_or("").to_owned();
                 if k == "url" { self.code_uri(w, &mut s); } else { self.code_text(w, &mut s); }
-                if !w.is_enc() { m.insert(k.into(), Value::String(s)); }
+                m.insert(k.into(), Value::String(s));
             }
         }
-        if w.bit(m.get("key").is_some_and(Value::is_string), 16000) {
-            let mut s = m.get("key").and_then(Value::as_str).unwrap_or("").to_owned();
+        let key_in = src.get("key").and_then(Value::as_str);
+        if w.bit(key_in.is_some(), 16000) {
+            let mut s = key_in.unwrap_or("").to_owned();
             let b32 = if w.is_enc() { decode_b64url32(&s) } else { None };
             if w.bit(b32.is_some(), 16000) {
                 let mut bytes = b32.unwrap_or([0u8; 32]);
                 for b in &mut bytes { *b = w.uniform(*b as u32, 256) as u8; }
-                if !w.is_enc() { s = encode_b64url32(&bytes); }
+                s = encode_b64url32(&bytes);
             } else { self.code_text(w, &mut s); }
-            if !w.is_enc() { m.insert("key".into(), Value::String(s)); }
+            m.insert("key".into(), Value::String(s));
         }
-        if w.bit(m.get("exp").and_then(Value::as_i64).is_some(), 32768) {
-            let v = w.int(&mut self.im, m.get("exp").and_then(Value::as_i64).unwrap_or(0), 2);
-            if !w.is_enc() { m.insert("exp".into(), Value::Number(v.into())); }
+        let exp_in = src.get("exp").and_then(exact_i64);
+        if w.bit(exp_in.is_some(), 32768) {
+            let v = w.int(&mut self.im, exp_in.unwrap_or(0), 2);
+            m.insert("exp".into(), Value::Number(v.into()));
         }
-        let ex: Map<String, Value> = if w.is_enc() {
-            m.iter().filter(|(k, v)| match k.as_str() {
-                "url" | "flag" | "label" | "key" => !v.is_string(),
-                "exp" => v.as_i64().is_none(),
-                _ => true,
-            }).map(|(k, v)| (k.clone(), v.clone())).collect()
-        } else { Map::new() };
+        let ex: Map<String, Value> = src.iter().filter(|(k, v)| match k.as_str() {
+            "url" | "flag" | "label" | "key" => !v.is_string(),
+            "exp" => exact_i64(v).is_none(),
+            _ => true,
+        }).map(|(k, v)| (k.clone(), v.clone())).collect();
         if w.bit(!ex.is_empty(), 63000) {
-            let mut v = Value::Object(ex);
-            self.code_raw(w, &mut v);
-            if !w.is_enc() { if let Value::Object(em) = v { m.extend(em); } }
+            self.code_raw_members(w, &mut m, ex);
         }
-        if !w.is_enc() { *val = Value::Object(m); }
+        *val = Value::Object(m);
     }
 
     fn code_root(&mut self, w: &mut Wire<'_, '_>, doc: &mut Value) -> Result<()> {
-        let is_bundle = doc.as_object().is_some_and(|m| m.get("resourceType").and_then(Value::as_str) == Some("Bundle") && m.get("entry").and_then(Value::as_array).is_some());
+        let is_bundle = doc.as_object().is_some_and(|m| m.get("resourceType").and_then(Value::as_str) == Some("Bundle")
+            && m.get("entry").and_then(Value::as_array).is_some_and(|es| es.iter().all(Value::is_object)));
         if w.bit(is_bundle, 16000) { return self.code_bundle(w, doc); }
         let known_rt = doc.as_object().and_then(|m| m.get("resourceType")).and_then(Value::as_str).and_then(|rt| self.resolved.schema.resource_idx.get(rt).copied());
         if w.bit(known_rt.is_some(), 16000) {
             let ridx = w.sym(&mut self.rt_m, known_rt.unwrap_or(0));
             let rt_name = self.resolved.schema.resource_names.get(ridx).ok_or_else(|| Error::Format("bad root rt".into()))?.clone();
             let tidx = self.resolved.schema.type_by_name[&rt_name];
-            let mut m = if w.is_enc() { doc.as_object().cloned().unwrap_or_default() } else { Map::new() };
+            let mut m = match std::mem::take(doc) { Value::Object(m) => m, _ => Map::new() };
             self.code_single_obj(w, &mut m, tidx)?;
-            if !w.is_enc() { m.insert("resourceType".into(), Value::String(rt_name)); *doc = Value::Object(m); }
+            *doc = Value::Object(m);
         } else { self.code_raw(w, doc); }
         Ok(())
     }
 
     fn code_bundle(&mut self, w: &mut Wire<'_, '_>, doc: &mut Value) -> Result<()> {
-        let mut hmap = if w.is_enc() { doc.as_object().cloned().unwrap_or_default() } else { Map::new() };
-        let entries = if w.is_enc() { hmap.remove("entry").and_then(|v| v.as_array().cloned()).unwrap_or_default() } else { Vec::new() };
+        let mut hmap = match std::mem::take(doc) { Value::Object(m) => m, _ => Map::new() };
+        let entries: Vec<Value> = match hmap.remove("entry") { Some(Value::Array(a)) => a, _ => Vec::new() };
         if w.bit(self.resolved.schema.type_by_name.contains_key("Bundle"), 4096) {
             let bti = self.resolved.schema.type_by_name["Bundle"];
             self.code_single_obj(w, &mut hmap, bti)?;
-            if !w.is_enc() { hmap.insert("resourceType".into(), Value::String("Bundle".into())); }
         } else {
-            let mut hv = Value::Object(hmap);
-            self.code_raw(w, &mut hv);
-            hmap = hv.as_object().cloned().unwrap_or_default();
+            let header_in = std::mem::take(&mut hmap);
+            self.code_raw_members(w, &mut hmap, header_in);
         }
-        let n = w.u64(&mut self.im, entries.len() as u64, 0) as usize;
+        let n = { let n_ = w.u64(&mut self.im, entries.len() as u64, 0); self.count(n_) };
         if n == 0 {
-            if !w.is_enc() { hmap.insert("entry".into(), Value::Array(Vec::new())); *doc = Value::Object(hmap); }
+            hmap.insert("entry".into(), Value::Array(Vec::new()));
+            *doc = Value::Object(hmap);
             return Ok(());
         }
 
         // 1. fullUrl column (`0=none`, `1=resource:0..n-1`, `2=resource:int delta`, `3=general URI`)
-        let mut full_urls: Vec<Option<String>> = if w.is_enc() {
-            entries.iter().map(|e| e.get("fullUrl").and_then(Value::as_str).map(ToOwned::to_owned)).collect()
-        } else { vec![None; n] };
+        let urls_in: Vec<Option<String>> = entries.iter().map(|e| e.get("fullUrl").and_then(Value::as_str).map(ToOwned::to_owned)).collect();
         let res_ints: Option<Vec<i64>> = if w.is_enc() {
-            full_urls.iter().map(|u| u.as_deref().and_then(|s| s.strip_prefix("resource:")).and_then(|d| d.parse::<i64>().ok())).collect()
+            urls_in.iter().map(|u| u.as_deref().and_then(|s| s.strip_prefix("resource:"))
+                .and_then(|d| d.parse::<i64>().ok().filter(|x| *x >= 0 && x.to_string() == d))).collect()
         } else { None };
-        let mode_in = if full_urls.iter().all(Option::is_none) { 0 }
+        let mode_in = if urls_in.iter().all(Option::is_none) { 0 }
             else if res_ints.as_ref().is_some_and(|v| v.iter().enumerate().all(|(i, &x)| x == i as i64)) { 1 }
             else if res_ints.is_some() { 2 }
             else { 3 };
         let url_mode = w.uniform(mode_in, 4);
+        let mut full_urls: Vec<Option<String>> = vec![None; n];
         match url_mode {
             0 => {}
-            1 => if !w.is_enc() { full_urls = (0..n).map(|i| Some(format!("resource:{i}"))).collect(); },
+            1 => full_urls = (0..n).map(|i| Some(format!("resource:{i}"))).collect(),
             2 => {
                 let mut prev = -1i64;
                 let vals = res_ints.unwrap_or_default();
-                for i in 0..n {
-                    let cur = if w.is_enc() { vals[i] } else { 0 };
+                for (i, slot) in full_urls.iter_mut().enumerate() {
+                    let cur = vals.get(i).copied().unwrap_or(0);
                     let d = w.int(&mut self.im, cur - prev - 1, 0);
                     prev = prev + 1 + d;
-                    if !w.is_enc() { full_urls[i] = Some(format!("resource:{prev}")); }
+                    *slot = Some(format!("resource:{prev}"));
                 }
             }
-            _ => for slot in &mut full_urls {
-                if w.bit(slot.is_some(), 32768) {
-                    let mut s = slot.clone().unwrap_or_default();
+            _ => for (i, slot) in full_urls.iter_mut().enumerate() {
+                let u_in = urls_in.get(i).cloned().flatten();
+                if w.bit(u_in.is_some(), 32768) {
+                    let mut s = u_in.unwrap_or_default();
                     self.code_uri(w, &mut s);
-                    if !w.is_enc() { *slot = Some(s); }
+                    *slot = Some(s);
                 }
             },
         }
@@ -1179,40 +1287,37 @@ impl<'a> State<'a> {
             self.bundle_refs.push(u.clone());
             if url_mode == 3 {
                 let tail_in = if w.is_enc() {
-                    extract_http_tail(u).filter(|t| !self.bundle_refs.contains(t))
+                    extract_http_tail(&self.resolve_str(u)).filter(|t| !self.bundle_refs.iter().any(|r| self.view_eq(r, t)))
                 } else { None };
                 if w.bit(tail_in.is_some(), 48000) {
-                    let tail = if let Some(t) = tail_in {
-                        t
-                    } else if self.defer_text {
-                        format!("\x1F\x05{u}\x1F\x06")
-                    } else {
-                        extract_http_tail(u).unwrap_or_default()
-                    };
+                    let tail = if u.as_bytes().contains(&0x1F) { format!("\x1F\x05{u}\x1F\x06") } else { extract_http_tail(u).unwrap_or_default() };
                     self.bundle_refs.push(tail);
                 }
             }
         }
 
-        // 2. Entry extras (keys other than fullUrl/resource)
-        let mut exs: Vec<Option<Value>> = if w.is_enc() {
-            entries.iter().map(|e| {
-                let ex: Map<String, Value> = e.as_object()?.iter().filter(|(k, _)| *k != "fullUrl" && *k != "resource").map(|(k, v)| (k.clone(), v.clone())).collect();
-                if ex.is_empty() { None } else { Some(Value::Object(ex)) }
-            }).collect()
-        } else { vec![None; n] };
-        let any_ex = w.bit(exs.iter().any(Option::is_some), 60000);
+        // 2. Entry extras (members other than a string fullUrl and the resource)
+        let exs_in: Vec<Option<Map<String, Value>>> = entries.iter().map(|e| {
+            let ex: Map<String, Value> = e.as_object()?.iter()
+                .filter(|(k, v)| !(*k == "fullUrl" && v.is_string()) && *k != "resource")
+                .map(|(k, v)| (k.clone(), v.clone())).collect();
+            if ex.is_empty() { None } else { Some(ex) }
+        }).collect();
+        let any_ex = w.bit(exs_in.iter().any(Option::is_some), 60000);
+        let mut exs: Vec<Option<Map<String, Value>>> = vec![None; n];
         if any_ex {
-            for slot in &mut exs {
-                if w.bit(slot.is_some(), 50000) {
-                    let mut v = slot.clone().unwrap_or(Value::Null);
-                    self.code_raw(w, &mut v);
-                    if !w.is_enc() { *slot = Some(v); }
+            for (i, slot) in exs.iter_mut().enumerate() {
+                let ex_in = exs_in.get(i).cloned().flatten();
+                if w.bit(ex_in.is_some(), 50000) {
+                    let mut em = Map::new();
+                    self.code_raw_members(w, &mut em, ex_in.unwrap_or_default());
+                    *slot = Some(em);
                 }
             }
         }
 
-        // 2b. Canonical Order Elision (verified 100% lossless!)
+        // 2b. Canonical Order Elision: the encoder checks that sorting the cohort-major entry list
+        // by one of six deterministic orders reproduces the input; `finalize` applies that sort.
         let n_known = self.resolved.schema.resource_names.len();
         if n >= 4 && url_mode <= 1 && !any_ex {
             let mut enc_order: Vec<String> = Vec::new();
@@ -1256,7 +1361,7 @@ impl<'a> State<'a> {
                     for cand_mode in [1u8, 2, 3, 4, 5, 6] {
                         if matches!(cand_mode, 2..=4) && !has_es { continue; }
                         let mut test = flat_cand.clone();
-                        self.sort_by_order_mode(&mut test, cand_mode);
+                        sort_by_order_mode(self.resolved, self.active_profile_idx, &mut test, cand_mode);
                         let exact = test.len() == entries.len() && test.iter().enumerate().all(|(i, (_, _, r))| {
                             let mut em = Map::new();
                             if url_mode == 1 { em.insert("fullUrl".into(), Value::String(format!("resource:{i}"))); }
@@ -1272,43 +1377,42 @@ impl<'a> State<'a> {
             if w.bit(canon_mode_in.0 > 0, 48000) {
                 let (cm_in, enc_sub_orders) = canon_mode_in;
                 let order_mode = w.uniform(cm_in.saturating_sub(1) as u32, 6) as u8 + 1;
-                let n_grp = w.u64(&mut self.im, enc_order.len() as u64, 0) as usize;
+                let n_grp = { let n_ = w.u64(&mut self.im, enc_order.len() as u64, 0); self.count(n_) };
                 let mut grp_specs: Vec<(String, usize)> = Vec::with_capacity(n_grp);
                 for g in 0..n_grp {
-                    let ridx_in = if w.is_enc() { self.resolved.schema.resource_idx[&enc_order[g]] } else { 0 };
+                    let ridx_in = enc_order.get(g).map_or(0, |rt| self.resolved.schema.resource_idx[rt]);
                     let ridx = w.sym(&mut self.rt_m, ridx_in);
                     let rt_name = self.resolved.schema.resource_names.get(ridx).ok_or_else(|| Error::Format("bad canon rt".into()))?.clone();
-                    let cnt_in = if w.is_enc() { enc_groups[&enc_order[g]].len() } else { 0 };
-                    let cnt = w.u64(&mut self.im, cnt_in as u64, 0) as usize;
+                    let cnt_in = enc_order.get(g).map_or(0, |rt| enc_groups[rt].len());
+                    let cnt = { let n_ = w.u64(&mut self.im, cnt_in as u64, 0); self.count(n_) };
                     grp_specs.push((rt_name, cnt));
                 }
-                let mut flat_dec: Vec<(usize, usize, Value)> = Vec::with_capacity(n);
+                let mut flat: Vec<(usize, usize, Value)> = Vec::with_capacity(n);
                 for (gi, (rt_name, cnt)) in grp_specs.into_iter().enumerate() {
                     let tidx = self.resolved.schema.type_by_name[&rt_name];
-                    let mut objs: Vec<Map<String, Value>> = if w.is_enc() {
-                        enc_groups[&rt_name].iter().map(|&i| entries[i]["resource"].as_object().cloned().unwrap_or_default()).collect()
-                    } else { vec![Map::new(); cnt] };
+                    let mut objs: Vec<Map<String, Value>> = match enc_groups.get(&rt_name) {
+                        Some(idxs) if w.is_enc() => idxs.iter().map(|&i| entries[i]["resource"].as_object().cloned().unwrap_or_default()).collect(),
+                        _ => vec![Map::new(); cnt],
+                    };
                     let mut sub_ids: Vec<usize> = Vec::new();
                     let pref_ko = enc_sub_orders.get(&rt_name).map(Vec::as_slice);
                     self.code_cohort(w, &rt_name, tidx, &mut objs, Some(&mut sub_ids), pref_ko)?;
-                    if !w.is_enc() {
-                        for (k, mut m) in objs.into_iter().enumerate() {
-                            m.insert("resourceType".into(), Value::String(rt_name.clone()));
-                            flat_dec.push((gi, sub_ids.get(k).copied().unwrap_or(0), Value::Object(m)));
-                        }
+                    for (k, m) in objs.into_iter().enumerate() {
+                        flat.push((gi, sub_ids.get(k).copied().unwrap_or(0), Value::Object(m)));
                     }
                 }
-                if !w.is_enc() {
-                    self.sort_by_order_mode(&mut flat_dec, order_mode);
-                    let out_es = flat_dec.into_iter().enumerate().map(|(i, (_, _, r))| {
-                        let mut em = Map::new();
-                        if url_mode == 1 { em.insert("fullUrl".into(), Value::String(format!("resource:{i}"))); }
-                        em.insert("resource".into(), r);
-                        Value::Object(em)
-                    }).collect();
-                    hmap.insert("entry".into(), Value::Array(out_es));
-                    *doc = Value::Object(hmap);
-                }
+                self.order_elision = Some(OrderElision {
+                    mode: order_mode,
+                    keys: flat.iter().map(|(g, s, _)| (*g, *s)).collect(),
+                    url_mode1: url_mode == 1,
+                });
+                let out_es = flat.into_iter().map(|(_, _, r)| {
+                    let mut em = Map::new();
+                    em.insert("resource".into(), r);
+                    Value::Object(em)
+                }).collect();
+                hmap.insert("entry".into(), Value::Array(out_es));
+                *doc = Value::Object(hmap);
                 return Ok(());
             }
         }
@@ -1316,10 +1420,8 @@ impl<'a> State<'a> {
         // 3. ResourceType sequence + 4. Cohort shredding
         let mut rts: Vec<Option<String>> = Vec::with_capacity(n);
         for i in 0..n {
-            let idx_in = if w.is_enc() {
-                entries[i].get("resource").and_then(|r| r.get("resourceType")).and_then(Value::as_str)
-                    .and_then(|rt| self.resolved.schema.resource_idx.get(rt).copied()).unwrap_or(n_known)
-            } else { 0 };
+            let idx_in = entries.get(i).and_then(|e| e.get("resource")).and_then(Value::as_object).and_then(|r| r.get("resourceType")).and_then(Value::as_str)
+                .and_then(|rt| self.resolved.schema.resource_idx.get(rt).copied()).unwrap_or(n_known);
             let ridx = w.sym(&mut self.rt_m, idx_in);
             rts.push(if ridx < n_known { Some(self.resolved.schema.resource_names[ridx].clone()) } else { None });
         }
@@ -1330,94 +1432,41 @@ impl<'a> State<'a> {
                 groups.entry(name.clone()).or_default().push(i);
             } else { raw_is.push(i); }
         }
-        let mut resources: Vec<Option<Value>> = if w.is_enc() {
-            entries.iter().map(|e| e.get("resource").cloned()).collect()
-        } else { vec![None; n] };
+        let resources_in: Vec<Option<Value>> = entries.iter().map(|e| e.get("resource").cloned()).collect();
+        let mut resources: Vec<Option<Value>> = vec![None; n];
         for rt_name in order {
             let idxs = &groups[&rt_name];
             let tidx = self.resolved.schema.type_by_name[&rt_name];
-            let mut objs: Vec<Map<String, Value>> = if w.is_enc() {
-                idxs.iter().map(|&i| resources[i].as_ref().and_then(Value::as_object).cloned().unwrap_or_default()).collect()
-            } else { vec![Map::new(); idxs.len()] };
+            let mut objs: Vec<Map<String, Value>> = idxs.iter()
+                .map(|&i| resources_in.get(i).cloned().flatten().and_then(|v| match v { Value::Object(m) => Some(m), _ => None }).unwrap_or_default())
+                .collect();
             self.code_cohort(w, &rt_name, tidx, &mut objs, None, None)?;
-            if !w.is_enc() {
-                for (&oi, mut m) in idxs.iter().zip(objs) {
-                    m.insert("resourceType".into(), Value::String(rt_name.clone()));
-                    resources[oi] = Some(Value::Object(m));
-                }
+            for (&oi, m) in idxs.iter().zip(objs) {
+                resources[oi] = Some(Value::Object(m));
             }
         }
         for i in raw_is {
-            let mut v = resources[i].clone().unwrap_or(Value::Null);
-            self.code_raw(w, &mut v);
-            if !w.is_enc() && !v.is_null() { resources[i] = Some(v); }
+            let r_in = resources_in.get(i).cloned().flatten();
+            if w.bit(r_in.is_some(), 60000) {
+                let mut v = r_in.unwrap_or(Value::Null);
+                self.code_raw(w, &mut v);
+                resources[i] = Some(v);
+            }
         }
-        if !w.is_enc() {
-            let out_es = (0..n).map(|i| {
-                let mut em = Map::new();
-                if let Some(u) = full_urls[i].take() { em.insert("fullUrl".into(), Value::String(u)); }
-                if let Some(r) = resources[i].take() { em.insert("resource".into(), r); }
-                if let Some(Value::Object(ex)) = exs[i].take() { em.extend(ex); }
-                Value::Object(em)
-            }).collect();
-            hmap.insert("entry".into(), Value::Array(out_es));
-            *doc = Value::Object(hmap);
-        }
+        let out_es = (0..n).map(|i| {
+            let mut em = Map::new();
+            if let Some(u) = full_urls[i].take() { em.insert("fullUrl".into(), Value::String(u)); }
+            if let Some(r) = resources[i].take() { em.insert("resource".into(), r); }
+            if let Some(ex) = exs[i].take() { em.extend(ex); }
+            Value::Object(em)
+        }).collect();
+        hmap.insert("entry".into(), Value::Array(out_es));
+        *doc = Value::Object(hmap);
         Ok(())
     }
 
-    fn sort_by_order_mode(&self, items: &mut [(usize, usize, Value)], mode: u8) {
-        match mode {
-            1 => {}
-            2..=4 => {
-                if let Some(prof) = self.active_profile_idx.checked_sub(1).and_then(|i| self.resolved.view_profiles.get(i)) {
-                    if let Some(es) = &prof.entry_sort {
-                        let rank_tbl = es.rank_table.as_deref().and_then(|k| self.resolved.tables.get(k));
-                        items.sort_by_key(|(gi, sg, r)| {
-                            let rt = r.get("resourceType").and_then(Value::as_str).unwrap_or("");
-                            let bucket = es.rt_buckets.get(rt).copied().unwrap_or(99);
-                            let c0 = r.get("code").and_then(|c| c.get("coding")).and_then(Value::as_array).and_then(|a| a.first());
-                            let sys = c0.and_then(|x| x.get("system")).and_then(Value::as_str).unwrap_or("");
-                            let code = c0.and_then(|x| x.get("code")).and_then(Value::as_str).unwrap_or("");
-                            let rank = rank_tbl
-                                .and_then(|t| t.get(&format!("{rt}|{sys}|{code}")).or_else(|| t.get(rt)))
-                                .and_then(Value::as_i64)
-                                .unwrap_or(999);
-                            let raw_date = es.date_paths.iter().find_map(|p| get_dotted_str(r, p)).unwrap_or("");
-                            let date_pfx = es.date_prefix_len.map_or(raw_date, |n| &raw_date[..raw_date.len().min(n)]).to_owned();
-                            let tbc = es.time_before_code_types.iter().any(|x| x == rt);
-                            match mode {
-                                2 => {
-                                    let dk = if tbc { raw_date.to_owned() } else { date_pfx };
-                                    (bucket, rank, dk, *gi, *sg)
-                                }
-                                3 => (bucket, 0i64, date_pfx, rank as usize, (*gi << 16) | *sg),
-                                _ => (bucket, 0i64, raw_date.to_owned(), rank as usize, (*gi << 16) | *sg),
-                            }
-                        });
-                    }
-                }
-            }
-            5 | 6 => {
-                let mut gcounts: BTreeMap<usize, usize> = BTreeMap::new();
-                for (gi, _, _) in items.iter() { *gcounts.entry(*gi).or_insert(0) += 1; }
-                items.sort_by_key(|(gi, sg, r)| {
-                    if gcounts.get(gi).copied().unwrap_or(0) < 4 {
-                        return (0u8, String::new(), *gi, *sg);
-                    }
-                    match extract_generic_date(&self.resolved.schema, r) {
-                        None => (0u8, String::new(), *gi, *sg),
-                        Some(s) => {
-                            let dk = if mode == 5 { s[..s.len().min(10)].to_owned() } else { s.to_owned() };
-                            (1u8, dk, *gi, *sg)
-                        }
-                    }
-                });
-            }
-            _ => {}
-        }
-    }
-
+    /// A date column (`np >= 4`) as a calendar grid or a timestamp series. `ckey` is the cohort's
+    /// calendar key, derived from the Pass-1 view (`State::cal_cohort_key`), never from the input.
     pub(crate) fn try_code_cal_col(&mut self, w: &mut Wire<'_, '_>, vals: &mut [Value], tname: &str, ckey: Option<&str>) -> Option<Vec<i32>> {
         let cg = self.resolved.prior.calendar_grid.as_ref();
         let mut parsed: Vec<ParsedIsoDate> = Vec::new();
@@ -1428,22 +1477,23 @@ impl<'a> State<'a> {
             .and_then(|k| self.cal.active_by_key.get(k)).cloned();
         #[cfg(feature = "encode")]
         let mode_in: u8 = if w.is_enc() {
-            if let Some(ps) = vals.iter().map(|v| v.as_str().and_then(parse_iso_date)).collect::<Option<Vec<_>>>() {
+            if let Some(ps) = vals.iter().map(|v| v.as_str().and_then(parse_iso_date).filter(|p| p.date_prec == 2)).collect::<Option<Vec<_>>>() {
                 let max_s = cg.map_or(3650, |c| c.max_span_days as i32);
                 let can_grid = self.cfg.use_prior && cg.is_some_and(|c| c.enabled)
                     && ps.windows(2).all(|x| x[1].day_ord >= x[0].day_ord)
                     && (ps.last().unwrap().day_ord - ps[0].day_ord) <= max_s;
-                let can_ts = ps.iter().all(|p| p.has_time && p.has_sec == ps[0].has_sec && p.frac.is_empty());
+                // Epoch packing has no room for a leap second (`:60`); the grid codes it.
+                let can_ts = ps.iter().all(|p| p.has_time && p.has_sec == ps[0].has_sec && p.sec < 60);
                 let m = match (can_grid, can_ts) {
                     (true, true) => {
                         let mut e_ts = RangeEncoder::new();
-                        let (mut im_ts, mut cal_ts, mut p_ts, mut t_ts) = (self.im.clone(), self.cal.clone(), ps.clone(), 0usize);
-                        code_timestamp_series(&mut Wire::Enc(&mut e_ts), &mut im_ts, &mut p_ts, vals.len(), &mut cal_ts, |_, s| t_ts += s.len() + 1);
-                        let c_ts = e_ts.finish().len() + t_ts;
+                        let (mut im_ts, mut cal_ts, mut p_ts) = (self.im.clone(), self.cal.clone(), ps.clone());
+                        code_timestamp_series(&mut Wire::Enc(&mut e_ts), &mut im_ts, &mut p_ts, vals.len(), &mut cal_ts);
+                        let c_ts = e_ts.finish().len();
                         let mut e_cg = RangeEncoder::new();
-                        let (mut im_cg, mut cal_cg, mut p_cg, mut t_cg) = (self.im.clone(), self.cal.clone(), ps.clone(), 0usize);
-                        code_calendar_grid(&mut Wire::Enc(&mut e_cg), &mut im_cg, &mut p_cg, vals.len(), cprior.as_ref(), cond.as_ref(), &mut cal_cg, |_, s| t_cg += s.len() + 1);
-                        if c_ts < e_cg.finish().len() + t_cg { 2 } else { 1 }
+                        let (mut im_cg, mut cal_cg, mut p_cg) = (self.im.clone(), self.cal.clone(), ps.clone());
+                        code_calendar_grid(&mut Wire::Enc(&mut e_cg), &mut im_cg, &mut p_cg, vals.len(), cprior.as_ref(), cond.as_ref(), &mut cal_cg);
+                        if c_ts < e_cg.finish().len() { 2 } else { 1 }
                     }
                     (true, false) => 1,
                     (false, true) => 2,
@@ -1458,22 +1508,16 @@ impl<'a> State<'a> {
 
         if !w.bit(mode_in != 0, 32768) { return None; }
         let use_ts = w.bit(mode_in == 2, 48000);
-        let (text_pool, text_pos, defer_text) = (&mut self.text_pool, &mut self.text_pos, self.defer_text);
-        let emit_txt = |w: &mut Wire<'_, '_>, s: &mut String| {
-            if w.is_enc() { text_pool.push(s.clone()); }
-            else if defer_text { *s = format!("\x1F\x02{}\x1F\x03", *text_pos); *text_pos += 1; }
-            else { *s = text_pool.get(*text_pos).cloned().unwrap_or_default(); *text_pos += 1; }
-        };
         let (d_min, active) = if use_ts {
-            code_timestamp_series(w, &mut self.im, &mut parsed, vals.len(), &mut self.cal, emit_txt)
+            code_timestamp_series(w, &mut self.im, &mut parsed, vals.len(), &mut self.cal)
         } else {
-            code_calendar_grid(w, &mut self.im, &mut parsed, vals.len(), cprior.as_ref(), cond.as_ref(), &mut self.cal, emit_txt)
+            code_calendar_grid(w, &mut self.im, &mut parsed, vals.len(), cprior.as_ref(), cond.as_ref(), &mut self.cal)
         };
         if self.cal.base_day.is_none() && vals.len() >= 4 { self.cal.base_day = Some(d_min); }
         let store_key = ckey.filter(|k| !k.is_empty()).unwrap_or(tname);
         if !active.is_empty() { self.cal.active_by_key.insert(store_key.to_owned(), (d_min, active)); }
         let day_ords: Vec<i32> = parsed.iter().map(|p| p.day_ord).collect();
-        if !w.is_enc() { for (slot, d) in vals.iter_mut().zip(&parsed) { *slot = Value::String(format_iso_date(d)); } }
+        for (slot, d) in vals.iter_mut().zip(&parsed) { *slot = Value::String(format_iso_date(d)); }
         Some(day_ords)
     }
 
@@ -1488,37 +1532,37 @@ impl<'a> State<'a> {
         self.code_text(w, &mut sfx);
         pad = w.uniform(pad as u32, 19) as usize;
         code_int_series(w, &mut self.im, &mut nums, vals.len(), &[], &[]);
-        if !w.is_enc() {
-            for (slot, &num) in vals.iter_mut().zip(&nums) {
-                let s = if pad == 0 { format!("{pfx}{num}{sfx}") } else { format!("{pfx}{num:0pad$}{sfx}") };
-                *slot = Value::String(s);
-            }
+        for (slot, &num) in vals.iter_mut().zip(&nums) {
+            let s = if pad == 0 { format!("{pfx}{num}{sfx}") } else { format!("{pfx}{num:0pad$}{sfx}") };
+            *slot = Value::String(s);
         }
         true
     }
 
     pub(crate) fn try_code_sampled_data(&mut self, w: &mut Wire<'_, '_>, s: &mut String) -> bool {
-        let (mut n, mut fmt_mode, mut max_sc, mut specials, mut svec) =
+        #[allow(unused_mut)]
+        let (mut n, mut fmt_mode, mut max_sc, mut specials_in, mut svec) =
             (0usize, 0u32, 0u8, Vec::<(usize, u8)>::new(), Vec::<i64>::new());
         #[cfg(feature = "encode")]
         let ok_in = w.is_enc() && parse_sampled_data(s).map(|(cnt, fm, ms, sp, sv)| {
-            n = cnt; fmt_mode = fm; max_sc = ms; specials = sp; svec = sv; true
+            n = cnt; fmt_mode = fm; max_sc = ms; specials_in = sp; svec = sv; true
         }).unwrap_or(false);
         #[cfg(not(feature = "encode"))]
         let ok_in = false;
         if !w.bit(ok_in, 16000) { return false; }
-        n = w.u64(&mut self.im, n as u64, 0) as usize;
+        n = { let n_ = w.u64(&mut self.im, n as u64, 0); self.count(n_) };
         fmt_mode = w.uniform(fmt_mode, 3);
         max_sc = if fmt_mode > 0 { w.uniform(max_sc.saturating_sub(1) as u32, 4) as u8 + 1 } else { 0 };
-        if w.bit(!specials.is_empty(), 62000) {
-            let ns = w.u64(&mut self.im, specials.len() as u64, 0) as usize;
-            if !w.is_enc() { specials.clear(); specials.reserve(ns); }
+        let mut specials: Vec<(usize, u8)> = Vec::new();
+        if w.bit(!specials_in.is_empty(), 62000) {
+            let ns = { let n_ = w.u64(&mut self.im, specials_in.len() as u64, 0); self.count(n_) };
             let mut prev_pos = 0usize;
             for i in 0..ns {
-                let delta = w.u64(&mut self.im, if w.is_enc() { (specials[i].0 - prev_pos) as u64 } else { 0 }, 0) as usize;
+                let (p_in, k_in) = specials_in.get(i).copied().unwrap_or((prev_pos, 0));
+                let delta = w.u64(&mut self.im, (p_in - prev_pos) as u64, 0) as usize;
                 let pos = prev_pos + delta;
-                let kind = w.uniform(if w.is_enc() { specials[i].1 as u32 } else { 0 }, 3) as u8;
-                if !w.is_enc() { specials.push((pos, kind)); }
+                let kind = w.uniform(k_in as u32, 3) as u8;
+                specials.push((pos, kind));
                 prev_pos = pos + 1;
             }
         }
@@ -1532,29 +1576,34 @@ impl<'a> State<'a> {
         let sibs: Vec<&[i64]> = scaled_sibs.iter().map(Vec::as_slice).collect();
         let specs = if self.cfg.use_prior { self.resolved.prior.series_predictors.as_slice() } else { &[] };
         code_int_series(w, &mut self.im, &mut svec, num_len, specs, &sibs);
-        if !w.is_enc() { *s = format_sampled_data(n, fmt_mode, max_sc, &specials, &svec); }
+        *s = format_sampled_data(n, fmt_mode, max_sc, &specials, &svec);
         if self.sampled_hist.len() < 32 { self.sampled_hist.push((max_sc, svec)); }
         true
     }
 
+    /// A column of Quantity-like objects sharing everything but `value`: the shared members once,
+    /// the values as one scaled integer series, then how each value's decimal text is written.
     pub(crate) fn try_code_qty_col(&mut self, w: &mut Wire<'_, '_>, vals: &mut [Value], qty_type: &str) -> Result<bool> {
-        let (mut meta, mut raw_nums, mut svec, mut max_sc) = (Map::new(), Vec::new(), Vec::new(), 0u8);
+        let (mut meta, mut scales_in, mut svec, mut max_sc) = (Map::new(), Vec::new(), Vec::new(), 0u8);
         let ok_in = if w.is_enc() {
             if let Some(fm) = vals[0].as_object() {
                 meta = fm.clone();
                 meta.remove("value");
                 let mut ok = true;
+                let mut raw_nums = Vec::with_capacity(vals.len());
                 for v in vals.iter() {
                     let Some(om) = v.as_object() else { ok = false; break; };
                     let mut mc = om.clone();
                     mc.remove("value");
                     if !canon_eq(&Value::Object(mc), &Value::Object(meta.clone())) { ok = false; break; }
-                    if let Some(p) = om.get("value").and_then(parse_num) { raw_nums.push(p); } else { ok = false; break; }
+                    if let Some(p) = om.get("value").and_then(parse_dec) { raw_nums.push(p); } else { ok = false; break; }
                 }
                 max_sc = raw_nums.iter().map(|x| x.1).max().unwrap_or(0);
                 if ok && max_sc <= 4 {
-                    if let Some(sv) = raw_nums.iter().map(|&(m, s, _)| m.checked_mul(10i64.pow((max_sc - s) as u32))).collect::<Option<Vec<_>>>() {
-                        if raw_nums.iter().zip(vals.iter()).all(|(&(m, s, f), v)| canon_eq(&fmt_num(m, s, f), &v["value"])) { svec = sv; true } else { false }
+                    if let Some(sv) = raw_nums.iter().map(|&(m, s)| m.checked_mul(10i64.pow((max_sc - s) as u32))).collect::<Option<Vec<_>>>().filter(|sv| series_safe(sv)) {
+                        svec = sv;
+                        scales_in = raw_nums.iter().map(|x| x.1).collect();
+                        true
                     } else { false }
                 } else { false }
             } else { false }
@@ -1563,44 +1612,33 @@ impl<'a> State<'a> {
         if let Some(&qi) = self.resolved.schema.type_by_name.get(qty_type).or_else(|| self.resolved.schema.type_by_name.get("Quantity")) {
             self.code_single_obj(w, &mut meta, qi)?;
         } else {
-            let mut mv = Value::Object(meta);
-            self.code_raw(w, &mut mv);
-            meta = mv.as_object().cloned().unwrap_or_default();
+            let meta_in = std::mem::take(&mut meta);
+            self.code_raw_members(w, &mut meta, meta_in);
         }
         max_sc = w.uniform(max_sc as u32, 5) as u8;
         let np = vals.len();
         let sibs: Vec<&[i64]> = self.mcol_hist.iter().map(Vec::as_slice).collect();
         let specs = if self.cfg.use_prior { self.resolved.prior.series_predictors.as_slice() } else { &[] };
         code_int_series(w, &mut self.im, &mut svec, np, specs, &sibs);
-        let p10 = 10i64.pow(max_sc as u32);
-        let mut fmts: Vec<(u8, bool)> = if w.is_enc() { raw_nums.iter().map(|x| (x.1, x.2)).collect() } else { vec![(0, false); np] };
-        let fmt_mode_in = if w.is_enc() {
-            if fmts.iter().all(|&x| x == fmts[0]) { 0u32 }
-            else if vals.iter().zip(&svec).all(|(v, &sv)| {
-                let cv = if max_sc == 0 || sv % p10 == 0 { Value::Number((sv / p10).into()) } else { fmt_num(sv, max_sc, true) };
-                canon_eq(&cv, &v["value"])
-            }) { 1 }
-            else if vals.iter().zip(&svec).all(|(v, &sv)| canon_eq(&fmt_num(sv, max_sc, true), &v["value"])) { 2 }
-            else { 3 }
-        } else { 0 };
+        // Each value's scale: 0 = all the same (coded once), 1 = shortest form, 2 = shortest form
+        // with at least one fraction digit, 3 = coded per value.
+        let fmt_mode_in = if !w.is_enc() { 0 }
+            else if scales_in.iter().all(|&x| x == scales_in[0]) { 0u32 }
+            else if svec.iter().zip(&scales_in).all(|(&sv, &s)| shortest_dec(sv, max_sc, 0).1 == s) { 1 }
+            else if svec.iter().zip(&scales_in).all(|(&sv, &s)| shortest_dec(sv, max_sc, 1).1 == s) { 2 }
+            else { 3 };
         let fmt_mode = w.uniform(fmt_mode_in, 4);
-        match fmt_mode {
-            0 => { let f0 = (w.uniform(fmts[0].0 as u32, 5) as u8, w.bit(fmts[0].1, 32768)); fmts.fill(f0); }
-            1 | 2 => {}
-            _ => { for f in &mut fmts { *f = (w.uniform(f.0 as u32, 5) as u8, w.bit(f.1, 32768)); } }
-        }
-        if !w.is_enc() {
-            for i in 0..np {
-                let sv = svec[i];
-                let num_v = match fmt_mode {
-                    1 => if max_sc == 0 || sv % p10 == 0 { Value::Number((sv / p10).into()) } else { fmt_num(sv, max_sc, true) },
-                    2 => fmt_num(sv, max_sc, true),
-                    _ => { let (s, f) = fmts[i]; fmt_num(sv / 10i64.pow((max_sc - s) as u32), s, f) }
-                };
-                let mut m = meta.clone();
-                m.insert("value".into(), num_v);
-                vals[i] = Value::Object(m);
-            }
+        let scales: Vec<u8> = match fmt_mode {
+            0 => { let s0 = w.uniform(scales_in.first().copied().unwrap_or(0) as u32, 5) as u8; vec![s0; np] }
+            1 | 2 => svec.iter().map(|&sv| shortest_dec(sv, max_sc, (fmt_mode - 1) as u8).1).collect(),
+            _ => (0..np).map(|i| w.uniform(scales_in.get(i).copied().unwrap_or(0) as u32, 5) as u8).collect(),
+        };
+        if !self.charge_copy(&Value::Object(meta.clone()), np) { return Ok(true); }
+        for i in 0..np {
+            let s = scales[i].min(max_sc);
+            let mut m = meta.clone();
+            m.insert("value".into(), fmt_dec(svec[i] / 10i64.pow((max_sc - s) as u32), s));
+            vals[i] = Value::Object(m);
         }
         self.mcol_hist.push(svec);
         Ok(true)
@@ -1705,7 +1743,7 @@ impl<'a> State<'a> {
             7 => {
                 let mut fl = match tf_in { DisplayTransform::CaseFlip(v) => v, _ => Vec::new() };
                 let n = w.uniform(fl.len() as u32, 9) as usize;
-                if !w.is_enc() { fl.resize(n, 0); }
+                fl.resize(n, 0);
                 for x in &mut fl { *x = w.uniform(*x as u32, 256) as u8; }
                 (DisplayTransform::CaseFlip(fl), None)
             }
@@ -1716,8 +1754,8 @@ impl<'a> State<'a> {
             }
         };
         let seg_ver = csys.segment_version(seg_i).map(ToOwned::to_owned);
-        let ver_in = if w.is_enc() { obj.get("version").and_then(Value::as_str) } else { None };
-        let vmode_in = match ver_in {
+        let ver_in = if w.is_enc() { obj.get("version").and_then(Value::as_str).map(ToOwned::to_owned) } else { None };
+        let vmode_in = match ver_in.as_deref() {
             None => 0usize,
             Some(v) if seg_ver.as_deref() == Some(v) => 1,
             Some(_) => 2,
@@ -1726,7 +1764,7 @@ impl<'a> State<'a> {
         let rebuilt_ver: Option<String> = match vmode {
             0 => None,
             1 => seg_ver,
-            _ => { let mut vs = ver_in.unwrap_or("").to_owned(); self.code_text(w, &mut vs); Some(vs) }
+            _ => { let mut vs = ver_in.unwrap_or_default(); self.code_text(w, &mut vs); Some(vs) }
         };
 
         let rebuilt_disp = reconstruct_display(&tf, &concept.pt, concept.fsn.as_deref(), lit);
@@ -1740,54 +1778,46 @@ impl<'a> State<'a> {
                 self.push_warmup(&concept.pt);
             }
         }
-        if !w.is_enc() {
-            obj.clear();
-            obj.insert("system".into(), Value::String(csys.uri.clone()));
-            obj.insert("code".into(), Value::String(concept.code));
-            if let Some(d) = rebuilt_disp { obj.insert("display".into(), Value::String(d)); }
-            if let Some(v) = rebuilt_ver { obj.insert("version".into(), Value::String(v)); }
-        }
+        obj.clear();
+        obj.insert("system".into(), Value::String(csys.uri.clone()));
+        obj.insert("code".into(), Value::String(concept.code));
+        if let Some(d) = rebuilt_disp { obj.insert("display".into(), Value::String(d)); }
+        if let Some(v) = rebuilt_ver { obj.insert("version".into(), Value::String(v)); }
         true
     }
 
+    /// `CodeableConcept.text`, predicted from the view's `coding[0].display`: the encoder picks a
+    /// mode only when the decoder's reconstruction from the view resolves to the input text.
     pub(crate) fn code_cc_text(&mut self, w: &mut Wire<'_, '_>, val: &mut Value, parent_obj: &Map<String, Value>) {
         if !w.bit(val.is_string(), 1024) { self.code_raw(w, val); return; }
         let d0 = parent_obj.get("coding").and_then(Value::as_array).and_then(|a| a.first())
-            .and_then(|c0| c0.get("display")).and_then(Value::as_str);
+            .and_then(|c0| c0.get("display")).and_then(Value::as_str).map(ToOwned::to_owned);
         if let Some(disp) = d0 {
             let mode_in = if w.is_enc() {
                 let s = val.as_str().unwrap_or("");
-                if s == disp { 1 }
-                else if s == disp.to_lowercase() { 2 }
-                else if s == cap_first_str(disp) { 3 }
-                else if s == lower_first_str(disp) { 4 }
-                else if s == disp.to_uppercase() { 5 }
-                else { 0 }
+                (1..=5).find(|&m| self.resolve_str(&cc_text_from_display(&disp, m)) == s).unwrap_or(0)
             } else { 0 };
             let mode = w.sym(&mut self.cc_text_mode_m, mode_in);
-            if mode == 1 {
-                if !w.is_enc() { *val = Value::String(disp.to_owned()); }
-                return;
-            } else if (2..=5).contains(&mode) {
-                if !w.is_enc() { *val = Value::String(apply_case_or_slot(disp, mode)); }
+            if (1..=5).contains(&mode) {
+                *val = Value::String(cc_text_from_display(&disp, mode));
                 return;
             }
         }
-        let mut s = val.as_str().unwrap_or("").to_owned();
+        let mut s = match std::mem::take(val) { Value::String(s) => s, _ => String::new() };
         self.code_text(w, &mut s);
-        if !w.is_enc() { *val = Value::String(s); }
+        *val = Value::String(s);
     }
 
     pub(crate) fn code_uri(&mut self, w: &mut Wire<'_, '_>, s: &mut String) {
         let exact = if w.is_enc() { self.resolved.vocab.exact_uri_idx.get(s.as_str()).copied() } else { None };
         let uuid16 = if w.is_enc() && exact.is_none() { parse_urn_uuid16(s) } else { None };
         let dyn_pos = if w.is_enc() && exact.is_none() && uuid16.is_none() {
-            self.seen_dyn_uris.iter().position(|x| x == s)
+            self.seen_dyn_uris.iter().position(|x| self.view_eq(x, s))
         } else { None };
         let split = if w.is_enc() && exact.is_none() && uuid16.is_none() && dyn_pos.is_none() {
-            split_uri_prefix(s)
+            split_uri_prefix(s).map(|(p, l)| (p.to_owned(), l.to_owned()))
         } else { None };
-        let pfx_pos = split.and_then(|(p, _)| self.recent_uri_prefixes.iter().position(|x| x == p));
+        let pfx_pos = split.as_ref().and_then(|(p, _)| self.recent_uri_prefixes.iter().position(|x| self.view_eq(x, p)));
         let mode_in = if exact.is_some() { 0 }
             else if uuid16.is_some() { 1 }
             else if dyn_pos.is_some() { 2 }
@@ -1815,38 +1845,35 @@ impl<'a> State<'a> {
                     self.recent_uris.insert(0, u);
                     u
                 };
-                if let Some(u) = self.resolved.vocab.exact_uris.get(i).cloned() {
-                    self.push_warmup(&u);
-                    if !w.is_enc() { *s = u; }
-                }
+                let u = self.resolved.vocab.exact_uris.get(i).cloned().unwrap_or_default();
+                self.push_warmup(&u);
+                *s = u;
             }
             1 => {
                 let mut bytes = uuid16.unwrap_or([0u8; 16]);
                 for b in &mut bytes { *b = w.uniform(*b as u32, 256) as u8; }
-                if !w.is_enc() { *s = format_urn_uuid16(&bytes); }
+                *s = format_urn_uuid16(&bytes);
             }
+            2 if self.seen_dyn_uris.is_empty() => { self.corrupt = true; s.clear(); }
+            3 if self.recent_uri_prefixes.is_empty() => { self.corrupt = true; s.clear(); }
             2 => {
                 let p = code_mtf_idx(w, &mut self.dyn_uri_mtf_m, dyn_pos.unwrap_or(0), self.seen_dyn_uris.len().max(1));
                 let hit = self.seen_dyn_uris.remove(p);
                 self.seen_dyn_uris.insert(0, hit.clone());
-                if !w.is_enc() { *s = hit; }
+                *s = hit;
             }
             3 => {
                 let p = code_mtf_idx(w, &mut self.uri_pfx_mtf_m, pfx_pos.unwrap_or(0), self.recent_uri_prefixes.len().max(1));
                 let pfx = self.recent_uri_prefixes.remove(p);
                 self.recent_uri_prefixes.insert(0, pfx.clone());
-                let mut leaf = if w.is_enc() { split.map_or_else(String::new, |(_, l)| l.to_owned()) } else { String::new() };
+                let mut leaf = split.map(|(_, l)| l).unwrap_or_default();
                 self.code_text(w, &mut leaf);
-                let full = format!("{pfx}{leaf}");
-                if !w.is_enc() { *s = full.clone(); }
+                *s = format!("{pfx}{leaf}");
                 if self.seen_dyn_uris.len() >= 64 { self.seen_dyn_uris.pop(); }
-                self.seen_dyn_uris.insert(0, if w.is_enc() { s.clone() } else { full });
+                self.seen_dyn_uris.insert(0, s.clone());
             }
             4 => {
-                let (mut uri_pfx, mut leaf) = if w.is_enc() {
-                    let (p, l) = split.unwrap();
-                    (p.to_owned(), l.to_owned())
-                } else { (String::new(), String::new()) };
+                let (mut uri_pfx, mut leaf) = split.unwrap_or_default();
                 let best_sp = if w.is_enc() {
                     self.resolved.vocab.url_prefixes.iter().enumerate()
                         .filter(|(_, p)| uri_pfx.starts_with(p.as_str()))
@@ -1857,21 +1884,20 @@ impl<'a> State<'a> {
                     let pi = w.uniform(best_sp.unwrap_or(0) as u32, self.resolved.vocab.url_prefixes.len().max(1) as u32) as usize;
                     let sp = self.resolved.vocab.url_prefixes.get(pi).cloned().unwrap_or_default();
                     self.push_warmup(&sp);
-                    if w.bit(w.is_enc() && uri_pfx.len() > sp.len(), 32768) {
-                        let mut mid = if w.is_enc() { uri_pfx[sp.len()..].to_owned() } else { String::new() };
+                    if w.bit(uri_pfx.len() > sp.len(), 32768) {
+                        let mut mid = uri_pfx.get(sp.len()..).unwrap_or("").to_owned();
                         self.code_text(w, &mut mid);
-                        if !w.is_enc() { uri_pfx = format!("{sp}{mid}"); }
-                    } else if !w.is_enc() { uri_pfx = sp; }
+                        uri_pfx = format!("{sp}{mid}");
+                    } else { uri_pfx = sp; }
                 } else {
                     self.code_text(w, &mut uri_pfx);
                 }
                 if self.recent_uri_prefixes.len() >= 32 { self.recent_uri_prefixes.pop(); }
                 self.recent_uri_prefixes.insert(0, uri_pfx.clone());
                 self.code_text(w, &mut leaf);
-                let full = format!("{uri_pfx}{leaf}");
-                if !w.is_enc() { *s = full.clone(); }
+                *s = format!("{uri_pfx}{leaf}");
                 if self.seen_dyn_uris.len() >= 64 { self.seen_dyn_uris.pop(); }
-                self.seen_dyn_uris.insert(0, if w.is_enc() { s.clone() } else { full });
+                self.seen_dyn_uris.insert(0, s.clone());
             }
             _ => {
                 self.code_text(w, s);
@@ -1888,21 +1914,74 @@ impl<'a> State<'a> {
 
 fn code_opt_col_present(w: &mut Wire<'_, '_>, col_present: &mut Option<Vec<bool>>, n_rows: usize, sparse: bool, row_present: &[bool]) {
     let Some(cp) = col_present.as_mut() else { return; };
-    if !w.is_enc() { cp.resize(n_rows, false); }
+    cp.resize(n_rows, false);
     let all_t = (0..n_rows).all(|i| (!sparse && !row_present[i]) || cp[i]);
     if w.bit(all_t, 24000) {
         for i in 0..n_rows { cp[i] = sparse || row_present[i]; }
     } else {
         let mut bm = BitModel::default();
         for i in 0..n_rows {
-            if sparse || row_present[i] { cp[i] = w.bm(&mut bm, cp[i]); }
-            else if !w.is_enc() { cp[i] = false; }
+            cp[i] = if sparse || row_present[i] { w.bm(&mut bm, cp[i]) } else { false };
         }
     }
 }
 
+/// Sorts `(group, subgroup, resource)` items by Canonical Order Elision mode `mode` (1..=6).
+/// Called by the encoder on the input and by `finalize` on the decoded resources.
+fn sort_by_order_mode(resolved: &ResolvedManifest, active_profile_idx: usize, items: &mut [(usize, usize, Value)], mode: u8) {
+    match mode {
+        1 => {}
+        2..=4 => {
+            if let Some(prof) = active_profile_idx.checked_sub(1).and_then(|i| resolved.view_profiles.get(i)) {
+                if let Some(es) = &prof.entry_sort {
+                    let rank_tbl = es.rank_table.as_deref().and_then(|k| resolved.tables.get(k));
+                    items.sort_by_key(|(gi, sg, r)| {
+                        let rt = r.get("resourceType").and_then(Value::as_str).unwrap_or("");
+                        let bucket = es.rt_buckets.get(rt).copied().unwrap_or(99);
+                        let c0 = r.get("code").and_then(|c| c.get("coding")).and_then(Value::as_array).and_then(|a| a.first());
+                        let sys = c0.and_then(|x| x.get("system")).and_then(Value::as_str).unwrap_or("");
+                        let code = c0.and_then(|x| x.get("code")).and_then(Value::as_str).unwrap_or("");
+                        let rank = rank_tbl
+                            .and_then(|t| t.get(&format!("{rt}|{sys}|{code}")).or_else(|| t.get(rt)))
+                            .and_then(Value::as_i64)
+                            .unwrap_or(999);
+                        let raw_date = es.date_paths.iter().find_map(|p| get_dotted_str(r, p)).unwrap_or("");
+                        let date_pfx = es.date_prefix_len.map_or(raw_date, |n| raw_date.get(..raw_date.len().min(n)).unwrap_or(raw_date)).to_owned();
+                        let tbc = es.time_before_code_types.iter().any(|x| x == rt);
+                        match mode {
+                            2 => {
+                                let dk = if tbc { raw_date.to_owned() } else { date_pfx };
+                                (bucket, rank, dk, *gi, *sg)
+                            }
+                            3 => (bucket, 0i64, date_pfx, rank as usize, (*gi << 16) | *sg),
+                            _ => (bucket, 0i64, raw_date.to_owned(), rank as usize, (*gi << 16) | *sg),
+                        }
+                    });
+                }
+            }
+        }
+        5 | 6 => {
+            let mut gcounts: BTreeMap<usize, usize> = BTreeMap::new();
+            for (gi, _, _) in items.iter() { *gcounts.entry(*gi).or_insert(0) += 1; }
+            items.sort_by_key(|(gi, sg, r)| {
+                if gcounts.get(gi).copied().unwrap_or(0) < 4 {
+                    return (0u8, String::new(), *gi, *sg);
+                }
+                match extract_generic_date(&resolved.schema, r) {
+                    None => (0u8, String::new(), *gi, *sg),
+                    Some(s) => {
+                        let dk = if mode == 5 { s.get(..s.len().min(10)).unwrap_or(s).to_owned() } else { s.to_owned() };
+                        (1u8, dk, *gi, *sg)
+                    }
+                }
+            });
+        }
+        _ => {}
+    }
+}
+
 fn code_bool_vec(w: &mut Wire<'_, '_>, bits: &mut Vec<bool>, len: usize) {
-    if !w.is_enc() { bits.resize(len, false); }
+    bits.resize(len, false);
     if w.bit(bits.iter().all(|&b| b), 24000) { bits.fill(true); }
     else { let mut bm = BitModel::default(); for b in bits.iter_mut() { *b = w.bm(&mut bm, *b); } }
 }
@@ -1953,16 +2032,6 @@ fn apply_case_or_slot(disp: &str, mode: usize) -> String {
     match mode { 2 => disp.to_lowercase(), 3 => cap_first_str(disp), 4 => lower_first_str(disp), _ => disp.to_uppercase() }
 }
 
-#[cfg(feature = "encode")]
-fn doc_has_ctrl_1f(v: &Value) -> bool {
-    match v {
-        Value::String(s) => s.as_bytes().contains(&0x1F),
-        Value::Array(a) => a.iter().any(doc_has_ctrl_1f),
-        Value::Object(m) => m.iter().any(|(k, val)| k.as_bytes().contains(&0x1F) || doc_has_ctrl_1f(val)),
-        _ => false,
-    }
-}
-
 fn extract_http_tail(u: &str) -> Option<String> {
     let rest = u.strip_prefix("http://").or_else(|| u.strip_prefix("https://"))?;
     let parts: Vec<&str> = rest.split('/').collect();
@@ -1973,8 +2042,55 @@ fn extract_http_tail(u: &str) -> Option<String> {
     }
 }
 
-fn subst_slots_str(s: &str, pool: &[String]) -> Option<String> {
+// ---------------------------------------------------------------------------
+// Pass-1 view slots. Pack strings never contain U+001F (SPEC §3), and literal text and raw values
+// only enter the view as slots, so every U+001F in a Pass-1 view belongs to a slot.
+// ---------------------------------------------------------------------------
+
+/// The `i`-th literal of the text pool.
+pub(crate) fn text_slot(i: usize) -> String { format!("\x1F\x02{i}\x1F\x03") }
+/// A whole value: the `i`-th item of the raw pool.
+pub(crate) fn raw_slot(i: usize) -> String { format!("\x1F\x07{i}\x1F\x03") }
+/// An object member whose name stands for the members of the `i`-th raw item (an object).
+pub(crate) fn raw_members_slot(i: usize) -> String { format!("\x1F\x08{i}\x1F\x03") }
+
+fn parse_slot(s: &str, tag: u8) -> Option<usize> {
+    let b = s.as_bytes();
+    if b.len() < 5 || b[0] != 0x1F || b[1] != tag || b[b.len() - 2] != 0x1F || b[b.len() - 1] != 0x03 { return None; }
+    let d = &s[2..s.len() - 2];
+    if d.is_empty() || !d.bytes().all(|c| c.is_ascii_digit()) { return None; }
+    d.parse().ok()
+}
+
+/// `CodeableConcept.text` predicted from a display view: 1 = equal, 2 = lower case, 3 = first
+/// letter upper, 4 = first letter lower, 5 = upper case. A display that is exactly one text slot
+/// gets a case-operator slot, applied when the slot is filled.
+fn cc_text_from_display(disp: &str, mode: usize) -> String {
+    if mode == 1 { disp.to_owned() } else { apply_case_or_slot(disp, mode) }
+}
+
+/// The text and raw pools a Pass-1 view's slots refer to.
+pub(crate) struct Pools<'p> {
+    pub(crate) texts: &'p [String],
+    pub(crate) raws: &'p [Value],
+    /// Output a substitution may still add (bytes / value weight); a slot that would exceed it
+    /// is left unfilled and `overflow` is set (a corrupt card).
+    left: std::cell::Cell<usize>,
+    overflow: std::cell::Cell<bool>,
+}
+
+impl<'p> Pools<'p> {
+    pub(crate) fn new(texts: &'p [String], raws: &'p [Value], budget: usize) -> Self {
+        Self { texts, raws, left: std::cell::Cell::new(budget), overflow: std::cell::Cell::new(false) }
+    }
+    fn take(&self, n: usize) -> bool {
+        if n <= self.left.get() { self.left.set(self.left.get() - n); true } else { self.overflow.set(true); self.left.set(0); false }
+    }
+}
+
+fn subst_slots_str(s: &str, pools: &Pools<'_>) -> Option<String> {
     if !s.as_bytes().contains(&0x1F) { return None; }
+    let pool = pools.texts;
     let mut out = String::with_capacity(s.len() + 16);
     let bytes = s.as_bytes();
     let mut i = 0usize;
@@ -1989,7 +2105,7 @@ fn subst_slots_str(s: &str, pool: &[String]) -> Option<String> {
             }
             if let Some(end) = end_opt {
                 let inner_raw = &s[i + 2..end];
-                let inner = subst_slots_str(inner_raw, pool).unwrap_or_else(|| inner_raw.to_owned());
+                let inner = subst_slots_str(inner_raw, pools).unwrap_or_else(|| inner_raw.to_owned());
                 if let Some(tail) = extract_http_tail(&inner) { out.push_str(&tail); }
                 else { out.push_str(&inner); }
                 i = end + 2;
@@ -2002,12 +2118,12 @@ fn subst_slots_str(s: &str, pool: &[String]) -> Option<String> {
                 if bytes.get(end + 1) == Some(&0x03) {
                     if bytes[i + 1] == 0x02 {
                         if let Ok(idx) = std::str::from_utf8(&bytes[i + 2..end]).unwrap_or("").parse::<usize>() {
-                            if let Some(rep) = pool.get(idx) { out.push_str(rep); i = end + 2; continue; }
+                            if let Some(rep) = pool.get(idx) { if pools.take(rep.len()) { out.push_str(rep); } i = end + 2; continue; }
                         }
                     } else if i + 3 < end {
                         let op = bytes[i + 2] as char;
                         if let Ok(idx) = std::str::from_utf8(&bytes[i + 3..end]).unwrap_or("").parse::<usize>() {
-                            if let Some(rep) = pool.get(idx) {
+                            if let Some(rep) = pool.get(idx).filter(|r| pools.take(r.len())) {
                                 match op {
                                     'L' => out.push_str(&rep.to_lowercase()),
                                     'C' => out.push_str(&cap_first_str(rep)),
@@ -2028,46 +2144,78 @@ fn subst_slots_str(s: &str, pool: &[String]) -> Option<String> {
     Some(out)
 }
 
-fn subst_slots_val(v: &mut Value, pool: &[String]) {
+/// Fills every slot of a Pass-1 view value: a string that is a raw slot becomes that raw value,
+/// text slots inside strings and member names become their literals, and a raw-members slot
+/// member is replaced by the members of its raw object.
+fn subst_val(v: &mut Value, pools: &Pools<'_>) {
     match v {
-        Value::String(s) => { if let Some(rep) = subst_slots_str(s, pool) { *s = rep; } }
-        Value::Array(a) => { for item in a { subst_slots_val(item, pool); } }
-        Value::Object(m) => { subst_slots_map(m, pool); }
+        Value::String(s) => {
+            if let Some(i) = parse_slot(s, 0x07) {
+                *v = pools.raws.get(i).filter(|r| pools.take(value_weight(r))).cloned().unwrap_or(Value::Null);
+            } else if let Some(rep) = subst_slots_str(s, pools) {
+                *s = rep;
+            }
+        }
+        Value::Array(a) => { for item in a { subst_val(item, pools); } }
+        Value::Object(m) => { subst_map(m, pools); }
         _ => {}
     }
 }
 
-fn subst_slots_map(m: &mut Map<String, Value>, pool: &[String]) {
+fn subst_map(m: &mut Map<String, Value>, pools: &Pools<'_>) {
     if m.keys().any(|k| k.as_bytes().contains(&0x1F)) {
         let old = std::mem::take(m);
         for (mut k, mut v) in old {
-            if let Some(rk) = subst_slots_str(&k, pool) { k = rk; }
-            subst_slots_val(&mut v, pool);
+            if let Some(i) = parse_slot(&k, 0x08) {
+                if let Some(Value::Object(extra)) = pools.raws.get(i).filter(|r| pools.take(value_weight(r))) {
+                    for (ek, ev) in extra { m.insert(ek.clone(), ev.clone()); }
+                }
+                continue;
+            }
+            if let Some(rk) = subst_slots_str(&k, pools) { k = rk; }
+            subst_val(&mut v, pools);
             m.insert(k, v);
         }
     } else {
-        for v in m.values_mut() { subst_slots_val(v, pool); }
+        for v in m.values_mut() { subst_val(v, pools); }
     }
 }
 
-fn subst_slots_strip(sp: &mut ViewStripResult, pool: &[String]) {
-    subst_slots_val(&mut sp.bundle_default_diffs, pool);
+fn subst_strip(sp: &mut ViewStripResult, pools: &Pools<'_>) {
+    subst_val(&mut sp.bundle_default_diffs, pools);
     for td in &mut sp.table_data {
-        for v in td.shared.values_mut() { subst_slots_val(v, pool); }
+        for v in td.shared.values_mut() { subst_val(v, pools); }
         for lay in &mut td.layers {
-            for (_, v) in &mut lay.patches { subst_slots_val(v, pool); }
+            for (_, v) in &mut lay.patches { subst_val(v, pools); }
             for (_, col) in &mut lay.cols {
-                if let ColData::IntScalar(pairs) = col { for (_, v) in pairs { subst_slots_val(v, pool); } }
+                if let ColData::IntScalar(pairs) = col { for (_, v) in pairs { subst_val(v, pools); } }
             }
         }
     }
     for cr in &mut sp.companion_records {
         for (_, _, opt) in &mut cr.pairs {
             if let Some(Some(ref mut s)) = opt {
-                if let Some(rep) = subst_slots_str(s, pool) { *s = rep; }
+                if let Some(rep) = subst_slots_str(s, pools) { *s = rep; }
             }
         }
     }
+}
+
+/// Size of a value for the card budget: one per node plus string bytes.
+pub(crate) fn value_weight(v: &Value) -> usize {
+    match v {
+        Value::String(s) => 1 + s.len(),
+        Value::Array(a) => 1 + a.iter().map(value_weight).sum::<usize>(),
+        Value::Object(m) => 1 + m.iter().map(|(k, x)| k.len() + value_weight(x)).sum::<usize>(),
+        _ => 1,
+    }
+}
+
+/// The shortest decimal text for `sv / 10^max_sc` with at least `min_frac` fraction digits.
+fn shortest_dec(sv: i64, max_sc: u8, min_frac: u8) -> (i64, u8) {
+    let (mut m, mut s) = (sv, max_sc);
+    while s > min_frac && m % 10 == 0 { m /= 10; s -= 1; }
+    (m, s)
 }
 
 fn has_patch_sentinels(m: &Map<String, Value>) -> bool {
@@ -2080,21 +2228,6 @@ fn get_dotted_str<'a>(val: &'a Value, path: &str) -> Option<&'a str> {
         cur = if let Ok(i) = part.parse::<usize>() { cur.get(i)? } else { cur.get(part)? };
     }
     cur.as_str()
-}
-
-pub(crate) fn parse_num(v: &Value) -> Option<(i64, u8, bool)> {
-    let n = v.as_number()?;
-    if let Some(i) = n.as_i64() { return Some((i, 0, false)); }
-    let s = n.to_string();
-    if s.contains(['e', 'E']) { return None; }
-    let (w, f) = s.split_once('.')?;
-    if f.len() > 6 { return None; }
-    Some((format!("{w}{f}").parse().ok()?, f.len() as u8, true))
-}
-
-pub(crate) fn fmt_num(mant: i64, scale: u8, is_f: bool) -> Value {
-    if !is_f && scale == 0 { return Value::Number(mant.into()); }
-    Number::from_f64(mant as f64 / 10f64.powi(scale as i32)).map(Value::Number).unwrap_or_else(|| Value::Number(0.into()))
 }
 
 #[cfg(feature = "encode")]
@@ -2136,7 +2269,7 @@ fn parse_seq_str_col(vals: &[Value]) -> Option<(String, String, usize, Vec<i64>)
         if mid.len() > 18 || !mid.bytes().all(|c| c.is_ascii_digit()) { return None; }
         if mid.len() != first_mid_len { all_same_len = false; }
         if mid.len() > 1 && mid.starts_with('0') { any_leading_zero = true; }
-        nums.push(mid.parse::<i64>().ok()?);
+        nums.push(mid.parse::<i64>().ok().filter(|x| series_safe(&[*x]))?);
     }
     let pad = if any_leading_zero {
         if all_same_len && (1..=18).contains(&first_mid_len) { first_mid_len } else { return None }
@@ -2179,7 +2312,7 @@ fn parse_sampled_data(s: &str) -> Option<(usize, u32, u8, Vec<(usize, u8)>, Vec<
             _ => { let (m, sc) = parse_sd_token(tok)?; max_sc = max_sc.max(sc); raw_nums.push((m, sc)); }
         }
     }
-    if raw_nums.len() < 4 { return None; }
+    if raw_nums.len() < 4 || !series_safe(&raw_nums.iter().map(|x| x.0).collect::<Vec<_>>()) { return None; }
     let mut svec = Vec::with_capacity(raw_nums.len());
     for &(m, sc) in &raw_nums { svec.push(m.checked_mul(10i64.pow((max_sc - sc) as u32))?); }
     for &fm in if max_sc == 0 { &[0u32][..] } else { &[1u32, 2u32][..] } {

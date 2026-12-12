@@ -22,7 +22,7 @@ pack-builder = ["encode", "fs", "brotli-enc"]
 brotli-decompressor = { version = "5.0.3", default-features = false, optional = true }
 brotli = { version = "8.0.4", default-features = false, features = ["disallow_large_window_size"], optional = true }
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde_json = { version = "1.0", features = ["arbitrary_precision"] }
 sha2 = "0.10.9"
 
 [[bin]]

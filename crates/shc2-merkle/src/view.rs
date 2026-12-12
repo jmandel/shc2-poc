@@ -208,11 +208,8 @@ pub fn canon_eq(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Null, Value::Null) => true,
         (Value::Bool(x), Value::Bool(y)) => x == y,
-        (Value::Number(x), Value::Number(y)) => match (x.as_i64(), y.as_i64(), x.as_u64(), y.as_u64()) {
-            (Some(i), Some(j), _, _) => i == j,
-            (_, _, Some(u), Some(v)) => u == v,
-            _ => x.is_f64() && y.is_f64() && x.as_f64().map(f64::to_bits) == y.as_f64().map(f64::to_bits),
-        },
+        // Numbers are equal when their JSON text is identical (`5.50` != `5.5`, `-0` != `0`).
+        (Value::Number(x), Value::Number(y)) => x.to_string() == y.to_string(),
         (Value::String(x), Value::String(y)) => x == y,
         (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(u, v)| canon_eq(u, v)),
         (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|yv| canon_eq(v, yv))),
@@ -857,7 +854,7 @@ pub fn entry_sort_key_mode(
         .and_then(Value::as_i64)
         .unwrap_or(999);
     let raw_date = es.date_paths.iter().find_map(|p| get_path(res, p).and_then(Value::as_str)).unwrap_or("");
-    let date_pfx = es.date_prefix_len.map_or(raw_date, |n| &raw_date[..raw_date.len().min(n)]).to_owned();
+    let date_pfx = es.date_prefix_len.map_or(raw_date, |n| raw_date.get(..raw_date.len().min(n)).unwrap_or(raw_date)).to_owned();
     let vc0 = get_path(res, "valueCodeableConcept.coding.0")
         .or_else(|| get_path(res, "medicationCodeableConcept.coding.0"))
         .or(c0);
