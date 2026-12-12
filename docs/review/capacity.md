@@ -53,7 +53,7 @@ These variants test compression in isolation. The [seeded perturbations](../../t
 
 ## Patient summaries need an explicit mapping
 
-The lab's compact 640 B example is a poor estimate for an exchange document. We measured [seven international and Swiss examples and six Austrian examples](../../measurements/review/capacity.csv) with two independent changes. These are **size probes only**. No transformed document is emitted.
+The six [catalog summaries](../card-qr-results.md) already fit V15–V27. The lab's compact 640 B example is a poor estimate for an exchange document. V40 here measures the upper limit of a single symbol. We measured [seven international and Swiss examples and six Austrian examples](../../measurements/review/capacity.csv) with two independent changes. These are **size probes only**. No transformed document is emitted.
 
 | Document or set | Verbatim B | Local addresses only | Less narrative only | Both |
 |---|---:|---:|---:|---:|
@@ -62,11 +62,12 @@ The lab's compact 640 B example is a poor estimate for an exchange document. We 
 | International all sections, 42 entries | 8,829 | 8,605 | 4,396 | 4,158 |
 | Austrian example 4, 38 entries | 6,808 | 6,084 | 3,034 | 2,298 |
 | V25 fits across 13 documents | 0 | 0 | 4 | 5 |
+| V33 fits across 13 documents | 1 | 1 | 7 | 10 |
 | V40 fits across 13 documents | 3 | 3 | 10 | 12 |
 
 The local probe replaces entry URLs with `resource:N`, removes top-level entry resource IDs and rewrites matching literal references. The narrative probe omits simple `generated` or `empty` XHTML narratives on resources and sections with entries, subsections or an empty reason. It leaves additional narratives, CodeableConcept text and prose-only sections in place. For the immunization example we count 27 omitted narratives and 42 rewritten references. All seven top-level sections and all 21 entries remain. The combined saving exceeds the sum of individual savings by 506 B.
 
-These probes can invalidate IPS section requirements, profile claims, signatures and hyperlinks embedded in prose. Literal reference checks cannot verify every extension or XHTML link. To design a small summary, define the necessary structured facts, qualifiers and safe display in a **separate reviewed shape**. Generate that summary from source data, validate it and offer the unmodified document separately when needed. Avoid blanket narrative stripping. A section can carry unique information in prose. Even the combined probe leaves the all-sections example 1,319 B above V40.
+These probes can invalidate IPS section requirements, profile claims, signatures and hyperlinks embedded in prose. Literal reference checks cannot verify every extension or XHTML link. To design a small summary, define the necessary structured facts, qualifiers and safe display in a **separate reviewed shape**. Generate that summary from source data, validate it and offer the unmodified document separately when needed. The [opt-in draft process](../../spec/compact-ips.md) now uses more conservative rules than these probes. Avoid blanket narrative stripping. A section can carry unique information in prose. Even the combined probe leaves the all-sections example 1,319 B above V40.
 
 ## What is the next useful compression experiment?
 

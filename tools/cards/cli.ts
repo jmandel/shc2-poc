@@ -35,6 +35,15 @@ function load(path: string, allowLink = false) {
 }
 
 async function main() {
+  if (cmd === "compact-ips" && file && (args.length === 2 || args.length === 3)) {
+    const [output, step, option] = args;
+    if (option !== undefined && option !== "--clear-profiles") throw Error("Unknown option " + option);
+    const { compactIps } = await import("./compact-ips.ts");
+    const { text, report } = compactIps(read(file), step!, option === "--clear-profiles");
+    if (output !== "--preview") writeFileSync(output!, text + "\n", { flag: "wx", mode: 0o600 });
+    console.log(JSON.stringify(report, null, 2));
+    return;
+  }
   if (cmd === "publish-all" && file) {
     const dir = join(REPO_ROOT, "cards");
     for (const f of readdirSync(dir)
@@ -169,7 +178,7 @@ async function main() {
     return;
   }
   throw Error(
-    "Usage: declare SHAPE.json strict|open INPUT OUTPUT | draft CORE.json EXAMPLE... | publish SHAPE.json DIR | publish-all DIR | order SHAPE.json INPUT OUTPUT incidental resource-index|stable | thin SHAPE.json INPUT OUTPUT STEP... | check SHAPE.json|fhir-generic strict|open INPUT | encode SHAPE.json|fhir-generic strict|open INPUT OUTPUT [PACK|--publication DIRECTORY RELEASE_SHA256]",
+    "Usage: compact-ips INPUT OUTPUT|--preview generated|local|both [--clear-profiles] | declare SHAPE.json strict|open INPUT OUTPUT | draft CORE.json EXAMPLE... | publish SHAPE.json DIR | publish-all DIR | order SHAPE.json INPUT OUTPUT incidental resource-index|stable | thin SHAPE.json INPUT OUTPUT STEP... | check SHAPE.json|fhir-generic strict|open INPUT | encode SHAPE.json|fhir-generic strict|open INPUT OUTPUT [PACK|--publication DIRECTORY RELEASE_SHA256]",
   );
 }
 main().catch((e) => {
