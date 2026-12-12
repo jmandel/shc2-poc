@@ -43,7 +43,6 @@ def check_inputs():
             "--",
             "tools/rigidity/perturbations.ts",
             "tools/rigidity/fhir-walk.ts",
-            "tools/rigidity/json-lex.ts",
             "codecs/cycle-log/*.ts",
             *(f"codecs/{source}/examples" for source in sorted(sources)),
         ],
