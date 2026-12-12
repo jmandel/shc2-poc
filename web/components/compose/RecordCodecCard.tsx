@@ -38,33 +38,16 @@ export function RecordCodecCard() {
     return res;
   }, [dom, gen, isShlOnlyPreset, state.jsonDirty, state.jsonError, state.originalJsonText, state.jsonText]);
 
+  // What the card is encoded with: always the shared FHIR Codec, with the record's Pack (the Base Pack
+  // unless one is chosen).
+  const packDomain = dom ? dom.codecName : state.merkleManifestDomain;
+  const packName = packDomain === "a0-baseline" ? "the Base Pack" : `the ${packDomain} Pack`;
   const compressionTag = (() => {
-    if (linkMode === "link-only") {
-      return <span className="mono-chip is-emerald">fhir-generic · link-only</span>;
-    }
-    if (dom) {
-      const msBit =
-        out?.compressionLabel === "domain-wasm" && out.wasmEncodeMs != null
-          ? ` · ${out.wasmEncodeMs} ms`
-          : "";
-      return <span className="mono-chip is-emerald">{`${dom.codecName} · wasm${msBit}`}</span>;
-    }
-    if (state.encodingEngine === "merkle") {
-      const msBit =
-        out?.compressionLabel === "merkle-wasm" && out.wasmEncodeMs != null
-          ? ` · ${out.wasmEncodeMs} ms`
-          : "";
-      return (
-        <span className="mono-chip is-emerald">
-          {`fhir · ${state.merkleManifestDomain}${msBit}`}
-        </span>
-      );
-    }
-    const msBit =
-      out?.compressionLabel === "zstd-wasm" && out.wasmEncodeMs != null
-        ? ` · ${out.wasmEncodeMs} ms`
-        : "";
-    return <span className="mono-chip is-emerald">{`fhir-generic · v3${msBit}`}</span>;
+    if (linkMode === "link-only") return <span className="mono-chip is-emerald">fhir · link-only</span>;
+    const msBit = out?.compressionLabel === "merkle-wasm" && out.wasmEncodeMs != null ? ` · ${out.wasmEncodeMs} ms` : "";
+    return (
+      <span className="mono-chip is-emerald">{`fhir · ${packDomain === "a0-baseline" ? "Base Pack" : packDomain}${msBit}`}</span>
+    );
   })();
 
   const presetDesc = (() => {
@@ -259,33 +242,7 @@ export function RecordCodecCard() {
 
       {!dom && !isShlOnlyPreset && (
         <div id="generic-only-controls" className="tonal-well toggle-well compose-merkle-controls">
-          <div className="compose-control-row">
-            <span className="field-label" style={{ margin: 0 }}>
-              Encoder engine
-            </span>
-            <div className="seg-track" role="radiogroup" aria-label="Encoder engine">
-              <button
-                type="button"
-                role="radio"
-                className={`seg-pill${state.encodingEngine === "legacy" ? " is-active" : ""}`}
-                aria-checked={state.encodingEngine === "legacy"}
-                onClick={() => state.setEncodingEngine("legacy")}
-              >
-                Generic v3 (fhir-generic)
-              </button>
-              <button
-                type="button"
-                role="radio"
-                className={`seg-pill${state.encodingEngine === "merkle" ? " is-active" : ""}`}
-                aria-checked={state.encodingEngine === "merkle"}
-                onClick={() => state.setEncodingEngine("merkle")}
-              >
-                FHIR Codec (fhir)
-              </button>
-            </div>
-          </div>
-
-          {state.encodingEngine === "merkle" && MERKLE_COMPOSE_CONFIG.manifests.length > 0 && (
+          {MERKLE_COMPOSE_CONFIG.manifests.length > 0 && (
             <div className="compose-manifest-picker">
               <label className="field-label" htmlFor="merkle-manifest-select">
                 Pack
@@ -298,7 +255,9 @@ export function RecordCodecCard() {
                 >
                   {MERKLE_COMPOSE_CONFIG.manifests.map((m) => (
                     <option key={m.domain} value={m.domain}>
-                      {m.domain} ({m.id} · {fmtBytes(m.overlayBytes)} overlay)
+                      {m.domain === "a0-baseline"
+                        ? "Base Pack (any FHIR record)"
+                        : `${m.domain} (${fmtBytes(m.overlayBytes)} own pieces)`}
                     </option>
                   ))}
                 </select>
@@ -464,7 +423,7 @@ export function RecordCodecCard() {
                 state.codecBusy
               ) : !canReset ? (
                 <>
-                  Sample record — encoding live with <code>{dom?.codecName ?? "fhir-generic"}</code>.
+                  Sample record — encoding live with {packName}.
                 </>
               ) : dom ? (
                 state.loadedExternalSample ? (
@@ -479,7 +438,7 @@ export function RecordCodecCard() {
                 )
               ) : (
                 <>
-                  Edited locally — encoding live with <code>fhir-generic</code>.
+                  Edited locally — encoding live with {packName}.
                 </>
               )}
             </span>

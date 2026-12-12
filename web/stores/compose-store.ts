@@ -38,7 +38,6 @@ import {
   revertProjectionToFhir,
   type CardAuthType,
   type ComposerState,
-  type EncodingEngine,
   type LinkMode,
   type PrepareMode,
 } from "../core/compose/state.ts";
@@ -71,7 +70,6 @@ export interface ComposeStoreState extends ComposerState {
     handoff?: ComposeHandoffPayload | null;
   }) => Promise<void>;
   selectPreset: (presetId: string) => void;
-  setEncodingEngine: (engine: EncodingEngine) => void;
   setMerkleManifestDomain: (domain: string) => void;
   setPrepareMode: (mode: PrepareMode) => void;
   setPreserveIds: (preserveIds: boolean) => void;
@@ -118,7 +116,6 @@ const defaultEnv: ComposeRuntimeEnv = {
 function cloneComposerFields(s: ComposerState): ComposerState {
   return {
     presetId: s.presetId,
-    encodingEngine: s.encodingEngine,
     merkleManifestDomain: s.merkleManifestDomain,
     prepareMode: s.prepareMode,
     preserveIds: s.preserveIds,
@@ -253,13 +250,8 @@ export function createComposeStore(envOverrides?: Partial<ComposeRuntimeEnv>) {
         scheduleRecompute(() => get().recompute(), 0);
       },
 
-      setEncodingEngine: (encodingEngine) => {
-        set({ encodingEngine });
-        triggerRecompute(0);
-      },
-
       setMerkleManifestDomain: (merkleManifestDomain) => {
-        set({ merkleManifestDomain, encodingEngine: "merkle" });
+        set({ merkleManifestDomain });
         triggerRecompute(0);
       },
 

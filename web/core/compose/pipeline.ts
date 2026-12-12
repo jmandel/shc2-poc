@@ -896,7 +896,7 @@ interface BuiltInner {
   prepareStats: PrepareStats;
   thinningReport?: ThinningReport;
   merkle?: MerkleComposeMeta;
-  compressionLabel: "zstd-wasm" | "merkle-wasm" | "domain" | "domain-wasm" | "link-only";
+  compressionLabel: "merkle-wasm" | "link-only";
   wasmEncodeMs: number | null;
   boundShlRequest: BoundShlRequest | null;
   staticShlInfo: LinkedRecordInfo | null;
@@ -1178,7 +1178,7 @@ async function buildInnerPayload(
     };
   }
 
-  // Baseline / Custom FHIR R4-R6 JSON — supports Verbatim vs Prepared (`prepare()`) + Merkle-v1 or Generic v3
+  // Baseline / Custom FHIR R4-R6 JSON — Verbatim or Prepared (`prepare()`), then the shared FHIR Codec with the chosen Pack
   let parsedInput: unknown;
   try {
     parsedInput = JSON.parse(state.jsonText);

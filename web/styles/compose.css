@@ -1829,7 +1829,6 @@ body:has(.compose-app) {
 
 .compose-manifest-picker {
   padding-top: 0.35rem;
-  border-top: 1px solid var(--border);
 }
 
 .compose-manifest-row {

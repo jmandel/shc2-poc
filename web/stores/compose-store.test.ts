@@ -128,7 +128,6 @@ describe("web/stores/compose-store.ts (headless Zustand store)", () => {
     expect(buildPreparePolicy(store.getState()).stripGeneratedNarratives).toBe(false);
 
     store.getState().setMerkleManifestDomain("ips-full");
-    expect(store.getState().encodingEngine).toBe("merkle");
     expect(store.getState().merkleManifestDomain).toBe("ips-full");
   });
 

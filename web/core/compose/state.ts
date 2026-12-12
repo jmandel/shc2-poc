@@ -65,7 +65,6 @@ export const CUSTOM_STARTER_JSON = JSON.stringify(
 
 export type LinkMode = "off" | "summary-with-link" | "link-only";
 export type CardAuthType = "unsigned" | "hash-listed" | "signed-es384" | "signed";
-export type EncodingEngine = "merkle" | "legacy";
 export type PrepareMode = "verbatim" | "prepared";
 
 export interface MerkleComposeMeta {
@@ -113,7 +112,7 @@ export interface ComposedOutput {
   prepareStats: PrepareStats;
   thinningReport?: ThinningReport;
   merkle?: MerkleComposeMeta;
-  compressionLabel: "zstd-wasm" | "merkle-wasm" | "domain" | "domain-wasm" | "link-only";
+  compressionLabel: "merkle-wasm" | "link-only";
   wasmEncodeMs: number | null;
   qr: QrCode | null;
   qrL: number | null;
@@ -135,7 +134,6 @@ export interface ExternalSampleRef {
 
 export interface ComposerState {
   presetId: string;
-  encodingEngine: EncodingEngine;
   merkleManifestDomain: string;
   prepareMode: PrepareMode;
   preserveIds: boolean;
@@ -201,7 +199,6 @@ export function createInitialState(): ComposerState {
   const target = initialShlTarget();
   return {
     presetId: gen.id,
-    encodingEngine: "legacy",
     merkleManifestDomain: "a0-baseline",
     prepareMode: "prepared",
     preserveIds: false,
