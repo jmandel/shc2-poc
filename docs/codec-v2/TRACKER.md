@@ -26,3 +26,11 @@
 - `crates/shc2-merkle/src/bin/bench_merkle.rs` still reads the deleted measurements/codecs.json; `measurements/merkle-v1.json` keeps old bespoke / fhir-generic-v3 fields that feed spec/registry.md and a docs:check rule.
 - `codec-derived` tag display text (C): reworded ("Computed by the sender's software from …"); the code name `codec-derived` and some StructureDefinition descriptions ("deterministic codec-derived …") still say codec.
 - Normative specs (codec-abi, registry, card) still describe hash-addressed per-card WASM codecs and shc_encode/shc_decode: decide whether that mechanism stays in the design.
+
+## E: predictions instead of profiles (prototype, 2026-12-12)
+Owner review of PROPOSAL.md: encode is ~9× main because the encoder searches ~7 full candidates; profiles +
+open/closed copies + profile number are inelegant. Measured on 87 Pack samples: the match-selected profile wins
+86/87 (other: 3 B), no-tables ≤ 9 B, rules-off wins 5–15% only on cycle-log. Approved: prototype one prediction set
+per Pack, coded as adaptive candidates inside the normal coder (no profiles/match/profile number/rule-state stream/
+search; "never much bigger" as a provable bound). Prototype on bp-smbp, dental-chart, cycle-log on branch
+`codec-v2-predictions`; write-up in PREDICTIONS.md; decide on full conversion from its numbers.
