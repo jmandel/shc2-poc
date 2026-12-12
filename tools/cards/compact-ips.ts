@@ -38,7 +38,6 @@ export function compactIps(input: string, step: string, clearProfiles = false) {
     const e = fields(entry);
     const url = string(e.get("fullUrl"));
     const resource = fields(e.get("resource"));
-    if (!local) return;
     const alias = "resource:" + i;
     if (e.has("_fullUrl") || resource.has("_id") || addresses.has(url))
       throw Error("Ambiguous or extended identity at entry " + i);
@@ -52,6 +51,7 @@ export function compactIps(input: string, step: string, clearProfiles = false) {
     )
       throw Error("Entry identity disagrees with REST address at entry " + i);
     addresses.set(url, alias);
+    if (!local) return parts?.[1];
     if (url !== alias) {
       e.set("fullUrl", { k: "str", v: alias });
       change("/entry/" + i + "/fullUrl", "assign local address");
@@ -125,15 +125,14 @@ export function compactIps(input: string, step: string, clearProfiles = false) {
   }
   // Resolve relative REST references against the *referring* entry's original base.
   walk(bare ? root : doc.get("bundle")!, "");
-  if (local) {
-    const composition = fields(fields(entries.v[0]).get("resource"));
-    const subject = string(fields(composition.get("subject")).get("reference"));
-    const patient = entries.v.find(
-      (e) => string(fields(fields(e).get("resource")).get("resourceType")) === "Patient"
-    );
-    if (subject !== string(fields(patient).get("fullUrl")))
-      throw Error("Composition subject must identify the Patient");
-  }
+  const composition = fields(fields(entries.v[0]).get("resource"));
+  const subject = string(fields(composition.get("subject")).get("reference"));
+  const patients = entries.v.filter(
+    (e) => string(fields(fields(e).get("resource")).get("resourceType")) === "Patient"
+  );
+  const resolved = bases[0] && /^Patient\/[A-Za-z0-9.-]+$/.test(subject) ? bases[0] + subject : subject;
+  if (patients.length !== 1 || resolved !== string(fields(patients[0]).get("fullUrl")))
+    throw Error("Composition subject must identify the Patient");
   const text = writeLex(root, "");
   const after = reviewSelection(text, policy);
   return {

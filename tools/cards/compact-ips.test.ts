@@ -77,7 +77,8 @@ test("unresolved or ambiguous references and unsafe source fields fail closed", 
   expect(() =>
     compactIps(source().replace("https://a/fhir/Patient", "https://b/fhir/Patient"), "both")
   ).toThrow("Unresolved");
-  expect(() => compactIps(source().replace("Patient/2", "urn:uuid:3"), "both")).toThrow("subject");
+  for (const step of ["both", "generated", "local"])
+    expect(() => compactIps(source().replace("Patient/2", "urn:uuid:3"), step)).toThrow("subject");
   expect(() => compactIps(source().replace('"id":"2"', '"id":"2","_id":{}'), "both")).toThrow(
     "extended identity"
   );
