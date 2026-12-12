@@ -49,7 +49,9 @@ import type {
   Shc2CgmAgpDevice,
   Shc2CgmAgpPatient,
   Shc2CgmAgpSensorReading,
+  Shc2CgmAgpSummary,
   Shc2CgmIdentifier,
+  Shc2CgmProvenanceTag,
   Shc2CgmUdiCarrier,
 } from "./types.ts";
 import { computeSummaryMetrics, SHC2_CGM_PROFILES } from "./test-helpers.ts";
@@ -925,257 +927,329 @@ function hasCompleteSummaryMetrics(m: ExtractedSummarySet["metrics"]): m is Requ
   );
 }
 
-function buildClosedSummaryEntries(
-  baseIdx: number,
-  periodStart: string,
-  periodEnd: string,
-  m: {
-    mean: number;
-    veryLow: number;
-    low: number;
-    target: number;
-    high: number;
-    veryHigh: number;
-    gmi: number;
-    cv: number;
-    daysOfWear: number;
-    sensorActivePercentage: number;
+// ---------------------------------------------------------------------------
+// Supplied AGP summary Observations
+//
+// These are data the sender provided. Each is fitted to its closed summary profile and carried in the
+// card with the sender's values and effectivePeriod; nothing is recomputed here.
+// ---------------------------------------------------------------------------
+
+type SummarySlice = "panel" | "mean" | "tir" | "gmi" | "cv" | "days" | "active";
+
+/** Order of the summary Observations in the card (as in the Pack's fixtures and README). */
+const SUMMARY_SLICE_ORDER: readonly SummarySlice[] = ["panel", "mean", "tir", "gmi", "cv", "days", "active"];
+const SUMMARY_MEMBER_SLICES: readonly SummarySlice[] = ["mean", "tir", "gmi", "cv", "days", "active"];
+
+const SUMMARY_SLICE_SPEC: Readonly<
+  Record<SummarySlice, { id: string; profile: string; loinc: string; display: string; label: string }>
+> = {
+  panel: {
+    id: "cgm-summary",
+    profile: SHC2_CGM_PROFILES.summary,
+    loinc: "107931-8",
+    display: "Continuous glucose monitoring summary panel - Reporting Period",
+    label: "CGM summary panel",
   },
-): Shc2CgmAgpBundleEntry[] {
-  const labCat = [
-    {
-      coding: [
+  mean: {
+    id: "mean-glucose-mass-per-volume",
+    profile: SHC2_CGM_PROFILES.meanGlucose,
+    loinc: "97507-8",
+    display: "Average glucose [Mass/volume] in Interstitial fluid during Reporting Period",
+    label: "Mean glucose",
+  },
+  tir: {
+    id: "times-in-ranges",
+    profile: SHC2_CGM_PROFILES.timesInRanges,
+    loinc: "106793-3",
+    display: "Continuous glucose monitoring time in ranges panel",
+    label: "Times in ranges",
+  },
+  gmi: {
+    id: "gmi",
+    profile: SHC2_CGM_PROFILES.gmi,
+    loinc: "97506-0",
+    display: "Glucose management indicator",
+    label: "GMI",
+  },
+  cv: {
+    id: "cv",
+    profile: SHC2_CGM_PROFILES.cv,
+    loinc: "104638-2",
+    display: "Glucose standard deviation/Glucose mean in Reporting Period Interstitial fluid by calculation",
+    label: "Coefficient of variation",
+  },
+  days: {
+    id: "days-of-wear",
+    profile: SHC2_CGM_PROFILES.daysOfWear,
+    loinc: "104636-6",
+    display: "Days continuous glucose monitor device worn [#] Reporting Period Estimated",
+    label: "Days of wear",
+  },
+  active: {
+    id: "sensor-active-percentage",
+    profile: SHC2_CGM_PROFILES.sensorActivePercentage,
+    loinc: "104637-4",
+    display: "Percentage of time continuous glucose monitor device worn Reporting Period Calculated",
+    label: "Sensor active percentage",
+  },
+};
+
+const TIR_BANDS: ReadonlyArray<{ loinc: string; display: string }> = [
+  { loinc: "104642-4", display: "Time below range, very low in Reporting Period Interstitial fluid by calculation" },
+  { loinc: "104641-6", display: "Time below range, low in Reporting Period Interstitial fluid by calculation" },
+  { loinc: "97510-2", display: "Glucose measurements in range out of Total glucose measurements during reporting period" },
+  { loinc: "104640-8", display: "Time above range, high in Reporting Period Interstitial fluid by calculation" },
+  { loinc: "104639-0", display: "Time above range, very high in Reporting Period Interstitial fluid by calculation" },
+];
+
+function summarySliceOf(res: FhirResource): SummarySlice | undefined {
+  if (hasCoding(res.code, SUMMARY_PANEL_CODES)) return "panel";
+  if (hasCoding(res.code, SUMMARY_MEAN_MASS_CODES) || hasCoding(res.code, SUMMARY_MEAN_MOLAR_CODES)) return "mean";
+  if (hasCoding(res.code, SUMMARY_TIR_PANEL_CODES)) return "tir";
+  if (hasCoding(res.code, SUMMARY_GMI_CODES)) return "gmi";
+  if (hasCoding(res.code, SUMMARY_CV_CODES)) return "cv";
+  if (hasCoding(res.code, SUMMARY_DAYS_CODES)) return "days";
+  if (hasCoding(res.code, SUMMARY_ACTIVE_CODES)) return "active";
+  return undefined;
+}
+
+/** A supplied summary Observation fitted to its closed profile; `hasMember` is filled in at assembly. */
+interface FittedSummary {
+  slice: SummarySlice;
+  entryIndex: number;
+  resource: Exclude<Shc2CgmAgpBundleEntry["resource"], Shc2CgmAgpPatient | Shc2CgmAgpDevice | Shc2CgmAgpSensorReading>;
+}
+
+function percentQuantity(value: number) {
+  return { value, unit: "%", system: "http://unitsofmeasure.org" as const, code: "%" as const };
+}
+
+/** The input's LOINC display for `loinc`, if it has one, else the Pack's display. */
+function codeDisplay(res: FhirResource, loinc: string, fallback: string): string {
+  if (isRecord(res.code) && Array.isArray(res.code.coding)) {
+    for (const c of res.code.coding) {
+      if (isRecord(c) && c.system === "http://loinc.org" && c.code === loinc) {
+        return sanitizeText(c.display, { stripControlChars: true }) ?? fallback;
+      }
+    }
+  }
+  return fallback;
+}
+
+function fitSummaryValue(
+  slice: SummarySlice,
+  res: FhirResource,
+  entryIndex: number,
+  structuralIgnored: FromBundleIgnoredItem[],
+): { ok: true; fields: Record<string, unknown> } | { ok: false; reason: string; path: string } {
+  const label = SUMMARY_SLICE_SPEC[slice].label;
+  const inRange = (v: number, lo: number, hi: number) => v >= lo && v <= hi;
+  switch (slice) {
+    case "panel":
+      return { ok: true, fields: {} };
+    case "mean": {
+      const checked = validateQuantity(res.valueQuantity, {
+        label,
+        allowedUnits: GLUCOSE_UNITS,
+        unitFamilies: GLUCOSE_UNIT_FAMILIES,
+      });
+      if (!checked.ok) return { ok: false, reason: checked.reason, path: "valueQuantity" };
+      const isMolar = checked.normalizedUnit === "mmol/l" || hasCoding(res.code, SUMMARY_MEAN_MOLAR_CODES);
+      const mgdl = isMolar ? roundToTenths(checked.value * MMOL_TO_MGDL) : checked.value;
+      if (isMolar) {
+        structuralIgnored.push({
+          entryIndex,
+          resourceType: "Observation",
+          path: "valueQuantity",
+          reason: `Mean glucose ${checked.value} mmol/L converted to ${mgdl} mg/dL (closed mean-glucose profile is mass per volume)`,
+        });
+      }
+      if (!inRange(mgdl, 20, 600)) return { ok: false, reason: `${label} ${mgdl} mg/dL outside 20..600`, path: "valueQuantity" };
+      return {
+        ok: true,
+        fields: { valueQuantity: { value: mgdl, unit: "mg/dl", system: "http://unitsofmeasure.org", code: "mg/dL" } },
+      };
+    }
+    case "tir": {
+      const comps = Array.isArray(res.component) ? res.component.filter(isRecord) : [];
+      const out: Array<Record<string, unknown>> = [];
+      for (const band of TIR_BANDS) {
+        const c = comps.find((x) => hasCoding(x.code, [band.loinc]));
+        const checked = c
+          ? validateQuantity(c.valueQuantity, { label: `${label} ${band.loinc}`, allowedUnits: SUMMARY_PCT_UNITS })
+          : undefined;
+        if (!checked) {
+          return { ok: false, reason: `${label} needs all 5 bands as components; ${band.loinc} is missing`, path: "component" };
+        }
+        if (!checked.ok) return { ok: false, reason: checked.reason, path: "component" };
+        if (!inRange(checked.value, 0, 100)) {
+          return { ok: false, reason: `${label} ${band.loinc} ${checked.value}% outside 0..100`, path: "component" };
+        }
+        out.push({
+          code: { coding: [{ system: "http://loinc.org", code: band.loinc, display: band.display }] },
+          valueQuantity: percentQuantity(checked.value),
+        });
+      }
+      if (comps.length > TIR_BANDS.length) {
+        return { ok: false, reason: `${label} has ${comps.length} components; the closed profile holds exactly the 5 bands`, path: "component" };
+      }
+      return { ok: true, fields: { component: out } };
+    }
+    case "days": {
+      const checked = validateQuantity(res.valueQuantity, { label, allowedUnits: SUMMARY_DAYS_UNITS });
+      if (!checked.ok) return { ok: false, reason: checked.reason, path: "valueQuantity" };
+      if (!inRange(checked.value, 0, 3660)) return { ok: false, reason: `${label} ${checked.value} d outside 0..3660`, path: "valueQuantity" };
+      return {
+        ok: true,
+        fields: { valueQuantity: { value: checked.value, unit: "days", system: "http://unitsofmeasure.org", code: "d" } },
+      };
+    }
+    default: {
+      const checked = validateQuantity(res.valueQuantity, { label, allowedUnits: SUMMARY_PCT_UNITS });
+      if (!checked.ok) return { ok: false, reason: checked.reason, path: "valueQuantity" };
+      const hi = slice === "cv" ? 200 : 100;
+      if (!inRange(checked.value, 0, hi)) return { ok: false, reason: `${label} ${checked.value}% outside 0..${hi}`, path: "valueQuantity" };
+      return { ok: true, fields: { valueQuantity: percentQuantity(checked.value) } };
+    }
+  }
+}
+
+/**
+ * Fits each supplied summary Observation (already checked for final status and patient subject) to its
+ * closed profile. Entries the profiles cannot hold are reported and left out; the rest are counted as
+ * mapped. The panel is carried only when all six member Observations are.
+ */
+function fitSuppliedSummaries(
+  summaries: readonly ExtractedSummaryObs[],
+  ctx: {
+    strict: boolean;
+    clinicalUnmapped: FromBundleUnmappedItem[];
+    structuralIgnored: FromBundleIgnoredItem[];
+    mappedEntries: Set<number>;
+    skippedEntries: Set<number>;
+  },
+): FittedSummary[] {
+  const leaveOut = (s: ExtractedSummaryObs, reason: string, path?: string) => {
+    ctx.skippedEntries.add(s.entryIndex);
+    ctx.clinicalUnmapped.push({
+      entryIndex: s.entryIndex,
+      resourceType: "Observation",
+      ...(path ? { path } : {}),
+      reason: `${reason}; not carried`,
+      summary: summarizeResource(s.resource),
+    });
+  };
+
+  const bySlice = new Map<SummarySlice, FittedSummary>();
+  let panel: { s: ExtractedSummaryObs; fitted: FittedSummary } | undefined;
+  for (const s of summaries) {
+    const res = s.resource;
+    const slice = summarySliceOf(res);
+    if (!slice) {
+      leaveOut(
+        s,
+        "Standalone time-in-range or other CGM summary Observation has no slot in the closed cgm-agp profiles (time in ranges is carried only as the 5-band 106793-3 panel)",
+      );
+      continue;
+    }
+    const spec = SUMMARY_SLICE_SPEC[slice];
+    if (bySlice.has(slice) || (slice === "panel" && panel)) {
+      leaveOut(s, `The closed cgm-agp Bundle holds one ${spec.label} Observation; additional one`);
+      continue;
+    }
+    if (!s.start || !s.end || s.end.utcSeconds < s.start.utcSeconds) {
+      leaveOut(s, `${spec.label} needs a valid effectivePeriod with start <= end`, "effectivePeriod");
+      continue;
+    }
+    const start = formatLocalTimestamp(s.start.utcSeconds, s.start.offsetMinutes, "second");
+    const end = formatLocalTimestamp(s.end.utcSeconds, s.end.offsetMinutes, "second");
+    if (!start || !end) {
+      leaveOut(s, `${spec.label} effectivePeriod falls outside cgm-agp bounds (1970..2099)`, "effectivePeriod");
+      continue;
+    }
+    const value = fitSummaryValue(slice, res, s.entryIndex, ctx.structuralIgnored);
+    if (!value.ok) {
+      leaveOut(s, value.reason, value.path);
+      continue;
+    }
+
+    if (!ctx.strict) {
+      for (const k of Object.keys(res)) {
+        if (ALLOWED_SUMMARY_OBS_KEYS.has(k) || k === "text" || k.startsWith("_")) continue;
+        ctx.clinicalUnmapped.push({
+          entryIndex: s.entryIndex,
+          resourceType: "Observation",
+          path: k,
+          reason: `${spec.label} Observation.${k} is not carried by the closed cgm-agp profile`,
+        });
+      }
+    }
+
+    let tag: Shc2CgmProvenanceTag | undefined;
+    if (isRecord(res.meta) && Array.isArray(res.meta.tag)) {
+      const t = res.meta.tag.find(
+        (x) => isRecord(x) && x.system === CODEC_PROVENANCE_SYSTEM && x.code === "codec-derived",
+      );
+      if (isRecord(t)) {
+        const display = sanitizeText(t.display, { stripControlChars: true });
+        tag = { system: CODEC_PROVENANCE_SYSTEM, code: "codec-derived", ...(display ? { display } : {}) };
+      }
+    }
+
+    const resource = {
+      resourceType: "Observation",
+      id: spec.id,
+      meta: { profile: [spec.profile], ...(tag ? { tag: [tag] } : {}) },
+      status: "final",
+      category: [
         {
-          system: "http://terminology.hl7.org/CodeSystem/observation-category" as const,
-          code: "laboratory" as const,
-          display: "Laboratory",
+          coding: [
+            {
+              system: "http://terminology.hl7.org/CodeSystem/observation-category",
+              code: "laboratory",
+              display: "Laboratory",
+            },
+          ],
         },
       ],
-    },
-  ];
-  const period = { start: periodStart, end: periodEnd };
-  return [
-    {
-      fullUrl: `resource:${baseIdx}`,
-      resource: {
-        resourceType: "Observation",
-        id: "cgm-summary",
-        meta: { profile: [SHC2_CGM_PROFILES.summary] },
-        status: "final",
-        category: labCat,
-        code: {
-          coding: [
-            {
-              system: "http://loinc.org",
-              code: "107931-8",
-              display: "Continuous glucose monitoring summary panel - Reporting Period",
-            },
-          ],
-        },
-        subject: { reference: "resource:0" },
-        effectivePeriod: period,
-        hasMember: [1, 2, 3, 4, 5, 6].map((k) => ({ reference: `resource:${baseIdx + k}` })),
-      },
-    },
-    {
-      fullUrl: `resource:${baseIdx + 1}`,
-      resource: {
-        resourceType: "Observation",
-        id: "mean-glucose-mass-per-volume",
-        meta: { profile: [SHC2_CGM_PROFILES.meanGlucose] },
-        status: "final",
-        category: labCat,
-        code: {
-          coding: [
-            {
-              system: "http://loinc.org",
-              code: "97507-8",
-              display: "Average glucose [Mass/volume] in Interstitial fluid during Reporting Period",
-            },
-          ],
-        },
-        subject: { reference: "resource:0" },
-        effectivePeriod: period,
-        valueQuantity: {
-          value: m.mean,
-          unit: "mg/dl",
-          system: "http://unitsofmeasure.org",
-          code: "mg/dL",
-        },
-      },
-    },
-    {
-      fullUrl: `resource:${baseIdx + 2}`,
-      resource: {
-        resourceType: "Observation",
-        id: "times-in-ranges",
-        meta: { profile: [SHC2_CGM_PROFILES.timesInRanges] },
-        status: "final",
-        category: labCat,
-        code: {
-          coding: [
-            {
-              system: "http://loinc.org",
-              code: "106793-3",
-              display: "Continuous glucose monitoring time in ranges panel",
-            },
-          ],
-        },
-        subject: { reference: "resource:0" },
-        effectivePeriod: period,
-        component: [
-          {
-            code: {
-              coding: [
-                {
-                  system: "http://loinc.org",
-                  code: "104642-4",
-                  display: "Time below range, very low in Reporting Period Interstitial fluid by calculation",
-                },
-              ],
-            },
-            valueQuantity: { value: m.veryLow, unit: "%", system: "http://unitsofmeasure.org", code: "%" },
-          },
-          {
-            code: {
-              coding: [
-                {
-                  system: "http://loinc.org",
-                  code: "104641-6",
-                  display: "Time below range, low in Reporting Period Interstitial fluid by calculation",
-                },
-              ],
-            },
-            valueQuantity: { value: m.low, unit: "%", system: "http://unitsofmeasure.org", code: "%" },
-          },
-          {
-            code: {
-              coding: [
-                {
-                  system: "http://loinc.org",
-                  code: "97510-2",
-                  display: "Glucose measurements in range out of Total glucose measurements during reporting period",
-                },
-              ],
-            },
-            valueQuantity: { value: m.target, unit: "%", system: "http://unitsofmeasure.org", code: "%" },
-          },
-          {
-            code: {
-              coding: [
-                {
-                  system: "http://loinc.org",
-                  code: "104640-8",
-                  display: "Time above range, high in Reporting Period Interstitial fluid by calculation",
-                },
-              ],
-            },
-            valueQuantity: { value: m.high, unit: "%", system: "http://unitsofmeasure.org", code: "%" },
-          },
-          {
-            code: {
-              coding: [
-                {
-                  system: "http://loinc.org",
-                  code: "104639-0",
-                  display: "Time above range, very high in Reporting Period Interstitial fluid by calculation",
-                },
-              ],
-            },
-            valueQuantity: { value: m.veryHigh, unit: "%", system: "http://unitsofmeasure.org", code: "%" },
-          },
-        ],
-      },
-    },
-    {
-      fullUrl: `resource:${baseIdx + 3}`,
-      resource: {
-        resourceType: "Observation",
-        id: "gmi",
-        meta: { profile: [SHC2_CGM_PROFILES.gmi] },
-        status: "final",
-        category: labCat,
-        code: {
-          coding: [{ system: "http://loinc.org", code: "97506-0", display: "Glucose management indicator" }],
-        },
-        subject: { reference: "resource:0" },
-        effectivePeriod: period,
-        valueQuantity: { value: m.gmi, unit: "%", system: "http://unitsofmeasure.org", code: "%" },
-      },
-    },
-    {
-      fullUrl: `resource:${baseIdx + 4}`,
-      resource: {
-        resourceType: "Observation",
-        id: "cv",
-        meta: { profile: [SHC2_CGM_PROFILES.cv] },
-        status: "final",
-        category: labCat,
-        code: {
-          coding: [
-            {
-              system: "http://loinc.org",
-              code: "104638-2",
-              display: "Glucose standard deviation/Glucose mean in Reporting Period Interstitial fluid by calculation",
-            },
-          ],
-        },
-        subject: { reference: "resource:0" },
-        effectivePeriod: period,
-        valueQuantity: { value: m.cv, unit: "%", system: "http://unitsofmeasure.org", code: "%" },
-      },
-    },
-    {
-      fullUrl: `resource:${baseIdx + 5}`,
-      resource: {
-        resourceType: "Observation",
-        id: "days-of-wear",
-        meta: { profile: [SHC2_CGM_PROFILES.daysOfWear] },
-        status: "final",
-        category: labCat,
-        code: {
-          coding: [
-            {
-              system: "http://loinc.org",
-              code: "104636-6",
-              display: "Days continuous glucose monitor device worn [#] Reporting Period Estimated",
-            },
-          ],
-        },
-        subject: { reference: "resource:0" },
-        effectivePeriod: period,
-        valueQuantity: { value: m.daysOfWear, unit: "days", system: "http://unitsofmeasure.org", code: "d" },
-      },
-    },
-    {
-      fullUrl: `resource:${baseIdx + 6}`,
-      resource: {
-        resourceType: "Observation",
-        id: "sensor-active-percentage",
-        meta: { profile: [SHC2_CGM_PROFILES.sensorActivePercentage] },
-        status: "final",
-        category: labCat,
-        code: {
-          coding: [
-            {
-              system: "http://loinc.org",
-              code: "104637-4",
-              display: "Percentage of time continuous glucose monitor device worn Reporting Period Calculated",
-            },
-          ],
-        },
-        subject: { reference: "resource:0" },
-        effectivePeriod: period,
-        valueQuantity: {
-          value: m.sensorActivePercentage,
-          unit: "%",
-          system: "http://unitsofmeasure.org",
-          code: "%",
-        },
-      },
-    },
-  ];
+      code: { coding: [{ system: "http://loinc.org", code: spec.loinc, display: codeDisplay(res, spec.loinc, spec.display) }] },
+      subject: { reference: "resource:0" },
+      effectivePeriod: { start, end },
+      ...(slice === "panel" ? { hasMember: [] } : {}),
+      ...value.fields,
+    } as unknown as FittedSummary["resource"];
+    const fitted: FittedSummary = { slice, entryIndex: s.entryIndex, resource };
+    if (slice === "panel") panel = { s, fitted };
+    else bySlice.set(slice, fitted);
+  }
+
+  if (panel) {
+    const missing = SUMMARY_MEMBER_SLICES.filter((sl) => !bySlice.has(sl));
+    if (missing.length > 0) {
+      leaveOut(
+        panel.s,
+        `CGM summary panel needs all six member Observations in the card (closed profile hasMember 6..6); missing ${missing.map((sl) => SUMMARY_SLICE_SPEC[sl].label).join(", ")}`,
+        "hasMember",
+      );
+    } else {
+      bySlice.set("panel", panel.fitted);
+    }
+  }
+
+  const out: FittedSummary[] = [];
+  for (const slice of SUMMARY_SLICE_ORDER) {
+    const f = bySlice.get(slice);
+    if (!f) continue;
+    out.push(f);
+    ctx.mappedEntries.add(f.entryIndex);
+  }
+  for (const f of out) {
+    const src = summaries.find((s) => s.entryIndex === f.entryIndex)!;
+    recordStructuralMeta(src.resource, src.entryIndex, ctx.structuralIgnored);
+  }
+  return out;
 }
+
 
 export function canProjectCgmBundle(bundle: unknown): number {
   if (!isFhirBundle(bundle) || !Array.isArray(bundle.entry) || bundle.entry.length === 0) {
@@ -1616,299 +1690,122 @@ export function fromBundle(
     });
   }
 
-  if (rawReadings.length === 0) {
-    // Summary-only mode: 0 raw readings + complete ATTD 7-metric CGM summary
-    const periodEntry = summarySet.entries.find(
-      (s) => s.start !== undefined && s.end !== undefined && s.end.utcSeconds >= s.start.utcSeconds,
-    );
-    if (hasCompleteSummaryMetrics(summarySet.metrics) && periodEntry?.start && periodEntry?.end) {
-      if (strict) {
-        if (summarySet.entries.length !== 7 || summarySet.panelEntryIndex === undefined) {
+  // 3. Readings. A Bundle without readings becomes a summary-only card carrying the sender's 7 AGP summaries.
+  const summaryOnly = rawReadings.length === 0;
+  let kept: Array<ExtractedGlucose & { formattedTime: string; tickSec: number }> = [];
+  let offsetMinutes = 0;
+  const keptReferencedDeviceEntries = new Set<number>();
+  const keptDeviceRefKeys = new Set<string>();
+  if (!summaryOnly) {
+    // 3. Analyze UTC offsets, guard against mixed naive/explicit timestamps, sort, pick precision, dedupe, cap to 16384
+    const offsetSummary = analyzeTimestampOffsets(rawReadings.map((r) => r.parsedTs));
+    offsetMinutes = offsetSummary.dominantOffsetMinutes;
+    const sign = offsetMinutes < 0 ? "-" : "+";
+    const absOff = Math.abs(offsetMinutes);
+    const utcOffset = `${sign}${String(Math.floor(absOff / 60)).padStart(2, "0")}:${String(absOff % 60).padStart(2, "0")}`;
+
+    let offsetEligible = rawReadings;
+    if (offsetSummary.hasMixedNaiveAndExplicit) {
+      offsetEligible = [];
+      for (const r of rawReadings) {
+        if (!r.parsedTs.hasExplicitOffset) {
+          skippedEntries.add(r.entryIndex);
           clinicalUnmapped.push({
+            entryIndex: r.entryIndex,
             resourceType: "Observation",
-            reason: `Summary-only closed shc2-cgm-agp Bundle requires all 7 CGM summary Observations including panel 107931-8 (got ${summarySet.entries.length})`,
+            path: r.tsPath,
+            reason: `Naive (no-offset) timestamp cannot be unambiguously aligned with explicit UTC offset ${utcOffset} without silently shifting time; excluded`,
+            summary: summarizeResource(r.resource),
           });
-        }
-        for (const s of summarySet.entries) {
-          if (s.hasDerivedTag) {
-            clinicalUnmapped.push({
-              entryIndex: s.entryIndex,
-              resourceType: "Observation",
-              path: "meta.tag",
-              reason: "Summary-only CGM Observations must not carry codec-derived provenance tag",
-            });
-          }
-          if (
-            !s.start ||
-            !s.end ||
-            s.start.utcSeconds !== periodEntry.start.utcSeconds ||
-            s.end.utcSeconds !== periodEntry.end.utcSeconds ||
-            s.start.offsetMinutes !== periodEntry.start.offsetMinutes ||
-            s.end.offsetMinutes !== periodEntry.end.offsetMinutes ||
-            s.start.offsetMinutes !== s.end.offsetMinutes
-          ) {
-            clinicalUnmapped.push({
-              entryIndex: s.entryIndex,
-              resourceType: "Observation",
-              path: "effectivePeriod",
-              reason: "All 7 summary-only CGM Observations must share an identical effectivePeriod and UTC offset",
-            });
-          }
+        } else {
+          offsetEligible.push(r);
         }
       }
-
-      const offMin = periodEntry.start.offsetMinutes;
-      const periodStartStr = formatLocalTimestamp(periodEntry.start.utcSeconds, offMin, "second");
-      const periodEndStr = formatLocalTimestamp(periodEntry.end.utcSeconds, offMin, "second");
-      if (!periodStartStr || !periodEndStr) {
-        throw new Error("CGM summary effectivePeriod falls outside cgm-agp bounds (1970..2099)");
-      }
-
-      const roundedMetrics = {
-        mean: roundToTenths(summarySet.metrics.mean),
-        veryLow: roundToTenths(summarySet.metrics.veryLow),
-        low: roundToTenths(summarySet.metrics.low),
-        target: roundToTenths(summarySet.metrics.target),
-        high: roundToTenths(summarySet.metrics.high),
-        veryHigh: roundToTenths(summarySet.metrics.veryHigh),
-        gmi: roundToTenths(summarySet.metrics.gmi),
-        cv: roundToTenths(summarySet.metrics.cv),
-        daysOfWear: Math.round(summarySet.metrics.daysOfWear),
-        sensorActivePercentage: roundToTenths(summarySet.metrics.sensorActivePercentage),
-      };
-
-      if (
-        roundedMetrics.mean < 20 ||
-        roundedMetrics.mean > 600 ||
-        roundedMetrics.veryLow < 0 ||
-        roundedMetrics.veryLow > 100 ||
-        roundedMetrics.low < 0 ||
-        roundedMetrics.low > 100 ||
-        roundedMetrics.target < 0 ||
-        roundedMetrics.target > 100 ||
-        roundedMetrics.high < 0 ||
-        roundedMetrics.high > 100 ||
-        roundedMetrics.veryHigh < 0 ||
-        roundedMetrics.veryHigh > 100 ||
-        roundedMetrics.gmi < 0 ||
-        roundedMetrics.gmi > 100 ||
-        roundedMetrics.cv < 0 ||
-        roundedMetrics.cv > 200 ||
-        roundedMetrics.daysOfWear < 0 ||
-        roundedMetrics.daysOfWear > 3660 ||
-        roundedMetrics.sensorActivePercentage < 0 ||
-        roundedMetrics.sensorActivePercentage > 100
-      ) {
-        throw new Error("CGM summary metric value falls outside cgm-agp bounds");
-      }
-
-      for (const s of summarySet.entries) {
-        mappedEntries.add(s.entryIndex);
-        recordStructuralMeta(s.resource, s.entryIndex, structuralIgnored);
-      }
-
-      // Optional Device
-      let deviceResource: Shc2CgmAgpDevice | undefined;
-      const deviceEntries = refMap.entries.filter((e) => e.resourceType === "Device");
-      const devEntry = deviceEntries[0];
-      if (devEntry) {
-        const extracted = extractDevice(devEntry.resource, devEntry.entryIndex, strict, clinicalUnmapped);
-        if (extracted) {
-          deviceResource = extracted;
-          mappedEntries.add(devEntry.entryIndex);
-          checkResourceNarrative(devEntry.resource, devEntry.entryIndex, clinicalUnmapped, structuralIgnored);
-          recordStructuralMeta(devEntry.resource, devEntry.entryIndex, structuralIgnored);
-        }
-      }
-      if (strict && deviceEntries.length > 1) {
-        clinicalUnmapped.push({
-          resourceType: "Device",
-          reason: `Closed shc2-cgm-agp Bundle allows at most 1 Device entry (got ${deviceEntries.length})`,
-        });
-      }
-
-      // Sweep remaining unmapped entries
-      const reportedUnmappedIndices = new Set(
-        clinicalUnmapped.filter((u) => u.entryIndex !== undefined).map((u) => u.entryIndex!),
-      );
-      for (const e of refMap.entries) {
-        if (mappedEntries.has(e.entryIndex) || skippedEntries.has(e.entryIndex) || reportedUnmappedIndices.has(e.entryIndex)) {
-          continue;
-        }
-        checkResourceNarrative(e.resource, e.entryIndex, clinicalUnmapped, structuralIgnored);
-        clinicalUnmapped.push({
-          entryIndex: e.entryIndex,
-          resourceType: e.resourceType,
-          reason: `Resource type ${e.resourceType} is not supported by cgm-agp closed FHIR profile`,
-          summary: summarizeResource(e.resource),
-        });
-      }
-
-      if (strict && clinicalUnmapped.length > 0) {
-        const preview = clinicalUnmapped
-          .slice(0, 3)
-          .map((u) => `${u.resourceType}${u.path ? `.${u.path}` : ""}: ${u.reason}`)
-          .join("; ");
-        throw new FromBundleStrictError(
-          `Strict cgm-agp projection refused ${clinicalUnmapped.length} unmapped clinical item(s): ${preview}`,
-          clinicalUnmapped,
-          sourceEntries,
-          mappedEntries.size,
-        );
-      }
-
-      const entries: Shc2CgmAgpBundleEntry[] = [];
-      let nextIdx = 0;
-      entries.push({ fullUrl: `resource:${nextIdx++}`, resource: patientResource });
-      if (deviceResource) {
-        entries.push({ fullUrl: `resource:${nextIdx++}`, resource: deviceResource });
-      }
-      entries.push(...buildClosedSummaryEntries(nextIdx, periodStartStr, periodEndStr, roundedMetrics));
-
-      const closedBundle: Shc2CgmAgpBundle = {
-        resourceType: "Bundle",
-        meta: { profile: [SHC2_CGM_AGP_BUNDLE_PROFILE] },
-        ...(bundleIdentifier ? { identifier: bundleIdentifier } : {}),
-        type: "collection",
-        ...(bundleTimestamp ? { timestamp: bundleTimestamp } : {}),
-        entry: entries,
-      };
-
-      return {
-        codecName: "cgm-agp",
-        igLabel: "HL7 FHIR R4 Continuous Glucose Monitoring (CGM IG 1.0.0 / AGP)",
-        model: { bundle: closedBundle },
-        clinicalUnmapped,
-        structuralIgnored,
-        sourceEntries,
-        mappedEntries: mappedEntries.size,
-      };
+    } else if (offsetSummary.explicitCount === 0 && offsetSummary.naiveCount > 0) {
+      clinicalUnmapped.push({
+        resourceType: "Observation",
+        path: "effectiveDateTime",
+        reason: "Glucose reading timestamps lacked explicit UTC offsets; emitted with +00:00",
+      });
     }
 
-    if (strict && clinicalUnmapped.length > 0) {
-      const preview = clinicalUnmapped
-        .slice(0, 3)
-        .map((u) => `${u.resourceType}${u.path ? `.${u.path}` : ""}: ${u.reason}`)
-        .join("; ");
-      throw new FromBundleStrictError(
-        `Strict cgm-agp projection refused ${clinicalUnmapped.length} unmapped clinical item(s): ${preview}`,
-        clinicalUnmapped,
-        sourceEntries,
-        mappedEntries.size,
-      );
+    offsetEligible.sort((a, b) => a.parsedTs.utcSeconds - b.parsedTs.utcSeconds || a.entryIndex - b.entryIndex);
+
+    // Use second precision if any reading carries non-zero seconds or two distinct readings share the same minute.
+    let needsSecondPrecision = offsetEligible.some((r) => r.parsedTs.hasSeconds && r.parsedTs.second !== 0);
+    if (!needsSecondPrecision) {
+      for (let i = 1; i < offsetEligible.length; i++) {
+        const prev = offsetEligible[i - 1]!.parsedTs.utcSeconds;
+        const cur = offsetEligible[i]!.parsedTs.utcSeconds;
+        if (cur !== prev && Math.floor(cur / 60) === Math.floor(prev / 60)) {
+          needsSecondPrecision = true;
+          break;
+        }
+      }
     }
-    throw new Error("Bundle contains no valid finalized glucose readings or complete ATTD 7-metric CGM summary for cgm-agp");
-  }
+    const timePrecision: "minute" | "second" = needsSecondPrecision ? "second" : "minute";
 
-  // 3. Analyze UTC offsets, guard against mixed naive/explicit timestamps, sort, pick precision, dedupe, cap to 16384
-  const offsetSummary = analyzeTimestampOffsets(rawReadings.map((r) => r.parsedTs));
-  const offsetMinutes = offsetSummary.dominantOffsetMinutes;
-  const sign = offsetMinutes < 0 ? "-" : "+";
-  const absOff = Math.abs(offsetMinutes);
-  const utcOffset = `${sign}${String(Math.floor(absOff / 60)).padStart(2, "0")}:${String(absOff % 60).padStart(2, "0")}`;
-
-  let offsetEligible = rawReadings;
-  if (offsetSummary.hasMixedNaiveAndExplicit) {
-    offsetEligible = [];
-    for (const r of rawReadings) {
-      if (!r.parsedTs.hasExplicitOffset) {
+    const deduped: Array<ExtractedGlucose & { formattedTime: string; tickSec: number }> = [];
+    for (const r of offsetEligible) {
+      const tickSec =
+        timePrecision === "minute" ? Math.floor(r.parsedTs.utcSeconds / 60) * 60 : r.parsedTs.utcSeconds;
+      // Closed Shc2CgmAgpSensorReading always emits explicit :SS seconds (YYYY-MM-DDTHH:MM:SS±HH:MM).
+      const formattedTime = formatLocalTimestamp(tickSec, offsetMinutes, "second");
+      if (!formattedTime) {
         skippedEntries.add(r.entryIndex);
         clinicalUnmapped.push({
           entryIndex: r.entryIndex,
           resourceType: "Observation",
           path: r.tsPath,
-          reason: `Naive (no-offset) timestamp cannot be unambiguously aligned with explicit UTC offset ${utcOffset} without silently shifting time; excluded`,
+          reason: "Timestamp falls outside cgm-agp range (1970..2099) after UTC offset conversion; skipped",
           summary: summarizeResource(r.resource),
         });
-      } else {
-        offsetEligible.push(r);
+        continue;
       }
-    }
-  } else if (offsetSummary.explicitCount === 0 && offsetSummary.naiveCount > 0) {
-    clinicalUnmapped.push({
-      resourceType: "Observation",
-      path: "effectiveDateTime",
-      reason: "Glucose reading timestamps lacked explicit UTC offsets; emitted with +00:00",
-    });
-  }
-
-  offsetEligible.sort((a, b) => a.parsedTs.utcSeconds - b.parsedTs.utcSeconds || a.entryIndex - b.entryIndex);
-
-  // Use second precision if any reading carries non-zero seconds or two distinct readings share the same minute.
-  let needsSecondPrecision = offsetEligible.some((r) => r.parsedTs.hasSeconds && r.parsedTs.second !== 0);
-  if (!needsSecondPrecision) {
-    for (let i = 1; i < offsetEligible.length; i++) {
-      const prev = offsetEligible[i - 1]!.parsedTs.utcSeconds;
-      const cur = offsetEligible[i]!.parsedTs.utcSeconds;
-      if (cur !== prev && Math.floor(cur / 60) === Math.floor(prev / 60)) {
-        needsSecondPrecision = true;
-        break;
+      const prev = deduped[deduped.length - 1];
+      if (prev && prev.formattedTime === formattedTime) {
+        skippedEntries.add(r.entryIndex);
+        clinicalUnmapped.push({
+          entryIndex: r.entryIndex,
+          resourceType: "Observation",
+          path: r.tsPath,
+          reason: `Duplicate timestamp ${formattedTime} dropped (cgm-agp requires strictly increasing timestamps)`,
+          summary: `${r.mgdl} mg/dL at ${formattedTime}`,
+        });
+        continue;
       }
+      deduped.push({ ...r, formattedTime, tickSec });
     }
-  }
-  const timePrecision: "minute" | "second" = needsSecondPrecision ? "second" : "minute";
 
-  const deduped: Array<ExtractedGlucose & { formattedTime: string; tickSec: number }> = [];
-  for (const r of offsetEligible) {
-    const tickSec =
-      timePrecision === "minute" ? Math.floor(r.parsedTs.utcSeconds / 60) * 60 : r.parsedTs.utcSeconds;
-    // Closed Shc2CgmAgpSensorReading always emits explicit :SS seconds (YYYY-MM-DDTHH:MM:SS±HH:MM).
-    const formattedTime = formatLocalTimestamp(tickSec, offsetMinutes, "second");
-    if (!formattedTime) {
-      skippedEntries.add(r.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: r.entryIndex,
-        resourceType: "Observation",
-        path: r.tsPath,
-        reason: "Timestamp falls outside cgm-agp range (1970..2099) after UTC offset conversion; skipped",
-        summary: summarizeResource(r.resource),
-      });
-      continue;
+    kept = deduped;
+    if (deduped.length > MAX_READINGS) {
+      const overflow = deduped.slice(0, deduped.length - MAX_READINGS);
+      for (const o of overflow) {
+        skippedEntries.add(o.entryIndex);
+        clinicalUnmapped.push({
+          entryIndex: o.entryIndex,
+          resourceType: "Observation",
+          reason: `Oldest reading trimmed to satisfy cgm-agp maximum of ${MAX_READINGS} readings`,
+          summary: `${o.mgdl} mg/dL at ${o.formattedTime}`,
+        });
+      }
+      kept = deduped.slice(deduped.length - MAX_READINGS);
     }
-    const prev = deduped[deduped.length - 1];
-    if (prev && prev.formattedTime === formattedTime) {
-      skippedEntries.add(r.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: r.entryIndex,
-        resourceType: "Observation",
-        path: r.tsPath,
-        reason: `Duplicate timestamp ${formattedTime} dropped (cgm-agp requires strictly increasing timestamps)`,
-        summary: `${r.mgdl} mg/dL at ${formattedTime}`,
-      });
-      continue;
+
+    if (kept.length === 0) {
+      throw new Error("Bundle contains no valid finalized glucose readings for cgm-agp");
     }
-    deduped.push({ ...r, formattedTime, tickSec });
-  }
 
-  let kept = deduped;
-  if (deduped.length > MAX_READINGS) {
-    const overflow = deduped.slice(0, deduped.length - MAX_READINGS);
-    for (const o of overflow) {
-      skippedEntries.add(o.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: o.entryIndex,
-        resourceType: "Observation",
-        reason: `Oldest reading trimmed to satisfy cgm-agp maximum of ${MAX_READINGS} readings`,
-        summary: `${o.mgdl} mg/dL at ${o.formattedTime}`,
-      });
+
+    for (const r of kept) {
+      mappedEntries.add(r.entryIndex);
+      checkResourceNarrative(r.resource, r.entryIndex, clinicalUnmapped, structuralIgnored);
+      recordStructuralMeta(r.resource, r.entryIndex, structuralIgnored);
+
+      if (r.deviceEntryIndex !== undefined) keptReferencedDeviceEntries.add(r.deviceEntryIndex);
+      if (r.deviceRefKey) keptDeviceRefKeys.add(r.deviceRefKey);
     }
-    kept = deduped.slice(deduped.length - MAX_READINGS);
-  }
 
-  if (kept.length === 0) {
-    throw new Error("Bundle contains no valid finalized glucose readings for cgm-agp");
-  }
-
-  const keptReferencedDeviceEntries = new Set<number>();
-  const keptDeviceRefKeys = new Set<string>();
-
-  for (const r of kept) {
-    mappedEntries.add(r.entryIndex);
-    checkResourceNarrative(r.resource, r.entryIndex, clinicalUnmapped, structuralIgnored);
-    recordStructuralMeta(r.resource, r.entryIndex, structuralIgnored);
-
-    if (r.deviceEntryIndex !== undefined) keptReferencedDeviceEntries.add(r.deviceEntryIndex);
-    if (r.deviceRefKey) keptDeviceRefKeys.add(r.deviceRefKey);
   }
 
   // 4. Device (optional; prefer one referenced by kept glucose observations; log multi-device re-attribution)
@@ -1940,46 +1837,63 @@ export function fromBundle(
     });
   }
 
-  // 4b. Verify any upstream CGM/AGP summary Observations against deterministic re-synthesis from kept readings
-  const readingEntriesPreview: Shc2CgmAgpBundleEntry[] = kept.map((r, i) => ({
-    fullUrl: `resource:${i + 1}`,
-    resource: {
-      resourceType: "Observation",
-      id: `g-${i}`,
-      meta: { profile: [SHC2_CGM_AGP_SENSOR_READING_PROFILE] },
-      status: "final",
-      category: [
-        {
-          coding: [
-            {
-              system: "http://terminology.hl7.org/CodeSystem/observation-category",
-              code: "laboratory",
-              display: "Laboratory",
-            },
-          ],
-        },
-      ],
-      code: {
-        coding: [
+  // 4b. Supplied AGP summary Observations: the sender's data, fitted to the closed profiles and kept.
+  const summaries = fitSuppliedSummaries(summarySet.entries, {
+    strict,
+    clinicalUnmapped,
+    structuralIgnored,
+    mappedEntries,
+    skippedEntries,
+  });
+  if (summaryOnly && summaries.length !== SUMMARY_SLICE_ORDER.length) {
+    if (strict && clinicalUnmapped.length > 0) {
+      const preview = clinicalUnmapped
+        .slice(0, 3)
+        .map((u) => `${u.resourceType}${u.path ? `.${u.path}` : ""}: ${u.reason}`)
+        .join("; ");
+      throw new FromBundleStrictError(
+        `Strict cgm-agp projection refused ${clinicalUnmapped.length} unmapped clinical item(s): ${preview}`,
+        clinicalUnmapped,
+        sourceEntries,
+        mappedEntries.size,
+      );
+    }
+    throw new Error("Bundle contains no valid finalized glucose readings or complete ATTD 7-metric CGM summary for cgm-agp");
+  }
+
+  // 4c. Check the supplied summaries against the readings in the card. A mismatch is reported as a notice
+  // and nothing is changed: the summaries stay as the sender wrote them (they may, for example, describe
+  // readings that are not in this Bundle). Notices do not make strict projection refuse.
+  const summaryNotices: FromBundleUnmappedItem[] = [];
+  if (!summaryOnly && summarySet.entries.length > 0) {
+    const readingEntriesPreview: Shc2CgmAgpBundleEntry[] = kept.map((r, i) => ({
+      fullUrl: `resource:${i + 1}`,
+      resource: {
+        resourceType: "Observation",
+        id: `g-${i}`,
+        meta: { profile: [SHC2_CGM_AGP_SENSOR_READING_PROFILE] },
+        status: "final",
+        category: [
           {
-            system: "http://loinc.org",
-            code: "99504-3",
-            display: "Glucose [Mass/volume] in Interstitial fluid",
+            coding: [
+              {
+                system: "http://terminology.hl7.org/CodeSystem/observation-category",
+                code: "laboratory",
+                display: "Laboratory",
+              },
+            ],
           },
         ],
+        code: {
+          coding: [
+            { system: "http://loinc.org", code: "99504-3", display: "Glucose [Mass/volume] in Interstitial fluid" },
+          ],
+        },
+        subject: { reference: "resource:0" },
+        effectiveDateTime: r.formattedTime,
+        valueQuantity: { value: r.mgdl, unit: "mg/dl", system: "http://unitsofmeasure.org", code: "mg/dL" },
       },
-      subject: { reference: "resource:0" },
-      effectiveDateTime: r.formattedTime,
-      valueQuantity: {
-        value: r.mgdl,
-        unit: "mg/dl",
-        system: "http://unitsofmeasure.org",
-        code: "mg/dL",
-      },
-    },
-  }));
-
-  if (summarySet.entries.length > 0) {
+    }));
     const computed = computeSummaryMetrics({
       resourceType: "Bundle",
       type: "collection",
@@ -1988,7 +1902,7 @@ export function fromBundle(
     const firstTickSec = kept[0]!.tickSec;
     const lastTickSec = kept[kept.length - 1]!.tickSec;
 
-    const verRes = verifyDerivedSummary({
+    verifyDerivedSummary({
       sourceMetrics: summarySet.metrics,
       computedMetrics: {
         mean: computed.meanMgDlTenths / 10,
@@ -2002,20 +1916,18 @@ export function fromBundle(
         daysOfWear: computed.daysOfWear,
         sensorActivePercentage: computed.sensorActivePctTenths / 10,
       },
-      tolerance: strict
-        ? 0
-        : {
-            mean: 0.2,
-            veryLow: 0.2,
-            low: 0.2,
-            target: 0.2,
-            high: 0.2,
-            veryHigh: 0.2,
-            gmi: 0.2,
-            cv: 0.2,
-            daysOfWear: 0,
-            sensorActivePercentage: 0.5,
-          },
+      tolerance: {
+        mean: 0.2,
+        veryLow: 0.2,
+        low: 0.2,
+        target: 0.2,
+        high: 0.2,
+        veryHigh: 0.2,
+        gmi: 0.2,
+        cv: 0.2,
+        daysOfWear: 0,
+        sensorActivePercentage: 0.5,
+      },
       resourceType: "Observation",
       entryIndices: summarySet.entryIndices,
       labels: {
@@ -2043,68 +1955,28 @@ export function fromBundle(
         sensorActivePercentage: "%",
       },
       pathPrefix: "cgmSummary",
-      clinicalUnmapped,
+      clinicalUnmapped: summaryNotices,
     });
 
-    let hasPeriodMismatch = false;
-    const periodTolSec = strict ? 0 : 60;
     for (const s of summarySet.entries) {
-      if (s.start && s.end) {
-        const startDelta = Math.abs(s.start.utcSeconds - firstTickSec);
-        const endDelta = Math.abs(s.end.utcSeconds - lastTickSec);
-        const offsetBad = strict && (s.start.offsetMinutes !== offsetMinutes || s.end.offsetMinutes !== offsetMinutes);
-        if (startDelta > periodTolSec || endDelta > periodTolSec || offsetBad) {
-          hasPeriodMismatch = true;
-          clinicalUnmapped.push({
-            entryIndex: s.entryIndex,
-            resourceType: "Observation",
-            path: "effectivePeriod",
-            reason: `Upstream CGM summary effectivePeriod differs from projected readings span (${kept[0]!.formattedTime}..${kept[kept.length - 1]!.formattedTime}); cannot silently replace with readings-only summary`,
-          });
-        }
-      }
-    }
-
-    if (verRes.consistent && !hasPeriodMismatch) {
-      for (const s of summarySet.entries) {
-        structuralIgnored.push({
+      if (!s.start || !s.end) continue;
+      if (Math.abs(s.start.utcSeconds - firstTickSec) > 60 || Math.abs(s.end.utcSeconds - lastTickSec) > 60) {
+        summaryNotices.push({
           entryIndex: s.entryIndex,
           resourceType: "Observation",
-          reason: "Derived CGM/AGP summary observation ignored (re-synthesized by cgm-agp codec)",
+          path: "effectivePeriod",
+          reason: `Supplied CGM summary effectivePeriod differs from the span of the readings in the card (${kept[0]!.formattedTime}..${kept[kept.length - 1]!.formattedTime}); carried as supplied`,
         });
-      }
-    } else {
-      // Mark all upstream summary entries as accounted for so they are NOT silently ignored and not double-swept.
-      for (const s of summarySet.entries) {
-        skippedEntries.add(s.entryIndex);
-      }
-      if (verRes.checkedMetrics.length === 0 && !hasPeriodMismatch) {
-        for (const s of summarySet.entries) {
-          structuralIgnored.push({
-            entryIndex: s.entryIndex,
-            resourceType: "Observation",
-            reason: "Derived CGM/AGP summary observation ignored (re-synthesized by cgm-agp codec)",
-          });
-        }
       }
     }
   }
 
-  // 5. Sweep remaining unmapped entries
-  const ignoredEntryIndices = new Set(
-    structuralIgnored.filter((i) => i.entryIndex !== undefined && !i.path).map((i) => i.entryIndex!),
-  );
+  // 5. Sweep remaining entries that were neither carried nor already reported
   const reportedUnmappedIndices = new Set(
     clinicalUnmapped.filter((u) => u.entryIndex !== undefined).map((u) => u.entryIndex!),
   );
-
   for (const e of refMap.entries) {
-    if (
-      mappedEntries.has(e.entryIndex) ||
-      skippedEntries.has(e.entryIndex) ||
-      ignoredEntryIndices.has(e.entryIndex) ||
-      reportedUnmappedIndices.has(e.entryIndex)
-    ) {
+    if (mappedEntries.has(e.entryIndex) || skippedEntries.has(e.entryIndex) || reportedUnmappedIndices.has(e.entryIndex)) {
       continue;
     }
     checkResourceNarrative(e.resource, e.entryIndex, clinicalUnmapped, structuralIgnored);
@@ -2116,25 +1988,38 @@ export function fromBundle(
     });
   }
 
-  if (strict && clinicalUnmapped.length > 0) {
+  // Strict: every source entry must be in the card.
+  if (strict && (clinicalUnmapped.length > 0 || mappedEntries.size < sourceEntries)) {
     const preview = clinicalUnmapped
       .slice(0, 3)
       .map((u) => `${u.resourceType}${u.path ? `.${u.path}` : ""}: ${u.reason}`)
       .join("; ");
+    const count = clinicalUnmapped.length;
     throw new FromBundleStrictError(
-      `Strict cgm-agp projection refused ${clinicalUnmapped.length} unmapped clinical item(s): ${preview}`,
+      `Strict cgm-agp projection refused ${count} unmapped clinical item(s), ${mappedEntries.size}/${sourceEntries} entries mapped${preview ? `: ${preview}` : ""}`,
       clinicalUnmapped,
       sourceEntries,
       mappedEntries.size,
     );
   }
+  clinicalUnmapped.push(...summaryNotices);
 
-  // Build closed Shc2CgmAgpBundle card contents (primary clinical resources; shc_decode synthesizes AGP summaries).
+  // Build the closed Shc2CgmAgpBundle: Patient, Device, the supplied summaries, then readings.
   const entries: Shc2CgmAgpBundleEntry[] = [];
   let nextIdx = 0;
   entries.push({ fullUrl: `resource:${nextIdx++}`, resource: patientResource });
   if (deviceResource) {
     entries.push({ fullUrl: `resource:${nextIdx++}`, resource: deviceResource });
+  }
+  const summaryFullUrls = new Map<SummarySlice, string>();
+  for (const s of summaries) summaryFullUrls.set(s.slice, `resource:${nextIdx + summaryFullUrls.size}`);
+  for (const s of summaries) {
+    if (s.slice === "panel") {
+      (s.resource as Shc2CgmAgpSummary).hasMember = SUMMARY_MEMBER_SLICES.map((sl) => ({
+        reference: summaryFullUrls.get(sl)!,
+      }));
+    }
+    entries.push({ fullUrl: `resource:${nextIdx++}`, resource: s.resource });
   }
   for (let i = 0; i < kept.length; i++) {
     const r = kept[i]!;
@@ -2197,6 +2082,7 @@ export function fromBundle(
     mappedEntries: mappedEntries.size,
   };
 }
+
 
 export const CGM_AGP_FROM_BUNDLE: FromBundleProcessor<CgmCardContents> = {
   codecName: "cgm-agp",

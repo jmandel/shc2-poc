@@ -1927,7 +1927,8 @@ describe("bp-smbp fromBundle processor", () => {
       const projected = BP_SMBP_FROM_BUNDLE.fromBundle(bundle);
       expect(JSON.stringify(bundle)).toBe(snapshot);
       expect(projected.clinicalUnmapped).toEqual([]);
-      expect(projected.structuralIgnored.some((i) => i.reason.includes("Derived BP summary"))).toBe(true);
+      // The sender's average and category Observations are kept, so the card comes back unchanged.
+      expect(projected.model.bundle).toEqual(bundle);
       expect(getBpReadings(projected.model).length).toBe(getBpReadings(origModel).length);
 
       const enc2 = await encodeCodec(mod, projected.model);
@@ -2070,11 +2071,9 @@ describe("bp-smbp fromBundle processor", () => {
     expect(readings[1]!.time).toBe("2026-04-02T08:05:00-05:00");
     expect(readings[1]!.postureCode).toBe("10904000");
 
-    // Derived average BP has mismatched effectivePeriod (08:00 vs 08:05), so verifyDerivedSummary flags it in clinicalUnmapped instead of silently ignoring it
-    expect(res.structuralIgnored.some((i) => i.entryIndex === 3)).toBe(false);
-    expect(
-      res.clinicalUnmapped.some((u) => u.entryIndex === 3 && u.resourceType === "Observation" && u.path === "effectivePeriod"),
-    ).toBe(true);
+    // The supplied average has no subject, so it is reported and left out of the card (never silently dropped)
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 3 && u.path === "subject")).toBe(true);
+    expect(res.model.bundle.entry.some((e) => e.resource.id === "bp-average-overall")).toBe(false);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Condition")).toBe(true);
     expect(
       res.clinicalUnmapped.some(

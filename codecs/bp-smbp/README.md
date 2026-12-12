@@ -28,7 +28,7 @@ Entries appear in this order in the samples, with references written as `resourc
 | Observation `bp-category` | `shc2-bp-smbp-category` | code `bp-smbp#acc-aha-2017-bp-category`; value `normal`, `elevated`, `stage-1-hypertension`, `stage-2-hypertension` or `hypertensive-crisis`; interpretation `N`, `A`, `H` or `HH`; `derivedFrom` the overall average |
 | Observation `bp-0`, `bp-1`, … | `shc2-bp-smbp-reading` | LOINC `85354-9`; `effectiveDateTime` and `issued` to the minute; optional `bodySite` (SNOMED `368208006` / `368209003` for left / right upper arm) and note; components in order: `8480-6`, `8462-4` (`mm[Hg]`), optional `8867-4` (`/min`), `8361-8` body position (SNOMED sitting / orthostatic / supine), `8358-4` cuff size (`bp-smbp#cuff-*`), `bp-smbp#irregular-pulse` as `valueBoolean: true` |
 
-Every Observation has `status: final`, category `vital-signs`, `subject` and `performer` = Patient. The average and category Observations in the samples carry `meta.tag` `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived`. The codec carries them as ordinary data and does not recompute them; neither Compose step below produces them.
+Every Observation has `status: final`, category `vital-signs`, `subject` and `performer` = Patient. The average and category Observations in the samples carry `meta.tag` `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived`. They are ordinary data: the codec carries them as written, and Compose keeps the ones a pasted Bundle supplies but never computes them. An average may also list the readings it covers in `derivedFrom`.
 
 ## Compose: fitting and trimming
 
@@ -37,14 +37,16 @@ When a FHIR Bundle is pasted into Compose, [`from-bundle.ts`](from-bundle.ts) cl
 - keeps the Patient's first identifier, name, gender and birthDate, one Device (preferring the one the readings reference), and a Goal with `<`/`<=` systolic and diastolic targets;
 - converts kPa to mmHg, attaches standalone heart-rate Observations (`8867-4`) to the reading with the same minute, and keeps arm, posture, cuff size, irregular-pulse flag and the first note (truncated to 160 UTF-8 bytes);
 - sorts readings, truncates seconds to the minute, drops duplicate minutes and keeps the newest 512;
-- checks any supplied average and category Observations against the readings, reports mismatches, and leaves them out of the card;
-- if there are no readings, keeps one CardX average as `bp-average-overall` (without the `codec-derived` tag) with its category as `interpretation`.
+- keeps the supplied average Observations (LOINC `96607-7`, or mean systolic and diastolic components; up to 4, ordered overall, 7-day, AM, PM, then input order) and one ACC/AHA 2017 category Observation, fitted to the closed profiles with the sender's values, ids, `effectivePeriod`, `issued`, interpretation, note and `codec-derived` tag; nothing is recomputed. A category without a usable `derivedFrom` is pointed at the average with the same period; one without interpretation gets the fixed code for its value;
+- leaves out, and reports, summaries the profiles cannot hold: standalone mean systolic or diastolic Observations, averages without a measurement count, category values outside ACC/AHA 2017, and `derivedFrom` references to anything but a carried reading;
+- reports supplied averages or a category that disagree with the readings as notices, and keeps them unchanged;
+- if there are no readings, makes a summary-only card from the supplied averages and category.
 
-Other resources and fields are listed as unmapped. If the pasted Bundle declares the closed Bundle profile, projection is strict and refuses rather than drop anything.
+Other resources and fields are listed as unmapped. If the pasted Bundle declares the closed Bundle profile, projection is strict and refuses rather than drop anything (a summary that disagrees with the readings is not a drop and does not cause a refusal).
 
-[`budget.ts`](budget.ts) trimming steps, in order. Each step that drops readings also removes the average and category Observations and any heart-rate Observation paired with a dropped reading:
+[`budget.ts`](budget.ts) trimming steps, in order. Steps that drop readings also drop any standalone heart-rate Observation at a dropped reading's minute. They keep the supplied average and category Observations unchanged, since those describe the full logged period through `effectivePeriod` and their measurement count; a `derivedFrom` reference to a dropped reading is removed (a category whose `derivedFrom` target is gone is removed), and the receipt says so:
 
-1. **Drop reading notes** — removes free-text notes from readings.
+1. **Drop reading notes** — removes the free-text note from each reading; average notes stay.
 2. **Keep last 30 days** — keeps readings within 30 days of the newest.
 3. **Keep last 14 days** — keeps readings within 14 days of the newest.
 4. **One sitting reading per AM/PM block** — per calendar day and half-day (before or after 12:00), keeps only the highest-systolic sitting reading (no posture recorded counts as sitting); non-sitting readings and readings flagged with irregular pulse are kept.

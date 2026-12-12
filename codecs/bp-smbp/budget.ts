@@ -39,6 +39,11 @@ function isDerivedSummaryEntry(entry: Shc2BpSmbpBundleEntry): boolean {
   );
 }
 
+function isCategoryEntry(entry: Shc2BpSmbpBundleEntry): boolean {
+  const res = entry.resource;
+  return res.resourceType === "Observation" && hasCoding(res.code, BP_SMBP_CS, "acc-aha-2017-bp-category");
+}
+
 function isBpReadingEntry(entry: Shc2BpSmbpBundleEntry): entry is Shc2BpSmbpBundleEntry & { resource: Shc2BpSmbpReading } {
   const res = entry.resource;
   return res.resourceType === "Observation" && hasCoding(res.code, LOINC, "85354-9");
@@ -91,15 +96,35 @@ function minuteKey(time: string): number {
   return Math.floor(Date.parse(time) / 60_000);
 }
 
+function referenceTargets(entries: readonly Shc2BpSmbpBundleEntry[]): Set<string> {
+  const targets = new Set<string>();
+  for (const e of entries) {
+    targets.add(e.fullUrl);
+    if (e.resource.id) targets.add(`${e.resource.resourceType}/${e.resource.id}`);
+  }
+  return targets;
+}
+
+interface KeptReadingsResult {
+  entries: Shc2BpSmbpBundleEntry[];
+  /** Supplied average and category Observations still in the card. */
+  summariesKept: number;
+  /** `derivedFrom` references removed because they pointed at a dropped entry. */
+  refsRemoved: number;
+  /** Ids of summaries removed because the reference the profile requires would dangle. */
+  summariesRemoved: string[];
+}
+
 /**
- * Filter Bundle entries to keep only `keptReadingIndices` among BP readings, dropping
- * any standalone HR paired with dropped readings and removing stale `codec-derived` summaries
- * so `shc_decode` recomputes fresh averages.
+ * Keeps only the BP readings in `keptReadingEntryIndices` (and standalone heart-rate Observations at a
+ * kept reading's minute). The sender's average and category Observations stay: they describe the whole
+ * logged period through their effectivePeriod and measurement count. A `derivedFrom` reference that would
+ * point at a dropped entry is removed; a category whose required `derivedFrom` would dangle is removed.
  */
 function applyKeptReadings(
   entries: Shc2BpSmbpBundleEntry[],
   keptReadingEntryIndices: ReadonlySet<number>,
-): Shc2BpSmbpBundleEntry[] {
+): KeptReadingsResult {
   const keptMinutes = new Set<number>();
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i]!;
@@ -108,8 +133,8 @@ function applyKeptReadings(
     }
   }
 
-  return entries.filter((e, i) => {
-    if (isDerivedSummaryEntry(e)) return false;
+  let kept = entries.filter((e, i) => {
+    if (isDerivedSummaryEntry(e)) return true;
     if (isBpReadingEntry(e)) return keptReadingEntryIndices.has(i);
     if (isStandaloneHrEntry(e)) {
       const hrEff = (e.resource as { effectiveDateTime?: string }).effectiveDateTime;
@@ -117,6 +142,58 @@ function applyKeptReadings(
     }
     return true;
   });
+
+  let refsRemoved = 0;
+  const summariesRemoved: string[] = [];
+  for (let changed = true; changed; ) {
+    changed = false;
+    const targets = referenceTargets(kept);
+    const next: Shc2BpSmbpBundleEntry[] = [];
+    for (const e of kept) {
+      const res = e.resource as { resourceType: string; derivedFrom?: Array<{ reference: string }> };
+      if (res.resourceType === "Observation" && Array.isArray(res.derivedFrom)) {
+        const live = res.derivedFrom.filter((r) => targets.has(r.reference));
+        if (live.length !== res.derivedFrom.length) {
+          changed = true;
+          if (live.length === 0 && isCategoryEntry(e)) {
+            summariesRemoved.push(e.resource.id ?? e.fullUrl);
+            continue;
+          }
+          refsRemoved += res.derivedFrom.length - live.length;
+          if (live.length > 0) res.derivedFrom = live;
+          else delete res.derivedFrom;
+        }
+      }
+      next.push(e);
+    }
+    kept = next;
+  }
+
+  return {
+    entries: kept,
+    summariesKept: kept.filter(isDerivedSummaryEntry).length,
+    refsRemoved,
+    summariesRemoved,
+  };
+}
+
+/** Receipt text for what `applyKeptReadings` did to the supplied summaries. */
+function summaryReceipt(r: KeptReadingsResult): string {
+  const parts: string[] = [];
+  if (r.summariesKept > 0) {
+    parts.push(
+      `kept ${r.summariesKept} supplied average/category Observation(s) unchanged; they still describe the full logged period`,
+    );
+  }
+  if (r.refsRemoved > 0) {
+    parts.push(`removed ${r.refsRemoved} derivedFrom reference(s) to dropped readings`);
+  }
+  if (r.summariesRemoved.length > 0) {
+    parts.push(
+      `removed category Observation(s) ${r.summariesRemoved.join(", ")} whose required derivedFrom target was dropped`,
+    );
+  }
+  return parts.length > 0 ? `; ${parts.join("; ")}` : "";
 }
 
 function retainLastDays(
@@ -157,11 +234,12 @@ function retainLastDays(
   }
 
   const dropped = readings.length - keptIndices.size;
-  next.bundle.entry = applyKeptReadings(next.bundle.entry, keptIndices);
+  const applied = applyKeptReadings(next.bundle.entry, keptIndices);
+  next.bundle.entry = applied.entries;
   return {
     model: next,
     changed: true,
-    receipt: `Retained last ${days} days (${keptIndices.size} of ${readings.length} readings; dropped ${dropped})`,
+    receipt: `Kept readings from the last ${days} days (${keptIndices.size} of ${readings.length}; dropped ${dropped})${summaryReceipt(applied)}`,
   };
 }
 
@@ -169,7 +247,8 @@ export const BUDGET_STEPS: readonly BudgetStep<Shc2BpSmbpCardContents>[] = [
   {
     id: "drop-reading-notes",
     label: "Drop reading notes",
-    description: "Remove optional free-text notes from individual blood pressure readings.",
+    description:
+      "Remove the free-text note from each blood pressure reading. Notes on average Observations are kept.",
     lossKind: "omission-only",
     clinicalRisk: "low",
     setsSubsetted: true,
@@ -188,14 +267,15 @@ export const BUDGET_STEPS: readonly BudgetStep<Shc2BpSmbpCardContents>[] = [
       return {
         model: next,
         changed: true,
-        receipt: `Dropped ${dropped} reading note(s)`,
+        receipt: `Removed the note from ${dropped} reading(s)`,
       };
     },
   },
   {
     id: "keep-last-30d",
     label: "Keep last 30 days",
-    description: "Retain the most recent 30 days of home blood pressure readings.",
+    description:
+      "Keep only readings within 30 days of the newest reading, and the standalone heart-rate Observations taken with them. Supplied average and category Observations are kept unchanged: they still describe the full logged period.",
     lossKind: "omission-only",
     clinicalRisk: "low",
     setsSubsetted: true,
@@ -206,7 +286,8 @@ export const BUDGET_STEPS: readonly BudgetStep<Shc2BpSmbpCardContents>[] = [
   {
     id: "keep-last-14d",
     label: "Keep last 14 days",
-    description: "Retain the most recent 14 days of home blood pressure readings.",
+    description:
+      "Keep only readings within 14 days of the newest reading, and the standalone heart-rate Observations taken with them. Supplied average and category Observations are kept unchanged: they still describe the full logged period.",
     lossKind: "omission-only",
     clinicalRisk: "moderate",
     setsSubsetted: true,
@@ -218,7 +299,7 @@ export const BUDGET_STEPS: readonly BudgetStep<Shc2BpSmbpCardContents>[] = [
     id: "keep-one-am-pm-per-day",
     label: "One sitting reading per AM/PM block",
     description:
-      "When a calendar day has duplicate sitting readings within AM (< 12:00) or PM (>= 12:00), keep the highest-systolic reading per AM/PM block while preserving non-sitting orthostatic readings and any reading with irregularPulse: true. Note: selecting the maximum systolic reading introduces upward systolic selection bias relative to standard SMBP averaging.",
+      "For each calendar day and half-day (before or after 12:00), keep only the highest-systolic sitting reading (a reading with no posture counts as sitting). Non-sitting readings and readings flagged with irregular pulse are always kept. Supplied average and category Observations are kept unchanged. Note: keeping the maximum systolic reading biases the remaining readings upward relative to standard SMBP averaging.",
     lossKind: "coarsening",
     clinicalRisk: "moderate",
     setsSubsetted: true,
@@ -264,11 +345,12 @@ export const BUDGET_STEPS: readonly BudgetStep<Shc2BpSmbpCardContents>[] = [
         };
       }
 
-      next.bundle.entry = applyKeptReadings(next.bundle.entry, keptEntryIndices);
+      const applied = applyKeptReadings(next.bundle.entry, keptEntryIndices);
+      next.bundle.entry = applied.entries;
       return {
         model: next,
         changed: true,
-        receipt: `Collapsed ${dropped} duplicate sitting reading(s) to highest-systolic per AM/PM block (${keptEntryIndices.size} kept; irregularPulse and orthostatic readings preserved)`,
+        receipt: `Dropped ${dropped} sitting reading(s), keeping the highest-systolic sitting reading per AM/PM block (${keptEntryIndices.size} readings kept; irregular-pulse and non-sitting readings kept)${summaryReceipt(applied)}`,
       };
     },
   },

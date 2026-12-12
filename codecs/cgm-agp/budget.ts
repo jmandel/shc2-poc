@@ -7,7 +7,7 @@ import type {
   Shc2CgmAgpBundleEntry,
   Shc2CgmAgpSensorReading,
 } from "./types.ts";
-import { computeSummaryMetrics, SHC2_CGM_PROFILES } from "./test-helpers.ts";
+import { CGM_PROVENANCE_TAG, computeSummaryMetrics, SHC2_CGM_PROFILES } from "./test-helpers.ts";
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = 86_400_000;
@@ -48,18 +48,40 @@ function isDerivedSummaryEntry(entry: Shc2CgmAgpBundleEntry): boolean {
 
 function splitEntries(entries: Shc2CgmAgpBundleEntry[]): {
   primaryNonReadings: Shc2CgmAgpBundleEntry[];
+  summaries: Shc2CgmAgpBundleEntry[];
   readings: Array<Shc2CgmAgpBundleEntry & { resource: Shc2CgmAgpSensorReading }>;
 } {
   const primaryNonReadings: Shc2CgmAgpBundleEntry[] = [];
+  const summaries: Shc2CgmAgpBundleEntry[] = [];
   const readings: Array<Shc2CgmAgpBundleEntry & { resource: Shc2CgmAgpSensorReading }> = [];
   for (const e of entries) {
     if (isReadingEntry(e)) {
       readings.push(e);
-    } else if (!isDerivedSummaryEntry(e)) {
+    } else if (isDerivedSummaryEntry(e)) {
+      summaries.push(e);
+    } else {
       primaryNonReadings.push(e);
     }
   }
-  return { primaryNonReadings, readings };
+  return { primaryNonReadings, summaries, readings };
+}
+
+/**
+ * Keeps only the readings in `kept`; every other entry stays in place. Supplied summary Observations
+ * stay: they describe the period in their effectivePeriod. Nothing in the closed profiles references a
+ * reading (summaries have no derivedFrom), so dropping readings leaves no dangling reference.
+ */
+function keepReadings(
+  entries: Shc2CgmAgpBundleEntry[],
+  kept: ReadonlySet<Shc2CgmAgpBundleEntry>,
+): Shc2CgmAgpBundleEntry[] {
+  return entries.filter((e) => !isReadingEntry(e) || kept.has(e));
+}
+
+function summaryReceipt(summaries: readonly Shc2CgmAgpBundleEntry[]): string {
+  return summaries.length > 0
+    ? `; kept ${summaries.length} supplied summary Observation(s) unchanged (they still describe their own effectivePeriod)`
+    : "";
 }
 
 function retainLastDays(
@@ -67,7 +89,7 @@ function retainLastDays(
   days: number,
 ): { model: CgmCardContents; changed: boolean; receipt: string } {
   const next = cloneCard(model);
-  const { primaryNonReadings, readings } = splitEntries(next.bundle.entry);
+  const { summaries, readings } = splitEntries(next.bundle.entry);
   if (readings.length <= 1) {
     return { model: next, changed: false, receipt: `Trace already spans <= ${days} days` };
   }
@@ -83,12 +105,11 @@ function retainLastDays(
     return { model: next, changed: false, receipt: `Trace already spans <= ${days} days` };
   }
   const dropped = readings.length - kept.length;
-  // Strip any stale codec-derived summary entries so shc_decode recomputes fresh AGP summaries.
-  next.bundle.entry = [...primaryNonReadings, ...kept];
+  next.bundle.entry = keepReadings(next.bundle.entry, new Set(kept));
   return {
     model: next,
     changed: true,
-    receipt: `Retained last ${days} days (${kept.length} of ${readings.length} readings; dropped ${dropped})`,
+    receipt: `Kept readings from the last ${days} days (${kept.length} of ${readings.length}; dropped ${dropped})${summaryReceipt(summaries)}`,
   };
 }
 
@@ -111,7 +132,7 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
     id: "thin-14d-window",
     label: "Keep last 14 days",
     description:
-      "Retain the standard ATTD 14-day Ambulatory Glucose Profile window when a trace spans longer than 14 days.",
+      "Keep only readings within 14 days of the newest reading (the standard ATTD AGP window). Supplied AGP summary Observations are kept unchanged: they still describe the period in their effectivePeriod.",
     lossKind: "omission-only",
     clinicalRisk: "low",
     setsSubsetted: true,
@@ -123,7 +144,7 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
     id: "thin-7d-window",
     label: "Keep last 7 days",
     description:
-      "Retain the most recent 7 days of glucose readings when a trace spans longer than 7 days.",
+      "Keep only readings within 7 days of the newest reading. Supplied AGP summary Observations are kept unchanged: they still describe the period in their effectivePeriod.",
     lossKind: "omission-only",
     clinicalRisk: "moderate",
     setsSubsetted: true,
@@ -135,13 +156,13 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
     id: "thin-tir-exact-step3",
     label: "TIR-exact quantization (>= 90 mg/dL)",
     description:
-      "Quantize readings >= 90 mg/dL into TIR-boundary-aligned bins ([90..180] step 3, [181..250] step 4, [251..600] step 5) while keeping < 90 mg/dL exact 1 mg/dL (0.00% TIR/hypo drift).",
+      "Round readings of 90 mg/dL or more to steps of 3 (90-180), 4 (181-250) or 5 (251-600) mg/dL, so no reading moves to another time-in-range band; readings below 90 mg/dL stay exact. Mean, GMI and CV computed from the rounded readings can shift slightly. Supplied AGP summary Observations are kept unchanged (they describe the unrounded readings).",
     lossKind: "coarsening",
     clinicalRisk: "low",
     setsSubsetted: true,
     apply(model) {
       const next = cloneCard(model);
-      const { primaryNonReadings, readings } = splitEntries(next.bundle.entry);
+      const { readings } = splitEntries(next.bundle.entry);
       let modified = 0;
       for (const e of readings) {
         const cur = e.resource.valueQuantity.value;
@@ -155,15 +176,13 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
         return {
           model: next,
           changed: false,
-          receipt: "All readings >= 90 mg/dL already aligned to TIR-safe quantization bins",
+          receipt: "All readings of 90 mg/dL or more are already on band-aligned steps",
         };
       }
-      // Strip stale derived summaries so shc_decode recomputes fresh mean/GMI/CV from quantized values.
-      next.bundle.entry = [...primaryNonReadings, ...readings];
       return {
         model: next,
         changed: true,
-        receipt: `Quantized ${modified} of ${readings.length} readings >= 90 mg/dL into TIR-boundary-aligned bins (0 hypo error, 0.00% TIR drift)`,
+        receipt: `Rounded ${modified} of ${readings.length} readings of 90 mg/dL or more to band-aligned steps; no reading changed time-in-range band`,
       };
     },
   },
@@ -171,13 +190,13 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
     id: "thin-15m-uniform",
     label: "Uniform 15-min cadence",
     description:
-      "Thin readings uniformly to >= 15-minute cadence (retaining first and last endpoints) so unweighted AGP Time-in-Range and Time-Below-Range percentages remain accurate.",
+      "Keep the first and last reading and otherwise only readings at least 15 minutes after the previously kept one. For evenly sampled traces, time-in-range percentages from the remaining readings stay close to the full trace's. Supplied AGP summary Observations are kept unchanged.",
     lossKind: "coarsening",
     clinicalRisk: "low",
     setsSubsetted: true,
     apply(model) {
       const next = cloneCard(model);
-      const { primaryNonReadings, readings } = splitEntries(next.bundle.entry);
+      const { summaries, readings } = splitEntries(next.bundle.entry);
       if (readings.length <= 2) {
         return {
           model: next,
@@ -214,11 +233,11 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
         };
       }
 
-      next.bundle.entry = [...primaryNonReadings, ...kept];
+      next.bundle.entry = keepReadings(next.bundle.entry, new Set(kept));
       return {
         model: next,
         changed: true,
-        receipt: `Thinned ${dropped} readings uniformly to 15-minute cadence (${kept.length} kept; unweighted AGP proportions preserved)`,
+        receipt: `Dropped ${dropped} readings so kept readings are at least 15 minutes apart (${kept.length} kept)${summaryReceipt(summaries)}`,
       };
     },
   },
@@ -226,13 +245,13 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
     id: "thin-summary-only",
     label: "ATTD 7-metric summary only",
     description:
-      "Replace raw glucose readings with the exact 7-metric ATTD/HL7 CGM IG 1.0.0 Ambulatory Glucose Profile summary (mean, TIR 5-band, GMI, CV, days of wear, sensor active %) for ultra-compact V11-L cards.",
+      "Remove all glucose readings, leaving the 7 AGP summary Observations (summary panel, mean glucose, 5-band time in ranges, GMI, CV, days of wear, sensor active %). If the card already holds all 7 supplied summaries, they are kept as they are. Otherwise this step computes the 7 from the card's readings (replacing any incomplete supplied set) and tags them codec-provenance#codec-derived.",
     lossKind: "coarsening",
     clinicalRisk: "high",
     setsSubsetted: true,
     apply(model) {
       const next = cloneCard(model);
-      const { primaryNonReadings, readings } = splitEntries(next.bundle.entry);
+      const { primaryNonReadings, summaries, readings } = splitEntries(next.bundle.entry);
       if (readings.length === 0) {
         return {
           model: next,
@@ -240,10 +259,26 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
           receipt: "Card is already in ATTD 7-metric summary-only mode",
         };
       }
+      const suppliedCodes = new Set(summaries.map(getObsLoincCode));
+      if (summaries.length === DERIVED_SUMMARY_LOINC.size && suppliedCodes.size === DERIVED_SUMMARY_LOINC.size) {
+        next.bundle.entry = next.bundle.entry.filter((e) => !isReadingEntry(e));
+        return {
+          model: next,
+          changed: true,
+          receipt: `Removed ${readings.length} glucose readings; kept the 7 supplied AGP summary Observations unchanged`,
+        };
+      }
+
       const m = computeSummaryMetrics(next);
       const patEntry = primaryNonReadings.find((e) => e.resource.resourceType === "Patient");
       const patRef = patEntry?.fullUrl ?? "resource:0";
-      const baseIdx = primaryNonReadings.length;
+      // fullUrls for the 7 new entries that no remaining entry uses.
+      const usedFullUrls = new Set(primaryNonReadings.map((e) => e.fullUrl));
+      const fullUrls: string[] = [];
+      for (let n = primaryNonReadings.length; fullUrls.length < 7; n++) {
+        if (!usedFullUrls.has(`resource:${n}`)) fullUrls.push(`resource:${n}`);
+      }
+      const derivedMeta = (profile: string) => ({ profile: [profile], tag: [{ ...CGM_PROVENANCE_TAG }] });
       const labCat = [
         {
           coding: [
@@ -258,11 +293,11 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
       const period = { start: m.periodStart, end: m.periodEnd };
       const summaryEntries: Shc2CgmAgpBundleEntry[] = [
         {
-          fullUrl: `resource:${baseIdx}`,
+          fullUrl: fullUrls[0]!,
           resource: {
             resourceType: "Observation",
             id: "cgm-summary",
-            meta: { profile: [SHC2_CGM_PROFILES.summary] },
+            meta: derivedMeta(SHC2_CGM_PROFILES.summary),
             status: "final",
             category: labCat,
             code: {
@@ -276,15 +311,15 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
             },
             subject: { reference: patRef },
             effectivePeriod: period,
-            hasMember: [1, 2, 3, 4, 5, 6].map((k) => ({ reference: `resource:${baseIdx + k}` })),
+            hasMember: [1, 2, 3, 4, 5, 6].map((k) => ({ reference: fullUrls[k]! })),
           },
         },
         {
-          fullUrl: `resource:${baseIdx + 1}`,
+          fullUrl: fullUrls[1]!,
           resource: {
             resourceType: "Observation",
             id: "mean-glucose-mass-per-volume",
-            meta: { profile: [SHC2_CGM_PROFILES.meanGlucose] },
+            meta: derivedMeta(SHC2_CGM_PROFILES.meanGlucose),
             status: "final",
             category: labCat,
             code: {
@@ -307,11 +342,11 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
           },
         },
         {
-          fullUrl: `resource:${baseIdx + 2}`,
+          fullUrl: fullUrls[2]!,
           resource: {
             resourceType: "Observation",
             id: "times-in-ranges",
-            meta: { profile: [SHC2_CGM_PROFILES.timesInRanges] },
+            meta: derivedMeta(SHC2_CGM_PROFILES.timesInRanges),
             status: "final",
             category: labCat,
             code: {
@@ -390,11 +425,11 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
           },
         },
         {
-          fullUrl: `resource:${baseIdx + 3}`,
+          fullUrl: fullUrls[3]!,
           resource: {
             resourceType: "Observation",
             id: "gmi",
-            meta: { profile: [SHC2_CGM_PROFILES.gmi] },
+            meta: derivedMeta(SHC2_CGM_PROFILES.gmi),
             status: "final",
             category: labCat,
             code: {
@@ -406,11 +441,11 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
           },
         },
         {
-          fullUrl: `resource:${baseIdx + 4}`,
+          fullUrl: fullUrls[4]!,
           resource: {
             resourceType: "Observation",
             id: "cv",
-            meta: { profile: [SHC2_CGM_PROFILES.cv] },
+            meta: derivedMeta(SHC2_CGM_PROFILES.cv),
             status: "final",
             category: labCat,
             code: {
@@ -428,11 +463,11 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
           },
         },
         {
-          fullUrl: `resource:${baseIdx + 5}`,
+          fullUrl: fullUrls[5]!,
           resource: {
             resourceType: "Observation",
             id: "days-of-wear",
-            meta: { profile: [SHC2_CGM_PROFILES.daysOfWear] },
+            meta: derivedMeta(SHC2_CGM_PROFILES.daysOfWear),
             status: "final",
             category: labCat,
             code: {
@@ -450,11 +485,11 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
           },
         },
         {
-          fullUrl: `resource:${baseIdx + 6}`,
+          fullUrl: fullUrls[6]!,
           resource: {
             resourceType: "Observation",
             id: "sensor-active-percentage",
-            meta: { profile: [SHC2_CGM_PROFILES.sensorActivePercentage] },
+            meta: derivedMeta(SHC2_CGM_PROFILES.sensorActivePercentage),
             status: "final",
             category: labCat,
             code: {
@@ -481,7 +516,7 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
       return {
         model: next,
         changed: true,
-        receipt: `Collapsed ${readings.length} raw glucose readings to ATTD 7-metric summary-only AGP (${m.daysOfWear}d, mean ${(m.meanMgDlTenths / 10).toFixed(1)} mg/dL, TIR ${(m.targetPctTenths / 10).toFixed(1)}%)`,
+        receipt: `Replaced ${readings.length} glucose readings with 7 AGP summary Observations computed from them (${m.daysOfWear}d, mean ${(m.meanMgDlTenths / 10).toFixed(1)} mg/dL, TIR ${(m.targetPctTenths / 10).toFixed(1)}%)${summaries.length > 0 ? `; removed ${summaries.length} supplied summary Observation(s) that did not form a complete set of 7` : ""}`,
       };
     },
   },

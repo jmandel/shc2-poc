@@ -25,7 +25,7 @@ The samples hold Patient (`resource:0`), Device (`resource:1`) and then one Obse
 | Device | `shc2-cgm-agp-device` | sensor: one identifier, one `deviceName` (`user-friendly-name`), optional serial number, manufacturer, model, UDI |
 | Observation `g-0`, `g-1`, … | `shc2-cgm-agp-sensor-reading` | LOINC `99504-3` (Glucose [Mass/volume] in Interstitial fluid); `effectiveDateTime`; `valueQuantity` integer with `unit: "mg/dl"`, `code: "mg/dL"`; `device` = the Device |
 
-Every reading has `status: final`, category `laboratory` and `subject` = Patient. The summary-only form (made by the last trimming step below) replaces the readings with 7 Observations sharing one `effectivePeriod`:
+Every reading has `status: final`, category `laboratory` and `subject` = Patient. A card may also hold the 7 AGP summary Observations, after the Device and before the readings; the summary-only form (for example from the last trimming step below) holds them without readings:
 
 | id | LOINC | Value |
 |---|---|---|
@@ -37,7 +37,7 @@ Every reading has `status: final`, category `laboratory` and `subject` = Patient
 | `days-of-wear` | `104636-6` | days, `d` |
 | `sensor-active-percentage` | `104637-4` | `%` |
 
-The codec carries any summary Observations as ordinary data and does not compute them from readings. None of the samples include them.
+Each summary has its own `effectivePeriod`, category `laboratory`, `subject` = Patient, and may carry `meta.tag` `codec-provenance#codec-derived` (the summary-only step adds it). The codec carries them as ordinary data and does not compute them from readings. None of the samples include them; the profile fixtures do.
 
 ## Compose: fitting and trimming
 
@@ -46,18 +46,20 @@ When a FHIR Bundle is pasted into Compose, [`from-bundle.ts`](from-bundle.ts) cl
 - keeps one Patient (identifier, name, gender, birthDate) and one Device (identifier, name, serial number, manufacturer, model, UDI);
 - maps interstitial glucose readings to LOINC `99504-3` in mg/dL, converting mmol/L (`105272-9`, `14745-4`) with factor 18.0182; blood and capillary glucose codes are reported and left out;
 - sorts readings, drops duplicate timestamps, and keeps the newest 16,384;
-- checks any supplied summary Observations against the readings and leaves them out, reporting a mismatch (for example a summary period that differs from the readings' span);
-- if there are no readings, keeps a complete untagged 7-metric summary as the summary-only form.
+- keeps the supplied summary Observations, each fitted to its closed profile with the sender's value, `effectivePeriod` and `codec-derived` tag (ids are the Pack's, such as `gmi`; a mmol/L mean is converted to mg/dL); nothing is recomputed. The panel `107931-8` is kept only when all six members are, and then its `hasMember` points at them;
+- leaves out, and reports, summaries the profiles cannot hold: standalone time-in-range bands, a time-in-ranges panel without all 5 bands, duplicates, and values outside the profile bounds;
+- reports supplied summaries that disagree with the readings (values or period) as notices, and keeps them unchanged;
+- if there are no readings, needs all 7 summaries and makes the summary-only form from them.
 
-Other resources and fields are listed as unmapped. If the pasted Bundle declares the closed Bundle profile, projection is strict and refuses rather than drop anything.
+Other resources and fields are listed as unmapped. If the pasted Bundle declares the closed Bundle profile, projection is strict and refuses rather than drop anything (a summary that disagrees with the readings is not a drop and does not cause a refusal).
 
-[`budget.ts`](budget.ts) trimming steps, in order. Steps that change readings also remove any summary Observations:
+[`budget.ts`](budget.ts) trimming steps, in order. Steps that drop or round readings keep supplied summary Observations unchanged, since each describes its own `effectivePeriod`; nothing references a reading, so no reference is left dangling:
 
 1. **Keep last 14 days** — keeps readings within 14 days of the newest.
 2. **Keep last 7 days** — keeps readings within 7 days of the newest.
-3. **TIR-exact quantization (>= 90 mg/dL)** — keeps values below 90 mg/dL exact and rounds higher values to steps of 3 (90–180), 4 (181–250) and 5 (251–600) mg/dL, so no reading changes time-in-range band.
+3. **TIR-exact quantization (>= 90 mg/dL)** — keeps values below 90 mg/dL exact and rounds higher values to steps of 3 (90–180), 4 (181–250) and 5 (251–600) mg/dL, so no reading changes time-in-range band (mean, GMI and CV from the rounded readings can shift slightly).
 4. **Uniform 15-min cadence** — keeps the first and last reading and otherwise one reading per 15 minutes or more.
-5. **ATTD 7-metric summary only** — replaces all readings with the 7 summary Observations above, computed from the readings (without the `codec-derived` tag).
+5. **ATTD 7-metric summary only** — removes all readings. If the card already holds all 7 supplied summaries they are kept; otherwise the step computes the 7 from the card's readings (replacing an incomplete supplied set), with the Pack's ids and profiles and the `codec-derived` tag the view piece expects.
 
 ## Files
 
