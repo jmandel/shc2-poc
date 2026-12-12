@@ -126,6 +126,39 @@ impl<'a> State<'a> {
         self.code_column_group(w, tname, tidx, objs, &[])
     }
 
+    /// Encoder: whether the ordinary coder rebuilds a Coding or CodeableConcept from the vocabulary
+    /// alone — every coding's system and code known, its display absent or the preferred term up
+    /// to letter case and whitespace, the text absent or one of those terms — so a table row could
+    /// only add cost (SPEC §3.5, informative).
+    #[cfg(feature = "encode")]
+    pub(crate) fn vocab_predictable(&self, obj: &Value) -> bool {
+        let Some(m) = obj.as_object() else { return false; };
+        let codings: Vec<&Value> = match m.get("coding") {
+            Some(Value::Array(a)) => a.iter().collect(),
+            Some(_) => return false,
+            None if m.contains_key("code") => vec![obj],
+            None => return false,
+        };
+        if codings.is_empty() || m.keys().any(|k| !matches!(k.as_str(), "coding" | "text" | "system" | "code" | "display" | "version" | "userSelected")) { return false; }
+        let close = |d: &str, pt: &str| d == pt || crate::vocab::classify_fold(d, pt).is_some();
+        let mut terms: Vec<&str> = Vec::new();
+        for c in &codings {
+            let (Some(s), Some(code)) = (c.get("system").and_then(Value::as_str), c.get("code").and_then(Value::as_str)) else { return false; };
+            let Some((si, _)) = self.resolved.vocab.resolve_system(s) else { return false; };
+            let Some((_, _, concept)) = self.resolved.vocab.systems[si].lookup(code) else { return false; };
+            match c.get("display") {
+                None => {}
+                Some(Value::String(d)) if close(d, &concept.pt) => terms.push(&concept.pt),
+                Some(_) => return false,
+            }
+        }
+        match m.get("text").filter(|_| m.contains_key("coding")) {
+            None => true,
+            Some(Value::String(t)) => terms.iter().any(|pt| close(t, pt)),
+            Some(_) => false,
+        }
+    }
+
     /// Convenience wrapper for coding a single typed object through the unified shredder.
     pub(crate) fn code_single_obj(
         &mut self,
@@ -209,25 +242,34 @@ impl<'a> State<'a> {
             if self.cfg.use_table && !self.in_table_residual {
                 if let Some(rules) = self.tidx.by_type.get(tname) {
                     #[cfg(feature = "encode")]
-                    let hit = if w.is_enc() { self.tidx.find(tname, &Value::Object(objs[0].clone())) } else { None };
+                    let hit = if w.is_enc() { self.tidx.find(tname, &Value::Object(objs[0].clone()), |o| self.vocab_predictable(o)) } else { None };
                     #[cfg(not(feature = "encode"))]
                     let hit: Option<(usize, usize, Value)> = None;
                     if w.bit(hit.is_some(), 48000) {
                         let (ri_in, row_in, mut residual) = hit.unwrap_or((0, 0, Value::Null));
                         let ri = w.uniform(ri_in as u32, rules.len() as u32) as usize;
                         let row_i = w.uniform(row_in as u32, rules[ri].len() as u32) as usize;
-                        // Residual (SPEC §3.5): the object is `apply_residual(row, residual)`.
+                        // Residual (SPEC §3.5): the object is `apply_patch(row, residual)`. A
+                        // residual equal to one of the last 16 is coded as its recency index.
                         if w.bit(!residual.is_null(), 60000) {
-                            self.in_table_residual = true;
-                            let r = self.code_typed_patch(w, &mut residual, Some(tname));
-                            self.in_table_residual = false;
-                            r?;
-                        }
-                        if !w.is_enc() {
-                            if let Some(row @ Value::Object(_)) = rules[ri].get(row_i) {
-                                let v = if residual.is_null() { row.clone() } else { crate::table::apply_residual(row, &residual) };
-                                if let Value::Object(tm) = v { objs[0] = tm; }
+                            let seen = &self.table_resid_seen;
+                            let rpos = if w.is_enc() { seen.iter().position(|x| canon_eq(x, &residual)) } else { None };
+                            if !seen.is_empty() && w.bm(&mut self.table_resid_hit, rpos.is_some()) {
+                                let p = crate::engine::code_mtf_idx(w, &mut self.table_resid_mtf, rpos.unwrap_or(0), self.table_resid_seen.len());
+                                residual = self.table_resid_seen.remove(p.min(self.table_resid_seen.len() - 1));
+                            } else {
+                                self.in_table_residual = true;
+                                let r = self.code_typed_patch(w, &mut residual, Some(tname));
+                                self.in_table_residual = false;
+                                r?;
+                                if self.table_resid_seen.len() >= 16 { self.table_resid_seen.pop(); }
                             }
+                            self.table_resid_seen.insert(0, residual.clone());
+                        }
+                        // Both sides hold the object rebuilt from the row and the coded residual.
+                        if let Some(row @ Value::Object(_)) = rules[ri].get(row_i) {
+                            let v = if residual.is_null() { row.clone() } else { crate::view::apply_patch(row, &residual) };
+                            if let Value::Object(tm) = v { objs[0] = tm; }
                         }
                         self.charge_copy(&Value::Object(objs[0].clone()), 1);
                         return Ok(());

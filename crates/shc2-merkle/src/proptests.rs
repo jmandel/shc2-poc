@@ -548,9 +548,9 @@ fn explain_card_file() {
     let doc = parse_json_exact(&std::fs::read_to_string(p).unwrap()).unwrap();
     let cfg = AblationConfig::a4_full();
     let n = eng.resolve_cached(Some(mh)).unwrap().resolved.view_profiles.len();
-    let mut best = (usize::MAX, 0, true);
+    let mut best = (usize::MAX, 0, 2u8);
     for pnum in 0..=n {
-        for rules in [true, false] {
+        for rules in [2u8, 1, 0] {
             let r = eng.encode_card_once_with(&doc, Some(mh), &cfg, pnum, rules).map(|c| c.0.len());
             eprintln!("profile {pnum} rules {rules}: {r:?}");
             if let Ok(l) = r { if l < best.0 { best = (l, pnum, rules); } }

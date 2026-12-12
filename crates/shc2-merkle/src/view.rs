@@ -231,6 +231,10 @@ pub struct ViewStripResult {
     pub companion_records: Vec<CompanionRecord>,
     pub section_flags: Vec<(usize, u8)>,
     pub rule_masks: Vec<u64>,
+    /// `(entry, rule, slot, patch)`: a slot whose bit is set and whose member is
+    /// `apply_patch(prediction, patch)` rather than the prediction (SPEC §3.6.8). `rule` is the
+    /// rule the encoder predicted with, a coding context for the patch's type only.
+    #[serde(default)] pub rule_patches: Vec<(usize, usize, usize, Value)>,
     pub bundle_default_diffs: Value,
     /// `(1, layer ordinal, original entry index)`: the layer ordinal counts layers over all
     /// `indexedTables` of the profile in order.
@@ -241,7 +245,15 @@ pub struct ViewStripResult {
 // Lossless `structural_diff` / `apply_patch`
 // ---------------------------------------------------------------------------
 
-fn has_sentinels(m: &Map<String, Value>) -> bool { m.keys().any(|k| matches!(k.as_str(), "$set" | "$d" | "$arr")) }
+/// The patch sentinel keys (SPEC §3.7.4).
+pub const PATCH_SENTINELS: [&str; 5] = ["$set", "$d", "$arr", "$seq", "$fold"];
+
+pub fn has_sentinels(m: &Map<String, Value>) -> bool { m.keys().any(|k| PATCH_SENTINELS.contains(&k.as_str())) }
+
+/// True when `v` is a patch object: it has a sentinel key, or a member that is one (recursively).
+pub fn is_patchy(v: &Value) -> bool {
+    v.as_object().is_some_and(|m| has_sentinels(m) || m.values().any(is_patchy))
+}
 
 pub fn canon_eq(a: &Value, b: &Value) -> bool {
     match (a, b) {
@@ -256,9 +268,53 @@ pub fn canon_eq(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// `$fold` case operations (SPEC §3.7.4): `1` upper case, `2` lower case, `3` each word's first
+/// character upper and the rest lower; words are the whitespace-separated runs, whitespace kept.
+pub fn fold_case(s: &str, op: u8) -> String {
+    crate::vocab::fold_display(s, &crate::vocab::FoldSpec { case_op: op, flips: Vec::new(), ws: None })
+}
+
+/// The identity of an array element for `$seq` alignment: a Coding's `system|code`, a
+/// CodeableConcept's first coding, a Reference's `reference`; `None` for anything else.
+#[cfg(feature = "encode")]
+fn elem_identity(v: &Value) -> Option<String> {
+    let m = v.as_object()?;
+    if let Some(c) = m.get("code").and_then(Value::as_str) {
+        return Some(format!("{}|{c}", m.get("system").and_then(Value::as_str).unwrap_or("")));
+    }
+    if let Some(c) = m.get("coding").and_then(Value::as_array).and_then(|a| a.first()) { return elem_identity(c).map(|k| format!("cc:{k}")); }
+    m.get("reference").and_then(Value::as_str).map(|r| format!("ref:{r}"))
+}
+
+/// A patch that rebuilds `actual` from `predicted` by a `$seq` (SPEC §3.7.4): each actual element
+/// is a copy of an equal predicted element (an unused one first), else a patched copy of the
+/// predicted element with the same identity, else a literal.
+#[cfg(feature = "encode")]
+fn seq_patch(aa: &[Value], pa: &[Value]) -> Value {
+    let mut used = vec![false; pa.len()];
+    let mut items = Vec::with_capacity(aa.len());
+    for a in aa {
+        let exact = (0..pa.len()).find(|&i| !used[i] && canon_eq(a, &pa[i])).or_else(|| (0..pa.len()).find(|&i| canon_eq(a, &pa[i])));
+        if let Some(i) = exact { used[i] = true; items.push(Value::Number(i.into())); continue; }
+        let id = elem_identity(a);
+        let keyed = id.as_ref().and_then(|k| (0..pa.len()).find(|&i| !used[i] && elem_identity(&pa[i]).as_ref() == Some(k)));
+        if let Some(i) = keyed {
+            used[i] = true;
+            items.push(Value::Array(vec![Value::Number(i.into()), structural_diff(a, &pa[i])]));
+            continue;
+        }
+        items.push(if a.is_object() && !a.as_object().is_some_and(has_sentinels) { a.clone() } else { serde_json::json!({"$set": a}) });
+    }
+    serde_json::json!({"$seq": items})
+}
+
 #[cfg(feature = "encode")]
 pub fn structural_diff(actual: &Value, predicted: &Value) -> Value {
     if canon_eq(actual, predicted) { return Value::Null; }
+    if let (Value::String(a), Value::String(p)) = (actual, predicted) {
+        // The same text in another letter case is a `$fold`, which repeats across rows and entries.
+        if let Some(op) = (1..=3u8).find(|&op| fold_case(p, op) == *a) { return serde_json::json!({"$fold": op}); }
+    }
     if let (Value::Object(am), Value::Object(pm)) = (actual, predicted) {
         if !has_sentinels(am) && !has_sentinels(pm) {
             let mut patch = Map::new();
@@ -295,11 +351,17 @@ pub fn structural_diff(actual: &Value, predicted: &Value) -> Value {
                 .filter(|(_, (av, pv))| !canon_eq(av, pv))
                 .map(|(i, (av, pv))| Value::Array(vec![Value::Number(i.into()), structural_diff(av, pv)]))
                 .collect();
-            // Element-wise also when every differing pair is two objects whose diffs are small
-            // (a member added or dropped), not a reordering in disguise.
+            // Element-wise when the elements keep their identities (a member added, dropped or
+            // folded), or when at most half differ.
+            let same_ids = aa.iter().zip(pa).all(|(av, pv)| canon_eq(av, pv) || (elem_identity(av).is_some() && elem_identity(av) == elem_identity(pv)));
             let member_wise = aa.iter().zip(pa).all(|(av, pv)| canon_eq(av, pv) || (av.is_object() && pv.is_object()))
                 && diffs.iter().map(|d| d.to_string().len()).sum::<usize>() * 2 < Value::Array(aa.clone()).to_string().len();
-            if diffs.len() * 2 <= aa.len() || member_wise { return serde_json::json!({"$arr": diffs}); }
+            if diffs.len() * 2 <= aa.len() || same_ids || member_wise { return serde_json::json!({"$arr": diffs}); }
+        }
+        if !pa.is_empty() {
+            // Reordered, repeated, inserted or dropped elements: rebuild from the predicted ones.
+            let sq = seq_patch(aa, pa);
+            if sq.to_string().len() < actual.to_string().len() { return sq; }
         }
     }
     serde_json::json!({"$set": actual})
@@ -310,6 +372,26 @@ pub fn apply_patch(predicted: &Value, patch: &Value) -> Value {
     if let Value::Object(pm) = patch {
         if pm.len() == 1 {
             if let Some(v) = pm.get("$set") { return v.clone(); }
+            if let Some(op) = pm.get("$fold") {
+                return match (predicted, op.as_u64()) {
+                    (Value::String(s), Some(k @ 1..=3)) => Value::String(fold_case(s, k as u8)),
+                    _ => patch.clone(),
+                };
+            }
+            if let Some(items) = pm.get("$seq") {
+                let (Value::Array(pa), Value::Array(items)) = (predicted, items) else { return patch.clone(); };
+                let at = |i: &Value| i.as_u64().and_then(|u| usize::try_from(u).ok()).and_then(|i| pa.get(i));
+                let mut out = Vec::with_capacity(items.len());
+                for it in items {
+                    match it {
+                        Value::Number(_) => { if let Some(v) = at(it) { out.push(v.clone()); } }
+                        Value::Array(pair) if pair.len() == 2 && pair[0].is_number() => { if let Some(v) = at(&pair[0]) { out.push(apply_patch(v, &pair[1])); } }
+                        Value::Object(o) if o.len() == 1 && o.contains_key("$set") => out.push(o["$set"].clone()),
+                        other => out.push(other.clone()),
+                    }
+                }
+                return Value::Array(out);
+            }
             if let (Some(Value::Array(ds)), Value::Array(pa)) = (pm.get("$arr"), predicted) {
                 let mut out = pa.clone();
                 for item in ds {
@@ -642,6 +724,28 @@ fn rule_slots(rule: &ResourceRule) -> Vec<Slot<'_>> {
     out
 }
 
+/// The shape of each declared slot of a rule, in bit order: the member-name steps of its target
+/// path and its member name (`None` when the target path is ill-formed). The card coder reads it
+/// to type a rule patch (§3.6.8).
+pub fn rule_slot_shapes(rule: &ResourceRule) -> Vec<Option<(Vec<String>, String)>> {
+    rule_slots(rule).into_iter().map(|sl| sl.path.map(|p| (p.steps.into_iter().map(|st| st.name).collect(), sl.key.to_owned()))).collect()
+}
+
+/// Encoder: whether a patch may stand in for the member itself — it is not a `$set` and carries no
+/// literal text outside `$d` (display and text cost less through the ordinary coder, which
+/// predicts them from the vocabulary): structure, `$fold`, indices, numbers and booleans only.
+#[cfg(feature = "encode")]
+pub fn patch_pays(patch: &Value) -> bool {
+    fn carries_text(v: &Value) -> bool {
+        match v {
+            Value::Object(m) => m.iter().any(|(k, x)| k != "$d" && (x.is_string() || carries_text(x))),
+            Value::Array(a) => a.iter().any(carries_text),
+            _ => false,
+        }
+    }
+    patch.is_object() && patch.get("$set").is_none() && !carries_text(patch)
+}
+
 /// What predictions read: the snapshot's entries, its resolved roles and the tables.
 struct Ctx<'a> {
     entries: &'a [Value],
@@ -719,7 +823,8 @@ fn slot_targets(res: &Value, slot: &Slot<'_>) -> Vec<Vec<Ptr>> {
 type Write = (usize, Vec<Ptr>, String, Value);
 
 /// The writes reconstruction makes for `masks`, all computed on the snapshot `doc`.
-fn plan_rules(doc: &Value, profile: &ViewProfile, masks: &[u64], tables: &BTreeMap<String, BTreeMap<String, Value>>) -> Vec<Write> {
+fn plan_rules(doc: &Value, profile: &ViewProfile, masks: &[u64], patches: &[(usize, usize, usize, Value)], tables: &BTreeMap<String, BTreeMap<String, Value>>) -> Vec<Write> {
+    let pmap: BTreeMap<(usize, usize), &Value> = patches.iter().map(|(ei, _, si, p)| ((*ei, *si), p)).collect();
     let entries = entries_of(doc);
     let ctx = Ctx { entries, roles: resolve_roles(entries, &profile.roles), tables };
     let mut out = Vec::new();
@@ -731,6 +836,7 @@ fn plan_rules(doc: &Value, profile: &ViewProfile, masks: &[u64], tables: &BTreeM
         for (si, slot) in rule_slots(&profile.resource_rules[ri]).iter().enumerate() {
             if mask & (1u64 << si) == 0 { continue; }
             let Some(pv) = predict(slot, ei, &ctx) else { continue; };
+            let pv = pmap.get(&(ei, si)).map_or(pv.clone(), |p| apply_patch(&pv, p));
             for t in slot_targets(res, slot) { out.push((ei, t, slot.key.to_owned(), pv.clone())); }
         }
     }
@@ -746,13 +852,13 @@ fn apply_writes(doc: &mut Value, writes: Vec<Write>) {
     }
 }
 
-fn restore_rules(doc: &mut Value, profile: &ViewProfile, masks: &[u64], tables: &BTreeMap<String, BTreeMap<String, Value>>) {
-    let writes = plan_rules(doc, profile, masks, tables);
+fn restore_rules(doc: &mut Value, profile: &ViewProfile, masks: &[u64], patches: &[(usize, usize, usize, Value)], tables: &BTreeMap<String, BTreeMap<String, Value>>) {
+    let writes = plan_rules(doc, profile, masks, patches, tables);
     apply_writes(doc, writes);
 }
 
 #[cfg(feature = "encode")]
-struct Removal { ptrs: Vec<Vec<Ptr>>, key: String, val: Value }
+struct Removal { ptrs: Vec<Vec<Ptr>>, key: String, val: Value, patch: Value }
 
 /// Removes rule-predicted members from `doc` and returns the per-entry masks. Fixed point: start
 /// from every member that equals its prediction on the unstripped document, then repeatedly
@@ -760,10 +866,10 @@ struct Removal { ptrs: Vec<Vec<Ptr>>, key: String, val: Value }
 /// will hold) and put back every member whose reconstruction would differ. Removals only shrink,
 /// so this terminates; at the end reconstruction reproduces each removed member exactly.
 #[cfg(feature = "encode")]
-fn strip_rules(doc: &mut Value, profile: &ViewProfile, tables: &BTreeMap<String, BTreeMap<String, Value>>) -> Vec<u64> {
+fn strip_rules(doc: &mut Value, profile: &ViewProfile, tables: &BTreeMap<String, BTreeMap<String, Value>>, patches: bool) -> (Vec<u64>, Vec<(usize, usize, usize, Value)>) {
     let rules = &profile.resource_rules;
     let n = entries_of(doc).len();
-    if rules.is_empty() || n == 0 { return Vec::new(); }
+    if rules.is_empty() || n == 0 { return (Vec::new(), Vec::new()); }
     let orig = doc.clone();
     let oents = entries_of(&orig);
     let rule_of: Vec<Option<usize>> = oents.iter().map(|e| first_rule(entry_res(e), rules)).collect();
@@ -778,9 +884,19 @@ fn strip_rules(doc: &mut Value, profile: &ViewProfile, tables: &BTreeMap<String,
                 let Some(pv) = predict(slot, ei, &ctx) else { continue; };
                 let Some(p) = &slot.path else { continue; };
                 let targets = object_ptrs(r, p);
-                if targets.is_empty() || !targets.iter().all(|t| get_ptr(r, t).and_then(|o| o.get(slot.key)).is_some_and(|v| canon_eq(v, &pv))) { continue; }
+                if targets.is_empty() { continue; }
+                let vals: Vec<Option<&Value>> = targets.iter().map(|t| get_ptr(r, t).and_then(|o| o.get(slot.key))).collect();
+                let (val, patch) = if vals.iter().all(|v| v.is_some_and(|v| canon_eq(v, &pv))) {
+                    (pv, Value::Null)
+                } else if let [Some(v)] = vals[..] {
+                    // One target whose member differs from the prediction only a little (a folded
+                    // display, a reordered or extra coding): the slot carries a patch.
+                    let d = structural_diff(v, &pv);
+                    if !patches || !patch_pays(&d) { continue; }
+                    (v.clone(), d)
+                } else { continue; };
                 for t in &targets { remove_member(r, t, slot.key, p.is_plain()); }
-                removed.insert((ei, si), Removal { ptrs: targets, key: slot.key.to_owned(), val: pv });
+                removed.insert((ei, si), Removal { ptrs: targets, key: slot.key.to_owned(), val, patch });
             }
         }
     }
@@ -815,7 +931,7 @@ fn strip_rules(doc: &mut Value, profile: &ViewProfile, tables: &BTreeMap<String,
             }
             if !rule_ok { continue; }
             let slot = &slots[si];
-            let ok = predict(slot, ei, &ctx).is_some_and(|pv| canon_eq(&pv, &rem.val))
+            let ok = predict(slot, ei, &ctx).is_some_and(|pv| canon_eq(&apply_patch(&pv, &rem.patch), &rem.val))
                 && { let mut a = slot_targets(res, slot); let mut b = rem.ptrs.clone(); a.sort(); b.sort(); a == b };
             if !ok { undo.push((ei, si)); }
         }
@@ -829,7 +945,8 @@ fn strip_rules(doc: &mut Value, profile: &ViewProfile, tables: &BTreeMap<String,
     }
     let mut masks = vec![0u64; n];
     for &(ei, si) in removed.keys() { masks[ei] |= 1u64 << si; }
-    masks
+    let patches = removed.into_iter().filter(|(_, r)| !r.patch.is_null()).map(|((ei, si), r)| (ei, rule_of[ei].unwrap_or(0), si, r.patch)).collect();
+    (masks, patches)
 }
 
 /// Removes `key` from the object at `ptr`; on a plain path, also drops objects left empty along
@@ -1520,13 +1637,13 @@ pub fn view_strip(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<Strin
 /// Encoder: strip with profile number `pnum` (`0` = no profile, `p` = profile `p - 1`).
 #[cfg(feature = "encode")]
 pub fn view_strip_as(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<String, BTreeMap<String, Value>>, pnum: usize) -> ViewStripResult {
-    view_strip_opts(doc, profiles, tables, pnum, true)
+    view_strip_opts(doc, profiles, tables, pnum, 2)
 }
 
 /// Encoder: as `view_strip_as`; with `rules` false no resource-rule member is stripped (for large
 /// Bundles whose constant members the column coder carries for less than the masks cost).
 #[cfg(feature = "encode")]
-pub fn view_strip_opts(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<String, BTreeMap<String, Value>>, pnum: usize, rules: bool) -> ViewStripResult {
+pub fn view_strip_opts(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<String, BTreeMap<String, Value>>, pnum: usize, rules: u8) -> ViewStripResult {
     let none = ViewStripResult { profile_idx: 0, stripped_doc: doc.clone(), ..Default::default() };
     let Some(pidx) = pnum.checked_sub(1).filter(|&p| p < profiles.len()) else { return none; };
     let profile = &profiles[pidx];
@@ -1541,8 +1658,8 @@ pub fn view_strip_opts(doc: &Value, profiles: &[ViewProfile], tables: &BTreeMap<
     // 6. Section templates.
     if !profile.section_templates.is_empty() { res.section_flags = strip_sections(&mut w, &profile.section_templates, &profile.roles); }
     // 5. Resource rules.
-    if rules { res.rule_masks = strip_rules(&mut w, profile, tables); }
-    if res.rule_masks.iter().all(|&m| m == 0) { res.rule_masks.clear(); }
+    if rules > 0 { (res.rule_masks, res.rule_patches) = strip_rules(&mut w, profile, tables, rules > 1); }
+    if res.rule_masks.iter().all(|&m| m == 0) { res.rule_masks.clear(); res.rule_patches.clear(); }
     // The entries before any is moved or removed: entry `i` here is entry `i` of the Bundle.
     let pre_entries: Vec<Value> = if res.full_url_mode != 0 { entries_of(&w).to_vec() } else { Vec::new() };
     // 3. Explicit entry permutation (small Bundles; larger sorted Bundles use the card's order modes).
@@ -1618,7 +1735,7 @@ pub fn view_reconstruct(strip: &ViewStripResult, profiles: &[ViewProfile], table
         }
     }
     // 5. Resource rules.
-    if !strip.rule_masks.is_empty() { restore_rules(&mut doc, profile, &strip.rule_masks, tables); }
+    if !strip.rule_masks.is_empty() { restore_rules(&mut doc, profile, &strip.rule_masks, &strip.rule_patches, tables); }
     // 6. Section templates.
     if !strip.section_flags.is_empty() { restore_sections(&mut doc, &profile.section_templates, &profile.roles, &strip.section_flags); }
     // 7. Bundle defaults.
@@ -1796,6 +1913,51 @@ mod tests {
         let ld = &s.table_data[0].layers[0];
         assert_eq!(ld.common, json!({"resource": {"code": {"coding": {"$arr": [[0, {"$d": ["display"]}]]}}}}));
         assert!(ld.patches.iter().all(|(_, p)| p.get("resource").and_then(|r| r.as_object()).is_some_and(|m| m.len() == 1 && m.contains_key("id"))));
+    }
+
+    #[test]
+    fn fold_and_seq_patches_round_trip() {
+        let c = |s: &str, code: &str, d: &str| json!({"system": s, "code": code, "display": d});
+        let (a, b, l) = (c("http://snomed.info/sct", "1", "Tooth one"), c("urn:ex:fdi", "18", "18"), c("urn:local", "x", "Local"));
+        let pred = json!({"text": "Tooth one", "coding": [a.clone(), b.clone()]});
+        let upper = |v: &Value| { let mut v = v.clone(); v["display"] = json!(v["display"].as_str().unwrap().to_uppercase()); v };
+        for actual in [
+            json!({"text": "TOOTH ONE", "coding": [upper(&a), upper(&b)]}),
+            json!({"text": "Tooth one", "coding": [b.clone(), a.clone()]}),
+            json!({"text": "Tooth one", "coding": [a.clone(), b.clone(), a.clone()]}),
+            json!({"text": "Tooth one", "coding": [l.clone(), a.clone(), b.clone()]}),
+            json!({"text": "Tooth one", "coding": [upper(&b), a.clone()]}),
+            json!({"text": "Tooth one", "coding": [b.clone()]}),
+            json!({"text": "Tooth one", "coding": [7, "x", [0, 1], {"$set": 1}]}),
+            json!({"text": {"$fold": 1}, "coding": []}),
+            json!("plain"),
+        ] {
+            let p = structural_diff(&actual, &pred);
+            assert!(canon_eq(&apply_patch(&pred, &p), &actual), "{actual} via {p}");
+        }
+        // The shared deviations are position-free and small.
+        assert_eq!(structural_diff(&json!({"coding": [b.clone(), a.clone()]}), &json!({"coding": [a.clone(), b.clone()]})), json!({"coding": {"$seq": [1, 0]}}));
+        assert_eq!(structural_diff(&json!("TOOTH ONE"), &json!("Tooth one")), json!({"$fold": 1}));
+        assert_eq!(apply_patch(&json!("tooth one"), &json!({"$fold": 3})), json!("Tooth One"));
+        assert_eq!(apply_patch(&json!(5), &json!({"$fold": 1})), json!({"$fold": 1}), "a $fold on a non-string is the patch itself");
+    }
+
+    #[test]
+    fn rule_slot_carries_a_patch_for_a_folded_member() {
+        let prof = profile(vec![rt_rule("Observation", json!({"category": [{"coding": [{"system": "urn:ex:cat", "code": "lab", "display": "Laboratory"}]}], "status": "final"}))]);
+        let ob = |d: &str| json!({"resource": {"resourceType": "Observation", "status": "final", "category": [{"coding": [{"system": "urn:ex:cat", "code": "lab", "display": d}]}]}});
+        let doc = json!({"resourceType": "Bundle", "entry": [ob("LABORATORY"), ob("Laboratory")]});
+        let profs = vec![prof.clone()];
+        let s = view_strip_opts(&doc, &profs, &tables(), 1, 2);
+        assert!(canon_eq(&view_reconstruct(&s, &profs, &tables()), &doc));
+        assert_eq!(s.rule_masks, vec![0b11, 0b11]);
+        assert_eq!(s.rule_patches.len(), 1);
+        assert_eq!(s.rule_patches[0].3, json!({"$arr": [[0, {"coding": {"$arr": [[0, {"display": {"$fold": 1}}]]}}]]}));
+        // Without patches the deviating member stays explicit.
+        let s = view_strip_opts(&doc, &profs, &tables(), 1, 1);
+        assert!(canon_eq(&view_reconstruct(&s, &profs, &tables()), &doc));
+        assert_eq!(s.rule_masks, vec![0b10, 0b11]);
+        assert!(s.rule_patches.is_empty());
     }
 
     #[test]

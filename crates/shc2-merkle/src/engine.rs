@@ -297,10 +297,11 @@ impl MerkleEngine {
         } else { cands.push(0); }
         // Each profile with and without resource-rule stripping: whether the rule masks pay for
         // themselves depends on the Bundle, not on which profile wins with them.
-        let mut best: Option<(Vec<u8>, CardBreakdown, usize, bool)> = None;
+        // Rule mode: 2 = rules with slot patches, 1 = rules without patches, 0 = no rule stripping.
+        let mut best: Option<(Vec<u8>, CardBreakdown, usize, u8)> = None;
         for pnum in cands {
-            for rules in [true, false] {
-                if !rules && pnum == 0 { continue; }
+            for rules in [2u8, 0] {
+                if rules == 0 && pnum == 0 { continue; }
                 let rr = self.encode_card_once_with(doc, manifest_hash, cfg, pnum, rules);
                 match rr {
                     Ok(r) => { if best.as_ref().is_none_or(|b| r.0.len() < b.0.len()) { best = Some((r.0, r.1, pnum, rules)); } }
@@ -308,7 +309,14 @@ impl MerkleEngine {
                 }
             }
         }
-        let (mut card, mut bd, pnum, rules) = best.ok_or_else(|| Error::Format("no candidate encoding".into()))?;
+        let (mut card, mut bd, pnum, mut rules) = best.ok_or_else(|| Error::Format("no candidate encoding".into()))?;
+        // Slot patches cost per distinct entry state, where the column coder may carry the same
+        // deviation across a cohort for less: the best profile is also tried without them.
+        if rules == 2 && pnum > 0 {
+            if let Ok(r) = self.encode_card_once_with(doc, manifest_hash, cfg, pnum, 1) {
+                if r.0.len() < card.len() { card = r.0; bd = r.1; rules = 1; }
+            }
+        }
         if cfg.use_table {
             let no_table = AblationConfig { use_table: false, ..*cfg };
             if let Ok(r) = self.encode_card_once_with(doc, manifest_hash, &no_table, pnum, rules) {
@@ -325,7 +333,7 @@ impl MerkleEngine {
         manifest_hash: Option<Sha256Hash>,
         cfg: &AblationConfig,
         pnum: usize,
-        rules: bool,
+        rules: u8,
     ) -> Result<(Vec<u8>, CardBreakdown)> {
         let cached = self.resolve_cached(manifest_hash)?;
         let (stream, sizes, codec, _) = encode_stream(&cached, doc, cfg, Some((pnum, rules)))?;
@@ -406,7 +414,7 @@ impl MerkleEngine {
 /// split, the payload codec, and (in tests) the encoder's Pass-1 view and its finalized document.
 #[cfg(feature = "encode")]
 #[allow(clippy::type_complexity)]
-fn encode_stream(cached: &CachedManifest, doc: &Value, cfg: &AblationConfig, pnum: Option<(usize, bool)>) -> Result<(Vec<u8>, (usize, usize, usize), u8, (Value, Value))> {
+fn encode_stream(cached: &CachedManifest, doc: &Value, cfg: &AblationConfig, pnum: Option<(usize, u8)>) -> Result<(Vec<u8>, (usize, usize, usize), u8, (Value, Value))> {
     let empty_tidx = TableIndex::default();
     let tidx = if cfg.use_table { &cached.table_idx } else { &empty_tidx };
     let mut st = State::new(&cached.resolved, tidx, *cfg);
@@ -481,7 +489,7 @@ fn pass1_view_value(v: &Pass1View) -> Value {
 /// was coded, so both sides end with the same `Pass1View`.
 /// `pnum` (encoder only) forces a view profile number; `None` lets `match` choose.
 #[cfg_attr(not(feature = "encode"), allow(unused_variables))]
-fn code_pass1(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest, cfg: AblationConfig, input: Option<&Value>, pnum: Option<(usize, bool)>) -> Result<Pass1View> {
+fn code_pass1(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest, cfg: AblationConfig, input: Option<&Value>, pnum: Option<(usize, u8)>) -> Result<Pass1View> {
     let env_in = input.and_then(Value::as_object).filter(|m| m.get("bundle").is_some_and(Value::is_object) && !m.contains_key("resourceType"));
     let is_env = w.bit(env_in.is_some(), 16000);
     let (mut shlink, mut env_extra) = (None, None);
@@ -708,6 +716,19 @@ pub(crate) struct State<'a> {
     /// Set for the next object only: a patch object (mode 1 / 2 of `code_typed_patch`), which by
     /// definition has no `resourceType`, so its flag is not coded (a stray one is an extra member).
     pub(crate) patch_no_rt: bool,
+    /// Patch value kinds (SPEC §3.7.4 "Coding patches"): typed, and for a primitive member.
+    pub(crate) patch_kind_m: AdaptiveModel,
+    pub(crate) patch_kind_prim_m: AdaptiveModel,
+    pub(crate) patch_fold_m: AdaptiveModel,
+    pub(crate) patch_seq_m: AdaptiveModel,
+    /// Per patch-object part (`$set`, `$d`, `$arr`, `$seq`, other members): present.
+    pub(crate) patch_part_m: [BitModel; 5],
+    /// Member names in patches, per schema type.
+    pub(crate) patch_name_m: BTreeMap<usize, AdaptiveModel>,
+    /// Table-rule residuals coded so far, most recent first (at most 16).
+    pub(crate) table_resid_seen: Vec<Value>,
+    pub(crate) table_resid_hit: BitModel,
+    pub(crate) table_resid_mtf: AdaptiveModel,
     /// Items a card may still allocate from decoded counts (`count`); exhausting it marks the card corrupt.
     pub(crate) budget: usize,
     pub(crate) corrupt: bool,
@@ -754,6 +775,14 @@ impl<'a> State<'a> {
             order_elision: None,
             in_table_residual: false,
             rt_all_m: BTreeMap::new(), rt_each_m: BitModel::from_p0(4000, 32), rt_last: BTreeMap::new(), patch_no_rt: false,
+            patch_kind_m: AdaptiveModel::from_weights(&[4, 8, 16, 2, 2], 16),
+            patch_kind_prim_m: AdaptiveModel::from_weights(&[8, 4], 16),
+            patch_fold_m: AdaptiveModel::uniform(3, 16),
+            patch_seq_m: AdaptiveModel::from_weights(&[8, 4, 2], 16),
+            patch_part_m: [BitModel::from_p0(60000, 32), BitModel::from_p0(48000, 32), BitModel::from_p0(48000, 32), BitModel::from_p0(60000, 32), BitModel::from_p0(32768, 32)],
+            patch_name_m: BTreeMap::new(),
+            table_resid_seen: Vec::new(), table_resid_hit: BitModel::from_p0(32768, 32),
+            table_resid_mtf: AdaptiveModel::from_weights(&[40, 24, 16, 12, 12, 8, 6, 4, 2], 4),
             budget: CARD_ITEM_BUDGET, corrupt: false, depth: 0,
         }
     }
@@ -1183,119 +1212,208 @@ impl<'a> State<'a> {
         } else {
             strip.stripped_positions.clear();
         }
+        // Resource-rule states (SPEC §3.6.8): one per entry — its mask and the patches of its
+        // patched slots (with the rule that typed them) — coded as a palette of distinct states
+        // and a per-entry index, so a deviation every entry shares is sent once.
         if w.bit(strip.rule_masks.iter().any(|&m| m != 0), 56000) {
             let n = { let n_ = w.u64(&mut self.im, strip.rule_masks.len() as u64, 0); self.count(n_) };
             strip.rule_masks.resize(n, 0);
-            let mut uniq: Vec<u64> = Vec::new();
-            for &m in &strip.rule_masks { if !uniq.contains(&m) { uniq.push(m); } }
+            type State = (u64, usize, Vec<(usize, Value)>);
+            let mut states_in: Vec<State> = strip.rule_masks.iter().map(|&m| (m, 0, Vec::new())).collect();
+            for (ei, ri, si, p) in std::mem::take(&mut strip.rule_patches) {
+                if let Some(st) = states_in.get_mut(ei) { st.1 = ri; st.2.push((si, p)); }
+            }
+            let same = |a: &State, b: &State| a.0 == b.0 && a.1 == b.1 && a.2.len() == b.2.len() && a.2.iter().zip(&b.2).all(|(x, y)| x.0 == y.0 && canon_eq(&x.1, &y.1));
+            let mut uniq: Vec<State> = Vec::new();
+            for st in &states_in { if !uniq.iter().any(|u| same(u, st)) { uniq.push(st.clone()); } }
             let k = { let n_ = w.u64(&mut self.im, uniq.len() as u64, 0); self.count(n_) };
-            uniq.resize(k, 0);
-            for u in &mut uniq { *u = w.u64(&mut self.im, *u, 1) & ((1u64 << crate::view::MAX_RULE_SLOTS) - 1); }
-            if k == 1 {
-                strip.rule_masks.fill(uniq[0]);
-            } else if k > 1 {
-                // Order-2 context: masks follow resource types, which repeat in patterns.
+            uniq.resize(k, (0, 0, Vec::new()));
+            let nr = prof.resource_rules.len().max(1);
+            for u in &mut uniq {
+                u.0 = w.u64(&mut self.im, u.0, 1) & ((1u64 << crate::view::MAX_RULE_SLOTS) - 1);
+                let np = { let n_ = w.u64(&mut self.im, u.2.len() as u64, 0); self.count(n_) };
+                u.2.resize(np, (0, Value::Null));
+                if np > 0 {
+                    u.1 = w.uniform(u.1 as u32, nr as u32) as usize;
+                    let shapes = prof.resource_rules.get(u.1).map(crate::view::rule_slot_shapes).unwrap_or_default();
+                    for (si, pv) in &mut u.2 {
+                        *si = w.uniform(*si as u32, shapes.len().max(1) as u32) as usize;
+                        let ty = self.rule_slot_type(prof, u.1, shapes.get(*si).and_then(Option::as_ref));
+                        self.code_pv(w, pv, ty)?;
+                    }
+                }
+            }
+            let mut idxs = vec![0usize; n];
+            if k > 1 {
+                // Order-2 context: states follow resource types, which repeat in patterns.
                 let mut models: BTreeMap<(usize, usize), AdaptiveModel> = BTreeMap::new();
                 let (mut p1, mut p2) = (k, k);
-                for i in 0..n {
-                    let idx_in = if w.is_enc() { uniq.iter().position(|&u| u == strip.rule_masks[i]).unwrap_or(0) } else { 0 };
+                for (i, slot) in idxs.iter_mut().enumerate() {
+                    let idx_in = if w.is_enc() { states_in.get(i).and_then(|st| uniq.iter().position(|u| same(u, st))).unwrap_or(0) } else { 0 };
                     let am = models.entry((p1, p2)).or_insert_with(|| AdaptiveModel::uniform(k, 16));
                     let idx = w.sym(am, idx_in);
                     (p2, p1) = (p1, idx);
-                    strip.rule_masks[i] = uniq[idx];
+                    *slot = idx;
                 }
+            }
+            strip.rule_masks.clear();
+            strip.rule_patches.clear();
+            for (ei, &ix) in idxs.iter().enumerate() {
+                let Some(u) = uniq.get(ix) else { strip.rule_masks.push(0); continue; };
+                strip.rule_masks.push(u.0);
+                for (si, pv) in &u.2 { strip.rule_patches.push((ei, u.1, *si, pv.clone())); }
             }
         } else {
             strip.rule_masks.clear();
+            strip.rule_patches.clear();
         }
         Ok(())
     }
 
+    /// The complex schema type a rule slot's member has (SPEC §3.6.8): from the rule's resource
+    /// type through the target path's member steps to the member; `None` when unknown or primitive.
+    fn rule_slot_type(&self, prof: &ViewProfile, ri: usize, shape: Option<&(Vec<String>, String)>) -> Option<usize> {
+        let sel = &prof.resource_rules.get(ri)?.selector;
+        let rt = sel.resource_type.as_ref().or(if sel.resource_type_in.len() == 1 { sel.resource_type_in.first() } else { None })?;
+        let (steps, key) = shape?;
+        let mut t = *self.resolved.schema.type_by_name.get(rt)?;
+        for st in steps { t = self.member_type(t, st)?; }
+        self.member_type(t, key)
+    }
+
+    /// A patch (SPEC §3.7.4 "Coding patches") whose target has schema type `target_rt`: a bit
+    /// "entry wrapper" (`{"resource": X}`, X then coded as a patch value of the type), else the
+    /// patch value itself. Without a known type the patch is raw CBOR.
     pub(crate) fn code_typed_patch(&mut self, w: &mut Wire<'_, '_>, val: &mut Value, target_rt: Option<&str>) -> Result<()> {
         let Some(tidx) = target_rt.and_then(|rt| self.resolved.schema.type_by_name.get(rt).copied()) else {
             self.code_raw(w, val);
             return Ok(());
         };
-        let mode_in = if let Some(m) = val.as_object() {
-            if !has_patch_sentinels(m) && !m.contains_key("resourceType") {
-                if m.len() == 1 && m.get("resource").is_some_and(|r| r.as_object().is_some_and(|rm| !has_patch_sentinels(rm) && !rm.contains_key("resourceType"))) { 2u32 }
-                else if m.keys().all(|k| !k.starts_with('$')) { 1u32 }
-                else { 0u32 }
-            } else if m.keys().all(|k| !k.starts_with('$') || matches!(k.as_str(), "$set" | "$d" | "$arr")) { 3u32 }
-            else { 0u32 }
-        } else { 0u32 };
-        match w.uniform(mode_in, 4) {
-            3 => {
-                let mut m = match std::mem::take(val) { Value::Object(m) => m, _ => Map::new() };
-                self.code_patch_obj(w, &mut m, tidx)?;
-                *val = Value::Object(m);
-            }
-            1 => {
-                let mut m = match std::mem::take(val) { Value::Object(m) => m, _ => Map::new() };
-                self.patch_no_rt = true;
-                self.code_single_obj(w, &mut m, tidx)?;
-                *val = Value::Object(m);
-            }
-            2 => {
-                let mut rm = match std::mem::take(val) { Value::Object(mut m) => match m.remove("resource") { Some(Value::Object(r)) => r, _ => Map::new() }, _ => Map::new() };
-                self.patch_no_rt = true;
-                self.code_single_obj(w, &mut rm, tidx)?;
-                let mut outer = Map::new();
-                outer.insert("resource".into(), Value::Object(rm));
-                *val = Value::Object(outer);
-            }
-            _ => self.code_raw(w, val),
+        let wrapped = val.as_object().is_some_and(|m| m.len() == 1 && m.get("resource").is_some_and(Value::is_object));
+        if w.bit(wrapped, 32768) {
+            let mut rv = match std::mem::take(val) { Value::Object(mut m) => m.remove("resource").unwrap_or(Value::Null), _ => Value::Null };
+            self.code_pv(w, &mut rv, Some(tidx))?;
+            let mut outer = Map::new();
+            outer.insert("resource".into(), rv);
+            *val = Value::Object(outer);
+        } else {
+            self.code_pv(w, val, Some(tidx))?;
         }
         Ok(())
     }
 
-    /// A patch object with sentinels (`code_typed_patch` mode 3, SPEC §3.7.4) for type `tidx`:
-    /// three presence bits (`$set`, `$d`, `$arr`); `$set` as an object of the type (else raw); `$d`
-    /// as a count and member names (text; raw unless all strings); `$arr` raw; then the members
-    /// whose value is itself a patch with sentinels (count; each its name as text and, for an
-    /// element of one complex type, a nested patch of that type, else raw); then the other members
-    /// as one object of the type (no `resourceType` flag), so a changed field costs what it costs
-    /// in a resource.
+    /// One patch value for a target of schema type `ty` (`None`: a primitive). Kind: `0` raw CBOR;
+    /// `1` an object of the type (no sentinel anywhere); `2` a patch object (`code_patch_obj`);
+    /// `3` `{"$fold": k}`; `4` an array of objects of the type. Without a type only `0` and `3`.
+    fn code_pv(&mut self, w: &mut Wire<'_, '_>, v: &mut Value, ty: Option<usize>) -> Result<()> {
+        let fold_in = v.as_object().filter(|m| m.len() == 1).and_then(|m| m.get("$fold")).and_then(exact_i64).filter(|k| (1..=3).contains(k));
+        let kind_in = if fold_in.is_some() { 3 } else if ty.is_none() { 0 } else {
+            match &*v {
+                Value::Object(_) => if crate::view::is_patchy(v) { 2 } else { 1 },
+                Value::Array(a) if !a.is_empty() && a.iter().all(Value::is_object) => 4,
+                _ => 0,
+            }
+        };
+        let kind = match ty {
+            Some(_) => w.sym(&mut self.patch_kind_m, kind_in),
+            None => if w.sym(&mut self.patch_kind_prim_m, usize::from(kind_in == 3)) == 1 { 3 } else { 0 },
+        };
+        match (kind, ty) {
+            (1, Some(t)) => {
+                let mut o = match std::mem::take(v) { Value::Object(o) => o, _ => Map::new() };
+                self.patch_no_rt = true;
+                self.code_single_obj(w, &mut o, t)?;
+                *v = Value::Object(o);
+            }
+            (2, Some(t)) => {
+                let mut o = match std::mem::take(v) { Value::Object(o) => o, _ => Map::new() };
+                self.code_patch_obj(w, &mut o, t)?;
+                *v = Value::Object(o);
+            }
+            (3, _) => {
+                let k = w.sym(&mut self.patch_fold_m, fold_in.unwrap_or(1) as usize - 1);
+                let mut o = Map::new();
+                o.insert("$fold".into(), Value::Number((k as u64 + 1).into()));
+                *v = Value::Object(o);
+            }
+            (4, Some(t)) => {
+                let mut items: Vec<Value> = match std::mem::take(v) { Value::Array(a) => a, _ => Vec::new() };
+                let n = { let n_ = w.u64(&mut self.im, items.len() as u64, 0); self.count(n_) };
+                items.resize(n, Value::Null);
+                for it in &mut items {
+                    let mut o = match std::mem::take(it) { Value::Object(o) => o, _ => Map::new() };
+                    self.patch_no_rt = true;
+                    self.code_single_obj(w, &mut o, t)?;
+                    *it = Value::Object(o);
+                }
+                *v = Value::Array(items);
+            }
+            _ => self.code_raw(w, v),
+        }
+        Ok(())
+    }
+
+    /// The JSON member names of schema type `tidx`, in schema order (a choice element by each of
+    /// its types' names).
+    fn member_names(&self, tidx: usize) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some(t) = self.resolved.schema.obj.types.get(tidx) {
+            for e in &t.elements {
+                for ti in 0..e.types.len().max(1) { out.push(crate::dremel::elem_jname(e, ti)); }
+            }
+        }
+        out
+    }
+
+    /// The complex schema type of member `name` of type `tidx` (`None`: primitive or unknown).
+    fn member_type(&self, tidx: usize, name: &str) -> Option<usize> {
+        let sch = &self.resolved.schema;
+        let &(ei, cti) = sch.field_lookup.get(tidx)?.get(name)?;
+        let tn = sch.obj.types[tidx].elements[ei].types.get(cti.unwrap_or(0))?;
+        sch.type_by_name.get(tn).copied().filter(|&st| !sch.is_primitive(&sch.obj.types[st].name))
+    }
+
+    /// A patch object (kind 2 of `code_pv`, SPEC §3.7.4) for type `tidx`: presence bits for `$set`,
+    /// `$d`, `$arr`, `$seq`; `$set` as a patch value of the type; `$d` as a count and member names
+    /// (text; raw unless all strings); `$arr` as `[index, element patch value]` items; `$seq` items
+    /// as a tag (copy / patched copy / literal) with the index and patch value; then the members
+    /// that are themselves patches (count; each the member's index among the type's member names,
+    /// or the escape and its text, and its patch value of the member's type); then the other
+    /// members as one object of the type (no `resourceType` flag), so a changed field costs what it
+    /// costs in a resource.
     fn code_patch_obj(&mut self, w: &mut Wire<'_, '_>, m: &mut Map<String, Value>, tidx: usize) -> Result<()> {
         let mut set = m.remove("$set");
         let mut dels = m.remove("$d");
         let mut arr = m.remove("$arr");
-        let is_sent = |v: &Value| v.as_object().is_some_and(|o| has_patch_sentinels(o));
+        let mut seq = m.remove("$seq");
         let mut nested: Vec<(String, Value)> = Vec::new();
         if w.is_enc() {
-            let ks: Vec<String> = m.iter().filter(|(_, v)| is_sent(v)).map(|(k, _)| k.clone()).collect();
+            let ks: Vec<String> = m.iter().filter(|(_, v)| crate::view::is_patchy(v)).map(|(k, _)| k.clone()).collect();
             for k in ks { let v = m.remove(&k).unwrap_or(Value::Null); nested.push((k, v)); }
         }
         let mut out = Map::new();
-        if w.bit(set.is_some(), 60000) {
+        if w.bm(&mut self.patch_part_m[0], set.is_some()) {
             let mut v = set.take().unwrap_or(Value::Null);
-            if w.bit(v.is_object(), 16000) {
-                let mut o = match std::mem::take(&mut v) { Value::Object(o) => o, _ => Map::new() };
-                self.patch_no_rt = true;
-                self.code_single_obj(w, &mut o, tidx)?;
-                v = Value::Object(o);
-            } else { self.code_raw(w, &mut v); }
+            self.code_pv(w, &mut v, Some(tidx))?;
             out.insert("$set".into(), v);
         }
-        if w.bit(dels.is_some(), 32768) {
+        if w.bm(&mut self.patch_part_m[1], dels.is_some()) {
             let mut v = dels.take().unwrap_or(Value::Null);
             let names_in: Option<Vec<String>> = v.as_array().and_then(|a| a.iter().map(|x| x.as_str().map(ToOwned::to_owned)).collect());
             if w.bit(names_in.is_some(), 4096) {
                 let mut names = names_in.unwrap_or_default();
                 let n = { let n_ = w.u64(&mut self.im, names.len() as u64, 0); self.count(n_) };
                 names.resize(n, String::new());
-                for nm in &mut names { self.code_text(w, nm); }
+                for nm in &mut names { self.code_member_name(w, nm, tidx); }
                 v = Value::Array(names.into_iter().map(Value::String).collect());
             } else { self.code_raw(w, &mut v); }
             out.insert("$d".into(), v);
         }
-        if w.bit(arr.is_some(), 60000) {
-            // `[[index, patch], ...]` for elements of this type: index, then the element patch
-            // (an object of the type, a nested sentinel patch, or raw).
+        if w.bm(&mut self.patch_part_m[2], arr.is_some()) {
             let mut v = arr.take().unwrap_or(Value::Null);
             let items_in: Option<Vec<(u64, Value)>> = v.as_array().and_then(|a| a.iter().map(|it| {
                 let p = it.as_array().filter(|p| p.len() == 2)?;
-                Some((crate::numeric::exact_i64(&p[0]).filter(|&i| i >= 0)? as u64, p[1].clone()))
+                Some((exact_i64(&p[0]).filter(|&i| i >= 0)? as u64, p[1].clone()))
             }).collect());
             if w.bit(items_in.is_some(), 4096) {
                 let mut items = items_in.unwrap_or_default();
@@ -1303,41 +1421,62 @@ impl<'a> State<'a> {
                 items.resize(n, (0, Value::Null));
                 for (i, ev) in &mut items {
                     *i = w.u64(&mut self.im, *i, 1);
-                    if w.bit(ev.is_object(), 4096) {
-                        let mut o = match std::mem::take(ev) { Value::Object(o) => o, _ => Map::new() };
-                        if w.bit(has_patch_sentinels(&o), 32768) { self.code_patch_obj(w, &mut o, tidx)?; }
-                        else { self.patch_no_rt = true; self.code_single_obj(w, &mut o, tidx)?; }
-                        *ev = Value::Object(o);
-                    } else { self.code_raw(w, ev); }
+                    self.code_pv(w, ev, Some(tidx))?;
                 }
                 v = Value::Array(items.into_iter().map(|(i, ev)| Value::Array(vec![Value::Number(i.into()), ev])).collect());
             } else { self.code_raw(w, &mut v); }
             out.insert("$arr".into(), v);
         }
+        if w.bm(&mut self.patch_part_m[3], seq.is_some()) {
+            let mut v = seq.take().unwrap_or(Value::Null);
+            if w.bit(v.is_array(), 4096) {
+                let mut items: Vec<Value> = match std::mem::take(&mut v) { Value::Array(a) => a, _ => Vec::new() };
+                let n = { let n_ = w.u64(&mut self.im, items.len() as u64, 0); self.count(n_) };
+                items.resize(n, Value::Null);
+                for it in &mut items {
+                    let idx = |x: &Value| exact_i64(x).filter(|&i| i >= 0).map(|i| i as u64);
+                    let tag_in = if idx(it).is_some() { 0 } else if it.as_array().is_some_and(|p| p.len() == 2 && idx(&p[0]).is_some()) { 1 } else { 2 };
+                    match w.sym(&mut self.patch_seq_m, tag_in) {
+                        0 => { let i = w.u64(&mut self.im, idx(it).unwrap_or(0), 1); *it = Value::Number(i.into()); }
+                        1 => {
+                            let (i_in, mut sub) = match std::mem::take(it) { Value::Array(mut p) if p.len() == 2 => { let s = p.pop().unwrap_or(Value::Null); (idx(&p[0]).unwrap_or(0), s) } _ => (0, Value::Null) };
+                            let i = w.u64(&mut self.im, i_in, 1);
+                            self.code_pv(w, &mut sub, Some(tidx))?;
+                            *it = Value::Array(vec![Value::Number(i.into()), sub]);
+                        }
+                        _ => self.code_pv(w, it, Some(tidx))?,
+                    }
+                }
+                v = Value::Array(items);
+            } else { self.code_raw(w, &mut v); }
+            out.insert("$seq".into(), v);
+        }
         let k = { let n_ = w.u64(&mut self.im, nested.len() as u64, 0); self.count(n_) };
         nested.resize(k, (String::new(), Value::Null));
         for (name, v) in &mut nested {
-            self.code_text(w, name);
-            let sub = self.resolved.schema.obj.types.get(tidx).and_then(|t| t.elements.iter().find_map(|e| {
-                (0..e.types.len().max(1)).find(|&ti| crate::dremel::elem_jname(e, ti) == *name).and_then(|ti| e.types.get(ti))
-            })).and_then(|tn| self.resolved.schema.type_by_name.get(tn).copied())
-                .filter(|&st| !self.resolved.schema.is_primitive(&self.resolved.schema.obj.types[st].name));
-            match sub {
-                Some(st) if w.bit(v.is_object(), 2000) => {
-                    let mut o = match std::mem::take(v) { Value::Object(o) => o, _ => Map::new() };
-                    self.code_patch_obj(w, &mut o, st)?;
-                    *v = Value::Object(o);
-                }
-                _ => self.code_raw(w, v),
-            }
+            self.code_member_name(w, name, tidx);
+            let st = self.member_type(tidx, name);
+            self.code_pv(w, v, st)?;
         }
         let mut plain = std::mem::take(m);
-        self.patch_no_rt = true;
-        self.code_single_obj(w, &mut plain, tidx)?;
+        if w.bm(&mut self.patch_part_m[4], !plain.is_empty()) {
+            self.patch_no_rt = true;
+            self.code_single_obj(w, &mut plain, tidx)?;
+        }
         out.extend(plain);
         out.extend(nested);
         *m = out;
         Ok(())
+    }
+
+    /// A member name of type `tidx`: its index among the type's member names (adaptive model per
+    /// type, uniform start), the last index meaning "another name", coded as text.
+    fn code_member_name(&mut self, w: &mut Wire<'_, '_>, name: &mut String, tidx: usize) {
+        let names = self.member_names(tidx);
+        let i_in = names.iter().position(|n| n == name).unwrap_or(names.len());
+        let am = self.patch_name_m.entry(tidx).or_insert_with(|| AdaptiveModel::uniform(names.len() + 1, 16));
+        let i = w.sym(am, i_in);
+        match names.get(i) { Some(n) => *name = n.clone(), None => self.code_text(w, name) }
     }
 
     fn code_idx_patches(&mut self, w: &mut Wire<'_, '_>, patches: &mut Vec<(usize, Value)>, lim: usize, target_rt: Option<&str>) -> Result<()> {
@@ -2499,7 +2638,7 @@ fn code_bool_vec(w: &mut Wire<'_, '_>, bits: &mut Vec<bool>, len: usize) {
     else { let mut bm = BitModel::default(); for b in bits.iter_mut() { *b = w.bm(&mut bm, *b); } }
 }
 
-fn code_mtf_idx(w: &mut Wire<'_, '_>, m: &mut AdaptiveModel, pos_in: usize, len: usize) -> usize {
+pub(crate) fn code_mtf_idx(w: &mut Wire<'_, '_>, m: &mut AdaptiveModel, pos_in: usize, len: usize) -> usize {
     if len <= 1 { return 0; }
     const BASES: [usize; 9] = [0, 1, 2, 3, 4, 8, 16, 32, 64];
     const SPANS: [usize; 9] = [1, 1, 1, 1, 4, 8, 16, 32, 192];
@@ -2696,6 +2835,7 @@ fn subst_map(m: &mut Map<String, Value>, pools: &Pools<'_>) {
 
 fn subst_strip(sp: &mut ViewStripResult, pools: &Pools<'_>) {
     subst_val(&mut sp.bundle_default_diffs, pools);
+    for (_, _, _, v) in &mut sp.rule_patches { subst_val(v, pools); }
     for td in &mut sp.table_data {
         for v in td.shared.values_mut() { subst_val(v, pools); }
         for lay in &mut td.layers {
@@ -2732,9 +2872,6 @@ fn shortest_dec(sv: i64, max_sc: u8, min_frac: u8) -> (i64, u8) {
     (m, s)
 }
 
-fn has_patch_sentinels(m: &Map<String, Value>) -> bool {
-    m.keys().any(|k| matches!(k.as_str(), "$set" | "$d" | "$arr"))
-}
 
 #[cfg(feature = "encode")]
 fn parse_seq_str_col(vals: &[Value]) -> Option<(String, String, usize, Vec<i64>)> {
