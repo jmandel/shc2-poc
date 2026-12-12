@@ -156,10 +156,10 @@ Use `spec/fhir-codec/VECTORS.md` as the output path to update the examples. A `.
     "stream_hex": "71a4fcdbfcc646"
   },
   "production_reference": {
-    "a0_manifest": "1efa525a284c2870b22003b1cbd7692f3d81b9fe58a182ab2d7965dd7ced7b8e",
-    "ips_manifest": "3a0fb0ccbed2d5e1244bdb3d7026381e3e66df02abd49aab2007e770afee3e4b",
-    "prod_wire_a0_hex": "5348320400ad1e9adfef632d80c2e24954fda5fcf5fb3f5229e500614e439411c895ca7e7348de2a954e5d48dfcf2b64af00",
-    "prod_wire_ips_32_hex": "534832f73a0fb0ccbed2d5e1244bdb3d7026381e3e66df02abd49aab2007e770afee3e4b8d8eb1f4a017eb3d9fb8dc0d43efd11701cdebb7bb6f94d47932ed4fed5fabac30"
+    "a0_manifest": "5d565d8924840e290d2b5642c447ae1e77f6c38f435637d791130d953bc3935b",
+    "ips_manifest": "0d43f990fbc0ed589d5c18cef72d52043e5354adbc5d3ec5b05c7d2ae0c13844",
+    "prod_wire_a0_hex": "5348320400ad1e9adfef632d80c2e24954fd69a91e1a86975caa4c2c459400fe58ab178b2e9776324bc8fc41f83e6873bc00",
+    "prod_wire_ips_32_hex": "534832f70d43f990fbc0ed589d5c18cef72d52043e5354adbc5d3ec5b05c7d2ae0c138448d8eb1f4a017eb3d9fb8dc0d43efd11701cdebb7bb6f94d47932ecf78c7dbcc244"
   },
   "range_coder_vector": {
     "kt_bits": [
