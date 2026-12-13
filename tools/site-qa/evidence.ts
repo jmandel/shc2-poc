@@ -84,10 +84,26 @@ try {
       cells: [...r.cells].slice(1,4).map(c => c.textContent.trim())
     }))`);
     assert.ok(rows.length > 0, name);
-    for (const width of [320, 1280]) {
+    for (const width of [320, 375, 1280]) {
       await page.viewport(width, 16);
       await page.ev("document.fonts.ready.then(()=>true)");
-      assert.ok(await page.ev("document.documentElement.scrollWidth <= innerWidth"), name + " at " + width);
+      const layout = await page.ev(`(() => {
+        const files = document.querySelector(".example-list summary");
+        const x = files.getBoundingClientRect().right;
+        files.click();
+        const links = [...files.parentElement.querySelectorAll("a")];
+        const result = {
+          fits: document.documentElement.scrollWidth <= innerWidth,
+          reachable: links.length === 2 && links.every(a => {
+            const r = a.getBoundingClientRect();
+            return a.hasAttribute("download") && r.height >= 44 && r.left >= 0 && r.right <= innerWidth;
+          }),
+          stable: Math.abs(files.getBoundingClientRect().right - x) < 1,
+        };
+        files.click();
+        return result;
+      })()`);
+      assert.deepEqual(layout, { fits: true, reachable: true, stable: true }, name + " at " + width);
     }
     for (const row of rows) {
       const card = cardBytesFromText(row.hash);
@@ -99,7 +115,7 @@ try {
       const method = auth.kind === "none" ? "Unsigned" : auth.kind === "hash-bucket" ? "Signed list"
         : auth.algId === AUTH_ALG.ES384 ? "ES384" : "ML-DSA-65";
       assert.deepEqual(row.cells, [
-        method, card.length.toLocaleString("en-US") + " B", version ? "Version " + version + "-L" : "Too large",
+        method, card.length.toLocaleString("en-US") + " B", version ? "QR V" + version + "-L" : "Too large",
       ], row.text);
       checked++;
     }

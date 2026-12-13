@@ -437,9 +437,11 @@ function cardPage({
           </p>
         </div>
         <section id={cycle ? "sample-files" : "samples"}>
-          <h2 id={cycle ? "results" : undefined}>Examples</h2>
-          <div className="tablewrap stacks" tabIndex={0} role="region" aria-label={title + " examples"}>
-            <table>
+          <h2 className="examples-heading" id={cycle ? "results" : undefined}>
+            Examples <span>{samples.length}</span>
+          </h2>
+          <div className="example-list">
+            <table aria-label={title + " examples"}>
               <thead>
                 <tr>
                   <th>Record</th>
@@ -454,19 +456,46 @@ function cardPage({
                   const size = bytes(s).length;
                   const qr = qrVersionForBytes(size);
                   const mode = s.signed?.authMode;
+                  const auth =
+                    mode === "es384" ? "ES384" : mode === "hash-listed" ? "Signed list" : "Unsigned";
+                  const extra = / +\(([^()]+)\)$/.exec(s.title);
                   return (
                     <tr key={s.name}>
                       <th scope="row">
-                        <a href={viewer(s)}>{s.title}</a>
+                        <a className="example-open" href={viewer(s)}>
+                          <span>
+                            {extra ? s.title.slice(0, extra.index) : s.title}
+                            {extra && <small>{extra[1]}</small>}
+                          </span>
+                          <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+                            <path
+                              d="m7 4 6 6-6 6"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        </a>
                       </th>
-                      <td data-label="Authentication">
-                        {mode === "es384" ? "ES384" : mode === "hash-listed" ? "Signed list" : "Unsigned"}
+                      <td>
+                        <span className="example-auth">{auth}</span>
                       </td>
-                      <td data-label="Card size">{num.format(size)} B</td>
-                      <td data-label="Viewer QR">{qr ? qrVersionText(qr, "L") : "Too large"}</td>
-                      <td data-label="Downloads">
-                        <a href={`examples/${s.name}.card.json`}>JSON</a> ·{" "}
-                        <a href={`examples/${s.name}.card.txt`}>Card text</a>
+                      <td>{num.format(size)} B</td>
+                      <td>{qr ? `QR V${qr}-L` : "Too large"}</td>
+                      <td>
+                        <details>
+                          <summary aria-label={"Files for " + s.title}>Files</summary>
+                          <div>
+                            <a href={`examples/${s.name}.card.json`} download>
+                              JSON
+                            </a>
+                            <a href={`examples/${s.name}.card.txt`} download>
+                              Card text
+                            </a>
+                          </div>
+                        </details>
                       </td>
                     </tr>
                   );

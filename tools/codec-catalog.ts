@@ -661,10 +661,10 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     featuredSample: "stage2-90d",
     readme: "codecs/bp-smbp/README.md",
     samples: [
-      { name: "stage2-90d", title: "90-day Stage 2 morning-surge hypertension log (180 readings, Omron UDI)", file: "codecs/bp-smbp/examples/stage2-90d.json" },
-      { name: "controlled-30d", title: "30-day treated hypertension log well-controlled on lisinopril (60 readings)", file: "codecs/bp-smbp/examples/controlled-30d.json" },
-      { name: "pregnancy-preeclampsia-watch", title: "14-day third-trimester preeclampsia watch (28 readings)", file: "codecs/bp-smbp/examples/pregnancy-preeclampsia-watch.json" },
-      { name: "minimal-7d", title: "7-day normal home blood pressure log (14 readings)", file: "codecs/bp-smbp/examples/minimal-7d.json" },
+      { name: "stage2-90d", title: "Stage 2 hypertension with morning surges (90 days · 180 readings · Omron UDI)", file: "codecs/bp-smbp/examples/stage2-90d.json" },
+      { name: "controlled-30d", title: "Hypertension controlled on lisinopril (30 days · 60 readings)", file: "codecs/bp-smbp/examples/controlled-30d.json" },
+      { name: "pregnancy-preeclampsia-watch", title: "Third-trimester preeclampsia watch (14 days · 28 readings)", file: "codecs/bp-smbp/examples/pregnancy-preeclampsia-watch.json" },
+      { name: "minimal-7d", title: "Normal home blood pressure (7 days · 14 readings)", file: "codecs/bp-smbp/examples/minimal-7d.json" },
     ],
   },
   {
