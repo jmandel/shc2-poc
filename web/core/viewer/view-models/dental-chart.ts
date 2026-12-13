@@ -16,30 +16,6 @@ import {
   slugifyId,
 } from "../fhir-helpers.ts";
 
-/* ---------- Pure FHIR Bundle scorer ---------- */
-
-export function scoreDentalChart(bundle: any): number {
-  if (profilesOf(bundle).some((p) => p.includes("shc2-dental-chart-"))) return 100;
-  let score = 0;
-  for (const r of bundleResources(bundle)) {
-    if (profilesOf(r).some((p) => p.includes("shc2-dental-chart-"))) return 100;
-    if (r.resourceType !== "Observation") continue;
-    if (codingsOf(r.code).some((c) => c.system.includes("CodeSystem/dental-chart"))) return 100;
-    if (
-      codingsOf(r.bodySite).some(
-        (c) =>
-          c.system.includes("CodeSystem/ex-tooth") ||
-          c.system.includes("CodeSystem/ADAUniversalToothDesignationSystem") ||
-          c.system.includes("ada-universal-tooth-designation") ||
-          c.system.includes("urn:iso:std:iso:3950"),
-      )
-    ) {
-      score = Math.max(score, 85);
-    }
-  }
-  return score;
-}
-
 /* ---------- Types & Constants ---------- */
 
 export type ToothStatus = "present" | "missing" | "implant" | "unerupted" | "root-tip" | "uncharted";

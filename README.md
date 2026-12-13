@@ -23,14 +23,14 @@ The issuer chooses what to include. A Pack helps a single FHIR codec predict rec
 
 [Signing is optional](docs/security.md). Unsigned cards have a damage check only. For offline verification with a trusted key, a transitional ES384 signature fits many QR codes. ML-DSA-65 fits in a file or signs a shared list. [Scheduled binary snapshots and updates](spec/evidence.md) allow verification without contacting the issuer at scan time. A list request at scan time can identify the card.
 
-A clinical definition answers a separate question. Does the record contain the facts required for this use? Both **open** and **strict** require the core. Strict adds reviewed limits. A reader can check either without a profile declaration. A large record can pass every check and exceed one QR. Only an issuer can authorize a smaller selection before encoding. Try the [compact patient summary workflow](spec/compact-ips.md) to preview the changes and review a draft.
+A clinical definition answers a separate question. Does the record contain the facts required for this use? Both **open** and **strict** require the core. Strict adds reviewed limits. The reader [recognizes likely uses](docs/recognition.md) from the content and checks them locally, even without a profile declaration. A useful partial view can still fail the required core. A large record can pass every check and exceed one QR. Only an issuer can authorize a smaller selection before encoding. Try the [compact patient summary workflow](spec/compact-ips.md) to preview the changes and review a draft.
 
 ## Where to start
 
 | I want to… | Try this |
 |---|---|
 | See what fits | Browse the nine clinical examples plus link-only and hybrid cards in the gallery. [Reproduce a QR boundary](docs/review/explore.md). |
-| Inspect a record | Open a [patient summary](https://lab.smarthealth.cards/view/#ips-full). Choose **FHIR** for individual entries, **Protocol** for the bytes and Pack, or **Profiles** for local checks. See the [viewer plugin guide](docs/visualization-guide.md). |
+| Inspect a record | Open a [patient summary](https://lab.smarthealth.cards/view/#ips-full). Expand **Profile** in the header for local results. Choose **FHIR** to inspect entries or **Protocol** for the bytes, Pack and **Run all profile checks**. See the [viewer plugin guide](docs/visualization-guide.md). |
 | Issue or read a first card | [Run the CLI walkthrough](docs/review/quickstart.md) or [sign and scan two examples](docs/review/journey.md). |
 | Define a new card | [Publish vaccination histories](tools/cards/example/README.md), with repeated doses, local codes and an independent test catalog. |
 | Build an implementation | Start with the [protocol map](spec/overview.md), [FHIR encoding](spec/fhir-codec/SPEC.md), [Pack authoring](spec/fhir-codec/EXTENDING.md), [codec vectors](spec/fhir-codec/VECTORS.md) and [independent wire examples](spec/vectors/README.md). |

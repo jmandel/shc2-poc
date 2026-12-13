@@ -1,6 +1,11 @@
 {
   "id": "cgm-agp",
   "version": "0.1.0",
+  "title": "Continuous glucose monitoring",
+  "packs": ["cgm-agp"],
+  "recognize": [
+    {"resource": "Observation", "field": "code", "system": "http://loinc.org", "codes": ["99504-3", "107931-8", "97507-8", "106793-3", "97506-0", "104638-2", "104636-6", "104637-4"]}
+  ],
   "canonical": "https://lab.smarthealth.cards",
   "type": "collection",
   "requires": {

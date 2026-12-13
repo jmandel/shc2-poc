@@ -5,7 +5,6 @@
 import { Fragment, useMemo, type CSSProperties, type ReactNode } from "react";
 import {
   extractInsuranceCardViewModel,
-  scoreInsuranceCard,
   type LimitsChartData,
 } from "../../core/viewer/view-models/insurance-card.ts";
 import { JumpNav, QrCardKpiTile, RecordHeader, useInRecordViewer } from "./CardPrimitives.tsx";
@@ -643,7 +642,7 @@ export function InsuranceCard({ ctx, recActions, afterHeader }: ReactCardProps) 
 export const insuranceCard: ReactCardPlugin = {
   id: "insurance-card",
   label: "Health Insurance Card",
-  canRender: scoreInsuranceCard,
+  definitionId: "insurance-card",
   hasDayPanel: false,
   css: CSS,
   downloadName: () => "insurance-card.fhir.json",

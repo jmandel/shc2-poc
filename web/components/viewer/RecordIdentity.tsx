@@ -5,7 +5,7 @@ import { extractPatientPhotoDataUri, formatPersonName } from "../../core/viewer/
 function readIdentity(bundle: unknown) {
   const { patient, issue } = displayProjection(bundle);
   if (issue || !patient) return null;
-  const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
   const id = Array.isArray(patient.identifier)
     ? patient.identifier.find((i: any) => text(i?.value) && i?.use !== "old")
     : undefined;
@@ -19,10 +19,17 @@ function readIdentity(bundle: unknown) {
 }
 
 // The selected view never determines the identity, source or actions of the record.
-export function RecordIdentity({ bundle, title, actions, linked }: {
+export function RecordIdentity({
+  bundle,
+  title,
+  actions,
+  checks,
+  linked,
+}: {
   bundle: unknown;
   title?: string;
   actions: ReactNode;
+  checks: { trigger?: ReactNode; panel?: ReactNode };
   linked: boolean;
 }) {
   const person = useMemo(() => readIdentity(bundle), [bundle]);
@@ -32,16 +39,40 @@ export function RecordIdentity({ bundle, title, actions, linked }: {
       <div className="rec-head-main identity-main">
         {person?.photo && <img src={person.photo} alt="" />}
         <div>
-          <p className="identity-kind">{linked ? "Linked record · " : ""}{label}</p>
+          <div className="identity-heading">
+            <p className="identity-kind">
+              {linked ? "Linked record · " : ""}
+              {label}
+            </p>
+            {checks.trigger}
+          </div>
           <h1 tabIndex={-1}>{person?.name ?? "Record overview"}</h1>
-          {person && <dl>
-            {person.birth && <div><dt>Born</dt><dd>{person.birth}</dd></div>}
-            {person.gender && <div><dt>Gender</dt><dd>{person.gender}</dd></div>}
-            {person.identifier && <div><dt>Patient ID</dt><dd>{person.identifier}</dd></div>}
-          </dl>}
+          {person && (
+            <dl>
+              {person.birth && (
+                <div>
+                  <dt>Born</dt>
+                  <dd>{person.birth}</dd>
+                </div>
+              )}
+              {person.gender && (
+                <div>
+                  <dt>Gender</dt>
+                  <dd>{person.gender}</dd>
+                </div>
+              )}
+              {person.identifier && (
+                <div>
+                  <dt>Patient ID</dt>
+                  <dd>{person.identifier}</dd>
+                </div>
+              )}
+            </dl>
+          )}
         </div>
       </div>
       <div className="rec-actions">{actions}</div>
+      {checks.panel}
     </header>
   );
 }

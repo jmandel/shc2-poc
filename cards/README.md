@@ -2,6 +2,8 @@
 
 This is an experimental issuer workflow. The [nine lab shapes](.) are small R4 Bundle contracts over the existing synthetic examples. Each JSON file is the single editable source for a card type. Two derived FHIR StructureDefinitions describe the open and strict modes. Both use the ordinary FHIR codec. The [QR report](../docs/card-qr-results.md) shows the effect of the existing Packs and optional content selection.
 
+Each published shape includes a title, its associated Pack names and [recognition signals](../docs/recognition.md). Test the signals against independent inputs, including those without Bundle profile declarations. The reader uses them to select checks. The generated StructureDefinitions contain the clinical constraints. For instance, both IPS Packs use the same clinical definition. Base needs no separate definition.
+
 An optional issuer ordering convention can accompany a shape. [Cycle log order v1](order/README.md) includes the rule, addresses, tie handling, refusal conditions and test vector. Publishing that individual shape copies the convention beside its profiles. The decoder never uses these files.
 
 ## Try a card outside the catalog

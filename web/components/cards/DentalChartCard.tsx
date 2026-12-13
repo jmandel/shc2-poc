@@ -6,7 +6,6 @@ import { useMemo } from "react";
 import { fmtBytesShort, fmtInt } from "../../core/viewer/fhir-helpers.ts";
 import {
   extractDentalChartViewModel,
-  scoreDentalChart,
   type OdontogramLayout,
   type ProbingRibbonLayout,
   type ToothCrownLayout,
@@ -759,7 +758,7 @@ export function DentalChartCard({ ctx, recActions, afterHeader }: ReactCardProps
 export const dentalChartCard: ReactCardPlugin = {
   id: "dental-chart",
   label: "Dental & Periodontal Chart",
-  canRender: scoreDentalChart,
+  definitionId: "dental-chart",
   handlesFlags: false,
   handlesDenyConsents: false,
   hasDayPanel: false,

@@ -8,7 +8,6 @@ import {
   fmtNum,
   fmtSigned,
   fmtVaCompact,
-  scoreEyeExam,
   shortMethod,
   type EyeExamViewModel,
   type EyeSide,
@@ -1178,7 +1177,8 @@ function EyeExamCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
 export const eyeExamCard: ReactCardPlugin = {
   id: "eye-exam",
   label: "Ophthalmology & Glaucoma",
-  canRender: scoreEyeExam,
+  definitionId: "eye-exam",
+  eligible: (_, signals) => signals.some(s => s.resource === "Observation"),
   hasDayPanel: false,
   css: CSS,
   downloadName: () => "eye-exam.fhir.json",

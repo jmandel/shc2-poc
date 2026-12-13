@@ -7,7 +7,6 @@ import { fmtDate, fmtInt } from "../../core/viewer/fhir-helpers.ts";
 import {
   extractCgmAgpMeta,
   extractCgmAgpViewModel,
-  scoreCgmAgp,
   type AgpChartData,
   type DailyTraceCard,
 } from "../../core/viewer/view-models/cgm-agp.ts";
@@ -545,7 +544,7 @@ export function CgmAgpCard({ ctx, recActions, afterHeader }: ReactCardProps) {
 export const cgmAgpCard: ReactCardPlugin = {
   id: "cgm-agp",
   label: "CGM / AGP",
-  canRender: scoreCgmAgp,
+  definitionId: "cgm-agp",
   hasDayPanel: false,
   css: CSS,
   downloadName: (ctx) => `cgm-agp-${extractCgmAgpMeta(ctx.bundle).slug}.fhir.json`,

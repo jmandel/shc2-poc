@@ -20,47 +20,9 @@ import {
   fmtShortDate,
   formatPersonName,
   percentile,
-  profilesOf,
 } from "../fhir-helpers.ts";
 
-const CGM_LOINC_CODES = new Set([
-  "99504-3",
-  "107931-8",
-  "97507-8",
-  "106793-3",
-  "97506-0",
-  "104638-2",
-  "104636-6",
-  "104637-4",
-]);
-
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-
-export function scoreCgmAgp(bundle: any): number {
-  if (profilesOf(bundle).some((p) => p.includes("shc2-cgm-agp-") || p.includes("hl7.org/fhir/uv/cgm"))) {
-    return 100;
-  }
-  let score = 0;
-  for (const r of bundleResources(bundle)) {
-    if (r.resourceType !== "Observation") continue;
-    if (
-      profilesOf(r).some(
-        (p) =>
-          p.includes("shc2-cgm-agp-") ||
-          p.includes("hl7.org/fhir/uv/cgm") ||
-          p.includes("hl7.org/uv/cgm"),
-      )
-    ) {
-      return 100;
-    }
-    for (const c of codingsOf(r.code)) {
-      if (CGM_LOINC_CODES.has(c.code)) {
-        score = Math.max(score, 85);
-      }
-    }
-  }
-  return score;
-}
 
 export interface GlucoseReading {
   date: string; // YYYY-MM-DD (local)

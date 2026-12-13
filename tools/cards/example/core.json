@@ -1,5 +1,7 @@
 {
   "id": "vaccination-history",
+  "title": "Vaccination history",
+  "packs": ["vaccination-history"],
   "canonical": "https://society.example/fhir",
   "version": "0.1.0",
   "type": "collection",

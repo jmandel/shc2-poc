@@ -5,7 +5,6 @@
  */
 import { summaryProjection, type SourceGroup } from "../display-projection.ts";
 import {
-  bundleResources,
   ccLabel,
   codingsOf,
   computeAge,
@@ -17,7 +16,6 @@ import {
   formatPersonName,
   isCodecDerived,
   isFiniteNum,
-  profilesOf,
 } from "../fhir-helpers.ts";
 
 export type BpStageCode =
@@ -120,60 +118,6 @@ export interface BpSmbpViewModel {
   atGoalPct: number | null;
   morningDiff: number | null;
   title: string;
-}
-
-/* ---------- Pure FHIR scoring (zero codec coupling) ---------- */
-
-/**
- * Pure FHIR Bundle scorer for Home Blood Pressure / SMBP logs.
- * - 100: explicit BP profile, `CodeSystem/bp-smbp`, or LOINC `96607-7` average BP panel.
- * - 85: >= 2 LOINC `85354-9`/`55284-4` BP panel Observations, OR 1 BP panel paired with a
- *   BP monitor Device (`11073:10101#528391`) or BP target Goal (when not a bare IPS vital).
- * - 0: unrelated Bundles (including IPS Bundles with a single routine BP vital).
- */
-export function scoreBpSmbp(bundle: any): number {
-  if (profilesOf(bundle).some((p) => /StructureDefinition\/shc2-bp-smbp-bundle/i.test(p))) return 100;
-  const resources = bundleResources(bundle);
-  if (resources.length === 0) return 0;
-
-  let bpPanelCount = 0;
-  let hasBpDevice = false;
-  let hasBpGoal = false;
-  let isIpsDoc = false;
-
-  for (const r of resources) {
-    if (r.resourceType === "Composition") {
-      if (codingsOf(r.type).some((c) => c.code === "60591-5")) isIpsDoc = true;
-    } else if (r.resourceType === "Device") {
-      if (codingsOf(r.type).some((c) => c.code === "528391" && c.system.includes("11073"))) {
-        hasBpDevice = true;
-      }
-    } else if (r.resourceType === "Goal") {
-      const targets = Array.isArray(r.target) ? r.target : [];
-      if (targets.some((t: any) => codingsOf(t?.measure).some((c) => c.code === "8480-6" || c.code === "8462-4"))) {
-        hasBpGoal = true;
-      }
-    } else if (r.resourceType === "Observation") {
-      if (
-        profilesOf(r).some((p) =>
-          /StructureDefinition\/(shc2-bp-smbp|bp|smbp|blood-pressure|self-measured-bp|average-smbp)/i.test(p),
-        )
-      ) {
-        return 100;
-      }
-      const codeList = codingsOf(r.code);
-      if (codeList.some((c) => c.system.includes("CodeSystem/bp-smbp"))) return 100;
-      if (codeList.some((c) => c.code === "96607-7")) return 100;
-      if (codingsOf(r.valueCodeableConcept).some((c) => c.system.includes("CodeSystem/bp-smbp"))) return 100;
-      if (codeList.some((c) => c.code === "85354-9" || c.code === "55284-4")) {
-        bpPanelCount++;
-      }
-    }
-  }
-
-  if (bpPanelCount >= 2) return 85;
-  if (bpPanelCount === 1 && !isIpsDoc && (hasBpDevice || hasBpGoal)) return 85;
-  return 0;
 }
 
 /* ---------- Clinical Classification Helpers ---------- */

@@ -1,4 +1,5 @@
-import { compileShape, proposeClosure, profiles } from "../../../src/card-shape.ts";
+import { BundleIndex, evidenceFor, signalsOf } from "../../../src/recognition.ts";
+import { compileShape, draftShape, profiles } from "../../../src/card-shape.ts";
 import { parseLex } from "../../../tools/rigidity/json-lex.ts";
 
 self.onmessage = ({ data: { definition, input, draft } }) => {
@@ -10,10 +11,12 @@ self.onmessage = ({ data: { definition, input, draft } }) => {
     if (bundle.resourceType !== "Bundle" || !Array.isArray(bundle.entry))
       throw Error("Provide a bare Bundle with entries.");
     if (draft && model.closure) throw Error("Remove the existing closure before drafting a new one.");
-    const shape = draft ? { ...model, closure: proposeClosure([bundle]) } : model;
+    const shape = draft ? draftShape(model, [bundle]) : model;
     if (!shape.closure) throw Error("Draft a closure before testing.");
     const assessment = compileShape(shape)(bundle);
-    self.postMessage({ shape, assessment, pair: profiles(shape) });
+    const rules = signalsOf(shape);
+    const evidence = evidenceFor(new BundleIndex(bundle), rules);
+    self.postMessage({ shape, assessment, evidence, pair: profiles(shape) });
   } catch (e) {
     self.postMessage({ error: String(e) });
   }

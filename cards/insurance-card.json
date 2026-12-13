@@ -1,6 +1,12 @@
 {
   "id": "insurance-card",
   "version": "0.1.0",
+  "title": "Health insurance",
+  "packs": ["insurance-card"],
+  "recognize": [
+    {"resource": "Coverage"},
+    {"resource": "InsurancePlan"}
+  ],
   "canonical": "https://lab.smarthealth.cards",
   "type": "collection",
   "requires": {

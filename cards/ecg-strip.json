@@ -1,6 +1,11 @@
 {
   "id": "ecg-strip",
   "version": "0.1.0",
+  "title": "Electrocardiogram",
+  "packs": ["ecg-strip"],
+  "recognize": [
+    {"resource": "Observation", "field": "code", "system": "urn:iso:std:iso:11073:10101", "prefix": "131"}
+  ],
   "canonical": "https://lab.smarthealth.cards",
   "type": "collection",
   "requires": {

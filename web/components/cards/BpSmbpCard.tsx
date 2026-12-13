@@ -5,7 +5,6 @@ import { fmtDate, fmtDateRange, fmtInt, fmtShortDate } from "../../core/viewer/f
 import {
   classifyAccAha,
   extractBpSmbpViewModel,
-  scoreBpSmbp,
   type BpAverage,
   type BpGoal,
   type BpReading,
@@ -931,7 +930,7 @@ function BpSmbpCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
 export const bpSmbpCard: ReactCardPlugin = {
   id: "bp-smbp",
   label: "Home Blood Pressure (SMBP)",
-  canRender: scoreBpSmbp,
+  definitionId: "bp-smbp",
   hasDayPanel: false,
   css: CSS,
   downloadName: () => "bp-smbp.fhir.json",

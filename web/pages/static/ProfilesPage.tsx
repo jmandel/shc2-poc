@@ -3,6 +3,7 @@
  *   - /profiles/                     Platform hub featuring all discovered FSH closed-profile codecs
  *   - /codecs/<name>/profiles/       Auto-discovered FSH closed profile suites (StructureDefinitions + ValueSets + FSH)
  */
+import { definitions } from "../../../src/definitions.ts";
 import { recommendedPack } from "../../../src/pack-catalog.ts";
 import { Fragment } from "react";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -691,11 +692,10 @@ export function profilesHubPage(opts: { fshCodecs: DiscoveredFshProfileCodec[] }
   const totalSuites = fshCodecs.length;
   const totalProfiles = fshCodecs.reduce((sum, c) => sum + c.profileCount, 0);
   const totalValueSets = fshCodecs.reduce((sum, c) => sum + c.valueSetCount, 0);
-  const uses = readdirSync(join(REPO_ROOT, "cards"))
-    .filter((file) => file.endsWith(".json"))
-    .sort()
-    .map((file) => file.slice(0, -5))
-    .map((id) => ({ id, preferred: recommendedPack(id) ?? "a0-baseline" }));
+  const uses = definitions.map(({id, title, packs}) => {
+    const preferred = recommendedPack(id) ?? "a0-baseline";
+    return { id, title, preferred, optional: packs?.filter(name => name !== preferred) };
+  });
   return renderStaticPageHtml({
     title: `${PAGE_NAMES.profiles}: SMART Health Cards Lab`,
     description: `Compare open and strict issuer profiles for ${uses.length} card types and browse reference FSH suites.`,
@@ -718,6 +718,9 @@ export function profilesHubPage(opts: { fshCodecs: DiscoveredFshProfileCodec[] }
           <p className="prose">
             These draft Bundle profiles assume valid FHIR R4 data. Inspect each source and its two
             generated StructureDefinitions, then try the same checks in Compose.
+            The viewer <a href="../build/recognition/">recognizes content</a> even with the{" "}
+            <a href="../packs/inspector/#a0-baseline">Base Pack</a> alone. A Pack can settle a tie
+            between eligible views. It cannot establish a profile match.
           </p>
           <div className="tablewrap stacks" tabIndex={0} role="region" aria-label="Issuer profiles">
             <table>
@@ -731,9 +734,9 @@ export function profilesHubPage(opts: { fshCodecs: DiscoveredFshProfileCodec[] }
                 </tr>
               </thead>
               <tbody>
-                {uses.map(({ id, preferred }) => (
+                {uses.map(({ id, title, preferred, optional }) => (
                   <tr id={id} key={id}>
-                    <th scope="row"><code>{id}</code></th>
+                    <th scope="row">{title}<br /><code>{id}</code></th>
                     <td data-label="Source">
                       <a href={`../cards/${id}.json`}>Shape JSON</a>
                       {id === "cycle-log" && <> · <a href="../build/codec/cycle-order/">Order v1</a></>}
@@ -744,6 +747,7 @@ export function profilesHubPage(opts: { fshCodecs: DiscoveredFshProfileCodec[] }
                     </td>
                     <td data-label="Preferred Pack">
                       <a href={`../packs/inspector/#${preferred}`}>{preferred === "a0-baseline" ? "Base" : preferred}</a>
+                      {optional?.map(name => <div key={name}>Optional <a href={`../packs/inspector/#${name}`}>{name}</a></div>)}
                     </td>
                     <td data-label="Try it"><a href={`../compose/?codec=${id}`}>Compose →</a></td>
                   </tr>
@@ -839,7 +843,9 @@ export function profilesHubPage(opts: { fshCodecs: DiscoveredFshProfileCodec[] }
             <p>
               Compression preserves the selected content, including unexpected values.
               QR fit depends on the final card size and is reported separately. A reader
-              cannot infer profile conformance from the Pack identifier.
+              cannot infer profile conformance from the Pack identifier. See how the reader{" "}
+              <a href="../build/recognition/">recognizes the content</a> and checks an optional
+              declaration against the selected Bundle.
             </p>
           </div>
         </section>

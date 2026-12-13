@@ -1,12 +1,10 @@
+import type { ClinicalReport } from "../../../src/clinical.ts";
+import type { BundleIndex } from "../../../src/recognition.ts";
 import { InRecordViewer } from "../cards/CardPrimitives.tsx";
 import { useEffect } from "react";
 import { NotFromCodec } from "../../core/viewer/contract.ts";
 import type { RenderContext, ResolvedPlugin } from "../../core/viewer/renderers.ts";
-import {
-  renderReactCardToView,
-  resolveReactCards,
-  type ReactCardPlugin,
-} from "../cards/index.ts";
+import { renderReactCardToView, resolveReactCards, type ReactCardPlugin } from "../cards/index.ts";
 
 export interface CardHostResolution {
   pluginId: string;
@@ -23,10 +21,12 @@ export function resolveCardHost(
   ctx: RenderContext,
   requestedPluginId: string | null,
   codecHint: string | undefined,
+  report?: ClinicalReport,
+  index?: BundleIndex,
 ): CardHostResolution {
-  const reactMatches = resolveReactCards(ctx.bundle, codecHint);
+  const reactMatches = resolveReactCards(ctx.bundle, codecHint, report, index);
   // Validate pasted cycle data before offering that presentation in either tab.
-  const cycle = reactMatches.find(m => m.id === "cycle-log");
+  const cycle = reactMatches.find((m) => m.id === "cycle-log");
   if (cycle && ctx.source.kind === "json") {
     try {
       cycle.card.downloadName(ctx);
@@ -37,12 +37,12 @@ export function resolveCardHost(
   }
   // Sharing and exporting belong to the original record, independent of the selected tab.
   const primary = reactMatches[0]!;
-  const chosen = reactMatches.find(m => m.id === requestedPluginId) ?? primary;
+  const chosen = reactMatches.find((m) => m.id === requestedPluginId) ?? primary;
   const card = chosen.card;
   const matches: ResolvedPlugin[] = reactMatches.map((m) => ({
     id: m.id,
     label: m.label,
-    priority: m.priority,
+    definitionId: m.card.definitionId,
     isGeneric: m.isGeneric,
     renderer: (c: RenderContext) => renderReactCardToView(m.card, c),
   }));
@@ -59,13 +59,7 @@ export function resolveCardHost(
   };
 }
 
-export function CardHost({
-  ctx,
-  resolution,
-}: {
-  ctx: RenderContext;
-  resolution: CardHostResolution;
-}) {
+export function CardHost({ ctx, resolution }: { ctx: RenderContext; resolution: CardHostResolution }) {
   useEffect(() => {
     const css = resolution.reactCard.css;
     if (!css) return;

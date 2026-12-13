@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { compileShape, proposeClosure } from "../../../src/card-shape.ts";
+import { clinicalReader } from "../../../src/clinical.ts";
+import { compileShape, draftShape } from "../../../src/card-shape.ts";
 import { issue } from "../../../src/card-issuer.ts";
 import { catalog } from "../../../src/pack-catalog.ts";
 import { qrVersionForBytes } from "../../../src/transport.ts";
@@ -17,7 +18,8 @@ if (!out) throw Error("Usage: bun run card:example NEW_DIRECTORY");
 mkdirSync(out);
 const read = (name: string) => JSON.parse(readFileSync(join(import.meta.dir, name + ".json"), "utf8"));
 
-const shape = { ...core, closure: proposeClosure([original]) };
+const shape = draftShape(core, [original]);
+assert.deepEqual(shape.recognize, [{ resource: "Immunization" }]);
 const assess = compileShape(shape);
 const { source, warnings } = suggest(shape, [read("Immunization"), read("kinds")]);
 assert.deepEqual(warnings, []);
@@ -38,10 +40,17 @@ assert(!catalog.packs.some((p) => p.hash === receipt.hash));
 const reader = await openInstallation(dir, receipt.release);
 await assert.rejects(openInstallation(dir, "0".repeat(64)), /digest mismatch/);
 const encode = await publicationEncoder(dir, receipt.release);
+// The independent reader only installs a published definition. No UI plugin is registered.
+const inspect = clinicalReader([JSON.parse(readFileSync(join(dir, "shape.json"), "utf8"))]);
 const rows = [];
 for (const [mode, , bundle] of records) {
   const match = mode === "strict" ? "strict" : mode === "generic" ? "neither" : "open";
   assert.equal(assess(bundle).match, match);
+  const result = inspect({ bundle });
+  assert(result.kind !== "link");
+  const [check] = result.checks;
+  assert(check && check.evidence.length && !check.declared.length);
+  assert.equal(check.assessment?.match, match);
   const reject = async () => {
     throw Error("Unexpected encode");
   };
@@ -58,6 +67,8 @@ for (const [mode, , bundle] of records) {
   writeFileSync(join(out, mode + ".json"), text + "\n");
   rows.push({
     mode,
+    recognition: check.evidence,
+    conformance: match,
     unsigned: card.length,
     base: base.length,
     viewerLWith40Bytes: qrVersionForBytes(card.length + 40),

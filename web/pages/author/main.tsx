@@ -12,7 +12,7 @@ import core from "../../../tools/cards/example/core.json";
 import { original, records, sampleText } from "../../../tools/cards/example/records.ts";
 const pretty = (obj: unknown) => JSON.stringify(obj, null, 2);
 const samples = records.map(([, title, bundle]) => [title, sampleText(bundle)] as const);
-type Answer = { shape: Shape; pair: ReturnType<typeof profiles>; assessment: Assessment; bytes?: Uint8Array };
+type Answer = { evidence: string[]; shape: Shape; pair: ReturnType<typeof profiles>; assessment: Assessment; bytes?: Uint8Array };
 const store = new MerkleObjectFetcher({ mirrors: [new URL("../packs", location.href).href] });
 function Author() {
   const [definition, define] = useState(pretty(core));
@@ -84,7 +84,7 @@ function Author() {
       </p>
       <h2>1. Draft once, then test other records</h2>
       <p>
-        Draft the closure from the four doses. Inspect the allowed fields and systems. Switch examples and
+        Draft from the four doses. Review the proposed recognition rule and closure. Switch examples and
         choose “Test definition” to keep the same rules. Try a local code, a missing date and a longer
         history.
       </p>
@@ -154,6 +154,14 @@ function Author() {
                 ? "Open match only"
                 : "Neither mode matches"}
           </b>
+          <p>
+            {result.evidence.length
+              ? "Recognized from " + result.evidence.join(" · ")
+              : result.shape.recognize?.length
+                ? "No content signal matched. Review recognition if this Bundle meets the core."
+                : "No recognition rule. Readers check this definition in full."}
+            {" "}<a href="../build/recognition/">How recognition works</a>
+          </p>
           {result.bytes ? (
             <>
               {" "}

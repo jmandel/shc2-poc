@@ -235,6 +235,14 @@ export function docList(): Doc[] {
       line: "Explore a measured crossing with repeated readings.",
     },
     {
+      src: "docs/recognition.md",
+      out: "build/recognition/",
+      label: "Recognizing card types",
+      group: "build",
+      standing: "Guide",
+      line: "See how a reader finds likely uses, checks local requirements and chooses a clinical view.",
+    },
+    {
       src: "docs/card-ecosystem.md",
       out: "build/ecosystem/",
       label: "Publication and updates",
@@ -296,7 +304,7 @@ export function docList(): Doc[] {
       label: "FHIR-native visualization guide",
       group: "build",
       standing: "Guide",
-      line: "Best practices for FHIR-native, clinically safe, XSS-hardened, responsive clinical viewer plugins across 320px–1280px viewports.",
+      line: "Connect a view to a clinical definition, keep source entries accessible and test small screens.",
     },
   ];
 

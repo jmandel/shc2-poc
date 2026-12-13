@@ -1,3 +1,5 @@
+import { BundleIndex } from "../../../src/recognition.ts";
+import { useClinicalChecks, useProfileDisclosure } from "./ClinicalChecks.tsx";
 import { RecordIdentity } from "./RecordIdentity.tsx";
 import { RecordTools } from "./RecordTools.tsx";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -419,6 +421,10 @@ export function ViewerApp() {
     location.href = targetUrl;
   };
 
+  const remoteFile = active?.viewMode === "remote" ? activeLinkedFile(active.resolvedShlink) : null;
+  const inspected = status === "ready" ? (remoteFile ? remoteFile.bundle : active?.record.bundle) : undefined;
+  const index = useMemo(() => inspected ? new BundleIndex(inspected) : undefined, [inspected]);
+  const clinical = useClinicalChecks(inspected, false, index);
   const viewModel = useMemo(() => {
     if (status !== "ready" || !active) return null;
     const { source, record, resolvedShlink, viewMode } = active;
@@ -552,6 +558,8 @@ export function ViewerApp() {
         renderCtx,
         active.activePluginId,
         isRemote ? undefined : codecName,
+        clinical.report,
+        index,
       );
       return {
         kind: "bundle" as const,
@@ -579,8 +587,10 @@ export function ViewerApp() {
         message: `Could not display this Bundle: ${(e as Error).message}`,
       };
     }
-  }, [status, active]);
+  }, [status, active, clinical.report, index]);
 
+  const disclosure = useProfileDisclosure(inspected, clinical,
+    viewModel?.kind === "bundle" ? viewModel.resolution.matches[0]?.definitionId : undefined);
   const shc2Name = (base: string) => `${base.replace(/(\.fhir)?\.json$/, "")}.shc2`;
 
   return (
@@ -792,6 +802,7 @@ export function ViewerApp() {
           const recordHeader = (
             <>
               <RecordIdentity bundle={viewModel.activeBundle} title={primaryClinical?.label}
+                checks={disclosure}
                 linked={viewModel.isRemote} actions={recActions} />
               <ProvenanceBar state={active} onTamper={handleTamper} bundle={viewModel.activeBundle} />
               <RecordTools record={active.record} views={pluginTabs} telemetry={viewModel.telemetry}

@@ -24,12 +24,27 @@ try {
   });
   const before = page.requests.length;
   await page.ev("location.hash=" + JSON.stringify(urls["bp-smbp"]));
-  await page.waitFor('document.querySelector(".clinical-checks")', 15000);
-  await page.ev('document.querySelector(".clinical-checks summary").click()');
-  await page.waitFor('document.querySelector(".clinical-checks li")', 30000);
-  const report = await page.ev('document.querySelector(".clinical-checks").innerText');
+  // The candidate check completes before disclosure and should only consider BP.
+  await page.waitFor('document.querySelector(".clinical-checks")?.textContent.includes("Strict")', 30000);
+  assert.equal(await page.ev('document.querySelector(".clinical-checks").ariaExpanded'), "false");
+  await page.ev('document.querySelector(".clinical-checks").click()');
+  await page.waitFor('document.querySelector("#profile-results li")');
+  const report = await page.ev('document.querySelector("#profile-results").innerText');
   assert.match(report, /bp-smbp .*strict and open match/);
-  assert.equal(await page.ev('document.querySelectorAll(".clinical-checks li").length'), 9);
+  assert.match(report, /Recognized from.*Observation/);
+  assert.equal(await page.ev('document.querySelectorAll("#profile-results li").length'), 1);
+  assert.equal(await page.ev('document.querySelector("#profile-results li a").hash'), "#bp-smbp");
+
+  // Opening Protocol alone never triggers an exhaustive pass.
+  await page.ev('document.querySelector(".wire-toggle").click()');
+  await page.waitFor('document.querySelector(".cc-all button")');
+  assert.equal(await page.ev('document.querySelector(".cc-all li")'), null);
+  await page.ev('document.querySelector(".cc-all button").click()');
+  await page.waitFor('document.querySelectorAll(".cc-all li").length === 9', 60000);
+  const targets: string[] = await page.ev('Array.from(document.querySelectorAll(".cc-all li a"), a => a.href)');
+  assert.equal(new Set(targets).size, 9);
+  assert.equal(await page.ev('document.querySelectorAll(".cc-all [data-match=strict]").length'), 1);
+  assert.equal(await page.ev('document.querySelectorAll("#profile-results li").length'), 1);
   assert.deepEqual(
     page.requests.slice(before).filter((s) => s.startsWith("http")),
     []
@@ -46,7 +61,11 @@ try {
     18000
   );
   assert.equal(await page.ev('document.querySelector(".clinical-checks")'), null);
-  console.log("BP matched among nine local definitions offline. Link-only scan skipped clinical checks.");
+  assert.equal(await page.ev('document.querySelector(".cc-all")'), null);
+  await page.goto(origin + "/profiles/", 'document.querySelector("#shapes tr[id]")');
+  const anchors = await page.ev('Array.from(document.querySelectorAll("#shapes tr[id]"), r => location.href + "#" + r.id)');
+  assert.deepEqual(targets.sort(), anchors.sort());
+  console.log("BP matched offline. All nine profiles ran on request and linked to their definitions. Link-only scan skipped checks.");
 } catch (error) {
   console.log(page.logs.slice(-3), page.failures, await page.ev("document.body.innerText.slice(0,900)"));
   throw error;

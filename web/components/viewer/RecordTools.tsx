@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { LoadedRecord } from "../../core/viewer/load.ts";
 import { formatTransferBytes } from "../../core/viewer/load.ts";
 import { catalog } from "../../../src/pack-catalog.ts";
-import { ClinicalChecks } from "./ClinicalChecks.tsx";
+import { AllChecks } from "./ClinicalChecks.tsx";
 
 const n = new Intl.NumberFormat("en-US");
 
@@ -19,7 +19,7 @@ function CardDetails({ record, onCompose }: { record: LoadedRecord; onCompose: (
   const kind =
     auth.kind === "none" ? "Unsigned" : auth.kind === "hash-bucket" ? "Hash list" : "Inline signature";
   return (
-    <section className="wire-report" id="wire-report" aria-label="Card protocol">
+    <>
       <div className="wire-heading">
         <strong>Original card · {n.format(card.cardBytes)} B</strong>
         <span>Decoded JSON · {n.format(card.bundleBytes)} B</span>
@@ -74,7 +74,7 @@ function CardDetails({ record, onCompose }: { record: LoadedRecord; onCompose: (
         Codec and Pack identify how to decode the bytes. Check issuer trust and clinical requirements
         separately.
       </p>
-    </section>
+    </>
   );
 }
 
@@ -101,7 +101,7 @@ export function RecordTools({
     <div className="record-tools">
       <div className="record-controls">
         {views}
-        {showCard && (
+        {(showCard || !!bundle) && (
           <button
             type="button"
             className="wire-toggle"
@@ -112,10 +112,14 @@ export function RecordTools({
             <span aria-hidden="true">&lt;/&gt;</span> Protocol
           </button>
         )}
-        {!!bundle && <ClinicalChecks bundle={bundle} />}
         {telemetry && <div className="record-stats">{telemetry}</div>}
       </div>
-      {showCard && open && <CardDetails record={record} onCompose={onCompose} />}
+      {open && (
+        <section className="wire-report" id="wire-report" aria-label="Card protocol">
+          {showCard && <CardDetails record={record} onCompose={onCompose} />}
+          {!!bundle && <AllChecks bundle={bundle} />}
+        </section>
+      )}
     </div>
   );
 }

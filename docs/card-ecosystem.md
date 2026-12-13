@@ -17,7 +17,7 @@ These are the reasons to keep those responsibilities distinct. We can still simp
 
 | Participant | Handoff | What to do when it fails |
 |---|---|---|
-| Clinical author | Give implementers versioned open and strict profiles, examples, a negative control and the meaning of optional preparation steps. | If examples disagree with a validator, resolve the constraint, underlying FHIR or terminology issue before promising conformance. |
+| Clinical author | Give implementers versioned open and strict profiles, recognition signals, Pack recommendations, examples, a negative control and the meaning of optional preparation steps. | If examples disagree with a validator, resolve the constraint, underlying FHIR or terminology issue before promising conformance. |
 | Pack author | Measure Base. Propose reusable public predictions and publish source, rights, provenance, compiled objects and comparative results. | If the digest and misses outweigh the savings, keep using Base. |
 | Catalog publisher | Bind names to exact digests and identify decoder and Base. Publish a release document and immutable files. | Leave unsupported experimental data outside shared defaults. Retain previous objects while readers need them. |
 | Issuer | Select clinical content, run checks and authorize each edit. Encode once, apply authentication and measure the final carrier. | On a missing core, decline that type. Generic issuance is an explicit separate choice. On overflow, offer a larger carrier, link or reviewed smaller input. |
@@ -31,7 +31,9 @@ The society can maintain a minimal model, write profiles directly or use a gener
 
 If the required facts change, publish a new clinical version and examples. Install it as a separate local policy. A clinical update need not change the compression data. In the opposite direction, adding a better prediction need not change the clinical version.
 
-An issuer may include one or more canonical URLs in top-level `Bundle.meta.profile` before encoding. The lab accepts a matching version suffix such as `|0.1.0` or an unversioned canonical. No declaration is required. The [reader](../src/clinical.ts) checks every locally supported definition, presents recognized declarations first and identifies failed or unchecked declarations. It never fetches rules from a card. Unversioned hints are evaluated against the displayed local version. Multiple matches can coexist. They describe the content, without implying the issuer requested a particular mode.
+An issuer may include one or more canonical URLs in top-level `Bundle.meta.profile` before encoding. The lab accepts a matching version suffix such as `|0.1.0` or an unversioned canonical. No declaration is required. The [reader](../src/clinical.ts) automatically checks candidates identified by content plus every exact known declaration, even if the Bundle lacks the expected signals. A definition with no recognition signals gets a direct check. An unversioned hint uses the displayed installed version. An unsupported version stays unchecked. The reader never downloads rules from a card’s URLs.
+
+[Recognition and selection](recognition.md) guide presentation. For example, a Bundle can carry an eye examination and a prescription. Both views can share a clinical definition. A prescription alone provides no evidence of an examination. The reader can show useful information from a partial record while identifying missing requirements. Under **Protocol**, **Run all profile checks** includes definitions outside the automatic candidate set.
 
 For a Health Link alone there is no inline clinical match. For a hybrid, assess the preview and any retrieved Bundle separately. Trust in one does not transfer to the other automatically. Check the [binding rules](../spec/linked-records.md).
 

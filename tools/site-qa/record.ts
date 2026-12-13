@@ -48,6 +48,7 @@ try {
     for (const name of families) {
       const source = "http://localhost:" + server.port + "/view/?qa=" + name + "#" + name;
       await page.goto(source, 'document.querySelector(".wire-toggle")', 30000);
+      await waitFor('!document.querySelector(".clinical-checks")?.innerText.includes("Checking")');
       await fits(name);
       const heading = await ev('document.querySelector(".rec h1").innerText');
       assert.ok(heading.trim());
@@ -68,6 +69,12 @@ try {
         digest
       );
       if (!name.startsWith("fhir-generic")) {
+        // Leave one disclosure open to check the detailed report as well as the label.
+        if (name === "ips-full") {
+          await click(".clinical-checks");
+          await waitFor('document.querySelector("#profile-results li")');
+          assert.equal(await ev('document.querySelector("#profile-results li a").hash'), "#ips-full");
+        }
         const before = await headerSnapshot();
         assert.ok(before.markup.length >= 2, name + " identity and provenance");
         const clinical = await ev(

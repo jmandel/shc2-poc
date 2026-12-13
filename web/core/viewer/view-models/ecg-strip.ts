@@ -23,8 +23,6 @@ import {
   slugifyId,
 } from "../fhir-helpers.ts";
 
-const SHC2_ECG_BUNDLE_PROFILE = "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle";
-const SHC2_ECG_LEAD_PROFILE = "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation";
 const SHC2_ECG_DERIVED_LEAD_PROFILE = "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation";
 
 const CLINICAL_LEAD_ORDER: readonly string[] = [
@@ -32,22 +30,6 @@ const CLINICAL_LEAD_ORDER: readonly string[] = [
   "V1", "V2", "V3", "V4", "V5", "V6",
 ];
 const SIX_LIMB_LEADS: readonly string[] = ["I", "II", "III", "aVR", "aVL", "aVF"];
-
-export function scoreEcgStrip(bundle: any): number {
-  const bProfs = profilesOf(bundle);
-  if (bProfs.includes(SHC2_ECG_BUNDLE_PROFILE)) return 100;
-  const resources = bundleResources(bundle);
-  if (
-    resources.some((r) => {
-      if (r.resourceType !== "Observation") return false;
-      const p = profilesOf(r);
-      return p.includes(SHC2_ECG_LEAD_PROFILE) || p.includes(SHC2_ECG_DERIVED_LEAD_PROFILE);
-    })
-  ) {
-    return 100;
-  }
-  return resources.some((r) => r.resourceType === "Observation" && r.valueSampledData != null) ? 85 : 0;
-}
 
 export interface EcgPatientInfo {
   name: string;

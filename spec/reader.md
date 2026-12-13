@@ -27,6 +27,12 @@ For every card (scanned QR text, pasted link text, or decrypted `application/shc
 5. **Decode under local limits.** For `fhir`, decode the SH2 payload with the selected objects and validate the clinical contents under [the contents contract](codec-abi.md#4-card-contents-contract). A browser using the WASM engine runs `shc2_decode` inside a worker. For `raw`, return the exact bytes, including an empty payload. Interpret clinical JSON only under the [raw clinical convention](../codecs/raw/FORMAT.md#3-clinical-fhir-convention). A reader unable to present an opaque payload should report its unsupported content type.
 6. **Present the result.** Apply the trust treatment for Step 3. A signature check never replaces isolation, decoder limits or validation of the decoded content. Authentication can fail while decoding succeeds. The presentation rules below keep failures visible for inspection. A deployment may independently refuse to rely on that content.
 
+### 1.1 Recognition and clinical checks
+
+Apply [clinical requirements](overview.md#2-choose-the-contents) to the selected Bundle. Keep the result separate from signature status and choice of display. A reader reporting a local match MUST evaluate the corresponding rules against that Bundle. When presenting a declaration, distinguish an unsupported or unavailable check from a completed check whose requirements failed. A bare Health Link has no inline clinical result. On opening a linked Bundle, evaluate its contents independently of any preview.
+
+The [reference viewer](../docs/recognition.md) uses local content signals to identify candidate definitions. A worker checks those candidates, exact known declarations and installed definitions without signals. A reader can inspect source entries when a clinical view is partial or unavailable. The viewer also offers an exhaustive comparison with installed definitions. These selection and interface choices are local to the lab.
+
 ## 2. Trust states and label wording
 
 A reader MUST classify every displayed card or linked record into the exact trust state matching the outcome of Step 3 and present the corresponding treatment. Suggested labels below illustrate meaning. Readers may adapt wording for language and context. Distinguish a valid signature from independent trust in an issuer. A reader MUST NOT imply verification if a user declined a required lookup.

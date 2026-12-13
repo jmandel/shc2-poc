@@ -1,3 +1,4 @@
+import { resolveReactCards } from "../../../components/cards/index.ts";
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -5,9 +6,9 @@ import type { RenderContext } from "../renderers.ts";
 import { bpSmbpCard } from "../../../components/cards/BpSmbpCard.tsx";
 import { eyeExamCard } from "../../../components/cards/EyeExamCard.tsx";
 import { visionRxCard } from "../../../components/cards/VisionRxCard.tsx";
-import { classifyAccAha, extractBpSmbpViewModel, scoreBpSmbp } from "./bp-smbp.ts";
-import { extractEyeExamViewModel, scoreEyeExam } from "./eye-exam.ts";
-import { extractVisionRxViewModel, scoreVisionRx } from "./vision-rx.ts";
+import { classifyAccAha, extractBpSmbpViewModel } from "./bp-smbp.ts";
+import { extractEyeExamViewModel } from "./eye-exam.ts";
+import { extractVisionRxViewModel } from "./vision-rx.ts";
 import { fmtAxis, fmtDiopter, fmtPdKpi } from "./vision-rx-shared.ts";
 
 const ROOT = new URL("../../../../", import.meta.url).pathname;
@@ -47,10 +48,9 @@ describe("Batch 3C — Home Blood Pressure (BP SMBP)", () => {
     const minimalBundle = (await readJson("codecs/bp-smbp/examples/minimal-7d.json")).bundle;
     const controlledBundle = (await readJson("codecs/bp-smbp/examples/controlled-30d.json")).bundle;
 
-    expect(scoreBpSmbp(minimalBundle)).toBe(100);
-    expect(scoreBpSmbp(controlledBundle)).toBe(100);
+    expect(resolveReactCards(minimalBundle).map((m) => m.id)).toContain("bp-smbp");
+    expect(resolveReactCards(controlledBundle).map((m) => m.id)).toContain("bp-smbp");
     expect(bpSmbpCard.id).toBe("bp-smbp");
-    expect(bpSmbpCard.canRender(minimalBundle)).toBe(100);
     expect(bpSmbpCard.downloadName(makeCtx(minimalBundle))).toBe("bp-smbp.fhir.json");
 
     const minVm = extractBpSmbpViewModel(minimalBundle);
@@ -79,7 +79,7 @@ describe("Batch 3C — Home Blood Pressure (BP SMBP)", () => {
     expect(bpSmbpCard.shareCaption?.(makeCtx(controlledBundle)).filename).toBe("bp-smbp-qr.png");
   });
 
-  test("handles unprofiled crisis + irregular pulse readings and excludes bare IPS vital", () => {
+  test("shows a BP panel within IPS and handles unprofiled crisis and irregular pulse readings", () => {
     const ipsSingleBp = {
       resourceType: "Bundle",
       type: "document",
@@ -102,7 +102,7 @@ describe("Batch 3C — Home Blood Pressure (BP SMBP)", () => {
         },
       ],
     };
-    expect(scoreBpSmbp(ipsSingleBp)).toBe(0);
+    expect(resolveReactCards(ipsSingleBp).map((m) => m.id)).toEqual(["ips-summary", "bp-smbp", "fhir-generic"]);
 
     const crisisBundle = {
       resourceType: "Bundle",
@@ -145,7 +145,7 @@ describe("Batch 3C — Home Blood Pressure (BP SMBP)", () => {
       ],
     };
 
-    expect(scoreBpSmbp(crisisBundle)).toBe(85);
+    expect(resolveReactCards(crisisBundle).map((m) => m.id)).toContain("bp-smbp");
     expect(classifyAccAha(186, 112).code).toBe("hypertensive-crisis");
 
     const vm = extractBpSmbpViewModel(crisisBundle);
@@ -167,7 +167,7 @@ describe("Batch 3C — Home Blood Pressure (BP SMBP)", () => {
 describe("Batch 3C — Ophthalmology & Glaucoma (Eye Exam)", () => {
   test("extracts site/demo-eyecare-glaucoma-bundle.json and POAG 3-year vector bundle", async () => {
     const demoBundle = await readJson("web/site/demo-eyecare-glaucoma-bundle.json");
-    expect(scoreEyeExam(demoBundle)).toBeGreaterThanOrEqual(95);
+    expect(resolveReactCards(demoBundle).map((m) => m.id)).toContain("eye-exam");
 
     const demoVm = extractEyeExamViewModel(demoBundle);
     expect(demoVm.visits.length).toBeGreaterThan(0);
@@ -179,7 +179,7 @@ describe("Batch 3C — Ophthalmology & Glaucoma (Eye Exam)", () => {
     expect(demoHtml).toContain("Intraocular Pressure (IOP) Trajectory");
 
     const poagBundle = (await readJson("codecs/eye-exam/examples/poag-glaucoma-3yr.json")).bundle;
-    expect(scoreEyeExam(poagBundle)).toBe(100);
+    expect(resolveReactCards(poagBundle).map((m) => m.id)).toContain("eye-exam");
 
     const poagVm = extractEyeExamViewModel(poagBundle);
     expect(poagVm.diagnosis).not.toBeNull();
@@ -206,7 +206,7 @@ describe("Batch 3C — Ophthalmology & Glaucoma (Eye Exam)", () => {
 
   test("does not claim pure VisionPrescription + PD bundle", async () => {
     const vrxBundle = (await readJson("codecs/eye-exam/examples/glasses-and-contacts-rx.json")).bundle;
-    expect(scoreEyeExam(vrxBundle)).toBe(0);
+    expect(resolveReactCards(vrxBundle).map((m) => m.id)).not.toContain("eye-exam");
   });
 });
 
@@ -214,8 +214,7 @@ describe("Batch 3C — Vision Prescription", () => {
   test("extracts the glasses-and-contacts-rx sample bundle and renders TABO protractors", async () => {
     const bundle = (await readJson("codecs/eye-exam/examples/glasses-and-contacts-rx.json")).bundle;
 
-    expect(scoreVisionRx(bundle)).toBe(85);
-    expect(visionRxCard.canRender(bundle)).toBe(85);
+    expect(resolveReactCards(bundle).map((m) => m.id)).toContain("vision-rx");
 
     const vm = extractVisionRxViewModel(bundle);
     expect(vm.glasses.length).toBeGreaterThan(0);

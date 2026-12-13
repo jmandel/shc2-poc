@@ -10,7 +10,6 @@ import { Fragment } from "react";
 import { capFirst } from "../../core/viewer/fhir-helpers.ts";
 import {
   extractIpsSummaryViewModel,
-  scoreIps,
   type CodedLabel,
   type IpsSummaryViewModel,
 } from "../../core/viewer/view-models/ips-summary.ts";
@@ -981,7 +980,7 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
 export const ipsSummaryCard: ReactCardPlugin = {
   id: "ips-summary",
   label: "Patient Summary (IPS)",
-  canRender: scoreIps,
+  definitionId: "ips-full",
   handlesFlags: true,
   handlesDenyConsents: true,
   hasDayPanel: false,

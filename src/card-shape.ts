@@ -1,3 +1,4 @@
+import { signalsOf, type Recognition } from "./recognition.ts";
 // Issuer-side FHIR R4 card constraints. These run on an already valid FHIR Bundle.
 // No codec, Pack, profile declaration or network access is needed.
 import { compile } from "fhirpath";
@@ -9,15 +10,12 @@ export type Bundle = {
   entry: { fullUrl?: string; resource: any }[];
   [key: string]: any;
 };
-export interface Shape {
-  id: string;
+export interface Shape extends Recognition {
   canonical: string;
   version: string;
   type: string;
   // Optional issuer convention. Excluded from both validation profiles.
   ordering?: string;
-  // Human-readable requirement -> boolean FHIRPath over Bundle.
-  requires: Record<string, string>;
   // Optional additional restrictions applied during closure.
   closure: {
     fields: Record<string, string[]>;
@@ -35,6 +33,10 @@ export interface Assessment {
 }
 export function accepts(result: Assessment, mode: Mode) {
   return result.match === "strict" || (mode === "open" && result.match === "open");
+}
+
+export function draftShape(core: Omit<Shape, "closure">, examples: Bundle[]): Shape {
+  return { ...core, recognize: signalsOf(core), closure: proposeClosure(examples) };
 }
 
 // Draft only. Authors review and freeze these lists; unseen inputs never retrain a shape.
@@ -77,14 +79,17 @@ function close(shape: Shape) {
   if (!types.length || !fields.Bundle) throw new Error("Closure requires Bundle and entry resource types");
   const constraints: Record<string, string> = {};
   for (const [type, keys] of Object.entries(fields)) {
-    if (!/^[A-Z][A-Za-z0-9]+$/.test(type) || !(type in r4.type2Parent)) throw Error("Unknown R4 type " + type);
+    if (!/^[A-Z][A-Za-z0-9]+$/.test(type) || !(type in r4.type2Parent))
+      throw Error("Unknown R4 type " + type);
     // FHIRPath selects a choice via its base name, e.g. Observation.value.
     const choices = new Map<string, string>();
     for (const [path, variants] of Object.entries(r4.choiceTypePaths)) {
       if (path.split(".")[0] !== type) continue;
       for (const v of variants) choices.set(path + v, path);
     }
-    const names = Object.keys(r4.path2Type).filter((p) => p.startsWith(type + ".") && p.split(".").length === 2);
+    const names = Object.keys(r4.path2Type).filter(
+      (p) => p.startsWith(type + ".") && p.split(".").length === 2,
+    );
     const name = (p: string) => (choices.get(p) ?? p).split(".")[1]!;
     const permitted = new Set(keys.map((k) => name(type + "." + k)));
     const absent = [...new Set(names.map(name))].filter((k) => !permitted.has(k));
@@ -105,7 +110,9 @@ function close(shape: Shape) {
       }
     }
     if (absent.length)
-      constraints["Closed " + type + " fields"] = absent.map((k) => base + "`" + k + "`.empty()").join(" and ");
+      constraints["Closed " + type + " fields"] = absent
+        .map((k) => base + "`" + k + "`.empty()")
+        .join(" and ");
   }
   constraints["Only declared entry types"] =
     "entry.resource.all(" + types.map((t) => "$this is " + t).join(" or ") + ")";
@@ -117,7 +124,12 @@ function close(shape: Shape) {
   return { ...rules, ...constraints };
 }
 
+export function profileUrl(shape: Shape, mode: Mode) {
+  return shape.canonical + "/StructureDefinition/card-" + shape.id + "-" + mode;
+}
+
 export function profiles(shape: Shape) {
+  signalsOf(shape);
   if (!/^[a-z][a-z0-9-]{0,47}$/.test(shape.id)) throw Error("Invalid shape id");
   if (!shape.canonical || !shape.version || !shape.type || !Object.keys(shape.requires ?? {}).length)
     throw Error("A canonical base, version, Bundle type and core requirements are required");
@@ -126,7 +138,7 @@ export function profiles(shape: Shape) {
   }
   function profile(mode: Mode, rules: Record<string, string>) {
     const id = "card-" + shape.id + "-" + mode;
-    const url = shape.canonical + "/StructureDefinition/" + id;
+    const url = profileUrl(shape, mode);
     const summary = Object.keys(rules)
       .map(
         (label) =>
@@ -152,9 +164,7 @@ export function profiles(shape: Shape) {
       abstract: false,
       type: "Bundle",
       baseDefinition:
-        mode === "open"
-          ? "http://hl7.org/fhir/StructureDefinition/Bundle"
-          : shape.canonical + "/StructureDefinition/card-" + shape.id + "-open",
+        mode === "open" ? "http://hl7.org/fhir/StructureDefinition/Bundle" : profileUrl(shape, "open"),
       derivation: "constraint",
       differential: {
         element: [

@@ -1,3 +1,4 @@
+import type { BundleIndex, Signal } from "../../../src/recognition.ts";
 import type { ReactNode } from "react";
 import type { RenderContext } from "../../core/viewer/renderers.ts";
 
@@ -10,7 +11,8 @@ export interface ReactCardProps {
 export interface ReactCardPlugin {
   id: string;
   label: string;
-  canRender: (bundle: any, codecNameHint?: string) => number;
+  definitionId?: string;
+  eligible?: (index: BundleIndex, matched: readonly Signal[]) => boolean;
   isGeneric?: boolean;
   handlesFlags?: boolean;
   handlesDenyConsents?: boolean;

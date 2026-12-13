@@ -8,7 +8,6 @@ import {
   fmtAgeMonths,
   fmtGestationalAge,
   fmtNum,
-  scoreGrowthChart,
   type GrowthCurveGeometry,
 } from "../../core/viewer/view-models/growth-chart.ts";
 import { JumpNav, QrCardKpiTile, RecordHeader, useInRecordViewer } from "./CardPrimitives.tsx";
@@ -655,7 +654,7 @@ export function GrowthChartCard({ ctx, recActions, afterHeader }: ReactCardProps
 export const growthChartCard: ReactCardPlugin = {
   id: "growth-chart",
   label: "Pediatric Growth Curve",
-  canRender: scoreGrowthChart,
+  definitionId: "growth-chart",
   handlesFlags: false,
   handlesDenyConsents: false,
   hasDayPanel: false,

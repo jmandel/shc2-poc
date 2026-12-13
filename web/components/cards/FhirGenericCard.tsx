@@ -4,7 +4,7 @@
  */
 import { displayProjection } from "../../core/viewer/display-projection.ts";
 import { slugifyId } from "../../core/viewer/fhir-helpers.ts";
-import { extractFhirGenericViewModel, scoreFhirGeneric } from "../../core/viewer/view-models/fhir-generic.ts";
+import { extractFhirGenericViewModel } from "../../core/viewer/view-models/fhir-generic.ts";
 import { Inspector } from "../fhir-inspect/Inspector.tsx";
 import { QrCardKpiTile, RecordHeader, useInRecordViewer } from "./CardPrimitives.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
@@ -73,7 +73,6 @@ function FhirGenericCard({ ctx, recActions, afterHeader }: ReactCardProps) {
 export const fhirGenericCard: ReactCardPlugin = {
   id: "fhir-generic",
   label: "Universal FHIR Inspector",
-  canRender: scoreFhirGeneric,
   isGeneric: true,
   hasDayPanel: false,
   downloadName: (ctx) => `${slugifyId(ctx.codecName ?? "fhir-bundle", "fhir-bundle")}.fhir.json`,

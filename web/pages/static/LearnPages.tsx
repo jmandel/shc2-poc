@@ -1591,6 +1591,8 @@ export async function learnPages(opts: {
               A card type defines its required FHIR content independently. Both open and strict
               modes require the core, and strict mode adds closure rules. A Pack can encode either.
               A card that exceeds the target QR size can still meet every clinical requirement.
+              The reader <a href="../../build/recognition/">recognizes the Bundle</a> from its content.
+              A blood pressure chart can show readings even when the record lacks a required fact.
             </p>
             <p>
               <a href="../../compose/?codec=bp-smbp">Compare blood pressure with Base</a> or

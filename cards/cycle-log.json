@@ -1,6 +1,14 @@
 {
   "id": "cycle-log",
   "version": "0.1.0",
+  "title": "Cycle and symptom log",
+  "packs": ["cycle-log"],
+  "recognize": [
+    {"resource": "Observation", "field": "code", "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log"},
+    {"resource": "Observation", "field": "code", "system": "https://cycle.fhir.me/CodeSystem/cycle"},
+    {"resource": "Observation", "field": "code", "system": "http://loinc.org", "codes": ["92656-8", "8665-2", "64700-8", "65930-0", "63889-0", "64701-6", "64702-4", "63888-2", "49033-4"]},
+    {"resource": "Observation", "field": "code", "system": "http://snomed.info/sct", "codes": ["431416001", "43548008", "289532003"]}
+  ],
   "canonical": "https://lab.smarthealth.cards",
   "type": "collection",
   "ordering": "cycle-log/v1",
@@ -8,7 +16,7 @@
     "One patient": "entry.resource.ofType(Patient).count() = 1",
     "Unique full URLs": "entry.fullUrl.isDistinct()",
     "Identifiable or anonymous patient": "entry.resource.ofType(Patient).where(id.exists() or name.exists() or birthDate.exists()).exists()",
-    "Recorded observation": "entry.resource.ofType(Observation).where(code.exists() and subject.exists()).exists()"
+    "Cycle or symptom observation with subject": "entry.resource.ofType(Observation).where((code.coding.where(system = 'https://lab.smarthealth.cards/CodeSystem/cycle-log' and code.exists()).exists() or code.coding.where(system = 'https://cycle.fhir.me/CodeSystem/cycle' and code.exists()).exists() or code.coding.where(system = 'http://loinc.org' and (code = '92656-8' or code = '8665-2' or code = '64700-8' or code = '65930-0' or code = '63889-0' or code = '64701-6' or code = '64702-4' or code = '63888-2' or code = '49033-4')).exists() or code.coding.where(system = 'http://snomed.info/sct' and (code = '431416001' or code = '43548008' or code = '289532003')).exists()) and subject.exists()).exists()"
   },
   "closure": {
     "fields": {

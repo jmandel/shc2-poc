@@ -14,7 +14,6 @@ import {
 import { fmtDate, fmtRange, fmtShort, median } from "../../core/viewer/dates.ts";
 import { analyse, PARAMS, type Analysis, type Cycle } from "../../core/viewer/derive.ts";
 import { CRITERIA, SOURCES } from "../../core/viewer/figo.ts";
-import { scoreCycleLog } from "../../core/viewer/renderers.ts";
 import { transformBundle, type DayRec, type OtherSeries, type ViewModel } from "../../core/viewer/transform.ts";
 import { numericParts, partStats, partsText, readingsText } from "../../core/viewer/vitals.ts";
 import { BP_SYSTOLIC, ENERGY_NAMES, MOOD_NAMES, MUCUS_ORDER, TEST_NAMES } from "../../core/viewer/vocab.ts";
@@ -3441,7 +3440,7 @@ export function CycleLogCard({ ctx, recActions, afterHeader }: ReactCardProps) {
 export const cycleLogCard: ReactCardPlugin = {
   id: "cycle-log",
   label: "Cycle & Symptom Log",
-  canRender: scoreCycleLog,
+  definitionId: "cycle-log",
   handlesFlags: false,
   handlesDenyConsents: false,
   hasDayPanel: false,

@@ -1,5 +1,5 @@
 /**
- * web/core/viewer/view-models/fhir-generic.ts — Pure TypeScript ViewModel & scorer for the
+ * web/core/viewer/view-models/fhir-generic.ts — Pure TypeScript ViewModel for the
  * Universal FHIR Inspector card. Resource-level shaping lives in ../fhir-inspect/ (templates,
  * lossless residual, reference index, high-volume grouping); this module adds the card-level
  * header facts (patient banner, bundle metadata).
@@ -8,10 +8,6 @@
  */
 import { extractPatientPhotoDataUri, fmtDate, fmtDateTime, formatPersonName } from "../fhir-helpers.ts";
 import { inspectBundle, type InspectorModel } from "../fhir-inspect/index.ts";
-
-export function scoreFhirGeneric(bundle: any): number {
-  return bundle && typeof bundle === "object" ? 1 : 0;
-}
 
 export interface FhirGenericPatientBanner {
   name: string;

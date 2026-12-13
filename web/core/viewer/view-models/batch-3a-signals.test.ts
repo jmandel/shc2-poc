@@ -1,3 +1,4 @@
+import { resolveReactCards } from "../../../components/cards/index.ts";
 /**
  * web/core/viewer/view-models/batch-3a-signals.test.ts
  *
@@ -16,16 +17,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   extractCgmAgpMeta,
   extractCgmAgpViewModel,
-  scoreCgmAgp,
 } from "./cgm-agp.ts";
 import {
   estimateHeartRate,
   extractEcgStripViewModel,
-  scoreEcgStrip,
 } from "./ecg-strip.ts";
 import {
   extractInsuranceCardViewModel,
-  scoreInsuranceCard,
 } from "./insurance-card.ts";
 
 import { cgmAgpCard } from "../../../components/cards/CgmAgpCard.tsx";
@@ -75,10 +73,10 @@ describe("cgm-agp ViewModel & Card", () => {
   const hybridBundle = loadExampleBundle("codecs/cgm-agp/examples/clinic-3d-hybrid-shl.json");
   const libre7dBundle = loadExampleBundle("codecs/cgm-agp/examples/libre-7d-exact.json");
 
-  test("scores CGM bundles accurately and rejects unrelated domains", () => {
-    expect(scoreCgmAgp(compactBundle)).toBe(100);
-    expect(scoreCgmAgp(libre7dBundle)).toBe(100);
-    // Unprofiled LOINC 99504-3 observation scores 85
+  test("recognizes CGM records including unprofiled observations", () => {
+    expect(resolveReactCards(compactBundle).map((m) => m.id)).toContain("cgm-agp");
+    expect(resolveReactCards(libre7dBundle).map((m) => m.id)).toContain("cgm-agp");
+    // Identifying LOINC codes can be present without a profile declaration.
     const loincOnly = {
       resourceType: "Bundle",
       type: "collection",
@@ -93,8 +91,8 @@ describe("cgm-agp ViewModel & Card", () => {
         },
       ],
     };
-    expect(scoreCgmAgp(loincOnly)).toBe(85);
-    expect(scoreCgmAgp({ resourceType: "Bundle", entry: [] })).toBe(0);
+    expect(resolveReactCards(loincOnly).map((m) => m.id)).toContain("cgm-agp");
+    expect(resolveReactCards({ resourceType: "Bundle", entry: [] }).map((m) => m.id)).not.toContain("cgm-agp");
   });
 
   test("extracts summary KPIs, 5-band TIR, monotonic AGP percentiles, and daily traces", () => {
@@ -194,9 +192,9 @@ describe("ecg-strip ViewModel & Card", () => {
   const afibBundle = loadExampleBundle("codecs/ecg-strip/examples/afib.json");
   const sixLeadBundle = loadExampleBundle("codecs/ecg-strip/examples/wearable-6lead-limb.json");
 
-  test("scores ECG bundles accurately", () => {
-    expect(scoreEcgStrip(nsrBundle)).toBe(100);
-    expect(scoreEcgStrip(sixLeadBundle)).toBe(100);
+  test("distinguishes ECG records from unspecified sampled data", () => {
+    expect(resolveReactCards(nsrBundle).map((m) => m.id)).toContain("ecg-strip");
+    expect(resolveReactCards(sixLeadBundle).map((m) => m.id)).toContain("ecg-strip");
     const genericSampled = {
       resourceType: "Bundle",
       type: "collection",
@@ -209,8 +207,8 @@ describe("ecg-strip ViewModel & Card", () => {
         },
       ],
     };
-    expect(scoreEcgStrip(genericSampled)).toBe(85);
-    expect(scoreEcgStrip({ resourceType: "Bundle", entry: [] })).toBe(0);
+    expect(resolveReactCards(genericSampled).map((m) => m.id)).not.toContain("ecg-strip");
+    expect(resolveReactCards({ resourceType: "Bundle", entry: [] }).map((m) => m.id)).not.toContain("ecg-strip");
   });
 
   test("extracts single-lead NSR and 6-lead limb waveforms with HR estimation and paper geometry", () => {
@@ -279,17 +277,17 @@ describe("insurance-card ViewModel & Card", () => {
   const hdhpBundle = loadExampleBundle("codecs/insurance-card/examples/hdhp-hsa-individual.json");
   const minimalRxBundle = loadExampleBundle("codecs/insurance-card/examples/minimal-pharmacy-card.json");
 
-  test("scores Insurance Card bundles accurately", () => {
-    expect(scoreInsuranceCard(familyPpoBundle)).toBe(100);
-    expect(scoreInsuranceCard(c4dicHybridBundle)).toBe(100);
-    expect(scoreInsuranceCard(minimalRxBundle)).toBe(100);
+  test("recognizes coverage records", () => {
+    expect(resolveReactCards(familyPpoBundle).map((m) => m.id)).toContain("insurance-card");
+    expect(resolveReactCards(c4dicHybridBundle).map((m) => m.id)).toContain("insurance-card");
+    expect(resolveReactCards(minimalRxBundle).map((m) => m.id)).toContain("insurance-card");
     const plainCov = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "Coverage", status: "active" } }],
     };
-    expect(scoreInsuranceCard(plainCov)).toBe(85);
-    expect(scoreInsuranceCard({ resourceType: "Bundle", entry: [] })).toBe(0);
+    expect(resolveReactCards(plainCov).map((m) => m.id)).toContain("insurance-card");
+    expect(resolveReactCards({ resourceType: "Bundle", entry: [] }).map((m) => m.id)).not.toContain("insurance-card");
   });
 
   test("extracts wallet identity, Rx routing, cost-sharing benefits, and deductible/OOP limits chart", () => {
@@ -405,16 +403,16 @@ describe("insurance-card ViewModel & Card", () => {
 });
 
 /* =========================================================================
- * 5. Cross-domain scorer isolation
+ * 5. Cross-domain isolation
  * ========================================================================= */
-describe("Cross-domain scorer isolation (Batch 3A)", () => {
+describe("Cross-domain isolation (Batch 3A)", () => {
   const cgm = loadExampleBundle("codecs/cgm-agp/examples/clinic-3d-compact.json");
   const ecg = loadExampleBundle("codecs/ecg-strip/examples/nsr.json");
   const ins = loadExampleBundle("codecs/insurance-card/examples/family-ppo-full.json");
 
-  test("each scorer matches its own domain at 100 and scores 0 on the other domains", () => {
-    expect([scoreCgmAgp(cgm), scoreEcgStrip(cgm), scoreInsuranceCard(cgm)]).toEqual([100, 0, 0]);
-    expect([scoreCgmAgp(ecg), scoreEcgStrip(ecg), scoreInsuranceCard(ecg)]).toEqual([0, 100, 0]);
-    expect([scoreCgmAgp(ins), scoreEcgStrip(ins), scoreInsuranceCard(ins)]).toEqual([0, 0, 100]);
+  test("each specialist view matches only the corresponding example", () => {
+    expect(resolveReactCards(cgm).map((m) => m.id)).toEqual(["cgm-agp", "fhir-generic"]);
+    expect(resolveReactCards(ecg).map((m) => m.id)).toEqual(["ecg-strip", "fhir-generic"]);
+    expect(resolveReactCards(ins).map((m) => m.id)).toEqual(["insurance-card", "fhir-generic"]);
   });
 });

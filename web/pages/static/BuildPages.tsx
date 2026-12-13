@@ -257,8 +257,9 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
                 <a href="codec/">Author a Pack</a> <span className="tag">Pack author</span>
               </h3>
               <p>
-                Benchmark against the Base Pack first, then publish a small read-only Pack (Vocabularies, Priors,
-                Tables, and Profile rules) with zero custom WebAssembly and a FHIR-native viewer plugin.
+                Start with a clinical definition and{" "}
+                <a href="recognition/">content signals</a>. Benchmark against Base before adding a shared Pack.
+                A dedicated viewer plugin is optional.
               </p>
               <p className="note" style={{ margin: "0 0 var(--space-2)" }}>
                 <b>Guides:</b> <a href="../spec/fhir-codec/extending/">Authoring Packs</a> ·{" "}
@@ -401,6 +402,13 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
               <b>Persistent Web Worker decode:</b> call <code>decodeMerkleCardInWorker</code> (
               <code>src/merkle-worker.ts</code>). The lab sets a 30-second deadline on worker decode. It has no hard
               linear memory ceiling. Test memory use, timeouts and recovery on your target devices.
+            </li>
+            <li>
+              <b>Recognize each available Bundle.</b> Use{" "}
+              <a href="../recognition/">content signals and local definitions</a> to find possible
+              views. Check the clinical rules for those candidates and for known profile declarations.
+              A record can contain useful readings even if required facts are missing. A link alone
+              has no inline Bundle to check.
             </li>
             <li>
               <b>Show the trust state:</b> never hide a failed auth check behind a generic error, never use the
@@ -1217,8 +1225,9 @@ document.body.dataset.ready = "1";
                 <a href="visualization-guide/">FHIR-native visualization guide</a> <span className="tag">Viewer</span>
               </h3>
               <p>
-                Build a decoupled <code>canRender(bundle)</code> viewer plugin with clinical safety alerts, clear
-                provenance, inline SVGs, strict escaping, and mobile-friendly layouts.
+                Connect a plugin to a clinical definition using <code>definitionId</code>. Add an{" "}
+                <code>eligible</code> guard if this view needs additional evidence. Keep source entries
+                and clinical warnings accessible.
               </p>
               <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
                 <a className="button small primary" href="visualization-guide/">
@@ -1244,7 +1253,9 @@ bun run card publish "$work/shape.json" "$work/profiles"`}</code></pre>
             </li>
             <li>
               Test examples that satisfy strict mode, add unfamiliar content, and omit a required fact.
-              Publish the open and strict StructureDefinitions together. Keep optional Bundle thinning
+              Publish the open and strict StructureDefinitions together. Test{" "}
+              <a href="../recognition/">recognition</a> with and without a profile declaration.
+              Keep optional Bundle thinning
               recipes separate from the shape and the Pack.
             </li>
             <li>

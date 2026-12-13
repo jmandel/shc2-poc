@@ -1,47 +1,18 @@
 /**
- * web/core/viewer/view-models/ips-summary.ts — Pure TypeScript ViewModel & FHIR scorer
+ * web/core/viewer/view-models/ips-summary.ts — Pure TypeScript ViewModel
  * for HL7 FHIR R4 International Patient Summary (IPS) Bundles.
  *
  * ZERO React, ZERO DOM, ZERO HTML strings, ZERO Node APIs.
  */
 import { summaryProjection, type SourceGroup } from "../display-projection.ts";
 import {
-  bundleResources,
-  codingsOf,
   extractPatientPhotoDataUri,
   formatPersonName,
   hasCode,
   joinNotes,
-  profilesOf,
   safeHttpUrl,
   slugifyId,
 } from "../fhir-helpers.ts";
-
-export function scoreIps(bundle: any): number {
-  if (
-    profilesOf(bundle).some(
-      (p) => p.includes("hl7.org/fhir/uv/ips") || p.includes("shc2-ips-bundle"),
-    )
-  ) {
-    return 100;
-  }
-  const resources = bundleResources(bundle);
-  let hasIpsComposition = false;
-  for (const r of resources) {
-    if (r.resourceType === "Composition") {
-      if (
-        profilesOf(r).some(
-          (p) => p.includes("hl7.org/fhir/uv/ips") || p.includes("shc2-ips-composition"),
-        )
-      ) {
-        return 100;
-      }
-      if (codingsOf(r.type).some((c) => c.code === "60591-5")) hasIpsComposition = true;
-    }
-  }
-  if (bundle?.type === "document" && hasIpsComposition) return 85;
-  return 0;
-}
 
 export interface CodedLabel {
   display: string;

@@ -14,12 +14,10 @@ import {
   fmtDateRange,
   formatObsValue,
   formatPersonName,
-  hasCode,
   indexBundle,
   isCodecDerived,
   isFiniteNum,
   MONTHS,
-  profilesOf,
   resolveRef,
   safeTelHref,
 } from "../fhir-helpers.ts";
@@ -30,59 +28,6 @@ import {
   type ParsedVisionRx,
   type PdInfo,
 } from "./vision-rx-shared.ts";
-
-/* ---------- Pure FHIR Bundle scorer (zero codec internals) ---------- */
-
-const EYE_EXAM_CS = "lab.smarthealth.cards/CodeSystem/eye-exam";
-const EYE_EXAM_LOINC = new Set([
-  "79892-6", // IOP OD
-  "79893-4", // IOP OS
-  "79880-1", // VA best corrected OD
-  "79881-9", // VA best corrected OS
-  "79882-7", // VA uncorrected OD
-  "79883-5", // VA uncorrected OS
-  "71485-7", // Cup-disc ratio OD
-  "71484-0", // Cup-disc ratio OS
-  "79825-6", // Pachymetry OD
-  "79826-4", // Pachymetry OS
-]);
-
-/** Pure FHIR Bundle scorer for ophthalmology / glaucoma eye exam records. */
-export function scoreEyeExam(bundle: any): number {
-  let score = 0;
-  let hasExamProfile = false;
-  let hasNonRxExamContent = false;
-  for (const r of bundleResources(bundle)) {
-    if (profilesOf(r).some((p) => p.includes("eye-exam") || p.includes("ophthalmology"))) {
-      hasExamProfile = true;
-    }
-    if (r.resourceType === "Observation") {
-      const codes = codingsOf(r.code);
-      const isPdOnly = codes.some((c) => c.code === "8639-7" || c.code === "79886-8");
-      if (!isPdOnly) hasNonRxExamContent = true;
-      for (const c of codes) {
-        if (c.system.includes(EYE_EXAM_CS)) return 100;
-        if ((c.system.includes("loinc.org") || !c.system) && EYE_EXAM_LOINC.has(c.code)) {
-          score = Math.max(score, 95);
-        }
-        if (c.system.includes("snomed.info") && c.code === "41633001") {
-          score = Math.max(score, 95);
-        }
-      }
-    } else if (r.resourceType === "Goal") {
-      for (const t of Array.isArray(r.target) ? r.target : []) {
-        if (hasCode(t?.measure, "79892-6") || hasCode(t?.measure, "79893-4")) {
-          hasNonRxExamContent = true;
-          score = Math.max(score, 95);
-        }
-      }
-    } else if (r.resourceType === "Condition" || r.resourceType === "MedicationStatement") {
-      hasNonRxExamContent = true;
-    }
-  }
-  if (hasExamProfile && hasNonRxExamContent) return 100;
-  return score;
-}
 
 /* ---------- Domain Formatting Helpers ---------- */
 

@@ -18,7 +18,7 @@ import {
   prismDirectionArrow,
   type ParsedLensSpec,
 } from "../../core/viewer/view-models/vision-rx-shared.ts";
-import { extractVisionRxViewModel, scoreVisionRx } from "../../core/viewer/view-models/vision-rx.ts";
+import { extractVisionRxViewModel } from "../../core/viewer/view-models/vision-rx.ts";
 import { JumpNav, QrCardKpiTile, RecordHeader, useInRecordViewer } from "./CardPrimitives.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
@@ -688,7 +688,8 @@ function VisionRxCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
 export const visionRxCard: ReactCardPlugin = {
   id: "vision-rx",
   label: "Vision Prescription",
-  canRender: scoreVisionRx,
+  definitionId: "eye-exam",
+  eligible: (index) => index.count("VisionPrescription") > 0,
   hasDayPanel: false,
   css: CSS,
   downloadName: (ctx) => {

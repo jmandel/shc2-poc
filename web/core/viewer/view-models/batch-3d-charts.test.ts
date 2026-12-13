@@ -1,3 +1,4 @@
+import { resolveReactCards } from "../../../components/cards/index.ts";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,8 +18,8 @@ import {
   extractMonthCalendar,
   stepDayByKey,
 } from "./cycle-log.ts";
-import { extractDentalChartViewModel, scoreDentalChart } from "./dental-chart.ts";
-import { extractGrowthChartViewModel, scoreGrowthChart } from "./growth-chart.ts";
+import { extractDentalChartViewModel } from "./dental-chart.ts";
+import { extractGrowthChartViewModel } from "./growth-chart.ts";
 
 const ROOT = join(import.meta.dir, "../../../..");
 
@@ -47,11 +48,11 @@ describe("Batch 3D — Pediatric Growth Chart ViewModel & Card", () => {
   const pretermBundle = loadJson("codecs/growth-chart/examples/preterm-catchup-0-to-3y.json");
   const endocrineBundle = loadJson("codecs/growth-chart/examples/short-stature-endocrine-workup.json");
 
-  test("scoreGrowthChart matches growth bundles and excludes unrelated bundles", () => {
-    expect(scoreGrowthChart(fullBundle)).toBe(100);
-    expect(scoreGrowthChart(pretermBundle)).toBe(100);
-    expect(scoreGrowthChart(endocrineBundle)).toBe(100);
-    expect(scoreGrowthChart({ resourceType: "Bundle", entry: [] })).toBe(0);
+  test("Growth chart matches growth bundles and excludes unrelated bundles", () => {
+    expect(resolveReactCards(fullBundle).map((m) => m.id)).toContain("growth-chart");
+    expect(resolveReactCards(pretermBundle).map((m) => m.id)).toContain("growth-chart");
+    expect(resolveReactCards(endocrineBundle).map((m) => m.id)).toContain("growth-chart");
+    expect(resolveReactCards({ resourceType: "Bundle", entry: [] }).map((m) => m.id)).not.toContain("growth-chart");
   });
 
   test("extractGrowthChartViewModel computes WHO/CDC curves, preterm correction, and derived BMI", () => {
@@ -100,11 +101,11 @@ describe("Batch 3D — Dental & Periodontal Chart ViewModel & Card", () => {
   const healthyBundle = loadJson("codecs/dental-chart/examples/healthy-adult.json");
   const implantBundle = loadJson("codecs/dental-chart/examples/restorative-implants.json");
 
-  test("scoreDentalChart matches dental bundles and rejects empty bundles", () => {
-    expect(scoreDentalChart(perioBundle)).toBe(100);
-    expect(scoreDentalChart(healthyBundle)).toBe(100);
-    expect(scoreDentalChart(implantBundle)).toBe(100);
-    expect(scoreDentalChart({ resourceType: "Bundle", entry: [] })).toBe(0);
+  test("Dental chart matches dental bundles and rejects empty bundles", () => {
+    expect(resolveReactCards(perioBundle).map((m) => m.id)).toContain("dental-chart");
+    expect(resolveReactCards(healthyBundle).map((m) => m.id)).toContain("dental-chart");
+    expect(resolveReactCards(implantBundle).map((m) => m.id)).toContain("dental-chart");
+    expect(resolveReactCards({ resourceType: "Bundle", entry: [] }).map((m) => m.id)).not.toContain("dental-chart");
   });
 
   test("extractDentalChartViewModel parses 32 teeth, 6-site probing ribbons, and notable findings", () => {
@@ -156,10 +157,10 @@ describe("Batch 3D — Cycle & Symptom Log ViewModel & Card", () => {
   const vitalsBundle = toBundle(vitalsModel);
   const minimalBundle = loadJson("codecs/cycle-log/profiles/fixtures/positive/pos-minimal-decoded.json");
 
-  test("cycleLogCard.canRender scores cycle-log bundles and rejects non-cycle bundles", () => {
-    expect(cycleLogCard.canRender(powerBundle)).toBe(100);
-    expect(cycleLogCard.canRender(minimalBundle)).toBe(100);
-    expect(cycleLogCard.canRender({ resourceType: "Bundle", entry: [] })).toBe(0);
+  test("recognizes cycle records by their clinical content", () => {
+    expect(resolveReactCards(powerBundle).map((m) => m.id)).toContain("cycle-log");
+    expect(resolveReactCards(minimalBundle).map((m) => m.id)).toContain("cycle-log");
+    expect(resolveReactCards({ resourceType: "Bundle", entry: [] }).map((m) => m.id)).not.toContain("cycle-log");
   });
 
   test("pure-TS cycle-log helpers compute snapshot, calendar, day panel rows, and keyboard stepping", () => {

@@ -1,6 +1,11 @@
 {
   "id": "ips-full",
   "version": "0.1.0",
+  "title": "International Patient Summary",
+  "packs": ["ips-full", "ips-eu"],
+  "recognize": [
+    {"resource": "Composition", "field": "type", "system": "http://loinc.org", "codes": ["60591-5"]}
+  ],
   "canonical": "https://lab.smarthealth.cards",
   "type": "document",
   "requires": {

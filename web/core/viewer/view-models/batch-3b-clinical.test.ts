@@ -1,11 +1,12 @@
+import { resolveReactCards } from "../../../components/cards/index.ts";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { RenderContext } from "../renderers.ts";
-import { extractFhirGenericViewModel, scoreFhirGeneric } from "./fhir-generic.ts";
-import { extractIpsSummaryViewModel, scoreIps } from "./ips-summary.ts";
+import { extractFhirGenericViewModel } from "./fhir-generic.ts";
+import { extractIpsSummaryViewModel } from "./ips-summary.ts";
 import { fhirGenericCard } from "../../../components/cards/FhirGenericCard.tsx";
 import { ipsSummaryCard } from "../../../components/cards/IpsSummaryCard.tsx";
 
@@ -46,10 +47,10 @@ function renderCardHtml(
 describe("Batch 3B — IPS Summary ViewModel & React Card", () => {
   const mikkoBundle = loadJson("web/site/demo-ips-mikko-bundle.json");
 
-  test("scores IPS bundles accurately", () => {
-    expect(scoreIps(mikkoBundle)).toBe(100);
+  test("recognizes IPS content without requiring a profile declaration", () => {
+    expect(resolveReactCards(mikkoBundle).map((m) => m.id)).toContain("ips-summary");
     expect(
-      scoreIps({
+      resolveReactCards({
         resourceType: "Bundle",
         type: "document",
         entry: [
@@ -60,9 +61,9 @@ describe("Batch 3B — IPS Summary ViewModel & React Card", () => {
             },
           },
         ],
-      }),
-    ).toBe(85);
-    expect(scoreIps({ resourceType: "Bundle", type: "collection", entry: [] })).toBe(0);
+      }).map((m) => m.id),
+    ).toContain("ips-summary");
+    expect(resolveReactCards({ resourceType: "Bundle", type: "collection", entry: [] }).map((m) => m.id)).not.toContain("ips-summary");
   });
 
   test("extracts Mikko EU IPS bundle cleanly into typed ViewModel", () => {
@@ -148,10 +149,9 @@ describe("Batch 3B — Universal FHIR Generic ViewModel & React Card", () => {
   const labExample = loadJson("codecs/fhir-generic/examples/lab-bmp-cbc.json").bundle;
   const r5MedExample = loadJson("codecs/fhir-generic/examples/r5-medication-summary.json").bundle;
 
-  test("scores any FHIR Bundle with fallback priority 1", () => {
-    expect(scoreFhirGeneric(labExample)).toBe(1);
-    expect(scoreFhirGeneric(r5MedExample)).toBe(1);
-    expect(scoreFhirGeneric(null)).toBe(0);
+  test("keeps generic inspection available on unrelated records", () => {
+    expect(resolveReactCards(labExample).map((m) => m.id)).toEqual(["fhir-generic"]);
+    expect(resolveReactCards(r5MedExample).map((m) => m.id)).toEqual(["fhir-generic"]);
   });
 
   test("extracts resource groups, patient banner, and values from fhir-generic examples", () => {

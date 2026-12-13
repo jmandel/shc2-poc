@@ -516,7 +516,8 @@ export function codecsDirectoryPage(opts: {
             A Pack helps the FHIR Codec predict common codes, values and structures.
             Preload Base and the shared Packs for your use cases. A card using a specialty Pack
             carries its 32-byte hash. The <a href="../profiles/">card profiles</a> define
-            clinical requirements separately.
+            clinical requirements separately. See <a href="../build/recognition/">how the viewer recognizes each card type</a>
+            {" "}from the decoded Bundle, including records carried with Base.
           </p>
         </div>
         {"\n"}

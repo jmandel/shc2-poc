@@ -14,20 +14,7 @@ import {
   formatPersonName,
   isCodecDerived,
   isFiniteNum,
-  profilesOf,
 } from "../fhir-helpers.ts";
-
-/* ---------- Pure FHIR Bundle scorer (zero codec internals) ---------- */
-
-const HEIGHT_CODES = new Set(["8302-2", "8306-3"]);
-const WEIGHT_CODES = new Set(["29463-7"]);
-const PEDIATRIC_SPECIFIC_CODES = new Set([
-  "8306-3",
-  "9843-4",
-  "85151-9",
-  "76516-4",
-  "mid-parental-height",
-]);
 
 function daysBetween(birthDate: string, visitDate: string): number | null {
   if (!/^\d{4}-\d{2}-\d{2}/.test(birthDate) || !/^\d{4}-\d{2}-\d{2}/.test(visitDate)) return null;
@@ -35,72 +22,6 @@ function daysBetween(birthDate: string, visitDate: string): number | null {
   const t1 = Date.parse(visitDate.slice(0, 10) + "T00:00:00Z");
   if (!Number.isFinite(t0) || !Number.isFinite(t1)) return null;
   return Math.round((t1 - t0) / 86400000);
-}
-
-/**
- * Pure FHIR Bundle scorer for pediatric growth charts.
- * Requires longitudinal pediatric growth series (>= 2 dates with height,
- * or pediatric-specific codes 8306-3 / 9843-4 / 85151-9 / 76516-4 / mid-parental-height)
- * and excludes adult-only weight logs (> 21 yr without pediatric markers).
- */
-export function scoreGrowthChart(bundle: any): number {
-  if (profilesOf(bundle).some((p) => p.includes("growth-chart") || p.includes("pediatric-growth"))) {
-    return 100;
-  }
-  const resources = bundleResources(bundle);
-  const anthroDates = new Set<string>();
-  const heightDates = new Set<string>();
-  let anthroCount = 0;
-  let hasPedMarker = false;
-  let birthDate = "";
-  let earliestAnthroDate = "";
-
-  for (const r of resources) {
-    if (profilesOf(r).some((p) => p.includes("growth-chart") || p.includes("pediatric-growth"))) {
-      return 100;
-    }
-    if (r.resourceType === "Patient" && typeof r.birthDate === "string" && !birthDate) {
-      birthDate = r.birthDate.slice(0, 10);
-      continue;
-    }
-    if (r.resourceType !== "Observation") continue;
-    const codes = codingsOf(r.code);
-    const codeSet = new Set(codes.map((c) => c.code));
-    const textLow = String(r.code?.text ?? "").toLowerCase();
-    const effDate =
-      typeof r.effectiveDateTime === "string" && r.effectiveDateTime.length >= 10
-        ? r.effectiveDateTime.slice(0, 10)
-        : "";
-
-    if (codes.some((c) => PEDIATRIC_SPECIFIC_CODES.has(c.code)) || textLow.includes("mid-parental")) {
-      hasPedMarker = true;
-    }
-    const isHeight = codes.some((c) => HEIGHT_CODES.has(c.code));
-    const isWeight = codes.some((c) => WEIGHT_CODES.has(c.code));
-    if (isHeight || isWeight) {
-      anthroCount++;
-      if (effDate) {
-        anthroDates.add(effDate);
-        if (isHeight) heightDates.add(effDate);
-        if (!earliestAnthroDate || effDate < earliestAnthroDate) earliestAnthroDate = effDate;
-      }
-    }
-    if (codeSet.has("9843-4") && effDate) {
-      anthroDates.add(effDate);
-    }
-  }
-
-  if (anthroDates.size >= 2 && hasPedMarker) return 100;
-  if (hasPedMarker && anthroCount >= 1) return 85;
-
-  if (heightDates.size >= 2) {
-    if (birthDate && earliestAnthroDate) {
-      const days = daysBetween(birthDate, earliestAnthroDate);
-      if (days != null && days > 21 * 365.25) return 0;
-    }
-    return 85;
-  }
-  return 0;
 }
 
 /* ---------- WHO (0–24 mo) + CDC (2–18 yr) Reference Tables ---------- */

@@ -2,7 +2,7 @@ import { cycleOrderId } from "../../codecs/cycle-log/order.ts";
 import { publishProfiles, publishShape } from "./publication.ts";
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { compileShape, proposeClosure, type Shape } from "../../src/card-shape.ts";
+import { compileShape, draftShape, type Shape } from "../../src/card-shape.ts";
 import { declareProfile } from "./declaration.ts";
 import { parseDecodedOutput } from "../../src/host.ts";
 import { GENERIC, reviewSelection } from "./selection.ts";
@@ -55,7 +55,7 @@ async function main() {
   if (cmd === "draft" && file && args.length) {
     const core = json(file);
     if ("closure" in core) throw Error("Draft from a core file without an existing closure");
-    const shape = { ...core, closure: proposeClosure(args.map((f) => load(f).bundle)) };
+    const shape = draftShape(core, args.map((f) => load(f).bundle));
     compileShape(shape);
     console.log(JSON.stringify(shape, null, 2));
     return;

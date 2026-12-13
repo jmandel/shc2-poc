@@ -57,10 +57,6 @@ export interface VisionRxViewModel {
   factRows: { label: string; value: string }[];
 }
 
-export function scoreVisionRx(bundle: any): number {
-  return bundleResources(bundle, "VisionPrescription").length > 0 ? 85 : 0;
-}
-
 export function extractVisionRxViewModel(bundle: any): VisionRxViewModel {
   const idx = indexBundle(bundle);
   const rxs = parseVisionPrescriptions(bundle, idx);

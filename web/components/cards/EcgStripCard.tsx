@@ -1,3 +1,4 @@
+import { positions } from "../../../src/recognition.ts";
 /**
  * web/components/cards/EcgStripCard.tsx — Declarative React 19 TSX/SVG card for
  * Clinical ECG Rhythm Strip Bundles.
@@ -6,7 +7,6 @@ import { useMemo, useState } from "react";
 import { fmtBytesShort, fmtDate, fmtDateTime, fmtInt } from "../../core/viewer/fhir-helpers.ts";
 import {
   extractEcgStripViewModel,
-  scoreEcgStrip,
   type EcgLeadChart,
 } from "../../core/viewer/view-models/ecg-strip.ts";
 import { JumpNav, QrCardKpiTile, RecordHeader, useInRecordViewer } from "./CardPrimitives.tsx";
@@ -503,7 +503,8 @@ export function EcgStripCard({ ctx, recActions, afterHeader }: ReactCardProps) {
 export const ecgStripCard: ReactCardPlugin = {
   id: "ecg-strip",
   label: "ECG Rhythm Strip",
-  canRender: scoreEcgStrip,
+  definitionId: "ecg-strip",
+  eligible: (index, signals) => signals.some(s => [...positions(index, s)].some(i => index.sampled.has(i))),
   hasDayPanel: false,
   css: CSS,
   downloadName: (ctx) => `ecg-strip-${extractEcgStripViewModel(ctx.bundle).slug}.fhir.json`,

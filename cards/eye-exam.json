@@ -1,13 +1,21 @@
 {
   "id": "eye-exam",
   "version": "0.1.0",
+  "title": "Eye care",
+  "packs": ["eye-exam"],
+  "recognize": [
+    {"resource": "VisionPrescription"},
+    {"resource": "Observation", "field": "code", "system": "https://lab.smarthealth.cards/CodeSystem/eye-exam"},
+    {"resource": "Observation", "field": "code", "system": "http://loinc.org", "codes": ["79892-6", "79893-4", "79880-1", "79881-9", "79882-7", "79883-5", "71485-7", "71484-0", "79825-6", "79826-4"]},
+    {"resource": "Observation", "field": "code", "system": "http://snomed.info/sct", "codes": ["41633001"]}
+  ],
   "canonical": "https://lab.smarthealth.cards",
   "type": "collection",
   "requires": {
     "One patient": "entry.resource.ofType(Patient).count() = 1",
     "Patient name": "entry.resource.ofType(Patient).name.exists()",
     "Unique full URLs": "entry.fullUrl.isDistinct()",
-    "Prescription or observation with body site and time": "entry.resource.ofType(VisionPrescription).exists() or entry.resource.ofType(Observation).where(effective.exists() and bodySite.exists()).exists()"
+    "Prescription or eye measurement with body site and time": "entry.resource.ofType(VisionPrescription).exists() or entry.resource.ofType(Observation).where((code.coding.where(system = 'https://lab.smarthealth.cards/CodeSystem/eye-exam' and code.exists()).exists() or code.coding.where(system = 'http://loinc.org' and (code = '79892-6' or code = '79893-4' or code = '79880-1' or code = '79881-9' or code = '79882-7' or code = '79883-5' or code = '71485-7' or code = '71484-0' or code = '79825-6' or code = '79826-4')).exists() or code.coding.where(system = 'http://snomed.info/sct' and (code = '41633001')).exists()) and effective.exists() and bodySite.exists()).exists()"
   },
   "closure": {
     "fields": {

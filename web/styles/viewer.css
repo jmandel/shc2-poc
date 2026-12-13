@@ -1580,24 +1580,17 @@ html:has(.record-identity) { scrollbar-gutter:stable; }
 .record-tools { margin: 6px 0 10px; }
 .record-controls, .record-views, .wire-heading, .wire-pack { display:flex; flex-wrap:wrap; align-items:center; gap: 4px; }
 .record-controls { border-bottom:1px solid var(--vw-hair); }
-.record-controls button, .record-controls details.clinical-checks > summary {
+.record-controls button {
   display:inline-flex; align-items:center; justify-content:center; gap:6px; padding: 5px 12px; min-height:38px;
   font-size:.84rem; color:#405167; font-weight:600; background:none; box-shadow:none; border:0;
   border-radius:0; border-bottom:3px solid transparent; line-height:1.25; text-indent:0;
 }
-.record-controls button:hover, .record-controls details.clinical-checks > summary:hover { background:#e9f1f6; }
-.record-controls button:is([aria-pressed=true], [aria-expanded=true]), .record-controls details[open].clinical-checks > summary {
+.record-controls button:hover { background:#e9f1f6; }
+.record-controls button:is([aria-pressed=true], [aria-expanded=true]) {
   color:#075e60; border-color:#08787a;
 }
 .record-views span { font:600 .73rem var(--font-mono); color:#264760; background:#e1eaf3; padding:2px 5px; border-radius:4px; }
 .record-controls .wire-toggle span { font:600 .78rem var(--font-mono); }
-.record-controls .clinical-checks { margin:0; background:none; border:0; min-width:0; font-size:.85rem; }
-.record-controls details.clinical-checks > summary::before { content:none; }
-.record-controls details.clinical-checks > summary::after { content:"+"; }
-.record-controls details[open].clinical-checks > summary::after { content:"−"; }
-.record-controls .clinical-checks[open] { order:1; flex-basis:100%; padding:0 12px 10px; background:white; overflow-wrap:anywhere; }
-.record-controls .clinical-checks[open] ul { columns: 2 24rem; padding-left:18px; }
-.record-controls .clinical-checks[open] li { break-inside:avoid; }
 #app section.wire-report {
   margin:0; padding:14px 16px; background:#f1f6fa; border:1px solid #cddce8;
   border-top:none; border-radius:0 0 6px 6px; font-size:.84rem; overflow-wrap:anywhere;
@@ -1628,7 +1621,7 @@ html:has(.record-identity) { scrollbar-gutter:stable; }
   #app .rec .rec-actions :is(.tool-btn,details.inspect-menu > summary) { font-size:.78rem; padding:0 8px; }
   #app .rec .trust-banner { padding:7px 11px; }
   #app .rec .trust-verified .trust-meta { order:4; flex-basis:100%; }
-  .record-controls button, .record-controls details.clinical-checks > summary { padding:5px 7px; font-size:.8rem; }
+  .record-controls button { padding:5px 7px; font-size:.8rem; }
   .record-controls, .record-views { gap:0; }
   .wire-report dl { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .wire-heading button { margin-left:0; }
@@ -1642,7 +1635,7 @@ html:has(.record-identity) { scrollbar-gutter:stable; }
 }
 @media (max-width: 35rem) {
   .record-controls .wire-toggle span { display:none; }
-  .record-controls button, .record-controls details.clinical-checks > summary { padding-inline:4px; gap:3px; font-size:.77rem; }
+  .record-controls button { padding-inline:4px; gap:3px; font-size:.77rem; }
   #app .rec .kpi-tile { padding: 8px; }
   #app .rec .kpi-tile .v { font-size: 1.05rem; overflow-wrap:anywhere; }
   #app .rec .kpi-strip:has(> :nth-child(3):last-child) { grid-template-columns:repeat(2,minmax(0,1fr)); }

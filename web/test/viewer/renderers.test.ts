@@ -1,6 +1,6 @@
 /**
  * renderers.test.ts — comprehensive tests for:
- *  1. FHIR-native `canRender(bundle): priority` plugin dispatch (all 10 plugins, pasted Bundles, multi-domain tabs)
+ *  1. Definition-based FHIR plugin dispatch (all 11 plugins, pasted Bundles, multi-domain tabs)
  *  2. All 8 additional hash-addressed codecs (9 with `cycle-log`, 10 total with `fhir-generic`),
  *     including all `ips-full`, `eye-exam` (unified glaucoma + VisionPrescription), and the other clinical Packs
  *  3. D1–D3 reader behavior: check-then-show for signed cards, hash-listed cards, linked records
@@ -76,7 +76,6 @@ import {
   pack,
   packAuthHashCheck,
   packInnerBody,
-  parseEnvelope,
 } from "../../../src/card.ts";
 import { computeSaltedCardHash, kidPrefix8, signCardInline } from "../../../src/auth.ts";
 import { hex } from "../../../src/host.ts";
@@ -178,7 +177,7 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
     registerReactCard({
       id: "demo-vitals",
       label: "Demo Vitals",
-      canRender: (bundle) => (bundle?.meta?.tag?.[0]?.code === "demo-vitals" ? 90 : 0),
+      eligible: (index) => index.count("DemoVital") > 0,
       downloadName: () => "custom.fhir.json",
       Component: CustomCard,
     });
@@ -186,94 +185,99 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
       const [top] = resolveReactCards({
         resourceType: "Bundle",
         type: "collection",
-        meta: { tag: [{ code: "demo-vitals" }] },
-        entry: [],
+        entry: [{ resource: { resourceType: "DemoVital" } }],
       });
       expect(top?.isGeneric).toBe(false);
       expect(top?.id).toBe("demo-vitals");
       expect(top?.card.Component).toBe(CustomCard);
+      const empty = { resourceType: "Bundle", type: "collection", entry: [] };
+      expect(resolveReactCards(empty, "demo-vitals").map(m => m.id)).toEqual(["fhir-generic"]);
     } finally {
       unregisterReactCard("demo-vitals");
     }
   });
 
-  test("FHIR-native canRender(bundle) scores all clinical domains without any codecName hint and zero cross-domain false positives", () => {
+  test("clinical evidence identifies applicable views without a codec hint", () => {
     const ipsProfiled = {
       resourceType: "Bundle",
       type: "document",
       meta: { profile: ["http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips"] },
       entry: [{ resource: { resourceType: "Composition", type: { coding: [{ system: "http://loinc.org", code: "60591-5" }] } } }],
     };
-    expect(resolveReactCards(ipsProfiled)[0]).toMatchObject({ id: "ips-summary", priority: 100, isGeneric: false });
+    expect(resolveReactCards(ipsProfiled)[0]).toMatchObject({ id: "ips-summary", isGeneric: false });
 
     const ipsUnprofiled = {
       resourceType: "Bundle",
       type: "document",
       entry: [{ resource: { resourceType: "Composition", type: { coding: [{ system: "http://loinc.org", code: "60591-5" }] } } }],
     };
-    expect(resolveReactCards(ipsUnprofiled)[0]).toMatchObject({ id: "ips-summary", priority: 85, isGeneric: false });
+    expect(resolveReactCards(ipsUnprofiled)[0]).toMatchObject({ id: "ips-summary", isGeneric: false });
 
     const vision = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "VisionPrescription", status: "active" } }],
     };
-    expect(resolveReactCards(vision)[0]).toMatchObject({ id: "vision-rx", priority: 85 });
+    expect(resolveReactCards(vision)[0]).toMatchObject({ id: "vision-rx" });
 
     const ecg = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "Observation", valueSampledData: { data: "1 2 3" } } }],
     };
-    expect(resolveReactCards(ecg)[0]).toMatchObject({ id: "ecg-strip", priority: 85 });
+    expect(resolveReactCards(ecg, "ecg-strip").map(m => m.id)).toEqual(["fhir-generic"]);
+    const lead = { coding: [{ system: "urn:iso:std:iso:11073:10101", code: "131328" }] };
+    const waveform = { ...ecg, entry: [{ resource: { ...ecg.entry[0]!.resource, code: lead } }] };
+    expect(resolveReactCards(waveform).map(m => m.id)).toEqual(["ecg-strip", "fhir-generic"]);
 
     const cgmProfiled = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "Observation", meta: { profile: ["http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-summary"] } } }],
     };
-    expect(resolveReactCards(cgmProfiled)[0]).toMatchObject({ id: "cgm-agp", priority: 100 });
+    expect(resolveReactCards(cgmProfiled, "cgm-agp").map(m => m.id)).toEqual(["fhir-generic"]);
 
     const cgmLoinc = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "99504-3" }] } } }],
     };
-    expect(resolveReactCards(cgmLoinc)[0]).toMatchObject({ id: "cgm-agp", priority: 85 });
+    expect(resolveReactCards(cgmLoinc)[0]).toMatchObject({ id: "cgm-agp" });
 
     const dentalCs = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "Observation", code: { coding: [{ system: "https://lab.smarthealth.cards/CodeSystem/dental-chart", code: "tooth-status" }] } } }],
     };
-    expect(resolveReactCards(dentalCs)[0]).toMatchObject({ id: "dental-chart", priority: 100 });
+    expect(resolveReactCards(dentalCs)[0]).toMatchObject({ id: "dental-chart" });
 
-    const dentalAda = {
+    const dentalAda = (system: string) => ({
       resourceType: "Bundle",
       type: "collection",
-      entry: [{ resource: { resourceType: "Observation", bodySite: { coding: [{ system: "http://example.org/CodeSystem/ada-universal-tooth-designation", code: "14" }] } } }],
-    };
-    expect(resolveReactCards(dentalAda)[0]).toMatchObject({ id: "dental-chart", priority: 85 });
+      entry: [{ resource: { resourceType: "Observation", bodySite: { coding: [{ system, code: "14" }] } } }],
+    });
+    const tooth = dentalAda("http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem");
+    expect(resolveReactCards(tooth)[0]).toMatchObject({ id: "dental-chart" });
+    const unrelated = dentalAda("http://example.org/CodeSystem/ada-universal-tooth-designation");
+    expect(resolveReactCards(unrelated).map(m => m.id)).toEqual(["fhir-generic"]);
 
     const cycleCs = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "Observation", code: { coding: [{ system: "https://lab.smarthealth.cards/CodeSystem/cycle-log", code: "menstrual-bleeding" }] } } }],
     };
-    expect(resolveReactCards(cycleCs)[0]).toMatchObject({ id: "cycle-log", priority: 100 });
+    expect(resolveReactCards(cycleCs)[0]).toMatchObject({ id: "cycle-log" });
 
     const cycleLoinc = {
       resourceType: "Bundle",
       type: "collection",
       entry: [{ resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "92656-8" }] } } }],
     };
-    expect(resolveReactCards(cycleLoinc)[0]).toMatchObject({ id: "cycle-log", priority: 75 });
+    expect(resolveReactCards(cycleLoinc)[0]).toMatchObject({ id: "cycle-log" });
 
-    // All 8 new clinical plugins (each must win cleanly with zero cross-domain false positives)
-    const newDomainCases: { id: string; minScore: number; bundle: any }[] = [
+    const newDomainCases: { id: string; bundle: any }[] = [
       {
         id: "bp-smbp",
-        minScore: 85,
         bundle: {
           resourceType: "Bundle",
           type: "collection",
@@ -285,7 +289,6 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
       },
       {
         id: "insurance-card",
-        minScore: 85,
         bundle: {
           resourceType: "Bundle",
           type: "collection",
@@ -294,7 +297,6 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
       },
       {
         id: "eye-exam",
-        minScore: 95,
         bundle: {
           resourceType: "Bundle",
           type: "collection",
@@ -303,7 +305,6 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
       },
       {
         id: "growth-chart",
-        minScore: 85,
         bundle: {
           resourceType: "Bundle",
           type: "collection",
@@ -317,7 +318,6 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
     for (const tc of newDomainCases) {
       const matches = resolveReactCards(tc.bundle);
       expect(matches[0]!.id).toBe(tc.id);
-      expect(matches[0]!.priority).toBeGreaterThanOrEqual(tc.minScore);
       expect(matches.filter((m) => !m.isGeneric).map((m) => m.id)).toEqual([tc.id]);
     }
 
@@ -360,11 +360,11 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
     expect(legacyExpiresView.html).not.toMatch(/SHA-256 extension/i);
 
     const emptyCycleHint = { resourceType: "Bundle", type: "collection", entry: [{ resource: { resourceType: "Patient" } }] };
-    expect(resolveReactCards(emptyCycleHint)[0]).toMatchObject({ id: "fhir-generic", priority: 1, isGeneric: true });
-    expect(resolveReactCards(emptyCycleHint, "cycle-log")[0]).toMatchObject({ id: "cycle-log", priority: 60, isGeneric: false });
+    expect(resolveReactCards(emptyCycleHint)[0]).toMatchObject({ id: "fhir-generic", isGeneric: true });
+    expect(resolveReactCards(emptyCycleHint, "cycle-log").map(m => m.id)).toEqual(["fhir-generic"]);
   });
 
-  test("multi-domain composite FHIR Bundle returns all matching clinical plugins sorted by priority", () => {
+  test("composite FHIR content keeps all applicable views with the inspector last", () => {
     const composite = {
       resourceType: "Bundle",
       type: "document",
@@ -376,12 +376,7 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
       ],
     };
     const matches = resolveReactCards(composite);
-    expect(matches.map((m) => [m.id, m.priority])).toEqual([
-      ["ips-summary", 100],
-      ["cgm-agp", 85],
-      ["vision-rx", 85],
-      ["fhir-generic", 1],
-    ]);
+    expect(matches.map(m => m.id)).toEqual(["ips-summary", "cgm-agp", "vision-rx", "fhir-generic"]);
   });
 
   test("fhirGenericCard summarizes arbitrary FHIR R4 Bundles cleanly", () => {
@@ -547,11 +542,16 @@ describe("Hash-addressed codecs (all 8 additional domains) and FHIR-native clini
           expect(matches[0]!.id).toBe(expectedPluginId);
           expect(matches[0]!.isGeneric).toBe(false);
 
-          // Zero cross-domain false positives (unified eye-exam + VisionPrescription matches both; Mikko's IPS includes 4 BP panels so bp-smbp also offers a secondary tab)
+          // A prescription in an exam or a BP panel in an IPS also has a dedicated view.
+          const hasBp = bundle.entry.some(({ resource }: any) =>
+            resource?.resourceType === "Observation" && resource.code?.coding?.some(
+              (c: any) => c.system === "http://loinc.org" && c.code === "85354-9",
+            ),
+          );
           const hasVisionRx = bundle.entry.some((e: any) => e?.resource?.resourceType === "VisionPrescription");
           if (ext.name === "eye-exam" && !isRxOnlyEyeExam && hasVisionRx) {
             expect(domainIds).toEqual(["eye-exam", "vision-rx"]);
-          } else if (ext.name === "ips-full" && sample.name === "mikko-virtanen-eu-ips") {
+          } else if (ext.name === "ips-full" && hasBp) {
             expect(domainIds).toEqual(["ips-summary", "bp-smbp"]);
           } else {
             expect(domainIds).toEqual([expectedPluginId]);
@@ -1196,7 +1196,7 @@ describe("Registered fhir-generic offline showcase cards", () => {
   });
 
   for (const sample of GENERIC_CARDS) {
-    test(`${sample.name}: verifies auth (${sample.authMode}), decodes via fhir-generic and renders via canRender(bundle)`, async () => {
+    test(`${sample.name}: verifies auth (${sample.authMode}), decodes via fhir-generic and renders through content matching`, async () => {
       const source = { kind: "shc2" as const, digits: sample.card };
       const fetchFn = await makeSharedDemoFetch();
       const wasmBytes = await sharedWasmPromise;
@@ -1540,7 +1540,7 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
                   resource: {
                     resourceType: "Observation",
                     code: { coding: [{ system: "https://lab.smarthealth.cards/CodeSystem/dental-chart", code: "tooth-status" }], text: `Tooth ${XSS_IMG}` },
-                    bodySite: { coding: [{ system: "http://example.org/CodeSystem/ada-universal-tooth-designation", code: "14" }] },
+                    bodySite: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem", code: "14" }] },
                     valueString: XSS_SVG,
                   },
                 },
@@ -1688,7 +1688,7 @@ describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
 });
 
 describe("Unified ReactCardPlugin contract, shared helpers & safety banners", () => {
-  test("ALL_REACT_CARDS exports all registered React cards with id, label, canRender, downloadName, Component, and clean scoped css", () => {
+  test("ALL_REACT_CARDS exports all registered React cards with id, label, definition binding, downloadName, Component, and clean scoped css", () => {
     expect(ALL_REACT_CARDS.length).toBe(11);
     const ids = new Set<string>();
     for (const p of ALL_REACT_CARDS) {
@@ -1697,7 +1697,12 @@ describe("Unified ReactCardPlugin contract, shared helpers & safety banners", ()
       expect(ids.has(p.id)).toBe(false);
       ids.add(p.id);
       expect(typeof p.label).toBe("string");
-      expect(typeof p.canRender).toBe("function");
+      if (p.isGeneric) {
+        expect(p.definitionId).toBeUndefined();
+      } else {
+        const id = p.id === "ips-summary" ? "ips-full" : p.id === "vision-rx" ? "eye-exam" : p.id;
+        expect(p.definitionId).toBe(id);
+      }
       expect(typeof p.downloadName).toBe("function");
       expect(typeof p.Component).toBe("function");
       if (p.css) {
@@ -1919,8 +1924,7 @@ describe("Unified ReactCardPlugin contract, shared helpers & safety banners", ()
       ],
     };
 
-    // Closed-profile shc2-ips-bundle scores 100
-    expect(resolveReactCards(bundle)[0]).toMatchObject({ id: "ips-summary", priority: 100 });
+    expect(resolveReactCards(bundle)[0]).toMatchObject({ id: "ips-summary" });
 
     const out = renderReactCardToView(ipsSummaryCard, {
       source: { kind: "json", text: "{}" },
@@ -2207,8 +2211,8 @@ describe("Unified ReactCardPlugin contract, shared helpers & safety banners", ()
     const oneDomainTabs = renderToStaticMarkup(
       createElement(PluginTabs, {
         matches: [
-          { id: "ecg-strip", label: "ECG Rhythm Strip", priority: 100, renderer: genericRenderer, isGeneric: false },
-          { id: "generic-fhir", label: "Universal FHIR Inspector", priority: 1, renderer: genericRenderer, isGeneric: true },
+          { id: "ecg-strip", label: "ECG Rhythm Strip", renderer: genericRenderer, isGeneric: false },
+          { id: "generic-fhir", label: "Universal FHIR Inspector", renderer: genericRenderer, isGeneric: true },
         ],
         activeId: "ecg-strip",
         onSelect: () => {},
@@ -2218,8 +2222,8 @@ describe("Unified ReactCardPlugin contract, shared helpers & safety banners", ()
     const returnBar = renderToStaticMarkup(
       createElement(PluginTabs, {
         matches: [
-          { id: "ecg-strip", label: "ECG Rhythm Strip", priority: 100, renderer: genericRenderer, isGeneric: false },
-          { id: "generic-fhir", label: "Universal FHIR Inspector", priority: 1, renderer: genericRenderer, isGeneric: true },
+          { id: "ecg-strip", label: "ECG Rhythm Strip", renderer: genericRenderer, isGeneric: false },
+          { id: "generic-fhir", label: "Universal FHIR Inspector", renderer: genericRenderer, isGeneric: true },
         ],
         activeId: "generic-fhir",
         onSelect: () => {},
@@ -2231,7 +2235,7 @@ describe("Unified ReactCardPlugin contract, shared helpers & safety banners", ()
       renderToStaticMarkup(
         createElement(PluginTabs, {
           matches: [
-            { id: "generic-fhir", label: "Universal FHIR Inspector", priority: 1, renderer: genericRenderer, isGeneric: true },
+            { id: "generic-fhir", label: "Universal FHIR Inspector", renderer: genericRenderer, isGeneric: true },
           ],
           activeId: "generic-fhir",
           onSelect: () => {},

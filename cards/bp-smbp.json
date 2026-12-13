@@ -1,6 +1,11 @@
 {
   "id": "bp-smbp",
   "version": "0.1.0",
+  "title": "Home blood pressure",
+  "packs": ["bp-smbp"],
+  "recognize": [
+    {"resource": "Observation", "field": "code", "system": "http://loinc.org", "codes": ["85354-9", "96607-7", "55284-4"]}
+  ],
   "canonical": "https://lab.smarthealth.cards",
   "type": "collection",
   "requires": {

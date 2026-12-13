@@ -1,6 +1,11 @@
 {
   "id": "growth-chart",
   "version": "0.1.0",
+  "title": "Growth chart",
+  "packs": ["growth-chart"],
+  "recognize": [
+    {"resource": "Observation", "field": "code", "system": "http://loinc.org", "codes": ["8302-2", "29463-7", "9843-4", "85151-9"]}
+  ],
   "canonical": "https://lab.smarthealth.cards",
   "type": "collection",
   "requires": {

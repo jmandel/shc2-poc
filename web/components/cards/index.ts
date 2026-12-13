@@ -1,3 +1,6 @@
+import { definitions } from "../../../src/definitions.ts";
+import type { ClinicalReport } from "../../../src/clinical.ts";
+import { BundleIndex, occurrences, positions, signalsOf } from "../../../src/recognition.ts";
 import { displayProjection } from "../../core/viewer/display-projection.ts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -67,61 +70,62 @@ export function registerAllReactCards(): void {
 export interface ResolvedReactCard {
   id: string;
   label: string;
-  priority: number;
   isGeneric: boolean;
   card: ReactCardPlugin;
 }
 
-const CODEC_TO_CARD_ID: Record<string, string> = {
-  "cycle-log": "cycle-log",
-  "ips-full": "ips-summary",
-  "cgm-agp": "cgm-agp",
-  "ecg-strip": "ecg-strip",
-  "insurance-card": "insurance-card",
-  "bp-smbp": "bp-smbp",
-  "eye-exam": "eye-exam",
-  "growth-chart": "growth-chart",
-  "dental-chart": "dental-chart",
-};
+const installed = new Map(definitions.map((d) => [d.id, { shape: d, signals: signalsOf(d) }]));
 
-/** Resolve all matching React clinical cards for any FHIR Bundle, ordered by priority. */
-export function resolveReactCards(bundle: any, codecName?: string): ResolvedReactCard[] {
+/** Identify useful presentations from content, then order by purpose and local checks.
+ * A declaration or Pack alone never enables a specialized renderer. */
+export function resolveReactCards(
+  bundle: any,
+  pack?: string,
+  report?: ClinicalReport,
+  index = new BundleIndex(bundle),
+): ResolvedReactCard[] {
   registerAllReactCards();
-  const preferredId = codecName ? CODEC_TO_CARD_ID[codecName] : undefined;
-  const matched: ResolvedReactCard[] = [];
-  for (const card of allReactCards()) {
-    if (card.isGeneric) continue;
-    const score = card.canRender(bundle, codecName);
-    if (score > 0) {
-      matched.push({
-        id: card.id,
-        label: card.label,
-        priority: score,
-        isGeneric: false,
+  const checks = new Map(
+    report?.kind === "bundle" || report?.kind === "hybrid"
+      ? report.checks.map((check) => [check.id, check])
+      : [],
+  );
+  const matched = allReactCards().flatMap((card) => {
+    if (card.isGeneric) return [];
+    const definition = card.definitionId ? installed.get(card.definitionId) : undefined;
+    const signals = definition?.signals.filter((s) => occurrences(index, s) >= (s.minimum ?? 1)) ?? [];
+    if (card.definitionId ? !definition || !signals.length : !card.eligible) return [];
+    if (card.eligible && !card.eligible(index, signals)) return [];
+    const document =
+      index.type === "document" &&
+      index.first === "Composition" &&
+      signals.some((s) => s.resource === "Composition" && positions(index, s).has(0));
+    const check = card.definitionId && checks.get(card.definitionId);
+    const conformant = !!check && !!check.assessment && check.assessment.match !== "neither";
+    return [
+      {
         card,
-      });
-    }
-  }
-  // Avoid a summary or another specialized tab that could silently interpret
-  // an unsupported modifier or combine data from multiple patient scopes.
-  if (matched.some((m) => m.id === "bp-smbp" || m.id === "ips-summary") && displayProjection(bundle).issue)
-    matched.length = 0;
+        document,
+        conformant,
+        declared: conformant && !!check && check.declared.some((m) => !check.failed.includes(m)),
+        preferred: !!pack && !!definition?.shape.packs?.includes(pack),
+      },
+    ];
+  });
+  // Never combine an ambiguous patient scope or ignore modifier semantics.
+  if (matched.length && displayProjection(bundle).issue) matched.length = 0;
   matched.sort((a, b) => {
-    if (b.priority !== a.priority) return b.priority - a.priority;
-    if (preferredId) {
-      if (a.id === preferredId && b.id !== preferredId) return -1;
-      if (b.id === preferredId && a.id !== preferredId) return 1;
+    for (const key of ["document", "declared", "conformant", "preferred"] as const) {
+      if (a[key] !== b[key]) return a[key] ? -1 : 1;
     }
-    return a.id.localeCompare(b.id);
+    return a.card.id < b.card.id ? -1 : a.card.id === b.card.id ? 0 : 1;
   });
-  matched.push({
-    id: fhirGenericCard.id,
-    label: fhirGenericCard.label,
-    priority: 1,
-    isGeneric: true,
-    card: fhirGenericCard,
-  });
-  return matched;
+  return [...matched.map((m) => m.card), fhirGenericCard].map((card) => ({
+    id: card.id,
+    label: card.label,
+    isGeneric: !!card.isGeneric,
+    card,
+  }));
 }
 
 /** SSR helper for tests that inspect rendered markup of a ReactCardPlugin. */

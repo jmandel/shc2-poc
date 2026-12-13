@@ -21,7 +21,6 @@ import {
   formatPersonName,
   indexBundle,
   isFiniteNum,
-  profilesOf,
   resolveRef,
   safeHttpUrl,
   safeTelHref,
@@ -182,45 +181,6 @@ export interface InsuranceCardViewModel {
   deductibleKpi: PlanLimitKpi | null;
   oopMaxKpi: PlanLimitKpi | null;
   limitsChart: LimitsChartData | null;
-}
-
-/**
- * Pure FHIR Bundle scorer for Digital Health Insurance Cards.
- * - 100: CARIN C4DIC profile (`hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC`),
- *   SHC2 closed insurance-card profile (`StructureDefinition/shc2-insurance-card`),
- *   or canonical insurance plan CodeSystem.
- * - 85: Standard FHIR `Coverage` or `InsurancePlan` resource present.
- * - 0: All other Bundles.
- */
-export function scoreInsuranceCard(bundle: any): number {
-  const resources = bundleResources(bundle);
-  if (resources.length === 0) return 0;
-
-  let score = 0;
-  for (const r of resources) {
-    if (
-      profilesOf(r).some(
-        (p) =>
-          p.includes("insurance-card/StructureDefinition/C4DIC") ||
-          p.includes("StructureDefinition/shc2-insurance-card"),
-      )
-    ) {
-      return 100;
-    }
-    if (r.resourceType === "Coverage" || r.resourceType === "InsurancePlan") {
-      if (
-        codingsOf(r.type).some(
-          (c) =>
-            c.system.includes("CodeSystem/shc2-insurance-plan-type") ||
-            c.system.includes("CodeSystem/insurance-plan-type"),
-        )
-      ) {
-        return 100;
-      }
-      score = Math.max(score, 85);
-    }
-  }
-  return score;
 }
 
 function fmtUsd(val: number): string {

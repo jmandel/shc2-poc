@@ -6,10 +6,9 @@
  * 100% pure TypeScript — zero React, zero DOM, zero HTML strings, zero Node APIs.
  */
 import { TERMS } from "../../../site/shared/terms.ts";
-import { fmtDate, fmtRange, fmtShort, median, MONTHS } from "../dates.ts";
+import { fmtDate, fmtRange, median, MONTHS } from "../dates.ts";
 import {
   fmtPartial,
-  PARAMS,
   pauseWord,
   risesAcross,
   type Analysis,
