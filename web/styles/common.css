@@ -231,7 +231,7 @@ header.site { position: relative; z-index: 60; background: var(--surface); borde
   border-radius: var(--radius-sm);
   white-space: nowrap;
 }
-@media (max-width: 68rem) {
+@media (max-width: 76rem) {
   .mark-title span { display: none; }
 }
 .menu { flex: none; }

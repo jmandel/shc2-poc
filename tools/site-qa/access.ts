@@ -42,6 +42,7 @@ async function check(route: string, selector: string) {
   for (const [width, font] of [
     [320, 20],
     [375, 16],
+    [1089, 16],
     [1280, 16],
   ] as const) {
     await page.viewport(width, font, 800);
@@ -49,6 +50,11 @@ async function check(route: string, selector: string) {
     await Bun.sleep(80);
     const label = route + " at " + width;
     assert.ok(await ev("document.documentElement.scrollWidth <= innerWidth"), label + " overflow");
+    assert.ok(await ev(`(() => {
+      const nav = document.querySelector("header.site .sections").getBoundingClientRect();
+      return !nav.width || [...document.querySelectorAll(".mark-title > *")]
+        .every(item => item.getBoundingClientRect().right <= nav.left);
+    })()`), label + " title overlaps navigation");
     const { nodes } = await send("Accessibility.getFullAXTree");
     const visible = nodes.filter((n: any) => !n.ignored);
     const controls = visible.filter((n: any) => roles.has(n.role.value));
