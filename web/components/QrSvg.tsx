@@ -128,6 +128,11 @@ function QrClientRenderer({
   const [layout, setLayout] = useState<QrPhysicalLayout | null>(null);
   const s = qr.size + 2 * border;
 
+  // Notify the parent after React commits the measurement. State updaters can run during render.
+  useLayoutEffect(() => {
+    if (layout) onLayoutRef.current?.(layout);
+  }, [layout]);
+
   // Only build SVG path string when we actually need the SVG fallback.
   const needsSvgPath = !layout || layout.isSubPixelFallback;
   const svgPath = useMemo(
@@ -170,11 +175,7 @@ function QrClientRenderer({
         dpr,
       });
 
-      setLayout((prev) => {
-        if (layoutsEqual(prev, next)) return prev;
-        onLayoutRef.current?.(next);
-        return next;
-      });
+      setLayout((prev) => (layoutsEqual(prev, next) ? prev : next));
     };
 
     measure();
