@@ -1,0 +1,46 @@
+{
+  "abi": 1,
+  "cardUse": "cgm-agp",
+  "operations": [
+    {
+      "id": "thin-14d-window",
+      "label": "Keep last 14 days",
+      "description": "Keep only readings within 14 days of the newest reading (the standard ATTD AGP window). Supplied AGP summary Observations are kept unchanged: they still describe the period in their effectivePeriod.",
+      "lossKind": "omission-only",
+      "clinicalRisk": "low",
+      "setsSubsetted": false
+    },
+    {
+      "id": "thin-7d-window",
+      "label": "Keep last 7 days",
+      "description": "Keep only readings within 7 days of the newest reading. Supplied AGP summary Observations are kept unchanged: they still describe the period in their effectivePeriod.",
+      "lossKind": "omission-only",
+      "clinicalRisk": "moderate",
+      "setsSubsetted": false
+    },
+    {
+      "id": "thin-tir-exact-step3",
+      "label": "TIR-exact quantization (>= 90 mg/dL)",
+      "description": "Round readings of 90 mg/dL or more to steps of 3 (90-180), 4 (181-250) or 5 (251-600) mg/dL, so no reading moves to another time-in-range band; readings below 90 mg/dL stay exact. Mean, GMI and CV computed from the rounded readings can shift slightly. Supplied AGP summary Observations are kept unchanged (they describe the unrounded readings).",
+      "lossKind": "coarsening",
+      "clinicalRisk": "low",
+      "setsSubsetted": false
+    },
+    {
+      "id": "thin-15m-uniform",
+      "label": "Uniform 15-min cadence",
+      "description": "Keep the first and last reading and otherwise only readings at least 15 minutes after the previously kept one. For evenly sampled traces, time-in-range percentages from the remaining readings stay close to the full trace's. Supplied AGP summary Observations are kept unchanged.",
+      "lossKind": "coarsening",
+      "clinicalRisk": "low",
+      "setsSubsetted": false
+    },
+    {
+      "id": "thin-summary-only",
+      "label": "ATTD 7-metric summary only",
+      "description": "Remove all glucose readings, leaving the 7 AGP summary Observations (summary panel, mean glucose, 5-band time in ranges, GMI, CV, days of wear, sensor active %). If the card already holds all 7 supplied summaries, they are kept as they are. Otherwise this step computes the 7 from the card's readings (replacing any incomplete supplied set) and tags them codec-provenance#codec-derived.",
+      "lossKind": "coarsening",
+      "clinicalRisk": "high",
+      "setsSubsetted": false
+    }
+  ]
+}

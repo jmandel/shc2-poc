@@ -6,7 +6,7 @@ import { packMerkleCard } from "../../src/card.ts";
 import { preview } from "../../src/card-issuer.ts";
 import { compileShape } from "../../src/card-shape.ts";
 import { orderCollection } from "../../src/issuer-order.ts";
-import { cycleOrder, cycleOrderId } from "../../codecs/cycle-log/order.ts";
+import { cycleOrderId } from "../../codecs/cycle-log/order.ts";
 import { recipes } from "../cards/recipes.ts";
 import { corpus } from "../proposal-bench/corpora.ts";
 import { digest, extras, type Case } from "../proposal-bench/next/inputs.ts";
@@ -334,7 +334,7 @@ for (const c of cases) {
     const b = mutate(...variant.split("+"));
     measure({ ...c, text: JSON.stringify({ bundle: b }) }, variant);
     if (variant === "entries-shuffled" && family === "cycle-log") {
-      const ordered = orderCollection(JSON.stringify(b), cycleOrderId, cycleOrder, {
+      const ordered = orderCollection(JSON.stringify(b), {
         incidental: true,
         addresses: "resource-index",
       });

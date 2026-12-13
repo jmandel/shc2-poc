@@ -21,6 +21,8 @@ The hosted site may run a different revision. The format remains a proposal for 
 
 The issuer chooses what to include. A Pack helps a single FHIR codec predict recurring structures, codes and units. The reader installs the same data before scanning. The card carries the information needed to recover the selected content, including local additions and exact numeric spellings. Following a link or checking current issuer status may require a connection.
 
+Issuers can also run [portable preparation steps](spec/preparation.md) to select a shorter record before encoding. The browser, CLI and Python example use the same optional WASM modules. Readers need only the codec and relevant Packs.
+
 [Signing is optional](docs/security.md). Unsigned cards have a damage check only. For offline verification with a trusted key, a transitional ES384 signature fits many QR codes. ML-DSA-65 fits in a file or signs a shared list. [Scheduled binary snapshots and updates](spec/evidence.md) allow verification without contacting the issuer at scan time. A list request at scan time can identify the card.
 
 A clinical definition answers a separate question. Does the record contain the facts required for this use? Both **open** and **strict** require the core. Strict adds reviewed limits. The reader [recognizes likely uses](docs/recognition.md) from the content and checks them locally, even without a profile declaration. A useful partial view can still fail the required core. A large record can pass every check and exceed one QR. Only an issuer can authorize a smaller selection before encoding. Try the [compact patient summary workflow](spec/compact-ips.md) to preview the changes and review a draft.

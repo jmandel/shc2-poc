@@ -73,7 +73,7 @@ pub use view::{
 };
 pub use vocab::{CompiledVocab, DisplayTransform, VocabConcept, VocabObj, VocabSystem};
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", any(feature = "wasm", feature = "wasm-no-brotli")))]
 mod wasm_exports {
     use super::*;
     use std::cell::RefCell;

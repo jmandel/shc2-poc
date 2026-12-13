@@ -1,3 +1,4 @@
+import { loadPreparation } from "../../../src/preparation.ts";
 import { CARD_SHAPES as shapes } from "./presets.ts";
 import { compileShape, type Mode } from "../../../src/card-shape.ts";
 import type { AssessmentFn } from "../../../src/card-issuer.ts";
@@ -29,4 +30,9 @@ export function selectContent(json: string, selection: Selection): SelectedConte
   const steps = recipe === null ? [] : recipesFor(cardUse)[recipe];
   if (!steps) throw Error("Unknown thinning selection");
   return reviewSelection(json, { cardUse, mode, order, assess, steps });
+}
+
+export async function selectWithPreparation(json: string, selection: Selection) {
+  if (selection.recipe !== null || selection.order) await loadPreparation(selection.cardUse);
+  return selectContent(json, selection);
 }

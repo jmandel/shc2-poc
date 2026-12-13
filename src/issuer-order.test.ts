@@ -1,12 +1,11 @@
 import { test, expect } from "bun:test";
 import { orderCollection, type OrderConsent } from "./issuer-order.ts";
-import { cycleOrder, cycleOrderId } from "../codecs/cycle-log/order.ts";
 import { readFileSync } from "node:fs";
 
 const original = readFileSync(new URL("../cards/order/cycle-log-v1.fixture.json", import.meta.url), "utf8");
 const consent = { incidental: true, addresses: "resource-index" } as const;
 function apply(text: string, options: OrderConsent = consent) {
-  return orderCollection(text, cycleOrderId, cycleOrder, options);
+  return orderCollection(text, options);
 }
 
 test("cycle-log/v1 preserves occurrence identity, precise quantities, local days and nested order", () => {
@@ -91,12 +90,5 @@ test("only declared, unambiguous, unsigned, order-insensitive collections can be
     const b = JSON.parse(original);
     edit(b);
     expect(() => apply(JSON.stringify(b))).toThrow();
-  }
-  for (const bad of [
-    [0, 1, 2, 3, 3],
-    [0, 1],
-    [1, 0, 2, 3, 4],
-  ]) {
-    expect(() => orderCollection(original, "test", () => bad, consent)).toThrow();
   }
 });

@@ -1,0 +1,122 @@
+{
+  "abi": 1,
+  "cardUse": "ips-full",
+  "operations": [
+    {
+      "id": "drop-redundant-notes-and-custom-displays",
+      "label": "Drop duplicate text and notes",
+      "description": "Remove CodeableConcept.text that repeats a coding display (ignoring case) and medication notes that repeat the dosage instructions. The removed strings are not restored on decode; the wording that remains says the same thing.",
+      "lossKind": "omission-only",
+      "clinicalRisk": "none",
+      "setsSubsetted": false
+    },
+    {
+      "id": "deduplicate-codings",
+      "label": "Keep one coding per concept",
+      "description": "When a CodeableConcept carries several codings, keep one international coding (SNOMED CT, LOINC, ATC, RxNorm, CVX, UCUM, or HL7 interpretation) and drop the other translations. The dropped codings are not restored on decode.",
+      "lossKind": "omission-only",
+      "clinicalRisk": "low",
+      "setsSubsetted": false
+    },
+    {
+      "id": "drop-coded-concept-text",
+      "label": "Drop text on coded concepts",
+      "description": "Remove CodeableConcept.text whenever an international code is present. The text is not restored on decode: readers show the coding's display, or the bare code when the coding has none.",
+      "lossKind": "omission-only",
+      "clinicalRisk": "low",
+      "setsSubsetted": false
+    },
+    {
+      "id": "drop-reference-range-text",
+      "label": "Drop reference-range prose text",
+      "description": "Remove prose Observation.referenceRange[].text when structured numeric low or high bounds are present. The prose is not restored on decode.",
+      "lossKind": "omission-only",
+      "clinicalRisk": "low",
+      "setsSubsetted": false
+    },
+    {
+      "id": "drop-medication-notes",
+      "label": "Drop free-text clinical notes",
+      "description": "Remove optional free-text .note entries across clinical resources (medications, problems, allergies, immunizations, procedures, devices, observations) while keeping all structured codes, doses, and values.",
+      "lossKind": "omission-only",
+      "clinicalRisk": "low",
+      "setsSubsetted": true
+    },
+    {
+      "id": "drop-reference-range",
+      "label": "Drop lab reference ranges",
+      "description": "Remove Observation.referenceRange bounds while preserving exact numeric result values, UCUM units, and H/N/L interpretation flags.",
+      "lossKind": "omission-only",
+      "clinicalRisk": "low",
+      "setsSubsetted": true
+    },
+    {
+      "id": "compact-metadata-and-dates",
+      "label": "Compact dates, lot numbers & policy URIs",
+      "description": "Truncate Observation.effectiveDateTime and Consent.dateTime to calendar day (YYYY-MM-DD), drop Immunization.lotNumber, and fold Consent.policy URIs (preserving FHIR R4 ppc-1 via policyRule).",
+      "lossKind": "coarsening",
+      "clinicalRisk": "low",
+      "setsSubsetted": true
+    },
+    {
+      "id": "keep-latest-per-vaccine",
+      "label": "Keep latest dose per vaccine",
+      "description": "Retain only the most recent dose for each distinct vaccine code, preserving full vaccine breadth while dropping earlier booster/series duplicates.",
+      "lossKind": "omission-only",
+      "clinicalRisk": "low",
+      "setsSubsetted": true
+    },
+    {
+      "id": "keep-recent-labs-12m",
+      "label": "Keep labs within 12 months",
+      "description": "Retain laboratory observations within 12 months of the latest lab date while preserving all imaging/radiology observations.",
+      "lossKind": "omission-only",
+      "clinicalRisk": "moderate",
+      "setsSubsetted": true
+    },
+    {
+      "id": "keep-active-problems-only",
+      "label": "Keep active problems only",
+      "description": "Retain problems with clinicalStatus omitted, active, recurrence, or relapse (excluding verificationStatus refuted or entered-in-error); omit resolved, inactive, remission, and refuted conditions. Refuse to empty a mandatory section.",
+      "lossKind": "omission-only",
+      "clinicalRisk": "moderate",
+      "setsSubsetted": true
+    },
+    {
+      "id": "keep-active-medications-only",
+      "label": "Keep active medications only",
+      "description": "Retain medications with status omitted, active, intended, or on-hold; omit completed, stopped, not-taken, and unknown entries. Refuse to empty a mandatory section.",
+      "lossKind": "omission-only",
+      "clinicalRisk": "moderate",
+      "setsSubsetted": true
+    },
+    {
+      "id": "keep-latest-lab-day",
+      "label": "Keep only the latest calendar lab day",
+      "description": "Keep dated labs from the latest calendar day, undated labs and non-lab results.",
+      "lossKind": "omission-only",
+      "clinicalRisk": "high",
+      "setsSubsetted": true
+    },
+    {
+      "id": "compact-ips",
+      "label": "Prepare an IPS draft",
+      "description": "Review generated narrative, local addressing and withdrawal of source profile claims.",
+      "parameters": {
+        "step": {
+          "enum": [
+            "generated",
+            "local",
+            "both"
+          ]
+        },
+        "clearProfiles": {
+          "type": "boolean"
+        }
+      },
+      "lossKind": "omission-only",
+      "clinicalRisk": "high",
+      "setsSubsetted": false
+    }
+  ]
+}

@@ -194,7 +194,9 @@ try {
       );
       console.log(name, "offline result ms", Math.round(performance.now() - scan));
     }
-    assert.deepEqual(page.requests.slice(n), []);
+    // Browser-local worker blobs can appear as requests in Chromium's CDP log.
+    const localBlob = "blob:" + new URL(base).origin + "/";
+    assert.deepEqual(page.requests.slice(n).filter(url => !url.startsWith(localBlob)), []);
     console.log(name, name === "ips-full" ? "missing Pack" : "decoded", "without network requests");
     await network(false);
   }

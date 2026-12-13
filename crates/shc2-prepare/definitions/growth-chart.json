@@ -1,0 +1,22 @@
+{
+  "abi": 1,
+  "cardUse": "growth-chart",
+  "operations": [
+    {
+      "id": "drop-visit-notes",
+      "label": "Drop visit notes",
+      "description": "Remove optional free-text clinical notes attached to individual pediatric growth Observations.",
+      "lossKind": "omission-only",
+      "clinicalRisk": "low",
+      "setsSubsetted": false
+    },
+    {
+      "id": "keep-key-age-checkpoints",
+      "label": "Keep key age checkpoints",
+      "description": "When more than 12 visit dates exist, keep the first visit, the last 6 visits, and 1 visit per calendar year in between. Drops the other visits' measurements and the derived BMI Observations whose derivedFrom points at a dropped measurement.",
+      "lossKind": "omission-only",
+      "clinicalRisk": "low",
+      "setsSubsetted": false
+    }
+  ]
+}

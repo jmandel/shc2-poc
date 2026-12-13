@@ -7,6 +7,7 @@ mkdir -p .scratch/tmp
 export TMPDIR="$PWD/.scratch/tmp"
 bun install --frozen-lockfile
 bun run wasm:build
+bun run prepare:test
 bun run packs:build
 bun run build
 bun run typecheck
@@ -44,3 +45,7 @@ Follow the [author workflow](docs/making-a-codec.md). Start with requirements an
 4. Run the checks above and `bun run determinism:check`. See [offline reproduction](tools/repro/README.md) for the isolated build.
 
 The example-specific FSH projects under `codecs/` have their own design-time tests. Use `bun run profiles:check` with the HL7 validator for those projects. Their profiles are separate from the two generated Bundle profiles for each card type.
+
+## Updating issuer preparation
+
+Edit the [operation definitions](crates/shc2-prepare/definitions) and [Rust code](crates/shc2-prepare/src) together. Run `bun run prepare:build` to rebuild only those modules. Review the behaviors and update `preparation.json` using `bun run prepare:pin` for deliberate changes. Run `bun run prepare:test`, `bun run cards:bench` and the [Python example](spec/preparation.md). Preparation pins are independent of the codec and Pack registry.

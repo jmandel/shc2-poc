@@ -3,7 +3,7 @@
 import { TARGETS } from "../rigidity/samples.ts";
 import { PERTURBATIONS, ctxFor } from "../rigidity/perturbations.ts";
 import { reorderEntries } from "../rigidity/fhir-walk.ts";
-import { cycleOrder, cycleOrderId } from "../../codecs/cycle-log/order.ts";
+import { cycleOrderId } from "../../codecs/cycle-log/order.ts";
 import { orderCollection } from "../../src/issuer-order.ts";
 import { compileShape, type Bundle } from "../../src/card-shape.ts";
 import { encodeLocalMerkle, decodeLocalMerkle, getLocalMerkleRuntime } from "../../src/merkle-local.ts";
@@ -51,7 +51,7 @@ async function measure(bundle: Bundle) {
 const rows = [];
 for (const { name, bundle } of await TARGETS.find((t) => t.pack === pack)!.samples()) {
   const shuffled = perturb.apply(bundle, ctxFor(name, "entries-shuffled", "test", 20261211)) as Bundle;
-  const { text, receipt } = orderCollection(JSON.stringify(shuffled), cycleOrderId, cycleOrder, {
+  const { text, receipt } = orderCollection(JSON.stringify(shuffled), {
     incidental: true,
     addresses: "resource-index",
   });

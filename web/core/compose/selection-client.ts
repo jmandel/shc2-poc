@@ -1,4 +1,4 @@
-import { selectContent, type SelectedContent, type Selection } from "./issuer.ts";
+import { selectWithPreparation, type SelectedContent, type Selection } from "./issuer.ts";
 
 type Request = Selection & { jsonText: string };
 type Reply = { selected: SelectedContent } | { error: string };
@@ -31,7 +31,7 @@ export function createSelectionClient() {
 
   async function check({ jsonText: json, cardUse, recipe, order, mode }: Request): Promise<SelectedContent> {
     if (typeof window === "undefined" || typeof Worker === "undefined")
-      return selectContent(json, { cardUse, recipe, order, mode });
+      return selectWithPreparation(json, { cardUse, recipe, order, mode });
 
     // A strict match passes either mode. Open-only content must be checked
     // again if the issuer requests strict mode.

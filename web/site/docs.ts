@@ -137,6 +137,14 @@ export function docList(): Doc[] {
       line: "Publish signed binary snapshots, apply incremental updates and verify hash-listed cards offline.",
     },
     {
+      src: "spec/preparation.md",
+      out: "spec/preparation/",
+      label: "Bundle preparation",
+      group: "spec",
+      standing: "Normative",
+      line: "Run optional issuer operations across platforms with a small WebAssembly interface.",
+    },
+    {
       src: "spec/compact-ips.md",
       out: "spec/compact-ips/",
       label: "Compact patient summaries",

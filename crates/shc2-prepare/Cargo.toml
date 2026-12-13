@@ -1,0 +1,32 @@
+[package]
+name = "shc2-prepare"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Optional issuer-side FHIR Bundle preparation modules"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["cycle", "ips", "cgm", "ecg", "bp", "eye", "growth", "generic"]
+cycle = []
+bp = []
+eye = []
+growth = []
+generic = []
+ips = []
+cgm = []
+ecg = []
+
+[dependencies]
+shc2-merkle = { path = "../shc2-merkle", default-features = false }
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+serde_json = { version = "1", features = ["arbitrary_precision", "preserve_order"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

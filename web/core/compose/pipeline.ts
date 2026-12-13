@@ -2,7 +2,7 @@ import registry from "../../../registry.json";
 /** One explicit FHIR selection, one Pack lookup and one live encode. */
 import { issuerPack } from "../../../tools/cards/release.ts";
 import { catalog } from "../../../src/pack-catalog.ts";
-import { BASE, selectContent, type SelectedContent } from "./issuer.ts";
+import { BASE, selectWithPreparation, type SelectedContent } from "./issuer.ts";
 import {
   DEMO_ES384_KID_PREFIX8_HEX,
   DEMO_ES384_PRIVATE_JWK,
@@ -377,7 +377,7 @@ async function buildInnerPayload(
   let selected: SelectedContent | undefined;
   if (mode !== "link-only") {
     onCodecBusy?.("Checking the selected Bundle…");
-    selected = check ? await check(state) : selectContent(state.jsonText, state);
+    selected = check ? await check(state) : await selectWithPreparation(state.jsonText, state);
     if (isStale?.()) throw Error("Selection superseded");
   }
   const content = utf8.encode(selected?.text ?? "");

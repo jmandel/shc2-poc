@@ -225,6 +225,9 @@ export function RecordCodecCard() {
                   {selected.changes.map((c) => (
                     <p key={c.step}>{c.receipt}</p>
                   ))}
+                  {[...new Set(selected.changes.flatMap(c => c.warnings ?? []))].map(warning => (
+                    <p key={warning} className="note">{warning}</p>
+                  ))}
                   <details className="quiet-disclosure">
                     <summary>Inspect selected Bundle · {selected.entries} entries</summary>
                     <pre>{bundleJson(selected.text, true)}</pre>

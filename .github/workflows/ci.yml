@@ -34,6 +34,10 @@ jobs:
           wasm-opt --version
       - name: Build unified Merkle v1 WASMs (decode + encode)
         run: bash tools/build-wasm.sh
+      - name: Verify issuer preparation modules
+        run: |
+          cargo test --locked --manifest-path crates/shc2-prepare/Cargo.toml
+          bun tools/prepare-index.ts
       - name: Run Rust Merkle v1 tests and zero-leakage audits
         run: cargo test --manifest-path crates/shc2-merkle/Cargo.toml --features pack-builder
       - name: Build content-addressed MKV1 packs

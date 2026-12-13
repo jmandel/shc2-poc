@@ -23,6 +23,7 @@ import { MERKLE_CODEC_ID, pack } from "../src/card.ts";
 import { hex, sha256 } from "../src/host.ts";
 import { bytesToDigits } from "../src/transport.ts";
 import { cachedMerkleEncode, CYCLE_LOG_META, REPO_ROOT } from "../tools/codec-catalog.ts";
+import preparation from "../preparation.json";
 import { generateSiteData } from "../tools/gen-site-data.ts";
 import { locateMerkleWasms } from "./site/merkle-packs.ts";
 import { buildPages } from "./pages/static/BuildPages.tsx";
@@ -68,6 +69,12 @@ const {
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
+write("wasm/prepare/index.json", JSON.stringify(preparation, null, 2) + "\n");
+for (const { file, sha256: digest } of Object.values(preparation.modules)) {
+  const bytes = readFileSync(join(REPO_ROOT, "web/generated/wasm/prepare", file));
+  if (hex(await sha256(bytes)) !== digest) throw Error("Preparation pin mismatch for " + file);
+  write("wasm/prepare/" + file, bytes);
+}
 writeFileSync(join(OUT, ".nojekyll"), "");
 writeFileSync(join(OUT, "CNAME"), "lab.smarthealth.cards\n");
 

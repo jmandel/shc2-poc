@@ -1,6 +1,6 @@
 # Cycle log entry order, version 1
 
-Use [the rank table](cycle-log-v1.json) and [reference sort](../../codecs/cycle-log/order.ts) to generate a new cycle log from source rows. For an existing record, keep the source. Confirm that order is incidental, the record is unsigned and no external index or signature depends on this order. Approval to reorder gives no permission to omit data. The decoder has no dependency on this recipe.
+Use [the rank table](cycle-log-v1.json) and [reference sort](../../crates/shc2-prepare/src/cycle/order.rs) to generate a new cycle log from source rows. For an existing record, keep the source. Confirm that order is incidental, the record is unsigned and no external index or signature depends on this order. Approval to reorder gives no permission to omit data. The decoder has no dependency on this recipe.
 
 ## Generate first, address second
 

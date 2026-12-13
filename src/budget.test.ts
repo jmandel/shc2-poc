@@ -302,7 +302,10 @@ describe("codecs/ips-full/budget.ts", () => {
     const trauma = loadExample<IpsFullModel>("ips-full", "ed-trauma-transfer.json");
     const shlinkOnly = loadExample<IpsFullModel>("ips-full", "shlink-only-compact.json");
     await assertUniversalStepInvariants("ips-full", IPS_STEPS, dave, encodeIps);
-    await assertUniversalStepInvariants("ips-full", IPS_STEPS, trauma, encodeIps);
+    // Filtering all medication history cannot establish "no known medications".
+    const active = IPS_STEPS.find(step => step.id === "keep-active-medications-only")!;
+    expect(() => active.apply(trauma)).toThrow("Cannot empty a mandatory IPS section");
+    await assertUniversalStepInvariants("ips-full", IPS_STEPS.filter(step => step !== active), trauma, encodeIps);
     await assertUniversalStepInvariants("ips-full", IPS_STEPS, shlinkOnly, encodeIps);
   }, 180_000);
 

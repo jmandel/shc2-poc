@@ -1,0 +1,45 @@
+{
+  "abi": 1,
+  "modules": {
+    "bp-smbp": {
+      "file": "bp.wasm",
+      "sha256": "d8765205266480dc883cd3f8e7f290dacdf1667e2be293b14fbc2a39ec18dadf",
+      "bytes": 174472
+    },
+    "cgm-agp": {
+      "file": "cgm.wasm",
+      "sha256": "231a8627b58e1e1d35765dd726a91549ca10705aead21643a392dfe2b80d0b92",
+      "bytes": 172245
+    },
+    "cycle-log": {
+      "file": "cycle.wasm",
+      "sha256": "399eaf0555e72c0da7e08dbc8315e28b8b1690dc88c22a38f4a9a09296e63855",
+      "bytes": 182380
+    },
+    "ecg-strip": {
+      "file": "ecg.wasm",
+      "sha256": "ad2b2ed04056ffcd4bc456e34e03ffc0d7364d8e2292ca393ed207351ff6d5a0",
+      "bytes": 151868
+    },
+    "eye-exam": {
+      "file": "eye.wasm",
+      "sha256": "00f53c29e9b8ead166c88ba4bfc2133ce47098877bdf6b33e95fe5c44fe27a05",
+      "bytes": 173846
+    },
+    "fhir-generic": {
+      "file": "generic.wasm",
+      "sha256": "b12127c3dabe4b62d8bd6c299001fc64b5aa0c93855519ef9812ffda01001c68",
+      "bytes": 123375
+    },
+    "growth-chart": {
+      "file": "growth.wasm",
+      "sha256": "fc64a77c6919f2b894fc48b6e38934ce5fbfe99b412e68fed3b1f954064db8c5",
+      "bytes": 145840
+    },
+    "ips-full": {
+      "file": "ips.wasm",
+      "sha256": "76d011f8f973a6b9591223f0d24d57dfe22ff5a820fb88861a267a56a4617dd4",
+      "bytes": 179868
+    }
+  }
+}

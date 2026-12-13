@@ -95,7 +95,7 @@ bun run card check cards/cgm-agp.json strict "$work/selected.json"
 bun run card encode cards/cgm-agp.json strict "$work/selected.json" "$work/cgm.bin" cgm-agp
 ```
 
-The [demo recipes](../tools/cards/recipes.ts) use strict lab input. Each [issuer-defined step](../src/card-issuer.ts) receives a copy of a FHIR Bundle and returns the selected Bundle and a receipt. The CLI keeps the surrounding envelope and link. It refuses object-based thinning if parsing and reserializing would change number spelling. Encoding the original text preserves decimal spelling. An oversized card never triggers automatic edits in the CLI.
+The [demo recipes](../tools/cards/recipes.ts) use strict lab input. Compose and the CLI run the same [optional WASM operations](../spec/preparation.md). Each receives unsigned Bundle text and returns a draft, a receipt and review warnings. Untouched numbers retain their spelling. The CLI keeps the envelope and link outside the module. Issuers can supply [their own steps](../src/card-issuer.ts). The CLI refuses object-only steps when a JSON round trip would change numeric precision. An oversized card never triggers automatic edits.
 
 The preview checks local entry identity collisions, missing resource-index references and loss of previously resolved full URLs, including relative references with a REST base. It cannot establish general FHIR graph equivalence, evaluate clinical implications or validate every prior profile claim. Review any identifiers, attestations, narratives, summaries, time ranges and metadata affected by editing. Authorizing changes, tagging subsets where applicable and signing the final result belong to the issuer.
 

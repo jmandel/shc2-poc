@@ -25,7 +25,8 @@
 # - Normalizes output permissions with `chmod 644`.
 #
 # Usage:
-#   # Default / unified Merkle v1 WASMs (decoder-only + full encode+decode, + .wasm.br):
+#   # Default builds the codec and issuer modules. Use --prepare-only for issuer modules.
+#   # Unified Merkle v1 WASMs (decoder-only + full encode+decode, + .wasm.br):
 #   tools/build-wasm.sh [merkle|--merkle|--merkle-decode-only|--merkle-encode-only] \
 #     [--out-dir DIR] [--opt-level -Oz|-Os|none] [--target-dir DIR] [--no-brotli] \
 #     [--strict-toolchain] [--allow-no-wasm-opt]
@@ -52,6 +53,10 @@ OUTPUTS=()
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --prepare-only)
+      MERKLE_MODE="prepare"
+      shift
+      ;;
     merkle|--merkle)
       MERKLE_MODE="both"
       shift
@@ -103,13 +108,13 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-# Default target when invoked with no --out arguments is unified Merkle v1 WASMs.
+# The default builds both codec variants and the optional issuer modules.
 if [ -z "$MERKLE_MODE" ] && [ "${#OUTPUTS[@]}" -eq 0 ]; then
   if [ "${#PACKAGES[@]}" -gt 0 ]; then
     echo "error: at least one --out <artifact.wasm:dest.wasm> argument is required" >&2
     exit 2
   fi
-  MERKLE_MODE="both"
+  MERKLE_MODE="all"
 fi
 
 # Read pinned Rust channel from repo root rust-toolchain.toml (if present).
@@ -346,11 +351,23 @@ if [ -n "$MERKLE_MODE" ]; then
     emit_brotli "$dest"
   }
 
-  if [ "$MERKLE_MODE" = "both" ] || [ "$MERKLE_MODE" = "decode" ]; then
+  if [ "$MERKLE_MODE" = "all" ] || [ "$MERKLE_MODE" = "both" ] || [ "$MERKLE_MODE" = "decode" ]; then
     build_merkle_variant "decode" "wasm" "shc2-merkle-decode.wasm"
   fi
-  if [ "$MERKLE_MODE" = "both" ] || [ "$MERKLE_MODE" = "encode" ]; then
+  if [ "$MERKLE_MODE" = "all" ] || [ "$MERKLE_MODE" = "both" ] || [ "$MERKLE_MODE" = "encode" ]; then
     build_merkle_variant "encode" "wasm,encode" "shc2-merkle-encode.wasm"
+  fi
+  if [ "$MERKLE_MODE" = "all" ] || [ "$MERKLE_MODE" = "prepare" ]; then
+    PREP_FLAGS="$(IFS=,; echo "[${REMAP_ENTRIES[*]},\"-Clink-arg=--max-memory=268435456\"]")"
+    for feature in cycle cgm ecg ips growth generic bp eye; do
+      CARGO_TARGET_DIR="$TARGET_DIR/prepare" cargo build --locked --release \
+        --manifest-path "$REPO_ROOT/crates/shc2-prepare/Cargo.toml" \
+        --target wasm32-unknown-unknown --no-default-features --features "$feature" \
+        --config "target.wasm32-unknown-unknown.rustflags=${PREP_FLAGS}"
+      dest="$MERKLE_OUT_DIR/prepare/$feature.wasm"
+      optimize_wasm "$TARGET_DIR/prepare/wasm32-unknown-unknown/release/shc2_prepare.wasm" "$dest" 1
+      OUT_FILES+=("$dest")
+    done
   fi
 else
   cargo build --locked --release --target wasm32-unknown-unknown -j 2 \

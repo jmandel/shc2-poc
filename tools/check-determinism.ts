@@ -180,7 +180,7 @@ function listShippedWasmFiles(repoRoot: string): string[] {
   const out: string[] = [];
   const merkleWasmDir = path.join(repoRoot, "web", "generated", "wasm");
   if (fs.existsSync(merkleWasmDir)) {
-    for (const f of fs.readdirSync(merkleWasmDir).sort(cmpAscii)) {
+    for (const f of fs.readdirSync(merkleWasmDir, { recursive: true, encoding: "utf8" }).sort(cmpAscii)) {
       if (f.endsWith(".wasm")) out.push(path.join("web", "generated", "wasm", f));
     }
   }

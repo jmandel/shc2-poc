@@ -619,7 +619,8 @@ export async function readUnsignedCard(scannedText) {
             including references and any subset tags, before issuing.
           </p>
           <p className="prose">
-            The demo recipes expect strict input. Issuers can define other steps for open records.
+            The demo recipes run in <a href="../../spec/preparation/">issuer-side WASM modules</a> and expect strict input.
+            Issuers can define other steps for open records.
             This example changes the cadence of synthetic glucose readings. Run it from the project root.
           </p>
           <pre><code>{`work=$(mktemp -d)

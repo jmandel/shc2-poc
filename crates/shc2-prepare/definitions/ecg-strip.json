@@ -1,0 +1,38 @@
+{
+  "abi": 1,
+  "cardUse": "ecg-strip",
+  "operations": [
+    {
+      "id": "drop-strip-notes",
+      "label": "Drop strip note",
+      "description": "Remove the optional free-text attribution or clinical note attached to the ECG strip Observations.",
+      "lossKind": "omission-only",
+      "clinicalRisk": "low",
+      "setsSubsetted": false
+    },
+    {
+      "id": "quantize-10uv",
+      "label": "Quantize amplitude to 10 µV/unit",
+      "description": "Rescale integer ADC samples to 10 µV/LSB (factor 0.01 mV, 0.1 mm ECG paper precision) when factor < 0.01 mV.",
+      "lossKind": "coarsening",
+      "clinicalRisk": "low",
+      "setsSubsetted": false
+    },
+    {
+      "id": "downsample-to-250hz",
+      "label": "Downsample to <= 250 Hz (anti-aliased 2x)",
+      "description": "Apply symmetric [1, 2, 1]/4 low-pass anti-aliasing pre-filter and exact 2x decimation when sampleRateHz > 250 (e.g., 500 -> 250 Hz, 360 -> 180 Hz). Skips odd sample rates to prevent timing/QTc rounding drift.",
+      "lossKind": "coarsening",
+      "clinicalRisk": "moderate",
+      "setsSubsetted": false
+    },
+    {
+      "id": "downsample-half-rate",
+      "label": "Downsample to ambulatory rate (< 250 Hz, anti-aliased 2x)",
+      "description": "Apply symmetric [1, 2, 1]/4 low-pass anti-aliasing pre-filter and exact 2x decimation when sampleRateHz >= 250 (e.g., 250 -> 125 Hz, 360 -> 180 Hz), staying >= 125 Hz ambulatory monitoring grade. Skips odd sample rates to prevent timing/QTc rounding drift.",
+      "lossKind": "coarsening",
+      "clinicalRisk": "moderate",
+      "setsSubsetted": false
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "abi": 1,
+  "cardUse": "cycle-log",
+  "operations": [
+    {
+      "id": "retain-last-days",
+      "label": "Keep recent calendar days",
+      "description": "Keep dated observations and medication statements within the window ending on the latest written day. Retain undated events.",
+      "parameters": {
+        "days": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "lossKind": "omission-only",
+      "setsSubsetted": true,
+      "clinicalRisk": "high"
+    },
+    {
+      "id": "cycle-log/v1",
+      "label": "Order a collection by day",
+      "description": "Require issuer confirmation that order is incidental. Remap local indices only with explicit consent.",
+      "parameters": {
+        "incidental": {
+          "const": true
+        },
+        "addresses": {
+          "enum": [
+            "stable",
+            "resource-index"
+          ]
+        }
+      },
+      "lossKind": "lossless-semantic",
+      "setsSubsetted": false,
+      "clinicalRisk": "moderate"
+    }
+  ]
+}

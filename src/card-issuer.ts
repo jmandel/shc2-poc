@@ -1,9 +1,11 @@
+import { diffLex, parseLex } from "../tools/rigidity/json-lex.ts";
 import { localAddressIssue } from "./local-address.ts";
 import type { BudgetStep } from "./budget.ts";
 import { accepts, type Assessment, type Bundle, type Mode } from "./card-shape.ts";
 
 export interface ThinningStep {
   id: string;
+  applyText?(text: string): { text: string; changed: boolean; receipt: string; warnings: string[] };
   apply(bundle: Bundle): { bundle: Bundle; receipt: string };
 }
 
@@ -64,8 +66,9 @@ export function referenceIssues(bundle: Bundle, source: Bundle = bundle): string
 
 export type AssessmentFn = (bundle: Bundle) => Assessment;
 export interface Candidate {
+  text?: string;
   bundle: Bundle;
-  changes: { step: string; receipt: string }[];
+  changes: { step: string; receipt: string; warnings?: string[] }[];
   stages: { step: string; entries: number; assessment: Assessment; issues: string[] }[];
   assessment: Assessment;
   issues: string[];
@@ -74,11 +77,13 @@ export interface Candidate {
 // Preview one explicit issuer selection. No retry, automatic mode switch, or
 // implicit selection based on byte count. Validation always sees final content.
 export function preview(
-  source: Bundle,
+  input: Bundle | string,
   assess: AssessmentFn,
   steps: readonly ThinningStep[] = [],
   { mode = "open", beforeThinning }: { mode?: Mode; beforeThinning?: (assessment: Assessment) => void } = {},
 ): Candidate {
+  let text = typeof input === "string" ? input : undefined;
+  const source: Bundle = typeof input === "string" ? JSON.parse(input) : input;
   let bundle = structuredClone(source);
   const changes: Candidate["changes"] = [];
   const stages: Candidate["stages"] = [];
@@ -92,15 +97,29 @@ export function preview(
   if (steps.length) beforeThinning?.(result.assessment);
   for (const step of steps) {
     if (!accepts(result.assessment, mode) || result.issues.length) break;
-    const before = JSON.stringify(bundle);
-    const applied = step.apply(bundle);
-    bundle = applied.bundle;
+    if (step.applyText && text !== undefined) {
+      const applied = step.applyText(text);
+      text = applied.text;
+      bundle = JSON.parse(text);
+      if (applied.changed) changes.push({ step: step.id, receipt: applied.receipt, warnings: applied.warnings });
+    } else {
+      const before = JSON.stringify(bundle);
+      // Object-only extensions cannot express all FHIR number spellings.
+      // Check at this boundary, including after any earlier portable steps.
+      if (text !== undefined && diffLex(parseLex(text), parseLex(before), 1).length)
+        throw Error("This recipe could change numeric precision. Keep the full Bundle or thin it upstream.");
+      const applied = step.apply(bundle);
+      bundle = applied.bundle;
+      if (JSON.stringify(bundle) !== before) {
+        changes.push({ step: step.id, receipt: applied.receipt });
+        if (text !== undefined) text = JSON.stringify(bundle);
+      }
+    }
     if (bundle?.resourceType !== "Bundle" || !Array.isArray(bundle.entry))
       throw Error("Invalid result from " + step.id);
-    if (JSON.stringify(bundle) !== before) changes.push({ step: step.id, receipt: applied.receipt });
     result = review(step.id);
   }
-  return { bundle, changes, stages, ...result };
+  return { bundle, changes, stages, ...result, text };
 }
 
 export function requireMatch(candidate: Candidate, mode: Mode, cardUse = "") {

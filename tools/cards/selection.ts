@@ -12,8 +12,7 @@ import {
   type ThinningStep,
 } from "../../src/card-issuer.ts";
 import { type OrderConsent, type OrderReceipt, orderCollection } from "../../src/issuer-order.ts";
-import { cycleOrder, cycleOrderId } from "../../codecs/cycle-log/order.ts";
-import { diffLex, parseLex } from "../rigidity/json-lex.ts";
+import { cycleOrderId } from "../../codecs/cycle-log/order.ts";
 
 export const GENERIC = "fhir-generic";
 export interface SelectionPolicy {
@@ -52,16 +51,11 @@ export function reviewSelection(json: string, policy: SelectionPolicy): Selected
     throw Error("Change the unsigned source before signing.");
   const sourceCheck = order ? preview(source, assess) : undefined;
   if (sourceCheck) requireMatch(sourceCheck, mode, cardUse);
-  const ordered = order ? orderCollection(text, cycleOrderId, cycleOrder, order) : undefined;
+  const ordered = order ? orderCollection(text, order) : undefined;
   const selected = ordered?.text ?? text;
-  const prepared = ordered ? JSON.parse(selected) : source;
-  const final = preview(prepared, assess, steps, {
+  const final = preview(selected, assess, steps, {
     mode,
     beforeThinning(assessment) {
-      // Object recipes cannot reproduce every numeric token. Refuse before
-      // touching a token whose precision or spelling could change.
-      if (diffLex(parseLex(selected), parseLex(JSON.stringify(prepared)), 1).length)
-        throw Error("This recipe could change numeric precision. Keep the full Bundle or thin it upstream.");
       if (assessment.match !== "strict")
         throw Error("Demo recipes require strict input. Keep the full Bundle for open issuance.");
     },
@@ -73,7 +67,7 @@ export function reviewSelection(json: string, policy: SelectionPolicy): Selected
     stages.unshift(sourceCheck.stages[0]!);
   }
   return {
-    text: final.changes.length ? JSON.stringify(final.bundle) : selected,
+    text: final.text!,
     entries: final.bundle.entry.length,
     assessment: final.assessment,
     guidance,

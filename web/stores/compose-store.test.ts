@@ -70,7 +70,7 @@ describe("web/stores/compose-store.ts (headless Zustand store)", () => {
     expect(unthinned.assessment?.match).toBe("open");
     expect(JSON.parse(unthinned.text)).toEqual(open);
     const numeric = source.replace('"resourceType": "Bundle"', '"resourceType": "Bundle", "test": 1.500');
-    expect(() => selectContent(numeric, state())).toThrow("numeric precision");
+    expect(selectContent(numeric, state()).text).toContain("1.500");
     state().setJsonText(numeric);
     expect(state().recipe).toBeNull();
     expect(selectContent(numeric, state()).text).toContain("1.500");
