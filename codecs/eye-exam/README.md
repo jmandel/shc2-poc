@@ -6,17 +6,11 @@ The [card shape](../../cards/eye-exam.json) expects an R4 `collection` Bundle wi
 
 A prescription alone can satisfy the specialty requirement. The Observation route checks for site and timing without verifying that the site is an eye.
 
-[Open and strict profiles](https://lab.smarthealth.cards/profiles/#eye-exam) share this core. Strict mode adds the closure rules in the shape. Open mode keeps extra information. A missing core fact blocks issuance in either mode. You can encode the Bundle separately as generic FHIR.
-
 ## Compression
 
-[Compose](https://lab.smarthealth.cards/compose/?codec=eye-exam) selects [`eye-exam`](../../packs/eye-exam.json) for this card type. The Pack predicts repeated laterality structures, patient references and common fields on conditions and observations. A reader may need to display unfamiliar content in its generic FHIR inspector.
-
-[Inspect the Pack](https://lab.smarthealth.cards/packs/inspector/#eye-exam) to see its predictions. When a prediction misses, the codec carries the actual value. Both modes use the same Pack.
+The Pack predicts repeated laterality structures, patient references and common fields on conditions and observations. A reader may need to display unfamiliar content in its generic FHIR inspector.
 
 ## FHIR mapping in the examples
-
-The [reference profiles](profiles/) document the sample conventions below. The issuer checks above determine which of these details are required.
 
 Entries appear in this order in the samples, with references written as `resource:N`:
 

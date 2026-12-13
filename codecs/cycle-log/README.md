@@ -6,27 +6,21 @@ The [card shape](../../cards/cycle-log.json) expects an R4 `collection` Bundle w
 
 This is a broad diary shape. The core alone does not establish that a particular symptom, event or cycle was recorded.
 
-[Open and strict profiles](https://lab.smarthealth.cards/profiles/#cycle-log) share this core. Strict mode adds the closure rules in the shape. Open mode keeps extra information. A missing core fact blocks issuance in either mode. You can encode the Bundle separately as generic FHIR.
-
 ## Compression
 
-[Compose](https://lab.smarthealth.cards/compose/?codec=cycle-log) selects [`cycle-log`](../../packs/cycle-log.json) for this card type. The Pack predicts repeated subjects, devices and categories. A companion rule can reconstruct a related entry when its fields match. Other content is encoded explicitly.
-
-[Inspect the Pack](https://lab.smarthealth.cards/packs/inspector/#cycle-log) to see its predictions. When a prediction misses, the codec carries the actual value. Both modes use the same Pack.
+The Pack predicts repeated subjects, devices and categories. A companion rule can reconstruct a related entry when its fields match. Other content is encoded explicitly.
 
 ## Optional thinning
 
 Choose the last 180, 90, 60 or 30 calendar days. The window ends on the latest dated Observation or MedicationStatement. The recipe keeps undated events, dates with only year or month precision and all other resource types.
 
-The [demo recipes](../../tools/cards/recipes.ts) accept strict input. The issuer chooses a recipe, reviews its receipt and checks the resulting Bundle before encoding. Changing the QR target alone leaves the source intact.
+The [demo recipes](../../tools/cards/recipes.ts) require strict input. Review the resulting Bundle before issuing it.
 
 ## From a tracking app
 
 The files in [examples](examples/) use the app's [record model](draft-model.d.ts). Convert the model with [to-bundle.ts](to-bundle.ts) before running the issuer checks. If you already have a FHIR Bundle, use it directly. The [calendar importer](https://lab.smarthealth.cards/codecs/cycle-log/import/) also starts from the record model. See the [local CodeSystem](CodeSystem-cycle-log.json) for fact types and the [modeling notes](NOTES.md) for design decisions.
 
 ## FHIR mapping in the examples
-
-The [reference profiles](profiles/) document the sample conventions below. The issuer checks above determine which of these details are required.
 
 [`to-bundle.ts`](to-bundle.ts) writes these Bundles; the examples in [`examples/`](examples/) are record models that it turns into Bundles.
 

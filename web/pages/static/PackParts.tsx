@@ -17,11 +17,6 @@ interface CatalogChild {
   wireBytes: number;
   id: string;
   isSharedBase: boolean;
-  sharedCount: number;
-}
-
-interface CatalogObject {
-  sharedBy: string[];
 }
 
 interface CatalogManifest {
@@ -37,9 +32,7 @@ interface CatalogManifest {
 
 interface Catalog {
   a0BaselineHash: string;
-  summary: { domainManifestCount: number };
   manifests: CatalogManifest[];
-  objects: Record<string, CatalogObject>;
 }
 
 let cached: Catalog | null = null;
@@ -91,7 +84,8 @@ export function PackAnatomy() {
   const cat = packCatalog();
   const domains = cat.manifests.filter((m) => m.domain !== "a0-baseline");
   const ips = domains.find((m) => m.domain === "ips-full") ?? domains[0]!;
-  const pieceBytes = (shared: boolean) => sum(ips.children.filter(c => c.isSharedBase === shared).map(c => c.wireBytes));
+  const pieceBytes = (shared: boolean) =>
+    sum(ips.children.filter((c) => c.isSharedBase === shared).map((c) => c.wireBytes));
   const manifestSizes = domains.map((m) => m.manifestWireBytes);
 
   // Per kind: how many distinct pieces exist, how many are shared base pieces, total bytes.
@@ -109,8 +103,8 @@ export function PackAnatomy() {
             SH2 · <b>{ips.sha256.slice(0, 8)}…</b> · compressed record
           </code>
           <span className="note">
-            The compressed record starts with a 36-byte header: 4 bytes of framing and the 32-byte SHA-256 of a
-            Pack manifest. Everything after it is the record.
+            The compressed record starts with a 36-byte header: 4 bytes of framing and the 32-byte SHA-256 of
+            a Pack manifest. Everything after it is the record.
           </span>
         </li>
         <li>
@@ -120,8 +114,8 @@ export function PackAnatomy() {
           </code>
           <span className="note">
             A short list of piece hashes (the Packs here have {num.format(Math.min(...manifestSizes))}–
-            {num.format(Math.max(...manifestSizes))} B manifests). The hash in the card pins exactly these pieces, so
-            readers can verify the exact data needed for decoding.
+            {num.format(Math.max(...manifestSizes))} B manifests). The hash in the card pins exactly these
+            pieces, so readers can verify the exact data needed for decoding.
           </span>
         </li>
         <li>
@@ -130,15 +124,16 @@ export function PackAnatomy() {
             shared {size(pieceBytes(true))} + Pack-specific {size(pieceBytes(false))}
           </code>
           <span className="note">
-            The figures here cover the pieces in this IPS manifest. Readers download a piece once. Some pieces are used across the catalog, others only by Packs that share a vocabulary.
+            The figures here cover the pieces in this IPS manifest. Readers download a piece once. Some pieces
+            are used across the catalog, others only by Packs that share a vocabulary.
           </span>
         </li>
       </ol>
       <p className="prose">
-        A reader can <a href="../view/?offline=ips-full">preload a catalog release</a> for selected
-        card types. Each object is checked against its SHA-256 digest. Base is implicit for a generic
-        card. Its five-byte header contains four framing bytes and a single zero byte. A specialty card can use the same FHIR codec
-        with additional predictions, including on records with extensions.
+        A reader can <a href="../view/?offline=ips-full">preload a catalog release</a> for selected card
+        types. Each object is checked against its SHA-256 digest. Base is implicit for a generic card. Its
+        five-byte header contains four framing bytes and a single zero byte. A specialty card can use the same
+        FHIR codec with additional predictions, including on records with extensions.
       </p>
 
       <h3>What goes into a Pack</h3>
@@ -188,111 +183,32 @@ export function PackAnatomy() {
         </table>
       </div>
       <p className="note">
-        Every clinical Pack here has the same shape: the shared schema, text model and the terminologies it needs,
-        plus one vocabulary, prior, table and set of predictions of its own. Open any piece to see what is in it,
-        decoded in your browser from bytes checked against its SHA-256; the{" "}
+        Every clinical Pack here has the same shape: the shared schema, text model and the terminologies it
+        needs, plus one vocabulary, prior, table and set of predictions of its own. Open any piece to see what
+        is in it, decoded in your browser from bytes checked against its SHA-256; the{" "}
         <a href="inspector/">{PAGE_NAMES.inspector}</a> lists them all.
       </p>
     </section>
   );
 }
 
-/** Who else uses a piece: by name when it is a handful of Packs, by count when it is most of them. */
-function UsedBy({ piece, self, packCount }: { piece: CatalogChild; self: string; packCount: number }) {
-  if (piece.sharedCount >= packCount) return <>all {packCount} Packs</>;
-  const others = (packCatalog().objects[piece.sha256]?.sharedBy ?? []).filter((d) => d !== self);
-  if (others.length === 0) return <>this Pack only</>;
-  if (others.length > 3) return <>{piece.sharedCount} Packs</>;
-  return (
-    <>
-      this Pack and{" "}
-      {others.map((d, i) => (
-        <span key={d}>
-          {i > 0 && (i === others.length - 1 ? " and " : ", ")}
-          <code>{d}</code>
-        </span>
-      ))}
-    </>
-  );
-}
-
-/** One Pack's page: the pieces its manifest lists, own pieces first. `root` reaches the site root. */
 export function PackContentsSection({ name, root }: { name: string; root: string }) {
   const m = packManifest(name);
   if (!m) return null;
-  const isBase = m.domain === "a0-baseline";
-  const packCount = packCatalog().summary.domainManifestCount;
-  const own = m.children.filter((c) => !c.isSharedBase);
-  const shared = m.children.filter((c) => c.isSharedBase);
-  const ownBytes = sum(own.map((c) => c.wireBytes));
-  const sharedBytes = sum(shared.map((c) => c.wireBytes));
-  const rows = [...own, ...shared];
-  const inspectorHref = `${root}packs/inspector/#${m.domain}`;
-
   return (
     <section id="contents">
-      <h2>What&apos;s in this Pack</h2>
-      <p className="prose">
-        {isBase ? (
-          <>
-            Cards made with the Base Pack carry a single <code>0x00</code> byte where other cards carry a Pack
-            hash. Readers know the Base Pack&apos;s manifest (<code>{m.sha256.slice(0, 12)}…</code>,{" "}
-            {num.format(m.manifestWireBytes)} B) in advance; it lists {m.children.length} pieces, all of them shared
-            with the clinical Packs ({size(sharedBytes)}).
-          </>
-        ) : (
-          <>
-            Every sample card on this page names this Pack in its header by the SHA-256 of its manifest,{" "}
-            <code>{m.sha256.slice(0, 12)}…</code>. To decode one, a reader loads that{" "}
-            {num.format(m.manifestWireBytes)} B manifest and the {m.children.length} pieces it lists, checking each
-            by SHA-256. {own.length} {own.length === 1 ? "piece" : "pieces"} ({size(ownBytes)}) belong to this Pack;
-            the other {shared.length} ({size(sharedBytes)}) are shared with other Packs and download once. Open a piece to
-            see what is in it.
-          </>
-        )}
-      </p>
-      <div className="tablewrap" tabIndex={0} role="region" aria-label={`Pieces of the ${m.id} Pack`}>
-        <table>
-          <thead>
-            <tr>
-              <th>Piece</th>
-              <th>Kind</th>
-              <th className="n">Size</th>
-              <th>Used by</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((c) => (
-              <tr key={c.sha256}>
-                <th scope="row">
-                  <a href={pieceHref(root, m.domain, c.id)}>
-                    <code>{c.id}</code>
-                  </a>
-                </th>
-                <td>{pieceKindName(c.kind)}</td>
-                <td className="n">{size(c.wireBytes)}</td>
-                <td>
-                  <UsedBy piece={c} self={m.domain} packCount={packCount} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="actions">
-        <a className="button" href={inspectorHref}>
-          Open in the {PAGE_NAMES.inspector}
+      <h2>Compression Pack</h2>
+      <p>
+        <a href={`${root}packs/inspector/#${name}`}>
+          Inspect <code>{name}</code>
         </a>{" "}
-        <a className="button" href={`${root}packs/${m.sha256}.bin`} download={`${m.id}.mkv1.bin`}>
+        ·{" "}
+        <a href={`${root}packs/${m.sha256}.bin`} download>
           Download manifest
         </a>{" "}
-        {!isBase && (
-          <a className="button" href={`${root}packs/source/${m.manifestKey}.json`} download>
-            Download Pack source
-          </a>
-        )}{" "}
-        <a className="button" href={`${root}packs/#anatomy`}>
-          How Packs work
+        ·{" "}
+        <a href={`${root}packs/source/${m.manifestKey}.json`} download>
+          Pack source
         </a>
       </p>
     </section>

@@ -104,22 +104,9 @@ describe("Public guides and example cards", () => {
     expect(out.trust).toContain("Signature does not match. This card may have been altered or forged.");
     expect(out.trust).toContain("<span>Inline signed QR (<code>ES384</code>)</span>");
     expect(out.codecs).toContain("<code>fhir</code>");
-    expect(out.codecs).toContain("cycle-log");
-    expect(out.codecs).not.toContain("plus 13 clinical specialties");
-    // ips-full must be classified as Specialty domain, never Universal baseline, and #all-codecs must follow DOMAIN_CODECS_ORDERED
-    const allCodecsSection = out.codecs.slice(out.codecs.indexOf('id="all-codecs"'));
-    const ipsRowIdx = allCodecsSection.indexOf("<code>ips-full</code>");
-    expect(ipsRowIdx).toBeGreaterThan(-1);
-    const ipsRowSlice = allCodecsSection.slice(ipsRowIdx, ipsRowIdx + 350);
-    expect(ipsRowSlice).toContain("Specialty domain");
-    expect(ipsRowSlice).not.toContain("Universal baseline");
-
-    let lastCodecIdx = -1;
-    for (const c of ["raw", "fhir", ...DOMAIN_CODECS_ORDERED]) {
-      const idx = allCodecsSection.indexOf(`<code>${c}</code>`);
-      expect(idx, `/learn/codecs/ #all-codecs includes ${c} in canonical order`).toBeGreaterThan(lastCodecIdx);
-      lastCodecIdx = idx;
-    }
+    expect(out.codecs).toContain('href="../../cards/"');
+    expect(out.codecs).toContain('href="../../view/?offline=bp-smbp"');
+    expect(out.codecs).toContain('href="../../packs/inspector/#bp-smbp"');
   }, 180_000);
 
   test("BuildPages exports EXAMPLE_MODEL and renders all 6 /build/ pages cleanly", async () => {

@@ -6,19 +6,11 @@ The [card shape](../../cards/bp-smbp.json) expects an R4 `collection` Bundle wit
 
 The monitor, Goal and average summaries in the longer examples are optional. A cuff or posture coding from a local system can travel with the panel in open mode.
 
-[Open and strict profiles](https://lab.smarthealth.cards/profiles/#bp-smbp) share this core. Strict mode adds the closure rules in the shape. Open mode keeps extra information. A missing core fact blocks issuance in either mode. You can encode the Bundle separately as generic FHIR.
-
 ## Compression
 
-[Compose](https://lab.smarthealth.cards/compose/?codec=bp-smbp) selects [`bp-smbp`](../../packs/bp-smbp.json) for this card type. The Pack predicts repeated Observation subjects, device references and codes. It also predicts common Goal fields. A panel missing a required pressure component still fails the card check, even if its other fields compress well.
-
-[Inspect the Pack](https://lab.smarthealth.cards/packs/inspector/#bp-smbp) to see its predictions. When a prediction misses, the codec carries the actual value. Both modes use the same Pack.
+The Pack predicts repeated Observation subjects, device references and codes. It also predicts common Goal fields. A panel missing a required pressure component still fails the card check, even if its other fields compress well.
 
 ## FHIR mapping in the examples
-
-In the examples, each entry with `fullUrl` of `resource:N` carries the same decimal number as its string `resource.id`. Readers use clinical fields to interpret the resource.
-
-The [reference profiles](profiles/) document the sample conventions below. The issuer checks above determine which of these details are required.
 
 Entries appear in this order in the samples, with references written as `resource:N`:
 

@@ -1,10 +1,10 @@
 # `raw`
 
-`raw` (registry ID `1`, written in a card as the byte `0x01`) is the built-in raw-bytes codec. It has no WebAssembly module and adds no framing: the card's codec input is the payload, byte for byte. Any bytes are valid, so the card's signature and revocation checks (`ES384`, `ML-DSA-65`, hash lists, `binds_sha256`) can cover a PDF, DICOM object, C-CDA XML or plain UTF-8 FHIR JSON.
+Use `raw` for a payload that must travel byte for byte, such as a PDF or an XML document. The recipient needs a way to identify its format.
 
 ## FHIR JSON convention
 
-When the bytes are UTF-8 JSON of the shape `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` (any FHIR version, R4 to R6), readers show the parsed `bundle` and/or `shlink` next to the raw bytes. Every property, extension, narrative, contained resource, `fullUrl` and reference passes through unchanged: nothing is compressed, rewritten or added. Any other bytes are shown as verified opaque bytes, not rejected. [`FORMAT.md`](FORMAT.md) §3 states the rule.
+A reader can recognize UTF-8 JSON containing a Bundle, an embedded SMART Health Link or both. The original bytes remain available, including narrative and extensions. A reader can also accept opaque bytes. Check authentication separately before relying on the source. See the [wire format](FORMAT.md) for details.
 
 ## Files
 

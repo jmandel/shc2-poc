@@ -213,8 +213,7 @@ export interface CycleLogMeta {
 export const CYCLE_LOG_META: CycleLogMeta = {
   name: "cycle-log",
   title: "Menstrual Cycle & Health Log",
-  summary:
-    "Packs years of daily menstrual cycle and health logs — bleeding, flow, temperature, symptoms, medications, and fertility signs — into a single offline FHIR R4 QR card.",
+  summary: "A calendar of bleeding, symptoms, medication use and fertility signs. Explore how a short period log differs from a multi-year diary.",
   documents: "codecs/cycle-log/",
 };
 
@@ -597,8 +596,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "ecg-strip",
     title: "ECG Rhythm Strip",
-    summary:
-      "10-second clinical ECG rhythm strips (1-lead or 6-lead) as FHIR R4 SampledData Observations, carried losslessly in one QR card.",
+    summary: "Inspect a short recording from one or more leads. The examples range from a single rhythm strip to six limb leads from a wearable.",
     featuredSample: "afib",
     readme: "codecs/ecg-strip/README.md",
     samples: [
@@ -616,8 +614,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "cgm-agp",
     title: "CGM & Ambulatory Glucose Profile",
-    summary:
-      "Up to 14 days of continuous glucose readings (4,000+ points) as a FHIR R4 CGM Bundle in one QR card.",
+    summary: "Inspect a glucose trace or a shorter clinic summary. The linked example keeps three days on the card and offers access to a longer trace.",
     featuredSample: "libre-14d",
     readme: "codecs/cgm-agp/README.md",
     samples: [
@@ -631,8 +628,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "ips-full",
     title: "International Patient Summary (IPS)",
-    summary:
-      "Packs a full HL7 International Patient Summary using {codes} built-in codes from {systems} code systems, with optional embedded SMART Health Links to the full chart.",
+    summary: "Review a patient’s conditions, medications and allergies across care settings. Compare an offline summary, a Health Link and a card that carries both.",
     featuredSample: "us-polypharmacy-ips",
     readme: "codecs/ips-full/README.md",
     samples: [
@@ -648,8 +644,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "dental-chart",
     title: "Dental & Periodontal Exam",
-    summary:
-      "A complete 32-tooth adult restorative and 6-site periodontal exam as FHIR R4 Observations, with a periodontal summary, in a single QR card.",
+    summary: "Follow findings by tooth and surface, including restorations and periodontal measurements at individual sites.",
     featuredSample: "stage3-periodontitis",
     readme: "codecs/dental-chart/README.md",
     samples: [
@@ -662,8 +657,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "bp-smbp",
     title: "Home Blood Pressure (SMBP)",
-    summary:
-      "7 to 90 days of home blood pressure readings (up to 512 entries) as CardX FHIR R4 Bundles, with averages and BP category, in one QR card.",
+    summary: "Review home readings over time, including morning and evening measurements, averages and the patient’s blood pressure goal when supplied.",
     featuredSample: "stage2-90d",
     readme: "codecs/bp-smbp/README.md",
     samples: [
@@ -676,8 +670,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "insurance-card",
     title: "Health Insurance & Benefit Card",
-    summary:
-      "Digital health insurance wallet card covering member identity, pharmacy routing (RxBIN/PCN), payer contacts, and up to 16 benefit cost-sharing rows in CARIN C4DIC FHIR R4.",
+    summary: "Find member and plan identifiers, pharmacy routing details, payer contacts and cost sharing for specific benefits.",
     featuredSample: "c4dic-hybrid-shl",
     readme: "codecs/insurance-card/README.md",
     samples: [
@@ -691,8 +684,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "eye-exam",
     title: "Eye Exam & Vision Prescription",
-    summary:
-      "Packs longitudinal glaucoma and eye exam visits alongside eyeglasses and contact lens prescriptions into HL7 Eyes on FHIR R4 Bundles.",
+    summary: "Compare measurements for each eye across visits or inspect an eyeglass and contact lens prescription.",
     featuredSample: "eyecare-glaucoma-hybrid-shl",
     readme: "codecs/eye-exam/README.md",
     samples: [
@@ -707,8 +699,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   {
     name: "growth-chart",
     title: "Pediatric Growth Curves",
-    summary:
-      "Birth-to-21 pediatric growth curves (up to 128 visits with height, weight, head circumference and BMI) as FHIR R4 vital-signs Bundles in one QR card.",
+    summary: "Trace height, weight and head circumference across visits, from newborn measurements through childhood.",
     featuredSample: "full-childhood-0-to-18y",
     readme: "codecs/growth-chart/README.md",
     samples: [
@@ -780,10 +771,7 @@ export function measureExtensions(): Promise<MeasuredExtensionCodec[]> {
       results.push({
         name: spec.name,
         title: spec.title,
-        // `{codes}` / `{systems}`: counted from the Pack's vocabulary pieces at build time.
-        summary: spec.summary
-          .replace("{codes}", (index.vocab?.[manifestKey]?.codes ?? 0).toLocaleString("en-US"))
-          .replace("{systems}", (index.vocab?.[manifestKey]?.systems ?? 0).toLocaleString("en-US")),
+        summary: spec.summary,
         featuredSample: spec.featuredSample,
         sha256: manifestHash,
         sha256Bytes,

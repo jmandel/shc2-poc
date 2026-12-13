@@ -6,25 +6,17 @@ The [card shape](../../cards/cgm-agp.json) expects an R4 `collection` Bundle wit
 
 The summary route checks the presence of those codes. It does not calculate the metrics or validate their clinical interpretation.
 
-[Open and strict profiles](https://lab.smarthealth.cards/profiles/#cgm-agp) share this core. Strict mode adds the closure rules in the shape. Open mode keeps extra information. A missing core fact blocks issuance in either mode. You can encode the Bundle separately as generic FHIR.
-
 ## Compression
 
-[Compose](https://lab.smarthealth.cards/compose/?codec=cgm-agp) selects [`cgm-agp`](../../packs/cgm-agp.json) for this card type. The Pack predicts common sensor, patient and reading fields. A dense trace can compress well because the same structure repeats thousands of times.
-
-[Inspect the Pack](https://lab.smarthealth.cards/packs/inspector/#cgm-agp) to see its predictions. When a prediction misses, the codec carries the actual value. Both modes use the same Pack.
+The Pack predicts common sensor, patient and reading fields. A dense trace can compress well because the same structure repeats thousands of times.
 
 ## Optional thinning
 
 The `thin-15m-uniform` recipe keeps the first and last sensor readings. In between it keeps each reading at least 15 minutes after the previous retained reading. This changes the trace.
 
-The [demo recipes](../../tools/cards/recipes.ts) accept strict input. The issuer chooses a recipe, reviews its receipt and checks the resulting Bundle before encoding. Changing the QR target alone leaves the source intact.
+The [demo recipes](../../tools/cards/recipes.ts) require strict input. Review the resulting Bundle before issuing it.
 
 ## FHIR mapping in the examples
-
-In the examples, each entry with `fullUrl` of `resource:N` carries the same decimal number as its string `resource.id`. Readers use clinical fields to interpret the resource.
-
-The [reference profiles](profiles/) document the sample conventions below. The issuer checks above determine which of these details are required.
 
 The samples hold Patient (`resource:0`), Device (`resource:1`) and then one Observation per reading, with references written as `resource:N`:
 

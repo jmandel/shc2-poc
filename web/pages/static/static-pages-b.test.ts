@@ -23,7 +23,6 @@ import { CLINICAL_CODEC_GROUPS } from "../../site/shared/codec-groups.ts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { CycleLogToolNav } from "../../components/import/CycleLogToolNav.tsx";
-import { docList } from "../../site/docs.ts";
 import {
   CYCLE_LOG_META,
   EXTENSION_SPECS,
@@ -221,7 +220,7 @@ describe("Pack and evidence pages", () => {
   });
 
   test("codecsDirectoryPage and codecTabs render cleanly with zero retired terms", () => {
-    const { published, cycleLog, cycleLogRows, fhirGenericSamples, extensions } =
+    const { cycleLog, fhirGenericSamples, extensions } =
       makeFixturePublished();
 
     const tabsHtml = codecTabs({ name: "cycle-log", active: "overview", base: "" });
@@ -231,11 +230,8 @@ describe("Pack and evidence pages", () => {
     expect(tabsHtml).toContain('href="notes/"');
 
     const dirHtml = codecsDirectoryPage({
-      note: "Pinned registry note.",
-      published,
       fhirGenericSamples,
       cycleLog,
-      cycleLogRows,
       extensions,
     });
     expect(dirHtml).toContain("<!doctype html>");
@@ -290,10 +286,7 @@ describe("Pack and evidence pages", () => {
       readmeHtml: renderCodecReadme(readFileSync(join(REPO_ROOT, "codecs/cycle-log/README.md"), "utf8"), {
         name: "cycle-log",
       }),
-      docs: docList(),
       rows: [...cycleLogRows, stressRow],
-      profileCount: 15,
-      valueSetCount: 4,
       codeSystem,
     });
     expect(clHtml).toContain('id="tools"');
@@ -301,11 +294,8 @@ describe("Pack and evidence pages", () => {
     expect(clHtml).toContain('id="results"');
     expect(clHtml).toContain('id="codesystem"');
     expect(clHtml).toContain('id="about"');
-    expect(clHtml).toContain('href="../../home.css"');
-    expect(clHtml).toContain("Peak compression");
-    expect(clHtml).toContain("Best QR version");
-    expect(clHtml).toContain("Quick launch clinical");
-    expect(clHtml).toContain("stress-test fixtures");
+    expect(clHtml).toContain("Import a calendar");
+    expect(clHtml).toContain("Unsigned");
     expect(clHtml).toContain('href="../../view/#shc2:/');
     expect(clHtml).not.toContain('href="../../#shc2:/');
     assertCleanHtml(clHtml, "cycleLogHubPage");
@@ -325,6 +315,13 @@ describe("Pack and evidence pages", () => {
     expect(extHtml).not.toContain("model.d.ts");
     expect(extHtml).not.toContain("Non-canonical");
     expect(extHtml).not.toContain('href="mapping/"');
+    for (const html of [clHtml, extHtml]) {
+      expect(html).not.toMatch(/Shared runtime|per-domain WASM|shc2-merkle-(en|de)code\.wasm|Quick launch/);
+      expect(html).toContain("Open and strict profiles");
+      expect(html).toContain("Preparation options");
+      expect(html).toContain("Compare unsigned sizes");
+      expect(html.indexOf("<h2>Compression Pack")).toBeGreaterThan(html.indexOf('id="about"'));
+    }
     assertCleanHtml(extHtml, "extensionCodecHubPage");
   });
 

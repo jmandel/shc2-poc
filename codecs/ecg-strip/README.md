@@ -6,23 +6,17 @@ The [card shape](../../cards/ecg-strip.json) expects an R4 `collection` Bundle w
 
 This checks for a sampled signal. The core does not require a particular sample rate, lead count or number of seconds.
 
-[Open and strict profiles](https://lab.smarthealth.cards/profiles/#ecg-strip) share this core. Strict mode adds the closure rules in the shape. Open mode keeps extra information. A missing core fact blocks issuance in either mode. You can encode the Bundle separately as generic FHIR.
-
 ## Compression
 
-[Compose](https://lab.smarthealth.cards/compose/?codec=ecg-strip) selects [`ecg-strip`](../../packs/ecg-strip.json) for this card type. The Pack predicts common device, subject and observation fields. Signal samples remain part of the record and can dominate its size.
-
-[Inspect the Pack](https://lab.smarthealth.cards/packs/inspector/#ecg-strip) to see its predictions. When a prediction misses, the codec carries the actual value. Both modes use the same Pack.
+The Pack predicts common device, subject and observation fields. Signal samples remain part of the record and can dominate its size.
 
 ## Optional thinning
 
 Choose a reduction to 250 Hz, a half-rate reduction, or 10 µV quantization followed by a reduction to 250 Hz. These policies can change the waveform.
 
-The [demo recipes](../../tools/cards/recipes.ts) accept strict input. The issuer chooses a recipe, reviews its receipt and checks the resulting Bundle before encoding. Changing the QR target alone leaves the source intact.
+The [demo recipes](../../tools/cards/recipes.ts) require strict input. Review the resulting Bundle before issuing it.
 
 ## FHIR mapping in the examples
-
-The [reference profiles](profiles/) document the sample conventions below. The issuer checks above determine which of these details are required.
 
 Entries appear in this order in the samples, with references written as `resource:N`:
 

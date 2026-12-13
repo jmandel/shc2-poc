@@ -2,9 +2,7 @@
 
 > Standing: Normative · Wire format
 
-This document specifies registered codec `id: 1` (`0x01`, `raw`), the **built-in zero-dependency raw-bytes identity codec** for SHC2.
-
-`raw` requires **zero WebAssembly** and defines **zero framing bytes**: `codec_input` IS the exact verbatim payload byte sequence (`0` or more arbitrary bytes). Because `raw` imposes no JSON-only restriction, the SHC2 authentication envelope (`ES384`, `ML-DSA-65`, `hash-check`, and `binds_sha256` preview binding) can authenticate **any binary artifact** — PDFs, DICOM studies, C-CDA XML, HL7 v2 messages, signed WASM modules, or plain UTF-8 FHIR JSON — with the exact same trust and revocation stack.
+The registered `raw` codec (ID `1`, `0x01`) takes zero or more arbitrary bytes as `codec_input` and returns them unchanged. The enclosing card provides framing and optional authentication.
 
 ## 1. Wire Framing
 
@@ -21,7 +19,7 @@ There is **no header byte**, **no length prefix**, and **no media-type prefix**:
 
 ## 2. Built-in Execution & Host Policy
 
-Readers decode `codec_id == 1` (`0x01`) directly at the host/envelope layer without loading or instantiating a WebAssembly module (`0 B` WASM, `0 B` linear memory). Hosts MUST still enforce configured `maxInputBytes` and `maxOutputBytes` runtime policy limits before returning `rawBytes`.
+Readers decode `codec_id == 1` (`0x01`) directly at the host/envelope layer without loading or instantiating a WebAssembly module. Hosts MUST still enforce configured `maxInputBytes` and `maxOutputBytes` runtime policy limits before returning `rawBytes`.
 
 ## 3. Clinical FHIR Convention
 

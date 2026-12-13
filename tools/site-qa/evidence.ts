@@ -1,3 +1,5 @@
+import { DOMAIN_CODECS_ORDERED } from "../../web/site/shared/codec-groups.ts";
+import { AUTH_ALG } from "../../src/card.ts";
 import registry from "../../registry.json";
 import { versionFor } from "../../web/site/shared/qrfit.ts";
 import { vectors } from "../../spec/vectors/auth.json";
@@ -71,6 +73,38 @@ try {
     assert.doesNotMatch(row, /\b0 (pages|MiB)\b|raw\.wasm/);
   }
   console.log(versions.length, "unsigned examples matched the linked cards and QR totals");
+
+  // Check the actual card delivered by each example, including its optional authentication.
+  let checked = 0;
+  for (const name of DOMAIN_CODECS_ORDERED) {
+    await page.goto(origin + "/codecs/" + name + "/", 'document.querySelector("#about")');
+    const rows = await page.ev(`Array.from(document.querySelectorAll("#samples tbody tr, #sample-files tbody tr"), r => ({
+      hash: r.querySelector("th a").hash,
+      text: r.querySelector("a[href$='.card.txt']").href,
+      cells: [...r.cells].slice(1,4).map(c => c.textContent.trim())
+    }))`);
+    assert.ok(rows.length > 0, name);
+    for (const width of [320, 1280]) {
+      await page.viewport(width, 16);
+      await page.ev("document.fonts.ready.then(()=>true)");
+      assert.ok(await page.ev("document.documentElement.scrollWidth <= innerWidth"), name + " at " + width);
+    }
+    for (const row of rows) {
+      const card = cardBytesFromText(row.hash);
+      const download = await fetch(row.text);
+      assert.ok(download.ok, row.text);
+      assert.deepEqual(cardBytesFromText((await download.text()).trim()), card, row.text);
+      const { auth } = parseEnvelope(card);
+      const version = versionFor(card.length, "viewer");
+      const method = auth.kind === "none" ? "Unsigned" : auth.kind === "hash-bucket" ? "Signed list"
+        : auth.algId === AUTH_ALG.ES384 ? "ES384" : "ML-DSA-65";
+      assert.deepEqual(row.cells, [
+        method, card.length.toLocaleString("en-US") + " B", version ? "Version " + version + "-L" : "Too large",
+      ], row.text);
+      checked++;
+    }
+  }
+  console.log(checked, "card examples matched downloads, authentication, byte counts and QR versions");
 
   await page.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `

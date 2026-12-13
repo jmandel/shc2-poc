@@ -6,19 +6,11 @@ The [card shape](../../cards/dental-chart.json) expects an R4 `collection` Bundl
 
 The core permits partial charts. A local code can accompany the required coding in open mode. A local code alone does not satisfy this particular requirement.
 
-[Open and strict profiles](https://lab.smarthealth.cards/profiles/#dental-chart) share this core. Strict mode adds the closure rules in the shape. Open mode keeps extra information. A missing core fact blocks issuance in either mode. You can encode the Bundle separately as generic FHIR.
-
 ## Compression
 
-[Compose](https://lab.smarthealth.cards/compose/?codec=dental-chart) selects [`dental-chart`](../../packs/dental-chart.json) for this card type. The Pack uses indexed tables for recurring tooth and observation structures. The reference charts illustrate how a repeated pattern differs from a finding that varies by site.
-
-[Inspect the Pack](https://lab.smarthealth.cards/packs/inspector/#dental-chart) to see its predictions. When a prediction misses, the codec carries the actual value. Both modes use the same Pack.
+The Pack uses indexed tables for recurring tooth and observation structures. The reference charts illustrate how a repeated pattern differs from a finding that varies by site.
 
 ## FHIR mapping in the examples
-
-In the examples, each entry with `fullUrl` of `resource:N` carries the same decimal number as its string `resource.id`. Readers use clinical fields to interpret the resource.
-
-The [reference profiles](profiles/) document the sample conventions below. The issuer checks above determine which of these details are required.
 
 Entries appear in this order in the samples, with references written as `resource:N`:
 

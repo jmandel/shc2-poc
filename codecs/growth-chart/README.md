@@ -6,19 +6,11 @@ The [card shape](../../cards/growth-chart.json) expects an R4 `collection` Bundl
 
 One qualifying measurement is enough. The multiple visits and additional measurements in the chart examples are optional.
 
-[Open and strict profiles](https://lab.smarthealth.cards/profiles/#growth-chart) share this core. Strict mode adds the closure rules in the shape. Open mode keeps extra information. A missing core fact blocks issuance in either mode. You can encode the Bundle separately as generic FHIR.
-
 ## Compression
 
-[Compose](https://lab.smarthealth.cards/compose/?codec=growth-chart) selects [`growth-chart`](../../packs/growth-chart.json) for this card type. The Pack predicts common measurement units, subjects and performers. The issuer supplies the observations, including any calculated values.
-
-[Inspect the Pack](https://lab.smarthealth.cards/packs/inspector/#growth-chart) to see its predictions. When a prediction misses, the codec carries the actual value. Both modes use the same Pack.
+The Pack predicts common measurement units, subjects and performers. The issuer supplies the observations, including any calculated values.
 
 ## FHIR mapping in the examples
-
-In the examples, each entry with `fullUrl` of `resource:N` carries the same decimal number as its string `resource.id`. Readers use clinical fields to interpret the resource.
-
-The [reference profiles](profiles/) document the sample conventions below. The issuer checks above determine which of these details are required.
 
 Entries appear in this order in the samples, with references written as `resource:N`:
 

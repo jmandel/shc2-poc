@@ -60,7 +60,7 @@ function buildHashAddressedSection(opts: {
     {
       name: "cycle-log",
       row: `| \`cycle-log\` | ${formatWasmSize(clOverlay)} (${clOverlay.toLocaleString("en-US")} B) | ${cycleLog.minCard.toLocaleString("en-US")}–${cycleLog.maxCard.toLocaleString("en-US")} B | \`${cycleLog.sha256}\` | ${SITE}codecs/cycle-log/ | ${cycleLog.sampleCount} samples (see below) |`,
-      bullet: `- **\`cycle-log\` (Menstrual Cycle & Health Log)** — Pack-specific data (${formatWasmSize(clOverlay)}, ${clOverlay.toLocaleString("en-US")} B) with calendar-grid priors & declarative views on unified \`shc2-merkle\`. Manifest: ${SITE}${cycleLog.moduleBySha256} · Page (README under "About this Pack"): ${SITE}codecs/cycle-log/ · Pieces: ${SITE}packs/inspector/#cycle-log${optionalCodecLlmsUrls("cycle-log")}`,
+      bullet: `- **\`cycle-log\` (Menstrual Cycle & Health Log)** — Pack-specific data (${formatWasmSize(clOverlay)}, ${clOverlay.toLocaleString("en-US")} B) with calendar-grid priors & declarative views on unified \`shc2-merkle\`. Manifest: ${SITE}${cycleLog.moduleBySha256} · Examples and requirements: ${SITE}codecs/cycle-log/ · Pieces: ${SITE}packs/inspector/#cycle-log${optionalCodecLlmsUrls("cycle-log")}`,
     },
     ...extensions.map((ext) => {
       const overlayBytes = overlayByDomain.get(ext.name) ?? ext.wasmBytes;
@@ -71,7 +71,7 @@ function buildHashAddressedSection(opts: {
       return {
         name: ext.name,
         row: `| \`${ext.name}\` | ${formatWasmSize(overlayBytes)} (${overlayBytes.toLocaleString("en-US")} B) | ${minCard.toLocaleString("en-US")}–${maxCard.toLocaleString("en-US")} B | \`${ext.sha256}\` | ${SITE}codecs/${ext.name}/ | ${sampleNames} |`,
-        bullet: `- **\`${ext.name}\` (${ext.title})** — Pack-specific data (${formatWasmSize(overlayBytes)}, ${overlayBytes.toLocaleString("en-US")} B): ${packUrl} · Page (README under "About this Pack"): ${SITE}codecs/${ext.name}/ · Pieces: ${SITE}packs/inspector/#${ext.name}${optionalCodecLlmsUrls(ext.name)}`,
+        bullet: `- **\`${ext.name}\` (${ext.title})** — Pack-specific data (${formatWasmSize(overlayBytes)}, ${overlayBytes.toLocaleString("en-US")} B): ${packUrl} · Examples and requirements: ${SITE}codecs/${ext.name}/ · Pieces: ${SITE}packs/inspector/#${ext.name}${optionalCodecLlmsUrls(ext.name)}`,
       };
     }),
   ].sort((a, b) => domainCodecRank(a.name) - domainCodecRank(b.name));

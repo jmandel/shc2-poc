@@ -409,13 +409,9 @@ const codeSystem = JSON.parse(codeSystemText);
 write(
   "packs/index.html",
   codecsDirectoryPage({
-    note: registry.note,
-    published,
     fhirGenericSamples: fhirGenericMeasured.samples,
     cycleLog: cycleLogPublished,
-    cycleLogRows: home.rows,
     extensions,
-    signedSamples: demo.signedSamples,
   }),
 );
 write(
@@ -427,10 +423,7 @@ write(
   await cycleLogHubPage({
     codec: cycleLogPublished,
     readmeHtml: renderCodecReadme(readFileSync(join(cycleLogDir, "README.md"), "utf8"), { name: "cycle-log" }),
-    docs,
     rows: home.rows,
-    profileCount: cycleLogFsh.profileCount,
-    valueSetCount: cycleLogFsh.valueSetCount,
     codeSystem,
   }),
 );

@@ -6,17 +6,11 @@ The [card shape](../../cards/insurance-card.json) expects an R4 `collection` Bun
 
 The example plans add contacts, cost sharing and pharmacy identifiers. The core does not require a complete benefits schedule.
 
-[Open and strict profiles](https://lab.smarthealth.cards/profiles/#insurance-card) share this core. Strict mode adds the closure rules in the shape. Open mode keeps extra information. A missing core fact blocks issuance in either mode. You can encode the Bundle separately as generic FHIR.
-
 ## Compression
 
-[Compose](https://lab.smarthealth.cards/compose/?codec=insurance-card) selects [`insurance-card`](../../packs/insurance-card.json) for this card type. The Pack predicts recurring Coverage links, currencies and InsurancePlan fields. Identifiers, service contacts and plan-specific terms remain in the selected Bundle.
-
-[Inspect the Pack](https://lab.smarthealth.cards/packs/inspector/#insurance-card) to see its predictions. When a prediction misses, the codec carries the actual value. Both modes use the same Pack.
+The Pack predicts recurring Coverage links, currencies and InsurancePlan fields. Identifiers, service contacts and plan-specific terms remain in the selected Bundle.
 
 ## FHIR mapping in the examples
-
-The [reference profiles](profiles/) document the sample conventions below. The issuer checks above determine which of these details are required.
 
 The sample cards in [`examples/`](examples/) are closed `collection` Bundles that use `fullUrl` `resource:N`:
 

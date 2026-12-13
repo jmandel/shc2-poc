@@ -6,25 +6,19 @@ The [card shape](../../cards/ips-full.json) expects an R4 `document` Bundle with
 
 These checks cover a small document core. Validate against the applicable IPS implementation guide separately.
 
-[Open and strict profiles](https://lab.smarthealth.cards/profiles/#ips-full) share this core. Strict mode adds the closure rules in the shape. Open mode keeps extra information. A missing core fact blocks issuance in either mode. You can encode the Bundle separately as generic FHIR.
-
 ## Compression
 
-[Compose](https://lab.smarthealth.cards/compose/?codec=ips-full) selects [`ips-full`](../../packs/ips.json) for this card type. The default Pack predicts repeated section structures, patient links and status fields. An optional [regional Pack](../../packs/ips_eu.json) extends the default. Installing `ips-eu` also installs `ips-full`. A reader with only `ips-full` needs the extra Pack to decode a card issued with `ips-eu`.
-
-[Inspect the Pack](https://lab.smarthealth.cards/packs/inspector/#ips-full) to see its predictions. When a prediction misses, the codec carries the actual value. Both modes use the same Pack.
+The default Pack predicts repeated section structures, patient links and status fields. An optional [regional Pack](../../packs/ips_eu.json) extends the default. Installing `ips-eu` also installs `ips-full`. A reader with only `ips-full` needs the extra Pack to decode a card issued with `ips-eu`.
 
 ## Optional thinning
 
 Keep the latest calendar day of lab results, or first keep only the latest dose per vaccine and then apply that lab window. Review what the resulting summary omits.
 
-The [demo recipes](../../tools/cards/recipes.ts) accept strict input. The issuer chooses a recipe, reviews its receipt and checks the resulting Bundle before encoding. Changing the QR target alone leaves the source intact.
+The [demo recipes](../../tools/cards/recipes.ts) require strict input. Review the resulting Bundle before issuing it.
 
 ## FHIR mapping in the examples
 
-The [reference profiles](profiles/) document the sample conventions below. The issuer checks above determine which of these details are required.
-
-The sample cards in [`examples/`](examples/) are closed `shc2-ips-bundle` documents. Each one uses `fullUrl` `resource:N` and has a `urn:uuid` identifier. The order is:
+The [examples](examples/) with inline content include an IPS document. The link-only example has no inline Bundle. Each one uses `fullUrl` `resource:N` and has a `urn:uuid` identifier. The order is:
 
 | Entries | Resource | Notes |
 |---|---|---|

@@ -1,14 +1,12 @@
 /** Public walkthroughs, measured from the same demo cards as the Viewer. */
 import type { ReactNode } from "react";
 import { AUTH_ALG, CHECK_BYTES, pack, packAuthHashCheck, packAuthInline, parseEnvelope } from "../../../src/card.ts";
-import { definitions } from "../../../src/definitions.ts";
 import { hex } from "../../../src/host.ts";
 import { cardBytesFromText, SCHEME, toLinkText, toViewerQr } from "../../../src/transport.ts";
 import type { MeasuredExtensionCodec } from "../../../tools/codec-catalog.ts";
 import { QrSvg } from "../../components/QrSvg.tsx";
 import { renderStaticPageHtml } from "../../components/SiteLayout.tsx";
 import type { DemoIssuerBundle } from "../../site/demo-issuer.ts";
-import { DOMAIN_CODECS_ORDERED } from "../../site/shared/codec-groups.ts";
 import { ListPrivacy } from "../privacy/ListPrivacy.tsx";
 
 export interface LearnPagesOutput {
@@ -315,11 +313,6 @@ function trust(demo: DemoIssuerBundle, unsigned: Uint8Array) {
 }
 
 function codecs() {
-  const domains = DOMAIN_CODECS_ORDERED.map(id => {
-    const shape = definitions.find(d => d.id === id);
-    if (!shape) throw new Error(`Missing definition for ${id}`);
-    return shape;
-  });
   return page("Card requirements and compression",
     "A card definition tells an issuer what the record needs to contain. A Pack helps the codec compress it. The reader can check the definition even if the issuer used a different Pack.",
     <>
@@ -357,28 +350,11 @@ function codecs() {
       </section>
       <section id="all-codecs">
         <h2>What a reader installs</h2>
-        <p>The built-in <code>raw</code> codec carries opaque bytes. Clinical cards use one <code>fhir</code> codec.
-          Its pinned version includes an implicit Base Pack. Readers can <a href="../../view/#fhir-generic/lab-bmp-cbc">open generic FHIR</a>{" "}
-          with Base and install extra compression data for the card types they support.</p>
-        <p>Choose a <a href="../../packs/">catalog release</a> before scanning. An issuer can go straight to the recommended Pack.
-          A specialty card using that Pack carries the full SHA-256 digest of its manifest. Readers verify the manifest and
-          its dependencies and use that exact set. The European IPS Pack is an optional additional installation.</p>
-        <div className="tablewrap stacks" role="region" aria-label="Card definitions and recommended Packs" tabIndex={0}>
-          <table className="stacks">
-            <thead><tr><th scope="col">Card type</th><th scope="col">Definition</th><th scope="col">Compression data</th></tr></thead>
-            <tbody>{domains.map(({ id, title, packs }) =>
-              <tr key={id}>
-                <th scope="row"><a href={`../../cards/#${id}`}>{title}</a></th>
-                <td data-label="Definition"><a href={`../../profiles/#${id}`}><code>{id}</code></a></td>
-                <td data-label="Compression data">Specialty domain ·{" "}
-                  {(packs ?? []).map((name, i) => <a key={name} href={`../../packs/inspector/#${name}`}>
-                    {i ? " + optional " : "Inspect "}{name}
-                  </a>)}
-                </td>
-              </tr>
-            )}</tbody>
-          </table>
-        </div>
+        <p>For blood pressure, install the <code>fhir</code> decoder, Base and the recommended
+          {" "}<a href="../../packs/inspector/#bp-smbp">blood pressure Pack</a> from one catalog release.
+          The card identifies the exact Pack by its SHA-256 digest. A reader missing it can report which Pack it needs.</p>
+        <p>The same reader can open <a href="../../view/#fhir-generic/lab-bmp-cbc">generic FHIR</a> with Base alone.
+          Check <a href="../../cards/">each card type’s offline requirements</a> before adding other uses.</p>
         <div className="learn-actions">
           <a className="button primary" href="../../view/?offline=bp-smbp">Preload blood pressure support</a>
           <a className="button" href="../../spec/fhir-codec/">Read the codec specification</a>
