@@ -84,7 +84,8 @@ function Author() {
       </p>
       <h2>1. Draft once, then test other records</h2>
       <p>
-        Draft from the four doses. Review the proposed recognition rule and closure. Switch examples and
+        Each rule has a stable key, a human message and a FHIRPath expression. Draft from the four doses.
+        Review the proposed recognition rule and closure. Switch examples and
         choose “Test definition” to keep the same rules. Try a local code, a missing date and a longer
         history.
       </p>

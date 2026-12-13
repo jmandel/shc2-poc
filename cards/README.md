@@ -25,12 +25,30 @@ The fictional society in this example supplied a [minimal definition](../tools/c
 
 ## Author and review
 
-1. Give the card an id, canonical URL base, version, and Bundle type. In `requires`, name each essential fact and supply a Boolean FHIRPath expression. An empty result fails. Select required codings by system and code anywhere in the array.
+1. Give the card an id, canonical URL base, version, and Bundle type. List each essential fact in the nonempty `requires` array. An empty result fails. Select required codings by system and code anywhere in the array.
 2. Pass one or more synthetic strict examples to `draft`. It proposes a closure from their union. Review the list before adopting it. Remove incidental features and add legitimate optional fields absent from the samples. Treat the resulting shape as the maintained source. New issuer inputs cannot expand it.
 3. Review the generated open profile and the strict profile that inherits it. Automatic closure covers the Bundle and entry resource types, their direct fields and choice types, ordinary extension URLs and CodeableConcept coding systems. Add `closure.rules` for stricter FHIRPath checks such as a specific nested cardinality. For instance, `entry.resource.ofType(Immunization).all(vaccineCode.coding.count() <= 2)` allows up to two codings per dose. Additional codings using an already allowed system otherwise remain possible.
 4. Test strict examples, open examples with additions, and examples missing each required fact. Include a dense case and records from independent producers when possible. Review raw and framed sizes. Publish both profiles and examples together with any useful measurements, reusable thinning recipes and optional Pack references.
 
 Authors can generate the same JSON from other modeling tools. This prototype includes an example-driven draft path and direct shape editing. It does not convert arbitrary implementation guides or infer clinical requirements. Use trusted author input. The local checker assumes base-valid R4 and executes the generated Bundle invariants. Run a FHIR validator and any required terminology or IG checks separately. The new profiles have distinct canonicals from the lab's older FSH profiles. Matching a shape does not establish conformance to those other profiles. No profile claim is added to the payload automatically.
+
+### Rule format
+
+Use the same object structure in `requires` and the optional `closure.rules` array. For example, this rule from the [vaccination definition](../tools/cards/example/core.json) requires a recorded dose.
+
+```json
+{
+  "key": "recorded-dose",
+  "human": "At least one recorded dose",
+  "expression": "entry.resource.ofType(Immunization).exists()"
+}
+```
+
+- `key` is a stable identifier unique across both arrays. Start with a lowercase letter and use lowercase letters, digits and single hyphens between words. The compiler reserves `auto-` for generated constraints.
+- `human` is the message shown to a reader or issuer. Labels can repeat or change without changing rule identity.
+- `expression` is a FHIRPath expression evaluated on the Bundle. A single Boolean true passes.
+
+Publishing prefixes the rule key with `card-{id}-`. For example, the rule above becomes `card-vaccination-history-recorded-dose` in the open StructureDefinition. Reordering rules leaves their keys unchanged. The strict profile inherits open constraints and adds its own.
 
 ## Issuer control
 

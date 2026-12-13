@@ -53,7 +53,16 @@ test("an Immunization in an independent definition works without a plugin or dec
     expect(resolveReactCards(bundle)[0]?.isGeneric).toBe(true);
   }
   expect(
-    signalsOf({ ...core, requires: { either: "entry.resource.ofType(Immunization).exists() or true" } }),
+    signalsOf({
+      ...core,
+      requires: [
+        {
+          key: "either",
+          human: "Either",
+          expression: "entry.resource.ofType(Immunization).exists() or true",
+        },
+      ],
+    }),
   ).toEqual([]);
   expect(() => signalsOf({ ...core, recognize: [{ resource: "Patient", minimum: 0 }] })).toThrow();
   const fallback = clinicalReader([{ ...shape, recognize: [] }])({ bundle: bpBundle });

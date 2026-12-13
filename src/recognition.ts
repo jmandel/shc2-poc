@@ -1,3 +1,4 @@
+import type { Shape } from "./card-shape.ts";
 // Recognition only reads top-level entries. No renderer, FHIRPath engine or Pack required.
 export interface Signal {
   resource: string;
@@ -7,13 +8,7 @@ export interface Signal {
   prefix?: string;
   minimum?: number;
 }
-export interface Recognition {
-  id: string;
-  title?: string;
-  packs?: string[];
-  recognize?: Signal[];
-  requires: Record<string, string>;
-}
+type Recognition = Pick<Shape, "id" | "title" | "packs" | "recognize" | "requires">;
 export const codedFields = ["code", "type", "bodySite", "vaccineCode", "valueCodeableConcept"] as const;
 const strings = (values: unknown): string[] =>
   Array.isArray(values) ? values.filter((s) => typeof s === "string") : [];
@@ -80,7 +75,7 @@ export function occurrences(index: BundleIndex, signal: Signal) {
 // Only infer an unconditional resource requirement. Never guess from a disjunction,
 // closure, example frequency, profile declaration or Pack.
 export function deriveSignals(shape: Pick<Recognition, "requires">): Signal[] {
-  for (const expression of Object.values(shape.requires)) {
+  for (const { expression } of shape.requires) {
     const match = /^entry\.resource\.ofType\(([A-Z][a-zA-Z0-9]*)\)\.exists\(\)$/.exec(expression.trim());
     if (match && match[1] !== "Patient") return [{ resource: match[1]! }];
   }

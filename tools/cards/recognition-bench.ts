@@ -12,12 +12,16 @@ const expanded = [
     ...bp,
     id: "synthetic-" + i,
     recognize: [{ resource: "Observation", field: "code", system: "urn:bench", codes: [String(i)] }],
-    requires: {
-      test:
-        "entry.resource.ofType(Observation).where(code.coding.where(system = 'urn:bench' and code = '" +
-        i +
-        "').exists()).exists()",
-    },
+    requires: [
+      {
+        key: "test",
+        human: "Synthetic observation",
+        expression:
+          "entry.resource.ofType(Observation).where(code.coding.where(system = 'urn:bench' and code = '" +
+          i +
+          "').exists()).exists()",
+      },
+    ],
   })),
 ];
 const catalogs = [definitions, expanded].map((shapes) => ({

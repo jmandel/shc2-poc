@@ -9,13 +9,33 @@
   ],
   "canonical": "https://lab.smarthealth.cards",
   "type": "collection",
-  "requires": {
-    "One patient": "entry.resource.ofType(Patient).count() = 1",
-    "Patient name": "entry.resource.ofType(Patient).name.exists()",
-    "Unique full URLs": "entry.fullUrl.isDistinct()",
-    "Coverage with payor and beneficiary": "entry.resource.ofType(Coverage).where(beneficiary.exists() and payor.exists()).count() = 1",
-    "Organization": "entry.resource.ofType(Organization).exists()"
-  },
+  "requires": [
+    {
+      "key": "one-patient",
+      "human": "One patient",
+      "expression": "entry.resource.ofType(Patient).count() = 1"
+    },
+    {
+      "key": "patient-name",
+      "human": "Patient name",
+      "expression": "entry.resource.ofType(Patient).name.exists()"
+    },
+    {
+      "key": "unique-full-urls",
+      "human": "Unique full URLs",
+      "expression": "entry.fullUrl.isDistinct()"
+    },
+    {
+      "key": "coverage",
+      "human": "Coverage with payor and beneficiary",
+      "expression": "entry.resource.ofType(Coverage).where(beneficiary.exists() and payor.exists()).count() = 1"
+    },
+    {
+      "key": "organization",
+      "human": "Organization",
+      "expression": "entry.resource.ofType(Organization).exists()"
+    }
+  ],
   "closure": {
     "fields": {
       "Bundle": [

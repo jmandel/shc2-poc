@@ -8,12 +8,28 @@
   ],
   "canonical": "https://lab.smarthealth.cards",
   "type": "collection",
-  "requires": {
-    "One patient": "entry.resource.ofType(Patient).count() = 1",
-    "Patient name": "entry.resource.ofType(Patient).name.exists()",
-    "Unique full URLs": "entry.fullUrl.isDistinct()",
-    "BP panel with systolic and diastolic components": "entry.resource.ofType(Observation).where((code.coding.where(system = 'http://loinc.org' and code = '85354-9').exists() or code.coding.where(system = 'http://loinc.org' and code = '96607-7').exists()) and component.where(code.coding.where(system = 'http://loinc.org' and code = '8480-6').exists() and value.ofType(Quantity).where(code = 'mm[Hg]' and value.exists()).exists()).exists() and component.where(code.coding.where(system = 'http://loinc.org' and code = '8462-4').exists() and value.ofType(Quantity).where(code = 'mm[Hg]' and value.exists()).exists()).exists()).exists()"
-  },
+  "requires": [
+    {
+      "key": "one-patient",
+      "human": "One patient",
+      "expression": "entry.resource.ofType(Patient).count() = 1"
+    },
+    {
+      "key": "patient-name",
+      "human": "Patient name",
+      "expression": "entry.resource.ofType(Patient).name.exists()"
+    },
+    {
+      "key": "unique-full-urls",
+      "human": "Unique full URLs",
+      "expression": "entry.fullUrl.isDistinct()"
+    },
+    {
+      "key": "bp-panel",
+      "human": "BP panel with systolic and diastolic components",
+      "expression": "entry.resource.ofType(Observation).where((code.coding.where(system = 'http://loinc.org' and code = '85354-9').exists() or code.coding.where(system = 'http://loinc.org' and code = '96607-7').exists()) and component.where(code.coding.where(system = 'http://loinc.org' and code = '8480-6').exists() and value.ofType(Quantity).where(code = 'mm[Hg]' and value.exists()).exists()).exists() and component.where(code.coding.where(system = 'http://loinc.org' and code = '8462-4').exists() and value.ofType(Quantity).where(code = 'mm[Hg]' and value.exists()).exists()).exists()).exists()"
+    }
+  ],
   "closure": {
     "fields": {
       "Bundle": [

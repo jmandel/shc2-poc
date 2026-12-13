@@ -17,6 +17,8 @@ bun run card publish "$work/shape.json" "$work/profiles"
 bun run card encode "$work/shape.json" strict "$ex/doses.json" "$work/doses.bin" base
 ```
 
+Each item in `requires` has a stable `key`, a reader-facing `human` message and a FHIRPath `expression`. Try editing the message for `recorded-dose`. Its generated constraint key remains `card-vaccination-history-recorded-dose`. Use the [same structure](../../../cards/README.md#rule-format) for strict-only rules in `closure.rules`.
+
 Inspect `recognize` in the draft. The tool derives `[{"resource":"Immunization"}]` from the unconditional dose requirement. One Immunization makes this definition worth checking. It cannot establish completion, identity or dates. A reader can install `shape.json` and run [recognition](../../../docs/recognition.md) without installing a renderer, declaring a Bundle profile or obtaining the society’s optional Pack. In the browser workshop the signal is shown alongside the result for the definition being edited. The public viewer has nine installed definitions and does not install the exercise automatically.
 
 Read the two generated StructureDefinitions. The open definition requires one named patient and at least one completed dose. Each dose must reference that patient and have a date and a vaccine identified by a system and code. A local coding can come first. No particular CVX concept is required. Strict mode adds the reviewed field, extension and coding-system constraints. It still allows several codings from the permitted systems. The draft permits Bundle metadata so declaring a profile remains optional. Review the generated restrictions before publishing, especially when an example contains unusual fields.

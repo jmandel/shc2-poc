@@ -127,3 +127,56 @@ test("window keeps the cutoff date, partial dates and non-series resources", () 
   expect(p.bundle.meta.tag[0].code).toBe("SUBSETTED");
   expect(b.entry).toHaveLength(original.entry.length + 4);
 });
+
+describe("Structured card rules", () => {
+  test("editing or repeating prose and reordering rules preserves constraint identity", () => {
+    const requires = [...shape.requires].reverse().map((rule) => ({ ...rule, human: "Dose <check>" }));
+    const { open } = profiles({ ...shape, requires });
+    const constraints = open.differential.element[0]!.constraint;
+    for (const rule of shape.requires) {
+      expect(constraints.find((c) => c.key === "card-" + shape.id + "-" + rule.key)).toMatchObject({
+        human: "Dose <check>",
+        expression: rule.expression,
+      });
+    }
+    expect(open.text.div).toContain("Dose &lt;check&gt;");
+  });
+
+  test("strict-only rules use the same fields and report their human text", () => {
+    const rule = {
+      key: "single-coding",
+      human: "One coding per vaccine",
+      expression: "entry.resource.ofType(Immunization).all(vaccineCode.coding.count() = 1)",
+    };
+    const custom = { ...shape, closure: { ...shape.closure, rules: [rule] } };
+    expect(profiles(custom).strict.differential.element[0]!.constraint[0]).toMatchObject({
+      ...rule,
+      key: "card-vaccination-history-single-coding",
+    });
+    expect(compileShape(custom)(original)).toEqual({
+      match: "open",
+      coreIssues: [],
+      strictIssues: [rule.human],
+    });
+  });
+
+  test("invalid arrays, duplicate keys across modes and malformed rules fail before publication", () => {
+    const rule = shape.requires[0]!;
+    expect(() => profiles({ ...shape, requires: [] })).toThrow("nonempty array");
+    expect(() => profiles({ ...shape, requires: {} as any })).toThrow("nonempty array");
+    expect(() => profiles({ ...shape, closure: { ...shape.closure, rules: [rule] } })).toThrow(
+      "Duplicate rule key",
+    );
+    expect(() => profiles({ ...shape, closure: { ...shape.closure, rules: {} as any } })).toThrow(
+      "closure.rules",
+    );
+    for (const invalid of [
+      { key: "auto-entries" },
+      { key: "One patient" },
+      { human: " " },
+      { expression: "" },
+    ]) {
+      expect(() => profiles({ ...shape, requires: [{ ...rule, ...invalid }] })).toThrow();
+    }
+  });
+});

@@ -8,13 +8,33 @@
   ],
   "canonical": "https://lab.smarthealth.cards",
   "type": "document",
-  "requires": {
-    "One patient": "entry.resource.ofType(Patient).count() = 1",
-    "Patient name": "entry.resource.ofType(Patient).name.exists()",
-    "Unique full URLs": "entry.fullUrl.isDistinct()",
-    "IPS composition with sections and subject": "entry.first().resource.ofType(Composition).where(type.coding.where(system = 'http://loinc.org' and code = '60591-5').exists() and section.exists() and subject.exists()).exists()",
-    "Organization": "entry.resource.ofType(Organization).exists()"
-  },
+  "requires": [
+    {
+      "key": "one-patient",
+      "human": "One patient",
+      "expression": "entry.resource.ofType(Patient).count() = 1"
+    },
+    {
+      "key": "patient-name",
+      "human": "Patient name",
+      "expression": "entry.resource.ofType(Patient).name.exists()"
+    },
+    {
+      "key": "unique-full-urls",
+      "human": "Unique full URLs",
+      "expression": "entry.fullUrl.isDistinct()"
+    },
+    {
+      "key": "ips-composition",
+      "human": "IPS composition with sections and subject",
+      "expression": "entry.first().resource.ofType(Composition).where(type.coding.where(system = 'http://loinc.org' and code = '60591-5').exists() and section.exists() and subject.exists()).exists()"
+    },
+    {
+      "key": "organization",
+      "human": "Organization",
+      "expression": "entry.resource.ofType(Organization).exists()"
+    }
+  ],
   "closure": {
     "fields": {
       "AllergyIntolerance": [

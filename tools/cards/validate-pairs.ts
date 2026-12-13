@@ -110,7 +110,7 @@ for (const [folder, options] of [
     const mismatch = r.expected
       ? failed.length > 0
       : !failed.some((s) =>
-          s.includes(r.variant === "extra-patient" ? "One patient" : "Only declared extensions"),
+          s.includes("card-" + r.pack + (r.variant === "extra-patient" ? "-one-patient" : "-auto-extensions")),
         );
     count++;
     if (mismatch) disagreement++;

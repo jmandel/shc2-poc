@@ -5,12 +5,36 @@
   "canonical": "https://society.example/fhir",
   "version": "0.1.0",
   "type": "collection",
-  "requires": {
-    "One named patient": "entry.resource.ofType(Patient).count() = 1 and entry.resource.ofType(Patient).name.exists()",
-    "At least one recorded dose": "entry.resource.ofType(Immunization).exists()",
-    "Every dose is completed": "entry.resource.ofType(Immunization).all(status = 'completed')",
-    "Every dose has a date": "entry.resource.ofType(Immunization).all(occurrence.ofType(dateTime).exists())",
-    "Every dose has a coded vaccine": "entry.resource.ofType(Immunization).all(vaccineCode.coding.where(system.exists() and code.exists()).exists())",
-    "Every dose refers to the same patient": "entry.resource.ofType(Immunization).all(patient.reference = %rootResource.entry.where(resource is Patient).fullUrl)"
-  }
+  "requires": [
+    {
+      "key": "named-patient",
+      "human": "One named patient",
+      "expression": "entry.resource.ofType(Patient).count() = 1 and entry.resource.ofType(Patient).name.exists()"
+    },
+    {
+      "key": "recorded-dose",
+      "human": "At least one recorded dose",
+      "expression": "entry.resource.ofType(Immunization).exists()"
+    },
+    {
+      "key": "dose-completed",
+      "human": "Every dose is completed",
+      "expression": "entry.resource.ofType(Immunization).all(status = 'completed')"
+    },
+    {
+      "key": "dose-date",
+      "human": "Every dose has a date",
+      "expression": "entry.resource.ofType(Immunization).all(occurrence.ofType(dateTime).exists())"
+    },
+    {
+      "key": "dose-vaccine",
+      "human": "Every dose has a coded vaccine",
+      "expression": "entry.resource.ofType(Immunization).all(vaccineCode.coding.where(system.exists() and code.exists()).exists())"
+    },
+    {
+      "key": "dose-patient",
+      "human": "Every dose refers to the same patient",
+      "expression": "entry.resource.ofType(Immunization).all(patient.reference = %rootResource.entry.where(resource is Patient).fullUrl)"
+    }
+  ]
 }

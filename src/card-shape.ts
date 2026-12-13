@@ -1,4 +1,4 @@
-import { signalsOf, type Recognition } from "./recognition.ts";
+import { signalsOf, type Signal } from "./recognition.ts";
 // Issuer-side FHIR R4 card constraints. These run on an already valid FHIR Bundle.
 // No codec, Pack, profile declaration or network access is needed.
 import { compile } from "fhirpath";
@@ -10,7 +10,18 @@ export type Bundle = {
   entry: { fullUrl?: string; resource: any }[];
   [key: string]: any;
 };
-export interface Shape extends Recognition {
+// Mirrors the authored fields of ElementDefinition.constraint.
+export interface Rule {
+  key: string;
+  human: string;
+  expression: string;
+}
+export interface Shape {
+  id: string;
+  title?: string;
+  packs?: string[];
+  recognize?: Signal[];
+  requires: Rule[];
   canonical: string;
   version: string;
   type: string;
@@ -21,7 +32,7 @@ export interface Shape extends Recognition {
     fields: Record<string, string[]>;
     systems: string[];
     extensions: string[];
-    rules?: Record<string, string>;
+    rules?: Rule[];
   };
 }
 export type Mode = "strict" | "open";
@@ -36,6 +47,7 @@ export function accepts(result: Assessment, mode: Mode) {
 }
 
 export function draftShape(core: Omit<Shape, "closure">, examples: Bundle[]): Shape {
+  validateRules(core.requires);
   return { ...core, recognize: signalsOf(core), closure: proposeClosure(examples) };
 }
 
@@ -77,7 +89,7 @@ function close(shape: Shape) {
   const { fields, extensions, systems, rules } = shape.closure;
   const types = Object.keys(fields).filter((t) => t !== "Bundle");
   if (!types.length || !fields.Bundle) throw new Error("Closure requires Bundle and entry resource types");
-  const constraints: Record<string, string> = {};
+  const constraints: Rule[] = [...(rules ?? [])];
   for (const [type, keys] of Object.entries(fields)) {
     if (!/^[A-Z][A-Za-z0-9]+$/.test(type) || !(type in r4.type2Parent))
       throw Error("Unknown R4 type " + type);
@@ -99,29 +111,61 @@ function close(shape: Shape) {
       const variants = r4.choiceTypePaths[choice]!;
       const used = variants.filter((v) => keys.includes(name(choice) + v));
       if (used.length && used.length !== variants.length) {
-        constraints["Allowed types for " + choice] =
-          base +
-          name(choice) +
-          ".all(" +
-          used
-            .map((v) => "$this is " + (v in r4.type2Parent ? v : v[0]!.toLowerCase() + v.slice(1)))
-            .join(" or ") +
-          ")";
+        const alternatives = used.map(
+          (v) => "$this is " + (v in r4.type2Parent ? v : v[0]!.toLowerCase() + v.slice(1)),
+        );
+        constraints.push({
+          key: "auto-types-" + choice.replace(".", "-"),
+          human: "Allowed types for " + choice,
+          expression: base + name(choice) + ".all(" + alternatives.join(" or ") + ")",
+        });
       }
     }
     if (absent.length)
-      constraints["Closed " + type + " fields"] = absent
-        .map((k) => base + "`" + k + "`.empty()")
-        .join(" and ");
+      constraints.push({
+        key: "auto-fields-" + type,
+        human: "Closed " + type + " fields",
+        expression: absent.map((k) => base + "`" + k + "`.empty()").join(" and "),
+      });
   }
-  constraints["Only declared entry types"] =
-    "entry.resource.all(" + types.map((t) => "$this is " + t).join(" or ") + ")";
-  constraints["Only declared extensions"] = allowed("descendants().extension.url", extensions);
-  constraints["Only declared coding systems"] = allowed("descendants().coding.system", systems);
-  for (const label of Object.keys(rules ?? {})) {
-    if (label in constraints) throw Error("Duplicate constraint: " + label);
+  constraints.push(
+    {
+      key: "auto-entry-types",
+      human: "Only declared entry types",
+      expression: "entry.resource.all(" + types.map((t) => "$this is " + t).join(" or ") + ")",
+    },
+    {
+      key: "auto-extensions",
+      human: "Only declared extensions",
+      expression: allowed("descendants().extension.url", extensions),
+    },
+    {
+      key: "auto-systems",
+      human: "Only declared coding systems",
+      expression: allowed("descendants().coding.system", systems),
+    },
+  );
+  return constraints;
+}
+
+function validateRules(core: Rule[], extra: Rule[] = []) {
+  if (!Array.isArray(core) || !core.length) throw Error("requires must be a nonempty array of rules");
+  if (!Array.isArray(extra)) throw Error("closure.rules must be an array of rules");
+  const seen = new Set<string>();
+  for (const rule of [...core, ...extra]) {
+    if (
+      typeof rule?.key !== "string" ||
+      !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(rule.key) ||
+      rule.key.startsWith("auto-")
+    )
+      throw Error("Expected a lowercase rule key without the reserved auto- prefix");
+    if (seen.has(rule.key)) throw Error("Duplicate rule key: " + rule.key);
+    seen.add(rule.key);
+    for (const field of ["human", "expression"] as const) {
+      if (typeof rule[field] !== "string" || !rule[field].trim())
+        throw Error("Missing " + field + " for rule " + rule.key);
+    }
   }
-  return { ...rules, ...constraints };
 }
 
 export function profileUrl(shape: Shape, mode: Mode) {
@@ -129,20 +173,18 @@ export function profileUrl(shape: Shape, mode: Mode) {
 }
 
 export function profiles(shape: Shape) {
+  validateRules(shape.requires, shape.closure.rules);
   signalsOf(shape);
   if (!/^[a-z][a-z0-9-]{0,47}$/.test(shape.id)) throw Error("Invalid shape id");
-  if (!shape.canonical || !shape.version || !shape.type || !Object.keys(shape.requires ?? {}).length)
+  if (!shape.canonical || !shape.version || !shape.type)
     throw Error("A canonical base, version, Bundle type and core requirements are required");
-  for (const label of ["Expected Bundle type", "Every entry has a resource"]) {
-    if (label in shape.requires) throw Error("Reserved requirement: " + label);
-  }
-  function profile(mode: Mode, rules: Record<string, string>) {
+  function profile(mode: Mode, rules: Rule[]) {
     const id = "card-" + shape.id + "-" + mode;
     const url = profileUrl(shape, mode);
-    const summary = Object.keys(rules)
+    const summary = rules
       .map(
-        (label) =>
-          "<li>" + label.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;") + "</li>",
+        ({ human }) =>
+          "<li>" + human.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;") + "</li>",
       )
       .join("");
     return {
@@ -171,8 +213,8 @@ export function profiles(shape: Shape) {
           {
             id: "Bundle",
             path: "Bundle",
-            constraint: Object.entries(rules).map(([human, expression], i) => ({
-              key: id + "-" + (i + 1),
+            constraint: rules.map(({ key, human, expression }) => ({
+              key: "card-" + shape.id + "-" + key,
               severity: "error",
               human,
               expression,
@@ -183,11 +225,15 @@ export function profiles(shape: Shape) {
       },
     };
   }
-  const open = profile("open", {
+  const open = profile("open", [
     ...shape.requires,
-    "Expected Bundle type": "type = " + quote(shape.type),
-    "Every entry has a resource": "entry.exists() and entry.all(resource.exists())",
-  });
+    { key: "auto-bundle-type", human: "Expected Bundle type", expression: "type = " + quote(shape.type) },
+    {
+      key: "auto-entries",
+      human: "Every entry has a resource",
+      expression: "entry.exists() and entry.all(resource.exists())",
+    },
+  ]);
   return { open, strict: profile("strict", close(shape)) };
 }
 

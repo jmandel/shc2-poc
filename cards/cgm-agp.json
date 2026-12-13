@@ -8,12 +8,28 @@
   ],
   "canonical": "https://lab.smarthealth.cards",
   "type": "collection",
-  "requires": {
-    "One patient": "entry.resource.ofType(Patient).count() = 1",
-    "Patient name": "entry.resource.ofType(Patient).name.exists()",
-    "Unique full URLs": "entry.fullUrl.isDistinct()",
-    "Glucose measurements or complete summary": "entry.resource.ofType(Observation).where(code.coding.where(system = 'http://loinc.org' and code = '99504-3').exists() and value.ofType(Quantity).where(value.exists() and code = 'mg/dL').exists()).exists() or (entry.resource.ofType(Observation).where(code.coding.where(system = 'http://loinc.org' and code = '107931-8').exists()).exists() and entry.resource.ofType(Observation).where(code.coding.where(system = 'http://loinc.org' and code = '97507-8').exists()).exists() and entry.resource.ofType(Observation).where(code.coding.where(system = 'http://loinc.org' and code = '106793-3').exists()).exists() and entry.resource.ofType(Observation).where(code.coding.where(system = 'http://loinc.org' and code = '97506-0').exists()).exists() and entry.resource.ofType(Observation).where(code.coding.where(system = 'http://loinc.org' and code = '104638-2').exists()).exists() and entry.resource.ofType(Observation).where(code.coding.where(system = 'http://loinc.org' and code = '104636-6').exists()).exists() and entry.resource.ofType(Observation).where(code.coding.where(system = 'http://loinc.org' and code = '104637-4').exists()).exists())"
-  },
+  "requires": [
+    {
+      "key": "one-patient",
+      "human": "One patient",
+      "expression": "entry.resource.ofType(Patient).count() = 1"
+    },
+    {
+      "key": "patient-name",
+      "human": "Patient name",
+      "expression": "entry.resource.ofType(Patient).name.exists()"
+    },
+    {
+      "key": "unique-full-urls",
+      "human": "Unique full URLs",
+      "expression": "entry.fullUrl.isDistinct()"
+    },
+    {
+      "key": "glucose-data",
+      "human": "Glucose measurements or complete summary",
+      "expression": "entry.resource.ofType(Observation).where(code.coding.where(system = 'http://loinc.org' and code = '99504-3').exists() and value.ofType(Quantity).where(value.exists() and code = 'mg/dL').exists()).exists() or (entry.resource.ofType(Observation).where(code.coding.where(system = 'http://loinc.org' and code = '107931-8').exists()).exists() and entry.resource.ofType(Observation).where(code.coding.where(system = 'http://loinc.org' and code = '97507-8').exists()).exists() and entry.resource.ofType(Observation).where(code.coding.where(system = 'http://loinc.org' and code = '106793-3').exists()).exists() and entry.resource.ofType(Observation).where(code.coding.where(system = 'http://loinc.org' and code = '97506-0').exists()).exists() and entry.resource.ofType(Observation).where(code.coding.where(system = 'http://loinc.org' and code = '104638-2').exists()).exists() and entry.resource.ofType(Observation).where(code.coding.where(system = 'http://loinc.org' and code = '104636-6').exists()).exists() and entry.resource.ofType(Observation).where(code.coding.where(system = 'http://loinc.org' and code = '104637-4').exists()).exists())"
+    }
+  ],
   "closure": {
     "fields": {
       "Bundle": [

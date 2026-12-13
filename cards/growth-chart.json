@@ -8,12 +8,28 @@
   ],
   "canonical": "https://lab.smarthealth.cards",
   "type": "collection",
-  "requires": {
-    "One patient": "entry.resource.ofType(Patient).count() = 1",
-    "Patient name": "entry.resource.ofType(Patient).name.exists()",
-    "Unique full URLs": "entry.fullUrl.isDistinct()",
-    "Growth measurement": "entry.resource.ofType(Observation).where((code.coding.where(system = 'http://loinc.org' and code = '8302-2').exists() or code.coding.where(system = 'http://loinc.org' and code = '29463-7').exists() or code.coding.where(system = 'http://loinc.org' and code = '9843-4').exists() or code.coding.where(system = 'http://loinc.org' and code = '85151-9').exists()) and value.ofType(Quantity).value.exists()).exists()"
-  },
+  "requires": [
+    {
+      "key": "one-patient",
+      "human": "One patient",
+      "expression": "entry.resource.ofType(Patient).count() = 1"
+    },
+    {
+      "key": "patient-name",
+      "human": "Patient name",
+      "expression": "entry.resource.ofType(Patient).name.exists()"
+    },
+    {
+      "key": "unique-full-urls",
+      "human": "Unique full URLs",
+      "expression": "entry.fullUrl.isDistinct()"
+    },
+    {
+      "key": "growth-measurement",
+      "human": "Growth measurement",
+      "expression": "entry.resource.ofType(Observation).where((code.coding.where(system = 'http://loinc.org' and code = '8302-2').exists() or code.coding.where(system = 'http://loinc.org' and code = '29463-7').exists() or code.coding.where(system = 'http://loinc.org' and code = '9843-4').exists() or code.coding.where(system = 'http://loinc.org' and code = '85151-9').exists()) and value.ofType(Quantity).value.exists()).exists()"
+    }
+  ],
   "closure": {
     "fields": {
       "Bundle": [
