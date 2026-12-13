@@ -12,11 +12,6 @@ import { JumpNav, QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
 const CSS = `
-@media (min-width:22rem) and (max-width:40rem) {
-  #ins-benefits .tablewrap.stacks tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:12px; }
-  #ins-benefits .tablewrap.stacks tbody th, #ins-benefits .tablewrap.stacks td:is([data-label="Notes"],[data-label="Category"]) { grid-column:1 / -1; }
-  #ins-benefits .tablewrap.stacks tbody td { min-width:0; overflow-wrap:anywhere; white-space:normal; }
-}
 .ins-wallet { margin: var(--space-3) 0; border: 1px solid var(--ins-accent, var(--border-strong)); border-radius: 6px; background: var(--surface); overflow: hidden; }
 .ins-wallet-bar { padding: 10px 12px; background: var(--ins-bar-bg, var(--brand-ink)); color: var(--ins-bar-fg, var(--on-brand)); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); border-bottom: 3px solid var(--ins-bar-hl, transparent); }
 .ins-wallet-brand { display: flex; align-items: center; gap: var(--space-3); min-width: 0; flex: 1 1 12rem; }

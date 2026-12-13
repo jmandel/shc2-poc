@@ -522,11 +522,6 @@ function ProtractorPair({ specs, groupTitle }: { specs: ParsedLensSpec[]; groupT
 /* ---------- Scoped Styles (.vrx-*) ---------- */
 
 const CSS = `
-@media (min-width:22rem) and (max-width:40rem) {
-  :is(#eyeglasses,#contacts) .tablewrap.stacks tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:12px; }
-  :is(#eyeglasses,#contacts) .tablewrap.stacks tbody th, :is(#eyeglasses,#contacts) .tablewrap.stacks td[data-label*="Note"] { grid-column:1 / -1; }
-  :is(#eyeglasses,#contacts) .tablewrap.stacks tbody td { min-width:0; overflow-wrap:anywhere; white-space:normal; }
-}
 .vrx-protractor-grid {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));
   gap: var(--space-3); align-items: start;

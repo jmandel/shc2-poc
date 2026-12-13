@@ -481,11 +481,6 @@ function BpReadingRow({ r }: { r: BpReading }) {
 /* ---------- Scoped Styles (.bp-*) ---------- */
 
 const CSS = `
-@media (min-width:22rem) and (max-width:40rem) {
-  #bp-readings .tablewrap.stacks tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:12px; }
-  #bp-readings .tablewrap.stacks tbody th, #bp-readings .tablewrap.stacks td[data-label*="Note"] { grid-column:1 / -1; }
-  #bp-readings .tablewrap.stacks tbody td { min-width:0; overflow-wrap:anywhere; white-space:normal; }
-}
 .bp-stage-pill { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); font-weight: 700; border-radius: var(--radius-pill); padding: 2px 10px; border: 1.5px solid var(--border-strong); }
 .bp-stage-crisis { background: #fee2e2; border-color: #b91c1c; color: #7f1d1d; }
 .bp-stage-stage2 { background: #fef2f2; border-color: #dc2626; color: #991b1b; }

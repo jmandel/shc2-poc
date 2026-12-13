@@ -1,4 +1,4 @@
-import { ClinicalChecks } from "./ClinicalChecks.tsx";
+import { RecordTools } from "./RecordTools.tsx";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { writeComposeHandoff } from "../../site/shared/demo-store.ts";
 import type { QrCode } from "../../../src/qr.ts";
@@ -9,7 +9,6 @@ import {
   sourceFromLocation,
   type LoadProgress,
   type LoadStage,
-  type MerkleDecodeTelemetry,
 } from "../../core/viewer/load.ts";
 import type { LinkedRecordKpi, RenderContext } from "../../core/viewer/renderers.ts";
 import {
@@ -63,7 +62,7 @@ export function fileBytesToOpenPayload(bytes: Uint8Array): string {
 /** Transport telemetry, e.g. `ips-full · 1,496 B · V29-L (62×)`; the tail hides on a phone. */
 function TelemetryChip({ head, size, tail }: { head: string; size: string; tail?: string }) {
   return (
-    <span className="tele-chip" title={[head, size, tail].filter(Boolean).join(" · ")}>
+    <span className="tele-chip" title={[head, size, tail, tail?.includes("×") ? "Decoded JSON bytes per card byte" : ""].filter(Boolean).join(" · ")}>
       <span className="tele-head">{head}</span>
       <span aria-hidden="true"> · </span>
       <span>{size}</span>
@@ -96,8 +95,8 @@ function InspectMenu({ children }: { children: ReactNode }) {
   }, []);
   return (
     <details className="inspect-menu" ref={ref}>
-      <summary aria-label="Inspect FHIR: inspector, JSON, downloads and Composer">
-        Inspect<span className="lbl-wide">FHIR</span>
+      <summary aria-label="Export &amp; edit FHIR JSON, download card or open Composer">
+        Export<span className="lbl-wide">&amp; edit</span>
         <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
           <path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
         </svg>
@@ -126,7 +125,6 @@ function InstrumentCluster({
   hasCard,
   qrLabel = "QR & Share",
   onOpenQr,
-  extra,
   menu,
 }: {
   telemetry: ReactNode;
@@ -134,14 +132,12 @@ function InstrumentCluster({
   hasCard: boolean;
   qrLabel?: string;
   onOpenQr: () => void;
-  extra?: ReactNode;
   menu: ReactNode;
 }) {
   return (
     <>
       <div className="tele-row">
         {telemetry}
-        {extra}
       </div>
       <div className="tool-row">
         {qr ? (
@@ -315,73 +311,6 @@ function LoadingProgressCard({ progress }: { progress: LoadProgress | null }) {
   );
 }
 
-function MerkleTelemetryBar({ telemetry }: { telemetry: MerkleDecodeTelemetry }) {
-  const [open, setOpen] = useState(false);
-  const rawLabel = telemetry.manifestId ?? "Base";
-  const packSlug = rawLabel.replace(/-v\d+$/i, "");
-  const isBase = !telemetry.manifestId || packSlug === "a0-baseline" || packSlug === "shc2-a0-baseline";
-  const packPageHref = isBase
-    ? "../packs/"
-    : `../codecs/${packSlug === "ips-eu" ? "ips-full" : packSlug}/`;
-  const inspectorHref = telemetry.manifestHash
-    ? `../packs/inspector/#${telemetry.manifestHash}`
-    : "../packs/inspector/";
-  const decodeMs = Math.max(1, Math.round(telemetry.milliseconds));
-  return (
-    <section className="merkle-tele-bar" aria-label="FHIR Codec decode details">
-      <div className="merkle-tele-main">
-        <span>
-          Decoded locally with{" "}
-          <a className="merkle-manifest-link" href={packPageHref}>
-            {isBase ? "Base Pack" : `${packSlug} Pack`}
-          </a>
-        </span>
-        <span className="merkle-tele-sep" aria-hidden="true">·</span>
-        <span>
-          {telemetry.bytesFetched > 0
-            ? `${formatTransferBytes(telemetry.bytesFetched)} fetched`
-            : "Cached locally"}
-        </span>
-        <span className="merkle-tele-sep" aria-hidden="true">·</span>
-        <span className="merkle-tele-ms">{decodeMs} ms</span>
-        <span className="merkle-tele-sep" aria-hidden="true">·</span>
-        <button
-          type="button"
-          className="merkle-tele-toggle"
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-        >
-          Details
-          <svg className="merkle-tele-caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-            <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
-      </div>
-      {open && (
-        <div className="merkle-tele-drawer">
-          <span>
-            {isBase || !telemetry.manifestHash ? (
-              <>The Base Pack is implicit in the four-byte SH2 header.</>
-            ) : (
-              <>
-                This card names its Pack in its header by the SHA-256 of the Pack manifest:{" "}
-                <code className="merkle-tele-hash">{telemetry.manifestHash}</code>
-              </>
-            )}
-          </span>
-          <span>
-            The manifest lists {telemetry.objectCount} {telemetry.objectCount === 1 ? "piece" : "pieces"}; each was
-            checked against its SHA-256 ({telemetry.cacheHits} already cached).{" "}
-            <a className="merkle-manifest-link" href={isBase ? inspectorHref : `${packPageHref}#contents`}>
-              What&apos;s in this Pack →
-            </a>
-          </span>
-        </div>
-      )}
-    </section>
-  );
-}
-
 export function ViewerApp() {
   const status = useViewerStore((s) => s.status);
   const progress = useViewerStore((s) => s.progress);
@@ -394,7 +323,12 @@ export function ViewerApp() {
   /** Switch between the clinical view and the inspector, landing at the top of the new view. */
   const switchView = (id: string) => {
     setActivePluginId(id);
-    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0 });
+      requestAnimationFrame(() => appRef.current?.querySelector<HTMLElement>(
+        '.record-views [aria-pressed="true"]'
+      )?.focus({ preventScroll: true }));
+    }
   };
 
   const appRef = useRef<HTMLDivElement>(null);
@@ -512,7 +446,6 @@ export function ViewerApp() {
           : "";
 
     const qr = cardRawBytes ? computeCardQr(cardRawBytes, siteRootUrl()) : null;
-    const cardBytes = card?.cardBytes;
     const bundleBytes = activeText ? new TextEncoder().encode(activeText).length : 0;
     const activeDigits = card ? bytesToDigits(card.bytes) : undefined;
 
@@ -532,7 +465,7 @@ export function ViewerApp() {
         const tail = [qr ? `V${qr.version}-L` : "link form", ratio > 1 ? `(${count.format(ratio)}×)` : ""]
           .filter(Boolean)
           .join(" ");
-        return <TelemetryChip head={card.codecName} size={`${count.format(card.cardBytes)} B`} tail={tail} />;
+        return <TelemetryChip head={card.codecName === "a0-baseline" ? "Base" : card.codecName} size={`${count.format(card.cardBytes)} B`} tail={tail} />;
       }
       return <TelemetryChip head="pasted FHIR" size={fmtSize(bundleBytes)} tail="JSON" />;
     })();
@@ -562,7 +495,7 @@ export function ViewerApp() {
       const codecPart = file.remoteCodecName ? ` via ${file.remoteCodecName}` : "";
       label = `Decrypted linked record (${count.format(bundleBytes)} B FHIR${codecPart})`;
     } else if (card) {
-      label = `Decoded locally from ${count.format(card.cardBytes)} B card (${card.codecName}, ${Math.max(1, Math.round(card.milliseconds))} ms)`;
+      label = "";
     } else {
       label = "Opened from pasted or dropped FHIR JSON in this browser";
     }
@@ -609,7 +542,7 @@ export function ViewerApp() {
       codecSha256: isRemote ? file?.remoteCodecSha256 : codecSha256,
       label,
       hasCard: !isRemote && Boolean(cardRawBytes),
-      cardBytes: isRemote ? undefined : cardBytes,
+      cardBytes: isRemote ? undefined : card?.cardBytes,
       bundleBytes,
       qrVersion: isRemote ? null : (qr?.version ?? null),
       linkedKpi,
@@ -763,6 +696,7 @@ export function ViewerApp() {
               </header>
 
               <ProvenanceBar state={active} onTamper={handleTamper} bundle={null} />
+              <RecordTools record={active.record} remote={viewModel.isRemote} onCompose={handlePivotCompose} />
 
               {viewModel.isRemote && viewModel.file?.decodeError && (
                 <div className="error" role="alert">
@@ -818,13 +752,15 @@ export function ViewerApp() {
         {viewModel?.kind === "bundle" && active && (() => {
           const { matches, pluginId } = viewModel.resolution;
           const genericMatch = matches.find((m) => m.isGeneric);
-          const onGeneric = !genericMatch || pluginId === genericMatch.id;
           const primaryClinical = matches.find((m) => !m.isGeneric);
+          const onGeneric = !genericMatch || pluginId === genericMatch.id;
+
 
           const pluginTabs = (
             <PluginTabs
               matches={viewModel.resolution.matches}
               activeId={viewModel.resolution.pluginId}
+              entries={viewModel.activeBundle.entry?.length ?? 0}
               onSelect={switchView}
             />
           );
@@ -836,30 +772,8 @@ export function ViewerApp() {
               hasCard={Boolean(viewModel.cardRawBytes)}
               qrLabel={viewModel.isRemote ? "Card QR" : "QR & Share"}
               onOpenQr={() => setQrDialogOpen(true)}
-              extra={onGeneric ? undefined : pluginTabs}
               menu={
                 <>
-                  {!onGeneric && genericMatch && (
-                    <button
-                      type="button"
-                      className="small"
-                      data-plugin-tab={genericMatch.id}
-                      aria-label="Inspect all FHIR resources"
-                      onClick={() => switchView(genericMatch.id)}
-                    >
-                      FHIR Inspector
-                    </button>
-                  )}
-                  {onGeneric && primaryClinical && (
-                    <button
-                      type="button"
-                      className="small"
-                      data-plugin-tab={primaryClinical.id}
-                      onClick={() => switchView(primaryClinical.id)}
-                    >
-                      ← {primaryClinical.label}
-                    </button>
-                  )}
                   <FhirJsonActions
                     entries={(viewModel.activeBundle.entry ?? []).length}
                     bytes={viewModel.bundleBytes}
@@ -886,17 +800,14 @@ export function ViewerApp() {
                 bundle={viewModel.activeBundle}
                 skipSubsetted={viewModel.resolution.hasReducedNote}
               />
-              {!viewModel.isRemote && viewModel.card?.merkle && (
-                <MerkleTelemetryBar telemetry={viewModel.card.merkle} />
-              )}
               <BundleSafetyBanners
                 bundle={viewModel.activeBundle}
                 skipFlags={viewModel.resolution.handlesFlags}
                 skipDenyConsents={viewModel.resolution.handlesDenyConsents}
                 directivesHref={viewModel.resolution.hasIpsDirectives ? "#ips-directives" : undefined}
               />
-              <ClinicalChecks bundle={viewModel.activeBundle} />
-              {onGeneric && pluginTabs}
+              <RecordTools record={active.record} views={pluginTabs}
+                bundle={viewModel.activeBundle} remote={viewModel.isRemote} onCompose={handlePivotCompose} />
             </>
           );
 

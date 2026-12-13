@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { fmtInt } from "../../core/viewer/fhir-helpers.ts";
 import type { LinkedRecordKpi } from "../../core/viewer/renderers.ts";
 
@@ -34,12 +34,15 @@ export function RecordHeader({
         )}
         <h1 tabIndex={-1}>{title}</h1>
         {subtitle}
-        <p className="meta">{meta}</p>
+        {meta && <p className="meta">{meta}</p>}
       </div>
       {recActions && <div className="rec-actions">{recActions}</div>}
     </header>
   );
 }
+
+// Standalone plugin previews include QR metrics. The viewer shows them once in its header.
+export const TransportInHeader = createContext(false);
 
 export function QrCardKpiTile({
   cardBytes,
@@ -52,6 +55,7 @@ export function QrCardKpiTile({
   qrVersion: number | null;
   linkedKpi?: LinkedRecordKpi;
 }) {
+  const inHeader = useContext(TransportInHeader);
   if (linkedKpi) {
     const toneClass =
       linkedKpi.tone === "ok"
@@ -67,7 +71,7 @@ export function QrCardKpiTile({
       </div>
     );
   }
-  if (cardBytes == null) return null;
+  if (inHeader || cardBytes == null) return null;
   const ratio = cardBytes > 0 ? Math.round(bundleBytes / cardBytes) : null;
   const qrText = qrVersion != null ? `Version ${qrVersion}-L` : "Link form";
   const detail = [qrText, ratio && ratio > 1 ? `${fmtInt(ratio)}× smaller` : ""]

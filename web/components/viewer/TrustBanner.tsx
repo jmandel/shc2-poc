@@ -77,6 +77,7 @@ function SignedCardInspect({ auth }: { auth: SignedAuthStatus }) {
         Crypto<span className="pill-long"> details</span>
       </summary>
       <div className="crypto-inspect-body">
+        {auth.kind === "signed-ok" && auth.detail && <p>{auth.detail}</p>}
         <dl className="crypto-dl">
           <div>
             <dt>Authentication wrapper</dt>
@@ -737,7 +738,6 @@ export function CardAuthBanner({
         issuer={displayIssuer(auth.issuer)}
         chip={<AlgPostureBadge algName={auth.algName} postQuantum={auth.postQuantum} />}
         meta={<>Signed inline · {auth.engine} · Check issuer trust separately</>}
-        note={auth.detail}
         inspect={<SignedCardInspect auth={auth} />}
         actions={<TamperButton onTamper={onTamper} />}
       />

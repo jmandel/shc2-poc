@@ -4,7 +4,7 @@
 
 [Open the hosted lab](https://lab.smarthealth.cards/) · [Follow one scan](docs/review/journey.md) · [Explore capacity](docs/review/explore.md) · [Review the evidence](docs/review/capacity.md)
 
-The hosted site may run a different revision. This branch is a proposal for technical review. Use fictional data. All demo signing keys are public.
+The hosted site may run a different revision. The format remains a proposal for technical review. Use fictional data. All demo signing keys are public.
 
 ## How it works
 
@@ -30,10 +30,13 @@ A clinical definition answers a separate question. Does the record contain the f
 | I want to… | Try this |
 |---|---|
 | See what fits | Browse the nine clinical examples plus link-only and hybrid cards in the gallery. [Reproduce a QR boundary](docs/review/explore.md). |
+| Inspect a record | Open a [patient summary](https://lab.smarthealth.cards/view/#ips-full). Choose **FHIR** for individual entries, **Protocol** for the bytes and Pack, or **Profiles** for local checks. See the [viewer plugin guide](docs/visualization-guide.md). |
 | Issue or read a first card | [Run the CLI walkthrough](docs/review/quickstart.md) or [sign and scan two examples](docs/review/journey.md). |
 | Define a new card | [Publish vaccination histories](tools/cards/example/README.md), with repeated doses, local codes and an independent test catalog. |
 | Build an implementation | Start with the [protocol map](spec/overview.md), [FHIR encoding](spec/fhir-codec/SPEC.md), [Pack authoring](spec/fhir-codec/EXTENDING.md), [codec vectors](spec/fhir-codec/VECTORS.md) and [independent wire examples](spec/vectors/README.md). |
-| Review the proposal | Read the [ecosystem](docs/card-ecosystem.md), [comparison with main](docs/review/baseline.md), [capacity results](docs/review/capacity.md), [limits](docs/decisions.md) and [active review](PLAN.md). |
+| Review the proposal | Read the [ecosystem](docs/card-ecosystem.md), [comparison with the earlier main revision](docs/review/baseline.md), [capacity results](docs/review/capacity.md), [limits](docs/decisions.md) and [review tracker](PLAN.md). |
+
+Published examples from `17d9bab` and `944c887` have an [exact card-body index](web/core/viewer/published-demos.json). The viewer offers the current example or the archived source for retired examples. It never applies the old card’s authentication to a replacement. This handoff covers the indexed demos only. For durable links to a current example, use a name such as [BP](https://lab.smarthealth.cards/view/#bp-smbp) or [the minimal cycle record](https://lab.smarthealth.cards/view/#cycle-log/minimal).
 
 ## Quick start
 

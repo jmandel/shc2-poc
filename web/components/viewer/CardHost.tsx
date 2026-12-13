@@ -1,3 +1,4 @@
+import { TransportInHeader } from "../cards/CardPrimitives.tsx";
 import { useEffect, type ReactNode } from "react";
 import { NotFromCodec } from "../../core/viewer/contract.ts";
 import type { RenderContext, ResolvedPlugin } from "../../core/viewer/renderers.ts";
@@ -92,5 +93,9 @@ export function CardHost({
   }, [resolution.pluginId, resolution.reactCard.css]);
 
   const CardComponent = resolution.reactCard.Component;
-  return <CardComponent ctx={ctx} recActions={recActions} afterHeader={afterHeader} />;
+  return (
+    <TransportInHeader.Provider value={!!recActions}>
+      <CardComponent ctx={ctx} recActions={recActions} afterHeader={afterHeader} />
+    </TransportInHeader.Provider>
+  );
 }

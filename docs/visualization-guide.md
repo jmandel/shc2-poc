@@ -1,279 +1,88 @@
-# FHIR-Native Visualization & Viewer Plugin Best Practices Guide
+# Build a clinical view for a FHIR Bundle
 
-Standing: Guidance
+Standing: Guide
 
-Every clinical viewer plugin in `viewer/src/plugins/` turns a standard FHIR Bundle into an immediate, clinician- and patient-readable view inside the browser Viewer. Because the Viewer opens records from QR cards, decrypted linked records, pasted FHIR JSON, and multi-domain composite Bundles through the same pipeline, every plugin MUST be **FHIR-native, clinically safe, XSS-hardened, and responsive from `320px` to `1280px`**.
+Start with the [blood pressure viewer](https://lab.smarthealth.cards/view/#bp-smbp). Switch from **Clinical** to **FHIR** to inspect the underlying entries. Search for a code, expand a reading and open its JSON. Select **Protocol** to see where the bytes went. **Profiles** runs the installed clinical checks locally. The same Bundle can support several views, as in the [eye exam and prescription example](https://lab.smarthealth.cards/view/#vision-rx).
 
-Reference exemplars in this repository: [`IpsSummaryCard.tsx`](../web/components/cards/IpsSummaryCard.tsx) (emergency banner + safety alerts + stacked tables), [`CgmAgpCard.tsx`](../web/components/cards/CgmAgpCard.tsx) (shared-scale inline SVG charts), [`EcgStripCard.tsx`](../web/components/cards/EcgStripCard.tsx) (calibrated medical graph paper + viewer-estimate disclosure), [`DentalChartCard.tsx`](../web/components/cards/DentalChartCard.tsx) (pattern/hatch redundancy + contained horizontal scroll), and [`VisionRxCard.tsx`](../web/components/cards/VisionRxCard.tsx) (signed clinical numeric formatting + side-by-side SVG protractors).
+## What the header tells a reader
 
----
+Use a short record type, an unambiguous person or member name, identifying details and the relevant dates. Distinguish observation time, date of birth, document creation and upload time. When identity is uncertain, use a neutral heading and explain the ambiguity. Preserve the original date precision. Do not infer coverage status, clinical normality or missing observations.
 
-## 1. Core Principle — FHIR-Native, Zero Codec Coupling
+The viewer owns the following controls.
 
-Plugins inspect and render **only standard FHIR R4 / R4B / R5 / R6 `Bundle` JSON**. Never branch on `ctx.codecId`, `ctx.codecSha256`, `ctx.codecName`, or binary wire internals inside `canRender()` or clinical parsing logic.
-
-- **One view across every transport:** The exact same plugin renders a QR card decoded by a WebAssembly codec, a remote record fetched from an embedded SMART Health Link, a FHIR Bundle pasted directly into the Viewer, or a Bundle produced by a future codec.
-- **Transport metadata is decorative only:** A plugin MAY show `ctx.cardBytes`, `ctx.qrVersion`, or `ctx.bundleBytes` in an optional KPI tile (only when `ctx.cardBytes != null`) and `ctx.label` in `<p class="meta">`, but clinical content MUST come exclusively from `ctx.bundle`.
-
-### `canRender(bundle)` Priority Ladder
-
-[`web/components/cards/index.ts`](../web/components/cards/index.ts) resolves plugins by running every registered `ReactCardPlugin.canRender(bundle)` and sorting positive scores descending:
-
-| Score | Meaning | Examples in `viewer/src/renderers.ts` |
-|---|---|---|
-| **`100`** | Explicit FHIR IG profile (`meta.profile`) or canonical domain `CodeSystem` URI | `hl7.org/fhir/uv/ips`, `hl7.org/uv/cgm`, `genomics-reporting`, `CodeSystem/dental-chart`, `CodeSystem/cycle-log` |
-| **`85`** | Unambiguous domain `resourceType` or signature LOINC / SNOMED / standard coding | `VisionPrescription`, `Observation.valueSampledData`, LOINC `99504-3` / `97507-8` / `97506-0` (CGM), ADA/ISO 3950 tooth `bodySite`, `Bundle.type === "document"` + IPS `Composition` (`60591-5`) |
-| **`75`** | Broader domain terminology fallback (less specific than a profile or signature resource) | General menstrual LOINC / SNOMED `Observation` codes (`scoreCycleLog`) |
-| **`1`** | Universal fallback (`generic-fhir` / `renderGenericBundle`) | Automatically appended by `resolvePlugins()` for every Bundle |
-| **`0`** | Cannot render (never match unrelated Bundles) | All other Bundles |
-
-**Multi-domain composite Bundles:** When two or more domain plugins score `> 0` on the same Bundle (for example, an IPS summary that also contains CGM or VisionPrescription entries), `viewer/src/main.ts` automatically activates the highest-scoring plugin and renders a `.plugin-tabs` switcher bar so the user can toggle between every matching clinical view and the Universal FHIR Inspector.
-
-**Shell header contract:** `viewer/src/main.ts` injects the FHIR JSON actions and QR button immediately before the first `</header>`, and places the authentication trust banner, embedded link bar, and `.plugin-tabs` immediately after `</header>`. Always start your rendered HTML with `<header class="top">...</header>` containing `<h1 tabindex="-1">`.
-
----
-
-## 2. Visual Hierarchy & Clinical Safety First
-
-Design every view so a clinician glancing at a phone screen in 5 seconds sees **who the patient is, what could harm them right now, and the core summary metrics** before scrolling into detail tables.
-
-### Recommended Top-Down Reading Order
-
-1. **Patient & record banner (`<header class="top">`):**
-   - Compact `.codec-head-tags` row with 2–3 `.tag` pills (domain, status, key headline metric).
-   - `<h1 tabindex="-1">` with record title and patient name when present.
-   - Concise identity strip: full name, DOB (compute age **only** when `birthDate` has full `YYYY-MM-DD` precision, anchored to the record's clinical date rather than wall-clock today when available), sex/identifier if present, and exam/recording date or date range.
-   - `<p class="meta">${esc(ctx.label)}</p>`.
-2. **High-contrast clinical safety callouts (above routine content):**
-   - Surface life-safety findings immediately below the header/KPIs using `role="alert"` for active hazards and `role="status"` for explicit all-clear states:
-     - High-criticality allergies and anaphylaxis reactions (`ips-summary.ts`)
-     - Hypertensive crisis / Stage 2 BP, critical lab flags (`HH` / `LL`), or severe hypoglycemia (`<54 mg/dL`)
-   - Pair explicit words and symbols (`⚠`, `▲▲`, `✓`) with structural emphasis (e.g., `border-left: 6px double #b91c1c`), never color alone.
-3. **Quantitative KPI strip (`.kpi-strip`):**
-   - 3–5 `.kpi-tile` cards answering the primary clinical questions (e.g., Mean Glucose / GMI / CV / Sensor Active; Genes Tested / High Alerts / Moderate Alerts; Est. HR / Duration / Amplitude).
-4. **Primary visual & structured clinical sections:**
-   - Lead with the domain's signature diagram or grouped alert cards, followed by `.tablewrap.stacks` clinical tables and a compact `dl.facts` provenance block.
-
-### Honest Provenance, Escapes & Absence Semantics
-
-| Clinical integrity rule | Required viewer behavior |
+| Control | Scope |
 |---|---|
-| **`codec-derived` provenance** | Check `resource.meta?.tag` for `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived`. Clearly distinguish codec-synthesized metrics from directly recorded observations (e.g., a muted pill or section note naming the guideline snapshot). |
-| **Viewer-computed estimates** | Any statistic computed in the browser (e.g., R-peak heart rate in `ecg-strip.ts`, fallback AGP metrics when summary Observations are absent) MUST be explicitly labeled as viewer-estimated and non-diagnostic. |
-| **Unknown & escape codes** | **Never silently drop** unknown codes, unmapped `Observation`s, or escape-encoded values (e.g., non-standard units, custom coding systems). Render them visibly with their raw `text` or `system:code` and an explicit neutral indicator (e.g., `Indeterminate`, `.unk` badge, or an "Additional findings" row). |
-| **Omitted vs. explicit negative** | An omitted optional field means **"Not recorded"** (`"Not recorded"` / `"—"` / hatched ground cell) — **never** render omission as `"No"` or `"None"`. Reserve `"No known allergies"`, `"No"`, or `"✓ All clear"` strictly for explicit FHIR assertions (`Composition.section.emptyReason`, `valueBoolean: false`, or an evaluated panel with zero triggered alerts). |
+| Clinical and FHIR | Change the presentation of the same selected Bundle. The number beside FHIR counts Bundle entries. |
+| Protocol | Show the original card's body, authentication overhead and two-byte damage check. The Pack inspector describes the compression data. Downloads and decoding time are separate from the size of the QR payload. |
+| Profiles | Check the selected Bundle against locally installed definitions. A declaration can be absent, unchecked or contradicted by the content. |
+| Crypto details | Inspect available signature or list evidence, including the algorithm and key reference. Open this disclosure to try the tamper demonstration on a verified example. |
+| QR & Share and Export & edit | Share the original card when available, inspect or download JSON, or take a separate copy to Composer. |
 
----
+A pasted Bundle has no corresponding card bytes. A [link-only example](https://lab.smarthealth.cards/view/#fhir-generic/shlink-only) has no inline Bundle. Keep the choice to fetch a record separate from authentication. Check the fetched file and its binding independently. Only show measures and provenance that apply to the content on screen.
 
-## 3. Inline SVG & Data-Visualization Standards
+## Add a React plugin
 
-The Viewer ships **zero external charting libraries**. All clinical plots, waveforms, odontograms, and protractors are pure inline `<svg>` strings constructed deterministically in TypeScript.
+1. Put the extraction logic and tests in [view-models](../web/core/viewer/view-models). Use a pure function of the Bundle. Match coding systems, codes, status, units, references and subject scope. Test unfamiliar codings and missing fields. Leave the source unchanged.
+2. Implement [ReactCardPlugin](../web/components/cards/registry.ts) in [web/components/cards](../web/components/cards). Return zero from `canRender` for an unsupported record. A positive score makes a view available. Higher scores take priority. The Pack name can break ties, but cannot establish clinical meaning. Use the [generic inspector](../web/components/cards/FhirGenericCard.tsx) as the fallback.
+3. Import the plugin into [the registry entry point](../web/components/cards/index.ts) and add it to `ALL_REACT_CARDS`. Use a stable unique ID. Add a tie preference only where needed. The generic fallback remains available for inspection.
+4. Use [RecordHeader](../web/components/cards/CardPrimitives.tsx) with `recActions`, followed immediately by `afterHeader`. The [host](../web/components/viewer/CardHost.tsx) supplies the controls and trust state. Keep the navigation, warnings and disclosures accessible on every rendering path. Avoid claiming `handlesFlags` or `handlesDenyConsents` unless the plugin presents those resources prominently itself.
 
-### SVG Construction Rules
+For a minimal example, this component lists recorded immunizations without inferring whether a series is complete. It deliberately leaves identification and cross-resource summaries out. Register it only in a local exercise.
 
-- **Responsive viewBox & accessibility:** Always set explicit `viewBox="0 0 W H"`, `role="img"`, and a concise `aria-label="${esc(...)}"` summarizing the clinical takeaway (counts, range, key values). Style SVGs with `display: block; width: 100%; height: auto;`.
-- **Unique internal IDs:** Prefix every `<pattern>`, `<clipPath>`, or `<linearGradient>` ID with a plugin namespace and chart index (e.g., `id="ecg-g5-${leadIdx}"`, `id="dc-caries-hatch"`) so multiple charts in the same DOM never clash.
-- **Consistent shared scales:** Across side-by-side or small-multiple panels, compute **one shared axis domain** (e.g., `cgm-agp.ts` computes one `globalMax` across all daily sparklines). Never normalize stacked bars or adjacent comparison tracks to different denominators without an explicit percentage axis.
-- **Honest gap handling:** Break line paths across missing-data intervals (e.g., CGM sensor dropouts `> 45 min`) rather than drawing misleading straight lines through unrecorded time.
-- **Explicit clinical thresholds & reference lines:** Draw named target bands and dashed reference lines right inside the plot — for example:
-  - CGM Time in Range `70–180 mg/dL` shaded zone + `54` / `250 mg/dL` lines
-  - Calibrated `25 mm/s × 10 mm/mV` ECG grid + `1 mV × 0.2 s` square calibration pulse
-  - Periodontal `3 mm` healthy probing threshold line
-  - ACC/AHA blood pressure stage bands, target IOP lines, or WHO/CDC pediatric growth centile curves
-- **Colorblind-safe palettes + redundant encoding:** Follow [`web/styles/common.css`](../web/styles/common.css): never rely on red vs. green alone, and never repurpose the SMART spectrum stripe colors (`--smart-*`) for clinical status. Pair luminance contrast with hatching/patterns, dash styles, markers (`▲`, `▼`, `●`, `✓`, `×`), and direct inline text labels (`HIGH`, `MOD`, `50%`, `AXIS 090°`).
+```tsx
+import type { ReactCardPlugin } from "./registry.ts";
+import { RecordHeader } from "./CardPrimitives.tsx";
 
-### Deterministic Formatting & Strict XSS Escaping
-
-- **Deterministic clinical numbers:** Format with `tabular-nums`, explicit precision (`.toFixed(1)` / `.toFixed(2)`), `Intl.NumberFormat("en-US")`, and domain-correct notation (`+2.25` / `-1.50` / `PLANO` / `090°` in `vision-rx.ts`). Guard against `NaN`, `Infinity`, `-0`, and scientific notation (`1e-7`).
-- **Escape every FHIR-derived string:** Wrap **every** string extracted from `ctx.bundle` with `esc()` from `../render.ts` — including text nodes, SVG `<text>`, `aria-label`, `title`, and `data-*` attributes. Never render FHIR `Narrative.div` as raw HTML; strip tags and pass through `esc()` if extracting plain text.
-
----
-
-## 4. Responsive Layout & Design-System Integration (`320px` to `1280px`)
-
-Every plugin runs inside the shared Viewer frame (`site/common.css` + `viewer/static/style.css`), which opts into system font scaling (`<meta name="text-scale" content="scale">`) using `rem` / `em` units.
-
-### Zero Horizontal Overflow (`1280px`, `390px`, `320px`)
-
-- **Fluid grids:** Use `grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr))` (never bare `minmax(16rem, 1fr)`, which overflows `320px` screens or enlarged font scales).
-- **Shrinkable flex/grid children:** Add `min-width: 0` on flex/grid containers holding text or code, and `overflow-wrap: anywhere` on long identifiers, URIs, and system codes.
-- **Contained scroll for wide medical charts:** Fixed-scale charts (such as 25 mm/s ECG strips or 32-tooth odontograms) MUST sit inside a dedicated horizontal scroll container (`overflow-x: auto; max-width: 100%;` with `tabindex="0"` and a mobile swipe hint under `@media (max-width: 44rem)`) so the **page itself** stays at `scrollWidth <= innerWidth`.
-
-### Reuse Shared Tokens & Components
-
-Use the design tokens defined in [`web/styles/common.css`](../web/styles/common.css) rather than hardcoding mismatched grays or fonts:
-
-| Category | Tokens / Classes to Reuse |
-|---|---|
-| **Surfaces & ink** | `--bg`, `--bg-alt`, `--surface`, `--surface-alt`, `--fg-1`, `--fg-2`, `--fg-3` |
-| **Borders & brand** | `--border`, `--border-strong`, `--border-subtle`, `--brand`, `--brand-ink`, `--brand-wash`, `--on-brand`, `--info-wash`, `--focus` |
-| **Scale & radii** | `--space-1`..`--space-8` (8-pt rem scale), `--fs-xs`..`--fs-3xl`, `--radius-sm` / `md` / `lg` / `pill` |
-| **Typography** | `--font-sans` (UI/prose), `--font-mono` (`.mono`, codes, dates, tabular numbers), `--font-serif` (`.lede`) |
-| **Shared layout primitives** | `.kpi-strip` + `.kpi-tile` (`.k`, `.v`, `.d`), `.tablewrap.stacks`, `.notice`, `.error`, `.tag`, `.codec-head-tags`, `dl.facts`, `.note`, `<details>` |
-| **Clinical status palette** | Alert/danger `#B42318` (bg `#FEF2F2`), Caution/warning `#B47B00` (bg `#FFFBEB`), Positive/ok `#2A7B4F` (bg `#F0FDF4`), Colorblind-safe two-series chart pair `#0E6FB8` vs. `#B45309` |
-
-**Mobile-stacking tables (`.tablewrap.stacks`):** Below `40rem`, `site/common.css` automatically turns each table row into a stacked card using `<th scope="row">` as the card heading and `td[data-label]::before` for column captions. **Every `<td>` inside `.tablewrap.stacks` MUST include a matching `data-label="..."` attribute.** For dense longitudinal logs (e.g., 90-day / 180-reading BP logs), show the most recent 20–30 rows directly and fold earlier history into a `<details>` block so mobile scrolling stays crisp without dropping any data.
-
-### Scoped Plugin Styles & Trust-Banner Framing
-
-- **Strict class prefixing:** Put plugin CSS in a `const STYLE = "<style>...</style>"` block where every selector is prefixed with a unique 2–4 letter domain prefix (`.ips-*`, `.cgm-*`, `.ecg-*`, `.dc-*`, `.vrx-*`, `.bp-*`, `.ins-*`, `.eye-*`, `.grw-*`). Never write unscoped rules for `h2`, `section`, `table`, or `p`.
-- **Respect `.rec-untrusted` framing:** When signature verification, hash-list lookup, or linked-record binding fails, `viewer/src/main.ts` renders a non-dismissible `.trust-banner.trust-loud` alert and wraps the plugin output in `<div class="rec rec-untrusted">` with a red top `.untrusted-bar`. Plugins MUST NOT use fixed overlays or negative horizontal margins that break out of `.rec-untrusted`, and MUST NOT render badges claiming "Verified" or "Authentic".
-- **Strict URL allowlisting:** Never turn an arbitrary FHIR string into an `<a href>` without validating the scheme against an explicit allowlist:
-  - External references: `^https?:\/\/\S+$` with `target="_blank" rel="noopener noreferrer"`.
-  - Emergency / clinician phone links: `^tel:[+\d().\s-]+$` only.
-  - Reject `javascript:`, `data:`, `vbscript:`, and malformed schemes; render rejected URLs as plain escaped text or omit the link.
-
----
-
-## 5. Plugin Registration & Minimal Skeleton
-
-Create new plugins as self-contained modules at `viewer/src/plugins/<domain>.ts` exporting `score<Domain>`, `render<Domain>`, and `export const <domain>Plugin: ViewerPlugin = { id, label, canRender, render }`, then import and pass `<domain>Plugin` to `registerPlugin(...)` in `viewer/src/main.ts`.
-
-> [!WARNING]
-An IPS can contain a blood pressure reading or a height measurement. Check for a series or other distinguishing features before selecting a specialized renderer.
-
-### Minimal Plugin Skeleton (`viewer/src/plugins/bp-log.ts`)
-
-```ts
-import { esc } from "../render.ts";
-import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
-
-/** Pure FHIR Bundle scorer — zero codec internals. */
-export function scoreBpLog(bundle: any): number {
-  const entries: any[] = Array.isArray(bundle?.entry) ? bundle.entry : [];
-  let bpCount = 0;
-  let hasAvgBp = false;
-  for (const e of entries) {
-    const r = e?.resource;
-    if (r?.resourceType !== "Observation") continue;
-    const profiles: string[] = Array.isArray(r.meta?.profile) ? r.meta.profile : [];
-    if (profiles.some((p) => p.includes("cardx-htn-mng"))) return 100;
-    const codings: any[] = Array.isArray(r.code?.coding) ? r.code.coding : [];
-    if (codings.some((c) => c?.code === "96607-7")) hasAvgBp = true;
-    if (codings.some((c) => c?.code === "85354-9")) bpCount++;
-  }
-  if (hasAvgBp) return 100;
-  return bpCount >= 2 ? 85 : 0; // Require >= 2 readings so a single IPS BP vital stays 0
-}
-
-function isCodecDerived(r: any): boolean {
-  const tags: any[] = Array.isArray(r?.meta?.tag) ? r.meta.tag : [];
-  return tags.some(
-    (t) => t?.code === "codec-derived" && t?.system === "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
-  );
-}
-
-function isSafeHttpsUrl(url: string): boolean {
-  return /^https?:\/\/\S+$/i.test(url);
-}
-
-const STYLE = `<style>
-.bp-alert { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border: 1.5px solid #dc2626;
-  border-left: 6px double #b91c1c; border-radius: var(--radius-md); background: #fef2f2; color: var(--fg-1); }
-.bp-chart { margin: var(--space-3) 0; padding: var(--space-3); border: 1px solid var(--border);
-  border-radius: var(--radius-md); background: var(--surface); }
-.bp-chart svg { display: block; width: 100%; height: auto; }
-.bp-derived { font-size: var(--fs-xs); color: var(--fg-2); border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-pill); padding: 1px 8px; }
-</style>`;
-
-export const renderBpLog: CodecRenderer = (ctx: RenderContext): RenderedView => {
-  const resources = (Array.isArray(ctx.bundle?.entry) ? ctx.bundle.entry : [])
-    .map((e: any) => e?.resource)
-    .filter(Boolean);
-
-  // 1. Parse Patient, BP Observations (LOINC 85354-9), and preserve unknown/unmapped entries
-  const bpObs = resources.filter(
-    (r: any) => r.resourceType === "Observation" && r.code?.coding?.some((c: any) => c?.code === "85354-9"),
-  );
-  const derivedCount = bpObs.filter(isCodecDerived).length;
-  const crisis = bpObs.some((r: any) => {
-    const sys = r.component?.find((c: any) => c.code?.coding?.some((x: any) => x.code === "8480-6"))?.valueQuantity?.value;
-    return typeof sys === "number" && sys >= 180;
-  });
-
-  // 2. Build header (must include </header> for viewer action/trust injection), KPIs, safety alert, SVG, stacked table
-  const headerHtml = `<header class="top">
-<p class="codec-head-tags"><span class="tag">Blood Pressure Log</span>${derivedCount ? `<span class="bp-derived">${derivedCount} codec-derived</span>` : ""}</p>
-<h1 tabindex="-1">Blood Pressure Log</h1>
-<p class="meta">${esc(ctx.label)}</p>
-</header>`;
-
-  const alertHtml = crisis
-    ? `<div class="bp-alert" role="alert"><strong>⚠ HYPERTENSIVE CRISIS READING RECORDED (≥180 mmHg systolic)</strong></div>`
-    : "";
-
-  const kpiHtml = `<div class="kpi-strip" id="summary">
-<div class="kpi-tile"><span class="k">Readings</span><span class="v">${bpObs.length}</span><span class="d">LOINC 85354-9</span></div>
-${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</span><span class="v">${ctx.cardBytes} B</span><span class="d">${ctx.qrVersion ? `Version ${ctx.qrVersion}-L` : "Card"}</span></div>` : ""}
-</div>`;
-
-  const svgHtml = `<div class="bp-chart"><svg viewBox="0 0 640 200" role="img" aria-label="${esc(`Blood pressure trend across ${bpObs.length} readings`)}">
-  <rect x="0" y="0" width="640" height="200" fill="#ffffff"/>
-</svg></div>`;
-
-  const rows = bpObs.map((r: any) => `<tr>
-<th scope="row" class="mono">${esc(r.effectiveDateTime ?? "Not recorded")}</th>
-<td data-label="Status">${esc(r.status ?? "Not recorded")}</td>
-</tr>`).join("\n");
-
-  const tableHtml = `<section id="bp-readings">
-<h2>Recorded readings (${bpObs.length})</h2>
-<div class="tablewrap stacks"><table>
-<thead><tr><th>Date</th><th>Status</th></tr></thead>
-<tbody>${rows || `<tr><th scope="row">Not recorded</th><td data-label="Status">No BP readings in Bundle</td></tr>`}</tbody>
-</table></div>
-</section>`;
-
-  // Suppress unused helper lint in skeleton: isSafeHttpsUrl used whenever rendering FHIR links
-  void isSafeHttpsUrl;
-
-  return {
-    html: `${STYLE}\n${headerHtml}\n${alertHtml}\n${kpiHtml}\n${svgHtml}\n${tableHtml}`,
-    hasDayPanel: false,
-    shareCaption: { caption: `Blood Pressure Log (${bpObs.length} readings)`, filename: "bp-log-qr.png" },
-    downloadName: "bp-log.fhir.json",
-    // onMount: (app) => { /* optional post-render interactive wiring */ },
-  };
-};
-export const bpLogPlugin: ViewerPlugin = {
-  id: "bp-log",
-  label: "Blood Pressure Log",
-  canRender: scoreBpLog,
-  render: renderBpLog,
+export const doseList: ReactCardPlugin = {
+  id: "dose-list",
+  label: "Immunization entries",
+  canRender(bundle) {
+    return Array.isArray(bundle?.entry) && bundle.entry.some(
+      (e: any) => e?.resource?.resourceType === "Immunization"
+    ) ? 20 : 0;
+  },
+  downloadName: () => "immunizations.json",
+  Component({ ctx, recActions, afterHeader }) {
+    return <>
+      <RecordHeader title="Immunization entries" tags={["Source order"]}
+        meta={ctx.label} recActions={recActions} />
+      {afterHeader}
+      <ol>
+        {ctx.bundle.entry.map((entry: any, index: number) => {
+          const dose = entry?.resource;
+          if (dose?.resourceType !== "Immunization") return null;
+          return <li key={index}>
+            Entry {index} · {String(dose.status ?? "Status missing")} ·{" "}
+            {String(dose.vaccineCode?.text ?? dose.vaccineCode?.coding?.[0]?.code ?? "See source")} ·{" "}
+            {String(dose.occurrenceDateTime ?? dose.occurrenceString ?? "Time missing")}
+          </li>;
+        })}
+      </ol>
+    </>;
+  },
 };
 ```
 
-### Wiring Into the Viewer (`viewer/src/main.ts`)
+## Clinical and technical review
 
-```ts
-import { registerPlugin } from "./renderers.ts";
-import { bpLogPlugin } from "./plugins/bp-log.ts";
+- **Keep source entries reachable.** Show source indices for grouped facts. The [BP and IPS projection](../web/core/viewer/display-projection.ts) sends records with unsupported modifiers or ambiguous scope to inspection. Test multiple patients, contained resources, duplicate references and extensions. Preserve number tokens when copying the original JSON.
+- **Put consequential findings first.** Keep active warnings, allergies and restrictions visible. Distinguish current, historical, unknown and explicitly absent facts. Never make a failed verification look successful. Follow the [reader rules](../spec/reader.md).
+- **Label calculations.** Distinguish recorded values, source-derived fields and viewer estimates. Show the interval, denominator and missingness behind a summary. See [glucose ranges](../web/components/cards/CgmAgpCard.tsx) and [growth measurements](../web/components/cards/GrowthChartCard.tsx).
+- **Keep charts interpretable.** Label units and scales. Preserve gaps and irregular sample times. Provide accessible names, text alternatives and cues beyond color. Use a shared scale for comparable plots. [ECG](../web/components/cards/EcgStripCard.tsx) and [dental](../web/components/cards/DentalChartCard.tsx) show how to contain wide graphics.
+- **Treat record text as untrusted.** Render it as React text. Never inject XHTML, construct executable styles from record fields, or automatically load external images or references. Scope static styles to the plugin. Use native buttons, visible focus, table headings and mobile cell labels. Keep horizontal scrolling inside the relevant plot or table.
 
-registerPlugin(bpLogPlugin);
+## Check a change
+
+From a [prepared checkout](../CONTRIBUTING.md), run these commands. The browser exercises require Chromium at `/usr/bin/chromium`.
+
+```sh
+bun run typecheck
+bun test web/test/viewer web/core/viewer web/components/fhir-inspect --timeout 180000
+bun run build
+bun tools/site-qa/record.ts
+bun tools/site-qa/clinical.ts
+bun tools/site-qa/evidence.ts
+bun tools/site-qa/check-site.ts
 ```
 
----
-
-## 6. Verification Checklist
-
-Before merging any clinical visualization plugin, verify all three layers (note: when testing directly via `runCodec()` in `src/host.ts` outside `viewer/src/load.ts`, summary-with-link cards decode to `{ bundle, shlink, ... }`—pass `decoded.bundle` to `canRender`):
-
-### Automated Unit Tests (`bun test viewer/test/renderers.test.ts`)
-
-- [ ] **Positive scoring:** `canRender(bundle)` returns `100` for profiled/canonical-CodeSystem Bundles and `85` (or `75`) for unprofiled standard FHIR Bundles with zero `codecNameHint`.
-- [ ] **Negative scoring (cross-domain isolation):** `canRender(bundle)` returns `0` on sample Bundles from every other clinical domain across the repository (as well as empty Bundles).
-- [ ] **Composite dispatch:** A multi-domain Bundle containing your domain plus IPS (or another domain) returns all matching plugins sorted by priority plus `generic-fhir`.
-- [ ] **XSS & URL hardening:** Inject `<script>alert(1)</script>`, `" onmouseover="x`, and `javascript:alert(1)` into patient names, coded `text`/`display`, notes, and reference URLs; assert zero unescaped tags/attributes and zero unsafe `href` schemes in `view.html`.
-- [ ] **Optionality & absence:** Minimal/empty Bundles render cleanly with zero throws, zero `NaN`/`undefined`, and `"Not recorded"`/`"—"` rather than fabricated negative assertions.
-- [ ] **Unknown codes & provenance:** Escape/unknown codes remain visible in rendered HTML; `codec-derived` tags and viewer-computed estimates are disclosed honestly.
-
-### Live Chromium Visual & Responsive Check
-
-- [ ] **Desktop (`1280×800`), mobile (`390×844`), and narrow (`320×568`):** Assert `document.documentElement.scrollWidth <= window.innerWidth` (zero page-level horizontal overflow) at both default `16px` and enlarged `20px` root font size.
-- [ ] **Tables & SVGs:** Confirm `.tablewrap.stacks` renders `data-label` captions cleanly at `390px`/`320px`, SVGs have crisp non-overlapping labels and accessible `role="img"` + `aria-label`, and wide charts scroll inside their own container.
-- [ ] **Trust framing:** Trigger **"Tamper 1 bit"** (or load an untrusted card) and confirm the plugin renders cleanly inside `.rec-untrusted` below the loud red banner with zero layout collisions or console errors.
-
-### Documentation & Terminology Gate
-
-- [ ] **Zero retired terms:** Run `checkSpecRetiredTerms` (via `bun run docs:check`) and confirm `0` hits across plugin code, tests, and docs.
+The [record exercise](../tools/site-qa/record.ts) covers 320 and 1,280 pixel widths, including the clinical-to-FHIR round trip and card byte accounting. Also test keyboard-only navigation, enlarged text, missing data, untrusted examples and actual devices. A successful renderer test says nothing about a patient's clinical status.

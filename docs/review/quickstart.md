@@ -53,6 +53,6 @@ The example takes 156 bytes. Open the file locally. The only root member is `shl
 
 ## Repeat in the browser
 
-Start the [local lab](http://localhost:4173/) with `bun run serve 4173`. Open Viewer in one tab, select BP under **Offline reader** and preload. Copy a BP card link from the gallery in a second tab. Disconnect the reader tab and paste the link. Expand **Check clinical requirements locally**. The list reports supported clinical matches, failed declarations and unchecked URLs. The installation lasts until the tab is reloaded. Reconnect before testing remote links or online authentication.
+Start the [local lab](http://localhost:4173/) with `bun run serve 4173`. Open Viewer in one tab, select BP under **Offline reader** and preload. Copy a BP card link from the gallery in a second tab. Disconnect the reader tab and paste the link. Use **Clinical** and **FHIR** to switch between the summary and source resources. Open **Protocol** for the byte breakdown and **Profiles** for local checks. The list reports supported clinical matches, failed declarations and unchecked URLs. The installation lasts until the tab is reloaded. Reconnect before testing remote links or online authentication.
 
 The [publication guide](../card-ecosystem.md) describes updates, retention, trust and the responsibilities of each participant.

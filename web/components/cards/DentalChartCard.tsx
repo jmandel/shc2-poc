@@ -16,11 +16,6 @@ import { JumpNav, QrCardKpiTile, RecordHeader, jumpToSection } from "./CardPrimi
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
 const CSS = `
-@media (min-width:22rem) and (max-width:40rem) {
-  #dc-findings .tablewrap.stacks tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:12px; }
-  #dc-findings .tablewrap.stacks tbody th, #dc-findings .tablewrap.stacks td[data-label*="Note"] { grid-column:1 / -1; }
-  #dc-findings .tablewrap.stacks tbody td { min-width:0; overflow-wrap:anywhere; white-space:normal; }
-}
 .dc-finding-jumps { display:flex; align-items:center; gap:4px; flex-wrap:wrap; margin:8px 0; }
 .dc-finding-jumps span { font-size:var(--fs-xs); font-weight:600; margin-right:6px; color:var(--fg-2); }
 .dc-finding-jumps button { border:1px solid var(--border); border-radius:5px; min-width:36px; min-height:34px; color:var(--brand-ink); padding:3px 6px; font-size:var(--fs-xs); background:white; font-variant-numeric:tabular-nums; }

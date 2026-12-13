@@ -651,11 +651,6 @@ function VfSideRow({ side, md, psd }: { side: EyeSide; md?: number; psd?: number
 /* ---------- Scoped Styles (.eye-*) ---------- */
 
 const CSS = `
-@media (min-width:22rem) and (max-width:40rem) {
-  :is(#eye-visits,#vision-prescriptions) .tablewrap.stacks tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:12px; }
-  :is(#eye-visits,#vision-prescriptions) .tablewrap.stacks tbody th, :is(#eye-visits,#vision-prescriptions) .tablewrap.stacks td[data-label*="Note"] { grid-column:1 / -1; }
-  :is(#eye-visits,#vision-prescriptions) .tablewrap.stacks tbody td { min-width:0; overflow-wrap:anywhere; white-space:normal; }
-}
 #app .rec > section.eye-pairs { padding:0; border: 1px solid var(--border); border-radius:6px; background:white; margin:10px 0; overflow:hidden; }
 .eye-pairs table { width:100%; table-layout: fixed; }
 .eye-pairs th, .eye-pairs td { padding:7px 10px; vertical-align:top; text-align:left; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }

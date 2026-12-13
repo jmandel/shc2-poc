@@ -2194,8 +2194,7 @@ describe("Unified ReactCardPlugin contract, shared helpers & safety banners", ()
       ),
     ).toBe("");
 
-    // PluginTabs stays unobtrusive (renders nothing) when a single specialized profile viewer is active;
-    // when the user opts into the generic inspector, it renders a clean return bar back to the clinical view.
+    // Both directions remain visible when a specialist view is available.
     const genericRenderer = (ctx: any) => renderReactCardToView(fhirGenericCard, ctx);
     const oneDomainTabs = renderToStaticMarkup(
       createElement(PluginTabs, {
@@ -2207,7 +2206,7 @@ describe("Unified ReactCardPlugin contract, shared helpers & safety banners", ()
         onSelect: () => {},
       }),
     );
-    expect(oneDomainTabs).toBe("");
+    expect(oneDomainTabs).toContain('aria-pressed="false" data-plugin-tab="generic-fhir"');
     const returnBar = renderToStaticMarkup(
       createElement(PluginTabs, {
         matches: [
@@ -2218,7 +2217,8 @@ describe("Unified ReactCardPlugin contract, shared helpers & safety banners", ()
         onSelect: () => {},
       }),
     );
-    expect(returnBar).toContain("Back to ECG Rhythm Strip");
+    expect(returnBar).toContain('aria-pressed="true" data-plugin-tab="generic-fhir"');
+    expect(returnBar).toContain("ECG Rhythm Strip");
     expect(
       renderToStaticMarkup(
         createElement(PluginTabs, {

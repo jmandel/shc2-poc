@@ -54,7 +54,7 @@ export function ClinicalChecks({ bundle }: { bundle: unknown }) {
   }, [bundle, visible]);
   return (
     <details onToggle={(e) => show(e.currentTarget.open)} className="clinical-checks">
-      <summary>Check clinical requirements locally</summary>
+      <summary aria-label="Profiles: check clinical requirements locally">Profiles</summary>
       <p>
         These checks cover the lab’s R4 card requirements. They assume valid FHIR. They cannot verify the
         issuer or the accuracy of the information.
