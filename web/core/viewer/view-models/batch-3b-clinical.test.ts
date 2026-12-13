@@ -181,7 +181,8 @@ describe("Batch 3B — Universal FHIR Generic ViewModel & React Card", () => {
       filename: "fhir-generic-qr.png",
     });
 
-    expect(html).toContain("FHIR record (fhir-generic)");
+    expect(html).toContain("FHIR Inspector");
+    expect(html).toContain("Mei Chen</h1>");
     expect(html).toContain('class="generic-pat-banner"');
     expect(html).toContain('id="summary"');
     expect(html).toContain('id="rt-observation"');

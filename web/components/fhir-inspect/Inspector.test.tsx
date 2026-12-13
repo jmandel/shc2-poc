@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { detailFor, inspectBundle } from "../../core/viewer/fhir-inspect/index.ts";
 import { hiddenLeaves } from "../../core/viewer/fhir-inspect/test-utils.ts";
-import { AUTO_EXPAND_MAX, Inspector } from "./Inspector.tsx";
+import { AUTO_EXPAND_MAX, Inspector, sourceFor } from "./Inspector.tsx";
 import { ResourceJsonTree } from "./JsonTree.tsx";
 
 const ROOT = join(import.meta.dir, "../../..");
@@ -29,7 +29,7 @@ describe("web/components/fhir-inspect", () => {
     expect(largeModel.total).toBeGreaterThan(AUTO_EXPAND_MAX);
     const largeHtml = renderToStaticMarkup(<Inspector model={largeModel} />);
     expect(largeHtml).not.toContain('class="fi-res is-open"');
-    // Document outline is rendered open at the top of document Bundles
+    // The document outline can be opened without losing the current filter.
     expect(largeHtml).toContain('class="fi-outline"');
   });
 
@@ -75,7 +75,10 @@ describe("web/components/fhir-inspect", () => {
       status: "active",
       subject: { reference: "Patient/pat-1" },
       customMetric: { value: 42.5, unit: "kPa", system: "http://unitsofmeasure.org", code: "kPa" },
-      nestedArray: [{ label: "alpha", flag: false }, { label: "beta", count: 7 }],
+      nestedArray: [
+        { label: "alpha", flag: false },
+        { label: "beta", count: 7 },
+      ],
       _status: {
         extension: [{ url: "http://hl7.org/fhir/StructureDefinition/data-absent-reason", valueCode: "masked" }],
       },
@@ -98,6 +101,20 @@ describe("web/components/fhir-inspect", () => {
     expect(html).toContain("FutureClinicalArtifact");
     expect(html).toContain("Grace Hopper");
     expect(html).toContain("42.5 kPa");
+  });
+
+  test("clinical sorting retains original entry indices and exact decimals in source JSON", () => {
+    const text =
+      '{"bundle":{"resourceType":"Bundle","entry":[{},{"resource":{"resourceType":"Observation","valueQuantity":{"value":1.50}}}]}}';
+    const bundle = JSON.parse(text).bundle;
+    const model = inspectBundle(bundle);
+    const html = renderToStaticMarkup(<Inspector model={model} text={text} />);
+    expect(html).toContain("Show JSON for Bundle.entry[1].resource");
+    expect(html).not.toContain("Show JSON for Bundle.entry[0].resource");
+    const source = sourceFor(text);
+    const tree = renderToStaticMarkup(<ResourceJsonTree value={bundle.entry[1].resource} lex={source(1)} />);
+    expect(tree).toContain('class="jt-num">1.50</span>');
+    expect(source(0)).toBeUndefined();
   });
 
   test("ResourceJsonTree lazily collapses deeper levels and escapes unsafe strings", () => {

@@ -3,6 +3,7 @@
  * inline into the full card (facts, sections, references, residual fields, extensions,
  * narrative, contained resources, inline JSON + copy).
  */
+import type { Lex } from "../../../tools/rigidity/json-lex.ts";
 import { useState, type ReactNode } from "react";
 import type { ResourceDetail, ResourceSummary } from "../../core/viewer/fhir-inspect/index.ts";
 import { FactGrid, NarrativeView, RefPill, SectionView, toneClass } from "./FactViews.tsx";
@@ -53,20 +54,39 @@ function Disclosure({
   );
 }
 
-export function ResourceDetailView({ d, resource }: { d: ResourceDetail; resource: any }) {
+type Source = () => Lex | undefined;
+
+function containedSource(source: Source | undefined, i: number) {
+  const r = source?.();
+  const list = r?.k === "obj" ? r.v.get("contained") : undefined;
+  return list?.k === "arr" ? list.v[i] : undefined;
+}
+
+export function ResourceDetailView({
+  d,
+  resource,
+  source,
+  contained,
+}: {
+  d: ResourceDetail;
+  resource: any;
+  source?: Source;
+  contained?: boolean;
+}) {
   const [showJson, setShowJson] = useState(false);
   const s = d.summary;
   const refString = s.resourceType && s.id ? `${s.resourceType}/${s.id}` : s.fullUrl;
   // One pill per target (a payor referenced from two paths is still one link).
   const outResolved = d.refsOut.filter(
-    (r, i, all) => all.findIndex((x) => (x.ref.targetKey ?? x.ref.reference) === (r.ref.targetKey ?? r.ref.reference)) === i,
+    (r, i, all) =>
+      all.findIndex((x) => (x.ref.targetKey ?? x.ref.reference) === (r.ref.targetKey ?? r.ref.reference)) === i,
   );
   return (
     <div className="fi-detail">
       {d.modifierExtensions.length > 0 && (
         <div className="fi-modifier" role="note">
-          <strong>Modifier extension{d.modifierExtensions.length === 1 ? "" : "s"}</strong> — may change the meaning of
-          this resource:
+          <strong>Modifier extension{d.modifierExtensions.length === 1 ? "" : "s"}</strong> — may change the
+          meaning of this resource:
           <FactGrid facts={d.modifierExtensions} />
         </div>
       )}
@@ -108,7 +128,9 @@ export function ResourceDetailView({ d, resource }: { d: ResourceDetail; resourc
           <FactGrid facts={d.extensions} />
         </Disclosure>
       )}
-      {d.narrative && d.narrative.xhtml && <NarrativeView xhtml={d.narrative.xhtml} status={d.narrative.status} />}
+      {d.narrative && d.narrative.xhtml && (
+        <NarrativeView xhtml={d.narrative.xhtml} status={d.narrative.status} />
+      )}
       {d.contained.length > 0 && (
         <Disclosure title="Contained resources" count={d.contained.length}>
           {d.contained.map((c, i) => (
@@ -117,27 +139,38 @@ export function ResourceDetailView({ d, resource }: { d: ResourceDetail; resourc
                 <span className="fi-type-badge">{c.summary.resourceType}</span>
                 <SummaryLine s={c.summary} />
               </div>
-              <ResourceDetailView d={c} resource={resource?.contained?.[i]} />
+              <ResourceDetailView
+                d={c}
+                resource={resource?.contained?.[i]}
+                contained
+                source={() => containedSource(source, i)}
+              />
             </div>
           ))}
         </Disclosure>
       )}
       <div className="fi-toolbar">
-        <button
-          type="button"
-          className="small fi-btn"
-          aria-expanded={showJson}
-          onClick={() => setShowJson(!showJson)}
-        >
-          {showJson ? "Hide JSON" : "{ } JSON"}
-        </button>
-        <CopyJsonButton value={resource} />
-        {refString && <CopyButton text={refString} label="Copy reference" ariaLabel={`Copy reference ${refString}`} />}
+        {contained && (
+          <button
+            type="button"
+            className="small fi-btn"
+            aria-expanded={showJson}
+            onClick={() => setShowJson(!showJson)}
+          >
+            {showJson ? "Hide JSON" : "{ } JSON"}
+          </button>
+        )}
+        <CopyJsonButton value={resource} source={source} />
+        {refString && (
+          <CopyButton text={refString} label="Copy reference" ariaLabel={`Copy reference ${refString}`} />
+        )}
         <span className="fi-ident" title={s.fullUrl || undefined}>
           <code>{refString || "(no id)"}</code>
         </span>
       </div>
-      {showJson && <ResourceJsonTree value={resource} label={`${refString || s.resourceType} JSON`} />}
+      {showJson && (
+        <ResourceJsonTree value={resource} lex={source?.()} label={`${refString || s.resourceType} JSON`} />
+      )}
     </div>
   );
 }
@@ -145,41 +178,64 @@ export function ResourceDetailView({ d, resource }: { d: ResourceDetail; resourc
 export function ResourceRow({
   s,
   anchorId,
-  color,
   expanded,
   highlighted,
   onToggle,
   detail,
   resource,
+  position,
+  source,
 }: {
   s: ResourceSummary;
   anchorId: string;
-  color: string;
   expanded: boolean;
   highlighted: boolean;
   onToggle: () => void;
   detail: ResourceDetail | null;
   resource: any;
+  position: number;
+  source: Source;
 }) {
+  const [json, setJson] = useState(false);
+  const path = `Bundle.entry[${position}].resource`;
   const bodyId = `${anchorId}-body`;
   return (
     <article
       id={anchorId}
       className={`fi-res${expanded ? " is-open" : ""}${highlighted ? " is-target" : ""}`}
-      style={{ borderLeftColor: color }}
       data-type={s.resourceType}
     >
-      <h4 className="fi-res-h">
-        <button type="button" className="fi-res-head" aria-expanded={expanded} aria-controls={bodyId} onClick={onToggle}>
-          <span className="fi-caret" aria-hidden="true">
-            {expanded ? "▾" : "▸"}
-          </span>
-          <SummaryLine s={s} />
+      <div className="fi-res-bar">
+        <h4 className="fi-res-h">
+          <button
+            type="button"
+            className="fi-res-head"
+            aria-expanded={expanded}
+            aria-controls={bodyId}
+            onClick={onToggle}
+          >
+            <span className="fi-caret" aria-hidden="true">
+              {expanded ? "▾" : "▸"}
+            </span>
+            <SummaryLine s={s} />
+            {resource?.modifierExtension && <span className="fi-alert">Modifier extension</span>}
+          </button>
+        </h4>
+        <button
+          type="button"
+          className="fi-source"
+          title={path}
+          aria-label={`${json ? "Hide" : "Show"} JSON for ${path}`}
+          aria-expanded={json}
+          onClick={() => setJson(!json)}
+        >
+          <span>[{position}]</span> JSON
         </button>
-      </h4>
+      </div>
+      {json && <ResourceJsonTree value={resource} lex={source()} label={path} />}
       {expanded && detail && (
         <div id={bodyId}>
-          <ResourceDetailView d={detail} resource={resource} />
+          <ResourceDetailView d={detail} resource={resource} source={source} />
         </div>
       )}
     </article>

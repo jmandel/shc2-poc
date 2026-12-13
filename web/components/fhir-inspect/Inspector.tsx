@@ -7,13 +7,10 @@
  * state (expanded rows, open groups, page limits, filter) — it never touches location.hash,
  * which the viewer uses for its payload.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { parseLex, type Lex } from "../../../tools/rigidity/json-lex.ts";
 import { fmtInt } from "../../core/viewer/fhir-helpers.ts";
-import {
-  detailFor,
-  searchText,
-  type InspectorModel,
-} from "../../core/viewer/fhir-inspect/index.ts";
+import { detailFor, searchText, type InspectorModel } from "../../core/viewer/fhir-inspect/index.ts";
 import type { CodeGroupVM, OutlineNodeVM, TypeGroupVM } from "../../core/viewer/fhir-inspect/grouping.ts";
 import { NavContext, RefPill } from "./FactViews.tsx";
 import { ResourceRow } from "./ResourceCard.tsx";
@@ -21,7 +18,7 @@ import { ResourceRow } from "./ResourceCard.tsx";
 /** UI paging policy (rows rendered per "Show more" step) — not a data limit. */
 export const PAGE_SIZE = 200;
 /** Bundles this small open every card by default so the facts are visible immediately. */
-export const AUTO_EXPAND_MAX = 10;
+export const AUTO_EXPAND_MAX = 6;
 
 interface Loc {
   groupId: string;
@@ -32,9 +29,40 @@ interface Loc {
 const typeGroupId = (t: TypeGroupVM) => `t:${t.resourceType}`;
 const codeGroupId = (t: TypeGroupVM, c: CodeGroupVM) => `c:${t.resourceType}:${c.key}`;
 
-export function Inspector({ model }: { model: InspectorModel }) {
+// Parse once on demand. Keep the decimal tokens from the issuer when inspecting or copying JSON.
+export function sourceFor(text: string) {
+  let entries: Lex[] | undefined;
+  return (position: number) => {
+    if (!entries) {
+      if (!text) return;
+      let root: Lex;
+      try {
+        root = parseLex(text);
+      } catch {
+        // Pasted source can be unavailable. Fall back to the parsed resource.
+        entries = [];
+        return;
+      }
+      const bundle = root.k === "obj" && root.v.has("bundle") ? root.v.get("bundle") : root;
+      const list = bundle?.k === "obj" ? bundle.v.get("entry") : undefined;
+      entries = list?.k === "arr" ? list.v : [];
+    }
+    const entry = entries[position];
+    return entry?.k === "obj" ? entry.v.get("resource") : undefined;
+  };
+}
+
+export function Inspector({
+  model,
+  text = "",
+  transport,
+}: {
+  model: InspectorModel;
+  text?: string;
+  transport?: string;
+}) {
+  const getSource = useMemo(() => sourceFor(text), [text]);
   const allTypes = useMemo(() => model.sections.flatMap((s) => s.types), [model]);
-  const colorOf = useMemo(() => new Map(allTypes.map((t) => [t.resourceType, t.color])), [allTypes]);
 
   const locations = useMemo(() => {
     const m = new Map<string, Loc>();
@@ -43,10 +71,12 @@ export function Inspector({ model }: { model: InspectorModel }) {
         for (const c of t.codeGroups) {
           const id = codeGroupId(t, c);
           // Singleton groups render their one row directly (no disclosure to open).
-          for (const k of c.keys) m.set(k, { groupId: id, typeId: typeGroupId(t), codeGroupId: c.count > 1 ? id : null });
+          for (const k of c.keys)
+            m.set(k, { groupId: id, typeId: typeGroupId(t), codeGroupId: c.count > 1 ? id : null });
         }
       } else {
-        for (const k of t.keys) m.set(k, { groupId: typeGroupId(t), typeId: typeGroupId(t), codeGroupId: null });
+        for (const k of t.keys)
+          m.set(k, { groupId: typeGroupId(t), typeId: typeGroupId(t), codeGroupId: null });
       }
     }
     return m;
@@ -55,13 +85,13 @@ export function Inspector({ model }: { model: InspectorModel }) {
   const [expanded, setExpanded] = useState<Set<string>>(
     () => new Set(model.total <= AUTO_EXPAND_MAX ? model.summaries.map((s) => s.key) : []),
   );
-  const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set());
+  const [openGroups, setOpenGroups] = useState<Map<string, boolean>>(() => new Map());
   const [limits, setLimits] = useState<Record<string, number>>({});
   const [query, setQuery] = useState("");
   const [activeTypes, setActiveTypes] = useState<Set<string>>(() => new Set());
   const [target, setTarget] = useState<{ key: string; n: number } | null>(null);
 
-  const textIndex = useRef<Map<string, string> | null>(null);
+  const textIndex = useMemo(() => new Map<string, string>(), [model]);
   const q = query.trim().toLowerCase();
   const matches = useCallback(
     (key: string, q2 = q, types = activeTypes): boolean => {
@@ -69,11 +99,18 @@ export function Inspector({ model }: { model: InspectorModel }) {
       if (!s) return false;
       if (types.size && !types.has(s.resourceType)) return false;
       if (!q2) return true;
-      if (!textIndex.current) textIndex.current = new Map(model.summaries.map((x) => [x.key, searchText(x)]));
-      return q2.split(/\s+/).every((w) => textIndex.current!.get(key)!.includes(w));
+      if (!textIndex.has(key)) {
+        const entry = model.index.get(key)!;
+        const coding = entry.resource?.code?.coding;
+        const codes = Array.isArray(coding) ? coding.map((c) => c?.code).join(" ") : "";
+        const text = [searchText(s), s.group?.key, s.fullUrl, s.date?.iso, codes, `entry[${entry.position}]`];
+        textIndex.set(key, text.join(" ").toLowerCase());
+      }
+      return q2.split(/\s+/).every((w) => textIndex.get(key)!.includes(w));
     },
-    [model, q, activeTypes],
+    [model, q, activeTypes, textIndex],
   );
+  const [typesVisible, setTypesVisible] = useState(false);
   const filtering = q !== "" || activeTypes.size > 0;
 
   const toggle = useCallback((key: string) => {
@@ -108,7 +145,7 @@ export function Inspector({ model }: { model: InspectorModel }) {
         const need = Math.ceil((idx + 1) / PAGE_SIZE) * PAGE_SIZE;
         return (prev[loc.groupId] ?? PAGE_SIZE) >= need ? prev : { ...prev, [loc.groupId]: need };
       });
-      if (loc.codeGroupId) setOpenGroups((prev) => (prev.has(loc.codeGroupId!) ? prev : new Set(prev).add(loc.codeGroupId!)));
+      if (loc.codeGroupId) setOpenGroups((prev) => new Map(prev).set(loc.codeGroupId!, true));
       setExpanded((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
       setTarget((prev) => ({ key, n: (prev?.n ?? 0) + 1 }));
     },
@@ -147,12 +184,13 @@ export function Inspector({ model }: { model: InspectorModel }) {
                 key={key}
                 s={s}
                 anchorId={entry.anchorId}
-                color={colorOf.get(s.resourceType) ?? "var(--border-strong)"}
                 expanded={isOpen}
                 highlighted={target?.key === key}
                 onToggle={() => toggle(key)}
                 detail={isOpen ? detailFor(model, key) : null}
                 resource={entry.resource}
+                position={entry.position}
+                source={() => getSource(entry.position)}
               />
             );
           })}
@@ -189,7 +227,7 @@ export function Inspector({ model }: { model: InspectorModel }) {
     const count = filtering ? c.keys.filter((k) => matches(k)).length : c.count;
     if (count === 0) return null;
     if (c.count === 1) return <div key={id}>{renderRows(id, c.keys)}</div>;
-    const open = openGroups.has(id) || (filtering && count <= PAGE_SIZE && q !== "");
+    const open = openGroups.get(id) ?? (filtering && count <= PAGE_SIZE && q !== "");
     const bodyId = `fi-cg-${t.resourceType}-${c.key}`.replace(/[^A-Za-z0-9_-]+/g, "-");
     return (
       <div key={id} className={`fi-cg${open ? " is-open" : ""}`}>
@@ -198,14 +236,7 @@ export function Inspector({ model }: { model: InspectorModel }) {
           className="fi-cg-head"
           aria-expanded={open}
           aria-controls={bodyId}
-          onClick={() =>
-            setOpenGroups((prev) => {
-              const next = new Set(prev);
-              if (next.has(id)) next.delete(id);
-              else next.add(id);
-              return next;
-            })
-          }
+          onClick={() => setOpenGroups((prev) => new Map(prev).set(id, !open))}
         >
           <span className="fi-caret" aria-hidden="true">
             {open ? "▾" : "▸"}
@@ -213,14 +244,16 @@ export function Inspector({ model }: { model: InspectorModel }) {
           <span className="fi-cg-label">{c.label}</span>
           {c.key.includes("|") && <span className="fi-coding">{c.key.split("|").pop()}</span>}
           <span className="fi-count">×{fmtInt(count)}</span>
-          {c.stats && c.stats.n > 1 && (
+          {count === c.count && c.stats && c.stats.n > 1 && (
             <span className="fi-cg-stats">
               {fmtNum(c.stats.min)}–{fmtNum(c.stats.max)} {c.stats.unit} · median {fmtNum(c.stats.median)}
-              {c.stats.mixedUnits && " · mixed units"}
+              {c.stats.mixedUnits && ` · ${fmtInt(c.stats.n)} matching-unit values only`}
             </span>
           )}
-          {c.dateFrom && (
-            <span className="fi-cg-dates">{c.dateFrom === c.dateTo ? c.dateFrom : `${c.dateFrom} → ${c.dateTo}`}</span>
+          {count === c.count && c.dateFrom && (
+            <span className="fi-cg-dates">
+              {c.dateFrom === c.dateTo ? c.dateFrom : `${c.dateFrom} → ${c.dateTo}`}
+            </span>
           )}
         </button>
         {open && <div id={bodyId}>{renderRows(id, c.keys)}</div>}
@@ -259,18 +292,61 @@ export function Inspector({ model }: { model: InspectorModel }) {
 
   return (
     <NavContext.Provider value={nav}>
-      <div className="fi-inspector">
-        <div className="fi-filter" role="search">
+      <div className="fi-inspector" id="summary">
+        <div className="fi-filter" role="search" aria-label="Filter FHIR resources">
+          <div className="fi-filter-heading">
+            <strong>Resources</strong>
+            <span role="status" title={transport}>
+              {filtering ? fmtInt(visibleTotal) + " of " : ""}
+              {fmtInt(model.total)}
+            </span>
+            {filtering && (
+              <button
+                type="button"
+                className="fi-clear"
+                onClick={() => {
+                  setQuery("");
+                  setActiveTypes(new Set());
+                }}
+              >
+                Clear
+              </button>
+            )}
+          </div>
           <label className="fi-search">
             <span className="fi-sr">Filter resources</span>
             <input
               type="search"
-              placeholder={`Filter ${fmtInt(model.total)} resources by name, code, value, id…`}
+              placeholder="Name, code, ID, entry[…]"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setOpenGroups(new Map());
+              }}
             />
           </label>
-          <div className="fi-chips" aria-label="Filter by resource type">
+          <button
+            className="fi-choose"
+            type="button"
+            aria-expanded={typesVisible}
+            aria-controls="fi-types"
+            onClick={() => setTypesVisible(!typesVisible)}
+          >
+            {activeTypes.size ? activeTypes.size + " selected" : "Types"} {typesVisible ? "▴" : "▾"}
+          </button>
+          <div
+            id="fi-types"
+            className={`fi-chips${typesVisible ? " is-visible" : ""}`}
+            aria-label="Filter by resource type"
+          >
+            <button
+              type="button"
+              aria-pressed={activeTypes.size === 0}
+              className={`fi-chip${activeTypes.size === 0 ? " is-on" : ""}`}
+              onClick={() => setActiveTypes(new Set())}
+            >
+              All types <span className="fi-count">{model.typeCounts.length}</span>
+            </button>
             {model.typeCounts.map((tc) => {
               const on = activeTypes.has(tc.resourceType);
               return (
@@ -294,41 +370,29 @@ export function Inspector({ model }: { model: InspectorModel }) {
                 </button>
               );
             })}
-            {filtering && (
-              <button
-                type="button"
-                className="fi-chip fi-chip-clear"
-                onClick={() => {
-                  setQuery("");
-                  setActiveTypes(new Set());
-                }}
-              >
-                Clear filter ({fmtInt(visibleTotal)} of {fmtInt(model.total)})
-              </button>
-            )}
           </div>
         </div>
 
-        {model.outline && !filtering && (
-          <details className="fi-outline" open>
-            <summary>
-              Document outline: <strong>{model.outline.title}</strong>
-            </summary>
-            <OutlineNodes nodes={model.outline.nodes} model={model} />
-          </details>
-        )}
+        <div className="fi-results">
+          {model.outline && !filtering && (
+            <details className="fi-outline">
+              <summary>Document outline · {model.outline.nodes.length} top-level sections</summary>
+              <OutlineNodes nodes={model.outline.nodes} model={model} />
+            </details>
+          )}
 
-        {model.sections.map((sec) => {
-          const rendered = sec.types.map(renderType).filter(Boolean);
-          if (rendered.length === 0) return null;
-          return (
-            <section key={sec.category} id={sec.anchorId} className="fi-cat">
-              <h2 className="fi-cat-h">{sec.label}</h2>
-              {rendered}
-            </section>
-          );
-        })}
-        {filtering && visibleTotal === 0 && <p className="fi-empty">No resources match this filter.</p>}
+          {model.sections.map((sec) => {
+            const rendered = sec.types.map(renderType).filter(Boolean);
+            if (rendered.length === 0) return null;
+            return (
+              <section key={sec.category} id={sec.anchorId} className="fi-cat">
+                <h2 className="fi-cat-h">{sec.label}</h2>
+                {rendered}
+              </section>
+            );
+          })}
+          {filtering && visibleTotal === 0 && <p className="fi-empty">No resources match this filter.</p>}
+        </div>
       </div>
     </NavContext.Provider>
   );
@@ -347,14 +411,23 @@ function OutlineNodes({ nodes, model }: { nodes: OutlineNodeVM[]; model: Inspect
                 return (
                   <RefPill
                     key={k}
-                    refVM={{ reference: k, display: "", targetKey: k, targetType: s.resourceType, targetTitle: s.title }}
+                    refVM={{
+                      reference: k,
+                      display: "",
+                      targetKey: k,
+                      targetType: s.resourceType,
+                      targetTitle: s.title,
+                    }}
                   />
                 );
               })}
             </span>
           )}
           {n.unresolved.map((u, j) => (
-            <RefPill key={`u${j}`} refVM={{ reference: u, display: "", targetKey: null, targetType: "", targetTitle: "" }} />
+            <RefPill
+              key={`u${j}`}
+              refVM={{ reference: u, display: "", targetKey: null, targetType: "", targetTitle: "" }}
+            />
           ))}
           {n.keys.length === 0 && n.unresolved.length === 0 && (
             <span className="fi-muted">{n.emptyReason || "No entries"}</span>

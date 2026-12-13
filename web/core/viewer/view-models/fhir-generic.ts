@@ -6,7 +6,7 @@
  *
  * ZERO React, ZERO DOM, ZERO HTML strings, ZERO Node APIs.
  */
-import { computeAge, extractPatientPhotoDataUri, fmtDate, fmtDateTime, formatPersonName } from "../fhir-helpers.ts";
+import { extractPatientPhotoDataUri, fmtDate, fmtDateTime, formatPersonName } from "../fhir-helpers.ts";
 import { inspectBundle, type InspectorModel } from "../fhir-inspect/index.ts";
 
 export function scoreFhirGeneric(bundle: any): number {
@@ -46,11 +46,10 @@ export function extractFhirGenericViewModel(bundle: any): FhirGenericViewModel {
   const pat = model.patientKey ? model.index.get(model.patientKey)?.resource : null;
   let patient: FhirGenericPatientBanner | null = null;
   if (pat) {
-    const age = computeAge(pat.birthDate, timestamp || undefined);
     patient = {
       name: formatPersonName(pat, "Patient"),
       photoDataUri: extractPatientPhotoDataUri(pat),
-      dob: pat.birthDate ? `${fmtDate(pat.birthDate)}${age != null ? ` (${age}y)` : ""}` : "",
+      dob: pat.birthDate ? fmtDate(pat.birthDate) : "",
       gender: pat.gender ? String(pat.gender) : "",
       id: pat.identifier?.[0]?.value ? String(pat.identifier[0].value) : "",
     };

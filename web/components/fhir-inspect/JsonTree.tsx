@@ -7,6 +7,8 @@
  * Pure React elements (no innerHTML). Children of a node are only rendered once expanded, so
  * very large resources (waveforms, 10k-element arrays) cost nothing until opened.
  */
+import type { Lex } from "../../../tools/rigidity/json-lex.ts";
+import { writeLex } from "../../../src/bundle-json.ts";
 import { useEffect, useRef, useState } from "react";
 
 /** Copy text to the clipboard (async Clipboard API, falling back to a hidden textarea). */
@@ -53,9 +55,12 @@ export function CopyButton({
 }) {
   const [state, setState] = useState<"idle" | "ok" | "fail">("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
   const onClick = async () => {
     const ok = await copyText(typeof text === "function" ? text() : text);
     setState(ok ? "ok" : "fail");
@@ -63,16 +68,33 @@ export function CopyButton({
     timer.current = setTimeout(() => setState("idle"), 1800);
   };
   return (
-    <button type="button" className={className} onClick={onClick} aria-label={ariaLabel ?? label} data-state={state}>
+    <button
+      type="button"
+      className={className}
+      onClick={onClick}
+      aria-label={ariaLabel ?? label}
+      data-state={state}
+    >
       <span aria-live="polite">{state === "ok" ? copiedLabel : state === "fail" ? "Copy failed" : label}</span>
     </button>
   );
 }
 
-export function CopyJsonButton({ value, label = "Copy JSON" }: { value: unknown; label?: string }) {
+export function CopyJsonButton({
+  value,
+  label = "Copy JSON",
+  source,
+}: {
+  value: unknown;
+  label?: string;
+  source?: () => Lex | undefined;
+}) {
   return (
     <CopyButton
-      text={() => JSON.stringify(value, null, 2)}
+      text={() => {
+        const lex = source?.();
+        return lex ? writeLex(lex, "") : JSON.stringify(value, null, 2);
+      }}
       label={label}
       ariaLabel={`${label} to clipboard`}
     />
@@ -105,12 +127,14 @@ function JsonPrimitive({ v }: { v: unknown }) {
 
 function JsonNode({
   name,
+  lex,
   value,
   depth,
   openDepth,
   last,
 }: {
   name: string | null;
+  lex?: Lex;
   value: unknown;
   depth: number;
   openDepth: number;
@@ -120,17 +144,18 @@ function JsonNode({
   const isObj = value != null && typeof value === "object";
   const [open, setOpen] = useState(depth < openDepth);
   const comma = last ? "" : ",";
-  const keyEl = name != null ? (
-    <>
-      <span className="jt-key">{JSON.stringify(name)}</span>
-      <span className="jt-punc">: </span>
-    </>
-  ) : null;
+  const keyEl =
+    name != null ? (
+      <>
+        <span className="jt-key">{JSON.stringify(name)}</span>
+        <span className="jt-punc">: </span>
+      </>
+    ) : null;
   if (!isObj) {
     return (
       <div className="jt-line">
         {keyEl}
-        <JsonPrimitive v={value} />
+        {lex?.k === "num" ? <span className="jt-num">{lex.raw}</span> : <JsonPrimitive v={value} />}
         <span className="jt-punc">{comma}</span>
       </div>
     );
@@ -164,7 +189,9 @@ function JsonNode({
         {!open && (
           <>
             <button type="button" className="jt-summary" onClick={() => setOpen(true)}>
-              {isArr ? `${entries.length} item${entries.length === 1 ? "" : "s"}` : `${entries.length} key${entries.length === 1 ? "" : "s"}`}
+              {isArr
+                ? `${entries.length} item${entries.length === 1 ? "" : "s"}`
+                : `${entries.length} key${entries.length === 1 ? "" : "s"}`}
             </button>
             <span className="jt-punc">{c + comma}</span>
           </>
@@ -178,6 +205,7 @@ function JsonNode({
                 key={k}
                 name={isArr ? null : k}
                 value={v}
+                lex={lex?.k === "arr" ? lex.v[i] : lex?.k === "obj" ? lex.v.get(k) : undefined}
                 depth={depth + 1}
                 openDepth={openDepth}
                 last={i === entries.length - 1}
@@ -196,12 +224,14 @@ function JsonNode({
 /** Collapsible, syntax-coloured JSON tree with expand/collapse-all and copy. */
 export function ResourceJsonTree({
   value,
+  lex,
   label = "FHIR JSON",
   initialDepth = 2,
 }: {
   value: unknown;
   label?: string;
   initialDepth?: number;
+  lex?: Lex;
 }) {
   const [depth, setDepth] = useState(initialDepth);
   const [gen, setGen] = useState(0);
@@ -219,10 +249,10 @@ export function ResourceJsonTree({
         <button type="button" className="small fi-btn" onClick={() => relayout(1)}>
           Collapse
         </button>
-        <CopyJsonButton value={value} />
+        <CopyJsonButton value={value} source={() => lex} />
       </div>
       <div className="jt" key={gen}>
-        <JsonNode name={null} value={value} depth={0} openDepth={depth} last />
+        <JsonNode name={null} lex={lex} value={value} depth={0} openDepth={depth} last />
       </div>
     </div>
   );
