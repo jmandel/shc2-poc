@@ -111,6 +111,8 @@ Four independent interface identifiers govern interoperability:
 | Bytes ↔ QR text and link text | [`spec/transport.md`](transport.md) |
 | Card framing, codec reference, check, reserved tags | [`spec/card.md`](card.md) |
 | Hash-listed cards, signed cards, JWKS/AKP, `VERIFY-ABI v0.1` | [`spec/auth.md`](auth.md) |
+| Scheduled binary snapshots, mirror updates and offline verification | [Issuer evidence](evidence.md) |
+| Optional preparation of a compact patient summary | [Compact IPS](compact-ips.md) |
 | Embedded links, `application/shc2`, binding, direct & manifest resolution | [`spec/linked-records.md`](linked-records.md) |
 | Reader check order, trust states, labels, refusals, derived data | [`spec/reader.md`](reader.md) |
 | Codec registry, SHA-256 pins, hash addressing | [`spec/registry.md`](registry.md) |

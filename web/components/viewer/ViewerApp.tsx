@@ -663,11 +663,22 @@ export function ViewerApp() {
             <div className="pagehead">
               <h1>Viewer</h1>
             </div>
-            <div className="error" role="alert" tabIndex={-1} id="error">
+            <div className={error.demo ? "prose" : "error"} role={error.demo ? "status" : "alert"} tabIndex={-1} id="error">
               <p>
                 <b>{error.heading}</b>
               </p>
               <p>{error.message}</p>
+              {error.demo && (
+                <section aria-label="Earlier demo">
+                  <p><code>{error.demo.alias}</code></p>
+                  {error.demo.current ? (
+                    <p><a href={"#" + error.demo.alias}>Open the current example</a>. This opens a separate card with its own content and verification results.</p>
+                  ) : (
+                    <p>This example has retired. <a referrerPolicy="no-referrer" href={"https://github.com/jmandel/shc2-poc/blob/944c887ae42bec10e7d84f082913b8e0c2ef6df7/codecs/" + error.demo.alias.replace("/", "/examples/") + ".json"}>View the archived example on GitHub</a>.</p>
+                  )}
+                  <a href="../">Explore current examples</a>
+                </section>
+              )}
               {error.advice && <p>{error.advice}</p>}
               {error.auth && error.auth.kind !== "unsigned" && (
                 <CardAuthBanner

@@ -29,6 +29,11 @@ for (const file of new Bun.Glob("**/*.html").scanSync(root)) {
   }
   rewrite.transform(readFileSync(join(root, file), "utf8"));
 }
+// The short agent index also contains bare URLs for examples, modules and manifests.
+const agentIndex = readFileSync(join(root, "llms.txt"), "utf8");
+for (const match of agentIndex.matchAll(/https:\/\/lab\.smarthealth\.cards\/([^\s`\]\)\|<>"']*)/g)) {
+  links.push(["llms.txt", "/" + match[1].replace(/[.,;]+$/, "")]);
+}
 const errors = new Set<string>();
 let local = 0;
 const base = "https://lab.invalid/";

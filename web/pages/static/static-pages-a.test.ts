@@ -293,7 +293,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     const registry = JSON.parse(readFileSync(join(REPO_ROOT, "registry.json"), "utf8"));
     const fgEntry = registry.codecs.find((c: { name: string }) => c.name === "fhir" || c.name === "shc2-merkle" || c.name === "fhir-generic");
     const fgWasm = new Uint8Array(readFileSync(join(REPO_ROOT, fgEntry.module)));
-    const { llms } = buildLlms({
+    const { llms, llmsFull } = buildLlms({
       published: [
         {
           id: 1,
@@ -318,6 +318,12 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
       extensions,
       fshProfileCodecs: fshCodecs,
     });
+    for (const file of new Bun.Glob("**/*.md").scanSync(join(REPO_ROOT, "spec"))) {
+      expect(llmsFull).toContain(readFileSync(join(REPO_ROOT, "spec", file), "utf8").trimEnd());
+    }
+    expect(llms).toContain("defaults to all.json");
+    expect(llms).toContain("/spec/compact-ips/");
+    expect(llms).toContain("/learn/trust/#list-privacy");
     expect(llms).not.toContain("plus 13 clinical");
     expect(llms.toLowerCase()).not.toContain("including `cycle-log`, zero exceptions");
     expect(checkSpecRetiredTerms(llms)).toEqual([]);

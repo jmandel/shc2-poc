@@ -1427,7 +1427,7 @@ export async function learnPages(opts: {
               are refused outright.
             </li>
             <li>
-              <b>Cryptographic &amp; online authentication (before any codec runs):</b> verify hash-list buckets, inline
+              <b>Authentication before decoding.</b> Check installed evidence first. Ask before contacting a new issuer. Verify signed lists, inline
               signatures (<code>ML-DSA-65</code> post-quantum or <code>ES384</code> classical (not quantum-safe),
               subject to the reader&apos;s <code>allowedAlgs</code> policy), and linked-record{" "}
               <code>binds_sha256</code> commitments. Failures record a loud untrusted state without hiding what the card

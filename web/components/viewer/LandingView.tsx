@@ -296,7 +296,7 @@ export function LandingView({ onOpenText }: { onOpenText: (text: string) => void
             else if (d.kind === "signed" && d.isLinkForm)
               extraBits.push("Verifies offline · ML-DSA-65");
             else if (d.kind === "hash-listed" || d.kind === "hash-listed-link")
-              extraBits.push("Online check · ML-DSA-65");
+              extraBits.push("Preloaded list · ML-DSA-65");
             if (d.shlPath) extraBits.push("Encrypted linked record");
             return (
               <a key={d.id} className="demo-card" href={d.viewerHash}>

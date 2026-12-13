@@ -994,6 +994,8 @@ document.body.dataset.ready = "1";
 
         <section id="patterns">
           <h2>2. Choose an authentication pattern</h2>
+          <p>Signing is optional. The sizes below assume a 20-byte issuer name and, for inline signatures,
+            an eight-byte key ID prefix. Each extra issuer byte adds one byte to the card.</p>
           <div className="tablewrap stacks" tabIndex={0} role="region" aria-label="Issuer authentication patterns">
             <table>
               <thead>
@@ -1010,7 +1012,7 @@ document.body.dataset.ready = "1";
                   <th scope="row">
                     Hash-listed card (<code>0x80 0x00 0x01</code>, <code>ML-DSA-65</code> PQ)
                   </th>
-                  <td data-label="Overhead">~41 bytes</td>
+                  <td data-label="Overhead">40 bytes</td>
                   <td data-label="Offline?">Yes, with fresh evidence</td>
                   <td data-label="Revocable?">Yes</td>
                   <td data-label="Best for">
@@ -1022,7 +1024,7 @@ document.body.dataset.ready = "1";
                     Summary with bound linked record (<code>ML-DSA-65</code> PQ)
                   </th>
                   <td data-label="Overhead">Embedded link only</td>
-                  <td data-label="Offline?">Summary offline; proof online</td>
+                  <td data-label="Offline?">Read the summary offline. Fetch the signed record to verify its binding.</td>
                   <td data-label="Revocable?">Yes (drop/expire link)</td>
                   <td data-label="Best for">
                     Offline QR summary linked to a full signed <code>application/shc2</code> EHR record.
@@ -1033,7 +1035,7 @@ document.body.dataset.ready = "1";
                     Inline signed QR (<code>0x80 0x00 0x02</code>, <code>alg_id = 4</code>, <code>ES384</code>)
                   </th>
                   <td data-label="Overhead">
-                    ~134 bytes (96 B raw <code>r || s</code>)
+                    132 bytes (96 B raw <code>r || s</code>)
                   </td>
                   <td data-label="Offline?">Yes (after key cache)</td>
                   <td data-label="Revocable?">No</td>
@@ -1047,7 +1049,7 @@ document.body.dataset.ready = "1";
                     Inline signed file / URL (<code>0x80 0x00 0x02</code>, <code>alg_id = 1</code>,{" "}
                     <code>ML-DSA-65</code> PQ)
                   </th>
-                  <td data-label="Overhead">~3,347 bytes (3,309 B sig)</td>
+                  <td data-label="Overhead">3,346 bytes (3,309 B sig)</td>
                   <td data-label="Offline?">Yes (after key cache)</td>
                   <td data-label="Revocable?">No</td>
                   <td data-label="Best for">
@@ -1059,7 +1061,7 @@ document.body.dataset.ready = "1";
                   <th scope="row">
                     Hash-listed link-only card (<code>ML-DSA-65</code> PQ)
                   </th>
-                  <td data-label="Overhead">~41 bytes + link</td>
+                  <td data-label="Overhead">40 bytes + link</td>
                   <td data-label="Offline?">Verify offline with fresh evidence, connect to open</td>
                   <td data-label="Revocable?">Yes (hash list &amp; link)</td>
                   <td data-label="Best for">
@@ -1089,7 +1091,7 @@ document.body.dataset.ready = "1";
             <p>
               For JSON delivery, add the lowercase hex digest to the signed list under <code>/.well-known/shc2-hashes/</code> (with{" "}
               <code>typ: &quot;shc2-hash-bucket+jwt&quot;</code> and required claims <code>iss</code>,{" "}
-              <code>prefix</code>, <code>iat</code>, <code>hashes</code>). Agree on <code>all.json</code> or a two- or four-digit prefix with readers in advance. Requests for small lists may identify individual cards (
+              <code>prefix</code>, <code>iat</code>, <code>hashes</code>). The JSON API defaults to <code>all.json</code>. Agree on a two- or four-digit prefix in advance for partitioned lists. Requests for small lists may identify individual cards (
               <a href="../../learn/security/">Security &amp; privacy model</a>).
             </p>
             <p>

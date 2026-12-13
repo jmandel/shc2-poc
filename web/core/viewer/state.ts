@@ -332,6 +332,7 @@ export function buildComposeHandoff(
 }
 
 export interface ViewerErrorState {
+  demo?: { alias: string; current: boolean };
   heading: string;
   message: string;
   advice?: string;

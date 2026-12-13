@@ -3,6 +3,7 @@
  *
  * Zero React mounting or DOM required for unit tests (`createViewerStore()`).
  */
+import { EarlierDemo } from "../core/viewer/published-demos.ts";
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 import { SCHEME, toLinkText } from "../../src/transport.ts";
@@ -138,6 +139,18 @@ export function createViewerStore(deps: ViewerRuntimeDeps = {}) {
             progress: null,
             active: null,
             error: null,
+            focusNonce: focusResult ? get().focusNonce + 1 : get().focusNonce,
+          });
+        } else if (e instanceof EarlierDemo) {
+          set({
+            status: "error",
+            progress: null,
+            active: null,
+            error: {
+              heading: "This example uses an earlier card format.",
+              message: e.message,
+              demo: { alias: e.alias, current: e.current },
+            },
             focusNonce: focusResult ? get().focusNonce + 1 : get().focusNonce,
           });
         } else if (e instanceof UnknownLink) {

@@ -1,3 +1,4 @@
+import { earlierDemo } from "./published-demos.ts";
 import { evidenceFetch } from "./evidence.ts";
 /**
  * load.ts — Top-level input coordinator for the SHC vNext viewer (Protocol v0.2).
@@ -1053,6 +1054,9 @@ export async function loadFromBytes(
   });
 
   const envelope = parseEnvelopeChecked(bytes);
+  // Offer a separate navigation choice before contacting any historical issuer.
+  const demo = earlierDemo(envelope.inner.rawBody);
+  if (demo) throw demo;
   const fetchFn = opts.fetchFn ?? demoFetch;
   const issuerFetch = typeof window !== "undefined" && fetchFn === demoFetch ? evidenceFetch(fetchFn) : fetchFn;
   const hasAuth = envelope.auth.kind !== "none";

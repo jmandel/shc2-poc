@@ -1,6 +1,6 @@
 // Generates llms.txt and llms-full.txt for coding agents at build time.
-//   bun site/llms.ts                writes web/dist/llms.txt and web/dist/llms-full.txt
-//   import { buildLlms } from "./llms.ts"   used by site/build.ts
+//   bun web/site/llms.ts                writes web/dist/llms.txt and web/dist/llms-full.txt
+//   import { buildLlms } from "./llms.ts"   used by web/build.ts
 //
 import { catalog, release } from "../../src/pack-catalog.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -79,9 +79,9 @@ function buildHashAddressedSection(opts: {
   const bullets = domainItems.map((d) => d.bullet);
   return `---
 
-## Permissionless Pure-Data \`MKV1\` Domain Packs (${totalDomainCount} Domains, Zero Custom WASM)
+## Shared Packs for ${totalDomainCount} card types
 
-The [catalog release](${SITE}packs/releases/${release}.json) pins the decoder and shared Packs. This table lists the clinical families. The release also covers the regional IPS Pack.
+The [catalog release](${SITE}packs/releases/${release}.json) pins the decoder and shared Packs. This table lists the clinical families. European IPS is an optional extra. Card sizes below are unsigned and exclude the viewer prefix.
 
 | Domain | MKV1 Overlay | Card Size Range | Manifest SHA-256 | Hub URL | Samples |
 |---|---:|---:|---|---|---|
@@ -140,10 +140,10 @@ function buildAuthAndDemoSection(opts: {
 3. Preload the catalog decoder, Base and required shared Packs. Verify all objects by SHA-256. Additional private Packs require prior reader support.
 4. **Composable algorithm-agile authentication wrappers (\`0x80 0x00\` sentinel, \`spec/card.md\` & \`spec/auth.md\`):**
    - **Unsigned card:** \`card_body || check(2 B)\`.
-   - **Hash-listed card (\`0x80 0x00 0x01\`, \`ENVELOPE_HASH_LISTED\`):** \`0x80 0x00 0x01 || iss_len(1 B) || iss_utf8 || salt(16 B) || card_body || check(2 B)\` (~41 B overhead). Checks \`SHA-256("shc2-hash-v1\\0" || salt || card_body)\` against \`ML-DSA-65\`-signed evidence. Preload a binary snapshot on a schedule (see spec/evidence.md) or use an agreed JSON partition. The demo uses buckets at \`<iss>/.well-known/shc2-hashes/<4-hex>.json\` (requiring \`typ: "shc2-hash-bucket+jwt"\`, \`iss\`, \`prefix\`, \`iat\`, and \`hashes\`).
+   - **Hash-listed card (\`0x80 0x00 0x01\`, \`ENVELOPE_HASH_LISTED\`):** \`0x80 0x00 0x01 || iss_len(1 B) || iss_utf8 || salt(16 B) || card_body || check(2 B)\` (20 B plus the issuer name in UTF-8). Checks \`SHA-256("shc2-hash-v1\\0" || salt || card_body)\` against \`ML-DSA-65\`-signed evidence. Preload a binary snapshot on a schedule (see spec/evidence.md) or use an agreed JSON partition. The demo uses buckets at \`<iss>/.well-known/shc2-hashes/<4-hex>.json\` (requiring \`typ: "shc2-hash-bucket+jwt"\`, \`iss\`, \`prefix\`, \`iat\`, and \`hashes\`).
    - **Signed card (\`0x80 0x00 0x02\`, \`ENVELOPE_SIGNED\`):** \`0x80 0x00 0x02 || alg_id(1 B) || key_ref || bind_kind(1 B) [|| bound_card_sha256(32 B)] || sig_len(LEB128) || sig || card_body || check(2 B)\`. \`bind_kind = 0x00\` is standalone; \`bind_kind = 0x01\` (\`BIND_TO_CARD\`) commits to \`SHA-256(scanned_card_body)\`. Signed over \`"shc2-sig-v1\\0" || alg_id || key_ref_bytes || bind_bytes || card_body\` and verified **before** decoding:
-     - \`AUTH_ALG.ML_DSA_65 = 1\` (**post-quantum**, default for links/files/linked records): FIPS 204 \`ML-DSA-65\`, \`3,309 B\` signature (~+3,347 B wrapper), matches \`kty: "AKP"\` / \`alg: "ML-DSA-65"\` JWKS keys.
-     - \`AUTH_ALG.ES384 = 4\` (**classical transitional**, offline inline QR option): ECDSA P-384 / SHA-384, \`96 B\` raw IEEE P1363 \`r || s\` signature (~+134 B wrapper), native WebCrypto, matches \`kty: "EC"\` / \`crv: "P-384"\` JWKS keys. Explicitly labeled classical transitional (not quantum-resistant); PQ-only readers restrict \`verifyCardInline(..., { allowedAlgs: [AUTH_ALG.ML_DSA_65] })\` (disallowed algorithms return \`status: "unsupported-alg"\`), and \`InlineVerifyResult.postQuantum\` flags whether the verified signature is post-quantum.
+     - \`AUTH_ALG.ML_DSA_65 = 1\` (**post-quantum**, default for links/files/linked records): FIPS 204 \`ML-DSA-65\`, \`3,309 B\` signature (+3,346 B with a 20-byte issuer and eight-byte key ID prefix), matches \`kty: "AKP"\` / \`alg: "ML-DSA-65"\` JWKS keys.
+     - \`AUTH_ALG.ES384 = 4\` (**classical transitional**, offline inline QR option): ECDSA P-384 / SHA-384, \`96 B\` raw IEEE P1363 \`r || s\` signature (+132 B with the same issuer and key reference), native WebCrypto, matches \`kty: "EC"\` / \`crv: "P-384"\` JWKS keys. Explicitly labeled classical transitional (not quantum-resistant); PQ-only readers restrict \`verifyCardInline(..., { allowedAlgs: [AUTH_ALG.ML_DSA_65] })\` (disallowed algorithms return \`status: "unsupported-alg"\`), and \`InlineVerifyResult.postQuantum\` flags whether the verified signature is post-quantum.
    - **Mixed issuer JWKS (\`/.well-known/jwks.json\`):** May publish both \`kty: "AKP"\` (\`alg: "ML-DSA-65"\`) and \`kty: "EC"\` (\`crv: "P-384"\`, \`alg: "ES384"\`) keys; readers match strictly by \`alg_id\` + \`key_ref\`.
    - **Linked records (\`spec/linked-records.md\`):** AES-256-GCM encrypted SHL JWE containing a raw binary signed \`application/shc2\` card bound to the scanned card via \`BIND_TO_CARD\`. Supports **Direct mode** (\`flag: "U"\`, static \`GET\`, never \`zip: "DEF"\` on \`application/shc2\`) and **Manifest mode** (\`POST\` returning \`{ files: [{ contentType: "application/shc2", location | embedded }, ...] }\`, passcodes \`P\`, multi-file manifests).
 5. **Reader check-then-show order, trust states & refusals (\`spec/reader.md\`):** Check authentication evidence before decoding. Use local keys and lists first. Ask before contacting a new issuer. A hash prefix may identify a card. Hydrate SHA-256-verified \`MKV1\` packs in parallel; classify every card into exact trust states with non-dismissible loud banners and explicit warned clicks on failed cards; refuse outright only invalid transport, bad 2-byte checks, malformed/reserved tags, failed pin/pack-integrity/audit/limits, or broken SHL decryption.
@@ -152,7 +152,7 @@ function buildAuthAndDemoSection(opts: {
 ### Live Demo Issuer & Pack Endpoints
 
 - **Specifications and guides:** ${SITE}spec/fhir-codec/ · ${SITE}spec/fhir-codec/extending/ · ${SITE}spec/auth/ · ${SITE}spec/linked-records/ · ${SITE}spec/reader/
-- **MKV1 pack catalog & immutable blobs:** ${SITE}packs/catalog.json · \`${SITE}.well-known/shc2-packs/<sha256>.bin\` · \`${SITE}packs/<sha256>.bin\`
+- **MKV1 pack catalog & immutable blobs:** ${SITE}packs/catalog.json · ${SITE}.well-known/shc2-packs/catalog.json · append the manifest SHA-256 and .bin to either catalog directory
 - **Interactive trust demos (including broken cards):** ${SITE}learn/trust/
 - **Issuer mixed JWKS (\`kty: "AKP"\` \`ML-DSA-65\` + \`kty: "EC"\` \`P-384\` \`ES384\`):** ${SITE}.well-known/jwks.json${demo ? ` (\`ML-DSA-65 kid\`: \`${demo.kid}\`)` : ""}
 - **Policy-pinned \`ML-DSA-65\` WASM verifier:** ${SITE}verify/ml-dsa-65.wasm (${verifierBytes.toLocaleString("en-US")} B, SHA-256 \`${ML_DSA_65_WASM_SHA256}\`)
@@ -244,11 +244,17 @@ One shared FHIR codec (ID ${fgId}, ${fgHex}) serves every clinical family. Compr
 
 ## Issuance
 
-Define one R4 core shape. Open mode keeps additional data. Strict mode adds closure constraints. Both require the core. Generic FHIR encoding makes no clinical claim. Review examples in cards/ and see cards/README.md for the independent example.
+Define one R4 core shape. Open mode keeps additional data. Strict mode adds closure constraints. Both require the core. Generic FHIR encoding makes no clinical claim. A Bundle profile declaration is optional. Check supported shapes locally. A link-only card has no inline Bundle to assess. See the [independent vaccination exercise](https://github.com/jmandel/shc2-poc/tree/main/tools/cards/example).
 
 Use the catalog's recommended Pack for the card type, or Base for unlisted types. Encode once. Keep the original JSON text through encoding for written decimal precision. The decoder preserves FHIR values and array order, with potentially different object key order and whitespace.
 
-The viewer link fits ${cap25Viewer} B at V25-L and ${cap40Viewer} B at V40-L. Size does not determine conformance. An issuer can keep the content and deliver a file, or explicitly apply a Bundle-level recipe before reassessing and signing. Review the resulting Bundle and receipt.
+The viewer link fits ${cap25Viewer} B at V25-L and ${cap40Viewer} B at V40-L. Size does not determine conformance. An issuer can keep the content and deliver a file, or explicitly apply a Bundle-level recipe before reassessing and signing. Review the resulting Bundle and receipt. The [compact IPS process](${SITE}spec/compact-ips/) produces a draft for review. Generated narrative removal and local reference changes may invalidate external profiles.
+
+## Optional authentication
+
+Use unsigned cards where allowed. ES384 is transitional. For post-quantum QR verification, [preload issuer evidence](${SITE}spec/evidence/) independently of scans. A binary ML-DSA-65 snapshot with a 20-byte issuer name and 10,000 active digests costs 323,362 bytes. Adding 1,000 digests costs 35,394 bytes. Reconstruct the snapshot and verify the issuer signature before installing. Check expiry, maximum age, rollback and revocation.
+
+The separate JSON lookup API defaults to all.json. Two or four hexadecimal digits require explicit configuration. The [demo and privacy calculator](${SITE}learn/trust/#list-privacy) show how a four-digit request can identify a card. Never probe other prefixes on failure or automatically open a Health Link.
 
 ## Release ${release}
 
@@ -286,23 +292,13 @@ ${buildAuthAndDemoSection({ demo: opts.demo, verifierBytes })}
 ${specDocLinks}
 `;
 
-  const specFiles = [
-    "spec/fhir-codec/SPEC.md",
-    "spec/fhir-codec/EXTENDING.md",
-    "spec/overview.md",
-    "spec/transport.md",
-    "spec/card.md",
-    "spec/codec-abi.md",
-    "spec/registry.md",
-    "spec/codec-kit.md",
-    "spec/auth.md",
-    "spec/evidence.md",
-    "spec/compact-ips.md",
-    "spec/linked-records.md",
-    "spec/reader.md",
-  ];
+  // Keep the full text aligned with the public spec index, including the worked guides.
+  const specFiles = docs.filter((d) => d.group === "spec").map((d) => d.src);
+  specFiles.push("spec/fhir-codec/VECTORS.md");
   const docFiles = [
     "cards/README.md",
+    "docs/review/quickstart.md",
+    "docs/review/journey.md",
     "docs/making-a-codec.md",
     "docs/visualization-guide.md",
     "docs/security.md",
@@ -325,7 +321,7 @@ ${content}`);
   return { llms, llmsFull };
 }
 
-/* ---------------- standalone CLI: bun site/llms.ts ---------------- */
+/* ---------------- standalone CLI: bun web/site/llms.ts ---------------- */
 
 if (import.meta.main) {
   const registry = JSON.parse(readFileSync(join(root, "registry.json"), "utf8"));
