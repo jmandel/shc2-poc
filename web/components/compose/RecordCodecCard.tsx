@@ -1,6 +1,10 @@
 import { countFmt, fmtBytes } from "../../core/compose/format.ts";
 import { BASE, GENERIC, namedUses, recipesFor } from "../../core/compose/issuer.ts";
-import { bundleJson } from "../../../src/bundle-json.ts";
+import { useState } from "react";
+import { parseLex } from "../../../tools/rigidity/json-lex.ts";
+import { encodeWithPack } from "../../core/compose/pipeline.ts";
+import type { ComposedOutput } from "../../core/compose/state.ts";
+import { bundleJson, writeLex } from "../../../src/bundle-json.ts";
 import { DOMAIN_PRESET_GROUPS, GENERIC_PRESETS } from "../../core/compose/presets.ts";
 import {
   CUSTOM_ID,
@@ -9,6 +13,80 @@ import {
   findGenericPreset,
 } from "../../core/compose/state.ts";
 import { useComposeStore } from "../../stores/compose-store.ts";
+
+function SelectionComparison({ out }: { out: ComposedOutput }) {
+  const bytes = (n: number) => countFmt.format(n) + " B";
+  const meta = out.merkle!;
+  const selected = out.selected!;
+  const source = useComposeStore((s) => s.jsonText);
+  const [rows, setRows] = useState<[string, number][]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function measure() {
+    setBusy(true);
+    setError("");
+    try {
+      const envelope = parseLex(meta.inputJson);
+      if (envelope.k !== "obj") throw Error("Missing Bundle envelope");
+      const earlier: [string, string][] = [["Source", bundleJson(source)]];
+      if (selected.orderedText && selected.changes.length) earlier.push(["Ordered", selected.orderedText]);
+      const result: [string, number][] = [];
+      for (const [label, text] of earlier) {
+        envelope.v.set("bundle", parseLex(text));
+        const encoded = await encodeWithPack(
+          writeLex(envelope),
+          meta.manifestDomain === BASE ? null : meta.manifestHash,
+        );
+        result.push([label, encoded.bytes.length]);
+      }
+      result.push([selected.changes.length ? "Thinned" : "Ordered", out.payloadBytes]);
+      setRows(result);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="issuer-changes">
+      <strong>Payload before authentication</strong>
+      {selected.stages.map((s, i) => (
+        <p key={i}>
+          {s.step} · {countFmt.format(s.entries)} entries · {s.assessment.match}
+        </p>
+      ))}
+      <button
+        type="button"
+        className="small"
+        id="compare-selection"
+        disabled={busy || !!rows.length}
+        onClick={measure}
+      >
+        {busy ? "Measuring…" : "Compare before and after"}
+      </button>
+      <div role="status" id="selection-sizes">
+        {error}
+        {rows.map(([label, n], i) => (
+          <p key={label}>
+            {label} · <strong>{bytes(n)}</strong> SH2
+            {i > 0 && (
+              <>
+                {" "}
+                ·{" "}
+                {n === rows[i - 1]![1]
+                  ? "same size"
+                  : bytes(Math.abs(n - rows[i - 1]![1])) + (n > rows[i - 1]![1] ? " larger" : " smaller")}
+              </>
+            )}
+          </p>
+        ))}
+      </div>
+      <p className="note">
+        Compare payloads with the same Pack and link. Only the selected Bundle goes to the signing step.
+      </p>
+    </div>
+  );
+}
 
 export function RecordCodecCard() {
   const state = useComposeStore((s) => s);
@@ -242,6 +320,10 @@ export function RecordCodecCard() {
             </>
           )}
         </>
+      )}
+
+      {out?.merkle && selected && (selected.ordering || selected.changes.length > 0) && (
+        <SelectionComparison out={out} key={out.merkle.manifestDomain + ":" + state.order + ":" + state.recipe} />
       )}
 
       {state.jsonError && (

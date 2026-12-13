@@ -1,3 +1,4 @@
+import { definitions } from "../../../src/definitions.ts";
 import { REPO, renderStaticPageHtml } from "../../components/SiteLayout.tsx";
 import { rel, type Doc } from "../../site/docs.ts";
 import { PAGE_NAMES } from "../../site/shared/terms.ts";
@@ -109,80 +110,31 @@ export function renderSpecIndexHtml({
           <h2>Registered codecs and shared Packs</h2>
           <p className="prose">
             The registry assigns numeric IDs to codecs. All clinical Packs use the same
-            {" "}<a href="fhir-codec/">FHIR wire format</a>. The table lists the default Pack for each
+            {" "}<a href="fhir-codec/">FHIR wire format</a>. The directory lists the default Pack for each
             {" "}<a href="../cards/">card type</a>. The optional <a href="../packs/inspector/#ips-eu">European IPS Pack</a>
             {" "}requires a separate installation alongside the default IPS Pack.
           </p>
-          <div
-            className="tablewrap stacks"
-            tabIndex={0}
-            role="region"
-            aria-label="Codec and Pack normative documents"
-          >
-            <table>
-              <thead>
-                <tr>
-                  <th>Codec / Pack</th>
-                  <th>Addressing</th>
-                  <th>Wire format</th>
-                  <th>About / Guide</th>
-                  <th>Pieces</th>
-                  <th>{PAGE_NAMES.profiles}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sortedCodecRows.map((c) => {
-                  const baseline = isBaselineCodec(c);
-                  const hubHref = c.hubHref ?? `../codecs/${c.name}/`;
-                  const formatHref =
-                    c.formatHref ?? (c.name === "raw" ? "../codecs/raw/format/" : "fhir-codec/");
-                  const formatLabel =
-                    c.formatLabel ?? (c.name === "raw" ? "FORMAT.md" : "fhir (SPEC.md)");
-                  const aboutHref = c.aboutHref ?? `../codecs/${c.name}/#about`;
-                  const aboutLabel = c.aboutLabel ?? "README.md";
-                  const piecesHref =
-                    c.piecesHref === undefined ? `../packs/inspector/#${c.name}` : c.piecesHref;
-                  const piecesLabel = c.piecesLabel ?? PAGE_NAMES.inspector;
-                  return (
-                    <tr key={c.name}>
-                      <th scope="row">
-                        <a href={hubHref}>
-                          <code>{c.name}</code>
-                        </a>
-                      </th>
-                      <td data-label="Addressing">{c.addressing}</td>
-                      <td data-label="Wire format">
-                        <a href={formatHref}>
-                          <code>{formatLabel}</code>
-                        </a>
-                      </td>
-                      <td data-label="About / Guide">
-                        <a href={aboutHref}>
-                          <code>{aboutLabel}</code>
-                        </a>
-                      </td>
-                      <td data-label="Pieces">
-                        {piecesHref ? (
-                          <a href={piecesHref}>{piecesLabel}</a>
-                        ) : (
-                          <span className="note">—</span>
-                        )}
-                      </td>
-                      <td data-label={PAGE_NAMES.profiles}>
-                        {baseline ? (
-                          <span className="note">—</span>
-                        ) : (
-                          <a href={`../codecs/${c.name}/profiles/`}>
-                            <code>profiles/</code>
-                          </a>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <ul className="artifact-list" aria-label="Codec and Pack normative documents">
+            {sortedCodecRows.map((c) => {
+              const baseline = isBaselineCodec(c);
+              const title = definitions.find(d => d.id === c.name)?.title;
+              const pieces = c.piecesHref === undefined ? `../packs/inspector/#${c.name}` : c.piecesHref;
+              return (
+                <li key={c.name}>
+                  <div>
+                    <strong><a href={c.hubHref ?? `../codecs/${c.name}/`}>{title ?? <code>{c.name}</code>}</a></strong>
+                    <div className="note">{title && <><code>{c.name}</code> · </>}{c.addressing}</div>
+                  </div>
+                  <div className="artifact-links">
+                    {baseline && <a href={c.formatHref ?? (c.name === "raw" ? "../codecs/raw/format/" : "fhir-codec/")}>{c.formatLabel ?? "FORMAT.md"}</a>}
+                    <a href={c.aboutHref ?? `../codecs/${c.name}/#about`}>{c.aboutLabel ?? (baseline ? "Overview" : "Mapping")}</a>
+                    {pieces && <a href={pieces}>{c.piecesLabel ?? "Inspect Pack"}</a>}
+                    {!baseline && <a href={`../codecs/${c.name}/profiles/`}>Profiles</a>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         </section>
 
         <section id="verification">

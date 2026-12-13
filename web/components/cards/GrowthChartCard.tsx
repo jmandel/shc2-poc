@@ -515,7 +515,7 @@ export function GrowthChartCard({ ctx, recActions, afterHeader }: ReactCardProps
             <span className="mono">derivedFrom</span>).
           </div>
         )}
-        <div className="tablewrap stacks">
+        <div className="tablewrap clinical-compare grw-log">
           <table>
             <thead>
               <tr>
@@ -573,19 +573,19 @@ export function GrowthChartCard({ ctx, recActions, afterHeader }: ReactCardProps
                       </td>
                     )}
                     {vm.hasHcCol && (
-                      <td data-label="Head Circ." className="mono">
+                      <td data-label="Head circ." className="clinical-extra mono" data-empty={v.headCircCm == null}>
                         {v.headCircCm != null ? `${fmtNum(v.headCircCm, 1)} cm` : "—"}
                       </td>
                     )}
                     {vm.hasBoneCol && (
-                      <td data-label="Bone Age" className="mono">
+                      <td data-label="Bone age" className="clinical-extra mono" data-empty={v.boneAgeMonths == null}>
                         {v.boneAgeMonths != null
                           ? `${fmtAgeMonths(v.boneAgeMonths)} (${v.boneAgeMonths} mo)`
                           : "—"}
                       </td>
                     )}
                     {vm.hasNotesCol && (
-                      <td data-label="Note">
+                      <td className="clinical-extra" data-label="Note" data-empty={!v.notes.length}>
                         {v.notes.length > 0 ? v.notes.join("; ") : "—"}
                       </td>
                     )}

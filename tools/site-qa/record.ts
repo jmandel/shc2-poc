@@ -50,6 +50,16 @@ try {
       await page.goto(source, 'document.querySelector(".wire-toggle")', 30000);
       await waitFor('!document.querySelector(".clinical-checks")?.innerText.includes("Checking")');
       await fits(name);
+      if (width === 320 && name === "ips-full") {
+        const hash = await ev("location.hash");
+        await click(".section-toggle");
+        const last = await ev('document.querySelector(".ips-jump li:last-child a").dataset.jump');
+        await click(".ips-jump li:last-child a");
+        await waitFor(`document.getElementById(${JSON.stringify(last)}).contains(document.activeElement)`);
+        assert.equal(await ev("location.hash"), hash);
+        assert.equal(await ev('document.querySelector(".section-toggle").ariaExpanded'), "false");
+        await ev("scrollTo(0,0)");
+      }
       const heading = await ev('document.querySelector(".rec h1").innerText');
       assert.ok(heading.trim());
       await click(".wire-toggle");

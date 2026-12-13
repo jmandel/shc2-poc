@@ -169,6 +169,8 @@ function Explore() {
   const [attempt, retry] = useState(0);
   const [result, show] = useState<Result>();
   const [error, fail] = useState("");
+  const budget = capacity(version, "viewer") - reserve;
+  const remaining = result ? budget - result.bytes.length : 0;
   const generated = sample === "series";
   useEffect(() => {
     let live = true;
@@ -222,6 +224,17 @@ function Explore() {
       <div className="record-workspace">
         <div className="record-input">
           <h2>{title}</h2>
+          <div className="mobile-fit">
+            {result && !error ? (
+              <a href="#measurement">
+                <strong>{number(result.bytes.length)} B</strong>
+                <span>{result.qr ? `V${result.qr.version}-L` : "Over V40"}</span>
+                <span className={remaining < 0 ? "over" : ""}>
+                  {number(Math.abs(remaining))} B {remaining < 0 ? "over" : "left"} ↓
+                </span>
+              </a>
+            ) : error ? "Measurement unavailable" : "Measuring…"}
+          </div>
           <label>
             Example
             <select
@@ -296,7 +309,7 @@ function Explore() {
             clinical meaning.
           </p>
         </div>
-        <div className="record-output">
+        <div className="record-output" id="measurement">
           {error ? (
             <p role="alert">
               {error}{" "}
@@ -310,7 +323,7 @@ function Explore() {
               </button>
             </p>
           ) : result ? (
-            <Output result={result} budget={capacity(version, "viewer") - reserve} />
+            <Output result={result} budget={budget} />
           ) : (
             <p role="status">Loading the example and measuring both encodings locally…</p>
           )}

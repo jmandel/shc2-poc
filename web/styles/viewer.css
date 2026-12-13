@@ -1,3 +1,4 @@
+@import "./clinical-compare.css";
 @import "./fhir-inspect.css";
 /* The viewer's own styles, on top of the site's common.css. The flow scale (--f1..--f4) steps in
    lightness, so it reads without telling red from green; the heat map is one blue, light to dark. */
@@ -244,8 +245,9 @@ nav.samples ul.inline a, nav.samples ul.inline b { display: inline-block; paddin
 
 /* entries set aside before drawing (a pasted Bundle), like the reduced notice */
 
-/* the section jump rail: horizontal pills with quiet counts, only the sections this record has;
-   one sideways-scrolling line on a phone (inside its own box, so the page never scrolls sideways) */
+/* Short section lists wrap. Longer ones open on demand on phones. */
+.section-toggle { display:none; }
+#app .rec section[id] { scroll-margin-top:5rem; }
 :is(nav.jump, nav.ips-jump) { margin: 0 0 var(--space-3); padding: var(--space-2) 0; max-width: none; }
 #app .rec > :is(nav.jump, nav.ips-jump) { position: sticky; top: 0; z-index: 6; background: var(--bg); }
 :is(nav.jump, nav.ips-jump) ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
@@ -254,8 +256,12 @@ nav.samples ul.inline a, nav.samples ul.inline b { display: inline-block; paddin
 :is(nav.jump, nav.ips-jump) a:hover, :is(nav.jump, nav.ips-jump) a:focus-visible { border-color: var(--brand); color: var(--brand-ink); background: #EFF6FF; }
 .jump-n { display: inline-flex; align-items: center; min-width: 1.25rem; justify-content: center; padding: 0 6px; border-radius: 9999px; background: var(--vw-recessed); color: #475569; font-family: var(--font-mono); font-size: 0.6875rem; font-weight: 600; }
 @media (max-width: 46rem) {
-  :is(nav.jump, nav.ips-jump) ul { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  :is(nav.jump, nav.ips-jump) ul::-webkit-scrollbar { display: none; }
+  #app .rec > :is(nav.jump, nav.ips-jump) { position:static; }
+  .section-toggle { display:block; width:100%; min-height:2.75rem; }
+  .section-toggle[aria-expanded=false] + ul { display:none; }
+  .section-toggle[aria-expanded=true] + ul { padding-top:.5rem; }
+  :is(nav.jump, nav.ips-jump) a { min-height:2.5rem; }
+
 }
 
 /* the instrument cluster: transport telemetry chip, QR & Share, and the Inspect FHIR ▾ menu in one
@@ -528,22 +534,27 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
 .nav-meta { font-size: var(--fs-xs); color: var(--fg-3); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .samples-hub-links { margin: var(--space-2) 0 0; font-size: var(--fs-sm); color: var(--fg-2); }
 
-.ext-category {
-  margin: var(--space-5) 0 var(--space-4);
+.viewer-start { padding-top: var(--space-4); }
+.viewer-start .section-head-row h1 { margin: 0; }
+.viewer-start .section-head-row a { font-size: var(--fs-sm); font-weight: 600; }
+.viewer-start > section:not(.open-quick-bar) { border: none; padding: 0; }
+.viewer-start > h2 { font-size: 1.2rem; margin: 1.5rem 0 .65rem; }
+.example-picker { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 1rem; }
+.example-picker button {
+  padding: .5rem 1rem;
+  border: none;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--fg-2);
 }
-.ext-category-head {
-  margin-bottom: var(--space-3);
-}
-.ext-category-head h3 {
-  margin: 0 0 0.2rem;
-  font-size: var(--fs-md);
-  color: var(--fg-1);
-}
-.ext-category-head .note {
-  margin: 0;
+.example-picker button[aria-pressed=true] { border-color: var(--brand); color: var(--brand-ink); }
+.example-picker button:hover { background: var(--info-wash); }
+@media (max-width: 30rem) {
+  .example-picker button { flex: auto; font-size: .82rem; padding-inline: .3rem; }
 }
 .open-quick-bar {
-  margin: var(--space-2) 0 var(--space-5);
+  margin: var(--space-2) 0 var(--space-3);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border-strong);
   border-left: 4px solid var(--brand);
@@ -590,118 +601,49 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
 .open-quick-actions button {
   white-space: nowrap;
 }
+.ext-category h3 { margin: 1.1rem 0 .45rem; font-size: .95rem; color: var(--fg-2); }
 .ext-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
-  gap: var(--space-4);
-  margin: var(--space-3) 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  align-items: start;
+  gap: .45rem .85rem;
 }
-.ext-card {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
+.ext-grid > details { margin: 0; }
+.ext-grid > details > summary {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  text-indent: 0;
+  padding: .75rem;
+  min-height: 3rem;
+  font-size: .93rem;
 }
-.ext-card-title-row {
-  display: flex;
-  flex-wrap: nowrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-.ext-card-title-row h3,
-.ext-card-title-row h4 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 1.05rem; font-weight: 700; line-height: 1.3; color: var(--fg-1); }
-.ext-hub-link { flex: none; margin-top: 2px; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
-.ext-card-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
-  margin: var(--space-2) 0;
-}
-.ext-wasm {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  background: var(--info-wash);
-  border-color: var(--brand-wash);
-  color: var(--brand-ink);
-}
-.ext-summary { margin: 0; font-size: var(--fs-sm); color: var(--fg-2); line-height: 1.45; }
-.ext-samples {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-.ext-samples li { margin: 0; }
-.ext-sample-link {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.15rem var(--space-3);
-  padding: 0.45rem 0.65rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-alt);
-  color: var(--fg-1);
-  text-decoration: none;
-  font-size: var(--fs-sm);
-  transition: border-color 0.12s ease, background-color 0.12s ease;
-}
-.ext-sample-link.is-featured {
-  border-left: 3px solid var(--brand);
-}
-.cycle-all-samples {
-  margin-top: var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-}
-.cycle-all-samples > summary {
-  cursor: pointer;
-  font-weight: 600;
-  color: var(--fg-1);
-}
-.cycle-all-samples[open] > summary {
-  margin-bottom: var(--space-3);
-}
-.ext-sample-link:hover, .ext-sample-link:focus-visible {
-  border-color: var(--brand);
-  background: var(--info-wash);
-  text-decoration: none;
-}
-.ext-sample-main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--space-2);
-  min-width: 0;
-  flex: 1 1 12rem;
-}
-.ext-sample-name {
-  font-family: var(--font-mono);
-  font-size: var(--fs-xs);
-  color: var(--brand-ink);
-  overflow-wrap: anywhere;
-}
-.ext-sample-title {
+.ext-grid > details > summary:hover { background: var(--info-wash); }
+.example-count {
+  background: var(--vw-recessed);
   color: var(--fg-2);
   font-size: var(--fs-xs);
-  overflow-wrap: break-word;
+  border-radius: 1rem;
+  padding: .1rem .5rem;
+  margin-left: .5rem;
 }
-.ext-sample-meta {
-  font-family: var(--font-mono);
-  font-size: var(--fs-xs);
-  color: var(--fg-3);
-  font-variant-numeric: tabular-nums;
+.ext-grid > details > .ext-samples { list-style: none; padding: 0; margin: 0; }
+.ext-grid .note a { display: inline-flex; align-items: center; min-height: 2.5rem; }
+.ext-samples li { margin: 0; border-bottom: 1px solid var(--border); }
+.ext-samples a {
+  display: block;
+  padding: .65rem 1rem;
+  text-decoration: none;
+  font-size: var(--fs-sm);
   overflow-wrap: anywhere;
+}
+.ext-samples a:hover { background: var(--info-wash); }
+.ext-samples a:hover strong { text-decoration: underline; }
+.ext-samples a span {
+  display: block;
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-xs);
 }
 
 /* ---------- Unified provenance & linked-chart bar: calm when verified, unmistakably loud on failure ----------
@@ -795,7 +737,7 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
 .prov-card > .shl-panel, .prov-card > .shl-toggle-bar, .prov-card > .subset-row { margin: 0; padding: 10px 16px; border: 0; border-radius: 0; background: transparent; }
 .prov-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
 .prov-title { flex: 1 1 8rem; min-width: 6rem; margin: 0; font-size: var(--fs-sm); font-weight: 600; line-height: 1.35; letter-spacing: 0; color: var(--fg-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 40rem) { .shl-panel .prov-mono { display: none; } }
+@media (max-width: 40rem) { .shl-panel .prov-line > .prov-mono { display: none; } }
 .prov-mono { min-width: 0; font-family: var(--font-mono); font-size: 0.75rem; color: var(--vw-muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .prov-text { flex: 1 1 18rem; min-width: 0; font-size: var(--fs-xs); color: var(--fg-2); }
 .prov-actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
@@ -1518,14 +1460,6 @@ pre.crypto-pre code {
   margin: 0;
 }
 
-.offline-reader {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: .65rem;
-  padding: .85rem 1rem;
-  margin: 1rem 0;
-}
-.offline-reader summary { font-weight: 650; cursor: pointer; }
 .offline-reader fieldset { border: none; margin: 0; padding: 0; min-width: 0; }
 .offline-reader legend { font-weight: 650; font-size: .875rem; padding: 0; }
 .reader-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); gap: .5rem; margin: .65rem 0; }
@@ -1627,7 +1561,7 @@ html:has(.record-identity) { scrollbar-gutter:stable; }
   .wire-heading button { margin-left:0; }
 }
 @media (min-width:22rem) and (max-width:40rem) {
-  :is(#bp-readings,#ins-benefits,#eye-visits,#vision-prescriptions,#dc-findings,#eyeglasses,#contacts) .tablewrap.stacks tbody {
+  :is(#eye-visits,#vision-prescriptions,#eyeglasses,#contacts) .tablewrap.stacks tbody {
     & tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:12px; }
     & th, & td[data-label*="Note"], & td[data-label="Category"] { grid-column:1 / -1; }
     & td { min-width:0; overflow-wrap:anywhere; white-space:normal; }

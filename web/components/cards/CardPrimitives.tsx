@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { fmtInt } from "../../core/viewer/fhir-helpers.ts";
 import type { LinkedRecordKpi } from "../../core/viewer/renderers.ts";
 
@@ -101,7 +101,7 @@ export function jumpToSection(id: string, e?: { preventDefault(): void }): void 
   h.focus({ preventScroll: true });
 }
 
-/** Horizontal pill rail of the sections a record has (scrolls sideways on a phone). */
+/** Only offer destinations present in this record. */
 export function JumpNav({
   items,
   className = "jump",
@@ -111,13 +111,25 @@ export function JumpNav({
   className?: string;
   label?: string;
 }) {
+  const [expanded, setExpanded] = useState(false);
   if (items.length < 2) return null;
   return (
     <nav className={className} aria-label={label}>
+      {items.length > 4 && (
+        <button type="button" className="section-toggle" aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}>
+          {expanded ? "Hide sections" : `Jump to section (${items.length})`}
+        </button>
+      )}
       <ul>
         {items.map((it) => (
           <li key={it.id}>
-            <a href={`#${it.id}`} data-jump={it.id} onClick={(e) => jumpToSection(it.id, e)}>
+            <a href={`#${it.id}`} data-jump={it.id} onClick={(e) => {
+              if (!expanded) return jumpToSection(it.id, e);
+              e.preventDefault();
+              setExpanded(false);
+              requestAnimationFrame(() => jumpToSection(it.id));
+            }}>
               {it.label}
               {it.count != null && <span className="jump-n">{fmtInt(it.count)}</span>}
             </a>

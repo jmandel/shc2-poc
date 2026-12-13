@@ -1,0 +1,56 @@
+/* Clinical histories keep related measurements on the same line at phone widths. */
+.clinical-compare > table { width:100%; }
+
+@media screen and (max-width:40rem) {
+  .tablewrap.clinical-compare {
+    overflow:visible; background:none; margin:var(--space-2) 0;
+    & table, & caption, & thead, & tbody { display:block; }
+    & tr {
+      display:grid; gap:4px 8px; align-items:baseline; line-height:1.35;
+      padding:9px 0; border-bottom:1px solid var(--border);
+    }
+    & th, & td { min-width:0; padding:0; border:0; overflow-wrap:anywhere; }
+    & > table > * > tr > :first-child { position:static; animation:none; background:none; padding:0; }
+    & .pill { max-width:100%; white-space:normal; }
+    & [data-empty="true"] { display:none; }
+    & .clinical-extra { grid-column:1 / -1; font-size:var(--fs-xs); }
+    & .clinical-extra::before { content:attr(data-label) " · "; color:var(--fg-2); font-weight:600; }
+    &:not(.bp-log) thead, &.bp-log thead .clinical-extra {
+      position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+    }
+  }
+  .bp-log {
+    & caption { font-size:var(--fs-xs); color:var(--fg-2); }
+    & tr { grid-template-columns:1.25fr 1fr 1fr; }
+    & thead { font-size:var(--fs-xs); background:var(--surface-recessed); }
+    & .bp-time { display:block; font-size:var(--fs-xs); font-weight:500; }
+    & .bp-badge, & .bp-irreg { display:table; margin:2px 0 0; padding:1px 4px; }
+  }
+  .grw-log, .ins-log, .dc-log {
+    & td:not(.clinical-extra)::before {
+      display:block; color:var(--fg-2); font-size:var(--fs-xs);
+      font-family:var(--font-sans); font-weight:600;
+    }
+  }
+  .grw-log {
+    & tr { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    & tr:has([data-label="BMI"]) { grid-template-columns:1.2fr 1fr 1fr; }
+    & th { grid-column:1 / -1; display:flex; gap:8px; flex-wrap:wrap; align-items:baseline; }
+    & th .note { margin:0; }
+    & td:not(.clinical-extra)::before { content:attr(data-label); }
+    & .grw-posture { display:block; margin:0; }
+  }
+  .ins-log {
+    & tr { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    & td[data-label="Category"] { justify-self:end; }
+    & td[data-label="In-Network"] { grid-column:1; }
+    & td:not([data-label="Category"],.clinical-extra)::before { content:attr(data-label); }
+  }
+  .dc-log {
+    & tr { grid-template-columns:minmax(0,1fr) minmax(0,1.65fr); }
+    & th { white-space:normal; }
+    & .dc-probes { grid-column:1; grid-row:2 / span 3; }
+    & .dc-probes::before { content:attr(data-label); }
+    & td:not(.dc-probes) { grid-column:2; }
+  }
+}

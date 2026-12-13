@@ -648,7 +648,7 @@ export function DentalChartCard({ ctx, recActions, afterHeader }: ReactCardProps
               Probing triplets are ordered <code>MB·B·DB</code> (buccal) and <code>ML·L·DL</code>{" "}
               (lingual) in mm.
             </p>
-            <div className="tablewrap stacks">
+            <div className="tablewrap clinical-compare dc-log">
               <table>
                 <thead>
                   <tr>
@@ -675,7 +675,7 @@ export function DentalChartCard({ ctx, recActions, afterHeader }: ReactCardProps
                         <td data-label="Status">
                           <span className={row.statusPillClass}>{row.statusLabel}</span>
                         </td>
-                        <td data-label="Probing (MB·B·DB / ML·L·DL)">
+                        <td className="dc-probes" data-label="Probing (mm)">
                           {row.hasProbing ? (
                             <>
                               <span className="mono dc-nowrap">
@@ -690,7 +690,7 @@ export function DentalChartCard({ ctx, recActions, afterHeader }: ReactCardProps
                             "—"
                           )}
                         </td>
-                        <td data-label="BOP & recession">
+                        <td data-label="BOP & recession" data-empty={!hasBopOrRec}>
                           {hasBopOrRec ? (
                             <>
                               {row.bopCount > 0 && (
@@ -705,7 +705,7 @@ export function DentalChartCard({ ctx, recActions, afterHeader }: ReactCardProps
                             "—"
                           )}
                         </td>
-                        <td data-label="Mobility / furcation">
+                        <td data-label="Mobility / furcation" data-empty={!hasMf}>
                           {hasMf ? (
                             <>
                               {row.mobility > 0 && (
@@ -720,7 +720,7 @@ export function DentalChartCard({ ctx, recActions, afterHeader }: ReactCardProps
                             "—"
                           )}
                         </td>
-                        <td data-label="Caries & restorations">
+                        <td data-label="Caries & restorations" data-empty={!hasCr}>
                           {hasCr ? (
                             <>
                               {row.caries.length > 0 && (

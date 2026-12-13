@@ -1,7 +1,7 @@
 import { OfflineReader } from "./OfflineReader.tsx";
 import { useRef, useState } from "react";
 import { SCHEME } from "../../../src/transport.ts";
-import { CLINICAL_CODEC_GROUPS, domainCodecRank } from "../../site/shared/codec-groups.ts";
+import { CLINICAL_CODEC_GROUPS } from "../../site/shared/codec-groups.ts";
 import {
   DEMO_CARDS,
   EXTENSIONS,
@@ -10,10 +10,7 @@ import {
   SAMPLE_LIST,
   type DemoCardKind,
 } from "../../core/viewer/load.ts";
-import {
-  ALL_DOMAIN_CODECS,
-  HASH_CODEC_COUNT,
-} from "../../core/viewer/state.ts";
+import { ALL_DOMAIN_CODECS } from "../../core/viewer/state.ts";
 import { fileBytesToOpenPayload } from "./ViewerApp.tsx";
 
 const count = new Intl.NumberFormat("en-US");
@@ -53,9 +50,9 @@ export function OpenRecordForm({
     return (
       <section id="open" className="open-quick-bar" aria-labelledby="open-quick-h">
         <div className="open-quick-head">
-          <h2 id="open-quick-h">Open a card link, .shc2 file, or FHIR Bundle</h2>
+          <h2 id="open-quick-h">Open a card or FHIR Bundle</h2>
           <span className="open-quick-hint">
-            Paste <code>{SCHEME}…</code> or FHIR JSON, or drop any file anywhere on this page
+            Paste a link or JSON, or drop a .shc2 file. Decoding runs in your browser.
           </span>
         </div>
         <div className="open-quick-controls">
@@ -82,7 +79,7 @@ export function OpenRecordForm({
               className="small"
               onClick={() => fileInputRef.current?.click()}
             >
-              Upload .shc2 / JSON
+              Open file…
             </button>
             <input
               ref={fileInputRef}
@@ -119,7 +116,7 @@ export function OpenRecordForm({
           Open record
         </button>
         <button type="button" onClick={() => fileInputRef.current?.click()}>
-          Upload .shc2 / JSON
+          Open file…
         </button>
         <input
           ref={fileInputRef}
@@ -164,7 +161,7 @@ export function SampleNav({
         </ul>
         <p className="samples-hub-links">
           <a href="../compose/">Compose a custom card</a> ·{" "}
-          <a href="#">Browse all Packs &amp; demos</a>
+          <a href="#">Browse examples</a>
         </p>
       </nav>
     );
@@ -195,7 +192,7 @@ export function SampleNav({
           })}
         </ul>
         <p className="samples-hub-links">
-          <a href="#">Browse all Packs &amp; demos</a> ·{" "}
+          <a href="#">Browse examples</a> ·{" "}
           <a href={`../codecs/${encodeURIComponent(ext.name)}/`}>{ext.name} Pack page</a>
         </p>
       </nav>
@@ -224,7 +221,7 @@ export function SampleNav({
           })}
         </ul>
         <p className="samples-hub-links">
-          <a href="#">Browse all Packs &amp; demos</a> ·{" "}
+          <a href="#">Browse examples</a> ·{" "}
           <a href="../codecs/cycle-log/">cycle-log Pack page</a>
         </p>
       </nav>
@@ -234,56 +231,93 @@ export function SampleNav({
   return (
     <nav className="samples" aria-label="Viewer navigation">
       <p className="samples-hub-links">
-        <a href="#">Browse all Packs &amp; demos</a> ·{" "}
-        <a href="../compose/">Compose a custom card</a> · <a href="../codecs/">Codec directory</a>
+        <a href="#">Browse examples</a> ·{" "}
+        <a href="../compose/">Compose a custom card</a> · <a href="../codecs/">Card types</a>
       </p>
     </nav>
   );
 }
 
-const ORDERED_DOMAIN_CODECS = [...ALL_DOMAIN_CODECS].sort(
-  (a, b) => domainCodecRank(a.name) - domainCodecRank(b.name),
-);
-
 const GROUPED_CLINICAL_CODECS = CLINICAL_CODEC_GROUPS.map((group) => {
   const inGroup = new Set(group.codecs);
   return {
     ...group,
-    entries: ORDERED_DOMAIN_CODECS.filter((ext) => inGroup.has(ext.name)),
+    entries: ALL_DOMAIN_CODECS.filter((ext) => inGroup.has(ext.name)),
   };
 }).filter((group) => group.entries.length > 0);
 
-export function LandingView({ onOpenText }: { onOpenText: (text: string) => void }) {
-  return (
-    <>
-      <div className="pagehead">
-        <h1 tabIndex={-1}>Viewer</h1>
-        <p className="lede">
-          Open, verify, and inspect SMART Health Cards and FHIR records — entirely in your browser.
-          Supports offline QR cards, encrypted linked records, and both classical (
-          <code>ES384</code>) and post-quantum (<code>ML-DSA-65</code>) signatures.
-        </p>
-        <p>
-          Paste a card or FHIR Bundle right below, or pick a featured clinical demo across all{" "}
-          {HASH_CODEC_COUNT} card types (<a href="../codecs/">Codec directory</a>).
-        </p>
-      </div>
+const categories = [
+  ["extensions", "Clinical"],
+  ["pq-demos", "Trust & links"],
+  ["generic-codec", "Generic FHIR"],
+] as const;
 
+export function LandingView({ onOpenText }: { onOpenText: (text: string) => void }) {
+  const [category, setCategory] = useState<string>("extensions");
+  return (
+    <div className="viewer-start">
+      <div className="section-head-row">
+        <h1 tabIndex={-1}>Viewer</h1>
+        <a href="../compose/">Build a card →</a>
+      </div>
       <OpenRecordForm onOpenText={onOpenText} compact />
       <OfflineReader />
 
-      <section id="pq-demos">
-        <div className="section-head-row">
-          <h2>Featured Trust &amp; Link Demos</h2>
-          <a className="button primary" href="../compose/">
-            Build a Card →
-          </a>
-        </div>
+      <h2 id="example-heading">Try an example</h2>
+      <div role="group" aria-labelledby="example-heading" className="example-picker">
+        {categories.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={category === id}
+            aria-controls={id}
+            onClick={() => setCategory(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <section id="extensions" aria-label="Clinical examples" hidden={category !== "extensions"}>
+        {GROUPED_CLINICAL_CODECS.map((group) => (
+          <div key={group.id} className="ext-category" id={`group-${group.id}`}>
+            <h3>{group.label}</h3>
+            <div className="ext-grid">
+              {group.entries.map((ext) => (
+                <details key={ext.name}>
+                  <summary>
+                    <span>{ext.title}</span>
+                    <span className="example-count">{ext.samples.length}</span>
+                  </summary>
+                  <ul className="ext-samples">
+                    {ext.samples.map((s) => (
+                      <li key={s.name}>
+                        <a href={`#${SCHEME}${s.card}`}>
+                          <strong>{s.title}</strong>
+                          <span>
+                            {count.format(s.cardBytes)} B
+                            {s.qrL != null ? ` · V${s.qrL}-L` : " · Link"}
+                            {sampleAuthShort(s.authMode) || " · Unsigned"}
+                          </span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="note">
+                    <a href={`../codecs/${encodeURIComponent(ext.name)}/`}>
+                      Card requirements and Pack
+                    </a>
+                  </p>
+                </details>
+              ))}
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <section id="pq-demos" aria-label="Trust and links" hidden={category !== "pq-demos"}>
         <p className="note">
-          One example for each signing and linking pattern — from offline QR signatures to
-          post-quantum hash lists and encrypted linked records. Click <strong>Tamper 1 bit</strong>{" "}
-          on any verified card to see tamper detection in action, or build your own in the{" "}
-          <a href="../compose/">Card Composer</a>.
+          Try an offline signature, a signed list or an encrypted link. Open Crypto on a verified
+          card and choose <strong>Tamper 1 bit</strong> to see how the reader detects a change.
         </p>
         <div className="demo-grid">
           {DEMO_CARDS.map((d) => {
@@ -315,14 +349,9 @@ export function LandingView({ onOpenText }: { onOpenText: (text: string) => void
         </div>
       </section>
 
-      <section id="generic-codec">
-        <h2>
-          Universal FHIR baseline (<code>fhir-generic</code>)
-        </h2>
+      <section id="generic-codec" aria-label="Generic FHIR" hidden={category !== "generic-codec"}>
         <p className="note">
-          Works with any FHIR R4, R4B, R5, or R6 Bundle — and with link-only cards — using built-in
-          schema-aware compression tuned for FHIR. Runs locally in your browser with no server
-          required.
+          These examples use the Base Pack alone. Try a FHIR Bundle or a link-only card.
         </p>
         <div className="generic-grid">
           {GENERIC_CARDS.map((g) => {
@@ -349,62 +378,6 @@ export function LandingView({ onOpenText }: { onOpenText: (text: string) => void
           })}
         </div>
       </section>
-
-      <section id="extensions">
-        <h2>Clinical Packs ({HASH_CODEC_COUNT} domains)</h2>
-        <p className="note">
-          One FHIR decoder handles all these examples. Each Pack supplies verified data for
-          compression. Using a Pack alone makes no clinical conformance claim.
-        </p>
-
-        {GROUPED_CLINICAL_CODECS.map((group) => (
-          <div key={group.id} className="ext-category" id={`group-${group.id}`}>
-            <div className="ext-category-head">
-              <h3>{group.label}</h3>
-              <p className="note">{group.description}</p>
-            </div>
-            <div className="ext-grid">
-              {group.entries.map((ext) => (
-                <article key={ext.name} className="ext-card">
-                  <div className="ext-card-head">
-                    <div className="ext-card-title-row">
-                      <h4>{ext.title}</h4>
-                      <a
-                        className="ext-hub-link"
-                        href={`../codecs/${encodeURIComponent(ext.name)}/`}
-                      >
-                        Pack page
-                      </a>
-                    </div>
-                    <p className="ext-summary">{ext.summary}</p>
-                  </div>
-                  <ul className="ext-samples">
-                    {ext.samples.map((s) => {
-                      const qr = s.qrL != null ? ` · Version ${s.qrL}-L` : "";
-                      const auth = sampleAuthShort(s.authMode);
-                      const featured = s.name === ext.featuredSample ? " is-featured" : "";
-                      return (
-                        <li key={s.name}>
-                          <a className={`ext-sample-link${featured}`} href={`#${SCHEME}${s.card}`}>
-                            <span className="ext-sample-main">
-                              <strong className="ext-sample-name">{s.name}</strong>
-                              <span className="ext-sample-title">{s.title}</span>
-                            </span>
-                            <span className="ext-sample-meta">
-                              {count.format(s.cardBytes)} B{qr}
-                              {auth}
-                            </span>
-                          </a>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </article>
-              ))}
-            </div>
-          </div>
-        ))}
-      </section>
-    </>
+    </div>
   );
 }

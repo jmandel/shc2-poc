@@ -235,21 +235,20 @@ export function ShlinkPanel({
   const isSyntheticLink = isSyntheticPlaceholderShlink(shlink.url);
   const monoMeta = ["AES-256", modeLabel, ...(expStr ? [`exp ${expStr}`] : [])].join(" · ");
 
-  const lead = subsetted ? (
-    <SubsettedPill />
+  const title = shlink.label ?? "Linked full health record";
+  const heading = offlineBundle ? (
+    <>
+      {subsetted ? <SubsettedPill /> : <span className="prov-pill prov-pill-info">Linked full record</span>}
+      <h2 id="shl-panel-h" className="prov-title" title={title}>{title}</h2>
+    </>
   ) : (
-    <span className="prov-pill prov-pill-info">
-      {offlineBundle ? "Linked full record" : "Link-only card"}
-    </span>
+    <h2 id="shl-panel-h" className="sr">Link access</h2>
   );
 
-  const title = shlink.label ?? "Linked Full Health Record";
   const linkDetails = (desc: string) => (
     <details className="prov-details">
       <summary>Link details</summary>
       <p className="shl-desc">
-        <strong>{title}</strong>
-        <br />
         <span className="prov-mono">{monoMeta}</span>
       </p>
       <p className="shl-url">
@@ -267,10 +266,7 @@ export function ShlinkPanel({
         aria-labelledby="shl-panel-h"
       >
         <div className="prov-line">
-          {lead}
-          <h2 id="shl-panel-h" className="prov-title" title={title}>
-            {title}
-          </h2>
+          {heading}
           <span className="prov-mono">{monoMeta}</span>
           <span className="tag">Non-live example URL</span>
           {linkDetails(
@@ -298,10 +294,7 @@ export function ShlinkPanel({
       aria-labelledby="shl-panel-h"
     >
       <div className="prov-line">
-        {lead}
-        <h2 id="shl-panel-h" className="prov-title" title={title}>
-          {title}
-        </h2>
+        {heading}
         <span className="prov-mono">{monoMeta}</span>
         {linkDetails(
           offlineBundle

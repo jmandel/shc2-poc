@@ -83,14 +83,12 @@ function Measurements({ group, scale }: { group: Group; scale: number }) {
   return (
     <details data-sample-group={id}>
       <summary>
-        {title} ·{" "}
-        <span style={{ whiteSpace: "nowrap" }}>
-          {samples.length} {samples.length === 1 ? "sample" : "samples"}
-        </span>
-        <span className="note" style={{ float: "right", textIndent: 0 }}>
+        {title}
+        <span className="sample-range">
+          {samples.length} {samples.length === 1 ? "sample" : "samples"} ·{" "}
           {min === max ? bytes(min) : `${min.toLocaleString("en-US")}–${bytes(max)}`}
         </span>
-        <svg aria-hidden="true" width="100%" height="20" style={{ display: "block", clear: "both" }}>
+        <svg aria-hidden="true" width="100%" height="20" style={{ display: "block" }}>
           <rect y="6" height="8" width="100%" fill="var(--bg-alt)" />
           <rect
             y="6"
@@ -114,7 +112,7 @@ function Measurements({ group, scale }: { group: Group; scale: number }) {
           ))}
         </svg>
       </summary>
-      <div className="tablewrap stacks" tabIndex={0} role="region" aria-label={title}>
+      <div className="tablewrap measurements" tabIndex={0} role="region" aria-label={title}>
         <table>
           <thead>
             <tr>
@@ -141,10 +139,10 @@ function Measurements({ group, scale }: { group: Group; scale: number }) {
                 <td className="n" data-label="Card">
                   {bytes(s.size)}
                 </td>
-                <td className="n" data-label="JSON / card">
+                <td className="n" data-label="Ratio">
                   {(s.json / s.size).toFixed(1)}×
                 </td>
-                <td className="n" data-label="QR version">
+                <td className="n" data-label="QR">
                   {qr(s.size)}
                 </td>
               </tr>
@@ -183,7 +181,7 @@ function Authentication({ demo }: { demo: DemoIssuerBundle }) {
         bytes include issuer and key information where present. Issuer names and key references can change the
         cost.
       </p>
-      <div className="tablewrap stacks">
+      <div className="tablewrap measurements">
         <table>
           <thead>
             <tr>
@@ -209,7 +207,7 @@ function Authentication({ demo }: { demo: DemoIssuerBundle }) {
                 <td className="n" data-label="Total">
                   {bytes(s.total)}
                 </td>
-                <td className="n" data-label="QR version">
+                <td className="n" data-label="QR">
                   {qr(s.total)}
                 </td>
               </tr>
@@ -242,7 +240,7 @@ function ModuleChecks() {
         declarations and instructions. They do not measure runtime memory use or establish that all inputs
         decode correctly.
       </p>
-      <div className="tablewrap stacks">
+      <div className="tablewrap measurements">
         <table>
           <thead>
             <tr>
@@ -271,7 +269,7 @@ function ModuleChecks() {
                   <td className="n" data-label="Imports">
                     {imports.length}
                   </td>
-                  <td data-label="Declared memory maximum">
+                  <td data-label="Memory limit">
                     {audit.memoryMaxPages === undefined ? "Unspecified" : bytes(audit.memoryMaxPages * 65536)}
                   </td>
                   <td data-label="Static checks">

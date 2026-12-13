@@ -149,7 +149,9 @@ for (const [name, srcPath] of [
 }
 
 /* ---- 3. Shared static assets ---- */
-cpSync(join(REPO_ROOT, "web/styles/common.css"), join(OUT, "common.css"));
+writeFileSync(join(OUT, "common.css"), ["common", "comparisons"].map(name =>
+  readFileSync(join(REPO_ROOT, `web/styles/${name}.css`), "utf8")
+).join("\n"));
 cpSync(join(REPO_ROOT, "web/styles/fonts"), join(OUT, "fonts"), { recursive: true });
 cpSync(join(REPO_ROOT, "LICENSE"), join(OUT, "LICENSE"));
 

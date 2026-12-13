@@ -25,6 +25,10 @@ async function check() {
   const version = versionFor(size, "viewer");
   const expected = [number(size) + " B", version ? "V" + version + "-L" : "Over V40"];
   assert.deepEqual(await page.ev('Array.from(document.querySelectorAll(".size-readout strong"), e => e.textContent)'), expected);
+  if (await page.ev("innerWidth < 640")) {
+    assert.deepEqual(await page.ev('Array.from(document.querySelector(".mobile-fit a").children, e => e.innerText)'),
+      [...expected, number(Math.abs(budget - size)) + " B " + (size > budget ? "over" : "left") + " ↓"]);
+  }
   assert.ok(text.includes("Base alone takes " + number(base) + " bytes"), text);
   assert.ok(text.includes(number(Math.abs(budget - size)) + " bytes " + (size > budget ? "over budget" : "left")), text);
   assert.ok(await page.ev("document.documentElement.scrollWidth <= innerWidth"));

@@ -192,10 +192,7 @@ function PieceRows({
               <a className="pi-piece-link" href={`#${self}/${encodeURIComponent(c.id)}`}>
                 <code className="pi-id">{c.id}</code>
               </a>
-              <span className="pi-sub">
-                <span title={c.sha256}>{c.sha256.slice(0, 12)}…</span>
-                {details.length > 0 && ` · ${details.join(" · ")}`}
-              </span>
+              {details.length > 0 && <span className="pi-sub">{details.join(" · ")}</span>}
             </th>
             <td title={PIECE_KINDS.find((k) => k.kind === c.kind)?.does}>{pieceKindName(c.kind)}</td>
             <td className="num">{fmtBytes(c.wireBytes)}</td>
@@ -210,7 +207,7 @@ function PieceRows({
             </td>
             <td className="pi-actions">
               <CheckButton sha256={c.sha256} state={verifications[c.sha256]} onVerify={onVerify} />
-              <a className="button small" href={`../${c.sha256}.bin`} download={`${c.id}-${c.sha256.slice(0, 8)}.mkv1.bin`}>
+              <a className="button small" href={`../${c.sha256}.bin`} aria-label={`Download ${c.id} binary`} download={`${c.id}-${c.sha256.slice(0, 8)}.mkv1.bin`}>
                 .bin
               </a>
             </td>
@@ -301,9 +298,8 @@ export function PacksApp() {
         </nav>
         <h1 className="pi-title">{PAGE_NAMES.inspector}</h1>
         <p className="pi-lede">
-          Every piece of every Pack, by SHA-256. Choose a Pack to see the pieces its manifest lists, and open a piece
-          to see what is in it, decoded here from bytes checked against its hash. What each kind of piece is for is on
-          the <a href="../#anatomy">Packs page</a>.
+          Open a <a href="../#anatomy">Pack piece</a> to inspect its contents.
+          The inspector checks its SHA-256 digest before decoding.
         </p>
 
         {status === "loading" && <p role="status">Loading the pack catalog…</p>}
@@ -339,29 +335,16 @@ export function PacksApp() {
 
             {activeTab === "dag" && selected && (
               <>
-                <div className="pi-picker" role="group" aria-label="Choose a Pack">
-                  {groups.map((g) => (
-                    <div className="pi-picker-row" key={g.id}>
-                      <span className="pi-picker-label">{g.label}</span>
-                      <span className="pi-picker-items">
-                        {g.items.map((m) => {
-                          const on = m.domain === selected.domain;
-                          return (
-                            <button
-                              key={m.domain}
-                              type="button"
-                              className={`pi-chip${on ? " is-active" : ""}`}
-                              aria-pressed={on}
-                              onClick={() => selectManifest(m.domain)}
-                            >
-                              {m.domain === BASE ? "Base Pack" : m.domain}
-                            </button>
-                          );
-                        })}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+                <label className="pi-picker">
+                  Choose a Pack
+                  <select value={selected.domain} onChange={e => selectManifest(e.target.value)}>
+                    {groups.map(g => (
+                      <optgroup label={g.label} key={g.id}>
+                        {g.items.map(m => <option key={m.domain} value={m.domain}>{m.title}</option>)}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
 
                 {pieceChild ? (
                   <PieceView
@@ -379,13 +362,6 @@ export function PacksApp() {
                   </h2>
                   {selected.description && <p className="pi-pack-desc">{selected.description}</p>}
                   <p className="pi-pack-facts">
-                    {selected.domain === BASE ? (
-                      <>Base is implicit and needs no manifest digest on the card. </>
-                    ) : (
-                      <>
-                        Cards name it by its manifest&apos;s SHA-256 <code title={selected.sha256}>{selected.sha256.slice(0, 12)}…</code>.{" "}
-                      </>
-                    )}
                     The {fmtBytes(selected.manifestWireBytes)} manifest lists {selected.children.length} pieces:{" "}
                     {ownRows.length > 0 && (
                       <>
@@ -394,32 +370,40 @@ export function PacksApp() {
                     )}
                     {sharedRows.length} shared ({fmtBytes(sum(sharedRows))}).
                   </p>
-                  <p className="pi-pack-actions">
-                    {selected.domain !== BASE ? (
-                      <a className="button small" href={packPageHref(selected.domain)}>
-                        Pack page
+                  <details className="pi-manifest" key={selected.id}>
+                    <summary>Manifest verification and downloads</summary>
+                    <p>
+                      {selected.domain === BASE
+                        ? "Base is implicit and needs no manifest digest on the card."
+                        : <>Cards identify this Pack by its manifest’s SHA-256 digest <code>{selected.sha256}</code>.</>}
+                    </p>
+                    <div className="pi-pack-actions">
+                      {selected.domain !== BASE ? (
+                        <a className="button small" href={packPageHref(selected.domain)}>
+                          Pack page
+                        </a>
+                      ) : (
+                        <a className="button small" href="../../spec/fhir-codec/">
+                          FHIR Codec spec
+                        </a>
+                      )}
+                      <CheckButton
+                        sha256={selected.sha256}
+                        state={verifications[selected.sha256]}
+                        onVerify={verifyObjectInBrowser}
+                        label="Check manifest"
+                      />
+                      <CopyHashButton sha256={selected.sha256} />
+                      <a className="button small" href={`../${selected.sha256}.bin`} download={`${selected.id}.mkv1.bin`}>
+                        Download manifest
                       </a>
-                    ) : (
-                      <a className="button small" href="../../spec/fhir-codec/">
-                        FHIR Codec spec
-                      </a>
-                    )}
-                    <CheckButton
-                      sha256={selected.sha256}
-                      state={verifications[selected.sha256]}
-                      onVerify={verifyObjectInBrowser}
-                      label="Check manifest"
-                    />
-                    <CopyHashButton sha256={selected.sha256} />
-                    <a className="button small" href={`../${selected.sha256}.bin`} download={`${selected.id}.mkv1.bin`}>
-                      Download manifest
-                    </a>
-                    {selected.domain !== BASE && (
-                      <a className="button small" href={`../source/${selected.manifestKey}.json`} download>
-                        Download Pack source
-                      </a>
-                    )}
-                  </p>
+                      {selected.domain !== BASE && (
+                        <a className="button small" href={`../source/${selected.manifestKey}.json`} download>
+                          Download Pack source
+                        </a>
+                      )}
+                    </div>
+                  </details>
 
                   <div className="pi-tablewrap" tabIndex={0} role="region" aria-label={`Pieces of ${selected.id}`}>
                     <table className="pi-table pi-stack">

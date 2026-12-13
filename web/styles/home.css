@@ -194,11 +194,13 @@ table.compare thead th:not(:first-child) { color: var(--fg-1); }
 .bp-plot svg { display:block; width:100%; max-height:5.5rem; }
 
 /* A manual gallery so the card stays still during a scan. */
-.showcase { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); align-items:center; gap:clamp(1.5rem,5vw,5rem); margin:2rem 0; }
-.showcase .intro { padding:0; }
+.showcase { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); align-items:center; column-gap:clamp(1.5rem,5vw,5rem); margin:2rem 0; }
+.showcase .intro { padding:0; align-self:end; }
+.showcase .gallery { grid-area:1 / 2 / 3 / 3; }
+.showcase-guide { align-self:start; }
 .showcase .intro h1 { font-size:clamp(2.5rem,5.1vw,4.4rem); max-width:15ch; }
 .showcase .intro > p:not(.eyebrow) { font-size:1.18rem; max-width:39ch; }
-.showcase ul { padding:0; list-style:none; max-width:31rem; }
+.showcase ul { margin-top:0; padding:0; list-style:none; max-width:31rem; }
 .showcase li { margin-bottom:.65rem; font-size:.97rem; color:#334758; }
 .flow { display:flex; align-items:center; gap:.55rem; justify-content:space-between; margin:1.5rem 0; max-width:28rem; }
 .flow div { font-size:.85rem; font-weight:650; text-align:center; color:#133b50; }
@@ -222,13 +224,36 @@ table.compare thead th:not(:first-child) { color: var(--fg-1); }
 .next-links { display:flex; flex-wrap:wrap; gap:.75rem 2rem; font-weight:600; padding:1.5rem 0; border-top:1px solid #d0dce4; }
 .home #status { font-size:.85rem; color:#455b6f; }
 @media(max-width:51rem) {
-  .showcase { display:block; max-width:34rem; margin:1.25rem auto; }
-  .showcase .intro h1 { font-size:2.25rem; max-width:none; }
+  .showcase { display:block; max-width:34rem; margin:.85rem auto; }
+  .showcase .intro h1 { font-size:clamp(1.6rem,7.5vw,2.25rem); max-width:none; margin:.35rem 0 .5rem; }
   .showcase .intro > p:not(.eyebrow) { font-size:1rem; }
-  .showcase ul { margin:.65rem 0; }
+  .showcase ul { margin:1.25rem 0 .65rem; }
   .showcase li { font-size:.88rem; margin-bottom:.35rem; }
-  .gallery { margin-top:1rem; padding:.8rem .8rem .3rem; }
-  .flow { margin:1rem 0; }
+  .gallery { padding:.8rem .8rem .3rem; }
+  .gallery-nav { position:relative; justify-content:center; }
+  .gallery-nav button { position:absolute; top:0; }
+  .gallery-nav button:first-child { left:0; }
+  .gallery-nav button:last-child { right:0; }
+  .gallery h2 { padding:0 3rem; font-size:1.2rem; line-height:1.25; }
+  .gallery p { font-size:.9rem; margin:.45rem auto; }
+  .gallery .gallery-size { font-size:.8rem; }
+  .flow { margin:.9rem 0; }
   .flow div { font-size:.75rem; }
   .flow svg { width:2.4rem; height:2.4rem; }
+}
+
+.mobile-fit { display:none; }
+@media (max-width:58rem) {
+  .mobile-fit {
+    display:block; position:sticky; top:0; z-index:2; grid-column:1/-1;
+    margin:0 0 .75rem; padding:.65rem .75rem; background:#103951; color:white;
+    border-radius:.55rem; font-size:.84rem; font-variant-numeric:tabular-nums;
+  }
+  .mobile-fit a {
+    display:flex; align-items:center; gap:.5rem; flex-wrap:wrap;
+    color:inherit; text-decoration:none;
+  }
+  .mobile-fit a span:last-child { margin-left:auto; color:#97f5dc; }
+  .mobile-fit a span.over:last-child { color:#ffce90; }
+  .record-input :is(select,input) { scroll-margin-top:4.75rem; }
 }

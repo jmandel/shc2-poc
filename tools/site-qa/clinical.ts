@@ -62,9 +62,12 @@ try {
   );
   assert.equal(await page.ev('document.querySelector(".clinical-checks")'), null);
   assert.equal(await page.ev('document.querySelector(".cc-all")'), null);
-  await page.goto(origin + "/profiles/", 'document.querySelector("#shapes tr[id]")');
-  const anchors = await page.ev('Array.from(document.querySelectorAll("#shapes tr[id]"), r => location.href + "#" + r.id)');
+  await page.goto(origin + "/profiles/", 'document.querySelector("#shapes li[id]")');
+  const anchors = await page.ev('Array.from(document.querySelectorAll("#shapes li[id]"), r => location.href + "#" + r.id)');
   assert.deepEqual(targets.sort(), anchors.sort());
+  assert.ok(await page.ev(`Array.from(document.querySelectorAll("#shapes li[id]")).every(row =>
+    ["open","strict"].every(mode => Array.from(row.querySelectorAll("a")).some(link =>
+      link.pathname === "/StructureDefinition/card-" + row.id + "-" + mode + ".json")))`));
   console.log("BP matched offline. All nine profiles ran on request and linked to their definitions. Link-only scan skipped checks.");
 } catch (error) {
   console.log(page.logs.slice(-3), page.failures, await page.ev("document.body.innerText.slice(0,900)"));

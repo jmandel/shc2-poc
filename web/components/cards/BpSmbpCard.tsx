@@ -438,15 +438,20 @@ function AmPmWindowCard({
   );
 }
 
-function BpReadingRow({ r }: { r: BpReading }) {
+function technique(r: BpReading) {
+  return [r.arm, r.position, r.cuff ? `${r.cuff} cuff` : ""].filter(Boolean).join(" · ") || "Not recorded";
+}
+
+function BpReadingRow({ r, shared }: { r: BpReading; shared: boolean }) {
   const cls = classifyAccAha(r.sys, r.dia);
-  const contextBits = [r.arm, r.position, r.cuff ? `${r.cuff} cuff` : ""].filter(Boolean).join(" · ");
   return (
     <tr>
       <th scope="row" className="mono">
         {r.dateYmd || "Not recorded"}
-        {r.timeHm ? ` ${r.timeHm}` : ""}
-        <span className="bp-period-tag">{r.period}</span>
+        <span className="bp-time">
+          {r.timeHm ? ` ${r.timeHm}` : ""}
+          <span className="bp-period-tag">{r.period}</span>
+        </span>
       </th>
       <td data-label="BP (mmHg)">
         <span className="bp-val">
@@ -471,9 +476,36 @@ function BpReadingRow({ r }: { r: BpReading }) {
           "Not recorded"
         )}
       </td>
-      <td data-label="Arm & Technique">{contextBits || "Not recorded"}</td>
-      <td data-label="Note">{r.note || "—"}</td>
+      {!shared && <td className="clinical-extra" data-label="Arm & Technique">{technique(r)}</td>}
+      <td className="clinical-extra" data-label="Note" data-empty={!r.note}>{r.note || "—"}</td>
     </tr>
+  );
+}
+
+function ReadingTable({ rows }: { rows: BpReading[] }) {
+  const first = rows[0];
+  if (!first) return <p className="note">No BP readings in Bundle</p>;
+  // Only group identical context within this table, including explicit missing data.
+  const context = technique(first);
+  const shared = rows.every((r) => technique(r) === context);
+  return (
+    <div className="tablewrap clinical-compare bp-log">
+      <table>
+        {shared && <caption>Arm &amp; technique · {context}</caption>}
+        <thead>
+          <tr>
+            <th>Date &amp; time</th>
+            <th>BP (mmHg)</th>
+            <th>Pulse</th>
+            {!shared && <th className="clinical-extra">Arm &amp; technique</th>}
+            <th className="clinical-extra">Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => <BpReadingRow key={r.id} r={r} shared={shared} />)}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -789,32 +821,7 @@ function BpSmbpCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
 
       <section id="bp-readings">
         <h2>Recorded Readings ({fmtInt(vm.readings.length)})</h2>
-        <div className="tablewrap stacks">
-          <table>
-            <thead>
-              <tr>
-                <th>Date &amp; Time</th>
-                <th>BP (mmHg)</th>
-                <th>Pulse</th>
-                <th>Arm &amp; Technique</th>
-                <th>Note</th>
-              </tr>
-            </thead>
-            <tbody>
-              {primaryRows.length > 0 ? (
-                primaryRows.map((r) => <BpReadingRow key={r.id} r={r} />)
-              ) : (
-                <tr>
-                  <th scope="row">Not recorded</th>
-                  <td data-label="BP (mmHg)">—</td>
-                  <td data-label="Pulse">—</td>
-                  <td data-label="Arm & Technique">—</td>
-                  <td data-label="Note">No BP readings in Bundle</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        <ReadingTable rows={primaryRows} />
         {olderRows.length > 0 && (
           <details>
             <summary>
@@ -825,24 +832,7 @@ function BpSmbpCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
               )}
               )
             </summary>
-            <div className="tablewrap stacks">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Date &amp; Time</th>
-                    <th>BP (mmHg)</th>
-                    <th>Pulse</th>
-                    <th>Arm &amp; Technique</th>
-                    <th>Note</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {olderRows.map((r) => (
-                    <BpReadingRow key={r.id} r={r} />
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ReadingTable rows={olderRows} />
           </details>
         )}
       </section>

@@ -74,6 +74,24 @@ try {
   }
   console.log(versions.length, "unsigned examples matched the linked cards and QR totals");
 
+  // Compare a card with its QR and a prepared record with its source without panning.
+  for (const path of ["/evidence/", "/learn/capacity/"]) {
+    if (path !== "/evidence/") await page.goto(origin + path, 'document.querySelector("#what-changed")');
+    for (const width of [320, 375, 1280]) {
+      await page.viewport(width, 16);
+      await page.ev("document.fonts.ready.then(()=>true)");
+      const layout = await page.ev(`(() => {
+        const tables = [...document.querySelectorAll("main .tablewrap")];
+        const samples = [...document.querySelectorAll("tr[data-card-bytes]")];
+        return {
+          fits: tables.length > 0 && tables.every(t => t.scrollWidth <= t.clientWidth + 1),
+          aligned: samples.every(r => r.cells[3].offsetTop === r.cells[5].offsetTop),
+        };
+      })()`);
+      assert.deepEqual(layout, { fits: true, aligned: true }, path + " at " + width);
+    }
+  }
+
   // Check the actual card delivered by each example, including its optional authentication.
   let checked = 0;
   for (const name of DOMAIN_CODECS_ORDERED) {

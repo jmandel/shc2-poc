@@ -665,16 +665,10 @@ export function ViewerApp() {
                     <span className="tag">
                       {viewModel.isRemote ? "Linked Record" : "Link-Only Card"}
                     </span>
-                    {viewModel.codecName && <span className="tag">{viewModel.codecName}</span>}
                   </p>
-                  <h1 tabIndex={-1}>{viewModel.shlink.label ?? "Embedded SMART Health Link"}</h1>
-                  <p>This card carries a link only. Clinical checks apply once you open a linked Bundle.</p>
+                  <h1 tabIndex={-1}>{viewModel.shlink.label ?? "SMART Health Link"}</h1>
                   <p className="meta">
-                    {viewModel.isRemote && viewModel.file?.decodeError
-                      ? `Linked record could not be decoded: ${viewModel.file.decodeError}`
-                      : viewModel.card
-                        ? `Link-only card (${count.format(viewModel.card.cardBytes)} B), decoded locally by ${viewModel.card.codecName} in ${Math.max(1, Math.round(viewModel.card.milliseconds))} ms`
-                        : "Linked record"}
+                    This card carries a link only. Clinical checks apply once you open a linked Bundle.
                   </p>
                 </div>
                 <div className="rec-actions">

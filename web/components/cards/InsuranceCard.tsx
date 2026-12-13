@@ -525,7 +525,7 @@ export function InsuranceCard({ ctx, recActions, afterHeader }: ReactCardProps) 
           {vm.hasAnyOon ? " (In-Network vs. Out-of-Network)" : " (In-Network)"}
         </h2>
         {vm.benefits.length > 0 ? (
-          <div className="tablewrap stacks">
+          <div className="tablewrap clinical-compare ins-log">
             <table>
               <thead>
                 <tr>
@@ -559,7 +559,7 @@ export function InsuranceCard({ ctx, recActions, afterHeader }: ReactCardProps) 
                         )}
                       </td>
                     )}
-                    <td data-label="Notes">{b.combinedNotes || "—"}</td>
+                    <td className="clinical-extra" data-label="Notes" data-empty={!b.combinedNotes}>{b.combinedNotes || "—"}</td>
                   </tr>
                 ))}
               </tbody>

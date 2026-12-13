@@ -29,15 +29,9 @@
 .pi-tab:hover { color: var(--fg-1); }
 .pi-tab.is-active { color: var(--brand-ink, var(--brand)); border-bottom-color: var(--brand); }
 
-/* Pack picker: one row per group, label then the Packs. */
-.pi-picker { display: grid; gap: 0.5rem; margin-bottom: var(--space-5, 1.5rem); }
-.pi-picker-row {
-  display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr);
-  gap: 0.25rem 1rem;
-  align-items: baseline;
-}
-.pi-picker-label { font-size: var(--fs-sm); color: var(--fg-3); }
+.pi-picker { display:grid; gap:.375rem; font-size:var(--fs-sm); font-weight:600; margin-bottom:1rem; }
+.pi-picker select { width:100%; max-width:32rem; min-width:0; min-height:2.75rem; font-size:1rem; }
+.pi-manifest code { overflow-wrap:anywhere; white-space:normal; }
 .pi-picker-items { display: flex; flex-wrap: wrap; gap: 0.375rem; }
 .pi-chip {
   appearance: none;
@@ -54,11 +48,6 @@
 }
 .pi-chip:hover { border-color: var(--brand); }
 .pi-chip.is-active { background: var(--brand); border-color: var(--brand); color: var(--on-brand, #fff); }
-@media (max-width: 46rem) {
-  .pi-picker { gap: 0.875rem; }
-  .pi-picker-row { grid-template-columns: 1fr; }
-}
-
 /* The chosen Pack. */
 main section.pi-pack { border-top: 1px solid var(--border); padding: var(--space-5, 1.5rem) 0 0; }
 .pi-pack h2 { margin: 0 0 0.375rem; }

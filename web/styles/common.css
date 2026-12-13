@@ -2175,3 +2175,38 @@ main.app-main { min-height: 100vh; }
   .example-list td, .example-auth { font-size: .76rem; }
   .example-list td:nth-child(2), .example-list td:nth-child(3) { min-width: auto; }
 }
+
+/* Artifact directories keep links with their subject, including when they wrap. */
+ul.artifact-list { padding: 0; list-style: none; font-size: var(--fs-sm); }
+.artifact-list > li {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+  gap: .15rem 1rem; padding: .75rem 0; border-top: 1px solid var(--border);
+}
+.artifact-list .note { margin: .15rem 0 0; }
+.artifact-list code { overflow-wrap: anywhere; }
+.artifact-list > li:target { background: var(--bg-alt); }
+.artifact-links { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+.artifact-links a { display: inline-flex; align-items: center; min-height: 2.5rem; font-weight: 550; }
+
+@media (max-width: 44rem) {
+  .artifact-list > li { padding-bottom: .35rem; }
+  .artifact-links { width: 100%; gap: 0 .85rem; }
+  /* Markdown mappings use three columns. Let each entry use the full measure. */
+  .mapping-content .tablewrap table,
+  .mapping-content .tablewrap tbody { display: block; min-width: 0; }
+  .mapping-content .tablewrap thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .mapping-content .tablewrap tr {
+    display: flex; flex-wrap: wrap; gap: .2rem .65rem;
+    border-bottom: 1px solid var(--border); padding: .7rem 0;
+  }
+  .mapping-content .tablewrap tr > td,
+  .mapping-content .tablewrap tr > td:first-child {
+    padding: 0; border: 0; position: static; background: none;
+    min-width: 0; overflow-wrap: anywhere; animation: none;
+  }
+  .mapping-content .tablewrap td:first-child { font-weight: 650; }
+  .mapping-content .tablewrap td:nth-child(2) { color: var(--fg-2); }
+  .mapping-content .tablewrap td code { white-space: normal; overflow-wrap: anywhere; }
+}

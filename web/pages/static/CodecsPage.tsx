@@ -531,7 +531,7 @@ function cardPage({
             )}
           </p>
           <article
-            className="doc-body"
+            className="doc-body mapping-content"
             data-source="markdown"
             dangerouslySetInnerHTML={{ __html: readmeHtml }}
           />

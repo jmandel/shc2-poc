@@ -183,19 +183,7 @@ export async function homePage(opts: {
                   Reader
                 </div>
               </div>
-              <ul id="four-ideas">
-                <li id="idea-codecs">
-                  <b>Choose the content.</b> Issuers decide which facts to include.
-                </li>
-                <li>
-                  <b>Read offline.</b> Preloaded Packs decode the record. Links may need a connection.
-                </li>
-                <li id="idea-trust">
-                  <b>Check the source.</b> Readers can verify optional signatures with trusted keys.
-                </li>
-              </ul>
             </div>
-            <a href="learn/">How it works →</a>
           </div>
           <div
             className="gallery"
@@ -250,6 +238,20 @@ export async function homePage(opts: {
                 />
               ))}
             </div>
+          </div>
+          <div className="showcase-guide">
+            <ul id="four-ideas">
+              <li id="idea-codecs">
+                <b>Choose the content.</b> Issuers decide which facts to include.
+              </li>
+              <li>
+                <b>Read offline.</b> Preloaded Packs decode the record. Links may need a connection.
+              </li>
+              <li id="idea-trust">
+                <b>Check the source.</b> Readers can verify optional signatures with trusted keys.
+              </li>
+            </ul>
+            <a href="learn/">How it works →</a>
           </div>
         </div>
         <div id="doors" className="next-links">

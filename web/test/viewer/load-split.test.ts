@@ -516,9 +516,14 @@ describe("trust-ui.ts & landing-ui.ts XSS and markup hardening", () => {
     }
     expect(landingHtml).not.toMatch(/Mode [A-F]\b|Codec #[0-9]|SHA-256 extension/i);
     expect(landingHtml).toContain('class="demo-card"');
-    // Quick open bar is surfaced at the top (before #pq-demos) and domain Packs are grouped into 3 clinical categories
+    // Opening a record comes first. Clinical examples appear by default, with trust and generic examples a click away.
     expect(landingHtml.indexOf('id="open"')).toBeGreaterThan(-1);
-    expect(landingHtml.indexOf('id="open"')).toBeLessThan(landingHtml.indexOf('id="pq-demos"'));
+    expect(landingHtml.indexOf('id="open"')).toBeLessThan(landingHtml.indexOf('id="extensions"'));
+    expect(landingHtml).toMatch(/<button[^>]+aria-pressed="true"[^>]+aria-controls="extensions"/);
+    for (const id of ["pq-demos", "generic-codec"]) {
+      expect(landingHtml).toContain(`aria-controls="${id}"`);
+      expect(landingHtml).toMatch(new RegExp(`<section id="${id}"[^>]+hidden`));
+    }
     expect(landingHtml).toContain('id="group-summaries-coverage"');
     expect(landingHtml).toContain('id="group-logs-waveforms"');
     expect(landingHtml).toContain('id="group-eye-dental"');

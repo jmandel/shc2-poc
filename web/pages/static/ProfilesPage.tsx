@@ -722,39 +722,26 @@ export function profilesHubPage(opts: { fshCodecs: DiscoveredFshProfileCodec[] }
             <a href="../packs/inspector/#a0-baseline">Base Pack</a> alone. A Pack can settle a tie
             between eligible views. It cannot establish a profile match.
           </p>
-          <div className="tablewrap stacks" tabIndex={0} role="region" aria-label="Issuer profiles">
-            <table>
-              <thead>
-                <tr>
-                  <th>Card type</th>
-                  <th>Source</th>
-                  <th>Profiles</th>
-                  <th>Preferred Pack</th>
-                  <th>Try it</th>
-                </tr>
-              </thead>
-              <tbody>
-                {uses.map(({ id, title, preferred, optional }) => (
-                  <tr id={id} key={id}>
-                    <th scope="row">{title}<br /><code>{id}</code></th>
-                    <td data-label="Source">
-                      <a href={`../cards/${id}.json`}>Shape JSON</a>
-                      {id === "cycle-log" && <> · <a href="../build/codec/cycle-order/">Order v1</a></>}
-                    </td>
-                    <td data-label="Profiles">
-                      <a href={`../StructureDefinition/card-${id}-open.json`}>Open</a>{" · "}
-                      <a href={`../StructureDefinition/card-${id}-strict.json`}>Strict</a>
-                    </td>
-                    <td data-label="Preferred Pack">
-                      <a href={`../packs/inspector/#${preferred}`}>{preferred === "a0-baseline" ? "Base" : preferred}</a>
-                      {optional?.map(name => <div key={name}>Optional <a href={`../packs/inspector/#${name}`}>{name}</a></div>)}
-                    </td>
-                    <td data-label="Try it"><a href={`../compose/?codec=${id}`}>Compose →</a></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="artifact-list" aria-label="Issuer profiles">
+            {uses.map(({ id, title, preferred, optional }) => (
+              <li id={id} key={id}>
+                <div>
+                  <strong>{title}</strong>
+                  <div className="note">
+                    Pack <a href={`../packs/inspector/#${preferred}`}>{preferred === "a0-baseline" ? "Base" : preferred}</a>
+                    {optional?.map(name => <span key={name}> · Optional <a href={`../packs/inspector/#${name}`}>{name}</a></span>)}
+                  </div>
+                </div>
+                <div className="artifact-links">
+                  <a href={`../StructureDefinition/card-${id}-open.json`}>Open</a>
+                  <a href={`../StructureDefinition/card-${id}-strict.json`}>Strict</a>
+                  <a href={`../cards/${id}.json`}>Shape JSON</a>
+                  {id === "cycle-log" && <a href="../build/codec/cycle-order/">Order v1</a>}
+                  <a href={`../compose/?codec=${id}`}>Compose →</a>
+                </div>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section id="suites">
@@ -764,71 +751,24 @@ export function profilesHubPage(opts: { fshCodecs: DiscoveredFshProfileCodec[] }
             These {totalProfiles} StructureDefinitions and {totalValueSets} ValueSets
             document their more specific modeling choices.
           </p>
-          <div
-            className="tablewrap stacks"
-            tabIndex={0}
-            role="region"
-            aria-label="Published closed-profile suites"
-          >
-            <table>
-              <thead>
-                <tr>
-                  <th>Dataset</th>
-                  <th>Upstream IG</th>
-                  <th>Bundle</th>
-                  <th className="n">Profiles</th>
-                  <th className="n">ValueSets</th>
-                  <th>Closed Bundle</th>
-                  <th>Links</th>
-                </tr>
-              </thead>
-              <tbody>
-                {fshCodecs.map((c) => (
-                  <tr key={c.codec}>
-                    <th scope="row">
-                      <a href={`../codecs/${c.codec}/profiles/`}>
-                        <code>{c.codec}</code>
-                      </a>
-                      <span className="note" style={{ display: "block", fontWeight: 400 }}>
-                        {c.codecTitle}
-                      </span>
-                    </th>
-                    <td data-label="Upstream IG">
-                      {c.baseIgs.length > 0 ? (
-                        c.baseIgs.map((ig, i) => (
-                          <Fragment key={ig}>
-                            {i > 0 && <br />}
-                            <code>{ig}</code>
-                          </Fragment>
-                        ))
-                      ) : (
-                        <code>FHIR R4 ({c.manifest.fhirVersion})</code>
-                      )}
-                    </td>
-                    <td data-label="Bundle">
-                      <code>{c.bundleType}</code>
-                    </td>
-                    <td className="n" data-label="Profiles">
-                      {c.profileCount}
-                    </td>
-                    <td className="n" data-label="ValueSets">
-                      {c.valueSetCount}
-                    </td>
-                    <td data-label="Bundle profile">
-                      <a href={`../StructureDefinition/${c.closedBundleId}.json`}>
-                        <code>{c.closedBundleId}</code>
-                      </a>
-                    </td>
-                    <td data-label="Links">
-                      <a href={`../codecs/${c.codec}/profiles/`}>Profiles</a> ·{" "}
-                      <a href={`../codecs/${c.codec}/profiles/profiles.json`}>manifest</a> ·{" "}
-                      <a href={`../codecs/${c.codec}/`}>hub</a>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="artifact-list" aria-label="Published closed-profile suites">
+            {fshCodecs.map((c) => (
+              <li key={c.codec}>
+                <div>
+                  <strong><a href={`../codecs/${c.codec}/profiles/`}>{c.codecTitle}</a></strong>
+                  <div className="note">
+                    {c.profileCount} profiles · {c.valueSetCount} ValueSets · {c.bundleType}
+                  </div>
+                  <code>{c.baseIgs.join(" · ") || `FHIR R4 (${c.manifest.fhirVersion})`}</code>
+                </div>
+                <div className="artifact-links">
+                  <a href={`../StructureDefinition/${c.closedBundleId}.json`}>Closed Bundle</a>
+                  <a href={`../codecs/${c.codec}/profiles/profiles.json`}>Manifest</a>
+                  <a href={`../codecs/${c.codec}/`}>Examples</a>
+                </div>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section id="methodology">
