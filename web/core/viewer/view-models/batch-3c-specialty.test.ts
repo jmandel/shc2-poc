@@ -73,6 +73,7 @@ describe("Batch 3C — Home Blood Pressure (BP SMBP)", () => {
     expect(htmlMin).toContain("NORMAL HOME BLOOD PRESSURE AVERAGE");
 
     const htmlCtrl = renderCard(bpSmbpCard, controlledBundle);
+    expect(htmlCtrl.indexOf('id="bp-trend"')).toBeLessThan(htmlCtrl.indexOf('id="bp-ampm"'));
     expect(htmlCtrl).toContain("Target Goal");
     expect(htmlCtrl).toContain("bp-dot-goal");
     expect(bpSmbpCard.shareCaption?.(makeCtx(controlledBundle)).filename).toBe("bp-smbp-qr.png");
@@ -193,6 +194,9 @@ describe("Batch 3C — Ophthalmology & Glaucoma (Eye Exam)", () => {
     const poagHtml = renderCard(eyeExamCard, poagBundle);
     expect(poagHtml).toContain("OCT RNFL Average Thickness");
     expect(poagHtml).toContain("Visual Field Mean Deviation (MD)");
+    expect(poagHtml).toContain("Latest measurements by eye and date");
+    expect(poagHtml).toContain("OD · Right");
+    expect(poagHtml).toContain("OS · Left");
     expect(poagHtml).toContain("Active Vision Prescriptions");
     expect(poagHtml).toContain("Pachymetry (Central Corneal Thickness)");
     expect(poagHtml).toContain("QR card size");
@@ -229,7 +233,9 @@ describe("Batch 3C — Vision Prescription", () => {
     expect(html).toContain("Contact Lenses Prescription");
     expect(html).toContain("vrx-protractor-svg");
     expect(html).toContain("TABO 0°–180°");
-    expect(html).toContain("Vision Prescription · eye-exam");
+    expect(html).toContain("Vision Prescription");
+    expect(html).toContain('aria-label="Eyeglasses prescription by eye"');
+    expect(html).toContain('aria-label="Contact lens prescription by eye"');
     expect(visionRxCard.downloadName(makeCtx(bundle))).toMatch(/^vision-rx-.*\.fhir\.json$/);
     expect(visionRxCard.shareCaption?.(makeCtx(bundle)).caption).toContain("Eyeglasses + Contacts");
   });

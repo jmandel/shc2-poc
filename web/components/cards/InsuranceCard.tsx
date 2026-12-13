@@ -12,8 +12,13 @@ import { JumpNav, QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
 const CSS = `
-.ins-wallet { margin: var(--space-3) 0; border: 1.5px solid var(--ins-accent, var(--border-strong)); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; box-shadow: var(--shadow-md); }
-.ins-wallet-bar { padding: var(--space-3) var(--space-4); background: var(--ins-bar-bg, var(--brand-ink)); color: var(--ins-bar-fg, var(--on-brand)); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); border-bottom: 3px solid var(--ins-bar-hl, transparent); }
+@media (min-width:22rem) and (max-width:40rem) {
+  #ins-benefits .tablewrap.stacks tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:12px; }
+  #ins-benefits .tablewrap.stacks tbody th, #ins-benefits .tablewrap.stacks td:is([data-label="Notes"],[data-label="Category"]) { grid-column:1 / -1; }
+  #ins-benefits .tablewrap.stacks tbody td { min-width:0; overflow-wrap:anywhere; white-space:normal; }
+}
+.ins-wallet { margin: var(--space-3) 0; border: 1px solid var(--ins-accent, var(--border-strong)); border-radius: 6px; background: var(--surface); overflow: hidden; }
+.ins-wallet-bar { padding: 10px 12px; background: var(--ins-bar-bg, var(--brand-ink)); color: var(--ins-bar-fg, var(--on-brand)); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); border-bottom: 3px solid var(--ins-bar-hl, transparent); }
 .ins-wallet-brand { display: flex; align-items: center; gap: var(--space-3); min-width: 0; flex: 1 1 12rem; }
 .ins-wallet-logo { width: 46px; height: 46px; border-radius: 10px; object-fit: contain; flex: 0 0 auto; background: rgba(255,255,255,0.12); padding: 2px; }
 .ins-wallet-brand-text { min-width: 0; }
@@ -24,26 +29,29 @@ const CSS = `
 .ins-wbadge-active { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
 .ins-wbadge-cancel { background: #fee2e2; color: #7f1d1d; border-color: #fca5a5; }
 
-.ins-wallet-body { padding: var(--space-4); margin: 0; }
+.ins-wallet-body { padding:12px; margin:0; gap:10px 14px; grid-template-columns:repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+#ins-pharmacy, #ins-card { scroll-margin-top:5rem; }
+.ins-wallet-body .kv-item { min-width:0; }
+@media (max-width: 30rem) { .ins-wallet-body.kv-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .ins-wallet-body .kv-item { padding: 0; border: 0; background: transparent; }
 .ins-wallet-body .k { display: block; font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-3); }
 .ins-wallet-body .v { display: block; font-size: var(--fs-base); font-weight: 700; color: var(--fg-1); overflow-wrap: anywhere; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .ins-wallet-body .sub { display: block; font-size: var(--fs-xs); color: var(--fg-2); margin-top: 1px; overflow-wrap: anywhere; }
 
-.ins-rx-strip { padding: var(--space-3) var(--space-4); background: var(--bg-alt); border-top: 1px solid var(--border); }
+.ins-rx-strip { padding: 10px 12px; background: var(--bg-alt); border-top: 1px solid var(--border); }
 .ins-rx-title { margin: 0 0 var(--space-2); font-size: var(--fs-xs); font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--brand-ink); display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); }
 .ins-rx-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: var(--space-2) var(--space-3); }
 .ins-rx-cell { padding: var(--space-2) var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 0; }
 .ins-rx-cell .k { display: block; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-3); }
 .ins-rx-cell .v { display: block; font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 800; color: var(--fg-1); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
-.ins-art-strip { padding: var(--space-3) var(--space-4); background: var(--surface); border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.ins-art-strip { padding: 10px 12px; background: var(--surface); border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .ins-art-item { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; }
 .ins-art-barcode img { display: block; max-width: 100%; width: auto; max-height: 64px; height: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; padding: 2px; }
 .ins-art-support img { display: block; max-width: 100%; width: auto; max-height: 54px; height: auto; border-radius: var(--radius-sm); }
 .ins-art-cap { font-size: var(--fs-xs); color: var(--fg-2); overflow-wrap: anywhere; }
 
-.ins-roster-strip { padding: var(--space-3) var(--space-4); background: var(--ins-hl-tint, var(--bg-alt)); border-top: 1px solid var(--border); }
+.ins-roster-strip { padding: 10px 12px; background: var(--ins-hl-tint, var(--bg-alt)); border-top: 1px solid var(--border); }
 .ins-roster-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--space-2); }
 .ins-roster-card { padding: var(--space-2) var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 0; }
 .ins-roster-self { border-color: var(--brand-ink); box-shadow: inset 3px 0 0 var(--brand-ink); }
@@ -190,7 +198,6 @@ export function InsuranceCard({ ctx, recActions, afterHeader }: ReactCardProps) 
   const vm = useMemo(() => extractInsuranceCardViewModel(ctx.bundle), [ctx.bundle]);
 
   const whoItems: ReactNode[] = [];
-  if (vm.memberName) whoItems.push(<strong key="name">{vm.memberName}</strong>);
   if (vm.birthDate) {
     whoItems.push(
       <Fragment key="dob">
@@ -200,16 +207,14 @@ export function InsuranceCard({ ctx, recActions, afterHeader }: ReactCardProps) 
     );
   }
   if (vm.gender) whoItems.push(<Fragment key="gender">{vm.gender}</Fragment>);
+  if (vm.memberId) whoItems.push(<strong key="member">ID {vm.memberId}</strong>);
   if (vm.relationship) whoItems.push(<Fragment key="rel">Relationship: {vm.relationship}</Fragment>);
 
   const subtitle =
     whoItems.length > 0 ? (
       <p className="rec-ident">
         {whoItems.map((item, idx) => (
-          <Fragment key={idx}>
-            {idx > 0 && " · "}
-            {item}
-          </Fragment>
+          <span key={idx}>{item}</span>
         ))}
       </p>
     ) : undefined;
@@ -224,24 +229,23 @@ export function InsuranceCard({ ctx, recActions, afterHeader }: ReactCardProps) 
   const hasWalletStyle = Object.keys(walletStyle).length > 0;
 
   const jumpItems: { id: string; label: string }[] = [
-    {
-      id: "ins-benefits",
-      label: `Benefit Cost-Sharing${vm.hasAnyOon ? " (In-Network vs. Out-of-Network)" : " (In-Network)"}`,
-    },
+    { id: "ins-card", label: "Member ID" },
+    ...(vm.hasRx ? [{ id: "ins-pharmacy", label: "Pharmacy" }] : []),
+    { id: "ins-benefits", label: "Benefits" },
   ];
   if (vm.planRules.length > 0) {
     jumpItems.push({
       id: "ins-sbc-rules",
-      label: "Summary of Benefits & Coverage (SBC) Rules & Exclusions",
+      label: "Rules & exclusions",
     });
   }
-  jumpItems.push({ id: "ins-contacts", label: "Payer Contacts & Claims Billing" });
+  jumpItems.push({ id: "ins-contacts", label: "Contacts & claims" });
 
   return (
     <>
       <RecordHeader
         tags={vm.headerTags}
-        title={vm.title}
+        title={vm.memberName || vm.title}
         subtitle={subtitle}
         meta={ctx.label}
         recActions={recActions}
@@ -291,9 +295,9 @@ export function InsuranceCard({ ctx, recActions, afterHeader }: ReactCardProps) 
             {vm.payerId && <span className="ins-wbadge mono">Payer ID {vm.payerId}</span>}
             {vm.divisionCode && <span className="ins-wbadge mono">Div {vm.divisionCode}</span>}
             <span
-              className={`ins-wbadge ${vm.isCancelled ? "ins-wbadge-cancel" : "ins-wbadge-active"}`}
+              className={`ins-wbadge ${vm.isCancelled ? "ins-wbadge-cancel" : vm.coverageStatus && vm.isActive ? "ins-wbadge-active" : ""}`}
             >
-              {vm.isCancelled ? "⚠ Cancelled" : "✓ Active"}
+              {vm.coverageStatus ? `Status · ${vm.coverageStatus}` : "Status not recorded"}
             </span>
           </div>
         </div>
@@ -386,7 +390,7 @@ export function InsuranceCard({ ctx, recActions, afterHeader }: ReactCardProps) 
           )}
         </div>
 
-        <div className="ins-rx-strip">
+        <div id="ins-pharmacy" className="ins-rx-strip">
           <p className="ins-rx-title">
             <span>Pharmacy Claims Routing (NCPDP)</span>
             {vm.pbmName && <span>PBM: {vm.pbmName}</span>}
@@ -524,7 +528,6 @@ export function InsuranceCard({ ctx, recActions, afterHeader }: ReactCardProps) 
           Benefit Cost-Sharing
           {vm.hasAnyOon ? " (In-Network vs. Out-of-Network)" : " (In-Network)"}
         </h2>
-        {vm.limitsChart && <LimitsChartSvg chart={vm.limitsChart} />}
         {vm.benefits.length > 0 ? (
           <div className="tablewrap stacks">
             <table>
@@ -571,6 +574,7 @@ export function InsuranceCard({ ctx, recActions, afterHeader }: ReactCardProps) 
             No copay, deductible, or coinsurance cost-sharing schedule recorded on this card.
           </p>
         )}
+        {vm.limitsChart && <LimitsChartSvg chart={vm.limitsChart} />}
       </section>
 
       {vm.planRules.length > 0 && (

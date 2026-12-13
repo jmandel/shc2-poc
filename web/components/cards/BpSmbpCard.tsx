@@ -481,6 +481,11 @@ function BpReadingRow({ r }: { r: BpReading }) {
 /* ---------- Scoped Styles (.bp-*) ---------- */
 
 const CSS = `
+@media (min-width:22rem) and (max-width:40rem) {
+  #bp-readings .tablewrap.stacks tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:12px; }
+  #bp-readings .tablewrap.stacks tbody th, #bp-readings .tablewrap.stacks td[data-label*="Note"] { grid-column:1 / -1; }
+  #bp-readings .tablewrap.stacks tbody td { min-width:0; overflow-wrap:anywhere; white-space:normal; }
+}
 .bp-stage-pill { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); font-weight: 700; border-radius: var(--radius-pill); padding: 2px 10px; border: 1.5px solid var(--border-strong); }
 .bp-stage-crisis { background: #fee2e2; border-color: #b91c1c; color: #7f1d1d; }
 .bp-stage-stage2 { background: #fef2f2; border-color: #dc2626; color: #991b1b; }
@@ -489,16 +494,16 @@ const CSS = `
 .bp-stage-normal { background: #ecfdf5; border-color: #0f766e; color: #115e59; }
 .bp-stage-unk { background: var(--bg-alt); border-color: var(--border-strong); color: var(--fg-2); }
 
-.bp-alerts { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-3) 0; }
-.bp-alerts .callout-banner { margin: 0; }
+.bp-alerts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,22rem),1fr)); gap: 8px; margin: 8px 0; }
+.bp-alerts .callout-banner { margin: 0; border-radius: 6px; padding: 8px 12px; }
 .bp-alert-title { margin: 0; font-size: var(--fs-sm); font-weight: 700; color: var(--fg-1); }
 .bp-alert-sub { margin: 0.25rem 0 0; font-size: var(--fs-sm); color: var(--fg-2); }
 
 .bp-ampm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-3); margin: var(--space-3) 0; }
-.bp-ampm-card { padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); min-width: 0; }
+.bp-ampm-card { padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); min-width: 0; }
 .bp-ampm-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
 .bp-ampm-k { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-2); }
-.bp-ampm-v { font-size: var(--fs-xl); font-weight: 700; font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--fg-1); margin: 0.2rem 0; }
+.bp-ampm-v { font-size: var(--fs-lg); font-weight: 700; font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--fg-1); margin: 0.2rem 0; }
 .bp-ampm-meta { font-size: var(--fs-xs); color: var(--fg-2); margin: 0; }
 
 .bp-chart-title { font-size: var(--fs-sm); font-weight: 700; color: var(--fg-1); }
@@ -539,15 +544,15 @@ function BpSmbpCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
       : undefined;
   const isAvgS2 = vm.stageCode === "stage-2-hypertension";
 
-  const hasWho = Boolean(vm.patientName || vm.birthDate || vm.gender || vm.firstDate);
+  const hasWho = Boolean(vm.birthDate || vm.gender || vm.spanText);
   const hasAmPm = Boolean(vm.amAvg || vm.pmAvg);
 
-  const jumpItems: { id: string; label: string }[] = [];
-  if (hasAmPm) jumpItems.push({ id: "bp-ampm", label: "Morning (AM) vs. Evening (PM) Averages" });
-  jumpItems.push({ id: "bp-trend", label: "Blood Pressure Trend" });
-  jumpItems.push({ id: "bp-readings", label: `Recorded Readings (${fmtInt(vm.readings.length)})` });
-  if (vm.unmapped.length > 0) jumpItems.push({ id: "bp-other", label: `Additional Observations (${vm.unmapped.length})` });
-  jumpItems.push({ id: "bp-provenance", label: "Device & Provenance" });
+  const jumpItems: { id: string; label: string; count?: number }[] = [];
+  jumpItems.push({ id: "bp-trend", label: "Trend" });
+  if (hasAmPm) jumpItems.push({ id: "bp-ampm", label: "AM / PM" });
+  jumpItems.push({ id: "bp-readings", label: "Readings", count: vm.readings.length });
+  if (vm.unmapped.length > 0) jumpItems.push({ id: "bp-other", label: "Other observations", count: vm.unmapped.length });
+  jumpItems.push({ id: "bp-provenance", label: "Device & source" });
 
   const descReadings = [...vm.readings].reverse();
   const recentLimit = 30;
@@ -557,8 +562,8 @@ function BpSmbpCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
   return (
     <>
       <RecordHeader
-        tags={["Home Blood Pressure (SMBP)"]}
-        title={vm.title}
+        tags={vm.patientName ? ["Home Blood Pressure Log · SMBP"] : ["SMBP"]}
+        title={vm.patientName || vm.title}
         subtitle={
           <>
             <p className="codec-head-tags">
@@ -569,11 +574,6 @@ function BpSmbpCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
             </p>
             {hasWho && (
               <div className="rec-ident">
-                {vm.patientName && (
-                  <span>
-                    <strong>{vm.patientName}</strong>
-                  </span>
-                )}
                 {vm.birthDate && (
                   <span>
                     DOB <span className="mono">{vm.birthDate}</span>
@@ -581,7 +581,7 @@ function BpSmbpCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
                   </span>
                 )}
                 {vm.gender && <span>{vm.gender}</span>}
-                {vm.spanText && <span>Span: {vm.spanText}</span>}
+                {vm.spanText && <span>{vm.spanText}</span>}
               </div>
             )}
           </>
@@ -605,7 +605,7 @@ function BpSmbpCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
                 {vm.crisisReadings.length === 1 ? "" : "s"}
                 {crisisPeak && (
                   <>
-                    ; peak{" "}
+                     · Highest systolic{" "}
                     <strong className="mono">
                       {crisisPeak.sys}/{crisisPeak.dia} mmHg
                     </strong>{" "}
@@ -637,7 +637,7 @@ function BpSmbpCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
                 {stage2Peak && (
                   <>
                     {" "}
-                    · Peak reading{" "}
+                    · Highest systolic{" "}
                     <strong className="mono">
                       {stage2Peak.sys}/{stage2Peak.dia} mmHg
                     </strong>{" "}
@@ -716,7 +716,7 @@ function BpSmbpCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
 
         {vm.recent7d && (
           <div className="kpi-tile">
-            <span className="k">7-Day Recent</span>
+            <span className="k">Last 7 days</span>
             <span className="v mono">
               {vm.recent7d.sys}/{vm.recent7d.dia}
             </span>
@@ -761,6 +761,11 @@ function BpSmbpCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
         />
       </div>
 
+      <section id="bp-trend">
+        <h2>Blood Pressure Trend</h2>
+        <BpTrendChart readings={vm.readings} goal={vm.goal} overall={vm.overall} />
+      </section>
+
       {hasAmPm && (
         <section id="bp-ampm">
           <h2>Morning (AM) vs. Evening (PM) Averages</h2>
@@ -785,11 +790,6 @@ function BpSmbpCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
           )}
         </section>
       )}
-
-      <section id="bp-trend">
-        <h2>Blood Pressure Trend</h2>
-        <BpTrendChart readings={vm.readings} goal={vm.goal} overall={vm.overall} />
-      </section>
 
       <section id="bp-readings">
         <h2>Recorded Readings ({fmtInt(vm.readings.length)})</h2>

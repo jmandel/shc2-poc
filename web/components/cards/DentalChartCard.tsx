@@ -12,10 +12,22 @@ import {
   type ToothCrownLayout,
   type ToothRootLayout,
 } from "../../core/viewer/view-models/dental-chart.ts";
-import { JumpNav, QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
+import { JumpNav, QrCardKpiTile, RecordHeader, jumpToSection } from "./CardPrimitives.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
 const CSS = `
+@media (min-width:22rem) and (max-width:40rem) {
+  #dc-findings .tablewrap.stacks tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:12px; }
+  #dc-findings .tablewrap.stacks tbody th, #dc-findings .tablewrap.stacks td[data-label*="Note"] { grid-column:1 / -1; }
+  #dc-findings .tablewrap.stacks tbody td { min-width:0; overflow-wrap:anywhere; white-space:normal; }
+}
+.dc-finding-jumps { display:flex; align-items:center; gap:4px; flex-wrap:wrap; margin:8px 0; }
+.dc-finding-jumps span { font-size:var(--fs-xs); font-weight:600; margin-right:6px; color:var(--fg-2); }
+.dc-finding-jumps button { border:1px solid var(--border); border-radius:5px; min-width:36px; min-height:34px; color:var(--brand-ink); padding:3px 6px; font-size:var(--fs-xs); background:white; font-variant-numeric:tabular-nums; }
+.dc-finding-jumps button:is(:hover,:focus-visible) { background:#e6f5f4; border-color:var(--brand); }
+#dc-findings tr { scroll-margin-top:6rem; }
+#dc-findings tr:focus, #dc-findings tr:focus > * { background:#e6f5f4; }
+#dc-findings tr:focus { outline:2px solid var(--brand); outline-offset:-2px; }
 .dc-svg { display: block; width: 100%; min-width: 680px; height: auto; }
 .dc-nowrap { white-space: nowrap; }
 .dc-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: var(--space-3) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--border-subtle); font-size: var(--fs-xs); color: var(--fg-2); list-style: none; }
@@ -465,15 +477,15 @@ export function DentalChartCard({ ctx, recActions, afterHeader }: ReactCardProps
   ) : undefined;
 
   const jumpItems = [
-    { id: "dc-odontogram", label: "32-Tooth Odontogram" },
-    { id: "dc-findings", label: `Clinical Findings (${vm.notableFindings.length})` },
+    { id: "dc-odontogram", label: "Odontogram" },
+    { id: "dc-findings", label: "Findings", count: vm.notableFindings.length },
   ];
 
   return (
     <>
       <RecordHeader
-        tags={[`Codec · ${ctx.codecName ?? "dental-chart"}`, "32-Tooth Odontogram & Perio"]}
-        title={vm.title}
+        tags={vm.patientName ? ["Dental & Periodontal Chart"] : []}
+        title={vm.patientName || vm.title}
         subtitle={subtitle}
         meta={ctx.label}
         recActions={recActions}
@@ -493,7 +505,7 @@ export function DentalChartCard({ ctx, recActions, afterHeader }: ReactCardProps
         </div>
         <div className={vm.bopKpiClass}>
           <span className="k">Bleeding on probing</span>
-          <span className="v">{summary.bopPercent.toFixed(1)}%</span>
+          <span className="v">{summary.sitesProbed || summary.bopPercent ? `${summary.bopPercent.toFixed(1)}%` : "No sites"}</span>
           <span className="d">
             {fmtInt(summary.bopSites)} of {fmtInt(summary.sitesProbed)} probed sites
           </span>
@@ -503,7 +515,7 @@ export function DentalChartCard({ ctx, recActions, afterHeader }: ReactCardProps
           <span className="v">
             {fmtInt(summary.sitesGe4mm)} / {fmtInt(summary.sitesGe6mm)}
           </span>
-          <span className="d">Max depth {summary.maxProbingDepthMm} mm</span>
+          <span className="d">{summary.sitesProbed || summary.maxProbingDepthMm ? `Max depth ${summary.maxProbingDepthMm} mm` : "No probing recorded"}</span>
         </div>
         <div className={vm.cariesKpiClass}>
           <span className="k">Active caries</span>
@@ -541,19 +553,32 @@ export function DentalChartCard({ ctx, recActions, afterHeader }: ReactCardProps
       )}
 
       <section id="dc-odontogram">
-        <h2>Anatomical 32-Tooth Odontogram &amp; 6-Site Probing</h2>
+        <h2>Odontogram &amp; six-site probing</h2>
         <p className="note">
-          Upper maxillary arch (Universal <code>#1–#16</code> · FDI <code>18–28</code>) above lower
-          mandibular arch (Universal <code>#32–#17</code> · FDI <code>48–38</code>). Dashed blue
-          line marks the 3 mm healthy probing threshold; scroll horizontally on narrow screens.
+          Upper arch <code>#1–#16</code> (FDI 18–28) · Lower arch <code>#32–#17</code> (FDI 48–38).
+          The dashed blue line marks 3 mm.
         </p>
         <div className="viz-card">
-          <p className="viz-scroll-hint">
-            Swipe horizontally to inspect all 32 teeth and 6-site probing bars.
-          </p>
-          <div className="viz-scroll">
+          <p className="viz-scroll-hint">Scroll horizontally to see all 32 teeth.</p>
+          <div className="viz-scroll" role="region" aria-label="Dental chart" tabIndex={0}>
             <OdontogramSvg layout={vm.odontogram} />
           </div>
+          {vm.notableFindings.length > 0 && (
+            <nav className="dc-finding-jumps" aria-label="Jump to a tooth with findings">
+              <span>Findings by tooth</span>
+              {vm.notableFindings.map((row) => (
+                <button
+                  key={row.tooth}
+                  type="button"
+                  aria-controls={`dc-tooth-${row.tooth}`}
+                  aria-label={`Tooth #${row.tooth}, FDI ${row.fdi}. Show findings`}
+                  onClick={() => jumpToSection(`dc-tooth-${row.tooth}`)}
+                >
+                  #{row.tooth}
+                </button>
+              ))}
+            </nav>
+          )}
           <ul className="dc-legend" aria-label="Odontogram symbol key">
             <li>
               <i className="dc-sw dc-sw-present" aria-hidden="true" />
@@ -612,9 +637,7 @@ export function DentalChartCard({ ctx, recActions, afterHeader }: ReactCardProps
             <h2>Clinical findings by tooth</h2>
             <div className="notice">
               <p>
-                <b>Healthy dentition and periodontium.</b> All charted teeth are present with
-                probing depths ≤ 3 mm, no bleeding on probing, no mobility or furcation
-                involvement, and no active caries or restorations recorded.
+                <b>No notable tooth findings recorded.</b> See the chart above for the sites examined.
               </p>
             </div>
           </>
@@ -649,7 +672,7 @@ export function DentalChartCard({ ctx, recActions, afterHeader }: ReactCardProps
                     const hasCr = row.caries.length > 0 || row.restorations.length > 0;
 
                     return (
-                      <tr key={row.tooth}>
+                      <tr key={row.tooth} id={`dc-tooth-${row.tooth}`}>
                         <th scope="row" className="dc-nowrap">
                           <span className="dc-tnum">#{row.tooth}</span>{" "}
                           <span className="mono dc-fdi">FDI {row.fdi}</span>

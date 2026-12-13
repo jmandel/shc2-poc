@@ -4,7 +4,7 @@
  *
  * Point-of-care order: identity and demographics in the header, then (after the viewer's
  * provenance bar) a two-up safety strip (allergies · consent restrictions), the section pill rail,
- * and elevated clinical section cards with Swiss editorial tables.
+ * and compact tables with optional terminology codes.
  */
 import { Fragment } from "react";
 import { capFirst } from "../../core/viewer/fhir-helpers.ts";
@@ -30,7 +30,7 @@ export const IPS_SUMMARY_CSS = `
 
 /* two-up safety strip: allergies beside consent restrictions, stacked on a phone */
 .ips-safety { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 10px; margin: 0 0 12px; }
-.ips-safety > * { min-width: 0; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 9px 14px; border-radius: 10px; font-size: var(--fs-sm); line-height: 1.4; }
+.ips-safety > * { min-width: 0; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 9px 14px; border-radius: 6px; font-size: var(--fs-sm); line-height: 1.4; }
 .ips-allergy-alert { border: 1px solid #FDE68A; background: #FFFBEB; color: #78350F; }
 .ips-allergy-high { border: 1.5px solid #DC2626; background: #FEF2F2; color: #7F1D1D; }
 .ips-al-badge, .ips-unknown-pill, .ips-clear-pill, .ips-deny-pill { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 1px 9px; border-radius: 6px; font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; }
@@ -49,19 +49,27 @@ export const IPS_SUMMARY_CSS = `
 .ips-deny-pill { background: #FEE2E2; color: #991B1B; }
 .ips-deny-strip a { color: #991B1B; }
 
-/* elevated Swiss clinical section cards */
-#app .rec > section.ips-sec { margin: 0 0 14px; padding: 0; border: 1px solid var(--border, #E2E8F0); border-radius: 12px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 3px 10px rgba(15, 23, 42, 0.025); overflow: hidden; scroll-margin-top: 64px; }
-.ips-sec > h2 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 18px 10px; font-size: 1.1875rem; font-weight: 650; letter-spacing: -0.015em; }
+/* Show terminology on demand. A missing or code-only label is never suppressed. */
+.ips-settings { display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px; font-size:var(--fs-xs); color:var(--fg-2); }
+.ips-settings label { display:inline-flex; align-items:center; min-height:32px; margin-left:auto; gap:6px; cursor:pointer; font-weight:600; color:var(--brand-ink); }
+.ips-settings input { accent-color:var(--brand); width:1rem; height:1rem; margin:0; }
+.rec:has(.ips-settings input:not(:checked)) .ips-code-detail { display:none; }
+.ips-sec th .ips-code { display:block; overflow-wrap:anywhere; }
+.ips-settings strong { color:var(--fg-1); font-variant-numeric:tabular-nums; }
+.ips-settings .ips-flagged { color:#991b1b; }
+
+#app .rec > section.ips-sec { margin: 0 0 10px; padding: 0; border: 1px solid var(--border, #E2E8F0); border-radius: 6px; background: #FFFFFF; overflow: hidden; scroll-margin-top: 64px; }
+.ips-sec > h2 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.015em; }
 .ips-count { display: inline-flex; align-items: center; padding: 0 7px; min-height: 1.35rem; border-radius: 6px; background: #F1F5F9; color: #475569; font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600; }
-.ips-sec-sub { margin: -6px 18px 10px; font-size: var(--fs-xs); color: var(--fg-3, #64748B); }
+.ips-sec-sub { margin: -5px 12px 8px; font-size: var(--fs-xs); color: var(--fg-3, #64748B); }
 .ips-sec > .notice { margin: 0 18px 14px; }
 .ips-sec > .tablewrap { --table-bg: #FFFFFF; margin: 0; }
 .ips-sec table { width: 100%; }
-.ips-sec thead th { padding: 8px 16px; background: #F8FAFC; border-top: 1px solid #E2E8F0; border-bottom: 1px solid #E2E8F0; font-size: 0.6875rem; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: #64748B; }
-.ips-sec tbody th, .ips-sec tbody td { padding: 11px 16px; border-bottom: 1px solid #F1F5F9; vertical-align: baseline; }
+.ips-sec thead th { padding: 6px 12px; background: #f1f6f7; border-top: 1px solid #E2E8F0; border-bottom: 1px solid #E2E8F0; font-size: 0.6875rem; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: #405766; }
+.ips-sec tbody th, .ips-sec tbody td { padding: 7px 12px; border-bottom: 1px solid #e2e8f0; vertical-align: baseline; }
 .ips-sec tbody tr:last-child > * { border-bottom: 0; }
-.ips-sec th:first-child, .ips-sec td:first-child { padding-left: 18px; }
-.ips-sec th:last-child, .ips-sec td:last-child { padding-right: 18px; }
+.ips-sec th:first-child, .ips-sec td:first-child { padding-left: 12px; }
+.ips-sec th:last-child, .ips-sec td:last-child { padding-right: 12px; }
 .ips-sec .ips-report-list { padding: 0 18px 16px; }
 @media (max-width: 40rem) {
   .ips-sec .tablewrap.stacks tr { padding: 10px 16px 6px; border-bottom: 1px solid #F1F5F9; }
@@ -110,7 +118,8 @@ export const IPS_SUMMARY_CSS = `
 function CodeChip({ cl }: { cl: CodedLabel }) {
   if (!cl.code) return null;
   const prefix = cl.systemShort ? `${cl.systemShort} ` : "";
-  return <span className="ips-code mono">{`${prefix}${cl.code}`}</span>;
+  const optional = cl.display && !cl.display.includes(cl.code);
+  return <span className={optional ? "ips-code mono ips-code-detail" : "ips-code mono"}>{`${prefix}${cl.code}`}</span>;
 }
 
 /** DOB · Sex · ID · Summary date · Author, directly under the patient's name. */
@@ -131,7 +140,7 @@ function IdentityLine({ m }: { m: IpsSummaryViewModel }) {
       )}
       {m.patient.gender && (
         <span>
-          <span className="ips-lbl">Sex</span> <strong>{capFirst(m.patient.gender)}</strong>
+          <span className="ips-lbl">Gender</span> <strong>{capFirst(m.patient.gender)}</strong>
         </span>
       )}
       {m.patient.identifier && (
@@ -238,14 +247,22 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
   return (
     <>
       <RecordHeader
-        tags={[]}
-        title={m.heading}
+        tags={m.patient.name ? [m.title] : []}
+        title={m.patient.name || m.title}
         subtitle={<IdentityLine m={m} />}
         meta={ctx.label}
         recActions={recActions}
       />
       {afterHeader}
       <SafetyStrip m={m} />
+      <div className="ips-settings">
+        {m.problems.length > 0 && <span><strong>{m.kpis.activeProblems}</strong> active {m.kpis.activeProblems === 1 ? "problem" : "problems"}</span>}
+        {m.medications.length > 0 && <span><strong>{m.kpis.activeMeds}</strong> active {m.kpis.activeMeds === 1 ? "medication" : "medications"}</span>}
+        {m.kpis.abnormalResults > 0 && <strong className="ips-flagged">
+          {m.kpis.abnormalResults} flagged {m.kpis.abnormalResults === 1 ? "result" : "results"}
+        </strong>}
+        <label><input type="checkbox" /> Show clinical codes</label>
+      </div>
       <JumpNav items={m.jumpItems} className="ips-jump" label="IPS clinical sections" />
 
       {m.alerts.length > 0 && (
@@ -265,7 +282,6 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
                   <tr key={idx}>
                     <th scope="row">
                       <span className="ips-term">{a.code.display}</span>
-                      <br />
                       <CodeChip cl={a.code} />
                     </th>
                     <td data-label="Status">
@@ -330,7 +346,6 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
                     <tr key={idx}>
                       <th scope="row">
                         <span className="ips-term">{a.substance.display}</span>
-                        <br />
                         <CodeChip cl={a.substance} />
                       </th>
                       <td data-label="Type & category">{typeCat}</td>
@@ -433,7 +448,6 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
                     <tr key={idx}>
                       <th scope="row">
                         <span className="ips-term">{p.condition.display}</span>
-                        <br />
                         <CodeChip cl={p.condition} />
                         {p.note && <div className="ips-med-note">{p.note}</div>}
                       </th>
@@ -516,7 +530,6 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
                             </span>
                           </>
                         )}
-                        <br />
                         <CodeChip cl={med.medication} />
                       </th>
                       <td data-label="Status">
@@ -646,7 +659,6 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
                             <span className="pill pill-warn">{capFirst(r.status)}</span>
                           </>
                         )}
-                        <br />
                         <CodeChip cl={r.test} />
                         {r.note && <div className="ips-med-note">{r.note}</div>}
                       </th>
@@ -696,7 +708,6 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
                   <tr key={idx}>
                     <th scope="row">
                       <span className="ips-term">{im.vaccine.display}</span>
-                      <br />
                       <CodeChip cl={im.vaccine} />
                       {im.note && <div className="ips-med-note">{im.note}</div>}
                     </th>
@@ -738,7 +749,6 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
                   <tr key={idx}>
                     <th scope="row">
                       <span className="ips-term">{pr.procedure.display}</span>
-                      <br />
                       <CodeChip cl={pr.procedure} />
                       {pr.note && <div className="ips-med-note">{pr.note}</div>}
                     </th>
@@ -832,7 +842,6 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
                   <tr key={idx}>
                     <th scope="row">
                       <span className="ips-term">{dv.device.display}</span>
-                      <br />
                       <CodeChip cl={dv.device} />
                       {dv.note && <div className="ips-med-note">{dv.note}</div>}
                     </th>
@@ -881,7 +890,6 @@ function IpsSummaryCard({ ctx, recActions, afterHeader }: ReactCardProps) {
                     <tr key={idx}>
                       <th scope="row">
                         <span className="ips-term">{c.category.display}</span>
-                        <br />
                         <CodeChip cl={c.category} />
                       </th>
                       <td data-label="Provision">

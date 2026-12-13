@@ -36,7 +36,7 @@ export function GlassesTable({
 
   return (
     <div className="tablewrap stacks">
-      <table>
+      <table aria-label="Eyeglasses prescription by eye">
         <thead>
           <tr>
             <th>Eye</th>
@@ -91,7 +91,7 @@ export function ContactsTable({
 
   return (
     <div className="tablewrap stacks">
-      <table>
+      <table aria-label="Contact lens prescription by eye">
         <thead>
           <tr>
             <th>Eye</th>
@@ -522,6 +522,11 @@ function ProtractorPair({ specs, groupTitle }: { specs: ParsedLensSpec[]; groupT
 /* ---------- Scoped Styles (.vrx-*) ---------- */
 
 const CSS = `
+@media (min-width:22rem) and (max-width:40rem) {
+  :is(#eyeglasses,#contacts) .tablewrap.stacks tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:12px; }
+  :is(#eyeglasses,#contacts) .tablewrap.stacks tbody th, :is(#eyeglasses,#contacts) .tablewrap.stacks td[data-label*="Note"] { grid-column:1 / -1; }
+  :is(#eyeglasses,#contacts) .tablewrap.stacks tbody td { min-width:0; overflow-wrap:anywhere; white-space:normal; }
+}
 .vrx-protractor-grid {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));
   gap: var(--space-3); align-items: start;
@@ -537,32 +542,26 @@ const CSS = `
 
 function VisionRxCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
   const vm = extractVisionRxViewModel(ctx.bundle);
-  const codecTag = ctx.codecName ? `Vision Prescription · ${ctx.codecName}` : "Vision Prescription";
-  const hasWho = Boolean(vm.patientName || vm.patientBirthDate || vm.dateWritten);
+  const hasWho = Boolean(vm.patientBirthDate || vm.dateWritten);
   const hasProtractor = vm.glasses.length > 0 || vm.showContactsProtractor;
 
   const jumpItems: { id: string; label: string }[] = [];
-  if (vm.glasses.length > 0) jumpItems.push({ id: "eyeglasses", label: "Eyeglasses Prescription" });
-  if (vm.contacts.length > 0) jumpItems.push({ id: "contacts", label: "Contact Lenses Prescription" });
+  if (vm.glasses.length > 0) jumpItems.push({ id: "eyeglasses", label: "Eyeglasses" });
+  if (vm.contacts.length > 0) jumpItems.push({ id: "contacts", label: "Contacts" });
   if (!vm.glasses.length && !vm.contacts.length) jumpItems.push({ id: "rx", label: "Prescription" });
-  if (hasProtractor) jumpItems.push({ id: "protractor", label: "OD / OS Astigmatism Axis Protractor" });
-  jumpItems.push({ id: "details", label: "Dispensing & prescriber details" });
+  if (hasProtractor) jumpItems.push({ id: "protractor", label: "Axis diagram" });
+  jumpItems.push({ id: "details", label: "Dispensing" });
 
   const totalSpecs = vm.glasses.length + vm.contacts.length;
 
   return (
     <>
       <RecordHeader
-        tags={[codecTag, vm.productLabel, capFirst(vm.status)]}
-        title={vm.heading}
+        tags={["Vision Prescription", capFirst(vm.status)]}
+        title={vm.patientName || vm.productLabel}
         subtitle={
           hasWho ? (
             <div className="rec-ident">
-              {vm.patientName && (
-                <span>
-                  <b>{vm.patientName}</b>
-                </span>
-              )}
               {vm.patientBirthDate && (
                 <span>
                   DOB {fmtDate(vm.patientBirthDate)}
@@ -644,7 +643,7 @@ function VisionRxCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
 
       {hasProtractor && (
         <section id="protractor">
-          <h2>OD / OS Astigmatism Axis Protractor</h2>
+          <h2>Astigmatism axis by eye</h2>
           {vm.glasses.length > 0 && (
             <div className="viz-card">
               <div className="viz-head">

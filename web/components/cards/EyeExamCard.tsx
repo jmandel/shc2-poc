@@ -651,8 +651,22 @@ function VfSideRow({ side, md, psd }: { side: EyeSide; md?: number; psd?: number
 /* ---------- Scoped Styles (.eye-*) ---------- */
 
 const CSS = `
-.eye-banner { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-3); margin: var(--space-4) 0; }
-.eye-card { padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); min-width: 0; overflow-wrap: anywhere; }
+@media (min-width:22rem) and (max-width:40rem) {
+  :is(#eye-visits,#vision-prescriptions) .tablewrap.stacks tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:12px; }
+  :is(#eye-visits,#vision-prescriptions) .tablewrap.stacks tbody th, :is(#eye-visits,#vision-prescriptions) .tablewrap.stacks td[data-label*="Note"] { grid-column:1 / -1; }
+  :is(#eye-visits,#vision-prescriptions) .tablewrap.stacks tbody td { min-width:0; overflow-wrap:anywhere; white-space:normal; }
+}
+#app .rec > section.eye-pairs { padding:0; border: 1px solid var(--border); border-radius:6px; background:white; margin:10px 0; overflow:hidden; }
+.eye-pairs table { width:100%; table-layout: fixed; }
+.eye-pairs th, .eye-pairs td { padding:7px 10px; vertical-align:top; text-align:left; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.eye-pairs thead th { background:#ebf5f5; color:#134651; }
+.eye-pairs tbody th { font-size:var(--fs-sm); }
+.eye-pairs td strong { font-size:var(--fs-md); color:var(--fg-1); line-height:1.2; }
+.eye-pairs small { display:block; color:var(--fg-2); font-size:var(--fs-xs); }
+.eye-pairs tr + tr > * { border-top:1px solid var(--border); }
+@media(max-width:30rem) { .eye-pairs th, .eye-pairs td { padding:7px; font-size:var(--fs-xs); } }
+.eye-banner { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 8px; margin: 8px 0; }
+.eye-card { padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); min-width: 0; overflow-wrap: anywhere; }
 .eye-card-dx { border-left: 4px solid var(--brand); }
 .eye-card-dx.eye-refuted { border-left-color: #2A7B4F; background: #F7FCF9; }
 .eye-card-dx.eye-suspect { border-left-color: #B47B00; background: #FFFBF0; }
@@ -700,26 +714,31 @@ function EyeExamCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
   );
 
   const jumpItems: { id: string; label: string }[] = [];
+  if (vm.visits.length) jumpItems.push({ id: "summary", label: "Latest measurements" });
   if (vm.visionPrescriptions.length > 0) {
-    jumpItems.push({ id: "vision-prescriptions", label: "Active Vision Prescriptions" });
+    jumpItems.push({ id: "vision-prescriptions", label: "Prescriptions" });
   }
-  jumpItems.push({ id: "eye-visits", label: `Longitudinal Eye Exams (${vm.visits.length})` });
-  if (hasFacts) jumpItems.push({ id: "eye-provenance", label: "Clinic & Provenance" });
+  jumpItems.push({ id: "eye-visits", label: `Exams (${vm.visits.length})` });
+  if (hasFacts) jumpItems.push({ id: "eye-provenance", label: "Clinic & source" });
 
   const descVisits = [...vm.visits].reverse();
+  // Measurements for each eye can come from different visits. Preserve their individual dates.
+  const metrics = [
+    { label: "IOP", detail: vm.iopDeltaStr, read: (eye: VisitRow["od"]) =>
+      eye.iop == null ? null : fmtNum(eye.iop, 1) + " mmHg" },
+    { kind: "acuity", label: "Visual acuity", detail: vm.hasDerivedSnellen ? "Snellen derived from LogMAR" : "",
+      read: (eye: VisitRow["od"]) => eye.vaBc || eye.vaUc ? fmtVaCompact(eye.vaBc ?? eye.vaUc) : null },
+    { label: "Cup-to-disc ratio", detail: vm.cdSub,
+      read: (eye: VisitRow["od"]) => eye.cd == null ? null : String(eye.cd) },
+  ];
 
   return (
     <>
       <RecordHeader
-        tags={vm.tags}
-        title={vm.title}
+        tags={["Eye Exam & Glaucoma Log", ...vm.tags.slice(vm.diagnosis ? 2 : 1)]}
+        title={vm.patient.name || "Ophthalmology"}
         subtitle={
           <div className="rec-ident">
-            {vm.patient.name && (
-              <span>
-                <strong>Patient:</strong> {vm.patient.name}
-              </span>
-            )}
             {vm.patient.birthDate && (
               <span>
                 <strong>DOB:</strong> <span className="mono">{vm.patient.birthDate}</span>
@@ -728,7 +747,7 @@ function EyeExamCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
             )}
             {vm.patient.gender && (
               <span>
-                <strong>Sex:</strong> {vm.patient.gender}
+                <strong>Gender:</strong> {vm.patient.gender}
               </span>
             )}
             <span>
@@ -835,40 +854,44 @@ function EyeExamCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
         </div>
       )}
 
-      <div className="kpi-strip" id="summary">
-        <div className="kpi-tile">
-          <span className="k">Latest IOP (OD / OS)</span>
-          <span className="v">
-            {vm.latIopOd != null ? fmtNum(vm.latIopOd, 1) : "—"} /{" "}
-            {vm.latIopOs != null ? fmtNum(vm.latIopOs, 1) : "—"}{" "}
-            <small style={{ fontSize: "0.65em", fontWeight: 500 }}>mmHg</small>
-          </span>
-          <span className="d">{vm.iopDeltaStr}</span>
-        </div>
-        <div className="kpi-tile">
-          <span className="k">Latest Visual Acuity</span>
-          <span className="v">
-            {fmtVaCompact(vm.latVaOd)} / {fmtVaCompact(vm.latVaOs)}
-          </span>
-          <span className="d">
-            OD / OS{vm.hasDerivedSnellen ? " · Snellen derived from LogMAR" : ""}
-          </span>
-        </div>
-        <div className="kpi-tile">
-          <span className="k">Cup-to-Disc Ratio</span>
-          <span className="v">
-            {vm.latCdOd != null ? fmtNum(vm.latCdOd, 1) : "—"} /{" "}
-            {vm.latCdOs != null ? fmtNum(vm.latCdOs, 1) : "—"}
-          </span>
-          <span className="d">{vm.cdSub}</span>
-        </div>
-        <QrCardKpiTile
-          cardBytes={ctx.cardBytes}
-          bundleBytes={ctx.bundleBytes}
-          qrVersion={ctx.qrVersion}
-          linkedKpi={ctx.linkedKpi}
-        />
-      </div>
+      {vm.visits.length > 0 && (
+        <section className="eye-pairs" id="summary" aria-label="Latest measurements by eye">
+          <table aria-label="Latest measurements by eye and date">
+            <thead>
+              <tr>
+                <th scope="col">Latest value</th>
+                <th scope="col">OD · Right</th>
+                <th scope="col">OS · Left</th>
+              </tr>
+            </thead>
+            <tbody>
+              {metrics.map(({kind, label, detail, read}) => (
+                <tr key={label}>
+                  <th scope="row">{label}{detail && <small>{detail}</small>}</th>
+                  {(["od", "os"] as const).map((side) => {
+                    const visit = descVisits.find((v) => read(v[side]) != null);
+                    if (!visit) return <td key={side}>Not recorded</td>;
+                    const eye = visit[side];
+                    return (
+                      <td key={side}>
+                        <strong>{read(eye)}</strong>
+                        {kind === "acuity" && <small>{eye.vaBc ? "Best corrected" : "Uncorrected"}</small>}
+                        <small>{fmtDate(visit.date)}{visit.time ? ` · ${visit.time}` : ""}</small>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+      <QrCardKpiTile
+        cardBytes={ctx.cardBytes}
+        bundleBytes={ctx.bundleBytes}
+        qrVersion={ctx.qrVersion}
+        linkedKpi={ctx.linkedKpi}
+      />
 
       <IopTrajectoryChart vm={vm} />
       <StructureFunctionCharts vm={vm} />
