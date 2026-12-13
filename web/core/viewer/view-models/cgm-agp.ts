@@ -98,6 +98,8 @@ export interface CgmSummary {
   daysOfWear: number | null;
   sensorActivePct: number | null;
   tir: TirBands | null;
+  incompleteRanges: boolean;
+  calculated: string[];
 }
 
 export interface AgpBinStats {
@@ -292,6 +294,8 @@ function parseCgmBundle(resources: any[]): {
     daysOfWear: null,
     sensorActivePct: null,
     tir: null,
+    incompleteRanges: false,
+    calculated: [],
   };
   const readings: GlucoseReading[] = [];
 
@@ -331,14 +335,14 @@ function parseCgmBundle(resources: any[]): {
       const t = findComponentQuantity(r, ["97510-2", "time-in-target"])?.value ?? null;
       const h = findComponentQuantity(r, ["104640-8", "time-in-high"])?.value ?? null;
       const vh = findComponentQuantity(r, ["104639-0", "time-in-very-high"])?.value ?? null;
-      if (vl != null || l != null || t != null || h != null || vh != null) {
-        summary.tir = {
-          veryLow: vl ?? 0,
-          low: l ?? 0,
-          target: t ?? 0,
-          high: h ?? 0,
-          veryHigh: vh ?? 0,
-        };
+      // An absent component is not zero. A partial source observation must
+      // never produce reassuring target statuses or be silently recomputed.
+      if (vl != null && l != null && t != null && h != null && vh != null &&
+          [vl, l, t, h, vh].every((n) => Number.isFinite(n) && n >= 0 && n <= 100)) {
+        summary.tir = { veryLow: vl, low: l, target: t, high: h, veryHigh: vh };
+        summary.incompleteRanges = false;
+      } else if (!summary.tir) {
+        summary.incompleteRanges = true;
       }
       continue;
     }
@@ -368,16 +372,25 @@ function parseCgmBundle(resources: any[]): {
     if (!summary.periodEnd) summary.periodEnd = readings[readings.length - 1]!.iso;
     const sum = readings.reduce((a, b) => a + b.mgdl, 0);
     const mean = sum / readings.length;
-    if (summary.meanMgdl == null) summary.meanMgdl = Number(mean.toFixed(1));
-    if (summary.gmiPct == null) summary.gmiPct = Number((3.31 + 0.02392 * mean).toFixed(1));
+    if (summary.meanMgdl == null) {
+      summary.calculated.push("mean glucose");
+      summary.meanMgdl = Number(mean.toFixed(1));
+    }
+    if (summary.gmiPct == null) {
+      summary.calculated.push("GMI");
+      summary.gmiPct = Number((3.31 + 0.02392 * mean).toFixed(1));
+    }
     if (summary.cvPct == null && mean > 0) {
+      summary.calculated.push("CV");
       const variance = readings.reduce((acc, r) => acc + (r.mgdl - mean) ** 2, 0) / readings.length;
       summary.cvPct = Number(((Math.sqrt(variance) / mean) * 100).toFixed(1));
     }
     if (summary.daysOfWear == null) {
+      summary.calculated.push("days with readings");
       summary.daysOfWear = new Set(readings.map((r) => r.date)).size;
     }
-    if (!summary.tir) {
+    if (!summary.tir && !summary.incompleteRanges) {
+      summary.calculated.push("range percentages by reading count");
       let vl = 0;
       let l = 0;
       let t = 0;

@@ -57,6 +57,14 @@ import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 const CSS = `
 #app > .rec:has(> .vw) { max-width: none; }
 .vw > .cycle-main > section { max-width: 52rem; }
+.cycle-main { min-width: 0; }
+.cycle-main .comp-wrap { margin: 8px 0; padding: 8px 12px; border-radius: 6px; box-shadow: none; }
+.cycle-main .comp-head { display: list-item; cursor: pointer; margin: 0; }
+.cycle-main .comp-tot { margin-inline-start: 8px; }
+.cycle-main .comp-bar { margin-top: 8px; }
+.cycle-main .cycle-source { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0; font-size: var(--fs-xs); color: var(--fg-2); }
+.cycle-main .kpi-tile .kpi-of { font-size: .8em; }
+.cycle-main .kpi-tile .kpi-bar { margin: 2px 0; }
 `;
 
 /* ---------- Responsive SVG Container ---------- */
@@ -2042,9 +2050,12 @@ export function CycleLogCard({ ctx, recActions, afterHeader }: ReactCardProps) {
       <div className="cycle-main" ref={mainRef}>
         <header className="top">
           <div className="rec-head-main">
-            <h1 tabIndex={-1}>
-              {pat.name ? `${pat.name} — Menstrual cycle record` : "Menstrual cycle record"}
-            </h1>
+            <p className="codec-head-tags">
+              <span className="tag">Menstrual cycle record</span>
+              <span className="tag">Patient-reported</span>
+            </p>
+            <h1 tabIndex={-1}>{pat.name || "Menstrual cycle record"}</h1>
+            <div className="rec-ident"><span>{spanText}</span></div>
             <p className="who">
               {pat.name || pat.birthDate ? (
                 <>
@@ -2058,16 +2069,7 @@ export function CycleLogCard({ ctx, recActions, afterHeader }: ReactCardProps) {
                 "No name or birth date in this record. Confirm identity before importing."
               )}
             </p>
-            <p className="meta">
-              {spanText}
-              {exportedText} · patient-reported
-            </p>
-            <p className="meta meta-source">
-              Source: {ctx.label}
-              {vm.source
-                ? `. Source app: ${vm.source.name}${vm.source.version ? ` ${vm.source.version}` : ""}`
-                : ""}
-            </p>
+            <p className="meta">{ctx.label}</p>
           </div>
           {recActions && <div className="rec-actions">{recActions}</div>}
           {vm.reduced && (
@@ -2076,89 +2078,83 @@ export function CycleLogCard({ ctx, recActions, afterHeader }: ReactCardProps) {
               may have been omitted; everything present is verbatim as recorded.
             </p>
           )}
-
-          {/* Clinical snapshot well: three clinical KPI cards and the data mix */}
-          <div className="snap" aria-label="Record quantitative overview">
-            <div className="kpi-grid">
-              <div className="kpi">
-                <span className="kpi-label">Logged days</span>
-                <strong className="kpi-val">
-                  {fmtCount(snapshot.loggedDays)}{" "}
-                  <span className="kpi-of">/ {fmtCount(snapshot.windowDays)}</span>
-                </strong>
-                <span className="kpi-bar" aria-hidden="true">
-                  <i style={{ width: `${snapshot.dayPct}%` }} />
-                </span>
-                <span className="kpi-sub">
-                  {snapshot.dayPct}% of window · {fmtCount(snapshot.totalDataEntries)} facts
-                </span>
-              </div>
-              {snapshot.hasEpisodes ? (
-                <div className="kpi">
-                  <span className="kpi-label">{snapshot.episodeLabel}</span>
-                  <strong className="kpi-val">{fmtCount(snapshot.episodeCount)}</strong>
-                  <span className="kpi-sub">{snapshot.episodeSub}</span>
-                </div>
-              ) : (
-                <div className="kpi">
-                  <span className="kpi-label">Data categories</span>
-                  <strong className="kpi-val">{snapshot.categories.length}</strong>
-                  <span className="kpi-sub">
-                    {fmtCount(snapshot.totalDataEntries)} recorded facts
-                  </span>
-                </div>
-              )}
-              <div className="kpi">
-                <span className="kpi-label">FHIR R4 bundle</span>
-                <strong className="kpi-val">
-                  {fmtCount(snapshot.entryCount)} <span className="kpi-of">resources</span>
-                </strong>
-                <span className="kpi-sub">
-                  {snapshot.rcDetail}
-                  {ctx.bundleBytes > 0 ? ` · ${fmtCycleBytesShort(ctx.bundleBytes)}` : ""}
-                </span>
-              </div>
-            </div>
-
-            {snapshot.totalDataEntries > 0 && (
-              <div className="comp-wrap" aria-label="Recorded data entries by category">
-                <div className="comp-head">
-                  <span>Data mix</span>
-                  <span className="comp-tot">
-                    {fmtCount(snapshot.totalDataEntries)}{" "}
-                    {snapshot.totalDataEntries === 1 ? "entry" : "entries"} across{" "}
-                    {plural(snapshot.categories.length, "category", "categories")}
-                  </span>
-                </div>
-                <div
-                  className="comp-bar"
-                  role="img"
-                  aria-label={snapshot.categories.map((c) => `${c.label}: ${c.count}`).join(", ")}
-                >
-                  {snapshot.categories.map((c) => (
-                    <span
-                      key={c.label}
-                      className="comp-seg"
-                      style={{ flexGrow: c.count, background: c.color }}
-                      title={`${c.label}: ${fmtCount(c.count)} (${c.pct}%)`}
-                    />
-                  ))}
-                </div>
-                <ul className="comp-legend">
-                  {snapshot.categories.map((c) => (
-                    <li key={c.label}>
-                      <i style={{ background: c.color }} />
-                      {c.label} <b>{fmtCount(c.count)}</b>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
         </header>
 
         {afterHeader}
         <JumpNav items={jumpItems} />
+
+        <div className="kpi-strip" aria-label="Record quantitative overview">
+          <div className="kpi-tile">
+            <span className="k">Logged days</span>
+            <strong className="v">
+              {fmtCount(snapshot.loggedDays)}{" "}
+              <span className="kpi-of">/ {fmtCount(snapshot.windowDays)}</span>
+            </strong>
+            <span className="kpi-bar" aria-hidden="true">
+              <i style={{ width: `${snapshot.dayPct}%` }} />
+            </span>
+            <span className="d">
+              {snapshot.dayPct}% of window
+            </span>
+          </div>
+          {snapshot.hasEpisodes ? (
+            <div className="kpi-tile">
+              <span className="k">{snapshot.episodeLabel}</span>
+              <strong className="v">{fmtCount(snapshot.episodeCount)}</strong>
+              <span className="d">{snapshot.episodeSub}</span>
+            </div>
+          ) : (
+            <div className="kpi-tile">
+              <span className="k">Recording window</span>
+              <strong className="v">{plural(snapshot.windowDays, "day")}</strong>
+              <span className="d">{spanText}</span>
+            </div>
+          )}
+          <div className="kpi-tile">
+            <span className="k">Recorded entries</span>
+            <strong className="v">{fmtCount(snapshot.totalDataEntries)}</strong>
+            <span className="d">{plural(snapshot.categories.length, "category", "categories")}</span>
+          </div>
+        </div>
+
+        <details className="comp-wrap">
+          <summary className="comp-head">
+            Data mix &amp; source
+            <span className="comp-tot">{fmtCount(snapshot.entryCount)} FHIR R4 resources</span>
+          </summary>
+          <div className="cycle-source">
+            <span>{snapshot.rcDetail}
+              {ctx.bundleBytes > 0 ? ` · ${fmtCycleBytesShort(ctx.bundleBytes)}` : ""}
+            </span>
+            <span>{vm.source ? `Source app: ${vm.source.name}${vm.source.version ? ` ${vm.source.version}` : ""}` : "Cycle record"}{exportedText}</span>
+          </div>
+          {snapshot.totalDataEntries > 0 && (
+            <>
+              <div
+                className="comp-bar"
+                role="img"
+                aria-label={snapshot.categories.map((c) => `${c.label}: ${c.count}`).join(", ")}
+              >
+                {snapshot.categories.map((c) => (
+                  <span
+                    key={c.label}
+                    className="comp-seg"
+                    style={{ flexGrow: c.count, background: c.color }}
+                    title={`${c.label}: ${fmtCount(c.count)} (${c.pct}%)`}
+                  />
+                ))}
+              </div>
+              <ul className="comp-legend">
+                {snapshot.categories.map((c) => (
+                  <li key={c.label}>
+                    <i style={{ background: c.color }} />
+                    {c.label} <b>{fmtCount(c.count)}</b>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </details>
 
         {/* Summary Section */}
         <section id="summary">

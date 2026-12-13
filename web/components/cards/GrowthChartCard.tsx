@@ -19,10 +19,15 @@ const CSS = `
 .grw-ctx-v { font-size: var(--fs-md); font-weight: 750; color: var(--fg-1); font-variant-numeric: tabular-nums; }
 .grw-ctx-d { font-size: var(--fs-xs); color: var(--fg-2); margin-top: 2px; }
 .grw-muted { color: var(--fg-3); font-weight: 500; }
-.grw-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); gap: var(--space-4); margin: var(--space-4) 0; }
-.grw-chart { margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); min-width: 0; }
+.grw-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); gap: 10px; margin: 10px 0; }
+.grw-chart { margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: 6px; background: var(--surface); min-width: 0; }
 .grw-chart figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); font-size: var(--fs-sm); color: var(--fg-1); }
-.grw-chart svg { display: block; width: 100%; height: auto; }
+.grw-chart svg { display: block; width: 100%; height: auto; min-width: 560px; }
+.grw-chart .viz-scroll:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.grw-context { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0; }
+.grw-context > div { flex: 1 1 12rem; border-left: 2px solid var(--border); padding-left: 10px; }
+.grw-date { display: block; font-variant-numeric: tabular-nums; }
+@media print { .grw-chart svg { min-width: 0; } }
 .grw-lg-item { display: inline-flex; align-items: center; gap: 5px; }
 .grw-lg-line { display: inline-block; width: 14px; height: 3px; background: #094D80; border-radius: 2px; }
 .grw-lg-corr { display: inline-block; width: 14px; height: 0; border-top: 2px dashed #B45309; }
@@ -46,7 +51,8 @@ function GrowthCurveSvg({ curve }: { curve: GrowthCurveGeometry }) {
         </strong>
         <span className="pill pill-brand">{curve.bandLabel}</span>
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={curve.ariaLabel}>
+      <div className="viz-scroll" role="region" aria-label={curve.title} tabIndex={0}>
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={curve.ariaLabel}>
         <defs>
           <clipPath id={clipId}>
             <rect x={pad.l} y={pad.t} width={plotW} height={plotH} />
@@ -271,7 +277,8 @@ function GrowthCurveSvg({ curve }: { curve: GrowthCurveGeometry }) {
         >
           {curve.latestLabel.text}
         </text>
-      </svg>
+        </svg>
+      </div>
     </figure>
   );
 }
@@ -280,7 +287,7 @@ export function GrowthChartCard({ ctx, recActions, afterHeader }: ReactCardProps
   const vm = useMemo(() => extractGrowthChartViewModel(ctx.bundle), [ctx.bundle]);
 
   const hasIdent = Boolean(
-    vm.patient.name ||
+    vm.visits.length ||
       vm.patient.birthDate ||
       vm.latestAgeLabel ||
       vm.patient.sex !== "unknown" ||
@@ -290,11 +297,7 @@ export function GrowthChartCard({ ctx, recActions, afterHeader }: ReactCardProps
 
   const subtitle = hasIdent ? (
     <div className="rec-ident">
-      {vm.patient.name && (
-        <span>
-          <strong>Patient:</strong> {vm.patient.name}
-        </span>
-      )}
+      {vm.visitsDescending[0] && <span>Last visit {vm.visitsDescending[0].date}</span>}
       {vm.patient.birthDate && (
         <span>
           <strong>DOB:</strong> <span className="mono">{vm.patient.birthDate}</span>
@@ -323,20 +326,26 @@ export function GrowthChartCard({ ctx, recActions, afterHeader }: ReactCardProps
     </div>
   ) : undefined;
 
+  // A visit need not contain every measurement. Date each latest value independently.
+  const dateFor = (key: "heightCm" | "weightKg" | "bmi" | "headCircCm" | "boneAgeMonths") => {
+    const date = vm.visitsDescending.find((visit) => visit[key] != null)?.date;
+    return date && <time className="grw-date" dateTime={date}>{date}</time>;
+  };
+
   const hasCtxStrip =
     vm.gestationalAgeDays != null || vm.midParentalHeightCm != null || vm.latestBoneAge != null;
 
   const jumpItems = [
-    ...(vm.curves.length > 0 ? [{ id: "grw-curves", label: "WHO / CDC Growth Curves" }] : []),
-    { id: "grw-visits", label: `Well-Child Visits (${vm.visits.length})` },
-    ...(vm.facts.length > 0 ? [{ id: "grw-provenance", label: "Pediatric Care Context" }] : []),
+    ...(vm.curves.length > 0 ? [{ id: "grw-curves", label: "Growth curves" }] : []),
+    { id: "grw-visits", label: "Visits", count: vm.visits.length },
+    ...(vm.facts.length > 0 ? [{ id: "grw-provenance", label: "Care context" }] : []),
   ];
 
   return (
     <>
       <RecordHeader
         tags={vm.tags}
-        title={vm.title}
+        title={vm.patient.name || vm.title}
         subtitle={subtitle}
         meta={ctx.label}
         recActions={recActions}
@@ -353,6 +362,10 @@ export function GrowthChartCard({ ctx, recActions, afterHeader }: ReactCardProps
         </div>
       )}
 
+      {vm.patient.sex === "unknown" && vm.curves.length > 0 && (
+        <p className="notice">Sex unavailable. The displayed curves use the boys’ reference as a fallback.</p>
+      )}
+
       {vm.extremeFlags.length > 0 && (
         <div className="callout-banner callout-warn" role="alert">
           <div>
@@ -367,42 +380,6 @@ export function GrowthChartCard({ ctx, recActions, afterHeader }: ReactCardProps
         </div>
       )}
 
-      {hasCtxStrip && (
-        <div className="kv-grid">
-          {vm.gestationalAgeDays != null && (
-            <div className="kv-item">
-              <span className="grw-ctx-k">Gestational Age at Birth</span>
-              <div className="grw-ctx-v">{fmtGestationalAge(vm.gestationalAgeDays)}</div>
-              <div className="grw-ctx-d">
-                {vm.isPreterm ? "Preterm (<37 wk)" : "Term (≥37 wk)"} · LOINC 76516-4
-              </div>
-            </div>
-          )}
-          {vm.midParentalHeightCm != null && vm.midParentalCorridor && (
-            <div className="kv-item">
-              <span className="grw-ctx-k">Mid-Parental Target Height</span>
-              <div className="grw-ctx-v">{fmtNum(vm.midParentalHeightCm, 1)} cm</div>
-              <div className="grw-ctx-d">
-                Genetic target corridor: {vm.midParentalCorridor.lo}–{vm.midParentalCorridor.hi} cm
-                (±8.5 cm)
-              </div>
-            </div>
-          )}
-          {vm.latestBoneAge && (
-            <div className="kv-item">
-              <span className="grw-ctx-k">Radiographic Bone Age</span>
-              <div className="grw-ctx-v">
-                {fmtAgeMonths(vm.latestBoneAge.months)}{" "}
-                <small style={{ fontSize: "0.7em", color: "var(--fg-2)" }}>
-                  ({vm.latestBoneAge.months} mo)
-                </small>
-              </div>
-              <div className="grw-ctx-d">{vm.latestBoneAge.diffText} · LOINC 85151-9</div>
-            </div>
-          )}
-        </div>
-      )}
-
       <div className="kpi-strip" id="summary">
         <div className="kpi-tile">
           <span className="k">Latest Height / Length</span>
@@ -411,6 +388,7 @@ export function GrowthChartCard({ ctx, recActions, afterHeader }: ReactCardProps
           </span>
           <span className="d">
             {vm.latestHeight?.band?.label ?? vm.latestHeight?.posture ?? "—"}
+            {dateFor("heightCm")}
           </span>
         </div>
         <div className="kpi-tile">
@@ -418,7 +396,7 @@ export function GrowthChartCard({ ctx, recActions, afterHeader }: ReactCardProps
           <span className="v">
             {vm.latestWeight ? `${fmtNum(vm.latestWeight.val, 2)} kg` : "Not recorded"}
           </span>
-          <span className="d">{vm.latestWeight?.band?.label ?? "—"}</span>
+          <span className="d">{vm.latestWeight?.band?.label ?? "—"}{dateFor("weightKg")}</span>
         </div>
         {vm.latestBmi ? (
           <div className="kpi-tile">
@@ -428,6 +406,7 @@ export function GrowthChartCard({ ctx, recActions, afterHeader }: ReactCardProps
               <small style={{ fontSize: "0.62em", fontWeight: 500 }}>kg/m²</small>
             </span>
             <span className="d">
+              {dateFor("bmi")}
               {vm.latestBmi.derived ? (
                 <span className="pill pill-derived">codec-derived</span>
               ) : (
@@ -439,7 +418,7 @@ export function GrowthChartCard({ ctx, recActions, afterHeader }: ReactCardProps
           <div className="kpi-tile">
             <span className="k">Head Circumference</span>
             <span className="v">{fmtNum(vm.latestHeadCirc.val, 1)} cm</span>
-            <span className="d">{vm.latestHeadCirc.band?.label ?? "LOINC 9843-4"}</span>
+            <span className="d">{vm.latestHeadCirc.band?.label ?? "LOINC 9843-4"}{dateFor("headCircCm")}</span>
           </div>
         ) : null}
         <div className="kpi-tile">
@@ -454,6 +433,42 @@ export function GrowthChartCard({ ctx, recActions, afterHeader }: ReactCardProps
           linkedKpi={ctx.linkedKpi}
         />
       </div>
+
+      {hasCtxStrip && (
+        <div className="grw-context">
+          {vm.gestationalAgeDays != null && (
+            <div>
+              <span className="grw-ctx-k">Gestational Age at Birth</span>
+              <div className="grw-ctx-v">{fmtGestationalAge(vm.gestationalAgeDays)}</div>
+              <div className="grw-ctx-d">
+                {vm.isPreterm ? "Preterm (<37 wk)" : "Term (≥37 wk)"} · LOINC 76516-4
+              </div>
+            </div>
+          )}
+          {vm.midParentalHeightCm != null && vm.midParentalCorridor && (
+            <div>
+              <span className="grw-ctx-k">Mid-Parental Target Height</span>
+              <div className="grw-ctx-v">{fmtNum(vm.midParentalHeightCm, 1)} cm</div>
+              <div className="grw-ctx-d">
+                Genetic target corridor: {vm.midParentalCorridor.lo}–{vm.midParentalCorridor.hi} cm
+                (±8.5 cm)
+              </div>
+            </div>
+          )}
+          {vm.latestBoneAge && (
+            <div>
+              <span className="grw-ctx-k">Radiographic Bone Age</span>
+              <div className="grw-ctx-v">
+                {fmtAgeMonths(vm.latestBoneAge.months)}{" "}
+                <small style={{ fontSize: "0.7em", color: "var(--fg-2)" }}>
+                  ({vm.latestBoneAge.months} mo)
+                </small>
+              </div>
+              <div className="grw-ctx-d">{vm.latestBoneAge.diffText} · LOINC 85151-9{dateFor("boneAgeMonths")}</div>
+            </div>
+          )}
+        </div>
+      )}
 
       {vm.curves.length > 0 && (
         <section id="grw-curves">
@@ -474,6 +489,7 @@ export function GrowthChartCard({ ctx, recActions, afterHeader }: ReactCardProps
               3rd–97th &amp; 15th–85th WHO/CDC bands (viewer-estimated reference)
             </span>
           </div>
+          <p className="viz-scroll-hint">Scroll each chart horizontally to see the full age range.</p>
           <div className="grw-charts">
             {vm.curves.map((curve) => (
               <GrowthCurveSvg key={curve.idPrefix} curve={curve} />

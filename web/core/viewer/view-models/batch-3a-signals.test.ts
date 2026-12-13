@@ -130,6 +130,34 @@ describe("cgm-agp ViewModel & Card", () => {
     expect(meta.rangeText).toBe(vm.rangeText);
   });
 
+  test("an incomplete TIR observation does not report missing bands as zero", () => {
+    const bundle = {
+      resourceType: "Bundle",
+      entry: [
+        { resource: {
+          resourceType: "Observation",
+          code: { coding: [{ code: "106793-3" }] },
+          component: [{ code: { coding: [{ code: "97510-2" }] }, valueQuantity: { value: 93 } }],
+        } },
+        { resource: {
+          resourceType: "Observation",
+          code: { coding: [{ code: "99504-3" }] },
+          effectiveDateTime: "2026-01-10T08:00:00Z",
+          valueQuantity: { value: 112, unit: "mg/dL" },
+        } },
+      ],
+    };
+    const vm = extractCgmAgpViewModel(bundle);
+    expect(vm.tirBands).toBeNull();
+    const html = renderCardMarkup(cgmAgpCard, bundle);
+    expect(html).toContain("Incomplete or invalid glucose ranges");
+    expect(html).toContain("Calculated from the included readings");
+    expect(html).not.toContain('class="cgm-tir-bar"');
+    const rawOnly = extractCgmAgpViewModel({ ...bundle, entry: bundle.entry.slice(1) });
+    expect(rawOnly.summary.tir?.target).toBe(100);
+    expect(rawOnly.summary.calculated).toContain("range percentages by reading count");
+  });
+
   test("renders declarative React TSX/SVG markup with truthful fidelity copy", () => {
     expect(cgmAgpCard.id).toBe("cgm-agp");
     expect(cgmAgpCard.label).toBe("CGM / AGP");
@@ -144,7 +172,8 @@ describe("cgm-agp ViewModel & Card", () => {
     expect(html).toContain('data-after-header="1"');
     expect(html).toContain("Show QR");
     expect(html).toContain('<nav class="jump"');
-    expect(html).toContain("QR card size");
+    expect(html).toContain("Time in range");
+    expect(html).toContain('aria-label="24-hour profile by sensor time"');
     expect(html).not.toMatch(/100%\s*lossless/i);
 
     const hybridHtml = renderCardMarkup(cgmAgpCard, hybridBundle, { codecName: "cgm-agp" });
@@ -222,6 +251,8 @@ describe("ecg-strip ViewModel & Card", () => {
     expect(nsrHtml).toContain("<svg");
     expect(nsrHtml).toContain('class="ecg-svg"');
     expect(nsrHtml).toContain("25 mm/s");
+    expect(nsrHtml).toContain('aria-label="Waveform display"');
+    expect(nsrHtml).toContain("Expand");
     expect(nsrHtml).toContain("<polyline");
     expect(nsrHtml).toContain("1 mV");
     expect(nsrHtml).toContain('data-after-header="1"');

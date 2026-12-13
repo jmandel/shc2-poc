@@ -2,7 +2,7 @@
  * web/components/cards/EcgStripCard.tsx — Declarative React 19 TSX/SVG card for
  * Clinical ECG Rhythm Strip Bundles.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { fmtBytesShort, fmtDate, fmtDateTime, fmtInt } from "../../core/viewer/fhir-helpers.ts";
 import {
   extractEcgStripViewModel,
@@ -13,15 +13,19 @@ import { JumpNav, QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
 const CSS = `
-.ecg-tag-rhythm { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
-.ecg-tag-derived { background: #eff6ff; border-color: #93c5fd; color: #1e40af; }
 .ecg-callout {
-  margin: var(--space-4) 0; padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border); border-left: 4px solid #b91c1c;
-  border-radius: 0 var(--radius-md) var(--radius-md) 0; background: #fff8f8;
+  display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline;
+  margin: 10px 0; padding: 10px 12px; border: 1px solid var(--border);
+  border-left: 3px solid var(--brand); border-radius: 6px; background: var(--surface);
 }
+.ecg-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.ecg-controls button { min-height: 36px; min-width: 44px; padding: 5px 10px; border-radius: 6px; }
+.ecg-controls button[aria-pressed=true] { background: #104e5c; color: white; border-color: #104e5c; }
+.ecg-controls span { font-size: var(--fs-xs); color: var(--fg-2); }
+.ecg-heading { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.ecg-heading h2 { margin: 0; }
 .ecg-callout-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1); }
-.ecg-callout-label { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #991b1b; }
+.ecg-callout-label { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #104e5c; }
 .ecg-callout-text { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--fg-1); }
 .ecg-multi-grid {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin: var(--space-3) 0;
@@ -31,24 +35,27 @@ const CSS = `
   .ecg-limb-grid { grid-template-rows: repeat(3, auto); grid-auto-flow: column; }
 }
 .ecg-strip-card {
-  min-width: 0; margin: var(--space-4) 0; border: 1px solid #e5b4b4; border-radius: var(--radius-md);
+  min-width: 0; margin: 8px 0; border: 1px solid var(--border); border-radius: 6px;
   background: #fff5f5; overflow: hidden;
 }
 .ecg-multi-grid .ecg-strip-card { margin: 0; }
 .ecg-strip-card.ecg-derived-card { border-color: #bfd6f6; }
 .ecg-strip-head {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-1) var(--space-2);
-  padding: var(--space-2) var(--space-3); background: #fee2e2; border-bottom: 1px solid #f5b8b8;
-  font-size: var(--fs-sm); color: #7f1d1d;
+  padding: var(--space-2) var(--space-3); background: #fff; border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm); color: var(--fg-1);
 }
-.ecg-strip-card.ecg-derived-card .ecg-strip-head { background: #fdf2f2; border-bottom-color: #ecc8c8; }
+.ecg-strip-card.ecg-derived-card .ecg-strip-head { background: #eef7fc; }
 .ecg-strip-head-l { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; min-width: 0; }
 .ecg-strip-head b { font-family: var(--font-mono); font-size: var(--fs-base); }
 .ecg-scroll {
   width: 100%; max-width: 100%; background: #fff5f5; padding: var(--space-2); box-sizing: border-box;
 }
-.ecg-paper { min-width: 640px; width: 100%; }
-.ecg-multi-grid .ecg-paper { min-width: 440px; }
+.ecg-paper { width: 100%; }
+.ecg-expanded .ecg-paper { width: 175%; min-width: 720px; }
+.ecg-expanded .ecg-scroll-hint { display: block; }
+.ecg-scroll:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+@media print { .ecg-expanded .ecg-paper { width: 100%; min-width: 0; } .ecg-controls, .ecg-expanded .ecg-scroll-hint { display:none; } }
 .ecg-svg { display: block; width: 100%; height: auto; }
 .ecg-scroll-hint {
   margin: 0; padding: var(--space-1) var(--space-3) var(--space-2); color: #991b1b; background: #fff5f5;
@@ -284,6 +291,7 @@ function EcgLeadCard({ chart, multiLead }: { chart: EcgLeadChart; multiLead: boo
       </div>
       <div
         className="ecg-scroll viz-scroll"
+        role="region"
         tabIndex={0}
         aria-label={`Scrollable ECG paper for Lead ${lead.leadName}`}
       >
@@ -292,7 +300,7 @@ function EcgLeadCard({ chart, multiLead }: { chart: EcgLeadChart; multiLead: boo
         </div>
       </div>
       <p className="viz-scroll-hint ecg-scroll-hint">
-        Swipe horizontally to inspect the full 25 mm/s calibrated trace.
+        Use the expanded view to scroll across the trace.
       </p>
     </div>
   );
@@ -301,22 +309,17 @@ function EcgLeadCard({ chart, multiLead }: { chart: EcgLeadChart; multiLead: boo
 export function EcgStripCard({ ctx, recActions, afterHeader }: ReactCardProps) {
   const vm = useMemo(() => extractEcgStripViewModel(ctx.bundle), [ctx.bundle]);
 
-  const codecTag = ctx.codecName ? `Codec · ${ctx.codecName}` : "Codec · ecg-strip";
+  const [expanded, setExpanded] = useState(false);
   const headerTags = [
-    codecTag,
-    vm.pillLabel,
+    "ECG Rhythm Strip",
     ...(vm.leadSummaryTag ? [vm.leadSummaryTag] : []),
-    ...(vm.derivedLeads.length > 0 ? [`${vm.derivedLeads.length} codec-derived`] : []),
+    ...(vm.derivedLeads.length ? [`${vm.derivedLeads.length} codec-derived`] : []),
+    ...(vm.isSubsetted ? ["Subsetted"] : []),
   ];
 
-  const hasWho = Boolean(vm.patient?.name || vm.patient?.birthDate || vm.primary?.recordedAt);
+  const hasWho = Boolean(vm.patient?.birthDate || vm.primary?.recordedAt);
   const subtitle = hasWho ? (
     <div className="rec-ident">
-      {vm.patient?.name && (
-        <span>
-          <b>{vm.patient.name}</b>
-        </span>
-      )}
       {vm.patient?.birthDate && (
         <span>
           DOB {fmtDate(vm.patient.birthDate)}
@@ -328,8 +331,8 @@ export function EcgStripCard({ ctx, recActions, afterHeader }: ReactCardProps) {
   ) : undefined;
 
   const jumpItems = [
-    { id: "waveform", label: vm.sectionHeading },
-    { id: "provenance", label: "Waveform fidelity & provenance" },
+    { id: "waveform", label: "Waveform" },
+    { id: "provenance", label: "Acquisition & source" },
   ];
 
   const derivedCount = vm.derivedLeads.length;
@@ -338,7 +341,7 @@ export function EcgStripCard({ ctx, recActions, afterHeader }: ReactCardProps) {
     <>
       <RecordHeader
         tags={headerTags}
-        title={vm.patientTitle}
+        title={vm.patient?.name || vm.patientTitle}
         subtitle={subtitle}
         meta={ctx.label}
         recActions={recActions}
@@ -349,12 +352,12 @@ export function EcgStripCard({ ctx, recActions, afterHeader }: ReactCardProps) {
       {vm.primary && (
         <div className="kpi-strip" id="summary">
           <div className="kpi-tile">
-            <span className="k">Est. HR (from strip)</span>
+            <span className="k">Estimated heart rate</span>
             <span className="v">{vm.hrVal}</span>
             <span className="d">{vm.hrSub}</span>
           </div>
           <div className="kpi-tile">
-            <span className="k">Duration &amp; rate</span>
+            <span className="k">Duration &amp; sampling</span>
             <span className="v">{vm.primary.durationSec.toFixed(1)} s</span>
             <span className="d">{vm.rateSub}</span>
           </div>
@@ -404,8 +407,15 @@ export function EcgStripCard({ ctx, recActions, afterHeader }: ReactCardProps) {
       )}
 
       {vm.leadCharts.length > 0 ? (
-        <section id="waveform">
-          <h2>{vm.sectionHeading}</h2>
+        <section id="waveform" className={expanded ? "ecg-expanded" : undefined}>
+          <div className="ecg-heading">
+            <h2>{vm.sectionHeading}</h2>
+            <div className="ecg-controls" role="group" aria-label="Waveform display">
+              <span>Waveform size</span>
+              <button type="button" aria-pressed={!expanded} onClick={() => setExpanded(false)}>Fit</button>
+              <button type="button" aria-pressed={expanded} onClick={() => setExpanded(true)}>Expand</button>
+            </div>
+          </div>
           {derivedCount > 0 && (
             <p className="ecg-derived-note">
               Simultaneous limb acquisition: Leads{" "}
@@ -427,8 +437,8 @@ export function EcgStripCard({ ctx, recActions, afterHeader }: ReactCardProps) {
             ))
           )}
           <p className="note">
-            Standard clinical scale: 1 small box = 1 mm (0.04 s × 0.1 mV); 1 large box = 5 mm (0.20
-            s × 0.5 mV). The square pulse on the left marks 1.0 mV × 0.20 s. Estimated heart rate is
+            Grid spacing represents 0.04 s × 0.1 mV per small box and 0.20 s × 0.5 mV per large box.
+            Physical size varies by screen and zoom. The square pulse on the left marks 1.0 mV × 0.20 s. Estimated heart rate is
             viewer-computed from the waveform for orientation and is not a diagnostic reading.
           </p>
         </section>

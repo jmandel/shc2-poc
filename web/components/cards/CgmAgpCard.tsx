@@ -15,32 +15,26 @@ import { JumpNav, QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
 const CSS = `
-.cgm-tag-ok { background: #ecfdf5; border-color: #86efac; color: #166534; }
-.cgm-tag-warn { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
-.cgm-tir-bar {
-  display: flex; width: 100%; height: 30px; border-radius: 6px; overflow: hidden;
-  background: var(--border-subtle); gap: 1.5px; margin-bottom: var(--space-3);
-}
-.cgm-tir-seg {
-  display: flex; align-items: center; justify-content: center; min-width: 2px;
-  font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 700; color: #ffffff;
-  overflow: hidden; white-space: nowrap;
-}
-.cgm-tir-seg.cgm-dark-text { color: #1f2933; }
-.cgm-tir-grid {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
-  gap: var(--space-2);
-}
+.cgm-tir-bar { display: flex; height: 12px; border-radius: 4px; overflow: hidden; margin-bottom: 6px; }
 .cgm-tir-item {
-  display: flex; flex-direction: column; gap: 2px;
-  padding: var(--space-2) var(--space-3); border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm); background: var(--bg-alt);
+  display: grid; grid-template-columns: minmax(8rem, 1fr) 1fr 4rem 1fr 2fr; align-items: baseline;
+  gap: 2px 10px; padding: 6px 0; font-size: var(--fs-sm); font-variant-numeric: tabular-nums;
 }
-.cgm-tir-top { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: 600; color: var(--fg-1); }
-.cgm-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
-.cgm-tir-val { font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 700; color: var(--fg-1); }
+.cgm-tir-item + .cgm-tir-item { border-top: 1px solid var(--border-subtle); }
+.cgm-tir-top { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--fg-1); }
+.cgm-swatch { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.cgm-tir-val { font-weight: 750; color: var(--fg-1); text-align: right; }
 .cgm-tir-meta { font-size: var(--fs-xs); color: var(--fg-2); }
-.cgm-agp-svg { display: block; width: 100%; height: auto; }
+.cgm-agp-svg { display: block; min-width: 610px; width: 100%; height: auto; }
+.cgm-day-card .cgm-day-foot { font-size: var(--fs-xs); }
+@media (max-width: 48rem) {
+  .cgm-tir-item { grid-template-columns: 1fr auto; gap: 3px 8px; }
+  .cgm-tir-top { grid-column: 1; }
+  .cgm-tir-val { grid-column: 2; grid-row: 1; }
+  .cgm-tir-item > :nth-child(4) { text-align: right; }
+  .cgm-tir-item > :last-child { grid-column: 1 / -1; }
+}
+@media print { .cgm-agp-svg { min-width: 0; } }
 .cgm-agp-legend { padding-top: var(--space-2); border-top: 1px solid var(--border-subtle); }
 .cgm-agp-lg { display: inline-flex; align-items: center; gap: 6px; }
 .cgm-lg-line { display: inline-block; width: 16px; height: 3px; background: #1e3a8a; border-radius: 2px; }
@@ -52,7 +46,7 @@ const CSS = `
   gap: var(--space-3); margin: var(--space-3) 0;
 }
 .cgm-day-card {
-  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; background: var(--surface);
   padding: var(--space-2) var(--space-3); display: flex; flex-direction: column; gap: var(--space-1);
 }
 .cgm-day-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); font-size: var(--fs-xs); color: var(--fg-1); }
@@ -323,21 +317,9 @@ function DailyTraceSvg({ day, yMax }: { day: DailyTraceCard; yMax: number }) {
 export function CgmAgpCard({ ctx, recActions, afterHeader }: ReactCardProps) {
   const vm = useMemo(() => extractCgmAgpViewModel(ctx.bundle), [ctx.bundle]);
 
-  const codecTag = ctx.codecName ? `Codec · ${ctx.codecName}` : "Codec · cgm-agp";
-  const headerTags = [
-    codecTag,
-    vm.tirTagText,
-    ...(vm.summary.daysOfWear != null ? [`${vm.summary.daysOfWear}-day CGM`] : []),
-  ];
-
-  const hasWho = Boolean(vm.patient?.name || vm.patient?.birthDate || vm.rangeText);
-  const subtitle = hasWho ? (
+  const headerTags = ["Ambulatory Glucose Profile", vm.isSubsetted ? "Subsetted CGM" : "CGM"];
+  const subtitle = (
     <div className="rec-ident">
-      {vm.patient?.name && (
-        <span>
-          <b>{vm.patient.name}</b>
-        </span>
-      )}
       {vm.patient?.birthDate && (
         <span>
           DOB {fmtDate(vm.patient.birthDate)}
@@ -345,25 +327,26 @@ export function CgmAgpCard({ ctx, recActions, afterHeader }: ReactCardProps) {
         </span>
       )}
       {vm.rangeText && <span>{vm.rangeText}</span>}
+      {vm.device?.name && <span>{vm.device.name}</span>}
     </div>
-  ) : undefined;
+  );
 
-  const jumpItems: { id: string; label: string }[] = [];
-  if (vm.tirBands) jumpItems.push({ id: "tir", label: "Time in Ranges (ADA / ATTD)" });
-  jumpItems.push({ id: "agp", label: "24-Hour Ambulatory Glucose Profile (AGP)" });
+  const jumpItems: { id: string; label: string; count?: number }[] = [];
+  if (vm.tirBands) jumpItems.push({ id: "tir", label: "Ranges" });
+  jumpItems.push({ id: "agp", label: "24-hour profile" });
   if (vm.dailyGrid) {
     jumpItems.push({
       id: "daily",
-      label: `Daily glucose traces (${vm.dailyGrid.days.length} ${vm.dailyGrid.days.length === 1 ? "day" : "days"})`,
+      label: "Daily traces", count: vm.dailyGrid.days.length,
     });
   }
-  jumpItems.push({ id: "details", label: "Sensor & fidelity details" });
+  jumpItems.push({ id: "details", label: "Sensor & source" });
 
   return (
     <>
       <RecordHeader
         tags={headerTags}
-        title={vm.heading}
+        title={vm.patient?.name || vm.heading}
         subtitle={subtitle}
         meta={ctx.label}
         recActions={recActions}
@@ -372,6 +355,11 @@ export function CgmAgpCard({ ctx, recActions, afterHeader }: ReactCardProps) {
       <JumpNav items={jumpItems} />
 
       <div className="kpi-strip" id="summary">
+        <div className="kpi-tile">
+          <span className="k">Time in range</span>
+          <span className="v">{vm.summary.tir ? vm.summary.tir.target.toFixed(1) + "%" : "—"}</span>
+          <span className="d">70–180 mg/dL</span>
+        </div>
         <div className="kpi-tile">
           <span className="k">Mean glucose</span>
           <span className="v">
@@ -398,7 +386,7 @@ export function CgmAgpCard({ ctx, recActions, afterHeader }: ReactCardProps) {
           <span className="d">{vm.cvCue}</span>
         </div>
         <div className="kpi-tile">
-          <span className="k">Sensor active</span>
+          <span className="k">{vm.summary.sensorActivePct != null ? "Sensor active" : "Days of wear"}</span>
           <span className="v">{vm.wearVal}</span>
           <span className="d">{vm.wearSub}</span>
         </div>
@@ -410,9 +398,17 @@ export function CgmAgpCard({ ctx, recActions, afterHeader }: ReactCardProps) {
         />
       </div>
 
+      {vm.summary.calculated.length > 0 && (
+        <p className="note">Calculated from the included readings — {vm.summary.calculated.join(", ")}.</p>
+      )}
+      {vm.summary.incompleteRanges && (
+        <p className="notice">Incomplete or invalid glucose ranges. Inspect the original components in FHIR.</p>
+      )}
+
       {vm.tirBands && (
         <section id="tir">
           <h2>Time in Ranges (ADA / ATTD)</h2>
+          <p className="note">Durations are daily equivalents. Reference targets may differ from individual goals.</p>
           <div className="viz-card">
             <div className="cgm-tir-bar" role="img" aria-label={vm.tirBarAria}>
               {vm.tirBands
@@ -420,12 +416,9 @@ export function CgmAgpCard({ ctx, recActions, afterHeader }: ReactCardProps) {
                 .map((b) => (
                   <span
                     key={b.label}
-                    className={`cgm-tir-seg${b.darkText ? " cgm-dark-text" : ""}`}
-                    style={{ width: `${b.pct.toFixed(2)}%`, background: b.color }}
-                    title={`${b.label} (${b.range}): ${b.pct.toFixed(1)}%`}
-                  >
-                    {b.pct >= 7.5 ? `${b.pct.toFixed(1)}%` : ""}
-                  </span>
+                    style={{ width: `${b.pct}%`, background: b.color }}
+                    title={`${b.label} (${b.range}) ${b.pct.toFixed(1)}%`}
+                  />
                 ))}
             </div>
             <div className="cgm-tir-grid">
@@ -435,10 +428,9 @@ export function CgmAgpCard({ ctx, recActions, afterHeader }: ReactCardProps) {
                     <i className="cgm-swatch" style={{ background: b.color }} />
                     {b.label}
                   </span>
+                  <span className="cgm-tir-meta">{b.range}</span>
                   <span className="cgm-tir-val">{b.pct.toFixed(1)}%</span>
-                  <span className="cgm-tir-meta">
-                    {b.range} · {b.hoursMin}
-                  </span>
+                  <span className="cgm-tir-meta">{b.hoursMin}</span>
                   <span className="cgm-tir-meta">
                     {b.target} ({b.status})
                   </span>
@@ -453,11 +445,14 @@ export function CgmAgpCard({ ctx, recActions, afterHeader }: ReactCardProps) {
         <h2>24-Hour Ambulatory Glucose Profile (AGP)</h2>
         <div className="viz-card">
           {vm.agpChart ? (
-            <AgpChartSvg chart={vm.agpChart} />
+            <div className="viz-scroll" role="region" aria-label="24-hour profile by sensor time" tabIndex={0}>
+              <AgpChartSvg chart={vm.agpChart} />
+            </div>
           ) : (
             <p className="prose">{vm.agpEmptyReason}</p>
           )}
-          <div className="viz-legend cgm-agp-legend">
+          {vm.agpChart && <p className="viz-scroll-hint">Scroll horizontally to see all 24 hours.</p>}
+          {vm.agpChart && <div className="viz-legend cgm-agp-legend">
             <span className="cgm-agp-lg">
               <i className="cgm-lg-line" />
               50th percentile (median)
@@ -474,7 +469,7 @@ export function CgmAgpCard({ ctx, recActions, afterHeader }: ReactCardProps) {
               <i className="cgm-lg-target" />
               Target range (70–180 mg/dL)
             </span>
-          </div>
+          </div>}
         </div>
       </section>
 
