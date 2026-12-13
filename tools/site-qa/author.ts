@@ -1,13 +1,16 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import assert from "node:assert/strict";
 import { launch } from "./cdp.ts";
 import { serveSite } from "./serve.ts";
-import { profiles, proposeClosure, type Bundle } from "../../src/card-shape.ts";
+import { profiles, draftShape } from "../../src/card-shape.ts";
 import core from "../cards/example/core.json";
-import doses from "../cards/example/doses.json";
+import { original, records, sampleText } from "../cards/example/records.ts";
+import { encodeLocalMerkle } from "../../src/merkle-local.ts";
+import { cardBytesFromText, qrVersionForBytes } from "../../src/transport.ts";
 
 const server = serveSite();
-const page = await launch(mkdtempSync(".scratch/tmp/author-"));
+const profile = mkdtempSync(".scratch/tmp/author-");
+const page = await launch(profile);
 const click = (label: string) =>
   page.ev(
     'Array.from(document.querySelectorAll("button")).find(b=>b.textContent===' +
@@ -16,19 +19,29 @@ const click = (label: string) =>
   );
 try {
   await page.goto("http://localhost:" + server.port + "/author/", 'document.querySelector("textarea")');
-  for (const [sample, verdict] of [
-    ["Four doses", "Strict and open match · Base · 185 bytes"],
-    ["Local additions", "Open match only · Base · 209 bytes"],
-    ["Unknown date", "Neither mode matches"],
-    ["Childhood history", "Open match only · Base · 711 bytes"],
-  ]) {
+  const shape = draftShape(core, [original]);
+  const verdicts = {
+    strict: "Strict and open match",
+    open: "Open match only",
+    generic: "Neither mode matches",
+    second: "Open match only",
+  };
+  for (const [id, sample, bundle] of records) {
     await click(sample);
-    await click(sample === "Four doses" ? "Draft closure" : "Test definition");
+    await click(id === "strict" ? "Draft closure" : "Test definition");
     await page.waitFor('document.querySelector(".verdict,[role=alert]")', 30000);
     const text = await page.ev('document.querySelector(".verdict,[role=alert]").innerText');
     console.log(sample, text.split("\n")[0]);
-    assert.ok(text.startsWith(verdict), text);
-    const shape = { ...core, closure: proposeClosure([doses as Bundle]) };
+    assert.equal(await page.ev('document.querySelector(".verdict b")?.innerText'), verdicts[id], text);
+    assert.ok(text.includes("Recognized from"), text);
+    const hash = await page.ev(`document.querySelector(".verdict a[href*='view/']")?.hash`);
+    if (id === "generic") {
+      assert.ok(!hash && text.includes("Stop specialty issuance"), text);
+    } else {
+      const { cardRaw } = await encodeLocalMerkle('{"bundle":' + sampleText(bundle) + "}", null);
+      assert.deepEqual(cardBytesFromText(hash), cardRaw);
+      assert.ok(text.includes(`Base · ${cardRaw.length} bytes unsigned · V${qrVersionForBytes(cardRaw.length)}-L`), text);
+    }
     assert.deepEqual(
       await page.ev(
         'Object.fromEntries(Array.from(document.querySelectorAll(".author a[download]"),a=>[a.download.split(".")[0],JSON.parse(decodeURIComponent(a.href.split(",")[1]))]))',
@@ -45,4 +58,5 @@ try {
 } finally {
   page.close();
   server.stop();
+  rmSync(profile, { recursive: true, force: true });
 }
