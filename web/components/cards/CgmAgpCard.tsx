@@ -11,7 +11,7 @@ import {
   type AgpChartData,
   type DailyTraceCard,
 } from "../../core/viewer/view-models/cgm-agp.ts";
-import { JumpNav, QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
+import { JumpNav, QrCardKpiTile, RecordHeader, useInRecordViewer } from "./CardPrimitives.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
 const CSS = `
@@ -315,12 +315,14 @@ function DailyTraceSvg({ day, yMax }: { day: DailyTraceCard; yMax: number }) {
 }
 
 export function CgmAgpCard({ ctx, recActions, afterHeader }: ReactCardProps) {
+  const hosted = useInRecordViewer();
   const vm = useMemo(() => extractCgmAgpViewModel(ctx.bundle), [ctx.bundle]);
 
   const headerTags = ["Ambulatory Glucose Profile", vm.isSubsetted ? "Subsetted CGM" : "CGM"];
   const subtitle = (
     <div className="rec-ident">
-      {vm.patient?.birthDate && (
+      {hosted && vm.age != null && <span>Age {vm.age} at end of monitoring</span>}
+      {!hosted && vm.patient?.birthDate && (
         <span>
           DOB {fmtDate(vm.patient.birthDate)}
           {vm.age != null ? ` (age ${vm.age})` : ""}

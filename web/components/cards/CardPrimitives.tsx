@@ -2,11 +2,10 @@ import { createContext, useContext, type ReactNode } from "react";
 import { fmtInt } from "../../core/viewer/fhir-helpers.ts";
 import type { LinkedRecordKpi } from "../../core/viewer/renderers.ts";
 
-/**
- * The shared record header for every clinical card: identity (tags, title, demographics, meta) on
- * the left and the viewer's compact instrument cluster (`recActions`) on the right. On a phone the
- * cluster drops under the identity as one slim row.
- */
+export const InRecordViewer = createContext(false);
+export const useInRecordViewer = () => useContext(InRecordViewer);
+
+// Standalone cards include identity. Hosted cards contribute only view-specific context.
 export function RecordHeader({
   tags,
   title,
@@ -20,6 +19,14 @@ export function RecordHeader({
   meta: string;
   recActions?: ReactNode;
 }) {
+  if (useInRecordViewer()) {
+    return (
+      <div className="view-context">
+        {tags.slice(1).map((tag, i) => <span className="tag" key={i}>{tag}</span>)}
+        {subtitle}
+      </div>
+    );
+  }
   return (
     <header className="top">
       <div className="rec-head-main">
@@ -41,9 +48,6 @@ export function RecordHeader({
   );
 }
 
-// Standalone plugin previews include QR metrics. The viewer shows them once in its header.
-export const TransportInHeader = createContext(false);
-
 export function QrCardKpiTile({
   cardBytes,
   bundleBytes,
@@ -55,7 +59,7 @@ export function QrCardKpiTile({
   qrVersion: number | null;
   linkedKpi?: LinkedRecordKpi;
 }) {
-  const inHeader = useContext(TransportInHeader);
+  const inHeader = useInRecordViewer();
   if (linkedKpi) {
     const toneClass =
       linkedKpi.tone === "ok"

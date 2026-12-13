@@ -737,7 +737,7 @@ export function CardAuthBanner({
         srTitle={stripPostureSuffix(auth.label, auth.algName)}
         issuer={displayIssuer(auth.issuer)}
         chip={<AlgPostureBadge algName={auth.algName} postQuantum={auth.postQuantum} />}
-        meta={<>Signed inline · {auth.engine} · Check issuer trust separately</>}
+        meta={<>Signed inline · Check issuer trust separately</>}
         inspect={<SignedCardInspect auth={auth} />}
         actions={<TamperButton onTamper={onTamper} />}
       />
@@ -791,9 +791,13 @@ export function CardAuthBanner({
         chip={<AlgPostureBadge algName={auth.algName} postQuantum={auth.postQuantum} />}
         meta={
           <>
-            Hash-listed · {auth.engine} · Check issuer trust separately
-            {auth.bucketPayload && <> · Snapshot {new Date(auth.bucketPayload.iat * 1000).toUTCString()}. Later revocations may be missing.</>}
+            Hash-listed · Check issuer trust separately
             {auth.localDemoBucket ? " · local browser demo list" : ""}
+            {auth.bucketPayload && (
+              <span className="trust-snapshot">
+                Snapshot {new Date(auth.bucketPayload.iat * 1000).toUTCString()}. Later revocations may be missing.
+              </span>
+            )}
           </>
         }
         note={

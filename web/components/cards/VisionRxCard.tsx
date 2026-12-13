@@ -19,7 +19,7 @@ import {
   type ParsedLensSpec,
 } from "../../core/viewer/view-models/vision-rx-shared.ts";
 import { extractVisionRxViewModel, scoreVisionRx } from "../../core/viewer/view-models/vision-rx.ts";
-import { JumpNav, QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
+import { JumpNav, QrCardKpiTile, RecordHeader, useInRecordViewer } from "./CardPrimitives.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
 /* ---------- Shared Optical Table & Notes Components ---------- */
@@ -536,6 +536,7 @@ const CSS = `
 /* ---------- Main Card Component ---------- */
 
 function VisionRxCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
+  const hosted = useInRecordViewer();
   const vm = extractVisionRxViewModel(ctx.bundle);
   const hasWho = Boolean(vm.patientBirthDate || vm.dateWritten);
   const hasProtractor = vm.glasses.length > 0 || vm.showContactsProtractor;
@@ -557,7 +558,8 @@ function VisionRxCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
         subtitle={
           hasWho ? (
             <div className="rec-ident">
-              {vm.patientBirthDate && (
+              {hosted && vm.patientAge != null && <span>Age {vm.patientAge} at prescription</span>}
+              {!hosted && vm.patientBirthDate && (
                 <span>
                   DOB {fmtDate(vm.patientBirthDate)}
                   {vm.patientAge != null ? ` (age ${vm.patientAge})` : ""}

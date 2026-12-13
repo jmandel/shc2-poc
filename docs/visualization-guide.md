@@ -6,7 +6,7 @@ Start with the [blood pressure viewer](https://lab.smarthealth.cards/view/#bp-sm
 
 ## What the header tells a reader
 
-Use a short record type, an unambiguous person or member name, identifying details and the relevant dates. Distinguish observation time, date of birth, document creation and upload time. When identity is uncertain, use a neutral heading and explain the ambiguity. Preserve the original date precision. Do not infer coverage status, clinical normality or missing observations.
+The viewer keeps the record type, patient identity, actions and verification status in place as readers switch views. It selects the record type from the primary match and reads identity from the selected Bundle. Each view presents its own dates and findings below the tabs. Distinguish observation time, date of birth, document creation and upload time. When identity is uncertain, use a neutral heading and explain the ambiguity. Preserve the original date precision. Do not infer coverage status, clinical normality or missing observations.
 
 The viewer owns the following controls.
 
@@ -25,7 +25,7 @@ A pasted Bundle has no corresponding card bytes. A [link-only example](https://l
 1. Put the extraction logic and tests in [view-models](../web/core/viewer/view-models). Use a pure function of the Bundle. Match coding systems, codes, status, units, references and subject scope. Test unfamiliar codings and missing fields. Leave the source unchanged.
 2. Implement [ReactCardPlugin](../web/components/cards/registry.ts) in [web/components/cards](../web/components/cards). Return zero from `canRender` for an unsupported record. A positive score makes a view available. Higher scores take priority. The Pack name can break ties, but cannot establish clinical meaning. Use the [generic inspector](../web/components/cards/FhirGenericCard.tsx) as the fallback.
 3. Import the plugin into [the registry entry point](../web/components/cards/index.ts) and add it to `ALL_REACT_CARDS`. Use a stable unique ID. Add a tie preference only where needed. The generic fallback remains available for inspection.
-4. Use [RecordHeader](../web/components/cards/CardPrimitives.tsx) with `recActions`, followed immediately by `afterHeader`. The [host](../web/components/viewer/CardHost.tsx) supplies the controls and trust state. Keep the navigation, warnings and disclosures accessible on every rendering path. Avoid claiming `handlesFlags` or `handlesDenyConsents` unless the plugin presents those resources prominently itself.
+4. Use [RecordHeader](../web/components/cards/CardPrimitives.tsx) with `recActions`, followed immediately by `afterHeader`. These slots support standalone previews. Inside the [viewer](../web/components/viewer/ViewerApp.tsx), the host renders identity and controls once. The first tag and title belong to the standalone header. Additional tags and the subtitle appear below the tabs. Use `useInRecordViewer()` to omit repeated demographics from the subtitle. Keep the navigation, warnings and disclosures accessible on every rendering path. Avoid claiming `handlesFlags` or `handlesDenyConsents` unless the plugin presents those resources prominently itself.
 
 For a minimal example, this component lists recorded immunizations without inferring whether a series is complete. It deliberately leaves identification and cross-resource summaries out. Register it only in a local exercise.
 

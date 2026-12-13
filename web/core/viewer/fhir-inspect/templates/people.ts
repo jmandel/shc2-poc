@@ -140,7 +140,7 @@ function ageText(r: any): string {
   if (typeof birth !== "string") return "";
   const ref = typeof r.deceasedDateTime === "string" ? r.deceasedDateTime : undefined;
   if (!ref && r.deceasedBoolean === true) return "";
-  const exact = computeAge(birth, ref);
+  const exact = computeAge(birth, ref ?? new Date().toISOString());
   if (exact != null) return String(exact);
   const m = /^(\d{4})(-\d{2})?$/.exec(birth);
   if (!m) return "";

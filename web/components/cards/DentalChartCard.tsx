@@ -12,7 +12,7 @@ import {
   type ToothCrownLayout,
   type ToothRootLayout,
 } from "../../core/viewer/view-models/dental-chart.ts";
-import { JumpNav, QrCardKpiTile, RecordHeader, jumpToSection } from "./CardPrimitives.tsx";
+import { JumpNav, QrCardKpiTile, RecordHeader, jumpToSection, useInRecordViewer } from "./CardPrimitives.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
 const CSS = `
@@ -447,13 +447,14 @@ function ProbingTriplet({ vals }: { vals: { value: number | null; cls: string }[
 }
 
 export function DentalChartCard({ ctx, recActions, afterHeader }: ReactCardProps) {
+  const hosted = useInRecordViewer();
   const vm = useMemo(() => extractDentalChartViewModel(ctx.bundle), [ctx.bundle]);
   const { summary } = vm;
 
   const hasIdent = Boolean(vm.patientBirthDate || summary.examDate || vm.providerName);
   const subtitle = hasIdent ? (
     <div className="rec-ident">
-      {vm.patientBirthDate && (
+      {!hosted && vm.patientBirthDate && (
         <span>
           DOB <strong>{vm.patientBirthDate}</strong>
         </span>

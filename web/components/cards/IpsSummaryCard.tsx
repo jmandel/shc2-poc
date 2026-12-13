@@ -14,7 +14,7 @@ import {
   type CodedLabel,
   type IpsSummaryViewModel,
 } from "../../core/viewer/view-models/ips-summary.ts";
-import { JumpNav, QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
+import { JumpNav, QrCardKpiTile, RecordHeader, useInRecordViewer } from "./CardPrimitives.tsx";
 import { SourceEntries } from "./SourceEntries.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
@@ -124,26 +124,27 @@ function CodeChip({ cl }: { cl: CodedLabel }) {
 
 /** DOB · Sex · ID · Summary date · Author, directly under the patient's name. */
 function IdentityLine({ m }: { m: IpsSummaryViewModel }) {
+  const hosted = useInRecordViewer();
   return (
     <p className="ips-banner">
-      {m.patient.photoDataUri && (
+      {!hosted && m.patient.photoDataUri && (
         <img
           className="ips-photo"
           src={m.patient.photoDataUri}
           alt={m.patient.name ? `Portrait of ${m.patient.name}` : "Patient photo"}
         />
       )}
-      {m.patient.birthDate && (
+      {!hosted && m.patient.birthDate && (
         <span>
           <span className="ips-lbl">DOB</span> <strong>{m.patient.birthDate}</strong>
         </span>
       )}
-      {m.patient.gender && (
+      {!hosted && m.patient.gender && (
         <span>
           <span className="ips-lbl">Gender</span> <strong>{capFirst(m.patient.gender)}</strong>
         </span>
       )}
-      {m.patient.identifier && (
+      {!hosted && m.patient.identifier && (
         <span>
           <span className="ips-lbl">ID</span> <code className="ips-id">{m.patient.identifier}</code>
         </span>

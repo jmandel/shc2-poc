@@ -51,11 +51,10 @@ import {
   type HeatMatrixData,
   type HeatRowInput,
 } from "../../core/viewer/view-models/cycle-log.ts";
-import { JumpNav } from "./CardPrimitives.tsx";
+import { JumpNav, useInRecordViewer } from "./CardPrimitives.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
 const CSS = `
-#app > .rec:has(> .vw) { max-width: none; }
 .vw > .cycle-main > section { max-width: 52rem; }
 .cycle-main { min-width: 0; }
 .cycle-main .comp-wrap { margin: 8px 0; padding: 8px 12px; border-radius: 6px; box-shadow: none; }
@@ -1478,6 +1477,7 @@ function HeatLegend({ a, mean = false }: { a: Analysis; mean?: boolean }) {
 /* ---------- Main CycleLogCard Component ---------- */
 
 export function CycleLogCard({ ctx, recActions, afterHeader }: ReactCardProps) {
+  const hosted = useInRecordViewer();
   const { vm, a } = useMemo(() => {
     const parsed = transformBundle(ctx.bundle);
     const analysed = analyse(parsed);
@@ -2048,38 +2048,46 @@ export function CycleLogCard({ ctx, recActions, afterHeader }: ReactCardProps) {
   return (
     <div className="vw">
       <div className="cycle-main" ref={mainRef}>
-        <header className="top">
-          <div className="rec-head-main">
-            <p className="codec-head-tags">
-              <span className="tag">Menstrual cycle record</span>
-              <span className="tag">Patient-reported</span>
-            </p>
-            <h1 tabIndex={-1}>{pat.name || "Menstrual cycle record"}</h1>
-            <div className="rec-ident"><span>{spanText}</span></div>
-            <p className="who">
-              {pat.name || pat.birthDate ? (
-                <>
-                  {pat.name ? "" : "Name not given · "}
-                  {pat.birthDate
-                    ? `Born ${fmtBirth(pat.birthDate)}${birthAge != null ? ` (age ${birthAge} at the end of the record)` : ""}`
-                    : "Birth date not given"}
-                  {`. ${asGiven}; confirm identity before importing.`}
-                </>
-              ) : (
-                "No name or birth date in this record. Confirm identity before importing."
-              )}
-            </p>
-            <p className="meta">{ctx.label}</p>
+        {hosted ? (
+          <div className="view-context">
+            <span className="tag">Patient-reported</span>
+            <span>{spanText}</span>
+            {birthAge != null && <span>Age {birthAge} at the end of the record</span>}
+            <span>{asGiven}. Confirm identity before importing.</span>
           </div>
-          {recActions && <div className="rec-actions">{recActions}</div>}
-          {vm.reduced && (
+        ) : (
+          <header className="top">
+            <div className="rec-head-main">
+              <p className="codec-head-tags">
+                <span className="tag">Menstrual cycle record</span>
+                <span className="tag">Patient-reported</span>
+              </p>
+              <h1 tabIndex={-1}>{pat.name || "Menstrual cycle record"}</h1>
+              <div className="rec-ident"><span>{spanText}</span></div>
+              <p className="who">
+                {pat.name || pat.birthDate ? (
+                  <>
+                    {pat.name ? "" : "Name not given · "}
+                    {pat.birthDate
+                      ? `Born ${fmtBirth(pat.birthDate)}${birthAge != null ? ` (age ${birthAge} at the end of the record)` : ""}`
+                      : "Birth date not given"}
+                    {`. ${asGiven}; confirm identity before importing.`}
+                  </>
+                ) : (
+                  "No name or birth date in this record. Confirm identity before importing."
+                )}
+              </p>
+              <p className="meta">{ctx.label}</p>
+            </div>
+            {recActions && <div className="rec-actions">{recActions}</div>}
+          </header>
+        )}
+        {vm.reduced && (
             <p className="reduced-note" id="reduced-note">
               <b>This record was reduced to fit:</b> some series, entries, times of day or labels
               may have been omitted; everything present is verbatim as recorded.
             </p>
           )}
-        </header>
-
         {afterHeader}
         <JumpNav items={jumpItems} />
 

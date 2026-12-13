@@ -83,12 +83,14 @@ function CardDetails({ record, onCompose }: { record: LoadedRecord; onCompose: (
 export function RecordTools({
   record,
   views,
+  telemetry,
   bundle,
   remote,
   onCompose,
 }: {
   record: LoadedRecord;
   views?: ReactNode;
+  telemetry?: ReactNode;
   bundle?: unknown;
   remote: boolean;
   onCompose: () => void;
@@ -111,6 +113,7 @@ export function RecordTools({
           </button>
         )}
         {!!bundle && <ClinicalChecks bundle={bundle} />}
+        {telemetry && <div className="record-stats">{telemetry}</div>}
       </div>
       {showCard && open && <CardDetails record={record} onCompose={onCompose} />}
     </div>

@@ -720,6 +720,7 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
 .prov-card > .trust-banner, .prov-card > .trust-pill { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 .prov-card > .trust-verified, .prov-card > .trust-loud { background: transparent; }
 .trust-main { display: contents; }
+.trust-snapshot { display:block; }
 .trust-banner > details.crypto-inspect { order: 2; flex: none; width: auto; margin: 0 0 0 auto; border: 0; background: none; }
 .trust-actions { order: 3; flex: none; display: flex; align-items: center; gap: var(--space-2); }
 .trust-note { order: 4; flex: 1 0 100%; margin: 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--fg-2); }
@@ -728,7 +729,6 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
 .pill-short { display: none; }
 @media (max-width: 40rem) {
   .trust-banner, .prov-card > .shl-panel, .prov-card > .shl-toggle-bar, .prov-card > .subset-row { padding: 10px 12px; }
-  .trust-verified .trust-meta { display: none; }
   .tamper-btn, .reset-tamper-btn { min-height: 1.85rem; padding: 2px 10px; font-size: var(--fs-xs); }
   .prov-title { flex-basis: 10rem; }
   .pill-long { display: none; }
@@ -1533,6 +1533,21 @@ pre.crypto-pre code {
 .reader-options input[type=checkbox] { margin: 0; width: 1rem; height: 1rem; }
 
 /* Patient header, record navigation and protocol disclosure */
+html:has(.record-identity) { scrollbar-gutter:stable; }
+#app .rec header.record-identity { align-items:center; }
+.identity-main { display:flex; align-items:center; gap:14px; min-width:0; overflow-wrap:anywhere; }
+.identity-main img { width:4rem; height:4rem; object-fit:cover; border-radius:8px; }
+#app .identity-kind { margin:0 0 4px; color:#12625f; font-size:.74rem; font-weight:700; letter-spacing:.065em; text-transform:uppercase; }
+.identity-main dl, .identity-main dl div { display:flex; flex-wrap:wrap; gap:2px 18px; margin:0; font-size:.84rem; }
+.identity-main dl div { gap:0 5px; min-width:0; }
+.identity-main dt { color:#526278; font-weight:400; }
+.identity-main dd { margin:0; color:#1e3549; font-weight:600; }
+.view-context { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; font-size:.83rem; color:#455971; }
+.view-context:not(:empty) { margin:0 0 10px; }
+#app .rec .view-context .rec-ident { margin:0; }
+#app .rec .trust-verified .crypto-badge-pq { background:none; border:0; padding:0; color:#405167; }
+.record-stats { margin-left:auto; }
+
 #app :is(.rec,.cycle-main) > header.top {
   margin: 14px 0 0;
   padding: 15px 18px;
@@ -1553,7 +1568,8 @@ pre.crypto-pre code {
 #app .rec .tele-chip { padding: 0; color: #475569; background: none; }
 #app .rec .rec-actions .tool-btn { background: #143758; color:white; border-color: #143758; }
 #app .rec .rec-actions .tool-btn:hover { background:#20547d; }
-#app :is(.rec,.cycle-main) > .prov-card:not(.prov-loud), #app :is(.rec,.cycle-main) > .trust-banner:not(.trust-loud) {
+#app .rec > .trust-pill { display:flex; background:white; padding:8px 16px; }
+#app .rec > :is(.trust-pill,.prov-card:not(.prov-loud),.trust-banner:not(.trust-loud)) {
   border-radius: 0 0 8px 8px; margin: 0; border-top: none; box-shadow: none;
 }
 #app .rec .trust-banner { padding: 7px 16px; gap: 5px 10px; }
@@ -1575,11 +1591,11 @@ pre.crypto-pre code {
 }
 .record-views span { font:600 .73rem var(--font-mono); color:#264760; background:#e1eaf3; padding:2px 5px; border-radius:4px; }
 .record-controls .wire-toggle span { font:600 .78rem var(--font-mono); }
-.record-controls .clinical-checks { margin:0 0 0 auto; background:none; border:0; min-width:0; font-size:.85rem; }
+.record-controls .clinical-checks { margin:0; background:none; border:0; min-width:0; font-size:.85rem; }
 .record-controls details.clinical-checks > summary::before { content:none; }
 .record-controls details.clinical-checks > summary::after { content:"+"; }
 .record-controls details[open].clinical-checks > summary::after { content:"−"; }
-.record-controls .clinical-checks[open] { flex-basis:100%; padding:0 12px 10px; background:white; overflow-wrap:anywhere; }
+.record-controls .clinical-checks[open] { order:1; flex-basis:100%; padding:0 12px 10px; background:white; overflow-wrap:anywhere; }
 .record-controls .clinical-checks[open] ul { columns: 2 24rem; padding-left:18px; }
 .record-controls .clinical-checks[open] li { break-inside:avoid; }
 #app section.wire-report {
@@ -1597,12 +1613,18 @@ pre.crypto-pre code {
 #app .rec :is(nav.jump,nav.ips-jump) { padding:3px 0 7px; margin-bottom:6px; }
 #app .rec :is(nav.jump,nav.ips-jump) a { border-radius:5px; padding:0 9px; }
 #app .rec .kpi-tile { border-radius:6px; padding:10px 12px; }
-@media (max-width: 46rem) {
+@media (max-width: 52rem) {
+  #app .rec header.record-identity { align-items:stretch; }
+  .identity-main img { width:3rem; height:3rem; }
+  .identity-main dl { column-gap:12px; }
+  .record-stats { display:none; }
   #app :is(.rec,.cycle-main) > header.top { display:flex; flex-direction:column; padding:11px 12px; margin-top:8px; gap:9px; }
   #app .rec header.top > * { max-width:100%; }
   #app .rec .rec-actions { width:100%; flex-direction:row; justify-content:space-between; align-items:center; }
   #app .rec .tele-row { display:contents; }
-  #app .rec .tool-row { gap:5px; }
+  #app .rec .tool-row { gap:8px; }
+  #app .record-identity .tool-row { width:100%; }
+  #app .record-identity .tool-row .tool-btn { flex:1; justify-content:center; }
   #app .rec .rec-actions :is(.tool-btn,details.inspect-menu > summary) { font-size:.78rem; padding:0 8px; }
   #app .rec .trust-banner { padding:7px 11px; }
   #app .rec .trust-verified .trust-meta { order:4; flex-basis:100%; }
@@ -1620,6 +1642,7 @@ pre.crypto-pre code {
 }
 @media (max-width: 35rem) {
   .record-controls .wire-toggle span { display:none; }
+  .record-controls button, .record-controls details.clinical-checks > summary { padding-inline:4px; gap:3px; font-size:.77rem; }
   #app .rec .kpi-tile { padding: 8px; }
   #app .rec .kpi-tile .v { font-size: 1.05rem; overflow-wrap:anywhere; }
   #app .rec .kpi-strip:has(> :nth-child(3):last-child) { grid-template-columns:repeat(2,minmax(0,1fr)); }

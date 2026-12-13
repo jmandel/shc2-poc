@@ -1,3 +1,4 @@
+import { RecordIdentity } from "./RecordIdentity.tsx";
 import { RecordTools } from "./RecordTools.tsx";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { writeComposeHandoff } from "../../site/shared/demo-store.ts";
@@ -127,7 +128,7 @@ function InstrumentCluster({
   onOpenQr,
   menu,
 }: {
-  telemetry: ReactNode;
+  telemetry?: ReactNode;
   qr: QrCode | null;
   hasCard: boolean;
   qrLabel?: string;
@@ -136,9 +137,7 @@ function InstrumentCluster({
 }) {
   return (
     <>
-      <div className="tele-row">
-        {telemetry}
-      </div>
+      {telemetry && <div className="tele-row">{telemetry}</div>}
       <div className="tool-row">
         {qr ? (
           <button
@@ -321,10 +320,10 @@ export function ViewerApp() {
   const setQrDialogOpen = useViewerStore((s) => s.setQrDialogOpen);
   const setActivePluginId = useViewerStore((s) => s.setActivePluginId);
   /** Switch between the clinical view and the inspector, landing at the top of the new view. */
-  const switchView = (id: string) => {
+  const switchView = (id: string, fromFooter = false) => {
     setActivePluginId(id);
     if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0 });
+      if (fromFooter) window.scrollTo({ top: 0 });
       requestAnimationFrame(() => appRef.current?.querySelector<HTMLElement>(
         '.record-views [aria-pressed="true"]'
       )?.focus({ preventScroll: true }));
@@ -755,7 +754,6 @@ export function ViewerApp() {
           const primaryClinical = matches.find((m) => !m.isGeneric);
           const onGeneric = !genericMatch || pluginId === genericMatch.id;
 
-
           const pluginTabs = (
             <PluginTabs
               matches={viewModel.resolution.matches}
@@ -767,7 +765,6 @@ export function ViewerApp() {
 
           const recActions = (
             <InstrumentCluster
-              telemetry={viewModel.telemetry}
               qr={viewModel.qr}
               hasCard={Boolean(viewModel.cardRawBytes)}
               qrLabel={viewModel.isRemote ? "Card QR" : "QR & Share"}
@@ -792,21 +789,12 @@ export function ViewerApp() {
             />
           );
 
-          const afterHeader = (
+          const recordHeader = (
             <>
-              <ProvenanceBar
-                state={active}
-                onTamper={handleTamper}
-                bundle={viewModel.activeBundle}
-                skipSubsetted={viewModel.resolution.hasReducedNote}
-              />
-              <BundleSafetyBanners
-                bundle={viewModel.activeBundle}
-                skipFlags={viewModel.resolution.handlesFlags}
-                skipDenyConsents={viewModel.resolution.handlesDenyConsents}
-                directivesHref={viewModel.resolution.hasIpsDirectives ? "#ips-directives" : undefined}
-              />
-              <RecordTools record={active.record} views={pluginTabs}
+              <RecordIdentity bundle={viewModel.activeBundle} title={primaryClinical?.label}
+                linked={viewModel.isRemote} actions={recActions} />
+              <ProvenanceBar state={active} onTamper={handleTamper} bundle={viewModel.activeBundle} />
+              <RecordTools record={active.record} views={pluginTabs} telemetry={viewModel.telemetry}
                 bundle={viewModel.activeBundle} remote={viewModel.isRemote} onCompose={handlePivotCompose} />
             </>
           );
@@ -818,12 +806,14 @@ export function ViewerApp() {
                   Untrusted record — shown for inspection only
                 </div>
               )}
-              <CardHost
-                ctx={viewModel.renderCtx}
-                resolution={viewModel.resolution}
-                recActions={recActions}
-                afterHeader={afterHeader}
+              {recordHeader}
+              <BundleSafetyBanners
+                bundle={viewModel.activeBundle}
+                skipFlags={viewModel.resolution.handlesFlags}
+                skipDenyConsents={viewModel.resolution.handlesDenyConsents}
+                directivesHref={viewModel.resolution.hasIpsDirectives ? "#ips-directives" : undefined}
               />
+              <CardHost ctx={viewModel.renderCtx} resolution={viewModel.resolution} />
               <div className="after">
                 {viewModel.cardRawBytes && (
                   <CardQrSection
@@ -847,7 +837,7 @@ export function ViewerApp() {
                         type="button"
                         className="button small"
                         data-plugin-tab={genericMatch.id}
-                        onClick={() => switchView(genericMatch.id)}
+                        onClick={() => switchView(genericMatch.id, true)}
                       >
                         Inspect all FHIR resources
                       </button>
@@ -857,7 +847,7 @@ export function ViewerApp() {
                         type="button"
                         className="button small"
                         data-plugin-tab={primaryClinical.id}
-                        onClick={() => switchView(primaryClinical.id)}
+                        onClick={() => switchView(primaryClinical.id, true)}
                       >
                         ← Back to {primaryClinical.label}
                       </button>
@@ -885,14 +875,7 @@ export function ViewerApp() {
 
           return (
             <>
-              {viewModel.resolution.hasDayPanel ? (
-                <div className="vw">
-                  {recBody}
-                  <aside id="day" className="daypanel" aria-label="One day" hidden />
-                </div>
-              ) : (
-                recBody
-              )}
+              {recBody}
               <QrDialog
                 qr={viewModel.qr}
                 open={qrDialogOpen}

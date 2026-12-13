@@ -54,6 +54,7 @@ import {
   bundleResources,
   ccLabel,
   codingsOf,
+  computeAge,
   fmtDate as sharedFmtDate,
   hasCode,
   profilesOf,
@@ -156,6 +157,13 @@ function appendCheck(body: Uint8Array): Uint8Array {
   out.set(sha256Sync(body).subarray(0, 2), body.length);
   return out;
 }
+
+test("age at an event requires a complete reference date", () => {
+  expect(computeAge("1980-02-15", undefined)).toBeNull();
+  expect(computeAge("1980-02-15", "2021-02")).toBeNull();
+  expect(computeAge("1980-02-15", "2021-02-14")).toBe(40);
+  expect(computeAge("1980-02-15", "2021-02-15T08:00:00Z")).toBe(41);
+});
 
 describe("codec renderer plugin registry & FHIR-native dispatch", () => {
   test("falls back to the universal FHIR Bundle card when no domain card matches", () => {

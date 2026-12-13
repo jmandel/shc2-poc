@@ -10,7 +10,7 @@ import {
   type BpGoal,
   type BpReading,
 } from "../../core/viewer/view-models/bp-smbp.ts";
-import { JumpNav, QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
+import { JumpNav, QrCardKpiTile, RecordHeader, useInRecordViewer } from "./CardPrimitives.tsx";
 import { SourceEntries } from "./SourceEntries.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
@@ -521,6 +521,7 @@ const CSS = `
 /* ---------- Main Card Component ---------- */
 
 function BpSmbpCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
+  const hosted = useInRecordViewer();
   const vm = extractBpSmbpViewModel(ctx.bundle);
 
   const hasCrisisAlert = vm.crisisReadings.length > 0 || vm.stageCode === "hypertensive-crisis";
@@ -569,13 +570,14 @@ function BpSmbpCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
             </p>
             {hasWho && (
               <div className="rec-ident">
-                {vm.birthDate && (
+                {hosted && vm.age != null && <span>Age {vm.age} at last reading</span>}
+                {!hosted && vm.birthDate && (
                   <span>
                     DOB <span className="mono">{vm.birthDate}</span>
                     {vm.age != null ? ` (${vm.age}y)` : ""}
                   </span>
                 )}
-                {vm.gender && <span>{vm.gender}</span>}
+                {!hosted && vm.gender && <span>{vm.gender}</span>}
                 {vm.spanText && <span>{vm.spanText}</span>}
               </div>
             )}

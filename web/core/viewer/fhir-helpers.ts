@@ -287,24 +287,16 @@ export function fmtPeriod(period?: { start?: string; end?: string } | null, fall
   return fallback;
 }
 
-export function computeAge(birthDate?: string, refDate?: string): number | null {
+export function computeAge(birthDate: string | undefined, refDate: string | undefined): number | null {
   if (!birthDate || !/^\d{4}-\d{2}-\d{2}/.test(birthDate)) return null;
   const by = Number(birthDate.slice(0, 4));
   const bm = Number(birthDate.slice(5, 7));
   const bd = Number(birthDate.slice(8, 10));
-  let ry: number;
-  let rm: number;
-  let rd: number;
-  if (refDate && /^\d{4}-\d{2}-\d{2}/.test(refDate)) {
-    ry = Number(refDate.slice(0, 4));
-    rm = Number(refDate.slice(5, 7));
-    rd = Number(refDate.slice(8, 10));
-  } else {
-    const now = new Date();
-    ry = now.getUTCFullYear();
-    rm = now.getUTCMonth() + 1;
-    rd = now.getUTCDate();
-  }
+  // Event-specific ages require a dated event. Never substitute the reader's clock.
+  if (!refDate || !/^\d{4}-\d{2}-\d{2}/.test(refDate)) return null;
+  const ry = Number(refDate.slice(0, 4));
+  const rm = Number(refDate.slice(5, 7));
+  const rd = Number(refDate.slice(8, 10));
   let age = ry - by;
   if (rm < bm || (rm === bm && rd < bd)) age -= 1;
   return age >= 0 && age <= 130 ? age : null;

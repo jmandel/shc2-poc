@@ -6,10 +6,11 @@ import { displayProjection } from "../../core/viewer/display-projection.ts";
 import { slugifyId } from "../../core/viewer/fhir-helpers.ts";
 import { extractFhirGenericViewModel, scoreFhirGeneric } from "../../core/viewer/view-models/fhir-generic.ts";
 import { Inspector } from "../fhir-inspect/Inspector.tsx";
-import { QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
+import { QrCardKpiTile, RecordHeader, useInRecordViewer } from "./CardPrimitives.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
 function FhirGenericCard({ ctx, recActions, afterHeader }: ReactCardProps) {
+  const hosted = useInRecordViewer();
   const vm = extractFhirGenericViewModel(ctx.bundle);
   const { issue } = displayProjection(ctx.bundle);
   const p = issue ? null : vm.patient;
@@ -45,14 +46,15 @@ function FhirGenericCard({ ctx, recActions, afterHeader }: ReactCardProps) {
 
   return (
     <>
-      <RecordHeader
+      {!hosted && <RecordHeader
         tags={tags}
         title={p?.name || "FHIR Bundle"}
         subtitle={identity}
         meta={vm.timestampDateTime ? "Bundle timestamp · " + vm.timestampDateTime : ctx.label}
         recActions={recActions}
-      />
+      />}
       {afterHeader}
+      {hosted && vm.timestampDateTime && <p className="note">Bundle timestamp · {vm.timestampDateTime}</p>}
       {issue && (
         <div role="alert" className="notice">
           <strong>Review the source entries.</strong> {issue} A combined patient summary could be misleading.

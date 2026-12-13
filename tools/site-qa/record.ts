@@ -30,6 +30,18 @@ const fits = async (label: string) => {
   const over = await ev("document.documentElement.scrollWidth - innerWidth");
   assert.ok(over <= 1, label + " exceeds viewport by " + over);
 };
+// Compare the actual nodes as well as layout. Recreating the header loses disclosure state.
+const headerSnapshot = () => ev(`(() => {
+  const children = [...document.querySelector(".rec").children];
+  const nodes = children.slice(0, children.indexOf(document.querySelector(".record-tools")));
+  window.savedHeader ??= nodes;
+  return {
+    retained: nodes.every((node, i) => node === window.savedHeader[i]),
+    markup: nodes.map(n => n.outerHTML),
+    bounds: nodes.map(n => n.getBoundingClientRect().toJSON()),
+    tabs: document.querySelector(".record-controls").getBoundingClientRect().top
+  };
+})()`);
 try {
   for (const width of [320, 1280]) {
     await page.viewport(width, 16, 900);
@@ -55,18 +67,22 @@ try {
         pack === "a0-baseline" ? catalog.base : catalog.packs.find((p) => p.name === pack)?.hash,
         digest
       );
-      await click(".wire-toggle");
       if (!name.startsWith("fhir-generic")) {
+        const before = await headerSnapshot();
+        assert.ok(before.markup.length >= 2, name + " identity and provenance");
         const clinical = await ev(
           'document.querySelector(".record-views [aria-pressed=true]").dataset.pluginTab'
         );
         await click('.record-views [data-plugin-tab="fhir-generic"]');
         await waitFor('document.querySelector(".fi-filter")');
         await fits(name + " FHIR");
+        assert.deepEqual(await headerSnapshot(), before, name + " header in FHIR");
+        assert.ok(await ev('!!document.querySelector("#wire-report")'));
         await click('.record-views [data-plugin-tab="' + clinical + '"]');
         await waitFor('!document.querySelector(".fi-filter")');
-        assert.equal(await ev('document.querySelector(".rec h1").innerText'), heading);
+        assert.deepEqual(await headerSnapshot(), before, name + " header on return");
       }
+      await click(".wire-toggle");
       console.log(width, name, total, "B");
     }
   }

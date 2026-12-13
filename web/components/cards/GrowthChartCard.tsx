@@ -11,7 +11,7 @@ import {
   scoreGrowthChart,
   type GrowthCurveGeometry,
 } from "../../core/viewer/view-models/growth-chart.ts";
-import { JumpNav, QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
+import { JumpNav, QrCardKpiTile, RecordHeader, useInRecordViewer } from "./CardPrimitives.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
 const CSS = `
@@ -284,6 +284,7 @@ function GrowthCurveSvg({ curve }: { curve: GrowthCurveGeometry }) {
 }
 
 export function GrowthChartCard({ ctx, recActions, afterHeader }: ReactCardProps) {
+  const hosted = useInRecordViewer();
   const vm = useMemo(() => extractGrowthChartViewModel(ctx.bundle), [ctx.bundle]);
 
   const hasIdent = Boolean(
@@ -298,7 +299,7 @@ export function GrowthChartCard({ ctx, recActions, afterHeader }: ReactCardProps
   const subtitle = hasIdent ? (
     <div className="rec-ident">
       {vm.visitsDescending[0] && <span>Last visit {vm.visitsDescending[0].date}</span>}
-      {vm.patient.birthDate && (
+      {!hosted && vm.patient.birthDate && (
         <span>
           <strong>DOB:</strong> <span className="mono">{vm.patient.birthDate}</span>
         </span>

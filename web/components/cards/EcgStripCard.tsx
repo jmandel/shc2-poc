@@ -9,7 +9,7 @@ import {
   scoreEcgStrip,
   type EcgLeadChart,
 } from "../../core/viewer/view-models/ecg-strip.ts";
-import { JumpNav, QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
+import { JumpNav, QrCardKpiTile, RecordHeader, useInRecordViewer } from "./CardPrimitives.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
 const CSS = `
@@ -307,6 +307,7 @@ function EcgLeadCard({ chart, multiLead }: { chart: EcgLeadChart; multiLead: boo
 }
 
 export function EcgStripCard({ ctx, recActions, afterHeader }: ReactCardProps) {
+  const hosted = useInRecordViewer();
   const vm = useMemo(() => extractEcgStripViewModel(ctx.bundle), [ctx.bundle]);
 
   const [expanded, setExpanded] = useState(false);
@@ -320,7 +321,8 @@ export function EcgStripCard({ ctx, recActions, afterHeader }: ReactCardProps) {
   const hasWho = Boolean(vm.patient?.birthDate || vm.primary?.recordedAt);
   const subtitle = hasWho ? (
     <div className="rec-ident">
-      {vm.patient?.birthDate && (
+      {hosted && vm.age != null && <span>Age {vm.age} at recording</span>}
+      {!hosted && vm.patient?.birthDate && (
         <span>
           DOB {fmtDate(vm.patient.birthDate)}
           {vm.age != null ? ` (age ${vm.age})` : ""}

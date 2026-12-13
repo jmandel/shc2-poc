@@ -15,7 +15,7 @@ import {
   type VaReading,
   type VisitRow,
 } from "../../core/viewer/view-models/eye-exam.ts";
-import { JumpNav, QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
+import { JumpNav, QrCardKpiTile, RecordHeader, useInRecordViewer } from "./CardPrimitives.tsx";
 import { ContactsTable, DispensingNotes, GlassesTable } from "./VisionRxCard.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
@@ -695,6 +695,7 @@ const CSS = `
 /* ---------- Main Card Component ---------- */
 
 function EyeExamCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
+  const hosted = useInRecordViewer();
   const vm = extractEyeExamViewModel(ctx.bundle);
 
   const hasBanner = Boolean(
@@ -734,13 +735,14 @@ function EyeExamCardView({ ctx, recActions, afterHeader }: ReactCardProps) {
         title={vm.patient.name || "Ophthalmology"}
         subtitle={
           <div className="rec-ident">
-            {vm.patient.birthDate && (
+            {hosted && vm.patient.age != null && <span>Age {vm.patient.age} at last exam</span>}
+            {!hosted && vm.patient.birthDate && (
               <span>
                 <strong>DOB:</strong> <span className="mono">{vm.patient.birthDate}</span>
                 {vm.patient.age != null ? ` (${vm.patient.age} yr)` : ""}
               </span>
             )}
-            {vm.patient.gender && (
+            {!hosted && vm.patient.gender && (
               <span>
                 <strong>Gender:</strong> {vm.patient.gender}
               </span>

@@ -8,7 +8,7 @@ import {
   scoreInsuranceCard,
   type LimitsChartData,
 } from "../../core/viewer/view-models/insurance-card.ts";
-import { JumpNav, QrCardKpiTile, RecordHeader } from "./CardPrimitives.tsx";
+import { JumpNav, QrCardKpiTile, RecordHeader, useInRecordViewer } from "./CardPrimitives.tsx";
 import type { ReactCardPlugin, ReactCardProps } from "./registry.ts";
 
 const CSS = `
@@ -190,10 +190,12 @@ function LimitsChartSvg({ chart }: { chart: LimitsChartData }) {
 }
 
 export function InsuranceCard({ ctx, recActions, afterHeader }: ReactCardProps) {
+  const hosted = useInRecordViewer();
   const vm = useMemo(() => extractInsuranceCardViewModel(ctx.bundle), [ctx.bundle]);
 
   const whoItems: ReactNode[] = [];
-  if (vm.birthDate) {
+  if (hosted && vm.age != null) whoItems.push(<Fragment key="age">Age {vm.age} at coverage start</Fragment>);
+  if (!hosted && vm.birthDate) {
     whoItems.push(
       <Fragment key="dob">
         DOB <span className="mono">{vm.birthDate}</span>
@@ -201,7 +203,7 @@ export function InsuranceCard({ ctx, recActions, afterHeader }: ReactCardProps) 
       </Fragment>,
     );
   }
-  if (vm.gender) whoItems.push(<Fragment key="gender">{vm.gender}</Fragment>);
+  if (!hosted && vm.gender) whoItems.push(<Fragment key="gender">{vm.gender}</Fragment>);
   if (vm.memberId) whoItems.push(<strong key="member">ID {vm.memberId}</strong>);
   if (vm.relationship) whoItems.push(<Fragment key="rel">Relationship: {vm.relationship}</Fragment>);
 
