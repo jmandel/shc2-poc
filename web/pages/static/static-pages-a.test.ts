@@ -2,13 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { hex, sha256 } from "../../../src/host.ts";
-import { CYCLE_LOG_META, measureExtensions, REPO_ROOT } from "../../../tools/codec-catalog.ts";
+import { measureExtensions, REPO_ROOT } from "../../../tools/codec-catalog.ts";
 import { buildDemoIssuer } from "../../site/demo-issuer.ts";
 import { docList, renderDocs } from "../../site/docs.ts";
 import { buildLlms } from "../../site/llms.ts";
 import { DOC_LINKS, MENU_SPEC_LINKS } from "../../site/nav.ts";
 import { DOMAIN_CODECS_ORDERED } from "../../site/shared/codec-groups.ts";
-import type { HashAddressedCodecEntry, PublishedCodecEntry } from "./CodecsPage.tsx";
+import { cardsPage } from "./CardsPage.tsx";
+import type { Shape } from "../../../src/card-shape.ts";
 import { checkSpecRetiredTerms, retiredTerms } from "../../site/shared/terms.ts";
 import { renderDocPageHtml } from "./DocPage.tsx";
 import { homePage, measure } from "./HomePage.tsx";
@@ -28,7 +29,7 @@ function assertCleanStaticPage(html: string, label: string, expectedIds: string[
   }
 }
 
-describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages)", () => {
+describe("Public guides and example cards", () => {
   test("HomePage offers nine examples with a working static QR fallback", async () => {
     const extensions = await measureExtensions();
     const demo = await buildDemoIssuer(extensions);
@@ -55,57 +56,24 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
     expect(html).toContain(bp.cardBytes + " bytes");
   }, 180_000);
 
+  test("Cards shows the requirements and offline choices for every clinical definition", () => {
+    const shapes: Shape[] = DOMAIN_CODECS_ORDERED.map(id =>
+      JSON.parse(readFileSync(join(REPO_ROOT, "cards", id + ".json"), "utf8")));
+    const html = cardsPage(shapes);
+    assertCleanStaticPage(html, "Cards", [...DOMAIN_CODECS_ORDERED, "other"]);
+    for (const shape of shapes) {
+      for (const rule of shape.requires) expect(html).toContain(rule.human);
+      for (const pack of shape.packs!) expect(html).toContain("packs/inspector/#" + pack);
+      expect(html).toContain("view/?offline=" + shape.id);
+    }
+    expect(html).toContain("shlink-only-compact");
+    expect(html).toContain("hybrid-ips-with-shlink");
+  });
+
   test("LearnPages renders /learn/, /learn/anatomy/, /learn/trust/, and /learn/codecs/", async () => {
     const extensions = await measureExtensions();
     const demo = await buildDemoIssuer(extensions);
-    const { rows } = await measure();
-
-    const registry = JSON.parse(readFileSync(join(REPO_ROOT, "registry.json"), "utf8"));
-    const published: PublishedCodecEntry[] = [];
-    for (const codec of registry.codecs) {
-      if (codec.builtin || !codec.module) {
-        published.push({
-          id: codec.id,
-          name: codec.name,
-          builtin: true,
-          sha256: "",
-          bytes: 0,
-          summary: codec.summary,
-          module: "",
-          moduleBySha256: "",
-          documents: `codecs/${codec.name}/`,
-          canonical: !!codec.canonical,
-        });
-        continue;
-      }
-      const wasm = new Uint8Array(readFileSync(join(REPO_ROOT, codec.module)));
-      const digest = hex(await sha256(wasm));
-      published.push({
-        id: codec.id,
-        name: codec.name,
-        sha256: digest,
-        bytes: wasm.length,
-        summary: codec.summary,
-        module: `codecs/${codec.id}.wasm`,
-        moduleBySha256: `codecs/sha256/${digest}.wasm`,
-        documents: `codecs/${codec.name}/`,
-        canonical: !!codec.canonical,
-      });
-    }
-
-    const clManifest = registry.merkle?.manifests?.find((m: { domain: string }) => m.domain === "cycle-log");
-    const cycleLogSha256 = clManifest?.sha256 ?? "";
-    const cycleLog: HashAddressedCodecEntry = {
-      name: CYCLE_LOG_META.name,
-      title: CYCLE_LOG_META.title,
-      sha256: cycleLogSha256,
-      bytes: clManifest?.overlayBytes ?? 0,
-      summary: CYCLE_LOG_META.summary,
-      moduleBySha256: `packs/${cycleLogSha256}.bin`,
-      documents: CYCLE_LOG_META.documents,
-    };
-
-    const out = await learnPages({ published, cycleLog, rows, extensions, demo });
+    const out = await learnPages({ extensions, demo });
 
     assertCleanStaticPage(out.index, "LearnPages (/learn/)", ["walkthroughs", "explanations", "next"]);
     assertCleanStaticPage(out.anatomy, "LearnPages (/learn/anatomy/)", [
@@ -241,7 +209,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
         d.src === "spec/fhir-codec/SPEC.md" ||
         d.src === "spec/fhir-codec/EXTENDING.md" ||
         d.src === "spec/overview.md" ||
-        d.src === "docs/decisions.md" ||
+        d.src === "spec/fhir-codec/PREDICTIONS.md" ||
         d.src === "docs/making-a-codec.md" ||
         d.src === "codecs/raw/FORMAT.md",
     );
@@ -255,7 +223,7 @@ describe("Stage M4-A React 19 SSR static pages (HomePage, LearnPages, BuildPages
 
     // 3. SpecIndexPage lists baselines first, then domain Packs in alphabetical order
     const normativeSpecs = docs.filter((d) => d.group === "spec" && d.standing === "Normative");
-    expect(normativeSpecs).toHaveLength(12);
+    expect(normativeSpecs).toHaveLength(13);
     expect(normativeSpecs.map(d => d.src)).toEqual(expect.arrayContaining(["spec/evidence.md", "spec/preparation.md", "spec/compact-ips.md"]));
     const rawNames = ["raw", "fhir-generic", "cycle-log", "ecg-strip", "ips-full"];
     const specHtml = renderSpecIndexHtml({

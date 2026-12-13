@@ -37,7 +37,7 @@ interface CatalogManifest {
 
 interface Catalog {
   a0BaselineHash: string;
-  summary: { domainManifestCount: number; sharedBaseBytes: number };
+  summary: { domainManifestCount: number };
   manifests: CatalogManifest[];
   objects: Record<string, CatalogObject>;
 }
@@ -59,7 +59,7 @@ export function packManifest(name: string): CatalogManifest | undefined {
 const num = new Intl.NumberFormat("en-US");
 
 function size(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
   if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
   return `${num.format(bytes)} B`;
 }
@@ -91,8 +91,7 @@ export function PackAnatomy() {
   const cat = packCatalog();
   const domains = cat.manifests.filter((m) => m.domain !== "a0-baseline");
   const ips = domains.find((m) => m.domain === "ips-full") ?? domains[0]!;
-  const packCount = cat.summary.domainManifestCount;
-  const overlays = domains.map((m) => m.overlayBytes);
+  const pieceBytes = (shared: boolean) => sum(ips.children.filter(c => c.isSharedBase === shared).map(c => c.wireBytes));
   const manifestSizes = domains.map((m) => m.manifestWireBytes);
 
   // Per kind: how many distinct pieces exist, how many are shared base pieces, total bytes.
@@ -122,24 +121,23 @@ export function PackAnatomy() {
           <span className="note">
             A short list of piece hashes (the Packs here have {num.format(Math.min(...manifestSizes))}–
             {num.format(Math.max(...manifestSizes))} B manifests). The hash in the card pins exactly these pieces, so
-            the card decodes the same way forever.
+            readers can verify the exact data needed for decoding.
           </span>
         </li>
         <li>
           <span className="pack-flow-k">Pieces</span>
           <code className="pack-flow-bytes">
-            shared {size(cat.summary.sharedBaseBytes)} + own {size(Math.min(...overlays))}–{size(Math.max(...overlays))}
+            shared {size(pieceBytes(true))} + Pack-specific {size(pieceBytes(false))}
           </code>
           <span className="note">
-            Shared pieces (FHIR schema, text model, terminologies) are fetched once and reused by all {packCount}{" "}
-            Packs. Each Pack adds a few small pieces of its own.
+            The figures here cover the pieces in this IPS manifest. Readers download a piece once. Some pieces are used across the catalog, others only by Packs that share a vocabulary.
           </span>
         </li>
       </ol>
       <p className="prose">
         A reader can <a href="../view/?offline=ips-full">preload a catalog release</a> for selected
         card types. Each object is checked against its SHA-256 digest. Base is implicit for a generic
-        card, which needs only four bytes of SH2 framing. A specialty card can use the same FHIR codec
+        card. Its five-byte header contains four framing bytes and a single zero byte. A specialty card can use the same FHIR codec
         with additional predictions, including on records with extensions.
       </p>
 

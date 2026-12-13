@@ -46,6 +46,10 @@ jobs:
         run: bun run card:example "$RUNNER_TEMP/independent"
       - name: Verify normative Merkle v1 test vectors
         run: python3 -B spec/fhir-codec/check_vectors.py
+      - name: Verify the published capacity study
+        run: |
+          bun run cards:bench
+          git diff --exit-code -- measurements/card-shapes.json docs/card-qr-results.md
       - name: Build static site (with /packs/, /.well-known/shc2-packs/, and /wasm/)
         run: bun run build
       - name: Check local site links and Pack inspector routes

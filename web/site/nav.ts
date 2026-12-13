@@ -13,6 +13,8 @@ import { PAGE_NAMES } from "./shared/terms.ts";
 
 export type SitePage =
   | "home"
+  | "cards"
+  | "explore"
   | "learn"
   | "build"
   | "spec"
@@ -38,10 +40,11 @@ export const REPO = "https://github.com/jmandel/shc2-poc";
 
 /** Top-level platform navigation links (beside the prominent Viewer button and More / Menu dropdown). */
 export const SITE_LINKS: { page: SitePage; label: string; href: string }[] = [
-  { page: "learn", label: "Learn", href: "learn/" },
-  { page: "packs", label: PAGE_NAMES.packs, href: "packs/" },
+  { page: "explore", label: "Explore", href: "explore/" },
+  { page: "cards", label: "Cards", href: "cards/" },
   { page: "build", label: "Build", href: "build/" },
-  { page: "spec", label: "Spec", href: "spec/" },
+  { page: "spec", label: "Specification", href: "spec/" },
+  { page: "evidence", label: "Evidence", href: "evidence/" },
   { page: "compose", label: "Compose", href: "compose/" },
 ];
 
@@ -51,15 +54,15 @@ export const MENU_LEARN_LINKS: { label: string; href: string }[] = [
   { label: "Card anatomy", href: "learn/anatomy/" },
   { label: "Trust & security", href: "learn/trust/" },
   { label: "Benchmarks & evidence", href: "evidence/" },
-  { label: "Design decisions", href: "learn/decisions/" },
+  { label: "Compression Packs", href: "packs/" },
 ];
 
 export const MENU_BUILD_LINKS: { label: string; href: string }[] = [
   { label: "Build overview", href: "build/" },
   { label: "Read a card", href: "build/read/" },
-  { label: "Create & sign cards", href: "build/make/" },
-  { label: "Define a card", href: "author/" },
-  { label: "Author a Pack", href: "build/codec/" },
+  { label: "Issue a card", href: "build/issue/" },
+  { label: "Define a card", href: "build/define/" },
+  { label: "Publish a Pack", href: "build/codec/" },
 ];
 
 export const MENU_SPEC_LINKS: { label: string; href: string }[] = [
@@ -74,6 +77,7 @@ export const MENU_SPEC_LINKS: { label: string; href: string }[] = [
 export const MENU_TOOL_LINKS: { page: SitePage; label: string; href: string }[] = [
   { page: "viewer", label: PAGE_NAMES.viewer, href: "view/" },
   { page: "compose", label: "Compose", href: "compose/" },
+  { page: "tools", label: PAGE_NAMES.inspector, href: "packs/inspector/" },
   { page: "scan", label: PAGE_NAMES.scan, href: "scan-test/" },
 ];
 
@@ -123,16 +127,16 @@ export function siteHeader(currentPage: NavPage, root = ""): string {
 
   const navItems = `<li class="menu-group menu-tools">Navigate</li>`
     + `<li class="menu-tools"><a href="${root || "./"}"${current === "home" ? ' aria-current="page"' : ""}>${PAGE_NAMES.home}</a></li>`
-    + `<li class="menu-tools"><a href="${href(root, "packs/")}"${current === "packs" ? ' aria-current="page"' : ""}>${PAGE_NAMES.packs}</a></li>`;
+    + `<li class="menu-tools"><a href="${href(root, "cards/")}"${current === "cards" ? ' aria-current="page"' : ""}>Cards</a></li>`;
 
   const learnItems = `<li class="menu-group menu-desk-first">Learn</li>`
-    + MENU_LEARN_LINKS.map((l) => `<li><a href="${href(root, l.href)}">${l.label}</a></li>`).join("");
+    + MENU_LEARN_LINKS.map((l) => `<li><a href="${href(root, l.href)}"${l.href === current + "/" ? ' aria-current="page"' : ""}>${l.label}</a></li>`).join("");
 
   const buildItems = `<li class="menu-group">Build</li>`
-    + MENU_BUILD_LINKS.map((l) => `<li><a href="${href(root, l.href)}">${l.label}</a></li>`).join("");
+    + MENU_BUILD_LINKS.map((l) => `<li><a href="${href(root, l.href)}"${l.href === current + "/" ? ' aria-current="page"' : ""}>${l.label}</a></li>`).join("");
 
   const specItems = `<li class="menu-group">Spec</li>`
-    + MENU_SPEC_LINKS.map((l) => `<li><a href="${href(root, l.href)}">${l.label}</a></li>`).join("");
+    + MENU_SPEC_LINKS.map((l) => `<li><a href="${href(root, l.href)}"${l.href === current + "/" ? ' aria-current="page"' : ""}>${l.label}</a></li>`).join("");
 
   const toolItems = `<li class="menu-group">Tools</li>`
     + MENU_TOOL_LINKS.map(
@@ -140,7 +144,7 @@ export function siteHeader(currentPage: NavPage, root = ""): string {
     ).join("");
 
   const agentItems = `<li class="menu-group">Agents &amp; Source</li>`
-    + MENU_AGENT_LINKS.map((l) => `<li><a href="${href(root, l.href)}">${l.label}</a></li>`).join("");
+    + MENU_AGENT_LINKS.map((l) => `<li><a href="${href(root, l.href)}"${l.href === current + "/" ? ' aria-current="page"' : ""}>${l.label}</a></li>`).join("");
 
   const menuItems = navItems + learnItems + buildItems + specItems + toolItems + agentItems;
 
@@ -165,18 +169,20 @@ ${col("Explore", [
     { label: PAGE_NAMES.home, href: "" },
     { label: "Explore capacity", href: "explore/" },
     { label: "How it works", href: "learn/" },
-    { label: PAGE_NAMES.packs, href: "packs/" },
+    { label: "Cards", href: "cards/" },
+  { label: PAGE_NAMES.packs, href: "packs/" },
     { label: "Trust & security", href: "learn/trust/" },
     { label: "Benchmarks & evidence", href: "evidence/" },
   ])}
 ${col("Build & Tools", [
     { label: "Build guides", href: "build/" },
     { label: PAGE_NAMES.viewer, href: "view/" },
+  { label: PAGE_NAMES.inspector, href: "packs/inspector/" },
     { label: "Compose", href: "compose/" },
     { label: PAGE_NAMES.scan, href: "scan-test/" },
-    { label: "Create & sign cards", href: "build/make/" },
-    { label: "Define a card", href: "author/" },
-  { label: "Author a Pack", href: "build/codec/" },
+    { label: "Issue a card", href: "build/issue/" },
+    { label: "Define a card", href: "build/define/" },
+  { label: "Publish a Pack", href: "build/codec/" },
   ])}
 ${col("Specification", [{ label: "All specifications", href: "spec/" }, ...DOC_LINKS])}
 ${col("Project", [

@@ -210,31 +210,31 @@ export function SiteHeader({ currentPage, root = "" }: { currentPage: NavPage; r
                 </li>
                 <li className="menu-tools">
                   <a
-                    href={resolveHref(root, "packs/")}
-                    aria-current={current === "packs" ? "page" : undefined}
+                    href={resolveHref(root, "cards/")}
+                    aria-current={current === "cards" ? "page" : undefined}
                   >
-                    {PAGE_NAMES.packs}
+                    Cards
                   </a>
                 </li>
 
                 <li className="menu-group menu-desk-first">Learn</li>
                 {MENU_LEARN_LINKS.map((l) => (
                   <li key={l.href}>
-                    <a href={resolveHref(root, l.href)}>{l.label}</a>
+                    <a href={resolveHref(root, l.href)} aria-current={l.href === current + "/" ? "page" : undefined}>{l.label}</a>
                   </li>
                 ))}
 
                 <li className="menu-group">Build</li>
                 {MENU_BUILD_LINKS.map((l) => (
                   <li key={l.href}>
-                    <a href={resolveHref(root, l.href)}>{l.label}</a>
+                    <a href={resolveHref(root, l.href)} aria-current={l.href === current + "/" ? "page" : undefined}>{l.label}</a>
                   </li>
                 ))}
 
                 <li className="menu-group">Spec</li>
                 {MENU_SPEC_LINKS.map((l) => (
                   <li key={l.href}>
-                    <a href={resolveHref(root, l.href)}>{l.label}</a>
+                    <a href={resolveHref(root, l.href)} aria-current={l.href === current + "/" ? "page" : undefined}>{l.label}</a>
                   </li>
                 ))}
 
@@ -253,7 +253,7 @@ export function SiteHeader({ currentPage, root = "" }: { currentPage: NavPage; r
                 <li className="menu-group">Agents &amp; Source</li>
                 {MENU_AGENT_LINKS.map((l) => (
                   <li key={l.href}>
-                    <a href={resolveHref(root, l.href)}>{l.label}</a>
+                    <a href={resolveHref(root, l.href)} aria-current={l.href === current + "/" ? "page" : undefined}>{l.label}</a>
                   </li>
                 ))}
               </ul>
@@ -268,6 +268,7 @@ export function SiteHeader({ currentPage, root = "" }: { currentPage: NavPage; r
 const FOOTER_EXPLORE = [
   { label: PAGE_NAMES.home, href: "" },
   { label: "How it works", href: "learn/" },
+  { label: "Cards", href: "cards/" },
   { label: PAGE_NAMES.packs, href: "packs/" },
   { label: "Trust & security", href: "learn/trust/" },
   { label: "Benchmarks & evidence", href: "evidence/" },
@@ -276,10 +277,12 @@ const FOOTER_EXPLORE = [
 const FOOTER_BUILD = [
   { label: "Build guides", href: "build/" },
   { label: PAGE_NAMES.viewer, href: "view/" },
+  { label: PAGE_NAMES.inspector, href: "packs/inspector/" },
   { label: "Compose", href: "compose/" },
   { label: PAGE_NAMES.scan, href: "scan-test/" },
-  { label: "Create & sign cards", href: "build/make/" },
-  { label: "Author a Pack", href: "build/codec/" },
+  { label: "Issue a card", href: "build/issue/" },
+  { label: "Define a card", href: "build/define/" },
+  { label: "Publish a Pack", href: "build/codec/" },
 ];
 
 const FOOTER_PROJECT = [

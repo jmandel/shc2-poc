@@ -62,7 +62,15 @@ export function docList(): Doc[] {
       label: "FHIR Codec & Packs",
       group: "spec",
       standing: "Normative",
-      line: "Shared lossless FHIR codec (id 2), columnar + PPMD wire format, content-addressed Packs, and declarative predictions.",
+      line: "Shared lossless FHIR codec, columnar + PPMD wire format, content-addressed Packs, and declarative predictions.",
+    },
+    {
+      src: "spec/fhir-codec/PREDICTIONS.md",
+      out: "spec/fhir-codec/predictions/",
+      label: "Member predictions",
+      group: "spec",
+      standing: "Normative",
+      line: "How an encoder and decoder agree on a predicted FHIR value and preserve exceptions.",
     },
     {
       src: "spec/fhir-codec/EXTENDING.md",
@@ -110,7 +118,7 @@ export function docList(): Doc[] {
       label: "Registry & pack addressing",
       group: "spec",
       standing: "Normative",
-      line: "registry.json schema for built-in raw (id 1) and FHIR Codec (fhir, id 2) with SHA-256 pins for the decoder and the shared Pack catalog.",
+      line: "registry.json schema for the built-in raw codec and shared FHIR codec with SHA-256 pins for the decoder and the shared Pack catalog.",
     },
     {
       src: "spec/codec-kit.md",
@@ -166,7 +174,7 @@ export function docList(): Doc[] {
       label: "Reader behavior, trust states & refusals",
       group: "spec",
       standing: "Normative",
-      line: "Fixed check-then-show order, persistent Worker shc2-merkle-decode.wasm, parallel SHA-256 MKV1 pack fetch, all reader trust states, loud untrusted rules, and outright refusals.",
+      line: "Verify integrity, resolve Packs, report trust and decide when to display a record or refuse it.",
     },
 
     /* ---- 2 Explanations (docs/*.md -> learn/<slug>/) ---- */
@@ -179,63 +187,23 @@ export function docList(): Doc[] {
       line: "Threat model, the WebAssembly sandbox boundary, check-then-show, hash-list privacy sets, link privacy, and revocation limits.",
     },
     {
-      src: "docs/proposal/results.md",
+      src: "docs/card-qr-results.md",
       out: "learn/capacity/",
-      label: "How much fits in one QR?",
-      group: "learn",
-      standing: "Explanation",
-      line: "Compare complete cards and issuer-selected alternatives by readings, samples, dates and QR version.",
-    },
-    {
-      src: "docs/proposal/design.md",
-      out: "learn/card-design/",
-      label: "From a FHIR shape to an offline card",
-      group: "learn",
-      standing: "Explanation",
-      line: "Follow the roles of authors, issuers and readers through the nine card types and optional European IPS Pack.",
-    },
-    {
-      src: "docs/decisions.md",
-      out: "learn/decisions/",
-      label: "Design decisions & open questions",
-      group: "learn",
-      standing: "Explanation",
-      line: "What the pilot assumes about clinical conformance, shared Packs and offline installation, and what remains before release.",
-    },
-    {
-      src: "docs/review/capacity.md",
-      out: "learn/capacity/",
-      label: "Which clinical loads fit?",
-      group: "learn",
-      standing: "Guide",
-      line: "Compare retained facts and byte costs across all nine types and two earlier builds.",
-    },
-    {
-      src: "docs/review/trials.md",
-      out: "learn/trials/",
-      label: "Participant trials",
+      label: "Which records fit?",
       group: "learn",
       standing: "Evidence",
-      line: "Which handoffs worked in clean checkouts, and where participants needed help.",
+      line: "Compare the same record with Base and specialty compression, then see what the issuer changed to fit a smaller QR.",
     },
     {
-      src: "docs/review/compose.md",
-      out: "learn/browser-tests/",
-      label: "Test the issuer and reader",
+      src: "docs/compose.md",
+      out: "build/compose/",
+      label: "Prepare a card in Compose",
       group: "learn",
       standing: "Guide",
-      line: "Check keyboard flows, size limits and what the browser can establish.",
+      line: "Review the selected content, choose authentication and open the card in the viewer.",
     },
     {
-      src: "docs/review/baseline.md",
-      out: "learn/baseline/",
-      label: "Reproduce the baselines",
-      group: "learn",
-      standing: "Guide",
-      line: "Pin both earlier branches and replay the same inputs.",
-    },
-    {
-      src: "docs/review/explore.md",
+      src: "docs/explore.md",
       out: "learn/experiment/",
       label: "Find a QR boundary",
       group: "learn",
@@ -267,7 +235,7 @@ export function docList(): Doc[] {
       line: "Define a card type and test an independent release.",
     },
     {
-      src: "docs/review/quickstart.md",
+      src: "docs/quickstart.md",
       out: "build/quickstart/",
       label: "Issue and read a first card",
       group: "build",
@@ -275,7 +243,7 @@ export function docList(): Doc[] {
       line: "Install BP support, encode a Bundle, read offline and try a standalone Health Link.",
     },
     {
-      src: "docs/review/journey.md",
+      src: "docs/journey.md",
       out: "build/journey/",
       label: "Follow a signed card",
       group: "build",
@@ -367,8 +335,6 @@ const RESEARCH_LINES: Record<string, string> = {
     "What scanners and platforms do with binary and digits, prior dense encodings, practical scanning limits, and decoders that ship as code; each fact marked verified or not.",
   "scan-density.md":
     "Practical on-screen QR scan density limits for commodity Android devices, module sizes, and camera framing constraints.",
-  "adversarial-histories-prompt.md":
-    "Prompt and methodology for discovering edge-case longitudinal tracking histories that stress the cycle-log codec.",
 };
 
 function firstSentence(md: string): string {

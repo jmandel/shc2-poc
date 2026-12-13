@@ -1,21 +1,34 @@
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
-import { examples } from "../../web/pages/explore/data.ts";
+import { examples, pressureSeries } from "../../web/pages/explore/data.ts";
 import { cardBytesFromText } from "../../src/transport.ts";
-import { decodeLocalMerkle } from "../../src/merkle-local.ts";
+import { capacity, versionFor } from "../../web/site/shared/qrfit.ts";
+import { decodeLocalMerkle, encodeLocalMerkle } from "../../src/merkle-local.ts";
 import { launch } from "./cdp.ts";
 import { serveSite } from "./serve.ts";
 
 const server = serveSite();
 const profile = mkdtempSync(".scratch/tmp/explorer-");
 const page = await launch(profile);
-const ready = 'document.querySelector(".size-readout, .record-output button")';
+const ready = 'document.querySelector(".size-readout, .record-output [role=alert]")';
+const budget = capacity(25, "viewer");
+const number = (n: number) => n.toLocaleString("en-US");
 async function check() {
   await page.waitFor(ready, 60000);
   const text = await page.ev('document.querySelector(".record-output").innerText');
-  assert.match(text, /Base alone takes/);
+  const index = await page.ev<number>('Array.from(document.querySelectorAll(".choose-record button")).findIndex(b => b.getAttribute("aria-pressed") === "true")');
+  const json = await page.ev<string>('document.querySelector(".record-details pre")?.textContent');
+  assert.ok(json, text);
+  const type = examples[index]![0];
+  const size = (await encodeLocalMerkle(json, type)).cardRaw.length;
+  const base = (await encodeLocalMerkle(json)).cardRaw.length;
+  const version = versionFor(size, "viewer");
+  const expected = [number(size) + " B", version ? "V" + version + "-L" : "Over V40"];
+  assert.deepEqual(await page.ev('Array.from(document.querySelectorAll(".size-readout strong"), e => e.textContent)'), expected);
+  assert.ok(text.includes("Base alone takes " + number(base) + " bytes"), text);
+  assert.ok(text.includes(number(Math.abs(budget - size)) + " bytes " + (size > budget ? "over budget" : "left")), text);
   assert.ok(await page.ev("document.documentElement.scrollWidth <= innerWidth"));
-  return text.split("\n")[0];
+  return size;
 }
 async function select(name: string) {
   await page.ev(
@@ -52,27 +65,32 @@ try {
   await page.viewport(1200, 16);
   await page.ev('document.querySelector("[data-card]:not([hidden]) .gallery-links a").click()');
   await page.waitFor(ready, 30000);
-  assert.equal(await check(), "416 B");
+  console.log("Blood pressure", await check());
   await page.shot(profile + "/desktop.png", { viewport: true });
   await page.viewport(375, 16);
   await page.shot(profile + "/mobile.png", { full: true });
   console.log("series", await select("series"));
-  for (const [count, expected] of [
-    [566, "1,219 B"],
-    [567, "1,223 B"],
-  ] as const) {
+  // Keep a fitting and an overflowing endpoint. This finds one adjacent
+  // crossing even when compressed sizes do not increase monotonically.
+  const sizeAt = async (count: number) =>
+    (await encodeLocalMerkle(pressureSeries(count), "bp-smbp")).cardRaw.length;
+  let [fits, over] = await page.ev<[number, number]>('(()=>{const input=document.querySelector("#readings");return [+input.min,+input.max]})()');
+  assert.ok((await sizeAt(fits)) <= budget && (await sizeAt(over)) > budget);
+  while (over - fits > 1) {
+    const count = Math.floor((fits + over) / 2);
+    if ((await sizeAt(count)) <= budget) fits = count;
+    else over = count;
+  }
+  for (const count of [fits, over]) {
     await page.ev(
-      '(()=>{const el=document.querySelector("input[type=range]");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,' +
+      '(()=>{const el=document.querySelector("#readings");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,' +
         count +
         ');el.dispatchEvent(new Event("input",{bubbles:true}))})()'
     );
-    await page.waitFor('document.querySelector(".record-output [role=status]")');
-    assert.equal(await check(), expected);
-    assert.match(
-      await page.ev('document.querySelector(".record-output").innerText'),
-      count === 567 ? /4 bytes over budget/ : /0 bytes left/
-    );
+    await page.waitFor('document.querySelector(".bp-plot b")?.textContent === "' + count + ' readings"', 60000);
+    assert.equal(await check(), await sizeAt(count));
   }
+  console.log("Adjacent V25-L crossing", fits, over);
   for (const [i, [type, , sample, , ...others]] of examples.entries()) {
     if (i) await page.ev('document.querySelectorAll(".choose-record button")[' + i + "].click()");
     else await select(sample);
@@ -90,7 +108,7 @@ try {
     code: "ArrowRight",
     windowsVirtualKeyCode: 39,
   });
-  await page.waitFor('document.querySelector(".record-output [role=status]")');
+  await page.waitFor('document.querySelector(".record-output").innerText.includes("Edited ")', 60000);
   await check();
   assert.match(
     await page.ev('document.querySelector(".record-output").innerText'),

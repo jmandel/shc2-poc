@@ -1,6 +1,6 @@
 # QR fit across the card catalog
 
-Of 69 example and Pack combinations, 49 fit V25-L unchanged and 69 fit with the demonstration policy available. The policy changed 20 records. All sizes include the viewer prefix in the QR calculation and 40 bytes of hash-list framing in the card.
+Of 69 example and Pack combinations, 49 fit V25-L unchanged and 69 fit with the demonstration policy available. The policy changed 20 records. All sizes include the viewer prefix in the QR calculation and 40 bytes of hash-list framing for issuer.example.org/x.
 
 ## How many fit?
 
@@ -17,7 +17,7 @@ The EU IPS row reuses an IPS record with a regional Pack. The generic controls c
 
 | Pack | Cases | Original QR | With additions | Original fits V25 | Changed | Selected QR | Largest selected (B) |
 |---|---:|---|---|---:|---:|---|---:|
-| a0-baseline | 5 | V12–V20 | — | 5 | 0 | V12–V20 | 751 |
+| Base | 5 | V12–V20 | — | 5 | 0 | V12–V20 | 751 |
 | ips-full | 6 | V15–V27 | V16–V27 | 5 | 1 | V15–V24 | 1102 |
 | ips-eu | 1 | V27 | V27 | 0 | 1 | V24 | 1096 |
 | bp-smbp | 4 | V15–V23 | V15–V23 | 4 | 0 | V15–V23 | 1000 |

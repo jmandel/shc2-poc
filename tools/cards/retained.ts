@@ -6,7 +6,7 @@ import { compileShape } from "../../src/card-shape.ts";
 import { preview } from "../../src/card-issuer.ts";
 import { packMerkleCard } from "../../src/card.ts";
 import { qrVersionForBytes } from "../../src/transport.ts";
-import { warm } from "../proposal-bench/runtime.ts";
+import { warm } from "../bench/runtime.ts";
 import { TARGETS } from "../rigidity/samples.ts";
 import { diffLex, parseLex } from "../rigidity/json-lex.ts";
 import { recipes } from "./recipes.ts";

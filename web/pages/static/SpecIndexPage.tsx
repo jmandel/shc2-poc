@@ -39,7 +39,7 @@ export function renderSpecIndexHtml({
   ];
 
   return renderStaticPageHtml({
-    title: "Spec: SMART Health Cards Lab",
+    title: "Specification · SMART Health Cards Lab",
     description:
       `All ${normativeSpecs.length} normative protocol specifications (including FHIR Codec & Packs), domain profiles, and executable test vectors.`,
     current: "spec",
@@ -48,12 +48,11 @@ export function renderSpecIndexHtml({
     children: (
       <>
         <div className="pagehead">
-          <p className="eyebrow">SMART Health Cards Lab · Normative Specifications</p>
-          <h1>Spec</h1>
+          <h1>Specification</h1>
           <p className="lede">
-            {normativeSpecs.length} normative protocol specifications — led by the shared FHIR Codec
-            &amp; Pack specs — paired with open and strict R4 profiles, executable test vectors, and
-            domain schemas.
+            Start with the protocol overview for the complete path from an issuer to a reader.
+            The specifications below define how to encode, transport and check a card.
+            Clinical requirements are published separately for each card type.
           </p>
           <p className="actions">
             <a className="button primary" href="fhir-codec/">
@@ -69,7 +68,7 @@ export function renderSpecIndexHtml({
               {PAGE_NAMES.profiles}
             </a>{" "}
             <a className="button" href="protocol-vectors/">
-              Executable test vectors (GitHub)
+              Executable test vectors
             </a>
           </p>
         </div>
@@ -107,13 +106,12 @@ export function renderSpecIndexHtml({
         </section>
 
         <section id="codec-specs">
-          <h2>Codecs &amp; Packs ({sortedCodecRows.length})</h2>
+          <h2>Registered codecs and shared Packs</h2>
           <p className="prose">
-            The two registered codecs appear first (<code>raw</code> id <code>1</code> and{" "}
-            <code>fhir</code> id <code>2</code>), followed by all clinical Packs in alphabetical
-            order. All clinical Packs share the <a href="fhir-codec/">FHIR Codec wire format</a>.
-            Browse the <a href="../profiles/">open and strict card profiles</a> for clinical
-            requirements and the <a href="../packs/">Pack pieces</a> for compression data.
+            The registry assigns numeric IDs to codecs. All clinical Packs use the same
+            {" "}<a href="fhir-codec/">FHIR wire format</a>. The table lists the default Pack for each
+            {" "}<a href="../cards/">card type</a>. The optional <a href="../packs/inspector/#ips-eu">European IPS Pack</a>
+            {" "}requires a separate installation alongside the default IPS Pack.
           </p>
           <div
             className="tablewrap stacks"
@@ -188,7 +186,7 @@ export function renderSpecIndexHtml({
         </section>
 
         <section id="verification">
-          <h2>Executable verification &amp; design notes</h2>
+          <h2>Implementation checks</h2>
           <p><a href="conformance/">Trace each requirement to its tests</a> and see where independent coverage ends.</p>
           <dl className="facts">
             <div>
@@ -214,9 +212,9 @@ export function renderSpecIndexHtml({
             </div>
             <div>
               <dt>
-                <a href="../learn/decisions/">Design decisions</a>
+                <a href="../build/ecosystem/">Publishing and installation</a>
               </dt>
-              <dd>Goals, non-goals, settled architectural trade-offs, and open questions.</dd>
+              <dd>How authors publish definitions and readers install compatible Packs.</dd>
             </div>
           </dl>
         </section>

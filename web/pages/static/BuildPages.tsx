@@ -1,22 +1,13 @@
-/**
- * BuildPages.tsx — builds the /build/ hub and all 4 task-shaped role guides using React 19 SSR:
- *   /build/               Hub introducing the 4 role guides
- *   /build/read/          Reader guide (parse, check-then-show order, Worker sandbox, linked records, trust UI)
- *   /build/make/          App developer guide (+ runnable /build/make/example/)
- *   /build/issue/         Issuer guide (AKP JWKS, signed lists, signed cards, application/shc2, revocation)
- *   /build/codec/         Codec author roadmap linking the 3 authoring playbooks and closed-profile suites
- */
+import type { ReactNode } from "react";
+import vaccination from "../../../tools/cards/example/core.json";
 import { readFileSync } from "node:fs";
 import registry from "../../../registry.json";
 import { join } from "node:path";
 import { toCardContents } from "../../../codecs/cycle-log/to-bundle.ts";
-import { catalog, release } from "../../../src/pack-catalog.ts";
-import { MERKLE_CODEC_ID, pack } from "../../../src/card.ts";
-import { hexToBytes } from "../../../src/encoding.ts";
+import { catalog } from "../../../src/pack-catalog.ts";
 import { roundTripLocalMerkle } from "../../../src/merkle-local.ts";
-import { bytesToDigits, SCHEME, toViewerQr, VIEWER } from "../../../src/transport.ts";
-import { capacity } from "../../site/shared/qrfit.ts";
-import { highlightCode } from "../../site/highlight.ts";
+import { bytesToDigits, toViewerQr, VIEWER } from "../../../src/transport.ts";
+import { codeBlock } from "../../site/highlight.ts";
 import { renderStaticPageHtml, REPO } from "../../components/SiteLayout.tsx";
 
 const repo = join(import.meta.dir, "../../..");
@@ -28,10 +19,9 @@ export const EXAMPLE_CARD_PATH = "codecs/cycle-log/examples/minimal-teaching.car
 const exampleText = readFileSync(join(repo, EXAMPLE_PATH), "utf8");
 export const EXAMPLE_MODEL = JSON.parse(exampleText);
 export const EXAMPLE_CARD = toCardContents(EXAMPLE_MODEL);
-const exampleCardText = JSON.stringify(EXAMPLE_CARD, null, 2);
+const doseRule = vaccination.requires.find((rule) => rule.key === "recorded-dose")!;
 
 export const CYCLE_LOG_SHA256 = catalog.packs.find((p) => p.name === "cycle-log")!.hash;
-export const CYCLE_LOG_SHA256_BYTES = hexToBytes(CYCLE_LOG_SHA256);
 
 /** The example's code, with the site's address and the library's address filled in. */
 export function exampleCode(site: string, lib: string): string {
@@ -48,32 +38,35 @@ export function exampleCode(site: string, lib: string): string {
   qrToSvg,
 } from "${lib}";
 
-const SITE = "${site}";
+const SITE = new URL("${site}", location.href).href;
 const CYCLE_LOG_MANIFEST = "${CYCLE_LOG_SHA256}";
 
-// 1. Card contents: a FHIR R4 Bundle wrapped in { bundle?, shlink? }.
+// 1. Load the lab’s FHIR R4 Bundle inside its { bundle } envelope.
 // Keep the JSON text so decimal precision survives.
-const cardContents = await (await fetch(SITE + "${EXAMPLE_CARD_PATH}")).text();
+const response = await fetch(SITE + "${EXAMPLE_CARD_PATH}");
+if (!response.ok) throw Error("Example unavailable");
+const cardContents = await response.text();
 
-// 2. Fetch SHA-256-verified read-only Packs and encode with unified fhir (id 2).
+// 2. Use the pinned Base and the recommended cycle Pack.
 const fetcher = new MerkleObjectFetcher({ mirrors: [SITE + "packs/"] });
 const { bytes: payload } = await encodeMerkleCard(cardContents, CYCLE_LOG_MANIFEST, fetcher, {
+  a0BaselineHash: "${catalog.base}",
   encoderOpts: { url: SITE + "wasm/shc2-merkle-encode.wasm", sha256: "${registry.merkle.encoderSha256}" },
 });
 
-// 3. The card: 1-byte registered codec ID (0x02 = fhir), the SH2 payload, and a
-//    2-byte check (first 2 bytes of SHA-256 of the rest), which pack() appends.
+// 3. Wrap the compressed payload with the codec ID and two-byte check.
 const card = pack({ codec: { id: MERKLE_CODEC_ID }, input: payload });
 
-// 4. The QR text: the site's address, "#shc2:/", then 17 digits for every 7 bytes.
+// 4. Keep the prefix and numeric card digits in separate QR segments.
 const prefix = SITE + "#shc2:/";
 const digits = bytesToDigits(card);
 const qr = encodeQr([{ mode: "byte", data: prefix }, { mode: "numeric", data: digits }], { ecLevel: "L" });
 const svg = qrToSvg(qr); // an <svg> string: dark modules on white, with the quiet zone
 
-// Receiving: digits -> card -> shared decoder + MKV1 packs -> identical FHIR Bundle.
-const received = parse(digitsToBytes(digits)); // verifies 2-byte check, returns { codec: { id: 2 }, input }
+// 5. Read back the unsigned card we just made.
+const received = parse(digitsToBytes(digits));
 const { bundle } = await decodeMerkleCard(received.input, fetcher, {
+  a0BaselineHash: "${catalog.base}",
   decoderOpts: { url: SITE + "wasm/shc2-merkle-decode.wasm", sha256: "${catalog.decoder}" },
 });
 console.log(\`card \${card.length} bytes, \${digits.length} digits, QR Version \${qr.version}; read back: \${bundle.entry.length} entries\`);
@@ -90,655 +83,391 @@ export interface DevFacts {
 }
 
 const PROD = VIEWER.replace(/#$/, "");
-const FHIR_GENERIC_ID = MERKLE_CODEC_ID;
-const hexByte = (n: number) => `0x${n.toString(16).padStart(2, "0")}`;
 
 export interface BuildPagesOutput {
   index: string;
   read: string;
   make: string;
   makeExample: string;
+  define: string;
   issue: string;
   codec: string;
   facts: DevFacts;
 }
 
-function HighlightedCode({
-  code,
-  lang,
-  filename,
-  className,
-  copyable = true,
-}: {
-  code: string;
-  lang?: string;
-  filename?: string;
-  className?: string;
-  copyable?: boolean;
-}) {
-  const { html, lang: resolvedLang, label } = highlightCode(code, lang);
-  const trimmedFilename = filename?.trim() ?? "";
-  const extraClass = className ? ` ${className.trim()}` : "";
-  const hasLabel = Boolean(trimmedFilename || label);
-  const plainClass = !hasLabel ? " code-plain" : "";
-  const codeClass = resolvedLang && resolvedLang !== "text" ? `language-${resolvedLang}` : undefined;
-
-  return (
-    <div className={`codeblock lang-${resolvedLang}${plainClass}${extraClass}`}>
-      {(hasLabel || copyable) && (
-        <div className={`code-head${!hasLabel ? " code-head-plain" : ""}`}>
-          {hasLabel && (
-            <span className="code-label">
-              {trimmedFilename && <span className="code-file">{trimmedFilename}</span>}
-              {label && <span className={trimmedFilename ? "code-lang" : "code-lang code-lang-only"}>{label}</span>}
-            </span>
-          )}
-          {copyable && (
-            <button type="button" className="code-copy" aria-label="Copy code">
-              <svg
-                className="ico-copy"
-                width="13"
-                height="13"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
-                <path d="M3.5 10.5H3a1.5 1.5 0 0 1-1.5-1.5V3A1.5 1.5 0 0 1 3 1.5h6A1.5 1.5 0 0 1 10.5 3v.5" />
-              </svg>
-              <span className="code-copy-lbl">Copy</span>
-            </button>
-          )}
-        </div>
-      )}
-      <pre tabIndex={0}>
-        <code className={codeClass} dangerouslySetInnerHTML={{ __html: html }} />
-      </pre>
-    </div>
-  );
+function HighlightedCode({ code, lang, filename }: { code: string; lang: string; filename?: string }) {
+  return <div dangerouslySetInnerHTML={{ __html: codeBlock(code, lang, { filename }) }} />;
 }
 
-export async function buildPages(opts?: { codecCount?: number }): Promise<BuildPagesOutput> {
-  const codecCountLabel = opts?.codecCount ? `all ${opts.codecCount}` : "all";
+export async function buildPages(_opts?: { codecCount?: number }): Promise<BuildPagesOutput> {
   /* ---- Live measurements for /build/make/ ---- */
   const rt = await roundTripLocalMerkle(EXAMPLE_CARD, "cycle-log");
-  const dec = { bundle: rt.bundle, text: rt.decText };
-  const card = pack({ codec: { id: MERKLE_CODEC_ID }, input: rt.encBytes });
+  const card = rt.cardRaw;
   const digits = bytesToDigits(card);
   const qr = toViewerQr(card, { ecLevel: "L" });
   const refusals = [
-    {
-      change: `malformed SH2 header bytes (corrupted magic)`,
-      message: `FORMAT: invalid SH2 magic header`,
-    },
-    {
-      change: `tampered MKV1 object bytes (SHA-256 mismatch)`,
-      message: `INTEGRITY: MKV1 object digest mismatch`,
-    },
-    {
-      change: `missing required MKV1 child pack object`,
-      message: `NOT_FOUND: referenced MKV1 object not loaded`,
-    },
+    { change: "Damaged card", message: "Reject a failed check before decoding. Request another scan." },
+    { change: "Incorrect Pack digest", message: "Discard the mismatched object. Get a verified copy from a trusted distributor." },
+    { change: "Missing Pack", message: "Report that the card needs this Pack. Do not guess a replacement." },
   ];
   const facts: DevFacts = {
     cardBytes: card.length,
     digits,
-    entries: dec.bundle.entry.length,
-    bundleBytes: Buffer.byteLength(JSON.stringify(dec.bundle), "utf8"),
+    entries: rt.bundle.entry.length,
+    bundleBytes: Buffer.byteLength(JSON.stringify(rt.bundle), "utf8"),
     qrVersion: qr.version,
     refusals,
   };
 
-  const cap40Viewer = capacity(40, "viewer");
-
-  /* ---- /build/ (hub) ---- */
   const index = renderStaticPageHtml({
-    title: "Build: SMART Health Cards Lab",
-    description: "Task-shaped implementation guides for reading cards, creating and signing cards, and authoring Packs.",
+    title: "Build with SMART Health Cards",
+    description: "Read or issue a card, define a clinical use case, or publish compression data for readers.",
     current: "build",
     root: "../",
     mainClass: "docpage",
-    children: (
-      <>
-        <div className="pagehead">
-          <p className="eyebrow">SMART Health Cards Lab · Build</p>
-          <h1>Build</h1>
-          <p className="lede">
-            Pick the guide that matches what you are building — reading cards with the shared FHIR Codec, creating
-            and signing cards in an app or EHR, or authoring a read-only Pack without writing WebAssembly. Each guide
-            links directly to the <a href="../spec/">normative specifications</a> for exact wire details.
-          </p>
+    children: <>
+      <div className="pagehead">
+        <p className="eyebrow">Developer guides</p>
+        <h1>Build with SMART Health Cards</h1>
+        <p className="lede">
+          A card carries a FHIR record, a Health Link, or both. Readers can install support before a scan.
+          Issuers choose what to share and whether to sign it.
+        </p>
+        <p className="actions">
+          <a className="button primary" href="quickstart/">Issue and read a first card</a>{" "}
+          <a className="button" href="make/example/">Run the browser example</a>
+        </p>
+      </div>
+      <section id="roles">
+        <h2>Choose your task</h2>
+        <div className="card-grid">
+          {[
+            ["read/", "Read a card", "Install a reader, check a scan offline and show what the record actually contains.", "journey/", "Follow a signed scan"],
+            ["issue/", "Issue a card", "Check the record, review optional changes and measure a QR with or without authentication.", "compose/", "Try the composer"],
+            ["define/", "Define a card type", "Start with the facts a recipient needs. Publish open and strict FHIR profiles together.", "vaccination/", "Try vaccination history"],
+            ["codec/", "Publish a Pack", "Measure what a shared vocabulary or prediction saves on records from different producers.", "../packs/", "Inspect shared Packs"],
+          ].map(([href, title, line, more, label]) =>
+            <article className="card-tile" key={href}>
+              <h3><a href={href}>{title}</a></h3>
+              <p>{line}</p>
+              <a href={more}>{label} →</a>
+            </article>
+          )}
         </div>
-
-        <section id="roles">
-          <h2>Choose your task</h2>
-          <div className="card-grid">
-            <article className="card-tile">
-              <h3>
-                <a href="read/">Read &amp; verify cards</a> <span className="tag">Reader</span>
-              </h3>
-              <p>
-                Scan or open a card, verify integrity and issuer signatures before decoding, fetch SHA-256-verified
-                Packs on demand, decode locally in a Web Worker, and display clear trust states.
-              </p>
-              <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                <a className="button small primary" href="read/">
-                  Reader guide
-                </a>
-              </p>
-            </article>
-            <article className="card-tile">
-              <h3>
-                <a href="make/">Create &amp; sign cards</a> <span className="tag">App &amp; Issuer</span>
-              </h3>
-              <p>
-                Encode any FHIR R4–R6 Bundle with <code>fhir</code> (using the Base Pack or a clinical Pack),
-                optionally choose a thinning recipe, add post-quantum or ES384 signatures, and attach card-bound linked
-                records.
-              </p>
-              <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                <a className="button small primary" href="make/">
-                  Create cards
-                </a>{" "}
-                <a className="button small" href="issue/">
-                  Signing &amp; issuing
-                </a>{" "}
-                <a className="button small" href="make/example/">
-                  Live example
-                </a>
-              </p>
-            </article>
-            <article className="card-tile">
-              <h3>
-                <a href="codec/">Author a Pack</a> <span className="tag">Pack author</span>
-              </h3>
-              <p>
-                Start with a clinical definition and{" "}
-                <a href="recognition/">content signals</a>. Benchmark against Base before adding a shared Pack.
-                A dedicated viewer plugin is optional.
-              </p>
-              <p className="note" style={{ margin: "0 0 var(--space-2)" }}>
-                <b>Guides:</b> <a href="../spec/fhir-codec/extending/">Authoring Packs</a> ·{" "}
-                <a href="codec/making-a-codec/">Pack playbook</a> ·{" "}
-                <a href="codec/visualization-guide/">Visualization guide</a>
-              </p>
-              <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                <a className="button small primary" href="codec/">
-                  Pack author guide
-                </a>
-              </p>
-            </article>
-          </div>
-        </section>
-
-        <section id="agents">
-          <h2>Building with a coding agent?</h2>
-          <p className="prose">
-            Machine-readable guides, pack catalogs, and bundled specifications are generated directly from the live
-            specifications and shared Pack manifests.
-          </p>
-          <p className="actions">
-            <a className="button" href="../llms.txt">
-              llms.txt
-            </a>{" "}
-            <a className="button" href="../llms-full.txt">
-              llms-full.txt
-            </a>{" "}
-            <a className="button" href="../packs/catalog.json">
-              packs/catalog.json
-            </a>{" "}
-            <a className="button" href="../registry.json">
-              registry.json
-            </a>{" "}
-            <a className="button" href="../lib/shc2.js">
-              lib/shc2.js
-            </a>
-          </p>
-        </section>
-      </>
-    ),
+      </section>
+      <section id="agents">
+        <h2>Implementation references</h2>
+        <p className="prose">
+          Use the <a href="../spec/">protocol specifications</a> for exact bytes and reader behavior.
+          The <a href="ecosystem/">publication guide</a> explains how clinical definitions and compression
+          data can evolve independently.
+        </p>
+        <p className="actions">
+          <a className="button" href="../lib/shc2.js">Browser library</a>{" "}
+          <a className="button" href="../packs/catalog.json">Pack catalog</a>{" "}
+          <a className="button" href="../registry.json">Codec registry</a>{" "}
+          <a className="button" href="../llms.txt">llms.txt</a>{" "}
+          <a className="button" href="../llms-full.txt">llms-full.txt</a>
+        </p>
+      </section>
+    </>,
   });
 
-  /* ---- /build/read/ ---- */
-  const read = renderStaticPageHtml({
-    title: "Read a card: SMART Health Cards Lab",
-    description:
-      "Reader implementation guide: check-then-show parse order, persistent Web Worker shc2-merkle-decode.wasm, MerkleObjectFetcher SHA-256 pack hydration, linked records, and trust UI.",
-    current: "build",
-    root: "../../",
-    mainClass: "docpage",
-    children: (
-      <>
+  function guide(title: string, description: string, children: ReactNode) {
+    return renderStaticPageHtml({
+      title: title + " · SMART Health Cards",
+      description,
+      current: "build",
+      root: "../../",
+      mainClass: "docpage",
+      children: <>
         <nav className="crumbs" aria-label="Breadcrumb">
-          <ol>
-            <li>
-              <a href="../">Build</a>
-            </li>
-            <li aria-current="page">Read a card</li>
-          </ol>
+          <ol><li><a href="../">Build</a></li><li aria-current="page">{title}</li></ol>
         </nav>
-        <div className="pagehead">
-          <p className="eyebrow">Guide · Reader</p>
-          <h1>Read a card</h1>
-          <p className="lede">
-            Verify cards safely before decoding them, preload the shared{" "}
-            <code>shc2-merkle-decode.wasm</code> inside a persistent Web Worker, fetch SHA-256-verified pure-data{" "}
-            <code>MKV1</code> packs on demand, resolve linked records, and show accurate trust states.
-          </p>
-        </div>
-
-        <section id="check-order">
-          <h2>1. Follow the fixed check-then-show order</h2>
-          <ol className="dense prose">
-            <li>
-              <b>Transport decode:</b> extract text after <code>{SCHEME}</code> and convert numeric digits or{" "}
-              <code>{SCHEME}b/</code> base64url to raw bytes (
-              <a href="../../spec/transport/">
-                <code>spec/transport.md</code>
-              </a>
-              ). Refuse invalid text outright.
-            </li>
-            <li>
-              <b>Integrity check &amp; wrapper parse:</b> verify the trailing 2-byte SHA-256 check, dispatch the
-              optional <code>0x80 0x00</code> authentication wrapper, and parse the inner card body (
-              <a href="../../spec/card/">
-                <code>spec/card.md</code>
-              </a>
-              ). Refuse damaged cards and reserved tags outright.
-            </li>
-            <li>
-              <b>Authenticate before decoding:</b>
-              <ul>
-                <li>
-                  <b>Unsigned:</b> record neutral unsigned state.
-                </li>
-                <li>
-                  <b>
-                    Hash-listed (<code>0x80 0x00 0x01</code>):
-                  </b>{" "}
-                  compute the salted hash locally. Check installed evidence first. <a href="../../learn/trust/#list-privacy">Compare list sizes and disclosure</a>. Before any issuer contact,
-                  explain the disclosure and apply reader policy. Verify the <code>ML-DSA-65</code> signature, required claims, expiry, revocation, and
-                  membership (
-                  <a href="../../spec/auth/">
-                    <code>spec/auth.md</code>
-                  </a>
-                  ).
-                </li>
-                <li>
-                  <b>
-                    Signed (<code>0x80 0x00 0x02</code>):
-                  </b>{" "}
-                  Enforce your reader&apos;s <code>allowedAlgs</code> policy first (pass{" "}
-                  <code>[AUTH_ALG.ML_DSA_65]</code> to require post-quantum signatures. Disallowed algorithms return{" "}
-                  <code>unsupported-alg</code>). Then match the issuer key strictly by <code>alg_id</code> and verify
-                  the signature — <code>ML-DSA-65</code> (<code>alg_id = 1</code>, post-quantum) via WebCrypto or the
-                  built-in <code>verify/ml-dsa-65.wasm</code> verifier, or <code>ES384</code> (<code>alg_id = 4</code>,
-                  classical, not quantum-safe) via native WebCrypto. For linked records, also require{" "}
-                  <code>bind_kind === 0x01</code> matching <code>SHA-256(scanned_card_body)</code>.
-                </li>
-              </ul>
-            </li>
-            <li>
-              <b>Install a catalog release.</b> Pin the decoder and Base Pack plus the shared Packs
-              for each supported use. For blood pressure, preload Base and <code>bp-smbp</code>.
-              Check every object against its SHA-256 digest. The same
-              <code>shc2-merkle-decode.wasm</code> (ID 2) reads every type.
-              <a href="../../view/?offline=bp-smbp">Try offline decoding</a> or inspect the{" "}
-              <a href={"../../packs/releases/" + release + ".json"}>catalog release</a> (
-              <a href="../../spec/fhir-codec/">
-                <code>spec/fhir-codec/SPEC.md</code>
-              </a>
-              ,{" "}
-              <a href="../../spec/codec-abi/">
-                <code>spec/codec-abi.md</code>
-              </a>
-              ).
-            </li>
-            <li>
-              <b>Persistent Web Worker decode:</b> call <code>decodeMerkleCardInWorker</code> (
-              <code>src/merkle-worker.ts</code>). The lab sets a 30-second deadline on worker decode. It has no hard
-              linear memory ceiling. Test memory use, timeouts and recovery on your target devices.
-            </li>
-            <li>
-              <b>Recognize each available Bundle.</b> Use{" "}
-              <a href="../recognition/">content signals and local definitions</a> to find possible
-              views. Check the clinical rules for those candidates and for known profile declarations.
-              A record can contain useful readings even if required facts are missing. A link alone
-              has no inline Bundle to check.
-            </li>
-            <li>
-              <b>Show the trust state:</b> never hide a failed auth check behind a generic error, never use the
-              word &quot;verified&quot; unless every applicable check passed, and clearly label derived clinical outputs
-              and <code>SUBSETTED</code> bundles (
-              <a href="../../spec/reader/">
-                <code>spec/reader.md</code>
-              </a>
-              ).
-            </li>
-          </ol>
-        </section>
-
-        <section id="minimal-code">
-          <h2>
-            2. Minimal decode flow with <code>lib/shc2.js</code>
-          </h2>
-          <HighlightedCode
-            code={`import {
-  cardBytesFromText,
-  decodeMerkleCardInWorker,
-  decodeRawBytes,
-  MERKLE_CODEC_ID,
-  MerkleObjectFetcher,
-  parse,
-  RAW_CODEC_ID,
-} from "${PROD}lib/shc2.js";
-
-const fetcher = new MerkleObjectFetcher({ mirrors: ["${PROD}packs/"] });
-
-export async function readUnsignedCard(scannedText) {
-  const raw = cardBytesFromText(scannedText);      // Step 1: digits or shc2:/b/
-  const { codec, input } = parse(raw);             // Step 2: 2-byte SHA-256 check + codec ref
-  if ("id" in codec && codec.id === RAW_CODEC_ID) {
-    return decodeRawBytes(input);                  // Built-in raw (id 1): zero WASM
+        <div className="pagehead"><h1>{title}</h1><p className="lede">{description}</p></div>
+        {children}
+      </>,
+    });
   }
-  if (!("id" in codec) || codec.id !== MERKLE_CODEC_ID) {
-    throw new Error("Unsupported codec reference");
-  }
-  const { bundle, shlink, header, telemetry } = await decodeMerkleCardInWorker(input, fetcher, {
-    a0BaselineHash: "${catalog.base}",
-    decoderOpts: { url: "${PROD}wasm/shc2-merkle-decode.wasm", sha256: "${catalog.decoder}" },
-  });
-  const isReduced = bundle?.meta?.tag?.some((t) => t.code === "SUBSETTED") ?? false;
-  return { bundle, shlink, header, telemetry, isReduced };
-}`}
-            lang="js"
-            filename="read-card.mjs"
-          />
-          <p className="prose">
-            For full browser production readers with authentication wrappers, persistent Worker hydration, streaming
-            pack progress, and linked-record resolution, see the reference implementation in{" "}
-            <a href={`${REPO}/blob/main/src/merkle-worker.ts`}>
-              <code>src/merkle-worker.ts</code>
-            </a>
-            ,{" "}
-            <a href={`${REPO}/blob/main/src/merkle-store.ts`}>
-              <code>src/merkle-store.ts</code>
-            </a>
-            ,{" "}
-            <a href={`${REPO}/blob/main/src/auth.ts`}>
-              <code>src/auth.ts</code>
-            </a>
-            ,{" "}
-            <a href={`${REPO}/blob/main/src/shl.ts`}>
-              <code>src/shl.ts</code>
-            </a>
-            , and{" "}
-            <a href={`${REPO}/blob/main/web/core/viewer/load.ts`}>
-              <code>web/core/viewer/load.ts</code>
-            </a>
-            .
-          </p>
-        </section>
 
-        <section id="linked">
-          <h2>3. Resolving linked records safely</h2>
-          <ul className="dense prose">
-            <li>
-              <b>Never auto-fetch on loud failures:</b> if the scanned card failed hash-list or signature verification
-              loudly, require an explicit warned user click before fetching <code>shlink.url</code> (
-              <a href="../../spec/reader/">
-                <code>spec/reader.md</code> §3.1
-              </a>
-              ).
-            </li>
-            <li>
-              <b>Direct &amp; Manifest modes:</b> support direct <code>flag: &quot;U&quot;</code> static{" "}
-              <code>GET</code> and manifest <code>POST</code> (with optional passcode <code>P</code> and multi-file
-              manifests). Reject <code>zip: &quot;DEF&quot;</code> on <code>application/shc2</code> and enforce a
-              bounded streaming inflate cap (<code>maxInflateBytes</code>) on deflate-compressed JSON payloads (
-              <a href="../../spec/linked-records/">
-                <code>spec/linked-records.md</code>
-              </a>
-              ).
-            </li>
-            <li>
-              <b>Verify card binding:</b> when a linked <code>application/shc2</code> file is signed, check that{" "}
-              <code>bind_kind === 0x01</code> and <code>binds_sha256</code> equals{" "}
-              <code>SHA-256(scanned_card_body)</code>; otherwise show loud untrusted treatment:{" "}
-              <em>&quot;Signed by &lt;iss&gt;, but not issued for this card&quot;</em>.
-            </li>
-          </ul>
-          <p className="actions">
-            <a className="button primary" href="../../learn/trust/">
-              Test all 11 trust states live
-            </a>{" "}
-            <a className="button" href="../../spec/reader/">
-              Read spec/reader.md
-            </a>
-          </p>
-        </section>
-      </>
-    ),
-  });
+  const read = guide("Read a card",
+    "Start with a reader that works offline. A successful scan tells you what bytes arrived. Check who issued them and which clinical requirements they meet separately.",
+    <>
+      <p className="actions">
+        <a className="button primary" href="../../view/">Open the reader</a>{" "}
+        <a className="button" href="../journey/">Verify a signed scan</a>
+      </p>
+      <section id="check-order">
+        <h2>Before the first scan</h2>
+        <p className="prose">
+          Get a trusted release digest from your distributor. Install the decoder, Base and the
+          <a href="../../packs/catalog.json"> catalog</a> recommendations for your card types.
+          A clinic planning to read blood pressure cards needs the BP Pack. An IPS reader can add the
+          optional European Pack. Cache issuer keys and verification evidence separately.
+        </p>
+        <h2>Check the bytes before decoding</h2>
+        <ol className="prose">
+          <li>Recover the bytes from <a href="../../spec/transport/">QR digits, a card URL or a file</a>.
+            Verify the two-byte corruption check and parse the envelope. Stop on damaged or invalid framing.</li>
+          <li>Record an unsigned card as unsigned. Otherwise verify the signature or look for the card in a signed list.
+            Check local evidence first. Apply your disclosure policy before any network request.
+            Show failed checks distinctly from checks you could not complete.</li>
+          <li>Resolve the codec. For FHIR, use Base and any exact Pack digest on the card.
+            Check each object by SHA-256 and run the pinned decoder in a worker with resource limits.
+            If the Pack is missing, report which dependency is unavailable. Base alone cannot decode that card.</li>
+          <li>For a Bundle, <a href="../recognition/">check supported definitions locally</a>.
+            A profile declaration gives you a candidate to test. The Pack only selects compression data.
+            Show the result alongside issuer status, any subset warning and a way to inspect the full record.</li>
+        </ol>
+        <p><a href="../../spec/reader/">Reader requirements and trust states →</a></p>
+      </section>
+      <section id="minimal-code">
+        <h2>Try an unsigned card offline</h2>
+        <p className="prose">
+          After <a href={REPO + "#quick-start"}>local setup</a>, run this in the checkout.
+          Install BP support, create a synthetic card and decode it from local files.
+        </p>
+        <HighlightedCode lang="bash" code={`mkdir -p .scratch/tmp
+work=$(mktemp -d .scratch/tmp/reader.XXXXXX)
+bun run card:offline install "$work/reader" bp-smbp
+bun run card encode cards/bp-smbp.json strict codecs/bp-smbp/examples/minimal-7d.json "$work/bp.bin"
+bun run card:offline decode "$work/reader" "$work/bp.bin"`} />
+        <p>Try the <a href="../quickstart/">full exercise</a> with a profile declaration and a link-only card.</p>
+      </section>
+      <section id="linked">
+        <h2>When the card contains a Health Link</h2>
+        <p className="prose">
+          A link alone gives access details. A hybrid card also has an inline record that can be read offline.
+          Ask before retrieving anything. Keep URLs and decryption keys out of logs. Check a returned card
+          independently and verify any required binding to the scanned card body before presenting the two together.
+        </p>
+        <a href="../../spec/linked-records/">Open and verify a linked record →</a>
+      </section>
+    </>
+  );
 
-  /* ---- /build/make/ ---- */
-  const make = renderStaticPageHtml({
-    title: "Make a card: SMART Health Cards Lab",
-    description:
-      "App developer guide: encode any FHIR R4–R6 Bundle with fhir (id 2), choose a shape and Pack, draw the QR code, and run the live browser example.",
-    current: "build",
-    root: "../../",
-    mainClass: "docpage",
-    children: (
-      <>
-        <nav className="crumbs" aria-label="Breadcrumb">
-          <ol>
-            <li>
-              <a href="../">Build</a>
-            </li>
-            <li aria-current="page">Make a card</li>
-          </ol>
-        </nav>
-        <div className="pagehead">
-          <p className="eyebrow">Guide · App developer</p>
-          <h1>Make a card</h1>
-          <p className="lede">
-            Pack clinical data into a scannable QR card using unified <code>fhir</code> (<code>id 2</code>) —
-            starting with the universal Base Pack for any FHIR Bundle or selecting a pure-data <code>MKV1</code>{" "}
-            domain manifest for tighter compression — and test your output live in the browser.
-          </p>
-          <aside className="notice" aria-label="Universal FHIR Bundle baseline">
-            <p>
-              <b>Have any FHIR R4–R6 Bundle or need a link-only card?</b> Pass <code>manifestHash: null</code> to{" "}
-              <a href="../../spec/fhir-codec/">
-                <code>fhir</code>
-              </a>{" "}
-              (registry ID {FHIR_GENERIC_ID}, <code>{hexByte(FHIR_GENERIC_ID)}</code>) — its A0 universal baseline
-              compresses any FHIR R4–R6 Bundle losslessly with zero Pack required, and supports embedded SMART
-              Health Links out of the box. <a href="../../compose/">Try it in Compose →</a>
-            </p>
-          </aside>
-        </div>
+  const make = guide("Make a card",
+    "Turn a synthetic cycle log into an unsigned QR and decode it again with the browser library.",
+    <>
+      <p className="actions">
+        <a className="button primary" href="example/">Run this example</a>{" "}
+        <a className="button" href="../../compose/?codec=cycle-log&sample=minimal-teaching">Open in composer</a>
+      </p>
+      <section id="model">
+        <h2>Start with the record</h2>
+        <p className="prose">
+          The <a href={"../../" + EXAMPLE_PATH}>source log</a> records bleeding days across three months.
+          The <a href={"../../" + EXAMPLE_CARD_PATH}>mapped FHIR example</a> has {num.format(facts.entries)} entries.
+          Keep JSON text through encoding so decimal precision survives. For a local entry addressed as
+          <code> resource:7</code>, the resource must have the string ID <code>"7"</code>.
+          Its position in the array can differ.
+        </p>
+      </section>
+      <section id="budget">
+        <h2>Choose what to share</h2>
+        <p className="prose">
+          This example carries every entry. For a shorter report, choose an explicit
+          <a href="../compose/"> preparation step</a> on a copy and review what changed.
+          Check the final Bundle against the intended definition before encoding.
+        </p>
+      </section>
+      <section id="encode">
+        <h2>Compress, draw and read back</h2>
+        <p className="prose">
+          The example loads the published cycle Pack and Base from the lab. This build measured
+          {" "}{num.format(facts.bundleBytes)} bytes of compact Bundle JSON and a {num.format(facts.cardBytes)}-byte
+          unsigned card. The viewer QR uses {num.format(digits.length)} digits and fits V{facts.qrVersion}-L.
+          The QR version can change with the length of the URL prefix.
+        </p>
+        <p>Run this as a JavaScript module on the lab site, or save the <a href="../../lib/shc2.js">library</a> beside your own module and adjust the import.</p>
+        <HighlightedCode code={exampleCode(PROD, PROD + "lib/shc2.js")} lang="js" filename="example.mjs" />
+      </section>
+      <section id="refusals">
+        <h2>Handle failures explicitly</h2>
+        <ul className="prose">{facts.refusals.map(({change,message}) =>
+          <li key={change}><strong>{change}.</strong> {message}</li>
+        )}</ul>
+        <p className="prose">
+          If a symbol cannot fit the card, keep the encoded bytes. Offer a file, a larger QR if available,
+          or a separately selected record. The <a href="../../explore/">capacity lab</a> lets you measure the effect.
+        </p>
+      </section>
+      <section id="next">
+        <h2>Use it in an application</h2>
+        <p>Follow the <a href="../issue/">issuer guide</a> to choose authentication. For input from other systems,
+          use the <a href="../read/">reader checks</a> before decoding.</p>
+      </section>
+    </>
+  );
 
-        <section id="model">
-          <h2>1. Assemble the FHIR Bundle &amp; pick an MKV1 manifest</h2>
-          <div className="prose">
-            <p>
-              Choose a clinical shape if you plan to issue a named card. Open mode requires
-              the core and accepts additional content. Strict mode adds the author’s closure rules.
-              Missing core content blocks both. Generic FHIR issuance is a separate choice.
-              The catalog recommends a Pack based on card type. No search is required.
-            </p>
-            <p>
-              The walkthrough below uses the{" "}
-              <a href="../../codecs/cycle-log/">
-                <code>cycle-log</code>
-              </a>{" "}
-              <code>MKV1</code> manifest (SHA-256{" "}
-              <a href={`../../packs/${CYCLE_LOG_SHA256}.bin`}>
-                <code>packs/{CYCLE_LOG_SHA256.slice(0, 12)}….bin</code>
-              </a>
-              ). Pass the original JSON text to <code>encodeMerkleCard</code> to preserve
-              decimal spelling, including trailing zeroes. The shared codec preserves values
-              and array order. Whitespace and object key order may change.
-            </p>
-            <p>
-              The <a href="../../codecs/cycle-log/#about">Pack page</a> describes the
-              records used in the examples. The smallest
-              teaching card (
-              <a href={`../../${EXAMPLE_CARD_PATH}`}>
-                <code>minimal-teaching.card.json</code>
-              </a>
-              ):
-            </p>
-          </div>
-          <HighlightedCode
-            code={`${exampleCardText.split("\n").slice(0, 48).join("\n")}\n  ...\n}`}
-            lang="json"
-            filename="minimal-teaching.card.json (excerpt)"
-          />
-          <p className="prose">
-            Encoded by <code>fhir</code> with the <code>cycle-log</code> manifest, this becomes a card of{" "}
-            <b>{num.format(facts.cardBytes)} bytes</b> ({num.format(digits.length)} digits, QR Version{" "}
-            {facts.qrVersion}-L with viewer URL prefix) that expands to a FHIR Bundle of {num.format(facts.entries)}{" "}
-            entries ({num.format(facts.bundleBytes)} bytes). See all sample records on the{" "}
-            <a href="../../codecs/cycle-log/#sample-files">cycle-log hub</a>.
-          </p>
-        </section>
+  const issue = guide("Issue a card",
+    "Choose a record, check it, then decide how the recipient will verify and open it. A card can carry an inline Bundle, a Health Link or both.",
+    <>
+      <p className="actions">
+        <a className="button primary" href="../../compose/">Open the composer</a>{" "}
+        <a className="button" href="../quickstart/">Issue from the command line</a>
+      </p>
+      <section id="prepare">
+        <h2>Select the exact record</h2>
+        <ol className="prose">
+          <li>Choose a <a href="../define/">clinical definition</a> and check valid FHIR R4 against it.
+            Use strict mode for the compact form or open mode for a complete core with extra content.
+            If a required fact is missing, stop the specialty claim. Generic FHIR is a separate choice.</li>
+          <li>Keep the full record by default. If the issuer chooses a shorter history or a different order,
+            run <a href="../../spec/preparation/">preparation</a> on a copy. Inspect the private receipt,
+            dates, references and any subset warnings. Recheck the selected Bundle before signing.</li>
+          <li>Use the shared Pack recommended for this card type in the recipient’s catalog release,
+            or Base for generic FHIR. The codec compresses the selected content without further edits.
+            A link-only card skips the clinical check.</li>
+        </ol>
+        <p><a href="../compose/">Compare two preparation choices →</a></p>
+      </section>
+      <section id="patterns">
+        <h2>Choose how the recipient can verify it</h2>
+        <dl className="prose">
+          <dt><strong>Unsigned</strong></dt>
+          <dd>For information the recipient can use without an issuer claim. The card check detects accidental corruption.</dd>
+          <dt><strong>Inline ES384</strong></dt>
+          <dd>A compact classical signature for QR use. An offline reader can verify it with an installed, trusted issuer key.</dd>
+          <dt><strong>Inline ML-DSA-65</strong></dt>
+          <dd>A post-quantum signature for a file or linked response. The signature alone exceeds one QR symbol.</dd>
+          <dt><strong>Signed hash list</strong></dt>
+          <dd>The issuer signs a set of salted card digests with ML-DSA-65. The card stays small.
+            Readers need current list evidence to confirm membership.</dd>
+        </dl>
+        <p>Use the <a href="../journey/">signed scan exercise</a> to compare the actual signed and unsigned bytes.</p>
+      </section>
+      <section id="jwks">
+        <h2>Provision verification keys</h2>
+        <p className="prose">Keep private keys with the issuer. Publish the public keys for your issuer at
+          {" "}<code>/.well-known/jwks.json</code> and arrange for readers to trust the issuer and keys independently.
+          Test key rotation with a reader that has been offline. Anyone can sign with the lab’s demo keys. Use them only for tests.</p>
+        <a href="../../spec/auth/">Signature formats, key selection and verification →</a>
+      </section>
+      <section id="hash-lists">
+        <h2>Plan for privacy and revocation</h2>
+        <p className="prose">
+          A lookup for a digest prefix can disclose the reader’s network address, timing and a group of possible cards.
+          Distributing <a href="../../spec/evidence/">signed evidence</a> ahead of scans can avoid that contact.
+          Publish updates, expiry times and revocations. If verification is unavailable, the reader must say so.
+        </p>
+        <a href="../../learn/security/">Compare the privacy trade-offs →</a>
+      </section>
+      <section id="linked-records">
+        <h2>Measure the final delivery format</h2>
+        <p className="prose">
+          Include authentication and the actual viewer prefix when checking <a href="../../spec/transport/">QR fit</a>.
+          If the card is too large, offer a file or a Health Link. Keep access keys private.
+          For a signed linked response, bind it to the exact scanned card body so the reader can detect a substituted record.
+        </p>
+        <a href="../../spec/linked-records/">Deliver and bind a linked response →</a>
+      </section>
+    </>
+  );
 
-        <section id="budget">
-          <h2>2. Select content explicitly</h2>
-          <p className="prose">
-            An oversized QR does not invalidate a conformant record. Keep the content and send a
-            file or link, or choose a named recipe before rechecking the shape. A recipe may
-            remove or change clinical information. Inspect the receipt and the resulting Bundle,
-            including references and any subset tags, before issuing.
-          </p>
-          <p className="prose">
-            The demo recipes run in <a href="../../spec/preparation/">issuer-side WASM modules</a> and expect strict input.
-            Issuers can define other steps for open records.
-            This example changes the cadence of synthetic glucose readings. Run it from the project root.
-          </p>
-          <pre><code>{`work=$(mktemp -d)
-input=codecs/cgm-agp/examples/libre-14d.json
-bun run card thin cards/cgm-agp.json "$input" "$work/selected.json" thin-15m-uniform
-bun run card check cards/cgm-agp.json strict "$work/selected.json"`}</code></pre>
-          <p className="actions">
-            <a className="button" href="../../compose/?codec=cgm-agp&sample=libre-14d">
-              Inspect a 14-day CGM thinning recipe in Compose →
-            </a>
-          </p>
-        </section>
+  const define = guide("Define a card type",
+    "A society can publish a clinical definition independently. Start with the smallest set of facts that makes the card useful to a recipient.",
+    <>
+      <p className="actions">
+        <a className="button primary" href="../../author/">Open the author workshop</a>{" "}
+        <a className="button" href="../vaccination/">Run the vaccination exercise</a>
+      </p>
+      <section id="core">
+        <h2>Write the clinical requirements once</h2>
+        <p className="prose">
+          Imagine a society publishing vaccination histories. It requires one named patient and at least one completed dose.
+          Each dose needs a date, a reference to that patient and a coded vaccine. Repeat doses are expected.
+          A local coding can precede the national code.
+        </p>
+        <p>Express each requirement as a FHIRPath check with a stable key and a message. This one checks for recorded doses.</p>
+        <HighlightedCode lang="json" filename="One rule from core.json" code={JSON.stringify(doseRule, null, 2)} />
+        <p className="prose">
+          Author the requirements directly or generate them from your own model. The lab accepts the same
+          <a href="../codec/card-shapes/"> definition format</a> either way. Validate underlying FHIR and
+          terminology separately.
+        </p>
+      </section>
+      <section id="profiles">
+        <h2>Review both generated profiles</h2>
+        <p className="prose">
+          The open profile requires the core. Strict inherits those rules and limits fields, coding systems
+          and extensions. Start from representative examples, then review the proposed restrictions.
+          If repeated translations are expensive, add an explicit limit for strict mode.
+        </p>
+        <ul className="prose">
+          <li>A compact history with repeated doses should pass both profiles.</li>
+          <li>An extra extension outside the strict rules should pass open and survive decoding.</li>
+          <li>A missing required dose date should fail both, even with a declared profile.</li>
+        </ul>
+        <p className="prose">
+          Test long histories and mixed terminology from different producers. Check QR size separately.
+          Every strict record still has its own length.
+        </p>
+      </section>
+      <section id="publish">
+        <h2>Give issuers and readers the same examples</h2>
+        <p className="prose">
+          Publish the versioned definition, both FHIR StructureDefinitions, sample Bundles and expected results.
+          Include <a href="../recognition/">recognition signals</a> so readers know when to try a definition.
+          An issuer can optionally add a profile declaration to the Bundle.
+        </p>
+        <p className="prose">
+          Try Base first. You can distribute <a href="../../spec/preparation/">preparation steps</a>,
+          a <a href="../codec/visualization-guide/">clinical view</a> or
+          a <a href="../codec/">Pack</a> independently as a need emerges.
+        </p>
+      </section>
+    </>
+  );
 
-        <section id="encode">
-          <h2>3. Encode it and draw the QR code</h2>
-          <p className="prose">
-            This script fetches the example card contents, loads the fixed <code>shc2-merkle-encode.wasm</code> /{" "}
-            <code>shc2-merkle-decode.wasm</code> engines, hydrates the verified <code>cycle-log</code>{" "}
-            <code>MKV1</code> pack (<code>packs/{CYCLE_LOG_SHA256.slice(0, 12)}….bin</code>), encodes the card with{" "}
-            <a href="../../lib/shc2.js">
-              <code>lib/shc2.js</code>
-            </a>
-            , draws an SVG QR code, and decodes it back losslessly. It runs in Bun, Node, or any browser:
-          </p>
-          <HighlightedCode
-            code={`curl -o shc2.mjs ${PROD}lib/shc2.js
-# save the code below as example.mjs, then:
-node example.mjs      # or: bun example.mjs`}
-            lang="bash"
-            filename="Terminal"
-          />
-          <p className="prose">
-            In a browser, a <code>&lt;script type=&quot;module&quot;&gt;</code> can import{" "}
-            <code>{PROD}lib/shc2.js</code> directly.
-          </p>
-          <HighlightedCode code={exampleCode(PROD, "./shc2.mjs")} lang="js" filename="example.mjs" />
-          <p className="prose">
-            For text messaging or clipboard sharing (never QR codes), <code>toLinkText(card, SITE + &quot;#&quot;)</code>{" "}
-            writes the same card as an inline <code>#{SCHEME}b/</code> URL (~45% shorter than decimal digits). Remember
-            that a URL pasted into a message persists wherever that message is stored.
-          </p>
-          <p className="actions">
-            <a className="button primary" href="example/">
-              Run this example in the browser
-            </a>{" "}
-            <a className="button" href="../../compose/">
-              Try Compose
-            </a>
-          </p>
-        </section>
+  const codec = guide("Publish a Pack",
+    "A Pack is shared compression data. Readers install it before a scan, and the issuer can use it for a whole class of records.",
+    <>
+      <p className="actions">
+        <a className="button primary" href="../vaccination/">Build a trial release</a>{" "}
+        <a className="button" href="../../packs/">Inspect a published Pack</a>
+      </p>
+      <section id="authoring-guides">
+        <h2>Find a pattern that repeats across producers</h2>
+        <ol className="prose">
+          <li>Encode a collection of records with Base. Include small and dense records, less common codes,
+            extensions and records outside your development set. Keep the FHIR content fixed.</li>
+          <li>Inspect <a href="../../explore/">field costs</a>. A recurring code, unit or relationship
+            may be predictable from a <a href="../define/">card definition</a> or terminology.
+            A patient name or one example’s free text does not belong in shared compression data.</li>
+          <li>Review the suggested predictions. Test exceptions and unknown values.
+            Every decoded record must retain the original data, array order and decimal spelling.</li>
+        </ol>
+        <p>Run the vaccination trial after <a href={REPO + "#quick-start"}>local setup</a>. Compare the measurements in the generated report.</p>
+        <HighlightedCode lang="bash" code={`mkdir -p .scratch/tmp
+export TMPDIR="$PWD/.scratch/tmp"
+work=$(mktemp -d)
+bun run card:example "$work/demo"
+cat "$work/demo/report.json"`} />
+        <p><a href="../../spec/fhir-codec/extending/">Pack format and prediction rules</a> · <a href="making-a-codec/">Authoring guide</a></p>
+      </section>
+      <section id="closed-profiles">
+        <h2>Decide whether to recommend it</h2>
+        <p className="prose">
+          Measure the complete card against Base, including the Pack’s 32-byte SHA-256 digest.
+          Count how often the change brings a useful record under a real QR target.
+          Aim for a reliable default that an issuer can choose without trying every Pack.
+          Keep clinical checks independent. A Pack digest carries no profile claim.
+        </p>
+        <h2>Publish a release readers can install</h2>
+        <p className="prose">
+          Publish the immutable manifest and all referenced objects. A trial distribution requires prior
+          agreement with readers. For shared use, include the recommendation in a pinned catalog release.
+          Keep earlier objects available so readers can still open existing cards.
+        </p>
+        <a href="../ecosystem/">Publication, updates and retention →</a>
+      </section>
+    </>
+  );
 
-        <section id="refusals">
-          <h2>4. Handle engine errors &amp; QR limits</h2>
-          <div className="prose">
-            <p>
-              <code>fhir</code> never silently drops clinical fields; malformed inputs, corrupted packs, or
-              missing child objects return structured <code>MerkleWasmError</code> codes (<code>FORMAT</code>,{" "}
-              <code>NOT_FOUND</code>, <code>INTEGRITY</code>, <code>INTERNAL</code>) with a diagnostic message:
-            </p>
-          </div>
-          <div className="tablewrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Condition</th>
-                  <th>
-                    What <code>fhir</code> returns
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {refusals.map((r) => (
-                  <tr key={r.change}>
-                    <td>
-                      <code>{r.change}</code>
-                    </td>
-                    <td>
-                      <code>{r.message}</code>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="prose">
-            If a valid encoded card exceeds single-symbol QR capacity (at most {num.format(cap40Viewer)} bytes with this
-            site&apos;s viewer prefix at Version 40-L) or your smaller target QR version, keep it as a file,
-            <a href="#budget"> choose an explicit thinning recipe</a>,
-            or pair the offline summary with an embedded SMART Health Link (
-            <a href="../../spec/linked-records/">
-              <code>spec/linked-records.md</code>
-            </a>
-            ).
-          </p>
-        </section>
-
-        <section id="next">
-          <h2>Next steps</h2>
-          <p className="actions">
-            <a className="button" href="../read/">
-              Read a card
-            </a>{" "}
-            <a className="button" href="../issue/">
-              Add issuer signing
-            </a>{" "}
-            <a className="button" href="../../spec/fhir-codec/">
-              Merkle v1 spec
-            </a>
-          </p>
-        </section>
-      </>
-    ),
-  });
-
-  /* ---- /build/make/example/ ---- */
   const makeExampleScript = `
 import { toLinkText } from "../../../lib/shc2.js";
-${exampleCode("../../../", "../../../lib/shc2.js").replace(`const SITE = "../../../";`, `const SITE = new URL("../../../", location.href).href;`)}
+${exampleCode("../../../", "../../../lib/shc2.js")}
 const fmt = new Intl.NumberFormat("en-US");
 const bundleJson = JSON.stringify(bundle);
 const bundleBytes = new TextEncoder().encode(bundleJson).length;
@@ -758,7 +487,7 @@ qrLink.setAttribute("aria-label", \`Open this Version \${qr.version}-L card (\${
 document.getElementById("card-ver-badge").textContent = \`Version \${qr.version}-L · Unsigned\`;
 document.getElementById("qr-caption").textContent = \`Version \${qr.version}-L · \${qr.size}×\${qr.size} modules · \${fmt.format(digits.length)} digits — click QR or scan with a phone camera\`;
 document.getElementById("kpi-qr").textContent = \`Version \${qr.version}-L\`;
-document.getElementById("kpi-qr-sub").textContent = \`\${qr.size}×\${qr.size} modules · fits any screen\`;
+document.getElementById("kpi-qr-sub").textContent = \`\${qr.size}×\${qr.size} modules · error correction L\`;
 document.getElementById("kpi-bytes").textContent = \`\${fmt.format(card.length)} B\`;
 document.getElementById("kpi-bytes-sub").textContent = \`\${fmt.format(digits.length)} digits · fhir (id 2)\`;
 document.getElementById("kpi-fhir").textContent = bundleBytes >= 1024 ? \`\${(bundleBytes / 1024).toFixed(1)} KB\` : \`\${fmt.format(bundleBytes)} B\`;
@@ -797,9 +526,9 @@ document.body.dataset.ready = "1";
 `;
 
   const makeExample = renderStaticPageHtml({
-    title: "Live app developer example: SMART Health Cards Lab",
+    title: "Run the cycle log example · SMART Health Cards",
     description:
-      "The app developer guide's example running live against this site's unified shc2-merkle WASM engine, Packs, and browser library.",
+      "Encode a cycle log, draw the QR and read back the FHIR Bundle in this browser.",
     current: "build",
     root: "../../../",
     children: (
@@ -816,12 +545,11 @@ document.body.dataset.ready = "1";
           </ol>
         </nav>
         <div className="pagehead">
-          <p className="eyebrow">Guide · App developer · Live browser execution</p>
-          <h1>The app developer example, running</h1>
+          <p className="eyebrow">Browser example</p>
+          <h1>Make a cycle log card</h1>
           <p className="prose">
-            This page executes the exact script from <a href="../">Make a card</a> directly in your browser against this
-            site&apos;s fixed <code>fhir</code> WASM engines, verified <code>cycle-log</code> <code>MKV1</code>{" "}
-            pack (<code>packs/{CYCLE_LOG_SHA256.slice(0, 12)}….bin</code>), and <code>lib/shc2.js</code>.
+            The <a href="../">example script</a> encodes three months of fictional observations
+            with the cycle Pack. Open the result in the reader or inspect the recovered Bundle below.
           </p>
         </div>
         <p id="status" className="note" role="status">
@@ -837,7 +565,7 @@ document.body.dataset.ready = "1";
 
         <section className="shc-card-widget" id="example-card" aria-labelledby="example-card-h">
           <div className="shc-card-head">
-            <h2 id="example-card-h">Live Card &amp; QR Output</h2>
+            <h2 id="example-card-h">Your unsigned card</h2>
             <span className="tag mono" id="card-ver-badge">
               Encoding…
             </span>
@@ -871,7 +599,7 @@ document.body.dataset.ready = "1";
                 —
               </span>
               <span className="d" id="kpi-bytes-sub">
-                0-import WASM
+                Unsigned card
               </span>
             </li>
             <li>
@@ -890,10 +618,10 @@ document.body.dataset.ready = "1";
             </a>
             <div className="shc-card-copy-row">
               <button type="button" className="small" id="copy-link-btn" disabled>
-                Copy #shc2:/b/ URL
+                Copy card URL
               </button>
               <button type="button" className="small" id="copy-digits-btn" disabled>
-                Copy shc2:/ digits
+                Copy QR text
               </button>
             </div>
           </div>
@@ -924,7 +652,7 @@ document.body.dataset.ready = "1";
           <a className="button" href="../">
             ← Back to Make a card
           </a>{" "}
-          <a className="button" href="../../../compose/?codec=cycle-log">
+          <a className="button" href="../../../compose/?codec=cycle-log&sample=minimal-teaching">
             Open in Card Composer →
           </a>
         </p>
@@ -934,363 +662,5 @@ document.body.dataset.ready = "1";
     ),
   });
 
-  /* ---- /build/issue/ ---- */
-  const issue = renderStaticPageHtml({
-    title: "Issue signed cards: SMART Health Cards Lab",
-    description:
-      "Issuer guide: mixed AKP (ML-DSA-65) and EC P-384 (ES384) JWKS, ML-DSA-65 hash lists, inline signed QR cards and files/URLs, self-hosted application/shc2 linked records, and revocation.",
-    current: "build",
-    root: "../../",
-    mainClass: "docpage",
-    children: (
-      <>
-        <nav className="crumbs" aria-label="Breadcrumb">
-          <ol>
-            <li>
-              <a href="../">Build</a>
-            </li>
-            <li aria-current="page">Issue signed cards</li>
-          </ol>
-        </nav>
-        <div className="pagehead">
-          <p className="eyebrow">Guide · Issuer</p>
-          <h1>Issue signed cards &amp; bound linked records</h1>
-          <p className="lede">
-            Publish issuer signing keys, sign cards with post-quantum <code>ML-DSA-65</code> or classical{" "}
-            <code>ES384</code>, host encrypted linked records bound to a QR summary, and revoke cards cleanly.
-          </p>
-        </div>
-
-        <section id="jwks">
-          <h2>1. Publish your issuer signing keys (JWKS)</h2>
-          <div className="prose">
-            <p>
-              Publish your public keys at <code>https://&lt;your-issuer&gt;/.well-known/jwks.json</code>:
-            </p>
-            <ul className="dense">
-              <li>
-                <b>
-                  Post-quantum primary key (<code>ML-DSA-65</code>):
-                </b>{" "}
-                Generate a FIPS 204 keypair and publish it in RFC 9964 Algorithm Key Pair format (
-                <code>kty: &quot;AKP&quot;</code>, <code>alg: &quot;ML-DSA-65&quot;</code>,{" "}
-                <code>use: &quot;sig&quot;</code>, thumbprint <code>kid</code>). Use it for hash-list buckets, signed
-                files/URLs, and bound linked records.
-              </li>
-              <li>
-                <b>
-                  Optional offline QR key (<code>ES384</code>):
-                </b>{" "}
-                If you need air-gapped offline QR signatures today, add a classical ECDSA P-384 key in the same{" "}
-                <code>keys</code> array (<code>kty: &quot;EC&quot;</code>, <code>crv: &quot;P-384&quot;</code>,{" "}
-                <code>alg: &quot;ES384&quot;</code>, <code>use: &quot;sig&quot;</code>).
-              </li>
-            </ul>
-            <p>
-              Readers match keys strictly by algorithm ID (<code>alg_id = 1</code> → <code>AKP</code>{" "}
-              <code>ML-DSA-65</code>; <code>alg_id = 4</code> → <code>EC</code> P-384). See the live demo keys at{" "}
-              <a href="../../.well-known/jwks.json">
-                <code>.well-known/jwks.json</code>
-              </a>{" "}
-              and full requirements in{" "}
-              <a href="../../spec/auth/">
-                <code>spec/auth.md</code>
-              </a>
-              .
-            </p>
-          </div>
-        </section>
-
-        <section id="patterns">
-          <h2>2. Choose an authentication pattern</h2>
-          <p>Signing is optional. The sizes below assume a 20-byte issuer name and, for inline signatures,
-            an eight-byte key ID prefix. Each extra issuer byte adds one byte to the card.</p>
-          <div className="tablewrap stacks" tabIndex={0} role="region" aria-label="Issuer authentication patterns">
-            <table>
-              <thead>
-                <tr>
-                  <th>Pattern</th>
-                  <th>Card overhead</th>
-                  <th>Offline?</th>
-                  <th>Revocable?</th>
-                  <th>Best for</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <th scope="row">
-                    Hash-listed card (<code>0x80 0x00 0x01</code>, <code>ML-DSA-65</code> PQ)
-                  </th>
-                  <td data-label="Overhead">40 bytes</td>
-                  <td data-label="Offline?">Yes, with fresh evidence</td>
-                  <td data-label="Revocable?">Yes</td>
-                  <td data-label="Best for">
-                    Post-quantum QR-sized authenticated cards with signed revocation updates and no linked-record server.
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">
-                    Summary with bound linked record (<code>ML-DSA-65</code> PQ)
-                  </th>
-                  <td data-label="Overhead">Embedded link only</td>
-                  <td data-label="Offline?">Read the summary offline. Fetch the signed record to verify its binding.</td>
-                  <td data-label="Revocable?">Yes (drop/expire link)</td>
-                  <td data-label="Best for">
-                    Offline QR summary linked to a full signed <code>application/shc2</code> EHR record.
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">
-                    Inline signed QR (<code>0x80 0x00 0x02</code>, <code>alg_id = 4</code>, <code>ES384</code>)
-                  </th>
-                  <td data-label="Overhead">
-                    132 bytes (96 B raw <code>r || s</code>)
-                  </td>
-                  <td data-label="Offline?">Yes (after key cache)</td>
-                  <td data-label="Revocable?">No</td>
-                  <td data-label="Best for">
-                    Classical (not quantum-safe) offline QR verification today (native WebCrypto; PQ-only readers can
-                    reject via <code>allowedAlgs</code>).
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">
-                    Inline signed file / URL (<code>0x80 0x00 0x02</code>, <code>alg_id = 1</code>,{" "}
-                    <code>ML-DSA-65</code> PQ)
-                  </th>
-                  <td data-label="Overhead">3,346 bytes (3,309 B sig)</td>
-                  <td data-label="Offline?">Yes (after key cache)</td>
-                  <td data-label="Revocable?">No</td>
-                  <td data-label="Best for">
-                    Post-quantum air-gapped <code>.shc2</code> files, <code>#shc2:/b/</code> inline URLs, and remote{" "}
-                    <code>application/shc2</code> files.
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">
-                    Hash-listed link-only card (<code>ML-DSA-65</code> PQ)
-                  </th>
-                  <td data-label="Overhead">40 bytes + link</td>
-                  <td data-label="Offline?">Verify offline with fresh evidence, connect to open</td>
-                  <td data-label="Revocable?">Yes (hash list &amp; link)</td>
-                  <td data-label="Best for">
-                    Authenticate the link and its key before contacting the record host.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p className="note prose">
-            <b>Post-quantum policy note:</b> <code>ES384</code> (<code>alg_id = 4</code>) uses raw 96-byte IEEE P1363{" "}
-            <code>r || s</code> signatures (never ASN.1 DER) and is explicitly labeled classical (not quantum-safe) so
-            readers never confuse it with post-quantum <code>ML-DSA-65</code>. Post-quantum-only readers enforce{" "}
-            <code>allowedAlgs: [AUTH_ALG.ML_DSA_65]</code>.
-          </p>
-        </section>
-
-        <section id="hash-lists">
-          <h2>3. Maintain signed lists &amp; revocation</h2>
-          <div className="prose">
-            <p>
-              For each hash-listed card, pick a fresh random 16-byte <code>salt</code>, compute{" "}
-              <code>{'SHA-256("shc2-hash-v1\\0" || salt || card_body)'}</code>, and publish it in a
-              <a href="../../spec/evidence/"> signed binary snapshot</a>. Readers can download a snapshot
-              before use and receive updates on a schedule. A mirror can distribute the same signed evidence.
-            </p>
-            <p>
-              For JSON delivery, add the lowercase hex digest to the signed list under <code>/.well-known/shc2-hashes/</code> (with{" "}
-              <code>typ: &quot;shc2-hash-bucket+jwt&quot;</code> and required claims <code>iss</code>,{" "}
-              <code>prefix</code>, <code>iat</code>, <code>hashes</code>). The JSON API defaults to <code>all.json</code>. Agree on a two- or four-digit prefix in advance for partitioned lists. Requests for small lists may identify individual cards (
-              <a href="../../learn/security/">Security &amp; privacy model</a>).
-            </p>
-            <p>
-              To revoke a card, remove its hash from <code>hashes</code> (or place it in the bucket&apos;s{" "}
-              <code>revoked</code> array for an explicit <em>&quot;Revoked by issuer &lt;iss&gt;&quot;</em> banner) and
-              re-sign the bucket.
-            </p>
-          </div>
-        </section>
-
-        <section id="linked-records">
-          <h2>
-            4. Host bound <code>application/shc2</code> linked records
-          </h2>
-          <div className="prose">
-            <p>
-              Encrypt a signed <code>application/shc2</code> card inside a standard AES-256-GCM SMART Health Link JWE (
-              <code>alg: &quot;dir&quot;</code>, <code>enc: &quot;A256GCM&quot;</code>,{" "}
-              <code>cty: &quot;application/shc2&quot;</code> — never set <code>zip: &quot;DEF&quot;</code> on
-              already-compressed <code>application/shc2</code> payloads). Set <code>bind_kind = 0x01</code> (
-              <code>BIND_TO_CARD</code>) with <code>SHA-256(qr_card_body)</code> so the remote signature cryptographically
-              binds to the exact offline QR summary.
-            </p>
-            <ul className="dense">
-              <li>
-                <b>
-                  Direct mode (<code>flag: &quot;U&quot;</code>):
-                </b>{" "}
-                host the static JWE at <code>shlink.url</code> over HTTPS <code>GET</code> — works on static CDNs and
-                GitHub Pages with zero backend compute.
-              </li>
-              <li>
-                <b>
-                  Manifest mode (<code>POST</code>):
-                </b>{" "}
-                return <code>{'{ files: [{ contentType: "application/shc2", location | embedded }, ...] }'}</code> to
-                support passcodes (<code>flag: &quot;P&quot;</code>), long-term updates (
-                <code>flag: &quot;L&quot;</code>), multi-file bundles, or optional sibling{" "}
-                <code>application/fhir+json</code> files for FHIR-JSON-only readers.
-              </li>
-            </ul>
-            <p className="actions">
-              <a className="button primary" href="../../compose/">
-                Sign &amp; bind live cards in Compose
-              </a>{" "}
-              <a className="button" href="../../spec/auth/">
-                spec/auth.md
-              </a>{" "}
-              <a className="button" href="../../spec/linked-records/">
-                spec/linked-records.md
-              </a>
-            </p>
-          </div>
-        </section>
-      </>
-    ),
-  });
-
-  /* ---- /build/codec/ ---- */
-  const codec = renderStaticPageHtml({
-    title: "Publish a Pack: SMART Health Cards Lab",
-    description:
-      "Pack author roadmap for authoring permissionless pure-data MKV1 domain overlays on unified shc2-merkle, defining FHIR R4 profiles, and building FHIR-native viewer plugins.",
-    current: "build",
-    root: "../../",
-    mainClass: "docpage",
-    children: (
-      <>
-        <nav className="crumbs" aria-label="Breadcrumb">
-          <ol>
-            <li>
-              <a href="../">Build</a>
-            </li>
-            <li aria-current="page">Publish a Pack</li>
-          </ol>
-        </nav>
-        <div className="pagehead">
-          <p className="eyebrow">Guide · Pack author</p>
-          <h1>Publish a Pack</h1>
-          <p className="lede">
-            A society can define and publish a new card independently. Start with its FHIR requirements
-            and the Base Pack. Add shared compression data only when measurements justify it.
-          </p>
-        </div>
-
-        <section id="authoring-guides">
-          <h2>Authoring playbooks</h2>
-          <p className="prose">
-            Each stage of domain and pack authoring has one authoritative playbook:
-          </p>
-          <div className="card-grid">
-            <article className="card-tile">
-              <h3>
-                <a href="../../spec/fhir-codec/extending/">Authoring MKV1 packs</a> <span className="tag">Normative</span>
-              </h3>
-              <p>
-                Concrete blueprints for stacking atomic per-CodeSystem <code>VocabObj</code> blobs, statistical{" "}
-                <code>PriorObj</code>s, static <code>TableObj</code>s, and declarative <code>ViewObj</code>s on the
-                stock <code>fhir</code> engine.
-              </p>
-              <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                <a className="button small primary" href="../../spec/fhir-codec/extending/">
-                  Read EXTENDING.md
-                </a>
-              </p>
-            </article>
-            <article className="card-tile">
-              <h3>
-                <a href="making-a-codec/">Domain pack playbook</a> <span className="tag">Playbook</span>
-              </h3>
-              <p>
-                Define the clinical core and review its strict closure. Compare a proposed Pack with Base
-                on representative Bundles, including unseen data.
-              </p>
-              <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                <a className="button small primary" href="making-a-codec/">
-                  Read playbook
-                </a>
-              </p>
-            </article>
-            <article className="card-tile">
-              <h3>
-                <a href="visualization-guide/">FHIR-native visualization guide</a> <span className="tag">Viewer</span>
-              </h3>
-              <p>
-                Connect a plugin to a clinical definition using <code>definitionId</code>. Add an{" "}
-                <code>eligible</code> guard if this view needs additional evidence. Keep source entries
-                and clinical warnings accessible.
-              </p>
-              <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                <a className="button small primary" href="visualization-guide/">
-                  Read visualization guide
-                </a>
-              </p>
-            </article>
-          </div>
-        </section>
-
-        <section id="closed-profiles">
-          <h2>From an independent card type to a shared Pack</h2>
-          <ol className="dense prose">
-            <li>
-              Define core requirements over an R4 Bundle. Use examples to draft closure rules and review
-              both generated profiles. Try the <a href="../../author/">vaccination workshop</a> and the <a href="card-shapes/">publication example</a>
-              {" "}from drafting through publication and encoding.
-              <pre><code>{`work=$(mktemp -d)
-sample=tools/cards/example/doses.json
-bun run card draft tools/cards/example/core.json "$sample" > "$work/shape.json"
-bun run card check "$work/shape.json" strict "$sample"
-bun run card publish "$work/shape.json" "$work/profiles"`}</code></pre>
-            </li>
-            <li>
-              Test examples that satisfy strict mode, add unfamiliar content, and omit a required fact.
-              Publish the open and strict StructureDefinitions together. Test{" "}
-              <a href="../recognition/">recognition</a> with and without a profile declaration.
-              Keep optional Bundle thinning
-              recipes separate from the shape and the Pack.
-            </li>
-            <li>
-              Measure the same content with Base and a proposed Pack. Start with known coding systems,
-              declared constants and predictable references. See <code>packs/bp-smbp.json</code>
-              for a working example. Compile with <code>bun run packs:build</code>.
-            </li>
-            <li>
-              Verify round trips and size on independent examples. Publish the immutable manifest and
-              dependencies. A private distribution needs prior reader agreement. Inclusion in a shared
-              catalog release lets readers preload the Pack by use, before seeing any cards.
-            </li>
-          </ol>
-          <p className="actions">
-            <a className="button primary" href="../../spec/fhir-codec/extending/">
-              Read Authoring MKV1 packs
-            </a>{" "}
-            <a className="button" href="../../packs/">
-              Packs and their pieces
-            </a>{" "}
-            <a className="button" href="../../profiles/">
-              Compare open and strict profiles
-            </a>{" "}
-            <a className="button" href="../../spec/codec-kit/">
-              Pack Authoring &amp; Inputs spec
-            </a>{" "}
-            <a className="button" href="../../codecs/">
-              Browse {codecCountLabel} reference domains
-            </a>
-          </p>
-        </section>
-      </>
-    ),
-  });
-
-  return { index, read, make, makeExample, issue, codec, facts };
+  return { index, read, make, makeExample, issue, define, codec, facts };
 }

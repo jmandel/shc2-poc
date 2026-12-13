@@ -1,8 +1,8 @@
 // Size-only ablations on fixed public examples. Never emit a modified document.
 // The IPS Composition profile requires section.text. Removing those members
 // measures the cost of a different contract, not an IPS issuance option.
-import { warm } from "../proposal-bench/runtime.ts";
-import { corpus } from "../proposal-bench/corpora.ts";
+import { warm } from "../bench/runtime.ts";
+import { corpus } from "../bench/corpora.ts";
 import { diffLex, parseLex, type Lex } from "../rigidity/json-lex.ts";
 import { writeLex } from "../../src/bundle-json.ts";
 import { packMerkleCard } from "../../src/card.ts";

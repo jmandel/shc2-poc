@@ -69,7 +69,7 @@ A registered module could carry additional digest pins in its registry entry tod
 
 The registry pins `raw` (id `1`) and the single `fhir` codec (id `2`). Each of the nine card types has one default Pack. Readers may add European IPS to the standard IPS installation. Generic FHIR uses Base. Pack objects are published at `/.well-known/shc2-packs/<sha256>.bin` and `/packs/<sha256>.bin`.
 
-The tables below are generated directly from [`registry.json`](../registry.json) and [`measurements/proposal-bench/candidate-samples.json`](../measurements/proposal-bench/candidate-samples.json) by `bun run docs:gen`.
+The tables below are generated directly from [`registry.json`](../registry.json) and [`measurements/bench/current-samples.json`](../measurements/bench/current-samples.json) by `bun run docs:gen`.
 
 ### 6.1 Registered baseline codecs
 

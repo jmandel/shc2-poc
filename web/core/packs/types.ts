@@ -125,7 +125,7 @@ export interface PackManifestEntry {
     table: number;
     view: number;
   };
-  /** Optional benchmark metrics from measurements/proposal-bench/. */
+  /** Optional benchmark metrics from measurements/bench/. */
   benchmark?: MerkleDomainBenchmark;
 }
 

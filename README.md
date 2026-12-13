@@ -1,8 +1,8 @@
 # SMART Health Cards Lab
 
-**What can someone carry to their next visit in a single QR code?** In this experimental format a week of home blood pressure readings fits in 416 bytes before signing. A six-lead ECG with 15,000 values takes 1,048 bytes. A card can also carry a SMART Health Link by itself, or a short summary and a link together.
+**What can someone carry to their next visit in a single QR code?** Try a week of home blood pressure readings, a six-lead ECG or a patient summary in the [card library](https://lab.smarthealth.cards/cards/). A card can also carry a SMART Health Link by itself, or a short summary and a link together.
 
-[Open the hosted lab](https://lab.smarthealth.cards/) · [Follow one scan](docs/review/journey.md) · [Explore capacity](docs/review/explore.md) · [Review the evidence](docs/review/capacity.md)
+[Open the hosted lab](https://lab.smarthealth.cards/) · [Follow one scan](docs/journey.md) · [Explore capacity](docs/explore.md) · [Review the evidence](docs/card-qr-results.md)
 
 The hosted site may run a different revision. The format remains a proposal for technical review. Use fictional data. All demo signing keys are public.
 
@@ -31,18 +31,18 @@ A clinical definition answers a separate question. Does the record contain the f
 
 | I want to… | Try this |
 |---|---|
-| See what fits | Browse the nine clinical examples plus link-only and hybrid cards in the gallery. [Reproduce a QR boundary](docs/review/explore.md). |
+| See what fits | Browse the nine clinical examples plus link-only and hybrid cards in the gallery. [Reproduce a QR boundary](docs/explore.md). |
 | Inspect a record | Open a [patient summary](https://lab.smarthealth.cards/view/#ips-full). Expand **Profile** in the header for local results. Choose **FHIR** to inspect entries or **Protocol** for the bytes, Pack and **Run all profile checks**. See the [viewer plugin guide](docs/visualization-guide.md). |
-| Issue or read a first card | [Run the CLI walkthrough](docs/review/quickstart.md) or [sign and scan two examples](docs/review/journey.md). |
+| Issue or read a first card | [Run the CLI walkthrough](docs/quickstart.md) or [sign and scan two examples](docs/journey.md). |
 | Define a new card | [Publish vaccination histories](tools/cards/example/README.md), with repeated doses, local codes and an independent test catalog. |
 | Build an implementation | Start with the [protocol map](spec/overview.md), [FHIR encoding](spec/fhir-codec/SPEC.md), [Pack authoring](spec/fhir-codec/EXTENDING.md), [codec vectors](spec/fhir-codec/VECTORS.md) and [independent wire examples](spec/vectors/README.md). |
-| Review the proposal | Read the [ecosystem](docs/card-ecosystem.md), [comparison with the earlier main revision](docs/review/baseline.md), [capacity results](docs/review/capacity.md), [limits](docs/decisions.md) and [review tracker](PLAN.md). |
+| Evaluate compression | Compare [unchanged records and prepared alternatives](docs/card-qr-results.md). Read the [publishing and installation guide](docs/card-ecosystem.md). |
 
-Published examples from `17d9bab` and `944c887` have an [exact card-body index](web/core/viewer/published-demos.json). The viewer offers the current example or the archived source for retired examples. It never applies the old card’s authentication to a replacement. This handoff covers the indexed demos only. For durable links to a current example, use a name such as [BP](https://lab.smarthealth.cards/view/#bp-smbp) or [the minimal cycle record](https://lab.smarthealth.cards/view/#cycle-log/minimal).
+Retired examples have an [exact card-body index](web/core/viewer/published-demos.json). The viewer offers the current example or the archived source for retired examples. It never applies the old card’s authentication to a replacement. This handoff covers the indexed demos only. For durable links to a current example, use a name such as [BP](https://lab.smarthealth.cards/view/#bp-smbp) or [the minimal cycle record](https://lab.smarthealth.cards/view/#cycle-log/minimal).
 
 ## Quick start
 
-Use Bun 1.4+, Python 3, [Rust 1.99.1](rust-toolchain.toml) with the WebAssembly target, Binaryen 133 and the Brotli CLI. For a tooling-free first look use the hosted lab above. To try the proposed branch locally, run these commands in the repository root.
+Use Bun 1.4+, Python 3, [Rust 1.99.1](rust-toolchain.toml) with the WebAssembly target, Binaryen 133 and the Brotli CLI. For a tooling-free first look use the hosted lab above. To try the lab locally, run these commands in the repository root.
 
 ```sh
 mkdir -p .scratch/tmp
@@ -63,15 +63,16 @@ See [contributing](CONTRIBUTING.md) for checks and [offline builds](tools/repro/
 | Path | Purpose |
 |---|---|
 | `spec/fhir-codec/` | Normative Merkle v1 wire/object specification (`SPEC.md`), pack authoring guide (`EXTENDING.md`), test vectors (`VECTORS.md`), and standalone Python verifier (`check_vectors.py`) |
-| `spec/`, `docs/` | Core SHC2 transport, card framing, auth, linked-records, reader, registry specifications, security model, and architecture decisions |
-| `crates/shc2-merkle/` | Unified Rust Merkle v1 engine (`shc2-merkle-decode.wasm` & `shc2-merkle-encode.wasm`), `MKV1` pack compiler (`build_packs`), and zero-leakage / zero-domain-branch audits |
-| `src/` | Reference TypeScript library: transport, card framing, auth, SHL resolver, Merkle WASM host (`merkle-wasm.ts`), content-addressed pack store (`merkle-store.ts`), issuer-side `prepare.ts` & `budget.ts`, static WASM audit, registry |
-| `cards/`, `packs/` | Clinical requirements and issuer operations, plus separate declarative compression sources |
-| `codecs/`, `registry.json` | FHIR profiles, examples and Compose helpers by card type. Registry pins for raw (id 1) and FHIR (id 2) |
+| `spec/`, `docs/` | Wire formats, reader behavior, security model, worked guides and measurements |
+| `crates/shc2-merkle/` | Shared Rust FHIR encoder, decoder and Pack compiler |
+| `crates/shc2-prepare/`, `preparation.json` | Optional issuer operations and their pinned WebAssembly modules |
+| `src/` | TypeScript support for transport, authentication, Health Links, clinical checks, preparation, encoding and offline installation |
+| `cards/`, `packs/` | Clinical requirements and separate declarative compression sources |
+| `codecs/`, `registry.json` | FHIR profiles, examples and Compose helpers by card type. Registry pins for raw and FHIR |
 | `verify/` | Policy-pinned FIPS 204 `ML-DSA-65` WASM verifier (`VERIFY-ABI v0.1`) and browser demo signer |
 | `web/` | Unified React 19 + Zustand + Bun web app (`web/core/`, `web/stores/`, `web/components/`, `web/pages/{gallery,explore,author,compose,view,packs,import,static}/`, `web/site/`, built to `web/dist/` with `/packs/`, `/.well-known/shc2-packs/`, and `/wasm/`) |
 | `scan-test/` | QR scan-density test harness |
-| `tools/`, `measurements/` | Build scripts (`build-wasm.sh`), docs/schema/determinism checks, site data generators, and [compression comparisons](measurements/proposal-bench/report.md) |
+| `tools/`, `measurements/` | Build scripts (`build-wasm.sh`), docs/schema/determinism checks, site data generators, and [current measurements](docs/card-qr-results.md). |
 | `research/` | Scan-density and scanner evidence |
 
 MIT license (adapted design assets under Apache 2.0; bundled fonts under SIL OFL — see [`LICENSE`](LICENSE)).

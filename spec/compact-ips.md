@@ -24,4 +24,4 @@ bun run card check cards/ips-full.json open draft.json
 
 Use `generated` or `local` in place of `both` to isolate one operation. This example already uses local addresses and has no generated narrative. Its 39 entries keep their paired IDs while the draft withdraws profile declarations. The [tests](../tools/cards/compact-ips.test.ts) also cover narrative reduction, cross-server references and preservation of decimal precision.
 
-The [external sizing probes](../docs/review/capacity.md#patient-summaries-need-an-explicit-mapping) explore a wider set of edits on published examples. They can omit text from sections with only an empty reason, retain invalidated declarations or accept references this process rejects. Measure each reviewed document separately.
+The [external sizing probes](../tools/cards/ips-study.ts) explore a wider set of edits on published examples. They can omit text from sections with only an empty reason, retain invalidated declarations or accept references this process rejects. Measure each reviewed document separately.

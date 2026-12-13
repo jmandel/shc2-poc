@@ -4,7 +4,7 @@ import { REPO_ROOT } from "../../src/merkle-local.ts";
 import { capacity } from "../../web/site/shared/qrfit.ts";
 import { TARGETS } from "../rigidity/samples.ts";
 
-type Size = { bytes: number; version: number | null };
+type Size = { unsigned: number; bytes: number; version: number | null };
 type Row = {
   pack: string;
   name: string;
@@ -21,6 +21,9 @@ const range = (sizes: Size[]) => {
   const label = (v: number) => (v > 40 ? "over V40" : "V" + v);
   return [...new Set([Math.min(...vs), Math.max(...vs)])].map(label).join("–");
 };
+const overheads = new Set(rows.flatMap(r => [r.original, r.base, r.selected, ...(r.open ? [r.open] : [])])
+  .map(s => s.bytes - s.unsigned));
+if (overheads.size !== 1) throw Error("Recheck the authentication budget across the suite");
 const full = rows.map((r) => r.original);
 const richer = rows.flatMap((r) => (r.open ? [r.open] : []));
 const selected = rows.map((r) => r.selected);
@@ -35,7 +38,7 @@ const out = [
     fits(selected) +
     " fit with the demonstration policy available. The policy changed " +
     rows.filter((r) => r.steps.length).length +
-    " records. All sizes include the viewer prefix in the QR calculation and 40 bytes of hash-list framing in the card.",
+    " records. All sizes include the viewer prefix in the QR calculation and " + [...overheads][0] + " bytes of hash-list framing for issuer.example.org/x.",
   "",
   "## How many fit?",
   "",
@@ -70,7 +73,7 @@ for (const t of TARGETS) {
   out.push(
     "| " +
       [
-        t.pack,
+        t.pack === "a0-baseline" ? "Base" : t.pack,
         group.length,
         range(before),
         extra.length ? range(extra) : "—",
@@ -99,7 +102,7 @@ for (const r of rows.filter((r) => r.steps.length)) {
   out.push(
     "| " +
       [
-        r.pack + " / " + r.name,
+        (r.pack === "a0-baseline" ? "Base" : r.pack) + " / " + r.name,
         size(r.original),
         size(r.selected),
         cap - r.selected.bytes,

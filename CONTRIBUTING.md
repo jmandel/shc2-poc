@@ -22,7 +22,7 @@ Use `bun run dev` for the interactive lab. Keep synthetic example data separate 
 
 ## Reproduce the public journeys
 
-After the build, install Chromium at `/usr/bin/chromium` and put `zbarimg` on the path. Use a short checkout path for Chromium’s Unix sockets. The [browser exercises](docs/review/compose.md) run against a local server on a free port.
+After the build, install Chromium at `/usr/bin/chromium` and put `zbarimg` on the path. Use a short checkout path for Chromium’s Unix sockets. The [browser exercises](docs/compose.md) run against a local server on a free port.
 
 ```sh
 for check in explore author clinical evidence check-issuer access scan-signed
@@ -31,7 +31,7 @@ do
 done
 ```
 
-The [vector walkthrough](spec/vectors/README.md) covers the separate Python reader and its optional cryptography dependencies. [Replaying the baselines](docs/review/baseline.md) requires the Git history and two older builds.
+The [vector walkthrough](spec/vectors/README.md) covers the separate Python reader and its optional cryptography dependencies.
 
 ## Propose a card type
 
@@ -40,8 +40,8 @@ Follow the [author workflow](docs/making-a-codec.md). Start with requirements an
 ## Revise the codec or catalog
 
 1. Edit [Pack JSON](packs/) for compression knowledge. Edit the [shared engine](crates/shc2-merkle/) only for general mechanisms. Include escape cases, numeric spelling tests and evidence that a new mechanism improves a representative corpus.
-2. Rebuild the modules and Packs. For a deliberate release change, refresh `registry.json` with `bun run packs:pin` and review the digest changes. Refresh the [measurements](docs/proposal/bench-method.md) with `bun tools/proposal-bench/run.ts current`, run `bun run cards:audit-catalog` and `bun run cards:bench`, and review the QR regressions.
-3. Keep the [wire specification](spec/fhir-codec/SPEC.md) and [conformance vectors](spec/fhir-codec/VECTORS.md) synchronized. Update the [decisions](docs/decisions.md) for changes in policy. Use `bun run docs:gen` to regenerate marked tables.
+2. Rebuild the modules and Packs. For a deliberate release change, refresh `registry.json` with `bun run packs:pin` and review the digest changes. Refresh the [measurements](docs/card-qr-results.md) with `bun tools/bench/run.ts current`, run `bun run cards:audit-catalog` and `bun run cards:bench`, and review the QR regressions.
+3. Keep the [wire specification](spec/fhir-codec/SPEC.md) and [conformance vectors](spec/fhir-codec/VECTORS.md) synchronized. Use `bun run docs:gen` to regenerate marked tables.
 4. Run the checks above and `bun run determinism:check`. See [offline reproduction](tools/repro/README.md) for the isolated build.
 
 The example-specific FSH projects under `codecs/` have their own design-time tests. Use `bun run profiles:check` with the HL7 validator for those projects. Their profiles are separate from the two generated Bundle profiles for each card type.

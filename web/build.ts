@@ -10,6 +10,7 @@
  *  3. React 19 `renderToStaticMarkup` SSR for static documentation & directory pages.
  *  4. Static asset, WASM, FSH profile, demo-shl, and `llms.txt` publication into `web/dist/`.
  */
+import { cardsPage } from "./pages/static/CardsPage.tsx";
 import { profiles, type Shape } from "../src/card-shape.ts";
 import { catalogText, release } from "../src/pack-catalog.ts";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -62,7 +63,6 @@ const {
   cycleLogWasm,
   cycleLogSha256Bytes,
   cycleLogSha256Hex,
-  merkleBenchmarks,
   packCatalog,
   packsDir,
 } = siteData;
@@ -221,11 +221,13 @@ write("CodeSystem/cycle-log", codeSystemText);
 for (const file of readdirSync(join(REPO_ROOT, "cards/order"))) {
   write("cards/order/" + file, readFileSync(join(REPO_ROOT, "cards/order", file), "utf8"));
 }
+const shapes: Shape[] = [];
 for (const filename of readdirSync(join(REPO_ROOT, "cards")).filter((file) => file.endsWith(".json"))) {
   const name = filename.slice(0, -5);
   const text = readFileSync(join(REPO_ROOT, "cards", name + ".json"), "utf8");
   const shape: Shape = JSON.parse(text);
   if (shape.id !== name) throw Error("Card id mismatch in " + name);
+  shapes.push(shape);
   write(`cards/${name}.json`, text);
   for (const sd of Object.values(profiles(shape))) {
     const json = JSON.stringify(sd, null, 2) + "\n";
@@ -233,6 +235,7 @@ for (const filename of readdirSync(join(REPO_ROOT, "cards")).filter((file) => fi
     write(`StructureDefinition/${sd.id}`, json);
   }
 }
+write("cards/index.html", cardsPage(shapes));
 const fshProfileCodecs = discoverFshProfileCodecs();
 for (const discovered of fshProfileCodecs) {
   const built = fshProfilesPage(discovered);
@@ -326,11 +329,9 @@ for (const ext of extensions) {
 }
 
 const mlDsaVerifierWasm = new Uint8Array(readFileSync(join(REPO_ROOT, "verify/ml-dsa-65.wasm")));
-const mlDsaVerifierSha256 = hex(await sha256(mlDsaVerifierWasm));
 write("verify/ml-dsa-65.wasm", mlDsaVerifierWasm);
 
 const mlDsaDemoSignerWasm = new Uint8Array(readFileSync(join(REPO_ROOT, "verify/ml-dsa-65-demo-signer.wasm")));
-const mlDsaDemoSignerSha256 = hex(await sha256(mlDsaDemoSignerWasm));
 write("verify/ml-dsa-65-demo-signer.wasm", mlDsaDemoSignerWasm);
 write("verify/demo-key.jwk.json", readFileSync(join(REPO_ROOT, "web/site/demo-key.jwk.json"), "utf8"));
 
@@ -356,7 +357,7 @@ cpSync(join(REPO_ROOT, "web/styles/home.css"), join(OUT, "home.css"));
   }
 }
 
-const learn = await learnPages({ published, cycleLog: cycleLogPublished, rows: home.rows, extensions, demo });
+const learn = await learnPages({ extensions, demo });
 write("learn/index.html", learn.index);
 write("learn/anatomy/index.html", learn.anatomy);
 write("learn/trust/index.html", learn.trust);
@@ -367,6 +368,7 @@ write("build/index.html", build.index);
 write("build/read/index.html", build.read);
 write("build/make/index.html", build.make);
 write("build/make/example/index.html", build.makeExample);
+write("build/define/index.html", build.define);
 write("build/issue/index.html", build.issue);
 write("build/codec/index.html", build.codec);
 
@@ -447,43 +449,18 @@ write(
 }
 
 {
-  const builtPages: string[] = [];
-  const walkHtml = (dir: string) => {
-    for (const entry of readdirSync(join(OUT, dir)).sort()) {
-      const p = dir ? `${dir}/${entry}` : entry;
-      const full = join(OUT, p);
-      if (statSync(full).isDirectory()) walkHtml(p);
-      else if (entry === "index.html") builtPages.push(p.replace(/index\.html$/, ""));
-    }
-  };
-  walkHtml("");
-  builtPages.push("evidence/");
-  builtPages.sort();
-
   const fontFileList = readdirSync(join(REPO_ROOT, "web/styles/fonts")).filter((f: string) => f.endsWith(".woff2"));
   const fontBytes = fontFileList.reduce((a: number, f: string) => a + statSync(join(REPO_ROOT, "web/styles/fonts", f)).size, 0);
 
   write(
     "evidence/index.html",
     await evidencePage({
-      published,
-      cycleLog: cycleLogPublished,
       cycleLogRows: home.rows,
       fhirGenericSamples: fhirGenericMeasured.samples,
       extensions,
       demo,
-      docs,
-      builtPages,
-      mlDsaVerifier: { bytes: mlDsaVerifierWasm.length, sha256: mlDsaVerifierSha256, wasm: mlDsaVerifierWasm },
-      mlDsaDemoSigner: { bytes: mlDsaDemoSignerWasm.length, sha256: mlDsaDemoSignerSha256, wasm: mlDsaDemoSignerWasm },
-      codeSystemConceptCount: codeSystem.concept.length,
-      profileCount: cycleLogFsh.profileCount,
-      valueSetCount: cycleLogFsh.valueSetCount,
-      profileSuiteCount: fshProfileCodecs.length,
       fontFiles: fontFileList.length,
       fontBytes,
-      merkleBenchmarks,
-      packCatalog,
     }),
   );
 }

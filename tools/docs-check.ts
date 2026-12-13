@@ -9,10 +9,10 @@
 // Enforces:
 //   1. registry.json pins: built-in `raw` (id: 1) + unified `shc2-merkle` (id: 2) whose
 //      decoder & encoder WASMs match their pinned SHA-256 digests and pass static WASM audit
-//      with 0 violations; 10 Merkle v1 domain manifests match measurements/proposal-bench/current-samples.json and
+//      with 0 violations; 10 Merkle v1 domain manifests match measurements/bench/current-samples.json and
 //      web/generated/packs/manifests.json (when present).
 //   2. Normative spec/fhir-codec/ files exist and are linked from README.md & spec/overview.md;
-//      measurements/proposal-bench/current-samples.json passes structural & catalog benchmark invariants.
+//      measurements/bench/current-samples.json passes structural & catalog benchmark invariants.
 //   3. Every <!-- gen:... -->...<!-- /gen --> block in README.md, spec/*.md, docs/*.md, and
 //      codecs/*/{README,FORMAT}.md matches disk byte-for-byte.
 //   4. Retired-terms check (checkSpecRetiredTerms) passes with 0 hits across src/, verify/,
@@ -602,14 +602,14 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // 2. Normative spec/fhir-codec/ files, links, and measurements/proposal-bench/current-samples.json
+  // 2. Normative spec/fhir-codec/ files, links, and measurements/bench/current-samples.json
   // -------------------------------------------------------------------------
   for (const rel of [
     "spec/fhir-codec/SPEC.md",
     "spec/fhir-codec/EXTENDING.md",
     "spec/fhir-codec/VECTORS.md",
     "spec/fhir-codec/check_vectors.py",
-    "measurements/proposal-bench/current-samples.json",
+    "measurements/bench/current-samples.json",
   ]) {
     if (!existsSync(join(REPO_ROOT, rel))) {
       failures.push(`missing required FHIR Codec artifact: ${rel}`);
@@ -629,7 +629,7 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // 3. Generated markdown markers & measurements/proposal-bench/current-samples.json invariants
+  // 3. Generated markdown markers & measurements/bench/current-samples.json invariants
   // -------------------------------------------------------------------------
   const genCheck = await runGenDocs("check", REPO_ROOT);
   for (const diff of genCheck.diffs) {
@@ -650,7 +650,7 @@ async function main() {
       failures.push(`registry.json: missing merkle manifest entry for "${d.manifestKey}"`);
     } else if (rm.sha256 !== d.manifestHash) {
       failures.push(
-        `registry.json vs measurements/proposal-bench/current-samples.json hash mismatch for "${d.manifestKey}": ${rm.sha256} !== ${d.manifestHash}`,
+        `registry.json vs measurements/bench/current-samples.json hash mismatch for "${d.manifestKey}": ${rm.sha256} !== ${d.manifestHash}`,
       );
     }
   }

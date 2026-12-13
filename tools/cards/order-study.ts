@@ -1,5 +1,4 @@
-// Offline study only. The two pilot sorts intentionally reproduce next.md,
-// including its synthetic positional-ID mutation. Neither is an issuer step.
+// The synthetic sorts change positional IDs and are for measurement only.
 import { TARGETS } from "../rigidity/samples.ts";
 import { PERTURBATIONS, ctxFor } from "../rigidity/perturbations.ts";
 import { reorderEntries } from "../rigidity/fhir-walk.ts";

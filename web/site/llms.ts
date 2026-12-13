@@ -60,7 +60,7 @@ function buildHashAddressedSection(opts: {
     {
       name: "cycle-log",
       row: `| \`cycle-log\` | ${formatWasmSize(clOverlay)} (${clOverlay.toLocaleString("en-US")} B) | ${cycleLog.minCard.toLocaleString("en-US")}–${cycleLog.maxCard.toLocaleString("en-US")} B | \`${cycleLog.sha256}\` | ${SITE}codecs/cycle-log/ | ${cycleLog.sampleCount} samples (see below) |`,
-      bullet: `- **\`cycle-log\` (Menstrual Cycle & Health Log)** — Pure-data MKV1 overlay (${formatWasmSize(clOverlay)}, ${clOverlay.toLocaleString("en-US")} B) with calendar-grid priors & declarative views on unified \`shc2-merkle\`. Manifest: ${SITE}${cycleLog.moduleBySha256} · Page (README under "About this Pack"): ${SITE}codecs/cycle-log/ · Pieces: ${SITE}packs/inspector/#cycle-log${optionalCodecLlmsUrls("cycle-log")}`,
+      bullet: `- **\`cycle-log\` (Menstrual Cycle & Health Log)** — Pack-specific data (${formatWasmSize(clOverlay)}, ${clOverlay.toLocaleString("en-US")} B) with calendar-grid priors & declarative views on unified \`shc2-merkle\`. Manifest: ${SITE}${cycleLog.moduleBySha256} · Page (README under "About this Pack"): ${SITE}codecs/cycle-log/ · Pieces: ${SITE}packs/inspector/#cycle-log${optionalCodecLlmsUrls("cycle-log")}`,
     },
     ...extensions.map((ext) => {
       const overlayBytes = overlayByDomain.get(ext.name) ?? ext.wasmBytes;
@@ -71,7 +71,7 @@ function buildHashAddressedSection(opts: {
       return {
         name: ext.name,
         row: `| \`${ext.name}\` | ${formatWasmSize(overlayBytes)} (${overlayBytes.toLocaleString("en-US")} B) | ${minCard.toLocaleString("en-US")}–${maxCard.toLocaleString("en-US")} B | \`${ext.sha256}\` | ${SITE}codecs/${ext.name}/ | ${sampleNames} |`,
-        bullet: `- **\`${ext.name}\` (${ext.title})** — MKV1 overlay (${formatWasmSize(overlayBytes)}, ${overlayBytes.toLocaleString("en-US")} B): ${packUrl} · Page (README under "About this Pack"): ${SITE}codecs/${ext.name}/ · Pieces: ${SITE}packs/inspector/#${ext.name}${optionalCodecLlmsUrls(ext.name)}`,
+        bullet: `- **\`${ext.name}\` (${ext.title})** — Pack-specific data (${formatWasmSize(overlayBytes)}, ${overlayBytes.toLocaleString("en-US")} B): ${packUrl} · Page (README under "About this Pack"): ${SITE}codecs/${ext.name}/ · Pieces: ${SITE}packs/inspector/#${ext.name}${optionalCodecLlmsUrls(ext.name)}`,
       };
     }),
   ].sort((a, b) => domainCodecRank(a.name) - domainCodecRank(b.name));
@@ -83,7 +83,7 @@ function buildHashAddressedSection(opts: {
 
 The [catalog release](${SITE}packs/releases/${release}.json) pins the decoder and shared Packs. This table lists the clinical families. European IPS is an optional extra. Card sizes below are unsigned and exclude the viewer prefix.
 
-| Domain | MKV1 Overlay | Card Size Range | Manifest SHA-256 | Hub URL | Samples |
+| Domain | Pack-specific bytes | Card Size Range | Manifest SHA-256 | Hub URL | Samples |
 |---|---:|---:|---|---|---|
 ${rows.join("\n")}
 
@@ -133,26 +133,16 @@ function buildAuthAndDemoSection(opts: {
 
   return `---
 
-## Merkle v1 WASM Engine ABI, Post-Quantum Auth, Linked Records & Reader Rules
+## Reader responsibilities
 
-1. Use the FHIR codec (ID 2) for an envelope containing a Bundle, a SMART Health Link or both.
-2. Feed the encoder JSON text when preserving written decimal precision. It emits a lossless SH2 payload. The optional shc2_last_breakdown export reports stream sizes and prediction costs for the preceding encode.
-3. Preload the catalog decoder, Base and required shared Packs. Verify all objects by SHA-256. Additional private Packs require prior reader support.
-4. **Composable algorithm-agile authentication wrappers (\`0x80 0x00\` sentinel, \`spec/card.md\` & \`spec/auth.md\`):**
-   - **Unsigned card:** \`card_body || check(2 B)\`.
-   - **Hash-listed card (\`0x80 0x00 0x01\`, \`ENVELOPE_HASH_LISTED\`):** \`0x80 0x00 0x01 || iss_len(1 B) || iss_utf8 || salt(16 B) || card_body || check(2 B)\` (20 B plus the issuer name in UTF-8). Checks \`SHA-256("shc2-hash-v1\\0" || salt || card_body)\` against \`ML-DSA-65\`-signed evidence. Preload a binary snapshot on a schedule (see spec/evidence.md) or use an agreed JSON partition. The demo uses buckets at \`<iss>/.well-known/shc2-hashes/<4-hex>.json\` (requiring \`typ: "shc2-hash-bucket+jwt"\`, \`iss\`, \`prefix\`, \`iat\`, and \`hashes\`).
-   - **Signed card (\`0x80 0x00 0x02\`, \`ENVELOPE_SIGNED\`):** \`0x80 0x00 0x02 || alg_id(1 B) || key_ref || bind_kind(1 B) [|| bound_card_sha256(32 B)] || sig_len(LEB128) || sig || card_body || check(2 B)\`. \`bind_kind = 0x00\` is standalone; \`bind_kind = 0x01\` (\`BIND_TO_CARD\`) commits to \`SHA-256(scanned_card_body)\`. Signed over \`"shc2-sig-v1\\0" || alg_id || key_ref_bytes || bind_bytes || card_body\` and verified **before** decoding:
-     - \`AUTH_ALG.ML_DSA_65 = 1\` (**post-quantum**, default for links/files/linked records): FIPS 204 \`ML-DSA-65\`, \`3,309 B\` signature (+3,346 B with a 20-byte issuer and eight-byte key ID prefix), matches \`kty: "AKP"\` / \`alg: "ML-DSA-65"\` JWKS keys.
-     - \`AUTH_ALG.ES384 = 4\` (**classical transitional**, offline inline QR option): ECDSA P-384 / SHA-384, \`96 B\` raw IEEE P1363 \`r || s\` signature (+132 B with the same issuer and key reference), native WebCrypto, matches \`kty: "EC"\` / \`crv: "P-384"\` JWKS keys. Explicitly labeled classical transitional (not quantum-resistant); PQ-only readers restrict \`verifyCardInline(..., { allowedAlgs: [AUTH_ALG.ML_DSA_65] })\` (disallowed algorithms return \`status: "unsupported-alg"\`), and \`InlineVerifyResult.postQuantum\` flags whether the verified signature is post-quantum.
-   - **Mixed issuer JWKS (\`/.well-known/jwks.json\`):** May publish both \`kty: "AKP"\` (\`alg: "ML-DSA-65"\`) and \`kty: "EC"\` (\`crv: "P-384"\`, \`alg: "ES384"\`) keys; readers match strictly by \`alg_id\` + \`key_ref\`.
-   - **Linked records (\`spec/linked-records.md\`):** AES-256-GCM encrypted SHL JWE containing a raw binary signed \`application/shc2\` card bound to the scanned card via \`BIND_TO_CARD\`. Supports **Direct mode** (\`flag: "U"\`, static \`GET\`, never \`zip: "DEF"\` on \`application/shc2\`) and **Manifest mode** (\`POST\` returning \`{ files: [{ contentType: "application/shc2", location | embedded }, ...] }\`, passcodes \`P\`, multi-file manifests).
-5. **Reader check-then-show order, trust states & refusals (\`spec/reader.md\`):** Check authentication evidence before decoding. Use local keys and lists first. Ask before contacting a new issuer. A hash prefix may identify a card. Hydrate SHA-256-verified \`MKV1\` packs in parallel; classify every card into exact trust states with non-dismissible loud banners and explicit warned clicks on failed cards; refuse outright only invalid transport, bad 2-byte checks, malformed/reserved tags, failed pin/pack-integrity/audit/limits, or broken SHL decryption.
-6. **Policy-pinned verifier fallback (\`VERIFY-ABI\`):** \`verify/ml-dsa-65.wasm\` (${verifierBytes.toLocaleString("en-US")} bytes, zero imports, zero floats, pinned SHA-256 \`${ML_DSA_65_WASM_SHA256}\`), exporting \`memory\`, \`shc_alloc\`, and \`shc_verify\`.
+Check card integrity and evaluate any authentication evidence before decoding. A valid signature needs a trusted key to identify an issuer. Never treat a damage check as issuer verification. See the [reader rules](${SITE}spec/reader/) for trust states and errors.
 
-### Live Demo Issuer & Pack Endpoints
+A card can carry a Bundle, a SMART Health Link, or both. Show inline data without following a link automatically. Ask before making network requests. A linked record has its own [decryption and verification steps](${SITE}spec/linked-records/).
+
+### Demo issuer and Pack endpoints
 
 - **Specifications and guides:** ${SITE}spec/fhir-codec/ · ${SITE}spec/fhir-codec/extending/ · ${SITE}spec/auth/ · ${SITE}spec/linked-records/ · ${SITE}spec/reader/
-- **MKV1 pack catalog & immutable blobs:** ${SITE}packs/catalog.json · ${SITE}.well-known/shc2-packs/catalog.json · append the manifest SHA-256 and .bin to either catalog directory
+- **Pack catalog & immutable blobs:** ${SITE}packs/catalog.json · ${SITE}.well-known/shc2-packs/catalog.json · append the manifest SHA-256 and .bin to either catalog directory
 - **Interactive trust demos (including broken cards):** ${SITE}learn/trust/
 - **Issuer mixed JWKS (\`kty: "AKP"\` \`ML-DSA-65\` + \`kty: "EC"\` \`P-384\` \`ES384\`):** ${SITE}.well-known/jwks.json${demo ? ` (\`ML-DSA-65 kid\`: \`${demo.kid}\`)` : ""}
 - **Policy-pinned \`ML-DSA-65\` WASM verifier:** ${SITE}verify/ml-dsa-65.wasm (${verifierBytes.toLocaleString("en-US")} B, SHA-256 \`${ML_DSA_65_WASM_SHA256}\`)
@@ -178,8 +168,8 @@ export function buildLlms(opts: {
     .join("\n");
   const fhirGeneric =
     opts.published.find((c) => c.name === "fhir") ??
-    opts.published.find((c) => c.name === "fhir-generic") ??
-    opts.published[0]!;
+    opts.published.find((c) => c.name === "fhir-generic")!;
+  const raw = opts.published.find(c => c.name === "raw")!;
   const fgId = fhirGeneric.id;
   const fgHex = `0x${fgId.toString(16).padStart(2, "0")}`;
 
@@ -232,13 +222,15 @@ export function buildLlms(opts: {
 
   const llms = `# SMART Health Cards Lab
 
-One shared FHIR codec (ID ${fgId}, ${fgHex}) serves every clinical family. Compression Packs contain data. The raw codec (ID 1) carries arbitrary bytes.
+One shared FHIR codec (ID ${fgId}, ${fgHex}) serves every clinical family. Compression Packs contain data. The raw codec (ID ${raw.id}) carries arbitrary bytes.
 
 ## Start here
 
+- [Browse clinical requirements and examples](${SITE}cards/)
+- [Explore QR capacity](${SITE}explore/)
 - [Compose and explain a card](${SITE}compose/?codec=bp-smbp)
 - [Configure an offline reader](${SITE}view/?offline=bp-smbp)
-- [Author a card type](${SITE}build/codec/)
+- [Define a card type](${SITE}build/define/) or [publish a Pack](${SITE}build/codec/)
 - [Recognize a Bundle](${SITE}build/recognition/) and [add a clinical view](${SITE}build/codec/visualization-guide/)
 - [Review the benchmarks](${SITE}evidence/)
 - [Full specification and guides](${SITE}llms-full.txt)
@@ -308,13 +300,16 @@ ${specDocLinks}
   specFiles.push("spec/fhir-codec/VECTORS.md");
   const docFiles = [
     "cards/README.md",
-    "docs/review/quickstart.md",
-    "docs/review/journey.md",
+    "docs/quickstart.md",
+    "docs/journey.md",
     "docs/making-a-codec.md",
     "docs/recognition.md",
     "docs/visualization-guide.md",
     "docs/security.md",
-    "docs/decisions.md",
+    "docs/card-ecosystem.md",
+    "docs/compose.md",
+    "docs/explore.md",
+    "docs/card-qr-results.md",
   ];
 
   const appendices: string[] = [];

@@ -1,2305 +1,417 @@
-/**
- * EvidencePage.tsx — declarative React 19 SSR renderer for the visual, data-rich /evidence/ page.
- *
- * Per-sample card sizes and ratios are measured at build time from the current sample cards
- * (`currentSampleNumbers`); shared-codec timing and Pack sizes come from
- * measurements/proposal-bench/current-samples-ms.json; WASM audits, QR capacities, auth byte overheads, and conformance
- * vector counts are computed from verify/*.wasm, the demo issuer, spec/vectors/*.json,
- * codecs/*\/vectors/*.json, and site/shared/qrfit.ts.
- */
-import { Fragment } from "react";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import * as zlib from "node:zlib";
-import { REPO, renderStaticPageHtml } from "../../components/SiteLayout.tsx";
-import {
-  formatWasmSize,
-  type HashAddressedCodecEntry,
-  type PublishedCodecEntry,
-} from "./CodecsPage.tsx";
-import { auditWasm } from "../../../src/wasm-audit.ts";
-import { CHECK_BYTES, parseEnvelope } from "../../../src/card.ts";
+// Static build. Use the same unsigned cards visitors can open in the viewer.
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import registry from "../../../registry.json";
+import benchmark from "../../../measurements/bench/current-samples.json";
+import timings from "../../../measurements/bench/current-samples-ms.json";
+import { authAlgName, CHECK_BYTES, parseEnvelope } from "../../../src/card.ts";
 import { cardBytesFromText, toLinkText } from "../../../src/transport.ts";
-import { rel, type Doc } from "../../site/docs.ts";
+import { auditWasm } from "../../../src/wasm-audit.ts";
 import {
-  currentSampleNumbers,
-  loadCodecManifest,
   REPO_ROOT,
   type FhirGenericSampleRow,
   type MeasuredExtensionCodec,
-  type SampleNumbers,
 } from "../../../tools/codec-catalog.ts";
+import { REPO, renderStaticPageHtml } from "../../components/SiteLayout.tsx";
 import type { DemoIssuerBundle } from "../../site/demo-issuer.ts";
+import { domainCodecRank } from "../../site/shared/codec-groups.ts";
+import { capacity, modulesFor, prefixFor, versionFor } from "../../site/shared/qrfit.ts";
+import { sampleTitle } from "../../site/shared/terms.ts";
 import type { PersonaRow } from "./HomePage.tsx";
-import { capacity, modulesFor, versionFor } from "../../site/shared/qrfit.ts";
-import { CLINICAL_CODEC_GROUPS, domainCodecRank } from "../../site/shared/codec-groups.ts";
-import { qrVersionText, sampleTitle } from "../../site/shared/terms.ts";
-import type { MerkleV1SiteData, PackCatalog } from "../../core/packs/types.ts";
-import { loadMerkleV1Benchmarks } from "../../site/merkle-packs.ts";
-
-const num = new Intl.NumberFormat("en-US");
-
-/** The shared FHIR Codec has no page under /codecs/; its spec is its page. */
-const codecPageHref = (name: string): string => (name === "fhir" ? "../spec/fhir-codec/" : `../codecs/${name}/`);
 
 export interface EvidencePageOptions {
-  published: PublishedCodecEntry[];
-  cycleLog: HashAddressedCodecEntry;
   cycleLogRows: PersonaRow[];
   fhirGenericSamples: FhirGenericSampleRow[];
   extensions: MeasuredExtensionCodec[];
   demo: DemoIssuerBundle;
-  docs: Doc[];
-  builtPages: string[];
-  mlDsaVerifier: { bytes: number; sha256: string; wasm: Uint8Array };
-  mlDsaDemoSigner: { bytes: number; sha256: string; wasm: Uint8Array };
-  codeSystemConceptCount: number;
-  profileCount: number;
-  valueSetCount: number;
-  profileSuiteCount?: number;
   fontFiles: number;
   fontBytes: number;
-  merkleBenchmarks?: MerkleV1SiteData;
-  packCatalog?: PackCatalog;
 }
 
-interface FlagshipSpec {
-  codec: string;
-  sample: string;
-  label: string;
-}
-
-const FLAGSHIP_SPECS: FlagshipSpec[] = [
-  /* Shared FHIR Codec with no Pack (Registry ID 2) */
-  {
-    codec: "fhir",
-    sample: "childhood-immunizations-2020",
-    label: "Childhood vaccines (born 2020, 42 doses)",
-  },
-  { codec: "fhir", sample: "lab-bmp-cbc", label: "BMP & CBC lab panel" },
-  {
-    codec: "fhir",
-    sample: "r5-medication-summary",
-    label: "FHIR R5 medication summary",
-  },
-  /* 1. Patient summaries, directives & coverage */
-  {
-    codec: "ips-full",
-    sample: "us-polypharmacy-ips",
-    label: "US polypharmacy IPS (Elena Martinez)",
-  },
-  {
-    codec: "insurance-card",
-    sample: "family-ppo-full",
-    label: "Family PPO insurance card (15 benefits)",
-  },
-  /* 2. Longitudinal logs & physiological waveforms */
-  { codec: "cycle-log", sample: "copper-iud", label: "1-year cycle, BBT & mucus log" },
-  { codec: "cycle-log", sample: "power-tracker", label: "Heavy fertility & cycle log" },
-  { codec: "cgm-agp", sample: "libre-14d", label: "14-day FreeStyle Libre (4,019 readings)" },
-  { codec: "bp-smbp", sample: "stage2-90d", label: "90-day Stage 2 home BP log (180 readings)" },
-  { codec: "ecg-strip", sample: "afib", label: "Atrial fibrillation ECG (10 s, 360 Hz)" },
-  {
-    codec: "growth-chart",
-    sample: "full-childhood-0-to-18y",
-    label: "Birth–18 yr pediatric growth curve (30 visits)",
-  },
-  {
-    codec: "eye-exam",
-    sample: "poag-glaucoma-3yr",
-    label: "3-year POAG glaucoma exam & glasses Rx",
-  },
-  {
-    codec: "dental-chart",
-    sample: "stage3-periodontitis",
-    label: "32-tooth periodontal & dental exam",
-  },
-];
-
-interface FlagshipRow {
-  codec: string;
-  sample: string;
-  label: string;
-  fhirBytes: number;
-  deflateBytes: number;
-  cardBytes: number;
-  qrL: number | null;
-  ratio: number;
-  viewerHref: string;
-}
-
-function fmtBytesCompact(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
-  if (n >= 10_000) return `${(n / 1000).toFixed(1)} KB`;
-  return `${num.format(n)} B`;
-}
-
-function fmtBytesAxis(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n % 1_000_000 === 0 ? 0 : 1)} MB`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(n % 1_000 === 0 ? 0 : 1)} KB`;
-  return `${n} B`;
-}
-
-function countConformanceVectors(): {
-  totalVectors: number;
-  totalSuites: number;
-  protocolSuites: number;
-  codecSuites: number;
-} {
-  const countFile = (absPath: string): number => {
-    const j = JSON.parse(readFileSync(absPath, "utf8")) as Record<string, unknown>;
-    if (Array.isArray(j.vectors)) return j.vectors.length;
-    if (Array.isArray(j.cases)) return j.cases.length;
-    if (Array.isArray(j)) return j.length;
-    return 1;
-  };
-
-  let totalVectors = 0;
-  let protocolSuites = 0;
-  let codecSuites = 0;
-
-  const specVecDir = join(REPO_ROOT, "spec/vectors");
-  if (existsSync(specVecDir)) {
-    for (const f of readdirSync(specVecDir)
-      .filter((x: string) => x.endsWith(".json"))
-      .sort()) {
-      protocolSuites++;
-      totalVectors += countFile(join(specVecDir, f));
-    }
-  }
-
-  const codecsDir = join(REPO_ROOT, "codecs");
-  if (existsSync(codecsDir)) {
-    for (const c of readdirSync(codecsDir).sort()) {
-      const vecDir = join(codecsDir, c, "vectors");
-      if (!existsSync(vecDir)) continue;
-      for (const f of readdirSync(vecDir)
-        .filter((x: string) => x.endsWith(".json"))
-        .sort()) {
-        codecSuites++;
-        totalVectors += countFile(join(vecDir, f));
-      }
-    }
-  }
-
-  return {
-    totalVectors,
-    totalSuites: protocolSuites + codecSuites,
-    protocolSuites,
-    codecSuites,
-  };
-}
-
-function CompressionChartSvg({
-  rows,
-  cap22,
-  cap40,
-  codecCount,
-}: {
-  rows: FlagshipRow[];
-  cap22: number;
-  cap40: number;
-  codecCount: number;
-}) {
-  const W = 820;
-  const rowH = 34;
-  const yTop = 44;
-  const plotX0 = 192;
-  const plotX1 = 746;
-  const plotW = plotX1 - plotX0;
-  const yBottom = yTop + rows.length * rowH;
-  const H = yBottom + 48;
-
-  const logMin = Math.log10(45);
-  const logMax = Math.log10(3_500_000);
-  const xPos = (bytes: number): number => {
-    const clamped = Math.max(45, Math.min(3_500_000, bytes));
-    return plotX0 + ((Math.log10(clamped) - logMin) / (logMax - logMin)) * plotW;
-  };
-
-  const x22 = xPos(cap22);
-  const x40 = xPos(cap40);
-  const ticks = [100, 1_000, 10_000, 100_000, 1_000_000];
-
-  return (
-    <svg
-      viewBox={`0 0 ${W} ${H}`}
-      width={W}
-      height={H}
-      style={{ minWidth: "660px", width: "100%", height: "auto", display: "block" }}
-      role="img"
-      aria-label={`Log-scale byte comparison across all ${codecCount} codecs showing SHC2 card bytes, Raw DEFLATE bytes, and FHIR JSON bytes relative to QR Version 22-L and Version 40-L capacities`}
-    >
-      <title>{`Compression benchmark across all ${codecCount} codecs (log10 byte scale)`}</title>
-      <rect
-        x={plotX0}
-        y={yTop}
-        width={(x22 - plotX0).toFixed(1)}
-        height={yBottom - yTop}
-        fill="#EAF4FC"
-      />
-      <rect
-        x={x22.toFixed(1)}
-        y={yTop}
-        width={(x40 - x22).toFixed(1)}
-        height={yBottom - yTop}
-        fill="#F3F6FA"
-      />
-      {rows.map((r, i) =>
-        i % 2 === 1 ? (
-          <rect
-            key={`bg-${r.codec}/${r.sample}`}
-            x={0}
-            y={yTop + i * rowH}
-            width={W}
-            height={rowH}
-            fill="#F8FAFC"
-            fillOpacity={0.62}
-          />
-        ) : null,
-      )}
-      {ticks.map((v) => {
-        const x = xPos(v).toFixed(1);
-        return (
-          <Fragment key={v}>
-            <line x1={x} y1={yTop} x2={x} y2={yBottom} stroke="#E4E7EB" strokeWidth={1} />
-            <text
-              x={x}
-              y={yTop - 12}
-              textAnchor="middle"
-              fill="#5B6675"
-              fontSize="10.5"
-              fontFamily="JetBrains Mono, monospace"
-            >
-              {fmtBytesAxis(v)}
-            </text>
-          </Fragment>
-        );
-      })}
-      <line
-        x1={x22.toFixed(1)}
-        y1={yTop - 4}
-        x2={x22.toFixed(1)}
-        y2={yBottom + 8}
-        stroke="#0E6FB8"
-        strokeWidth={1.5}
-        strokeDasharray="4 3"
-      />
-      <line
-        x1={x40.toFixed(1)}
-        y1={yTop - 4}
-        x2={x40.toFixed(1)}
-        y2={yBottom + 8}
-        stroke="#4B5563"
-        strokeWidth={1.5}
-        strokeDasharray="4 3"
-      />
-      {rows.map((r, i) => {
-        const yRow = yTop + i * rowH;
-        const cy = yRow + rowH / 2;
-        const xCard = xPos(r.cardBytes);
-        const xDef = xPos(r.deflateBytes);
-        const xFhir = xPos(r.fhirBytes);
-        const labelOnLeft = xCard - plotX0 >= 56;
-        const cardLblX = labelOnLeft ? xCard - 9 : xCard + 9;
-        const cardLblAnchor = labelOnLeft ? "end" : "start";
-
-        return (
-          <Fragment key={`${r.codec}/${r.sample}`}>
-            <text
-              x={6}
-              y={(cy - 2).toFixed(1)}
-              fill="#1F2933"
-              fontSize="11.5"
-              fontWeight="700"
-              fontFamily="Inter, system-ui, sans-serif"
-            >
-              {r.codec}
-            </text>
-            <text
-              x={6}
-              y={(cy + 11).toFixed(1)}
-              fill="#5B6675"
-              fontSize="9.5"
-              fontFamily="JetBrains Mono, monospace"
-            >
-              {r.sample}
-            </text>
-            <line
-              x1={xCard.toFixed(1)}
-              y1={cy.toFixed(1)}
-              x2={xFhir.toFixed(1)}
-              y2={cy.toFixed(1)}
-              stroke="#CBD2D9"
-              strokeWidth={2}
-            />
-            <rect
-              x={(xFhir - 4.5).toFixed(1)}
-              y={(cy - 4.5).toFixed(1)}
-              width={9}
-              height={9}
-              rx={1.5}
-              fill="#CBD2D9"
-              stroke="#4B5563"
-              strokeWidth={1.5}
-            />
-            <polygon
-              points={`${xDef.toFixed(1)},${(cy - 5.5).toFixed(1)} ${(xDef + 5.5).toFixed(1)},${cy.toFixed(1)} ${xDef.toFixed(1)},${(cy + 5.5).toFixed(1)} ${(xDef - 5.5).toFixed(1)},${cy.toFixed(1)}`}
-              fill="#FFFFFF"
-              stroke="#4B5563"
-              strokeWidth={1.75}
-            />
-            <circle
-              cx={xCard.toFixed(1)}
-              cy={cy.toFixed(1)}
-              r={5.5}
-              fill="#0E6FB8"
-              stroke="#FFFFFF"
-              strokeWidth={1.5}
-            />
-            <text
-              x={cardLblX.toFixed(1)}
-              y={(cy + 3.5).toFixed(1)}
-              textAnchor={cardLblAnchor}
-              fill="#094D80"
-              stroke="#FFFFFF"
-              strokeWidth={4}
-              strokeLinejoin="round"
-              paintOrder="stroke"
-              fontSize="10"
-              fontWeight="600"
-              fontFamily="JetBrains Mono, monospace"
-            >
-              {fmtBytesCompact(r.cardBytes)}
-            </text>
-            <text
-              x={W - 6}
-              y={(cy + 4).toFixed(1)}
-              textAnchor="end"
-              fill="#1F2933"
-              fontSize="11"
-              fontWeight="700"
-              fontFamily="JetBrains Mono, monospace"
-            >
-              {num.format(r.ratio)}×
-            </text>
-          </Fragment>
-        );
-      })}
-      <line x1={plotX0} y1={yBottom} x2={plotX1} y2={yBottom} stroke="#CBD2D9" strokeWidth={1} />
-      <text
-        x={6}
-        y={yTop - 12}
-        fill="#4B5563"
-        fontSize="10.5"
-        fontWeight="700"
-        fontFamily="Inter, system-ui, sans-serif"
-      >
-        CODEC / SAMPLE
-      </text>
-      <text
-        x={W - 6}
-        y={yTop - 12}
-        textAnchor="end"
-        fill="#4B5563"
-        fontSize="10.5"
-        fontWeight="700"
-        fontFamily="Inter, system-ui, sans-serif"
-      >
-        VS. FHIR
-      </text>
-      <text
-        x={(x22 - 4).toFixed(1)}
-        y={yBottom + 23}
-        textAnchor="end"
-        fill="#094D80"
-        fontSize="10.5"
-        fontWeight="700"
-        fontFamily="Inter, system-ui, sans-serif"
-      >
-        Version 22-L ({num.format(cap22)} B)
-      </text>
-      <text
-        x={(x22 - 4).toFixed(1)}
-        y={yBottom + 37}
-        textAnchor="end"
-        fill="#5B6675"
-        fontSize="9.5"
-        fontFamily="Inter, system-ui, sans-serif"
-      >
-        Comfortable phone scan ceiling
-      </text>
-      <text
-        x={(x40 + 4).toFixed(1)}
-        y={yBottom + 23}
-        textAnchor="start"
-        fill="#1F2933"
-        fontSize="10.5"
-        fontWeight="700"
-        fontFamily="Inter, system-ui, sans-serif"
-      >
-        Version 40-L ({num.format(cap40)} B)
-      </text>
-      <text
-        x={(x40 + 4).toFixed(1)}
-        y={yBottom + 37}
-        textAnchor="start"
-        fill="#5B6675"
-        fontSize="9.5"
-        fontFamily="Inter, system-ui, sans-serif"
-      >
-        Maximum QR symbol capacity
-      </text>
-    </svg>
-  );
-}
-
-interface AuthBudgetData {
-  unsignedBytes: number;
-  unsignedQrL: number | null;
-  hashListedBytes: number;
-  hashListedOverhead: number;
-  hashListedQrL: number | null;
-  secondHashCodec: string | null;
-  secondHashBytes: number | null;
-  secondHashQrL: number | null;
-  es384InnerBytes: number;
-  es384InnerQrL: number | null;
-  es384TotalBytes: number;
-  es384Overhead: number;
-  es384SigBytes: number;
-  es384QrL: number | null;
-  signedInnerBytes: number;
-  signedInnerQrL: number | null;
-  signedTotalBytes: number;
-  signedOverhead: number;
-  signedSigBytes: number;
-  hybridQrBytes: number;
-  hybridQrL: number | null;
-  hybridJweBytes: number;
-  hybridRemoteTitle: string;
-}
-
-function AuthBudgetSvg({
-  data,
-  cap22,
-  cap40,
-}: {
-  data: AuthBudgetData;
-  cap22: number;
-  cap40: number;
-}) {
-  const W = 780;
-  const H = 314;
-  const x0 = 196;
-  const x1 = 720;
-  const trackW = x1 - x0;
-  const maxBytes = Math.max(3800, data.signedTotalBytes + 150);
-  const scale = (b: number) => (b / maxBytes) * trackW;
-
-  const x22 = x0 + scale(cap22);
-  const x40 = x0 + scale(cap40);
-
-  const yTop = 34;
-  const rowH = 46;
-  const barH = 22;
-  const yBottom = yTop + 5 * rowH;
-
-  const wUnsigned = scale(data.unsignedBytes);
-  const wHashWrap = Math.max(6, scale(data.hashListedOverhead));
-  const wHashInner = scale(data.unsignedBytes);
-  const wHybrid = scale(data.hybridQrBytes);
-  const wEsInner = scale(data.es384InnerBytes);
-  const wEsWrap = Math.max(10, scale(data.es384Overhead));
-  const wSigInner = scale(data.signedInnerBytes);
-  const wSigWrap = scale(data.signedOverhead);
-
-  const row1Y = yTop + 12;
-  const row2Y = yTop + rowH + 12;
-  const row3Y = yTop + 2 * rowH + 12;
-  const row4Y = yTop + 3 * rowH + 12;
-  const row5Y = yTop + 4 * rowH + 12;
-
-  return (
-    <svg
-      viewBox={`0 0 ${W} ${H}`}
-      width={W}
-      height={H}
-      style={{ minWidth: "640px", width: "100%", height: "auto", display: "block" }}
-      role="img"
-      aria-label="Horizontal byte-budget comparison of unsigned, post-quantum hash-listed, summary with bound linked record, classical transitional ES384 inline QR, and post-quantum inline ML-DSA-65 signed cards against QR Version 22-L and Version 40-L limits"
-    >
-      <title>
-        Authentication and linked-record byte budget (post-quantum ML-DSA-65 and classical
-        transitional ES384)
-      </title>
-      <defs>
-        <pattern
-          id="ev-sig-hatch"
-          width={7}
-          height={7}
-          patternUnits="userSpaceOnUse"
-          patternTransform="rotate(45)"
-        >
-          <rect width={7} height={7} fill="#E8F0F8" />
-          <line x1={0} y1={0} x2={0} y2={7} stroke="#094D80" strokeWidth={2} strokeOpacity={0.32} />
-        </pattern>
-        <pattern
-          id="ev-es384-hatch"
-          width={7}
-          height={7}
-          patternUnits="userSpaceOnUse"
-          patternTransform="rotate(45)"
-        >
-          <rect width={7} height={7} fill="#FFF7E0" />
-          <line x1={0} y1={0} x2={0} y2={7} stroke="#B47B00" strokeWidth={2} strokeOpacity={0.4} />
-        </pattern>
-      </defs>
-      <rect
-        x={x0}
-        y={yTop}
-        width={(x22 - x0).toFixed(1)}
-        height={yBottom - yTop}
-        fill="#EAF4FC"
-      />
-      <rect
-        x={x22.toFixed(1)}
-        y={yTop}
-        width={(x40 - x22).toFixed(1)}
-        height={yBottom - yTop}
-        fill="#F3F6FA"
-      />
-      <line
-        x1={x22.toFixed(1)}
-        y1={yTop - 4}
-        x2={x22.toFixed(1)}
-        y2={yBottom + 6}
-        stroke="#0E6FB8"
-        strokeWidth={1.5}
-        strokeDasharray="4 3"
-      />
-      <line
-        x1={x40.toFixed(1)}
-        y1={yTop - 4}
-        x2={x40.toFixed(1)}
-        y2={yBottom + 6}
-        stroke="#4B5563"
-        strokeWidth={1.5}
-        strokeDasharray="4 3"
-      />
-      <text
-        x={6}
-        y={yTop - 12}
-        fill="#4B5563"
-        fontSize="10.5"
-        fontWeight="700"
-        fontFamily="Inter, system-ui, sans-serif"
-      >
-        AUTH / LINK PATTERN
-      </text>
-      <text
-        x={x0}
-        y={yTop - 12}
-        fill="#4B5563"
-        fontSize="10.5"
-        fontWeight="700"
-        fontFamily="Inter, system-ui, sans-serif"
-      >
-        WIRE BYTE SIZE (LINEAR SCALE)
-      </text>
-
-      {/* Row 1: Unsigned */}
-      <text
-        x={6}
-        y={row1Y + 9}
-        fill="#1F2933"
-        fontSize="11.5"
-        fontWeight="700"
-        fontFamily="Inter, system-ui, sans-serif"
-      >
-        Unsigned card
-      </text>
-      <text
-        x={6}
-        y={row1Y + 22}
-        fill="#5B6675"
-        fontSize="9.5"
-        fontFamily="JetBrains Mono, monospace"
-      >
-        +0 B auth · {CHECK_BYTES} B check
-      </text>
-      <rect x={x0} y={row1Y} width={wUnsigned.toFixed(1)} height={barH} rx={3} fill="#0E6FB8" />
-      <text
-        x={(x0 + wUnsigned + 8).toFixed(1)}
-        y={row1Y + 15}
-        fill="#1F2933"
-        fontSize="10.5"
-        fontWeight="600"
-        fontFamily="JetBrains Mono, monospace"
-      >
-        {num.format(data.unsignedBytes)} B (
-        {data.unsignedQrL ? qrVersionText(data.unsignedQrL, "L") : "—"})
-      </text>
-
-      {/* Row 2: Hash-Listed PQ */}
-      <text
-        x={6}
-        y={row2Y + 9}
-        fill="#1F2933"
-        fontSize="11.5"
-        fontWeight="700"
-        fontFamily="Inter, system-ui, sans-serif"
-      >
-        Hash-listed (PQ)
-      </text>
-      <text
-        x={6}
-        y={row2Y + 22}
-        fill="#5B6675"
-        fontSize="9.5"
-        fontFamily="JetBrains Mono, monospace"
-      >
-        0x80 0x00 0x01 (+{data.hashListedOverhead} B)
-      </text>
-      <rect x={x0} y={row2Y} width={wHashWrap.toFixed(1)} height={barH} rx={2} fill="#1F2933" />
-      <rect
-        x={(x0 + wHashWrap + 1).toFixed(1)}
-        y={row2Y}
-        width={wHashInner.toFixed(1)}
-        height={barH}
-        rx={2}
-        fill="#0E6FB8"
-      />
-      <text
-        x={(x0 + wHashWrap + wHashInner + 9).toFixed(1)}
-        y={row2Y + 15}
-        fill="#1F2933"
-        fontSize="10.5"
-        fontWeight="600"
-        fontFamily="JetBrains Mono, monospace"
-      >
-        {num.format(data.hashListedBytes)} B (
-        {data.hashListedQrL ? qrVersionText(data.hashListedQrL, "L") : "—"} · +1 QR version)
-      </text>
-
-      {/* Row 3: Offline QR + Bound Linked Record */}
-      <text
-        x={6}
-        y={row3Y + 9}
-        fill="#1F2933"
-        fontSize="11.5"
-        fontWeight="700"
-        fontFamily="Inter, system-ui, sans-serif"
-      >
-        Summary QR + bound link
-      </text>
-      <text
-        x={6}
-        y={row3Y + 22}
-        fill="#5B6675"
-        fontSize="9.5"
-        fontFamily="JetBrains Mono, monospace"
-      >
-        bind_kind = 0x01 || sha256
-      </text>
-      <rect x={x0} y={row3Y} width={wHybrid.toFixed(1)} height={barH} rx={3} fill="#0E6FB8" />
-      <text
-        x={(x0 + wHybrid + 8).toFixed(1)}
-        y={row3Y + 15}
-        fill="#1F2933"
-        fontSize="10.5"
-        fontWeight="600"
-        fontFamily="JetBrains Mono, monospace"
-      >
-        {num.format(data.hybridQrBytes)} B (
-        {data.hybridQrL ? qrVersionText(data.hybridQrL, "L") : "—"}) →{" "}
-        {fmtBytesCompact(data.hybridJweBytes)} ML-DSA-65 JWE
-      </text>
-
-      {/* Row 4: Inline Signed QR (ES384 classical) */}
-      <text
-        x={6}
-        y={row4Y + 9}
-        fill="#1F2933"
-        fontSize="11.5"
-        fontWeight="700"
-        fontFamily="Inter, system-ui, sans-serif"
-      >
-        Inline QR (ES384)
-      </text>
-      <text
-        x={6}
-        y={row4Y + 22}
-        fill="#6E4900"
-        fontSize="9.5"
-        fontFamily="JetBrains Mono, monospace"
-      >
-        alg_id = 4 (+{num.format(data.es384Overhead)} B · classical)
-      </text>
-      <rect x={x0} y={row4Y} width={wEsInner.toFixed(1)} height={barH} rx={2} fill="#0E6FB8" />
-      <rect
-        x={(x0 + wEsInner + 1).toFixed(1)}
-        y={row4Y}
-        width={wEsWrap.toFixed(1)}
-        height={barH}
-        rx={2}
-        fill="url(#ev-es384-hatch)"
-        stroke="#B47B00"
-        strokeWidth={1.2}
-      />
-      <text
-        x={(x0 + wEsInner + wEsWrap + 9).toFixed(1)}
-        y={row4Y + 15}
-        fill="#1F2933"
-        fontSize="10.5"
-        fontWeight="600"
-        fontFamily="JetBrains Mono, monospace"
-      >
-        {num.format(data.es384TotalBytes)} B (
-        {data.es384QrL ? qrVersionText(data.es384QrL, "L") : "—"} · classical)
-      </text>
-
-      {/* Row 5: Inline Signed ML-DSA-65 (PQ) */}
-      <text
-        x={6}
-        y={row5Y + 9}
-        fill="#1F2933"
-        fontSize="11.5"
-        fontWeight="700"
-        fontFamily="Inter, system-ui, sans-serif"
-      >
-        Inline link (ML-DSA-65)
-      </text>
-      <text
-        x={6}
-        y={row5Y + 22}
-        fill="#5B6675"
-        fontSize="9.5"
-        fontFamily="JetBrains Mono, monospace"
-      >
-        alg_id = 1 (+{num.format(data.signedOverhead)} B · PQ)
-      </text>
-      <rect x={x0} y={row5Y} width={wSigInner.toFixed(1)} height={barH} rx={2} fill="#0E6FB8" />
-      <rect
-        x={(x0 + wSigInner + 1).toFixed(1)}
-        y={row5Y}
-        width={wSigWrap.toFixed(1)}
-        height={barH}
-        rx={2}
-        fill="url(#ev-sig-hatch)"
-        stroke="#094D80"
-        strokeWidth={1.2}
-      />
-      <text
-        x={(x0 + wSigInner + wSigWrap / 2).toFixed(1)}
-        y={row5Y + 14.5}
-        textAnchor="middle"
-        fill="#094D80"
-        fontSize="10"
-        fontWeight="700"
-        fontFamily="Inter, system-ui, sans-serif"
-      >
-        +{num.format(data.signedOverhead)} B (FIPS 204 ML-DSA-65: {num.format(data.signedSigBytes)}{" "}
-        B sig + header)
-      </text>
-      <text
-        x={(x0 + wSigInner + wSigWrap + 8).toFixed(1)}
-        y={row5Y + 15}
-        fill="#1F2933"
-        fontSize="10.5"
-        fontWeight="700"
-        fontFamily="JetBrains Mono, monospace"
-      >
-        {num.format(data.signedTotalBytes)} B
-      </text>
-
-      <line x1={x0} y1={yBottom} x2={x1} y2={yBottom} stroke="#CBD2D9" strokeWidth={1} />
-      <text
-        x={x22.toFixed(1)}
-        y={yBottom + 21}
-        textAnchor="middle"
-        fill="#094D80"
-        fontSize="10"
-        fontWeight="700"
-        fontFamily="Inter, system-ui, sans-serif"
-      >
-        Version 22-L ({num.format(cap22)} B)
-      </text>
-      <text
-        x={x40.toFixed(1)}
-        y={yBottom + 21}
-        textAnchor="middle"
-        fill="#1F2933"
-        fontSize="10"
-        fontWeight="700"
-        fontFamily="Inter, system-ui, sans-serif"
-      >
-        Version 40-L ({num.format(cap40)} B)
-      </text>
-      <text
-        x={x1}
-        y={yBottom + 38}
-        textAnchor="end"
-        fill="#5B6675"
-        fontSize="9.5"
-        fontFamily="Inter, system-ui, sans-serif"
-      >
-        ES384 (alg_id = 4) fits offline in QR today (classical, not quantum-safe); ML-DSA-65 (alg_id
-        = 1) travels in shc2:/b/ links or linked records.
-      </text>
-    </svg>
-  );
-}
-
-const RESEARCH_SUMMARIES: Record<string, { highlights: string[] }> = {
-  "scan-density.md": {
-    highlights: [
-      "15,261 synthetic camera frames evaluated across Play-services ML Kit, bundled ML Kit 17.3.0, ZXing 3.5.3, and zbar 0.23.95 with 0 misdecodes.",
-      "Comfortable phone-to-phone ceiling: Version 20–22 at Error Correction Level L; stretch range up to Version 27–30 at 1920×1080.",
-      "At equal payload bytes, Level M required as many or more camera pixels than Level L in every tested comparison.",
-    ],
-  },
-  "qr-interop-and-prior-art.md": {
-    highlights: [
-      "Audits iOS AVFoundation/Vision, Android ML Kit, Web BarcodeDetector, ZXing, and zbar: arbitrary binary in QR byte mode breaks text-oriented paths, while numeric digits pass byte-identical everywhere at 98.8% density.",
-      "Surveys prior credentials (Aadhaar, SHC 1.x, EU DCC, ICAO VDS, Swiss QR-bill), self-decoding Wasm systems (F3, AnyBlox, IPLD), and hash-anchored verification (W3C VC Forgery Defense, EU DCC revocation, HIBP).",
-    ],
-  },
-  "adversarial-histories-prompt.md": {
-    highlights: [
-      "Structured methodology for generating plausible and adversarial longitudinal health-tracking histories to stress-test clinical expressiveness and entropy-coding predictions.",
-      "Targets life-stage diversity, irregular logging bursts, custom vocabularies, timezone shifts, and high-entropy worst cases.",
-    ],
-  },
+const bytes = (n: number) => `${n.toLocaleString("en-US")} B`;
+const versions = [22, 25, 33, 40].map((v) => ({ version: v, limit: capacity(v, "viewer") }));
+const qr = (size: number) => versionFor(size, "viewer") ?? "Too large";
+const source = (path: string) => `${REPO}/blob/main/${path}`;
+const median = (values: number[]) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return (sorted[mid]! + sorted[sorted.length - 1 - mid]!) / 2;
 };
 
-export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
-  const {
-    published,
-    cycleLog,
-    cycleLogRows,
-    fhirGenericSamples,
-    extensions,
-    demo,
-    docs,
-    builtPages,
-    mlDsaVerifier,
-    mlDsaDemoSigner,
-    codeSystemConceptCount,
-    profileCount,
-    valueSetCount,
-    profileSuiteCount = 14,
-    fontFiles,
-    fontBytes,
-  } = opts;
-
-  const merkleData = opts.merkleBenchmarks ?? loadMerkleV1Benchmarks();
-  const merkleDecoderBrotliLabel = merkleData.totals.decoderWasmBrotliBytes
-    ? `${Math.round(merkleData.totals.decoderWasmBrotliBytes / 1024)} KiB`
-    : "~190 KiB";
-  const merkleSharedMb = (merkleData.totals.storeBytes / 1_000_000).toFixed(2);
-  const sampleNumbers = currentSampleNumbers({ cycleLogRows, fhirGenericSamples, extensions });
-  const samplesFor = (name: string): SampleNumbers[] => sampleNumbers.get(name) ?? [];
-  const baselineOrder = (name: string): number =>
-    name === "fhir" || name === "shc2-merkle" || name === "fhir-generic" ? 0 : name === "raw" ? 1 : 2;
-  const orderedPublishedNames = [...published]
-    .sort((a, b) => baselineOrder(a.name) - baselineOrder(b.name) || a.id - b.id)
-    .map((c) => c.name);
-  const orderedDomainNames = [cycleLog.name, ...extensions.map((e) => e.name)].sort(
-    (a, b) => domainCodecRank(a) - domainCodecRank(b) || a.localeCompare(b),
-  );
-  const allCodecNames = [...orderedPublishedNames, ...orderedDomainNames];
-
-  /* ---- Live viewer link lookup for every codec sample ---- */
-  const viewerHrefFor = (codec: string, sampleName: string): string => {
-    if (codec === "cycle-log") {
-      const clRow = cycleLogRows.find((r) => r.name === sampleName);
-      if (clRow) return `../view/${toLinkText(clRow.firstBytes, "#")}`;
-      return `../view/#cycle-log/${encodeURIComponent(sampleName)}`;
-    }
-    if (codec === "fhir") {
-      const s = fhirGenericSamples.find((x) => x.name === sampleName);
-      if (s) return `../view/${s.linkHash}`;
-    }
-    const ext = extensions.find((e) => e.name === codec);
-    const s = ext?.samples.find((x) => x.name === sampleName);
-    if (s) return `../view/${toLinkText(s.cardRaw, "#")}`;
-    return `../codecs/${codec}/`;
+function sample(title: string, json: string, cardBytes: number, hash: string) {
+  const input = new TextEncoder().encode(json);
+  return {
+    title: sampleTitle(title),
+    json: input.length,
+    deflate: Bun.deflateSync(input, { level: 9 }).length,
+    size: cardBytes,
+    href: "../view/" + hash,
   };
+}
 
-  /* ---- Headline KPIs (measured at build time from the current sample cards) ---- */
-  const allSamples: { codec: string; sample: SampleNumbers }[] = [];
-  for (const name of allCodecNames) {
-    for (const s of samplesFor(name)) {
-      allSamples.push({ codec: name, sample: s });
-    }
-  }
-
-  let peakSample = allSamples[0]!;
-  let peakRatio = 0;
-  for (const entry of allSamples) {
-    const r = Math.round(entry.sample.fhirBytes / entry.sample.cardBytes);
-    if (r > peakRatio) {
-      peakRatio = r;
-      peakSample = entry;
-    }
-  }
-
-  // Shared FHIR Codec decode timing (measurements/proposal-bench/current-samples-ms.json, per-domain medians).
-  const domainDecodeMs = merkleData.domains.map((d) => d.decMsMedian);
-  const sharedDecodeMs = merkleData.totals.decMsMedian;
-  const minDomainDecodeMs = Math.min(...domainDecodeMs);
-  const maxDomainDecodeMs = Math.max(...domainDecodeMs);
-
-  const vectors = countConformanceVectors();
-
-  /* ---- Live WASM Sandbox Audit for all codecs + ml-dsa-65.wasm ---- */
-  interface SandboxRow {
-    moduleLabel: string;
-    href: string;
-    addressing: string;
-    wasmBytes: number;
-    brotliBytes: number;
-    maxMemoryPages: number;
-    imports: number;
-    violations: number;
-    abi: string;
-    canonical: string;
-    sha256: string;
-  }
-
-  const sandboxRows: SandboxRow[] = [];
-  const regJson = JSON.parse(readFileSync(join(REPO_ROOT, "registry.json"), "utf8")) as {
-    merkle?: {
-      decoderModule?: string;
-      decoderSha256?: string;
-      encoderModule?: string;
-      encoderSha256?: string;
-      manifests?: { domain: string; sha256: string; overlayBytes?: number }[];
-    };
-  };
-  const merkleManifestByDomain = new Map(
-    (regJson.merkle?.manifests ?? []).map((m) => [m.domain, m]),
-  );
-
-  for (const name of allCodecNames) {
-    if (name === "fhir" || name === "shc2-merkle") {
-      const decRel = regJson.merkle?.decoderModule ?? "web/generated/wasm/shc2-merkle-decode.wasm";
-      const decAbs = join(REPO_ROOT, decRel);
-      const decWasm = existsSync(decAbs) ? new Uint8Array(readFileSync(decAbs)) : new Uint8Array(0);
-      const decCompiled = decWasm.length > 0 ? await WebAssembly.compile(decWasm) : null;
-      const decImports = decCompiled ? WebAssembly.Module.imports(decCompiled).length : 0;
-      const decAudit = decWasm.length > 0 ? auditWasm(decWasm, { mode: "merkle" }) : { violations: [], memoryMaxPages: 0 };
-      const decBrPath = `${decAbs}.br`;
-      const decBrotli = existsSync(decBrPath)
-        ? readFileSync(decBrPath).length
-        : decWasm.length > 0
-          ? zlib.brotliCompressSync(decWasm, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }).length
-          : 0;
-      sandboxRows.push({
-        moduleLabel: "shc2-merkle-decode.wasm",
-        href: "../wasm/shc2-merkle-decode.wasm",
-        addressing: "Registry ID 3 (fixed)",
-        wasmBytes: decWasm.length,
-        brotliBytes: decBrotli,
-        maxMemoryPages: decAudit.memoryMaxPages ?? 0,
-        imports: decImports,
-        violations: decAudit.violations.length,
-        abi: "MERKLE-V1 (decoder)",
-        canonical: "Lossless",
-        sha256: regJson.merkle?.decoderSha256 ?? "",
-      });
-      const encRel = regJson.merkle?.encoderModule ?? "web/generated/wasm/shc2-merkle-encode.wasm";
-      const encAbs = join(REPO_ROOT, encRel);
-      if (existsSync(encAbs)) {
-        const encWasm = new Uint8Array(readFileSync(encAbs));
-        const encCompiled = await WebAssembly.compile(encWasm);
-        const encImports = WebAssembly.Module.imports(encCompiled).length;
-        const encAudit = auditWasm(encWasm, { mode: "merkle" });
-        const encBrPath = `${encAbs}.br`;
-        const encBrotli = existsSync(encBrPath)
-          ? readFileSync(encBrPath).length
-          : zlib.brotliCompressSync(encWasm, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
-        sandboxRows.push({
-          moduleLabel: "shc2-merkle-encode.wasm",
-          href: "../wasm/shc2-merkle-encode.wasm",
-          addressing: "Authoring (Compose)",
-          wasmBytes: encWasm.length,
-          brotliBytes: encBrotli,
-          maxMemoryPages: encAudit.memoryMaxPages ?? 0,
-          imports: encImports,
-          violations: encAudit.violations.length,
-          abi: "MERKLE-V1 (encoder)",
-          canonical: "Lossless",
-          sha256: regJson.merkle?.encoderSha256 ?? "",
-        });
-      }
-      continue;
-    }
-
-    if (!loadCodecManifest(name)) continue;
-    if (name === "raw") {
-      sandboxRows.push({
-        moduleLabel: name,
-        href: `../codecs/${name}/`,
-        addressing: "Registry ID 1 (built-in)",
-        wasmBytes: 0,
-        brotliBytes: 0,
-        maxMemoryPages: 0,
-        imports: 0,
-        violations: 0,
-        abi: "Built-in (0 B WASM)",
-        canonical: "Pass-through",
-        sha256: "—",
-      });
-      continue;
-    }
-
-    const mk = merkleManifestByDomain.get(name);
-    sandboxRows.push({
-      moduleLabel: name,
-      href: `../codecs/${name}/`,
-      addressing: mk ? "MKV1 pack (SHA-256)" : "MKV1 baseline",
-      wasmBytes: mk?.overlayBytes ?? 0,
-      brotliBytes: mk?.overlayBytes ?? 0,
-      maxMemoryPages: 0,
-      imports: 0,
-      violations: 0,
-      abi: "Pure-data MKV1 (0 B WASM)",
-      canonical: "Lossless",
-      sha256: mk?.sha256 ?? "—",
-    });
-  }
-
-  const verifierCompiled = await WebAssembly.compile(mlDsaVerifier.wasm);
-  const verifierImports = WebAssembly.Module.imports(verifierCompiled).length;
-  const verifierAudit = auditWasm(mlDsaVerifier.wasm, { mode: "verifier" });
-  const verifierBrotli = zlib.brotliCompressSync(mlDsaVerifier.wasm, {
-    params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 },
-  }).length;
-  sandboxRows.push({
-    moduleLabel: "ml-dsa-65.wasm",
-    href: "../verify/ml-dsa-65.wasm",
-    addressing: "Policy-pinned",
-    wasmBytes: mlDsaVerifier.bytes,
-    brotliBytes: verifierBrotli,
-    maxMemoryPages: verifierAudit.memoryMaxPages ?? 128,
-    imports: verifierImports,
-    violations: verifierAudit.violations.length,
-    abi: "VERIFY-ABI 0.1",
-    canonical: "Deterministic",
-    sha256: mlDsaVerifier.sha256,
-  });
-
-  const totalImports = sandboxRows.reduce((a, r) => a + r.imports, 0);
-  const totalViolations = sandboxRows.reduce((a, r) => a + r.violations, 0);
-
-  const signerBrotli = zlib.brotliCompressSync(mlDsaDemoSigner.wasm, {
-    params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 },
-  }).length;
-  const signerCompiled = await WebAssembly.compile(mlDsaDemoSigner.wasm);
-  const signerImports = WebAssembly.Module.imports(signerCompiled).length;
-
-  /* ---- Section 1: Compression Benchmark (Flagship rows across all codecs) ---- */
-  const cap16 = capacity(16, "viewer");
-  const cap22 = capacity(22, "viewer");
-  const cap30 = capacity(30, "viewer");
-  const cap33 = capacity(33, "viewer");
-  const cap40 = capacity(40, "viewer");
-
-  const flagshipRows: FlagshipRow[] = FLAGSHIP_SPECS.map((spec) => {
-    const sample = samplesFor(spec.codec).find((s) => s.name === spec.sample);
-    if (!sample) throw new Error(`Missing flagship sample ${spec.codec}/${spec.sample}`);
-    return {
-      codec: spec.codec,
-      sample: spec.sample,
-      label: spec.label,
-      fhirBytes: sample.fhirBytes,
-      deflateBytes: sample.deflateBytes,
-      cardBytes: sample.cardBytes,
-      qrL: sample.qrL,
-      ratio: Math.round(sample.fhirBytes / sample.cardBytes),
-      viewerHref: viewerHrefFor(spec.codec, spec.sample),
-    };
-  });
-
-  // Takeaway ranges vs. raw DEFLATE: the FHIR Codec with no Pack (excluding the link-only
-  // 0-entry sample) and with a domain Pack.
-  const fgBundleRatios = samplesFor("fhir")
-    .filter((s) => s.entries > 0 && s.deflateBytes > 0)
-    .map((s) => s.deflateBytes / s.cardBytes);
-  const fgMinVsDeflate = Math.min(...fgBundleRatios).toFixed(1);
-  const fgMaxVsDeflate = Math.max(...fgBundleRatios).toFixed(1);
-
-  const domainVsDeflate = allSamples
-    .filter(
-      (e) => e.codec !== "fhir" && e.codec !== "raw" && e.sample.entries > 0 && e.sample.deflateBytes > 0,
-    )
-    .map((e) => e.sample.deflateBytes / e.sample.cardBytes);
-  const domMinVsDeflate = Math.min(...domainVsDeflate).toFixed(1);
-  const domMaxVsDeflate = Math.round(Math.max(...domainVsDeflate));
-
-  /* ---- Section 2: Post-Quantum Auth & Linked-Record Byte Budget (live from demo.cards) ---- */
-  const findDemoCard = (id: string) => {
-    const c = demo.cards.find((x) => x.id === id);
-    if (!c) throw new Error(`Missing demo card ${id}`);
-    return c;
-  };
-
-  const ipsHashCard = findDemoCard("ips-full/epatient-dave");
-  const ipsHashRaw = cardBytesFromText(ipsHashCard.viewerHash);
-  const ipsHashEnv = parseEnvelope(ipsHashRaw);
-  const ipsUnsignedBytes = ipsHashEnv.inner.rawBody.length + CHECK_BYTES;
-  const ipsUnsignedQrL = versionFor(ipsUnsignedBytes, "viewer");
-  const hashListedOverhead = ipsHashRaw.length - ipsUnsignedBytes;
-
-  const secondHashCard =
-    demo.cards.find((x) => x.kind === "hash-listed-link" && x.codecName === "ips-full") ?? null;
-
-  const es384Card = demo.cards.find((x) => x.id === "ips-full/us-polypharmacy-ips");
-  const es384Raw = es384Card ? cardBytesFromText(es384Card.viewerHash) : null;
-  const es384Env = es384Raw ? parseEnvelope(es384Raw) : null;
-  const es384InnerBytes = es384Env ? es384Env.inner.rawBody.length + CHECK_BYTES : 498;
-  const es384InnerQrL = versionFor(es384InnerBytes, "viewer");
-  const es384TotalBytes = es384Card?.cardBytes ?? es384InnerBytes + 133;
-  const es384Overhead = es384TotalBytes - es384InnerBytes;
-  const es384SigBytes = es384Env?.auth.kind === "inline-sig" ? es384Env.auth.sig.length : 96;
-  const es384QrL = es384Card?.qrL ?? versionFor(es384TotalBytes, "viewer");
-
-  const signedCard = findDemoCard("ips-full/oncology-traveler-mldsa");
-  const signedRaw = cardBytesFromText(signedCard.viewerHash);
-  const signedEnv = parseEnvelope(signedRaw);
-  const signedInnerBytes = signedEnv.inner.rawBody.length + CHECK_BYTES;
-  const signedInnerQrL = versionFor(signedInnerBytes, "viewer");
-  const signedOverhead = signedRaw.length - signedInnerBytes;
-  const signedSigBytes = signedEnv.auth.kind === "inline-sig" ? signedEnv.auth.sig.length : 3309;
-
-  const hybridIpsCard = findDemoCard("ips-full/hybrid-ips-with-shlink");
-  const hybridIpsJwe = demo.files.find((f) => f.path === hybridIpsCard.shlPath);
-  const hybridIpsTarget = demo.shlTargets.find((t) => t.id === "ips-polypharmacy-full");
-
-  const authBudget: AuthBudgetData = {
-    unsignedBytes: ipsUnsignedBytes,
-    unsignedQrL: ipsUnsignedQrL,
-    hashListedBytes: ipsHashCard.cardBytes,
-    hashListedOverhead,
-    hashListedQrL: ipsHashCard.qrL,
-    secondHashCodec: secondHashCard?.codecName ?? null,
-    secondHashBytes: secondHashCard?.cardBytes ?? null,
-    secondHashQrL: secondHashCard?.qrL ?? null,
-    es384InnerBytes,
-    es384InnerQrL,
-    es384TotalBytes,
-    es384Overhead,
-    es384SigBytes,
-    es384QrL,
-    signedInnerBytes,
-    signedInnerQrL,
-    signedTotalBytes: signedCard.cardBytes,
-    signedOverhead,
-    signedSigBytes,
-    hybridQrBytes: hybridIpsCard.cardBytes,
-    hybridQrL: hybridIpsCard.qrL,
-    hybridJweBytes: hybridIpsJwe?.content.length ?? 0,
-    hybridRemoteTitle: (hybridIpsTarget?.title ?? "Full Longitudinal EHR IPS").replace(
-      /\bV(\d+)-([LMQH])\b/g,
-      "Version $1-$2",
-    ),
-  };
-
-  /* ---- Section 5: Per-Codec Summary data ---- */
-  const codecSummaries = allCodecNames.map((name) => {
-    const m = loadCodecManifest(name);
-    const samples = samplesFor(name);
-    const minCard = samples.length ? Math.min(...samples.map((s) => s.cardBytes)) : 0;
-    const maxCard = samples.length ? Math.max(...samples.map((s) => s.cardBytes)) : 0;
-    const qrLs = samples.map((s) => s.qrL).filter((v): v is number => v != null);
-    const qrRange = !qrLs.length
-      ? "—"
-      : Math.min(...qrLs) === Math.max(...qrLs)
-        ? qrVersionText(Math.min(...qrLs), "L")
-        : `Version ${Math.min(...qrLs)}–${Math.max(...qrLs)} (L)`;
-    const maxRatio = samples.length
-      ? Math.max(...samples.map((s) => Math.round(s.fhirBytes / s.cardBytes)))
-      : 0;
-    return { name, manifest: m, samples, minCard, maxCard, qrRange, maxRatio };
-  });
-
-  /* ---- Dated Research Notes ---- */
-  const researchDocs = docs.filter((d) => d.group === "research");
-
-  /* ---- Machine-Readable Artifacts & Generated Sitemap ---- */
-  const artifacts: { label: string; href: string; note: string }[] = [
+function groupsFor({ cycleLogRows, fhirGenericSamples, extensions }: EvidencePageOptions) {
+  const groups = [
     {
-      label: "llms.txt",
-      href: "../llms.txt",
-      note: "Concise coding-agent integration guide generated from spec & codec.json",
-    },
-    {
-      label: "llms-full.txt",
-      href: "../llms-full.txt",
-      note: "Full bundled protocol specifications, authoring guides, and explanations",
-    },
-    {
-      label: "registry.json",
-      href: "../registry.json",
-      note: `Pinned codec registry (${published.length} registered baseline codec)`,
-    },
-    ...published.map((c) => ({
-      label: c.module,
-      href: `../${c.module}`,
-      note: `${c.name} WASM (${num.format(c.bytes)} B, SHA-256 ${c.sha256.slice(0, 12)}…)`,
-    })),
-    {
-      label: "packs/catalog.json",
-      href: "../packs/catalog.json",
-      note: "Pack catalog with manifests and shared objects",
-    },
-    {
-      label: "wasm/shc2-merkle-decode.wasm",
-      href: "../wasm/shc2-merkle-decode.wasm",
-      note: "Unified shc2-merkle lossless decoder WASM (zero imports)",
-    },
-    {
-      label: "wasm/shc2-merkle-encode.wasm",
-      href: "../wasm/shc2-merkle-encode.wasm",
-      note: "Unified shc2-merkle encoder WASM (zero imports)",
-    },
-    {
-      label: cycleLog.moduleBySha256,
-      href: `../${cycleLog.moduleBySha256}`,
-      note: `${cycleLog.name} MKV1 domain manifest (${num.format(cycleLog.bytes)} B overlay)`,
+      id: "cycle-log",
+      title: "Cycle and symptom log",
+      samples: cycleLogRows.map((s) =>
+        sample(s.title, `{"bundle":${s.bundleText}}`, s.cardBytes, toLinkText(s.firstBytes, "#")),
+      ),
     },
     ...extensions.map((e) => ({
-      label: e.moduleBySha256,
-      href: `../${e.moduleBySha256}`,
-      note: `${e.name} MKV1 domain manifest (${num.format(e.wasmBytes)} B overlay)`,
+      id: e.name,
+      title: e.title,
+      samples: e.samples.map((s) => sample(s.title, s.bundleText, s.cardBytes, toLinkText(s.cardRaw, "#"))),
     })),
-    {
-      label: "verify/ml-dsa-65.wasm",
-      href: "../verify/ml-dsa-65.wasm",
-      note: `Policy-pinned ML-DSA-65 verifier (${num.format(mlDsaVerifier.bytes)} B, SHA-256 ${mlDsaVerifier.sha256.slice(0, 12)}…)`,
-    },
-    {
-      label: "verify/ml-dsa-65-demo-signer.wasm",
-      href: "../verify/ml-dsa-65-demo-signer.wasm",
-      note: `Browser ML-DSA-65 demo signer for Compose (${num.format(mlDsaDemoSigner.bytes)} B, SHA-256 ${mlDsaDemoSigner.sha256.slice(0, 12)}…)`,
-    },
-    {
-      label: ".well-known/jwks.json",
-      href: "../.well-known/jwks.json",
-      note: `Demo issuer mixed JWKS: ML-DSA-65 AKP (kid ${demo.kid}) + ES384 EC P-384 key`,
-    },
-    {
-      label: "CodeSystem/cycle-log.json",
-      href: "../CodeSystem/cycle-log.json",
-      note: `cycle-log FHIR CodeSystem (${codeSystemConceptCount} concepts)`,
-    },
-    {
-      label: "codecs/cycle-log/profiles/profiles.json",
-      href: "../codecs/cycle-log/profiles/profiles.json",
-      note: `cycle-log FSH closed profiles (${profileCount} StructureDefinitions & ${valueSetCount} ValueSets)`,
-    },
-    {
-      label: "profiles/",
-      href: "../profiles/",
-      note: `All ${profileSuiteCount} closed FHIR R4 profile suites (StructureDefinitions, ValueSets & FSH sources)`,
-    },
-    { label: "lib/shc2.js", href: "../lib/shc2.js", note: "Browser / Node / Bun helper ES module" },
-  ];
+  ].sort((a, b) => domainCodecRank(a.id) - domainCodecRank(b.id));
+  groups.unshift({
+    id: "fhir",
+    title: "General FHIR · Base Pack",
+    samples: fhirGenericSamples.map((s) => sample(s.title, s.decodedText, s.cardBytes, s.linkHash)),
+  });
+  return groups.filter((g) => g.samples.length);
+}
 
-  // Guard against unused variable warning if cycleLogRows is ever inspected in future extensions.
-  void cycleLogRows;
+type Group = ReturnType<typeof groupsFor>[number];
 
+function Measurements({ group, scale }: { group: Group; scale: number }) {
+  const { id, title, samples } = group;
+  const sizes = samples.map((s) => s.size);
+  const min = Math.min(...sizes),
+    max = Math.max(...sizes);
+  return (
+    <details data-sample-group={id}>
+      <summary>
+        {title} ·{" "}
+        <span style={{ whiteSpace: "nowrap" }}>
+          {samples.length} {samples.length === 1 ? "sample" : "samples"}
+        </span>
+        <span className="note" style={{ float: "right", textIndent: 0 }}>
+          {min === max ? bytes(min) : `${min.toLocaleString("en-US")}–${bytes(max)}`}
+        </span>
+        <svg aria-hidden="true" width="100%" height="20" style={{ display: "block", clear: "both" }}>
+          <rect y="6" height="8" width="100%" fill="var(--bg-alt)" />
+          <rect
+            y="6"
+            height="8"
+            width={`${(100 * capacity(25, "viewer")) / scale}%`}
+            fill="var(--brand-wash)"
+          />
+          {[25, 40].map((v) => {
+            const x = (100 * capacity(v, "viewer")) / scale + "%";
+            return <line key={v} x1={x} x2={x} y1="2" y2="18" stroke="var(--fg-3)" />;
+          })}
+          {samples.map((s) => (
+            <circle
+              key={s.title}
+              cx={(100 * s.size) / scale + "%"}
+              cy="10"
+              r="5"
+              fill="var(--brand)"
+              stroke="var(--surface)"
+            />
+          ))}
+        </svg>
+      </summary>
+      <div className="tablewrap stacks" tabIndex={0} role="region" aria-label={title}>
+        <table>
+          <thead>
+            <tr>
+              <th>Open sample</th>
+              <th className="n">JSON</th>
+              <th className="n">DEFLATE</th>
+              <th className="n">Card</th>
+              <th className="n">JSON / card</th>
+              <th className="n">QR version</th>
+            </tr>
+          </thead>
+          <tbody>
+            {samples.map((s) => (
+              <tr key={s.title} data-card-bytes={s.size}>
+                <th scope="row">
+                  <a href={s.href}>{s.title}</a>
+                </th>
+                <td className="n" data-label="JSON">
+                  {bytes(s.json)}
+                </td>
+                <td className="n" data-label="DEFLATE">
+                  {bytes(s.deflate)}
+                </td>
+                <td className="n" data-label="Card">
+                  {bytes(s.size)}
+                </td>
+                <td className="n" data-label="JSON / card">
+                  {(s.json / s.size).toFixed(1)}×
+                </td>
+                <td className="n" data-label="QR version">
+                  {qr(s.size)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+function Authentication({ demo }: { demo: DemoIssuerBundle }) {
+  const examples = new Map<string, { hash: string; unsigned: number; total: number }>();
+  for (const card of demo.cards) {
+    const raw = cardBytesFromText(card.viewerHash);
+    const { auth, inner } = parseEnvelope(raw);
+    const method =
+      auth.kind === "inline-sig"
+        ? authAlgName(auth.algId) + " inline"
+        : auth.kind === "hash-bucket"
+          ? "Hash list"
+          : null;
+    if (method && !examples.has(method)) {
+      examples.set(method, {
+        hash: card.viewerHash,
+        unsigned: inner.rawBody.length + CHECK_BYTES,
+        total: raw.length,
+      });
+    }
+  }
+  return (
+    <section id="auth-budget">
+      <h2>How much does authentication add?</h2>
+      <p className="prose">
+        Signing is optional. Each row compares a different demo card with its own unsigned contents. The extra
+        bytes include issuer and key information where present. Issuer names and key references can change the
+        cost.
+      </p>
+      <div className="tablewrap stacks">
+        <table>
+          <thead>
+            <tr>
+              <th>Open example</th>
+              <th className="n">Unsigned</th>
+              <th className="n">Added</th>
+              <th className="n">Total</th>
+              <th className="n">QR version</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...examples].map(([method, s]) => (
+              <tr key={method}>
+                <th scope="row">
+                  <a href={"../view/" + s.hash}>{method}</a>
+                </th>
+                <td className="n" data-label="Unsigned">
+                  {bytes(s.unsigned)}
+                </td>
+                <td className="n" data-label="Added">
+                  +{bytes(s.total - s.unsigned)}
+                </td>
+                <td className="n" data-label="Total">
+                  {bytes(s.total)}
+                </td>
+                <td className="n" data-label="QR version">
+                  {qr(s.total)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="prose">
+        The hash list keeps the ML-DSA-65 signature outside the QR. An online lookup reveals a salted hash
+        prefix and request metadata to the issuer. Inline verification can work offline with trusted keys
+        already available.
+      </p>
+    </section>
+  );
+}
+
+function ModuleChecks() {
+  const { decoderModule, decoderSha256, encoderModule, encoderSha256 } = registry.merkle;
+  const modules = [
+    ["Decoder", decoderModule, decoderSha256],
+    ["Encoder", encoderModule, encoderSha256],
+  ] as const;
+  return (
+    <section id="sandbox">
+      <h2>WebAssembly checks</h2>
+      <p className="prose">
+        The site build compares each FHIR module’s SHA-256 with the{" "}
+        <a href={source("registry.json")}>registry</a>, compiles the module and runs the{" "}
+        <a href={source("src/wasm-audit.ts")}>static checks</a>. These checks inspect imports, memory
+        declarations and instructions. They do not measure runtime memory use or establish that all inputs
+        decode correctly.
+      </p>
+      <div className="tablewrap stacks">
+        <table>
+          <thead>
+            <tr>
+              <th>Download</th>
+              <th className="n">File size</th>
+              <th className="n">Imports</th>
+              <th>Declared memory maximum</th>
+              <th>Static checks</th>
+            </tr>
+          </thead>
+          <tbody>
+            {modules.map(([name, file, hash]) => {
+              const wasm = readFileSync(join(REPO_ROOT, file));
+              if (createHash("sha256").update(wasm).digest("hex") !== hash)
+                throw Error(`Registry digest mismatch for ${file}`);
+              const imports = WebAssembly.Module.imports(new WebAssembly.Module(wasm));
+              const audit = auditWasm(wasm, { mode: "merkle" });
+              return (
+                <tr key={file}>
+                  <th scope="row">
+                    <a href={"../wasm/" + basename(file)}>{name}</a>
+                  </th>
+                  <td className="n" data-label="File size">
+                    {bytes(wasm.length)}
+                  </td>
+                  <td className="n" data-label="Imports">
+                    {imports.length}
+                  </td>
+                  <td data-label="Declared memory maximum">
+                    {audit.memoryMaxPages === undefined ? "Unspecified" : bytes(audit.memoryMaxPages * 65536)}
+                  </td>
+                  <td data-label="Static checks">
+                    {audit.violations.length ? audit.violations.join(", ") : "Passed"}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
+  const groups = groupsFor(opts);
+  const samples = groups.flatMap((g) => g.samples);
+  const fhir = registry.codecs.find((c) => c.name === "fhir")!;
+  const scale = Math.max(capacity(40, "viewer"), ...samples.map((s) => s.size)) * 1.025;
+  const fits = (limit: number) => samples.filter((s) => s.size <= limit).length;
   return renderStaticPageHtml({
-    title: "Evidence: SMART Health Cards Lab",
-    description: `Live compression benchmarks across all ${allCodecNames.length} codecs, post-quantum authentication byte budgets, QR scan density findings, WebAssembly sandbox audits, and conformance counts.`,
+    title: "Evidence · SMART Health Cards Lab",
+    description:
+      "Compare card sizes, QR capacity, authentication overhead and measured FHIR encoding and decoding times.",
     current: "evidence",
     root: "../",
     mainClass: "docpage",
     children: (
       <>
-        <div className="pagehead">
-          <p className="eyebrow">SMART Health Cards Lab · Evidence &amp; Benchmarks</p>
+        <header className="pagehead">
+          <p className="eyebrow">SMART Health Cards Lab</p>
           <h1>Evidence</h1>
           <p className="lede">
-            Measured results behind SMART Health Cards Lab: QR compression across all{" "}
-            {allCodecNames.length} codecs, signing overhead, camera scan limits, WebAssembly sandbox
-            audits, and conformance test counts — all computed live from committed data.
+            How much health data fits in one QR code? Explore {samples.length} unsigned examples, then see how
+            authentication changes the answer.
           </p>
           <nav className="ev-jump" aria-label="Evidence sections">
-            <a href="#compression">Compression</a>
-            <a href="#auth-budget">Auth byte budget</a>
-            <a href="#scan-density">Scan density</a>
-            <a href="#sandbox">WASM audit</a>
-            <a href="#samples">All {allSamples.length} samples</a>
-            <a href="#research">Research notes</a>
-            <a href="#sitemap">Sitemap &amp; artifacts</a>
+            <a href="#samples">Sample sizes</a>
+            <a href="#scan-density">QR limits</a>
+            <a href="#auth-budget">Authentication</a>
+            <a href="../learn/capacity/">Compare prepared records</a>
+            <a href="#measurements">Reproduce</a>
+            <a href="#sandbox">WebAssembly</a>
           </nav>
-        </div>
-
-        <div className="ev-kpis" role="region" aria-label="Headline benchmark metrics">
-          <div className="ev-kpi">
-            <span className="ev-kpi-label">Peak FHIR compression</span>
-            <span className="ev-kpi-value">{num.format(peakRatio)}×</span>
-            <span className="ev-kpi-sub">
-              <code>{peakSample.codec}</code> · <code>{peakSample.sample.name}</code> (
-              {fmtBytesCompact(peakSample.sample.fhirBytes)} →{" "}
-              {num.format(peakSample.sample.cardBytes)} B)
-            </span>
-          </div>
-          <div className="ev-kpi">
-            <span className="ev-kpi-label">Median decode time</span>
-            <span className="ev-kpi-value">{sharedDecodeMs.toFixed(2)} ms</span>
-            <span className="ev-kpi-sub">
-              Shared FHIR Codec, median over {merkleData.domains.length} domains (per-domain medians{" "}
-              {minDomainDecodeMs.toFixed(2)}–{maxDomainDecodeMs.toFixed(2)} ms) ·{" "}
-              <code>measurements/proposal-bench/current-samples-ms.json</code>
-            </span>
-          </div>
-          <div className="ev-kpi">
-            <span className="ev-kpi-label">Pure WASM sandbox</span>
-            <span className="ev-kpi-value">{allCodecNames.length} + 1</span>
-            <span className="ev-kpi-sub">
-              {allCodecNames.length} codecs + 1 verifier · {totalImports} imports · 0 floats ·{" "}
-              {totalViolations} audit violations
-            </span>
-          </div>
-          <div className="ev-kpi">
-            <span className="ev-kpi-label">Checked conformance</span>
-            <span className="ev-kpi-value">{num.format(vectors.totalVectors)} vectors</span>
-            <span className="ev-kpi-sub">
-              {vectors.totalSuites} suites ({vectors.protocolSuites} protocol + {vectors.codecSuites}{" "}
-              codec) · verified by <code>bun run docs:check</code>
-            </span>
-          </div>
-        </div>
-
+        </header>
         <section id="compression">
-          <h2>Compression across all {allCodecNames.length} codecs</h2>
-          <p className="prose">
-            How much smaller are SMART Health Cards than plain FHIR JSON and standard DEFLATE
-            compression? The chart and table below compare representative records from{" "}
-            <strong>minified UTF-8 FHIR JSON</strong> (no pretty-print indentation) through raw
-            DEFLATE (SMART Health Cards 1.x style) to an SHC2 card from the shared FHIR Codec, with
-            no Pack or with a domain Pack. Every number is measured at build time from the current
-            sample cards, and every QR version shown assumes a full viewer link at Error Correction
-            Level L.
-          </p>
-
-          <figure className="ev-chart">
-            <figcaption>
-              Byte sizes on a shared logarithmic scale (<code>100 B</code> to <code>1 MB</code>),
-              ordered by clinical category. The shaded bands mark single-QR viewer-link capacity at
-              Error Correction Level L: Version 22-L ({num.format(cap22)} B) and Version 40-L (
-              {num.format(cap40)} B).
-            </figcaption>
-            <p className="ev-legend" aria-hidden="true">
-              <span className="ev-legend-item">
-                <i className="ev-dot" />
-                SHC2 Card
-              </span>
-              <span className="ev-legend-item">
-                <i className="ev-diamond" />
-                Raw DEFLATE (level 9)
-              </span>
-              <span className="ev-legend-item">
-                <i className="ev-square" />
-                FHIR JSON (minified)
-              </span>
-              <span className="ev-legend-item">
-                <i className="ev-swatch ev-swatch-22" />≤ Version 22-L
-              </span>
-              <span className="ev-legend-item">
-                <i className="ev-swatch ev-swatch-40" />
-                Version 23–40 (L) · stretch / full-page print
-              </span>
-            </p>
-            <div
-              className="ev-chart-scroll"
-              tabIndex={0}
-              role="region"
-              aria-label="Log-scale compression chart"
-              style={{ overflowX: "auto", maxWidth: "100%", WebkitOverflowScrolling: "touch" }}
-            >
-              <CompressionChartSvg
-                rows={flagshipRows}
-                cap22={cap22}
-                cap40={cap40}
-                codecCount={allCodecNames.length}
-              />
-            </div>
-          </figure>
-
-          <div
-            className="tablewrap stacks"
-            tabIndex={0}
-            role="region"
-            aria-label="Flagship cross-codec compression benchmark"
-          >
-            <table>
-              <thead>
-                <tr>
-                  <th>Codec</th>
-                  <th>Sample</th>
-                  <th className="n">FHIR JSON</th>
-                  <th className="n">Raw DEFLATE</th>
-                  <th className="n">SHC2 Card</th>
-                  <th className="n">Compression</th>
-                  <th className="n">Viewer</th>
-                </tr>
-              </thead>
-              <tbody>
-                {flagshipRows.map((r) => {
-                  return (
-                    <tr key={`${r.codec}/${r.sample}`}>
-                      <th scope="row">
-                        <a href={codecPageHref(r.codec)}>
-                          <code>{r.codec}</code>
-                        </a>
-                      </th>
-                      <td data-label="Sample">
-                        <code>{r.sample}</code>
-                        <span className="note" style={{ display: "block" }}>
-                          {r.label}
-                        </span>
-                      </td>
-                      <td className="n" data-label="FHIR JSON">
-                        {fmtBytesCompact(r.fhirBytes)}
-                      </td>
-                      <td className="n" data-label="Raw DEFLATE">
-                        {fmtBytesCompact(r.deflateBytes)}
-                      </td>
-                      <td className="n" data-label="SHC2 Card">
-                        <strong>{num.format(r.cardBytes)} B</strong>
-                        <span className="note" style={{ display: "block" }}>
-                          {r.qrL ? qrVersionText(r.qrL, "L") : "—"}
-                        </span>
-                      </td>
-                      <td className="n" data-label="Compression">
-                        <strong>{num.format(r.ratio)}×</strong>
-                      </td>
-                      <td className="n" data-label="Viewer">
-                        <a href={r.viewerHref}>Open →</a>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="notice ev-takeaways">
-            <p>
-              <strong>Key takeaways</strong>
-            </p>
-            <ul>
-              <li>
-                The shared FHIR Codec with no Pack shrinks arbitrary FHIR R4–R6 Bundles{" "}
-                <strong>
-                  {fgMinVsDeflate}–{fgMaxVsDeflate}× smaller than raw DEFLATE
-                </strong>{" "}
-                with zero domain pack required —{" "}
-                <a href="../build/codec/making-a-codec/">benchmark A0 first</a> before authoring a
-                domain overlay.
-              </li>
-              <li>
-                Pure-data <code>MKV1</code> domain packs (<code>shc2-merkle</code> id <code>3</code>{" "}
-                + SHA-256 manifest) go{" "}
-                <strong>
-                  {domMinVsDeflate}–{num.format(domMaxVsDeflate)}× smaller than raw DEFLATE
-                </strong>
-                , fitting clinical ECG rhythm strips, 14-day CGM traces, full IPS charts, 90-day BP
-                logs, 30-visit growth charts, and year-long daily health
-                logs inside a single QR code with zero per-domain WASM.
-              </li>
-            </ul>
-          </div>
-        </section>
-
-        <section id="merkle-v1">
-          <h2>Shared Pack compression &amp; latency</h2>
-          <p className="prose">
-            The shared <code>fhir</code> codec uses{" "}
-            <strong>one fixed decoder ({merkleDecoderBrotliLabel} Brotli)</strong> plus immutable,
-            content-addressed <strong>Packs</strong>. All {merkleData.domains.length} shared Packs
-            and Base together occupy <strong>{merkleSharedMb} MB</strong> after deduplication.
-            Compare the median unsigned card sizes before thinning, based on {merkleData.bundlesVerified} verified Bundles.{" "}
-            <a href="../packs/">Explore every Pack →</a>
-          </p>
-
-          <div
-            className="tablewrap stacks"
-            tabIndex={0}
-            role="region"
-            aria-label="Clinical Pack compression and latency"
-          >
-            <table>
-              <thead>
-                <tr>
-                  <th>Domain</th>
-                  <th className="n">Pack pieces</th>
-                  <th className="n">FHIR JSON</th>
-                  <th className="n">Base</th>
-                  <th className="n">SHC2 Card (32B hash)</th>
-                  <th className="n">Saved vs. Base</th>
-                  <th className="n">Enc / Dec</th>
-                  <th className="n">Pack</th>
-                </tr>
-              </thead>
-              <tbody>
-                {merkleData.domains.map((d) => {
-                  const saved = d.medianA0Bytes - d.medianA4_32Bytes;
-                  return (
-                    <tr key={d.domain}>
-                      <th scope="row">
-                        <a href={`../codecs/${d.domain === "ips-eu" ? "ips-full" : d.domain}/#contents`}>
-                          <code>{d.domain}</code>
-                        </a>
-                        <span className="note" style={{ display: "block" }}>
-                          n={d.sampleCount}
-                        </span>
-                      </th>
-                      <td className="n" data-label="Overlay">
-                        {d.overlayKb.toFixed(1)} KB
-                      </td>
-                      <td className="n" data-label="FHIR JSON">
-                        {d.medianFhirBytes >= 1_000_000
-                          ? `${(d.medianFhirBytes / 1_000_000).toFixed(2)} MB`
-                          : `${(d.medianFhirBytes / 1_000).toFixed(1)} KB`}
-                      </td>
-                      <td className="n" data-label="Base">
-                        {num.format(d.medianA0Bytes)} B
-                      </td>
-                      <td className="n" data-label="SHC2 Card (32B hash)">
-                        <strong>{num.format(d.medianA4_32Bytes)} B</strong>
-                        <span className="note" style={{ display: "block" }}>
-                          {d.qrVersionA4_32 ? qrVersionText(d.qrVersionA4_32, "L") : "over Version 40-L"}
-                        </span>
-                      </td>
-                      <td className="n" data-label="Saved vs. Base">
-                        <strong>{num.format(saved)} B</strong>
-                      </td>
-                      <td className="n" data-label="Enc / Dec">
-                        {d.encMsMedian.toFixed(1)} / {d.decMsMedian.toFixed(2)} ms
-                      </td>
-                      <td className="n" data-label="Pack">
-                        <a href={`../packs/inspector/#${d.domain}`}>Pieces →</a>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section id="auth-budget">
-          <h2>Signing &amp; linked-record size budget</h2>
-          <p className="prose">
-            Adding an issuer signature increases card size. Because post-quantum{" "}
-            <code>ML-DSA-65</code> signatures ({num.format(authBudget.signedSigBytes)} B) are larger
-            than a single QR code, the platform pairs compact QR options — post-quantum hash lists (
-            <code>+{authBudget.hashListedOverhead} B</code>), linked records, and classical{" "}
-            <code>ES384</code> offline QR signatures (
-            <code>+{num.format(authBudget.es384Overhead)} B</code>) — with full inline{" "}
-            <code>ML-DSA-65</code> signatures for links and files.
-          </p>
-
-          <figure className="ev-chart">
-            <figcaption>
-              Measured wire bytes from the live demo issuer (<code>{demo.issuer}</code>) comparing
-              unsigned, post-quantum hash-listed, summary-with-linked-record, classical inline{" "}
-              <code>ES384</code> QR, and post-quantum inline <code>ML-DSA-65</code> signed cards on
-              one linear byte scale.
-            </figcaption>
-            <div
-              className="ev-chart-scroll"
-              tabIndex={0}
-              role="region"
-              aria-label="Authentication byte-budget chart"
-              style={{ overflowX: "auto", maxWidth: "100%", WebkitOverflowScrolling: "touch" }}
-            >
-              <AuthBudgetSvg data={authBudget} cap22={cap22} cap40={cap40} />
-            </div>
-          </figure>
-
-          <div
-            className="tablewrap stacks"
-            tabIndex={0}
-            role="region"
-            aria-label="Authentication and linked-record byte overhead"
-          >
-            <table>
-              <thead>
-                <tr>
-                  <th>Pattern</th>
-                  <th>Wire wrapper</th>
-                  <th>Measured demo card</th>
-                  <th className="n">Total bytes</th>
-                  <th>QR / carrier</th>
-                  <th>Trust &amp; revocation</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <th scope="row">Unsigned card</th>
-                  <td data-label="Wire wrapper">
-                    <code>+0 B</code> wrapper (<code>{CHECK_BYTES} B</code> SHA-256 check)
-                  </td>
-                  <td data-label="Measured demo card">
-                    <code>epatient-dave</code> (<code>ips-full</code>)
-                  </td>
-                  <td className="n" data-label="Total bytes">
-                    {num.format(authBudget.unsignedBytes)} B
-                  </td>
-                  <td data-label="QR / carrier">
-                    {authBudget.unsignedQrL ? qrVersionText(authBudget.unsignedQrL, "L") : "—"}
-                  </td>
-                  <td data-label="Trust &amp; revocation">
-                    Self-curated or patient-held card; truncation/corruption check only.
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">
-                    Hash-listed card (Post-quantum · <code>ML-DSA-65</code>)
-                  </th>
-                  <td data-label="Wire wrapper">
-                    <code>0x80 0x00 0x01</code> (<code>+{authBudget.hashListedOverhead} B</code> for{" "}
-                    <code>{demo.issuer}</code>)
-                  </td>
-                  <td data-label="Measured demo card">
-                    <code>epatient-dave</code>
-                    {authBudget.secondHashCodec && (
-                      <>
-                        {" "}
-                        &amp; <code>{authBudget.secondHashCodec}</code>
-                      </>
-                    )}
-                  </td>
-                  <td className="n" data-label="Total bytes">
-                    {num.format(authBudget.hashListedBytes)} B
-                    {authBudget.secondHashBytes != null
-                      ? ` / ${num.format(authBudget.secondHashBytes)} B`
-                      : ""}
-                  </td>
-                  <td data-label="QR / carrier">
-                    {authBudget.hashListedQrL ? qrVersionText(authBudget.hashListedQrL, "L") : "—"}
-                    {authBudget.secondHashBytes != null
-                      ? ` / ${authBudget.secondHashQrL ? qrVersionText(authBudget.secondHashQrL, "L") : "—"}`
-                      : ""}{" "}
-                    (<strong>+1 QR version</strong>)
-                  </td>
-                  <td data-label="Trust &amp; revocation">
-                    Post-quantum (<code>ML-DSA-65</code>) authenticity via a signed list.
-                    Revocations take effect when readers refresh the list.
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">
-                    Inline signed QR (<code>ES384</code> · classical, not quantum-safe)
-                  </th>
-                  <td data-label="Wire wrapper">
-                    <code>0x80 0x00 0x02</code>, <code>alg_id = 4</code> (
-                    <code>+{num.format(authBudget.es384Overhead)} B</code> incl.{" "}
-                    {authBudget.es384SigBytes} B raw <code>r || s</code> sig)
-                  </td>
-                  <td data-label="Measured demo card">
-                    <code>us-polypharmacy-ips</code> (<code>ips-full</code>,{" "}
-                    {num.format(authBudget.es384InnerBytes)} B inner)
-                  </td>
-                  <td className="n" data-label="Total bytes">
-                    {num.format(authBudget.es384TotalBytes)} B
-                  </td>
-                  <td data-label="QR / carrier">
-                    {authBudget.es384QrL ? qrVersionText(authBudget.es384QrL, "L") : "—"} (fits
-                    inline in QR today)
-                  </td>
-                  <td data-label="Trust &amp; revocation">
-                    Classical (not quantum-safe) · fits inline in QR today (native WebCrypto,
-                    air-gapped offline; PQ-only readers reject via <code>allowedAlgs</code>).
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">
-                    Inline signed link / file (Post-quantum · <code>ML-DSA-65</code>)
-                  </th>
-                  <td data-label="Wire wrapper">
-                    <code>0x80 0x00 0x02</code>, <code>alg_id = 1</code> (
-                    <code>+{num.format(authBudget.signedOverhead)} B</code> incl.{" "}
-                    {num.format(authBudget.signedSigBytes)} B <code>ML-DSA-65</code> sig)
-                  </td>
-                  <td data-label="Measured demo card">
-                    <code>oncology-traveler</code> (<code>ips-full</code>,{" "}
-                    {num.format(authBudget.signedInnerBytes)} B inner)
-                  </td>
-                  <td className="n" data-label="Total bytes">
-                    {num.format(authBudget.signedTotalBytes)} B
-                  </td>
-                  <td data-label="QR / carrier">
-                    <code>shc2:/b/</code> link text, <code>.shc2</code> file, or linked record
-                  </td>
-                  <td data-label="Trust &amp; revocation">
-                    Post-quantum (<code>ML-DSA-65</code>) air-gapped offline verification before
-                    codec decode; 1-byte <code>alg_id</code> ready for compact future PQ schemes.
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">
-                    Offline QR + bound linked record (Post-quantum · <code>ML-DSA-65</code>)
-                  </th>
-                  <td data-label="Wire wrapper">
-                    <code>bind_kind = 0x01 || sha256(preview)</code> inside remote signed card
-                  </td>
-                  <td data-label="Measured demo card">{authBudget.hybridRemoteTitle}</td>
-                  <td className="n" data-label="Total bytes">
-                    {num.format(authBudget.hybridQrBytes)} B QR →{" "}
-                    {fmtBytesCompact(authBudget.hybridJweBytes)} JWE
-                  </td>
-                  <td data-label="QR / carrier">
-                    {authBudget.hybridQrL ? qrVersionText(authBudget.hybridQrL, "L") : "—"} offline
-                    QR + encrypted <code>application/shc2</code>
-                  </td>
-                  <td data-label="Trust &amp; revocation">
-                    Immediate offline clinical summary; fetched {authBudget.hybridRemoteTitle}{" "}
-                    record is cryptographically bound to the QR&apos;s exact bytes.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p className="actions">
-            <a className="button primary" href="../learn/trust/">
-              Explore live trust demos →
-            </a>{" "}
-            <a className="button" href="../spec/auth/">
-              Read Auth specification
-            </a>
-          </p>
-        </section>
-
-        <section id="scan-density">
-          <h2>Physical QR scanning &amp; camera density</h2>
-          <p className="prose">
-            Findings from{" "}
-            <a href="research/scan-density/">
-              <code>research/scan-density.md</code>
-            </a>{" "}
-            (15,261 synthetic camera frames across Play-services ML Kit, bundled ML Kit 17.3.0,
-            ZXing 3.5.3, and zbar 0.23.95; 0 misdecodes across all non-empty results). Defocus blur
-            (σ) dominates phone-to-phone scanning — far more than screen moiré, banding, glare, or
-            7–15° tilt.
-          </p>
-
-          <div
-            className="ev-bands"
-            role="region"
-            aria-label="QR Version density bands at Error Correction Level L"
-          >
-            <div className="ev-band ev-band-1">
-              <div className="ev-band-head">
-                <span className="ev-band-ver">Version 1–16</span>
-                <span className="tag">Instant scan</span>
+          <h2>How the samples fit</h2>
+          <div className="ev-kpis">
+            {versions.map(({ version: v, limit }) => (
+              <div key={v} className="ev-kpi" data-qr-version={v}>
+                <span className="ev-kpi-label">Version {v} or smaller</span>
+                <span className="ev-kpi-value">
+                  {fits(limit)} / {samples.length}
+                </span>
+                <span className="ev-kpi-sub">Up to {bytes(limit)}</span>
               </div>
-              <span className="ev-band-cap">
-                ≤ {num.format(cap16)} B viewer link · {modulesFor(1)}–{modulesFor(16)} modules
-              </span>
-              <p className="ev-band-note">
-                Scans quickly even on older phones, CameraX 640×480 defaults, 15 cm holding
-                distance, or screen glare.
-              </p>
-            </div>
-            <div className="ev-band ev-band-2">
-              <div className="ev-band-head">
-                <span className="ev-band-ver">Version 17–22</span>
-                <span className="tag">Comfortable target</span>
-              </div>
-              <span className="ev-band-cap">
-                {num.format(cap16 + 1)}–{num.format(cap22)} B viewer link · {modulesFor(17)}–
-                {modulesFor(22)} modules
-              </span>
-              <p className="ev-band-note">
-                Single-frame phone-to-phone sweet spot (≥95% per frame at 1280×960 or 1920×1080, σ =
-                1 px blur, ~10 cm). Matches the SMART Health Cards 1.x ceiling.
-              </p>
-            </div>
-            <div className="ev-band ev-band-3">
-              <div className="ev-band-head">
-                <span className="ev-band-ver">Version 23–30</span>
-                <span className="tag">Stretch single-frame</span>
-              </div>
-              <span className="ev-band-cap">
-                {num.format(cap22 + 1)}–{num.format(cap30)} B viewer link · {modulesFor(23)}–
-                {modulesFor(30)} modules
-              </span>
-              <p className="ev-band-note">
-                Reliable under good lighting with a 1920×1080 analysis stream (or auto-zoom) and the
-                symbol filling ≥70% of the frame.
-              </p>
-            </div>
-            <div className="ev-band ev-band-4">
-              <div className="ev-band-head">
-                <span className="ev-band-ver">Version 31–40</span>
-                <span className="tag">Dense phone / link</span>
-              </div>
-              <span className="ev-band-cap">
-                {num.format(cap30 + 1)}–{num.format(cap40)} B viewer link · {modulesFor(31)}–
-                {modulesFor(40)} modules
-              </span>
-              <p className="ev-band-note">
-                Contemporary high-resolution phone displays and cameras can scan into this range,
-                with practical reliability tapering off around ~Version 33-L ({num.format(cap33)} B)
-                rather than at a hard cliff. Above ~2 KB, prefer an offline summary QR + bound
-                linked record.
-              </p>
-            </div>
+            ))}
           </div>
-
-          <div className="notice ev-takeaways">
-            <p>
-              <strong>
-                Why Error Correction Level L beats Level M for phone-to-phone scanning:
-              </strong>{" "}
-              at equal payload bytes, Level M pushes the symbol to a higher QR version and shrinks
-              every module, requiring <em>more</em> camera pixels rather than fewer under defocus
-              blur (no local occlusion or missing modules).
-            </p>
-          </div>
-
-          <div
-            className="tablewrap stacks"
-            tabIndex={0}
-            role="region"
-            aria-label="Equal payload Level L versus Level M required camera pixels"
-          >
-            <table>
-              <caption>
-                Equal-payload comparison: camera pixels across symbol required for ≥95% decode (ML
-                Kit, from <code>scan-density.md</code> §4.6)
-              </caption>
-              <thead>
-                <tr>
-                  <th className="n">Card payload</th>
-                  <th>Level L version</th>
-                  <th>Level M version</th>
-                  <th className="n">Pixels needed, slight blur (L / M)</th>
-                  <th className="n">Pixels needed, moderate blur (L / M)</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td className="n" data-label="Card payload">
-                    300 B
-                  </td>
-                  <td data-label="Level L version">Version 11</td>
-                  <td data-label="Level M version">Version 13</td>
-                  <td className="n" data-label="Pixels, slight blur">
-                    192–264 / 192–264 px
-                  </td>
-                  <td className="n" data-label="Pixels, moderate blur">
-                    192–336 / 264–336 px
-                  </td>
-                </tr>
-                <tr>
-                  <td className="n" data-label="Card payload">
-                    700 B
-                  </td>
-                  <td data-label="Level L version">Version 18</td>
-                  <td data-label="Level M version">Version 22</td>
-                  <td className="n" data-label="Pixels, slight blur">
-                    264–396 / 396 px
-                  </td>
-                  <td className="n" data-label="Pixels, moderate blur">
-                    336–504 / 594 px
-                  </td>
-                </tr>
-                <tr>
-                  <td className="n" data-label="Card payload">
-                    1,100 B
-                  </td>
-                  <td data-label="Level L version">Version 24</td>
-                  <td data-label="Level M version">Version 27</td>
-                  <td className="n" data-label="Pixels, slight blur">
-                    408–594 / 594 px
-                  </td>
-                  <td className="n" data-label="Pixels, moderate blur">
-                    594–756 / 756 px
-                  </td>
-                </tr>
-                <tr>
-                  <td className="n" data-label="Card payload">
-                    1,700 B
-                  </td>
-                  <td data-label="Level L version">Version 30</td>
-                  <td data-label="Level M version">Version 35</td>
-                  <td className="n" data-label="Pixels, slight blur">
-                    594 / 756 px
-                  </td>
-                  <td className="n" data-label="Pixels, moderate blur">
-                    918 px / not reached by 918 px
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <p className="actions">
-            <a className="button primary" href="../scan-test/">
-              Run QR Scan Test on your phone
-            </a>{" "}
-            <a className="button" href="research/scan-density/">
-              Read full scan-density study
-            </a>
-          </p>
-        </section>
-        {"\n"}
-        <section id="sandbox">
-          <h2>WebAssembly sandbox &amp; determinism audit</h2>
           <p className="prose">
-            Every codec and the built-in <code>ML-DSA-65</code> verifier are statically audited by{" "}
-            <code>auditWasm()</code> at build time and before execution. Modules have zero host
-            imports (no network, clock, storage, or DOM access), disallow floating-point and
-            nondeterministic instructions, and run inside bounded-memory Web Workers.
-          </p>
-
-          <div
-            className="tablewrap stacks"
-            tabIndex={0}
-            role="region"
-            aria-label="Static WebAssembly sandbox and footprint audit"
-          >
-            <table>
-              <thead>
-                <tr>
-                  <th>Module</th>
-                  <th>Addressing</th>
-                  <th className="n">Transfer (Brotli)</th>
-                  <th className="n">Raw WASM</th>
-                  <th className="n">Max Memory</th>
-                  <th className="n">Imports</th>
-                  <th className="n">Audit</th>
-                  <th>ABI</th>
-                  <th>Canonical</th>
-                  <th>SHA-256</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sandboxRows.map((r) => (
-                  <Fragment key={r.moduleLabel}>
-                    {"\n"}
-                    <tr>
-                      <th scope="row">
-                        <a href={r.href}>
-                          <code>{r.moduleLabel}</code>
-                        </a>
-                      </th>
-                      <td data-label="Addressing">
-                        <code>{r.addressing}</code>
-                      </td>
-                      <td className="n" data-label="Transfer (Brotli)">
-                        <strong>{formatWasmSize(r.brotliBytes)}</strong>
-                      </td>
-                      <td className="n" data-label="Raw WASM">
-                        {formatWasmSize(r.wasmBytes)}
-                      </td>
-                      <td className="n" data-label="Max Memory">
-                        {Math.round((r.maxMemoryPages * 64) / 1024)} MiB{" "}
-                        <span className="note">({num.format(r.maxMemoryPages)} pg)</span>
-                      </td>
-                      <td className="n" data-label="Imports">
-                        {r.imports}
-                      </td>
-                      <td className="n" data-label="Audit Violations">
-                        {r.violations}
-                      </td>
-                      <td data-label="ABI">
-                        <code>{r.abi}</code>
-                      </td>
-                      <td data-label="Canonical">{r.canonical}</td>
-                      <td data-label="SHA-256">
-                        <code>{r.sha256.slice(0, 12)}…</code>
-                      </td>
-                    </tr>
-                  </Fragment>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="note prose">
-            Demo-only authoring helper (never executed by readers):{" "}
-            <a href="../verify/ml-dsa-65-demo-signer.wasm">
-              <code>verify/ml-dsa-65-demo-signer.wasm</code>
-            </a>{" "}
-            ({formatWasmSize(signerBrotli)} Brotli, {formatWasmSize(mlDsaDemoSigner.bytes)} raw,{" "}
-            {signerImports} imports) powers browser signing in <a href="../compose/">Compose</a>.
+            All examples use the <a href="../spec/fhir-codec/">FHIR codec</a> (registry ID {fhir.id}). Readers
+            preload the Base Pack and any shared <a href="../packs/">Packs</a> they support. Card size
+            includes framing and any Pack reference. It excludes preloaded files and the contents of any
+            linked record. The counts describe this collection only.
           </p>
         </section>
-        {"\n"}
         <section id="samples">
-          <span id="measurements" />
-          <h2>
-            Full per-codec sample measurements ({allCodecNames.length} codecs · {allSamples.length}{" "}
-            samples)
-          </h2>
+          <h2 id="all-samples">Compare samples</h2>
           <p className="prose">
-            Every number here is measured at build time from the current sample cards, all encoded
-            by the shared FHIR Codec (except the built-in <code>raw</code> codec). Expand any codec
-            below to inspect every individual sample and open it in the live Viewer.
+            Each dot is one card on the same scale, starting at zero bytes. The marks show Versions 25 and 40
+            at error correction level L. Open a group to inspect the numbers or view a card.
           </p>
-          <div
-            className="tablewrap stacks"
-            tabIndex={0}
-            role="region"
-            aria-label="Cross-codec measurements summary"
-          >
-            <table>
-              <thead>
-                <tr>
-                  <th>Codec</th>
-                  <th className="n">Samples</th>
-                  <th className="n">Card range</th>
-                  <th className="n">QR L range</th>
-                  <th className="n">Compression</th>
-                </tr>
-              </thead>
-              <tbody>
-                {codecSummaries.map((cs) => (
-                  <tr key={cs.name}>
-                    <th scope="row">
-                      <a href={codecPageHref(cs.name)}>
-                        <code>{cs.name}</code>
-                      </a>
-                    </th>
-                    <td className="n" data-label="Samples">
-                      {cs.samples.length}
-                    </td>
-                    <td className="n" data-label="Card range">
-                      {num.format(cs.minCard)}–{num.format(cs.maxCard)} B
-                    </td>
-                    <td className="n" data-label="QR L range">
-                      {cs.qrRange}
-                    </td>
-                    <td className="n" data-label="Compression">
-                      {num.format(cs.maxRatio)}×
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <h3 id="all-samples">Individual samples by codec</h3>
-          {codecSummaries.map((cs, idx) => {
-            const groupLabel =
-              cs.name === "raw" || cs.name === "fhir"
-                ? "Registered baseline codecs"
-                : (CLINICAL_CODEC_GROUPS.find((g) => g.codecs.includes(cs.name))?.label ??
-                  "Domain codecs");
-            const prevCs = idx > 0 ? codecSummaries[idx - 1] : undefined;
-            const prevGroupLabel = prevCs
-              ? prevCs.name === "raw" || prevCs.name === "fhir"
-                ? "Registered baseline codecs"
-                : (CLINICAL_CODEC_GROUPS.find((g) => g.codecs.includes(prevCs.name))?.label ??
-                  "Domain codecs")
-              : null;
-            return (
-              <Fragment key={cs.name}>
-                {groupLabel !== prevGroupLabel && (
-                  <h4 style={{ marginTop: "var(--space-4)", marginBottom: "var(--space-2)" }}>
-                    {groupLabel}
-                  </h4>
-                )}
-                <details>
-                  <summary>
-                    <code>{cs.name}</code> — {cs.samples.length} samples ({num.format(cs.minCard)}–
-                    {num.format(cs.maxCard)} B · peak {num.format(cs.maxRatio)}×)
-                  </summary>
-                <p className="note" style={{ marginBottom: "var(--space-2)" }}>
-                  Full wire format, FHIR mapping, and downloadable files:{" "}
-                  <a href={codecPageHref(cs.name)}>
-                    <code>{cs.name === "fhir" ? "/spec/fhir-codec/" : `/codecs/${cs.name}/`}</code>
-                  </a>
+          {groups.map((g) => (
+            <Measurements key={g.id} group={g} scale={scale} />
+          ))}
+          <p className="note">
+            JSON is the decoded card contents in UTF-8, including any Health Link. DEFLATE uses the same JSON
+            at level 9 without card framing. The ratio divides JSON bytes by card bytes.
+          </p>
+        </section>
+        <section id="scan-density">
+          <h2>QR capacity and scanning</h2>
+          <p className="prose">
+            Each version shown is the smallest that holds the card at level L with the viewer prefix{" "}
+            <code>{prefixFor("viewer")}</code>. A shorter prefix leaves more room. Version 40 is the largest
+            symbol. A card can exceed this limit and still travel as a file or link.
+          </p>
+          <div className="ev-bands">
+            {versions.map(({ version: v, limit }, i) => (
+              <div key={v} className={`ev-band ev-band-${i + 1}`}>
+                <strong className="ev-band-ver">Version {v}</strong>
+                <p className="ev-band-note">
+                  {modulesFor(v)} × {modulesFor(v)} modules
                 </p>
-                <div
-                  className="tablewrap stacks"
-                  tabIndex={0}
-                  role="region"
-                  aria-label={`${cs.name} measured samples`}
-                >
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Sample</th>
-                        <th className="n">Card</th>
-                        <th className="n">QR L</th>
-                        <th className="n">FHIR JSON</th>
-                        <th className="n">Raw DEFLATE</th>
-                        <th className="n">Compression</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {cs.samples.map((s) => {
-                        const defBytes = s.deflateBytes;
-                        const rawTitle = cs.name === "cycle-log" ? sampleTitle(s.title) : s.title;
-                        const cleanTitle = rawTitle.replace(/\bV(\d+)-([LMQH])\b/g, "Version $1-$2");
-                        const ratio = Math.round(s.fhirBytes / s.cardBytes);
-                        return (
-                          <tr key={s.name}>
-                            <th scope="row">
-                              <a href={viewerHrefFor(cs.name, s.name)}>
-                                <code>{s.name}</code>
-                              </a>
-                              {cleanTitle && (
-                                <span
-                                  className="note"
-                                  style={{ display: "block", fontWeight: 400 }}
-                                >
-                                  {cleanTitle}
-                                </span>
-                              )}
-                            </th>
-                            <td className="n" data-label="Card">
-                              {num.format(s.cardBytes)} B
-                            </td>
-                            <td className="n" data-label="QR L">
-                              {s.qrL ? qrVersionText(s.qrL, "L") : "—"}
-                            </td>
-                            <td className="n" data-label="FHIR JSON">
-                              {fmtBytesCompact(s.fhirBytes)}
-                            </td>
-                            <td className="n" data-label="Raw DEFLATE">
-                              {defBytes ? fmtBytesCompact(defBytes) : "—"}
-                            </td>
-                            <td className="n" data-label="Compression">
-                              {num.format(ratio)}×
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                </details>
-              </Fragment>
-            );
-          })}
-          <p className="actions">
-            <a className="button" href="../codecs/">
-              Browse Codec Directory
-            </a>{" "}
-            <a className="button" href={`${REPO}/tree/main/tools/codec-catalog.ts`}>
-              How these are measured (GitHub)
-            </a>
-          </p>
-        </section>
-
-        <section id="research">
-          <h2>Platform research studies</h2>
-          <p className="prose">
-            Empirical QR scanning benchmarks and cross-platform interop reviews committed under{" "}
-            <code>research/</code>, labeled with their verification status.
-          </p>
-          <div className="ev-research-grid">
-            {researchDocs
-              .filter((d) => !d.src.endsWith("adversarial-histories-prompt.md"))
-              .map((d) => {
-                const fileName = d.src.split("/").pop() ?? "";
-                const info = RESEARCH_SUMMARIES[fileName];
-                const href = rel("evidence/", d.out);
-                return (
-                  <article key={d.src} className="ev-research-card">
-                    <div>{d.standing && <span className="tag">{d.standing}</span>}</div>
-                    <h3>
-                      <a href={href}>{d.label}</a>
-                    </h3>
-                    {info ? (
-                      <ul>
-                        {info.highlights.map((h) => (
-                          <li key={h}>{h}</li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p>{d.line}</p>
-                    )}
-                    <p className="actions">
-                      <a className="button small" href={href}>
-                        Read full study →
-                      </a>
-                    </p>
-                  </article>
-                );
-              })}
+                <p className="ev-band-note">{bytes(limit)} with viewer</p>
+                <p className="ev-band-note">{bytes(capacity(v, "bare"))} without viewer</p>
+              </div>
+            ))}
           </div>
-          {researchDocs
-            .filter((d) => d.src.endsWith("adversarial-histories-prompt.md"))
-            .map((d) => {
-              const href = rel("evidence/", d.out);
-              return (
-                <details key={d.src} style={{ marginTop: "var(--space-4)" }}>
-                  <summary>
-                    Domain-specific codec case study (<code>cycle-log</code>): {d.label}
-                  </summary>
-                  <p className="prose" style={{ marginTop: "var(--space-2)" }}>
-                    <span className="tag">Domain case study · cycle-log</span>{" "}
-                    {d.standing && <span className="tag">{d.standing}</span>} — Methodology and
-                    generation prompt used during <code>cycle-log</code> development to stress-test
-                    custom vocabularies, irregular logging bursts, and entropy-coding edge cases.{" "}
-                    <a href={href}>Read domain methodology note →</a> ·{" "}
-                    <a href="../codecs/cycle-log/notes/">
-                      <code>cycle-log</code> design notes
-                    </a>
-                  </p>
-                </details>
-              );
-            })}
-        </section>
-
-        <section id="sitemap">
-          <h2>Published artifacts &amp; generated sitemap</h2>
           <p className="prose">
-            Generated automatically during the site build from <code>web/dist/</code> (
-            {builtPages.length} HTML pages plus {artifacts.length} machine-readable binaries,
-            schemas, profiles, and demo issuer endpoints).
+            At a fixed print size, a larger version makes each square smaller. Try the{" "}
+            <a href="../scan-test/">scan test</a> with your own screen or printer and camera.
           </p>
-          <details>
-            <summary>Machine-readable artifacts ({artifacts.length})</summary>
-            <dl className="facts">
-              {artifacts.map((it) => (
-                <div key={it.label}>
-                  <dt>
-                    <a href={it.href}>
-                      <code>{it.label}</code>
-                    </a>
-                  </dt>
-                  <dd>{it.note}</dd>
-                </div>
-              ))}
-            </dl>
-          </details>
-          <details>
-            <summary>All published HTML pages ({builtPages.length})</summary>
-            <ul className="dense">
-              {builtPages.map((pg) => (
-                <li key={pg || "/"}>
-                  <a href={pg ? `../${pg}` : "../"}>
-                    <code>/{pg}</code>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </details>
         </section>
-
-        <section id="fonts">
-          <h2>Fonts &amp; licenses</h2>
+        <Authentication demo={opts.demo} />
+        <section id="measurements">
+          <h2>Reproduce the measurements</h2>
           <p className="prose">
-            These pages use Inter, Source Serif 4, and JetBrains Mono served directly from this site
-            ({fontFiles} files, {num.format(Math.round(fontBytes / 1024))} KB, Latin subsets from
-            Fontsource) under the SIL Open Font License 1.1:{" "}
-            <a href="../fonts/LICENSE-Inter.txt">Inter</a>,{" "}
-            <a href="../fonts/LICENSE-SourceSerif4.txt">Source Serif 4</a>,{" "}
-            <a href="../fonts/LICENSE-JetBrainsMono.txt">JetBrains Mono</a>. The look adapts the
-            SMART Health IT design system as used on smart-health-checkin.org.
+            <code>bun run build</code> regenerates the cards above. The separate{" "}
+            <a href={source("measurements/bench/current-samples.json")}>size benchmark</a> covers{" "}
+            {benchmark.rows.length} encoding runs. It includes a second IPS run with the optional EU Pack and
+            excludes link-only examples. The{" "}
+            <a href={source("tools/bench/run.ts")}>benchmark script</a> compares decoded JSON with
+            the input and checks for repeatable bytes.
+          </p>
+          <pre>
+            <code>SHC2_BENCH_OUTPUT=./results bun tools/bench/run.ts current</code>
+          </pre>
+          <p className="prose">
+            The <a href={source("measurements/bench/current-samples-ms.json")}>timing run</a> used{" "}
+            Bun {timings.bun} on {timings.cpu}. Taking the fastest of three warm calls per example, the median
+            across examples was <strong>{median(timings.timing.map((t) => t.enc)).toFixed(2)} ms</strong> to
+            encode and <strong>{median(timings.timing.map((t) => t.dec)).toFixed(2)} ms</strong> to decode.
+            This excludes Pack loading, scanning and verification. Results depend on the device.
+          </p>
+        </section>
+        <ModuleChecks />
+        <section id="research">
+          <h2>Will it scan?</h2>
+          <p>Fitting a matrix only answers the capacity question. See the
+            {" "}<a href="research/scan-density/">camera and display measurements</a> for practical limits
+            and the <a href="research/qr-interop-and-prior-art/">scanner interoperability review</a> for transport choices.</p>
+        </section>
+        <section id="fonts">
+          <h2>Fonts and licenses</h2>
+          <p className="prose">
+            The site serves {opts.fontFiles} local font files ({bytes(opts.fontBytes)}) under the SIL Open
+            Font License 1.1. Read the licenses for <a href="../fonts/LICENSE-Inter.txt">Inter</a>,{" "}
+            <a href="../fonts/LICENSE-SourceSerif4.txt">Source Serif 4</a> and{" "}
+            <a href="../fonts/LICENSE-JetBrainsMono.txt">JetBrains Mono</a>.
           </p>
         </section>
       </>

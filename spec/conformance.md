@@ -10,7 +10,7 @@ Implement the [card](card.md) and [transport](transport.md) rules first. Then se
 
 **Local choices.** A reader selects installed Packs, trusted keys, accepted algorithms, permitted network access and host limits. Record those choices with a test run. Missing evidence can leave authentication unresolved even when the record decodes. A [clinical definition](../cards/README.md) has a separate version and test set. Either open or strict conformance can be checked without a declared profile. When testing [recognition](../docs/recognition.md), record the content signals, clinical outcome and selected view separately. Exercise an unrelated declaration and a partial record. Check that switching views retains the same Bundle result and opening a linked Bundle runs its own checks.
 
-**Guidance and experiments.** The [Pack authoring guide](fhir-codec/EXTENDING.md), [build instructions](codec-kit.md) and [measured capacity](../docs/review/capacity.md) explain choices for this lab. QR targets, named preparation recipes, encoder search strategies and example catalog names impose no decoding requirements. A publisher can change a prediction by publishing a new Pack digest. Changing the interpretation of existing wire bytes is a protocol change.
+**Guidance and experiments.** The [Pack authoring guide](fhir-codec/EXTENDING.md), [build instructions](codec-kit.md) and [measured capacity](../docs/card-qr-results.md) explain choices for this lab. QR targets, named preparation recipes, encoder search strategies and example catalog names impose no decoding requirements. A publisher can change a prediction by publishing a new Pack digest. Changing the interpretation of existing wire bytes is a protocol change.
 
 ## Trace a card through the tests
 

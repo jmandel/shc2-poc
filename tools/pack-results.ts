@@ -23,7 +23,7 @@ function median(values: number[]) {
 
 export function packResults(root: string) {
   const load = (name: string) => JSON.parse(readFileSync(join(root, name + ".json"), "utf8"));
-  const read = (file: string) => load("measurements/proposal-bench/current-" + file);
+  const read = (file: string) => load("measurements/bench/current-" + file);
   const { rows, metadata } = read("samples") as {
     rows: Sample[];
     metadata: { encoder: string; decoder: string; storeBytes: number; manifests: Record<string, string> };

@@ -1,38 +1,15 @@
-/**
- * LearnPages.tsx — builds the /learn/ hub and illustrated walkthroughs using React 19 SSR:
- *   /learn/            Hub linking walkthroughs & design explanations
- *   /learn/anatomy/    Walkthrough (QR text -> bytes -> card -> codec -> FHIR) + architecture diagrams
- *   /learn/trust/      Trust & verification walkthrough + 11-state reader trust table + live demo cards
- *   /learn/codecs/     Baseline (fhir-generic) vs canonical domain codecs, closed FHIR profiles, shared strpool
- */
-import { ListPrivacy } from "../privacy/ListPrivacy.tsx";
-import { Fragment } from "react";
-import { packAuthHashCheck, packInnerBody, parse, parseEnvelope } from "../../../src/card.ts";
-import { sha256 } from "../../../src/host.ts";
+/** Public walkthroughs, measured from the same demo cards as the Viewer. */
+import type { ReactNode } from "react";
+import { AUTH_ALG, CHECK_BYTES, pack, packAuthHashCheck, packAuthInline, parseEnvelope } from "../../../src/card.ts";
+import { definitions } from "../../../src/definitions.ts";
+import { hex } from "../../../src/host.ts";
 import { cardBytesFromText, SCHEME, toLinkText, toViewerQr } from "../../../src/transport.ts";
-import {
-  currentSampleNumbers,
-  measureFhirGenericSamples,
-  type CodecName,
-  type SampleNumbers,
-} from "../../../tools/codec-catalog.ts";
-import {
-  formatWasmSize,
-  loadCodecManifest,
-  type HashAddressedCodecEntry,
-  type PublishedCodecEntry,
-} from "./CodecsPage.tsx";
-import { DEMO_ISSUER, type DemoIssuerBundle } from "../../site/demo-issuer.ts";
 import type { MeasuredExtensionCodec } from "../../../tools/codec-catalog.ts";
-import { domainCodecRank } from "../../site/shared/codec-groups.ts";
-import { capacity } from "../../site/shared/qrfit.ts";
-import { qrVersionText } from "../../site/shared/terms.ts";
 import { QrSvg } from "../../components/QrSvg.tsx";
 import { renderStaticPageHtml } from "../../components/SiteLayout.tsx";
-import type { PersonaRow } from "./HomePage.tsx";
-
-const utf8 = new TextEncoder();
-const num = new Intl.NumberFormat("en-US");
+import type { DemoIssuerBundle } from "../../site/demo-issuer.ts";
+import { DOMAIN_CODECS_ORDERED } from "../../site/shared/codec-groups.ts";
+import { ListPrivacy } from "../privacy/ListPrivacy.tsx";
 
 export interface LearnPagesOutput {
   index: string;
@@ -41,1635 +18,394 @@ export interface LearnPagesOutput {
   codecs: string;
 }
 
-const hexPrefix = (bytes: Uint8Array, n: number) =>
-  Array.from(bytes.subarray(0, n), (b) => b.toString(16).padStart(2, "0")).join(" ");
-
-/** Build a deliberately broken signed card (1-bit flipped in ML-DSA-65 signature, valid 2-byte check). */
-async function buildTamperedSignedLink(validLinkBody: string): Promise<string> {
-  const raw = cardBytesFromText(`${SCHEME}${validLinkBody}`);
-  const parsed = parseEnvelope(raw);
-  if (parsed.auth.kind !== "inline-sig") {
-    throw new Error(`expected inline-sig card for tampered demo, got ${parsed.auth.kind}`);
-  }
-  const tampered = raw.slice();
-  const sigEnd = raw.length - 2 - parsed.inner.rawBody.length;
-  const flipIndex = Math.max(sigEnd - 16, 4);
-  tampered[flipIndex] = tampered[flipIndex]! ^ 0x01;
-  const bodyWithoutCheck = tampered.subarray(0, tampered.length - 2);
-  const newCheck = (await sha256(bodyWithoutCheck)).subarray(0, 2);
-  tampered.set(newCheck, tampered.length - 2);
-  return toLinkText(tampered, "#");
-}
-
-/** Build a deliberately unlisted hash-listed card (valid wrapper & check, salt not published by issuer). */
-async function buildUnlistedHashCard(ext: MeasuredExtensionCodec): Promise<{ viewerHash: string; cardBytes: number }> {
-  const sample =
-    ext.samples.find((s) => s.name === "glasses-and-contacts-rx" || s.name === "minimal-screening") ?? ext.samples[0]!;
-  const inner = packInnerBody(parse(sample.cardRaw));
-  const salt = (await sha256(utf8.encode("shc2-demo-unlisted-salt-v1"))).slice(0, 16);
-  const card = packAuthHashCheck({ iss: DEMO_ISSUER, salt, inner });
-  return {
-    viewerHash: toLinkText(card, "#"),
-    cardBytes: card.length,
-  };
-}
-
-const ARCH_CSS = `
-.anatomy-hero{align-items:start}
-@media (min-width:56rem){.hero.anatomy-hero{grid-template-columns:18rem minmax(0,1fr);align-items:start}}
-@media (max-width:48rem){.anatomy-hero ol.stages{grid-template-columns:minmax(0,1fr)}}
-.arch-glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:.85rem;margin:1.25rem 0 1.75rem}
-.arch-term{background:var(--surface,#fff);border:1px solid var(--border,#e2e8f0);border-radius:12px;padding:1rem 1.1rem;box-shadow:var(--shadow-card)}
-.arch-term h3{margin:0 0 .35rem;font-size:.95rem}.arch-term p{margin:0;font-size:.86rem;color:var(--fg-2,#334155);line-height:1.5}
-.arch-panel{background:var(--surface,#fff);border:1px solid var(--border,#e2e8f0);border-radius:12px;padding:1rem;margin:.75rem 0 1.75rem;overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;box-shadow:var(--shadow-card)}
-.arch-panel.svg-scroll svg,.arch-panel svg{display:block;margin:0 auto;width:100%;min-width:44rem;max-width:none;height:auto}
+const style = `
+.learn-page .arch-glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem;margin:1rem 0}
+.learn-page .arch-glossary>div,.learn-page .svg-scroll{border:1px solid var(--border);border-radius:6px;padding:1rem;background:var(--surface,#fff);min-width:0}
+.learn-page .arch-glossary h3{font-size:1.06rem;margin:0 0 .45rem}
+.learn-page .arch-glossary p{margin:0;font-size:.95rem}
+.learn-page .arch-glossary p+p{margin-top:.75rem}
+.learn-page .learn-flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:0;list-style:none;gap:.6rem;margin:1.5rem 0}
+.learn-page .learn-flow li{border-top:3px solid #187477;padding:.75rem .75rem 1rem;background:#f2f7f8;color:#19364c;font-size:.94rem;margin:0}
+.learn-page .learn-flow strong,.learn-page .learn-flow small{display:block}
+.learn-page .learn-flow strong{margin:.2rem 0 .4rem;font-size:1.04rem}
+.learn-page .learn-flow small{color:#146263;font-weight:650}
+.learn-page .learn-scan{display:grid;grid-template-columns:minmax(14rem,19rem) minmax(0,1fr);align-items:center;gap:1.5rem}
+.learn-page .learn-scan svg{display:block;max-width:100%;height:auto;margin:auto}
+.learn-page .learn-scan figure{margin:0;text-align:center;width:100%}
+.learn-page .learn-scan figure a{display:block;background:#fff}
+.learn-page .learn-scan figcaption{font-size:.9rem;margin:.5rem 0}
+.learn-page .learn-readout{font:600 1.4rem/1.4 var(--font-mono,monospace);color:#146263}
+.learn-page .learn-actions{display:flex;gap:.75rem;flex-wrap:wrap;margin:1.25rem 0}
+.learn-page .svg-scroll{overflow-x:auto}
+.learn-page .svg-scroll svg{display:block;width:100%;min-width:34rem}
+.learn-page .learn-lines{list-style:none;padding:0;margin:1rem 0}
+.learn-page .learn-lines li{display:grid;grid-template-columns:12rem minmax(0,1fr);gap:1rem;border-top:1px solid var(--border);margin:0;padding:.85rem 0}
+.learn-page .learn-lines p{margin:0}
+@media(max-width:54rem){.learn-page .learn-flow{grid-template-columns:1fr 1fr}}
+@media(max-width:39rem){.learn-page .learn-flow,.learn-page .learn-scan,.learn-page .learn-lines li{grid-template-columns:1fr;gap:.35rem}
+.learn-page .learn-flow li{border-top:0;border-left:3px solid #187477;padding:.65rem .85rem}
+.learn-page .learn-flow small,.learn-page .learn-flow strong{display:inline-block;margin:0 .5rem 0 0}
+.learn-page .learn-flow span{display:block}
+.learn-page .learn-scan figure{max-width:19rem;justify-self:center}}
 `;
 
-interface AnatomySizeBar {
-  key: string;
-  label: string;
-  cardBytes: number;
-  fhirBytes: number;
-  qrL: number | null;
-  isBaseline?: boolean;
+function page(title: string, lead: string, content: ReactNode, hub = false) {
+  return renderStaticPageHtml({
+    title: `${title} · SMART Health Cards Lab`,
+    description: lead,
+    current: "learn",
+    root: hub ? "../" : "../../",
+    mainClass: "docpage learn-page",
+    headExtra: <style>{style}</style>,
+    children: <>
+      {!hub && <nav className="crumbs" aria-label="Breadcrumb">
+        <ol><li><a href="../">Learn</a></li><li aria-current="page">{title}</li></ol>
+      </nav>}
+      <header className="pagehead">
+        <p className="eyebrow">SMART Health Cards Lab · Proposed format</p>
+        <h1>{title}</h1>
+        <p className="lede">{lead}</p>
+      </header>
+      {content}
+    </>,
+  });
 }
 
-/** Inline SVG architecture diagrams embedded in /learn/anatomy/. */
-function ArchitectureDiagramSections({
-  wasmBytes,
-  fhirGenericId,
-  fhirGenericBytes,
-  rows,
-  sampleNumbers,
-}: {
-  wasmBytes: number;
-  fhirGenericId: number;
-  fhirGenericBytes: number;
-  rows: PersonaRow[];
-  sampleNumbers: Map<string, SampleNumbers[]>;
-}) {
-  const cycleWasmLabel = formatWasmSize(wasmBytes);
-  const fgWasmLabel = formatWasmSize(fhirGenericBytes);
-  const cap22 = capacity(22, "viewer");
-  const cap30 = capacity(30, "viewer");
-  const cap40 = capacity(40, "viewer");
+function issuerFlow() {
+  return <ol className="learn-flow" aria-label="Issuer decisions">
+    <li><small>01 · Contents</small><strong>What to share?</strong>
+      <span>Choose a Bundle, a SMART Health Link or both. A named card type adds clinical requirements.</span></li>
+    <li><small>02 · Optional</small><strong>Prepare a copy</strong>
+      <span>Review any proposed omissions or changes. Check the final Bundle against the chosen requirements.</span></li>
+    <li><small>03 · Compression</small><strong>Encode exactly</strong>
+      <span>Use Base or the recommended Pack. The codec preserves the selected FHIR content.</span></li>
+    <li><small>04 · Optional</small><strong>Vouch for it</strong>
+      <span>Sign the card or include its salted digest in a signed list. Unsigned cards work too.</span></li>
+    <li><small>05 · Transport</small><strong>Check the fit</strong>
+      <span>Measure the finished card. Share it as a QR code, file or text link.</span></li>
+  </ol>;
+}
 
-  const crossDomainSpecs: { codec: string; sample: string; label: string; isBaseline?: boolean }[] = [
-    { codec: "fhir", sample: "childhood-immunizations-2020", label: "fhir (no Pack) · 42 vaccines", isBaseline: true },
-    { codec: "ips-full", sample: "us-polypharmacy-ips", label: "ips-full · emergency IPS" },
-    { codec: "cycle-log", sample: "copper-iud", label: "cycle-log · 1-year log" },
-    { codec: "bp-smbp", sample: "stage2-90d", label: "bp-smbp · 90-day BP" },
-    { codec: "dental-chart", sample: "stage3-periodontitis", label: "dental-chart · 32 teeth" },
-    { codec: "ecg-strip", sample: "afib", label: "ecg-strip · 10s ECG" },
-    { codec: "cgm-agp", sample: "libre-14d", label: "cgm-agp · 14-day CGM" },
-  ];
-
-  const chartBars: AnatomySizeBar[] = [];
-  for (const spec of crossDomainSpecs) {
-    const found = sampleNumbers.get(spec.codec)?.find((s) => s.name === spec.sample);
-    if (found) {
-      chartBars.push({
-        key: `${spec.codec}/${spec.sample}`,
-        label: spec.label,
-        cardBytes: found.cardBytes,
-        fhirBytes: found.fhirBytes,
-        qrL: found.qrL,
-        isBaseline: spec.isBaseline,
-      });
-    }
-  }
-  if (chartBars.length < 4) {
-    for (const r of [...rows].sort((a, b) => a.cardBytes - b.cardBytes).slice(0, 8)) {
-      chartBars.push({
-        key: `cycle-log/${r.name}`,
-        label: r.name,
-        cardBytes: r.cardBytes,
-        fhirBytes: r.bundleBytes,
-        qrL: r.qrL,
-      });
-    }
-  }
-  chartBars.sort((a, b) => a.cardBytes - b.cardBytes);
-
-  const plotX0 = 215;
-  const plotX1 = 790;
-  const plotW = plotX1 - plotX0;
-  const maxCardInChart = Math.max(...chartBars.map((r) => r.cardBytes), cap30 + 250);
-  const axisMax = Math.ceil(maxCardInChart / 250) * 250;
-  const scaleX = (b: number) => plotX0 + (Math.min(b, axisMax) / axisMax) * plotW;
-
-  const x22 = scaleX(cap22);
-  const x30 = scaleX(cap30);
-  const rowStep = 30;
-  const yStart = 58;
-  const yBottom = yStart + chartBars.length * rowStep + 14;
-  const svgH = yBottom + 36;
-
-  const gridTicks = [0, 500, 1000, 1500, 2000, 2500].filter((t) => t <= axisMax);
-
-  return (
+function hub(demo: DemoIssuerBundle, bpLink: string) {
+  const viewer = (id: string) => {
+    const card = demo.cards.find(c => c.id === id);
+    if (!card) throw new Error(`Missing Learn example ${id}`);
+    return `../view/${card.viewerHash}`;
+  };
+  return page("How health cards work",
+    "A patient can hand over a record that opens offline, a link to a record held elsewhere, or a single card with both. Try each kind in the reader.",
     <>
-      <style dangerouslySetInnerHTML={{ __html: ARCH_CSS }} />
-
-      <section id="glossary">
-        <h2>Core building blocks</h2>
+      <section id="walkthroughs">
+        <h2>What opens when you scan?</h2>
         <div className="arch-glossary">
-          <div className="arch-term">
-            <h3>Universal card-contents envelope</h3>
-            <p>
-              The FHIR codec takes <code>{"{ bundle?, shlink? }"}</code>. Both Base and specialty
-              Packs accept ordinary FHIR, including extra codings and extensions.
-              <a href="../../compose/"> Check the requirements for a named card</a> separately.
-            </p>
-          </div>
-          <div className="arch-term purple">
-            <h3>One shared FHIR Codec + read-only Packs</h3>
-            <p>
-              One fixed, zero-import lossless WebAssembly decoder —{" "}
-              <a href="../../spec/fhir-codec/">
-                <code>fhir</code>
-              </a>{" "}
-              (ID <code>2</code>, shared across card types) — opens every clinical card
-              using SHA-256-verified read-only <a href="../../packs/">Packs</a> (zero custom WASM per card).
-            </p>
-          </div>
-          <div className="arch-term green">
-            <h3>Framing, auth &amp; QR transport</h3>
-            <p>
-              Wraps payload bytes as <code>[optional auth][1B id 0x02][SH2 header + payload][2B SHA-256 check]</code>,
-              then packs every 7 bytes into 17 decimal digits so QR codes use high-density Numeric Mode (98.8% of raw
-              binary capacity).
-            </p>
-          </div>
-          <div className="arch-term rose">
-            <h3>
-              Explicit subsetting &amp; linked charts
-            </h3>
-            <p>
-              Issuers decide whether to change content. A named thinning step runs on the FHIR Bundle,
-              records its changes and lets the issuer reassess the result before encoding.
-              A SMART Health Link can point to a full encrypted chart.
-            </p>
-          </div>
+          <div><h3><a href={`../view/${bpLink}`}>A week of blood pressure readings</a></h3>
+            <p>The measurements travel in the QR itself. A reader with the right Pack installed can draw the chart without contacting the issuer.</p></div>
+          <div><h3><a href={viewer("fhir-generic/shlink-only")}>A link to a transfer summary</a></h3>
+            <p>The reader recovers a SMART Health Link. There is no local FHIR Bundle to inspect. Opening the record requires a separate request.</p></div>
+          <div><h3><a href={viewer("ips-full/hybrid-ips-with-shlink")}>A summary with a longer record</a></h3>
+            <p>Read the patient summary immediately. Choose whether to retrieve the additional record, then check its source and contents separately.</p></div>
         </div>
       </section>
-
-      <section id="end-to-end">
-        <h2>End-to-end architecture &amp; data flow</h2>
-        <p className="prose">
-          The issuer checks the selected Bundle, looks up the recommended Pack for that card type,
-          and encodes once using <code>fhir</code> (ID <code>0x0{fhirGenericId}</code>).
-          Readers can preload a pinned catalog release for the card types they support. After
-          checking the envelope they resolve Pack data locally and recover the original FHIR values.
-        </p>
-        <div className="arch-panel svg-scroll">
-          <svg
-            viewBox="0 0 1060 360"
-            width="1060"
-            height="360"
-            xmlns="http://www.w3.org/2000/svg"
-            fontFamily="Inter, system-ui, -apple-system, sans-serif"
-          >
-            <defs>
-              <marker
-                id="arr"
-                viewBox="0 0 10 10"
-                refX="9"
-                refY="5"
-                markerWidth="7"
-                markerHeight="7"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
-              </marker>
-              <marker
-                id="arr-blue"
-                viewBox="0 0 10 10"
-                refX="9"
-                refY="5"
-                markerWidth="7"
-                markerHeight="7"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
-              </marker>
-            </defs>
-
-            <rect x="10" y="12" width="600" height="334" rx="14" fill="#f8fafc" stroke="#cbd5e1" strokeDasharray="6 4" />
-            <text x="26" y="34" fontSize="12" fontWeight="700" fill="#475569" letterSpacing="0.06em">
-              SENDER DEVICE (APP / EHR EXPORT)
-            </text>
-
-            <rect x="635" y="12" width="415" height="334" rx="14" fill="#f0fdf4" stroke="#86efac" strokeDasharray="6 4" />
-            <text x="651" y="34" fontSize="12" fontWeight="700" fill="#15803d" letterSpacing="0.06em">
-              RECEIVER DEVICE (FIXED ENGINE + MKV1 PACKS)
-            </text>
-
-            <rect x="28" y="88" width="150" height="84" rx="10" fill="#eff6ff" stroke="#2563eb" strokeWidth="1.6" />
-            <text x="103" y="114" textAnchor="middle" fontSize="13" fontWeight="700" fill="#1e3a8a">
-              Sending App / EHR
-            </text>
-            <text x="103" y="134" textAnchor="middle" fontSize="11" fill="#3b82f6">
-              Any R4–R6 Bundle
-            </text>
-            <text x="103" y="150" textAnchor="middle" fontSize="10.5" fill="#64748b">
-              or domain profile
-            </text>
-
-            <rect x="214" y="68" width="178" height="122" rx="10" fill="#ffffff" stroke="#2563eb" strokeWidth="2.2" />
-            <text x="303" y="92" textAnchor="middle" fontSize="13" fontWeight="700" fill="#1d4ed8">
-              CARD CONTENTS
-            </text>
-            <text x="303" y="109" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="#475569">
-              {"{ bundle?, shlink? }"}
-            </text>
-            <line x1="230" y1="118" x2="376" y2="118" stroke="#e2e8f0" />
-            <text x="303" y="135" textAnchor="middle" fontSize="10.5" fill="#334155">
-              Optional issuer thinning
-            </text>
-            <text x="303" y="151" textAnchor="middle" fontSize="10.5" fill="#334155">
-              Base or a shared Pack
-            </text>
-            <text x="303" y="167" textAnchor="middle" fontSize="10.5" fill="#334155">
-              Validate selected Bundle
-            </text>
-            <text x="303" y="182" textAnchor="middle" fontSize="10.5" fill="#334155">
-              Optional SUBSETTED + shlink
-            </text>
-
-            <path d="M 178 130 L 212 130" fill="none" stroke="#2563eb" strokeWidth="1.8" markerEnd="url(#arr-blue)" />
-
-            <rect x="434" y="88" width="150" height="84" rx="10" fill="#f5f3ff" stroke="#7c3aed" strokeWidth="2" />
-            <text x="509" y="113" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#6d28d9">
-              FHIR CODEC
-            </text>
-            <text x="509" y="130" textAnchor="middle" fontSize="11" fontWeight="600" fill="#5b21b6">
-              shc2_encode()
-            </text>
-            <text x="509" y="148" textAnchor="middle" fontSize="10" fill="#334155">
-              1B id 0x0{fhirGenericId} (id {fhirGenericId})
-            </text>
-            <text x="509" y="162" textAnchor="middle" fontSize="10" fill="#334155">
-              One range-coded stream
-            </text>
-
-            <line x1="392" y1="130" x2="432" y2="130" stroke="#475569" strokeWidth="1.8" markerEnd="url(#arr)" />
-
-            <rect x="466" y="266" width="296" height="62" rx="10" fill="#0f172a" stroke="#0f172a" />
-            <text x="614" y="290" textAnchor="middle" fontSize="12.5" fontWeight="700" fill="#ffffff">
-              QR CODE  (shc2:/...)
-            </text>
-            <text x="614" y="308" textAnchor="middle" fontSize="10.2" fill="#94a3b8">
-              [opt auth] [0x0{fhirGenericId}] [SH2 header + range stream] [2B check]
-            </text>
-            <text x="614" y="322" textAnchor="middle" fontSize="10" fill="#38bdf8">
-              7 bytes → 17 digits • 98.8% binary density
-            </text>
-
-            <path d="M 540 172 L 540 264" fill="none" stroke="#475569" strokeWidth="1.8" markerEnd="url(#arr)" />
-            <text x="548" y="222" fontSize="10" fill="#475569">
-              pack()
-            </text>
-
-            <path d="M 700 266 L 700 222" fill="none" stroke="#15803d" strokeWidth="2" markerEnd="url(#arr)" />
-            <text x="710" y="248" fontSize="10" fill="#15803d">
-              camera scan
-            </text>
-
-            <rect x="658" y="130" width="166" height="90" rx="10" fill="#ffffff" stroke="#7c3aed" strokeWidth="2" />
-            <text x="741" y="152" textAnchor="middle" fontSize="13" fontWeight="700" fill="#6d28d9">
-              shc2_decode()
-            </text>
-            <text x="741" y="170" textAnchor="middle" fontSize="10.5" fill="#334155">
-              1. Verify 2B check &amp; auth
-            </text>
-            <text x="741" y="185" textAnchor="middle" fontSize="10.5" fill="#334155">
-              2. Fetch &amp; hash MKV1 packs
-            </text>
-            <text x="741" y="200" textAnchor="middle" fontSize="10.5" fill="#334155">
-              3. Persistent Web Worker
-            </text>
-            <text x="741" y="214" textAnchor="middle" fontSize="10" fill="#64748b">
-              (one shared decoder)
-            </text>
-
-            <rect x="658" y="54" width="166" height="58" rx="10" fill="#ffffff" stroke="#16a34a" strokeWidth="2" />
-            <text x="741" y="76" textAnchor="middle" fontSize="12.5" fontWeight="700" fill="#15803d">
-              Standard FHIR Output
-            </text>
-            <text x="741" y="96" textAnchor="middle" fontSize="10.2" fill="#334155">
-              {"Lossless R4–R6 { bundle? }"}
-            </text>
-
-            <line x1="741" y1="130" x2="741" y2="114" stroke="#15803d" strokeWidth="1.8" markerEnd="url(#arr)" />
-
-            <rect x="860" y="54" width="170" height="84" rx="10" fill="#dcfce7" stroke="#16a34a" strokeWidth="1.8" />
-            <text x="945" y="79" textAnchor="middle" fontSize="13" fontWeight="700" fill="#166534">
-              Viewer / EHR
-            </text>
-            <text x="945" y="97" textAnchor="middle" fontSize="10.5" fill="#166534">
-              FHIR-native cards
-            </text>
-            <text x="945" y="112" textAnchor="middle" fontSize="10.5" fill="#166534">
-              Flags SUBSETTED
-            </text>
-            <text x="945" y="127" textAnchor="middle" fontSize="10.5" fill="#166534">
-              Shows trust banner
-            </text>
-
-            <line x1="824" y1="83" x2="858" y2="83" stroke="#15803d" strokeWidth="1.8" markerEnd="url(#arr)" />
-
-            <rect x="860" y="156" width="170" height="84" rx="8" fill="#ffffff" stroke="#bbf7d0" />
-            <text x="945" y="176" textAnchor="middle" fontSize="11" fontWeight="700" fill="#166534">
-              Key Guarantees
-            </text>
-            <text x="945" y="193" textAnchor="middle" fontSize="10" fill="#334155">
-              Auth verified before decode.
-            </text>
-            <text x="945" y="207" textAnchor="middle" fontSize="10" fill="#334155">
-              Zero per-card custom WASM.
-            </text>
-            <text x="945" y="223" textAnchor="middle" fontSize="10" fill="#334155">
-              Pure-data SHA-256 packs.
-            </text>
-          </svg>
+      <section id="explanations">
+        <h2>Five decisions for the issuer</h2>
+        {issuerFlow()}
+        <p>Suppose a clinic wants to share 90 days of readings. If the finished card is too large for the
+          intended QR, the issuer can choose a shorter interval, keep the full record in a file, or include
+          a link. A size limit never authorizes the encoder to remove content.</p>
+        <div className="learn-actions">
+          <a className="button primary" href="../compose/?codec=bp-smbp">Try a blood pressure card</a>
+          <a className="button" href="../explore/?type=bp-smbp&sample=stage2-90d">Explore QR capacity</a>
         </div>
       </section>
-
-      <section id="stages">
-        <h2>FHIR encoding, Pack predictions and issuer choices</h2>
-        <p className="prose">
-          The same engine serves generic FHIR (<code>fhir-generic</code>) and specialty cards.
-          A Pack can predict a fixed value, another entry’s reference or a related code.
-          The encoder signals when a prediction misses and carries the actual value.
-        </p>
-        <div className="arch-panel svg-scroll">
-          <svg
-            viewBox="0 0 1060 220"
-            width="1060"
-            height="220"
-            xmlns="http://www.w3.org/2000/svg"
-            fontFamily="Inter, system-ui, -apple-system, sans-serif"
-          >
-            <rect x="12" y="12" width="328" height="196" rx="12" fill="#eff6ff" stroke="#2563eb" strokeWidth="1.8" />
-            <rect x="12" y="12" width="328" height="38" rx="12" fill="#2563eb" />
-            <rect x="12" y="36" width="328" height="14" fill="#2563eb" />
-            <text x="176" y="35" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#ffffff">
-              1. Schema-guided FHIR encoding
-            </text>
-            <text x="28" y="76" fontSize="11" fill="#334155">
-              • Omitted element = &quot;Not recorded&quot; (never &quot;no&quot;)
-            </text>
-            <text x="28" y="98" fontSize="11" fill="#334155">
-              • Schema-guided columns for every FHIR R4/R5 type
-            </text>
-            <text x="28" y="120" fontSize="11" fill="#334155">
-              • Unknown extensions &amp; codes round-trip losslessly
-            </text>
-            <text x="28" y="142" fontSize="11" fill="#334155">
-              {"• Universal { bundle?, shlink? } card contents"}
-            </text>
-            <text x="28" y="168" fontSize="10.5" fill="#475569">
-              100% lossless by construction — zero silent drops.
-            </text>
-
-            <rect x="366" y="12" width="328" height="196" rx="12" fill="#f0fdfa" stroke="#0d9488" strokeWidth="1.8" />
-            <rect x="366" y="12" width="328" height="38" rx="12" fill="#0d9488" />
-            <rect x="366" y="36" width="328" height="14" fill="#0d9488" />
-            <text x="530" y="35" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#ffffff">
-              2. Vocabulary and predictions
-            </text>
-            <text x="382" y="76" fontSize="11" fill="#334155">
-              • Shared SNOMED/LOINC/RxNorm packs
-            </text>
-            <text x="382" y="98" fontSize="11" fill="#334155">
-              • Shared text model for free text
-            </text>
-            <text x="382" y="120" fontSize="11" fill="#334155">
-              • A catalog release pins common dependencies
-            </text>
-            <text x="382" y="142" fontSize="11" fill="#334155">
-              • Predictions with lossless escapes
-            </text>
-            <text x="382" y="168" fontSize="10.5" fill="#475569">
-              Common facts cost bits; novel concepts stay lossless.
-            </text>
-
-            <rect x="720" y="12" width="328" height="196" rx="12" fill="#f5f3ff" stroke="#7c3aed" strokeWidth="1.8" />
-            <rect x="720" y="12" width="328" height="38" rx="12" fill="#7c3aed" />
-            <rect x="720" y="36" width="328" height="14" fill="#7c3aed" />
-            <text x="884" y="35" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#ffffff">
-              Optional step before encoding
-            </text>
-            <text x="736" y="76" fontSize="11" fill="#334155">
-              • Choose a named Bundle transformation
-            </text>
-            <text x="736" y="98" fontSize="11" fill="#334155">
-              • Review changes and recheck conformance
-            </text>
-            <text x="736" y="120" fontSize="11" fill="#334155">
-              • Check the subset tag when data is omitted
-            </text>
-            <text x="736" y="142" fontSize="11" fill="#334155">
-              • Optional embedded shlink to full encrypted EHR
-            </text>
-            <text x="736" y="168" fontSize="10.5" fill="#475569">
-              The issuer controls the content of the Bundle.
-            </text>
-          </svg>
-        </div>
+      <section id="next">
+        <h2>Follow a card from either side</h2>
+        <ul className="learn-lines">
+          <li><a href="anatomy/">Inside a QR code</a><p>Follow real bytes through a reader, from the scanned text to the clinical view.</p></li>
+          <li><a href="../cards/">Card types</a><p>Compare the required content, optional preparation steps and example records for each use case.</p></li>
+          <li><a href="codecs/">Requirements and Packs</a><p>See how a new card type can keep extra FHIR data and still compress common content.</p></li>
+          <li><a href="trust/">Trust and privacy</a><p>Compare signatures and signed lists, try altered cards and estimate what a lookup reveals.</p></li>
+          <li><a href="../build/">Build an application</a><p>Set up an issuer or reader, or <a href="../author/">define a card</a> with your own test Bundles.</p></li>
+        </ul>
+        <p><a href="capacity/">Capacity study</a> · <a href="../evidence/">Benchmarks</a> · <a href="../spec/">Protocol specifications</a></p>
       </section>
-
-      <section id="inside-codec">
-        <h2>How the cycle log predicts a reference</h2>
-        <p className="prose">
-          The cycle log Pack assigns the patient role to a Patient entry. Its prediction for
-          <code>Observation.subject</code> is a reference to that entry. When the subject matches,
-          the encoder can signal a hit. If the subject has a different reference or includes a
-          display string, the codec preserves that information. The reader reconstructs the
-          original subject in either case.
-        </p>
-        <p className="prose">
-          <a href="../../compose/?codec=cycle-log">Open the cycle log in Compose</a>, expand
-          <strong> Experiment with another Pack</strong>, and compare with Base. The comparison
-          uses the same content and includes the cost of identifying the Pack.
-        </p>
-      </section>
-
-      <section id="sizes">
-        <h2>Measured card sizes across clinical domains</h2>
-        <p className="prose">
-          Live build-time FHIR Codec card bytes (<code>0x02</code> registered codec ID + <code>SH2</code> Pack
-          header + compressed payload + 2-byte SHA-256 check) across {chartBars.length} representative
-          clinical records. Vertical dashed lines mark viewer-link QR capacity at comfortable phone scanning (Version
-          22-L, {num.format(cap22)} B) and stretch scanning (Version 30-L, {num.format(cap30)} B; hard Version 40-L
-          ceiling {num.format(cap40)} B).
-        </p>
-        <div className="arch-panel svg-scroll">
-          <svg
-            viewBox={`0 0 1060 ${svgH}`}
-            width="1060"
-            height={svgH}
-            xmlns="http://www.w3.org/2000/svg"
-            fontFamily="Inter, system-ui, -apple-system, sans-serif"
-          >
-            <rect x={plotX0} y="8" width="14" height="12" rx="2" fill="#2563eb" />
-            <text x={plotX0 + 20} y="18" fontSize="11.5" fill="#334155">
-              Base Pack (fhir)
-            </text>
-            <rect x={plotX0 + 315} y="8" width="14" height="12" rx="2" fill="#0d9488" />
-            <text x={plotX0 + 335} y="18" fontSize="11.5" fill="#334155">
-              Domain Packs (fhir + Pack)
-            </text>
-
-            {gridTicks.map((t) => {
-              const x = scaleX(t).toFixed(1);
-              return (
-                <Fragment key={t}>
-                  <line x1={x} y1="34" x2={x} y2={yBottom} stroke={t === 0 ? "#cbd5e1" : "#e2e8f0"} />
-                  <text x={x} y={yBottom + 18} textAnchor="middle" fontSize="10.5" fill="#64748b">
-                    {num.format(t)} B
-                  </text>
-                </Fragment>
-              );
-            })}
-
-            <line
-              x1={x22.toFixed(1)}
-              y1="34"
-              x2={x22.toFixed(1)}
-              y2={yBottom}
-              stroke="#2563eb"
-              strokeDasharray="5 4"
-              strokeWidth="1.4"
-            />
-            <line
-              x1={x30.toFixed(1)}
-              y1="34"
-              x2={x30.toFixed(1)}
-              y2={yBottom}
-              stroke="#d97706"
-              strokeDasharray="5 4"
-              strokeWidth="1.4"
-            />
-
-            <text x={x22.toFixed(1)} y={yBottom + 32} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#2563eb">
-              Version 22-L ({num.format(cap22)} B)
-            </text>
-            <text x={x30.toFixed(1)} y={yBottom + 32} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#d97706">
-              Version 30-L ({num.format(cap30)} B)
-            </text>
-
-            <text x="16" y="48" fontSize="11" fontWeight="700" fill="#475569">
-              REPRESENTATIVE RECORDS (LIVE MEASURED)
-            </text>
-
-            {chartBars.map((r, i) => {
-              const y = yStart + i * rowStep;
-              const barW = Math.max(4, scaleX(r.cardBytes) - plotX0);
-              const qrLabel = r.qrL != null ? qrVersionText(r.qrL, "L") : "over Version 40-L";
-              const ratio = Math.round(r.fhirBytes / r.cardBytes);
-              return (
-                <Fragment key={r.key}>
-                  <text x={plotX0 - 10} y={y + 11} textAnchor="end" fontSize="11.2" fill="#0f172a">
-                    {r.label}
-                  </text>
-                  <rect
-                    x={plotX0}
-                    y={y}
-                    width={barW.toFixed(1)}
-                    height="14"
-                    rx="2"
-                    fill={r.isBaseline ? "#2563eb" : "#0d9488"}
-                  />
-                  <text x={(plotX0 + barW + 8).toFixed(1)} y={y + 11} fontSize="10.5" fill="#334155">
-                    {num.format(r.cardBytes)} B ({qrLabel}, {num.format(ratio)}× smaller than FHIR)
-                  </text>
-                </Fragment>
-              );
-            })}
-          </svg>
-        </div>
-      </section>
-    </>
-  );
+    </>, true);
 }
 
-const TRUST_STATE_ROWS: [string, string, string, "pos" | "neu" | "caut" | "loud", string, string][] = [
-  ["1", "Unsigned card", "Yes", "neu", "Neutral", "Unsigned. No issuer has vouched for this card."],
-  ["2", "Hash list: card is on the issuer's list", "Yes", "pos", "Positive", "Hash-listed by <iss>"],
-  [
-    "3",
-    "Hash list: list unreachable (offline / network error)",
-    "Yes",
-    "caut",
-    "Caution",
-    "Could not reach issuer <iss> to check this card.",
-  ],
-  [
-    "4",
-    "Hash list: card not on list, or list signature invalid / expired / missing claims",
-    "Yes",
-    "loud",
-    "Loud",
-    "Issuer <iss> does not list this card",
-  ],
-  ["5", "Hash list: card revoked", "Yes", "loud", "Loud", "Revoked by issuer <iss>"],
-  [
-    "6",
-    "Signed card: signature invalid",
-    "Yes",
-    "loud",
-    "Loud",
-    "Signature does not match. This card may have been altered or forged.",
-  ],
-  [
-    "7",
-    "Signed card: key not found, algorithm unsupported, or verifier/JWKS unreachable",
-    "Yes",
-    "caut",
-    "Caution",
-    "Signed, but the signature could not be checked.",
-  ],
-  [
-    "8",
-    "Linked record: signed and bound to this card",
-    "Yes",
-    "pos",
-    "Positive",
-    "Signed by <iss> and bound to this card",
-  ],
-  [
-    "9",
-    "Linked record: signed, but bound to a different card or not bound (bind_kind = 0x00)",
-    "Yes",
-    "loud",
-    "Loud",
-    "Signed by <iss>, but not issued for this card",
-  ],
-  [
-    "10",
-    "Linked record: signature invalid",
-    "Yes",
-    "loud",
-    "Loud",
-    "Signature does not match. This card may have been altered or forged.",
-  ],
-  [
-    "11",
-    "Linked record: unsigned (plain application/fhir+json or unsigned application/shc2)",
-    "Yes",
-    "neu",
-    "Neutral / Caution",
-    "Unsigned linked record",
-  ],
-];
+const number = (n: number) => n.toLocaleString("en-US");
+
+function anatomy(bp: MeasuredExtensionCodec["samples"][number], bpLink: string) {
+  const raw = bp.cardRaw;
+  const { inner, auth } = parseEnvelope(raw);
+  if (auth.kind !== "none") throw new Error("Card anatomy expects the unsigned BP example");
+  const qr = toViewerQr(raw);
+  const check = hex(raw.slice(-CHECK_BYTES));
+  const version = `Version ${qr.version}-${qr.ecLevel}`;
+  const refBytes = inner.rawBody.length - inner.input.length;
+  return page("Inside a QR code",
+    "Follow a week of home blood pressure readings through the reader. This example is unsigned, so the reader can show the measurements without making a claim about who issued them.",
+    <>
+      <section id="walkthrough">
+        <div className="learn-scan">
+          <figure>
+            <a href={`../../view/${bpLink}`} aria-label={`Open blood pressure example, ${version}, in Viewer`}>
+              <QrSvg qr={qr} border={4} ariaHidden maxCssPx={304} />
+            </a>
+            <figcaption>{version} · {number(raw.length)} card bytes</figcaption>
+          </figure>
+          <div>
+            <h2>Scan or open the example</h2>
+            <p>The QR contains a viewer address and a fragment starting with <code>#{SCHEME}</code>.
+              The {number(bp.digits.length)} digits that follow carry the card bytes. They do not point to a patient record on a server.</p>
+            <p>The fragment stays out of the HTTP request for the viewer page. The page itself can read it, so only open a real card with a reader you trust.</p>
+            <a className="button primary" href={`../../view/${bpLink}`}>Open this card</a>
+          </div>
+        </div>
+      </section>
+      <section id="end-to-end">
+        <h2>Where the bytes go</h2>
+        <div className="svg-scroll" role="region" tabIndex={0} aria-label="Unsigned card layout">
+          <svg viewBox="0 0 650 82" role="img" aria-label={`Unsigned card. ${refBytes} codec reference byte, ${inner.input.length} bytes of compressed input, ${CHECK_BYTES} check bytes.`}>
+            <rect width="126" height="82" fill="#19364c" rx="5" />
+            <rect x="130" width="390" height="82" fill="#126867" rx="5" />
+            <rect x="524" width="126" height="82" fill="#385875" rx="5" />
+            {[[63, "Codec", refBytes], [325, "Compressed FHIR and Pack reference", inner.input.length], [587, "Check", CHECK_BYTES]].map(([x, title, n]) =>
+              <g key={title} fill="white" textAnchor="middle" fontSize="15">
+                <text x={x} y="33">{title}</text><text x={x} y="58" fontWeight="700">{n} {n === 1 ? "byte" : "bytes"}</text>
+              </g>)}
+          </svg>
+        </div>
+        <p>Fields shown in order, with widths enlarged for readability. A <a href="../trust/">signed or hash-listed card</a> adds
+          authentication information before the codec reference. The final check covers that information too.</p>
+      </section>
+      <section id="stages">
+        <h2>How the reader opens the card</h2>
+        <ol className="learn-lines">
+          <li><strong>1. Recover bytes</strong><p>Decode the digits and check the last two bytes (<code>{check}</code> here).
+            A mismatch stops the scan. Anyone can recompute this check, so it only helps detect damage.</p></li>
+          <li><strong>2. Check the source</strong><p>Look for authentication evidence. This example has none.
+            The reader labels it unsigned and makes no issuer lookup.</p></li>
+          <li><strong>3. Find the Pack</strong><p>The FHIR codec identifies the blood pressure Pack by the SHA-256 digest
+            of its manifest. The offline reader needs that exact Pack. If it is missing, the reader reports what it needs.</p></li>
+          <li><strong>4. Decode locally</strong><p>Expand the record with the installed decoder under local resource limits.
+            This card yields a FHIR Bundle with {number(bp.entries)} entries. A link-only card would stop at the link until you choose to open it.</p></li>
+          <li><strong>5. Check the content</strong><p>Look for blood pressure panels and evaluate supported requirements.
+            The reader can also show the full record in its generic FHIR view. A chart alone cannot establish conformance.</p></li>
+        </ol>
+      </section>
+      <section id="glossary">
+        <h2>Three different kinds of link</h2>
+        <div className="arch-glossary">
+          <div><h3>Card link</h3><p>A URL can carry all the card bytes in its fragment.
+            The compact text form starts with <code>{SCHEME}b/</code> and uses base64url.</p></div>
+          <div><h3>SMART Health Link</h3><p>A pointer inside the card that lets a reader retrieve a separate record.
+            Treat it as sensitive, since it may grant access.</p></div>
+          <div><h3>FHIR reference</h3><p>A connection between resources. Here, the observations refer to the patient already in the Bundle.</p></div>
+        </div>
+      </section>
+      <section id="inside-codec">
+        <h2>What the Pack predicts</h2>
+        <p>Many readings refer to the same patient, use the same codes and report the same units.
+          A shared Pack helps encode these patterns cheaply. An unexpected code or extra extension travels with the record.
+          Compare <a href="../../view/#fhir-generic/lab-bmp-cbc">a generic lab report</a> encoded with Base alone.</p>
+        <p><a href="../../packs/inspector/#bp-smbp">Inspect the blood pressure Pack</a> · <a href="../codecs/">How definitions and Packs work together</a></p>
+      </section>
+      <section id="sizes">
+        <h2>What determines QR size?</h2>
+        <div className="arch-glossary">
+          <div><h3>FHIR Bundle</h3><span className="learn-readout">{number(bp.bundleBytes)} B</span><p>JSON before compression</p></div>
+          <div><h3>Unsigned card</h3><span className="learn-readout">{number(raw.length)} B</span><p>Complete card including the check</p></div>
+          <div><h3>Displayed QR</h3><span className="learn-readout">{version}</span><p>{qr.size} × {qr.size} modules, excluding the quiet zone</p></div>
+        </div>
+        <p>The carrier prefix, authentication and error correction level all affect the final fit.
+          <a href="../../explore/?type=bp-smbp&sample=minimal-7d"> Compare these choices</a> or <a href="../../scan-test/">try a camera scan</a>.</p>
+        <p><a href="../../spec/transport/">Transport</a> · <a href="../../spec/card/">Card framing</a> · <a href="../../spec/reader/">Reader behavior</a></p>
+      </section>
+    </>);
+}
+
+function trust(demo: DemoIssuerBundle, unsigned: Uint8Array) {
+  const cards = demo.cards.map(card => {
+    const bytes = cardBytesFromText(card.viewerHash);
+    const { inner, auth } = parseEnvelope(bytes);
+    return { ...card, bytes, auth, inner, overhead: bytes.length - pack(inner).length };
+  });
+  const inline = (alg: number) => cards.find(c => c.auth.kind === "inline-sig" && c.auth.algId === alg);
+  const es = inline(AUTH_ALG.ES384);
+  const pq = inline(AUTH_ALG.ML_DSA_65);
+  const listed = cards.find(c => c.kind === "hash-listed" && c.auth.kind === "hash-bucket");
+  const linked = cards.find(c => c.kind === "linked");
+  if (!es || !pq || !linked || listed?.auth.kind !== "hash-bucket" || es.auth.kind !== "inline-sig") {
+    throw new Error("Trust walkthrough requires signed, hash-listed and linked demo examples");
+  }
+  // Preserve the framing check so this exercises signature verification. For
+  // the list test, preserve the issuer and content but change the demo salt.
+  const sig = es.auth.sig.slice();
+  sig[0] = sig[0]! ^ 1;
+  const altered = packAuthInline({ ...es.auth, sig, inner: es.inner });
+  const salt = listed.auth.salt.slice();
+  salt[0] = salt[0]! ^ 1;
+  const unlisted = packAuthHashCheck({ iss: listed.auth.iss, salt, inner: listed.inner });
+  const viewer = (bytes: Uint8Array) => `../../view/${toLinkText(bytes, "#")}`;
+
+  return page("Trust and privacy",
+    "A reader can open a card without knowing who issued it. When the issuer supplies evidence, the reader checks it and decides whether it trusts that issuer for this use.",
+    <>
+      <section id="auth-patterns">
+        <h2>What does authentication add?</h2>
+        <p>Each example below compares a finished demo card with the same contents encoded unsigned.
+          The difference includes the complete authentication wrapper. Issuer names and key references affect the cost.</p>
+        <div className="arch-glossary">
+          <div><h3><a href={viewer(unsigned)}>Unsigned QR</a></h3>
+            <span className="learn-readout">+0 B</span>
+            <p>A patient can share a personal log. The reader checks for damage and labels the source unverified.</p></div>
+          <div><h3><a href={viewer(es.bytes)}><span>Inline signed QR (<code>ES384</code>)</span></a></h3>
+            <span className="learn-readout">+{number(es.overhead)} B</span>
+            <p>A classical P-384 signature travels with the card. A reader that has the issuer key and supports the algorithm can verify it offline.</p></div>
+          <div><h3><a href={viewer(listed.bytes)}>Signed hash list</a></h3>
+            <span className="learn-readout">+{number(listed.overhead)} B</span>
+            <p>The card carries an issuer and a random salt. The issuer signs a list of digests with ML-DSA-65.
+              The reader can check a current local copy offline.</p></div>
+          <div><h3><a href={viewer(pq.bytes)}>Inline ML-DSA-65</a></h3>
+            <span className="learn-readout">+{number(pq.overhead)} B</span>
+            <p>The post-quantum signature travels with the record. This example exceeds the size of one QR and opens as a card link.</p></div>
+        </div>
+        <p id="nist-pq-guidance">A reader may require post-quantum evidence. It should identify a classical signature it cannot accept
+          and explain the policy. <a href="../../spec/auth/">Check algorithm identifiers and verification rules</a>.</p>
+      </section>
+      <section id="live-demos">
+        <h2>See what a failed check looks like</h2>
+        <p>These links use the lab’s demo issuer. Compare the warning in the Viewer with the original card above.</p>
+        <ul className="learn-lines">
+          <li><a href={viewer(altered)}>Altered signature</a><p>One bit of the ES384 signature changed.
+            The two-byte check is valid. With the demo key available, the reader should warn
+            “Signature does not match. This card may have been altered or forged.”</p></li>
+          <li><a href={viewer(unlisted)}>Missing from the list</a><p>Changing the salt produces a different digest.
+            A successful list lookup will find no entry for this demo. An unavailable list leaves the result unknown.</p></li>
+          <li><a href={viewer(unsigned.slice(0, -1))}>Truncated card</a><p>The final byte is missing.
+            The reader should refuse this card before presenting any record.</p></li>
+          <li><a href={viewer(linked.bytes)}>Separate linked record</a><p>Open the preview, then follow the SMART Health Link.
+            The signed record includes a digest binding it to the preview. Check both the signature and that binding.</p></li>
+        </ul>
+      </section>
+      <ListPrivacy />
+      <section id="trust-states">
+        <h2>What can the reader conclude?</h2>
+        <ul className="learn-lines">
+          <li><strong>Unsigned</strong><p>The issuer supplied no authentication. Keep that visible when showing the card.</p></li>
+          <li><strong>Checked</strong><p>Explain which signature or list was verified and which issuer the reader trusts.
+            Clinical accuracy and the identity of the presenter still need separate assessment.</p></li>
+          <li><strong>Could not check</strong><p>An unavailable key, declined lookup, missing list or unsupported algorithm
+            leaves a gap in the evidence. Explain the missing check.</p></li>
+          <li><strong>Prominent warning</strong><p>Make a bad signature, failed list verification, revocation or mismatched
+            linked record unmistakable beside the data.</p></li>
+          <li><strong>Cannot open</strong><p>Stop on corrupt framing, an unavailable required Pack or failed decoding.
+            Show the reason and avoid displaying a partial reconstruction.</p></li>
+        </ul>
+        <p><a href="../../spec/reader/">Full reader behavior and labels</a> · <a href="../../spec/linked-records/">Linked record verification</a></p>
+      </section>
+      <section id="check-order">
+        <h2>When does the reader go online?</h2>
+        <p>Check the framing and look for installed keys, lists and Packs first. Explain any needed network request
+          before making it. Keep opening an embedded link a separate decision. A signed link can authenticate
+          the pointer while the record behind it changes.</p>
+        <p>Signatures leave the card contents readable. Anyone who receives a copy may be able to read the
+          embedded data or use a link. <a href="../security/">Review the privacy model</a>.</p>
+      </section>
+    </>);
+}
+
+function codecs() {
+  const domains = DOMAIN_CODECS_ORDERED.map(id => {
+    const shape = definitions.find(d => d.id === id);
+    if (!shape) throw new Error(`Missing definition for ${id}`);
+    return shape;
+  });
+  return page("Card requirements and compression",
+    "A card definition tells an issuer what the record needs to contain. A Pack helps the codec compress it. The reader can check the definition even if the issuer used a different Pack.",
+    <>
+      <section id="two-classes">
+        <h2>Start with the clinical question</h2>
+        <p>For a home blood pressure card, can the reader find the patient and both numbers in a pressure measurement?
+          The <a href="../../cards/bp-smbp.json">published definition</a> specifies the required FHIR evidence.
+          Authors model one core and add rules for a stricter version.</p>
+        <div className="arch-glossary">
+          <div><h3>Open profile</h3><p>Require the core. A panel can also carry a local coding, an extension or other FHIR detail.
+            The issuer can keep these additions.</p></div>
+          <div><h3>Strict profile</h3><p>Require the same core and restrict extra fields, systems and extensions.
+            The narrower choices make common data more predictable. A long note can still exceed a QR budget.</p></div>
+          <div><h3>Generic FHIR</h3><p>If the only panel lacks a diastolic value, the Bundle fails both blood pressure profiles.
+            An issuer may separately share valid FHIR without claiming a blood pressure card.</p></div>
+        </div>
+        <p>Declaring a profile in <code>Bundle.meta.profile</code> is optional. A reader can use it as a hint and check
+          supported definitions locally. A clinical view can still be useful when the full set of requirements is unmet.
+          <a href="../../build/recognition/"> See how the Viewer chooses a view</a>.</p>
+      </section>
+      <section id="why-closed-profiles">
+        <h2>Which choices change the data?</h2>
+        <ul className="learn-lines">
+          <li><strong>Checking</strong><p>Evaluate a Bundle against the selected definition. A failed rule tells the issuer
+            what is missing or outside the permitted shape. Checking leaves the record intact.</p></li>
+          <li><strong>Preparing</strong><p>An issuer may choose a named step such as keeping the most recent readings.
+            Review the proposed Bundle, what was omitted or changed, and the resulting size. Check the resulting references and
+            clinical requirements again before issuing.</p></li>
+          <li><strong>Compressing</strong><p>Encode the selected Bundle losslessly. The codec can predict familiar patterns,
+            including repeated codes and references. When a prediction misses, the actual value travels on the card.</p></li>
+        </ul>
+        <p>For example, an issuer can use <code>resource:7</code> as an entry’s <code>fullUrl</code> and{" "}
+          <code>"7"</code> as its resource’s <code>id</code>. The FHIR codec stores the number once.
+          Changing identifiers in a source Bundle requires updating the references that use them.</p>
+      </section>
+      <section id="all-codecs">
+        <h2>What a reader installs</h2>
+        <p>The built-in <code>raw</code> codec carries opaque bytes. Clinical cards use one <code>fhir</code> codec.
+          Its pinned version includes an implicit Base Pack. Readers can <a href="../../view/#fhir-generic/lab-bmp-cbc">open generic FHIR</a>{" "}
+          with Base and install extra compression data for the card types they support.</p>
+        <p>Choose a <a href="../../packs/">catalog release</a> before scanning. An issuer can go straight to the recommended Pack.
+          A specialty card using that Pack carries the full SHA-256 digest of its manifest. Readers verify the manifest and
+          its dependencies and use that exact set. The European IPS Pack is an optional additional installation.</p>
+        <div className="tablewrap stacks" role="region" aria-label="Card definitions and recommended Packs" tabIndex={0}>
+          <table className="stacks">
+            <thead><tr><th scope="col">Card type</th><th scope="col">Definition</th><th scope="col">Compression data</th></tr></thead>
+            <tbody>{domains.map(({ id, title, packs }) =>
+              <tr key={id}>
+                <th scope="row"><a href={`../../cards/#${id}`}>{title}</a></th>
+                <td data-label="Definition"><a href={`../../profiles/#${id}`}><code>{id}</code></a></td>
+                <td data-label="Compression data">Specialty domain ·{" "}
+                  {(packs ?? []).map((name, i) => <a key={name} href={`../../packs/inspector/#${name}`}>
+                    {i ? " + optional " : "Inspect "}{name}
+                  </a>)}
+                </td>
+              </tr>
+            )}</tbody>
+          </table>
+        </div>
+        <div className="learn-actions">
+          <a className="button primary" href="../../view/?offline=bp-smbp">Preload blood pressure support</a>
+          <a className="button" href="../../spec/fhir-codec/">Read the codec specification</a>
+        </div>
+      </section>
+      <section>
+        <h2>Proposing a new card type</h2>
+        <p>Start with representative Bundles, including extra codings, uncommon values and examples that should fail.
+          Publish a reviewable core and its open and strict profiles. Test them locally using Base.
+          Measure which patterns cost space across the whole collection before proposing a shared Pack.</p>
+        <p><a href="../../author/">Try the authoring tool</a> · <a href="../../build/define/">Define a card type</a> · <a href="../../build/vaccination/">Follow the vaccination exercise</a> ·{" "}
+          <a href="../../build/codec/">Author a Pack</a></p>
+      </section>
+    </>);
+}
 
 export async function learnPages(opts: {
-  published: PublishedCodecEntry[];
-  cycleLog: HashAddressedCodecEntry;
-  rows: PersonaRow[];
   extensions: MeasuredExtensionCodec[];
   demo: DemoIssuerBundle;
 }): Promise<LearnPagesOutput> {
-  const { published, cycleLog, rows, extensions, demo } = opts;
-  const fhirGeneric =
-    published.find((c) => c.name === "fhir" || c.name === "shc2-merkle" || c.name === "fhir-generic") ?? published[0]!;
-  const { samples: fhirGenericSamples } = await measureFhirGenericSamples();
-  const sampleNumbers = currentSampleNumbers({ cycleLogRows: rows, fhirGenericSamples, extensions });
-  const peakRatio = Math.max(
-    ...[...sampleNumbers.values()].flatMap((ss) => ss.map((s) => Math.round(s.fhirBytes / s.cardBytes))),
-  );
-  const hero = rows.find((r) => r.name === "copper-iud") ?? rows[0]!;
-  const qr = toViewerQr(hero.firstBytes, { ecLevel: "L", maxVersion: 40 });
-  const ratio = Math.round(hero.bundleBytes / hero.cardBytes);
-  const heroLink = toLinkText(hero.firstBytes, "#");
-
-  /* ---- /learn/ (hub) ---- */
-  const index = renderStaticPageHtml({
-    title: "Learn: SMART Health Cards Lab",
-    description:
-      "How SMART Health Cards Lab fits full FHIR clinical records into offline QR codes using one shared FHIR Codec, read-only Packs, and post-quantum signatures.",
-    current: "learn",
-    root: "../",
-    mainClass: "docpage",
-    children: (
-      <>
-        <div className="pagehead">
-          <p className="eyebrow">SMART Health Cards Lab · Learn</p>
-          <h1>How it works</h1>
-          <p className="lede">
-            Every card uses <strong>one shared FHIR Codec</strong> (downloaded once) paired with
-            small, read-only <strong>Packs</strong> of medical vocabularies and templates to shrink standard FHIR
-            records for sharing in QR codes or files, with optional post-quantum signing
-            and linked EHR charts.
-          </p>
-        </div>
-
-        <section id="walkthroughs">
-          <h2>Core walkthroughs</h2>
-          <div className="card-grid">
-            <article className="card-tile">
-              <h3>
-                <a href="anatomy/">Card anatomy</a>
-              </h3>
-              <p>
-                Follow one real record from camera scan to standard FHIR Bundle: QR text, binary framing, 2-byte
-                integrity check, the shared FHIR Codec, and read-only Packs.
-              </p>
-              <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                <a className="button small primary" href="anatomy/">
-                  Read walkthrough
-                </a>{" "}
-                <a className="button small" href="../packs/">
-                  Explore Packs
-                </a>
-              </p>
-            </article>
-            <article className="card-tile">
-              <h3>
-                <a href="trust/">Trust &amp; security</a>
-              </h3>
-              <p>
-                Unsigned, hash-listed, signed, and linked records: the 11-state reader trust table with live clickable
-                cards, plus the WebAssembly sandbox and privacy model.
-              </p>
-              <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                <a className="button small primary" href="trust/">
-                  Trust states
-                </a>{" "}
-                <a className="button small" href="security/">
-                  Security model
-                </a>
-              </p>
-            </article>
-            <article className="card-tile">
-              <h3>
-                <a href="../evidence/">Benchmarks &amp; design notes</a>
-              </h3>
-              <p>
-                Measured lossless card sizes across the clinical Packs (up to {num.format(peakRatio)}× smaller than
-                FHIR JSON), DEFLATE comparisons, and settled architectural trade-offs.
-              </p>
-              <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                <a className="button small primary" href="../evidence/">
-                  View benchmarks
-                </a>{" "}
-                <a className="button small" href="decisions/">
-                  Design decisions
-                </a>
-              </p>
-            </article>
-          </div>
-        </section>
-
-        <section id="explanations">
-          <h2>Deep dives</h2>
-          <dl className="facts">
-            <div>
-              <dt>
-                <a href="security/">Security &amp; privacy model</a>
-              </dt>
-              <dd>
-                Threat model, why the WebAssembly sandbox — not the signature — protects against hostile inputs,
-                hash-list privacy guarantees, link privacy, and revocation limits.
-              </dd>
-            </div>
-            <div>
-              <dt>
-                <a href="decisions/">Design decisions &amp; open questions</a>
-              </dt>
-              <dd>
-                Goals, non-goals, settled architectural trade-offs across transport, sandboxing, closed FHIR profiles,
-                and post-quantum auth, plus open questions under investigation.
-              </dd>
-            </div>
-          </dl>
-        </section>
-
-        <section id="next">
-          <h2>Ready to build or read the spec?</h2>
-          <p className="actions">
-            <a className="button" href="../packs/">
-              Explore Packs
-            </a>{" "}
-            <a className="button" href="../build/">
-              Build guides
-            </a>{" "}
-            <a className="button" href="../spec/">
-              Normative specifications
-            </a>
-          </p>
-        </section>
-      </>
-    ),
-  });
-
-  /* ---- /learn/anatomy/ ---- */
-  const heroAlt = `QR code, Version ${qr.version}-${qr.ecLevel}: ${hero.name} sample record as ${num.format(hero.digits.length)} digits`;
-  const checkHex = hexPrefix(hero.firstBytes.subarray(hero.firstBytes.length - 2), 2);
-
-  const anatomy = renderStaticPageHtml({
-    title: "Card anatomy: SMART Health Cards Lab",
-    description:
-      "Walkthrough of QR text, card framing, 2-byte check, zero-import WebAssembly codec execution, and architecture diagrams.",
-    current: "learn",
-    root: "../../",
-    css: "../../home.css",
-    mainClass: "docpage",
-    children: (
-      <>
-        <nav className="crumbs" aria-label="Breadcrumb">
-          <ol>
-            <li>
-              <a href="../">Learn</a>
-            </li>
-            <li aria-current="page">Card anatomy</li>
-          </ol>
-        </nav>
-        <div className="pagehead">
-          <p className="eyebrow">Walkthrough</p>
-          <h1>Card anatomy: QR text to FHIR Bundle</h1>
-          <p className="lede">
-            Follow one scannable QR code carrying a full year of clinical data offline. The reader turns the QR text
-            into bytes, checks a 2-byte integrity tag, loads the codec named in the header, and runs a sandboxed
-            WebAssembly decoder to expand standard FHIR JSON — all on the device.
-          </p>
-        </div>
-
-        <section id="walkthrough">
-          <h2>One real card, step by step</h2>
-          <div className="hero anatomy-hero" style={{ padding: "var(--space-3) 0 var(--space-4)" }}>
-            <figure className="hero-qr" style={{ margin: 0 }}>
-              <div className="qr">
-                <a
-                  className="qr-link"
-                  href={`../../view/${heroLink}`}
-                  aria-label={`Open this card in Viewer — ${heroAlt}`}
-                >
-                  <QrSvg qr={qr} border={4} ariaHidden />
-                </a>
-              </div>
-            </figure>
-            <div className="hero-facts">
-              <p className="hero-who">
-                Sample record: <b>{hero.name}</b> — {hero.title}.
-              </p>
-              <ol className="stages">
-                <li>
-                  <span className="k">
-                    1. QR text (<a href="../../spec/transport/">transport</a>)
-                  </span>
-                  <span className="v">
-                    Version {qr.version}-{qr.ecLevel}
-                  </span>
-                  <span className="d">
-                    <code>https://lab.smarthealth.cards/#shc2:/</code> + {num.format(hero.digits.length)} numeric digits
-                    (7 bytes → 17 digits, 98.8% density)
-                  </span>
-                </li>
-                <li>
-                  <span className="k">
-                    2. Card bytes (<a href="../../spec/card/">card framing</a>)
-                  </span>
-                  <span className="v">{num.format(hero.cardBytes)} bytes</span>
-                  <span className="d">
-                    1-byte registered ref <code>02</code> (<code>fhir</code>) + <code>SH2</code> payload with{" "}
-                    <code>cycle-log</code> manifest <code>{cycleLog.sha256.slice(0, 8)}…</code> + 2-byte SHA-256 check{" "}
-                    <code>{checkHex}</code>
-                  </span>
-                </li>
-                <li>
-                  <span className="k">
-                    3. Fixed WASM engine (<a href="../../spec/codec-abi/">WASM Engine ABI</a>)
-                  </span>
-                  <span className="v">{num.format(hero.bundleBytes)} bytes FHIR</span>
-                  <span className="d">
-                    {num.format(hero.entries)} entries ({num.format(ratio)}× expansion), single shared decoder +
-                    read-only Pack, zero host imports
-                  </span>
-                </li>
-              </ol>
-              <p className="actions">
-                <a className="button primary" href={`../../view/${heroLink}`}>
-                  Open in Viewer
-                </a>
-              </p>
-            </div>
-          </div>
-          <p className="prose">
-            Outside QR codes — in downloadable <code>.shc2</code> files or shared URLs — the same card bytes can travel
-            directly or as compact base64url in a URL fragment (<code>#{SCHEME}b/&lt;base64url&gt;</code>). Either way,
-            the card sits after the URL fragment <code>#</code> so the browser never sends patient data to a server.
-          </p>
-          <p className="prose">
-            Normative specifications: <a href="../../spec/fhir-codec/">SH2 wire format &amp; MKV1</a> ·{" "}
-            <a href="../../spec/transport/">Transport</a> · <a href="../../spec/card/">Card framing</a> ·{" "}
-            <a href="../../spec/codec-abi/">WASM Engine ABI</a>.
-          </p>
-        </section>
-
-        <ArchitectureDiagramSections
-          wasmBytes={cycleLog.bytes}
-          fhirGenericId={fhirGeneric.id}
-          fhirGenericBytes={fhirGeneric.bytes}
-          rows={rows}
-          sampleNumbers={sampleNumbers}
-        />
-      </>
-    ),
-  });
-
-  /* ---- /learn/trust/ ---- */
-  const pickDemo = (id: string) => demo.cards.find((c) => c.id === id);
-  const hashListedCard = pickDemo("ips-full/epatient-dave");
-  const es384QrCard = pickDemo("ips-full/us-polypharmacy-ips");
-  const boundLinkedCard = pickDemo("ips-full/hybrid-ips-with-shlink");
-  const signedCard = pickDemo("ips-full/oncology-traveler-mldsa");
-  const hashListedLinkCard = pickDemo("fhir-generic/shlink-only");
-  const unlistedExt = extensions.find((e) => e.name === "eye-exam") ?? extensions[0]!;
-
-  const tamperedSignedHash = signedCard ? await buildTamperedSignedLink(signedCard.cardBody) : null;
-  const unlistedHashCard = await buildUnlistedHashCard(unlistedExt);
-  const truncatedDigitsHash = `#${SCHEME}${hero.digits.slice(0, -3)}`;
-
-  const qrMaxBytes = capacity(40, "viewer");
-  const matrixScaleMax = 3_600;
-  const qrCeilPct = ((qrMaxBytes / matrixScaleMax) * 100).toFixed(2);
-  const overheadPct = (b: number) => Math.min(100, (b / matrixScaleMax) * 100).toFixed(2);
-
-  const trust = renderStaticPageHtml({
-    title: "Trust & verification: SMART Health Cards Lab",
-    description:
-      "Post-quantum ML-DSA-65 and classical ES384 authentication, linked-record verification, the complete 11-state reader trust table, and live working and broken demo cards.",
-    current: "learn",
-    root: "../../",
-    mainClass: "docpage",
-    children: (
-      <>
-        <nav className="crumbs" aria-label="Breadcrumb">
-          <ol>
-            <li>
-              <a href="../">Learn</a>
-            </li>
-            <li aria-current="page">Trust &amp; verification</li>
-          </ol>
-        </nav>
-
-        <div className="doc has-toc" style={{ paddingTop: "var(--space-4)" }}>
-          <nav className="toc" aria-label="On this page">
-            <details open>
-              <summary>On this page</summary>
-              <ol>
-                <li>
-                  <a className="is-active" href="#auth-patterns">
-                    Authentication patterns
-                  </a>
-                </li>
-                <li>
-                  <a href="#nist-pq-guidance">NIST post-quantum guidance</a>
-                </li>
-                <li>
-                  <a href="#list-privacy">List privacy calculator</a>
-                </li>
-                <li>
-                  <a href="#live-demos">Interactive tamper testbench</a>
-                </li>
-                <li>
-                  <a href="#trust-states">Reader trust states (11)</a>
-                </li>
-                <li>
-                  <a href="#check-order">Revocation &amp; check order</a>
-                </li>
-              </ol>
-            </details>
-          </nav>
-
-          <div className="doc-body" style={{ maxWidth: "56rem" }}>
-            <div className="doc-head" style={{ paddingTop: 0 }}>
-              <p className="eyebrow">Security Architecture</p>
-              <h1>Trust, signatures &amp; post-quantum verification</h1>
-              <p className="lede">
-                Patient-shared cards stay unsigned by default. When issuer provenance is required, readers verify
-                cryptographic wrappers before executing any WebAssembly codec — reconciling 3,309-byte FIPS 204{" "}
-                <code>ML-DSA-65</code> signatures with the {num.format(qrMaxBytes)}-byte QR ceiling.
-              </p>
-            </div>
-
-            <section id="auth-patterns" style={{ borderTop: 0, paddingTop: 0 }}>
-              <div className="trust-matrix-card">
-                <div className="trust-matrix-head">
-                  <h2>Authentication Patterns &amp; QR Capacity Matrix</h2>
-                  <span className="addr-badge addr-hash">
-                    Version 40-L ceiling · {num.format(qrMaxBytes)} B
-                  </span>
-                </div>
-                <div
-                  className="tablewrap stacks"
-                  tabIndex={0}
-                  role="region"
-                  aria-label="Trust and signature algorithm patterns"
-                >
-                  <table className="trust-matrix-table stacks">
-                    <thead>
-                      <tr>
-                        <th>Pattern</th>
-                        <th>Wrapper</th>
-                        <th>Byte overhead vs {num.format(qrMaxBytes)} B QR max</th>
-                        <th>Quantum &amp; migration status</th>
-                        <th>Live test</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <th scope="row">
-                          <span className="trust-pattern-name">Unsigned</span>
-                          <span className="trust-pattern-sub">(Default)</span>
-                        </th>
-                        <td data-label="Wrapper">None</td>
-                        <td data-label="Byte overhead">
-                          <div className="overhead-meter">
-                            <div className="overhead-top">
-                              <span>+0 B · 2 B check</span>
-                              <span className="overhead-ceil-lbl">2.9 KB QR Max</span>
-                            </div>
-                            <div className="overhead-track" aria-hidden="true">
-                              <span className="overhead-fill is-zero" />
-                              <i className="overhead-ceil" style={{ left: `${qrCeilPct}%` }} />
-                            </div>
-                          </div>
-                        </td>
-                        <td data-label="Quantum status">
-                          <span className="treat treat-neu">Patient-held</span>
-                        </td>
-                        <td data-label="Live test">
-                          <div className="matrix-actions">
-                            <a className="matrix-action" href={`../../view/${heroLink}`}>
-                              Open card →
-                            </a>
-                          </div>
-                        </td>
-                      </tr>
-                      <tr>
-                        <th scope="row">
-                          <span className="trust-pattern-name">Hash-Listed QR</span>
-                          <span className="trust-pattern-sub">(ML-DSA-65 · signed list)</span>
-                        </th>
-                        <td data-label="Wrapper">
-                          <code>0x80 0x00 0x01</code>
-                        </td>
-                        <td data-label="Byte overhead">
-                          <div className="overhead-meter">
-                            <div className="overhead-top">
-                              <span>+41 B</span>
-                              <span className="overhead-ceil-lbl">Revocation at refresh</span>
-                            </div>
-                            <div className="overhead-track" aria-hidden="true">
-                              <span className="overhead-fill" style={{ width: `${overheadPct(41)}%` }} />
-                              <i className="overhead-ceil" style={{ left: `${qrCeilPct}%` }} />
-                            </div>
-                          </div>
-                        </td>
-                        <td data-label="Quantum status">
-                          <span className="treat treat-pq">Post-Quantum · FIPS 204</span>
-                        </td>
-                        <td data-label="Live test">
-                          <div className="matrix-actions">
-                            <a
-                              className="matrix-action"
-                              href={hashListedCard ? `../../view/${hashListedCard.viewerHash}` : "#live-demos"}
-                            >
-                              Verify live →
-                            </a>
-                          </div>
-                        </td>
-                      </tr>
-                      <tr>
-                        <th scope="row">
-                          <span className="trust-pattern-name">Inline Signed QR</span>
-                          <span className="trust-pattern-sub">(Classical ECDSA · ES384)</span>
-                        </th>
-                        <td data-label="Wrapper">
-                          <code>alg_id = 4</code>
-                        </td>
-                        <td data-label="Byte overhead">
-                          <div className="overhead-meter">
-                            <div className="overhead-top">
-                              <span>+134 B</span>
-                              <span className="overhead-ceil-lbl">Offline WebCrypto</span>
-                            </div>
-                            <div className="overhead-track" aria-hidden="true">
-                              <span className="overhead-fill" style={{ width: `${overheadPct(134)}%` }} />
-                              <i className="overhead-ceil" style={{ left: `${qrCeilPct}%` }} />
-                            </div>
-                          </div>
-                        </td>
-                        <td data-label="Quantum status">
-                          <span className="treat treat-caut">Classical · Transitional</span>
-                        </td>
-                        <td data-label="Live test">
-                          <div className="matrix-actions">
-                            <a
-                              className="matrix-action"
-                              href={es384QrCard ? `../../view/${es384QrCard.viewerHash}` : "#live-demos"}
-                            >
-                              Verify live →
-                            </a>
-                          </div>
-                        </td>
-                      </tr>
-                      <tr>
-                        <th scope="row">
-                          <span className="trust-pattern-name">Inline Signed File / SHL</span>
-                          <span className="trust-pattern-sub">(ML-DSA-65 · air-gapped)</span>
-                        </th>
-                        <td data-label="Wrapper">
-                          <code>alg_id = 1</code>
-                        </td>
-                        <td data-label="Byte overhead">
-                          <div className="overhead-meter">
-                            <div className="overhead-top">
-                              <span>+3,347 B</span>
-                              <span className="overhead-transport-chip">.shc2 / URL / SHL</span>
-                            </div>
-                            <div className="overhead-track" aria-hidden="true">
-                              <span className="overhead-fill" style={{ width: `${overheadPct(3347)}%` }} />
-                              <i className="overhead-ceil" style={{ left: `${qrCeilPct}%` }} />
-                            </div>
-                          </div>
-                        </td>
-                        <td data-label="Quantum status">
-                          <span className="treat treat-pq">Post-Quantum · FIPS 204</span>
-                        </td>
-                        <td data-label="Live test">
-                          <div className="matrix-actions">
-                            <a
-                              className="matrix-action"
-                              href={signedCard ? `../../view/${signedCard.viewerHash}` : "#live-demos"}
-                            >
-                              Verify live →
-                            </a>
-                            {tamperedSignedHash && (
-                              <a className="matrix-action is-tamper" href={`../../view/${tamperedSignedHash}`}>
-                                Test tamper →
-                              </a>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <aside
-                id="nist-pq-guidance"
-                className="nist-callout"
-                aria-label="NIST post-quantum guidance and algorithm agility"
-              >
-                <svg
-                  className="nist-callout-ico"
-                  width="18"
-                  height="18"
-                  viewBox="0 0 18 18"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  aria-hidden="true"
-                >
-                  <circle cx="9" cy="9" r="7.2" />
-                  <line x1="9" y1="8" x2="9" y2="12.5" strokeLinecap="round" />
-                  <circle cx="9" cy="5.5" r="0.8" fill="currentColor" stroke="none" />
-                </svg>
-                <p>
-                  <b>When should I sign?</b> Unsigned cards carry a damage check only. With a trusted key,
-                  ES384 fits many offline QRs. The{" "}
-                  <a href="https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf#page=22">NIST transition schedule</a>{" "}
-                  deprecates ECDSA after 2030 and disallows it after 2035. For post-quantum authentication,
-                  use ML-DSA-65 on a file or on a list shared by many cards. A fresh list can be downloaded ahead
-                  of time. A request during a scan can reveal which card you saw.
-                </p>
-              </aside>
-            </section>
-
-        <ListPrivacy />
-        <section id="live-demos">
-          <h2>Try live trust states in the Viewer</h2>
-          <p className="prose">
-            Every card below uses this site’s demonstration issuer keys (
-            <a href="../../.well-known/jwks.json">
-              <code>.well-known/jwks.json</code>
-            </a>
-            ) — both an <code>ML-DSA-65</code> post-quantum key and an <code>ES384</code> key — verified locally in
-            your browser via native WebCrypto (for <code>ES384</code>, and <code>ML-DSA-65</code> where supported) or
-            the built-in{" "}
-            <a href="../../verify/ml-dsa-65.wasm">
-              <code>ml-dsa-65.wasm</code>
-            </a>{" "}
-            verifier. Open both valid and deliberately broken cards to see how the Viewer handles verified records, loud
-            warnings, and outright refusals.
-          </p>
-
-          <h3>Valid &amp; unsigned cards</h3>
-          <div className="card-grid">
-            <article className="card-tile card-neu">
-              <h3>
-                <span>Unsigned card</span> <span className="treat treat-neu">Neutral</span>
-              </h3>
-              <p>
-                Self-reported <code>cycle-log</code> record ({num.format(hero.cardBytes)} B, Version {qr.version}-L). No
-                issuer signature wrapper; shows <em>&quot;Unsigned. No issuer has vouched for this card.&quot;</em>
-              </p>
-              <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                <a className="button small primary" href={`../../view/${heroLink}`}>
-                  Open unsigned card
-                </a>
-              </p>
-            </article>
-            {hashListedCard && (
-              <article className="card-tile card-pos">
-                <h3>
-                  <span>Hash-listed card</span> <span className="treat treat-pos">Positive · PQ</span>
-                </h3>
-                <p>
-                  {hashListedCard.title} ({num.format(hashListedCard.cardBytes)} B). This lab includes the signed list
-                  and test key in the viewer. A real issuer lookup can disclose the scan time and a
-                  card-specific hash prefix. <a href="../security/">Compare list sizes and privacy</a>.
-                </p>
-                <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                  <a className="button small primary" href={`../../view/${hashListedCard.viewerHash}`}>
-                    Open hash-listed card
-                  </a>
-                </p>
-              </article>
-            )}
-            {es384QrCard && (
-              <article className="card-tile card-pos">
-                <h3>
-                  <span>
-                    Inline signed QR (<code>ES384</code>)
-                  </span>{" "}
-                  <span className="treat treat-caut">Offline QR · Classical</span>
-                </h3>
-                <p>
-                  {es384QrCard.title} ({num.format(es384QrCard.cardBytes)} B
-                  {es384QrCard.qrL != null ? `, Version ${es384QrCard.qrL}-L` : ""}). Carries an inline 96-byte{" "}
-                  <code>ES384</code> (<code>alg_id = 4</code>) signature directly inside one scannable QR code —
-                  verified offline via WebCrypto before decode.
-                </p>
-                <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                  <a className="button small primary" href={`../../view/${es384QrCard.viewerHash}`}>
-                    Open ES384 signed QR card
-                  </a>
-                </p>
-              </article>
-            )}
-            {boundLinkedCard && (
-              <article className="card-tile card-pos">
-                <h3>
-                  <span>Summary with linked record</span> <span className="treat treat-pos">Positive · PQ</span>
-                </h3>
-                <p>
-                  Elena Martinez’s offline emergency summary ({num.format(boundLinkedCard.cardBytes)} B) with a linked
-                  record that decrypts her full signed chart and proves it matches this QR card.
-                </p>
-                <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                  <a className="button small primary" href={`../../view/${boundLinkedCard.viewerHash}`}>
-                    Open linked card
-                  </a>
-                </p>
-              </article>
-            )}
-            {signedCard && (
-              <article className="card-tile card-pos">
-                <h3>
-                  <span>Signed card (file / inline URL)</span> <span className="treat treat-pos">Positive · PQ</span>
-                </h3>
-                <p>
-                  Oncology IPS carrying an inline 3,309-byte <code>ML-DSA-65</code> signature in an inline{" "}
-                  <code>#shc2:/b/</code> URL ({num.format(signedCard.cardBytes)} B). Verifies offline before decode;
-                  shows <em>&quot;Signed by {DEMO_ISSUER}&quot;</em>.
-                </p>
-                <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                  <a className="button small primary" href={`../../view/${signedCard.viewerHash}`}>
-                    Open signed card
-                  </a>
-                </p>
-              </article>
-            )}
-            {hashListedLinkCard && (
-              <article className="card-tile card-pos">
-                <h3>
-                  <span>Hash-listed link-only card</span> <span className="treat treat-pos">Positive · PQ</span>
-                </h3>
-                <p>
-                  Contains no clinical data in the QR itself ({num.format(hashListedLinkCard.cardBytes)} B). The
-                  issuer’s signed hash list vouches for the linked record URL and decryption key <em>before</em> your
-                  browser makes any network request.
-                </p>
-                <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                  <a className="button small primary" href={`../../view/${hashListedLinkCard.viewerHash}`}>
-                    Open link-only card
-                  </a>
-                </p>
-              </article>
-            )}
-          </div>
-
-          <h3>Deliberately broken cards (test loud failures &amp; outright refusals)</h3>
-          <div className="card-grid">
-            {tamperedSignedHash && (
-              <article className="card-tile card-loud">
-                <h3>
-                  <span>1-bit flipped signed card</span> <span className="treat treat-loud">Loud failure</span>
-                </h3>
-                <p>
-                  Valid 2-byte transport check and intact inner record, with 1 bit flipped inside the inline{" "}
-                  <code>ML-DSA-65</code> signature. Triggers the non-dismissible banner:{" "}
-                  <em>&quot;Signature does not match. This card may have been altered or forged.&quot;</em>
-                </p>
-                <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                  <a className="button small" href={`../../view/${tamperedSignedHash}`}>
-                    Test tampered signature
-                  </a>
-                </p>
-              </article>
-            )}
-            <article className="card-tile card-loud">
-              <h3>
-                <span>Card missing from issuer’s hash list</span> <span className="treat treat-loud">Loud failure</span>
-              </h3>
-              <p>
-                Wraps a real <code>{unlistedExt.name}</code> card ({num.format(unlistedHashCard.cardBytes)} B) naming{" "}
-                <code>{DEMO_ISSUER}</code> with a salt never published in its hash lists. Triggers the non-dismissible
-                banner: <em>&quot;Issuer {DEMO_ISSUER} does not list this card&quot;</em>.
-              </p>
-              <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                <a className="button small" href={`../../view/${unlistedHashCard.viewerHash}`}>
-                  Test unlisted card
-                </a>
-              </p>
-            </article>
-            <article className="card-tile card-loud">
-              <h3>
-                <span>Truncated card (bad 2-byte check)</span>{" "}
-                <span className="treat treat-loud">Outright refusal</span>
-              </h3>
-              <p>
-                Drops the last 3 digits from a valid QR card. Fails the 2-byte integrity check: the reader refuses
-                outright and decodes nothing.
-              </p>
-              <p className="actions" style={{ margin: "var(--space-2) 0 0" }}>
-                <a className="button small" href={`../../view/${truncatedDigitsHash}`}>
-                  Test outright refusal
-                </a>
-              </p>
-            </article>
-          </div>
-        </section>
-
-        <section id="trust-states">
-          <h2>Complete reader trust states</h2>
-          <p className="prose">
-            Per{" "}
-            <a href="../../spec/reader/">
-              <code>spec/reader.md</code>
-            </a>
-            , every structurally valid card is still shown to the user — even when signature checks fail — so clinicians
-            are never locked out of urgent data, while broken or corrupted bytes are refused outright before this table
-            applies. The word <b>&quot;verified&quot;</b> appears in the UI only in positive states where every
-            cryptographic and binding check passed; whenever a card is in a <b>Loud</b> state, the reader MUST show a
-            non-dismissible alert banner, style the record as untrusted, suppress all positive trust wording, and
-            require an explicit warned click before fetching any linked record.
-          </p>
-          <div className="tablewrap stacks" tabIndex={0} role="region" aria-label="Complete reader trust states table">
-            <table>
-              <thead>
-                <tr>
-                  <th className="n">#</th>
-                  <th>Situation</th>
-                  <th>Shown?</th>
-                  <th>Treatment</th>
-                  <th>Required label wording</th>
-                </tr>
-              </thead>
-              <tbody>
-                {TRUST_STATE_ROWS.map(([n, sit, shown, cls, treat, label]) => (
-                  <tr key={n}>
-                    <td className="n" data-label="#">
-                      {n}
-                    </td>
-                    <th scope="row">{sit}</th>
-                    <td data-label="Shown?">{shown}</td>
-                    <td data-label="Treatment">
-                      <span className={`treat treat-${cls}`}>{treat}</span>
-                    </td>
-                    <td data-label="Required label">
-                      <code>{label}</code>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section id="check-order">
-          <h2>Fixed check-then-show order &amp; outright refusals</h2>
-          <ol className="dense prose">
-            <li>
-              <b>Transport decode:</b> convert QR digits or <code>shc2:/b/</code> base64url into raw card bytes.
-              Malformed text is refused outright.
-            </li>
-            <li>
-              <b>Integrity check &amp; wrapper framing:</b> verify the trailing 2-byte SHA-256 check, dispatch any{" "}
-              <code>0x80 0x00</code> authentication wrapper, and parse the inner card body. Bad checks or reserved tags
-              are refused outright.
-            </li>
-            <li>
-              <b>Authentication before decoding.</b> Check installed evidence first. Ask before contacting a new issuer. Verify signed lists, inline
-              signatures (<code>ML-DSA-65</code> post-quantum or <code>ES384</code> classical (not quantum-safe),
-              subject to the reader&apos;s <code>allowedAlgs</code> policy), and linked-record{" "}
-              <code>binds_sha256</code> commitments. Failures record a loud untrusted state without hiding what the card
-              claims.
-            </li>
-            <li>
-              <b>Decoder pin, MKV1 pack integrity &amp; static audit:</b> preload the fixed SHA-256-pinned{" "}
-              <code>shc2-merkle-decode.wasm</code> verified by <code>auditWasm</code>, fetch only
-              missing pure-data <code>MKV1</code> pack objects in parallel, and verify every blob&apos;s SHA-256 via
-              WebCrypto. Any violation is refused outright.
-            </li>
-            <li>
-              <b>Persistent Web Worker execution:</b> run <code>shc2_decode</code> inside the isolated zero-import Web
-              Worker under host memory, output, and timeout limits — zero per-card custom WASM execution.
-            </li>
-            <li>
-              <b>Show the trust state:</b> show the decoded FHIR record strictly under the state determined in
-              Step 3, with any derived clinical guidance clearly labeled as derived.
-            </li>
-          </ol>
-          <p className="prose">
-            Read more: <a href="../../spec/reader/">Reader behavior spec</a> ·{" "}
-            <a href="../../spec/auth/">Issuer auth spec</a> · <a href="../../spec/linked-records/">Linked records spec</a>{" "}
-            · <a href="../security/">Security &amp; privacy model</a> · <a href="../../build/issue/">Issuer guide</a>.
-          </p>
-        </section>
-          </div>
-        </div>
-      </>
-    ),
-  });
-
-  /* ---- /learn/codecs/ ---- */
-  const domainCodecNames: CodecName[] = [
-    cycleLog.name as CodecName,
-    ...extensions.map((e) => e.name as CodecName),
-  ].sort((a, b) => domainCodecRank(a) - domainCodecRank(b));
-  const allCodecNames: string[] = [
-    ...published.map((c) => c.name),
-    ...domainCodecNames,
-  ];
-  const totalCodecs = allCodecNames.length;
-  const domainCount = domainCodecNames.length;
-  const compareRows = allCodecNames.map((name) => {
-    const isMerkle = (name === "fhir" || name === "shc2-merkle");
-    const m = isMerkle ? undefined : loadCodecManifest(name);
-    const ms = sampleNumbers.get(isMerkle ? "fhir" : name) ?? [];
-    const minCard = ms.length ? Math.min(...ms.map((s) => s.cardBytes)) : 0;
-    const maxCard = ms.length ? Math.max(...ms.map((s) => s.cardBytes)) : 0;
-    const maxRatio = ms.length ? Math.max(...ms.map((s) => Math.round(s.fhirBytes / s.cardBytes))) : 0;
-    const isRegistered = name === "raw" || isMerkle;
-    const overlayBytes =
-      name === cycleLog.name ? cycleLog.bytes : extensions.find((e) => e.name === name)?.wasmBytes;
-    const kind =
-      name === "raw"
-        ? "Registered (1)"
-        : isMerkle
-          ? "Registered (2)"
-          : "MKV1 pack (SHA-256)";
-    const href = isMerkle ? "../../spec/fhir-codec/" : `../../codecs/${name}/`;
-    const sizeLabel =
-      name === "raw"
-        ? "0 B (built-in)"
-        : isMerkle
-          ? "Shared WASM"
-          : overlayBytes
-            ? `${formatWasmSize(overlayBytes)} (Pack)`
-            : "—";
-    return {
-      name,
-      href,
-      kind,
-      cls: isRegistered ? "Universal baseline" : "Specialty domain",
-      fhirVersion: isMerkle ? "R4–R6" : m?.fhirVersion ?? "4.0.1",
-      wasmSize: sizeLabel,
-      cardRange: ms.length ? `${num.format(minCard)}–${num.format(maxCard)} B` : "—",
-      peakRatio: ms.length ? `${num.format(maxRatio)}×` : "—",
-    };
-  });
-
-  const codecs = renderStaticPageHtml({
-    title: "FHIR Codec & Packs: SMART Health Cards Lab",
-    description:
-      "One shared FHIR Codec (id 2, columnar + PPMD) plus permissionless content-addressed read-only Packs across clinical domains.",
-    current: "learn",
-    root: "../../",
-    mainClass: "docpage",
-    children: (
-      <>
-        <nav className="crumbs" aria-label="Breadcrumb">
-          <ol>
-            <li>
-              <a href="../">Learn</a>
-            </li>
-            <li aria-current="page">Engine &amp; Packs</li>
-          </ol>
-        </nav>
-        <div className="pagehead">
-          <p className="eyebrow">How it works</p>
-          <h1>One FHIR Codec, many Packs</h1>
-          <p className="lede">
-            A <b>codec</b> is the shared reader software that unpacks a QR card into standard FHIR — there is just one
-            compressed reader for every medical specialty. A <b>Pack</b> is a small, read-only bundle of medical
-            codes and templates that teaches that reader how to shrink a specific kind of record (an ECG, glucose log,
-            or patient summary) without shipping any new executable code.
-          </p>
-        </div>
-
-        <section id="two-classes">
-          <h2>How the FHIR Codec and Packs fit together</h2>
-          <div className="door-grid">
-            <article className="door-card">
-              <h3>The shared reader (and raw mode)</h3>
-              <p>
-                Two registered codecs cover all payload transport: <code>raw</code> (<code>0x01</code>,
-                built-in zero-WASM raw-bytes pass-through for arbitrary files or verbatim UTF-8 FHIR JSON)
-                and <code>fhir</code> (<code>0x02</code>, a shared codec
-                that handles <em>any</em> FHIR R4–R6 Bundle losslessly out of the box with its Base Pack).
-              </p>
-              <p className="actions">
-                <a className="button small" href="../../spec/fhir-codec/">
-                  FHIR Codec spec
-                </a>{" "}
-                <a className="button small" href="../../packs/">
-                  Explore Packs
-                </a>{" "}
-                <a className="button small" href="../../codecs/raw/">
-                  Explore raw
-                </a>
-              </p>
-            </article>
-            <article className="door-card">
-              <h3>Permissionless read-only Packs ({domainCount} domains)</h3>
-              <p>
-                A release pins the decoder, Base and a short list of shared Packs by SHA-256.
-                Each card type has one recommended Pack. Readers can preload the supported
-                types or the whole release. Private Packs require a separate distribution plan.
-              </p>
-              <p className="actions">
-                <a className="button small" href="../../packs/">
-                  Explore MKV1 packs
-                </a>{" "}
-                <a className="button small" href="../../build/codec/">
-                  Publish a Pack
-                </a>
-              </p>
-            </article>
-          </div>
-        </section>
-
-        <section id="why-closed-profiles">
-          <h2>What makes expected content cheap?</h2>
-          <div className="prose">
-            <p>
-              A blood pressure log repeats the measurement codes, units and subject across readings.
-              A Pack can supply a table of common codes and predict references to the same patient.
-              The engine can encode a match with very few bits. An unfamiliar local code takes more
-              space and still comes back exactly.
-            </p>
-            <p>
-              A card type defines its required FHIR content independently. Both open and strict
-              modes require the core, and strict mode adds closure rules. A Pack can encode either.
-              A card that exceeds the target QR size can still meet every clinical requirement.
-              The reader <a href="../../build/recognition/">recognizes the Bundle</a> from its content.
-              A blood pressure chart can show readings even when the record lacks a required fact.
-            </p>
-            <p>
-              <a href="../../compose/?codec=bp-smbp">Compare blood pressure with Base</a> or
-              <a href="../../view/?offline=bp-smbp"> preload a reader for offline use</a>.
-            </p>
-          </div>
-        </section>
-
-        <section id="all-codecs">
-          <h2>Engine &amp; clinical domain comparison</h2>
-          <p className="prose">
-            Pack sizes come from the registry. The build measures compression on the current sample cards.
-          </p>
-          <div
-            className="tablewrap stacks"
-            tabIndex={0}
-            role="region"
-            aria-label={`Comparison of all ${totalCodecs} registered engines and clinical domains`}
-          >
-            <table>
-              <thead>
-                <tr>
-                  <th>Engine / Domain</th>
-                  <th>Addressing</th>
-                  <th>Class</th>
-                  <th>FHIR</th>
-                  <th className="n">Engine / Overlay</th>
-                  <th className="n">Card range</th>
-                  <th className="n">Peak FHIR ÷ card</th>
-                </tr>
-              </thead>
-              <tbody>
-                {compareRows.map((r) => (
-                  <tr key={r.name}>
-                    <th scope="row">
-                      <a href={r.href}>
-                        <code>{r.name}</code>
-                      </a>
-                    </th>
-                    <td data-label="Addressing">{r.kind}</td>
-                    <td data-label="Class">{r.cls}</td>
-                    <td data-label="FHIR">{r.fhirVersion}</td>
-                    <td className="n" data-label="Engine / Overlay">
-                      {r.wasmSize}
-                    </td>
-                    <td className="n" data-label="Card range">
-                      {r.cardRange}
-                    </td>
-                    <td className="n" data-label="Peak FHIR ÷ card">
-                      {r.peakRatio}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="actions">
-            <a className="button primary" href="../../packs/">
-              Packs and their pieces
-            </a>{" "}
-            <a className="button" href="../../codecs/">
-              Clinical Domain Directory
-            </a>{" "}
-            <a className="button" href="../../spec/fhir-codec/extending/">
-              Authoring MKV1 packs
-            </a>{" "}
-            <a className="button" href="../../spec/codec-abi/">
-              WASM Engine ABI spec
-            </a>{" "}
-            <a className="button" href="../../spec/codec-kit/">
-              Pack Authoring &amp; Inputs
-            </a>
-          </p>
-        </section>
-      </>
-    ),
-  });
-
-  return { index, anatomy, trust, codecs };
+  const bp = opts.extensions.find(c => c.name === "bp-smbp")?.samples.find(s => s.name === "minimal-7d");
+  if (!bp) throw new Error("Missing blood pressure walkthrough sample");
+  const link = toLinkText(bp.cardRaw, "#");
+  return {
+    index: hub(opts.demo, link),
+    anatomy: anatomy(bp, link),
+    trust: trust(opts.demo, bp.cardRaw),
+    codecs: codecs(),
+  };
 }

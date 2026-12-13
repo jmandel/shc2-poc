@@ -713,7 +713,7 @@ export async function decodeInnerCard(
             const cachePart = f.cacheHits > 0 ? ` · ${f.cacheHits} cached` : "";
             opts.onProgress?.({
               stage: "downloading-codec",
-              label: "Fetching & verifying MKV1 packs",
+              label: "Fetching & verifying compression Packs",
               detail: `${bytesPart} · ${objPart}${cachePart}`,
               codecName: displayCodecName,
               cardBytes,

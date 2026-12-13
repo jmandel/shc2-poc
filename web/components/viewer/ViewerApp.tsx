@@ -223,7 +223,7 @@ function LoadingProgressCard({ progress }: { progress: LoadProgress | null }) {
         ...(p.hasAuth ? [{ rank: 1, label: "Verify signature" }] : []),
         {
           rank: 2,
-          label: p.fromCache && p.stage === "downloading-codec" ? "MKV1 packs cached & verified" : "Fetch & verify MKV1 packs",
+          label: p.fromCache && p.stage === "downloading-codec" ? "Compression Packs cached & verified" : "Fetch & verify MKV1 packs",
           sub:
             p.stage === "downloading-codec"
               ? transferLabel ?? p.stepSub

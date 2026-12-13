@@ -1,5 +1,7 @@
+import registry from "../../registry.json";
+import { versionFor } from "../../web/site/shared/qrfit.ts";
 import { vectors } from "../../spec/vectors/auth.json";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import assert from "node:assert/strict";
 import { launch } from "./cdp.ts";
 import { serveSite } from "./serve.ts";
@@ -28,9 +30,48 @@ const jws = await signHashBucket(
 );
 const foreign = toLinkText(packAuthHashCheck({ iss, salt, inner }), "#");
 const server = serveSite();
-const page = await launch(mkdtempSync(".scratch/tmp/evidence-"));
+const profile = mkdtempSync(".scratch/tmp/evidence-");
+const page = await launch(profile);
 const origin = "http://localhost:" + server.port;
 try {
+  await page.goto(origin + "/evidence/", 'document.querySelector("#all-samples")');
+  const evidence = await page.ev(`(() => {
+    const groups = [...document.querySelectorAll("details[data-sample-group]")];
+    for (const group of groups) group.querySelector("summary").click();
+    const rows = [...document.querySelectorAll("tr[data-card-bytes]")];
+    return {
+      samples: rows.map(r => [r.querySelector("a").hash, Number(r.dataset.cardBytes), r.cells[5].textContent]),
+      counts: [...document.querySelectorAll("[data-qr-version]")].map(k =>
+        [Number(k.dataset.qrVersion), k.querySelector(".ev-kpi-value").textContent]),
+      description: document.querySelector("#compression").innerText,
+      modules: [...document.querySelectorAll("#sandbox tbody tr")].map(r => r.innerText),
+      dots: document.querySelectorAll("#samples circle").length,
+      methods: [...document.querySelectorAll("#auth-budget tbody th")].map(h => h.textContent),
+    };
+  })()`);
+  assert.ok(
+    evidence.description.includes("registry ID " + registry.codecs.find((c) => c.name === "fhir")!.id),
+  );
+  assert.ok(evidence.samples.length > 0);
+  assert.equal(evidence.dots, evidence.samples.length);
+  const versions = evidence.samples.map(([hash, size, shown]: [string, number, string]) => {
+    const raw = cardBytesFromText(hash);
+    assert.equal(raw.length, size);
+    const version = versionFor(size, "viewer");
+    assert.equal(shown, String(version ?? "Too large"));
+    return version ?? Infinity;
+  });
+  for (const [v, shown] of evidence.counts) {
+    assert.equal(shown, versions.filter((version: number) => version <= v).length + " / " + versions.length);
+  }
+  assert.deepEqual(evidence.methods.sort(), ["ES384 inline", "Hash list", "ML-DSA-65 inline"]);
+  assert.equal(evidence.modules.length, 2);
+  for (const row of evidence.modules) {
+    assert.match(row, /Passed/);
+    assert.doesNotMatch(row, /\b0 (pages|MiB)\b|raw\.wasm/);
+  }
+  console.log(versions.length, "unsigned examples matched the linked cards and QR totals");
+
   await page.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `
     window.questions = []; window.lookups = [];
@@ -39,7 +80,9 @@ try {
     window.fetch = async (url, init) => {
       if (!String(url).startsWith("https://issuer.example.org/")) return network(url, init);
       lookups.push([url,init]);
-      return Response.json(String(url).endsWith("jwks.json") ? (location.search === "?independent" ? ${JSON.stringify(vector.jwks)} : ${JSON.stringify({ keys: [key] })}) : ${JSON.stringify({ jws })});
+      return Response.json(String(url).endsWith("jwks.json") ? (location.search === "?independent" ? ${JSON.stringify(
+        vector.jwks,
+      )} : ${JSON.stringify({ keys: [key] })}) : ${JSON.stringify({ jws })});
     };`,
   });
   for (const [query, card, expect] of [
@@ -102,4 +145,5 @@ try {
 } finally {
   page.close();
   server.stop(true);
+  rmSync(profile, { recursive: true, maxRetries: 3 });
 }

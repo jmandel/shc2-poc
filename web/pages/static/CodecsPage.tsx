@@ -429,7 +429,7 @@ function PackEntry({ pack }: { pack: PackListing }) {
       </h4>
       <p className="pack-entry-sum">{pack.summary}</p>
       <p className="pack-entry-meta">
-        {own != null && <>{formatTransferKiB(own)} of its own pieces · </>}
+        {own != null && <>{formatTransferKiB(own)} of Pack-specific data · </>}
         <a href={`${page}#contents`}>What&apos;s in it</a>
         {hasFshProfiles(pack.name) && (
           <>
@@ -524,9 +524,9 @@ export function codecsDirectoryPage(opts: {
         <PackAnatomy />
         {"\n"}
         <section id="hash-addressed">
-          <h2>The Packs ({packs.length})</h2>
+          <h2>Default Packs by card type ({packs.length})</h2>
           <p className="prose">
-            Each Pack below lists its sample cards. Open one to decode it on your device.
+            Sizes below describe unsigned cards. Viewer links may include demo authentication. Open one to decode it on your device.
             The Pack name leads to source files, reference profiles and size measurements.
             Selecting the optional <a href="inspector/#ips-eu">ips-eu</a> Pack also installs
             ips-full. Readers with ips-full alone need that extra Pack for cards encoded with ips-eu.
@@ -549,11 +549,10 @@ export function codecsDirectoryPage(opts: {
         </section>
         {"\n"}
         <section id="base">
-          <h2>Records that fit no Pack</h2>
+          <h2>Generic FHIR with Base</h2>
           <p className="prose">
-            Any other FHIR record still fits a card using the <b>Base Pack</b>: the shared FHIR schema, text model
-            and two small vocabularies, named in the card by a single <code>0x00</code> byte. Cards come out larger
-            than with a matching Pack, but nothing needs to be published first.
+            A Bundle can use Base even when it matches a clinical definition. The reader needs the pinned FHIR codec
+            and Base. No specialty Pack is required. Check the resulting size before choosing a QR.
           </p>
           {baseSamples.length > 0 && <PackSampleList samples={baseSamples} />}
         </section>
@@ -669,7 +668,7 @@ export async function extensionCodecHubPage(opts: {
 
         <div className="pagehead">
           <div className="codec-head-tags">
-            <span className="tag">Verified MKV1 pack</span>
+            <span className="tag">Verified Pack</span>
             <span className="tag">
               FHIR {manifest?.fhirVersion ?? "4.0.1"} · {manifest?.bundleType ?? "collection"}
             </span>
@@ -680,7 +679,7 @@ export async function extensionCodecHubPage(opts: {
           <div className="kpi-strip">
             <div className="kpi-tile">
               <span className="k">Own pieces</span>
-              <span className="v" title={`${num.format(overlayBytes)} bytes compressed MKV1`}>
+              <span className="v" title={`${num.format(overlayBytes)} bytes compressed Pack data`}>
                 {formatTransferKiB(overlayBytes)}
               </span>
               <span className="d">
@@ -1295,7 +1294,7 @@ export async function cycleLogHubPage(opts: {
 
         <div className="pagehead">
           <div className="codec-head-tags">
-            <span className="tag">Verified MKV1 pack</span>
+            <span className="tag">Verified Pack</span>
             <span className="tag">
               FHIR {manifest?.fhirVersion ?? "4.0.1"} · {manifest?.bundleType ?? "collection"}
             </span>
@@ -1306,7 +1305,7 @@ export async function cycleLogHubPage(opts: {
           <div className="kpi-strip">
             <div className="kpi-tile">
               <span className="k">Own pieces</span>
-              <span className="v" title={`${num.format(overlayBytes)} bytes compressed MKV1`}>
+              <span className="v" title={`${num.format(overlayBytes)} bytes compressed Pack data`}>
                 {formatTransferKiB(overlayBytes)}
               </span>
               <span className="d">

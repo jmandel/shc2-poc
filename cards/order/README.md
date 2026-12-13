@@ -24,22 +24,6 @@ The transform checks a bijection, pairs every reference with its original entry 
 
 [Fixture](cycle-log-v1.fixture.json) uses resource-index mode. The expected zero-based source indices in output order are [1,4,2,3,0]. Three entries move, five references are checked and ten paths change. The patient moves from entry 1 to entry 0. Its ID becomes `"0"`, its address becomes `resource:0` and four subject references follow. The last quantity still has the token 1.50. [Tests](../../src/issuer-order.test.ts) include moving the second of two observations differing only in local identity.
 
-## Baseline experiment
-
-The historical baseline predates the paired ID rule and excludes resource IDs from rewrite counts. The integrated run below includes them. To measure the current implementation, run `bun tools/cards/order-study.ts` with the matching WASM and cycle Pack installed. [Per-record results and build hashes](../../measurements/issuer-order/baseline.json) cover all 20 original examples. The harness decodes and compares all 100 encodings, and checks strict conformance before and after the issuer operation. Fits include the viewer prefix and 40 B reserve. Byte totals are unsigned.
-
-| Order | Unsigned B | V25-L fits | V40-L fits |
-|---|---:|---:|---:|
-| Producer | 19,843 | 13 | 20 |
-| Seeded shuffle | 49,060 | 4 | 12 |
-| Pilot day first | 22,086 | 12 | 20 |
-| Pilot type first | 31,013 | 10 | 15 |
-| Shuffled then cycle-log/v1 | 19,860 | 13 | 20 |
-
-The pilots reproduce [the exploratory study](../../docs/proposal/next.md). Only the final row uses authorization and inverse checks. Across 21,848 entries the recipe moved 21,831, verified 32,666 references and rewrote 53,460 address paths. An earlier rank-only attempt took 20,046 B. Sorting same-day doses and bleeding pairs by time and using the producer's medication and symptom tie rules brought the total within 17 B of the producer. Fifteen examples match producer size. Four grow by 2–9 B and one shrinks by 3 B. Medication doses fall from 2,923 to 1,313 B and perimenopause from 2,900 to 1,023 B. These gains require newly selected input. They earn no verbatim codec credit.
-
-These are in-sample results on synthetic data with one shuffle seed. Keep an existing compact producer order unless there is a reason to change it. Do not trial multiple orders at issuance.
-
 ## Try the issuer workflow
 
 From the repository root with local Packs and WASM installed, run the following commands on the fixture. Each command that creates a file refuses to overwrite it.
@@ -56,16 +40,8 @@ bun run card encode "$shape" open "$work/ordered.json" "$work/ordered.bin"
 
 The order command checks in open mode and reports strict status as well. It writes a Bundle envelope and prints the receipt, including every zero-based source index and rewritten output path. For a stable-address collection substitute `stable` for `resource-index`. The demo thinning recipes require strict input and refuse any number spelling that a JavaScript object round trip would change. This fixture intentionally retains an open-only field and exact decimal precision. For a separate generic claim, use `fhir-generic` in place of the shape in check or encode.
 
-## Current codec with paired IDs
+## Measure the effect of order
 
-The [current run](../../measurements/issuer-order/candidate.json) repeats the experiment with the updated encoder and Pack. Changes in supplied order and changes to the codec have separate effects.
+Run `bun tools/cards/order-study.ts` to compare producer order, a seeded shuffle, two simple sorts and the reviewed recipe. The harness checks decoding and clinical constraints. Each reordering changes the encoder input. Compare results separately from lossless compression of the original Bundle.
 
-| Order | Unsigned B | V25-L fits | V40-L fits |
-|---|---:|---:|---:|
-| Producer | 19,280 | 13 | 20 |
-| Seeded shuffle | 44,591 | 5 | 14 |
-| Pilot day first | 21,501 | 12 | 20 |
-| Pilot type first | 20,099 | 13 | 20 |
-| Shuffled then cycle-log/v1 | 19,296 | 13 | 20 |
-
-The codec alone recovers two of eight shuffled losses, including medication doses (2,647 B) and perimenopause (2,553 B). Explicit ordering recovers the other six. Each ordered input beats its shuffled counterpart, but the original producer retains a 16 B aggregate advantage. For a new producer, generate stable day groups before assigning addresses. Issuers with similarly compact source records can keep their existing order.
+These synthetic examples use one shuffle seed. Keep a compact producer order when possible. For new records, generate stable day groups before assigning addresses.

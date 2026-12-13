@@ -31,7 +31,7 @@ export const PIECE_KINDS: readonly { kind: PieceKind; name: string; does: string
   {
     kind: "table",
     name: "Table",
-    does: "Lookup tables, so a value that follows from another (a phenotype from a diplotype, a display from a code) is not sent.",
+    does: "Lookup tables, so a value that follows from another (such as a display from a code) is not sent.",
   },
   {
     kind: "view",

@@ -185,13 +185,13 @@ export async function homePage(opts: {
               </div>
               <ul id="four-ideas">
                 <li id="idea-codecs">
-                  <b>Share once.</b> Readers preload common codes and patterns in Packs.
+                  <b>Choose the content.</b> Issuers decide which facts to include.
                 </li>
                 <li>
-                  <b>Read offline.</b> Recover what’s on the card. Following a link may require a connection.
+                  <b>Read offline.</b> Preloaded Packs decode the record. Links may need a connection.
                 </li>
                 <li id="idea-trust">
-                  <b>Check the source.</b> A trusted issuer key lets a reader verify an inline signature.
+                  <b>Check the source.</b> Readers can verify optional signatures with trusted keys.
                 </li>
               </ul>
             </div>
@@ -260,7 +260,7 @@ export async function homePage(opts: {
           <a href="evidence/">See measurements</a>
         </div>
         <p id="idea-hybrid">
-          Too much for one QR? <a href="learn/capacity/">Compare shorter summaries and linked records</a>.
+          Too much for one QR? <a href="learn/capacity/">Compare the original and shorter records</a>.
         </p>
         <p id="status">Research prototype. Use example data only. Demo signing keys are public.</p>
       </>
@@ -321,7 +321,7 @@ export function explorePage() {
   return renderStaticPageHtml({
     title: "Explore QR capacity · SMART Health Cards Lab",
     description: "Measure changes to a FHIR record with a live encoder.",
-    current: "learn",
+    current: "explore",
     root: "../",
     css: "../home.css",
     mainClass: "home",
@@ -340,7 +340,7 @@ export function explorePage() {
           <p>Enable JavaScript to run the encoder.</p>
         </div>
         <p>
-          <a href="../learn/capacity/">Read the capacity study</a> ·{" "}
+          <a href="../learn/capacity/">Compare QR sizes across card types</a> ·{" "}
           <a href="../compose/">Prepare and sign a card</a>
         </p>
       </>

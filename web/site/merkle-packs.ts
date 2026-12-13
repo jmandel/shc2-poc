@@ -10,7 +10,7 @@
  *     and canonical RFC 8949 CBOR payload to emit a rich, verified `catalog.json` covering
  *     all domain manifests + `a0_baseline`, exact flat child-object DAGs, cross-domain
  *     sharing counts, and deduplication statistics.
- *  4. Load `measurements/proposal-bench/` into
+ *  4. Load `measurements/bench/` into
  *     typed `MerkleV1SiteData` for `EvidencePage`, `HomePage`, and the `/packs/` Explorer.
  */
 import { buildPacks } from "../../tools/build-packs.ts";
@@ -109,7 +109,7 @@ const DOMAIN_METADATA: Record<string, { title: string; description: string; grou
     groupId: "eye-dental",
   },
   "a0-baseline": {
-    title: "A0 Universal Baseline (Zero Domain Overlay)",
+    title: "Base Pack",
     description: "Pure FHIR R4 core schema + SpecDict + shared atomic vocabularies for any arbitrary FHIR Bundle.",
     groupId: "baseline",
   },

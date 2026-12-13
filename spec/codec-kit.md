@@ -32,7 +32,7 @@ bun run docs:check
 
 The check installs every declared Pack into an offline reader. It verifies the decoder digest and compares the set of objects reachable from the pinned manifests with files in the generated store. After a site build, `bun tools/check-packs.ts --site` checks both public mirrors and the release file.
 
-When deliberately revising a release, use `bun run packs:pin` after building, then regenerate the [measurements](../docs/proposal/bench-method.md), vectors and documentation. Verify the result in a clean build. Never change a pin to make a failed verification disappear.
+When deliberately revising a release, use `bun run packs:pin` after building, then regenerate the [measurements](../CONTRIBUTING.md#revise-the-codec-or-catalog), vectors and documentation. Verify the result in a clean build. Never change a pin to make a failed verification disappear.
 
 ## Issuer and reader
 

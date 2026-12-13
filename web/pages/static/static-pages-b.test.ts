@@ -42,7 +42,6 @@ import {
   packInnerBody,
 } from "../../../src/card.ts";
 import { bytesToDigits, toLinkText } from "../../../src/transport.ts";
-import { hex, sha256 } from "../../../src/host.ts";
 
 function assertCleanHtml(html: string, label: string) {
   expect(html, `${label}: unfilled site marker`).not.toContain("<!--site-");
@@ -183,7 +182,7 @@ function makeFixturePublished(): {
   return { published, cycleLog, cycleLogRows, fhirGenericSamples, extensions, sampleCardRaw };
 }
 
-describe("Stage M4-B static React 19 SSR pages", () => {
+describe("Pack and evidence pages", () => {
   test("discoverFshProfileCodecs, fshProfilesPage, and profilesHubPage render cleanly", () => {
     const discovered = discoverFshProfileCodecs();
     expect(discovered.length).toBeGreaterThanOrEqual(1);
@@ -331,7 +330,6 @@ describe("Stage M4-B static React 19 SSR pages", () => {
 
   test("evidencePage renders cleanly with all required anchors and SVG charts", async () => {
     const fixture = makeFixturePublished();
-    const { published, cycleLog } = fixture;
     // The page reads every per-sample number from these build-time measurements and requires
     // its flagship samples, so give every catalog sample a fixture row.
     const cycleLogRows: PersonaRow[] = [
@@ -455,36 +453,11 @@ describe("Stage M4-B static React 19 SSR pages", () => {
       signedSamples: {},
     };
 
-    const verifierWasm = new Uint8Array(
-      readFileSync(join(REPO_ROOT, "verify/ml-dsa-65.wasm")),
-    );
-    const signerWasm = new Uint8Array(
-      readFileSync(join(REPO_ROOT, "verify/ml-dsa-65-demo-signer.wasm")),
-    );
-
     const html = await evidencePage({
-      published,
-      cycleLog,
       cycleLogRows,
       fhirGenericSamples,
       extensions,
       demo,
-      docs: docList(),
-      builtPages: ["", "codecs/", "evidence/", "profiles/"],
-      mlDsaVerifier: {
-        bytes: verifierWasm.length,
-        sha256: hex(await sha256(verifierWasm)),
-        wasm: verifierWasm,
-      },
-      mlDsaDemoSigner: {
-        bytes: signerWasm.length,
-        sha256: hex(await sha256(signerWasm)),
-        wasm: signerWasm,
-      },
-      codeSystemConceptCount: 42,
-      profileCount: 15,
-      valueSetCount: 4,
-      profileSuiteCount: 9,
       fontFiles: 12,
       fontBytes: 240_000,
     });
@@ -497,19 +470,15 @@ describe("Stage M4-B static React 19 SSR pages", () => {
       "sandbox",
       "samples",
       "measurements",
-      "research",
-      "sitemap",
       "fonts",
     ]) {
       expect(html, `missing id="${id}"`).toContain(`id="${id}"`);
     }
     expect(html).toContain("<svg ");
-    expect(html).toContain('id="ev-sig-hatch"');
-    expect(html).toContain('id="ev-es384-hatch"');
-    expect(html).toContain('class="ev-chart-scroll"');
-    expect(html).toContain('paint-order="stroke"');
+    expect(html).toContain("data-sample-group");
+    expect(html).toContain("data-card-bytes");
     expect(html).toContain('id="all-samples"');
-    expect(html).toContain("Domain case study · cycle-log");
+    expect(html).not.toContain('id="sitemap"');
     assertCleanHtml(html, "evidencePage");
   });
 

@@ -1,5 +1,6 @@
 // Check every static page and local destination. Browser journeys cover dynamic state.
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { resolveCardAlias } from "../../web/core/viewer/aliases.ts";
 import { join } from "node:path";
 
 const root = join(import.meta.dir, "../../web/dist");
@@ -53,6 +54,7 @@ for (const [from, path] of links) {
     continue;
   }
   const id = decodeURIComponent(url.hash.slice(1));
+  if (file === "view/index.html" && id && !id.startsWith("shc2:") && resolveCardAlias(id)) continue;
   if (file === "packs/inspector/index.html" && inspectorRoutes.has(id)) continue;
   if (id && pages.has(file) && !pages.get(file)!.has(id) && !/^(shc2:|sample=|p=|alias=)/.test(id)) {
     errors.add("Unknown fragment " + file + "#" + id.slice(0, 75) + " from " + from);

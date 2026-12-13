@@ -2,16 +2,17 @@
 
 A card can carry a FHIR Bundle, a SMART Health Link or both. The reader can recover the inline content while disconnected if it already has the required decoding support. A link provides access details. Retrieving and checking a linked record is a separate operation.
 
-## Four questions at a handoff
+## Five decisions behind a card
 
 | Question | Where the answer comes from | Why the distinction matters |
 |---|---|---|
-| Can I recover these bytes? | The codec and any Pack named in the card | A reader with BP support can still lack the IPS Pack. |
 | What clinical facts are present? | Local checks against the decoded Bundle | A perfectly good vaccination history can use Base. A BP Pack can compress unrelated records. |
+| Which facts should travel? | The issuer’s choice of Bundle, including any reviewed preparation | Keeping the latest readings changes what a recipient can learn. Compression must preserve every selected reading. |
+| Can I recover the record offline? | The pinned decoder, Base and any specialty Pack named by digest | A reader with BP support can still lack the optional European IPS Pack. |
 | Who vouched for this content? | Authentication evidence and reader trust policy | A successful signature check can accompany a failed clinical requirement. |
 | Will the card scan here? | The final envelope, carrier, print and camera | A strict record can contain enough free text to exceed the largest QR. |
 
-These are the reasons to keep those responsibilities distinct. We can still simplify the common path. The issuer chooses a use case and sees one recommended Pack. The reader chooses the use cases it supports in advance. Neither participant needs to search combinations.
+The issuer chooses a use case and sees one recommended Pack. The reader chooses the use cases it supports in advance. Neither participant needs to search combinations.
 
 ## From an idea to a working card
 
@@ -23,7 +24,7 @@ These are the reasons to keep those responsibilities distinct. We can still simp
 | Issuer | Select clinical content, run checks and authorize each edit. Encode once, apply authentication and measure the final carrier. | On a missing core, decline that type. Generic issuance is an explicit separate choice. On overflow, offer a larger carrier, link or reviewed smaller input. |
 | Reader implementer | Provision trusted decoder data, clinical definitions and issuer keys. Test offline success and missing dependencies. | Report the specific unavailable result. Never substitute Base for an unknown Pack. |
 | Reader | Parse and assess authentication, recover available content, then evaluate the applicable local clinical rules. | Distinguish unsupported, unverifiable and invalid. Show a link as a link until a record has actually been retrieved. |
-| Reviewer | Reproduce the [worked scan](review/journey.md), [author exercise](../tools/cards/example/README.md) and [measurements](review/baseline.md). | Report the exact revision, input, release and first differing field or byte count. Keep patient data out of public reports. |
+| Reviewer | Reproduce the [worked scan](journey.md), [author exercise](../tools/cards/example/README.md) and [measurements](card-qr-results.md). | Report the exact revision, input, release and first differing field or byte count. Keep patient data out of public reports. |
 
 ## A clinical change
 
