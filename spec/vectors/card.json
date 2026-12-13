@@ -56,6 +56,7 @@
             "fullUrl": "resource:0",
             "resource": {
               "resourceType": "Patient",
+              "id": "0",
               "name": [
                 {
                   "family": "Méndez",
@@ -72,6 +73,7 @@
             "fullUrl": "resource:1",
             "resource": {
               "resourceType": "Observation",
+              "id": "1",
               "status": "final",
               "subject": {
                 "reference": "resource:0"
@@ -154,6 +156,7 @@
             "fullUrl": "resource:0",
             "resource": {
               "resourceType": "Patient",
+              "id": "0",
               "name": [
                 {
                   "family": "Méndez",
@@ -170,6 +173,7 @@
             "fullUrl": "resource:1",
             "resource": {
               "resourceType": "Observation",
+              "id": "1",
               "status": "final",
               "subject": {
                 "reference": "resource:0"
@@ -225,7 +229,7 @@
           "range": 929774592
         }
       },
-      "expectedJson": "{\"bundle\":{\"resourceType\":\"Bundle\",\"type\":\"collection\",\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"resourceType\":\"Patient\",\"name\":[{\"family\":\"M\\u00e9ndez\",\"given\":[\"Julian\"]}],\"gender\":\"male\",\"birthDate\":\"1985-07-08\"}},{\"fullUrl\":\"resource:1\",\"resource\":{\"resourceType\":\"Observation\",\"status\":\"final\",\"code\":{\"text\":\"Outdoor activity\"},\"subject\":{\"reference\":\"resource:0\"},\"effectiveDateTime\":\"2025-02-15\",\"valueString\":\"Walking\",\"extension\":[{\"url\":\"https://lab.example.org/day\",\"valueDecimal\":1.2500}]}}]}}"
+      "expectedJson": "{\"bundle\":{\"resourceType\":\"Bundle\",\"type\":\"collection\",\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"resourceType\":\"Patient\",\"id\":\"0\",\"name\":[{\"family\":\"M\\u00e9ndez\",\"given\":[\"Julian\"]}],\"gender\":\"male\",\"birthDate\":\"1985-07-08\"}},{\"fullUrl\":\"resource:1\",\"resource\":{\"resourceType\":\"Observation\",\"id\":\"1\",\"status\":\"final\",\"code\":{\"text\":\"Outdoor activity\"},\"subject\":{\"reference\":\"resource:0\"},\"effectiveDateTime\":\"2025-02-15\",\"valueString\":\"Walking\",\"extension\":[{\"url\":\"https://lab.example.org/day\",\"valueDecimal\":1.2500}]}}]}}"
     },
     {
       "name": "refuse-bad-check",

@@ -33,7 +33,7 @@ Any FHIR R4 Collection `Bundle` conforming to `https://lab.smarthealth.cards/Str
 # Compile FSH sources with SUSHI (requires 0 errors, 0 warnings)
 cd codecs/cgm-agp/profiles && sushi .
 
-# Regenerate fixtures
+# Regenerate negative fixtures from the checked-in comprehensive positive Bundle
 bun codecs/cgm-agp/profiles/gen-fixtures.ts
 
 # Fast CI conformance test (no Java/SUSHI required)

@@ -501,12 +501,11 @@ export function extractGrowthChartViewModel(bundle: any): GrowthChartViewModel {
   for (const r of resources) {
     if (r.resourceType !== "Observation") continue;
     const codes = codingsOf(r.code);
-    const codeSet = new Set(codes.map((c) => c.code));
-    const textLow = String(r.code?.text ?? "").toLowerCase();
+    const codeSet = new Set(codes.filter((c) => c.system === "http://loinc.org").map((c) => c.code));
     const val = r.valueQuantity?.value;
     const unit = String(r.valueQuantity?.code ?? r.valueQuantity?.unit ?? "").toLowerCase();
 
-    if (codeSet.has("76516-4") || codeSet.has("18185-9") || r.id === "gestational-age") {
+    if (codeSet.has("76516-4") || codeSet.has("18185-9")) {
       if (isFiniteNum(val)) {
         if (unit === "d" || unit === "days") {
           gestationalAgeDays = val;
@@ -519,11 +518,9 @@ export function extractGrowthChartViewModel(bundle: any): GrowthChartViewModel {
       continue;
     }
 
-    if (
-      codeSet.has("mid-parental-height") ||
-      r.id === "mid-parental-height" ||
-      textLow.includes("mid-parental")
-    ) {
+    if (codes.some((c) =>
+      c.system === "https://lab.smarthealth.cards/CodeSystem/growth-chart" && c.code === "mid-parental-height",
+    )) {
       if (isFiniteNum(val)) {
         midParentalHeightCm = unit === "mm" ? val / 10 : unit === "m" ? val * 100 : val;
       }

@@ -247,6 +247,8 @@ One shared FHIR codec (ID ${fgId}, ${fgHex}) serves every clinical family. Compr
 
 Define one R4 core shape. Open mode keeps additional data. Strict mode adds closure constraints. Both require the core. Generic FHIR encoding makes no clinical claim. A Bundle profile declaration is optional. See the [independent vaccination exercise](https://github.com/jmandel/shc2-poc/tree/main/tools/cards/example).
 
+For local addresses in the outer Bundle, pair \`fullUrl: "resource:7"\` with \`resource.id: "7"\`. The FHIR codec requires matching string IDs for the resource scheme in Base and all Packs. Use lowercase resource: and 1–64 decimal digits without leading zeros. Assign after ordering. Gaps are fine. The decoder recovers the ID from the URL. Other schemes and omitted URLs remain independent.
+
 Use the catalog's recommended Pack for the card type, or Base for unlisted types. Encode once. Keep the original JSON text through encoding for written decimal precision. The decoder preserves FHIR values and array order, with potentially different object key order and whitespace.
 
 The viewer link fits ${cap25Viewer} B at V25-L and ${cap40Viewer} B at V40-L. Size does not determine conformance. An issuer can keep the content and deliver a file, or explicitly apply a Bundle-level recipe before reassessing and signing. Review the resulting Bundle and receipt. The [compact IPS process](${SITE}spec/compact-ips/) produces a draft for review. Generated narrative removal and local reference changes may invalidate external profiles.

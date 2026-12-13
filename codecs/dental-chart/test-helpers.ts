@@ -444,9 +444,9 @@ export function chartToBundle(rawSpec: DentalChartSpec, opts: BuildBundleOpts = 
     entry.push({ fullUrl: pracUrl, resource: pracRes });
   }
 
-  const makeObsBase = (id: string, profile: string, isDerived = false): any => {
+  const makeObsBase = (profile: string, isDerived = false): any => {
     const obs: any = { resourceType: "Observation" };
-    if (!omitIds) obs.id = id;
+    if (!omitIds) obs.id = String(resIdx);
     if (includeProfiles || isDerived) {
       obs.meta = {};
       if (includeProfiles) obs.meta.profile = [profile];
@@ -473,7 +473,7 @@ export function chartToBundle(rawSpec: DentalChartSpec, opts: BuildBundleOpts = 
   // Optional codec-derived perio-summary
   if (includeSummary) {
     const sum = computePeriodontalSummary(spec);
-    const sumObs = makeObsBase("perio-summary", DENTAL_PROFILES.perioSummary, true);
+    const sumObs = makeObsBase(DENTAL_PROFILES.perioSummary, true);
     sumObs.code = {
       coding: [{ system: CODE_SYSTEM, code: "perio-summary", display: "Periodontal examination summary" }],
       text: "Periodontal examination summary",
@@ -502,7 +502,7 @@ export function chartToBundle(rawSpec: DentalChartSpec, opts: BuildBundleOpts = 
     const bodySite = buildToothBodySite(t.tooth);
 
     // 1. Tooth status
-    const stObs = makeObsBase(`tooth-${t.tooth}`, DENTAL_PROFILES.toothStatus);
+    const stObs = makeObsBase(DENTAL_PROFILES.toothStatus);
     stObs.code = {
       coding: [{ system: CODE_SYSTEM, code: "tooth-status", display: "Tooth status" }],
       text: "Tooth status",
@@ -520,7 +520,7 @@ export function chartToBundle(rawSpec: DentalChartSpec, opts: BuildBundleOpts = 
 
     // 2. Periodontal exam
     if (t.probingMm || t.marginMm || t.bop || t.mobility !== undefined || t.furcation !== undefined) {
-      const pObs = makeObsBase(`perio-${t.tooth}`, DENTAL_PROFILES.perio);
+      const pObs = makeObsBase(DENTAL_PROFILES.perio);
       pObs.code = {
         coding: [
           {
@@ -603,7 +603,7 @@ export function chartToBundle(rawSpec: DentalChartSpec, opts: BuildBundleOpts = 
 
     // 3. Caries
     if (t.caries?.length) {
-      const cObs = makeObsBase(`caries-${t.tooth}`, DENTAL_PROFILES.caries);
+      const cObs = makeObsBase(DENTAL_PROFILES.caries);
       cObs.code = {
         coding: [{ system: SNOMED_SYSTEM, code: SNOMED_DENTAL_CARIES, display: "Dental caries" }],
         text: "Active dental caries",
@@ -615,8 +615,8 @@ export function chartToBundle(rawSpec: DentalChartSpec, opts: BuildBundleOpts = 
 
     // 4. Restorations
     if (t.restorations?.length) {
-      t.restorations.forEach((r, rIdx) => {
-        const rObs = makeObsBase(`restoration-${t.tooth}-${rIdx}`, DENTAL_PROFILES.restoration);
+      t.restorations.forEach((r) => {
+        const rObs = makeObsBase(DENTAL_PROFILES.restoration);
         if (typeof r.kind === "string") {
           rObs.code = {
             coding: [

@@ -240,6 +240,8 @@ function shuffle<T>(a: T[], r: () => number): T[] {
 
 /** Gives every entry resource a fresh id, carrying Type/id-style fullUrls and references along. */
 function replaceIds(b: Json, make: () => string): Json | null {
+  // This intervention changes IDs independently of addresses.
+  if (b.entry?.some((e: Json) => e.fullUrl?.startsWith("resource:"))) return null;
   return edit(b, (x) => {
     const old: (string | undefined)[] = (b.entry ?? []).map((e: Json) => e.resource?.id);
     const fresh = old.map(() => make());
@@ -420,7 +422,7 @@ export const PERTURBATIONS: Perturbation[] = [
   {
     name: "ids-absent", group: "ids-meta", addsContent: false,
     description: "No resource ids (only where nothing references by Type/id); removes content",
-    apply: (b) => edit(b, (x) => { const relUsed = referenceObjects(b).some((r) => !/^(resource:|urn:uuid:|#)/.test(r.reference)); if (relUsed) return false; for (const e of x.entry ?? []) if (isObj(e.resource)) delete e.resource.id; }),
+    apply: (b) => edit(b, (x) => { const relUsed = referenceObjects(b).some((r) => !/^(resource:|urn:uuid:|#)/.test(r.reference)); if (relUsed || b.entry?.some((e: Json) => e.fullUrl?.startsWith("resource:"))) return false; for (const e of x.entry ?? []) if (isObj(e.resource)) delete e.resource.id; }),
   },
   {
     name: "meta-lastUpdated", group: "ids-meta", addsContent: true,

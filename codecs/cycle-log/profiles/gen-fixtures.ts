@@ -56,6 +56,7 @@ function rewriteToUuid(bundle: any): any {
     const uuid = `urn:uuid:00000000-0000-4000-8000-${String(idx + 1).padStart(12, "0")}`;
     map.set(e.fullUrl, uuid);
     e.fullUrl = uuid;
+    delete e.resource.id; // Exercise UUID inputs without resource IDs.
   });
   const rewriteRefs = (v: any): void => {
     if (!v || typeof v !== "object") return;
@@ -277,4 +278,11 @@ writeJson(join(POS_DIR, "pos-power-tracker-14d.json"), posPowerTracker);
   writeJson(join(NEG_DIR, "neg-missing-fullurl.json"), b);
 }
 
-console.log("Generated 4 positive and 10 negative fixtures in codecs/cycle-log/profiles/fixtures/");
+// 11. A valid FHIR id that disagrees with its local address
+{
+  const b = toBundle({ bleeding: [{ date: "2026-01-16", value: "no-bleeding" }] });
+  b.entry[1].resource.id = "99";
+  writeJson(join(NEG_DIR, "neg-local-id.json"), b);
+}
+
+console.log("Generated 4 positive and 11 negative fixtures in codecs/cycle-log/profiles/fixtures/");

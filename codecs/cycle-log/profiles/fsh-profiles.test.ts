@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { compile } from "fhirpath";
+import * as r4 from "fhirpath/fhir-context/r4";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -99,6 +101,27 @@ describe("codecs/cycle-log/profiles FSH closed-profile CI suite (no Java/SUSHI r
       expect(JSON.stringify(bundle)).toBe(snapshot);
       expect(decodedEnvelope.bundle.entry.length).toBe(JSON.parse(stringifyCardContents(draft)).bundle.entry.length);
     }
+  });
+
+  test("both published Bundle constraints and the model importer check local IDs by value, independent of position", () => {
+    const constraints = [
+      [RESOURCES_DIR, "shc2-cycle-log-bundle", "shc2-cy-bdl-local-id"],
+      [join(HERE, "generated"), "cycle-log-bundle", "cy-b-local-id"],
+    ].map(([dir, profile, key]) => {
+      const sd = JSON.parse(readFileSync(join(dir!, `StructureDefinition-${profile}.json`), "utf8"));
+      const rule = sd.differential.element[0].constraint.find((x: { key: string }) => x.key === key);
+      return compile(rule.expression, r4);
+    });
+    const b = JSON.parse(readFileSync(join(NEG_DIR, "neg-local-id.json"), "utf8"));
+    for (const id of ["99", undefined, "01", "1"]) {
+      if (id === undefined) delete b.entry[1].resource.id;
+      else b.entry[1].resource.id = id;
+      for (const run of constraints) expect(run(b)).toEqual([id === "1"]);
+      if (id !== "1") expect(() => fromBundle(b)).toThrow(/resource.id/);
+    }
+    b.entry.reverse();
+    for (const run of constraints) expect(run(b)).toEqual([true]);
+    expect(() => fromBundle(b)).not.toThrow();
   });
 
   test("all negative fixtures are rejected by strict fromBundle", () => {

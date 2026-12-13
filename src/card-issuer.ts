@@ -1,3 +1,4 @@
+import { localAddressIssue } from "./local-address.ts";
 import type { BudgetStep } from "./budget.ts";
 import { accepts, type Assessment, type Bundle, type Mode } from "./card-shape.ts";
 
@@ -19,6 +20,16 @@ export function bundleRecipe(step: BudgetStep<any>): ThinningStep {
   };
 }
 
+export function localAddressIssues(bundle: Bundle): string[] {
+  const issues: string[] = [];
+  if (!Array.isArray(bundle.entry)) return issues;
+  for (const [i, entry] of bundle.entry.entries()) {
+    const issue = localAddressIssue(entry?.fullUrl, entry?.resource?.id);
+    if (issue) issues.push(`entry[${i}].${issue}`);
+  }
+  return issues;
+}
+
 // Check local identities on both sides of thinning. Relative REST references
 // belong to the referring server. A matching Type/id on another server is
 // never sufficient. This does not attempt to dereference external resources.
@@ -28,7 +39,7 @@ export function referenceIssues(bundle: Bundle, source: Bundle = bundle): string
   }
   const current = index(bundle);
   const original = source === bundle ? current : index(source);
-  const issues = new Set<string>();
+  const issues = new Set(localAddressIssues(bundle));
   if (current.size !== bundle.entry.length || original.size !== source.entry.length)
     issues.add("Ambiguous entry identities");
   function visit(obj: any, base: string | undefined) {

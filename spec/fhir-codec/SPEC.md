@@ -325,7 +325,7 @@ A view has an `id` and optional `roles`, `predictions`, `entrySort`, `indexedTab
 
 Each prediction names a `resourceType`, a `member` path relative to that resource and a candidate `value`. A Bundle header uses resource type `Bundle`. For example, a candidate for `meta.profile` can be an array of canonical URLs. Candidates are offered during field coding (§4). A miss leaves the actual data available for ordinary coding.
 
-An entry’s identity is its string `fullUrl` when present, otherwise `resource:{i}` for zero-based Bundle position i.
+An entry’s identity is its string `fullUrl` when present, otherwise `resource:{i}` for zero-based Bundle position i. This fallback is internal to reference coding. It creates neither a fullUrl nor an id.
 
 #### 3.6.2 `roles`
 
@@ -481,7 +481,7 @@ A single-key object can specify a prediction. The [member prediction procedure](
 
 - `$ref` names a role and produces an object with a `reference`.
 - `$allEntriesOfType` takes a resource type and predicts an array of references to matching entries in document order. It is unresolved when that type is absent from the coded entry types.
-- `$entryIndexStr` takes `true` and predicts the zero-based index as a decimal string only on the entry resource row itself.
+- `$entryIndexStr` takes `true` and predicts the zero-based index as a decimal string only on the entry resource row itself. The local ID convention (§4) has already removed any id implied by a local address.
 - `$copySelf` reads a path on the current, partially reconstructed object.
 - `$tableLookup` reads `keyPath` on the current object. It returns the row for the first known key in the named `table` or the value at the optional `field` path in that row.
 
@@ -693,6 +693,10 @@ Both modes apply all knowledge in the selected manifest. If the manifest include
 
 For a link, code whether it is an object (4096). If false, code one raw value. Otherwise take string members `url`, `flag`, `label` in order, each preceded by a bit (32768), using URI coding for `url` and text for the others. Code string `key` presence (16000). When present, a bit (16000) selects 32 uniform bytes rendered as canonical unpadded base64url, otherwise text. Code exact integer `exp` presence (32768) and its integer with context 2. Code whether any other members remain (63000), including members with other value types, followed by the raw object if present.
 
+**Local resource IDs.** The FHIR codec reserves the URI scheme `resource` for local addresses in explicit `entry.fullUrl` values of the outer Bundle, whether bare or inside the envelope. Recognize the scheme ASCII case-insensitively and require the exact lowercase spelling `resource:N`. N MUST be `0` or a nonzero ASCII decimal digit followed by zero to 63 ASCII decimal digits. The entry MUST have a resource object with a string `id` exactly equal to N. Reject invalid addresses, missing IDs and mismatches before encoding. For example, `{"fullUrl":"resource:7","resource":{"resourceType":"Patient","id":"7"}}` is valid even at index zero. Use string comparison throughout.
+
+Before quoting inner control strings or extracting any structural data, remove exactly these `resource.id` members from the coding copy. No presence bit, prediction or value for the removed member is sent. Preserve primitive companions such as `_id`. This operation applies to Base and every Pack. It does not descend into nested Bundles or contained resources. An absent fullUrl, a different scheme or a reference alone never triggers it.
+
 **Pass 1.** Extract entry extras, apply the structural view if present, then walk the document. §4.2 describes reconstruction and the exact point at which member predictions enter this walk. §4.5 defines resource order and identity.
 
 **Pass 2.** Initialize one dynamic `TextPpm` for the card. Warm it with each `schema.url_prefixes` string and each `prior.text_dict_chunks` string using step 1. Warm with the Pass-1 display and URI buffer in coding order using step 2. Each warmup call resets context, and LF or NUL emits EOS and resets context. Code text pool strings in slot order, each terminated by EOS = 256. If the raw pool has items, follow with its CBOR array byte length using a fresh `IntModel`, context 0, and its bytes using the same PPM state. The decoder knows the number of pool slots from Pass 1. There is only one final range flush.
@@ -827,7 +831,8 @@ For kind 2 run these steps in sequence. The five presence models are distinct, e
 1. Fill text and raw slots, including raw member sets, in the document, structural data, entry extras and envelope.
 2. Restore the Bundle resource order (§4.5) while leaving URLs and entry extras at their original positions.
 3. Bind prediction slots in each entry resource using these positions and identities. Resolve deferred URL identities and their tails using the reconstructed resource IDs.
-4. Reconstruct the structural view (§3.6), merge the saved extras by original entry position, undo inner-document control quoting, and restore the envelope.
+4. Reconstruct the structural view (§3.6), merge the saved extras by original entry position, and undo inner-document control quoting.
+5. For each explicit local fullUrl in the restored outer Bundle, enforce the spelling and length rules in §4. Reject a missing resource object or an already present `resource.id`, even if equal. Insert the suffix as its string `id`, then restore the envelope.
 
 ### 4.3 Exact Values
 
@@ -863,7 +868,7 @@ For a Bundle root with an `entry` array containing only objects, encode the foll
 3. **fullUrls** in entry order. Code `url_mode` with `uniform(·, 3)`. Mode 0 means no entry has a fullUrl. Mode 1 means every entry `i` has `"resource:{i}"`. In mode 2 code one symbol per entry using one of two adaptive models, both initialized with weights `[8, 8, 2, 8, 8, 1]`, step 16. Use the second model if the previous symbol was 3, 4 or 5, otherwise the first. Choose the first applicable kind in order 0, 1, 2, 4, 5, 3.
    - 0 indicates absence.
    - 1 indicates `"resource:{i}"`.
-   - 2 represents `"resource:{k}"` by coding `k − (k′ + 1)` with `IntModel`. Here `k′` is the most recent number in a kind 1 or 2 fullUrl, initially −1.
+   - 2 represents `"resource:{k}"` by coding `k − (k′ + 1)` with `IntModel`. Here `k′` is the most recent number in a kind 1 or 2 fullUrl, initially −1. For k above 2⁶³ − 1 use kind 3.
    - 3 carries any other string via `code_uri`.
    - 4 reconstructs `{base}{resourceType}/{id}` from the entry's resource and carries only the base via `code_uri`. The base can be empty.
    - 5 reconstructs `urn:uuid:{id}` from the entry's resource, with no payload. The encoder selects it only for a UUID in the canonical spelling of §4.2.

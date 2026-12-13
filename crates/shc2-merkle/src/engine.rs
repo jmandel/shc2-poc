@@ -268,7 +268,7 @@ fn encode_stream(cached: &CachedManifest, doc: &Value) -> Result<(Vec<u8>, CardB
     // the decoder's expansion budgets before releasing the stream, in every build.
     let before = if cfg!(test) { pass1_view_value(&view) } else { Value::Null };
     let filled = resolve_slots(view, &st, cached)?;
-    let after = if cfg!(test) { reconstruct(filled, cached) } else { Value::Null };
+    let after = if cfg!(test) { reconstruct(filled, cached)? } else { Value::Null };
     st.stats.costs = enc.ledger.take().unwrap().finish(enc.byte_len() + 4);
     let stream = enc.finish();
     // The decoder accepts at most `card_text_budget(stream length)` bytes of literal text.
@@ -297,7 +297,7 @@ fn decode_stream(cached: &CachedManifest, stream: &[u8]) -> Result<(Value, Value
     };
     dec.finish()?;
     let v = if cfg!(test) { pass1_view_value(&view) } else { Value::Null };
-    Ok((v, reconstruct(resolve_slots(view, &st, cached)?, cached)))
+    Ok((v, reconstruct(resolve_slots(view, &st, cached)?, cached)?))
 }
 
 /// What Pass 1 leaves behind: the card's Pass-1 view. Strings coded as literal text and values
@@ -352,7 +352,10 @@ fn code_pass1(st: &mut State<'_>, w: &mut Wire<'_, '_>, cached: &CachedManifest,
         input.cloned().unwrap_or(Value::Null)
     };
     // Protect literal control sequences from all late substitutions, including deferred URLs.
-    if w.is_enc() { quote_controls(&mut inner, true); }
+    if w.is_enc() {
+        local_ids(&mut inner, false)?;
+        quote_controls(&mut inner, true);
+    }
     let entry_extras = st.code_entry_extras(w, &mut inner)?;
     // The view's structural strip data (SPEC §3.6.10) when the card codes the view; there is no
     // profile number: the manifest names one view.
@@ -469,8 +472,35 @@ fn resolve_slots(view: Pass1View, st: &State<'_>, cached: &CachedManifest) -> Re
     Ok(Pass1View { is_env, shlink, env_extra, entry_extras, strip, working })
 }
 
+/// Only explicit local addresses in the outer Bundle imply an id. Run outside
+/// the Pack view so even a reordered or filtered entry uses its own final URL.
+fn local_ids(bundle: &mut Value, restore: bool) -> Result<()> {
+    if bundle["resourceType"] != "Bundle" { return Ok(()); }
+    let Some(entries) = bundle.get_mut("entry").and_then(Value::as_array_mut) else { return Ok(()); };
+    for (i, entry) in entries.iter_mut().enumerate() {
+        let Some(url) = entry["fullUrl"].as_str() else { continue; };
+        let Some((scheme, n)) = url.split_once(':') else { continue; };
+        if !scheme.eq_ignore_ascii_case("resource") { continue; }
+        if scheme != "resource" || !(1..=64).contains(&n.len()) || !n.bytes().all(|b| b.is_ascii_digit())
+            || (n.len() > 1 && n.starts_with('0')) {
+            return Err(Error::Format(format!("entry[{i}].fullUrl must use resource:<canonical decimal id>")));
+        }
+        let id = Value::String(n.to_owned());
+        let resource = entry.get_mut("resource").and_then(Value::as_object_mut)
+            .ok_or_else(|| Error::Format(format!("entry[{i}] requires a resource for its local address")))?;
+        if restore {
+            if resource.insert("id".into(), id).is_some() {
+                return Err(Error::Format(format!("entry[{i}] redundantly encodes a local resource.id")));
+            }
+        } else if resource.remove("id") != Some(id) {
+            return Err(Error::Format(format!("entry[{i}].resource.id must match the resource: suffix")));
+        }
+    }
+    Ok(())
+}
+
 /// Rebuild the structural view and envelope only when the final document is needed.
-fn reconstruct(view: Pass1View, cached: &CachedManifest) -> Value {
+fn reconstruct(view: Pass1View, cached: &CachedManifest) -> Result<Value> {
     let Pass1View { is_env, shlink, env_extra, entry_extras, strip, working } = view;
     let mut inner = if let Some(mut s) = strip {
         s.stripped_doc = working;
@@ -482,12 +512,13 @@ fn reconstruct(view: Pass1View, cached: &CachedManifest) -> Value {
         }
     }
     quote_controls(&mut inner, false);
-    if is_env {
+    local_ids(&mut inner, true)?;
+    Ok(if is_env {
         let mut om = env_extra.unwrap_or_default();
         om.insert("bundle".into(), inner);
         if let Some(sh) = shlink { om.insert("shlink".into(), sh); }
         Value::Object(om)
-    } else { inner }
+    } else { inner })
 }
 
 /// Canonical Order, applied after the pools are filled (SPEC §4.5): the resources were coded
@@ -1513,7 +1544,7 @@ impl<'a> State<'a> {
                         1 => { last_k = i as i64; Some(format!("resource:{i}")) }
                         2 => {
                             let d = w.int(&mut self.im, u_in.as_deref().and_then(res_idx).unwrap_or(0) - last_k - 1, 0);
-                            last_k = last_k.saturating_add(1).saturating_add(d).max(0);
+                            last_k = last_k.saturating_add(d).saturating_add(1).max(0);
                             Some(format!("resource:{last_k}"))
                         }
                         3 => {
@@ -3409,13 +3440,13 @@ mod tests {
             "resourceType": "Bundle", "type": "collection", "timestamp": "2026-01-05T08:00:00Z",
             "unknownBundleField": [1, 1.0, {"nested": true}],
             "entry": [
-                {"fullUrl": "resource:0", "resource": {"resourceType": "Patient", "id": "p0", "active": true}},
-                {"fullUrl": "resource:1", "resource": {"resourceType": "Observation", "status": "final", "subject": {"reference": "resource:0"}, "code": {"coding": [{"system": "http://loinc.org", "code": "8310-5", "display": "Body temperature"}], "text": "body temperature"}, "effectiveDateTime": "2026-01-01T07:00:00Z", "valueQuantity": {"value": 36.5, "unit": "Cel", "system": "http://unitsofmeasure.org", "code": "Cel"}}},
-                {"fullUrl": "resource:2", "resource": {"resourceType": "Observation", "status": "final", "subject": {"reference": "resource:0"}, "code": {"coding": [{"system": "http://loinc.org", "code": "8310-5", "display": "body temperature"}]}, "effectiveDateTime": "2026-01-02T07:05:00Z", "valueQuantity": {"value": 36.6, "unit": "Cel", "system": "http://unitsofmeasure.org", "code": "Cel"}}},
-                {"fullUrl": "resource:3", "resource": {"resourceType": "Observation", "status": "final", "subject": {"reference": "resource:0"}, "code": {"coding": [{"system": "http://loinc.org", "code": "8310-5", "display": "Body temperature"}]}, "effectiveDateTime": "2026-01-03T07:02:00Z", "valueQuantity": {"value": 36.7, "unit": "Cel", "system": "http://unitsofmeasure.org", "code": "Cel"}}},
-                {"fullUrl": "resource:4", "resource": {"resourceType": "Observation", "status": "final", "subject": {"reference": "resource:0"}, "code": {"coding": [{"system": "http://loinc.org", "code": "8310-5", "display": "Body temperature"}]}, "effectiveDateTime": "2026-01-04T07:01:00Z", "valueQuantity": {"value": 36.8, "unit": "Cel", "system": "http://unitsofmeasure.org", "code": "Cel"}}},
-                {"fullUrl": "resource:5", "resource": {"resourceType": "Observation", "id": "1", "status": "final", "subject": {"reference": "resource:0"}, "code": {"coding": [{"system": "http://loinc.org", "code": "8867-4", "display": "Heart rate"}]}, "valueString": "ok"}},
-                {"fullUrl": "resource:6", "resource": {"resourceType": "CustomUnknownResource", "x": 1, "y": 1.0}}
+                {"fullUrl": "resource:0", "resource": {"resourceType": "Patient", "id": "0", "active": true}},
+                {"fullUrl": "resource:1", "resource": {"resourceType": "Observation", "id": "1", "status": "final", "subject": {"reference": "resource:0"}, "code": {"coding": [{"system": "http://loinc.org", "code": "8310-5", "display": "Body temperature"}], "text": "body temperature"}, "effectiveDateTime": "2026-01-01T07:00:00Z", "valueQuantity": {"value": 36.5, "unit": "Cel", "system": "http://unitsofmeasure.org", "code": "Cel"}}},
+                {"fullUrl": "resource:2", "resource": {"resourceType": "Observation", "id": "2", "status": "final", "subject": {"reference": "resource:0"}, "code": {"coding": [{"system": "http://loinc.org", "code": "8310-5", "display": "body temperature"}]}, "effectiveDateTime": "2026-01-02T07:05:00Z", "valueQuantity": {"value": 36.6, "unit": "Cel", "system": "http://unitsofmeasure.org", "code": "Cel"}}},
+                {"fullUrl": "resource:3", "resource": {"resourceType": "Observation", "id": "3", "status": "final", "subject": {"reference": "resource:0"}, "code": {"coding": [{"system": "http://loinc.org", "code": "8310-5", "display": "Body temperature"}]}, "effectiveDateTime": "2026-01-03T07:02:00Z", "valueQuantity": {"value": 36.7, "unit": "Cel", "system": "http://unitsofmeasure.org", "code": "Cel"}}},
+                {"fullUrl": "resource:4", "resource": {"resourceType": "Observation", "id": "4", "status": "final", "subject": {"reference": "resource:0"}, "code": {"coding": [{"system": "http://loinc.org", "code": "8310-5", "display": "Body temperature"}]}, "effectiveDateTime": "2026-01-04T07:01:00Z", "valueQuantity": {"value": 36.8, "unit": "Cel", "system": "http://unitsofmeasure.org", "code": "Cel"}}},
+                {"fullUrl": "resource:5", "resource": {"resourceType": "Observation", "id": "5", "status": "final", "subject": {"reference": "resource:0"}, "code": {"coding": [{"system": "http://loinc.org", "code": "8867-4", "display": "Heart rate"}]}, "valueString": "ok"}},
+                {"fullUrl": "resource:6", "resource": {"resourceType": "CustomUnknownResource", "id": "6", "x": 1, "y": 1.0}}
             ]
         });
 
@@ -3438,6 +3469,30 @@ mod tests {
                 assert!(canon_eq(d, &rt), "roundtrip mismatch for {m_opt:?}:\nexpected={d}\ngot={rt}");
             }
         }
+        // Mixed addressing with a gap, two large decimal suffixes, an absent URL,
+        // and an independent contained id. No conversion through a JS number.
+        let mut mixed = serde_json::json!({"resourceType":"Bundle","type":"collection","entry":[
+            {"fullUrl":"resource:7","resource":{"resourceType":"Patient","id":"7"}},
+            {"fullUrl":"resource:9223372036854775807","resource":{"resourceType":"Patient","id":"9223372036854775807"}},
+            {"fullUrl":"resource:2","resource":{"resourceType":"Patient","id":"2"}},
+            {"fullUrl":format!("resource:{}", "9".repeat(64)), "resource":{"resourceType":"Patient","id":"9".repeat(64)}},
+            {"resource":{"resourceType":"Patient","id":"p","contained":[{"resourceType":"Device","id":"d"}]}},
+            {"fullUrl":"urn:example:patient","resource":{"resourceType":"Patient","active":true}}
+        ]});
+        let bytes = eng.encode_card(&mixed, None).unwrap();
+        assert_eq!(eng.decode_card(&bytes).unwrap(), mixed);
+        assert!(local_ids(&mut mixed.clone(), true).is_err());
+        for bad in ["resource:07", "resource:-7", "RESOURCE:7", "resource:", "resource:7a", &format!("resource:{}", "1".repeat(65))] {
+            mixed["entry"][0]["fullUrl"] = bad.into();
+            assert!(eng.encode_card(&mixed, None).is_err());
+        }
+        mixed["entry"][0]["fullUrl"] = "resource:7".into();
+        for bad in [Value::from(7), Value::from("0"), Value::Null] {
+            mixed["entry"][0]["resource"]["id"] = bad;
+            assert!(eng.encode_card(&mixed, None).is_err());
+        }
+        mixed["entry"][0]["resource"].as_object_mut().unwrap().remove("id");
+        assert!(eng.encode_card(&mixed, None).is_err());
         // Adversarial HTTP fullUrl + relative Type/id ref + control byte `\x1F` + CodeableConcept.text case-fold
         let http_ref_doc = serde_json::json!({
             "resourceType": "Bundle", "type": "collection",

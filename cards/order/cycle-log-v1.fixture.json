@@ -3,8 +3,8 @@
   "entry":[
     {"fullUrl":"resource:0","resource":{"resourceType":"Observation","id":"0","status":"final","subject":{"reference":"resource:1"},"effectiveDateTime":"2024-02-02T00:00:00+12:00","code":{"coding":[{"system":"urn:local","code":"x"},{"system":"http://loinc.org","code":"93832-4"}]},"valueQuantity":{"value":1.50}}},
     {"fullUrl":"resource:1","resource":{"resourceType":"Patient","id":"1"}},
-    {"fullUrl":"resource:2","resource":{"resourceType":"Observation","status":"final","subject":{"reference":"resource:1"},"effectiveDateTime":"2024-02-01T23:30:00-08:00","code":{"text":"A"},"valueBoolean":true}},
-    {"fullUrl":"resource:3","resource":{"resourceType":"Observation","status":"final","subject":{"reference":"resource:1"},"effectiveDateTime":"2024-02-01T23:30:00-08:00","code":{"text":"A"},"valueBoolean":true}},
-    {"fullUrl":"resource:4","resource":{"resourceType":"Observation","status":"final","subject":{"reference":"resource:1"},"code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/cycle-log","code":"menstrual-bleeding"}]},"derivedFrom":[{"reference":"resource:3"}],"valueBoolean":false}}
+    {"fullUrl":"resource:2","resource":{"resourceType":"Observation","id":"2","status":"final","subject":{"reference":"resource:1"},"effectiveDateTime":"2024-02-01T23:30:00-08:00","code":{"text":"A"},"valueBoolean":true}},
+    {"fullUrl":"resource:3","resource":{"resourceType":"Observation","id":"3","status":"final","subject":{"reference":"resource:1"},"effectiveDateTime":"2024-02-01T23:30:00-08:00","code":{"text":"A"},"valueBoolean":true}},
+    {"fullUrl":"resource:4","resource":{"resourceType":"Observation","id":"4","status":"final","subject":{"reference":"resource:1"},"code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/cycle-log","code":"menstrual-bleeding"}]},"derivedFrom":[{"reference":"resource:3"}],"valueBoolean":false}}
   ]
 }

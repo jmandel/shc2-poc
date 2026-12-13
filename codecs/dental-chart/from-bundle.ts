@@ -1721,7 +1721,6 @@ export function fromBundle(
 
   // 7. Build canonical closed FHIR R4 Shc2DentalChartBundle
   const entries: Shc2DentalChartBundleEntry[] = [];
-  let nextIdx = 0;
 
   // 0: Patient
   const hasPatDemographics = Boolean(patFamily || (patGiven && patGiven.length > 0) || patBirthDate);
@@ -1735,7 +1734,7 @@ export function fromBundle(
       : {}),
     ...(patBirthDate ? { birthDate: patBirthDate } : {}),
   };
-  entries.push({ fullUrl: `resource:${nextIdx++}`, resource: patOut });
+  entries.push({ fullUrl: `resource:${entries.length}`, resource: patOut });
 
   // 1: Optional Practitioner
   let pracRef: [{ reference: string }] | undefined;
@@ -1746,8 +1745,8 @@ export function fromBundle(
       meta: { profile: [PROF_PRACTITIONER] },
       name: [{ text: pracName }],
     };
-    pracRef = [{ reference: `resource:${nextIdx}` }];
-    entries.push({ fullUrl: `resource:${nextIdx++}`, resource: pracOut });
+    pracRef = [{ reference: `resource:${entries.length}` }];
+    entries.push({ fullUrl: `resource:${entries.length}`, resource: pracOut });
   }
 
   const examCat = [{ coding: [{ system: SYS_OBS_CAT, code: "exam", display: "Exam" }] }];
@@ -1759,7 +1758,7 @@ export function fromBundle(
   });
   const summaryObs: Shc2DentalChartObservation = {
     resourceType: "Observation",
-    id: "perio-summary",
+    id: String(entries.length),
     meta: {
       profile: [PROF_PERIO_SUMMARY],
       tag: [
@@ -1792,22 +1791,21 @@ export function fromBundle(
       makeSumComp("active-caries-teeth", "Teeth with active caries", computed.activeCariesTeeth, "{teeth}"),
     ],
   };
-  entries.push({ fullUrl: `resource:${nextIdx++}`, resource: summaryObs });
+  entries.push({ fullUrl: `resource:${entries.length}`, resource: summaryObs });
 
   // Per-tooth Observations in canonical ascending order 1..32
   const sortedToothIndices = [...teeth.keys()].sort((a, b) => a - b);
   for (const ti of sortedToothIndices) {
     const t = teeth.get(ti)!;
     if (!t.statusCc) continue;
-    const univ = ti + 1;
     const bodySite = makeCanonicalToothBodySite(ti);
 
     // Tooth Status
     entries.push({
-      fullUrl: `resource:${nextIdx++}`,
+      fullUrl: `resource:${entries.length}`,
       resource: {
         resourceType: "Observation",
-        id: `tooth-${univ}`,
+        id: String(entries.length),
         meta: { profile: [PROF_TOOTH_STATUS] },
         status: "final",
         category: examCat,
@@ -1866,10 +1864,10 @@ export function fromBundle(
     }
     if (perioComps.length > 0) {
       entries.push({
-        fullUrl: `resource:${nextIdx++}`,
+        fullUrl: `resource:${entries.length}`,
         resource: {
           resourceType: "Observation",
-          id: `perio-${univ}`,
+          id: String(entries.length),
           meta: { profile: [PROF_PERIO] },
           status: "final",
           category: examCat,
@@ -1889,10 +1887,10 @@ export function fromBundle(
     // Active Caries
     if (t.caries) {
       entries.push({
-        fullUrl: `resource:${nextIdx++}`,
+        fullUrl: `resource:${entries.length}`,
         resource: {
           resourceType: "Observation",
-          id: `caries-${univ}`,
+          id: String(entries.length),
           meta: { profile: [PROF_CARIES] },
           status: "final",
           category: examCat,
@@ -1910,13 +1908,12 @@ export function fromBundle(
     }
 
     // Restorations
-    for (let r = 0; r < t.restorations.length; r++) {
-      const rest = t.restorations[r]!;
+    for (const rest of t.restorations) {
       entries.push({
-        fullUrl: `resource:${nextIdx++}`,
+        fullUrl: `resource:${entries.length}`,
         resource: {
           resourceType: "Observation",
-          id: `restoration-${univ}-${r}`,
+          id: String(entries.length),
           meta: { profile: [PROF_RESTORATION] },
           status: "final",
           category: examCat,

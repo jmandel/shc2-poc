@@ -1,0 +1,35 @@
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "resource:0",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "0"
+      }
+    },
+    {
+      "fullUrl": "resource:1",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-01-16",
+        "valueBoolean": false,
+        "id": "99"
+      }
+    }
+  ]
+}

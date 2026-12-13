@@ -314,12 +314,12 @@ add({
     "Bundle.entry.fullUrl": { ...one },
     "Bundle.entry.resource": { ...one },
   },
-  invariants: ["cy-instant", "cy-b-fullurl", "cy-b-references", "cy-b-span", "cy-b-bleeding-flow", "cy-b-flow-count", "cy-b-interval-merge", "cy-b-components", "cy-b-bbt", "cy-b-skin", "cy-b-custom-shape", "cy-b-labels", "cy-b-limits"],
+  invariants: ["cy-instant", "cy-b-fullurl", "cy-b-local-id", "cy-b-references", "cy-b-span", "cy-b-bleeding-flow", "cy-b-flow-count", "cy-b-interval-merge", "cy-b-components", "cy-b-bbt", "cy-b-skin", "cy-b-custom-shape", "cy-b-labels", "cy-b-limits"],
 });
 
 /**
- * Addressing, which carries no meaning, is open: Resource.id on every resource (any id) and
- * meta.profile naming exactly the resource's own profile. Everything else in meta stays closed.
+ * Every resource allows an id. The Bundle invariant binds it to resource:N when applicable.
+ * meta.profile may name the resource's own profile. Everything else in meta stays closed.
  */
 export const ADDRESSING: string[] = [];
 for (const s of SHAPES) {

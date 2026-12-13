@@ -16,6 +16,8 @@ One qualifying measurement is enough. The multiple visits and additional measure
 
 ## FHIR mapping in the examples
 
+In the examples, each entry with `fullUrl` of `resource:N` carries the same decimal number as its string `resource.id`. Readers use clinical fields to interpret the resource.
+
 The [reference profiles](profiles/) document the sample conventions below. The issuer checks above determine which of these details are required.
 
 Entries appear in this order in the samples, with references written as `resource:N`:
@@ -25,14 +27,14 @@ Entries appear in this order in the samples, with references written as `resourc
 | Patient (`resource:0`) | `shc2-growth-chart-patient` | optional name; gender; birthDate `YYYY-MM-DD` |
 | Practitioner | `shc2-growth-chart-practitioner` | optional; `name.text` |
 | Organization | `shc2-growth-chart-organization` | optional; `name` |
-| Observation `gestational-age` | `shc2-growth-chart-gestational-age` | optional; LOINC `76516-4` + `18185-9`; category `exam`; `effectiveDateTime` = birthDate; value in `wk` or `d` |
-| Observation `mid-parental-height` | `shc2-growth-chart-mid-parental-height` | optional; `growth-chart#mid-parental-height` with `text`; category `exam`; value in `cm` |
-| Observation `v-<i>-height` | `shc2-growth-chart-height` | LOINC `8302-2` (standing) or `8302-2` + `8306-3` (recumbent length); `cm` |
-| Observation `v-<i>-weight` | `shc2-growth-chart-weight` | LOINC `29463-7`; `kg` |
-| Observation `v-<i>-bmi` | `shc2-growth-chart-bmi` | LOINC `39156-5`; `kg/m2`; `derivedFrom` that visit's height and weight; `meta.tag` `codec-provenance#codec-derived` |
-| Observation `v-<i>-head-circ` | `shc2-growth-chart-head-circumference` | LOINC `9843-4`; `cm` |
-| Observation `v-<i>-bone-age` | `shc2-growth-chart-bone-age` | LOINC `85151-9`; category `imaging`; `mo` |
+| Gestational age Observation | `shc2-growth-chart-gestational-age` | optional; LOINC `76516-4` + `18185-9`; category `exam`; `effectiveDateTime` = birthDate; value in `wk` or `d` |
+| Mid-parental height Observation | `shc2-growth-chart-mid-parental-height` | optional; `growth-chart#mid-parental-height` with `text`; category `exam`; value in `cm` |
+| Height Observation | `shc2-growth-chart-height` | LOINC `8302-2` (standing) or `8302-2` + `8306-3` (recumbent length); `cm` |
+| Weight Observation | `shc2-growth-chart-weight` | LOINC `29463-7`; `kg` |
+| BMI Observation | `shc2-growth-chart-bmi` | LOINC `39156-5`; `kg/m2`; `derivedFrom` that visit's height and weight; `meta.tag` `codec-provenance#codec-derived` |
+| Head circumference Observation | `shc2-growth-chart-head-circumference` | LOINC `9843-4`; `cm` |
+| Bone age Observation | `shc2-growth-chart-bone-age` | LOINC `85151-9`; category `imaging`; `mo` |
 
-Visit Observations are grouped by visit `i` in date order and share that visit's `effectiveDateTime`. Height, weight, BMI and head circumference use category `vital-signs`. Measured Observations reference the Practitioner and Organization in `performer` when those exist and may carry a note; gestational age, mid-parental height and BMI do not. Every Observation has `status: final` and `subject` = Patient.
+Visit Observations are grouped by visit in date order and share that visit's `effectiveDateTime`. Height, weight, BMI and head circumference use category `vital-signs`. Measured Observations reference the Practitioner and Organization in `performer` when those exist and may carry a note; gestational age, mid-parental height and BMI do not. Every Observation has `status: final` and `subject` = Patient.
 
 The BMI values in the samples equal weight in kg divided by height in m squared, rounded to one decimal. The codec carries BMI Observations as ordinary data; it does not recompute them.

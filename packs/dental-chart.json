@@ -7,14 +7,11 @@
     "Observation.category": [
       [{"coding": [{"code": "exam","display": "Exam","system": "http://terminology.hl7.org/CodeSystem/observation-category"}]}]
     ],
-    "Observation.id": ["perio-summary"],
     "Observation.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio-summary"]],
     "Observation.performer": [[{"$ref": "practitioner"}]],
     "Observation.status": ["final"],
     "Observation.subject": [{"$ref": "patient"}],
-    "Patient.id": [{"$entryIndexStr": true}],
     "Patient.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-patient"]],
-    "Practitioner.id": [{"$entryIndexStr": true}],
     "Practitioner.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-practitioner"]]
   },
   "indexedTables": [
@@ -46,7 +43,6 @@
               "text": "Tooth status"
             },
             "effectiveDateTime": "{{effectiveDateTime}}",
-            "id": "tooth-{{key}}",
             "meta": {"profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status"]},
             "performer": {"$copyVar": "performer"},
             "resourceType": "Observation",
@@ -369,7 +365,6 @@
               }
             ],
             "effectiveDateTime": "{{effectiveDateTime}}",
-            "id": "perio-{{key}}",
             "meta": {"profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio"]},
             "performer": {"$copyVar": "performer"},
             "resourceType": "Observation",
@@ -397,7 +392,6 @@
               "text": "Active dental caries"
             },
             "effectiveDateTime": "{{effectiveDateTime}}",
-            "id": "caries-{{key}}",
             "meta": {"profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-caries"]},
             "performer": {"$copyVar": "performer"},
             "resourceType": "Observation",
@@ -433,7 +427,6 @@
               "text": "{{kind_row.display}}"
             },
             "effectiveDateTime": "{{effectiveDateTime}}",
-            "id": "restoration-{{key}}-0",
             "meta": {"profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-restoration"]},
             "performer": {"$copyVar": "performer"},
             "resourceType": "Observation",

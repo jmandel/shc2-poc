@@ -13,6 +13,7 @@ from check_vectors import (
     decode_canonical_cbor,
     frame,
     resolve_manifest,
+    restore_local_ids,
     verify_mkv1_object,
 )
 from reader import encode64, require
@@ -379,4 +380,6 @@ class BaseReader:
                 return s[1:] if s.startswith("\x1f\x1f") else s
             return v
 
-        return fill(dict(wrapper, bundle=doc)) if envelope else fill(doc)
+        result = fill(dict(wrapper, bundle=doc)) if envelope else fill(doc)
+        restore_local_ids(result["bundle"] if envelope else result)
+        return result

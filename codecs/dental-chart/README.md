@@ -16,6 +16,8 @@ The core permits partial charts. A local code can accompany the required coding 
 
 ## FHIR mapping in the examples
 
+In the examples, each entry with `fullUrl` of `resource:N` carries the same decimal number as its string `resource.id`. Readers use clinical fields to interpret the resource.
+
 The [reference profiles](profiles/) document the sample conventions below. The issuer checks above determine which of these details are required.
 
 Entries appear in this order in the samples, with references written as `resource:N`:

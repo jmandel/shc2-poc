@@ -208,9 +208,8 @@ function fmtHoursMin(pct: number): string {
   return `${h}h ${m}m/d`;
 }
 
-function matchesObsCode(obs: any, codes: string[]): boolean {
-  if (typeof obs?.id === "string" && codes.includes(obs.id)) return true;
-  return codingsOf(obs?.code).some((c) => codes.includes(c.code));
+function matchesLoinc(obs: any, code: string): boolean {
+  return codingsOf(obs?.code).some((c) => c.system === "http://loinc.org" && c.code === code);
 }
 
 function parseLocalIso(iso: string): { date: string; minuteOfDay: number; tz?: string } | null {
@@ -264,34 +263,34 @@ function parseCgmBundle(resources: any[]): {
   for (const r of resources) {
     if (r?.resourceType !== "Observation") continue;
 
-    if (matchesObsCode(r, ["107931-8", "cgm-summary"])) {
+    if (matchesLoinc(r, "107931-8")) {
       if (r.effectivePeriod?.start) summary.periodStart = String(r.effectivePeriod.start);
       if (r.effectivePeriod?.end) summary.periodEnd = String(r.effectivePeriod.end);
       continue;
     }
-    if (matchesObsCode(r, ["97507-8", "mean-glucose-mass-per-volume"])) {
+    if (matchesLoinc(r, "97507-8")) {
       if (typeof r.valueQuantity?.value === "number") summary.meanMgdl = r.valueQuantity.value;
       if (!summary.periodStart && r.effectivePeriod?.start) summary.periodStart = String(r.effectivePeriod.start);
       if (!summary.periodEnd && r.effectivePeriod?.end) summary.periodEnd = String(r.effectivePeriod.end);
       continue;
     }
-    if (matchesObsCode(r, ["97506-0", "gmi"])) {
+    if (matchesLoinc(r, "97506-0")) {
       if (typeof r.valueQuantity?.value === "number") summary.gmiPct = r.valueQuantity.value;
       continue;
     }
-    if (matchesObsCode(r, ["104638-2", "cv"])) {
+    if (matchesLoinc(r, "104638-2")) {
       if (typeof r.valueQuantity?.value === "number") summary.cvPct = r.valueQuantity.value;
       continue;
     }
-    if (matchesObsCode(r, ["104636-6", "days-of-wear"])) {
+    if (matchesLoinc(r, "104636-6")) {
       if (typeof r.valueQuantity?.value === "number") summary.daysOfWear = r.valueQuantity.value;
       continue;
     }
-    if (matchesObsCode(r, ["104637-4", "sensor-active-percentage"])) {
+    if (matchesLoinc(r, "104637-4")) {
       if (typeof r.valueQuantity?.value === "number") summary.sensorActivePct = r.valueQuantity.value;
       continue;
     }
-    if (matchesObsCode(r, ["106793-3", "times-in-ranges"])) {
+    if (matchesLoinc(r, "106793-3")) {
       const vl = findComponentQuantity(r, ["104642-4", "time-in-very-low"])?.value ?? null;
       const l = findComponentQuantity(r, ["104641-6", "time-in-low"])?.value ?? null;
       const t = findComponentQuantity(r, ["97510-2", "time-in-target"])?.value ?? null;
@@ -311,7 +310,7 @@ function parseCgmBundle(resources: any[]): {
 
     // Individual glucose reading (LOINC 99504-3)
     if (
-      matchesObsCode(r, ["99504-3"]) &&
+      matchesLoinc(r, "99504-3") &&
       typeof r.effectiveDateTime === "string" &&
       typeof r.valueQuantity?.value === "number"
     ) {
@@ -715,14 +714,14 @@ export function extractCgmAgpMeta(bundle: any): { slug: string; rangeText: strin
 
   for (const r of resources) {
     if (r?.resourceType !== "Observation") continue;
-    if (matchesObsCode(r, ["107931-8", "cgm-summary"])) {
+    if (matchesLoinc(r, "107931-8")) {
       if (r.effectivePeriod?.start) periodStart = String(r.effectivePeriod.start);
       if (r.effectivePeriod?.end) periodEnd = String(r.effectivePeriod.end);
-    } else if (matchesObsCode(r, ["97507-8", "mean-glucose-mass-per-volume"])) {
+    } else if (matchesLoinc(r, "97507-8")) {
       if (!periodStart && r.effectivePeriod?.start) periodStart = String(r.effectivePeriod.start);
       if (!periodEnd && r.effectivePeriod?.end) periodEnd = String(r.effectivePeriod.end);
     } else if (
-      matchesObsCode(r, ["99504-3"]) &&
+      matchesLoinc(r, "99504-3") &&
       typeof r.effectiveDateTime === "string" &&
       typeof r.valueQuantity?.value === "number"
     ) {

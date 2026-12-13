@@ -3,7 +3,6 @@
   "systems": ["loinc","ucum","snomed-ct-int"],
   "roles": {"organization": "Organization","patient": "Patient","practitioner": "Practitioner"},
   "predict": {
-    "BodyStructure.id": [{"$entryIndexStr": true}],
     "BodyStructure.location": [{"coding": [{"code": "244486005","display": "Entire eye","system": "http://snomed.info/sct"}]}],
     "BodyStructure.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-body-structure"]],
     "BodyStructure.patient": [{"$ref": "patient"}],
@@ -17,7 +16,6 @@
         "coding": [{"code": "active","display": "Active","system": "http://terminology.hl7.org/CodeSystem/condition-clinical"}]
       }
     ],
-    "Condition.id": [{"$entryIndexStr": true}],
     "Condition.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-condition"]],
     "Condition.subject": [{"$ref": "patient"}],
     "Condition.verificationStatus": [
@@ -25,14 +23,12 @@
         "coding": [{"code": "confirmed","display": "Confirmed","system": "http://terminology.hl7.org/CodeSystem/condition-ver-status"}]
       }
     ],
-    "Goal.id": [{"$entryIndexStr": true}],
     "Goal.lifecycleStatus": ["active"],
     "Goal.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-target-iop-goal"]],
     "Goal.subject": [{"$ref": "patient"}],
     "MedicationStatement.dosage": [
       [{"route": {"coding": [{"code": "54485002","display": "Ophthalmic route","system": "http://snomed.info/sct"}]}}]
     ],
-    "MedicationStatement.id": [{"$entryIndexStr": true}],
     "MedicationStatement.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-medication-statement"]],
     "MedicationStatement.status": ["active"],
     "MedicationStatement.subject": [{"$ref": "patient"}],
@@ -43,7 +39,6 @@
     "Observation.component.valueQuantity.code": ["mm"],
     "Observation.component.valueQuantity.system": ["http://unitsofmeasure.org"],
     "Observation.component.valueQuantity.unit": ["mm"],
-    "Observation.id": [{"$entryIndexStr": true}],
     "Observation.meta.profile": [
       ["https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-pachymetry-obs"],
       ["https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"],
@@ -60,14 +55,10 @@
     "Observation.valueQuantity.code": ["um","mm[Hg]","{LogMAR}","{ratio}","dB","mm"],
     "Observation.valueQuantity.system": ["http://unitsofmeasure.org"],
     "Observation.valueQuantity.unit": ["um","mmHg","LogMAR","ratio","dB","mm"],
-    "Organization.id": [{"$entryIndexStr": true}],
     "Organization.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-organization"]],
-    "Patient.id": [{"$entryIndexStr": true}],
     "Patient.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-patient"]],
-    "Practitioner.id": [{"$entryIndexStr": true}],
     "Practitioner.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-practitioner"]],
     "VisionPrescription.created": [{"$copySelf": "dateWritten"}],
-    "VisionPrescription.id": [{"$entryIndexStr": true}],
     "VisionPrescription.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription"]],
     "VisionPrescription.patient": [{"$ref": "patient"}],
     "VisionPrescription.prescriber": [{"$ref": "practitioner"}],

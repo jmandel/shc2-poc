@@ -39,7 +39,7 @@ Follow the [author workflow](docs/making-a-codec.md). Start with requirements an
 ## Revise the codec or catalog
 
 1. Edit [Pack JSON](packs/) for compression knowledge. Edit the [shared engine](crates/shc2-merkle/) only for general mechanisms. Include escape cases, numeric spelling tests and evidence that a new mechanism improves a representative corpus.
-2. Rebuild the modules and Packs. For a deliberate release change, refresh `registry.json` with `bun run packs:pin` and review the digest changes. Reproduce the [comparisons](docs/proposal/bench-method.md), run `bun run cards:audit-catalog` and `bun run cards:bench`, and review the QR regressions.
+2. Rebuild the modules and Packs. For a deliberate release change, refresh `registry.json` with `bun run packs:pin` and review the digest changes. Refresh the [measurements](docs/proposal/bench-method.md) with `bun tools/proposal-bench/run.ts current`, run `bun run cards:audit-catalog` and `bun run cards:bench`, and review the QR regressions.
 3. Keep the [wire specification](spec/fhir-codec/SPEC.md) and [conformance vectors](spec/fhir-codec/VECTORS.md) synchronized. Update the [decisions](docs/decisions.md) for changes in policy. Use `bun run docs:gen` to regenerate marked tables.
 4. Run the checks above and `bun run determinism:check`. See [offline reproduction](tools/repro/README.md) for the isolated build.
 

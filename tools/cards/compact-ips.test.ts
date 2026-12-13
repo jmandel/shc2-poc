@@ -52,11 +52,34 @@ test("IPS preparation keeps order, link, number tokens, prose-only and additiona
   expect(c.section[1].text).toEqual(narrative);
   expect(c.section[2].text.status).toBe("additional");
   expect(p.text).toBeUndefined();
-  expect(o.id).toBeUndefined();
+  expect([c.id, p.id, o.id]).toEqual(["0", "1", "2"]);
+  expect(report.changes.filter(({ operation }) => operation === "assign local resource ID")).toHaveLength(3);
   expect(report.changes).toHaveLength(11);
   expect(report.entries).toBe(3);
   expect(compactIps(text, "both").report.changes).toEqual([]);
 });
+test("local preparation supplies a missing ID and preserves already matching IDs", () => {
+  const b = fixture();
+  Reflect.deleteProperty(b.entry[2]!.resource, "id");
+  b.entry[0]!.fullUrl = "resource:0";
+  b.entry[0]!.resource.id = "0";
+  b.entry[0]!.resource.subject!.reference = b.entry[1]!.fullUrl;
+  const { text, report } = compactIps(JSON.stringify(b), "local");
+  expect(JSON.parse(text).entry[2].resource.id).toBe("2");
+  expect(report.changes.some(({ path }) => path === "/entry/0/resource/id")).toBe(false);
+});
+
+test("generated-only preparation keeps sparse local addresses and explicit relabeling repairs references", () => {
+  const b = JSON.parse(compactIps(source(), "local").text);
+  b.entry[1].fullUrl = b.entry[0].resource.subject.reference = "resource:55";
+  b.entry[1].resource.id = "55";
+  const generated = compactIps(JSON.stringify(b), "generated").text;
+  expect(JSON.parse(generated).entry[1].resource.id).toBe("55");
+  const { entry } = JSON.parse(compactIps(generated, "local").text);
+  expect(entry[1].resource.id).toBe("1");
+  expect(entry[0].resource.subject.reference).toBe("resource:1");
+});
+
 test("independent operations preserve unselected fields", () => {
   const g = JSON.parse(compactIps(source(), "generated").text);
   expect(g.entry[0].resource.subject.reference).toBe("Patient/2");

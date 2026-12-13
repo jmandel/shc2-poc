@@ -34,7 +34,7 @@ Use `spec/fhir-codec/VECTORS.md` as the output path to update the examples. A `.
       "expected_hits": 0,
       "expected_manifest": "c79d6a3a308946e2fe9553017b1f3e9be71deb5864d36f69f34b29e82f6a4279",
       "expected_misses": 0,
-      "input_json": "{\"bundle\":{\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"birthDate\":\"1990-05-15\",\"gender\":\"female\",\"resourceType\":\"Patient\"}},{\"fullUrl\":\"resource:1\",\"resource\":{\"code\":{\"coding\":[{\"code\":\"8310-5\",\"display\":\"Body temperature\",\"system\":\"http://loinc.org\"}]},\"effectiveDateTime\":\"2026-06-01T08:00:00Z\",\"resourceType\":\"Observation\",\"status\":\"final\",\"valueQuantity\":{\"code\":\"Cel\",\"system\":\"http://unitsofmeasure.org\",\"unit\":\"Cel\",\"value\":36.800}}}],\"resourceType\":\"Bundle\",\"type\":\"collection\"}}",
+      "input_json": "{\"bundle\":{\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"birthDate\":\"1990-05-15\",\"gender\":\"female\",\"id\":\"0\",\"resourceType\":\"Patient\"}},{\"fullUrl\":\"resource:1\",\"resource\":{\"code\":{\"coding\":[{\"code\":\"8310-5\",\"display\":\"Body temperature\",\"system\":\"http://loinc.org\"}]},\"effectiveDateTime\":\"2026-06-01T08:00:00Z\",\"id\":\"1\",\"resourceType\":\"Observation\",\"status\":\"final\",\"valueQuantity\":{\"code\":\"Cel\",\"system\":\"http://unitsofmeasure.org\",\"unit\":\"Cel\",\"value\":36.800}}}],\"resourceType\":\"Bundle\",\"type\":\"collection\"}}",
       "name": "base",
       "wire_hex": "5348320400bfd58932a82b52ba4b96a4188198d72d2909054a99d636d997d1aa958b6637e08b1c1e40e4501586c4049b426d392926e3f810cea5c5d9fd5fc35386692d480ee2e50dac7300"
     },
@@ -42,7 +42,7 @@ Use `spec/fhir-codec/VECTORS.md` as the output path to update the examples. A `.
       "expected_hits": 3,
       "expected_manifest": "0a62f99deecc76adf040fa6c54bf47fb45c5ef89c232fe2c37d96d9969347aca",
       "expected_misses": 0,
-      "input_json": "{\"bundle\":{\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"birthDate\":\"1990-05-15\",\"gender\":\"female\",\"resourceType\":\"Patient\"}},{\"fullUrl\":\"resource:1\",\"resource\":{\"code\":{\"coding\":[{\"code\":\"8310-5\",\"display\":\"Body temperature\",\"system\":\"http://loinc.org\"}]},\"effectiveDateTime\":\"2026-06-01T08:00:00Z\",\"resourceType\":\"Observation\",\"status\":\"final\",\"valueQuantity\":{\"code\":\"Cel\",\"system\":\"http://unitsofmeasure.org\",\"unit\":\"Cel\",\"value\":36.800}}}],\"resourceType\":\"Bundle\",\"type\":\"collection\"}}",
+      "input_json": "{\"bundle\":{\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"birthDate\":\"1990-05-15\",\"gender\":\"female\",\"id\":\"0\",\"resourceType\":\"Patient\"}},{\"fullUrl\":\"resource:1\",\"resource\":{\"code\":{\"coding\":[{\"code\":\"8310-5\",\"display\":\"Body temperature\",\"system\":\"http://loinc.org\"}]},\"effectiveDateTime\":\"2026-06-01T08:00:00Z\",\"id\":\"1\",\"resourceType\":\"Observation\",\"status\":\"final\",\"valueQuantity\":{\"code\":\"Cel\",\"system\":\"http://unitsofmeasure.org\",\"unit\":\"Cel\",\"value\":36.800}}}],\"resourceType\":\"Bundle\",\"type\":\"collection\"}}",
       "name": "predicted",
       "wire_hex": "534832f70a62f99deecc76adf040fa6c54bf47fb45c5ef89c232fe2c37d96d9969347aca93bf8790c7b1d34f8ba57077c07501e7fea6491025588600"
     },
@@ -50,7 +50,7 @@ Use `spec/fhir-codec/VECTORS.md` as the output path to update the examples. A `.
       "expected_hits": 2,
       "expected_manifest": "0a62f99deecc76adf040fa6c54bf47fb45c5ef89c232fe2c37d96d9969347aca",
       "expected_misses": 1,
-      "input_json": "{\"bundle\":{\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"birthDate\":\"1990-05-15\",\"gender\":\"male\",\"resourceType\":\"Patient\"}},{\"fullUrl\":\"resource:1\",\"resource\":{\"code\":{\"coding\":[{\"code\":\"TEMP\",\"system\":\"urn:example:local\"},{\"code\":\"8310-5\",\"display\":\"Body temperature\",\"system\":\"http://loinc.org\"}]},\"effectiveDateTime\":\"2026-06-01T08:00:00Z\",\"extension\":[{\"url\":\"https://example.org/precision\",\"valueDecimal\":0.0100}],\"resourceType\":\"Observation\",\"status\":\"preliminary\",\"valueQuantity\":{\"code\":\"Cel\",\"system\":\"http://unitsofmeasure.org\",\"unit\":\"Cel\",\"value\":36.800}}}],\"resourceType\":\"Bundle\",\"type\":\"collection\"}}",
+      "input_json": "{\"bundle\":{\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"birthDate\":\"1990-05-15\",\"gender\":\"male\",\"id\":\"0\",\"resourceType\":\"Patient\"}},{\"fullUrl\":\"resource:1\",\"resource\":{\"code\":{\"coding\":[{\"code\":\"TEMP\",\"system\":\"urn:example:local\"},{\"code\":\"8310-5\",\"display\":\"Body temperature\",\"system\":\"http://loinc.org\"}]},\"effectiveDateTime\":\"2026-06-01T08:00:00Z\",\"extension\":[{\"url\":\"https://example.org/precision\",\"valueDecimal\":0.0100}],\"id\":\"1\",\"resourceType\":\"Observation\",\"status\":\"preliminary\",\"valueQuantity\":{\"code\":\"Cel\",\"system\":\"http://unitsofmeasure.org\",\"unit\":\"Cel\",\"value\":36.800}}}],\"resourceType\":\"Bundle\",\"type\":\"collection\"}}",
       "name": "escape",
       "wire_hex": "534832f70a62f99deecc76adf040fa6c54bf47fb45c5ef89c232fe2c37d96d9969347aca93bf8790c81c6a656ce2fc151ce24f79d7375209bd52c7fe63685e212f293c9f07fcb7a31efa38c3bfed1b8a8e67c1470eeb31cffd043cbe05e05b493690ff2f80bd74c391554f75e3b737f12064786fae54d44cb1a64b3aae9d7b59a583c721ed00"
     },
@@ -58,7 +58,7 @@ Use `spec/fhir-codec/VECTORS.md` as the output path to update the examples. A `.
       "expected_hits": 0,
       "expected_manifest": "c79d6a3a308946e2fe9553017b1f3e9be71deb5864d36f69f34b29e82f6a4279",
       "expected_misses": 0,
-      "input_json": "{\"bundle\":{\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"extension\":[{\"url\":\"https://example.org/the-measurement/initial\",\"valueDecimal\":0.0100},{\"url\":\"https://example.org/the-measurement/repeated\",\"valueDecimal\":1.2300}],\"gender\":\"other\",\"name\":[{\"text\":\"The sample patient — Zoë\"}],\"resourceType\":\"Patient\"}}],\"resourceType\":\"Bundle\",\"type\":\"collection\"}}",
+      "input_json": "{\"bundle\":{\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"extension\":[{\"url\":\"https://example.org/the-measurement/initial\",\"valueDecimal\":0.0100},{\"url\":\"https://example.org/the-measurement/repeated\",\"valueDecimal\":1.2300}],\"gender\":\"other\",\"id\":\"0\",\"name\":[{\"text\":\"The sample patient — Zoë\"}],\"resourceType\":\"Patient\"}}],\"resourceType\":\"Bundle\",\"type\":\"collection\"}}",
       "name": "patient",
       "wire_hex": "5348320400bfd24d2eb7fb64d8ff27389708ca077fc6167778206ccb5efb78c06e0c3689c88999c239ce306addfbcc093dd19526d8d0ad6e617c77b4860a9485c126ab0c23c296e6f32f4ea2f8e88979ef0bb5639d1c22320dbff5c82a5c5e094b70cb74770f54be185b16589ca756082ee2462c3ff1cf4c816ac68494dde597fecedc"
     },
@@ -157,9 +157,9 @@ Use `spec/fhir-codec/VECTORS.md` as the output path to update the examples. A `.
   },
   "production_reference": {
     "a0_manifest": "5d565d8924840e290d2b5642c447ae1e77f6c38f435637d791130d953bc3935b",
-    "ips_manifest": "0d43f990fbc0ed589d5c18cef72d52043e5354adbc5d3ec5b05c7d2ae0c13844",
+    "ips_manifest": "a0c8725c9c81b97163afcbc25c7d4b256d71c35513e633bc65108f147d4f50a6",
     "prod_wire_a0_hex": "5348320400ad1e9adfef632d80c2e24954fd69a91e1a86975caa4c2c459400fe58ab178b2e9776324bc8fc41f83e6873bc00",
-    "prod_wire_ips_32_hex": "534832f70d43f990fbc0ed589d5c18cef72d52043e5354adbc5d3ec5b05c7d2ae0c138448d8eb1f4a017eb3d9fb8dc0d43efd11701cdebb7bb6f94d47932ecf78c7dbcc244"
+    "prod_wire_ips_32_hex": "534832f7a0c8725c9c81b97163afcbc25c7d4b256d71c35513e633bc65108f147d4f50a68d8eb1f4a017eb3d9fb8dc0d43efd11701cdebb7bb6f94d47932ecf78c7dbcc244"
   },
   "range_coder_vector": {
     "kt_bits": [

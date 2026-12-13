@@ -54,6 +54,8 @@ function graph(bundle: Bundle, ids: number[], mode: OrderConsent["addresses"]) {
     if (!url || entries.has(url)) throw Error("Missing or ambiguous entry address");
     if (mode === "resource-index" ? url !== "resource:" + i : !absolute.test(url))
       throw Error("Addresses do not match the issuer declaration");
+    if (mode === "resource-index" && (entry.resource.id !== String(i) || "_id" in entry.resource))
+      throw Error("Resource-index ordering requires a matching, unextended resource.id");
     entries.set(url, ids[i]!);
   }
   const edges = new Map<string, string>();
@@ -107,14 +109,13 @@ function applyOrder(root: Lex, order: number[], mode: OrderConsent["addresses"])
     if (node.k !== "obj") return;
     for (const [key, val] of node.v) {
       const child = path + "/" + key;
-      if (
-        (key === "reference" || child.match(/^\/entry\/\d+\/fullUrl$/)) &&
-        val.k === "str" &&
-        positional.test(val.v)
-      ) {
-        const target = dest[Number(val.v.slice(9))];
+      const id = /^\/entry\/\d+\/resource\/id$/.test(child);
+      const address = key === "reference" || /^\/entry\/\d+\/fullUrl$/.test(child);
+      if (val.k === "str" && (id || (address && positional.test(val.v)))) {
+        // graph() has proved each address and ID equal to its source index.
+        const target = dest[Number(id ? val.v : val.v.slice(9))];
         if (target === undefined) throw Error("Missing positional target");
-        const to = "resource:" + target;
+        const to = id ? String(target) : "resource:" + target;
         if (val.v !== to) {
           rewrites.push({ path: child, from: val.v, to });
           val.v = to;

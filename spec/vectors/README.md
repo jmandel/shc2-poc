@@ -16,6 +16,8 @@ Find `unsigned-base-patient-observation` in [card.json](card.json). The same car
 
 Check the final two bytes **before** dispatch. Start the range reader at offset 6, with `code = 0xad1e9adf`. The first four bits mean envelope present, no link, no extra envelope members, no entry extras. The Bundle route follows. The two entries use `resource:0` and `resource:1`. Decode a Patient cohort and then an Observation cohort. The subject reference folds to entry zero. Both cohorts are singletons. Order 1 retains their positions.
 
+After restoring entry order and addresses, derive the two top-level resource IDs `"0"` and `"1"` directly from the `fullUrl` suffixes. These IDs consume no stream bits. Reject a second encoded ID on a local entry, even if equal. A local address can survive thinning, so use its decimal suffix even when it differs from the entry position.
+
 The vector's `trace.pass1.position` is 23, the number of range bytes the **decoder has read**, including lookahead. Compare the unsigned 32-bit interval registers `low` and `range` at that point. Continue on the same stream. The four text slots become “Méndez”, “Julian”, “Outdoor activity” and “Walking”. At `trace.flush`, position must be 47 and `code == low == 0xa96f8300`. There are no unread bytes. The [wire procedure](../fhir-codec/SPEC.md) defines these steps. Other conforming encoders may choose different routes.
 
 | Additional Base fixture | Bytes including check | What changes |

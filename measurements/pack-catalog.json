@@ -1,8 +1,8 @@
 {
-  "release": "61208534306d8b5e24df0d79f2a43de8f7cb6c0bc229bb6d6e4bb70d2b229282",
-  "decoderBytes": 884478,
+  "release": "bab3e116691b1707ca6c8dcafb939f334054e8f405276e3372233ee9f7a3fd9b",
+  "decoderBytes": 885455,
   "baseBytes": 2210962,
-  "allBytes": 8338448,
+  "allBytes": 8338018,
   "allObjects": 65,
   "rows": [
     {
@@ -48,43 +48,43 @@
       "use": "ips-full",
       "pack": "ips-full",
       "preferred": "ips-full",
-      "installedBytes": 8286236,
+      "installedBytes": 8286153,
       "objects": 20,
       "cases": [
         {
           "name": "ed-trauma-transfer",
-          "bytes": 511,
-          "baseBytes": 1211,
-          "qrDifference": -9
+          "bytes": 508,
+          "baseBytes": 1174,
+          "qrDifference": -8
         },
         {
           "name": "epatient-dave",
-          "bytes": 697,
-          "baseBytes": 1446,
-          "qrDifference": -10
+          "bytes": 696,
+          "baseBytes": 1425,
+          "qrDifference": -9
         },
         {
           "name": "hybrid-ips-with-shlink",
-          "bytes": 751,
-          "baseBytes": 1642,
-          "qrDifference": -11
+          "bytes": 748,
+          "baseBytes": 1585,
+          "qrDifference": -10
         },
         {
           "name": "mikko-virtanen-eu-ips",
-          "bytes": 1328,
-          "baseBytes": 2701,
-          "qrDifference": -13
+          "bytes": 1323,
+          "baseBytes": 2585,
+          "qrDifference": -11
         },
         {
           "name": "oncology-traveler",
-          "bytes": 433,
-          "baseBytes": 974,
+          "bytes": 431,
+          "baseBytes": 940,
           "qrDifference": -8
         },
         {
           "name": "us-polypharmacy-ips",
-          "bytes": 640,
-          "baseBytes": 1529,
+          "bytes": 637,
+          "baseBytes": 1473,
           "qrDifference": -10
         }
       ]
@@ -93,14 +93,14 @@
       "use": "ips-full",
       "pack": "ips-eu",
       "preferred": "ips-full",
-      "installedBytes": 8288852,
+      "installedBytes": 8288765,
       "objects": 24,
       "cases": [
         {
           "name": "mikko-virtanen-eu-ips",
-          "bytes": 1326,
-          "baseBytes": 2701,
-          "qrDifference": -13
+          "bytes": 1321,
+          "baseBytes": 2585,
+          "qrDifference": -11
         }
       ]
     },
@@ -108,31 +108,31 @@
       "use": "bp-smbp",
       "pack": "bp-smbp",
       "preferred": "bp-smbp",
-      "installedBytes": 7569282,
+      "installedBytes": 7569241,
       "objects": 17,
       "cases": [
         {
           "name": "controlled-30d",
-          "bytes": 649,
-          "baseBytes": 1011,
-          "qrDifference": -5
+          "bytes": 633,
+          "baseBytes": 974,
+          "qrDifference": -4
         },
         {
           "name": "minimal-7d",
-          "bytes": 416,
-          "baseBytes": 732,
-          "qrDifference": -5
+          "bytes": 401,
+          "baseBytes": 703,
+          "qrDifference": -4
         },
         {
           "name": "pregnancy-preeclampsia-watch",
-          "bytes": 621,
-          "baseBytes": 993,
+          "bytes": 607,
+          "baseBytes": 958,
           "qrDifference": -5
         },
         {
           "name": "stage2-90d",
-          "bytes": 976,
-          "baseBytes": 1361,
+          "bytes": 960,
+          "baseBytes": 1325,
           "qrDifference": -4
         }
       ]
@@ -141,38 +141,38 @@
       "use": "cgm-agp",
       "pack": "cgm-agp",
       "preferred": "cgm-agp",
-      "installedBytes": 6497059,
+      "installedBytes": 6496977,
       "objects": 15,
       "cases": [
         {
           "name": "clinic-3d-compact",
-          "bytes": 556,
-          "baseBytes": 596,
+          "bytes": 550,
+          "baseBytes": 584,
           "qrDifference": -1
         },
         {
           "name": "clinic-3d-hybrid-shl",
-          "bytes": 641,
-          "baseBytes": 683,
+          "bytes": 634,
+          "baseBytes": 672,
           "qrDifference": 0
         },
         {
           "name": "libre-14d",
-          "bytes": 1895,
-          "baseBytes": 1931,
+          "bytes": 1887,
+          "baseBytes": 1920,
           "qrDifference": 0
         },
         {
           "name": "libre-7d-exact",
-          "bytes": 1614,
-          "baseBytes": 1651,
+          "bytes": 1607,
+          "baseBytes": 1641,
           "qrDifference": -1
         },
         {
           "name": "t1d-variable-14d",
-          "bytes": 1398,
-          "baseBytes": 1436,
-          "qrDifference": -1
+          "bytes": 1390,
+          "baseBytes": 1426,
+          "qrDifference": 0
         }
       ]
     },
@@ -180,31 +180,31 @@
       "use": "dental-chart",
       "pack": "dental-chart",
       "preferred": "dental-chart",
-      "installedBytes": 2219507,
+      "installedBytes": 2219446,
       "objects": 14,
       "cases": [
         {
           "name": "caries-recall",
-          "bytes": 361,
-          "baseBytes": 1658,
-          "qrDifference": -17
+          "bytes": 359,
+          "baseBytes": 1606,
+          "qrDifference": -16
         },
         {
           "name": "healthy-adult",
           "bytes": 300,
-          "baseBytes": 1463,
-          "qrDifference": -16
+          "baseBytes": 1428,
+          "qrDifference": -15
         },
         {
           "name": "restorative-implants",
-          "bytes": 411,
-          "baseBytes": 2116,
-          "qrDifference": -20
+          "bytes": 393,
+          "baseBytes": 2053,
+          "qrDifference": -19
         },
         {
           "name": "stage3-periodontitis",
-          "bytes": 451,
-          "baseBytes": 2190,
+          "bytes": 450,
+          "baseBytes": 2144,
           "qrDifference": -19
         }
       ]
@@ -213,61 +213,61 @@
       "use": "ecg-strip",
       "pack": "ecg-strip",
       "preferred": "ecg-strip",
-      "installedBytes": 6497655,
+      "installedBytes": 6497627,
       "objects": 16,
       "cases": [
         {
           "name": "afib",
           "bytes": 1644,
-          "baseBytes": 1719,
+          "baseBytes": 1714,
           "qrDifference": 0
         },
         {
           "name": "av-block",
           "bytes": 1686,
-          "baseBytes": 1768,
+          "baseBytes": 1764,
           "qrDifference": -1
         },
         {
           "name": "bigeminy",
           "bytes": 1846,
-          "baseBytes": 1926,
+          "baseBytes": 1919,
           "qrDifference": -1
         },
         {
           "name": "lbbb",
           "bytes": 1946,
-          "baseBytes": 2014,
+          "baseBytes": 2009,
           "qrDifference": -1
         },
         {
           "name": "nsr",
-          "bytes": 1713,
-          "baseBytes": 1794,
+          "bytes": 1714,
+          "baseBytes": 1788,
           "qrDifference": -1
         },
         {
           "name": "paced",
-          "bytes": 1971,
-          "baseBytes": 2055,
+          "bytes": 1970,
+          "baseBytes": 2049,
           "qrDifference": 0
         },
         {
           "name": "stemi",
-          "bytes": 1323,
-          "baseBytes": 1397,
+          "bytes": 1322,
+          "baseBytes": 1391,
           "qrDifference": -1
         },
         {
           "name": "vtach",
-          "bytes": 1869,
-          "baseBytes": 1945,
+          "bytes": 1868,
+          "baseBytes": 1939,
           "qrDifference": 0
         },
         {
           "name": "wearable-6lead-limb",
           "bytes": 1048,
-          "baseBytes": 2934,
+          "baseBytes": 2924,
           "qrDifference": -17
         }
       ]
@@ -276,44 +276,44 @@
       "use": "eye-exam",
       "pack": "eye-exam",
       "preferred": "eye-exam",
-      "installedBytes": 6501022,
+      "installedBytes": 6500965,
       "objects": 15,
       "cases": [
         {
           "name": "eyecare-glaucoma-hybrid-shl",
-          "bytes": 330,
-          "baseBytes": 638,
-          "qrDifference": -6
+          "bytes": 329,
+          "baseBytes": 625,
+          "qrDifference": -5
         },
         {
           "name": "glasses-and-contacts-rx",
-          "bytes": 309,
-          "baseBytes": 365,
+          "bytes": 308,
+          "baseBytes": 352,
           "qrDifference": -1
         },
         {
           "name": "minimal-screening",
-          "bytes": 128,
-          "baseBytes": 286,
-          "qrDifference": -4
+          "bytes": 127,
+          "baseBytes": 275,
+          "qrDifference": -3
         },
         {
           "name": "normal-tension-glaucoma",
-          "bytes": 714,
-          "baseBytes": 1247,
-          "qrDifference": -6
+          "bytes": 709,
+          "baseBytes": 1140,
+          "qrDifference": -5
         },
         {
           "name": "poag-glaucoma-3yr",
-          "bytes": 888,
-          "baseBytes": 1481,
-          "qrDifference": -7
+          "bytes": 884,
+          "baseBytes": 1347,
+          "qrDifference": -5
         },
         {
           "name": "post-cataract-va-recovery",
-          "bytes": 527,
-          "baseBytes": 913,
-          "qrDifference": -6
+          "bytes": 523,
+          "baseBytes": 854,
+          "qrDifference": -5
         }
       ]
     },
@@ -321,32 +321,32 @@
       "use": "growth-chart",
       "pack": "growth-chart",
       "preferred": "growth-chart",
-      "installedBytes": 6497647,
+      "installedBytes": 6497605,
       "objects": 15,
       "cases": [
         {
           "name": "full-childhood-0-to-18y",
-          "bytes": 420,
-          "baseBytes": 629,
+          "bytes": 392,
+          "baseBytes": 585,
           "qrDifference": -3
         },
         {
           "name": "minimal-newborn-6m",
-          "bytes": 147,
-          "baseBytes": 220,
+          "bytes": 130,
+          "baseBytes": 195,
           "qrDifference": -2
         },
         {
           "name": "preterm-catchup-0-to-3y",
-          "bytes": 409,
-          "baseBytes": 586,
-          "qrDifference": -3
+          "bytes": 380,
+          "baseBytes": 542,
+          "qrDifference": -2
         },
         {
           "name": "short-stature-endocrine-workup",
-          "bytes": 425,
-          "baseBytes": 648,
-          "qrDifference": -4
+          "bytes": 391,
+          "baseBytes": 594,
+          "qrDifference": -3
         }
       ]
     },
@@ -354,37 +354,37 @@
       "use": "insurance-card",
       "pack": "insurance-card",
       "preferred": "insurance-card",
-      "installedBytes": 2217809,
+      "installedBytes": 2217777,
       "objects": 14,
       "cases": [
         {
           "name": "c4dic-hybrid-shl",
           "bytes": 861,
-          "baseBytes": 1446,
+          "baseBytes": 1436,
           "qrDifference": -7
         },
         {
           "name": "family-ppo-full",
           "bytes": 722,
-          "baseBytes": 1295,
+          "baseBytes": 1287,
           "qrDifference": -7
         },
         {
           "name": "hdhp-hsa-individual",
           "bytes": 456,
-          "baseBytes": 887,
+          "baseBytes": 881,
           "qrDifference": -6
         },
         {
           "name": "medicare-advantage-hmo",
           "bytes": 437,
-          "baseBytes": 858,
+          "baseBytes": 848,
           "qrDifference": -6
         },
         {
           "name": "minimal-pharmacy-card",
           "bytes": 152,
-          "baseBytes": 246,
+          "baseBytes": 240,
           "qrDifference": -2
         }
       ]
@@ -416,8 +416,8 @@
         },
         {
           "name": "minimal",
-          "bytes": 89,
-          "baseBytes": 108,
+          "bytes": 86,
+          "baseBytes": 105,
           "qrDifference": 0
         },
         {
@@ -434,8 +434,8 @@
         },
         {
           "name": "near-empty",
-          "bytes": 85,
-          "baseBytes": 182,
+          "bytes": 82,
+          "baseBytes": 179,
           "qrDifference": -2
         },
         {

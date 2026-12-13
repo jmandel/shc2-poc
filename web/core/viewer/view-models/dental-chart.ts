@@ -223,27 +223,19 @@ function getToothNumber(obs: any): { tooth: number | null; fdi: string | null } 
   let fdi: string | null = null;
   for (const c of codingsOf(obs?.bodySite)) {
     if (
-      (c.system.includes("CodeSystem/ADAUniversalToothDesignationSystem") ||
-        c.system.includes("ada-universal-tooth-designation")) &&
+      c.system === "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem" &&
       /^\d+$/.test(c.code)
     ) {
       const n = Number(c.code);
       if (n >= 1 && n <= 32) tooth = n;
     } else if (
-      (c.system.includes("CodeSystem/ex-tooth") || c.system.includes("iso:3950")) &&
+      (c.system === "http://terminology.hl7.org/CodeSystem/ex-tooth" || c.system === "urn:iso:std:iso:3950") &&
       c.code
     ) {
       if (c.code in FDI_TO_UNIVERSAL) {
         fdi = c.code;
         if (tooth == null) tooth = FDI_TO_UNIVERSAL[c.code]!;
       }
-    }
-  }
-  if (tooth == null && typeof obs?.id === "string") {
-    const m = obs.id.match(/^(?:tooth|perio|caries|restoration)-(\d+)/);
-    if (m) {
-      const n = Number(m[1]);
-      if (n >= 1 && n <= 32) tooth = n;
     }
   }
   if (tooth != null && !fdi) fdi = UNIVERSAL_TO_FDI[tooth] ?? null;
@@ -645,11 +637,12 @@ export function extractDentalChartViewModel(bundle: any): DentalChartViewModel {
     } else if (r.resourceType === "Practitioner") {
       providerName = formatPersonName(r);
     } else if (r.resourceType === "Observation") {
-      const code0 = codingsOf(r.code)[0]?.code ?? "";
-      const id = String(r.id ?? "");
+      const codes = codingsOf(r.code);
+      const local = codes.find((c) => c.system === "https://lab.smarthealth.cards/CodeSystem/dental-chart")?.code;
+      const snomed = (code: string) => codes.some((c) => c.system === "http://snomed.info/sct" && c.code === code);
       if (!examDate && r.effectiveDateTime) examDate = String(r.effectiveDateTime);
 
-      if (id === "perio-summary" || code0 === "perio-summary") {
+      if (local === "perio-summary") {
         summaryObs = r;
         if (r.effectiveDateTime) examDate = String(r.effectiveDateTime);
         const firstNote = extractNotes(r)[0];
@@ -662,7 +655,7 @@ export function extractDentalChartViewModel(bundle: any): DentalChartViewModel {
       const td = teeth.get(tooth)!;
       if (fdi) td.fdi = fdi;
 
-      if (id.startsWith("tooth-") || code0 === "tooth-status") {
+      if (local === "tooth-status") {
         const stCode = String(
           r.valueCodeableConcept?.coding?.[0]?.code ?? r.valueCodeableConcept?.text ?? "present",
         ).toLowerCase();
@@ -677,7 +670,7 @@ export function extractDentalChartViewModel(bundle: any): DentalChartViewModel {
         } else {
           td.status = "present";
         }
-      } else if (id.startsWith("perio-") || code0 === "286546002") {
+      } else if (snomed("286546002")) {
         const comps = Array.isArray(r.component) ? r.component : [];
         for (const c of comps) {
           const cc = codingsOf(c?.code)[0]?.code ?? "";
@@ -696,19 +689,17 @@ export function extractDentalChartViewModel(bundle: any): DentalChartViewModel {
             td.furcation = c.valueInteger;
           }
         }
-      } else if (id.startsWith("caries-") || code0 === "80967001") {
+      } else if (snomed("80967001")) {
         for (const s of parseSurfaces(r.valueCodeableConcept)) {
           if (!td.caries.includes(s)) td.caries.push(s);
         }
       } else if (
-        id.startsWith("restoration-") ||
-        code0.startsWith("restoration-") ||
-        profilesOf(r).some((p) => p.includes("shc2-dental-chart-restoration")) ||
-        r.valueCodeableConcept != null
+        local?.startsWith("restoration-") ||
+        (r.valueCodeableConcept && profilesOf(r).includes("https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-restoration"))
       ) {
         const label = ccLabel(r.code, "Restoration");
         td.restorations.push({
-          kind: parseRestorationKind(code0, label),
+          kind: parseRestorationKind(local ?? codes[0]?.code ?? "", label),
           label,
           surfaces: parseSurfaces(r.valueCodeableConcept),
         });

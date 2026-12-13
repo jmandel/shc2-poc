@@ -76,7 +76,7 @@
       "fullUrl": "resource:2",
       "resource": {
         "resourceType": "Goal",
-        "id": "bp-target",
+        "id": "2",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-goal"
@@ -133,7 +133,7 @@
       "fullUrl": "resource:3",
       "resource": {
         "resourceType": "Observation",
-        "id": "bp-average-overall",
+        "id": "3",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"
@@ -264,7 +264,7 @@
       "fullUrl": "resource:4",
       "resource": {
         "resourceType": "Observation",
-        "id": "bp-category",
+        "id": "4",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-category"

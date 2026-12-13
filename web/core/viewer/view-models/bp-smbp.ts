@@ -273,7 +273,6 @@ export function extractBpSmbpViewModel(bundle: any): BpSmbpViewModel {
       }
     } else if (r.resourceType === "Observation") {
       const codes = codingsOf(r.code);
-      const id = String(r.id ?? "");
       const textLower = String(r.code?.text ?? "").toLowerCase();
 
       if (codes.some((c) => c.code === "96607-7")) {
@@ -291,25 +290,23 @@ export function extractBpSmbpViewModel(bundle: any): BpSmbpViewModel {
             derived: isCodecDerived(r),
             viewerEstimated: false,
           };
-          if (id === "bp-average-overall" || textLower.includes("overall")) {
+          if (textLower.includes("overall")) {
             overall = { ...base, kind: "overall", label: String(r.code?.text || "Overall Average") };
-          } else if (id === "bp-average-7d" || textLower.includes("7-day") || textLower.includes("7 day")) {
+          } else if (textLower.includes("7-day") || textLower.includes("7 day")) {
             recent7d = { ...base, kind: "7d", label: String(r.code?.text || "7-Day Recent Average") };
-          } else if (id === "bp-average-am" || textLower.includes("morning") || /\bam\b/.test(textLower)) {
+          } else if (textLower.includes("morning") || /\bam\b/.test(textLower)) {
             amAvg = { ...base, kind: "am", label: String(r.code?.text || "Morning (AM) Average") };
-          } else if (id === "bp-average-pm" || textLower.includes("evening") || /\bpm\b/.test(textLower)) {
+          } else if (textLower.includes("evening") || /\bpm\b/.test(textLower)) {
             pmAvg = { ...base, kind: "pm", label: String(r.code?.text || "Evening (PM) Average") };
           } else if (!overall) {
             overall = { ...base, kind: "overall", label: String(r.code?.text || "Average Blood Pressure") };
           }
         }
-      } else if (
-        id === "bp-category" ||
-        codes.some((c) => c.system.includes("CodeSystem/bp-smbp")) ||
-        codingsOf(r.valueCodeableConcept).some((c) => c.system.includes("CodeSystem/bp-smbp"))
-      ) {
+      } else if (codes.some((c) =>
+        c.system === "https://lab.smarthealth.cards/CodeSystem/bp-smbp" && c.code === "acc-aha-2017-bp-category",
+      )) {
         const vcc = r.valueCodeableConcept;
-        const c0 = codingsOf(vcc).find((c) => c.system.includes("CodeSystem/bp-smbp")) ?? codingsOf(vcc)[0];
+        const c0 = codingsOf(vcc).find((c) => c.system === "https://lab.smarthealth.cards/CodeSystem/bp-smbp");
         const rawCode = c0?.code ?? "";
         if (
           rawCode === "hypertensive-crisis" ||
@@ -340,7 +337,7 @@ export function extractBpSmbpViewModel(bundle: any): BpSmbpViewModel {
                 : posRaw;
           const hrQty = findComponentQuantity(r, ["8867-4"]);
           readings.push({
-            id: id || `bp-${readings.length}`,
+            id: r.id || `bp-${readings.length}`,
             iso,
             dateYmd: ts.dateYmd,
             timeHm: ts.timeHm,

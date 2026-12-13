@@ -41,7 +41,9 @@ export function compactIps(input: string, step: string, clearProfiles = false) {
     const alias = "resource:" + i;
     if (e.has("_fullUrl") || resource.has("_id") || addresses.has(url))
       throw Error("Ambiguous or extended identity at entry " + i);
-    if (!/^(https?:\/\/|urn:)[^\s#]+$/.test(url) && url !== alias)
+    // reviewSelection has already checked every resource:N pair. N may
+    // differ from the entry index, for example after prior thinning.
+    if (!/^(https?:\/\/|urn:)[^\s#]+$/.test(url) && !url.startsWith("resource:"))
       throw Error("Unsupported entry address at entry " + i);
     const parts = url.match(rest);
     if (
@@ -56,7 +58,10 @@ export function compactIps(input: string, step: string, clearProfiles = false) {
       e.set("fullUrl", { k: "str", v: alias });
       change("/entry/" + i + "/fullUrl", "assign local address");
     }
-    if (resource.delete("id")) change("/entry/" + i + "/resource/id", "remove entry resource ID");
+    if (!resource.has("id") || string(resource.get("id")) !== String(i)) {
+      resource.set("id", { k: "str", v: String(i) });
+      change("/entry/" + i + "/resource/id", "assign local resource ID");
+    }
     return parts?.[1];
   });
 

@@ -146,9 +146,10 @@ describe("V4: the context at the end of the record comes before any cycle assess
   test("a cycle with a pregnancy inside it is not counted", () => {
     const b = bundleOf("minimal");
     b.entry.push({
-      fullUrl: "resource:preg",
+      fullUrl: `resource:${b.entry.length}`,
       resource: {
         resourceType: "Observation",
+        id: String(b.entry.length),
         status: "final",
         code: { coding: [{ system: VSYS.loinc, code: "82810-3" }] },
         effectivePeriod: { start: "2026-05-01", end: "2026-05-20" },

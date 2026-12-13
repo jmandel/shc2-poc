@@ -4,6 +4,7 @@ import { compactGuidance } from "../../src/compact-guidance.ts";
 import { bundleJson } from "../../src/bundle-json.ts";
 import type { Mode } from "../../src/card-shape.ts";
 import {
+  localAddressIssues,
   preview,
   requireMatch,
   type AssessmentFn,
@@ -40,6 +41,8 @@ export function reviewSelection(json: string, policy: SelectionPolicy): Selected
   const guidance = compactGuidance(source);
   if (cardUse === GENERIC) {
     if (order || steps.length) throw Error("Generic issuance keeps the supplied Bundle");
+    const issues = localAddressIssues(source);
+    if (issues.length) throw Error("Cannot issue generic FHIR. " + issues.join(". "));
     return { text, entries: source.entry?.length ?? 0, guidance, changes: [], stages: [] };
   }
   if (!assess) throw Error("A specialty claim requires a shape");

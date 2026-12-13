@@ -817,7 +817,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     const sampleBundle = {
       resourceType: "Bundle" as const,
       type: "collection",
-      entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", birthDate: "1990-01-01" } }],
+      entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0", birthDate: "1990-01-01" } }],
     };
     const encoded = await encodeGenericBundle({ bundle: sampleBundle });
     const innerBody = packInnerBody({ codec: { id: FHIR_GENERIC_CODEC_ID }, input: encoded.bytes });
@@ -988,7 +988,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     const makeSampleBundle = (birthDate: string) => ({
       resourceType: "Bundle" as const,
       type: "collection",
-      entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", birthDate } }],
+      entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0", birthDate } }],
     });
     const bundleA = makeSampleBundle("1985-04-12");
     const bundleB = makeSampleBundle("1992-11-08");
@@ -1133,7 +1133,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       const sampleBundle = {
         resourceType: "Bundle" as const,
         type: "collection",
-        entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", birthDate: "2001-02-03" } }],
+        entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0", birthDate: "2001-02-03" } }],
       };
       const jwe = await encryptShlJwe(new TextEncoder().encode(JSON.stringify(sampleBundle)), shlKey, "application/fhir+json");
 
@@ -2028,6 +2028,7 @@ describe("Unified ReactCardPlugin contract, shared helpers & safety banners", ()
           fullUrl: "resource:0",
           resource: {
             resourceType: "Composition",
+            id: "0",
             status: "final",
             type: { coding: [{ system: "http://loinc.org", code: "60591-5" }] },
             subject: { reference: "resource:1" },
@@ -2040,6 +2041,7 @@ describe("Unified ReactCardPlugin contract, shared helpers & safety banners", ()
           fullUrl: "resource:1",
           resource: {
             resourceType: "Patient",
+            id: "1",
             name: [{ family: "Virtanen", given: ["Mikko"] }],
             photo: [{ contentType: "image/jpeg", data: "/9j/4AAQSkZJRg==" }],
           },
@@ -2048,6 +2050,7 @@ describe("Unified ReactCardPlugin contract, shared helpers & safety banners", ()
           fullUrl: "resource:2",
           resource: {
             resourceType: "Consent",
+            id: "2",
             status: "active",
             scope: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/consentscope", code: "adr" }] },
             category: [{ coding: [{ system: "http://loinc.org", code: "64292-6", display: "Release of information consent" }] }],
@@ -2064,6 +2067,7 @@ describe("Unified ReactCardPlugin contract, shared helpers & safety banners", ()
           fullUrl: "resource:3",
           resource: {
             resourceType: "Consent",
+            id: "3",
             status: "active",
             scope: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/consentscope", code: "adr" }] },
             category: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/consentcategorycodes", code: "acd", display: "Advance Directive" }] }],
@@ -2079,6 +2083,7 @@ describe("Unified ReactCardPlugin contract, shared helpers & safety banners", ()
           fullUrl: "resource:4",
           resource: {
             resourceType: "Flag",
+            id: "4",
             status: "active",
             code: { text: "Fall risk" },
             subject: { reference: "resource:1" },

@@ -1,5 +1,9 @@
 # How to reproduce the compression comparison
 
+For the current site and registry tables, run `bun tools/proposal-bench/run.ts current` and `bun run cards:bench` after building the codec and Packs. The tables check the 69 unsigned results against each other and use the Base controls from the second run.
+
+The comparison below uses the earlier inputs at commit `8545e8f`. Reproduce it from that checkout. The current examples use [paired local IDs](../../cards/README.md#give-entries-local-addresses). Across 64 specialty runs including European IPS, updating inputs, codec and Packs together changed unsigned bytes from 57,232 to 56,960. Of those runs, 34 shrank, 29 held steady and one grew by one byte. These are different inputs, so this comparison measures the overall convention.
+
 The [report](../../measurements/proposal-bench/report.md) compares one designated Pack per case. The separate
 ranking and removal experiments inform Pack authors. An issuer can use the published choice in one call. The
 benchmark never edits content to meet a QR target.

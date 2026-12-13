@@ -8,6 +8,7 @@
  * in the form the decoder uses.
  */
 
+import { localAddressIssue } from "../../../src/local-address.ts";
 /** to-bundle.ts KEY_ORDER, SUBJECT and DEVICE_REF, copied so the page does not load the codec's TypeScript model
  *  (viewer/test/transform.test.ts checks the copies are equal). */
 export const CODEC_KEYS = [
@@ -47,6 +48,8 @@ export function assertFromCodec(bundle: any): void {
   resources.forEach((r, i) => {
     const at = `entry[${i}]`;
     if (!TYPES.has(r?.resourceType)) { bad.push(`${at}: resource type ${r?.resourceType}`); return; }
+    const issue = localAddressIssue(bundle.entry[i].fullUrl, r.id);
+    if (issue) bad.push(`${at}: ${issue}`);
     if (r.subject && r.subject.reference !== SUBJECT.reference) bad.push(`${at}.subject ${r.subject.reference}`);
     if (r.asserter && r.asserter.reference !== SUBJECT.reference) bad.push(`${at}.asserter ${r.asserter.reference}`);
     if (r.device && r.device.reference !== DEVICE_REF.reference) bad.push(`${at}.device ${r.device.reference}`);

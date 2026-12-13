@@ -660,7 +660,7 @@ describe("Finding #9: registry.ts mandatory sha256 pins", () => {
     const bundle = {
       resourceType: "Bundle",
       type: "collection",
-      entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", name: [{ family: "HostTest" }] } }],
+      entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0", name: [{ family: "HostTest" }] } }],
     };
     const roundTripJson = JSON.stringify({ bundle });
     const syntheticWasm = buildTestCodecWasm({

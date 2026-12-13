@@ -50,7 +50,7 @@ const obs = (code: any, date: string, value: object) => ({ resourceType: "Observ
 const bleed = (date: string, v: boolean) => obs(cc(CYC, "menstrual-bleeding"), date, { valueBoolean: v });
 const flow = (date: string, f: string) => obs(cc(CYC, "menstrual-flow"), date, { valueCodeableConcept: cc(CYC, `flow-${f}`) });
 // a Patient first, as the codec writes it (contract.ts refuses anything else)
-const bundle = (...resources: any[]) => ({ resourceType: "Bundle", type: "collection", entry: [{ resourceType: "Patient", id: "0" }, ...resources].map((resource, i) => ({ fullUrl: `resource:${i}`, resource })) });
+const bundle = (...resources: any[]) => ({ resourceType: "Bundle", type: "collection", entry: [{ resourceType: "Patient" }, ...resources].map((resource, i) => ({ fullUrl: `resource:${i}`, resource: { ...resource, id: String(i) } })) });
 const bundleAt = (timestamp: string, ...resources: any[]) => ({ ...bundle(...resources), timestamp });
 
 describe("sample Bundles", () => {
@@ -228,20 +228,22 @@ describe("sample Bundles", () => {
   test("anything the codec cannot write fails loudly instead of being drawn", () => {
     const base = sample("minimal");
     const broken: [string, (b: any) => void][] = [
+      ["missing local id", (b) => { delete b.entry[5].resource.id; }],
+      ["local id mismatch", (b) => { b.entry[5].resource.id = "05"; }],
       ["no Patient", (b) => { b.entry.shift(); }],
-      ["a second Patient", (b) => { b.entry.push({ fullUrl: "resource:x", resource: { resourceType: "Patient", name: [{ family: "Other" }] } }); }],
+      ["a second Patient", (b) => { b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: { id: String(b.entry.length), resourceType: "Patient", name: [{ family: "Other" }] } }); }],
       ["another subject", (b) => { b.entry[5].resource.subject = { reference: "Patient/someone-else" }; }],
-      ["a resource type the codec never writes", (b) => { b.entry.push({ fullUrl: "resource:x", resource: { resourceType: "Encounter", status: "finished" } }); }],
+      ["a resource type the codec never writes", (b) => { b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: { id: String(b.entry.length), resourceType: "Encounter", status: "finished" } }); }],
       ["a modifierExtension", (b) => { b.entry[5].resource.modifierExtension = [{ url: "http://example.org/x", valueBoolean: true }]; }],
       ["an amended Observation", (b) => { b.entry[5].resource.status = "amended"; }],
       ["a deceased Patient", (b) => { b.entry[0].resource.deceasedBoolean = true; }],
       ["an inactive Patient", (b) => { b.entry[0].resource.active = false; }],
       ["a name with a use", (b) => { b.entry[0].resource.name = [{ use: "old", family: "X" }]; }],
-      ["a provisional Condition", (b) => { b.entry.push({ fullUrl: "resource:x", resource: { resourceType: "Condition", verificationStatus: { coding: [{ code: "provisional" }] }, code: { coding: [{ system: SCT, code: "784314006" }] }, subject: { reference: "resource:0" } } }); }],
-      ["an inactive Condition", (b) => { b.entry.push({ fullUrl: "resource:x", resource: { resourceType: "Condition", clinicalStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "inactive" }] }, code: { coding: [{ system: SCT, code: "784314006" }] }, subject: { reference: "resource:0" } } }); }],
-      ["an active MedicationStatement", (b) => { b.entry.push({ fullUrl: "resource:x", resource: { resourceType: "MedicationStatement", status: "active", medicationCodeableConcept: cc(SCT, "38268001"), subject: { reference: "resource:0" }, effectiveDateTime: "2025-03-01" } }); }],
-      ["a Procedure not done", (b) => { b.entry.push({ fullUrl: "resource:x", resource: { resourceType: "Procedure", status: "not-done", code: cc(SCT, "65200003"), subject: { reference: "resource:0" }, performedDateTime: "2025-03-01" } }); }],
-      ["a Device with a status", (b) => { b.entry.splice(1, 0, { fullUrl: "resource:1", resource: { resourceType: "Device", status: "inactive", deviceName: [{ name: "App", type: "user-friendly-name" }] } }); }],
+      ["a provisional Condition", (b) => { b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: { id: String(b.entry.length), resourceType: "Condition", verificationStatus: { coding: [{ code: "provisional" }] }, code: { coding: [{ system: SCT, code: "784314006" }] }, subject: { reference: "resource:0" } } }); }],
+      ["an inactive Condition", (b) => { b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: { id: String(b.entry.length), resourceType: "Condition", clinicalStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "inactive" }] }, code: { coding: [{ system: SCT, code: "784314006" }] }, subject: { reference: "resource:0" } } }); }],
+      ["an active MedicationStatement", (b) => { b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: { id: String(b.entry.length), resourceType: "MedicationStatement", status: "active", medicationCodeableConcept: cc(SCT, "38268001"), subject: { reference: "resource:0" }, effectiveDateTime: "2025-03-01" } }); }],
+      ["a Procedure not done", (b) => { b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: { id: String(b.entry.length), resourceType: "Procedure", status: "not-done", code: cc(SCT, "65200003"), subject: { reference: "resource:0" }, performedDateTime: "2025-03-01" } }); }],
+      ["a Device with a status", (b) => { b.entry.splice(1, 0, { fullUrl: `resource:${b.entry.length}`, resource: { id: String(b.entry.length), resourceType: "Device", status: "inactive", deviceName: [{ name: "App", type: "user-friendly-name" }] } }); }],
       ["a value the codec never writes", (b) => { b.entry[5].resource.valueString = "x"; }],
     ];
     for (const [what, edit] of broken) {

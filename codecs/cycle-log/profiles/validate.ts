@@ -36,7 +36,7 @@ const isCode = (r: Json, c: { system: string; code: string }) => r?.code?.coding
 const res = (b: Json, c: { system: string; code: string }) => b.entry.map((e: Json) => e.resource).find((r: Json) => isCode(r, c));
 const NEGATIVE: [string, string, (b: Json) => void][] = [
   ["copper-iud", "note on a fact", (b) => { res(b, OBS.bleeding).note = [{ text: "x" }]; }],
-  ["copper-iud", "(now allowed) id on a fact", (b) => { res(b, OBS.bleeding).id = "x1"; }],
+  ["copper-iud", "id disagrees with fact fullUrl", (b) => { res(b, OBS.bleeding).id = "x1"; }],
   ["copper-iud", "status preliminary", (b) => { res(b, OBS.bleeding).status = "preliminary"; }],
   ["copper-iud", "coding version", (b) => { res(b, OBS.bleeding).code.coding[0].version = "1"; }],
   ["copper-iud", "primitive extension on status", (b) => { res(b, OBS.bleeding)._status = { extension: [{ url: "https://x.invalid/e", valueString: "x" }] }; }],
@@ -48,13 +48,13 @@ const NEGATIVE: [string, string, (b: Json) => void][] = [
   ["copper-iud", "a time without seconds", (b) => { const r = res(b, OBS.bleeding); r.effectiveDateTime = r.effectiveDateTime.slice(0, 10) + "T08:30+02:00"; }],
   ["copper-iud", "bleeding and its flow fact at different times", (b) => { const f = res(b, OBS.flow); f.effectiveDateTime = f.effectiveDateTime.slice(0, 10) + "T08:30:00+02:00"; }],
   ["copper-iud", "display on a SNOMED CT symptom", (b) => { res(b, OBS.symptom).valueCodeableConcept.coding[0].display = "Looked up"; }],
-  ["copper-iud", "(now allowed) a duplicate bleeding fact", (b) => { b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: structuredClone(res(b, OBS.bleeding)) }); }],
-  ["copper-iud", "fact after max date 2099-12-31", (b) => { const r = structuredClone(res(b, OBS.bleeding)); r.effectiveDateTime = "2100-01-01"; b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: r }); }],
+  ["copper-iud", "(now allowed) a duplicate bleeding fact", (b) => { b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: { ...structuredClone(res(b, OBS.bleeding)), id: String(b.entry.length) } }); }],
+  ["copper-iud", "fact after max date 2099-12-31", (b) => { const r = structuredClone(res(b, OBS.bleeding)); r.effectiveDateTime = "2100-01-01"; b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: { ...r, id: String(b.entry.length) } }); }],
   ["copper-iud", "flow without bleeding", (b) => { const f = res(b, OBS.flow); b.entry = b.entry.filter((e: Json) => !(isCode(e.resource, OBS.bleeding) && e.resource.effectiveDateTime === f.effectiveDateTime)); }],
-  ["copper-iud", "a Practitioner entry", (b) => { b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: { resourceType: "Practitioner", name: [{ family: "X" }] } }); }],
-  ["copper-iud", "facts spanning over 10,000 days", (b) => { const r = structuredClone(res(b, OBS.bleeding)); r.effectiveDateTime = addDays(r.effectiveDateTime.slice(0, 10), 10001); b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: r }); }],
+  ["copper-iud", "a Practitioner entry", (b) => { b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: { resourceType: "Practitioner", id: String(b.entry.length), name: [{ family: "X" }] } }); }],
+  ["copper-iud", "facts spanning over 10,000 days", (b) => { const r = structuredClone(res(b, OBS.bleeding)); r.effectiveDateTime = addDays(r.effectiveDateTime.slice(0, 10), 10001); b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: { ...r, id: String(b.entry.length) } }); }],
   ["vitals-follow-up", "vital category removed", (b) => { delete b.entry.map((e: Json) => e.resource).find((r: Json) => r.category && !isCode(r, OBS.bbt)).category; }],
-  ["near-empty", "(now allowed) Patient id 1", (b) => { b.entry[0].resource.id = "1"; }],
+  ["near-empty", "id disagrees with Patient fullUrl", (b) => { b.entry[0].resource.id = "1"; }],
   ["near-empty", "Bundle timestamp", (b) => { b.timestamp = "2026-01-01T00:00:00Z"; }],
 ];
 
@@ -75,7 +75,7 @@ const POSITIVE: [string, string, (b: Json) => void][] = [
 const REPEATS: [string, string, (b: Json) => void][] = [
   ["vitals-follow-up", "same-time differing bleeding states, taken and not-taken, two untimed readings", (b) => {
     const rs = b.entry.map((e: Json) => e.resource);
-    const add = (r: Json) => b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: r });
+    const add = (r: Json) => b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: { ...r, id: String(b.entry.length) } });
     const bl = rs.find((r: Json) => isCode(r, OBS.bleeding)); add({ ...structuredClone(bl), valueBoolean: !bl.valueBoolean });
     const med = rs.find((r: Json) => r.resourceType === "MedicationStatement"); if (med) add({ ...structuredClone(med), status: med.status === "completed" ? "not-taken" : "completed" });
     const rd = rs.find((r: Json) => r.component && !r.effectivePeriod); if (rd) { const x = structuredClone(rd); x.effectiveDateTime = x.effectiveDateTime.slice(0, 10); rd.effectiveDateTime = x.effectiveDateTime; x.component[0].valueQuantity.value += 1; add(x); }
@@ -86,7 +86,7 @@ const NEGATIVE_ADDRESSING: [string, string, (b: Json) => void][] = [
   ["copper-iud", "urn:uuid fullUrls with relative Type/id references (R4: relative references resolve only against a RESTful base)", (b) => urnAll(b, true)],
   ["copper-iud", "meta.profile naming another profile", (b) => { res(b, OBS.bleeding).meta = { profile: [SD_URL(`${PREFIX}pill`)] }; }],
   ["copper-iud", "a subject that does not resolve", (b) => { res(b, OBS.bleeding).subject = { reference: "Patient/nobody" }; }],
-  ["copper-iud", "a version-specific reference", (b) => { b.entry[0].resource.id = "p0"; res(b, OBS.bleeding).subject = { reference: "Patient/p0/_history/1" }; }],
+  ["copper-iud", "a version-specific reference", (b) => { res(b, OBS.bleeding).subject = { reference: "Patient/0/_history/1" }; }],
   ["copper-iud", "RESTful fullUrls and version-specific relative references", (b) => { const m = new Map<string, string>(); b.entry.forEach((e: Json, i: number) => { e.resource.id = `x${i}`; m.set(e.fullUrl, `${e.resource.resourceType}/x${i}/_history/1`); e.fullUrl = `https://fhir.app.invalid/r4/${e.resource.resourceType}/x${i}`; }); for (const e of b.entry) for (const k of ["subject", "asserter", "device"]) if (e.resource[k]) e.resource[k] = { reference: m.get(e.resource[k].reference) }; }],
   ["copper-iud", "two entries with one fullUrl", (b) => { b.entry[3].fullUrl = b.entry[4].fullUrl; }],
 ];

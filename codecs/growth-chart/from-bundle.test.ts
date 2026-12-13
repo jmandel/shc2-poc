@@ -178,11 +178,9 @@ describe("growth-chart from-bundle: canProject without meta.profile & unit conve
 
     // 19.7 in -> 50.0 cm (recumbent dual-coded [8302-2, 8306-3]), 3420 g -> 3.42 kg, 345 mm -> 34.5 cm
     // 0.962 m -> 96.2 cm, 32.5 lb -> 14.74 kg (lossless round-trip via shc2-merkle)
-    const h0 = obs.find((o: any) => o.id === "v-0-height");
-    const w0 = obs.find((o: any) => o.id === "v-0-weight");
-    const hc0 = obs.find((o: any) => o.id === "v-0-head-circ");
-    const h1 = obs.find((o: any) => o.id === "v-1-height");
-    const w1 = obs.find((o: any) => o.id === "v-1-weight");
+    const [h0, h1] = obs.filter((o: any) => o.code.coding[0].code === "8302-2");
+    const [w0, w1] = obs.filter((o: any) => o.code.coding[0].code === "29463-7");
+    const hc0 = obs.find((o: any) => o.code.coding[0].code === "9843-4");
 
     expect(h0.valueQuantity.value).toBe(50);
     expect(h0.code.coding.map((c: any) => c.code)).toEqual(["8302-2", "8306-3"]);
@@ -332,6 +330,9 @@ describe("growth-chart from-bundle: derived BMI Observations are carried", () =>
     });
   }
 
+  const hasLoinc = (code: string) => ({ resource }: any) =>
+    resource.code?.coding?.some((c: any) => c.system === "http://loinc.org" && c.code === code);
+  const bmi = hasLoinc("39156-5");
   const shortStature = () => deepClone((loadJson(join(EXAMPLES_DIR, "short-stature-endocrine-workup.json")) as any).bundle);
 
   test("upstream bundle: tagged BMI is re-linked to the carried height and weight; value carried, not recomputed", () => {
@@ -347,41 +348,39 @@ describe("growth-chart from-bundle: derived BMI Observations are carried", () =>
       }
       e.fullUrl = u;
     }
-    const bmi0 = raw.entry.find((e: any) => e.resource.id === "v-0-bmi").resource;
+    const bmi0 = raw.entry.find(bmi).resource;
     bmi0.valueQuantity.value = 99.94; // discordant with height/weight: carried as given (rounded to 0.1)
     bmi0.effectiveDateTime = `${bmi0.effectiveDateTime}T10:00:00Z`;
 
     const res = fromBundle(raw);
     expect(res.clinicalUnmapped).toEqual([]);
     const out = res.model.bundle.entry;
-    const outBmi = out.find((e) => e.resource.id === "v-0-bmi")!.resource as any;
+    const outBmi = out.find(bmi)!.resource as any;
     expect(outBmi.valueQuantity.value).toBe(99.9);
     const urls = out.map((e) => e.fullUrl);
-    const h = out.find((e) => e.resource.id === "v-0-height")!.fullUrl;
-    const w = out.find((e) => e.resource.id === "v-0-weight")!.fullUrl;
+    const h = out.find(hasLoinc("8302-2"))!.fullUrl;
+    const w = out.find(hasLoinc("29463-7"))!.fullUrl;
     expect(outBmi.derivedFrom).toEqual([{ reference: h }, { reference: w }]);
-    expect(urls.indexOf(out.find((e) => e.resource.id === "v-0-bmi")!.fullUrl)).toBe(urls.indexOf(w) + 1);
+    expect(urls.indexOf(out.find(bmi)!.fullUrl)).toBe(urls.indexOf(w) + 1);
     expect(res.structuralIgnored.some((i) => i.path === "valueQuantity" && /BMI rounded/.test(i.reason))).toBe(true);
   });
 
   test("BMI that does not fit the closed BMI profile is reported, not silently dropped", () => {
     const raw = shortStature();
     delete raw.meta;
-    const byId = (id: string) => raw.entry.find((e: any) => e.resource.id === id).resource;
-    delete byId("v-1-bmi").meta.tag; // issuer-recorded (untagged) BMI
-    byId("v-2-bmi").derivedFrom = [{ reference: "resource:12" }]; // only height
-    byId("v-3-bmi").derivedFrom = [{ reference: "resource:5" }, { reference: "resource:6" }]; // another visit
+    const bmis = raw.entry.filter(bmi);
+    delete bmis[1].resource.meta.tag; // issuer-recorded (untagged) BMI
+    bmis[2].resource.derivedFrom = bmis[2].resource.derivedFrom.slice(0, 1); // only height
+    bmis[3].resource.derivedFrom = bmis[0].resource.derivedFrom; // another visit
 
     const res = fromBundle(raw);
-    const idxOf = (id: string) => raw.entry.findIndex((e: any) => e.resource.id === id);
-    for (const id of ["v-1-bmi", "v-2-bmi", "v-3-bmi"]) {
-      const u = res.clinicalUnmapped.find((x) => x.entryIndex === idxOf(id));
+    for (const entry of bmis.slice(1, 4)) {
+      const u = res.clinicalUnmapped.find((x) => x.entryIndex === raw.entry.indexOf(entry));
       expect(u?.reason).toMatch(/not carried/);
     }
     expect(res.clinicalUnmapped.length).toBe(3);
-    const outIds = res.model.bundle.entry.map((e) => e.resource.id);
-    expect(outIds).not.toContain("v-1-bmi");
-    expect(outIds).toContain("v-4-bmi");
+    const dateOf = (e: any) => e.resource.effectiveDateTime;
+    expect(res.model.bundle.entry.filter(bmi).map(dateOf)).toEqual([bmis[0], ...bmis.slice(4)].map(dateOf));
 
     // Strict: refused (nothing counted as handled unless it is in the output)
     raw.meta = { profile: [SHC2_GROWTH_CHART_BUNDLE_PROFILE] };
@@ -392,13 +391,13 @@ describe("growth-chart from-bundle: derived BMI Observations are carried", () =>
     const raw = shortStature();
     delete raw.meta;
     const pat = raw.entry[0].resource;
-    const bmi0 = raw.entry.find((e: any) => e.resource.id === "v-0-bmi").resource;
+    const bmi0 = raw.entry.find(bmi).resource;
     // Move birthDate so visit 0 is at ~12 months of age
     const d = new Date(`${bmi0.effectiveDateTime}T00:00:00Z`);
     d.setUTCFullYear(d.getUTCFullYear() - 1);
     pat.birthDate = d.toISOString().slice(0, 10);
     const res = fromBundle(raw);
-    const idx = raw.entry.findIndex((e: any) => e.resource.id === "v-0-bmi");
+    const idx = raw.entry.findIndex(bmi);
     expect(res.clinicalUnmapped.find((u) => u.entryIndex === idx)?.reason).toMatch(/730 days/);
   });
 });

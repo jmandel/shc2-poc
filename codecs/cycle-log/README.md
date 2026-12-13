@@ -2,7 +2,7 @@
 
 ## Issuer checks
 
-The [card shape](../../cards/cycle-log.json) expects an R4 `collection` Bundle with one Patient, a resource in each entry and distinct full URLs where supplied. Include an Observation with a code and a subject. The patient may be anonymous. Supply at least one of `id`, `name` or `birthDate`.
+The [card shape](../../cards/cycle-log.json) expects an R4 `collection` Bundle with one Patient, a resource in each entry and distinct full URLs where supplied. Include an Observation with a recognized cycle or symptom code and a subject. The patient may be anonymous. Each top-level entry with `fullUrl` of `resource:N` must carry the string `"N"` as its resource ID.
 
 This is a broad diary shape. The core alone does not establish that a particular symptom, event or cycle was recorded.
 
@@ -33,7 +33,7 @@ The [reference profiles](profiles/) document the sample conventions below. The i
 - **Patient** is always `resource:0`: name (family, up to three given) and `birthDate` when known, otherwise exactly `{"resourceType":"Patient","id":"0"}` (an empty Patient fails `bdl-5`).
 - **Device** at `resource:1` names the source app (`deviceName` with type `user-friendly-name`, optional `version`). Only Observations reference it.
 - **Bundle**: `timestamp` from the export time when given; a reduced record is tagged `meta.tag` `SUBSETTED` (`http://terminology.hl7.org/CodeSystem/v3-ObservationValue`). `to-bundle.ts` writes no `meta.profile`.
-- References are `resource:N` fullUrls. Dates are `YYYY-MM-DD`, or `YYYY-MM-DDTHH:MM:SS±HH:MM` when a time was recorded. Built-in codings carry their display; Quantities carry `value`, `unit`, `system` UCUM and `code`.
+- The producer assigns matching full URLs and local IDs after sorting. For example, `resource:12` refers to the entry with `fullUrl: "resource:12"` and `resource.id: "12"`. Thinning may leave gaps. Dates are `YYYY-MM-DD`, or `YYYY-MM-DDTHH:MM:SS±HH:MM` when a time was recorded. Built-in codings carry their display; Quantities carry `value`, `unit`, `system` UCUM and `code`.
 
 | Record field | Resource and code | Value |
 |---|---|---|

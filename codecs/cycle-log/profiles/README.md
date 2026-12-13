@@ -16,16 +16,16 @@ Any FHIR R4 `collection` `Bundle` conforming to `https://lab.smarthealth.cards/S
 - `input/fsh/`:
   - `common.fsh` — Terminology aliases, local `CodeSystem/cycle-log`, 2 closed ValueSets (`shc2-cycle-log-condition-status`, `shc2-cycle-log-medication-status`), closed `DomainResource` RuleSets, and 8 closed datatype profiles (`codeable-concept`, `coding`, `condition-status-cc`, `human-name`, `period`, `quantity`, `subsetted-tag`, `vital-category-cc`).
   - `resources.fsh` — 6 closed resource profiles: `Patient`, `Device` (optional source app), `Condition`, `Procedure`, `MedicationStatement`, and `Observation`.
-  - `bundle.fsh` — Closed `Shc2CycleLogBundle` (`type = #collection`, optional `timestamp` and `SUBSETTED` tag, closed entry slicing, and 4 Bundle-level FHIRPath invariants).
+  - `bundle.fsh` — Closed `Shc2CycleLogBundle` (`type = #collection`, optional `timestamp` and `SUBSETTED` tag, closed entry slicing, and 5 Bundle-level FHIRPath invariants).
 - `fsh-generated/resources/` — Compiled FHIR R4 artifacts: **15 StructureDefinitions**, **2 ValueSets**, and **1 CodeSystem** (`CodeSystem-cycle-log.json`).
 - `generated/` — Model-generated per-fact differential profile catalog (`cycle-log-bundle` + 37 per-fact profiles and 22 ValueSets, also accepted by `fromBundle`).
-- `fixtures/` — **4 positive** FHIR R4 Bundle fixtures (`fixtures/positive/`) and **10 negative** mutation fixtures (`fixtures/negative/`).
+- `fixtures/` — **4 positive** FHIR R4 Bundle fixtures (`fixtures/positive/`) and **11 negative** mutation fixtures (`fixtures/negative/`).
 - `fsh-profiles.test.ts` & `profiles.test.ts` — Fast CI conformance test suites (no Java/SUSHI required).
 
 ## Key Closure Guarantees
 
 - **No `contained` resources or extensions:** `contained 0..0`, `extension 0..0`, `modifierExtension 0..0`, and primitive extensions (`_*`) forbidden on every profile, reinforced by `shc2-cy-bdl-no-contained` and `shc2-cy-bdl-no-ext`.
-- **Resolvable references & unique `fullUrl`s:** Every entry carries a distinct `fullUrl` (`shc2-cy-bdl-unique-fullurl`), and every internal reference resolves within the Bundle (`shc2-cy-bdl-refs-resolve`).
+- **Resolvable references & unique `fullUrl`s:** For a `resource:N` address, `resource.id` must equal the decimal string `N` (1–64 digits, no leading zeros). Other addressing schemes keep their own ID rules. Every entry carries a distinct `fullUrl` (`shc2-cy-bdl-unique-fullurl`), and every internal reference resolves within the Bundle (`shc2-cy-bdl-refs-resolve`).
 - **Clinical & modifier safety:** `entered-in-error` excluded everywhere (`Observation.status = #final`, `Procedure.status = #completed`, `MedicationStatement.status` bound to `completed | not-taken`, `Condition.clinicalStatus` bound to the 6 R4 `condition-clinical` codes); `Patient` carries `id`, `name`, or `birthDate` (`shc2-cy-pat-nonempty`, satisfying `bdl-5`).
 
 ## Compilation & Verification

@@ -2,6 +2,8 @@
 
 A prediction gives the ordinary schema walker a compact way to transmit a **present** FHIR member. Presence always comes from the record. A prediction never creates missing information or asserts clinical conformance.
 
+The [local ID rule](../../spec/fhir-codec/SPEC.md#4-card-format) runs before Pack predictions. A `resource:7` entry has `id` equal to `"7"` even after filtering. The codec derives that field directly from the address, so Packs need no position predictor for it.
+
 For example, a Pack can predict a final Observation status, the first Patient as its subject, and an issue time equal to the effective time. Each member succeeds or escapes independently. An extra identifier on the subject prevents that whole reference prediction from matching. The ordinary Reference coder preserves both fields.
 
 ```json

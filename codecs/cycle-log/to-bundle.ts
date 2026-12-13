@@ -13,6 +13,7 @@
  * Medications are MedicationStatements, procedures Procedures, reported
  * conditions Conditions, and the source application one Device.
  */
+import { localAddressIssue } from "../../src/local-address.ts";
 import {
   BLEEDING, CODED_SERIES, CONDITION_KEY_BY_KIND, CONDITION_KIND_BY_KEY, CONDITION_STATUS, CONDITION_STATUS_DISPLAY, EXCLUDE_REASON, EXCLUDE_REASON_BY_KEY,
   EXCLUDE_REASON_COMP, EXCLUDE_REASON_KEY, EXCLUDED_COMP, FLOW_VALUE, INTERVAL_CODE, LEVELS, LEVEL_NAMES,
@@ -56,13 +57,9 @@ export function deviceResource(src: NonNullable<CycleLog["source"]>): Json {
   return { resourceType: "Device", deviceName: [{ name: src.name, type: "user-friendly-name" }], ...(src.version != null ? { version: [{ value: src.version }] } : {}) };
 }
 
-/**
- * The Patient entry. With identity: name and/or birthDate, no id. Without: the
- * least assertive Patient that is valid R4, {"resourceType":"Patient","id":"0"}
- * (an empty Patient fails bdl-5; the id "0" asserts nothing clinical). See README.md (FHIR mapping).
- */
+/** Clinical fields only. The final entry order determines every resource's local id. */
 export function patientResource(p: CycleLog["patient"]): Json {
-  if (!p) return { resourceType: "Patient", id: "0" };
+  if (!p) return { resourceType: "Patient" };
   const name = p.family || p.given?.length ? [{ ...(p.family ? { family: p.family } : {}), ...(p.given?.length ? { given: p.given } : {}) }] : undefined;
   return { resourceType: "Patient", ...(name ? { name } : {}), ...(p.birthDate ? { birthDate: p.birthDate } : {}) };
 }
@@ -252,7 +249,7 @@ export function toBundle(model: CycleLog): Json {
     ...(m.reduced ? { meta: { tag: [{ ...SUBSETTED }] } } : {}),
     type: "collection",
     ...(m.exportedAt ? { timestamp: toFhirInstant(m.exportedAt) } : {}),
-    entry: resources.map((resource, i) => ({ fullUrl: `resource:${i}`, resource })),
+    entry: resources.map((resource, i) => ({ fullUrl: `resource:${i}`, resource: { ...resource, id: String(i) } })),
   };
   return bundle;
 }
@@ -375,7 +372,7 @@ function resolveRef(entries: Json[], from: Json, ref: unknown): Json | null {
 
 /**
  * Inverse of toBundle. Content must be exactly what toBundle writes; addressing and order are
- * free, as the profiles allow: entries in any order, any distinct fullUrls, any Resource.id,
+ * free, as the profiles allow: entries in any order, distinct fullUrls (resource:N requires id "N"),
  * subject / asserter / device references in any form that resolves to the Patient or Device,
  * meta.profile naming the resource's own profile, and the SUBSETTED tag with or without its
  * display. Throws on anything else.
@@ -418,6 +415,8 @@ export function fromBundle(bundle: Json): CycleLog {
   for (const e of rawEntries) {
     for (const k of Object.keys(e ?? {})) if (!["fullUrl", "resource"].includes(k)) throw new Error(`Bundle.entry.${k} is not carried`);
     if (typeof e?.fullUrl !== "string" || !e.fullUrl || urls.has(e.fullUrl)) throw new Error("every entry needs a distinct fullUrl");
+    const issue = localAddressIssue(e.fullUrl, e.resource?.id);
+    if (issue) throw new Error(issue);
     urls.add(e.fullUrl);
   }
   const patEntries = rawEntries.filter((e) => e.resource?.resourceType === "Patient"), devEntries = rawEntries.filter((e) => e.resource?.resourceType === "Device");

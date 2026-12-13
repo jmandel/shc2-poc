@@ -1,5 +1,7 @@
 # What should one card carry?
 
+This review measures the build before [paired local IDs](../../cards/README.md#give-entries-local-addresses). See the [current card sizes](../card-qr-results.md) for the updated examples.
+
 A useful capacity claim names the facts, the carrier and the authentication budget. These are engineering targets for the lab. A clinical team would need to assess what history to share. They use the [viewer URL, numeric QR transport and level L](../../measurements/next/selected/report.md), with 40 B for a sample hash-list envelope. An unsigned card gains 40 B. The example ES384 issuer envelope costs 132 B, leaving 92 B less space than the table. Real issuer names, key references and viewer URLs vary.
 
 Aim for V20 (769 B before the envelope) for a snapshot or a compact chart and V25 (1,179 B) for longer histories. Both targets are for comparison. Readability depends on the printed card and camera. Use larger symbols for the overflow experiment up to V40 (2,839 B). Always size the final bytes.
@@ -65,7 +67,7 @@ The six [catalog summaries](../card-qr-results.md) already fit V15–V27. The la
 | V33 fits across 13 documents | 1 | 1 | 7 | 10 |
 | V40 fits across 13 documents | 3 | 3 | 10 | 12 |
 
-The local probe replaces entry URLs with `resource:N`, removes top-level entry resource IDs and rewrites matching literal references. The narrative probe omits simple `generated` or `empty` XHTML narratives on resources and sections with entries, subsections or an empty reason. It leaves additional narratives, CodeableConcept text and prose-only sections in place. For the immunization example we count 27 omitted narratives and 42 rewritten references. All seven top-level sections and all 21 entries remain. The combined saving exceeds the sum of individual savings by 506 B.
+The historical local probe replaced entry URLs with `resource:N`, removed top-level entry resource IDs and rewrote matching literal references. The current probe sets each ID to the string N. The narrative probe omits simple `generated` or `empty` XHTML narratives on resources and sections with entries, subsections or an empty reason. It leaves additional narratives, CodeableConcept text and prose-only sections in place. For the immunization example we count 27 omitted narratives and 42 rewritten references. All seven top-level sections and all 21 entries remain. The combined saving exceeds the sum of individual savings by 506 B.
 
 These probes can invalidate IPS section requirements, profile claims, signatures and hyperlinks embedded in prose. Literal reference checks cannot verify every extension or XHTML link. To design a small summary, define the necessary structured facts, qualifiers and safe display in a **separate reviewed shape**. Generate that summary from source data, validate it and offer the unmodified document separately when needed. The [opt-in draft process](../../spec/compact-ips.md) now uses more conservative rules than these probes. Avoid blanket narrative stripping. A section can carry unique information in prose. Even the combined probe leaves the all-sections example 1,319 B above V40.
 

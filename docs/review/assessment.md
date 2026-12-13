@@ -29,7 +29,7 @@ One code path handles the nine use cases, with the public card definition indepe
 
 ## Verification record
 
-The candidate uses release `61208534306d8b5e24df0d79f2a43de8f7cb6c0bc229bb6d6e4bb70d2b229282`. Use [the build and test commands](../../CONTRIBUTING.md) and the [specification test map](../../spec/conformance.md). Runs used Linux x86-64, Bun 1.4.4, Rust 1.99.1, Binaryen 133, Python 3.14.10, Chromium 157, ZBar and HL7 Validator 7.0.6.
+The original review used release `61208534306d8b5e24df0d79f2a43de8f7cb6c0bc229bb6d6e4bb70d2b229282`. Use [the build and test commands](../../CONTRIBUTING.md) and the [specification test map](../../spec/conformance.md). Runs used Linux x86-64, Bun 1.4.4, Rust 1.99.1, Binaryen 133, Python 3.14.10, Chromium 157, ZBar and HL7 Validator 7.0.6.
 
 | Check | Result |
 | --- | --- |

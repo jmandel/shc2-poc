@@ -82,6 +82,7 @@ function mixed(examples: Case[]): Case[] {
           return "resource:" + (offset + n);
         })
       );
+      for (const e of shifted) e.resource.id = e.fullUrl.slice("resource:".length);
       entry.push(...shifted);
     }
     const text = JSON.stringify({ bundle: { resourceType: "Bundle", type: "collection", entry } });

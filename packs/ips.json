@@ -8,7 +8,6 @@
         "coding": [{"system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical","code": "active","display": "Active"}]
       }
     ],
-    "AllergyIntolerance.id": [{"$entryIndexStr": true}],
     "AllergyIntolerance.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-allergy-intolerance"]],
     "AllergyIntolerance.patient": [{"$ref": "patient"}],
     "AllergyIntolerance.verificationStatus": [
@@ -20,7 +19,6 @@
     "Bundle.type": ["document"],
     "Composition.author": [[{"$ref": "author"}]],
     "Composition.custodian": [{"$ref": "author"}],
-    "Composition.id": [{"$entryIndexStr": true}],
     "Composition.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-composition"]],
     "Composition.status": ["final"],
     "Composition.subject": [{"$ref": "patient"}],
@@ -34,7 +32,6 @@
         "coding": [{"system": "http://terminology.hl7.org/CodeSystem/condition-clinical","code": "active","display": "Active"}]
       }
     ],
-    "Condition.id": [{"$entryIndexStr": true}],
     "Condition.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"]],
     "Condition.subject": [{"$ref": "patient"}],
     "Condition.verificationStatus": [
@@ -42,7 +39,6 @@
         "coding": [{"system": "http://terminology.hl7.org/CodeSystem/condition-ver-status","code": "confirmed","display": "Confirmed"}]
       }
     ],
-    "Consent.id": [{"$entryIndexStr": true}],
     "Consent.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-consent"]],
     "Consent.patient": [{"$ref": "patient"}],
     "Consent.scope": [
@@ -51,36 +47,28 @@
       }
     ],
     "Consent.status": ["active"],
-    "Device.id": [{"$entryIndexStr": true}],
     "Device.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-device"]],
     "Device.patient": [{"$ref": "patient"}],
-    "DeviceUseStatement.id": [{"$entryIndexStr": true}],
     "DeviceUseStatement.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-device-use-statement"]],
     "DeviceUseStatement.status": ["active"],
     "DeviceUseStatement.subject": [{"$ref": "patient"}],
-    "Flag.id": [{"$entryIndexStr": true}],
     "Flag.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-flag"]],
     "Flag.status": ["active"],
     "Flag.subject": [{"$ref": "patient"}],
-    "Immunization.id": [{"$entryIndexStr": true}],
     "Immunization.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-immunization"]],
     "Immunization.patient": [{"$ref": "patient"}],
     "Immunization.status": ["completed"],
-    "Medication.id": [{"$entryIndexStr": true}],
     "Medication.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication"]],
-    "MedicationRequest.id": [{"$entryIndexStr": true}],
     "MedicationRequest.intent": ["order"],
     "MedicationRequest.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-request"]],
     "MedicationRequest.status": ["active"],
     "MedicationRequest.subject": [{"$ref": "patient"}],
-    "MedicationStatement.id": [{"$entryIndexStr": true}],
     "MedicationStatement.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"]],
     "MedicationStatement.status": ["active"],
     "MedicationStatement.subject": [{"$ref": "patient"}],
     "Observation.category": [
       [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/observation-category","code": "laboratory","display": "Laboratory"}]}]
     ],
-    "Observation.id": [{"$entryIndexStr": true}],
     "Observation.interpretation": [
       [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation","code": "N","display": "Normal"}]}]
     ],
@@ -99,11 +87,8 @@
     ],
     "Observation.status": ["final"],
     "Observation.subject": [{"$ref": "patient"}],
-    "Organization.id": [{"$entryIndexStr": true}],
     "Organization.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-organization"]],
-    "Patient.id": [{"$entryIndexStr": true}],
     "Patient.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-patient"]],
-    "Procedure.id": [{"$entryIndexStr": true}],
     "Procedure.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-procedure"]],
     "Procedure.status": ["completed"],
     "Procedure.subject": [{"$ref": "patient"}]

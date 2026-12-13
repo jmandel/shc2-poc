@@ -2073,7 +2073,7 @@ describe("bp-smbp fromBundle processor", () => {
 
     // The supplied average has no subject, so it is reported and left out of the card (never silently dropped)
     expect(res.clinicalUnmapped.some((u) => u.entryIndex === 3 && u.path === "subject")).toBe(true);
-    expect(res.model.bundle.entry.some((e) => e.resource.id === "bp-average-overall")).toBe(false);
+    expect(res.model.bundle.entry.some((e) => e.resource.meta?.profile?.includes("https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"))).toBe(false);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Condition")).toBe(true);
     expect(
       res.clinicalUnmapped.some(

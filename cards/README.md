@@ -6,6 +6,20 @@ Each published shape includes a title, its associated Pack names and [recognitio
 
 An optional issuer ordering convention can accompany a shape. [Cycle log order v1](order/README.md) includes the rule, addresses, tie handling, refusal conditions and test vector. Publishing that individual shape copies the convention beside its profiles. The decoder never uses these files.
 
+## Give entries local addresses
+
+When you control the Bundle, put it in final order first. Assign each entry a zero-based decimal address, give its resource the matching string ID, and use the full address in references such as `{"reference":"resource:0"}`.
+
+```json
+{"fullUrl":"resource:0","resource":{"resourceType":"Patient","id":"0"}}
+```
+
+This Patient gives a self-recorded cycle log a subject without asserting a name, birth date or external identifier. Each clinical definition can require additional information.
+
+The [FHIR codec](../spec/fhir-codec/SPEC.md#4-card-format) requires the pair for every outer Bundle entry using the `resource` scheme, including generic FHIR, strict and open issuance. Use lowercase `resource:` and 1–64 decimal digits without leading zeros. The codec validates the ID, omits it on the wire, and restores it from the URL. Missing or mismatched IDs fail issuance. This is a codec rule specific to these addresses, independent of profile matching.
+
+Filtering can leave gaps. Keep `resource:7` paired with `"7"` wherever the entry lands. To renumber a set, update IDs, URLs and references together during explicit [Bundle preparation](order/README.md). Existing UUID and HTTP addresses can stay as supplied.
+
 ## Try a card outside the catalog
 
 For the complete independent publication and offline reader demonstration, follow the [worked example](../tools/cards/example/README.md).

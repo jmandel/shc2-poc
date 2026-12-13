@@ -29,6 +29,7 @@
           }
         ],
         "birthDate": "1991-09-12",
+        "id": "0",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-patient"
@@ -51,6 +52,7 @@
             "value": "4.2.1"
           }
         ],
+        "id": "1",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-device"
@@ -87,6 +89,7 @@
         "asserter": {
           "reference": "resource:0"
         },
+        "id": "2",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-condition"
@@ -123,6 +126,7 @@
         "asserter": {
           "reference": "resource:0"
         },
+        "id": "3",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-condition"
@@ -148,6 +152,7 @@
           "reference": "resource:0"
         },
         "performedDateTime": "2024-04-10",
+        "id": "4",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-procedure"
@@ -188,6 +193,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "5",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -225,6 +231,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "6",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -259,6 +266,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "7",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -288,6 +296,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "8",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -325,6 +334,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "9",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -359,6 +369,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "10",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -393,6 +404,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "11",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -430,6 +442,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "12",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -461,6 +474,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "13",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -495,6 +509,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "14",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -529,6 +544,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "15",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -566,6 +582,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "16",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -603,6 +620,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "17",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -637,6 +655,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "18",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -666,6 +685,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "19",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -705,6 +725,7 @@
             ]
           }
         ],
+        "id": "20",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-medication-statement"
@@ -780,6 +801,7 @@
             }
           }
         ],
+        "id": "21",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -809,6 +831,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "22",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -846,6 +869,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "23",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -914,6 +938,7 @@
             }
           }
         ],
+        "id": "24",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -939,6 +964,7 @@
           "reference": "resource:0"
         },
         "effectiveDateTime": "2026-02-03T09:30:00-05:00",
+        "id": "25",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-medication-statement"
@@ -968,6 +994,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "26",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -1005,6 +1032,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "27",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -1042,6 +1070,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "28",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -1079,6 +1108,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "29",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -1116,6 +1146,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "30",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -1153,6 +1184,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "31",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
@@ -1190,6 +1222,7 @@
         "device": {
           "reference": "resource:1"
         },
+        "id": "32",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"

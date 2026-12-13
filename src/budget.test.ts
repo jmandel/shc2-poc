@@ -494,7 +494,7 @@ describe("codecs/bp-smbp/budget.ts", () => {
       }
       const obs: Shc2BpSmbpReading = {
         resourceType: "Observation",
-        id: `bp-${i}`,
+        id: String(i + 1),
         meta: { profile: ["https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"] },
         status: "final",
         category: [
@@ -854,6 +854,7 @@ describe("codecs/fhir-generic/budget.ts", () => {
           fullUrl: "resource:0",
           resource: {
             resourceType: "Composition",
+            id: "0",
             status: "final",
             type: { text: "Patient summary" },
             date: "2026-04-01T12:00:00Z",
@@ -888,6 +889,7 @@ describe("codecs/fhir-generic/budget.ts", () => {
           fullUrl: "resource:1",
           resource: {
             resourceType: "Patient",
+            id: "1",
             meta: { source: "urn:source:ehr", profile: ["http://hl7.org/fhir/uv/ips/StructureDefinition/Patient-uv-ips"] },
             text: { status: "additional", div: "<div xmlns=\"http://www.w3.org/1999/xhtml\">Patient additional note</div>" },
             contained: [

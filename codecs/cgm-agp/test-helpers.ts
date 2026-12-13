@@ -333,7 +333,7 @@ export function buildCgmCardContents(opts: BuildCgmCardOptions): CgmCardContents
     const r = opts.readings[i]!;
     const obs: Shc2CgmAgpSensorReading = {
       resourceType: "Observation",
-      id: `g-${i}`,
+      id: String(idx),
       meta: { profile: [SHC2_CGM_PROFILES.sensorReading] },
       status: "final",
       category: [

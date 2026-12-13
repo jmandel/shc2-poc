@@ -5,13 +5,11 @@
   "predict": {
     "Bundle.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle"]],
     "Bundle.type": ["collection"],
-    "Device.id": [{"$entryIndexStr": true}],
     "Device.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-device"]],
     "Observation.category": [
       [{"coding": [{"code": "procedure","display": "Procedure","system": "http://terminology.hl7.org/CodeSystem/observation-category"}]}]
     ],
     "Observation.device": [{"$ref": "device"}],
-    "Observation.id": [{"$entryIndexStr": true}],
     "Observation.meta.profile": [
       ["https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation"],
       ["https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation"]
@@ -21,7 +19,6 @@
     ],
     "Observation.status": ["final"],
     "Observation.subject": [{"$ref": "patient"}],
-    "Patient.id": [{"$entryIndexStr": true}],
     "Patient.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-patient"]]
   },
   "phrases": [

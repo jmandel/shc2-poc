@@ -49,7 +49,7 @@
       "fullUrl": "resource:2",
       "resource": {
         "resourceType": "Observation",
-        "id": "perio-summary",
+        "id": "2",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio-summary"
@@ -259,7 +259,7 @@
       "fullUrl": "resource:3",
       "resource": {
         "resourceType": "Observation",
-        "id": "tooth-1",
+        "id": "3",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status"
@@ -332,7 +332,7 @@
       "fullUrl": "resource:4",
       "resource": {
         "resourceType": "Observation",
-        "id": "tooth-3",
+        "id": "4",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status"
@@ -405,7 +405,7 @@
       "fullUrl": "resource:5",
       "resource": {
         "resourceType": "Observation",
-        "id": "perio-3",
+        "id": "5",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio"
@@ -770,7 +770,7 @@
       "fullUrl": "resource:6",
       "resource": {
         "resourceType": "Observation",
-        "id": "caries-3",
+        "id": "6",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-caries"
@@ -848,7 +848,7 @@
       "fullUrl": "resource:7",
       "resource": {
         "resourceType": "Observation",
-        "id": "restoration-3-0",
+        "id": "7",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-restoration"
@@ -926,7 +926,7 @@
       "fullUrl": "resource:8",
       "resource": {
         "resourceType": "Observation",
-        "id": "tooth-8",
+        "id": "8",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status"
@@ -999,7 +999,7 @@
       "fullUrl": "resource:9",
       "resource": {
         "resourceType": "Observation",
-        "id": "caries-8",
+        "id": "9",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-caries"
@@ -1077,7 +1077,7 @@
       "fullUrl": "resource:10",
       "resource": {
         "resourceType": "Observation",
-        "id": "restoration-8-0",
+        "id": "10",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-restoration"
@@ -1155,7 +1155,7 @@
       "fullUrl": "resource:11",
       "resource": {
         "resourceType": "Observation",
-        "id": "restoration-8-1",
+        "id": "11",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-restoration"
@@ -1221,7 +1221,7 @@
       "fullUrl": "resource:12",
       "resource": {
         "resourceType": "Observation",
-        "id": "tooth-14",
+        "id": "12",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status"
@@ -1294,7 +1294,7 @@
       "fullUrl": "resource:13",
       "resource": {
         "resourceType": "Observation",
-        "id": "perio-14",
+        "id": "13",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio"
@@ -1533,7 +1533,7 @@
       "fullUrl": "resource:14",
       "resource": {
         "resourceType": "Observation",
-        "id": "restoration-14-0",
+        "id": "14",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-restoration"
@@ -1606,7 +1606,7 @@
       "fullUrl": "resource:15",
       "resource": {
         "resourceType": "Observation",
-        "id": "tooth-19",
+        "id": "15",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status"
@@ -1679,7 +1679,7 @@
       "fullUrl": "resource:16",
       "resource": {
         "resourceType": "Observation",
-        "id": "restoration-19-0",
+        "id": "16",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-restoration"
@@ -1752,7 +1752,7 @@
       "fullUrl": "resource:17",
       "resource": {
         "resourceType": "Observation",
-        "id": "tooth-32",
+        "id": "17",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status"

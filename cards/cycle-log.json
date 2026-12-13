@@ -24,11 +24,6 @@
       "expression": "entry.fullUrl.isDistinct()"
     },
     {
-      "key": "patient-identity",
-      "human": "Patient has an ID, name or birth date",
-      "expression": "entry.resource.ofType(Patient).where(id.exists() or name.exists() or birthDate.exists()).exists()"
-    },
-    {
       "key": "cycle-observation",
       "human": "Cycle or symptom observation with subject",
       "expression": "entry.resource.ofType(Observation).where((code.coding.where(system = 'https://lab.smarthealth.cards/CodeSystem/cycle-log' and code.exists()).exists() or code.coding.where(system = 'https://cycle.fhir.me/CodeSystem/cycle' and code.exists()).exists() or code.coding.where(system = 'http://loinc.org' and (code = '92656-8' or code = '8665-2' or code = '64700-8' or code = '65930-0' or code = '63889-0' or code = '64701-6' or code = '64702-4' or code = '63888-2' or code = '49033-4')).exists() or code.coding.where(system = 'http://snomed.info/sct' and (code = '431416001' or code = '43548008' or code = '289532003')).exists()) and subject.exists()).exists()"
@@ -47,18 +42,21 @@
         "asserter",
         "clinicalStatus",
         "code",
+        "id",
         "onsetDateTime",
         "resourceType",
         "subject"
       ],
       "Device": [
         "deviceName",
+        "id",
         "resourceType",
         "version"
       ],
       "MedicationStatement": [
         "dosage",
         "effectiveDateTime",
+        "id",
         "medicationCodeableConcept",
         "resourceType",
         "status",
@@ -71,6 +69,7 @@
         "device",
         "effectiveDateTime",
         "effectivePeriod",
+        "id",
         "resourceType",
         "status",
         "subject",
@@ -86,6 +85,7 @@
       ],
       "Procedure": [
         "code",
+        "id",
         "performedDateTime",
         "resourceType",
         "status",

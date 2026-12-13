@@ -10,6 +10,11 @@ const SAMPLE_FILES = readdirSync(EXAMPLES_DIR).filter((f) => f.endsWith(".json")
 const AVERAGE_PROFILE = "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average";
 const CATEGORY_PROFILE = "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-category";
 
+function isObservation({ resource }: { resource: any }, code: string, label?: string): boolean {
+  return resource.resourceType === "Observation" && resource.code.coding.some((c: any) => c.code === code)
+    && (!label || resource.code.text?.startsWith(label));
+}
+
 function loadSample(file: string): Shc2BpSmbpCardContents {
   return JSON.parse(readFileSync(join(EXAMPLES_DIR, file), "utf8")) as Shc2BpSmbpCardContents;
 }
@@ -75,13 +80,13 @@ describe("bp-smbp fromBundle keeps supplied average and category Observations", 
     const sample = loadSample("controlled-30d.json");
     const noReadings: Shc2BpSmbpBundle = {
       ...sample.bundle,
-      entry: sample.bundle.entry.filter((e) => e.resource.id === undefined || !/^bp-\d+$/.test(e.resource.id)),
+      entry: sample.bundle.entry.filter((e) => !isObservation(e, "85354-9")),
     };
     const res = fromBundle(noReadings);
     expect(res.clinicalUnmapped).toEqual([]);
     expect(res.model.bundle).toEqual(noReadings);
     expect(readingCount(res.model.bundle)).toBe(0);
-    const overall = res.model.bundle.entry.find((e) => e.resource.id === "bp-average-overall")!.resource as any;
+    const overall = res.model.bundle.entry.find((e) => isObservation(e, "96607-7", "Overall"))!.resource as any;
     // Interpretation and tag are the sender's, not recomputed.
     expect(overall.interpretation[0].coding[0].code).toBe("A");
     expect(overall.meta.tag[0].code).toBe("codec-derived");
@@ -93,26 +98,40 @@ describe("bp-smbp fromBundle keeps supplied average and category Observations", 
   test("a summary that disagrees with the readings is kept and reported as a notice; strict input is not refused for it", () => {
     const sample = loadSample("minimal-7d.json");
     const edited = structuredClone(sample.bundle);
-    const overall = edited.entry.find((e) => e.resource.id === "bp-average-overall")!.resource as any;
+    const overall = edited.entry.find((e) => isObservation(e, "96607-7", "Overall"))!.resource as any;
     overall.component[0].valueQuantity.value += 7;
 
     const res = fromBundle(edited); // declares the closed profile, so strict
     expect(res.model.bundle).toEqual(edited);
-    const overallIdx = edited.entry.findIndex((e) => e.resource.id === "bp-average-overall");
+    const overallIdx = edited.entry.findIndex((e) => isObservation(e, "96607-7", "Overall"));
     const notices = res.clinicalUnmapped.filter((u) => u.entryIndex === overallIdx);
     expect(notices.length).toBeGreaterThan(0);
     expect(notices.some((u) => (u.path ?? "").startsWith("derivedSummary"))).toBe(true);
   });
 
+  test("period and count discrepancies remain visible after local ID assignment", () => {
+    const sample = loadSample("controlled-30d.json");
+    const { entry } = sample.bundle;
+    const overall = entry.findIndex((e) => isObservation(e, "96607-7", "Overall"));
+    const morning = entry.findIndex((e) => isObservation(e, "96607-7", "Morning"));
+    (entry[overall]!.resource as any).extension[0].valueInteger++;
+    const am = entry[morning]!.resource as any;
+    am.effectivePeriod.start = am.effectivePeriod.start.replace(/T\d{2}:\d{2}/, "T00:01");
+    const res = fromBundle(sample.bundle);
+    expect(res.clinicalUnmapped.some((n) => n.entryIndex === overall && n.path?.startsWith("derivedSummary"))).toBe(true);
+    expect(res.clinicalUnmapped.some((n) => n.entryIndex === morning && n.path === "effectivePeriod")).toBe(true);
+    expect(res.model.bundle).toEqual(sample.bundle);
+  });
+
   test("a category without derivedFrom points at the average with the same period, and an untagged one stays untagged", () => {
     const sample = loadSample("minimal-7d.json");
     const open = asOpenBundle(sample.bundle);
-    const cat = open.entry.find((e: any) => e.resource.id === "bp-category").resource;
+    const cat = open.entry.find((e: any) => isObservation(e, "acc-aha-2017-bp-category")).resource;
     delete cat.derivedFrom;
     delete cat.meta;
     const res = fromBundle(open);
-    const outCat = res.model.bundle.entry.find((e) => e.resource.id === "bp-category")!.resource as any;
-    const overallUrl = res.model.bundle.entry.find((e) => e.resource.id === "bp-average-overall")!.fullUrl;
+    const outCat = res.model.bundle.entry.find((e) => isObservation(e, "acc-aha-2017-bp-category"))!.resource as any;
+    const overallUrl = res.model.bundle.entry.find((e) => isObservation(e, "96607-7", "Overall"))!.fullUrl;
     expect(outCat.derivedFrom).toEqual([{ reference: overallUrl }]);
     expect(outCat.meta.tag).toBeUndefined();
     expect(res.structuralIgnored.some((i) => i.path === "derivedFrom")).toBe(true);
@@ -121,8 +140,8 @@ describe("bp-smbp fromBundle keeps supplied average and category Observations", 
   test("an average derivedFrom readings keeps the references that point at carried readings", async () => {
     const sample = loadSample("minimal-7d.json");
     const withRefs = structuredClone(sample.bundle);
-    const readingUrls = withRefs.entry.filter((e) => /^bp-\d+$/.test(e.resource.id ?? "")).map((e) => e.fullUrl);
-    const overallEntry = withRefs.entry.find((e) => e.resource.id === "bp-average-overall")!;
+    const readingUrls = withRefs.entry.filter((e) => isObservation(e, "85354-9")).map((e) => e.fullUrl);
+    const overallEntry = withRefs.entry.find((e) => isObservation(e, "96607-7", "Overall"))!;
     const { component, ...rest } = overallEntry.resource as any;
     overallEntry.resource = { ...rest, derivedFrom: readingUrls.map((reference) => ({ reference })), component };
 
@@ -138,6 +157,7 @@ describe("bp-smbp fromBundle keeps supplied average and category Observations", 
     const extraMean = {
       fullUrl: "resource:99",
       resource: {
+        id: "99",
         resourceType: "Observation",
         status: "final",
         code: { coding: [{ system: "http://loinc.org", code: "96608-5" }] },
@@ -158,11 +178,19 @@ describe("bp-smbp fromBundle keeps supplied average and category Observations", 
   test("an average without the required measurement count is reported and left out", () => {
     const sample = loadSample("minimal-7d.json");
     const open = asOpenBundle(sample.bundle);
-    const avg7d = open.entry.find((e: any) => e.resource.id === "bp-average-7d").resource;
+    const avg7d = open.entry.find((e: any) => isObservation(e, "96607-7", "7-Day")).resource;
     delete avg7d.extension;
     const res = fromBundle(open);
-    const idx = open.entry.findIndex((e: any) => e.resource.id === "bp-average-7d");
+    const idx = open.entry.findIndex((e: any) => isObservation(e, "96607-7", "7-Day"));
     expect(res.clinicalUnmapped.some((u) => u.entryIndex === idx && u.path === "extension")).toBe(true);
-    expect(summaryIds(res.model.bundle)).toEqual(["bp-average-overall", "bp-average-am", "bp-average-pm", "bp-category"]);
+    const summaries = res.model.bundle.entry.filter((e) =>
+      isObservation(e, "96607-7") || isObservation(e, "acc-aha-2017-bp-category"),
+    );
+    expect(summaries.map(({ resource }: any) => resource.code.text)).toEqual([
+      "Overall Average Blood Pressure",
+      "Morning (AM 04:00-11:59) Average Blood Pressure",
+      "Afternoon/Evening (PM 12:00-23:59) Average Blood Pressure",
+      "ACC/AHA 2017 Blood Pressure Category",
+    ]);
   });
 });

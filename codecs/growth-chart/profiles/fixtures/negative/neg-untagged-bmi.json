@@ -63,7 +63,7 @@
       "fullUrl": "resource:3",
       "resource": {
         "resourceType": "Observation",
-        "id": "gestational-age",
+        "id": "3",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-gestational-age"
@@ -111,7 +111,7 @@
       "fullUrl": "resource:4",
       "resource": {
         "resourceType": "Observation",
-        "id": "mid-parental-height",
+        "id": "4",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-mid-parental-height"
@@ -154,7 +154,7 @@
       "fullUrl": "resource:5",
       "resource": {
         "resourceType": "Observation",
-        "id": "v-0-height",
+        "id": "5",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
@@ -215,7 +215,7 @@
       "fullUrl": "resource:6",
       "resource": {
         "resourceType": "Observation",
-        "id": "v-0-weight",
+        "id": "6",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
@@ -266,7 +266,7 @@
       "fullUrl": "resource:7",
       "resource": {
         "resourceType": "Observation",
-        "id": "v-0-head-circ",
+        "id": "7",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
@@ -317,7 +317,7 @@
       "fullUrl": "resource:8",
       "resource": {
         "resourceType": "Observation",
-        "id": "v-1-height",
+        "id": "8",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
@@ -373,7 +373,7 @@
       "fullUrl": "resource:9",
       "resource": {
         "resourceType": "Observation",
-        "id": "v-1-weight",
+        "id": "9",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
@@ -424,7 +424,7 @@
       "fullUrl": "resource:10",
       "resource": {
         "resourceType": "Observation",
-        "id": "v-1-bmi",
+        "id": "10",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bmi"
@@ -475,7 +475,7 @@
       "fullUrl": "resource:11",
       "resource": {
         "resourceType": "Observation",
-        "id": "v-1-bone-age",
+        "id": "11",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bone-age"
@@ -531,7 +531,7 @@
       "fullUrl": "resource:12",
       "resource": {
         "resourceType": "Observation",
-        "id": "v-2-height",
+        "id": "12",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
@@ -582,7 +582,7 @@
       "fullUrl": "resource:13",
       "resource": {
         "resourceType": "Observation",
-        "id": "v-2-weight",
+        "id": "13",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
@@ -633,7 +633,7 @@
       "fullUrl": "resource:14",
       "resource": {
         "resourceType": "Observation",
-        "id": "v-2-bmi",
+        "id": "14",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bmi"

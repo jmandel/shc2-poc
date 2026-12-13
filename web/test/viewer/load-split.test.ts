@@ -118,7 +118,7 @@ describe("auth-check.ts", () => {
     const bundle = {
       resourceType: "Bundle" as const,
       type: "collection",
-      entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "p1" } }],
+      entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0" } }],
     };
     const inner = packInnerBody({
       codec: { id: MERKLE_CODEC_ID },
@@ -281,7 +281,7 @@ describe("load.ts stateless coordinator & WasmModuleCache deduplication", () => 
     const miniBundle = {
       resourceType: "Bundle",
       type: "collection",
-      entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "p0" } }],
+      entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0" } }],
     };
     const jsonText = JSON.stringify(miniBundle);
     const jsonRec = await loadFromText(jsonText);

@@ -2,6 +2,7 @@
 //
 // 100% browser-safe TypeScript: zero `node:*` imports, zero filesystem access, zero mutation of inputs.
 
+import { localAddressIssue } from "../../src/local-address.ts";
 import {
   buildBundleRefMap,
   checkExactStatus,
@@ -500,6 +501,10 @@ function auditStrictClosedProfile(
       });
     } else {
       seenFullUrls.add(ent.fullUrl);
+      const issue = localAddressIssue(ent.fullUrl, isRecord(ent.resource) ? ent.resource.id : undefined);
+      if (issue) clinicalUnmapped.push({
+        entryIndex: i, resourceType: "Bundle", path: `entry[${i}]`, reason: issue,
+      });
     }
   }
 

@@ -4379,6 +4379,10 @@
     "text": "No two entries have the same fullUrl (any absolute URI; the decoder writes resource:N)."
    },
    {
+    "key": "cy-b-local-id",
+    "text": "A resource:N fullUrl requires the matching string id N, with 1 to 64 decimal digits and no leading zeros."
+   },
+   {
     "key": "cy-b-references",
     "text": "Every subject and asserter resolves, within the Bundle, to the Patient, and every Observation.device to the source app's Device (by fullUrl, or as a relative Type/id against the referring entry's RESTful fullUrl base; not version-specific); every Observation names the Device exactly when the Bundle has one."
    },

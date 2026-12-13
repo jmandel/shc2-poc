@@ -10,7 +10,6 @@
       [{"coding": [{"code": "vital-signs","display": "Vital Signs","system": "http://terminology.hl7.org/CodeSystem/observation-category"}]}],
       [{"coding": [{"code": "imaging","display": "Imaging","system": "http://terminology.hl7.org/CodeSystem/observation-category"}]}]
     ],
-    "Observation.id": ["gestational-age","mid-parental-height"],
     "Observation.meta.profile": [
       ["https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-gestational-age"],
       ["https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-mid-parental-height"],
@@ -29,11 +28,8 @@
     "Observation.valueQuantity.code": ["wk","cm","kg","kg/m2","mo"],
     "Observation.valueQuantity.system": ["http://unitsofmeasure.org"],
     "Observation.valueQuantity.unit": ["wk","cm","kg","kg/m2","mo"],
-    "Organization.id": [{"$entryIndexStr": true}],
     "Organization.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-organization"]],
-    "Patient.id": [{"$entryIndexStr": true}],
     "Patient.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-patient"]],
-    "Practitioner.id": [{"$entryIndexStr": true}],
     "Practitioner.meta.profile": [["https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-practitioner"]]
   },
   "phrases": [

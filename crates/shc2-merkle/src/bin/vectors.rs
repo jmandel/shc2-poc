@@ -422,6 +422,7 @@ fn emit_golden_vectors(
                 {
                     "fullUrl": "resource:0",
                     "resource": {
+                        "id": "0",
                         "resourceType": "Patient",
                         "gender": "female",
                         "birthDate": "1990-05-15"
@@ -430,6 +431,7 @@ fn emit_golden_vectors(
                 {
                     "fullUrl": "resource:1",
                     "resource": {
+                        "id": "1",
                         "resourceType": "Observation",
                         "status": "final",
                         "code": {
@@ -478,7 +480,7 @@ fn emit_golden_vectors(
     cold.set_a0_baseline(h_base_m);
     let tiny_hit = json!({"bundle":{"resourceType":"Bundle","type":"collection"}});
     let tiny_escape = json!({"bundle":{"resourceType":"Bundle","type":"searchset"}});
-    let patient = parse_json_exact(r#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","gender":"other","name":[{"text":"The sample patient — Zoë"}],"extension":[{"url":"https://example.org/the-measurement/initial","valueDecimal":0.0100},{"url":"https://example.org/the-measurement/repeated","valueDecimal":1.2300}]}}]}}"#).unwrap();
+    let patient = parse_json_exact(r#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"resource:0","resource":{"id":"0","resourceType":"Patient","gender":"other","name":[{"text":"The sample patient — Zoë"}],"extension":[{"url":"https://example.org/the-measurement/initial","valueDecimal":0.0100},{"url":"https://example.org/the-measurement/repeated","valueDecimal":1.2300}]}}]}}"#).unwrap();
     let mut cards = Vec::new();
     let mut wires = Vec::new();
     for (name, doc, manifest, hits, misses) in [

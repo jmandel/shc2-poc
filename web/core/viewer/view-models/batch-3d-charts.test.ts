@@ -127,6 +127,19 @@ describe("Batch 3D — Dental & Periodontal Chart ViewModel & Card", () => {
     expect(impVm.summary.teethImplants).toBeGreaterThan(0);
   });
 
+  test("a tooth-like ID cannot substitute for a missing bodySite", () => {
+    const vm = extractDentalChartViewModel({
+      resourceType: "Bundle",
+      entry: [{ resource: {
+        resourceType: "Observation",
+        id: "tooth-14",
+        code: { coding: [{ system: "https://lab.smarthealth.cards/CodeSystem/dental-chart", code: "tooth-status" }] },
+        valueCodeableConcept: { text: "missing" },
+      } }],
+    });
+    expect(vm.teeth.get(14)?.status).toBe("uncharted");
+  });
+
   test("DentalChartCard renders 32-tooth SVG odontogram and findings table via renderToStaticMarkup", () => {
     const ctx = makeCtx(perioBundle, "dental-chart");
     const html = renderToStaticMarkup(

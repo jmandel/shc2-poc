@@ -3,7 +3,7 @@
  *
  * Per-sample card sizes and ratios are measured at build time from the current sample cards
  * (`currentSampleNumbers`); shared-codec timing and Pack sizes come from
- * measurements/proposal-bench/candidate-samples-ms.json; WASM audits, QR capacities, auth byte overheads, and conformance
+ * measurements/proposal-bench/current-samples-ms.json; WASM audits, QR capacities, auth byte overheads, and conformance
  * vector counts are computed from verify/*.wasm, the demo issuer, spec/vectors/*.json,
  * codecs/*\/vectors/*.json, and site/shared/qrfit.ts.
  */
@@ -945,7 +945,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
     }
   }
 
-  // Shared FHIR Codec decode timing (measurements/proposal-bench/candidate-samples-ms.json, per-domain medians).
+  // Shared FHIR Codec decode timing (measurements/proposal-bench/current-samples-ms.json, per-domain medians).
   const domainDecodeMs = merkleData.domains.map((d) => d.decMsMedian);
   const sharedDecodeMs = merkleData.totals.decMsMedian;
   const minDomainDecodeMs = Math.min(...domainDecodeMs);
@@ -1354,7 +1354,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
             <span className="ev-kpi-sub">
               Shared FHIR Codec, median over {merkleData.domains.length} domains (per-domain medians{" "}
               {minDomainDecodeMs.toFixed(2)}–{maxDomainDecodeMs.toFixed(2)} ms) ·{" "}
-              <code>measurements/proposal-bench/candidate-samples-ms.json</code>
+              <code>measurements/proposal-bench/current-samples-ms.json</code>
             </span>
           </div>
           <div className="ev-kpi">

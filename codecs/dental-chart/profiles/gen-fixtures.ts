@@ -150,7 +150,7 @@ const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 // 2. Invalid SNOMED CT code `736535008` on periodontal exam Observation
 {
   const b = clone(posComprehensive) as any;
-  const perio = b.entry.find((e: any) => e.resource.id === "perio-3").resource;
+  const perio = b.entry.find((e: any) => e.resource.code?.coding?.some((c: any) => c.system === SNOMED_SYSTEM && c.code === "286546002")).resource;
   perio.code.coding[0].code = "736535008";
   perio.code.coding[0].display = "Periodontal pocket depth";
   writeJson(NEG_DIR, "neg-fake-snomed-perio-code.json", b);
@@ -236,7 +236,7 @@ const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 // 10. Incomplete 3-of-6 probing sites on periodontal Observation
 {
   const b = clone(posComprehensive) as any;
-  const perio = b.entry.find((e: any) => e.resource.id === "perio-3").resource;
+  const perio = b.entry.find((e: any) => e.resource.code?.coding?.some((c: any) => c.system === SNOMED_SYSTEM && c.code === "286546002")).resource;
   perio.component = perio.component.filter(
     (c: any) => !["probing-ML", "probing-L", "probing-DL"].includes(c.code.coding[0].code),
   );

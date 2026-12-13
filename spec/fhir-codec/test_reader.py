@@ -6,7 +6,7 @@ import sys
 import unittest
 
 from base_reader import BaseReader, load_base
-from check_vectors import verify_mkv1_object
+from check_vectors import restore_local_ids, verify_mkv1_object
 from reader import parse, transport, authenticate, dispatch, decode64, digest, exact_json
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -110,6 +110,24 @@ class Test(unittest.TestCase):
         wire = bytes.fromhex(data["production_reference"]["prod_wire_a0_hex"])
         expected = json.loads(data["cards"][0]["input_json"], parse_float=lambda n: ("number", n))
         self.assertEqual(BaseReader(self.base, wire).decode(), expected)
+
+    def test_restore_local_ids(self):
+        suffix = "9" * 64
+        entries = [
+            {"fullUrl": "resource:" + suffix, "resource": {"contained": [{"id": "c"}]}},
+            {"fullUrl": "urn:example:test", "resource": {"id": "k"}},
+            {"resource": {"resourceType": "Bundle", "entry": [{"fullUrl": "resource:5", "resource": {}}]}},
+        ]
+        restore_local_ids({"resourceType": "Bundle", "entry": entries})
+        self.assertEqual(entries[0]["resource"], {"id": suffix, "contained": [{"id": "c"}]})
+        self.assertEqual(entries[1]["resource"]["id"], "k")
+        self.assertNotIn("id", entries[2]["resource"]["entry"][0]["resource"])
+        for url in ["RESOURCE:1", "resource:", "resource:04", "resource:-1", "resource:１", "resource:" + suffix + "1"]:
+            with self.assertRaisesRegex(ValueError, "invalid local fullUrl"):
+                restore_local_ids({"resourceType": "Bundle", "entry": [{"fullUrl": url, "resource": {}}]})
+        for resource in [None, {"id": "0"}, {"id": "9"}]:
+            with self.assertRaisesRegex(ValueError, "missing resource or redundant"):
+                restore_local_ids({"resourceType": "Bundle", "entry": [{"fullUrl": "resource:0", "resource": resource}]})
 
     def test_corrupt(self):
         with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):

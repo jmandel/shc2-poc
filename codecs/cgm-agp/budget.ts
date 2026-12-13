@@ -274,10 +274,11 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
       const patRef = patEntry?.fullUrl ?? "resource:0";
       // fullUrls for the 7 new entries that no remaining entry uses.
       const usedFullUrls = new Set(primaryNonReadings.map((e) => e.fullUrl));
-      const fullUrls: string[] = [];
-      for (let n = primaryNonReadings.length; fullUrls.length < 7; n++) {
-        if (!usedFullUrls.has(`resource:${n}`)) fullUrls.push(`resource:${n}`);
+      const summaryIds: string[] = [];
+      for (let n = primaryNonReadings.length; summaryIds.length < 7; n++) {
+        if (!usedFullUrls.has(`resource:${n}`)) summaryIds.push(String(n));
       }
+      const fullUrls = summaryIds.map((id) => `resource:${id}`);
       const derivedMeta = (profile: string) => ({ profile: [profile], tag: [{ ...CGM_PROVENANCE_TAG }] });
       const labCat = [
         {
@@ -296,7 +297,7 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
           fullUrl: fullUrls[0]!,
           resource: {
             resourceType: "Observation",
-            id: "cgm-summary",
+            id: summaryIds[0]!,
             meta: derivedMeta(SHC2_CGM_PROFILES.summary),
             status: "final",
             category: labCat,
@@ -318,7 +319,7 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
           fullUrl: fullUrls[1]!,
           resource: {
             resourceType: "Observation",
-            id: "mean-glucose-mass-per-volume",
+            id: summaryIds[1]!,
             meta: derivedMeta(SHC2_CGM_PROFILES.meanGlucose),
             status: "final",
             category: labCat,
@@ -345,7 +346,7 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
           fullUrl: fullUrls[2]!,
           resource: {
             resourceType: "Observation",
-            id: "times-in-ranges",
+            id: summaryIds[2]!,
             meta: derivedMeta(SHC2_CGM_PROFILES.timesInRanges),
             status: "final",
             category: labCat,
@@ -428,7 +429,7 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
           fullUrl: fullUrls[3]!,
           resource: {
             resourceType: "Observation",
-            id: "gmi",
+            id: summaryIds[3]!,
             meta: derivedMeta(SHC2_CGM_PROFILES.gmi),
             status: "final",
             category: labCat,
@@ -444,7 +445,7 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
           fullUrl: fullUrls[4]!,
           resource: {
             resourceType: "Observation",
-            id: "cv",
+            id: summaryIds[4]!,
             meta: derivedMeta(SHC2_CGM_PROFILES.cv),
             status: "final",
             category: labCat,
@@ -466,7 +467,7 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
           fullUrl: fullUrls[5]!,
           resource: {
             resourceType: "Observation",
-            id: "days-of-wear",
+            id: summaryIds[5]!,
             meta: derivedMeta(SHC2_CGM_PROFILES.daysOfWear),
             status: "final",
             category: labCat,
@@ -488,7 +489,7 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
           fullUrl: fullUrls[6]!,
           resource: {
             resourceType: "Observation",
-            id: "sensor-active-percentage",
+            id: summaryIds[6]!,
             meta: derivedMeta(SHC2_CGM_PROFILES.sensorActivePercentage),
             status: "final",
             category: labCat,

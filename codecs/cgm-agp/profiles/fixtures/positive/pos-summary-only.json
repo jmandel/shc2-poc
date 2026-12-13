@@ -32,7 +32,7 @@
       "fullUrl": "resource:1",
       "resource": {
         "resourceType": "Observation",
-        "id": "cgm-summary",
+        "id": "1",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-summary"
@@ -92,7 +92,7 @@
       "fullUrl": "resource:2",
       "resource": {
         "resourceType": "Observation",
-        "id": "mean-glucose-mass-per-volume",
+        "id": "2",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-mean-glucose"
@@ -138,7 +138,7 @@
       "fullUrl": "resource:3",
       "resource": {
         "resourceType": "Observation",
-        "id": "times-in-ranges",
+        "id": "3",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-times-in-ranges"
@@ -265,7 +265,7 @@
       "fullUrl": "resource:4",
       "resource": {
         "resourceType": "Observation",
-        "id": "gmi",
+        "id": "4",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-gmi"
@@ -311,7 +311,7 @@
       "fullUrl": "resource:5",
       "resource": {
         "resourceType": "Observation",
-        "id": "cv",
+        "id": "5",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-cv"
@@ -357,7 +357,7 @@
       "fullUrl": "resource:6",
       "resource": {
         "resourceType": "Observation",
-        "id": "days-of-wear",
+        "id": "6",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-days-of-wear"
@@ -403,7 +403,7 @@
       "fullUrl": "resource:7",
       "resource": {
         "resourceType": "Observation",
-        "id": "sensor-active-percentage",
+        "id": "7",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-active-percentage"

@@ -34,7 +34,7 @@
         "fullUrl": "resource:1",
         "resource": {
           "resourceType": "Observation",
-          "id": "v-0-height",
+          "id": "1",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
@@ -82,7 +82,7 @@
         "fullUrl": "resource:2",
         "resource": {
           "resourceType": "Observation",
-          "id": "v-0-weight",
+          "id": "2",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
@@ -125,7 +125,7 @@
         "fullUrl": "resource:3",
         "resource": {
           "resourceType": "Observation",
-          "id": "v-0-head-circ",
+          "id": "3",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
@@ -168,7 +168,7 @@
         "fullUrl": "resource:4",
         "resource": {
           "resourceType": "Observation",
-          "id": "v-1-height",
+          "id": "4",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
@@ -216,7 +216,7 @@
         "fullUrl": "resource:5",
         "resource": {
           "resourceType": "Observation",
-          "id": "v-1-weight",
+          "id": "5",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
@@ -259,7 +259,7 @@
         "fullUrl": "resource:6",
         "resource": {
           "resourceType": "Observation",
-          "id": "v-1-head-circ",
+          "id": "6",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
@@ -302,7 +302,7 @@
         "fullUrl": "resource:7",
         "resource": {
           "resourceType": "Observation",
-          "id": "v-2-height",
+          "id": "7",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
@@ -350,7 +350,7 @@
         "fullUrl": "resource:8",
         "resource": {
           "resourceType": "Observation",
-          "id": "v-2-weight",
+          "id": "8",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
@@ -393,7 +393,7 @@
         "fullUrl": "resource:9",
         "resource": {
           "resourceType": "Observation",
-          "id": "v-2-head-circ",
+          "id": "9",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
@@ -436,7 +436,7 @@
         "fullUrl": "resource:10",
         "resource": {
           "resourceType": "Observation",
-          "id": "v-3-height",
+          "id": "10",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
@@ -484,7 +484,7 @@
         "fullUrl": "resource:11",
         "resource": {
           "resourceType": "Observation",
-          "id": "v-3-weight",
+          "id": "11",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
@@ -527,7 +527,7 @@
         "fullUrl": "resource:12",
         "resource": {
           "resourceType": "Observation",
-          "id": "v-3-head-circ",
+          "id": "12",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"

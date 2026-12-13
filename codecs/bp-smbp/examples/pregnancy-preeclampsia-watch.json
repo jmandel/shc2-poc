@@ -65,7 +65,7 @@
         "fullUrl": "resource:2",
         "resource": {
           "resourceType": "Goal",
-          "id": "bp-target",
+          "id": "2",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-goal"
@@ -122,7 +122,7 @@
         "fullUrl": "resource:3",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-average-overall",
+          "id": "3",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"
@@ -262,7 +262,7 @@
         "fullUrl": "resource:4",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-average-7d",
+          "id": "4",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"
@@ -390,7 +390,7 @@
         "fullUrl": "resource:5",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-average-am",
+          "id": "5",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"
@@ -518,7 +518,7 @@
         "fullUrl": "resource:6",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-average-pm",
+          "id": "6",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"
@@ -646,7 +646,7 @@
         "fullUrl": "resource:7",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-category",
+          "id": "7",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-category"
@@ -725,7 +725,7 @@
         "fullUrl": "resource:8",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-0",
+          "id": "8",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -878,7 +878,7 @@
         "fullUrl": "resource:9",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-1",
+          "id": "9",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -1026,7 +1026,7 @@
         "fullUrl": "resource:10",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-2",
+          "id": "10",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -1174,7 +1174,7 @@
         "fullUrl": "resource:11",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-3",
+          "id": "11",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -1322,7 +1322,7 @@
         "fullUrl": "resource:12",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-4",
+          "id": "12",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -1470,7 +1470,7 @@
         "fullUrl": "resource:13",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-5",
+          "id": "13",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -1618,7 +1618,7 @@
         "fullUrl": "resource:14",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-6",
+          "id": "14",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -1766,7 +1766,7 @@
         "fullUrl": "resource:15",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-7",
+          "id": "15",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -1914,7 +1914,7 @@
         "fullUrl": "resource:16",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-8",
+          "id": "16",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -2062,7 +2062,7 @@
         "fullUrl": "resource:17",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-9",
+          "id": "17",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -2210,7 +2210,7 @@
         "fullUrl": "resource:18",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-10",
+          "id": "18",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -2358,7 +2358,7 @@
         "fullUrl": "resource:19",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-11",
+          "id": "19",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -2506,7 +2506,7 @@
         "fullUrl": "resource:20",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-12",
+          "id": "20",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -2654,7 +2654,7 @@
         "fullUrl": "resource:21",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-13",
+          "id": "21",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -2802,7 +2802,7 @@
         "fullUrl": "resource:22",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-14",
+          "id": "22",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -2950,7 +2950,7 @@
         "fullUrl": "resource:23",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-15",
+          "id": "23",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -3098,7 +3098,7 @@
         "fullUrl": "resource:24",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-16",
+          "id": "24",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -3246,7 +3246,7 @@
         "fullUrl": "resource:25",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-17",
+          "id": "25",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -3394,7 +3394,7 @@
         "fullUrl": "resource:26",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-18",
+          "id": "26",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -3547,7 +3547,7 @@
         "fullUrl": "resource:27",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-19",
+          "id": "27",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -3695,7 +3695,7 @@
         "fullUrl": "resource:28",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-20",
+          "id": "28",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -3843,7 +3843,7 @@
         "fullUrl": "resource:29",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-21",
+          "id": "29",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -3996,7 +3996,7 @@
         "fullUrl": "resource:30",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-22",
+          "id": "30",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -4149,7 +4149,7 @@
         "fullUrl": "resource:31",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-23",
+          "id": "31",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -4297,7 +4297,7 @@
         "fullUrl": "resource:32",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-24",
+          "id": "32",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -4445,7 +4445,7 @@
         "fullUrl": "resource:33",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-25",
+          "id": "33",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -4598,7 +4598,7 @@
         "fullUrl": "resource:34",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-26",
+          "id": "34",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
@@ -4751,7 +4751,7 @@
         "fullUrl": "resource:35",
         "resource": {
           "resourceType": "Observation",
-          "id": "bp-27",
+          "id": "35",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"

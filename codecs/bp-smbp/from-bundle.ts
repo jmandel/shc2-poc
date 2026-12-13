@@ -743,17 +743,8 @@ const CATEGORY_VALUE_INTERPRETATION: Readonly<Record<string, { code: string; dis
   "stage-2-hypertension": { code: "H", display: "High" },
   "hypertensive-crisis": { code: "HH", display: "Critical high" },
 };
-/** Order the samples use for the average Observations; others follow in input order. */
-const AVERAGE_ID_ORDER = ["bp-average-overall", "bp-average-7d", "bp-average-am", "bp-average-pm"];
 const MAX_AVERAGES = 4;
 const MAX_AVERAGE_DERIVED_FROM = 512;
-const FHIR_ID_RE = /^[A-Za-z0-9\-.]{1,64}$/;
-
-/** Ids the assembled card already uses for other entries. */
-function isReservedBpId(id: string): boolean {
-  return id === "0" || id === "1" || id === "bp-target" || /^bp-\d+$/.test(id);
-}
-
 function vitalSignsCategory(): Shc2BpSmbpCodeableConcept[] {
   return [{ coding: [{ system: OBS_CATEGORY_SYSTEM, code: "vital-signs", display: "Vital Signs" }] }];
 }
@@ -1080,7 +1071,6 @@ function fitAverage(e: IndexedBundleEntry, ctx: SummaryProjectionContext): Proje
 
   const resource: Shc2BpSmbpAverage = {
     resourceType: "Observation",
-    id: "",
     meta: { profile: [SHC2_BP_SMBP_AVERAGE_PROFILE], ...(tag ? { tag: [tag] } : {}) },
     extension: [{ url: CARDX_NUM_MEAS_EXT_URL, valueInteger: m.numMeasurements }],
     status: "final",
@@ -1168,41 +1158,13 @@ function projectSuppliedSummaries(
     fitted.push(r);
   }
 
-  // Order as the samples do (overall, 7d, am, pm, then input order), and cap at the profile's 4.
-  const orderOf = (a: ProjectedAverage) => {
-    const id = typeof a.entry.resource.id === "string" ? a.entry.resource.id : "";
-    const k = AVERAGE_ID_ORDER.indexOf(id);
-    return k >= 0 ? k : AVERAGE_ID_ORDER.length;
-  };
-  fitted.sort((a, b) => orderOf(a) - orderOf(b) || a.entry.entryIndex - b.entry.entryIndex);
+  // Preserve sender order within the average slice.
   const averages = fitted.slice(0, MAX_AVERAGES);
   for (const extra of fitted.slice(MAX_AVERAGES)) {
     leaveOut(extra.entry, `The closed bp-smbp Bundle holds at most ${MAX_AVERAGES} average Observations; not carried`);
   }
 
-  // Ids: keep the sender's id when it is a valid, unused FHIR id.
-  const usedIds = new Set<string>();
   for (const a of averages) {
-    const inputId = typeof a.entry.resource.id === "string" ? a.entry.resource.id : undefined;
-    let id = inputId && FHIR_ID_RE.test(inputId) && !isReservedBpId(inputId) && inputId !== "bp-category" && !usedIds.has(inputId)
-      ? inputId
-      : undefined;
-    if (!id) {
-      if (!usedIds.has("bp-average-overall")) id = "bp-average-overall";
-      for (let n = 2; !id; n++) {
-        if (!usedIds.has(`bp-average-${n}`)) id = `bp-average-${n}`;
-      }
-      if (inputId !== undefined) {
-        ctx.structuralIgnored.push({
-          entryIndex: a.entry.entryIndex,
-          resourceType: "Observation",
-          path: "id",
-          reason: `Average id "${inputId}" is not usable in the card; written as "${id}"`,
-        });
-      }
-    }
-    usedIds.add(id);
-    a.resource.id = id;
     ctx.mappedEntries.add(a.entry.entryIndex);
     recordStructuralMeta(a.entry.resource, a.entry.entryIndex, ctx.structuralIgnored);
   }
@@ -1258,7 +1220,7 @@ function projectSuppliedSummaries(
         entryIndex: e.entryIndex,
         resourceType: "Observation",
         path: "derivedFrom",
-        reason: `BP category derivedFrom set to the average with the same effectivePeriod ("${average.resource.id}"), as the closed category profile requires`,
+        reason: `BP category derivedFrom set to the average with the same effectivePeriod (entry ${average.entry.entryIndex}), as the closed category profile requires`,
       });
     }
     if (Array.isArray(res.derivedFrom) && res.derivedFrom.length > 1) {
@@ -1309,16 +1271,6 @@ function projectSuppliedSummaries(
     reportUncarriedTags(e.entryIndex, otherTags, ctx);
     reportUncarriedFields(res, e.entryIndex, STRICT_CATEGORY_FIELDS, "BP category", ctx);
 
-    const inputId = typeof res.id === "string" ? res.id : undefined;
-    const id = inputId && FHIR_ID_RE.test(inputId) && !isReservedBpId(inputId) && !usedIds.has(inputId) ? inputId : "bp-category";
-    if (inputId !== undefined && id !== inputId) {
-      ctx.structuralIgnored.push({
-        entryIndex: e.entryIndex,
-        resourceType: "Observation",
-        path: "id",
-        reason: `Category id "${inputId}" is not usable in the card; written as "${id}"`,
-      });
-    }
     const codeText = conceptText(res.code);
     const valueText = conceptText(res.valueCodeableConcept);
     category = {
@@ -1327,7 +1279,6 @@ function projectSuppliedSummaries(
       valueCode: valueCoding.code!,
       resource: {
         resourceType: "Observation",
-        id,
         meta: { profile: [SHC2_BP_SMBP_CATEGORY_PROFILE], ...(tag ? { tag: [tag] } : {}) },
         status: "final",
         category: vitalSignsCategory(),
@@ -2427,39 +2378,29 @@ export function fromBundle(
     const pmWin = pmItems.length > 0 ? computeWindow(pmItems) : undefined;
     const overallCat = classifyAccAha2017(overallWin.avgSys, overallWin.avgDia);
 
+    // Check the measured interval and count, independent of sender-assigned IDs.
+    const windows: Array<[string, ComputedWindow | undefined]> = [
+      ["overall", overallWin],
+      ["7-day", recent7dWin],
+      ["AM", amWin],
+      ["PM", pmWin],
+    ];
     for (const a of averages) {
-      const id = a.resource.id;
-      let targetWin: ComputedWindow = overallWin;
-      let windowLabel = "overall";
-      if (id === "bp-average-7d" && recent7dWin) {
-        targetWin = recent7dWin;
-        windowLabel = "7-day";
-      } else if (id === "bp-average-am" && amWin) {
-        targetWin = amWin;
-        windowLabel = "AM";
-      } else if (id === "bp-average-pm" && pmWin) {
-        targetWin = pmWin;
-        windowLabel = "PM";
-      } else if (id !== "bp-average-overall") {
-        const candidates: Array<[string, ComputedWindow | undefined]> = [
-          ["overall", overallWin],
-          ["7-day", recent7dWin],
-          ["AM", amWin],
-          ["PM", pmWin],
-        ];
-        for (const [lbl, cw] of candidates) {
-          if (!cw) continue;
-          if (
-            a.numMeasurements === cw.count &&
-            a.period.startMin === cw.firstMinUtc &&
-            a.period.endMin === cw.lastMinUtc
-          ) {
-            targetWin = cw;
-            windowLabel = lbl;
-            break;
-          }
-        }
+      const candidates = windows.filter(([, w]) =>
+        w && a.period.startMin === w.firstMinUtc && a.period.endMin === w.lastMinUtc,
+      );
+      const window = candidates.find(([, w]) => w?.count === a.numMeasurements) ?? candidates[0];
+      if (!window?.[1]) {
+        summaryNotices.push({
+          entryIndex: a.entry.entryIndex,
+          resourceType: "Observation",
+          path: "effectivePeriod",
+          reason: "Supplied AverageSMBP period does not match a reading window in this card. The average is carried as supplied.",
+          summary: summarizeResource(a.entry.resource),
+        });
+        continue;
       }
+      const [windowLabel, targetWin] = window;
 
       verifyDerivedSummary({
         sourceMetrics: {
@@ -2491,16 +2432,6 @@ export function fromBundle(
         pathPrefix: "derivedSummary",
         clinicalUnmapped: summaryNotices,
       });
-
-      if (a.period.startMin !== targetWin.firstMinUtc || a.period.endMin !== targetWin.lastMinUtc) {
-        summaryNotices.push({
-          entryIndex: a.entry.entryIndex,
-          resourceType: "Observation",
-          path: "effectivePeriod",
-          reason: `Supplied AverageSMBP (${windowLabel}) effectivePeriod differs from the span of the readings in the card; carried as supplied`,
-          summary: summarizeResource(a.entry.resource),
-        });
-      }
     }
 
     if (category && category.valueCode !== overallCat.code) {
@@ -2658,7 +2589,7 @@ export function fromBundle(
   if (targetBp) {
     const goalRes: Shc2BpSmbpGoal = {
       resourceType: "Goal",
-      id: "bp-target",
+      id: String(nextIdx),
       meta: { profile: [SHC2_BP_SMBP_GOAL_PROFILE] },
       lifecycleStatus: "active",
       description: { text: "Target home blood pressure" },
@@ -2698,6 +2629,7 @@ export function fromBundle(
     const { device: avgDevice, derivedFrom: avgDerivedFrom, component, ...rest } = a.resource;
     const avgRes: Shc2BpSmbpAverage = {
       ...rest,
+      id: String(nextIdx),
       ...(avgDevice ? { device: avgDevice } : {}),
       ...(avgDerivedFrom ? { derivedFrom: avgDerivedFrom } : {}),
       component,
@@ -2705,6 +2637,7 @@ export function fromBundle(
     entries.push({ fullUrl: `resource:${nextIdx++}`, resource: avgRes });
   }
   if (category) {
+    category.resource.id = String(nextIdx);
     entries.push({ fullUrl: `resource:${nextIdx++}`, resource: category.resource });
   }
 
@@ -2792,7 +2725,7 @@ export function fromBundle(
 
     const readingRes: Shc2BpSmbpReading = {
       resourceType: "Observation",
-      id: `bp-${i}`,
+      id: String(nextIdx),
       meta: { profile: [SHC2_BP_SMBP_READING_PROFILE] },
       status: "final",
       category: [

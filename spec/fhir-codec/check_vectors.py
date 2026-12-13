@@ -449,6 +449,28 @@ def tiny_bundle(dec, schema, predictions):
     return {"bundle": {"resourceType": "Bundle", "type": kind}}
 
 
+def restore_local_ids(bundle):
+    """After reconstruction only, restore IDs from explicit outer Bundle addresses."""
+    if not isinstance(bundle, dict) or bundle.get("resourceType") != "Bundle":
+        return
+    entries = bundle.get("entry")
+    if not isinstance(entries, list):
+        return
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        url = entry.get("fullUrl")
+        if not isinstance(url, str) or not url.lower().startswith("resource:"):
+            continue
+        match = re.fullmatch(r"resource:(0|[1-9][0-9]{0,63})", url)
+        if not match:
+            raise ValueError("invalid local fullUrl")
+        resource = entry.get("resource")
+        if not isinstance(resource, dict) or "id" in resource:
+            raise ValueError("missing resource or redundant local id")
+        resource["id"] = match[1]
+
+
 def patient_bundle(dec, schema, prior):
     """Singleton cohorts with typed enum fields and an open-world raw pool."""
     from sequence_models import IntModel
@@ -491,6 +513,7 @@ def patient_bundle(dec, schema, prior):
     fields, = decode_canonical_cbor(raw)
     patient.update(fields)
     bundle["entry"] = [{"fullUrl": "resource:0", "resource": patient}]
+    restore_local_ids(bundle)
     return {"bundle": bundle}
 
 
@@ -504,7 +527,10 @@ def check_card(card, store, base):
     # These miniature inputs are envelopes without a link, extra envelope
     # members or extra entry members. Only the specialty view strips fullUrls.
     doc = json.loads(card["input_json"], parse_float=lambda token: ("number", token))
-    resources = [e["resource"] for e in doc["bundle"].get("entry", [])]
+    entries = doc["bundle"].get("entry", [])
+    for entry in entries:
+        assert entry["fullUrl"] == "resource:" + entry["resource"]["id"]
+    resources = [e["resource"] for e in entries]
     if len(resources) > 1:
         assert resources[1]["valueQuantity"]["value"] == ("number", "36.800")
     assert [dec.dec_bit(p) for p in (16000, 56000, 63000, 60000)] == [1, 0, 0, 0]

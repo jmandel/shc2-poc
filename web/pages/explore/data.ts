@@ -63,12 +63,13 @@ export function pressureSeries(count: number) {
   });
   const patient = {
     fullUrl: "resource:0",
-    resource: { resourceType: "Patient", name: [{ family: "Example" }] },
+    resource: { resourceType: "Patient", id: "0", name: [{ family: "Example" }] },
   };
   const readings = Array.from({ length: count }, (_, i) => ({
     fullUrl: "resource:" + (i + 1),
     resource: {
       resourceType: "Observation",
+      id: String(i + 1),
       status: "final",
       code: code("85354-9"),
       subject: { reference: patient.fullUrl },

@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { test, expect } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { compileShape } from "../../src/card-shape.ts";
-import { reviewSelection } from "./selection.ts";
+import { cycleWindow } from "./recipes.ts";
+import { GENERIC, reviewSelection } from "./selection.ts";
 import { issuerPack } from "./release.ts";
 import { catalog, release } from "../../src/pack-catalog.ts";
 import cycle from "../../cards/cycle-log.json";
@@ -12,6 +13,63 @@ import cycle from "../../cards/cycle-log.json";
 const source = readFileSync(new URL("../../cards/order/cycle-log-v1.fixture.json", import.meta.url), "utf8");
 const policy = { cardUse: cycle.id, assess: compileShape(cycle), mode: "open" as const };
 const order = { incidental: true, addresses: "resource-index" } as const;
+test("local entry addresses bind exact string IDs for generic and specialty issuance", () => {
+  for (const [url, id] of [
+    ["resource:0", undefined],
+    ["resource:0", 0],
+    ["resource:0", "1"],
+    ["resource:", ""],
+    ["resource:01", "01"],
+    ["resource:-1", "-1"],
+    ["resource:1.0", "1.0"],
+    ["resource:1/path", "1/path"],
+    ["resource:" + "9".repeat(65), "9".repeat(65)],
+    ["RESOURCE:0", "0"],
+  ]) {
+    const b = JSON.parse(source);
+    b.entry[0].fullUrl = url;
+    b.entry[0].resource.id = id;
+    for (const cardUse of [cycle.id, GENERIC])
+      expect(() => reviewSelection(JSON.stringify(b), { ...policy, cardUse })).toThrow("entry[0]");
+  }
+});
+
+test("generic issuance checks only top-level local addresses without inferring an index", () => {
+  const id = "9".repeat(64);
+  const entry = [
+    { fullUrl: "resource:" + id, resource: { resourceType: "Patient", id } },
+    { fullUrl: "urn:uuid:example", resource: { resourceType: "Patient" } },
+    { resource: { resourceType: "Bundle", type: "collection", entry: JSON.parse(source).entry } },
+  ];
+  delete entry[2]!.resource.entry[0].resource.id;
+  const json = JSON.stringify({ resourceType: "Bundle", type: "collection", entry });
+  expect(reviewSelection(json, { ...policy, cardUse: GENERIC }).text).toBe(json);
+});
+
+test("thinning leaves paired addresses intact across gaps and catches a broken intermediate", () => {
+  const strict = { ...policy, assess: () => ({ match: "strict" as const, coreIssues: [], strictIssues: [] }) };
+  const b = JSON.parse(source);
+  b.entry[0].resource.effectiveDateTime = "2024-01-01";
+  const json = JSON.stringify(b);
+  const selected = reviewSelection(json, { ...strict, steps: [cycleWindow(1)] });
+  expect(JSON.parse(selected.text).entry).toEqual(b.entry.slice(1));
+  expect(() =>
+    reviewSelection(json, {
+      ...strict,
+      steps: [
+        {
+          id: "break-pair",
+          apply(bundle) {
+            delete bundle.entry[0]!.resource.id;
+            return { bundle, receipt: "drop ID" };
+          },
+        },
+        cycleWindow(1),
+      ],
+    }),
+  ).toThrow("entry[0].resource.id");
+});
+
 test("ordered open preview reassesses after the exact-token transform", () => {
   const result = reviewSelection(source, { ...policy, order });
   expect(result.stages.map((s) => [s.step, s.assessment.match])).toEqual([

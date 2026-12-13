@@ -287,6 +287,10 @@ pub(crate) fn gen_bundle(r: &mut Rng) -> J {
         let mut res = entries[i].take().unwrap();
         // References to the Patient (generated entry 0) in the entry's form.
         if let J::Obj(kv) = &mut res {
+            if full_url_mode == 0 {
+                kv.retain(|(k, _)| k != "id");
+                kv.push(("id".into(), s(&i.to_string())));
+            }
             for (k, v) in kv.iter_mut() {
                 if k == "subject" { *v = obj(vec![("reference", s(&refer(0)))]); }
             }

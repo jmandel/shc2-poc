@@ -128,18 +128,34 @@ describe("cgm-agp ViewModel & Card", () => {
     expect(meta.rangeText).toBe(vm.rangeText);
   });
 
+  test("an unrelated Observation called gmi cannot override the coded glucose metrics", () => {
+    const vm = extractCgmAgpViewModel({
+      resourceType: "Bundle",
+      entry: [
+        { resource: {
+          resourceType: "Observation",
+          id: "gmi",
+          code: { coding: [{ system: "http://loinc.org", code: "104638-2" }] },
+          valueQuantity: { value: 32, unit: "%" },
+        } },
+      ],
+    });
+    expect(vm.summary.cvPct).toBe(32);
+    expect(vm.summary.gmiPct).toBeNull();
+  });
+
   test("an incomplete TIR observation does not report missing bands as zero", () => {
     const bundle = {
       resourceType: "Bundle",
       entry: [
         { resource: {
           resourceType: "Observation",
-          code: { coding: [{ code: "106793-3" }] },
-          component: [{ code: { coding: [{ code: "97510-2" }] }, valueQuantity: { value: 93 } }],
+          code: { coding: [{ system: "http://loinc.org", code: "106793-3" }] },
+          component: [{ code: { coding: [{ system: "http://loinc.org", code: "97510-2" }] }, valueQuantity: { value: 93 } }],
         } },
         { resource: {
           resourceType: "Observation",
-          code: { coding: [{ code: "99504-3" }] },
+          code: { coding: [{ system: "http://loinc.org", code: "99504-3" }] },
           effectiveDateTime: "2026-01-10T08:00:00Z",
           valueQuantity: { value: 112, unit: "mg/dL" },
         } },

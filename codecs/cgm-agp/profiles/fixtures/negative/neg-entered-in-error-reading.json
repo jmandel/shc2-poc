@@ -78,7 +78,7 @@
       "fullUrl": "resource:2",
       "resource": {
         "resourceType": "Observation",
-        "id": "cgm-summary",
+        "id": "2",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-summary"
@@ -145,7 +145,7 @@
       "fullUrl": "resource:3",
       "resource": {
         "resourceType": "Observation",
-        "id": "mean-glucose-mass-per-volume",
+        "id": "3",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-mean-glucose"
@@ -198,7 +198,7 @@
       "fullUrl": "resource:4",
       "resource": {
         "resourceType": "Observation",
-        "id": "times-in-ranges",
+        "id": "4",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-times-in-ranges"
@@ -332,7 +332,7 @@
       "fullUrl": "resource:5",
       "resource": {
         "resourceType": "Observation",
-        "id": "gmi",
+        "id": "5",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-gmi"
@@ -385,7 +385,7 @@
       "fullUrl": "resource:6",
       "resource": {
         "resourceType": "Observation",
-        "id": "cv",
+        "id": "6",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-cv"
@@ -438,7 +438,7 @@
       "fullUrl": "resource:7",
       "resource": {
         "resourceType": "Observation",
-        "id": "days-of-wear",
+        "id": "7",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-days-of-wear"
@@ -491,7 +491,7 @@
       "fullUrl": "resource:8",
       "resource": {
         "resourceType": "Observation",
-        "id": "sensor-active-percentage",
+        "id": "8",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-active-percentage"
@@ -544,7 +544,7 @@
       "fullUrl": "resource:9",
       "resource": {
         "resourceType": "Observation",
-        "id": "g-0",
+        "id": "9",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"
@@ -590,7 +590,7 @@
       "fullUrl": "resource:10",
       "resource": {
         "resourceType": "Observation",
-        "id": "g-1",
+        "id": "10",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"
@@ -636,7 +636,7 @@
       "fullUrl": "resource:11",
       "resource": {
         "resourceType": "Observation",
-        "id": "g-2",
+        "id": "11",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"
@@ -682,7 +682,7 @@
       "fullUrl": "resource:12",
       "resource": {
         "resourceType": "Observation",
-        "id": "g-3",
+        "id": "12",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"
@@ -728,7 +728,7 @@
       "fullUrl": "resource:13",
       "resource": {
         "resourceType": "Observation",
-        "id": "g-4",
+        "id": "13",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"
@@ -774,7 +774,7 @@
       "fullUrl": "resource:14",
       "resource": {
         "resourceType": "Observation",
-        "id": "g-5",
+        "id": "14",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"
@@ -820,7 +820,7 @@
       "fullUrl": "resource:15",
       "resource": {
         "resourceType": "Observation",
-        "id": "g-6",
+        "id": "15",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"
@@ -866,7 +866,7 @@
       "fullUrl": "resource:16",
       "resource": {
         "resourceType": "Observation",
-        "id": "g-7",
+        "id": "16",
         "meta": {
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"

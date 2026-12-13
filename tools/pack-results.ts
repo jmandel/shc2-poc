@@ -12,7 +12,7 @@ interface Sample {
 }
 
 type Timing = Pick<Sample, "family" | "name"> & { enc: number; dec: number };
-type Control = Pick<Sample, "family" | "name"> & { sizes: Record<string, number> };
+type Control = { pack: string; name: string; base: { unsigned: number }; original: { unsigned: number } };
 
 function median(values: number[]) {
   values.sort((a, b) => a - b);
@@ -23,20 +23,20 @@ function median(values: number[]) {
 
 export function packResults(root: string) {
   const load = (name: string) => JSON.parse(readFileSync(join(root, name + ".json"), "utf8"));
-  const read = (file: string) => load("measurements/proposal-bench/candidate-" + file);
+  const read = (file: string) => load("measurements/proposal-bench/current-" + file);
   const { rows, metadata } = read("samples") as {
     rows: Sample[];
     metadata: { encoder: string; decoder: string; storeBytes: number; manifests: Record<string, string> };
   };
   const timings: Timing[] = read("samples-ms").timing;
-  const controls: Control[] = read("base");
+  const controls: Control[] = load("measurements/card-shapes");
   const registry: typeof import("../registry.json") = load("registry");
   const samples = rows.map((row, i) => {
     const time = timings[i], base = controls[i];
-    if (row.mismatch?.length || !time || !base || !base.sizes["a0-baseline"] ||
-      [time, base].some((r) => r.family !== row.family || r.name !== row.name))
+    if (row.mismatch?.length || !time || !base || !base.base.unsigned || base.original.unsigned !== row.size ||
+      time.family !== row.family || time.name !== row.name || base.pack !== row.family || base.name !== row.name)
       throw Error("Mismatched benchmark rows for " + row.name);
-    return { ...row, ...time, base: base.sizes["a0-baseline"]! };
+    return { ...row, ...time, base: base.base.unsigned };
   });
   const domains = registry.merkle.manifests.map((m) => {
     const group = samples.filter((r) => r.family === m.domain);

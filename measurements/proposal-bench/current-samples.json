@@ -1,0 +1,1418 @@
+{
+  "metadata": {
+    "encoder": "decda449bda2e9566f902a2bd376dc253cf570ef6fa57616d9dcadc46b7cc588",
+    "decoder": "a48bd04a13cba9858606042a6ef52a48a9f8c83601223bf89734959f83d4e014",
+    "encoderBytes": 1066958,
+    "decoderBytes": 885455,
+    "decoderBr": 278737,
+    "storeBytes": 8338018,
+    "packBytes": {
+      "a0_baseline": 2210962,
+      "bp-smbp": 7565105,
+      "cgm-agp": 6492841,
+      "cycle-log": 8179410,
+      "dental-chart": 1097147,
+      "ecg-strip": 6493491,
+      "eye-exam": 6496829,
+      "growth-chart": 6493469,
+      "insurance-card": 1108906,
+      "ips": 8285789,
+      "ips_eu": 8287678
+    },
+    "manifests": {
+      "a0_baseline": "5d565d8924840e290d2b5642c447ae1e77f6c38f435637d791130d953bc3935b",
+      "bp-smbp": "8c0f37ccb285ce8ba7c54bed19d2fd0c5a3327d77cd3ca47d4f191c257ab2780",
+      "cgm-agp": "bc04cb0e36bf6ad29e7685adb3677f3fd699d86af061df92ae73169e562c842c",
+      "cycle-log": "4c2bbf8ce98b64433490366443cddeb805302f7722ba4cccf32ff86c526e528d",
+      "dental-chart": "5594e34972852adf2b6c0cd0a0493808e602a1d30313105347b11816ff73c420",
+      "ecg-strip": "6a4748c238260538361fb07ad30a7af75b4b6ea5514a94c376f5e98e5a2fce8d",
+      "eye-exam": "62845ea46289b85fd4c5c2f666ef98a5f5bc006b25931190f15476c1a9f89cab",
+      "growth-chart": "45ae9ab65cc784c0b0803f82401825ee28f92068133044e55c03b775d3a1a779",
+      "insurance-card": "ed37c5b7600d7f45d45e2b35d7817f71a9ba6eb33ed1c3d77d512abfb5490493",
+      "ips": "a0c8725c9c81b97163afcbc25c7d4b256d71c35513e633bc65108f147d4f50a6",
+      "ips_eu": "416d1a70bcc5ffae4914091475f7533a4caf67a89ef03488396531ef08402e4c"
+    }
+  },
+  "rows": [
+    {
+      "family": "a0-baseline",
+      "name": "childhood-immunizations-2020",
+      "sha256": "482376f4f4ffc952d88a0e23b0e896d36b956b66e1ae391708ab1ba1db963511",
+      "breakdown": {
+        "headerBytes": 5,
+        "arithBytes": 264,
+        "textBytes": 439,
+        "rawBytes": 0,
+        "totalBytes": 708,
+        "predictionHits": 0,
+        "predictionMisses": 0,
+        "predictionBits": 0,
+        "escapeBits": 0
+      },
+      "input": 19922,
+      "size": 711,
+      "qr": 19,
+      "qr40": 20
+    },
+    {
+      "family": "a0-baseline",
+      "name": "immunization-4doses",
+      "sha256": "df9fabee7efd968e692e61361fb7ce5062a0ce4877df9a2a951b05ba5eeb53b5",
+      "breakdown": {
+        "headerBytes": 5,
+        "arithBytes": 50,
+        "textBytes": 195,
+        "rawBytes": 0,
+        "totalBytes": 250,
+        "predictionHits": 0,
+        "predictionMisses": 0,
+        "predictionBits": 0,
+        "escapeBits": 0
+      },
+      "input": 2519,
+      "size": 253,
+      "qr": 11,
+      "qr40": 12
+    },
+    {
+      "family": "a0-baseline",
+      "name": "ips-with-urls",
+      "sha256": "c27bc2fed75b41b01328cce95f50ce0e7b61adecc128c1886d9070cec6b30fd4",
+      "breakdown": {
+        "headerBytes": 5,
+        "arithBytes": 119,
+        "textBytes": 292,
+        "rawBytes": 0,
+        "totalBytes": 416,
+        "predictionHits": 0,
+        "predictionMisses": 0,
+        "predictionBits": 0,
+        "escapeBits": 0
+      },
+      "input": 4221,
+      "size": 419,
+      "qr": 15,
+      "qr40": 15
+    },
+    {
+      "family": "a0-baseline",
+      "name": "lab-bmp-cbc",
+      "sha256": "9830ec10966a0923f310de534c13d581e43ba2d74a49141cdb886520faa9e96b",
+      "breakdown": {
+        "headerBytes": 5,
+        "arithBytes": 270,
+        "textBytes": 63,
+        "rawBytes": 0,
+        "totalBytes": 338,
+        "predictionHits": 0,
+        "predictionMisses": 0,
+        "predictionBits": 0,
+        "escapeBits": 0
+      },
+      "input": 6027,
+      "size": 341,
+      "qr": 13,
+      "qr40": 13
+    },
+    {
+      "family": "a0-baseline",
+      "name": "r5-medication-summary",
+      "sha256": "c766749c76a34611c3dc861b3576ef606d36340024f73471e1da9ef9559b1f5a",
+      "breakdown": {
+        "headerBytes": 5,
+        "arithBytes": 66,
+        "textBytes": 124,
+        "rawBytes": 109,
+        "totalBytes": 304,
+        "predictionHits": 0,
+        "predictionMisses": 0,
+        "predictionBits": 0,
+        "escapeBits": 0
+      },
+      "input": 2456,
+      "size": 307,
+      "qr": 12,
+      "qr40": 13
+    },
+    {
+      "family": "ips-full",
+      "name": "ed-trauma-transfer",
+      "sha256": "766843c91b7758f6259c7ae2aea649d05bea8e53c8fff2fa2aa1a9bed1ba8dc0",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 312,
+        "textBytes": 157,
+        "rawBytes": 0,
+        "totalBytes": 505,
+        "predictionHits": 97,
+        "predictionMisses": 14,
+        "predictionBits": 61.28807501504837,
+        "escapeBits": 26.88885226308443
+      },
+      "input": 24004,
+      "size": 508,
+      "qr": 16,
+      "qr40": 17
+    },
+    {
+      "family": "ips-full",
+      "name": "epatient-dave",
+      "sha256": "4158ffdd57b2f92cb081ea4804fdf8d0ebc118d061fb508c571f7db099d83ad4",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 267,
+        "textBytes": 390,
+        "rawBytes": 0,
+        "totalBytes": 693,
+        "predictionHits": 146,
+        "predictionMisses": 4,
+        "predictionBits": 29.82764408019213,
+        "escapeBits": 17.49436319422268
+      },
+      "input": 34541,
+      "size": 696,
+      "qr": 19,
+      "qr40": 19
+    },
+    {
+      "family": "ips-full",
+      "name": "hybrid-ips-with-shlink",
+      "sha256": "1914455343a30fa1cb0b83ce53dbfb17b9d0d0c3b4574bee036552e6ba0432fe",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 471,
+        "textBytes": 238,
+        "rawBytes": 0,
+        "totalBytes": 745,
+        "predictionHits": 115,
+        "predictionMisses": 8,
+        "predictionBits": 59.78668803626143,
+        "escapeBits": 23.536119668649306
+      },
+      "input": 30392,
+      "size": 748,
+      "qr": 20,
+      "qr40": 20
+    },
+    {
+      "family": "ips-full",
+      "name": "mikko-virtanen-eu-ips",
+      "sha256": "20e01f34e745875fecb317a16978b2adbc5f4ed3f6ef036d455ae4c3262f858f",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 909,
+        "textBytes": 375,
+        "rawBytes": 0,
+        "totalBytes": 1320,
+        "predictionHits": 383,
+        "predictionMisses": 22,
+        "predictionBits": 100.91950806099558,
+        "escapeBits": 58.349822358865325
+      },
+      "input": 93329,
+      "size": 1323,
+      "qr": 27,
+      "qr40": 27
+    },
+    {
+      "family": "ips-full",
+      "name": "oncology-traveler",
+      "sha256": "cddb938dfe2e0f42b0b53c8acf2a95e26bf366202d943d9f415581af5696dd5f",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 272,
+        "textBytes": 120,
+        "rawBytes": 0,
+        "totalBytes": 428,
+        "predictionHits": 61,
+        "predictionMisses": 5,
+        "predictionBits": 30.78247591372086,
+        "escapeBits": 9.314443469271973
+      },
+      "input": 16376,
+      "size": 431,
+      "qr": 15,
+      "qr40": 15
+    },
+    {
+      "family": "ips-full",
+      "name": "us-polypharmacy-ips",
+      "sha256": "d7c3d4c0ea185b27549a5df13c4f4bdff16ccfed13f7d5d729453afb75193de7",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 431,
+        "textBytes": 167,
+        "rawBytes": 0,
+        "totalBytes": 634,
+        "predictionHits": 115,
+        "predictionMisses": 8,
+        "predictionBits": 59.78668803626143,
+        "escapeBits": 23.536119668649306
+      },
+      "input": 30147,
+      "size": 637,
+      "qr": 18,
+      "qr40": 19
+    },
+    {
+      "family": "ips-eu",
+      "name": "mikko-virtanen-eu-ips",
+      "sha256": "20e01f34e745875fecb317a16978b2adbc5f4ed3f6ef036d455ae4c3262f858f",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 916,
+        "textBytes": 366,
+        "rawBytes": 0,
+        "totalBytes": 1318,
+        "predictionHits": 383,
+        "predictionMisses": 22,
+        "predictionBits": 111.36465461600388,
+        "escapeBits": 58.349822358865325
+      },
+      "input": 93329,
+      "size": 1321,
+      "qr": 27,
+      "qr40": 27
+    },
+    {
+      "family": "bp-smbp",
+      "name": "controlled-30d",
+      "sha256": "810e745994433312418b27585f17fdd373c5d581eb16104304df523f537c380b",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 338,
+        "textBytes": 256,
+        "rawBytes": 0,
+        "totalBytes": 630,
+        "predictionHits": 476,
+        "predictionMisses": 319,
+        "predictionBits": 45.586881774824114,
+        "escapeBits": 15.02694806800459
+      },
+      "input": 122963,
+      "size": 633,
+      "qr": 18,
+      "qr40": 19
+    },
+    {
+      "family": "bp-smbp",
+      "name": "minimal-7d",
+      "sha256": "ce84fe120177d39ef78bf1fcc9c72f2fd8de6e8deb203593a8757de9a09f68d9",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 198,
+        "textBytes": 164,
+        "rawBytes": 0,
+        "totalBytes": 398,
+        "predictionHits": 142,
+        "predictionMisses": 89,
+        "predictionBits": 40.8644343292386,
+        "escapeBits": 14.543971768826157
+      },
+      "input": 35842,
+      "size": 401,
+      "qr": 14,
+      "qr40": 15
+    },
+    {
+      "family": "bp-smbp",
+      "name": "pregnancy-preeclampsia-watch",
+      "sha256": "566c12eaedeb1b8eb2933d0f74263a3642e24486b295c50cbbd61c43188cef63",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 250,
+        "textBytes": 318,
+        "rawBytes": 0,
+        "totalBytes": 604,
+        "predictionHits": 252,
+        "predictionMisses": 159,
+        "predictionBits": 44.59493862668009,
+        "escapeBits": 14.767199011664301
+      },
+      "input": 63282,
+      "size": 607,
+      "qr": 18,
+      "qr40": 18
+    },
+    {
+      "family": "bp-smbp",
+      "name": "stage2-90d",
+      "sha256": "65da0814eb7f3fe0f59c08316893957998f338e48b9e03b188773415ea5f5cb9",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 645,
+        "textBytes": 276,
+        "rawBytes": 0,
+        "totalBytes": 957,
+        "predictionHits": 1316,
+        "predictionMisses": 922,
+        "predictionBits": 47.04953189194718,
+        "escapeBits": 15.415242599229465
+      },
+      "input": 347169,
+      "size": 960,
+      "qr": 23,
+      "qr40": 23
+    },
+    {
+      "family": "cgm-agp",
+      "name": "clinic-3d-compact",
+      "sha256": "3916371192ea6753e41e1cbbc3618a0f40af098c801d711ed762698b2e979377",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 455,
+        "textBytes": 56,
+        "rawBytes": 0,
+        "totalBytes": 547,
+        "predictionHits": 4328,
+        "predictionMisses": 0,
+        "predictionBits": 13.489332558853617,
+        "escapeBits": 0
+      },
+      "input": 587689,
+      "size": 550,
+      "qr": 17,
+      "qr40": 17
+    },
+    {
+      "family": "cgm-agp",
+      "name": "clinic-3d-hybrid-shl",
+      "sha256": "7b04382b03452a4ea06af41c73ca9605edd1a89758cd79f04872d89f1a21436d",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 494,
+        "textBytes": 101,
+        "rawBytes": 0,
+        "totalBytes": 631,
+        "predictionHits": 4328,
+        "predictionMisses": 0,
+        "predictionBits": 13.489332558853617,
+        "escapeBits": 0
+      },
+      "input": 587894,
+      "size": 634,
+      "qr": 18,
+      "qr40": 19
+    },
+    {
+      "family": "cgm-agp",
+      "name": "libre-14d",
+      "sha256": "0155d6170938e2067de831622fb5ac2a1c8d9a3af7bd80d6bc35c17db97dd017",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1794,
+        "textBytes": 54,
+        "rawBytes": 0,
+        "totalBytes": 1884,
+        "predictionHits": 20103,
+        "predictionMisses": 0,
+        "predictionBits": 14.18246383033433,
+        "escapeBits": 0
+      },
+      "input": 2738011,
+      "size": 1887,
+      "qr": 32,
+      "qr40": 33
+    },
+    {
+      "family": "cgm-agp",
+      "name": "libre-7d-exact",
+      "sha256": "6085b21f8786165cde73a8414ecaecda5de9260f56fd549a34c0855e13b7e939",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1513,
+        "textBytes": 55,
+        "rawBytes": 0,
+        "totalBytes": 1604,
+        "predictionHits": 10088,
+        "predictionMisses": 0,
+        "predictionBits": 13.871395407858284,
+        "escapeBits": 0
+      },
+      "input": 1372689,
+      "size": 1607,
+      "qr": 30,
+      "qr40": 30
+    },
+    {
+      "family": "cgm-agp",
+      "name": "t1d-variable-14d",
+      "sha256": "a6c9abe493962c600258c22722af086ac8a050151ff0b765cf9c3a263f18fbb6",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1301,
+        "textBytes": 50,
+        "rawBytes": 0,
+        "totalBytes": 1387,
+        "predictionHits": 18968,
+        "predictionMisses": 0,
+        "predictionBits": 14.156250607314856,
+        "escapeBits": 0
+      },
+      "input": 2584297,
+      "size": 1390,
+      "qr": 27,
+      "qr40": 28
+    },
+    {
+      "family": "dental-chart",
+      "name": "caries-recall",
+      "sha256": "db8cd4c1d273929e4f4862177fe4ce924a1ca983f853fef8b91df9fb70005cd9",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 224,
+        "textBytes": 96,
+        "rawBytes": 0,
+        "totalBytes": 356,
+        "predictionHits": 9,
+        "predictionMisses": 0,
+        "predictionBits": 2.897352853986261,
+        "escapeBits": 0
+      },
+      "input": 155241,
+      "size": 359,
+      "qr": 13,
+      "qr40": 14
+    },
+    {
+      "family": "dental-chart",
+      "name": "healthy-adult",
+      "sha256": "20fe2db6193204ee6f9dfb3392c4359cd73951ba0fb1638a327543441f533896",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 182,
+        "textBytes": 79,
+        "rawBytes": 0,
+        "totalBytes": 297,
+        "predictionHits": 9,
+        "predictionMisses": 0,
+        "predictionBits": 2.897352853986261,
+        "escapeBits": 0
+      },
+      "input": 145700,
+      "size": 300,
+      "qr": 12,
+      "qr40": 13
+    },
+    {
+      "family": "dental-chart",
+      "name": "restorative-implants",
+      "sha256": "14f830263e6ce2675acba49e039b8fbf63054b4f292af865949c3af635ae0362",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 253,
+        "textBytes": 101,
+        "rawBytes": 0,
+        "totalBytes": 390,
+        "predictionHits": 9,
+        "predictionMisses": 0,
+        "predictionBits": 2.897352853986261,
+        "escapeBits": 0
+      },
+      "input": 194660,
+      "size": 393,
+      "qr": 14,
+      "qr40": 15
+    },
+    {
+      "family": "dental-chart",
+      "name": "stage3-periodontitis",
+      "sha256": "93c00ff26080df643d89a064871daf4b033ede985bf4a2baa4b31248edd4b25e",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 308,
+        "textBytes": 103,
+        "rawBytes": 0,
+        "totalBytes": 447,
+        "predictionHits": 9,
+        "predictionMisses": 0,
+        "predictionBits": 2.897352853986261,
+        "escapeBits": 0
+      },
+      "input": 204974,
+      "size": 450,
+      "qr": 15,
+      "qr40": 16
+    },
+    {
+      "family": "ecg-strip",
+      "name": "afib",
+      "sha256": "5139cd5b90b92adb8b905f8e42f2fcbb8c64410a7c5ad242c0ee86b71aa30e80",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1512,
+        "textBytes": 93,
+        "rawBytes": 0,
+        "totalBytes": 1641,
+        "predictionHits": 9,
+        "predictionMisses": 0,
+        "predictionBits": 3.897352853986261,
+        "escapeBits": 0
+      },
+      "input": 15970,
+      "size": 1644,
+      "qr": 30,
+      "qr40": 31
+    },
+    {
+      "family": "ecg-strip",
+      "name": "av-block",
+      "sha256": "99514f88dd42f3eaf7d8ed9ef229a25bc9bca22d8489279cad32e98ea672eb82",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1540,
+        "textBytes": 107,
+        "rawBytes": 0,
+        "totalBytes": 1683,
+        "predictionHits": 9,
+        "predictionMisses": 0,
+        "predictionBits": 3.897352853986261,
+        "escapeBits": 0
+      },
+      "input": 15830,
+      "size": 1686,
+      "qr": 31,
+      "qr40": 31
+    },
+    {
+      "family": "ecg-strip",
+      "name": "bigeminy",
+      "sha256": "e361f417f5fdff804dfe519df8a296e2af283f35f7278b1efe8c5c4ee7784bc7",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1709,
+        "textBytes": 98,
+        "rawBytes": 0,
+        "totalBytes": 1843,
+        "predictionHits": 9,
+        "predictionMisses": 0,
+        "predictionBits": 3.897352853986261,
+        "escapeBits": 0
+      },
+      "input": 15859,
+      "size": 1846,
+      "qr": 32,
+      "qr40": 32
+    },
+    {
+      "family": "ecg-strip",
+      "name": "lbbb",
+      "sha256": "cbb8f7f642ab412a6409b3709451b89c8acd17ba0545b432fa5bb9c2690b453a",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1800,
+        "textBytes": 107,
+        "rawBytes": 0,
+        "totalBytes": 1943,
+        "predictionHits": 9,
+        "predictionMisses": 0,
+        "predictionBits": 3.897352853986261,
+        "escapeBits": 0
+      },
+      "input": 17106,
+      "size": 1946,
+      "qr": 33,
+      "qr40": 33
+    },
+    {
+      "family": "ecg-strip",
+      "name": "nsr",
+      "sha256": "00eb66e1592d47665b5941ac57b5116d796ade0b994b26fa3d71df29faad25bb",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1585,
+        "textBytes": 90,
+        "rawBytes": 0,
+        "totalBytes": 1711,
+        "predictionHits": 9,
+        "predictionMisses": 0,
+        "predictionBits": 3.897352853986261,
+        "escapeBits": 0
+      },
+      "input": 16063,
+      "size": 1714,
+      "qr": 31,
+      "qr40": 31
+    },
+    {
+      "family": "ecg-strip",
+      "name": "paced",
+      "sha256": "83922f0ad7d8e3f7347497869c2fc6b80e17d3fc77f9a1b225de4e3c5a93399c",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1835,
+        "textBytes": 96,
+        "rawBytes": 0,
+        "totalBytes": 1967,
+        "predictionHits": 9,
+        "predictionMisses": 0,
+        "predictionBits": 3.897352853986261,
+        "escapeBits": 0
+      },
+      "input": 17087,
+      "size": 1970,
+      "qr": 33,
+      "qr40": 34
+    },
+    {
+      "family": "ecg-strip",
+      "name": "stemi",
+      "sha256": "d515b25d80cc5d5764eda439d5900abe69c80165789a56736007c43581a0a425",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1181,
+        "textBytes": 102,
+        "rawBytes": 0,
+        "totalBytes": 1319,
+        "predictionHits": 9,
+        "predictionMisses": 0,
+        "predictionBits": 3.897352853986261,
+        "escapeBits": 0
+      },
+      "input": 11702,
+      "size": 1322,
+      "qr": 27,
+      "qr40": 27
+    },
+    {
+      "family": "ecg-strip",
+      "name": "vtach",
+      "sha256": "aaf3d8b9b218d33f914e4a996e5ecbc8c6475882ab46feda44a08f18447c3e09",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1739,
+        "textBytes": 90,
+        "rawBytes": 0,
+        "totalBytes": 1865,
+        "predictionHits": 9,
+        "predictionMisses": 0,
+        "predictionBits": 3.897352853986261,
+        "escapeBits": 0
+      },
+      "input": 15353,
+      "size": 1868,
+      "qr": 32,
+      "qr40": 33
+    },
+    {
+      "family": "ecg-strip",
+      "name": "wearable-6lead-limb",
+      "sha256": "d9673761e0240bdf00484cc383fb37c91baa16ce29394efa89e2417118acd419",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 905,
+        "textBytes": 104,
+        "rawBytes": 0,
+        "totalBytes": 1045,
+        "predictionHits": 31,
+        "predictionMisses": 0,
+        "predictionBits": 8.313732601200035,
+        "escapeBits": 0
+      },
+      "input": 44482,
+      "size": 1048,
+      "qr": 24,
+      "qr40": 24
+    },
+    {
+      "family": "eye-exam",
+      "name": "eyecare-glaucoma-hybrid-shl",
+      "sha256": "b63b51fceec76c79bcfeba3d0666988ee2877e8d794423066f135bfbfa2aac35",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 186,
+        "textBytes": 104,
+        "rawBytes": 0,
+        "totalBytes": 326,
+        "predictionHits": 106,
+        "predictionMisses": 13,
+        "predictionBits": 85.31474621884938,
+        "escapeBits": 8.443428315161484
+      },
+      "input": 16684,
+      "size": 329,
+      "qr": 13,
+      "qr40": 13
+    },
+    {
+      "family": "eye-exam",
+      "name": "glasses-and-contacts-rx",
+      "sha256": "f9d78c09022e4e17fc7cbdcbc5bd1a0d301e4fd9493090a2735d5c9cafa58ef3",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 120,
+        "textBytes": 149,
+        "rawBytes": 0,
+        "totalBytes": 305,
+        "predictionHits": 25,
+        "predictionMisses": 0,
+        "predictionBits": 9.287431003212308,
+        "escapeBits": 0
+      },
+      "input": 4231,
+      "size": 308,
+      "qr": 12,
+      "qr40": 13
+    },
+    {
+      "family": "eye-exam",
+      "name": "minimal-screening",
+      "sha256": "a4aedf02ab7e18d5d3c0d31fa74699f7a27072e538f863ee8bd7f5117232e8d8",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 61,
+        "textBytes": 27,
+        "rawBytes": 0,
+        "totalBytes": 124,
+        "predictionHits": 36,
+        "predictionMisses": 0,
+        "predictionBits": 30.551270234878995,
+        "escapeBits": 0
+      },
+      "input": 5357,
+      "size": 127,
+      "qr": 8,
+      "qr40": 9
+    },
+    {
+      "family": "eye-exam",
+      "name": "normal-tension-glaucoma",
+      "sha256": "b5832a7129a28ffc9ad27f33194cdaf4746118d5ac711220c4455c296fe3249e",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 394,
+        "textBytes": 276,
+        "rawBytes": 0,
+        "totalBytes": 706,
+        "predictionHits": 321,
+        "predictionMisses": 4,
+        "predictionBits": 163.15983427751186,
+        "escapeBits": 21.575045195512764
+      },
+      "input": 63734,
+      "size": 709,
+      "qr": 19,
+      "qr40": 20
+    },
+    {
+      "family": "eye-exam",
+      "name": "poag-glaucoma-3yr",
+      "sha256": "4bd4e5c871d53ee42ebea1a47c46f95c6a99938ee74a8e1c070d942fc43af34a",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 489,
+        "textBytes": 356,
+        "rawBytes": 0,
+        "totalBytes": 881,
+        "predictionHits": 521,
+        "predictionMisses": 2,
+        "predictionBits": 165.86600152815888,
+        "escapeBits": 9.943979914343739
+      },
+      "input": 108618,
+      "size": 884,
+      "qr": 22,
+      "qr40": 22
+    },
+    {
+      "family": "eye-exam",
+      "name": "post-cataract-va-recovery",
+      "sha256": "fa88501626e14db8e3fcb3af667e0cfbc249af51a3a79835785b8ed0ef0d6f5d",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 254,
+        "textBytes": 230,
+        "rawBytes": 0,
+        "totalBytes": 520,
+        "predictionHits": 155,
+        "predictionMisses": 3,
+        "predictionBits": 93.17571555167768,
+        "escapeBits": 10.832750427783626
+      },
+      "input": 26971,
+      "size": 523,
+      "qr": 16,
+      "qr40": 17
+    },
+    {
+      "family": "growth-chart",
+      "name": "full-childhood-0-to-18y",
+      "sha256": "51b410855a35b5e0a7f02bb427be32e6f7dd336037daf007ca0234736f93881f",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 306,
+        "textBytes": 47,
+        "rawBytes": 0,
+        "totalBytes": 389,
+        "predictionHits": 387,
+        "predictionMisses": 2,
+        "predictionBits": 86.4724400287621,
+        "escapeBits": 4.643856189774724
+      },
+      "input": 68328,
+      "size": 392,
+      "qr": 14,
+      "qr40": 15
+    },
+    {
+      "family": "growth-chart",
+      "name": "minimal-newborn-6m",
+      "sha256": "89282309808e460c25f5c2fdc88e3e0e3f79b2343588b9a287d0cb7fce0bd840",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 77,
+        "textBytes": 14,
+        "rawBytes": 0,
+        "totalBytes": 127,
+        "predictionHits": 51,
+        "predictionMisses": 0,
+        "predictionBits": 34.99625488068145,
+        "escapeBits": 0
+      },
+      "input": 7927,
+      "size": 130,
+      "qr": 8,
+      "qr40": 9
+    },
+    {
+      "family": "growth-chart",
+      "name": "preterm-catchup-0-to-3y",
+      "sha256": "a1dbe0d606cc50be1248213c1205c17c76b2bdd96e8af0ea06c5c80c226742d9",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 190,
+        "textBytes": 151,
+        "rawBytes": 0,
+        "totalBytes": 377,
+        "predictionHits": 204,
+        "predictionMisses": 2,
+        "predictionBits": 79.9138817108329,
+        "escapeBits": 4.643856189774724
+      },
+      "input": 32536,
+      "size": 380,
+      "qr": 13,
+      "qr40": 15
+    },
+    {
+      "family": "growth-chart",
+      "name": "short-stature-endocrine-workup",
+      "sha256": "e06e79cae7f1aecae88860abf45741413efe312bf657165514ecf1ce1eab6d54",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 198,
+        "textBytes": 154,
+        "rawBytes": 0,
+        "totalBytes": 388,
+        "predictionHits": 166,
+        "predictionMisses": 0,
+        "predictionBits": 109.10135329112427,
+        "escapeBits": 0
+      },
+      "input": 26790,
+      "size": 391,
+      "qr": 14,
+      "qr40": 15
+    },
+    {
+      "family": "insurance-card",
+      "name": "c4dic-hybrid-shl",
+      "sha256": "006d91536c220dc3144064d580a3845f58486951f94865dc338aee63c83a8150",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 356,
+        "textBytes": 466,
+        "rawBytes": 0,
+        "totalBytes": 858,
+        "predictionHits": 37,
+        "predictionMisses": 10,
+        "predictionBits": 22.297419965144478,
+        "escapeBits": 8.759848676367689
+      },
+      "input": 21477,
+      "size": 861,
+      "qr": 21,
+      "qr40": 22
+    },
+    {
+      "family": "insurance-card",
+      "name": "family-ppo-full",
+      "sha256": "1c8a213405033ca0eafe900ef69a662d9ed0d207d868641fa4ef0d28390722fe",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 338,
+        "textBytes": 345,
+        "rawBytes": 0,
+        "totalBytes": 719,
+        "predictionHits": 33,
+        "predictionMisses": 10,
+        "predictionBits": 21.628497471257283,
+        "escapeBits": 8.759848676367689
+      },
+      "input": 20093,
+      "size": 722,
+      "qr": 19,
+      "qr40": 20
+    },
+    {
+      "family": "insurance-card",
+      "name": "hdhp-hsa-individual",
+      "sha256": "fb7c684b5069c22282e5ff23eebb9d830a2d2ac5e8706d65e9e1597d3887b015",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 190,
+        "textBytes": 227,
+        "rawBytes": 0,
+        "totalBytes": 453,
+        "predictionHits": 23,
+        "predictionMisses": 1,
+        "predictionBits": 11.29438378564894,
+        "escapeBits": 4.392317422778761
+      },
+      "input": 12932,
+      "size": 456,
+      "qr": 15,
+      "qr40": 16
+    },
+    {
+      "family": "insurance-card",
+      "name": "medicare-advantage-hmo",
+      "sha256": "d4a1b5768953402fb9452f02bd85f9444dabacd4b07ecf4536b1f6ddc1c8c067",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 187,
+        "textBytes": 211,
+        "rawBytes": 0,
+        "totalBytes": 434,
+        "predictionHits": 23,
+        "predictionMisses": 3,
+        "predictionBits": 9.066935769574135,
+        "escapeBits": 2.7918419226862796
+      },
+      "input": 12208,
+      "size": 437,
+      "qr": 15,
+      "qr40": 16
+    },
+    {
+      "family": "insurance-card",
+      "name": "minimal-pharmacy-card",
+      "sha256": "2b4c03904e2dc41d6b36b69dd6209e6ddbd68d4359f1a3044b6689708392f5fc",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 47,
+        "textBytes": 66,
+        "rawBytes": 0,
+        "totalBytes": 149,
+        "predictionHits": 12,
+        "predictionMisses": 0,
+        "predictionBits": 3.8631371386483475,
+        "escapeBits": 0
+      },
+      "input": 3029,
+      "size": 152,
+      "qr": 9,
+      "qr40": 10
+    },
+    {
+      "family": "cycle-log",
+      "name": "power-tracker",
+      "sha256": "2acab220acb4a1aa6e971f26f53f0b7fb784cc14ba495850c0b513f4a27340d6",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1487,
+        "textBytes": 39,
+        "rawBytes": 0,
+        "totalBytes": 1562,
+        "predictionHits": 7392,
+        "predictionMisses": 12,
+        "predictionBits": 72.92209272976116,
+        "escapeBits": 58.63658550746335
+      },
+      "input": 1266433,
+      "size": 1565,
+      "qr": 29,
+      "qr40": 30
+    },
+    {
+      "family": "cycle-log",
+      "name": "copper-iud",
+      "sha256": "69042acf70ed77313f8abbdee479fc33794f57a403c9f8aeccaa6990f15c986b",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 425,
+        "textBytes": 22,
+        "rawBytes": 0,
+        "totalBytes": 483,
+        "predictionHits": 1203,
+        "predictionMisses": 0,
+        "predictionBits": 3.8435785030458525,
+        "escapeBits": 0
+      },
+      "input": 268811,
+      "size": 486,
+      "qr": 16,
+      "qr40": 16
+    },
+    {
+      "family": "cycle-log",
+      "name": "pcos",
+      "sha256": "14f34a723e28f6b60c984ac95b8bb45cd10f7ef590c5d92b5fd6b91d610247a8",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 398,
+        "textBytes": 24,
+        "rawBytes": 0,
+        "totalBytes": 458,
+        "predictionHits": 913,
+        "predictionMisses": 0,
+        "predictionBits": 4.916492995611904,
+        "escapeBits": 0
+      },
+      "input": 181086,
+      "size": 461,
+      "qr": 15,
+      "qr40": 16
+    },
+    {
+      "family": "cycle-log",
+      "name": "minimal",
+      "sha256": "b05301e245c35082d3515c379c2018b4318d59152fa5d7943fc0ec63e84637e4",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 47,
+        "textBytes": 0,
+        "rawBytes": 0,
+        "totalBytes": 83,
+        "predictionHits": 121,
+        "predictionMisses": 0,
+        "predictionBits": 1.7379106694135606,
+        "escapeBits": 0
+      },
+      "input": 19810,
+      "size": 86,
+      "qr": 6,
+      "qr40": 8
+    },
+    {
+      "family": "cycle-log",
+      "name": "perimenopause",
+      "sha256": "fefd6624eb77b405cc7f9166dc7082815606b8a042a0b7f3289f73754097e97b",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 841,
+        "textBytes": 25,
+        "rawBytes": 0,
+        "totalBytes": 902,
+        "predictionHits": 2739,
+        "predictionMisses": 0,
+        "predictionBits": 4.5634018798644815,
+        "escapeBits": 0
+      },
+      "input": 552625,
+      "size": 905,
+      "qr": 22,
+      "qr40": 22
+    },
+    {
+      "family": "cycle-log",
+      "name": "combined-pill",
+      "sha256": "54b30f7930b0f5d9bceca71fe5b65a52b58c2a624def97d9ba600efb0c36546c",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 341,
+        "textBytes": 19,
+        "rawBytes": 0,
+        "totalBytes": 396,
+        "predictionHits": 1151,
+        "predictionMisses": 0,
+        "predictionBits": 2.14606460180919,
+        "escapeBits": 0
+      },
+      "input": 250003,
+      "size": 399,
+      "qr": 14,
+      "qr40": 15
+    },
+    {
+      "family": "cycle-log",
+      "name": "near-empty",
+      "sha256": "9928d0a05363d953c0eb5236ebf7cca69c69922b0be670b853fd1020a5537abf",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 43,
+        "textBytes": 0,
+        "rawBytes": 0,
+        "totalBytes": 79,
+        "predictionHits": 11,
+        "predictionMisses": 0,
+        "predictionBits": 1.2827043727180307,
+        "escapeBits": 0
+      },
+      "input": 3361,
+      "size": 82,
+      "qr": 6,
+      "qr40": 8
+    },
+    {
+      "family": "cycle-log",
+      "name": "own-vocabulary",
+      "sha256": "c87695feccfd1993cfddc04dde6773e5927cc1ed386789560cf621d9ad608398",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1497,
+        "textBytes": 248,
+        "rawBytes": 0,
+        "totalBytes": 1781,
+        "predictionHits": 4030,
+        "predictionMisses": 1,
+        "predictionBits": 12.415709904393312,
+        "escapeBits": 7.622051819456376
+      },
+      "input": 919583,
+      "size": 1784,
+      "qr": 32,
+      "qr40": 32
+    },
+    {
+      "family": "cycle-log",
+      "name": "wellness-diary",
+      "sha256": "c599ddcee7166745c24277da689ed00e488ad77b783c81db10ed73c5d28b7d6b",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1778,
+        "textBytes": 147,
+        "rawBytes": 0,
+        "totalBytes": 1961,
+        "predictionHits": 4788,
+        "predictionMisses": 43,
+        "predictionBits": 232.63963922946166,
+        "escapeBits": 160.22526764593036
+      },
+      "input": 850360,
+      "size": 1964,
+      "qr": 33,
+      "qr40": 33
+    },
+    {
+      "family": "cycle-log",
+      "name": "calendar-only",
+      "sha256": "71f752556ca4acf04a7e1ed9afa3f238575f505171887144036b174efd90f2a5",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 84,
+        "textBytes": 17,
+        "rawBytes": 0,
+        "totalBytes": 137,
+        "predictionHits": 181,
+        "predictionMisses": 0,
+        "predictionBits": 2.4459019566766615,
+        "escapeBits": 0
+      },
+      "input": 25801,
+      "size": 140,
+      "qr": 8,
+      "qr40": 9
+    },
+    {
+      "family": "cycle-log",
+      "name": "smart-cup-hmb",
+      "sha256": "82aa9ad833f7fec4c68bf3e57a1095d2c42392810c134a543e2c2f5cf478acdf",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 423,
+        "textBytes": 42,
+        "rawBytes": 0,
+        "totalBytes": 501,
+        "predictionHits": 1841,
+        "predictionMisses": 16,
+        "predictionBits": 101.81079503332482,
+        "escapeBits": 74.59637209463156
+      },
+      "input": 311533,
+      "size": 504,
+      "qr": 16,
+      "qr40": 17
+    },
+    {
+      "family": "cycle-log",
+      "name": "wearable",
+      "sha256": "2de81ad9ea3f12f445447a4f8a107f9d8c9fc60a77ed176160effa5b99681181",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 714,
+        "textBytes": 36,
+        "rawBytes": 0,
+        "totalBytes": 786,
+        "predictionHits": 2227,
+        "predictionMisses": 0,
+        "predictionBits": 3.1271292418886367,
+        "escapeBits": 0
+      },
+      "input": 325494,
+      "size": 789,
+      "qr": 20,
+      "qr40": 21
+    },
+    {
+      "family": "cycle-log",
+      "name": "post-ablation",
+      "sha256": "0053849a7465a4a5551b1f117aa4e50674569c7137f34c6daefd1fb79d88fb61",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 546,
+        "textBytes": 18,
+        "rawBytes": 0,
+        "totalBytes": 600,
+        "predictionHits": 1221,
+        "predictionMisses": 0,
+        "predictionBits": 3.4438443749992476,
+        "escapeBits": 0
+      },
+      "input": 256324,
+      "size": 603,
+      "qr": 18,
+      "qr40": 18
+    },
+    {
+      "family": "cycle-log",
+      "name": "vitals-follow-up",
+      "sha256": "a167457acf6310c7076e805039096af5f0e88ca6b247c405783223392cd21da4",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 751,
+        "textBytes": 40,
+        "rawBytes": 0,
+        "totalBytes": 827,
+        "predictionHits": 3164,
+        "predictionMisses": 17,
+        "predictionBits": 106.68532466521245,
+        "escapeBits": 76.59077882151178
+      },
+      "input": 547242,
+      "size": 830,
+      "qr": 21,
+      "qr40": 21
+    },
+    {
+      "family": "cycle-log",
+      "name": "timestamped",
+      "sha256": "50b2ab1dd0fda7073f25caf63b36b8207efb3488a120f9e1a74380d28df4e635",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 2054,
+        "textBytes": 36,
+        "rawBytes": 0,
+        "totalBytes": 2126,
+        "predictionHits": 3604,
+        "predictionMisses": 0,
+        "predictionBits": 5.315308309355899,
+        "escapeBits": 0
+      },
+      "input": 619418,
+      "size": 2129,
+      "qr": 35,
+      "qr40": 35
+    },
+    {
+      "family": "cycle-log",
+      "name": "bp-twice-daily",
+      "sha256": "a67117e74a3c6710b3cf0e19a47cb1f89ec26c74b909fccb1c1fb0ac1fcfa160",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1889,
+        "textBytes": 31,
+        "rawBytes": 0,
+        "totalBytes": 1956,
+        "predictionHits": 4296,
+        "predictionMisses": 8,
+        "predictionBits": 64.93285353582225,
+        "escapeBits": 49.321218102571805
+      },
+      "input": 839149,
+      "size": 1959,
+      "qr": 33,
+      "qr40": 33
+    },
+    {
+      "family": "cycle-log",
+      "name": "med-doses",
+      "sha256": "0f9d0f3ca0fd263e984e39837ec0751dbb527b7e6216d4e9762bb03e4f246d28",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1186,
+        "textBytes": 69,
+        "rawBytes": 0,
+        "totalBytes": 1291,
+        "predictionHits": 2798,
+        "predictionMisses": 16,
+        "predictionBits": 115.11069464948848,
+        "escapeBits": 102.17875979143872
+      },
+      "input": 557556,
+      "size": 1294,
+      "qr": 26,
+      "qr40": 27
+    },
+    {
+      "family": "cycle-log",
+      "name": "bbt-exclusions-and-fever",
+      "sha256": "2583c20610bf4cce7db2f934c4dc05e0d0c09d3e5c8d48828156a9db6b9e9580",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 687,
+        "textBytes": 67,
+        "rawBytes": 0,
+        "totalBytes": 790,
+        "predictionHits": 1941,
+        "predictionMisses": 0,
+        "predictionBits": 4.50407291775065,
+        "escapeBits": 0
+      },
+      "input": 324099,
+      "size": 793,
+      "qr": 20,
+      "qr40": 21
+    },
+    {
+      "family": "cycle-log",
+      "name": "text-tags",
+      "sha256": "675f808ca5d40573a52c50af3c7a8b1bc83be79cab8d1fb29aa06a3198c3de6c",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 1572,
+        "textBytes": 142,
+        "rawBytes": 0,
+        "totalBytes": 1750,
+        "predictionHits": 5890,
+        "predictionMisses": 0,
+        "predictionBits": 4.4596978421097,
+        "escapeBits": 0
+      },
+      "input": 809368,
+      "size": 1753,
+      "qr": 31,
+      "qr40": 32
+    },
+    {
+      "family": "cycle-log",
+      "name": "offline-displays",
+      "sha256": "98a2ab766764ff2f13f94fb92ef9da54897ce081e574df4514b8bd78ec37f8ea",
+      "breakdown": {
+        "headerBytes": 36,
+        "arithBytes": 651,
+        "textBytes": 64,
+        "rawBytes": 0,
+        "totalBytes": 751,
+        "predictionHits": 2433,
+        "predictionMisses": 17,
+        "predictionBits": 123.72862402598824,
+        "escapeBits": 110.32627660009965
+      },
+      "input": 504952,
+      "size": 754,
+      "qr": 20,
+      "qr40": 20
+    }
+  ]
+}

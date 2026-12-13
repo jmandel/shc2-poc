@@ -941,52 +941,45 @@ const SUMMARY_SLICE_ORDER: readonly SummarySlice[] = ["panel", "mean", "tir", "g
 const SUMMARY_MEMBER_SLICES: readonly SummarySlice[] = ["mean", "tir", "gmi", "cv", "days", "active"];
 
 const SUMMARY_SLICE_SPEC: Readonly<
-  Record<SummarySlice, { id: string; profile: string; loinc: string; display: string; label: string }>
+  Record<SummarySlice, { profile: string; loinc: string; display: string; label: string }>
 > = {
   panel: {
-    id: "cgm-summary",
     profile: SHC2_CGM_PROFILES.summary,
     loinc: "107931-8",
     display: "Continuous glucose monitoring summary panel - Reporting Period",
     label: "CGM summary panel",
   },
   mean: {
-    id: "mean-glucose-mass-per-volume",
     profile: SHC2_CGM_PROFILES.meanGlucose,
     loinc: "97507-8",
     display: "Average glucose [Mass/volume] in Interstitial fluid during Reporting Period",
     label: "Mean glucose",
   },
   tir: {
-    id: "times-in-ranges",
     profile: SHC2_CGM_PROFILES.timesInRanges,
     loinc: "106793-3",
     display: "Continuous glucose monitoring time in ranges panel",
     label: "Times in ranges",
   },
   gmi: {
-    id: "gmi",
     profile: SHC2_CGM_PROFILES.gmi,
     loinc: "97506-0",
     display: "Glucose management indicator",
     label: "GMI",
   },
   cv: {
-    id: "cv",
     profile: SHC2_CGM_PROFILES.cv,
     loinc: "104638-2",
     display: "Glucose standard deviation/Glucose mean in Reporting Period Interstitial fluid by calculation",
     label: "Coefficient of variation",
   },
   days: {
-    id: "days-of-wear",
     profile: SHC2_CGM_PROFILES.daysOfWear,
     loinc: "104636-6",
     display: "Days continuous glucose monitor device worn [#] Reporting Period Estimated",
     label: "Days of wear",
   },
   active: {
-    id: "sensor-active-percentage",
     profile: SHC2_CGM_PROFILES.sensorActivePercentage,
     loinc: "104637-4",
     display: "Percentage of time continuous glucose monitor device worn Reporting Period Calculated",
@@ -1198,7 +1191,6 @@ function fitSuppliedSummaries(
 
     const resource = {
       resourceType: "Observation",
-      id: spec.id,
       meta: { profile: [spec.profile], ...(tag ? { tag: [tag] } : {}) },
       status: "final",
       category: [
@@ -1870,7 +1862,7 @@ export function fromBundle(
       fullUrl: `resource:${i + 1}`,
       resource: {
         resourceType: "Observation",
-        id: `g-${i}`,
+        id: String(i + 1),
         meta: { profile: [SHC2_CGM_AGP_SENSOR_READING_PROFILE] },
         status: "final",
         category: [
@@ -2019,13 +2011,14 @@ export function fromBundle(
         reference: summaryFullUrls.get(sl)!,
       }));
     }
+    s.resource.id = String(nextIdx);
     entries.push({ fullUrl: `resource:${nextIdx++}`, resource: s.resource });
   }
   for (let i = 0; i < kept.length; i++) {
     const r = kept[i]!;
     const readingObs: Shc2CgmAgpSensorReading = {
       resourceType: "Observation",
-      id: `g-${i}`,
+      id: String(nextIdx),
       meta: { profile: [SHC2_CGM_AGP_SENSOR_READING_PROFILE] },
       status: "final",
       category: [

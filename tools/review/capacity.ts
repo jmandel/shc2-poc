@@ -48,7 +48,7 @@ function summary(text: string, omitText: boolean, local: boolean) {
         targets.set(relative, alias);
       }
       full.v = alias;
-      resource.v.delete("id");
+      id.v = String(i);
     });
   visit(root, (obj) => {
     // Retain additional/extended narratives and sections whose only content
@@ -146,7 +146,7 @@ assert.equal(previous.exitCode, 0);
 assert.deepEqual(prior.metadata, JSON.parse(previous.stdout.toString()));
 assert.deepEqual(
   current.metadata,
-  (await Bun.file("measurements/proposal-bench/candidate-samples.json").json()).metadata,
+  (await Bun.file("measurements/proposal-bench/current-samples.json").json()).metadata,
 );
 const columns = [
   "family",

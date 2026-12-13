@@ -41,7 +41,7 @@ describe("results templates (known examples)", () => {
   });
 
   test("blood-pressure Observation: components table and warn-toned interpretation", () => {
-    const x = all.find((r) => r.file.includes("bp-smbp/examples/controlled-30d") && r.key === "Observation/bp-average-overall")!;
+    const x = all.find((r) => r.file.includes("bp-smbp/examples/controlled-30d") && r.resource.code?.text === "Overall Average Blood Pressure")!;
     const d = detailFor(x.model, x.key)!;
     const comp = d.sections.find((s) => s.title.startsWith("Components"))!;
     expect(comp.table!.columns.slice(0, 2)).toEqual(["Code", "Value"]);

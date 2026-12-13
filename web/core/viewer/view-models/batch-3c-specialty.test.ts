@@ -61,6 +61,9 @@ describe("Batch 3C — Home Blood Pressure (BP SMBP)", () => {
 
     const ctrlVm = extractBpSmbpViewModel(controlledBundle);
     expect(ctrlVm.goal).not.toBeNull();
+    for (const average of [ctrlVm.overall, ctrlVm.recent7d, ctrlVm.amAvg, ctrlVm.pmAvg]) {
+      expect(average?.viewerEstimated).toBe(false);
+    }
     expect(ctrlVm.device).not.toBeNull();
     expect(ctrlVm.readings.length).toBeGreaterThan(0);
 

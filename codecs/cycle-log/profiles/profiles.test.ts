@@ -148,7 +148,7 @@ describe.skipIf(!R4_DEFINITIONS)("closed profiles", () => {
       expect(obs(OBS.sleep).valueQuantity.code).toBe(RESTATED.sleepUnit);
       expect(obs(OBS.volume).valueQuantity.code).toBe(RESTATED.volumeUnit);
       expect(rs.filter((r: Json) => r.resourceType === "Observation").every((r: Json) => r.device)).toBe(RESTATED.deviceOnEveryObservation);
-      expect(b.entry.every((e: Json, i: number) => e.fullUrl === RESTATED.fullUrlPattern.replace("N", String(i)))).toBe(true);
+      expect(b.entry.every((e: Json, i: number) => e.fullUrl === RESTATED.fullUrlPattern.replace("N", String(i)) && e.resource.id === String(i))).toBe(true);
       expect(toBundle(emptyModel()).entry[0].resource.id).toBe(RESTATED.patientIdWithoutIdentity);
     });
 
@@ -190,7 +190,7 @@ describe.skipIf(!R4_DEFINITIONS)("closed profiles", () => {
         const h = hits.get(sd.url) ?? new Set();
         for (const e of sd.snapshot.element) {
           if (e.max === "0" || !e.id.includes(".") || e.id.startsWith("Bundle.entry") || e.slicing && e.id.endsWith("[x]")) continue;
-          if (ADDRESSING.includes(`${sd.id} ${e.id}`) || /^[A-Za-z]+\.meta(\.profile)?$/.test(e.id)) continue; // addressing the decoder does not write (it writes only the identity-free Patient's id)
+          if (e.id === "Bundle.id" || /^[A-Za-z]+\.meta(\.profile)?$/.test(e.id)) continue;
           if (!h.has(e.id)) unused.push(`${sd.id} ${e.id}`);
         }
       }

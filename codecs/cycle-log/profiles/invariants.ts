@@ -12,6 +12,7 @@
  * overlap, per-series grouping of components) are not here: PROFILES.md lists
  * them as residual rules.
  */
+import { localAddressIssue } from "../../../src/local-address.ts";
 import {
   BBT_RANGE, BUILTIN_CONCEPTS, BUILTIN_DISPLAY, CONDITION_STATUS_DISPLAY, EXCLUDED_COMP, EXCLUDE_REASON_COMP, LIMITS, MAX_DATE, MAX_DAYS, MAX_FACTS, MAX_HISTORY_YEAR, MIN_DATE, MIN_HISTORY_YEAR,
   OBS, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SKIN_TEMP_RANGE, SYS, UCUM_VITALS_COMMON, VITAL_SIGNS, VITAL_SIGN_PROFILES,
@@ -374,6 +375,12 @@ const factCount = (b: Json) => resources(b).reduce((n, r) => {
 }, 0);
 
 export const BUNDLE_INVARIANTS: Invariant[] = [
+  {
+    key: "cy-b-local-id",
+    human: "A resource:N fullUrl requires the matching string id N, with 1 to 64 decimal digits and no leading zeros.",
+    expression: "entry.where(fullUrl.lower().startsWith('resource:')).all(fullUrl.matches('^resource:(0|[1-9][0-9]{0,63})$') and resource.id.exists() and fullUrl = ('resource:' & resource.id))",
+    check: ({ res }) => res.entry.every((e: Json) => !localAddressIssue(e.fullUrl, e.resource?.id)),
+  },
   {
     key: "cy-b-fullurl",
     human: "No two entries have the same fullUrl (any absolute URI; the decoder writes resource:N).",

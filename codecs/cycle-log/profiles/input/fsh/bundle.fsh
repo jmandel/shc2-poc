@@ -8,6 +8,11 @@ Description: "Every Bundle.entry.fullUrl must be unique"
 Severity: #error
 Expression: "entry.fullUrl.isDistinct()"
 
+Invariant: shc2-cy-bdl-local-id
+Description: "A resource:N fullUrl requires the matching string id N, with 1 to 64 decimal digits and no leading zeros."
+Severity: #error
+Expression: "entry.where(fullUrl.lower().startsWith('resource:')).all(fullUrl.matches('^resource:(0|[1-9][0-9]{0,63})$') and resource.id.exists() and fullUrl = ('resource:' & resource.id))"
+
 Invariant: shc2-cy-bdl-no-contained
 Description: "Contained resources are forbidden; use top-level Bundle entries instead"
 Severity: #error
@@ -32,6 +37,7 @@ Id: shc2-cycle-log-bundle
 Title: "SHC2 Cycle-Log Closed Collection Bundle"
 Description: "Strictly closed FHIR R4 collection Bundle profile for cycle-log Full FHIR Lockdown."
 * obeys shc2-cy-bdl-unique-fullurl
+* obeys shc2-cy-bdl-local-id
 * obeys shc2-cy-bdl-no-contained
 * obeys shc2-cy-bdl-no-ext
 * obeys shc2-cy-bdl-refs-resolve

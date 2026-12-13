@@ -9,24 +9,23 @@ import type { CgmCardContents, Shc2CgmAgpBundle, Shc2CgmAgpBundleEntry } from ".
 
 const EXAMPLES_DIR = join(import.meta.dir, "examples");
 const POS_DIR = join(import.meta.dir, "profiles", "fixtures", "positive");
-const SUMMARY_IDS = [
-  "cgm-summary",
-  "mean-glucose-mass-per-volume",
-  "times-in-ranges",
-  "gmi",
-  "cv",
-  "days-of-wear",
-  "sensor-active-percentage",
-];
-const PROFILE_BY_ID: Record<string, string> = {
-  "cgm-summary": SHC2_CGM_PROFILES.summary,
-  "mean-glucose-mass-per-volume": SHC2_CGM_PROFILES.meanGlucose,
-  "times-in-ranges": SHC2_CGM_PROFILES.timesInRanges,
-  gmi: SHC2_CGM_PROFILES.gmi,
-  cv: SHC2_CGM_PROFILES.cv,
-  "days-of-wear": SHC2_CGM_PROFILES.daysOfWear,
-  "sensor-active-percentage": SHC2_CGM_PROFILES.sensorActivePercentage,
+const PROFILE_BY_LOINC: Record<string, string> = {
+  "107931-8": SHC2_CGM_PROFILES.summary,
+  "97507-8": SHC2_CGM_PROFILES.meanGlucose,
+  "106793-3": SHC2_CGM_PROFILES.timesInRanges,
+  "97506-0": SHC2_CGM_PROFILES.gmi,
+  "104638-2": SHC2_CGM_PROFILES.cv,
+  "104636-6": SHC2_CGM_PROFILES.daysOfWear,
+  "104637-4": SHC2_CGM_PROFILES.sensorActivePercentage,
 };
+const SUMMARY_CODES = Object.keys(PROFILE_BY_LOINC);
+
+function loinc({ resource }: Shc2CgmAgpBundleEntry): string {
+  return resource.resourceType === "Observation"
+    ? resource.code.coding?.find((c) => c.system === "http://loinc.org")?.code ?? ""
+    : "";
+}
+
 const SUMMARY_ONLY = BUDGET_STEPS.find((s) => s.id === "thin-summary-only")!;
 
 function loadJson<T>(dir: string, file: string): T {
@@ -34,7 +33,7 @@ function loadJson<T>(dir: string, file: string): T {
 }
 
 function summaryEntries(bundle: Shc2CgmAgpBundle): Shc2CgmAgpBundleEntry[] {
-  return bundle.entry.filter((e) => SUMMARY_IDS.includes(e.resource.id ?? ""));
+  return bundle.entry.filter((e) => SUMMARY_CODES.includes(loinc(e)));
 }
 
 function isReading(e: Shc2CgmAgpBundleEntry): boolean {
@@ -53,6 +52,7 @@ function clinicWithSummaries(): CgmCardContents {
   const readings = sample.bundle.entry.filter(isReading).map((e, i) => ({
     ...e,
     fullUrl: `resource:${head.length + sums.length + i}`,
+    resource: { ...e.resource, id: String(head.length + sums.length + i) },
   }));
   return { bundle: { ...sample.bundle, entry: [...head, ...sums, ...readings] } };
 }
@@ -79,7 +79,7 @@ describe("cgm-agp fromBundle keeps supplied AGP summary Observations", () => {
 
   test("readings plus all 7 summaries: every summary entry is kept, strictly, and round-trips", async () => {
     const card = clinicWithSummaries();
-    expect(summaryEntries(card.bundle).map((e) => e.resource.id)).toEqual(SUMMARY_IDS);
+    expect(summaryEntries(card.bundle).map(loinc)).toEqual(SUMMARY_CODES);
     const res = fromBundle(card.bundle);
     expect(res.clinicalUnmapped).toEqual([]);
     expect(res.model.bundle).toEqual(card.bundle);
@@ -89,11 +89,11 @@ describe("cgm-agp fromBundle keeps supplied AGP summary Observations", () => {
 
   test("a summary that disagrees with the readings is kept and reported; strict input is not refused for it", () => {
     const card = clinicWithSummaries();
-    const gmi = card.bundle.entry.find((e) => e.resource.id === "gmi")!.resource as any;
+    const gmi = card.bundle.entry.find((e) => loinc(e) === "97506-0")!.resource as any;
     gmi.valueQuantity.value = 9.9;
     const res = fromBundle(card.bundle);
     expect(res.model.bundle).toEqual(card.bundle);
-    const gmiIdx = card.bundle.entry.findIndex((e) => e.resource.id === "gmi");
+    const gmiIdx = card.bundle.entry.findIndex((e) => loinc(e) === "97506-0");
     expect(res.clinicalUnmapped.some((u) => u.entryIndex === gmiIdx && (u.path ?? "").startsWith("cgmSummary"))).toBe(true);
   });
 
@@ -130,8 +130,8 @@ describe("cgm-agp fromBundle keeps supplied AGP summary Observations", () => {
     };
     const res = fromBundle(bundle);
     const out = res.model.bundle;
-    expect(summaryEntries(out).map((e) => e.resource.id)).toEqual(["mean-glucose-mass-per-volume", "gmi"]);
-    const mean = out.entry.find((e) => e.resource.id === "mean-glucose-mass-per-volume")!.resource as any;
+    expect(summaryEntries(out).map(loinc)).toEqual(["97507-8", "97506-0"]);
+    const mean = out.entry.find((e) => loinc(e) === "97507-8")!.resource as any;
     expect(mean.valueQuantity).toEqual({ value: 99.1, unit: "mg/dl", system: "http://unitsofmeasure.org", code: "mg/dL" });
     expect(mean.effectivePeriod).toEqual(period);
     expect(mean.meta.tag).toBeUndefined();
@@ -180,9 +180,10 @@ describe("cgm-agp budget steps keep supplied summaries and leave no dangling ref
     expect(SUMMARY_ONLY.lossKind).toBe("coarsening");
     expect(SUMMARY_ONLY.description).toContain("computes the 7");
     const sums = summaryEntries(res.model.bundle);
-    expect(sums.map((e) => e.resource.id)).toEqual(SUMMARY_IDS);
+    expect(sums.map(loinc)).toEqual(SUMMARY_CODES);
     for (const e of sums) {
-      expect(e.resource.meta).toEqual({ profile: [PROFILE_BY_ID[e.resource.id!]!], tag: [CGM_PROVENANCE_TAG] });
+      expect(e.fullUrl).toBe(`resource:${e.resource.id}`);
+      expect(e.resource.meta).toEqual({ profile: [PROFILE_BY_LOINC[loinc(e)]!], tag: [CGM_PROVENANCE_TAG] });
     }
     expect(danglingReferences(res.model.bundle)).toEqual([]);
     // The summary-only card projects strictly and unchanged, tags included, and round-trips.
@@ -195,9 +196,9 @@ describe("cgm-agp budget steps keep supplied summaries and leave no dangling ref
 
   test("summary-only replaces an incomplete supplied set and says so", () => {
     const card = clinicWithSummaries();
-    card.bundle.entry = card.bundle.entry.filter((e) => e.resource.id !== "gmi" && e.resource.id !== "cgm-summary");
+    card.bundle.entry = card.bundle.entry.filter((e) => loinc(e) !== "97506-0" && loinc(e) !== "107931-8");
     const res = SUMMARY_ONLY.apply(card);
-    expect(summaryEntries(res.model.bundle).map((e) => e.resource.id)).toEqual(SUMMARY_IDS);
+    expect(summaryEntries(res.model.bundle).map(loinc)).toEqual(SUMMARY_CODES);
     expect(res.receipt).toContain("removed 5 supplied summary Observation(s)");
     expect(danglingReferences(res.model.bundle)).toEqual([]);
   });

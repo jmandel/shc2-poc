@@ -137,7 +137,6 @@ const MAX_NAME_BYTES = 64;
 // LOINC code families
 const HEIGHT_STANDING_CODES = new Set(["8302-2", "3137-7", "8308-9"]);
 const HEIGHT_RECUMBENT_CODES = new Set(["8306-3"]);
-const HEIGHT_ALL_CODES = new Set(["8302-2", "8306-3", "3137-7", "8308-9"]);
 const WEIGHT_CODES = new Set(["29463-7", "3141-9", "8339-4"]);
 const HC_CODES = new Set(["9843-4", "8287-5"]);
 const BONE_AGE_CODES = new Set(["85151-9", "37362-1"]);
@@ -2116,7 +2115,7 @@ export function fromBundle(
   if (gestationalAge) {
     const gaOut: Shc2GrowthChartObservation = {
       resourceType: "Observation",
-      id: "gestational-age",
+      id: String(nextIdx),
       meta: { profile: [SHC2_GROWTH_CHART_GA_PROFILE] },
       status: "final",
       category: [{ coding: [{ system: OBS_CAT_SYSTEM, code: "exam", display: "Exam" }] }],
@@ -2142,7 +2141,7 @@ export function fromBundle(
   if (midParentalHeight) {
     const mphOut: Shc2GrowthChartObservation = {
       resourceType: "Observation",
-      id: "mid-parental-height",
+      id: String(nextIdx),
       meta: { profile: [SHC2_GROWTH_CHART_MPH_PROFILE] },
       status: "final",
       category: [{ coding: [{ system: OBS_CAT_SYSTEM, code: "exam", display: "Exam" }] }],
@@ -2179,7 +2178,7 @@ export function fromBundle(
     if (v.height) {
       const hOut: Shc2GrowthChartObservation = {
         resourceType: "Observation",
-        id: `v-${i}-height`,
+        id: String(nextIdx),
         meta: { profile: [SHC2_GROWTH_CHART_HEIGHT_PROFILE] },
         status: "final",
         category: vitalSignsCat,
@@ -2211,7 +2210,7 @@ export function fromBundle(
     if (v.weight) {
       const wOut: Shc2GrowthChartObservation = {
         resourceType: "Observation",
-        id: `v-${i}-weight`,
+        id: String(nextIdx),
         meta: { profile: [SHC2_GROWTH_CHART_WEIGHT_PROFILE] },
         status: "final",
         category: vitalSignsCat,
@@ -2237,7 +2236,7 @@ export function fromBundle(
     if (bmi && heightUrl && weightUrl) {
       const bmiOut: Shc2GrowthChartObservation = {
         resourceType: "Observation",
-        id: `v-${i}-bmi`,
+        id: String(nextIdx),
         meta: { profile: [SHC2_GROWTH_CHART_BMI_PROFILE], tag: [bmi.tag] },
         status: "final",
         category: vitalSignsCat,
@@ -2260,7 +2259,7 @@ export function fromBundle(
     if (v.hc) {
       const hcOut: Shc2GrowthChartObservation = {
         resourceType: "Observation",
-        id: `v-${i}-head-circ`,
+        id: String(nextIdx),
         meta: { profile: [SHC2_GROWTH_CHART_HC_PROFILE] },
         status: "final",
         category: vitalSignsCat,
@@ -2290,7 +2289,7 @@ export function fromBundle(
     if (v.boneAge) {
       const baOut: Shc2GrowthChartObservation = {
         resourceType: "Observation",
-        id: `v-${i}-bone-age`,
+        id: String(nextIdx),
         meta: { profile: [SHC2_GROWTH_CHART_BONE_AGE_PROFILE] },
         status: "final",
         category: imagingCat,

@@ -164,7 +164,7 @@ Description: "Closed Observation carrying 9 deterministic codec-derived whole-ch
 * insert PerioSummaryQtySlice(activeCariesTeeth, active-caries-teeth, {teeth})
 
 // ---------------------------------------------------------------------------
-// 2. Tooth Status Observation (`tooth-<N>`)
+// 2. Tooth Status Observation
 // ---------------------------------------------------------------------------
 Profile: Shc2DentalChartToothStatusObs
 Parent: Observation
@@ -185,7 +185,7 @@ Description: "Closed Observation recording the structural status of one permanen
 * component 0..0
 
 // ---------------------------------------------------------------------------
-// 3. Periodontal Examination Observation (`perio-<N>`)
+// 3. Periodontal Examination Observation
 // ---------------------------------------------------------------------------
 RuleSet: PerioSiteMmSlice(slice, codeVal)
 * component[{slice}].code only Shc2DentalChartCodeableConcept
@@ -292,7 +292,7 @@ Description: "Closed Observation (SNOMED CT 286546002 Depth of periodontal pocke
 * insert PerioGradeSlice(furcation, furcation)
 
 // ---------------------------------------------------------------------------
-// 4. Active Dental Caries Observation (`caries-<N>`)
+// 4. Active Dental Caries Observation
 // ---------------------------------------------------------------------------
 Invariant: shc2-dc-caries-no-full-tooth
 Description: "Active caries valueCodeableConcept must not use full-tooth sentinel"
@@ -319,7 +319,7 @@ Description: "Closed Observation (SNOMED CT 80967001 Dental caries) recording ac
 * component 0..0
 
 // ---------------------------------------------------------------------------
-// 5. Restoration / Prosthesis / Endodontic Observation (`restoration-<N>-<idx>`)
+// 5. Restoration / Prosthesis / Endodontic Observation
 // ---------------------------------------------------------------------------
 Invariant: shc2-dc-restoration-code
 Description: "Restoration Observation.code must be a dental-chart#restoration-* code or a custom restorative CodeableConcept (excluding perio-summary, tooth-status, SNOMED 286546002, and SNOMED 80967001)"

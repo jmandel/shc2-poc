@@ -22,6 +22,8 @@ The [demo recipes](../../tools/cards/recipes.ts) accept strict input. The issuer
 
 ## FHIR mapping in the examples
 
+In the examples, each entry with `fullUrl` of `resource:N` carries the same decimal number as its string `resource.id`. Readers use clinical fields to interpret the resource.
+
 The [reference profiles](profiles/) document the sample conventions below. The issuer checks above determine which of these details are required.
 
 The samples hold Patient (`resource:0`), Device (`resource:1`) and then one Observation per reading, with references written as `resource:N`:
@@ -30,18 +32,18 @@ The samples hold Patient (`resource:0`), Device (`resource:1`) and then one Obse
 |---|---|---|
 | Patient | `shc2-cgm-agp-patient` | optional identifier, name, gender, birthDate |
 | Device | `shc2-cgm-agp-device` | sensor: one identifier, one `deviceName` (`user-friendly-name`), optional serial number, manufacturer, model, UDI |
-| Observation `g-0`, `g-1`, … | `shc2-cgm-agp-sensor-reading` | LOINC `99504-3` (Glucose [Mass/volume] in Interstitial fluid); `effectiveDateTime`; `valueQuantity` integer with `unit: "mg/dl"`, `code: "mg/dL"`; `device` = the Device |
+| Sensor reading Observation | `shc2-cgm-agp-sensor-reading` | LOINC `99504-3` (Glucose [Mass/volume] in Interstitial fluid); `effectiveDateTime`; `valueQuantity` integer with `unit: "mg/dl"`, `code: "mg/dL"`; `device` = the Device |
 
 Every reading has `status: final`, category `laboratory` and `subject` = Patient. A card may also hold the 7 AGP summary Observations, after the Device and before the readings; the summary-only form holds them without readings:
 
-| id | LOINC | Value |
+| Summary | LOINC | Value |
 |---|---|---|
-| `cgm-summary` | `107931-8` | `hasMember` the other six |
-| `mean-glucose-mass-per-volume` | `97507-8` | mean glucose, `mg/dL` |
-| `times-in-ranges` | `106793-3` | 5 components in `%`: `104642-4` (< 54), `104641-6` (54–69), `97510-2` (70–180), `104640-8` (181–250), `104639-0` (> 250 mg/dL) |
-| `gmi` | `97506-0` | glucose management indicator, `%` |
-| `cv` | `104638-2` | coefficient of variation, `%` |
-| `days-of-wear` | `104636-6` | days, `d` |
-| `sensor-active-percentage` | `104637-4` | `%` |
+| CGM panel | `107931-8` | `hasMember` the other six |
+| Mean glucose | `97507-8` | mean glucose, `mg/dL` |
+| Time in ranges | `106793-3` | 5 components in `%`: `104642-4` (< 54), `104641-6` (54–69), `97510-2` (70–180), `104640-8` (181–250), `104639-0` (> 250 mg/dL) |
+| GMI | `97506-0` | glucose management indicator, `%` |
+| CV | `104638-2` | coefficient of variation, `%` |
+| Days of wear | `104636-6` | days, `d` |
+| Sensor active time | `104637-4` | `%` |
 
 Each summary has its own `effectivePeriod`, category `laboratory`, `subject` = Patient, and may carry `meta.tag` `codec-provenance#codec-derived`. The codec carries them as ordinary data and does not compute them from readings. None of the samples include them; the profile fixtures do.

@@ -1,7 +1,7 @@
 {
   "recipe": "cycle-log/v1",
-  "encoder": "ddbca8f74930f53a03884ae12decc199af53ad41624ea6701d72d2d83511487e",
-  "decoder": "884dc86421f0f32d9ab90b69e1bd5aaba5d2dcf558ef5b6a650d18c83d12fa7e",
+  "encoder": "decda449bda2e9566f902a2bd376dc253cf570ef6fa57616d9dcadc46b7cc588",
+  "decoder": "a48bd04a13cba9858606042a6ef52a48a9f8c83601223bf89734959f83d4e014",
   "pack": "4c2bbf8ce98b64433490366443cddeb805302f7722ba4cccf32ff86c526e528d",
   "viewer": "https://lab.smarthealth.cards/#",
   "reserve": 40,
@@ -10,7 +10,7 @@
       "name": "power-tracker",
       "entries": 2840,
       "moves": 2839,
-      "rewrites": 8334,
+      "rewrites": 11173,
       "references": 5495,
       "producer": {
         "bytes": 1565,
@@ -37,7 +37,7 @@
       "name": "copper-iud",
       "entries": 694,
       "moves": 694,
-      "rewrites": 1387,
+      "rewrites": 2081,
       "references": 693,
       "producer": {
         "bytes": 486,
@@ -64,7 +64,7 @@
       "name": "pcos",
       "entries": 494,
       "moves": 494,
-      "rewrites": 988,
+      "rewrites": 1482,
       "references": 494,
       "producer": {
         "bytes": 461,
@@ -91,26 +91,26 @@
       "name": "minimal",
       "entries": 61,
       "moves": 60,
-      "rewrites": 120,
+      "rewrites": 180,
       "references": 60,
       "producer": {
-        "bytes": 89,
+        "bytes": 86,
         "framedV": 8
       },
       "shuffled": {
-        "bytes": 126,
+        "bytes": 121,
         "framedV": 9
       },
       "day": {
-        "bytes": 89,
+        "bytes": 86,
         "framedV": 8
       },
       "type": {
-        "bytes": 89,
+        "bytes": 86,
         "framedV": 8
       },
       "ordered": {
-        "bytes": 90,
+        "bytes": 86,
         "framedV": 8
       }
     },
@@ -118,7 +118,7 @@
       "name": "perimenopause",
       "entries": 1434,
       "moves": 1432,
-      "rewrites": 2866,
+      "rewrites": 4298,
       "references": 1434,
       "producer": {
         "bytes": 905,
@@ -145,7 +145,7 @@
       "name": "combined-pill",
       "entries": 630,
       "moves": 630,
-      "rewrites": 1259,
+      "rewrites": 1889,
       "references": 629,
       "producer": {
         "bytes": 399,
@@ -172,26 +172,26 @@
       "name": "near-empty",
       "entries": 9,
       "moves": 9,
-      "rewrites": 17,
+      "rewrites": 26,
       "references": 8,
       "producer": {
-        "bytes": 85,
+        "bytes": 82,
         "framedV": 8
       },
       "shuffled": {
-        "bytes": 100,
+        "bytes": 98,
         "framedV": 8
       },
       "day": {
-        "bytes": 85,
+        "bytes": 82,
         "framedV": 8
       },
       "type": {
-        "bytes": 96,
+        "bytes": 93,
         "framedV": 8
       },
       "ordered": {
-        "bytes": 85,
+        "bytes": 82,
         "framedV": 8
       }
     },
@@ -199,7 +199,7 @@
       "name": "own-vocabulary",
       "entries": 2225,
       "moves": 2224,
-      "rewrites": 4448,
+      "rewrites": 6672,
       "references": 2224,
       "producer": {
         "bytes": 1784,
@@ -226,7 +226,7 @@
       "name": "wellness-diary",
       "entries": 2416,
       "moves": 2416,
-      "rewrites": 4831,
+      "rewrites": 7247,
       "references": 2415,
       "producer": {
         "bytes": 1964,
@@ -253,7 +253,7 @@
       "name": "calendar-only",
       "entries": 69,
       "moves": 67,
-      "rewrites": 201,
+      "rewrites": 268,
       "references": 134,
       "producer": {
         "bytes": 140,
@@ -280,7 +280,7 @@
       "name": "smart-cup-hmb",
       "entries": 818,
       "moves": 817,
-      "rewrites": 2132,
+      "rewrites": 2949,
       "references": 1315,
       "producer": {
         "bytes": 504,
@@ -307,7 +307,7 @@
       "name": "wearable",
       "entries": 744,
       "moves": 744,
-      "rewrites": 2228,
+      "rewrites": 2972,
       "references": 1484,
       "producer": {
         "bytes": 789,
@@ -334,7 +334,7 @@
       "name": "post-ablation",
       "entries": 615,
       "moves": 614,
-      "rewrites": 1229,
+      "rewrites": 1843,
       "references": 615,
       "producer": {
         "bytes": 603,
@@ -361,7 +361,7 @@
       "name": "vitals-follow-up",
       "entries": 1045,
       "moves": 1045,
-      "rewrites": 2810,
+      "rewrites": 3855,
       "references": 1765,
       "producer": {
         "bytes": 830,
@@ -388,7 +388,7 @@
       "name": "timestamped",
       "entries": 1285,
       "moves": 1285,
-      "rewrites": 3821,
+      "rewrites": 5106,
       "references": 2536,
       "producer": {
         "bytes": 2129,
@@ -415,7 +415,7 @@
       "name": "bp-twice-daily",
       "entries": 1323,
       "moves": 1323,
-      "rewrites": 3630,
+      "rewrites": 4953,
       "references": 2307,
       "producer": {
         "bytes": 1959,
@@ -442,7 +442,7 @@
       "name": "med-doses",
       "entries": 1213,
       "moves": 1209,
-      "rewrites": 3061,
+      "rewrites": 4270,
       "references": 1852,
       "producer": {
         "bytes": 1294,
@@ -469,7 +469,7 @@
       "name": "bbt-exclusions-and-fever",
       "entries": 709,
       "moves": 709,
-      "rewrites": 2119,
+      "rewrites": 2828,
       "references": 1410,
       "producer": {
         "bytes": 793,
@@ -496,7 +496,7 @@
       "name": "text-tags",
       "entries": 2187,
       "moves": 2187,
-      "rewrites": 6548,
+      "rewrites": 8735,
       "references": 4361,
       "producer": {
         "bytes": 1753,
@@ -523,7 +523,7 @@
       "name": "offline-displays",
       "entries": 1037,
       "moves": 1033,
-      "rewrites": 1431,
+      "rewrites": 2464,
       "references": 1435,
       "producer": {
         "bytes": 754,
